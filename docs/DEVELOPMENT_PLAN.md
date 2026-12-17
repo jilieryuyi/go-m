@@ -3579,3 +3579,18 @@ See `docs/P10-2231.md`, Issue #2, and Issue #3.
 - [ ] Run all mandatory quality gates on one exact candidate SHA.
 
 See `docs/P10-2232.md`, Issue #2, and Issue #3.
+
+
+
+## P10-2233 — Latest main workflow retry and validation gate checkpoint
+
+- [x] Inspect workflow run `50180961302` for main HEAD `9907b797a3212c38ed7ed60c25b7de6a7fa88410`.
+- [x] Confirm the first attempt's five jobs failed before any steps; runner-smoke logs are unavailable (`BlobNotFound`).
+- [x] Request a retry of all failed jobs; GitHub accepted attempt 2.
+- [x] Audit existing source/test organization: reservation primitives and tests are in `runtime/table_reservation.go` / `runtime/table_reservation_test.go`; iterator tests remain consolidated in `runtime/table_iterator_test.go`.
+- [x] Record the exact remaining validating-iterator retained-accounting matrix in `docs/P10-2233.md`.
+- [ ] Repository owner resolves runner dispatch and inspects the workflow Summary annotations and Actions billing/policy.
+- [ ] Audit and implement the validating-iterator retained-accounting gaps with executable focused tests.
+- [ ] Run all mandatory quality gates on one exact candidate SHA.
+
+See `docs/P10-2233.md`, Issue #2, and Issue #3.
