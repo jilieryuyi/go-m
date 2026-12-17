@@ -3521,3 +3521,13 @@ See `docs/P10-2226.md`, Issue #2, and Issue #3.
 - [ ] Resume Issue #3 only after focused and full exact-SHA quality gates can execute.
 
 See `docs/P10-2227.md`, Issue #2, and Issue #3.
+
+
+## P10-2228 — Repeated runner/log retrieval confirmation
+
+- [x] Recheck latest main Go run `50092662725`: all five jobs failed before steps.
+- [x] Confirm three latest jobs have no retrievable logs; direct log retrieval returns HTTP 404 `BlobNotFound`.
+- [x] Confirm preceding runs `50092636753` and `50092578017` also failed with no job steps.
+- [x] Record exact job IDs and owner-side diagnosis requirements in `docs/P10-2228.md`.
+- [ ] Owner inspects check annotations and Actions billing/usage/policy in GitHub UI; contact Support if unresolved.
+- [ ] Resume Runtime retained-accounting work only after executable focused and full quality gates are available.
