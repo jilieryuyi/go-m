@@ -6190,3 +6190,8 @@ Latest main checkpoint `de3793fb8faa306036cd3a19d48034720354b5a1` triggered run 
 ## P10-2213 — Deferred row path audit (2026-12-17)
 
 Refined Issue #3 design after inspecting the constructor's deferred-row branch: `normalizeLazyTableRow` has its own per-row map, slots, presence bitmap, and ordered thunk slice. The refactor must reuse schema/index on this path too, preserve non-forcing laziness and optional omission, and distinguish retained ordered fields from temporary staging. Materialized structural rows still need their separate type-checking and staging path. Close must retain failed local refunds for retry. Latest workflow 50081611108 again failed all five jobs before runner assignment; no tests ran. Runtime unchanged. See `docs/P10-2213.md`.
+
+
+## P10-2214 — Critical reservation-token ownership gap (2026-12-17)
+
+The validating iterator retains a normalized row after row-budget publication fails, but `newTableWithContext` has already detached its reservation before returning the temporary Table. The iterator has no token to transfer to a subsequent EvaluationContext or refund on early Close. The implementation must expose an internal ownership-aware row-normalization helper and keep a pending-row token until publication. No Runtime source change was made because mandatory exact-HEAD validation remains unavailable. See `docs/P10-2214.md`.

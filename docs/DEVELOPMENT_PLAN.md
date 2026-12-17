@@ -3338,3 +3338,16 @@ Latest check: run [50081406601](https://github.com/jilieryuyi/go-m/actions/runs/
 - [ ] Run mandatory gates on exact candidate SHA.
 
 No Runtime source changes or test passes are claimed. See `docs/P10-2213.md`.
+
+
+## P10-2214 — Reservation ownership boundary (2026-12-17)
+
+- [x] Trace validating iterator's raw-row / normalized-row pending state.
+- [x] Trace successful constructor reservation detachment and identify the lost token at the iterator boundary.
+- [x] Specify an ownership-aware row-normalization helper returning a live reservation token.
+- [ ] Split schema/index and retained-row reservations; transfer on EvaluationContext changes.
+- [ ] Detach row reservation only at successful iterator publication; release pending tokens on Close with retryable cleanup.
+- [ ] Keep all regression coverage in `runtime/table_iterator_test.go`.
+- [ ] Restore executable exact-HEAD quality gates before source implementation and validation.
+
+See `docs/P10-2214.md`.
