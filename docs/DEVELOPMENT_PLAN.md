@@ -3541,3 +3541,11 @@ See `docs/P10-2227.md`, Issue #2, and Issue #3.
 - [x] Add functional, eager/deferred, budget, cancellation, transfer, and cleanup test matrix in `docs/P10-2229.md`.
 - [ ] Implement only after runner execution is restored and focused tests can run.
 - [ ] Run focused, full, race, vet, fuzz, and pinned Unicode gates on one exact SHA.
+
+
+## P10-2230 — Validating iterator test coverage gap audit
+
+- [x] Inventory the existing 198 tests in `runtime/table_iterator_test.go` and identify reusable validating-iterator retry/lifecycle coverage.
+- [x] Isolate missing retained-byte assertions: per-row metadata amortization, pending Record ownership, Close refund retry, schema-index reuse, deferred staging, and cross-context owner transfer.
+- [x] Specify minimal focused additions while keeping validating iterator tests in the shared module test file.
+- [ ] Restore executable runner before changing Runtime ownership code or claiming tests pass.
