@@ -1916,3 +1916,8 @@ Latest main Go run `50092662725` failed all five jobs with `steps=null`; direct 
 ## P10-2229 — Validating iterator accounting design (2026-12-17)
 
 Completed source-level design for the validating iterator retained-accounting fix. Confirmed that `Next` creates a one-row Table via `newTableWithContext`, extracts only its row, and leaves the constructor reservation detached; the iterator has no local reservation owner for pending normalized output. Deferred-row normalization also rebuilds schema indexes and allocates unaccounted staging structures per row. Added implementation and test acceptance matrix in `docs/P10-2229.md`. This is design-only: no Runtime source/tests changed. Latest Go workflow run `50093059449` still failed all jobs before steps, so no test result is available.
+
+
+## P10-2230 — Iterator test coverage audit (2026-12-17)
+
+Audited the existing 198 test functions in `runtime/table_iterator_test.go`. Existing tests already cover cancellation during normalization, pending normalized rows across publication-budget retry, fresh-context retry, row-budget retry, publication ordering, and Close/error lifecycle. The remaining gaps are specific retained-accounting assertions: per-row metadata amortization, iterator-owned pending Record charge, retryable local refund, one-time schema-index construction, deferred staging release, and pending-owner context transfer. Added `docs/P10-2230.md` with a minimal non-duplicative test plan. No Runtime source/tests changed. Latest run `50093483433` failed all five jobs before steps; no Go gate executed.
