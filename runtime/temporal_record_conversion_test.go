@@ -22,9 +22,9 @@ func assertTemporalRoundTrip(t *testing.T, module, source string, value Temporal
 	t.Helper()
 	input, err := TemporalValue(value)
 	if err != nil { t.Fatal(err) }
-	record := callTemporalModuleFunction(t, module, source+".ToRecord", input)
+	record := callTemporalModuleFunction(t, module, "ToRecord", input)
 	if record.Kind() != KindRecord { t.Fatalf("%s.ToRecord returned %s", source, record) }
-	result := callTemporalModuleFunction(t, module, source+".FromRecord", record)
+	result := callTemporalModuleFunction(t, module, "FromRecord", record)
 	got, ok := result.Temporal()
 	if result.Kind() == KindError || !ok || got.String() != want {
 		t.Fatalf("%s.FromRecord(ToRecord()) = %s, want %s", source, result, want)
@@ -38,9 +38,9 @@ func TestTimeRecordRoundTripPreservesNanoseconds(t *testing.T) {
 }
 
 func TestDateTimeRecordRoundTripPreservesNanoseconds(t *testing.T) {
-	value, err := NewDateTime(parseTemporalTestTime(t, "2024-02-29T12:34:56.987654321"))
+	parsed, err := ParseDateTimeText("2024-02-29T12:34:56.987654321", "invariant")
 	if err != nil { t.Fatal(err) }
-	assertTemporalRoundTrip(t, "DateTime", "DateTime", value, "2024-02-29T12:34:56.987654321")
+	assertTemporalRoundTrip(t, "DateTime", "DateTime", parsed, "2024-02-29T12:34:56.987654321")
 }
 
 func TestDateTimeZoneRecordRoundTripPreservesOffset(t *testing.T) {

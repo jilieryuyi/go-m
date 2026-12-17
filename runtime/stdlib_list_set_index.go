@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"time"
 	"unsafe"
 )
 
@@ -53,6 +54,36 @@ func scalarListValueKey(value Value) (listValueKey, bool) {
 		return listValueKey{kind: KindNumber, text: value.number.RatString()}, true
 	case KindText:
 		return listValueKey{kind: KindText, text: value.text}, true
+	case KindTemporal:
+		temporal, ok := value.Temporal()
+		if !ok || !temporal.IsValid() {
+			return listValueKey{}, false
+		}
+		instant, _ := temporal.Time()
+		switch temporal.Kind() {
+		case TemporalDateTimeZone:
+			// DateTimeZone equality is absolute-instant based, so equal
+			// instants with different offsets share one canonical key.
+			return listValueKey{kind: KindTemporal, text: "datetimezone:" + instant.UTC().Format(time.RFC3339Nano)}, true
+		case TemporalDate:
+			return listValueKey{kind: KindTemporal, text: "date:" + temporal.String()}, true
+		case TemporalTime:
+			return listValueKey{kind: KindTemporal, text: "time:" + temporal.String()}, true
+		case TemporalDateTime:
+			return listValueKey{kind: KindTemporal, text: "datetime:" + temporal.String()}, true
+		default:
+			return listValueKey{}, false
+		}
+	case KindDuration:
+		duration, ok := value.Duration()
+		if !ok {
+			return listValueKey{}, false
+		}
+		seconds, secondsOK := duration.Seconds()
+		if !secondsOK || seconds == nil {
+			return listValueKey{}, false
+		}
+		return listValueKey{kind: KindDuration, text: seconds.RatString()}, true
 	default:
 		return listValueKey{}, false
 	}
@@ -125,7 +156,7 @@ func (set *listValueSet) containsWithFingerprint(value Value, context *Evaluatio
 	if context == nil {
 		context = NewEvaluationContext()
 	}
-	queryFingerprint, queryIsEager, err := eagerCompositeFingerprintWithContext(value, context)
+	queryFingerprint, queryIsEager, err := eagerCompositeFingerprintQuery(value, context)
 	if err != nil {
 		return false, "", false, err
 	}

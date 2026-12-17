@@ -30,7 +30,7 @@ func TestDateWeekNumbersRespectWeekStart(t *testing.T) {
 		{"2025-01-05", "WeekOfYear", 1, 1},
 		{"2025-02-01", "WeekOfMonth", 0, 1},
 		{"2025-02-02", "WeekOfMonth", 0, 2},
-		{"2025-02-03", "WeekOfMonth", 1, 1},
+		{"2025-02-03", "WeekOfMonth", 1, 2},
 	}
 	for _, test := range tests {
 		date, err := ParseDateText(test.date, "invariant")
