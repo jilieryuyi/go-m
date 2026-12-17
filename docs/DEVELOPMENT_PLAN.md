@@ -3652,3 +3652,14 @@ See `docs/P10-2235.md`, `docs/P10-2229.md`, Issue #2, and Issue #3.
 - [ ] Restore runner dispatch / obtain an executable Go validation path.
 - [ ] Add focused iterator tests before changing normalization or retained-byte ownership.
 
+
+
+## P10-2239 — Isolated hosted-runner probe
+
+- [x] Refresh the minimal runner probe to report hosted runner OS/architecture.
+- [x] Test both `ubuntu-latest` and `ubuntu-24.04`; both failed before the first step.
+- [x] Confirm the same push's Go workflow remained queued without step execution.
+- [x] Attach the evidence to Issue #2 and record it in `docs/P10-2239.md`.
+- [ ] Resolve GitHub Actions runner allocation/capacity/policy blockage.
+- [ ] Resume Issue #3 implementation only with a real Go test/race validation path.
+
