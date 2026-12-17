@@ -1891,3 +1891,8 @@ Retried failed jobs for exact main HEAD fe3d8d41e719442245ebeda5278035028c15894c
 ## P10-2224 — Isolated hosted-runner dispatch probe (2026-12-17)
 
 Added a minimal ubuntu-24.04 probe triggered by the P10-2224 checkpoint. Commit `3ae31df97e0bfd07413b41344a530f8929cc5c6a` triggered Go run `50091281055` and probe run `50091281151`. All five Go jobs and the single isolated probe job completed with failure before any step; direct step inspection returned `steps=[]` for all six jobs, and log retrieval returned `BlobNotFound`. This establishes the problem is not specific to Go setup, checkout, or ubuntu-latest; the minimal ubuntu-24.04 probe also cannot obtain a runner. Root cause remains unproven (billing/usage/budget/policy/GitHub dispatch). No Go commands ran, no Runtime source changed, and no quality gate passed. See `docs/P10-2224.md`.
+
+
+## P10-2225 — Cross-image runner allocation comparison (2026-12-17)
+
+Updated the isolated probe to run identical shell-only jobs on `ubuntu-latest` and `ubuntu-24.04`. On commit `0678986d61b0fb3a79883a075cb8560fc0575785`, probe run `50091669246` failed both jobs before any step (`steps=null`); normal Go run `50091669257` likewise failed all five jobs before any step. GitHub reports the probe workflow active. The main branch endpoint reports `protected=false` and protection disabled. Evidence now rules out a single Ubuntu image label and project Go/checkout commands as the trigger, but does not establish the administrative root cause. Owner-side Actions billing/minutes, spending limits, repository/organization policy, runner availability, and GitHub service status need review. No Runtime source/tests changed and no Go validation passed. See `docs/P10-2225.md`.
