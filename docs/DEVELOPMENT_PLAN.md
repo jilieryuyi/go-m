@@ -3493,3 +3493,17 @@ See `docs/P10-2224.md`. No Runtime source change or Go test pass is claimed.
 - [ ] Restore runner execution and run the complete exact-HEAD validation gate before Runtime ownership changes.
 
 See `docs/P10-2225.md`. No Go test or quality-gate pass is claimed.
+
+
+## P10-2226 — Main-branch validation enforcement audit
+
+- [x] Reconfirm exact main HEAD and inspect the latest Go workflow jobs.
+- [x] Record that the main branch endpoint reports protection disabled.
+- [x] Inspect the rulesets endpoint; record its HTTP 403 limitation without inferring that no rulesets exist.
+- [x] Audit the Go quality workflow and independent two-label runner probe definitions.
+- [x] Document the separate runner-execution and merge-enforcement gaps in `docs/P10-2226.md`.
+- [ ] Repository owner resolves Actions runner dispatch and verifies a real shell step.
+- [ ] Repository administrator configures and verifies effective required-check protection for main.
+- [ ] Run all focused and full quality gates on one exact SHA before resuming Runtime iterator ownership implementation.
+
+See `docs/P10-2226.md`, Issue #2, and Issue #3.
