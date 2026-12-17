@@ -1896,3 +1896,8 @@ Added a minimal ubuntu-24.04 probe triggered by the P10-2224 checkpoint. Commit 
 ## P10-2225 — Cross-image runner allocation comparison (2026-12-17)
 
 Updated the isolated probe to run identical shell-only jobs on `ubuntu-latest` and `ubuntu-24.04`. On commit `0678986d61b0fb3a79883a075cb8560fc0575785`, probe run `50091669246` failed both jobs before any step (`steps=null`); normal Go run `50091669257` likewise failed all five jobs before any step. GitHub reports the probe workflow active. The main branch endpoint reports `protected=false` and protection disabled. Evidence now rules out a single Ubuntu image label and project Go/checkout commands as the trigger, but does not establish the administrative root cause. Owner-side Actions billing/minutes, spending limits, repository/organization policy, runner availability, and GitHub service status need review. No Runtime source/tests changed and no Go validation passed. See `docs/P10-2225.md`.
+
+
+## P10-2226 — Main-branch validation enforcement audit (2026-12-17)
+
+The latest main workflow remains blocked before runner allocation: run `50091825293` has all five jobs at `runner_id=0` with no executed steps. The independent cross-image probe already showed the same pre-step failure on both Ubuntu labels. A separate branch endpoint check reports `main.protected=false`; the rulesets endpoint returned HTTP 403 due to the available plan/access, so ruleset existence could not be determined. The Go workflow contains five validation jobs, but their presence does not prove merge blocking. Recorded the two independent gaps and owner actions in `docs/P10-2226.md`. No Runtime source/tests changed; no Go validation ran or passed.
