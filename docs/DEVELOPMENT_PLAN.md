@@ -3447,3 +3447,14 @@ See `docs/P10-2220.md`.
 - [ ] Implement the dedicated iterator-lifetime owner and shared normalizer in test-backed increments.
 
 See `docs/P10-2221.md` and Issue #3 comment `7811136752`.
+
+
+## P10-2222 — Iterator ownership lifecycle checkpoint
+
+- [x] Re-audit validating iterator pending-row ownership, normalization, and Close lifecycle against the current main source.
+- [x] Confirm the iterator and reservation regression suites remain consolidated in runtime/table_iterator_test.go and runtime/table_reservation_test.go.
+- [x] Record exact-HEAD workflow run 50090118980; all five jobs failed before steps were exposed.
+- [ ] Restore executable validation and run gofmt plus focused iterator/reservation tests.
+- [ ] Implement the iterator-lifetime reservation owner and shared schema-index-aware lazy-row normalizer in test-backed increments.
+
+See docs/P10-2222.md. Runtime changes remain gated on executable validation evidence.
