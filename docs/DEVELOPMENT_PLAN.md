@@ -3469,3 +3469,15 @@ See docs/P10-2222.md. Runtime changes remain gated on executable validation evid
 - [ ] Implement the validating-iterator retained owner and shared deferred-row normalizer after the validation gate is satisfied.
 
 See docs/P10-2223.md. No Runtime source change or Go test pass is claimed.
+
+
+## P10-2224 — Isolated hosted-runner dispatch probe
+
+- [x] Add a minimal `ubuntu-24.04` probe trigger tied to the checkpoint document.
+- [x] Verify the checkpoint commit triggers both Go and isolated probe workflows.
+- [x] Inspect all six jobs and confirm each has `steps=[]`; logs return `BlobNotFound`.
+- [ ] Repository owner reviews Actions billing/usage, spending budget, repository/organization policy, and escalates to GitHub Support if needed.
+- [ ] Restore runner allocation and prove the isolated shell step executes.
+- [ ] Resume iterator ownership implementation only after executable Go quality gates are available.
+
+See `docs/P10-2224.md`. No Runtime source change or Go test pass is claimed.
