@@ -6246,3 +6246,8 @@ Audited both table-construction paths and identified an uncharged deferred-row n
 ## P10-2222 — Iterator ownership lifecycle checkpoint (2026-12-17)
 
 Confirmed the validating iterator still lacks a lifetime reservation owner for its pending normalized row; normalization detaches the temporary constructor reservation and Close cannot refund/retry that ownership. The shared lazy-row normalizer also rebuilds the schema index and allocates unaccounted staging buffers. Recorded exact-HEAD workflow 50090118980: all five jobs failed before any steps were exposed; no Go tests, race, vet, fuzz, formatting, or Unicode checks are confirmed. Runtime implementation remains gated on executable validation. No Runtime source changed; completion estimate unchanged. See docs/P10-2222.md.
+
+
+## P10-2223 — Exact-HEAD CI retry (2026-12-17)
+
+Repeated the failed push workflow on exact main HEAD fe3d8d41e719442245ebeda5278035028c15894c. Retry run 50090707122 failed all five jobs with steps=null and logs_url=null, including the runner-smoke job. No executable Go quality gate is available; no Runtime code was changed and no test pass is claimed. Next gate: repository owner restores GitHub Actions runner allocation and verifies a real smoke-job step/artifact, then focused and full validation precedes iterator ownership implementation. See docs/P10-2223.md.
