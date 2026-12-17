@@ -1971,3 +1971,12 @@ Workflow [50186203677](https://github.com/jilieryuyi/go-m/actions/runs/501862036
 Reviewed the active `.github/workflows/go.yml`: it still defines bounded `ubuntu-latest` jobs for smoke, unit tests, static/race, Unicode, and fuzz. No gate was weakened. The missing logs do not identify the root cause; repository-owner inspection of run Summary annotations, Actions account availability/usage, billing/payment, spending budget, and repository/organization policy remains necessary. If unresolved, contact GitHub Support with run 50186203677.
 
 Added `docs/P10-2249.md`. No Runtime source or tests changed; Issue #3 remains blocked pending an executable exact-HEAD validation path. Keep iterator tests consolidated in `runtime/table_iterator_test.go` and reservation tests in `runtime/table_reservation_test.go`.
+
+
+## P10-2250 — Latest workflow attempt fully failed (2026-12-18)
+
+Run [50186341267](https://github.com/jilieryuyi/go-m/actions/runs/50186341267), triggered by commit `12568418832aed0d8077e4b385f70374b285a273`, was rechecked after its queued state. All five jobs ultimately completed with failure: runner smoke (`154771985837`), fuzz (`154771986208`), pinned Unicode (`154771986298`), static/race (`154771986333`), and unit tests (`154771986365`). Each job has `steps=null` and `logs_url=null`; all five direct log retrieval attempts returned HTTP 404 Azure `BlobNotFound`. No workflow artifacts were available.
+
+The active workflow definition remains intact; no quality gate was weakened. Missing execution records do not identify a root cause and cannot be treated as evidence of source-level failures or successful tests. Repository/account owner action is still needed to inspect Actions Summary annotations, availability, usage/minutes, billing/payment, spending budget, and repository/organization policy; escalate to GitHub Support if unresolved.
+
+Added `docs/P10-2250.md`. No Runtime source or tests changed. Issue #3 remains blocked pending an observable exact-commit Go validation path. Test organization remains `runtime/table_iterator_test.go` for iterator behavior and `runtime/table_reservation_test.go` for reservation primitives.
