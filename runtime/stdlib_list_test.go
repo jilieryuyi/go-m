@@ -670,7 +670,7 @@ func TestListPositionOfRejectsInvalidOccurrenceAndEquationCriteria(t *testing.T)
 		`List.PositionOf({1}, 1, -1)`,
 		`List.PositionOf({1}, 1, Occurrence.First, 42)`,
 		`List.PositionOf({1}, 1, Occurrence.First, (a, b, c) => true)`,
-		`List.PositionOf({1}, 1, Occurrence.First, (a, b) => true)`,
+		`List.PositionOf({1}, 1, Occurrence.First, (a, b) => "not a comparer result")`,
 		`List.PositionOf({1}, 1, Occurrence.First, {(x) => x})`,
 	} {
 		program, diagnostics := parser.Parse(source)
@@ -749,7 +749,7 @@ func TestListPositionOfAnyPrecomputesEquationKeys(t *testing.T) {
 		NumberFromInt64(2), selector, ctx,
 	)
 	if err != nil { t.Fatal(err) }
-	if got.String() != "2" { t.Fatalf("result = %s, want 2", got.String()) }
+	if got.String() != "{2}" { t.Fatalf("result = %s, want {2}", got.String()) }
 	if calls != 5 { t.Fatalf("selector calls = %d, want 5 (two targets plus three source items)", calls) }
 }
 
