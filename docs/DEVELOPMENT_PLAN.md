@@ -3564,3 +3564,18 @@ See `docs/P10-2227.md`, Issue #2, and Issue #3.
 - [ ] Run all mandatory gates on one exact candidate SHA.
 
 See `docs/P10-2231.md`, Issue #2, and Issue #3.
+
+
+
+## P10-2232 — Latest exact-HEAD runner retry checkpoint
+
+- [x] Recheck latest main HEAD `5bfa640ed9569bb7d105d3f83b7def385917c352` and workflow run `50094485845`.
+- [x] Retry all failed jobs; GitHub accepted attempt 2.
+- [x] Inspect retry job metadata and confirm runner-smoke again failed before steps with `runner_id=0`; no Go command ran.
+- [x] Record exact retry job IDs and the inaccessible annotation-body limitation in `docs/P10-2232.md`.
+- [ ] Repository owner inspects the workflow Summary annotation text and Actions billing/usage/minutes, spending budget, and repository/organization policy; contact GitHub Support if unresolved.
+- [ ] Restore runner allocation or provide an accessible exact-HEAD checkout.
+- [ ] Resume Issue #3 implementation with grouped iterator tests in `runtime/table_iterator_test.go` and reservation tests in `runtime/table_reservation_test.go`.
+- [ ] Run all mandatory quality gates on one exact candidate SHA.
+
+See `docs/P10-2232.md`, Issue #2, and Issue #3.
