@@ -3630,3 +3630,14 @@ See `docs/P10-2235.md`, `docs/P10-2229.md`, Issue #2, and Issue #3.
 - [ ] Inspect the retry attempt after job records repopulate.
 - [ ] Resume Issue #3 implementation only when executable validation is available.
 
+
+
+## P10-2237 — Retry exhausted; direct normalizer design refined
+
+- [x] Confirm attempt 2 of run `50181367272` failed before any job step (all five step lists empty).
+- [x] Publish the latest runner-dispatch evidence to Issue #2.
+- [x] Audit the existing materialized and lazy row normalization algorithms.
+- [x] Refine the schema-plan/direct-record-normalizer/reservation implementation sequence in `docs/P10-2237.md`.
+- [ ] Restore an executable Go validation path before changing Runtime implementation.
+- [ ] Add iterator regression coverage in the existing `runtime/table_iterator_test.go` before implementation.
+
