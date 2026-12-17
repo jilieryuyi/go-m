@@ -3549,3 +3549,18 @@ See `docs/P10-2227.md`, Issue #2, and Issue #3.
 - [x] Isolate missing retained-byte assertions: per-row metadata amortization, pending Record ownership, Close refund retry, schema-index reuse, deferred staging, and cross-context owner transfer.
 - [x] Specify minimal focused additions while keeping validating iterator tests in the shared module test file.
 - [ ] Restore executable runner before changing Runtime ownership code or claiming tests pass.
+
+
+## P10-2231 — Exact-HEAD runner retry and local validation availability
+
+- [x] Recheck main HEAD `889c3bc37d91e9fe535d462cd754674b5d83ff35` and workflow run `50093880354`.
+- [x] Retry all five failed workflow jobs; GitHub accepted the retry.
+- [x] Confirm all five retry jobs again failed before any step (`steps=null`); record exact job IDs in `docs/P10-2231.md`.
+- [x] Attempt a shallow local clone to enable focused Go tests; DNS resolution for `github.com` failed, so no local checkout or test command ran.
+- [x] Preserve the quality gates; do not make speculative Runtime ownership changes without executable focused tests.
+- [ ] Repository owner inspects workflow Summary annotations, Actions billing/usage/minutes, spending budget, and repository/organization Actions policy; contact GitHub Support if unresolved.
+- [ ] Restore an executable runner or provide an accessible exact-HEAD checkout.
+- [ ] Implement Issue #3 retained accounting in test-backed increments; keep iterator tests in `runtime/table_iterator_test.go` and reservation primitive tests in `runtime/table_reservation_test.go`.
+- [ ] Run all mandatory gates on one exact candidate SHA.
+
+See `docs/P10-2231.md`, Issue #2, and Issue #3.
