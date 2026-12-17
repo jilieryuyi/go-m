@@ -6251,3 +6251,8 @@ Confirmed the validating iterator still lacks a lifetime reservation owner for i
 ## P10-2223 — Exact-HEAD CI retry (2026-12-17)
 
 Repeated the failed push workflow on exact main HEAD fe3d8d41e719442245ebeda5278035028c15894c. Retry run 50090707122 failed all five jobs with steps=null and logs_url=null, including the runner-smoke job. No executable Go quality gate is available; no Runtime code was changed and no test pass is claimed. Next gate: repository owner restores GitHub Actions runner allocation and verifies a real smoke-job step/artifact, then focused and full validation precedes iterator ownership implementation. See docs/P10-2223.md.
+
+
+## P10-2224 — Isolated hosted-runner dispatch probe (2026-12-17)
+
+The independent minimal ubuntu-24.04 probe was wired to run on the P10-2224 checkpoint and successfully triggered alongside the normal Go workflow. Probe run `50091281151` and Go run `50091281055` both failed before any job step; all six jobs report `steps=[]`, with log retrieval returning `BlobNotFound`. The independent probe confirms the runner allocation/dispatch problem affects both runner labels and is not caused by project Go commands or checkout. Exact root cause remains unknown; owner-side Actions billing/usage/budget/policy review or GitHub Support is required. Runtime remains unchanged pending a working exact-HEAD validation path. See `docs/P10-2224.md`.
