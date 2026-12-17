@@ -1870,3 +1870,9 @@ No Go validation ran and no Runtime source changed. Keep Issue #3 gated on exact
 ## P10-2220 — Iterator test organization (2026-12-17)
 
 Consolidated 14 `runtime/table_iterator*_test.go` files into the single `runtime/table_iterator_test.go`, preserving 198 test functions. A static scan found no duplicate package-level function declarations. The import block was normalized in follow-up commit `b0d4da0` after correcting a single-import parsing edge case. Workflow run 50089053528 was still in progress at the time of the checkpoint; no gofmt or test pass is claimed. See `docs/P10-2220.md`.
+
+
+
+## P10-2221 — Deferred-row normalization audit (2026-12-17)
+
+Source inspection found that deferred-row normalization in both table constructors allocates a per-call name index, slots, presence bitmap, and ordered lazy-field slice before the materialized-row reservation path; these staging allocations and the retained lazy record are not separately charged in that branch. The helper also rebuilds an index already prepared by its callers. Issue #3 now records the refined shared-helper/one-token owner contract and regression matrix. No Runtime source changed. Exact-main Actions attempt 2 still failed all five jobs before any steps; local GitHub access also failed DNS, so gofmt and Go tests were not run. See `docs/P10-2221.md`.

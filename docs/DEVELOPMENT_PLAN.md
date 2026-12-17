@@ -3436,3 +3436,14 @@ See `docs/P10-2219.md` and Issue #2.
 - [ ] Resume dedicated iterator-lifetime ownership implementation after executable validation is restored.
 
 See `docs/P10-2220.md`.
+
+
+## P10-2221 — Deferred-row normalization accounting audit
+
+- [x] Trace deferred-row branches in both table constructors and identify allocations made before any reservation.
+- [x] Record shared schema/index reuse and separate staging-versus-retained byte deltas as implementation requirements.
+- [x] Extend iterator regression matrix for deferred rows, exact accounting, transfer, and retryable Close.
+- [ ] Restore executable validation and run gofmt/focused tests before Runtime ownership implementation.
+- [ ] Implement the dedicated iterator-lifetime owner and shared normalizer in test-backed increments.
+
+See `docs/P10-2221.md` and Issue #3 comment `7811136752`.

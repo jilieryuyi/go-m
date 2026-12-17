@@ -6235,3 +6235,9 @@ This checkpoint is infrastructure-only: Runtime source is unchanged, Issue #3 re
 ## P10-2220 — Iterator test consolidation (2026-12-17)
 
 Merged all 14 iterator test files into `runtime/table_iterator_test.go` (198 test functions) and removed the 13 redundant files. Corrected the merged import block and statically checked for duplicate package-level functions. This is a test-organization change only: no Runtime implementation was changed, and no Go formatting/test result is claimed. Await exact-HEAD workflow 50089053528, then run gofmt and focused tests when a runner is available. Overall capability estimate remains unchanged.
+
+
+
+## P10-2221 — Deferred-row accounting audit (2026-12-17)
+
+Audited both table-construction paths and identified an uncharged deferred-row normalization path: temporary name-index/slots/presence/order allocations and retained lazy-record storage bypass the materialized-row reservation branch. The shared normalizer must reuse one charged schema index and report staging and retained deltas separately; the iterator owner must hold schema/index plus unpublished row bytes in one transferable token. Added the concrete finding and regression requirements to Issue #3 and `docs/P10-2221.md`. No Runtime implementation or test pass is claimed. Validation remains blocked by GitHub Actions failing before job steps and unavailable local GitHub DNS. Overall capability estimate unchanged.
