@@ -1833,3 +1833,8 @@ Found a concrete ownership gap: `newTableWithContext` detaches its local reserva
 ## P10-2215 — Atomic iterator working-set transfer (2026-12-17)
 
 Refined the P10-2214 multi-token sketch: sequentially transferring separate schema and pending-row tokens is not an all-or-nothing operation. Prefer one iterator working-set reservation that owns schema/index plus any unpublished normalized row, with a partial-detach operation for the row bytes on publication. This makes context transfer atomic at the existing single-token boundary. The current fresh-context retry test's zero-byte expectation must be replaced by exact source/destination balance-transfer assertions. See `docs/P10-2215.md`.
+
+
+## P10-2216 — Existing working-set abstraction boundary (2026-12-17)
+
+Static audit found `tableWorkingSet` already wraps `retainedByteReservation`, but its contract is invocation-scoped temporary memory released on function return. Do not repurpose it as an iterator-lifetime owner because that would change cleanup semantics for blocking/eager operators. Keep it unchanged and add a narrowly scoped iterator-lifetime owner backed by the same reservation primitive, with single-token Transfer and partial row-byte Detach. See `docs/P10-2216.md`.

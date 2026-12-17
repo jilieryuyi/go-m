@@ -3363,3 +3363,17 @@ See `docs/P10-2214.md`.
 - [ ] Run full quality gates on exact candidate SHA after runner allocation is restored.
 
 See `docs/P10-2215.md`.
+
+
+## P10-2216 — Iterator-lifetime owner (2026-12-17)
+
+- [x] Audit existing `tableWorkingSet` contract and call-site scope.
+- [x] Decide not to broaden the temporary working-set abstraction's lifetime semantics.
+- [x] Specify a dedicated iterator-lifetime reservation owner and partial detach contract.
+- [ ] Implement partial detach with bounds/overflow/lifecycle tests.
+- [ ] Extract shared ownership-aware row normalization helper.
+- [ ] Integrate retryable local-owner cleanup into validating iterator Close and cleanup-state reporting.
+- [ ] Put all new validating-iterator tests in `runtime/table_iterator_test.go`.
+- [ ] Run exact-candidate mandatory quality gates once GitHub runner allocation is restored.
+
+See `docs/P10-2216.md`.

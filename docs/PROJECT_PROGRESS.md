@@ -6200,3 +6200,8 @@ The validating iterator retains a normalized row after row-budget publication fa
 ## P10-2215 — Transfer atomicity refinement (2026-12-17)
 
 Sequential transfer of separate schema and pending-row reservations can partially commit. The preferred design is one iterator working-set token containing schema/index and pending-row retained bytes, with partial detach of only row bytes on successful publication. This preserves single-token atomic context transfer while keeping published row ownership detached and schema ownership alive until Close. Existing fresh-context retry coverage currently expects zero bytes in the new context; it must instead assert exact transfer from old to new context. No Runtime source changes yet. See `docs/P10-2215.md`.
+
+
+## P10-2216 — Preserve existing temporary working-set semantics (2026-12-17)
+
+The repository already defines `tableWorkingSet` in `runtime/table_resource.go`, but it is explicitly scoped to temporary allocations within one blocking invocation and is always released on return. Reusing it as a persistent iterator owner would silently alter many existing call sites. Keep it unchanged; introduce a dedicated iterator-lifetime owner over `retainedByteReservation` with atomic single-token Transfer and partial row-byte Detach. See `docs/P10-2216.md`.
