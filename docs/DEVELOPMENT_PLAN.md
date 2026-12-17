@@ -3732,3 +3732,17 @@ See `docs/P10-2247.md`, `docs/P10-2237.md`, `docs/QUALITY_GATES.md`, Issue #2, a
 - [ ] Keep iterator tests in `runtime/table_iterator_test.go` and reservation tests in `runtime/table_reservation_test.go`; run every required quality gate on one exact candidate SHA.
 
 See `docs/P10-2248.md`, `docs/P10-2237.md`, `docs/QUALITY_GATES.md`, Issue #2, and Issue #3.
+
+
+## P10-2249 — Confirm missing runner logs
+
+- [x] Inspect workflow run [50186203677](https://github.com/jilieryuyi/go-m/actions/runs/50186203677) for main HEAD `0fd78646a2b673a8f9954476a60a8f7ba85baa45`.
+- [x] Record all five job states; four completed as failures without steps or log URLs, while fuzz remained queued at inspection time.
+- [x] Attempt log retrieval for the four failed jobs; all returned HTTP 404 `BlobNotFound`.
+- [x] Review active workflow configuration; retain all existing quality gates and timeouts.
+- [x] Record evidence and owner-side remediation requirements in `docs/P10-2249.md`.
+- [ ] Repository owner inspects Actions Summary annotations, account availability/usage, billing/payment, spending budget, and repository/organization Actions policy; escalate to GitHub Support if unresolved.
+- [ ] Restore a runner or provide exact-HEAD executable validation before changing Runtime iterator accounting.
+- [ ] Resume Issue #3; keep iterator tests in `runtime/table_iterator_test.go` and reservation tests in `runtime/table_reservation_test.go`.
+
+See `docs/P10-2249.md`, `docs/P10-2237.md`, `docs/QUALITY_GATES.md`, Issue #2, and Issue #3.
