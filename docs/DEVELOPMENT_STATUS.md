@@ -1788,3 +1788,12 @@ Validation status: **not executed**. This change resolves a statically proven te
 The latest main-branch candidate is `fe7b2d85060bdd2115c265dfefff56178daa258d`. Workflow run `48729688123` was retried (attempt 3); all five required jobs again concluded failure with no step records and no downloadable logs. The jobs did not provide evidence that formatting, unit tests, race detection, vet, fuzz campaigns, or pinned Unicode validation started. This is an Actions/runner infrastructure failure, not an observed Go test failure and not a pass.
 
 The repository's documented local fallback was rechecked: the available execution environment has Go 1.23.2 but no checkout, and the prior `git ls-remote` attempt could not resolve github.com. Therefore no local test command can be run against the exact HEAD in this session. In accordance with `docs/QUALITY_GATES.md`, pause further source changes rather than stacking more unverified runtime changes. Resume with a functioning GitHub runner or an accessible exact-HEAD checkout, then run every required gate and inspect the actual reports. No implementation completion or validation progress is claimed in this entry.
+
+
+## P10-2210 — Hosted-runner retry and Lazy Table workstream hold (2026-12-17)
+
+Retried all failed jobs for exact `main` HEAD `b04c9bcf10a4b150648e403ab652786ba5a21070` in workflow run [49967845179](https://github.com/jilieryuyi/go-m/actions/runs/49967845179). Attempt 2 again failed before runner allocation: all five jobs report `runner_id=0`, empty runner names, and empty step arrays. The retry job IDs are 154397525315 (Unicode), 154397525756 (static/race), 154397525882 (unit), 154397525957 (fuzz), and 154397526154 (runner smoke). No formatting, Go test, race, vet, fuzz, Unicode, or smoke command ran. This is an infrastructure failure, not a source test verdict or pass.
+
+Source review confirms the known Issue #3 path remains in `runtime/table_iterator.go`: lazy-row normalization constructs a one-row table for each yielded row. Schema/index reuse and retained-row-only accounting remain pending. Per `docs/QUALITY_GATES.md`, runtime implementation remains held until a real runner or exact-HEAD local execution path can run the mandatory gates. Tests should remain grouped by module, with the table iterator regressions kept in `runtime/table_iterator_test.go` rather than split into one file per case.
+
+**Status: blocked / unverified.** No source code changed and no test pass is claimed. Whole-project estimate remains 43–53% (central 48%, low confidence).

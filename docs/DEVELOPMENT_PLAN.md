@@ -3282,3 +3282,13 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [ ] Resume the next cohesive runtime feature batch only after the candidate baseline is validated.
 
 This is an infrastructure-blocked validation milestone. Do not stack additional unverified source changes or describe the run as a Go test failure/pass.
+
+
+## P10-2210 — Current execution plan (2026-12-17)
+
+1. **P0 — Restore an executable validation path (blocking):** inspect Actions billing/usage, spending budget, repository/organization policy and check-run annotations; escalate to GitHub Support if needed. Alternatively provide a local checkout of exact `main` HEAD and a compatible Go environment.
+2. **P1 — Re-establish baseline:** run gofmt, `go test -count=1 ./...`, `go test -race -count=1 ./...`, `go vet ./...`, all configured fuzz campaigns, and pinned Unicode table validation. Preserve complete output and distinguish pre-existing failures from introduced regressions.
+3. **P2 — Issue #3 Lazy Table row normalization:** reuse a schema snapshot and column index for the iterator lifetime; charge only storage retained by the normalized row; preserve pending-row retry/cancellation and cleanup ownership. Keep module tests together in `runtime/table_iterator_test.go` rather than creating a test file per scenario.
+4. **P3 — Full verification and documentation:** run focused tests and all quality gates on the exact commit; update the P10 stage record, this plan, development status, and project progress with the exact SHA and actual outcomes.
+
+Current blocker: run [49967845179 attempt 2](https://github.com/jilieryuyi/go-m/actions/runs/49967845179) still reports five jobs with `runner_id=0` and no steps. Runtime changes remain paused; do not weaken or skip any gate.

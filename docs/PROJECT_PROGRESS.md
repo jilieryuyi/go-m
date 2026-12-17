@@ -6165,3 +6165,10 @@ The latest source commit remains `fe7b2d85060bdd2115c265dfefff56178daa258d`. Git
 - Workflow configuration was re-inspected: five jobs use `ubuntu-latest`; push, pull_request, and workflow_dispatch triggers are present. The workflow file alone cannot diagnose account-level Actions quota, billing, policy, or hosted-runner allocation.
 - Next: repository owner needs to inspect GitHub Actions usage/billing and repository/organization runner policy, or provide a local Go 1.22 checkout. Once an execution path exists, run gofmt, `go test -count=1 ./...`, `go test -race -count=1 ./...`, `go vet ./...`, configured fuzz campaigns, and pinned Unicode regeneration/comparison on the exact HEAD. Runtime feature work remains gated on inspectable validation evidence.
 
+
+
+## P10-2210 — Hosted-runner retry and Lazy Table workstream hold (2026-12-17)
+
+Retried all failed jobs for exact `main` HEAD `b04c9bcf10a4b150648e403ab652786ba5a21070` in workflow run [49967845179](https://github.com/jilieryuyi/go-m/actions/runs/49967845179). Attempt 2 again failed before runner allocation: every job reports `runner_id=0`, empty runner name, and no steps. No Go or validation command executed. This remains an infrastructure failure, not a source test verdict or pass. See `docs/P10-2210.md` and infrastructure Issue #2.
+
+Reviewed the lazy iterator implementation: `validatingTableIterator.Next` still creates a temporary one-row table during normalization. The schema/index reuse and row-retained-storage accounting task remains tracked in Issue #3 and is held until the mandatory quality gates can execute on the exact candidate SHA. No runtime change or test pass is claimed. Overall estimate remains **43–53% (central 48%, low confidence)**.
