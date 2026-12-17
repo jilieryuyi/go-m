@@ -1876,3 +1876,8 @@ Consolidated 14 `runtime/table_iterator*_test.go` files into the single `runtime
 ## P10-2221 — Deferred-row normalization audit (2026-12-17)
 
 Source inspection found that deferred-row normalization in both table constructors allocates a per-call name index, slots, presence bitmap, and ordered lazy-field slice before the materialized-row reservation path; these staging allocations and the retained lazy record are not separately charged in that branch. The helper also rebuilds an index already prepared by its callers. Issue #3 now records the refined shared-helper/one-token owner contract and regression matrix. No Runtime source changed. Exact-main Actions attempt 2 still failed all five jobs before any steps; local GitHub access also failed DNS, so gofmt and Go tests were not run. See `docs/P10-2221.md`.
+
+
+## P10-2222 — Iterator ownership lifecycle checkpoint (2026-12-17)
+
+Re-audited validatingTableIterator: it retains pendingRow/pendingRowNormalized without an iterator-lifetime byte owner; its temporary newTableWithContext normalization token is detached before publication, and Close clears pending normalized state without a token to refund/retry. normalizeLazyTableRow still rebuilds the schema index and allocates staging buffers per deferred row. The consolidated test locations remain runtime/table_iterator_test.go and runtime/table_reservation_test.go. Exact-main push workflow 50090118980 failed all five jobs with steps=null, so no Go validation can be claimed. No Runtime source changed. See docs/P10-2222.md.
