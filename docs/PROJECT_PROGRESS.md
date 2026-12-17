@@ -6182,3 +6182,6 @@ Retried all five failed jobs from latest main workflow 50080108829. Attempt 2 ag
 ## P10-2212 — Runner context and reservation design (2026-12-17)
 
 Confirmed repository visibility is private, but the exact hosted-runner dispatch cause remains unknown: the available integration cannot inspect billing/usage, Actions policy, or annotation payloads. Run 50080794173 on documentation-only HEAD `7f7ca3b5635f4ab2ba8fce0332a004dbc8fc25dd` failed all five jobs before runner allocation (`runner_id=0`, no steps). Static review refined Issue #3 ownership: schema/index reservation persists per iterator and transfers between EvaluationContexts; pending normalized row has a separate reservation transferred on retry and detached only when published; temporary staging is refunded; Close retries local reservation refunds. Existing 438-byte test expectation must be replaced with accounting invariants, not a smaller guessed constant. No source changes or quality-gate passes. Overall estimate remains **43–53% (central 48%, low confidence)**. See `docs/P10-2212.md`.
+
+
+Latest main checkpoint `de3793fb8faa306036cd3a19d48034720354b5a1` triggered run 50081406601; all five jobs again failed before runner allocation and no validation step ran. Issue #3 remains at design-preparation only; Runtime source unchanged. See `docs/P10-2212.md`.

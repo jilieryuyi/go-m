@@ -3323,3 +3323,6 @@ Current blocker: workflow [50080108829 attempt 2](https://github.com/jilieryuyi/
 - [ ] Run focused and full quality gates on the exact implementation commit.
 
 No Runtime change or test pass is claimed. See `docs/P10-2212.md`.
+
+
+Latest check: run [50081406601](https://github.com/jilieryuyi/go-m/actions/runs/50081406601) on commit `de3793fb8faa306036cd3a19d48034720354b5a1` completed with all five jobs failing before runner allocation (`runner_id=0`, no steps). Owner-side Actions billing/entitlement/policy diagnosis remains required; do not bypass gates.

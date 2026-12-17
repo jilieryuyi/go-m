@@ -1815,3 +1815,6 @@ Confirmed via repository metadata that `jilieryuyi/go-m` is private; this alone 
 Issue #3 review found existing tests already cover cancellation, pending normalized rows, retry, and cleanup. `TestLazyTableTypeValidationUsesCallerResourceBudget` currently expects 438 bytes including schema/index/table-slot charges for one normalized row. The safe replacement needs iterator-lifetime schema/index reservation, separate pending-row and staging reservations, reservation transfer when callers switch EvaluationContexts, detach only on row publication, and retryable local cleanup in Close. The primitive `retainedByteReservation.Transfer/ReleaseBytes/Release` supports this ownership model. See `docs/P10-2212.md` for exact constraints.
 
 **Status: blocked / unverified.** No Runtime change or test pass is claimed. Whole-project estimate remains 43–53% (central 48%, low confidence).
+
+
+Latest follow-up: documentation commit `de3793fb8faa306036cd3a19d48034720354b5a1` triggered run [50081406601](https://github.com/jilieryuyi/go-m/actions/runs/50081406601); all five jobs again ended with `runner_id=0`, empty runner names, and no steps. No quality gate ran. This confirms the runner blocker on the newest main SHA; no Runtime changes or test passes are claimed.
