@@ -3718,3 +3718,17 @@ See `docs/P10-2242.md`, `docs/P10-2241.md`, `docs/P10-2237.md`, `docs/QUALITY_GA
 - [ ] Run every mandatory quality gate on one exact candidate SHA.
 
 See `docs/P10-2247.md`, `docs/P10-2237.md`, `docs/QUALITY_GATES.md`, Issue #2, and Issue #3.
+
+
+## P10-2248 — Latest CI recheck and iterator implementation gate
+
+- [x] Inspect main HEAD `af01a92bc4a0ec49b1e6c580d0746331c01545c4` and workflow run [50186047550](https://github.com/jilieryuyi/go-m/actions/runs/50186047550).
+- [x] Confirm all five jobs completed as failures with `steps=null` and `logs_url=null`.
+- [x] Re-audit the validating iterator, its consolidated tests, reservation primitives, Issue #3 design, and mandatory quality gates.
+- [x] Record the exact job IDs and preserve the distinction between runner-dispatch failure and source-level test failure in `docs/P10-2248.md`.
+- [x] Keep Runtime source and tests unchanged while no executable exact-HEAD validation path exists.
+- [ ] Repository owner resolves Actions runner allocation using run annotations, usage/billing/budget, repository/organization policy, and GitHub Support if necessary.
+- [ ] Resume direct row normalization and iterator-owned retained-byte reservation work after executable validation is restored.
+- [ ] Keep iterator tests in `runtime/table_iterator_test.go` and reservation tests in `runtime/table_reservation_test.go`; run every required quality gate on one exact candidate SHA.
+
+See `docs/P10-2248.md`, `docs/P10-2237.md`, `docs/QUALITY_GATES.md`, Issue #2, and Issue #3.
