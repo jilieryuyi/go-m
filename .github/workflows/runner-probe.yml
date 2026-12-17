@@ -20,6 +20,9 @@ jobs:
         run: |
           set -eu
           echo "runner-probe: started"
+          echo "hosted=${GITHUB_ACTIONS}"
+          echo "os=${RUNNER_OS:-unknown}"
+          echo "arch=${RUNNER_ARCH:-unknown}"
           echo "runner=${GITHUB_RUNNER:-unknown}"
           echo "run_id=${GITHUB_RUN_ID}"
           echo "sha=${GITHUB_SHA}"
