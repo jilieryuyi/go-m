@@ -6261,3 +6261,8 @@ The independent minimal ubuntu-24.04 probe was wired to run on the P10-2224 chec
 ## P10-2225 — Cross-image runner allocation comparison (2026-12-17)
 
 A same-workflow, shell-only probe was executed against both `ubuntu-latest` and `ubuntu-24.04`. Probe run `50091669246` shows both jobs failed before the first step (`steps=null`); normal Go run `50091669257` shows the same result for all five Go jobs. The probe workflow is active. The main branch is currently unprotected (`protected=false`). This strengthens the hosted-runner allocation/dispatch diagnosis while leaving the precise billing, policy, availability, or GitHub-side cause unresolved. Repository owner action is required to inspect private-repository Actions usage/budget and repository/organization policy, then escalate with run/job IDs if needed. Runtime changes remain gated; no Go checks ran. See `docs/P10-2225.md`.
+
+
+## P10-2226 — Main-branch validation enforcement audit (2026-12-17)
+
+Rechecked main at `db190ed19fd1c4da40515d3265666b00dd829898`: Go run `50091825293` still fails all five jobs before steps (`runner_id=0`). The two-label minimal probe also failed before steps for both Ubuntu labels. The branch endpoint reports protection disabled; rulesets could not be inspected because the endpoint returned HTTP 403, so their existence is unknown. Documented the distinct runner execution and merge-enforcement gaps, the required owner actions, and acceptance criteria in `docs/P10-2226.md`. No Runtime source or tests changed and no quality gate passed. Next step is owner-side runner recovery and effective required-check protection, followed by exact-SHA focused and full validation before iterator retained-owner work.
