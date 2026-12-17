@@ -3481,3 +3481,15 @@ See docs/P10-2223.md. No Runtime source change or Go test pass is claimed.
 - [ ] Resume iterator ownership implementation only after executable Go quality gates are available.
 
 See `docs/P10-2224.md`. No Runtime source change or Go test pass is claimed.
+
+
+## P10-2225 — Cross-image runner allocation comparison
+
+- [x] Run identical no-checkout shell probes on `ubuntu-latest` and `ubuntu-24.04`.
+- [x] Confirm both probe jobs fail before their first step (`steps=null`).
+- [x] Confirm the normal Go workflow's five jobs also fail before steps.
+- [x] Confirm the probe workflow is active and main branch protection is disabled.
+- [ ] Repository owner reviews private-repository Actions billing/minutes, spending limits, repository/organization Actions policy, hosted-runner availability, and GitHub service status; escalate with run/job IDs if unresolved.
+- [ ] Restore runner execution and run the complete exact-HEAD validation gate before Runtime ownership changes.
+
+See `docs/P10-2225.md`. No Go test or quality-gate pass is claimed.
