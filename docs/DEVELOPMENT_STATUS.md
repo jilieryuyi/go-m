@@ -1806,3 +1806,12 @@ Retried all failed jobs for workflow [50080108829](https://github.com/jilieryuyi
 Further static review of Issue #3 clarified that the repeated charge comes from constructor-owned schema/index and one-row table-slot reservations whose temporary containers are discarded after retaining only the normalized row. The safe design must move immutable schema/index ownership to the validating iterator, account for row-retained storage separately from temporary staging, and make schema/index refund part of retryable Close. Existing pending-row and pending-normalized-row state must remain intact. No runtime code was changed because the exact-HEAD quality gates remain unavailable. See `docs/P10-2211.md` for the detailed constraints and next sequence.
 
 **Status: blocked / unverified.** No test pass is claimed. Overall completion estimate remains 43–53% (central 48%, low confidence).
+
+
+## P10-2212 — Repository Actions context and reservation-transfer design (2026-12-17)
+
+Confirmed via repository metadata that `jilieryuyi/go-m` is private; this alone does not establish why hosted runners are not allocated. The current GitHub integration cannot inspect billing/usage, Actions policy settings, or check-run annotation payloads. Latest documentation commit `7f7ca3b5635f4ab2ba8fce0332a004dbc8fc25dd` triggered run 50080794173; all five jobs again report `runner_id=0`, empty runner names, and no steps. The existing minimal `ubuntu-24.04` runner probe also failed before steps in earlier runs. No quality gate executed.
+
+Issue #3 review found existing tests already cover cancellation, pending normalized rows, retry, and cleanup. `TestLazyTableTypeValidationUsesCallerResourceBudget` currently expects 438 bytes including schema/index/table-slot charges for one normalized row. The safe replacement needs iterator-lifetime schema/index reservation, separate pending-row and staging reservations, reservation transfer when callers switch EvaluationContexts, detach only on row publication, and retryable local cleanup in Close. The primitive `retainedByteReservation.Transfer/ReleaseBytes/Release` supports this ownership model. See `docs/P10-2212.md` for exact constraints.
+
+**Status: blocked / unverified.** No Runtime change or test pass is claimed. Whole-project estimate remains 43–53% (central 48%, low confidence).

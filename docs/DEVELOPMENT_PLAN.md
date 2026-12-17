@@ -3308,3 +3308,18 @@ Current blocker: run [49967845179 attempt 2](https://github.com/jilieryuyi/go-m/
 - [ ] Run focused and full verification; record exact SHA and actual results.
 
 Current blocker: workflow [50080108829 attempt 2](https://github.com/jilieryuyi/go-m/actions/runs/50080108829) again has five jobs with no runner and no steps. No runtime source change or quality-gate pass is claimed. See `docs/P10-2211.md`.
+
+
+## P10-2212 — Actions context and reservation ownership (2026-12-17)
+
+- [x] Confirm repository visibility and connected GitHub permission context; record that private visibility is not itself proof of the runner cause.
+- [x] Inspect latest documentation-triggered workflow; all five jobs again have `runner_id=0` and no steps.
+- [x] Verify the minimal `ubuntu-24.04` runner probe already exists; do not alter workflow gates or create a no-op trigger.
+- [x] Inspect existing validating-iterator tests and the old 438-byte budget assertion.
+- [x] Inspect `retainedByteReservation.Transfer`, `ReleaseBytes`, and `Release` semantics for context changes and retryable cleanup.
+- [ ] Repository owner inspects private-repository hosted-runner allowance, Actions billing/usage, spending budget, Actions policy, and check-run annotations; escalate to GitHub Support if needed.
+- [ ] Restore an executable exact-HEAD validation path and run every mandatory gate.
+- [ ] Implement separate iterator schema/index, pending-row, and temporary-staging reservations with context transfer; test all accounting and lifecycle cases in `runtime/table_iterator_test.go`.
+- [ ] Run focused and full quality gates on the exact implementation commit.
+
+No Runtime change or test pass is claimed. See `docs/P10-2212.md`.
