@@ -3691,3 +3691,16 @@ See `docs/P10-2240.md`, `docs/P10-2237.md`, Issue #2, and Issue #3.
 - [ ] Keep iterator regressions in `runtime/table_iterator_test.go` and reservation primitive tests in `runtime/table_reservation_test.go`; execute every quality gate on one exact SHA.
 
 See `docs/P10-2241.md`, `docs/P10-2237.md`, `docs/QUALITY_GATES.md`, Issue #2, and Issue #3.
+
+
+## P10-2242 — Latest main runner-dispatch checkpoint (2026-12-18)
+
+- [x] Inspect push workflow run [50182502214](https://github.com/jilieryuyi/go-m/actions/runs/50182502214) for main HEAD `ffdcf6ebeb43977fc7fb365dc794ecf79526aec4`.
+- [x] Inspect all five job records; each completed as failure with `steps=null` and `logs_url=null`.
+- [x] Record exact job IDs and preserve the distinction between runner/dispatch failure and source-level test failure.
+- [x] Reconfirm the accepted Issue #3 design in `docs/P10-2237.md` and the mandatory gates in `docs/QUALITY_GATES.md`.
+- [ ] Repository owner inspects the run Summary annotations, Actions policy, hosted-runner access, usage/minutes, billing, and spending budget; contact GitHub Support if unresolved.
+- [ ] Resume Runtime changes only after a real runner executes steps or an accessible exact-HEAD Go validation environment is available.
+- [ ] Keep iterator tests in `runtime/table_iterator_test.go` and reservation tests in `runtime/table_reservation_test.go`; run every required gate on one exact candidate SHA.
+
+See `docs/P10-2242.md`, `docs/P10-2241.md`, `docs/P10-2237.md`, `docs/QUALITY_GATES.md`, Issue #2, and Issue #3.
