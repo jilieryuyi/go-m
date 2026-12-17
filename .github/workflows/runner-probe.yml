@@ -5,12 +5,28 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/runner-probe.yml"
-      - "docs/P10-2224.md"
+      - "docs/P10-2225.md"
   workflow_dispatch:
 
 permissions: {}
 
 jobs:
+  probe-ubuntu-latest:
+    name: Minimal ubuntu-latest runner probe
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Confirm hosted runner assignment
+        run: |
+          set -eu
+          echo "runner-probe: started"
+          echo "runner=${GITHUB_RUNNER:-unknown}"
+          echo "run_id=${GITHUB_RUN_ID}"
+          echo "sha=${GITHUB_SHA}"
+          date -u
+          uname -a
+          echo "runner-probe: completed"
+
   probe-ubuntu-24:
     name: Minimal ubuntu-24.04 runner probe
     runs-on: ubuntu-24.04
