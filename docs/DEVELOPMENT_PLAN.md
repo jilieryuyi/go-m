@@ -3663,3 +3663,17 @@ See `docs/P10-2235.md`, `docs/P10-2229.md`, Issue #2, and Issue #3.
 - [ ] Resolve GitHub Actions runner allocation/capacity/policy blockage.
 - [ ] Resume Issue #3 implementation only with a real Go test/race validation path.
 
+
+
+## P10-2240 — Exact-main runner dispatch remains blocked
+
+- [x] Inspect main HEAD `f0a68f5a8c02551ea1be5b3a64833f075ca3a3e4` and exact-HEAD Go workflow run `50181941036`.
+- [x] Confirm all five jobs failed before runner allocation with `runner_id=0`, empty runner names, and empty step lists.
+- [x] Record the five exact job IDs and the validation limitation in `docs/P10-2240.md`.
+- [x] Preserve the Issue #3 implementation gate; no Runtime source or tests changed without executable validation.
+- [ ] Repository owner inspects Actions Summary annotations, usage/minutes, billing/spending limits, and repository/organization policy; escalate to GitHub Support if unresolved.
+- [ ] Restore a real hosted runner or provide an accessible exact-HEAD checkout.
+- [ ] Resume direct-normalizer and iterator-owned reservation work with iterator tests consolidated in `runtime/table_iterator_test.go` and reservation tests in `runtime/table_reservation_test.go`.
+- [ ] Run every mandatory quality gate on one exact candidate SHA.
+
+See `docs/P10-2240.md`, `docs/P10-2237.md`, Issue #2, and Issue #3.
