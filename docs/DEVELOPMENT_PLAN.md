@@ -3400,3 +3400,14 @@ See `docs/P10-2216.md`.
 - [ ] Run gofmt, full tests, race, vet, configured fuzz campaigns, and pinned Unicode validation on the exact candidate.
 
 See docs/P10-2217.md and Issue #3.
+
+
+## P10-2218 — Reservation test-file consolidation
+
+- [x] Merge the partial-detach, multi-hop ownership, materialization rollback, and cleanup-panic regression cases into `runtime/table_reservation_test.go`.
+- [x] Remove the redundant `runtime/table_reservation_detach_test.go`; all retained-reservation tests now live in one module test file.
+- [x] Preserve the pre-existing reservation lifecycle, transfer, refund, and concurrency coverage.
+- [ ] Run gofmt and the focused runtime reservation/materialization tests when an executable Go environment is available.
+- [ ] Continue with validating-iterator lifetime ownership and row normalization; keep all iterator tests in `runtime/table_iterator_test.go`.
+
+See commit `09144c7d749aaa54eb0d55bcf3e8baf5c345ec4e`.

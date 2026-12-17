@@ -1852,3 +1852,8 @@ The latest main commit before this documentation checkpoint was 6d0a2ed8654e6b7e
 The P10-2216 partial-detach primitive is implemented but not wired into validating iterator ownership. Runtime work remains gated until an executable Go 1.22 path is available. On resumption, keep reservation tests in runtime/table_reservation_test.go and all validating-iterator ownership/normalization/retry/cleanup tests in runtime/table_iterator_test.go; do not split same-module tests into additional files. Then implement the single-token iterator owner, ownership-aware normalization for structural and deferred rows, atomic context transfer, publication-time partial detach, and retryable Close cleanup.
 
 Whole-project estimate remains 43–53% (central 48%, low confidence). No validation pass is claimed and no project-completion increase is recorded. See docs/P10-2217.md.
+
+
+## P10-2218 — Reservation test-file consolidation (2026-12-17)
+
+Consolidated all retained-byte reservation regression coverage from `runtime/table_reservation_detach_test.go` into `runtime/table_reservation_test.go`, including partial detach, multi-hop transfer/refund, materialization publication/rollback, and cleanup failure cases. Deleted the former split test file. This follows the repository rule that tests for the same module stay together. No gofmt or Go test result is claimed because the available GitHub runner path has failed before runner allocation; rerun focused runtime tests and all quality gates when executable validation is restored. Next implementation remains the dedicated validating-iterator retained owner and shared ownership-aware row normalization, with iterator regressions kept in `runtime/table_iterator_test.go`.

@@ -6217,3 +6217,8 @@ Implemented `retainedByteReservation.DetachBytes(n)` with bounds validation, unc
 Rechecked main candidate 6d0a2ed8654e6b7e72e5778c0f1623f34cdc185c and push workflow run https://github.com/jilieryuyi/go-m/actions/runs/50084199607. All five jobs failed before runner allocation (runner_id=0, empty runner name, no steps). No Go or repository quality-gate command can be confirmed as executed. This is an infrastructure blocker, not a source-level failure or a passing result.
 
 The partial reservation detach primitive exists, but validating-iterator ownership integration remains pending. Next implementation must keep same-module tests together: reservation tests in runtime/table_reservation_test.go, iterator ownership and retry tests in runtime/table_iterator_test.go. Runtime changes remain gated on a working Go 1.22 execution path. Overall estimate unchanged at 43–53% (central 48%, low confidence).
+
+
+## P10-2218 — Reservation test organization (2026-12-17)
+
+Merged `runtime/table_reservation_detach_test.go` into `runtime/table_reservation_test.go` and deleted the redundant file. Reservation ownership, transfer, partial refund/detach, materialization, and cleanup regressions now share one test file. No test pass is claimed; executable Go validation remains blocked by runner allocation. Overall capability estimate unchanged at 43–53% (central 48%, low confidence).
