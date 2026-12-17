@@ -1881,3 +1881,8 @@ Source inspection found that deferred-row normalization in both table constructo
 ## P10-2222 — Iterator ownership lifecycle checkpoint (2026-12-17)
 
 Re-audited validatingTableIterator: it retains pendingRow/pendingRowNormalized without an iterator-lifetime byte owner; its temporary newTableWithContext normalization token is detached before publication, and Close clears pending normalized state without a token to refund/retry. normalizeLazyTableRow still rebuilds the schema index and allocates staging buffers per deferred row. The consolidated test locations remain runtime/table_iterator_test.go and runtime/table_reservation_test.go. Exact-main push workflow 50090118980 failed all five jobs with steps=null, so no Go validation can be claimed. No Runtime source changed. See docs/P10-2222.md.
+
+
+## P10-2223 — Exact-HEAD CI retry (2026-12-17)
+
+Retried failed jobs for exact main HEAD fe3d8d41e719442245ebeda5278035028c15894c using workflow run 50090707122. All five jobs again completed with failure; every job exposed steps=null and logs_url=null, including runner-smoke. This is a runner/dispatch evidence failure, not a Go test assertion or compilation result. No gofmt, tests, race, vet, fuzz, or Unicode validation is confirmed. Runtime implementation remains gated on a working runner. No Runtime source/tests changed. See docs/P10-2223.md.
