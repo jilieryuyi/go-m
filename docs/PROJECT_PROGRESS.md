@@ -6276,3 +6276,8 @@ Rechecked main at `468e037984d841a989649526c9982f211373608e`. Go run `5009230739
 ## P10-2228 — Repeated runner/log retrieval confirmation (2026-12-17)
 
 Latest Go run `50092662725` on main again failed all five jobs before steps. Three job-log retrieval attempts returned `BlobNotFound`; two preceding runs also had no steps. Runner dispatch remains unresolved. No Go tests or other quality gates ran or passed, and Runtime remains unmodified/unverified. Added `docs/P10-2228.md`.
+
+
+## P10-2229 — Validating iterator accounting design (2026-12-17)
+
+Advanced Issue #3 from general static review to an implementation-ready ownership design. The concrete path is now documented: reusable schema index, direct Record normalization (no temporary one-row Table), iterator-owned pending-row reservation, publication-time detach, atomic context transfer, and retryable local cleanup. Added a focused acceptance matrix to `docs/P10-2229.md`. Runtime remains unchanged pending executable validation; latest Go run `50093059449` failed before steps.
