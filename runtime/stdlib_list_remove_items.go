@@ -31,14 +31,25 @@ func listRemoveItemsValue(listValue Value, valuesValue Value, context *Evaluatio
 	var itemIndex int
 	var completedOutput Value
 	var hasCompletedOutput bool
+	var completedOutputIndex int64
 	var terminalErr error
 	var releaseIterator func(error) error = func(err error) error {
 		return finishListStreamIterator(&iterator, err, "List.RemoveItems")
 	}
 
-	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
+	generator.next = func(callContext *EvaluationContext, outputIndex int64) (Value, bool, error) {
 		if terminalErr != nil {
 			return Value{}, false, terminalErr
+		}
+		if hasCompletedOutput && outputIndex == completedOutputIndex {
+			result := completedOutput
+			completedOutput = Value{}
+			hasCompletedOutput = false
+			return result, true, nil
+		}
+		if hasCompletedOutput && outputIndex > completedOutputIndex {
+			completedOutput = Value{}
+			hasCompletedOutput = false
 		}
 		if callContext == nil {
 			callContext = NewEvaluationContext()
@@ -75,15 +86,6 @@ func listRemoveItemsValue(listValue Value, valuesValue Value, context *Evaluatio
 			iterator = created
 		}
 		for {
-			if hasCompletedOutput {
-				if err := callContext.HostContext().Err(); err != nil {
-					return Value{}, false, err
-				}
-				result := completedOutput
-				completedOutput = Value{}
-				hasCompletedOutput = false
-				return result, true, nil
-			}
 			if !hasPending {
 				item, ok, nextErr := iterator.NextWithContext(callContext)
 				if nextErr != nil {
@@ -121,16 +123,14 @@ func listRemoveItemsValue(listValue Value, valuesValue Value, context *Evaluatio
 				continue
 			}
 			completedOutput = pending
+			completedOutputIndex = outputIndex
 			hasCompletedOutput = true
 			pending = Value{}
 			hasPending = false
 			if err := callContext.HostContext().Err(); err != nil {
 				return Value{}, false, err
 			}
-			result := completedOutput
-			completedOutput = Value{}
-			hasCompletedOutput = false
-			return result, true, nil
+			return completedOutput, true, nil
 		}
 	}
 	return Value{kind: KindList, listGenerator: generator}, nil

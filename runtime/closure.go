@@ -35,9 +35,9 @@ func (f ExpressionEvaluatorFunc) Evaluate(expression ast.Expr, environment *Envi
 
 // Closure is an M function paired with its lexical environment.
 type Closure struct {
-	function  *ast.FunctionExpr
-	captured  *Environment
-	evaluator ExpressionEvaluator
+	function     *ast.FunctionExpr
+	captured     *Environment
+	evaluator    ExpressionEvaluator
 	compiledBody compiledExpression
 }
 
@@ -69,7 +69,9 @@ func newCompiledClosure(function *ast.FunctionExpr, captured *Environment, evalu
 }
 
 func (c *Closure) Function() *ast.FunctionExpr {
-	if c == nil { return nil }
+	if c == nil {
+		return nil
+	}
 	return ast.CloneFunctionExpr(c.function)
 }
 
@@ -82,9 +84,13 @@ func (c *Closure) FunctionType() semantic.Type {
 	}
 	typeInfo := semantic.Type{Kind: semantic.TypeFunction}
 	for _, parameter := range c.function.Parameters {
-		if parameter == nil { continue }
+		if parameter == nil {
+			continue
+		}
 		name := ""
-		if parameter.Name != nil { name = parameter.Name.Name }
+		if parameter.Name != nil {
+			name = parameter.Name.Name
+		}
 		parameterType := semantic.TypeFromAST(parameter.Type)
 		typeInfo.Parameters = append(typeInfo.Parameters, semantic.FunctionTypeParameter{
 			Name: name, Type: parameterType, Optional: parameter.Optional,
@@ -96,13 +102,17 @@ func (c *Closure) FunctionType() semantic.Type {
 }
 
 func (c *Closure) CapturedEnvironment() *Environment {
-	if c == nil { return nil }
+	if c == nil {
+		return nil
+	}
 	return c.captured
 }
 
 func (c *Closure) Call(arguments []Value) Value {
 	value, err := c.Invoke(arguments)
-	if err != nil { return ErrorValue(err.Error(), TextValue(err.Error())) }
+	if err != nil {
+		return ErrorValue(err.Error(), TextValue(err.Error()))
+	}
 	return value
 }
 
@@ -139,16 +149,36 @@ func (c *Closure) invokeWithContextForCompletionBoundary(arguments []Value, cont
 }
 
 func (c *Closure) invokeWithThunksAndCompletionCheck(arguments []*Thunk, context *EvaluationContext, checkCompletion bool) (Value, error) {
-	if c == nil || c.function == nil || c.captured == nil { return Value{}, ErrInvalidClosure }
-	if c.evaluator == nil { return Value{}, ErrMissingBodyEvaluator }
-	if context == nil { context = NewEvaluationContext() }
-	if err := checkInvocationContext(context); err != nil { return Value{}, err }
-	leaveDepth, depthErr := context.enterEvaluationDepth()
-	if depthErr != nil { return Value{}, depthErr }
-	defer leaveDepth()
+	if c == nil || c.function == nil || c.captured == nil {
+		return Value{}, ErrInvalidClosure
+	}
+	if c.evaluator == nil {
+		return Value{}, ErrMissingBodyEvaluator
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if err := checkInvocationContext(context); err != nil {
+		return Value{}, err
+	}
+	// Built-in and compiled bodies charge their own root evaluation frame.
+	// Adding another frame for the closure invocation would consume the
+	// callback depth budget before the body can resolve its callable. Custom
+	// contextual evaluators keep the closure frame because they do not
+	// necessarily account for invocation depth themselves.
+	_, builtInEvaluator := c.evaluator.(*Evaluator)
+	if c.compiledBody == nil && !builtInEvaluator {
+		leaveDepth, depthErr := context.enterEvaluationDepth()
+		if depthErr != nil {
+			return Value{}, depthErr
+		}
+		defer leaveDepth()
+	}
 	parameters := c.function.Parameters
 	signature, signatureErr := closureCallParameters(parameters)
-	if signatureErr != nil { return Value{}, signatureErr }
+	if signatureErr != nil {
+		return Value{}, signatureErr
+	}
 	frame, frameErr := prepareCallableArgumentFrame(signature, arguments, "")
 	if frameErr != nil {
 		return Value{}, frameErr
@@ -196,7 +226,9 @@ func (c *Closure) invokeWithThunksAndCompletionCheck(arguments []*Thunk, context
 		return Value{}, err
 	}
 	if checkCompletion && !context.postCancellationDeferred() {
-		if err := checkInvocationCompletionContext(context); err != nil { return Value{}, err }
+		if err := checkInvocationCompletionContext(context); err != nil {
+			return Value{}, err
+		}
 	}
 	if c.function.ReturnType != nil {
 		expected := semantic.SubstituteType(semantic.TypeFromAST(c.function.ReturnType), substitution)

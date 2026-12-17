@@ -3,6 +3,7 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math/big"
 	"sort"
@@ -38,30 +39,30 @@ const (
 // accessors copy mutable containers so callers cannot mutate stored values
 // through slices or big.Rat pointers.
 type Value struct {
-	kind     Kind
-	logical  bool
-	number   *big.Rat
-	text     string
-	list     []Value
-	lazyList []*Thunk
-	lazyFields []LazyRecordField
-	listRange *numericListRange
-	listView *listViewData
-	listConcat *listConcatData
-	listZip *listZipData
-	listGenerator *listGeneratorData
-	record   []RecordField
-	recordIndex map[string]int
-	lazyRecordIndex map[string]int
-	function Callable
-	typeInfo semantic.Type
-	err      *Error
-	table    *Table
+	kind             Kind
+	logical          bool
+	number           *big.Rat
+	text             string
+	list             []Value
+	lazyList         []*Thunk
+	lazyFields       []LazyRecordField
+	listRange        *numericListRange
+	listView         *listViewData
+	listConcat       *listConcatData
+	listZip          *listZipData
+	listGenerator    *listGeneratorData
+	record           []RecordField
+	recordIndex      map[string]int
+	lazyRecordIndex  map[string]int
+	function         Callable
+	typeInfo         semantic.Type
+	err              *Error
+	table            *Table
 	embeddedDocument *EmbeddedDocument
-	temporal Temporal
-	duration Duration
-	declaredType *semantic.Type
-	metadata *Value
+	temporal         Temporal
+	duration         Duration
+	declaredType     *semantic.Type
+	metadata         *Value
 }
 
 // RecordField is an ordered field in an M record value.
@@ -73,7 +74,7 @@ type RecordField struct {
 // Error is an M error value. Reason is retained as a value rather than being
 // flattened to text, allowing later error-record and try/catch support.
 type LazyRecordField struct {
-	Name string
+	Name  string
 	Thunk *Thunk
 }
 
@@ -118,12 +119,15 @@ func TextValue(value string) Value {
 }
 
 func ListValue(items ...Value) Value {
-	return Value{kind: KindList, list: append([]Value(nil), items...)}
+	return Value{kind: KindList, list: append([]Value{}, items...)}
 }
 
 // listValueOwned wraps a slice whose backing storage is exclusively owned by
 // an immutable runtime object. The slice must never be mutated after transfer.
 func listValueOwned(items []Value) Value {
+	if items == nil {
+		items = []Value{}
+	}
 	return Value{kind: KindList, list: items}
 }
 
@@ -180,7 +184,9 @@ func (v Value) EmbeddedDocument() (*EmbeddedDocument, bool) {
 
 // TemporalValue wraps a validated temporal scalar as an M runtime value.
 func TemporalValue(value Temporal) (Value, error) {
-	if !value.IsValid() { return Value{}, fmt.Errorf("invalid temporal value") }
+	if !value.IsValid() {
+		return Value{}, fmt.Errorf("invalid temporal value")
+	}
 	return Value{kind: KindTemporal, temporal: value}, nil
 }
 
@@ -191,7 +197,9 @@ func (v Value) Temporal() (Temporal, bool) {
 
 // DurationValue wraps an exact time span as an M runtime value.
 func DurationValue(value Duration) (Value, error) {
-	if !value.IsValid() { return Value{}, fmt.Errorf("invalid duration value") }
+	if !value.IsValid() {
+		return Value{}, fmt.Errorf("invalid duration value")
+	}
 	seconds, _ := value.Seconds()
 	duration, _ := DurationFromSeconds(seconds)
 	return Value{kind: KindDuration, duration: duration}, nil
@@ -199,7 +207,9 @@ func DurationValue(value Duration) (Value, error) {
 
 // Duration returns a defensive copy of the duration scalar.
 func (v Value) Duration() (Duration, bool) {
-	if v.kind != KindDuration || !v.duration.IsValid() { return Duration{}, false }
+	if v.kind != KindDuration || !v.duration.IsValid() {
+		return Duration{}, false
+	}
 	seconds, _ := v.duration.Seconds()
 	value, _ := DurationFromSeconds(seconds)
 	return value, true
@@ -207,7 +217,9 @@ func (v Value) Duration() (Duration, bool) {
 
 // TableValue wraps an immutable table snapshot as an M value.
 func TableValue(table *Table) Value {
-	if table == nil { return Value{} }
+	if table == nil {
+		return Value{}
+	}
 	return Value{kind: KindTable, table: table.clone()}
 }
 
@@ -215,20 +227,26 @@ func TableValue(table *Table) Value {
 // Unlike TableValue, it does not clone the row/schema backing slices: callers
 // must relinquish all mutable aliases after calling this helper.
 func tableValueOwned(table *Table) Value {
-	if table == nil { return Value{} }
+	if table == nil {
+		return Value{}
+	}
 	return Value{kind: KindTable, table: table}
 }
 
 // Table returns an independent table snapshot.
 func (v Value) Table() (*Table, bool) {
-	if v.kind != KindTable || v.table == nil { return nil, false }
+	if v.kind != KindTable || v.table == nil {
+		return nil, false
+	}
 	return v.table.clone(), true
 }
 
 // DeclaredType returns the optional M type annotation attached by Value.ReplaceType.
 // The returned type is a deep copy; callers cannot mutate the value's metadata.
 func (v Value) DeclaredType() (semantic.Type, bool) {
-	if v.declaredType == nil { return semantic.Type{}, false }
+	if v.declaredType == nil {
+		return semantic.Type{}, false
+	}
 	return cloneType(*v.declaredType), true
 }
 
@@ -240,17 +258,18 @@ func (v Value) WithDeclaredType(valueType semantic.Type) Value {
 	return v
 }
 
-
- // Metadata returns the metadata record attached by the M `meta` operator.
- // The returned Value is a snapshot; false means no metadata was attached.
- func (v Value) Metadata() (Value, bool) {
-	if v.metadata == nil { return Value{}, false }
+// Metadata returns the metadata record attached by the M `meta` operator.
+// The returned Value is a snapshot; false means no metadata was attached.
+func (v Value) Metadata() (Value, bool) {
+	if v.metadata == nil {
+		return Value{}, false
+	}
 	return *v.metadata, true
- }
+}
 
- // WithMetadata attaches an M record as metadata without changing the value's
- // underlying kind or payload. Metadata is stored as an immutable snapshot.
- // WithoutMetadata returns the same value with its M metadata record cleared.
+// WithMetadata attaches an M record as metadata without changing the value's
+// underlying kind or payload. Metadata is stored as an immutable snapshot.
+// WithoutMetadata returns the same value with its M metadata record cleared.
 // Other annotations, including the runtime's declared-type annotation, are untouched.
 func (v Value) WithoutMetadata() Value {
 	v.metadata = nil
@@ -258,11 +277,13 @@ func (v Value) WithoutMetadata() Value {
 }
 
 func (v Value) WithMetadata(metadata Value) (Value, error) {
-	if metadata.Kind() != KindRecord { return Value{}, fmt.Errorf("%w: metadata must be a record", ErrTypeMismatch) }
+	if metadata.Kind() != KindRecord {
+		return Value{}, fmt.Errorf("%w: metadata must be a record", ErrTypeMismatch)
+	}
 	copy := metadata
 	v.metadata = &copy
 	return v, nil
- }
+}
 
 // WithMergedMetadata implements M's metadata-combination semantics: existing
 // fields are retained and fields in the new record take precedence.
@@ -312,7 +333,9 @@ func (v Value) IsRecordLike() bool {
 // recordBackingValue returns the record storage exposed by a record-like value.
 // It does not force lazy fields and is intended for runtime internals only.
 func (v Value) recordBackingValue() (Value, bool) {
-	if v.kind == KindRecord { return v, true }
+	if v.kind == KindRecord {
+		return v, true
+	}
 	if v.kind == KindEmbeddedDocument && v.embeddedDocument != nil && v.embeddedDocument.document != nil {
 		backing := v.embeddedDocument.document.exports
 		return backing, backing.kind == KindRecord
@@ -335,26 +358,44 @@ func (v Value) Text() (string, bool) {
 	return v.text, v.kind == KindText
 }
 
+// listBackingValid distinguishes a valid empty eager list, whose backing
+// slice is non-nil, from a zero value tagged as KindList with no representation.
+func (v Value) listBackingValid() bool {
+	if v.kind != KindList {
+		return false
+	}
+	return v.list != nil || v.lazyList != nil || v.listRange != nil || v.listView != nil ||
+		v.listConcat != nil || v.listZip != nil || v.listGenerator != nil
+}
+
 func (v Value) List() ([]Value, bool) {
-	if v.kind != KindList || v.lazyList != nil || v.listRange != nil || v.listView != nil || v.listConcat != nil || v.listZip != nil || v.listGenerator != nil {
+	if !v.listBackingValid() || v.lazyList != nil || v.listRange != nil || v.listView != nil || v.listConcat != nil || v.listZip != nil || v.listGenerator != nil {
 		return nil, false
 	}
-	return append([]Value(nil), v.list...), true
+	return append([]Value{}, v.list...), true
 }
 
 // ListWithContext materializes a list in index order. Lazy elements are forced
 // only when requested, and the supplied context preserves cycle detection.
 func (v Value) ListWithContext(context *EvaluationContext) ([]Value, error) {
-	if v.kind != KindList { return nil, ErrTypeMismatch }
-	if context == nil { context = NewEvaluationContext() }
+	if v.kind != KindList {
+		return nil, ErrTypeMismatch
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	length := int64(0)
 	knownLength := v.listGenerator == nil
 	if knownLength {
 		length, _ = v.ListLength()
-		if length > int64(int(^uint(0)>>1)) { return nil, ErrListTooLarge }
+		if length > int64(int(^uint(0)>>1)) {
+			return nil, ErrListTooLarge
+		}
 	}
 	iterator, err := NewListIterator(v, context)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	// Materialization owns this cursor. Release its list and evaluation-context
 	// references on success, cancellation, budget failure, or producer error.
 	defer iterator.Close()
@@ -375,11 +416,17 @@ func (v Value) ListWithContext(context *EvaluationContext) ([]Value, error) {
 	}
 	for {
 		item, ok, nextErr := iterator.Next()
-		if nextErr != nil { return nil, nextErr }
-		if !ok { break }
+		if nextErr != nil {
+			return nil, nextErr
+		}
+		if !ok {
+			break
+		}
 		if !knownLength {
 			result, err = growBudgetedValueSlice(result, context, "Value.ListWithContext")
-			if err != nil { return nil, err }
+			if err != nil {
+				return nil, err
+			}
 		}
 		result = append(result, item)
 	}
@@ -389,37 +436,65 @@ func (v Value) ListWithContext(context *EvaluationContext) ([]Value, error) {
 // ListLength returns a known list length without evaluating dynamic generators.
 // Use ListLengthWithContext when the caller explicitly permits consuming a generator.
 func (v Value) ListLength() (int64, bool) {
-	if v.kind != KindList { return 0, false }
-	if v.listRange != nil { return v.listRange.length, true }
-	if v.listView != nil { return v.listView.length, true }
-	if v.listConcat != nil { return v.listConcat.length, true }
-	if v.listZip != nil { return v.listZip.length, true }
-	if v.listGenerator != nil { return 0, false }
-	if v.lazyList != nil { return int64(len(v.lazyList)), true }
+	if !v.listBackingValid() {
+		return 0, false
+	}
+	if v.listRange != nil {
+		return v.listRange.length, true
+	}
+	if v.listView != nil {
+		return v.listView.length, true
+	}
+	if v.listConcat != nil {
+		return v.listConcat.length, true
+	}
+	if v.listZip != nil {
+		return v.listZip.length, true
+	}
+	if v.listGenerator != nil {
+		return 0, false
+	}
+	if v.lazyList != nil {
+		return int64(len(v.lazyList)), true
+	}
 	return int64(len(v.list)), true
 }
 
 // ListLengthWithContext returns the finite length, completing a dynamic list only when required.
 func (v Value) ListLengthWithContext(context *EvaluationContext) (int64, error) {
-	if context == nil { context = NewEvaluationContext() }
-	if v.kind != KindList { return 0, ErrTypeMismatch }
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if v.kind != KindList {
+		return 0, ErrTypeMismatch
+	}
 	if v.listGenerator != nil {
 		iterator, err := NewListIterator(v, context)
-		if err != nil { return 0, err }
+		if err != nil {
+			return 0, err
+		}
 		// Length discovery may stop on any producer or budget error. Always
 		// release the traversal cursor before returning to the caller.
 		defer iterator.Close()
 		var length int64
 		for {
 			_, ok, nextErr := iterator.Next()
-			if nextErr != nil { return 0, nextErr }
-			if !ok { return length, nil }
-			if length == int64(^uint64(0)>>1) { return 0, ErrListTooLarge }
+			if nextErr != nil {
+				return 0, nextErr
+			}
+			if !ok {
+				return length, nil
+			}
+			if length == int64(^uint64(0)>>1) {
+				return 0, ErrListTooLarge
+			}
 			length++
 		}
 	}
 	length, ok := v.ListLength()
-	if !ok { return 0, ErrTypeMismatch }
+	if !ok {
+		return 0, ErrTypeMismatch
+	}
 	return length, nil
 }
 
@@ -432,15 +507,25 @@ func (v Value) ListItem(context *EvaluationContext, index int64) (Value, error) 
 // cache budget charges because iterator row accounting owns that budget; the
 // direct ListItem API keeps exact cache-allocation accounting.
 func (v Value) listItemWithContextMode(context *EvaluationContext, index int64, traversal bool) (Value, error) {
-	if context == nil { context = NewEvaluationContext() }
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	// All list representations share the same consumer cancellation boundary.
 	// Check before bounds, cache, or composition reads so immutable and
 	// composite lists do not silently bypass cancellation semantics.
-	if err := context.HostContext().Err(); err != nil { return Value{}, err }
-	if v.kind != KindList { return Value{}, ErrTypeMismatch }
-	if index < 0 { return Value{}, ErrListIndexOutOfRange }
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, err
+	}
+	if v.kind != KindList {
+		return Value{}, ErrTypeMismatch
+	}
+	if index < 0 {
+		return Value{}, ErrListIndexOutOfRange
+	}
 	if v.listRange != nil {
-		if index >= v.listRange.length { return Value{}, ErrListIndexOutOfRange }
+		if index >= v.listRange.length {
+			return Value{}, ErrListIndexOutOfRange
+		}
 		delta := new(big.Int).Mul(big.NewInt(index), v.listRange.step)
 		n := new(big.Int).Add(v.listRange.start, delta)
 		// n and the Rat are freshly allocated here, so transferring ownership
@@ -448,15 +533,23 @@ func (v Value) listItemWithContextMode(context *EvaluationContext, index int64, 
 		return Value{kind: KindNumber, number: new(big.Rat).SetInt(n)}, nil
 	}
 	if v.listConcat != nil {
-		if index >= v.listConcat.length { return Value{}, ErrListIndexOutOfRange }
+		if index >= v.listConcat.length {
+			return Value{}, ErrListIndexOutOfRange
+		}
 		segment := sort.Search(len(v.listConcat.ends), func(i int) bool { return index < v.listConcat.ends[i] })
 		start := int64(0)
-		if segment > 0 { start = v.listConcat.ends[segment-1] }
+		if segment > 0 {
+			start = v.listConcat.ends[segment-1]
+		}
 		return v.listConcat.segments[segment].listItemWithContextMode(context, index-start, traversal)
 	}
-	if v.listGenerator != nil { return v.listGenerator.itemWithCacheBudget(context, index, !traversal) }
+	if v.listGenerator != nil {
+		return v.listGenerator.itemWithCacheBudget(context, index, !traversal)
+	}
 	if v.listZip != nil {
-		if index >= v.listZip.length { return Value{}, ErrListIndexOutOfRange }
+		if index >= v.listZip.length {
+			return Value{}, ErrListIndexOutOfRange
+		}
 		// Reserve the complete tuple before evaluating any source. This keeps
 		// a rejected allocation from consuming source work or partially
 		// publishing a zipped row.
@@ -464,38 +557,55 @@ func (v Value) listItemWithContextMode(context *EvaluationContext, index int64, 
 		for range v.listZip.sources {
 			var err error
 			items, err = growBudgetedValueSlice(items, context, "List.Zip item")
-			if err != nil { return Value{}, err }
+			if err != nil {
+				return Value{}, err
+			}
 			items = append(items, Value{})
 		}
 		for i, source := range v.listZip.sources {
 			item, err := source.listItemWithContextMode(context, index, true)
-			if err != nil { return Value{}, err }
+			if err != nil {
+				return Value{}, err
+			}
 			items[i] = item
 		}
 		// items is newly allocated and exclusively owned by this Value.
 		return Value{kind: KindList, list: items}, nil
 	}
 	if v.listView != nil {
-		if index >= v.listView.length { return Value{}, ErrListIndexOutOfRange }
+		if index >= v.listView.length {
+			return Value{}, ErrListIndexOutOfRange
+		}
 		sourceIndex := v.listView.start + index*v.listView.step
 		item, err := v.listView.source.listItemWithContextMode(context, sourceIndex, traversal)
-		if err != nil { return Value{}, err }
+		if err != nil {
+			return Value{}, err
+		}
 		if v.listView.transform != nil {
 			item, err = invokeHostFunctionWithBudgetedArg(*v.listView.transform, item, context, "List.Transform view callback")
-			if err != nil { return Value{}, fmt.Errorf("List.Transform item %d: %w", index, err) }
+			if err != nil {
+				return Value{}, fmt.Errorf("List.Transform item %d: %w", index, err)
+			}
 		}
 		return item, nil
 	}
 	if v.lazyList != nil {
-		if index >= int64(len(v.lazyList)) { return Value{}, ErrListIndexOutOfRange }
+		if index >= int64(len(v.lazyList)) {
+			return Value{}, ErrListIndexOutOfRange
+		}
 		return v.lazyList[index].Force(context)
 	}
-	if index >= int64(len(v.list)) { return Value{}, ErrListIndexOutOfRange }
+	if index >= int64(len(v.list)) {
+		return Value{}, ErrListIndexOutOfRange
+	}
 	return v.list[index], nil
 }
 
-type numericListRange struct { start *big.Int; step *big.Int; length int64 }
-
+type numericListRange struct {
+	start  *big.Int
+	step   *big.Int
+	length int64
+}
 
 // listConcatValue builds an indexed concatenation when every segment has a
 // known finite length. It does not force segment elements; generated segments
@@ -553,13 +663,20 @@ func listConcatValue(segments []Value) (Value, bool) {
 	}
 	return Value{kind: KindList, listConcat: &listConcatData{
 		segments: flat,
-		ends: ends,
-		length: total,
+		ends:     ends,
+		length:   total,
 	}}, true
 }
 
-type listConcatData struct { segments []Value; ends []int64; length int64 }
-type listZipData struct { sources []Value; length int64 }
+type listConcatData struct {
+	segments []Value
+	ends     []int64
+	length   int64
+}
+type listZipData struct {
+	sources []Value
+	length  int64
+}
 
 type listGeneratorState uint8
 
@@ -667,18 +784,18 @@ func (g *listGeneratorData) lifecycleStateLocked() listGeneratorState {
 }
 
 type listGeneratorData struct {
-	mu         sync.Mutex
-	cond       *sync.Cond
-	generating bool
-	waiters    int
-	items      []Value
-	pendingValue Value
+	mu              sync.Mutex
+	cond            *sync.Cond
+	generating      bool
+	waiters         int
+	items           []Value
+	pendingValue    Value
 	hasPendingValue bool
-	done       bool
-	err        error
-	next       func(*EvaluationContext, int64) (Value, bool, error)
-	pipeline   *listTransformPipeline
-	records    *tableRecordsListState
+	done            bool
+	err             error
+	next            func(*EvaluationContext, int64) (Value, bool, error)
+	pipeline        *listTransformPipeline
+	records         *tableRecordsListState
 }
 
 // item returns a memoized item, allowing exactly one producer callback at a
@@ -790,9 +907,11 @@ func (g *listGeneratorData) itemWithCacheBudget(ctx *EvaluationContext, index in
 		// owner's cancellation while holding the publication mutex so a
 		// canceled evaluation cannot publish a value or permanent error.
 		if contextErr := ctx.HostContext().Err(); contextErr != nil {
-			value = Value{}
-			ok = false
-			produceErr = contextErr
+			if produceErr == nil || !errors.Is(produceErr, contextErr) {
+				value = Value{}
+				ok = false
+				produceErr = contextErr
+			}
 		}
 		if produceErr == nil && ok {
 			grown, growErr := growCache(g.items)
@@ -847,10 +966,10 @@ func produceListGeneratorItem(next func(*EvaluationContext, int64) (Value, bool,
 }
 
 type listViewData struct {
-	source Value
-	start int64
-	step int64
-	length int64
+	source    Value
+	start     int64
+	step      int64
+	length    int64
 	transform *Value
 }
 
@@ -887,7 +1006,7 @@ func listViewValue(source Value, start, step, length int64, transform *Value) Va
 }
 
 func lazyListValue(items []*Thunk) Value {
-	return Value{kind: KindList, lazyList: append([]*Thunk(nil), items...)}
+	return Value{kind: KindList, lazyList: append([]*Thunk{}, items...)}
 }
 
 func numericRangeValue(start *big.Int, length int64) Value {
@@ -913,50 +1032,84 @@ func lazyRecordValue(fields []LazyRecordField) Value {
 // RecordFieldAtWithContext retrieves one ordered record field without
 // materializing or forcing the remaining fields.
 func (v Value) RecordFieldAtWithContext(index int64, context *EvaluationContext) (RecordField, error) {
-	if context == nil { context = NewEvaluationContext() }
-	if err := context.HostContext().Err(); err != nil { return RecordField{}, err }
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return RecordField{}, err
+	}
 	if v.kind == KindEmbeddedDocument {
-		if v.embeddedDocument == nil || v.embeddedDocument.document == nil { return RecordField{}, ErrInvalidEmbeddedDocument }
+		if v.embeddedDocument == nil || v.embeddedDocument.document == nil {
+			return RecordField{}, ErrInvalidEmbeddedDocument
+		}
 		return v.embeddedDocument.document.exports.RecordFieldAtWithContext(index, context)
 	}
-	if v.kind != KindRecord { return RecordField{}, ErrTypeMismatch }
-	if index < 0 { return RecordField{}, ErrListIndexOutOfRange }
+	if v.kind != KindRecord {
+		return RecordField{}, ErrTypeMismatch
+	}
+	if index < 0 {
+		return RecordField{}, ErrListIndexOutOfRange
+	}
 	if v.lazyFields != nil {
-		if index >= int64(len(v.lazyFields)) { return RecordField{}, ErrListIndexOutOfRange }
+		if index >= int64(len(v.lazyFields)) {
+			return RecordField{}, ErrListIndexOutOfRange
+		}
 		field := v.lazyFields[index]
 		value, err := field.Thunk.Force(context)
-		if err != nil { return RecordField{}, err }
+		if err != nil {
+			return RecordField{}, err
+		}
 		return RecordField{Name: field.Name, Value: value}, nil
 	}
-	if index >= int64(len(v.record)) { return RecordField{}, ErrListIndexOutOfRange }
+	if index >= int64(len(v.record)) {
+		return RecordField{}, ErrListIndexOutOfRange
+	}
 	return v.record[index], nil
 }
 
 // RecordFieldCount returns the number of fields without forcing lazy values.
 func (v Value) RecordFieldCount() (int64, bool) {
 	if v.kind == KindEmbeddedDocument {
-		if v.embeddedDocument == nil || v.embeddedDocument.document == nil { return 0, false }
+		if v.embeddedDocument == nil || v.embeddedDocument.document == nil {
+			return 0, false
+		}
 		return v.embeddedDocument.document.exports.RecordFieldCount()
 	}
-	if v.kind != KindRecord { return 0, false }
-	if v.lazyFields != nil { return int64(len(v.lazyFields)), true }
+	if v.kind != KindRecord {
+		return 0, false
+	}
+	if v.lazyFields != nil {
+		return int64(len(v.lazyFields)), true
+	}
 	return int64(len(v.record)), true
 }
 
 // FieldsWithContext forces record fields in declaration order.
 func (v Value) FieldsWithContext(context *EvaluationContext) ([]RecordField, error) {
-	if context == nil { context = NewEvaluationContext() }
-	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return nil, err
+	}
 	if v.kind == KindEmbeddedDocument {
-		if v.embeddedDocument == nil || v.embeddedDocument.document == nil { return nil, ErrInvalidEmbeddedDocument }
+		if v.embeddedDocument == nil || v.embeddedDocument.document == nil {
+			return nil, ErrInvalidEmbeddedDocument
+		}
 		return v.embeddedDocument.document.exports.FieldsWithContext(context)
 	}
-	if v.kind != KindRecord { return nil, ErrTypeMismatch }
-	if v.lazyFields == nil { return append([]RecordField(nil), v.record...), nil }
+	if v.kind != KindRecord {
+		return nil, ErrTypeMismatch
+	}
+	if v.lazyFields == nil {
+		return append([]RecordField(nil), v.record...), nil
+	}
 	fields := make([]RecordField, len(v.lazyFields))
 	for i, field := range v.lazyFields {
 		value, err := field.Thunk.Force(context)
-		if err != nil { return nil, err }
+		if err != nil {
+			return nil, err
+		}
 		fields[i] = RecordField{Name: field.Name, Value: value}
 	}
 	return fields, nil
@@ -964,13 +1117,21 @@ func (v Value) FieldsWithContext(context *EvaluationContext) ([]RecordField, err
 
 // FieldWithContext evaluates only the requested field of a record.
 func (v Value) FieldWithContext(name string, context *EvaluationContext) (Value, bool, error) {
-	if context == nil { context = NewEvaluationContext() }
-	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
 	if v.kind == KindEmbeddedDocument {
-		if v.embeddedDocument == nil || v.embeddedDocument.document == nil { return Value{}, false, ErrInvalidEmbeddedDocument }
+		if v.embeddedDocument == nil || v.embeddedDocument.document == nil {
+			return Value{}, false, ErrInvalidEmbeddedDocument
+		}
 		return v.embeddedDocument.document.exports.FieldWithContext(name, context)
 	}
-	if v.kind != KindRecord { return Value{}, false, ErrTypeMismatch }
+	if v.kind != KindRecord {
+		return Value{}, false, ErrTypeMismatch
+	}
 	if v.lazyFields != nil {
 		if index, exists := v.lazyRecordIndex[name]; exists {
 			value, err := v.lazyFields[index].Thunk.Force(context)
@@ -1003,25 +1164,35 @@ func (v Value) recordFieldsView() ([]RecordField, bool) {
 
 func (v Value) Fields() ([]RecordField, bool) {
 	if v.kind == KindEmbeddedDocument {
-		if v.embeddedDocument == nil || v.embeddedDocument.document == nil { return nil, false }
+		if v.embeddedDocument == nil || v.embeddedDocument.document == nil {
+			return nil, false
+		}
 		return v.embeddedDocument.document.exports.Fields()
 	}
-	if v.kind != KindRecord || v.lazyFields != nil { return nil, false }
+	if v.kind != KindRecord || v.lazyFields != nil {
+		return nil, false
+	}
 	return append([]RecordField(nil), v.record...), true
 }
 
 func (v Value) Field(name string) (Value, bool) {
 	if v.kind == KindEmbeddedDocument {
-		if v.embeddedDocument == nil || v.embeddedDocument.document == nil { return Value{}, false }
+		if v.embeddedDocument == nil || v.embeddedDocument.document == nil {
+			return Value{}, false
+		}
 		return v.embeddedDocument.document.exports.Field(name)
 	}
-	if v.kind != KindRecord || v.lazyFields != nil { return Value{}, false }
+	if v.kind != KindRecord || v.lazyFields != nil {
+		return Value{}, false
+	}
 	if index, exists := v.recordIndex[name]; exists && index >= 0 && index < len(v.record) {
 		return v.record[index].Value, true
 	}
 	if v.recordIndex == nil {
 		for _, field := range v.record {
-			if field.Name == name { return field.Value, true }
+			if field.Name == name {
+				return field.Value, true
+			}
 		}
 	}
 	return Value{}, false
@@ -1129,12 +1300,16 @@ func (v Value) String() string {
 		}
 		return "[" + strings.Join(fields, ", ") + "]"
 	case KindTemporal:
-		if !v.temporal.IsValid() { return "<invalid-temporal>" }
+		if !v.temporal.IsValid() {
+			return "<invalid-temporal>"
+		}
 		return v.temporal.String()
 	case KindDuration:
 		return v.duration.String()
 	case KindEmbeddedDocument:
-		if v.embeddedDocument == nil { return "<invalid-embedded-document>" }
+		if v.embeddedDocument == nil {
+			return "<invalid-embedded-document>"
+		}
 		return "<embedded-document>"
 	case KindFunction:
 		return "<function>"

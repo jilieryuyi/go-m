@@ -745,16 +745,18 @@ func mergeJoinFrequencyHistogram(existing, removed, added []uint64) []uint64 {
 	// as two contiguous runs. This avoids the per-element merge comparisons
 	// for the common append/prepend cases while retaining detached ownership.
 	if len(removed) == 0 && len(added) > 0 && len(existing) > 0 {
-		merged := make([]uint64, 0, len(existing)+len(added))
-		if added[0] >= existing[0] {
+		if added[len(added)-1] >= existing[0] {
+			merged := make([]uint64, 0, len(existing)+len(added))
 			merged = append(merged, added...)
 			return append(merged, existing...)
 		}
-		if added[len(added)-1] <= existing[len(existing)-1] {
+		if added[0] <= existing[len(existing)-1] {
+			merged := make([]uint64, 0, len(existing)+len(added))
 			merged = append(merged, existing...)
 			return append(merged, added...)
 		}
 	}
+
 	// Merge directly into the final backing array. The previous implementation
 	// materialized both a retained slice and a merged slice for every changed
 	// histogram; walking the descending source histogram lets us skip removed

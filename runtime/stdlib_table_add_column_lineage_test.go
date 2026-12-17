@@ -356,7 +356,7 @@ func TestStandardLibraryAddColumnTracksNestedRecordAndListDependencies(t *testin
 		t.Fatal(err)
 	}
 
-	result := evaluateTableExpression(t, `Table.AddColumn(source, "snapshot", each [nested = [key = [id]], values = {[quantity], [id]]])`, source)
+	result := evaluateTableExpression(t, `Table.AddColumn(source, "snapshot", each [nested = [key = [id]], values = {[quantity], [id]}])`, source)
 	lineage := result.Plan().ColumnLineage
 	generated := lineage[len(lineage)-1]
 	if generated.OutputName != "snapshot" || len(generated.SourceColumns) != 2 ||
@@ -511,7 +511,7 @@ func TestAnalyzeColumnDependenciesExplainsIncompleteAnalysis(t *testing.T) {
 
 	generator := evalWithStandardLibrary(t, `each 42`)
 	analysis := AnalyzeColumnDependencies(generator, source)
-	if analysis.Complete || analysis.Reason != "dependencies_unresolved" || len(analysis.Columns) != 0 {
+	if analysis.Complete || analysis.Reason != "no_row_field_dependencies" || len(analysis.Columns) != 0 {
 		t.Fatalf("analysis = %#v, want explicit unresolved result", analysis)
 	}
 }

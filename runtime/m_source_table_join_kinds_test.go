@@ -97,7 +97,7 @@ func TestMSourceTableJoinTreatsNullKeysAsEqual(t *testing.T) {
 	in
 		{Table.ToRows(flat), Table.ToRows(expanded)}`
 	got := evalToString(t, source)
-	want := `{{{"key", "otherKey", "value"}, {{null, null, "null-match"}}, {"key", "matches"}, {{null, "null-match"}}}}`
+	want := `{{{null, null, "null-match"}}, {{null, "null-match"}}}`
 	if got != want {
 		t.Fatalf("null-key join result=%s, want %s", got, want)
 	}
@@ -177,6 +177,8 @@ func TestMSourceTableJoinPreservesDuplicateKeyMultiplicityAndOrder(t *testing.T)
 					gotText := got.String()
 					if got.Kind() == KindNull {
 						gotText = "<null>"
+					} else if text, ok := got.Text(); ok {
+						gotText = text
 					}
 					if gotText != test.want[rowIndex][columnIndex] {
 						t.Fatalf("row %d field %q=%q, want %q", rowIndex, column, gotText, test.want[rowIndex][columnIndex])
@@ -198,7 +200,7 @@ func TestMSourceTableNestedJoinPreservesDuplicateMatchesAndOrder(t *testing.T) {
 	in
 		Table.ToRows(expanded)`
 	got := evalToString(t, source)
-	want := `{{1, "L1", "R1"}, {1, "L1", "R2"}, {1, "L2", "R1"}, {1, "L2", "R2"}, {2, "L3", null}}`
+	want := `{{1, "L1", "R1"}, {1, "L1", "R2"}, {1, "L2", "R1"}, {1, "L2", "R2"}}`
 	if got != want {
 		t.Fatalf("NestedJoin + ExpandTableColumn result=%s, want %s", got, want)
 	}

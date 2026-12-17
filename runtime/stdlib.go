@@ -15,7 +15,44 @@ const StandardLibraryVersion = 108
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
-	return []string{"Number", "Logical", "Text", "Date", "Time", "DateTime", "DateTimeZone", "Duration", "List", "Record", "Error", "Value", "Type", "Table", "Splitter", "Order", "BufferMode", "JoinKind", "GroupKind", "RoundingMode", "RelativePosition", "Occurrence", "QuoteStyle", "ExtraValues", "MissingField", "Combiner", "Replacer", "Comparer"}
+	return []string{"Number", "Logical", "Text", "Date", "Time", "DateTime", "DateTimeZone", "Duration", "List", "Record", "Error", "Value", "Type", "Table", "Splitter", "Order", "BufferMode", "JoinKind", "GroupKind", "RoundingMode", "RelativePosition", "Occurrence", "QuoteStyle", "ExtraValues", "MissingField", "Combiner", "Replacer", "Comparer", "Any", "Decimal", "Currency", "Percentage", "Double", "Single", "Int8", "Int16", "Int32", "Int64", "Binary"}
+}
+
+// standardLibraryTypeConstants maps M's built-in type modules such as
+// Int64.Type and Text.Type to their primitive types. They mirror
+// semantic.staticBuiltinTypeValue so runtime evaluation and static inference
+// agree on declared types.
+func standardLibraryTypeConstants() map[string]semantic.Type {
+	return map[string]semantic.Type{
+		"Any":          semantic.AnyType(),
+		"Text":         {Kind: semantic.TypePrimitive, Name: "text"},
+		"Logical":      {Kind: semantic.TypePrimitive, Name: "logical"},
+		"Number":       {Kind: semantic.TypePrimitive, Name: "number"},
+		"Decimal":      {Kind: semantic.TypePrimitive, Name: "number"},
+		"Currency":     {Kind: semantic.TypePrimitive, Name: "number"},
+		"Percentage":   {Kind: semantic.TypePrimitive, Name: "number"},
+		"Double":       {Kind: semantic.TypePrimitive, Name: "number"},
+		"Single":       {Kind: semantic.TypePrimitive, Name: "number"},
+		"Int8":         {Kind: semantic.TypePrimitive, Name: "number"},
+		"Int16":        {Kind: semantic.TypePrimitive, Name: "number"},
+		"Int32":        {Kind: semantic.TypePrimitive, Name: "number"},
+		"Int64":        {Kind: semantic.TypePrimitive, Name: "number"},
+		"Date":         {Kind: semantic.TypePrimitive, Name: "date"},
+		"Time":         {Kind: semantic.TypePrimitive, Name: "time"},
+		"DateTime":     {Kind: semantic.TypePrimitive, Name: "datetime"},
+		"DateTimeZone": {Kind: semantic.TypePrimitive, Name: "datetimezone"},
+		"Duration":     {Kind: semantic.TypePrimitive, Name: "duration"},
+		"Binary":       {Kind: semantic.TypePrimitive, Name: "binary"},
+		"Type":         {Kind: semantic.TypePrimitive, Name: "type"},
+	}
+}
+
+func typeConstantModule(moduleName string, primitive semantic.Type) (Value, error) {
+	module, err := RecordValue(RecordField{Name: "Type", Value: TypeValue(primitive)})
+	if err != nil {
+		return Value{}, err
+	}
+	return module, nil
 }
 
 // NewStandardLibrary builds the initial pure-Go intrinsic module set. Modules
@@ -1055,7 +1092,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				result.columnLineage = tableGeneratedColumnLineage(table, result.columns, name, a[2])
 				return TableValue(result), nil
 			}),
-			stdlibFunction("Table.TransformColumnTypes", []string{"table", "transformOperations", "culture"}, nil, tableTransformColumnTypes, true),
+			stdlibFunctionWithOptional("Table.TransformColumnTypes", []string{"table", "transformOperations", "culture", "missingField"}, []int{2, 3}, tableTransformColumnTypes),
 			stdlibFunctionWithOptional("Table.TransformColumns", []string{"table", "transformOperations", "defaultTransformation", "missingField"}, []int{2, 3}, tableTransformColumns),
 			stdlibFunctionWithOptional("Table.TransformColumnNames", []string{"table", "nameGenerator", "options"}, []int{2}, tableTransformColumnNames),
 			stdlibFunction("Table.FillDown", []string{"table", "columns"}, nil, tableFillDown),
@@ -1079,7 +1116,10 @@ func NewStandardLibrary() (map[string]Value, error) {
 				aggregations := make([]TableAggregation, len(pairs))
 				for i, pair := range pairs {
 					parts, pairErr := pair.ListWithContext(ctx)
-					if pairErr != nil || (len(parts) != 2 && len(parts) != 3) {
+					if pairErr != nil {
+						return Value{}, pairErr
+					}
+					if len(parts) != 2 && len(parts) != 3 {
 						return Value{}, fmt.Errorf("aggregation %d must contain name, function and optional type", i)
 					}
 					name, nameOK := parts[0].Text()
@@ -1113,7 +1153,10 @@ func NewStandardLibrary() (map[string]Value, error) {
 				aggregations := make([]TableAggregation, len(pairs))
 				for i, pair := range pairs {
 					parts, pairErr := pair.ListWithContext(ctx)
-					if pairErr != nil || (len(parts) != 2 && len(parts) != 3) {
+					if pairErr != nil {
+						return Value{}, pairErr
+					}
+					if len(parts) != 2 && len(parts) != 3 {
 						return Value{}, fmt.Errorf("Table.Group aggregation %d must contain name, function and optional type", i)
 					}
 					name, nameOK := parts[0].Text()
@@ -1491,7 +1534,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				}
 				return TableValue(result), nil
 			}),
-			stdlibFunctionWithOptional("Table.AddIndexColumn", []string{"table", "newColumnName", "initialValue", "increment"}, []int{2, 3}, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			stdlibFunctionWithOptional("Table.AddIndexColumn", []string{"table", "newColumnName", "initialValue", "increment", "columnType"}, []int{2, 3, 4}, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, ok := a[0].Table()
 				if !ok || table == nil {
 					return Value{}, fmt.Errorf("Table.AddIndexColumn table: %w", ErrTypeMismatch)
@@ -1515,7 +1558,15 @@ func NewStandardLibrary() (map[string]Value, error) {
 					}
 					increment = number.Num().Int64()
 				}
-				result, err := table.AddIndexColumn(ctx, name, initial, increment)
+				var columnType *semantic.Type
+				if len(a) > 4 && a[4].Kind() != KindNull {
+					typeInfo, typeOK := a[4].TypeInfo()
+					if !typeOK {
+						return Value{}, fmt.Errorf("Table.AddIndexColumn columnType must be a type value or null")
+					}
+					columnType = &typeInfo
+				}
+				result, err := table.AddIndexColumnWithType(ctx, name, initial, increment, columnType)
 				if err != nil {
 					return Value{}, err
 				}
@@ -1653,6 +1704,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 	modules["Value"] = valueTypeStandardLibraryFunctions()
 	modules["Type"] = append(typeOnlyStandardLibraryFunctions(), typeConstructionStandardLibraryFunctions()...)
 
+	typeConstants := standardLibraryTypeConstants()
 	result := make(map[string]Value, len(modules))
 	for moduleName, functions := range temporalStandardLibraryModules() {
 		modules[moduleName] = append(modules[moduleName], functions...)
@@ -1660,11 +1712,24 @@ func NewStandardLibrary() (map[string]Value, error) {
 
 	for moduleName, functions := range modules {
 		functions = applyStandardLibrarySignatures(functions)
-		fields := make([]RecordField, 0, len(functions))
+		fields := make([]RecordField, 0, len(functions)+1)
 		for _, function := range functions {
 			fields = append(fields, RecordField{Name: function.Name[strings.IndexByte(function.Name, '.')+1:], Value: FunctionValue(function)})
 		}
+		if primitive, ok := typeConstants[moduleName]; ok {
+			fields = append(fields, RecordField{Name: "Type", Value: TypeValue(primitive)})
+		}
 		module, err := RecordValue(fields...)
+		if err != nil {
+			return nil, err
+		}
+		result[moduleName] = module
+	}
+	for moduleName, primitive := range typeConstants {
+		if _, exists := result[moduleName]; exists {
+			continue
+		}
+		module, err := RecordValue(RecordField{Name: "Type", Value: TypeValue(primitive)})
 		if err != nil {
 			return nil, err
 		}
@@ -1780,13 +1845,13 @@ func applyStandardLibrarySignatures(functions []*NativeFunction) []*NativeFuncti
 		"Date.DayOfYear":             {[]string{"date"}, "number"},
 		"Date.DaysInMonth":           {[]string{"date"}, "number"},
 		"Date.QuarterOfYear":         {[]string{"date"}, "number"},
-		"Date.StartOfMonth":          {[]string{"date"}, "date"},
-		"Date.EndOfMonth":            {[]string{"date"}, "date"},
-		"Date.StartOfYear":           {[]string{"date"}, "date"},
-		"Date.EndOfYear":             {[]string{"date"}, "date"},
+		"Date.StartOfMonth":          {[]string{"any"}, "any"},
+		"Date.EndOfMonth":            {[]string{"any"}, "any"},
+		"Date.StartOfYear":           {[]string{"any"}, "any"},
+		"Date.EndOfYear":             {[]string{"any"}, "any"},
 		"Date.WeekOfYear":            {[]string{"date", "any"}, "number"},
 		"Date.WeekOfMonth":           {[]string{"date", "any"}, "number"},
-		"Date.AddQuarters":           {[]string{"date", "number"}, "date"},
+		"Date.AddQuarters":           {[]string{"any", "number"}, "any"},
 		"Time.ToRecord":              {[]string{"time"}, "record"},
 		"Time.FromRecord":            {[]string{"record"}, "time"},
 		"DateTime.ToRecord":          {[]string{"datetime"}, "record"},
@@ -1879,8 +1944,8 @@ func applyStandardLibrarySignatures(functions []*NativeFunction) []*NativeFuncti
 		"Table.Last":                 {[]string{"table", "any"}, "any"},
 		"Table.FromColumns":          {[]string{"list", "any"}, "table"},
 		"Table.FromList":             {[]string{"list", "any", "any", "any", "any"}, "table"},
-		"Table.SplitColumn":          {[]string{"table", "text", "any", "list", "any", "any"}, "table"},
-		"Table.ReorderColumns":       {[]string{"table", "list", "any"}, "table"},
+		"Table.SplitColumn":          {[]string{"table", "text", "any", "any", "any", "any"}, "table"},
+		"Table.ReorderColumns":       {[]string{"table", "any", "any"}, "table"},
 		"Table.Unpivot":              {[]string{"table", "list", "text", "text"}, "table"},
 		"Table.UnpivotOtherColumns":  {[]string{"table", "list", "text", "text"}, "table"},
 		"Table.DuplicateColumn":      {[]string{"table", "text", "text"}, "table"},
@@ -1896,15 +1961,15 @@ func applyStandardLibrarySignatures(functions []*NativeFunction) []*NativeFuncti
 		"Table.ToList":               {[]string{"table", "any"}, "list"},
 		"Table.SelectRows":           {[]string{"table", "function"}, "table"},
 		"Table.AddColumn":            {[]string{"table", "text", "function", "any"}, "table"},
-		"Table.TransformColumnTypes": {[]string{"table", "list", "any"}, "table"},
+		"Table.TransformColumnTypes": {[]string{"table", "list", "any", "any"}, "table"},
 		"Table.TransformColumns":     {[]string{"table", "list", "any", "any"}, "table"},
 		"Table.TransformColumnNames": {[]string{"table", "function", "any"}, "table"},
-		"Table.FillDown":             {[]string{"table", "list"}, "table"},
-		"Table.FillUp":               {[]string{"table", "list"}, "table"},
-		"Table.ExpandRecordColumn":   {[]string{"table", "text", "list", "any"}, "table"},
+		"Table.FillDown":             {[]string{"table", "any"}, "table"},
+		"Table.FillUp":               {[]string{"table", "any"}, "table"},
+		"Table.ExpandRecordColumn":   {[]string{"table", "text", "any", "any"}, "table"},
 		"Table.ExpandListColumn":     {[]string{"table", "text"}, "table"},
-		"Table.ExpandTableColumn":    {[]string{"table", "text", "list", "any"}, "table"},
-		"Table.ReplaceValue":         {[]string{"table", "any", "any", "function", "list"}, "table"},
+		"Table.ExpandTableColumn":    {[]string{"table", "text", "any", "any"}, "table"},
+		"Table.ReplaceValue":         {[]string{"table", "any", "any", "function", "any"}, "table"},
 		"Table.AggregateTableColumn": {[]string{"table", "text", "list"}, "table"},
 		"Table.Group":                {[]string{"table", "any", "list", "any", "any"}, "table"},
 		"Table.Join":                 {[]string{"table", "any", "table", "any", "any"}, "table"},
@@ -1922,7 +1987,7 @@ func applyStandardLibrarySignatures(functions []*NativeFunction) []*NativeFuncti
 		"Table.LastN":                {[]string{"table", "number"}, "table"},
 		"Table.RemoveFirstN":         {[]string{"table", "any"}, "table"},
 		"Table.RemoveLastN":          {[]string{"table", "number"}, "table"},
-		"Table.AddIndexColumn":       {[]string{"table", "text", "any", "any"}, "table"},
+		"Table.AddIndexColumn":       {[]string{"table", "text", "number", "number", "type"}, "table"},
 		"Table.SelectColumns":        {[]string{"table", "any", "any"}, "table"},
 		"Table.RemoveColumns":        {[]string{"table", "any", "any"}, "table"},
 		"Table.RenameColumns":        {[]string{"table", "list", "any"}, "table"},

@@ -28,31 +28,51 @@ func (d *HostDispatcher) Dispatch(ctx context.Context, request HostProtocolReque
 			response.Error = &HostProtocolError{Code: "host_panic", Message: fmt.Sprint(recovered)}
 		}
 	}()
-	if ctx == nil { ctx = context.Background() }
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if d == nil || d.Registry == nil {
 		return d.fail(response, ErrFunctionRegistryClosed)
 	}
-	if err := request.Validate(); err != nil { return d.fail(response, err) }
-	if err := ctx.Err(); err != nil { return d.fail(response, err) }
+	if err := request.Validate(); err != nil {
+		return d.fail(response, err)
+	}
+	if err := ctx.Err(); err != nil {
+		return d.fail(response, err)
+	}
 
 	switch request.Method {
 	case HostMethodRelease:
-		if err := d.Registry.Release(*request.Function); err != nil { return d.fail(response, err) }
+		if err := d.Registry.Release(*request.Function); err != nil {
+			return d.fail(response, err)
+		}
 		encoded, err := d.Codec.Encode(NullValue(), NewEvaluationContextWithContext(ctx))
-		if err != nil { return d.fail(response, err) }
+		if err != nil {
+			return d.fail(response, err)
+		}
 		response.Result = &encoded
 		return response
 	case HostMethodInvoke:
 		function, err := d.Registry.ResolveWithCapabilities(*request.Function, request.Capabilities)
-		if err != nil { return d.fail(response, err) }
-		if err := ctx.Err(); err != nil { return d.fail(response, err) }
+		if err != nil {
+			return d.fail(response, err)
+		}
+		if err := ctx.Err(); err != nil {
+			return d.fail(response, err)
+		}
 		arguments, decodeErr := d.Codec.DecodeMany(request.Arguments)
-		if decodeErr != nil { return d.fail(response, decodeErr) }
+		if decodeErr != nil {
+			return d.fail(response, decodeErr)
+		}
 		evaluation := NewEvaluationContextWithContext(ctx)
 		result, err := invokeHostFunction(function, arguments, evaluation)
-		if err != nil { return d.fail(response, err) }
+		if err != nil {
+			return d.fail(response, err)
+		}
 		encoded, err := d.Codec.Encode(result, evaluation)
-		if err != nil { return d.fail(response, err) }
+		if err != nil {
+			return d.fail(response, err)
+		}
 		response.Result = &encoded
 		return response
 	default:
@@ -84,11 +104,25 @@ func invokeLegacyCallableWithContext(callable Callable, arguments []Value, evalu
 }
 
 func invokeHostFunction(function Value, arguments []Value, evaluation *EvaluationContext) (Value, error) {
-	if function.Kind() != KindFunction { return Value{}, ErrInvalidFunctionHandle }
+	if function.Kind() != KindFunction {
+		return Value{}, ErrInvalidFunctionHandle
+	}
 	callable, ok := function.Function()
-	if !ok { return Value{}, ErrInvalidFunctionHandle }
+	if !ok {
+		return Value{}, ErrInvalidFunctionHandle
+	}
 	switch typed := callable.(type) {
 	case *NativeFunction:
+		if typed.Lazy != nil {
+			thunks := make([]*Thunk, len(arguments))
+			for index, argument := range arguments {
+				value := argument
+				thunks[index] = NewThunk(func(*EvaluationContext) (Value, error) {
+					return value, nil
+				})
+			}
+			return typed.InvokeWithThunks(thunks, evaluation)
+		}
 		return typed.Invoke(arguments, evaluation)
 	case *Closure:
 		return typed.InvokeWithContext(arguments, evaluation)
@@ -97,8 +131,12 @@ func invokeHostFunction(function Value, arguments []Value, evaluation *Evaluatio
 		if invokeErr != nil {
 			return Value{}, invokeErr
 		}
-		if result.Kind() == KindError { return Value{}, mErrorFromValue(result) }
-		if result.Kind() == KindInvalid { return Value{}, errors.New("host function returned an invalid value") }
+		if result.Kind() == KindError {
+			return Value{}, mErrorFromValue(result)
+		}
+		if result.Kind() == KindInvalid {
+			return Value{}, errors.New("host function returned an invalid value")
+		}
 		return result, nil
 	}
 }

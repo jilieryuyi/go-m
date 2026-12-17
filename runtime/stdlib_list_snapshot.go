@@ -122,7 +122,7 @@ func (state *distinctSnapshotState) snapshotAt(context *EvaluationContext) (Valu
 					return Value{}, fmt.Errorf("list item %d: %w", len(state.listItems), err)
 				}
 				if !ok {
-					state.result = Value{kind: KindList, list: state.listItems}
+					state.result = listValueOwned(state.listItems)
 					state.done = true
 					return state.result, nil
 				}

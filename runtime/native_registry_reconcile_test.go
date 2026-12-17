@@ -51,7 +51,10 @@ func TestNativeRegistryReconcileReplacesAndRemovesOwnedBindings(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if revision, err := registry.ReconcileVersioned(environment); err != nil || revision != 2 {
+	if err := registry.Unregister("beta"); err != nil {
+		t.Fatal(err)
+	}
+	if revision, err := registry.ReconcileVersioned(environment); err != nil || revision != 3 {
 		t.Fatalf("second reconcile = revision %d, error %v", revision, err)
 	}
 
@@ -190,6 +193,9 @@ func TestNativeRegistryReconcileSurvivesEnvironmentSnapshot(t *testing.T) {
 		nativeReturning("before", 10),
 		nativeReturning("after", 3),
 	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Unregister("removed"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := registry.ReconcileVersioned(snapshot); err != nil {

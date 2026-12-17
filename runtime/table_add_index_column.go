@@ -3,11 +3,19 @@ package runtime
 import (
 	"fmt"
 	"math"
+
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 // AddIndexColumn appends a numeric row index while keeping the source table
 // lazy. Each traversal starts at start and advances by step in source order.
-func (t *Table) AddIndexColumn(context *EvaluationContext, name string, start, step int64) (resultTable *Table, resultErr error) {
+func (t *Table) AddIndexColumn(context *EvaluationContext, name string, start, step int64) (*Table, error) {
+	return t.AddIndexColumnWithType(context, name, start, step, nil)
+}
+
+// AddIndexColumnWithType appends an index column with an optional declared
+// output type. A nil columnType keeps the default numeric representation.
+func (t *Table) AddIndexColumnWithType(context *EvaluationContext, name string, start, step int64, columnType *semantic.Type) (resultTable *Table, resultErr error) {
 	if t == nil {
 		return nil, fmt.Errorf("nil table")
 	}
@@ -17,17 +25,36 @@ func (t *Table) AddIndexColumn(context *EvaluationContext, name string, start, s
 	if tableColumnIndex(t.columns, name) >= 0 {
 		return nil, fmt.Errorf("Table.AddIndexColumn: column %q already exists", name)
 	}
-	if context == nil { context = NewEvaluationContext() }
-	if err := context.HostContext().Err(); err != nil { return nil, err }
+	indexColumn := TableColumn{Name: name, TypeName: "number"}
+	if columnType != nil {
+		copied := cloneType(*columnType)
+		if copied.Kind == semantic.TypeUnknown || copied.Kind == semantic.TypeNull {
+			return nil, fmt.Errorf("Table.AddIndexColumn columnType must be a known non-null type")
+		}
+		indexColumn.Type = &copied
+		indexColumn.TypeName = copied.String()
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return nil, err
+	}
 	staging := newRetainedByteReservation(context)
 	defer releaseReservationAndInvalidate(staging, "Table.AddIndexColumn staging cleanup", &resultErr, func() { resultTable = nil })
-	if err := reserveTableColumnsSchema(staging, t.columns, "Table.AddIndexColumn input schema snapshot"); err != nil { return nil, err }
+	if err := reserveTableColumnsSchema(staging, t.columns, "Table.AddIndexColumn input schema snapshot"); err != nil {
+		return nil, err
+	}
 	columns := t.Columns()
-	if err := context.HostContext().Err(); err != nil { return nil, err }
-	if err := reserveLazyProjectionSchema(context, len(columns)+1, "Table.AddIndexColumn"); err != nil { return nil, err }
-	outputColumns := make([]TableColumn, len(columns)+1)
+	if err := context.HostContext().Err(); err != nil {
+		return nil, err
+	}
+	if err := reserveLazyProjectionSchema(context, len(columns)+1, "Table.AddIndexColumn"); err != nil {
+		return nil, err
+	}
+	outputColumns := make([]TableColumn, len(columns), len(columns)+1)
 	copy(outputColumns, columns)
-	outputColumns[len(columns)] = TableColumn{Name: name, TypeName: "number"}
+	outputColumns = append(outputColumns, indexColumn)
 	columns = outputColumns
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		inner, openErr := t.Iterate()
@@ -71,8 +98,8 @@ func (t *Table) AddIndexColumn(context *EvaluationContext, name string, start, s
 	result.columnLineage = make([]ColumnLineage, len(t.columns))
 	for i, column := range t.columns {
 		result.columnLineage[i] = ColumnLineage{
-			OutputName: column.Name,
-			SourceName: column.Name,
+			OutputName:      column.Name,
+			SourceName:      column.Name,
 			SourceOperation: sourceOperation,
 		}
 	}

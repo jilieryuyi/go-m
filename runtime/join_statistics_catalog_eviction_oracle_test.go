@@ -3,7 +3,7 @@ package runtime
 import (
 	"fmt"
 	"math/rand"
-	"reflect"
+	"slices"
 	"sort"
 	"testing"
 )
@@ -115,7 +115,7 @@ func TestJoinStatisticsCatalogEvictionHeapMatchesSortedOracle(t *testing.T) {
 		if gotErr != nil {
 			t.Fatalf("trial %d: unexpected planner error: %v", trial, gotErr)
 		}
-		if !reflect.DeepEqual(gotEvictions, wantEvictions) || gotBytes != wantBytes {
+		if !slices.Equal(gotEvictions, wantEvictions) || gotBytes != wantBytes {
 			t.Fatalf("trial %d: heap plan=(%v,%d), sorted oracle=(%v,%d)", trial, gotEvictions, gotBytes, wantEvictions, wantBytes)
 		}
 	}

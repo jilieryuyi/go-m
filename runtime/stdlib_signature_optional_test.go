@@ -3,7 +3,10 @@ package runtime
 import "testing"
 
 func TestP7536StandardLibraryOptionalParameterMetadata(t *testing.T) {
-	cases := []struct { module, name string; optional []bool }{
+	cases := []struct {
+		module, name string
+		optional     []bool
+	}{
 		{"Record", "FieldOrDefault", []bool{false, false, true}},
 		{"Number", "FromText", []bool{false, true}},
 		{"Number", "From", []bool{false, true}},
@@ -47,7 +50,8 @@ func TestP7536StandardLibraryOptionalParameterMetadata(t *testing.T) {
 		{"Table", "Group", []bool{false, false, false, true, true}},
 		{"Table", "NestedJoin", []bool{false, false, false, false, false, true, true}},
 		{"Table", "Range", []bool{false, false, true}},
-		{"Table", "AddIndexColumn", []bool{false, false, true, true}},
+		{"Table", "TransformColumnTypes", []bool{false, false, true, true}},
+		{"Table", "AddIndexColumn", []bool{false, false, true, true, true}},
 		{"Table", "SelectColumns", []bool{false, false, true}},
 		{"Table", "RemoveColumns", []bool{false, false, true}},
 		{"Table", "RenameColumns", []bool{false, false, true}},
@@ -60,16 +64,20 @@ func TestP7536StandardLibraryOptionalParameterMetadata(t *testing.T) {
 		t.Run(test.module+"."+test.name, func(t *testing.T) {
 			fn := standardLibraryNativeForTest(t, test.module, test.name)
 			signature := fn.FunctionType()
-			if len(signature.Parameters) != len(test.optional) { t.Fatalf("parameter count = %d, want %d", len(signature.Parameters), len(test.optional)) }
+			if len(signature.Parameters) != len(test.optional) {
+				t.Fatalf("parameter count = %d, want %d", len(signature.Parameters), len(test.optional))
+			}
 			for index, parameter := range signature.Parameters {
-				if parameter.Optional != test.optional[index] { t.Errorf("parameter %q Optional = %v, want %v", parameter.Name, parameter.Optional, test.optional[index]) }
+				if parameter.Optional != test.optional[index] {
+					t.Errorf("parameter %q Optional = %v, want %v", parameter.Name, parameter.Optional, test.optional[index])
+				}
 			}
 		})
 	}
 }
 
 func TestP7534StandardLibraryOptionalArgumentsCanBeOmitted(t *testing.T) {
-	cases := []struct { source, want string }{
+	cases := []struct{ source, want string }{
 		{`Number.FromText("42")`, `42`},
 		{`Number.From(42)`, `42`},
 		{`Number.ToText(42)`, `"42"`},
@@ -84,7 +92,9 @@ func TestP7534StandardLibraryOptionalArgumentsCanBeOmitted(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.source, func(t *testing.T) {
-			if got := evalToString(t, test.source); got != test.want { t.Fatalf("%s = %s, want %s", test.source, got, test.want) }
+			if got := evalToString(t, test.source); got != test.want {
+				t.Fatalf("%s = %s, want %s", test.source, got, test.want)
+			}
 		})
 	}
 }

@@ -1097,7 +1097,7 @@ func TestCoreStandardLibraryFunctionsExposeDeclarativeSignatures(t *testing.T) {
 		{"Table", "LastN", []string{"table", "number"}, "table"},
 		{"Table", "RemoveFirstN", []string{"table", "any"}, "table"},
 		{"Table", "RemoveLastN", []string{"table", "number"}, "table"},
-		{"Table", "AddIndexColumn", []string{"table", "text", "number", "number"}, "table"},
+		{"Table", "AddIndexColumn", []string{"table", "text", "number", "number", "type"}, "table"},
 		{"Table", "SelectColumns", []string{"table", "list", "any"}, "table"},
 		{"Table", "RemoveColumns", []string{"table", "list", "any"}, "table"},
 		{"Table", "RenameColumns", []string{"table", "list", "any"}, "table"},
@@ -1200,7 +1200,7 @@ func TestAdditionalTableSignaturesPreserveOptionalParameters(t *testing.T) {
 	}{
 		{"Contains", []bool{false, false, true}},
 		{"Range", []bool{false, false, true}},
-		{"AddIndexColumn", []bool{false, false, true, true}},
+		{"AddIndexColumn", []bool{false, false, true, true, true}},
 		{"SelectColumns", []bool{false, false, true}},
 		{"Distinct", []bool{false, true}},
 	}

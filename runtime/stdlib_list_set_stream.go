@@ -43,7 +43,9 @@ func listSetFilterValue(first Value, remaining []Value, context *EvaluationConte
 // listSetFilterValueWithMembership creates the streaming first-input filter
 // after all later-input membership indexes have been prepared.
 func listSetFilterValueWithMembership(first Value, membership []listValueSet, context *EvaluationContext, operation string) (Value, error) {
-	if context == nil { context = NewEvaluationContext() }
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	iterator, err := NewListIterator(first, context)
 	if err != nil {
 		return Value{}, fmt.Errorf("List.%s first input: %w", operation, err)
@@ -62,29 +64,43 @@ func listSetFilterValueWithMembership(first Value, membership []listValueSet, co
 	var foundInList bool
 	var completedOutput Value
 	var hasCompletedOutput bool
+	var completedOutputIndex int64
 	var terminalErr error
 
 	generator := &listGeneratorData{}
-	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
-		if terminalErr != nil { return Value{}, false, terminalErr }
+	generator.next = func(callContext *EvaluationContext, outputIndex int64) (Value, bool, error) {
+		if terminalErr != nil {
+			return Value{}, false, terminalErr
+		}
+		if hasCompletedOutput && outputIndex == completedOutputIndex {
+			// The prior attempt finished a successful callback but was not
+			// published under a cancelled/insufficient context. Publish that
+			// same indexed output on retry without repeating state mutation.
+			result := completedOutput
+			completedOutput = Value{}
+			hasCompletedOutput = false
+			return result, true, nil
+		}
+		if hasCompletedOutput && outputIndex > completedOutputIndex {
+			completedOutput = Value{}
+			hasCompletedOutput = false
+		}
 		for {
-			if hasCompletedOutput {
-				if err := callContext.HostContext().Err(); err != nil { return Value{}, false, err }
-				result := completedOutput
-				completedOutput = Value{}
-				hasCompletedOutput = false
-				return result, true, nil
-			}
 			if !hasPending {
 				item, ok, nextErr := iterator.NextWithContext(callContext)
 				if nextErr != nil {
 					wrapped := fmt.Errorf("List.%s first input item %d: %w", operation, sourceIndex, nextErr)
-					if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
+					if isTransientEvaluationError(nextErr) {
+						return Value{}, false, wrapped
+					}
 					terminalErr = finishListStreamIterator(&iterator, wrapped, "List."+operation)
 					return Value{}, false, terminalErr
 				}
 				if !ok {
-					if closeErr := finishListStreamIterator(&iterator, nil, "List."+operation); closeErr != nil { terminalErr = closeErr; return Value{}, false, terminalErr }
+					if closeErr := finishListStreamIterator(&iterator, nil, "List."+operation); closeErr != nil {
+						terminalErr = closeErr
+						return Value{}, false, terminalErr
+					}
 					return Value{}, false, nil
 				}
 				pending = item
@@ -103,9 +119,11 @@ func listSetFilterValueWithMembership(first Value, membership []listValueSet, co
 			duplicate, compareErr := seen.contains(pending, callContext, &seenIndex)
 			if compareErr != nil {
 				wrapped := fmt.Errorf("List.%s first input item %d duplicate comparison %d: %w", operation, sourceIndex-1, seenIndex, compareErr)
-				if isTransientEvaluationError(compareErr) { return Value{}, false, wrapped }
+				if isTransientEvaluationError(compareErr) {
+					return Value{}, false, wrapped
+				}
 				terminalErr = finishListStreamIterator(&iterator, wrapped, "List."+operation)
-					return Value{}, false, terminalErr
+				return Value{}, false, terminalErr
 			}
 			if duplicate {
 				pending = Value{}
@@ -120,7 +138,9 @@ func listSetFilterValueWithMembership(first Value, membership []listValueSet, co
 					foundInList, compareErr = membership[listIndex].contains(pending, callContext, &itemIndex)
 					if compareErr != nil {
 						wrapped := fmt.Errorf("List.%s input %d item comparison %d: %w", operation, listIndex+1, itemIndex, compareErr)
-						if isTransientEvaluationError(compareErr) { return Value{}, false, wrapped }
+						if isTransientEvaluationError(compareErr) {
+							return Value{}, false, wrapped
+						}
 						terminalErr = finishListStreamIterator(&iterator, wrapped, "List."+operation)
 						return Value{}, false, terminalErr
 					}
@@ -150,24 +170,29 @@ func listSetFilterValueWithMembership(first Value, membership []listValueSet, co
 				snapshot, snapshotErr := snapshotState.snapshot(callContext)
 				if snapshotErr != nil {
 					wrapped := fmt.Errorf("List.%s first input item %d: %w", operation, sourceIndex-1, snapshotErr)
-					if isTransientEvaluationError(snapshotErr) { return Value{}, false, wrapped }
+					if isTransientEvaluationError(snapshotErr) {
+						return Value{}, false, wrapped
+					}
 					snapshotState.abort()
 					terminalErr = finishListStreamIterator(&iterator, wrapped, "List."+operation)
-						return Value{}, false, terminalErr
+					return Value{}, false, terminalErr
 				}
 				pendingSnapshot = snapshot
 				hasPendingSnapshot = true
 			}
 			if err := seen.addWithContextCursor(pendingSnapshot, callContext, fmt.Sprintf("List.%s first input item %d", operation, sourceIndex-1), &seenAddCursor); err != nil {
 				wrapped := fmt.Errorf("List.%s first input item %d distinct index: %w", operation, sourceIndex-1, err)
-				if isTransientEvaluationError(err) { return Value{}, false, wrapped }
+				if isTransientEvaluationError(err) {
+					return Value{}, false, wrapped
+				}
 				terminalErr = finishListStreamIterator(&iterator, wrapped, "List."+operation)
 				return Value{}, false, terminalErr
 			}
 			// The membership set is already mutated. Keep the output in a
-			// durable pending slot until the generator successfully publishes it;
+			// durable indexed slot until the generator successfully publishes it;
 			// cancellation in this narrow window must not turn it into a duplicate.
 			completedOutput = pendingSnapshot
+			completedOutputIndex = outputIndex
 			hasCompletedOutput = true
 			pending = Value{}
 			pendingSnapshot = Value{}
@@ -175,11 +200,10 @@ func listSetFilterValueWithMembership(first Value, membership []listValueSet, co
 			hasPending = false
 			hasPendingSnapshot = false
 			seenAddCursor = 0
-			if err := callContext.HostContext().Err(); err != nil { return Value{}, false, err }
-			result := completedOutput
-			completedOutput = Value{}
-			hasCompletedOutput = false
-			return result, true, nil
+			if err := callContext.HostContext().Err(); err != nil {
+				return Value{}, false, err
+			}
+			return completedOutput, true, nil
 		}
 	}
 	return Value{kind: KindList, listGenerator: generator}, nil
@@ -188,7 +212,9 @@ func listSetFilterValueWithMembership(first Value, membership []listValueSet, co
 func closeListSetBuilders(builders []listSetMembershipBuilder, operation string) error {
 	var result error
 	for index := range builders {
-		if err := builders[index].close(operation, index+1); err != nil { result = errors.Join(result, err) }
+		if err := builders[index].close(operation, index+1); err != nil {
+			result = errors.Join(result, err)
+		}
 	}
 	return result
 }

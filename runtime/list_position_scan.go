@@ -47,7 +47,7 @@ func listScanMatchingPositions(list Value, mode int64, operation string, context
 				return NumberFromInt64(-1), nil
 			}
 			if mode == 2 {
-				return Value{kind: KindList, list: positions}, nil
+				return listValueOwned(positions), nil
 			}
 			return NumberFromInt64(last), nil
 		}

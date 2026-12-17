@@ -1,8 +1,8 @@
 package runtime
 
 import (
-	"math/big"
 	"errors"
+	"math/big"
 	"strings"
 	"testing"
 
@@ -65,7 +65,11 @@ func TestTableTransformColumnTypesEnforcesNullabilityLazily(t *testing.T) {
 	if !ok {
 		t.Fatalf("non-nullable transform returned %v", nonNullable.Kind())
 	}
-	if _, err := table.ToRecordsWithContext(NewEvaluationContext()); err == nil {
+	records, err := table.ToRecordsWithContext(NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := records.ListWithContext(NewEvaluationContext()); err == nil {
 		t.Fatal("expected lazy row conversion to reject null for non-nullable number")
 	}
 
@@ -74,7 +78,7 @@ func TestTableTransformColumnTypesEnforcesNullabilityLazily(t *testing.T) {
 	if !ok {
 		t.Fatalf("nullable transform returned %v", nullable.Kind())
 	}
-	records, err := table.ToRecordsWithContext(NewEvaluationContext())
+	records, err = table.ToRecordsWithContext(NewEvaluationContext())
 	if err != nil {
 		t.Fatalf("nullable transform should preserve null: %v", err)
 	}
@@ -90,7 +94,9 @@ func TestTableTransformColumnTypesEnforcesNullabilityLazily(t *testing.T) {
 
 func TestTransformColumnTypesReservesOperationWorkspaceBeforeSnapshot(t *testing.T) {
 	table, err := NewTable([]TableColumn{{Name: "value"}}, nil)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
 	operations := ListValue(ListValue(TextValue("value"), TypeValue(numberType)))
 	context := NewEvaluationContextWithLimits(nil, 10, 159)
@@ -110,32 +116,58 @@ func TestTableTransformColumnTypesNumericSerialEndToEnd(t *testing.T) {
 		mustRecord(t, RecordField{Name: "serial", Value: NullValue()}),
 	}
 	source, err := NewTable([]TableColumn{{Name: "serial"}}, rows)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	env := NewEnvironment(nil)
-	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
-	if err := env.Define("source", TableValue(source)); err != nil { t.Fatal(err) }
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.Define("source", TableValue(source)); err != nil {
+		t.Fatal(err)
+	}
 	program, diagnostics := parser.Parse(`Table.TransformColumnTypes(source, {{"serial", type nullable date}})`)
-	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
 	value, err := NewEvaluator().Evaluate(program.Expression, env)
-	if err != nil { t.Fatalf("evaluate: %v", err) }
+	if err != nil {
+		t.Fatalf("evaluate: %v", err)
+	}
 	table, ok := value.Table()
-	if !ok { t.Fatalf("result kind = %v, want table", value.Kind()) }
+	if !ok {
+		t.Fatalf("result kind = %v, want table", value.Kind())
+	}
 	records, err := table.ToRecordsWithContext(NewEvaluationContext())
-	if err != nil { t.Fatalf("materialize transformed table: %v", err) }
+	if err != nil {
+		t.Fatalf("materialize transformed table: %v", err)
+	}
 	values, err := records.ListWithContext(NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
-	if len(values) != 3 { t.Fatalf("row count = %d, want 3", len(values)) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(values) != 3 {
+		t.Fatalf("row count = %d, want 3", len(values))
+	}
 	want := []string{"1900-01-01", "1899-12-31", "null"}
 	for i, row := range values {
 		got, found, err := row.FieldWithContext("serial", NewEvaluationContext())
-		if err != nil || !found { t.Fatalf("row %d field found=%t err=%v", i, found, err) }
+		if err != nil || !found {
+			t.Fatalf("row %d field found=%t err=%v", i, found, err)
+		}
 		if got.Kind() == KindNull {
-			if want[i] != "null" { t.Fatalf("row %d unexpectedly null", i) }
+			if want[i] != "null" {
+				t.Fatalf("row %d unexpectedly null", i)
+			}
 			continue
 		}
 		temporal, ok := got.Temporal()
-		if !ok { t.Fatalf("row %d kind = %v, want temporal", i, got.Kind()) }
-		if temporal.String() != want[i] { t.Fatalf("row %d = %s, want %s", i, temporal, want[i]) }
+		if !ok {
+			t.Fatalf("row %d kind = %v, want temporal", i, got.Kind())
+		}
+		if temporal.String() != want[i] {
+			t.Fatalf("row %d = %s, want %s", i, temporal, want[i])
+		}
 	}
 	columnIndex := tableColumnIndex(table.Columns(), "serial")
 	column, found := TableColumn{}, columnIndex >= 0

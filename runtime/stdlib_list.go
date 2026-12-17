@@ -3,6 +3,7 @@ package runtime
 import (
 	"fmt"
 	"math/big"
+	"unsafe"
 )
 
 
@@ -110,10 +111,10 @@ func standardListFunctions() []*NativeFunction {
 			if a[2].Kind() != KindList { return Value{}, fmt.Errorf("List.InsertRange values: %w", ErrTypeMismatch) }
 			index, err := listCountArgument(a[1], "List.InsertRange index")
 			if err != nil { return Value{}, err }
-			items, err := a[0].ListWithContext(ctx)
+			items, err := listItemsForOwnedOutput(a[0], ctx)
 			if err != nil { return Value{}, err }
 			if index > int64(len(items)) { return Value{}, fmt.Errorf("List.InsertRange: index %d exceeds list length %d", index, len(items)) }
-			values, err := a[2].ListWithContext(ctx)
+			values, err := listItemsForOwnedOutput(a[2], ctx)
 			if err != nil { return Value{}, err }
 			outputCount, err := checkedListOutputCount(int64(len(items)), int64(len(values)), 1, "List.InsertRange")
 			if err != nil { return Value{}, err }
@@ -123,7 +124,7 @@ func standardListFunctions() []*NativeFunction {
 			out = append(out, items[:int(index)]...)
 			out = append(out, values...)
 			out = append(out, items[int(index):]...)
-			return Value{kind: KindList, list: out}, nil
+			return listValueOwned(out), nil
 		}),
 		stdlibFunction("List.RemoveRange", []string{"list", "index", "count"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("List.RemoveRange list: %w", ErrTypeMismatch) }
@@ -131,7 +132,7 @@ func standardListFunctions() []*NativeFunction {
 			if err != nil { return Value{}, err }
 			count, err := listCountArgument(a[2], "List.RemoveRange count")
 			if err != nil { return Value{}, err }
-			items, err := a[0].ListWithContext(ctx)
+			items, err := listItemsForOwnedOutput(a[0], ctx)
 			if err != nil { return Value{}, err }
 			if index > int64(len(items)) || count > int64(len(items))-index { return Value{}, fmt.Errorf("List.RemoveRange: range [%d, %d) exceeds list length %d", index, index+count, len(items)) }
 			outputCount := int64(len(items)) - count
@@ -139,7 +140,7 @@ func standardListFunctions() []*NativeFunction {
 			out := make([]Value, 0, len(items)-int(count))
 			out = append(out, items[:int(index)]...)
 			out = append(out, items[int(index+count):]...)
-			return Value{kind: KindList, list: out}, nil
+			return listValueOwned(out), nil
 		}),
 		stdlibFunction("List.ReplaceRange", []string{"list", "index", "count", "replacement"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("List.ReplaceRange list: %w", ErrTypeMismatch) }
@@ -148,10 +149,10 @@ func standardListFunctions() []*NativeFunction {
 			if err != nil { return Value{}, err }
 			count, err := listCountArgument(a[2], "List.ReplaceRange count")
 			if err != nil { return Value{}, err }
-			items, err := a[0].ListWithContext(ctx)
+			items, err := listItemsForOwnedOutput(a[0], ctx)
 			if err != nil { return Value{}, err }
 			if index > int64(len(items)) || count > int64(len(items))-index { return Value{}, fmt.Errorf("List.ReplaceRange: range [%d, %d) exceeds list length %d", index, index+count, len(items)) }
-			replacement, err := a[3].ListWithContext(ctx)
+			replacement, err := listItemsForOwnedOutput(a[3], ctx)
 			if err != nil { return Value{}, err }
 			outputCount, err := checkedListOutputCount(int64(len(items))-count, int64(len(replacement)), 1, "List.ReplaceRange")
 			if err != nil { return Value{}, err }
@@ -161,7 +162,7 @@ func standardListFunctions() []*NativeFunction {
 			out = append(out, items[:int(index)]...)
 			out = append(out, replacement...)
 			out = append(out, items[int(index+count):]...)
-			return Value{kind: KindList, list: out}, nil
+			return listValueOwned(out), nil
 		}),
 
 		stdlibFunction("List.Union", []string{"lists"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
@@ -178,7 +179,7 @@ func standardListFunctions() []*NativeFunction {
 			pageSize, err := listCountArgument(a[1], "List.Split pageSize")
 			if err != nil { return Value{}, err }
 			if pageSize == 0 { return Value{}, fmt.Errorf("List.Split pageSize must be greater than zero") }
-			items, err := a[0].ListWithContext(ctx)
+			items, err := listItemsForOwnedOutput(a[0], ctx)
 			if err != nil { return Value{}, err }
 			if len(items) == 0 { return ListValue(), nil }
 			if pageSize > int64(len(items)) { pageSize = int64(len(items)) }
@@ -188,17 +189,22 @@ func standardListFunctions() []*NativeFunction {
 			// buffers directly instead of routing them through defensive-copy constructors.
 			reservationCount, err := checkedListOutputCount(int64(len(items)), int64(pageCount), 1, "List.Split")
 			if err != nil { return Value{}, err }
-			if err := reserveListOutputBytes(ctx, reservationCount, "List.Split"); err != nil { return Value{}, err }
+			const splitValueSize int64 = int64(unsafe.Sizeof(Value{}))
+			maxInt64 := int64(^uint64(0) >> 1)
+			if reservationCount > maxInt64/splitValueSize { return Value{}, fmt.Errorf("List.Split output size overflow") }
+			if err := ctx.consumeBytes(reservationCount * splitValueSize); err != nil {
+				return Value{}, fmt.Errorf("List.Split output allocation: %w", err)
+			}
 			pages := make([]Value, 0, pageCount)
 			for start := 0; start < len(items); {
 				end := len(items)
 				if size < len(items)-start { end = start + size }
 				page := make([]Value, end-start)
 				copy(page, items[start:end])
-				pages = append(pages, Value{kind: KindList, list: page})
+				pages = append(pages, listValueOwned(page))
 				start = end
 			}
-			return Value{kind: KindList, list: pages}, nil
+			return listValueOwned(pages), nil
 		}),
 	}
 }
@@ -207,17 +213,137 @@ func listSetOperation(listsValue Value, context *EvaluationContext, operation st
 	if context == nil {
 		context = NewEvaluationContext()
 	}
-	// Union can always use the iterator-backed implementation. Materializing
-	// an ordinary outer list here would force its element thunks before the
-	// caller requests any output, violating the list's demand-driven contract.
+	if operation != "union" && operation != "intersect" && operation != "difference" {
+		return Value{}, fmt.Errorf("List.%s: unsupported set operation", operation)
+	}
+	if listsValue.kind == KindList && listsValue.isEagerList() && listsValue.allItemsEagerLists() {
+		return listSetOperationEager(listsValue, context, operation)
+	}
+	// Union and set filters stream their inputs so ordinary lazy lists and
+	// generated lists are never forced before the caller requests output.
 	if operation == "union" {
 		return listUnionValue(listsValue, context)
 	}
+	return listSetFilterListsValue(listsValue, context, operation)
+}
 
-	if operation == "intersect" || operation == "difference" {
-		return listSetFilterListsValue(listsValue, context, operation)
+func (v Value) isEagerList() bool {
+	return v.kind == KindList && v.listGenerator == nil && v.lazyList == nil &&
+		v.listRange == nil && v.listView == nil && v.listConcat == nil && v.listZip == nil
+}
+
+func (v Value) allItemsEagerLists() bool {
+	for _, item := range v.list {
+		if !item.isEagerList() {
+			return false
+		}
 	}
-	return Value{}, fmt.Errorf("List.%s: unsupported set operation", operation)
+	return true
+}
+
+// listSetOperationEager implements set operations for inputs whose lists and
+// items are already materialized. It charges retained membership indexes,
+// output duplicate indexes, and published output slices without charging an
+// extra materialization of the eager inputs.
+func listSetOperationEager(listsValue Value, context *EvaluationContext, operation string) (Value, error) {
+	materialized := make([][]Value, 0, len(listsValue.list))
+	for _, list := range listsValue.list {
+		materialized = append(materialized, list.list)
+	}
+	if len(materialized) == 0 {
+		return ListValue(), nil
+	}
+
+	membership := make([]listValueSet, len(materialized))
+	if operation == "intersect" || operation == "difference" {
+		for listIndex := 1; listIndex < len(materialized); listIndex++ {
+			for itemIndex, candidate := range materialized[listIndex] {
+				if err := membership[listIndex].addWithContext(candidate, context,
+					fmt.Sprintf("List.%s input %d item %d", operation, listIndex, itemIndex)); err != nil {
+					return Value{}, err
+				}
+			}
+		}
+	}
+
+	out := make([]Value, 0)
+	outSet := &listValueSet{}
+	appendUnique := func(item Value, operationName string) error {
+		cursor := 0
+		found, compareErr := outSet.contains(item, context, &cursor)
+		if compareErr != nil {
+			return fmt.Errorf("%s duplicate comparison: %w", operationName, compareErr)
+		}
+		if found {
+			return nil
+		}
+		snapshot, snapshotErr := snapshotDistinctValue(item, context)
+		if snapshotErr != nil {
+			return fmt.Errorf("%s snapshot: %w", operationName, snapshotErr)
+		}
+		if err := reserveListOutputBytesScaled(context, 1, 2, operationName); err != nil {
+			return err
+		}
+		if err := outSet.addWithContext(snapshot, context, operationName); err != nil {
+			return err
+		}
+		out = append(out, snapshot)
+		return nil
+	}
+
+	for itemIndex, item := range materialized[0] {
+		include := true
+		for listIndex := 1; listIndex < len(materialized); listIndex++ {
+			cursor := 0
+			found, membershipErr := membership[listIndex].contains(item, context, &cursor)
+			if membershipErr != nil {
+				return Value{}, fmt.Errorf("List.%s input %d item comparison %d: %w", operation, listIndex, cursor, membershipErr)
+			}
+			switch operation {
+			case "union":
+				// Union accumulates every input in stable input order.
+			case "intersect":
+				include = include && found
+			case "difference":
+				include = include && !found
+			}
+		}
+		if include {
+			if err := appendUnique(item, fmt.Sprintf("List.%s first input item %d", operation, itemIndex)); err != nil {
+				return Value{}, err
+			}
+		}
+	}
+	if operation == "union" {
+		for listIndex := 1; listIndex < len(materialized); listIndex++ {
+			for itemIndex, item := range materialized[listIndex] {
+				if err := appendUnique(item, fmt.Sprintf("List.Union input %d item %d", listIndex, itemIndex)); err != nil {
+					return Value{}, err
+				}
+			}
+		}
+	}
+	return ListValue(out...), nil
+}
+
+// listItemsForOwnedOutput reads list items for an operation that reserves the
+// replacement output buffer separately. It intentionally does not charge a
+// second backing array for already-eager list inputs.
+func listItemsForOwnedOutput(list Value, context *EvaluationContext) ([]Value, error) {
+	if list.listGenerator == nil {
+		length, ok := list.ListLength()
+		if !ok { return nil, ErrTypeMismatch }
+		if length == 0 { return nil, nil }
+		if length > int64(int(^uint(0)>>1)) { return nil, ErrListTooLarge }
+		items := make([]Value, 0, int(length))
+		for index := int64(0); index < length; index++ {
+			item, err := list.listItemWithContextMode(context, index, true)
+			if err != nil { return nil, err }
+			items = append(items, item)
+		}
+		return items, nil
+	}
+	return list.ListWithContext(context)
 }
 
 func listCountArgument(value Value, name string) (int64, error) {

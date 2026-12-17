@@ -83,7 +83,7 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 		}
 		// values is newly owned by this conversion; transfer it directly
 		// rather than copying the complete row through ListValue.
-		rowValues := Value{kind: KindList, list: values}
+		rowValues := listValueOwned(values)
 		// Account for the actual retained backing-array capacity, not just
 		// one logical slot per append. Go's append growth can allocate nearly
 		// twice the current length; grow explicitly so the byte budget tracks
@@ -117,7 +117,7 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 		rows = append(rows, rowValues)
 	}
 	// rows is newly owned; avoid a second full-slice copy.
-	return Value{kind: KindList, list: rows}, nil
+	return listValueOwned(rows), nil
 }
 
 func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultErr error) {
@@ -238,9 +238,9 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 	for i := range columns {
 		// Each inner slice was built by this function and is transferred
 		// directly to its list Value without another defensive copy.
-		columnLists[i] = Value{kind: KindList, list: values[i]}
+		columnLists[i] = listValueOwned(values[i])
 	}
-	return Value{kind: KindList, list: columnLists}, nil
+	return listValueOwned(columnLists), nil
 }
 
 func tableFromRows(args []Value, ctx *EvaluationContext) (result Value, resultErr error) {

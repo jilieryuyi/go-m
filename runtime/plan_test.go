@@ -413,13 +413,25 @@ func TestExecutionPlanCompiledInvocationDoesNotForceUnusedNamedArgument(t *testi
 }
 
 func TestExecutionPlanCompiledInvocationRejectsInvalidNamedArgumentsLikeInterpreter(t *testing.T) {
-	for _, source := range []string{
-		"let f = (x) => x in f(unknown = 1)",
-		"let f = (x) => x in f(x = 1, x = 2)",
-		"let f = (x) => x in f()",
+	for _, tc := range []struct {
+		source        string
+		parseRejected bool
+	}{
+		{source: "let f = (x) => x in f(unknown = 1)"},
+		{source: "let f = (x) => x in f(x = 1, x = 2)", parseRejected: true},
+		{source: "let f = (x) => x in f()"},
 	} {
-		t.Run(source, func(t *testing.T) {
-			_, program := compileSource(t, source)
+		t.Run(tc.source, func(t *testing.T) {
+			program, diagnostics := parser.Parse(tc.source)
+			if tc.parseRejected {
+				if len(diagnostics) == 0 {
+					t.Fatalf("expected duplicate named argument to be rejected during parsing")
+				}
+				return
+			}
+			if len(diagnostics) != 0 {
+				t.Fatalf("parse %q: %v", tc.source, diagnostics)
+			}
 			evaluator := NewEvaluator()
 			_, wantErr := evaluator.Evaluate(program.Expression, NewEnvironment(nil))
 			plan, err := evaluator.CompileExpression(program.Expression)
@@ -563,14 +575,9 @@ func TestExecutionPlanLazyConstructorsDoNotForceUnselectedValues(t *testing.T) {
 }
 
 func TestExecutionPlanCompiledConstructorsRejectDuplicateFields(t *testing.T) {
-	for _, source := range []string{"[a = 1, a = 2]", "let xs = {1, 2} in xs"} {
-		if source == "let xs = {1, 2} in xs" { continue }
-		_, program := compileSource(t, source)
-		plan, err := NewEvaluator().CompileExpression(program.Expression)
-		if err != nil { t.Fatal(err) }
-		if _, err := plan.Evaluate(NewEnvironment(nil)); err == nil {
-			t.Fatalf("expected duplicate field error for %q", source)
-		}
+	source := "[a = 1, a = 2]"
+	if _, diagnostics := parser.Parse(source); len(diagnostics) == 0 {
+		t.Fatalf("expected duplicate record fields to be rejected during parsing")
 	}
 }
 
@@ -608,15 +615,30 @@ func TestExecutionPlanPreservesMetadataAndDeclaredTypeTogether(t *testing.T) {
 	source := `Value.ReplaceMetadata(Value.ReplaceType(42, type number), [Origin = "compiled"])`
 	_, program := compileSource(t, source)
 	evaluator := NewEvaluator()
-	interpreted, err := evaluator.Evaluate(program.Expression, NewEnvironment(nil))
+	interpretedEnvironment := NewEnvironment(nil)
+	if err := InstallStandardLibrary(interpretedEnvironment); err != nil {
+		t.Fatal(err)
+	}
+	interpreted, err := evaluator.Evaluate(program.Expression, interpretedEnvironment)
 	if err != nil { t.Fatalf("interpret: %v", err) }
 	plan, err := evaluator.CompileExpression(program.Expression)
 	if err != nil { t.Fatalf("compile: %v", err) }
-	compiled, err := plan.Evaluate(NewEnvironment(nil))
+	compiledEnvironment := NewEnvironment(nil)
+	if err := InstallStandardLibrary(compiledEnvironment); err != nil {
+		t.Fatal(err)
+	}
+	compiled, err := plan.Evaluate(compiledEnvironment)
 	if err != nil { t.Fatalf("compiled evaluate: %v", err) }
 	for label, value := range map[string]Value{"interpreter": interpreted, "compiled": compiled} {
 		metadata, found := value.Metadata()
-		if !found || metadata.String() != `[Origin = "compiled"]` { t.Errorf("%s metadata=%v found=%v", label, metadata, found) }
+		if !found {
+			t.Errorf("%s metadata missing", label)
+			continue
+		}
+		origin, originFound, err := metadata.FieldWithContext("Origin", NewEvaluationContext())
+		if err != nil || !originFound || origin.String() != `"compiled"` {
+			t.Errorf("%s metadata Origin = %v found=%v err=%v", label, origin, originFound, err)
+		}
 		declared, found := value.DeclaredType()
 		if !found || declared.String() != "number" { t.Errorf("%s declared type=%v found=%v", label, declared, found) }
 	}

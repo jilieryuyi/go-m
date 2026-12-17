@@ -148,7 +148,7 @@ func (p *Parser) parseSectionMember() *ast.SectionMember {
 	value := p.parseExpression(0)
 	end := p.expect(token.Semicolon, "expected ';' after section member expression")
 	return &ast.SectionMember{
-		Base: ast.Base{Range: ast.Span{Start: start, End: end.End}},
+		Base:       ast.Base{Range: ast.Span{Start: start, End: end.End}},
 		Attributes: attributes, Name: name, Shared: shared, Value: value,
 	}
 }
@@ -174,12 +174,16 @@ func isLiteralAttributeValue(expr ast.Expr) bool {
 		return true
 	case *ast.RecordExpr:
 		for _, field := range value.Fields {
-			if !isLiteralAttributeValue(field.Value) { return false }
+			if !isLiteralAttributeValue(field.Value) {
+				return false
+			}
 		}
 		return true
 	case *ast.ListExpr:
 		for _, item := range value.Items {
-			if !isLiteralAttributeValue(item) { return false }
+			if !isLiteralAttributeValue(item) {
+				return false
+			}
 		}
 		return true
 	default:
@@ -188,7 +192,9 @@ func isLiteralAttributeValue(expr ast.Expr) bool {
 }
 
 func (p *Parser) literalAttributesFollowedBy(kinds ...token.Kind) bool {
-	if p.current().Kind != token.LeftBracket { return false }
+	if p.current().Kind != token.LeftBracket {
+		return false
+	}
 	depth := 0
 	closeIndex := -1
 	for i := p.index; i < len(p.tokens); i++ {
@@ -205,17 +211,23 @@ func (p *Parser) literalAttributesFollowedBy(kinds ...token.Kind) bool {
 			return false
 		}
 	}
-	if closeIndex < 0 || closeIndex+1 >= len(p.tokens) { return false }
+	if closeIndex < 0 || closeIndex+1 >= len(p.tokens) {
+		return false
+	}
 	next := p.tokens[closeIndex+1].Kind
 	for _, kind := range kinds {
-		if next == kind { return true }
+		if next == kind {
+			return true
+		}
 	}
 	return false
 }
 
 func (p *Parser) synchronizeSection() {
 	for p.current().Kind != token.EOF && p.current().Kind != token.Section {
-		if p.match(token.Semicolon) { return }
+		if p.match(token.Semicolon) {
+			return
+		}
 		p.advance()
 	}
 }
@@ -243,7 +255,7 @@ func (p *Parser) parseExpression(minPrecedence int) ast.Expr {
 		if op.Kind == token.Meta {
 			metadata := p.parseExpression(precedence + 1)
 			left = &ast.MetadataExpr{
-				Base: ast.Base{Range: ast.Span{Start: left.GetSpan().Start, End: metadata.GetSpan().End}},
+				Base:       ast.Base{Range: ast.Span{Start: left.GetSpan().Start, End: metadata.GetSpan().End}},
 				Expression: left, Metadata: metadata,
 			}
 			continue
@@ -282,7 +294,7 @@ func (p *Parser) parsePrefix() ast.Expr {
 		token.True, token.False, token.Null:
 		p.advance()
 		return &ast.Literal{Base: ast.Base{Range: spanOf(t)}, Kind: t.Kind, Value: t.Literal}
-	case token.Identifier, token.QuotedIdentifier:
+	case token.Identifier, token.QuotedIdentifier, token.Shared:
 		p.advance()
 		return &ast.Identifier{Base: ast.Base{Range: spanOf(t)}, Name: t.Literal, Quoted: t.Kind == token.QuotedIdentifier}
 	case token.LeftParen:
@@ -330,7 +342,9 @@ func (p *Parser) parsePrefix() ast.Expr {
 			reason = p.parseExpression(8)
 		}
 		end := t.End
-		if reason != nil { end = reason.GetSpan().End }
+		if reason != nil {
+			end = reason.GetSpan().End
+		}
 		return &ast.ErrorExpr{Base: ast.Base{Range: ast.Span{Start: t.Start, End: end}}, Reason: reason}
 	case token.Not, token.Plus, token.Minus:
 		p.advance()
@@ -358,7 +372,9 @@ func (p *Parser) parsePrefix() ast.Expr {
 		p.report(t, "expected expression, found "+t.String())
 		// Leave delimiters and clause keywords to the enclosing production.
 		// This is essential for trailing commas and missing operands.
-		if !isParserRecoveryBoundary(t.Kind) { p.advance() }
+		if !isParserRecoveryBoundary(t.Kind) {
+			p.advance()
+		}
 		return p.badExpr(t)
 	}
 }
@@ -381,7 +397,9 @@ func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 					}
 					value := p.parseExpression(0)
 					args = append(args, &ast.Argument{Base: ast.Base{Range: ast.Span{Start: start, End: value.GetSpan().End}}, Name: name, Value: value})
-					if !p.match(token.Comma) { break }
+					if !p.match(token.Comma) {
+						break
+					}
 				}
 			}
 			end := p.expect(token.RightParen, "expected ')' after arguments")
@@ -392,7 +410,9 @@ func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 			end := p.expect(token.RightBrace, "expected '}' after item selector")
 			optional := p.match(token.Question)
 			endSpan := end.End
-			if optional { endSpan = p.peekToken(-1).End }
+			if optional {
+				endSpan = p.peekToken(-1).End
+			}
 			left = &ast.ItemAccessExpr{Base: ast.Base{Range: ast.Span{Start: left.GetSpan().Start, End: endSpan}}, Target: left, Item: item, Optional: optional}
 		case token.Bang:
 			if leftID, ok := left.(*ast.Identifier); ok {
@@ -411,8 +431,21 @@ func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 			left = &ast.FieldAccessExpr{Base: ast.Base{Range: ast.Span{Start: left.GetSpan().Start, End: field.GetSpan().End}}, Target: left, Field: field}
 		case token.LeftBracket:
 			if p.peekToken(1).Kind == token.LeftBracket {
+				outer := p.current()
 				p.advance()
-				left = p.parseProjection(left)
+				left = p.parseProjection(left, outer)
+				continue
+			}
+			if !p.looksLikeFieldSelector(1) {
+				p.advance()
+				item := p.parseExpression(0)
+				end := p.expect(token.RightBracket, "expected ']' after item selector")
+				optional := p.match(token.Question)
+				endSpan := end.End
+				if optional {
+					endSpan = p.peekToken(-1).End
+				}
+				left = &ast.ItemAccessExpr{Base: ast.Base{Range: ast.Span{Start: left.GetSpan().Start, End: endSpan}}, Target: left, Item: item, Optional: optional}
 				continue
 			}
 			p.advance()
@@ -420,7 +453,9 @@ func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 			end := p.expect(token.RightBracket, "expected ']' after field selector")
 			optional := p.match(token.Question)
 			endSpan := end.End
-			if optional { endSpan = p.peekToken(-1).End }
+			if optional {
+				endSpan = p.peekToken(-1).End
+			}
 			left = &ast.FieldAccessExpr{Base: ast.Base{Range: ast.Span{Start: left.GetSpan().Start, End: endSpan}}, Target: left, Field: field, Optional: optional}
 		default:
 			return left
@@ -428,9 +463,10 @@ func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 	}
 }
 
-
 func (p *Parser) looksLikeFunction() bool {
-	if p.current().Kind != token.LeftParen { return false }
+	if p.current().Kind != token.LeftParen {
+		return false
+	}
 	depth := 0
 	for i := p.index; i < len(p.tokens); i++ {
 		switch p.tokens[i].Kind {
@@ -448,10 +484,14 @@ func (p *Parser) looksLikeFunction() bool {
 						case token.LeftParen, token.LeftBracket, token.LeftBrace:
 							depth++
 						case token.RightParen, token.RightBracket, token.RightBrace:
-							if depth == 0 { return false }
+							if depth == 0 {
+								return false
+							}
 							depth--
 						case token.FatArrow:
-							if depth == 0 { return true }
+							if depth == 0 {
+								return true
+							}
 						case token.EOF:
 							return false
 						}
@@ -483,16 +523,24 @@ func (p *Parser) parseFunction() ast.Expr {
 			name := p.parseIdentifier("expected function parameter name")
 			p.reportDuplicateIdentifier(name, seenParameters, "function parameter")
 			var typ ast.TypeExpr
-			if p.match(token.As) { typ = p.parseType() }
+			if p.match(token.As) {
+				typ = p.parseType()
+			}
 			end := name.GetSpan().End
-			if typ != nil { end = typ.GetSpan().End }
+			if typ != nil {
+				end = typ.GetSpan().End
+			}
 			params = append(params, &ast.Parameter{Base: ast.Base{Range: ast.Span{Start: paramStart, End: end}}, Name: name, Type: typ, Optional: optional})
-			if !p.match(token.Comma) { break }
+			if !p.match(token.Comma) {
+				break
+			}
 		}
 	}
 	p.expect(token.RightParen, "expected ')' after function parameters")
 	var returnType ast.TypeExpr
-	if p.match(token.As) { returnType = p.parseType() }
+	if p.match(token.As) {
+		returnType = p.parseType()
+	}
 	p.expect(token.FatArrow, "expected '=>' after function signature")
 	body := p.parseExpression(0)
 	return &ast.FunctionExpr{Base: ast.Base{Range: ast.Span{Start: start.Start, End: body.GetSpan().End}}, Parameters: params, ReturnType: returnType, Body: body}
@@ -508,7 +556,9 @@ func (p *Parser) parseLet() ast.Expr {
 		p.expect(token.Assign, "expected '=' after binding name")
 		value := p.parseExpression(0)
 		bindings = append(bindings, &ast.LetBinding{Base: ast.Base{Range: ast.Span{Start: name.GetSpan().Start, End: value.GetSpan().End}}, Name: name, Value: value})
-		if !p.match(token.Comma) { break }
+		if !p.match(token.Comma) {
+			break
+		}
 	}
 	p.expect(token.In, "expected 'in' after let bindings")
 	body := p.parseExpression(0)
@@ -536,13 +586,14 @@ func (p *Parser) parseList() ast.Expr {
 				item = &ast.ListRangeExpr{Base: ast.Base{Range: ast.Span{Start: item.GetSpan().Start, End: end.GetSpan().End}}, Start: item, End: end}
 			}
 			items = append(items, item)
-			if !p.match(token.Comma) { break }
+			if !p.match(token.Comma) {
+				break
+			}
 		}
 	}
 	end := p.expect(token.RightBrace, "expected '}' after list")
 	return &ast.ListExpr{Base: ast.Base{Range: ast.Span{Start: start.Start, End: end.End}}, Items: items}
 }
-
 
 func (p *Parser) reportDuplicateIdentifier(name *ast.Identifier, seen map[string]struct{}, kind string) {
 	if name == nil {
@@ -569,19 +620,55 @@ func (p *Parser) parseRecord() ast.Expr {
 			p.expect(token.Assign, "expected '=' after record field name")
 			value := p.parseExpression(0)
 			fields = append(fields, &ast.RecordField{Base: ast.Base{Range: ast.Span{Start: name.GetSpan().Start, End: value.GetSpan().End}}, Name: name, Value: value})
-			if !p.match(token.Comma) { break }
+			if !p.match(token.Comma) {
+				break
+			}
 		}
 	}
 	end := p.expect(token.RightBracket, "expected ']' after record")
 	return &ast.RecordExpr{Base: ast.Base{Range: ast.Span{Start: start.Start, End: end.End}}, Fields: fields}
 }
 
-
+func (p *Parser) looksLikeFieldSelector(offset int) bool {
+	first := p.peekToken(offset)
+	if !isGeneralizedWord(first) && !isDecimalInteger(first) && first.Kind != token.Identifier && first.Kind != token.QuotedIdentifier {
+		return false
+	}
+	if first.Kind == token.QuotedIdentifier {
+		return false
+	}
+	for i := offset + 1; ; i++ {
+		next := p.peekToken(i)
+		switch next.Kind {
+		case token.RightBracket:
+			return true
+		case token.LeftBracket, token.RightParen, token.RightBrace, token.Comma, token.Semicolon, token.EOF:
+			return false
+		case token.Dot:
+			if next.End.Offset == p.peekToken(i-1).End.Offset {
+				continue
+			}
+			return false
+		}
+		if next.Kind == token.Question {
+			return p.peekToken(i+1).Kind == token.RightBracket
+		}
+		if !isGeneralizedWord(next) && !isDecimalInteger(next) {
+			return false
+		}
+	}
+}
 
 func (p *Parser) looksLikeImplicitFieldAccess() bool {
-	if p.current().Kind != token.LeftBracket { return false }
-	if p.peekToken(1).Kind == token.RightBracket { return false }
-	if p.peekToken(1).Kind == token.LeftBracket { return true }
+	if p.current().Kind != token.LeftBracket {
+		return false
+	}
+	if p.peekToken(1).Kind == token.RightBracket {
+		return false
+	}
+	if p.peekToken(1).Kind == token.LeftBracket {
+	return true
+	}
 	for i := p.index + 1; i < len(p.tokens); i++ {
 		switch p.tokens[i].Kind {
 		case token.Assign:
@@ -604,9 +691,11 @@ func (p *Parser) parseImplicitFieldAccess() ast.Expr {
 	end := p.expect(token.RightBracket, "expected ']' after implicit field selector")
 	optional := p.match(token.Question)
 	endPos := end.End
-	if optional { endPos = p.peekToken(-1).End }
+	if optional {
+		endPos = p.peekToken(-1).End
+	}
 	return &ast.FieldAccessExpr{
-		Base: ast.Base{Range: ast.Span{Start: start.Start, End: endPos}},
+		Base:  ast.Base{Range: ast.Span{Start: start.Start, End: endPos}},
 		Field: field, Optional: optional, Implicit: true,
 	}
 }
@@ -623,17 +712,26 @@ func (p *Parser) parseProjection(target ast.Expr, alreadyConsumed ...token.Token
 	var fields []*ast.Identifier
 	for {
 		p.expect(token.LeftBracket, "expected '[' before projected field")
-		field := p.parseGeneralizedIdentifier("expected projected field name")
+		for {
+			field := p.parseGeneralizedIdentifier("expected projected field name")
+			fields = append(fields, field)
+			if !p.match(token.Comma) {
+				break
+			}
+		}
 		p.expect(token.RightBracket, "expected ']' after projected field")
-		fields = append(fields, field)
-		if !p.match(token.Comma) { break }
+		if !p.match(token.Comma) {
+			break
+		}
 	}
 	end := p.expect(token.RightBracket, "expected ']' after projection")
 	optional := p.match(token.Question)
 	endPos := end.End
-	if optional { endPos = p.peekToken(-1).End }
+	if optional {
+		endPos = p.peekToken(-1).End
+	}
 	return &ast.ProjectionExpr{
-		Base: ast.Base{Range: ast.Span{Start: start, End: endPos}},
+		Base:   ast.Base{Range: ast.Span{Start: start, End: endPos}},
 		Target: target, Fields: fields, Optional: optional, Implicit: target == nil,
 	}
 }
@@ -712,16 +810,22 @@ func isGeneralizedWord(t token.Token) bool {
 }
 
 func isDecimalInteger(t token.Token) bool {
-	if t.Kind != token.Number || t.Literal == "" { return false }
+	if t.Kind != token.Number || t.Literal == "" {
+		return false
+	}
 	for _, r := range t.Literal {
-		if r < '0' || r > '9' { return false }
+		if r < '0' || r > '9' {
+			return false
+		}
 	}
 	return true
 }
 
 func onlyBlanks(s string) bool {
 	for i := 0; i < len(s); i++ {
-		if s[i] != ' ' { return false }
+		if s[i] != ' ' {
+			return false
+		}
 	}
 	return true
 }
@@ -730,7 +834,9 @@ func (p *Parser) parseIdentifier(message string) *ast.Identifier {
 	t := p.current()
 	if t.Kind != token.Identifier && t.Kind != token.QuotedIdentifier {
 		p.report(t, message)
-		if !isParserRecoveryBoundary(t.Kind) { p.advance() }
+		if !isParserRecoveryBoundary(t.Kind) {
+			p.advance()
+		}
 		return &ast.Identifier{Base: ast.Base{Range: spanOf(t)}, Name: t.Literal}
 	}
 	p.advance()
@@ -813,7 +919,9 @@ func (p *Parser) parseType() ast.TypeExpr {
 		name := p.current()
 		if name.Kind != token.Identifier {
 			p.report(name, "expected generic type-variable name after 'typevar'")
-			if name.Kind != token.EOF && !isParserRecoveryBoundary(name.Kind) { p.advance() }
+			if name.Kind != token.EOF && !isParserRecoveryBoundary(name.Kind) {
+				p.advance()
+			}
 			return &ast.TypeVariable{Base: ast.Base{Range: spanOf(start)}, Name: ""}
 		}
 		p.advance()
@@ -884,7 +992,9 @@ func (p *Parser) parsePrimitiveType() ast.TypeExpr {
 		return &ast.PrimitiveType{Base: ast.Base{Range: spanOf(t)}, Name: t.Literal}
 	}
 	p.report(t, "expected type expression")
-	if t.Kind != token.EOF { p.advance() }
+	if t.Kind != token.EOF {
+		p.advance()
+	}
 	return &ast.PrimitiveType{Base: ast.Base{Range: spanOf(t)}, Name: "any"}
 }
 
@@ -949,12 +1059,16 @@ func (p *Parser) parseRecordType(tableRow bool) *ast.RecordType {
 			}
 		}
 		end := name.GetSpan().End
-		if fieldType != nil { end = fieldType.GetSpan().End }
+		if fieldType != nil {
+			end = fieldType.GetSpan().End
+		}
 		fields = append(fields, &ast.RecordTypeField{
 			Base: ast.Base{Range: ast.Span{Start: fieldStart, End: end}},
 			Name: name, Type: fieldType, Optional: optional,
 		})
-		if !p.match(token.Comma) { break }
+		if !p.match(token.Comma) {
+			break
+		}
 	}
 	end := p.expect(token.RightBracket, "expected ']' after record type")
 	return &ast.RecordType{Base: ast.Base{Range: ast.Span{Start: start.Start, End: end.End}}, Fields: fields, Open: open}
@@ -1050,32 +1164,42 @@ func (p *Parser) badExpr(t token.Token) ast.Expr {
 }
 
 func (p *Parser) expect(kind token.Kind, message string) token.Token {
-	if p.current().Kind == kind { return p.advance() }
+	if p.current().Kind == kind {
+		return p.advance()
+	}
 	t := p.current()
 	p.report(t, message)
 	return token.Token{Kind: kind, Start: t.Start, End: t.Start}
 }
 
 func (p *Parser) match(kind token.Kind) bool {
-	if p.current().Kind != kind { return false }
+	if p.current().Kind != kind {
+		return false
+	}
 	p.advance()
 	return true
 }
 
 func (p *Parser) peekToken(distance int) token.Token {
 	index := p.index + distance
-	if index < 0 || index >= len(p.tokens) { return token.Token{Kind: token.EOF} }
+	if index < 0 || index >= len(p.tokens) {
+		return token.Token{Kind: token.EOF}
+	}
 	return p.tokens[index]
 }
 
 func (p *Parser) current() token.Token {
-	if p.index >= len(p.tokens) { return token.Token{Kind: token.EOF} }
+	if p.index >= len(p.tokens) {
+		return token.Token{Kind: token.EOF}
+	}
 	return p.tokens[p.index]
 }
 
 func (p *Parser) advance() token.Token {
 	t := p.current()
-	if p.index < len(p.tokens)-1 { p.index++ }
+	if p.index < len(p.tokens)-1 {
+		p.index++
+	}
 	return t
 }
 

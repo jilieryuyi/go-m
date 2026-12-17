@@ -15,10 +15,20 @@ func listRemoveNullsValue(list Value, context *EvaluationContext) (Value, error)
 		context = NewEvaluationContext()
 	}
 	if list.listGenerator == nil {
-		items, err := list.ListWithContext(context)
-		if err != nil { return Value{}, err }
+		iterator, err := NewListIterator(list, context)
+		if err != nil {
+			return Value{}, fmt.Errorf("List.RemoveNulls: %w", err)
+		}
+		defer iterator.Close()
 		out := make([]Value, 0)
-		for index, item := range items {
+		for index := int64(0); ; index++ {
+			item, ok, nextErr := iterator.NextWithContext(context)
+			if nextErr != nil {
+				return Value{}, fmt.Errorf("List.RemoveNulls item %d: %w", index, nextErr)
+			}
+			if !ok {
+				break
+			}
 			if item.Kind() == KindNull {
 				continue
 			}
@@ -27,7 +37,7 @@ func listRemoveNullsValue(list Value, context *EvaluationContext) (Value, error)
 			}
 			out = append(out, item)
 		}
-		return Value{kind: KindList, list: out}, nil
+		return listValueOwned(out), nil
 	}
 	iterator, err := NewListIterator(list, context)
 	if err != nil {
@@ -74,17 +84,27 @@ func listSelectValue(list, predicate Value, context *EvaluationContext) (Value, 
 	}
 	if list.listGenerator == nil {
 		iterator, err := NewListIterator(list, context)
-		if err != nil { return Value{}, fmt.Errorf("List.Select: %w", err) }
+		if err != nil {
+			return Value{}, fmt.Errorf("List.Select: %w", err)
+		}
 		defer iterator.Close()
 		out := make([]Value, 0)
 		for index := int64(0); ; index++ {
 			item, ok, nextErr := iterator.NextWithContext(context)
-			if nextErr != nil { return Value{}, fmt.Errorf("List.Select item %d: %w", index, nextErr) }
-			if !ok { break }
+			if nextErr != nil {
+				return Value{}, fmt.Errorf("List.Select item %d: %w", index, nextErr)
+			}
+			if !ok {
+				break
+			}
 			result, callErr := invokeHostFunctionWithBudgetedArg(predicate, item, context, "List.Select predicate")
-			if callErr != nil { return Value{}, fmt.Errorf("List.Select item %d: %w", index, callErr) }
+			if callErr != nil {
+				return Value{}, fmt.Errorf("List.Select item %d: %w", index, callErr)
+			}
 			keep, valid := result.Logical()
-			if !valid { return Value{}, fmt.Errorf("%w: List.Select predicate must return logical", ErrTypeMismatch) }
+			if !valid {
+				return Value{}, fmt.Errorf("%w: List.Select predicate must return logical", ErrTypeMismatch)
+			}
 			if keep {
 				if err := reserveListOutputBytesScaled(context, 1, 2, "List.Select"); err != nil {
 					return Value{}, fmt.Errorf("List.Select item %d: %w", index, err)
@@ -92,7 +112,7 @@ func listSelectValue(list, predicate Value, context *EvaluationContext) (Value, 
 				out = append(out, item)
 			}
 		}
-		return Value{kind: KindList, list: out}, nil
+		return listValueOwned(out), nil
 	}
 	iterator, err := NewListIterator(list, context)
 	if err != nil {
@@ -126,7 +146,9 @@ func listSelectValue(list, predicate Value, context *EvaluationContext) (Value, 
 				sourceIndex++
 			}
 			if !predicateCompleted {
+				restore := callContext.deferPostCancellationForCallback()
 				result, callErr := invokeHostFunctionWithBudgetedArg(predicate, pending, callContext, "List.Select predicate")
+				restore()
 				if callErr != nil {
 					wrapped := fmt.Errorf("List.Select item %d: %w", sourceIndex-1, callErr)
 					if isTransientEvaluationError(callErr) {
@@ -184,25 +206,33 @@ func listDistinctValue(list Value, context *EvaluationContext) (Value, error) {
 	var compared int
 	var completedOutput Value
 	var hasCompletedOutput bool
+	var completedOutputIndex int64
 	generator := &listGeneratorData{}
-	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
+	generator.next = func(callContext *EvaluationContext, outputIndex int64) (Value, bool, error) {
+		if hasCompletedOutput && outputIndex == completedOutputIndex {
+			result := completedOutput
+			completedOutput = Value{}
+			hasCompletedOutput = false
+			return result, true, nil
+		}
+		if hasCompletedOutput && outputIndex > completedOutputIndex {
+			completedOutput = Value{}
+			hasCompletedOutput = false
+		}
 		for {
-			if hasCompletedOutput {
-				if err := callContext.HostContext().Err(); err != nil { return Value{}, false, err }
-				result := completedOutput
-				completedOutput = Value{}
-				hasCompletedOutput = false
-				return result, true, nil
-			}
 			if !hasPending {
 				item, ok, nextErr := iterator.NextWithContext(callContext)
 				if nextErr != nil {
 					wrapped := fmt.Errorf("List.Distinct item %d: %w", sourceIndex, nextErr)
-					if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
+					if isTransientEvaluationError(nextErr) {
+						return Value{}, false, wrapped
+					}
 					return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.Distinct")
 				}
 				if !ok {
-					if closeErr := finishListStreamIterator(&iterator, nil, "List.Distinct"); closeErr != nil { return Value{}, false, closeErr }
+					if closeErr := finishListStreamIterator(&iterator, nil, "List.Distinct"); closeErr != nil {
+						return Value{}, false, closeErr
+					}
 					return Value{}, false, nil
 				}
 				pending = item
@@ -216,7 +246,9 @@ func listDistinctValue(list Value, context *EvaluationContext) (Value, error) {
 			duplicate, compareErr := seen.contains(pending, callContext, &compared)
 			if compareErr != nil {
 				wrapped := fmt.Errorf("List.Distinct item %d comparison %d: %w", sourceIndex-1, compared, compareErr)
-				if isTransientEvaluationError(compareErr) { return Value{}, false, wrapped }
+				if isTransientEvaluationError(compareErr) {
+					return Value{}, false, wrapped
+				}
 				return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.Distinct")
 			}
 			if duplicate {
@@ -233,28 +265,32 @@ func listDistinctValue(list Value, context *EvaluationContext) (Value, error) {
 				snapshot, snapshotErr := snapshotState.snapshot(callContext)
 				if snapshotErr != nil {
 					wrapped := fmt.Errorf("List.Distinct item %d: %w", sourceIndex-1, snapshotErr)
-					if isTransientEvaluationError(snapshotErr) { return Value{}, false, wrapped }
+					if isTransientEvaluationError(snapshotErr) {
+						return Value{}, false, wrapped
+					}
 					return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.Distinct")
 				}
 				pendingSnapshot = snapshot
 				hasPendingSnapshot = true
 			}
 			if err := seen.addWithContext(pendingSnapshot, callContext, fmt.Sprintf("List.Distinct item %d", sourceIndex-1)); err != nil {
-				if isTransientEvaluationError(err) { return Value{}, false, err }
+				if isTransientEvaluationError(err) {
+					return Value{}, false, err
+				}
 				return Value{}, false, finishListStreamIterator(&iterator, err, "List.Distinct")
 			}
 			completedOutput = pendingSnapshot
+			completedOutputIndex = outputIndex
 			hasCompletedOutput = true
 			pending = Value{}
 			pendingSnapshot = Value{}
 			snapshotState = nil
 			hasPending = false
 			hasPendingSnapshot = false
-			if err := callContext.HostContext().Err(); err != nil { return Value{}, false, err }
-			result := completedOutput
-			completedOutput = Value{}
-			hasCompletedOutput = false
-			return result, true, nil
+			if err := callContext.HostContext().Err(); err != nil {
+				return Value{}, false, err
+			}
+			return completedOutput, true, nil
 		}
 	}
 	return Value{kind: KindList, listGenerator: generator}, nil
@@ -285,26 +321,34 @@ func listUnionValue(lists Value, context *EvaluationContext) (Value, error) {
 	seen := &listValueSet{}
 	var completedOutput Value
 	var hasCompletedOutput bool
+	var completedOutputIndex int64
 	generator := &listGeneratorData{}
-	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
+	generator.next = func(callContext *EvaluationContext, outputIndex int64) (Value, bool, error) {
+		if hasCompletedOutput && outputIndex == completedOutputIndex {
+			result := completedOutput
+			completedOutput = Value{}
+			hasCompletedOutput = false
+			return result, true, nil
+		}
+		if hasCompletedOutput && outputIndex > completedOutputIndex {
+			completedOutput = Value{}
+			hasCompletedOutput = false
+		}
 		for {
-			if hasCompletedOutput {
-				if err := callContext.HostContext().Err(); err != nil { return Value{}, false, err }
-				result := completedOutput
-				completedOutput = Value{}
-				hasCompletedOutput = false
-				return result, true, nil
-			}
 			if inner == nil {
 				if !hasPendingList {
 					candidate, ok, nextErr := outer.NextWithContext(callContext)
 					if nextErr != nil {
 						wrapped := fmt.Errorf("List.Union input %d: %w", outerIndex, nextErr)
-						if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
+						if isTransientEvaluationError(nextErr) {
+							return Value{}, false, wrapped
+						}
 						return Value{}, false, finishListStreamIterators(&outer, &inner, wrapped, "List.Union")
 					}
 					if !ok {
-						if closeErr := finishListStreamIterators(&outer, &inner, nil, "List.Union"); closeErr != nil { return Value{}, false, closeErr }
+						if closeErr := finishListStreamIterators(&outer, &inner, nil, "List.Union"); closeErr != nil {
+							return Value{}, false, closeErr
+						}
 						return Value{}, false, nil
 					}
 					pendingList = candidate
@@ -325,7 +369,9 @@ func listUnionValue(lists Value, context *EvaluationContext) (Value, error) {
 				item, ok, nextErr := inner.NextWithContext(callContext)
 				if nextErr != nil {
 					wrapped := fmt.Errorf("List.Union input %d item %d: %w", outerIndex-1, innerIndex, nextErr)
-					if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
+					if isTransientEvaluationError(nextErr) {
+						return Value{}, false, wrapped
+					}
 					return Value{}, false, finishListStreamIterators(&outer, &inner, wrapped, "List.Union")
 				}
 				if !ok {
@@ -345,7 +391,9 @@ func listUnionValue(lists Value, context *EvaluationContext) (Value, error) {
 			duplicate, compareErr := seen.contains(pending, callContext, &compared)
 			if compareErr != nil {
 				wrapped := fmt.Errorf("List.Union input %d item %d comparison %d: %w", outerIndex-1, innerIndex-1, compared, compareErr)
-				if isTransientEvaluationError(compareErr) { return Value{}, false, wrapped }
+				if isTransientEvaluationError(compareErr) {
+					return Value{}, false, wrapped
+				}
 				return Value{}, false, finishListStreamIterators(&outer, &inner, wrapped, "List.Union")
 			}
 			if duplicate {
@@ -360,33 +408,36 @@ func listUnionValue(lists Value, context *EvaluationContext) (Value, error) {
 				snapshot, snapshotErr := snapshotState.snapshot(callContext)
 				if snapshotErr != nil {
 					wrapped := fmt.Errorf("List.Union input %d item %d: %w", outerIndex-1, innerIndex-1, snapshotErr)
-					if isTransientEvaluationError(snapshotErr) { return Value{}, false, wrapped }
+					if isTransientEvaluationError(snapshotErr) {
+						return Value{}, false, wrapped
+					}
 					return Value{}, false, finishListStreamIterators(&outer, &inner, wrapped, "List.Union")
 				}
 				pendingSnapshot = snapshot
 				hasPendingSnapshot = true
 			}
 			if err := seen.addWithContext(pendingSnapshot, callContext, fmt.Sprintf("List.Union input %d item %d", outerIndex-1, innerIndex-1)); err != nil {
-				if isTransientEvaluationError(err) { return Value{}, false, err }
+				if isTransientEvaluationError(err) {
+					return Value{}, false, err
+				}
 				return Value{}, false, finishListStreamIterators(&outer, &inner, err, "List.Union")
 			}
 			completedOutput = pendingSnapshot
+			completedOutputIndex = outputIndex
 			hasCompletedOutput = true
 			pending = Value{}
 			pendingSnapshot = Value{}
 			snapshotState = nil
 			hasPending = false
 			hasPendingSnapshot = false
-			if err := callContext.HostContext().Err(); err != nil { return Value{}, false, err }
-			result := completedOutput
-			completedOutput = Value{}
-			hasCompletedOutput = false
-			return result, true, nil
+			if err := callContext.HostContext().Err(); err != nil {
+				return Value{}, false, err
+			}
+			return completedOutput, true, nil
 		}
 	}
 	return Value{kind: KindList, listGenerator: generator}, nil
 }
-
 
 // finishListStreamIterator closes an adapter-owned cursor on terminal paths.
 // Transient evaluation errors deliberately retain the cursor for retry.
@@ -409,7 +460,9 @@ func finishListStreamIterator(iterator **ListIterator, terminalErr error, operat
 func finishListStreamIterators(first, second **ListIterator, terminalErr error, operation string) error {
 	result := terminalErr
 	for _, slot := range []**ListIterator{first, second} {
-		if slot == nil || *slot == nil { continue }
+		if slot == nil || *slot == nil {
+			continue
+		}
 		if err := (*slot).Close(); err != nil {
 			result = errors.Join(result, fmt.Errorf("%s iterator close: %w", operation, err))
 		}

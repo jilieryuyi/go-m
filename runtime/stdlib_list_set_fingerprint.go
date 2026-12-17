@@ -66,6 +66,24 @@ func rationalFingerprintStringUpperBound(value *big.Rat) (int64, bool) {
 	return numeratorDigits + 1 + denominatorDigits, true
 }
 
+// eagerCompositeFingerprintQuery builds a fingerprint for query values that
+// can be encoded eagerly. Lazy composites are recognized before reserving the
+// temporary encoder so structural lookups do not charge unused scratch.
+func eagerCompositeFingerprintQuery(value Value, context *EvaluationContext) (string, bool, error) {
+	switch value.Kind() {
+	case KindList:
+		if value.lazyList != nil || value.listRange != nil || value.listView != nil ||
+			value.listConcat != nil || value.listZip != nil || value.listGenerator != nil {
+			return "", false, nil
+		}
+	case KindRecord:
+		if value.lazyFields != nil {
+			return "", false, nil
+		}
+	}
+	return eagerCompositeFingerprintWithContext(value, context)
+}
+
 func eagerCompositeFingerprint(value Value) (string, bool) {
 	fingerprint, ok, _ := eagerCompositeFingerprintWithContext(value, nil)
 	return fingerprint, ok
@@ -196,18 +214,17 @@ func eagerCompositeFingerprintWithContext(value Value, context *EvaluationContex
 				}
 				// RatString may hold numerator and denominator strings while
 				// constructing the combined result. Charge both components and
-				// the final string for non-integer rationals.
-				temporaryBytes := size
+				// the final string for non-integer rationals; integers format
+				// directly without a temporary string allocation.
 				if !current.number.IsInt() {
 					if size > int64(^uint64(0)>>1)/2 {
 						fingerprintErr = ErrEvaluationByteLimit
 						return false
 					}
-					temporaryBytes *= 2
-				}
-				if err := context.consumeBytes(temporaryBytes); err != nil {
-					fingerprintErr = err
-					return false
+					if err := context.consumeBytes(size * 2); err != nil {
+						fingerprintErr = err
+						return false
+					}
 				}
 			}
 			return appendString(current.number.RatString())
@@ -237,10 +254,22 @@ func eagerCompositeFingerprintWithContext(value Value, context *EvaluationContex
 			// Sorting needs a shallow field slice. Reserve its backing storage before
 			// copying so large Records cannot bypass the evaluation byte limit.
 			fields := current.record
-			if !recordFingerprintFieldsAreSorted(fields) {
-				// The common canonical case needs no sorting copy. For an
-				// out-of-order Record, reserve scratch before making the shallow
-				// copy so the byte limit still covers the actual allocation.
+			needsSort := !recordFingerprintFieldsAreSorted(fields)
+			needsScratch := needsSort
+			if !needsScratch {
+				// Records with nested composites may still require scratch while
+				// canonicalizing nested fields; reserve conservatively.
+				for _, field := range fields {
+					if field.Value.Kind() == KindList || field.Value.Kind() == KindRecord {
+						needsScratch = true
+						break
+					}
+				}
+			}
+			if needsScratch {
+				// The common canonical scalar case needs no sorting copy. For an
+				// out-of-order or nested Record, reserve scratch before making the
+				// shallow copy so the byte limit still covers the allocation.
 				if context != nil && len(fields) > 0 {
 					count := int64(len(fields))
 					if count > int64(^uint64(0)>>1)/distinctFingerprintRecordFieldScratchBytes {
@@ -252,8 +281,10 @@ func eagerCompositeFingerprintWithContext(value Value, context *EvaluationContex
 						return false
 					}
 				}
-				fields = append([]RecordField(nil), fields...)
-				sort.Sort(recordFingerprintFields(fields))
+				if needsSort {
+					fields = append([]RecordField(nil), fields...)
+					sort.Sort(recordFingerprintFields(fields))
+				}
 			}
 			if !appendLength(len(fields)) {
 				return false

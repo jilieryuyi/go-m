@@ -138,7 +138,7 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 	case *ast.RecordExpr:
 		type compiledField struct {
 			name string
-			run compiledExpression
+			run  compiledExpression
 		}
 		fields := make([]compiledField, len(node.Fields))
 		seen := make(map[string]struct{}, len(node.Fields))
@@ -158,11 +158,13 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 			fields[index] = compiledField{name: name, run: e.compileExpressionNode(field.Value)}
 		}
 		return withDepth(func(environment *Environment, _ *EvaluationContext) (Value, error) {
-			if environment == nil { return Value{}, ErrNilEnvironment }
+			if environment == nil {
+				return Value{}, ErrNilEnvironment
+			}
 			lazyFields := make([]LazyRecordField, len(fields))
 			for index, field := range fields {
 				compiled := field.run
-				lazyFields[index] = LazyRecordField{Name: field.name, Thunk: NewThunk(func(context *EvaluationContext) (Value, error) {
+				lazyFields[index] = LazyRecordField{Name: field.name, Thunk: newDepthTransparentThunk(func(context *EvaluationContext) (Value, error) {
 					return compiled(environment, context)
 				})}
 			}
@@ -184,7 +186,9 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 			items[index] = e.compileExpressionNode(item)
 		}
 		return withDepth(func(environment *Environment, _ *EvaluationContext) (Value, error) {
-			if environment == nil { return Value{}, ErrNilEnvironment }
+			if environment == nil {
+				return Value{}, ErrNilEnvironment
+			}
 			thunks := make([]*Thunk, len(items))
 			for index, item := range items {
 				compiled := item
@@ -203,11 +207,17 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 		start := e.compileExpressionNode(node.Start)
 		end := e.compileExpressionNode(node.End)
 		return withDepth(func(environment *Environment, context *EvaluationContext) (Value, error) {
-			if environment == nil { return Value{}, ErrNilEnvironment }
+			if environment == nil {
+				return Value{}, ErrNilEnvironment
+			}
 			startValue, err := start(environment, context)
-			if err != nil { return Value{}, err }
+			if err != nil {
+				return Value{}, err
+			}
 			endValue, err := end(environment, context)
-			if err != nil { return Value{}, err }
+			if err != nil {
+				return Value{}, err
+			}
 			return evaluateListRangeBounds(startValue, endValue)
 		})
 	case *ast.FieldAccessExpr:
@@ -227,16 +237,30 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 		}
 		fieldName, optional, implicit := node.Field.Name, node.Optional, node.Implicit
 		return withDepth(func(environment *Environment, context *EvaluationContext) (Value, error) {
-			if environment == nil { return Value{}, ErrNilEnvironment }
+			if environment == nil {
+				return Value{}, ErrNilEnvironment
+			}
 			var value Value
 			var err error
-			if implicit { value, err = environment.GetWithContext("_", context) } else { value, err = target(environment, context) }
-			if err != nil { return Value{}, err }
-			if value.Kind() == KindNull && optional { return NullValue(), nil }
+			if implicit {
+				value, err = environment.GetWithContext("_", context)
+			} else {
+				value, err = target(environment, context)
+			}
+			if err != nil {
+				return Value{}, err
+			}
+			if value.Kind() == KindNull && optional {
+				return NullValue(), nil
+			}
 			field, found, err := value.FieldWithContext(fieldName, context)
-			if err != nil { return Value{}, err }
+			if err != nil {
+				return Value{}, err
+			}
 			if !found {
-				if optional { return NullValue(), nil }
+				if optional {
+					return NullValue(), nil
+				}
 				return Value{}, fmt.Errorf("record field %q not found", fieldName)
 			}
 			return field, nil
@@ -251,24 +275,36 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 		item := e.compileExpressionNode(node.Item)
 		optional := node.Optional
 		return withDepth(func(environment *Environment, context *EvaluationContext) (Value, error) {
-			if environment == nil { return Value{}, ErrNilEnvironment }
+			if environment == nil {
+				return Value{}, ErrNilEnvironment
+			}
 			value, err := target(environment, context)
-			if err != nil { return Value{}, err }
-			if value.Kind() == KindNull && optional { return NullValue(), nil }
+			if err != nil {
+				return Value{}, err
+			}
+			if value.Kind() == KindNull && optional {
+				return NullValue(), nil
+			}
 			indexValue, err := item(environment, context)
-			if err != nil { return Value{}, err }
+			if err != nil {
+				return Value{}, err
+			}
 			index, ok := indexValue.Number()
 			if !ok || !index.IsInt() || !index.Num().IsInt64() {
 				return Value{}, fmt.Errorf("%w: list index must be an integer", ErrTypeMismatch)
 			}
 			position := index.Num().Int64()
 			if table, ok := value.Table(); ok && table != nil {
-			row, err := table.rowAt(context, position)
-			if err != nil && optional && errors.Is(err, ErrListIndexOutOfRange) { return NullValue(), nil }
-			return row, err
+				row, err := table.rowAt(context, position)
+				if err != nil && optional && errors.Is(err, ErrListIndexOutOfRange) {
+					return NullValue(), nil
+				}
+				return row, err
 			}
 			result, err := value.ListItem(context, position)
-			if err != nil && optional && errors.Is(err, ErrListIndexOutOfRange) { return NullValue(), nil }
+			if err != nil && optional && errors.Is(err, ErrListIndexOutOfRange) {
+				return NullValue(), nil
+			}
 			return result, err
 		})
 	case *ast.ProjectionExpr:
@@ -284,11 +320,19 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 		fields := append([]*ast.Identifier(nil), node.Fields...)
 		optional, implicit := node.Optional, node.Implicit
 		return withDepth(func(environment *Environment, context *EvaluationContext) (Value, error) {
-			if environment == nil { return Value{}, ErrNilEnvironment }
+			if environment == nil {
+				return Value{}, ErrNilEnvironment
+			}
 			var value Value
 			var err error
-			if implicit { value, err = environment.GetWithContext("_", context) } else { value, err = target(environment, context) }
-			if err != nil { return Value{}, err }
+			if implicit {
+				value, err = environment.GetWithContext("_", context)
+			} else {
+				value, err = target(environment, context)
+			}
+			if err != nil {
+				return Value{}, err
+			}
 			return evaluateProjectionTarget(value, fields, optional)
 		})
 	case *ast.SectionAccessExpr:
@@ -300,12 +344,20 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 		section := e.compileExpressionNode(node.Section)
 		member := node.Member.Name
 		return withDepth(func(environment *Environment, context *EvaluationContext) (Value, error) {
-			if environment == nil { return Value{}, ErrNilEnvironment }
+			if environment == nil {
+				return Value{}, ErrNilEnvironment
+			}
 			value, err := section(environment, context)
-			if err != nil { return Value{}, err }
+			if err != nil {
+				return Value{}, err
+			}
 			field, found, err := value.FieldWithContext(member, context)
-			if err != nil { return Value{}, err }
-			if !found { return Value{}, fmt.Errorf("%w: section member %q", ErrUnknownBinding, member) }
+			if err != nil {
+				return Value{}, err
+			}
+			if !found {
+				return Value{}, fmt.Errorf("%w: section member %q", ErrUnknownBinding, member)
+			}
 			return field, nil
 		})
 	case *ast.MetadataExpr:
@@ -317,11 +369,17 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 		valueExpression := e.compileExpressionNode(node.Expression)
 		metadataExpression := e.compileExpressionNode(node.Metadata)
 		return withDepth(func(environment *Environment, context *EvaluationContext) (Value, error) {
-			if environment == nil { return Value{}, ErrNilEnvironment }
+			if environment == nil {
+				return Value{}, ErrNilEnvironment
+			}
 			value, err := valueExpression(environment, context)
-			if err != nil { return Value{}, err }
+			if err != nil {
+				return Value{}, err
+			}
 			metadata, err := metadataExpression(environment, context)
-			if err != nil { return Value{}, err }
+			if err != nil {
+				return Value{}, err
+			}
 			return value.WithMetadata(metadata)
 		})
 	case *ast.TypeValueExpr:
@@ -332,7 +390,9 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 		}
 		valueType := semantic.TypeFromAST(node.Type)
 		return withDepth(func(environment *Environment, _ *EvaluationContext) (Value, error) {
-			if environment == nil { return Value{}, ErrNilEnvironment }
+			if environment == nil {
+				return Value{}, ErrNilEnvironment
+			}
 			return TypeValue(valueType), nil
 		})
 	case *ast.EachExpr:
@@ -346,9 +406,9 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 		identifier := &ast.Identifier{Base: ast.Base{Range: span}, Name: "_"}
 		parameter := &ast.Parameter{Base: ast.Base{Range: span}, Name: identifier}
 		function := &ast.FunctionExpr{
-			Base: ast.Base{Range: span},
+			Base:       ast.Base{Range: span},
 			Parameters: []*ast.Parameter{parameter},
-			Body: node.Expression,
+			Body:       node.Expression,
 		}
 		return withDepth(func(environment *Environment, _ *EvaluationContext) (Value, error) {
 			if environment == nil {
@@ -455,12 +515,16 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 		elseBranch := e.compileExpressionNode(node.Else)
 		return withDepth(func(environment *Environment, context *EvaluationContext) (Value, error) {
 			value, err := condition(environment, context)
-			if err != nil { return Value{}, err }
+			if err != nil {
+				return Value{}, err
+			}
 			logical, ok := value.Logical()
 			if !ok {
 				return Value{}, fmt.Errorf("%w: if condition must be logical, got %v", ErrTypeMismatch, value.Kind())
 			}
-			if logical { return thenBranch(environment, context) }
+			if logical {
+				return thenBranch(environment, context)
+			}
 			return elseBranch(environment, context)
 		})
 	case *ast.UnaryExpr:
@@ -468,20 +532,28 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 		operator := node.Operator
 		return withDepth(func(environment *Environment, context *EvaluationContext) (Value, error) {
 			value, err := operand(environment, context)
-			if err != nil { return Value{}, err }
+			if err != nil {
+				return Value{}, err
+			}
 			switch operator {
 			case token.At:
 				return value, nil
 			case token.Not:
 				logical, ok := value.Logical()
-				if !ok { return Value{}, fmt.Errorf("%w: 'not' requires logical", ErrTypeMismatch) }
+				if !ok {
+					return Value{}, fmt.Errorf("%w: 'not' requires logical", ErrTypeMismatch)
+				}
 				return LogicalValue(!logical), nil
 			case token.Plus:
-				if _, ok := value.Number(); !ok { return Value{}, fmt.Errorf("%w: unary '+' requires number", ErrTypeMismatch) }
+				if _, ok := value.Number(); !ok {
+					return Value{}, fmt.Errorf("%w: unary '+' requires number", ErrTypeMismatch)
+				}
 				return value, nil
 			case token.Minus:
 				number, ok := value.Number()
-				if !ok { return Value{}, fmt.Errorf("%w: unary '-' requires number", ErrTypeMismatch) }
+				if !ok {
+					return Value{}, fmt.Errorf("%w: unary '-' requires number", ErrTypeMismatch)
+				}
 				return NumberValue(new(big.Rat).Neg(number)), nil
 			default:
 				return Value{}, fmt.Errorf("%w: unary operator %q", ErrUnsupportedExpression, operator)
@@ -493,26 +565,45 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 		operator := node.Operator
 		return withDepth(func(environment *Environment, context *EvaluationContext) (Value, error) {
 			lvalue, err := left(environment, context)
-			if err != nil { return Value{}, err }
+			if err != nil {
+				return Value{}, err
+			}
 			switch operator {
 			case token.And:
 				logical, ok := lvalue.Logical()
-				if !ok { return Value{}, fmt.Errorf("%w: 'and' requires logical operands", ErrTypeMismatch) }
-				if !logical { return LogicalValue(false), nil }
+				if !ok {
+					return Value{}, fmt.Errorf("%w: 'and' requires logical operands", ErrTypeMismatch)
+				}
+				if !logical {
+					return LogicalValue(false), nil
+				}
 			case token.Or:
 				logical, ok := lvalue.Logical()
-				if !ok { return Value{}, fmt.Errorf("%w: 'or' requires logical operands", ErrTypeMismatch) }
-				if logical { return LogicalValue(true), nil }
+				if !ok {
+					return Value{}, fmt.Errorf("%w: 'or' requires logical operands", ErrTypeMismatch)
+				}
+				if logical {
+					return LogicalValue(true), nil
+				}
 			case token.Coalesce:
-				if lvalue.Kind() != KindNull { return lvalue, nil }
+				if lvalue.Kind() != KindNull {
+					return lvalue, nil
+				}
 			}
 			rvalue, err := right(environment, context)
-			if err != nil { return Value{}, err }
+			if err != nil {
+				return Value{}, err
+			}
 			switch operator {
 			case token.And, token.Or:
-				l, lok := lvalue.Logical(); r, rok := rvalue.Logical()
-				if !lok || !rok { return Value{}, fmt.Errorf("%w: logical operators require logical operands", ErrTypeMismatch) }
-				if operator == token.And { return LogicalValue(l && r), nil }
+				l, lok := lvalue.Logical()
+				r, rok := rvalue.Logical()
+				if !lok || !rok {
+					return Value{}, fmt.Errorf("%w: logical operators require logical operands", ErrTypeMismatch)
+				}
+				if operator == token.And {
+					return LogicalValue(l && r), nil
+				}
 				return LogicalValue(l || r), nil
 			case token.Coalesce:
 				return rvalue, nil
@@ -522,22 +613,35 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 				if lvalue.Kind() == KindList && rvalue.Kind() == KindList {
 					return concatListValues(lvalue, rvalue, context)
 				}
-				l, lok := lvalue.Text(); r, rok := rvalue.Text()
-				if !lok || !rok { return Value{}, fmt.Errorf("%w: '&' requires text operands", ErrTypeMismatch) }
+				l, lok := lvalue.Text()
+				r, rok := rvalue.Text()
+				if !lok || !rok {
+					return Value{}, fmt.Errorf("%w: '&' requires text operands", ErrTypeMismatch)
+				}
 				return TextValue(l + r), nil
 			case token.Assign, token.NotEqual:
 				equal, err := valuesEqualWithContext(lvalue, rvalue, context)
-				if err != nil { return Value{}, err }
-				if operator == token.NotEqual { equal = !equal }
+				if err != nil {
+					return Value{}, err
+				}
+				if operator == token.NotEqual {
+					equal = !equal
+				}
 				return LogicalValue(equal), nil
 			case token.Less, token.LessEq, token.Greater, token.GreaterEq:
 				comparison, err := compareValues(lvalue, rvalue)
-				if err != nil { return Value{}, err }
+				if err != nil {
+					return Value{}, err
+				}
 				switch operator {
-				case token.Less: return LogicalValue(comparison < 0), nil
-				case token.LessEq: return LogicalValue(comparison <= 0), nil
-				case token.Greater: return LogicalValue(comparison > 0), nil
-				default: return LogicalValue(comparison >= 0), nil
+				case token.Less:
+					return LogicalValue(comparison < 0), nil
+				case token.LessEq:
+					return LogicalValue(comparison <= 0), nil
+				case token.Greater:
+					return LogicalValue(comparison > 0), nil
+				default:
+					return LogicalValue(comparison >= 0), nil
 				}
 			default:
 				return Value{}, fmt.Errorf("%w: binary operator %q", ErrUnsupportedExpression, operator)

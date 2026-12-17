@@ -637,13 +637,15 @@ func (t *Thunk) Status() ThunkStatus {
 // share one evaluation. Source errors are memoized; context-scoped cancellation
 // and resource-budget failures leave the thunk retryable.
 type Thunk struct {
-	mu         sync.Mutex
-	cond       *sync.Cond
-	state      thunkState
-	evaluator  ThunkEvaluator
-	value      Value
-	err        error
-	staticType *semantic.Type
+	mu               sync.Mutex
+	cond             *sync.Cond
+	state            thunkState
+	evaluator        ThunkEvaluator
+	value            Value
+	err              error
+	staticType       *semantic.Type
+	depthTransparent bool
+	propagatePanic   bool
 }
 
 // NewThunk creates a pending delayed computation.
@@ -651,6 +653,17 @@ func NewThunk(evaluator ThunkEvaluator) *Thunk {
 	t := &Thunk{evaluator: evaluator}
 	t.cond = sync.NewCond(&t.mu)
 	return t
+}
+
+// newDepthTransparentThunk creates a thunk whose wrapper does not consume an
+// evaluation depth frame and whose callback panics propagate unchanged. It is
+// reserved for standard-library transform wrappers that delegate their only
+// frame to the callback they invoke.
+func newDepthTransparentThunk(evaluator ThunkEvaluator) *Thunk {
+	thunk := NewThunk(evaluator)
+	thunk.depthTransparent = true
+	thunk.propagatePanic = true
+	return thunk
 }
 
 // NewTypedThunk creates a lazy computation with a statically inferred type.
@@ -756,18 +769,40 @@ func (t *Thunk) Force(evalContext *EvaluationContext) (Value, error) {
 		// A thunk evaluator is itself a nested evaluation frame. Charge the
 		// shared depth budget only for the caller that actually owns execution;
 		// cached reads and condition-variable waiters do not consume a frame.
-		leaveDepth, depthErr := evalContext.enterEvaluationDepth()
-		if depthErr != nil {
-			t.mu.Lock()
-			t.state = thunkPending
-			t.err = nil
-			t.cond.Broadcast()
-			t.mu.Unlock()
-			return Value{}, depthErr
+		var leaveDepth func()
+		if !t.depthTransparent {
+			var depthErr error
+			leaveDepth, depthErr = evalContext.enterEvaluationDepth()
+			if depthErr != nil {
+				t.mu.Lock()
+				t.state = thunkPending
+				t.err = nil
+				t.cond.Broadcast()
+				t.mu.Unlock()
+				return Value{}, depthErr
+			}
+			defer leaveDepth()
 		}
-		defer leaveDepth()
 
-		value, err := evaluateThunk(evaluator, evalContext)
+		var value Value
+		var err error
+		if t.propagatePanic {
+			func() {
+				defer func() {
+					if recovered := recover(); recovered != nil {
+						t.mu.Lock()
+						t.state = thunkPending
+						t.err = nil
+						t.cond.Broadcast()
+						t.mu.Unlock()
+						panic(recovered)
+					}
+				}()
+				value, err = evaluator(evalContext)
+			}()
+		} else {
+			value, err = evaluateThunk(evaluator, evalContext)
+		}
 		// An evaluator may be supplied by an extension and may not poll its
 		// context. Do not publish a successful result for a caller that was
 		// canceled while the computation was running; leave the thunk retryable.

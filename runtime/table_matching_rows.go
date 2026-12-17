@@ -119,7 +119,7 @@ func reserveMatchingRowStorage(context *EvaluationContext, count int64, elementS
 }
 
 func prepareMatchingRowRules(columns []TableColumn, entries []Value, criteria Value, replace bool, context *EvaluationContext) ([]matchingRowRule, error) {
-	return prepareMatchingRowRulesFromList(columns, Value{kind: KindList, list: entries}, criteria, replace, context)
+	return prepareMatchingRowRulesFromList(columns, listValueOwned(entries), criteria, replace, context)
 }
 
 func ensureMatchingRowRuleCapacity(context *EvaluationContext, rules []matchingRowRule) ([]matchingRowRule, error) {
@@ -442,7 +442,7 @@ func (t *Table) ReplaceMatchingRowsLazy(context *EvaluationContext, replacements
 }
 
 func (t *Table) applyMatchingRowsLazy(context *EvaluationContext, entries []Value, criteria Value, replace bool) (*Table, error) {
-	return t.applyMatchingRowsFromList(context, Value{kind: KindList, list: entries}, criteria, replace)
+	return t.applyMatchingRowsFromList(context, listValueOwned(entries), criteria, replace)
 }
 
 func (t *Table) applyMatchingRowsFromList(context *EvaluationContext, entries Value, criteria Value, replace bool) (*Table, error) {

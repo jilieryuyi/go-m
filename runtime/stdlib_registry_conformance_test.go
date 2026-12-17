@@ -8,7 +8,6 @@ import (
 	"github.com/jilieryuyi/go-m/semantic"
 )
 
-
 // compareDeclaredBuiltinType recursively compares declarations that are
 // concrete on both sides. Generic variables and unknown nodes are uncovered,
 // not mismatches; concrete descendants are still checked.
@@ -104,16 +103,16 @@ func TestBuiltinTypeComparatorExercisesNestedShapes(t *testing.T) {
 		return semantic.Type{Kind: semantic.TypeFunction, Parameters: parameters, Return: &result}
 	}
 	tests := []struct {
-		name string
-		expected, actual semantic.Type
+		name                      string
+		expected, actual          semantic.Type
 		wantComparable, wantMatch bool
 	}{
 		{"nested list match", list(list(primitive("number"))), list(list(primitive("number"))), true, true},
 		{"nullable mismatch", semantic.NullableType(primitive("text")), semantic.NullableType(primitive("number")), true, false},
-		{"table row mismatch", table(record(semantic.TypeField{Name:"id", Type:primitive("number")})), table(record(semantic.TypeField{Name:"id", Type:primitive("text")})), true, false},
-		{"record optional mismatch", record(semantic.TypeField{Name:"x", Type:primitive("number"), Optional:true}), record(semantic.TypeField{Name:"x", Type:primitive("number")}), true, false},
-		{"nested function mismatch", function([]semantic.FunctionTypeParameter{{Name:"f", Type:function([]semantic.FunctionTypeParameter{{Name:"x", Type:primitive("number")}}, primitive("text"))}}, primitive("logical")), function([]semantic.FunctionTypeParameter{{Name:"f", Type:function([]semantic.FunctionTypeParameter{{Name:"x", Type:primitive("number")}}, primitive("number"))}}, primitive("logical")), true, false},
-		{"generic node deferred", list(semantic.Type{Kind:semantic.TypeVariable, Name:"T"}), list(primitive("number")), false, true},
+		{"table row mismatch", table(record(semantic.TypeField{Name: "id", Type: primitive("number")})), table(record(semantic.TypeField{Name: "id", Type: primitive("text")})), true, false},
+		{"record optional mismatch", record(semantic.TypeField{Name: "x", Type: primitive("number"), Optional: true}), record(semantic.TypeField{Name: "x", Type: primitive("number")}), true, false},
+		{"nested function mismatch", function([]semantic.FunctionTypeParameter{{Name: "f", Type: function([]semantic.FunctionTypeParameter{{Name: "x", Type: primitive("number")}}, primitive("text"))}}, primitive("logical")), function([]semantic.FunctionTypeParameter{{Name: "f", Type: function([]semantic.FunctionTypeParameter{{Name: "x", Type: primitive("number")}}, primitive("number"))}}, primitive("logical")), true, false},
+		{"generic node deferred", list(semantic.Type{Kind: semantic.TypeVariable, Name: "T"}), list(primitive("number")), false, true},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -135,7 +134,7 @@ func TestBuiltinConformanceRejectsArityNamesAndOptionalityDrift(t *testing.T) {
 	optional := semantic.FunctionTypeParameter{Name: "value", Type: primitive, Optional: true}
 	otherName := semantic.FunctionTypeParameter{Name: "item", Type: primitive}
 	tests := []struct {
-		name string
+		name             string
 		expected, actual semantic.Type
 	}{
 		{"parameter arity", function(required), function(required, optional)},
@@ -247,7 +246,7 @@ func TestSemanticBuiltinTypeShapeRejectsMalformedGraphs(t *testing.T) {
 	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
 	tests := []struct {
 		name string
-		typ semantic.Type
+		typ  semantic.Type
 	}{
 		{"missing list item", semantic.Type{Kind: semantic.TypeList}},
 		{"missing nullable item", semantic.Type{Kind: semantic.TypeNullable}},
@@ -294,33 +293,45 @@ func TestTableSignatureOptionalParametersMatchRuntimeContracts(t *testing.T) {
 		t.Fatalf("build runtime standard library: %v", err)
 	}
 	cases := []struct {
-		name string
+		name       string
 		parameters []struct {
-			name string
+			name     string
 			optional bool
 		}
 	}{
 		{
 			name: "List.Distinct",
-			parameters: []struct { name string; optional bool }{
+			parameters: []struct {
+				name     string
+				optional bool
+			}{
 				{"list", false},
 			},
 		},
 		{
 			name: "Table.TransformColumnTypes",
-			parameters: []struct { name string; optional bool }{
-				{"table", false}, {"transformOperations", false}, {"culture", true},
+			parameters: []struct {
+				name     string
+				optional bool
+			}{
+				{"table", false}, {"transformOperations", false}, {"culture", true}, {"missingField", true},
 			},
 		},
 		{
 			name: "Table.AddIndexColumn",
-			parameters: []struct { name string; optional bool }{
-				{"table", false}, {"newColumnName", false}, {"initialValue", true}, {"increment", true},
+			parameters: []struct {
+				name     string
+				optional bool
+			}{
+				{"table", false}, {"newColumnName", false}, {"initialValue", true}, {"increment", true}, {"columnType", true},
 			},
 		},
 		{
 			name: "Table.NestedJoin",
-			parameters: []struct { name string; optional bool }{
+			parameters: []struct {
+				name     string
+				optional bool
+			}{
 				{"table1", false}, {"key1", false}, {"table2", false}, {"key2", false},
 				{"newColumnName", false}, {"joinKind", true}, {"keyEqualityComparers", true},
 			},
@@ -358,7 +369,7 @@ func TestTableSignatureOptionalParametersMatchRuntimeContracts(t *testing.T) {
 			}
 			for index, want := range test.parameters {
 				for source, got := range map[string]semantic.FunctionTypeParameter{
-					"runtime": actual.Parameters[index],
+					"runtime":  actual.Parameters[index],
 					"semantic": descriptor.Signature.Parameters[index],
 				} {
 					if got.Name != want.name || got.Optional != want.optional {

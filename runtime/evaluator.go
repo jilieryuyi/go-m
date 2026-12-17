@@ -1399,7 +1399,7 @@ func (e *Evaluator) evaluateRecord(expression *ast.RecordExpr, environment *Envi
 		}
 		seen[name] = struct{}{}
 		expr := field.Value
-		fields[i] = LazyRecordField{Name: name, Thunk: NewThunk(func(ctx *EvaluationContext) (Value, error) {
+		fields[i] = LazyRecordField{Name: name, Thunk: newDepthTransparentThunk(func(ctx *EvaluationContext) (Value, error) {
 			return e.EvaluateWithContext(expr, environment, ctx)
 		})}
 	}
@@ -1426,6 +1426,19 @@ func (e *Evaluator) evaluateFieldAccess(expression *ast.FieldAccessExpr, environ
 	}
 	if target.Kind() == KindNull && expression.Optional {
 		return NullValue(), nil
+	}
+	if target.Kind() == KindTable {
+		table, ok := target.Table()
+		if !ok {
+			return Value{}, ErrTypeMismatch
+		}
+		if tableColumnIndex(table.columns, expression.Field.Name) >= 0 {
+			return table.ColumnValues(expression.Field.Name)
+		}
+		if expression.Optional {
+			return NullValue(), nil
+		}
+		return Value{}, fmt.Errorf("record field %q not found", expression.Field.Name)
 	}
 	value, found, err := target.FieldWithContext(expression.Field.Name, context)
 	if err != nil {

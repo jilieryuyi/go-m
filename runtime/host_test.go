@@ -828,11 +828,11 @@ func TestHostRegistryCloseContextCancelsCallsAndClosesAfterDrain(t *testing.T) {
 	if err := hosts.CloseContext(ctx); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("CloseContext error = %v, want context.DeadlineExceeded", err)
 	}
-	if !callReturned.Load() {
-		t.Fatal("in-flight executor did not observe cancellation")
-	}
 	if err := <-callDone; err == nil {
 		t.Fatal("canceled host call unexpectedly succeeded")
+	}
+	if !callReturned.Load() {
+		t.Fatal("in-flight executor did not observe cancellation")
 	}
 	select {
 	case <-closed:
@@ -1094,7 +1094,7 @@ func TestHostRegistryMetricsHistoryLimitPrunesOldestGenerations(t *testing.T) {
 			t.Fatalf("oldest generation %d was not pruned: %#v", generations[0], metrics)
 		}
 	}
-	for _, retained := range generations[2:] {
+	for _, retained := range generations[1:3] {
 		found := false
 		for _, metric := range metrics {
 			if metric.Generation == retained && metric.State == "closed" {
@@ -1104,6 +1104,15 @@ func TestHostRegistryMetricsHistoryLimitPrunesOldestGenerations(t *testing.T) {
 		if !found {
 			t.Fatalf("expected closed generation %d to be retained: %#v", retained, metrics)
 		}
+	}
+	foundActive := false
+	for _, metric := range metrics {
+		if metric.Generation == generations[3] && metric.State == "active" {
+			foundActive = true
+		}
+	}
+	if !foundActive {
+		t.Fatalf("expected active generation %d to be retained: %#v", generations[3], metrics)
 	}
 	if err := hosts.SetMetricsHistoryLimit(0); err != nil {
 		t.Fatal(err)

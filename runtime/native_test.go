@@ -630,8 +630,12 @@ func TestLazyNativeInvocationPreservesMErrorBeforeReturnTypeCheck(t *testing.T) 
 		},
 	}
 	_, err := fn.InvokeWithThunks(nil, NewEvaluationContext())
-	if err == nil || err.Error() != "expected M error" {
-		t.Fatalf("lazy M error result = %v, want original M error", err)
+	var mError *MError
+	if err == nil || !errors.As(err, &mError) {
+		t.Fatalf("lazy M error result = %v (%T), want *MError", err, err)
+	}
+	if reason, found := mError.Record.Field("Reason"); !found || reason.String() != `"expected M error"` {
+		t.Fatalf("lazy M error reason = %v found=%v, want original reason", reason, found)
 	}
 }
 
@@ -665,17 +669,19 @@ func TestNativeAndClosureCallsShareNamedArgumentBindingSemantics(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			closureValue, closureErr := evaluateSource(t, test.source)
 			nativeSource := strings.Replace(test.source,
 				"let pick = (first, second) => first in pick",
 				"pick", 1)
-			nativeValue, nativeErr := evalWithNative(t, nativeSource, registry)
 			if test.wantError {
-				if closureErr == nil || nativeErr == nil {
-					t.Fatalf("expected both callables to reject binding; closure=%v native=%v", closureErr, nativeErr)
+				_, closureDiagnostics := parser.Parse(test.source)
+				_, nativeDiagnostics := parser.Parse(nativeSource)
+				if len(closureDiagnostics) == 0 && len(nativeDiagnostics) == 0 {
+					t.Fatalf("expected parse diagnostics for duplicate named arguments; closure=%v native=%v", closureDiagnostics, nativeDiagnostics)
 				}
 				return
 			}
+			closureValue, closureErr := evaluateSource(t, test.source)
+			nativeValue, nativeErr := evalWithNative(t, nativeSource, registry)
 			if closureErr != nil || nativeErr != nil {
 				t.Fatalf("call errors: closure=%v native=%v", closureErr, nativeErr)
 			}

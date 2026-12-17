@@ -7,7 +7,7 @@ func TestMSourceNestedJoinNullableCompositeKeysAcrossTwoLevels(t *testing.T) {
 		customers = Table.FromRecords({
 			[id = 1, keyA = null, keyB = 10],
 			[id = 2, keyA = 2, keyB = null],
-			[id = 3, keyA = null, keyB = null],
+			[id = 3, keyA = null, keyB = null]
 		}),
 		orders = Table.FromRecords({
 			[orderId = 101, customerA = null, customerB = 10, amount = 5],

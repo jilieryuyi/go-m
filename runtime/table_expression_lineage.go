@@ -70,7 +70,13 @@ func analyzeColumnDependencies(generator Value, input *Table) ColumnDependencyAn
 					return false
 				}
 				resolving[binding] = true
+				// The binding's value resolves in the scope where the binding
+				// was introduced; inner function parameters must not leak into
+				// an outer alias's value.
+				saved := letScopes
+				letScopes = letScopes[:i+1]
 				isRow := isRowValue(binding.Value)
+				letScopes = saved
 				delete(resolving, binding)
 				return isRow
 			}
@@ -140,7 +146,10 @@ func analyzeColumnDependencies(generator Value, input *Table) ColumnDependencyAn
 						return
 					}
 					resolving[binding] = true
+					saved := letScopes
+					letScopes = letScopes[:i+1]
 					visit(binding.Value)
+					letScopes = saved
 					delete(resolving, binding)
 					return
 				}

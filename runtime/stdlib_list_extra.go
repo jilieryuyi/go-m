@@ -1,6 +1,9 @@
 package runtime
 
-import "fmt"
+import (
+	"fmt"
+	"unsafe"
+)
 
 const maxStandardListSize int64 = 10_000_000
 
@@ -91,7 +94,7 @@ func listAdditionalFunctions() []*NativeFunction {
 			for i := range items {
 				items[i] = a[0]
 			}
-			return Value{kind: KindList, list: items}, nil
+			return listValueOwned(items), nil
 		}),
 	}
 }
@@ -276,7 +279,7 @@ func listBufferValue(list Value, context *EvaluationContext) (Value, error) {
 		if err != nil {
 			return Value{}, fmt.Errorf("List.Buffer item %d: %w", index, err)
 		}
-		if err := context.consumeBytes(24); err != nil {
+		if err := context.consumeBytes(int64(unsafe.Sizeof(Value{}))); err != nil {
 			return Value{}, fmt.Errorf("List.Buffer item %d: %w", index, err)
 		}
 		items = append(items, item)
@@ -284,5 +287,5 @@ func listBufferValue(list Value, context *EvaluationContext) (Value, error) {
 	// The slice is freshly allocated and exclusively owned here. Constructing
 	// the Value directly avoids ListValue's defensive copy while preserving
 	// the public constructor's copy-on-input contract.
-	return Value{kind: KindList, list: items}, nil
+	return listValueOwned(items), nil
 }

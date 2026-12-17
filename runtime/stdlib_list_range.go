@@ -30,8 +30,8 @@ func listRangeValue(list, offsetValue, countValue Value, hasCount bool, context 
 		return list, nil
 	}
 
-	if offset < 0 {
-		items, materializeErr := list.ListWithContext(context)
+		if offset < 0 {
+		items, materializeErr := listItemsForOwnedOutput(list, context)
 		if materializeErr != nil {
 			return Value{}, fmt.Errorf("List.Range: %w", materializeErr)
 		}
@@ -51,7 +51,7 @@ func listRangeValue(list, offsetValue, countValue Value, hasCount bool, context 
 		}
 		out := make([]Value, int(end-start))
 		copy(out, items[int(start):int(end)])
-		return Value{kind: KindList, list: out}, nil
+		return listValueOwned(out), nil
 	}
 
 	// A known-length source can be windowed without iterating: jumping to the

@@ -53,7 +53,7 @@ func TestTableReplaceValueClosureCallbackPromotesMError(t *testing.T) {
 	if err := env.Define("CallbackResult", ErrorValue("replace callback failed", NullValue())); err != nil {
 		t.Fatal(err)
 	}
-	program, diagnostics := parser.Parse(`Table.ToRows(Table.ReplaceValue(Table.FromRows({{1}}, {"id"}), 1, 2, each CallbackResult, "id"))`)
+	program, diagnostics := parser.Parse(`Table.ReplaceValue(Table.FromRows({{1}}, {"id"}), 1, 2, (current, old, new) => CallbackResult, "id")`)
 	if len(diagnostics) != 0 {
 		t.Fatalf("parse: %v", diagnostics)
 	}
@@ -61,12 +61,21 @@ func TestTableReplaceValueClosureCallbackPromotesMError(t *testing.T) {
 	if err != nil {
 		t.Fatalf("evaluate: %v", err)
 	}
-	_, err = value.ListItem(NewEvaluationContext(), 0)
-	if err == nil {
-		t.Fatal("Table.ReplaceValue closure callback M error was returned as an ordinary value")
+	table, ok := value.Table()
+	if !ok {
+		t.Fatalf("result kind = %v, want table", value.Kind())
 	}
-	var mErr *MError
-	if !errors.As(err, &mErr) {
-		t.Fatalf("error = %T %v, want *MError", err, err)
+	iterator, err := table.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err == nil {
+		t.Fatalf("Next = (ok=%v, err=%v), want propagated M callback error", ok, err)
+	} else {
+		var mErr *MError
+		if !errors.As(err, &mErr) {
+			t.Fatalf("error = %T %v, want *MError", err, err)
+		}
 	}
 }

@@ -237,7 +237,7 @@ func TestJoinHistogramFrequencyEventCompressionMatchesBatchCancellation(t *testi
 		slices.Sort(wantAdded)
 		slices.Sort(gotRemoved)
 		slices.Sort(gotAdded)
-		if !reflect.DeepEqual(gotRemoved, wantRemoved) || !reflect.DeepEqual(gotAdded, wantAdded) {
+		if !slices.Equal(gotRemoved, wantRemoved) || !slices.Equal(gotAdded, wantAdded) {
 			t.Fatalf("seed %d: compressed events differ: got removed=%v added=%v; want removed=%v added=%v", seed, gotRemoved, gotAdded, wantRemoved, wantAdded)
 		}
 	}
