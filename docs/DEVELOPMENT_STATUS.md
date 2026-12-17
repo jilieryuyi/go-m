@@ -1911,3 +1911,8 @@ Latest main HEAD `468e037984d841a989649526c9982f211373608e` triggered Go run `50
 ## P10-2228 — Repeated runner/log retrieval confirmation (2026-12-17)
 
 Latest main Go run `50092662725` failed all five jobs with `steps=null`; direct log retrieval for three jobs returned HTTP 404 `BlobNotFound`. Runs `50092636753` and `50092578017` show the same zero-step failure. This confirms no Go validation commands executed; it is not a source-level test result. Owner-side annotation and billing/policy inspection is still required. No Runtime source/tests changed. See `docs/P10-2228.md`.
+
+
+## P10-2229 — Validating iterator accounting design (2026-12-17)
+
+Completed source-level design for the validating iterator retained-accounting fix. Confirmed that `Next` creates a one-row Table via `newTableWithContext`, extracts only its row, and leaves the constructor reservation detached; the iterator has no local reservation owner for pending normalized output. Deferred-row normalization also rebuilds schema indexes and allocates unaccounted staging structures per row. Added implementation and test acceptance matrix in `docs/P10-2229.md`. This is design-only: no Runtime source/tests changed. Latest Go workflow run `50093059449` still failed all jobs before steps, so no test result is available.
