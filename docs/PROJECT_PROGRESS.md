@@ -6185,3 +6185,8 @@ Confirmed repository visibility is private, but the exact hosted-runner dispatch
 
 
 Latest main checkpoint `de3793fb8faa306036cd3a19d48034720354b5a1` triggered run 50081406601; all five jobs again failed before runner allocation and no validation step ran. Issue #3 remains at design-preparation only; Runtime source unchanged. See `docs/P10-2212.md`.
+
+
+## P10-2213 — Deferred row path audit (2026-12-17)
+
+Refined Issue #3 design after inspecting the constructor's deferred-row branch: `normalizeLazyTableRow` has its own per-row map, slots, presence bitmap, and ordered thunk slice. The refactor must reuse schema/index on this path too, preserve non-forcing laziness and optional omission, and distinguish retained ordered fields from temporary staging. Materialized structural rows still need their separate type-checking and staging path. Close must retain failed local refunds for retry. Latest workflow 50081611108 again failed all five jobs before runner assignment; no tests ran. Runtime unchanged. See `docs/P10-2213.md`.

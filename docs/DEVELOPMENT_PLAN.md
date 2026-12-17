@@ -3326,3 +3326,15 @@ No Runtime change or test pass is claimed. See `docs/P10-2212.md`.
 
 
 Latest check: run [50081406601](https://github.com/jilieryuyi/go-m/actions/runs/50081406601) on commit `de3793fb8faa306036cd3a19d48034720354b5a1` completed with all five jobs failing before runner allocation (`runner_id=0`, no steps). Owner-side Actions billing/entitlement/policy diagnosis remains required; do not bypass gates.
+
+
+## P10-2213 — Lazy-row normalization audit (2026-12-17)
+
+- [x] Trace both materialized/structural and deferred/lazy branches in `newTableWithContext`.
+- [x] Identify per-row map and staging allocations inside `normalizeLazyTableRow` that a structural-only refactor would miss.
+- [x] Refine retained-vs-temporary accounting for lazy ordered fields, slots, and presence bitmap.
+- [ ] Implement shared immutable schema/index and both normalization paths after quality gates become executable.
+- [ ] Add grouped regression tests for lazy thunk preservation, optional omission, unknown/duplicate fields, budgets, transfer, and cleanup retry.
+- [ ] Run mandatory gates on exact candidate SHA.
+
+No Runtime source changes or test passes are claimed. See `docs/P10-2213.md`.

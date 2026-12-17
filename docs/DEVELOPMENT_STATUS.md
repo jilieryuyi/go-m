@@ -1818,3 +1818,8 @@ Issue #3 review found existing tests already cover cancellation, pending normali
 
 
 Latest follow-up: documentation commit `de3793fb8faa306036cd3a19d48034720354b5a1` triggered run [50081406601](https://github.com/jilieryuyi/go-m/actions/runs/50081406601); all five jobs again ended with `runner_id=0`, empty runner names, and no steps. No quality gate ran. This confirms the runner blocker on the newest main SHA; no Runtime changes or test passes are claimed.
+
+
+## P10-2213 — Lazy-row normalization path audit (2026-12-17)
+
+A deeper constructor audit identified two paths: materialized/structural rows use schema-indexed Value/RecordField staging and structural validation; deferred rows without structural types use `normalizeLazyTableRow`, which independently allocates a name map, LazyRecordField slots, presence bitmap, and ordered lazy-field output while preserving thunks. Iterator schema/index reuse must cover both paths. The deferred output fields are retained storage; slots and presence bitmap are temporary and should be refunded only after discard. Avoid charging a throwaway Table result slot in iterator normalization. Close must preserve retryable local reservation ownership if refunds fail. See `docs/P10-2213.md`. Latest workflow 50081611108 again failed all five jobs before runner allocation; no validation ran. Runtime unchanged.
