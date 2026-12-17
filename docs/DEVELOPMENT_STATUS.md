@@ -1843,3 +1843,12 @@ Static audit found `tableWorkingSet` already wraps `retainedByteReservation`, bu
 ## P10-2216 implementation increment (2026-12-17)
 
 Added `retainedByteReservation.DetachBytes(n)` and focused tests in `runtime/table_reservation_detach_test.go`. Partial detach preserves the remaining token for subsequent Transfer/Release; full detach is terminal. This primitive is not yet integrated into validating iterator ownership. See `docs/P10-2216.md`. No test execution is claimed; GitHub Actions runner allocation remains blocked.
+
+
+## P10-2217 — Exact-HEAD runner availability checkpoint (2026-12-17)
+
+The latest main commit before this documentation checkpoint was 6d0a2ed8654e6b7e72e5778c0f1623f34cdc185c. Push workflow run https://github.com/jilieryuyi/go-m/actions/runs/50084199607 failed all five jobs before runner allocation: every job has runner_id=0, an empty runner name, and no steps. Therefore no Go command, formatting check, race detector, vet, fuzz campaign, or pinned Unicode validation can be confirmed as executed. This is an infrastructure/evidence failure, not a source-level test result.
+
+The P10-2216 partial-detach primitive is implemented but not wired into validating iterator ownership. Runtime work remains gated until an executable Go 1.22 path is available. On resumption, keep reservation tests in runtime/table_reservation_test.go and all validating-iterator ownership/normalization/retry/cleanup tests in runtime/table_iterator_test.go; do not split same-module tests into additional files. Then implement the single-token iterator owner, ownership-aware normalization for structural and deferred rows, atomic context transfer, publication-time partial detach, and retryable Close cleanup.
+
+Whole-project estimate remains 43–53% (central 48%, low confidence). No validation pass is claimed and no project-completion increase is recorded. See docs/P10-2217.md.

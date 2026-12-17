@@ -6210,3 +6210,10 @@ The repository already defines `tableWorkingSet` in `runtime/table_resource.go`,
 ## P10-2216 code increment (2026-12-17)
 
 Implemented `retainedByteReservation.DetachBytes(n)` with bounds validation, unchanged context charge, preservation of the remaining token, and terminal behavior when all bytes are detached. Added three focused regression tests in the existing reservation detach test file. Iterator integration remains pending. CI remains blocked before runner allocation; no test pass is claimed.
+
+
+## P10-2217 — Exact-HEAD runner availability checkpoint (2026-12-17)
+
+Rechecked main candidate 6d0a2ed8654e6b7e72e5778c0f1623f34cdc185c and push workflow run https://github.com/jilieryuyi/go-m/actions/runs/50084199607. All five jobs failed before runner allocation (runner_id=0, empty runner name, no steps). No Go or repository quality-gate command can be confirmed as executed. This is an infrastructure blocker, not a source-level failure or a passing result.
+
+The partial reservation detach primitive exists, but validating-iterator ownership integration remains pending. Next implementation must keep same-module tests together: reservation tests in runtime/table_reservation_test.go, iterator ownership and retry tests in runtime/table_iterator_test.go. Runtime changes remain gated on a working Go 1.22 execution path. Overall estimate unchanged at 43–53% (central 48%, low confidence).

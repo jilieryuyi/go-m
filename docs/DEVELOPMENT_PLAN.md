@@ -3387,3 +3387,16 @@ See `docs/P10-2216.md`.
 - [ ] Extract shared ownership-aware normalization helper.
 - [ ] Extend validating iterator Close cleanup-pending state.
 - [ ] Run exact-candidate quality gates.
+
+
+## P10-2217 — Exact-HEAD runner availability checkpoint
+
+- [x] Recheck the latest main push workflow and all five job summaries.
+- [x] Record runner allocation failure (runner_id=0, empty runner name, no steps) without treating it as a Go test result.
+- [x] Preserve the Issue #3 implementation boundary: no further speculative runtime changes until executable exact-HEAD quality gates are available.
+- [ ] Consolidate reservation tests into runtime/table_reservation_test.go (same-module tests stay together).
+- [ ] Keep validating-iterator regressions together in runtime/table_iterator_test.go.
+- [ ] Implement the iterator-lifetime owner, shared ownership-aware normalization, atomic transfer, partial publication detach, and retryable cleanup.
+- [ ] Run gofmt, full tests, race, vet, configured fuzz campaigns, and pinned Unicode validation on the exact candidate.
+
+See docs/P10-2217.md and Issue #3.
