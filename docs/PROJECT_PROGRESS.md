@@ -6271,3 +6271,8 @@ Rechecked main at `db190ed19fd1c4da40515d3265666b00dd829898`: Go run `5009182529
 ## P10-2227 — Latest main run and check-annotation access checkpoint (2026-12-17)
 
 Rechecked main at `468e037984d841a989649526c9982f211373608e`. Go run `50092307390` failed all five jobs before steps; each job has no logs URL. Check-run metadata exposes `annotations_count=1` for every failed check, but annotation bodies are inaccessible through the current integration, so the exact rejection reason is still unknown. Added `docs/P10-2227.md` and preserved the owner action to inspect annotations in GitHub UI and review Actions billing/policy. Runtime remains unchanged and unverified; no tests passed.
+
+
+## P10-2228 — Repeated runner/log retrieval confirmation (2026-12-17)
+
+Latest Go run `50092662725` on main again failed all five jobs before steps. Three job-log retrieval attempts returned `BlobNotFound`; two preceding runs also had no steps. Runner dispatch remains unresolved. No Go tests or other quality gates ran or passed, and Runtime remains unmodified/unverified. Added `docs/P10-2228.md`.
