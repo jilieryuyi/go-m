@@ -8,7 +8,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	import "testing"
 	"unsafe"
 
 	"github.com/jilieryuyi/go-m/parser"
