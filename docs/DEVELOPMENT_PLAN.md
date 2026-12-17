@@ -3641,3 +3641,14 @@ See `docs/P10-2235.md`, `docs/P10-2229.md`, Issue #2, and Issue #3.
 - [ ] Restore an executable Go validation path before changing Runtime implementation.
 - [ ] Add iterator regression coverage in the existing `runtime/table_iterator_test.go` before implementation.
 
+
+
+## P10-2238 — Latest main CI still blocked before runner assignment
+
+- [x] Inspect the push workflow for HEAD `8706a433f0bda56ffb1b2383677767abc3aefd2c`.
+- [x] Confirm four jobs failed with runner ID 0 and zero steps; the fifth remained queued without a runner.
+- [x] Add the repeated runner-dispatch evidence to Issue #2.
+- [x] Record the current CI gate and Issue #3 implementation baseline in `docs/P10-2238.md`.
+- [ ] Restore runner dispatch / obtain an executable Go validation path.
+- [ ] Add focused iterator tests before changing normalization or retained-byte ownership.
+
