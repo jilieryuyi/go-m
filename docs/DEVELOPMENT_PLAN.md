@@ -3351,3 +3351,15 @@ No Runtime source changes or test passes are claimed. See `docs/P10-2213.md`.
 - [ ] Restore executable exact-HEAD quality gates before source implementation and validation.
 
 See `docs/P10-2214.md`.
+
+
+## P10-2215 — Atomic working-set ownership (2026-12-17)
+
+- [x] Identify partial-transfer risk in the P10-2214 two-token proposal.
+- [x] Identify the stale zero-byte expectation in fresh-context publication retry coverage.
+- [x] Prefer one iterator working-set token plus partial row-byte detach, or implement a true atomic reservation-set transfer; never sequentially transfer tokens and call it atomic.
+- [ ] Implement partial detach / helper retained-byte delta with rollback retry semantics.
+- [ ] Update cross-context retry tests to assert exact balance movement.
+- [ ] Run full quality gates on exact candidate SHA after runner allocation is restored.
+
+See `docs/P10-2215.md`.

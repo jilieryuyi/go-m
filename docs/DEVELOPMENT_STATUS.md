@@ -1828,3 +1828,8 @@ A deeper constructor audit identified two paths: materialized/structural rows us
 ## P10-2214 — Iterator reservation ownership across retries (2026-12-17)
 
 Found a concrete ownership gap: `newTableWithContext` detaches its local reservation before returning, while `validatingTableIterator` retains only `normalized.rows[0]` if row-count publication fails. The iterator therefore cannot transfer or release the normalized row's byte charge when a retry uses another EvaluationContext or Close occurs before publication. The implementation must extract an ownership-aware row-normalization helper that returns a live row reservation; the public Table constructor detaches on successful Table publication, while the iterator transfers the pending token and detaches only when publishing the row. Separate schema/index and row tokens; do not inherit a throwaway Table slot/schema clone. See `docs/P10-2214.md`. No Runtime source changes or quality-gate passes are claimed.
+
+
+## P10-2215 — Atomic iterator working-set transfer (2026-12-17)
+
+Refined the P10-2214 multi-token sketch: sequentially transferring separate schema and pending-row tokens is not an all-or-nothing operation. Prefer one iterator working-set reservation that owns schema/index plus any unpublished normalized row, with a partial-detach operation for the row bytes on publication. This makes context transfer atomic at the existing single-token boundary. The current fresh-context retry test's zero-byte expectation must be replaced by exact source/destination balance-transfer assertions. See `docs/P10-2215.md`.

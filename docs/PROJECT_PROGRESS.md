@@ -6195,3 +6195,8 @@ Refined Issue #3 design after inspecting the constructor's deferred-row branch: 
 ## P10-2214 — Critical reservation-token ownership gap (2026-12-17)
 
 The validating iterator retains a normalized row after row-budget publication fails, but `newTableWithContext` has already detached its reservation before returning the temporary Table. The iterator has no token to transfer to a subsequent EvaluationContext or refund on early Close. The implementation must expose an internal ownership-aware row-normalization helper and keep a pending-row token until publication. No Runtime source change was made because mandatory exact-HEAD validation remains unavailable. See `docs/P10-2214.md`.
+
+
+## P10-2215 — Transfer atomicity refinement (2026-12-17)
+
+Sequential transfer of separate schema and pending-row reservations can partially commit. The preferred design is one iterator working-set token containing schema/index and pending-row retained bytes, with partial detach of only row bytes on successful publication. This preserves single-token atomic context transfer while keeping published row ownership detached and schema ownership alive until Close. Existing fresh-context retry coverage currently expects zero bytes in the new context; it must instead assert exact transfer from old to new context. No Runtime source changes yet. See `docs/P10-2215.md`.
