@@ -19,6 +19,10 @@ func TestCoordinationSnapshotV1MigrationPreservesLeaseOwnerAndEffects(t *testing
 		Groups: map[string]ResourceRecoveryTaskConsumerGroupState{
 			"group-a": {
 				GroupID: "group-a", Revision: 4, Epoch: 3, UpdatedAt: now,
+				Assignment: ResourceRecoveryTaskConsumerAssignment{
+					GroupID: "group-a", Epoch: 3,
+					TasksByConsumer: map[string][]string{"worker-a": {"task-a"}},
+				},
 				Members: map[string]ResourceRecoveryTaskConsumerGroupMember{
 					"worker-a": {ConsumerID: "worker-a", Generation: 2, JoinedAt: now, HeartbeatAt: now, ExpiresAt: now.Add(time.Hour)},
 				},
@@ -51,6 +55,7 @@ func TestCoordinationSnapshotV1MigrationPreservesLeaseOwnerAndEffects(t *testing
 	if v1.Effects[0].Payload[0] != 'p' {
 		t.Fatal("migration payload aliases v1 source")
 	}
+	v2.Effects[0].Payload[0] = 'p'
 	v2.Leases["group-a"]["worker-b"] = ResourceRecoveryTaskEventConsumerLease{
 		GroupID: "group-a", ConsumerID: "worker-b", Generation: 1,
 		ExpiresAt: now.Add(time.Hour), UpdatedAt: now,

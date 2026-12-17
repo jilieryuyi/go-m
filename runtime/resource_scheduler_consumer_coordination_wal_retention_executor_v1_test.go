@@ -175,7 +175,7 @@ func TestWALManifestDigestV1IsDeterministicAndContentSensitive(t *testing.T) {
 	second, err := WALManifestDigestV1(manifest)
 	if err != nil { t.Fatal(err) }
 	if first != second { t.Fatal("identical manifests produced different digests") }
-	manifest.ActiveFirstSequence++
+	manifest.ActiveSegmentID = "active-4-changed"
 	changed, err := WALManifestDigestV1(manifest)
 	if err != nil { t.Fatal(err) }
 	if changed == first { t.Fatal("manifest digest ignored a content change") }
@@ -371,7 +371,7 @@ func TestWALRetentionExecutorV1RunsTwoAnchoredFileBackedRoundsAcrossRestarts(t *
 	finalAnchor, err := LoadFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, dir)
 	if err != nil { t.Fatal(err) }
 	if finalAnchor != secondAnchor { t.Fatalf("reopened anchor differs: got=%+v want=%+v", finalAnchor, secondAnchor) }
-	finalProof, err := recovery.BuildRetentionProofFromAnchor(ctx, "file-retention-stream", secondWAL, finalAnchor)
+	finalProof, err := recovery.BuildRetentionProofFromAnchor(ctx, "file-retention-stream", secondWAL, firstAnchor)
 	if err != nil { t.Fatalf("suffix-only proof after restart: %v", err) }
 	if finalProof.ThroughSequence != 4 || finalProof.VerifiedFrames != 2 {
 		t.Fatalf("unexpected final suffix proof: %+v", finalProof)

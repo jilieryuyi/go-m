@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"runtime"
 	"time"
 )
 
@@ -36,7 +37,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStore) update(
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	for attempt := 0; attempt < 16; attempt++ {
+	for attempt := 0; attempt < coordinationOwnershipConflictRetryLimit; attempt++ {
 		snapshot, err := s.store.Load(ctx)
 		if err != nil {
 			return err
@@ -60,6 +61,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStore) update(
 		if !isResourceRecoveryTaskConsumerCoordinationRevisionConflict(err) {
 			return err
 		}
+		runtime.Gosched()
 	}
 	return fmt.Errorf("consumer coordination ownership update exceeded conflict retry limit")
 }
@@ -89,6 +91,12 @@ func findResourceRecoveryTaskConsumerOwner(
 func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStore) ActivateOwnership(
 	ctx context.Context, token ResourceRecoveryTaskConsumerOwnershipToken,
 ) error {
+	if ctx == nil {
+		return fmt.Errorf("nil coordination ownership context")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := validateResourceRecoveryTaskConsumerOwnershipTokenShape(token); err != nil {
 		return err
 	}
@@ -127,6 +135,12 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStore) ActivateOwnersh
 func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStore) CommitFenced(
 	ctx context.Context, token ResourceRecoveryTaskConsumerOwnershipToken, effectID string, payload []byte,
 ) error {
+	if ctx == nil {
+		return fmt.Errorf("nil coordination ownership context")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := validateResourceRecoveryTaskConsumerOwnershipTokenShape(token); err != nil {
 		return err
 	}

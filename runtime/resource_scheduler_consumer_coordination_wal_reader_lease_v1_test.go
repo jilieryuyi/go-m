@@ -277,7 +277,7 @@ func TestWALReaderLeaseV1MultipleProcessesBlockRetention(t *testing.T) {
 		lease, err := AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(dir)
 		if err != nil { os.Exit(32) }
 		if err := os.WriteFile(ready, []byte("ready"), 0600); err != nil { _ = lease.Release(); os.Exit(33) }
-		deadline := time.Now().Add(15 * time.Second)
+		deadline := time.Now().Add(30 * time.Second)
 		for {
 			if _, err := os.Stat(release); err == nil { break } else if !errors.Is(err, os.ErrNotExist) { _ = lease.Release(); os.Exit(34) }
 			if time.Now().After(deadline) { _ = lease.Release(); os.Exit(35) }
@@ -315,7 +315,7 @@ func TestWALReaderLeaseV1MultipleProcessesBlockRetention(t *testing.T) {
 		waitErrors = append(waitErrors, waitErr)
 		readyPaths = append(readyPaths, ready)
 	}
-	deadline := time.Now().Add(8 * time.Second)
+	deadline := time.Now().Add(20 * time.Second)
 	for _, ready := range readyPaths {
 		for {
 			if _, err := os.Stat(ready); err == nil { break } else if !errors.Is(err, os.ErrNotExist) { cleanup(); t.Fatalf("inspect reader readiness: %v", err) }

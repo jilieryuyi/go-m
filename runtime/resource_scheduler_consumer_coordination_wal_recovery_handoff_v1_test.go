@@ -22,7 +22,9 @@ func TestWALRecoveryV1RejectsOwnershipEpochRebindingAfterHandoff(t *testing.T) {
 	// Publish a real epoch-2 assignment that keeps t1 on consumer a.
 	handoff, err := NewResourceRecoveryTaskConsumerCoordinationHandoffStoreV2(store)
 	if err != nil { t.Fatal(err) }
-	if err := handoff.CommitHandoff(ctx, 1, nextGroup, leases, nextOwners); err != nil {
+	snapshot, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if err := handoff.CommitHandoff(ctx, snapshot.Revision, nextGroup, leases, nextOwners); err != nil {
 		t.Fatalf("commit assignment handoff: %v", err)
 	}
 	newToken := nextOwners[0]

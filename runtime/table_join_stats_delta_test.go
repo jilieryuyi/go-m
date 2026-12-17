@@ -5,6 +5,7 @@ import (
 	"math"
 	"math/rand"
 	"reflect"
+	"slices"
 	"sort"
 	"testing"
 )
@@ -406,7 +407,7 @@ func TestMergeJoinFrequencyHistogramInPlaceMatchesAllocatingReference(t *testing
 		storage := make([]uint64, len(existing), capacity)
 		copy(storage, existing)
 		got := mergeJoinFrequencyHistogramInPlace(storage, append([]uint64(nil), removed...), append([]uint64(nil), added...))
-		if !reflect.DeepEqual(got, want) {
+		if !slices.Equal(got, want) {
 			t.Fatalf("iteration %d mismatch: existing=%v removed=%v added=%v got=%v want=%v", iteration, existing, removed, added, got, want)
 		}
 	}

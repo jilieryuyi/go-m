@@ -120,7 +120,7 @@ func TestMergeSemanticTypesFunctionSignatures(t *testing.T) {
 		{name: "same parameter with merged return", left: semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Name: "x", Type: number}}, Return: &number}, right: semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Name: "x", Type: number}}, Return: &text}, want: "function(x: number) as any"},
 		{name: "optional only when both optional", left: semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Name: "x", Type: number, Optional: true}}, Return: &number}, right: semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Name: "x", Type: number}}, Return: &number}, want: "function(x: number) as number"},
 		{name: "different parameter names become positional", left: semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Name: "x", Type: number}}, Return: &number}, right: semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Name: "value", Type: number}}, Return: &number}, want: "function(: number) as number"},
-		{name: "different parameter types widen whole function", left: semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Name: "x", Type: number}}, Return: &number}, right: semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Name: "x", Type: logical}}, Return: &number}, want: "any"},
+		{name: "different parameter types narrow parameter domain to never", left: semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Name: "x", Type: number}}, Return: &number}, right: semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Name: "x", Type: logical}}, Return: &number}, want: "function(x: never) as number"},
 		{name: "different arity widens whole function", left: semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Name: "x", Type: number}}, Return: &number}, right: semantic.Type{Kind: semantic.TypeFunction, Return: &number}, want: "any"},
 	}
 	for _, tc := range cases { t.Run(tc.name, func(t *testing.T) { got := mergeSemanticTypes(tc.left, tc.right); if got.String() != tc.want { t.Fatalf("merged = %q, want %q", got.String(), tc.want) } }) }
@@ -198,12 +198,18 @@ func TestMergeSemanticTypesAcceptsBothInputs(t *testing.T) {
 	}
 }
 
-func TestMergeFunctionTypesRejectsIncomparableParameterDomains(t *testing.T) {
+func TestMergeFunctionTypesRepresentsIncomparableParameterDomainAsNever(t *testing.T) {
 	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
 	text := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
 	left := semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Type: number}}, Return: &number}
 	right := semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Type: text}}, Return: &number}
-	if got := mergeSemanticTypes(left, right); got.Kind != semantic.TypeAny { t.Fatalf("joined = %s, want any", got.String()) }
+	joined := mergeSemanticTypes(left, right)
+	if joined.Kind != semantic.TypeFunction || len(joined.Parameters) != 1 {
+		t.Fatalf("joined = %s, want one-parameter function", joined.String())
+	}
+	if got := joined.Parameters[0].Type; got.Kind != semantic.TypeNever {
+		t.Fatalf("joined parameter = %s, want never", got.String())
+	}
 }
 
 

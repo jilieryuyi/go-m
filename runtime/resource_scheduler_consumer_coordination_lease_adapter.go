@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"fmt"
+	"runtime"
 	"time"
 )
 
@@ -40,7 +41,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationLeaseStore) mutate(
 	}
 	// Retry only aggregate revision conflicts. All domain checks are repeated
 	// against the latest snapshot on every attempt.
-	for attempt := 0; attempt < 16; attempt++ {
+	for attempt := 0; attempt < coordinationOwnershipConflictRetryLimit; attempt++ {
 		snapshot, err := s.store.Load(ctx)
 		if err != nil {
 			return ResourceRecoveryTaskEventConsumerLease{}, err
@@ -64,6 +65,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationLeaseStore) mutate(
 		if !isResourceRecoveryTaskConsumerCoordinationRevisionConflict(err) {
 			return ResourceRecoveryTaskEventConsumerLease{}, err
 		}
+		runtime.Gosched()
 	}
 	return ResourceRecoveryTaskEventConsumerLease{}, fmt.Errorf("consumer coordination lease update exceeded conflict retry limit")
 }

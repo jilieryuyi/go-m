@@ -16,6 +16,10 @@ func newV2LeaseFixture(t *testing.T) *MemoryResourceRecoveryTaskConsumerCoordina
 		Groups: map[string]ResourceRecoveryTaskConsumerGroupState{
 			"g": {
 				GroupID: "g", Revision: 1, Epoch: 1,
+				Assignment: ResourceRecoveryTaskConsumerAssignment{
+					GroupID: "g", Epoch: 1,
+					TasksByConsumer: map[string][]string{"a": {"task"}},
+				},
 				Members: map[string]ResourceRecoveryTaskConsumerGroupMember{
 					"a": {ConsumerID: "a", Generation: 1, JoinedAt: now, HeartbeatAt: now, ExpiresAt: now.Add(time.Hour)},
 					"b": {ConsumerID: "b", Generation: 1, JoinedAt: now, HeartbeatAt: now, ExpiresAt: now.Add(time.Hour)},

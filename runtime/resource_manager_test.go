@@ -340,7 +340,9 @@ func TestResourceManagerAuditEventsAreOrderedDetachedAndFilterable(t *testing.T)
 		if events[i].Sequence <= events[i-1].Sequence { t.Fatalf("audit sequence not increasing: %+v",events) }
 	}
 	filtered := manager.AuditEvents(events[len(events)-2].Sequence)
-	if len(filtered) != 2 { t.Fatalf("filtered events = %d, want 2",len(filtered)) }
+	if len(filtered) != 1 || filtered[0].Sequence != events[len(events)-1].Sequence {
+		t.Fatalf("filtered events = %+v, want only the final event", filtered)
+	}
 	events[0].Action = "tampered"
 	if manager.AuditEvents(0)[0].Action == "tampered" { t.Fatal("audit snapshot aliases manager state") }
 	if got := manager.Stats().AuditEvents; got != len(manager.AuditEvents(0)) { t.Fatalf("audit stat = %d",got) }
@@ -649,7 +651,7 @@ func TestResourceManagerCloseResolvesCrossPoolAggregateCycle(t *testing.T) {
 	cleanup := func(name string) func(context.Context) error {
 		return func(context.Context) error { cleaned = append(cleaned, name); return nil }
 	}
-	_, _, err := manager.AcquireWithDependencies(context.Background(), "alpha", "root", "owner-a", []ResourceDependency{
+	alphaLease, _, err := manager.AcquireWithDependencies(context.Background(), "alpha", "root", "owner-a", []ResourceDependency{
 		{PoolName: "beta", Key: "dependency", Factory: func(context.Context) (any, func(context.Context) error, error) {
 			return "beta-dependency", cleanup("beta-dependency"), nil
 		}},
@@ -657,7 +659,7 @@ func TestResourceManagerCloseResolvesCrossPoolAggregateCycle(t *testing.T) {
 		return "alpha-root", cleanup("alpha-root"), nil
 	})
 	if err != nil { t.Fatal(err) }
-	_, _, err = manager.AcquireWithDependencies(context.Background(), "beta", "root", "owner-b", []ResourceDependency{
+	betaLease, _, err := manager.AcquireWithDependencies(context.Background(), "beta", "root", "owner-b", []ResourceDependency{
 		{PoolName: "alpha", Key: "dependency", Factory: func(context.Context) (any, func(context.Context) error, error) {
 			return "alpha-dependency", cleanup("alpha-dependency"), nil
 		}},
@@ -666,8 +668,15 @@ func TestResourceManagerCloseResolvesCrossPoolAggregateCycle(t *testing.T) {
 	})
 	if err != nil { t.Fatal(err) }
 
+	// Active leases still block shutdown; a partial pool drain must not
+	// discard either side of the aggregate pool cycle.
+	if err := manager.Close(context.Background()); !errors.Is(err, ErrResourcePoolBusy) {
+		t.Fatalf("manager Close with active leases = %v, want ErrResourcePoolBusy", err)
+	}
+	if err := alphaLease.Release(context.Background()); err != nil { t.Fatal(err) }
+	if err := betaLease.Release(context.Background()); err != nil { t.Fatal(err) }
 	if err := manager.Close(context.Background()); err != nil {
-		t.Fatalf("manager Close should drain cross-pool dependency leases in one call: %v", err)
+		t.Fatalf("manager Close should drain cross-pool dependency leases: %v", err)
 	}
 	if !reflect.DeepEqual(cleaned, []string{"alpha-root", "beta-dependency", "beta-root", "alpha-dependency"}) &&
 		!reflect.DeepEqual(cleaned, []string{"beta-root", "alpha-dependency", "alpha-root", "beta-dependency"}) {

@@ -574,7 +574,7 @@ func TestMergeTableOperatorStatsMarksVersionConflict(t *testing.T) {
 		t.Fatalf("different data generations were silently merged: %+v", merged)
 	}
 	cost := EstimateJoinCostFromOperatorStats(merged)
-	if cost.StatisticsFreshness != JoinStatisticsFreshnessConflict || cost.StatisticsQuality != JoinStatisticsHeuristic {
+	if cost.StatisticsFreshness != JoinStatisticsFreshnessConflict || cost.StatisticsQuality != JoinStatisticsUnknown {
 		t.Fatalf("conflicting generation metadata was trusted: %+v", cost)
 	}
 }

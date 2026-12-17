@@ -129,7 +129,7 @@ func TestResourceRecoveryTaskEventConsumerReplaysAfterLiveBufferOverflow(t *test
 
 	record.State=ResourceRecoveryTaskRunning
 	if err:=store.Save(ctx,record); err!=nil { t.Fatal(err) }
-	record.State=ResourceRecoveryTaskSucceeded
+	record.State=ResourceRecoveryTaskFailed
 	if err:=store.Save(ctx,record); err!=nil { t.Fatal(err) }
 	record.State=ResourceRecoveryTaskPending
 	if err:=store.Save(ctx,record); err!=nil { t.Fatal(err) }

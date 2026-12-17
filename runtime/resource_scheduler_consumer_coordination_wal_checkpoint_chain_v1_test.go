@@ -93,7 +93,7 @@ func TestWALCheckpointChainV1RejectsGapAndWrongAnchor(t *testing.T) {
 	checkpoint, err := NewResourceRecoveryTaskConsumerWALCheckpointAnchoredV1("stream", through, 20, anchor.AnchorHash, digest, 3, now.Add(time.Second))
 	if err != nil { t.Fatal(err) }
 	wrongAnchor := anchor
-	wrongAnchor.AnchorHash[0] ^= 0xff
+	wrongAnchor.WALPrefixHash = [32]byte{0xfe}
 	wrongAnchor.AnchorHash = canonicalWALRetentionAnchorHashV1(wrongAnchor)
 	if _, err := VerifyResourceRecoveryTaskConsumerWALCheckpointChainV1(checkpoint, wrongAnchor, data); err == nil {
 		t.Fatal("checkpoint accepted a different anchor base")

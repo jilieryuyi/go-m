@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"fmt"
+	"runtime"
 	"time"
 )
 
@@ -38,7 +39,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationLeaseStoreV2) mutate(
 	if groupID == "" || consumerID == "" {
 		return ResourceRecoveryTaskEventConsumerLease{}, fmt.Errorf("consumer group ID and consumer ID must not be empty")
 	}
-	for attempt := 0; attempt < 16; attempt++ {
+	for attempt := 0; attempt < coordinationOwnershipConflictRetryLimit; attempt++ {
 		snapshot, err := s.store.Load(ctx)
 		if err != nil {
 			return ResourceRecoveryTaskEventConsumerLease{}, err
@@ -66,6 +67,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationLeaseStoreV2) mutate(
 		if !isResourceRecoveryTaskConsumerCoordinationRevisionConflict(err) {
 			return ResourceRecoveryTaskEventConsumerLease{}, err
 		}
+		runtime.Gosched()
 	}
 	return ResourceRecoveryTaskEventConsumerLease{}, fmt.Errorf("v2 coordination lease update exceeded conflict retry limit")
 }

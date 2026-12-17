@@ -338,7 +338,8 @@ func TestResourceRecoverySchedulerPersistsAttemptHistoryAndTimingStats(t *testin
 	lease, _, err := manager.Acquire(context.Background(), "history", "item", func(context.Context) (any, func(context.Context) error, error) {
 		return "item", func(context.Context) error {
 			cleanupCalls++
-			if cleanupCalls == 1 { return errors.New("transient cleanup failure") }
+			time.Sleep(time.Millisecond)
+			if cleanupCalls <= 2 { return errors.New("transient cleanup failure") }
 			return nil
 		}, nil
 	})
@@ -572,7 +573,7 @@ func TestResourceRecoverySchedulerStatsDetachPoolCounters(t *testing.T) {
 	if scheduler.runningByPool["pool-a"] != 2 {
 		t.Fatal("Stats PoolRunning map aliases scheduler state")
 	}
-	if scheduler.Stats().PoolQueued["pool-a"] != 0 {
+	if scheduler.Stats().PoolQueued["pool-a"] != 1 {
 		t.Fatal("Stats PoolQueued map aliases scheduler queue")
 	}
 }

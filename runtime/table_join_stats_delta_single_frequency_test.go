@@ -162,7 +162,7 @@ func FuzzJoinHistogramSingleFrequencyMergeMatchesReference(f *testing.F) {
 		addedEvents, err := expandJoinHistogramFrequencyCounts(added)
 		if err != nil { t.Fatal(err) }
 		want := mergeJoinFrequencyHistogram(append([]uint64(nil), existing...), removedEvents, addedEvents)
-		if !reflect.DeepEqual(got, want) {
+		if !slices.Equal(got, want) {
 			t.Fatalf("specialized merge mismatch: existing=%v removed=%v added=%v got=%v want=%v", existing, removed, added, got, want)
 		}
 	})

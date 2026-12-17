@@ -523,8 +523,8 @@ func TestMergeTableOperatorStatsSaturatesInsteadOfWrapping(t *testing.T) {
 		ElapsedNanoseconds: max,
 	}
 	delta := TableOperatorStats{
-		RowsIn: 3,
-		GroupRetainedBytes: 9,
+		RowsIn:             3,
+		GroupRetainedBytes: 11,
 		JoinHashIndexBytes: 2,
 		ElapsedNanoseconds: 1,
 	}

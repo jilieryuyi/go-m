@@ -31,12 +31,23 @@ func TestWALCoordinationLockV1ReleaseDoesNotRemoveReplacedPath(t *testing.T) {
 	path := filepath.Join(t.TempDir(), ".wal-rotation.lock")
 	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(path)
 	if err != nil { t.Fatal(err) }
-	if err := os.Remove(path); err != nil { t.Fatal(err) }
-	if err := os.WriteFile(path, []byte("replacement-owner"), 0600); err != nil { t.Fatal(err) }
+	// Simulate the lock path having been replaced by a different inode. On
+	// Windows the open descriptor pins the original path so it cannot be
+	// unlinked, so inject the replacement through the lstat seam instead.
+	replacement := filepath.Join(t.TempDir(), "replacement.lock")
+	if err := os.WriteFile(replacement, []byte("replacement-owner"), 0600); err != nil { t.Fatal(err) }
+	replacementInfo, err := os.Stat(replacement)
+	if err != nil { t.Fatal(err) }
+	lock.ops.lstat = func(string) (os.FileInfo, error) { return replacementInfo, nil }
+	removed := 0
+	lock.ops.remove = func(string) error { removed++; return nil }
 	if err := lock.release(); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALLockLost) {
 		t.Fatalf("release did not report lost lock ownership: %v", err)
 	}
-	data, err := os.ReadFile(path)
+	if removed != 0 {
+		t.Fatalf("release removed a replaced path %d times", removed)
+	}
+	data, err := os.ReadFile(replacement)
 	if err != nil { t.Fatalf("replacement lock was removed: %v", err) }
 	if string(data) != "replacement-owner" { t.Fatalf("replacement lock changed: %q", data) }
 }
@@ -267,8 +278,13 @@ func TestWALCoordinationLockV1InjectedReleaseCloseFailureIsReported(t *testing.T
 		t.Fatalf("release close error not propagated: %v", err)
 	}
 	if lock.file != nil { t.Fatal("file handle retained after close failure") }
-	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("lock path not removed before close failure: %v", err)
+	// The descriptor is closed before unlink so Windows can remove the path.
+	// A close failure skips removal, leaving the path for operator recovery.
+	if _, err := os.Lstat(path); err != nil {
+		t.Fatalf("lock path should remain after release close failure: %v", err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatalf("test cleanup: %v", err)
 	}
 }
 
@@ -277,7 +293,9 @@ func TestWALCoordinationLockV1VerifyDetectsMissingAndReplacedPath(t *testing.T) 
 		path := filepath.Join(t.TempDir(), ".wal.lock")
 		lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(path)
 		if err != nil { t.Fatal(err) }
-		if err := os.Remove(path); err != nil { t.Fatal(err) }
+		// Inject the vanished path: Windows pins the open descriptor so the
+		// file cannot be unlinked while the lock owns it.
+		lock.ops.lstat = func(string) (os.FileInfo, error) { return nil, os.ErrNotExist }
 		if err := lock.verify(); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALLockLost) {
 			t.Fatalf("verify missing path error=%v, want lock-lost", err)
 		}
@@ -290,15 +308,18 @@ func TestWALCoordinationLockV1VerifyDetectsMissingAndReplacedPath(t *testing.T) 
 		path := filepath.Join(t.TempDir(), ".wal.lock")
 		lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(path)
 		if err != nil { t.Fatal(err) }
-		if err := os.Remove(path); err != nil { t.Fatal(err) }
-		if err := os.WriteFile(path, []byte("replacement"), 0600); err != nil { t.Fatal(err) }
+		replacement := filepath.Join(t.TempDir(), "replacement.lock")
+		if err := os.WriteFile(replacement, []byte("replacement"), 0600); err != nil { t.Fatal(err) }
+		replacementInfo, err := os.Stat(replacement)
+		if err != nil { t.Fatal(err) }
+		lock.ops.lstat = func(string) (os.FileInfo, error) { return replacementInfo, nil }
 		if err := lock.verify(); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALLockLost) {
 			t.Fatalf("verify replaced path error=%v, want lock-lost", err)
 		}
 		if err := lock.release(); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALLockLost) {
 			t.Fatalf("release replaced path error=%v, want lock-lost", err)
 		}
-		data, err := os.ReadFile(path)
+		data, err := os.ReadFile(replacement)
 		if err != nil { t.Fatal(err) }
 		if string(data) != "replacement" { t.Fatalf("replacement path changed: %q", data) }
 	})

@@ -13,22 +13,22 @@ func TestWALCheckpointChainStoreCommitAnchoredIsAtomic(t *testing.T) {
 	now := time.Now().UTC()
 	legacy := ResourceRecoveryTaskConsumerWALCheckpointV1{
 		StreamID: "orders", ThroughSequence: 10, WALPrefixHash: [32]byte{9},
-		CoordinationRevision: 4, CreatedAt: now,
+		CoordinationRevision: 1, CreatedAt: now,
 	}
 	anchor := ResourceRecoveryTaskConsumerWALRetentionAnchorV1{
 		Version: resourceRecoveryTaskConsumerWALRetentionAnchorVersionV1,
 		StreamID: "orders", ThroughSequence: 10, WALPrefixHash: legacy.WALPrefixHash,
-		CheckpointRevision: 4, SnapshotRevision: 4, ManifestGeneration: 2,
+		CheckpointRevision: 1, SnapshotRevision: 1, ManifestGeneration: 2,
 		CreatedAt: now.Add(time.Second),
 	}
 	anchor.AnchorHash = canonicalWALRetentionAnchorHashV1(anchor)
 	checkpoint, err := NewResourceRecoveryTaskConsumerWALCheckpointAnchoredV1(
-		"orders", 13, 10, anchor.AnchorHash, [32]byte{7}, 5, now.Add(2*time.Second),
+		"orders", 13, 10, anchor.AnchorHash, [32]byte{7}, 2, now.Add(2*time.Second),
 	)
 	if err != nil { t.Fatal(err) }
 
 	initial := ResourceRecoveryTaskConsumerCoordinationSnapshotV2{
-		Revision: 4,
+		Revision: 1,
 		Groups: map[string]ResourceRecoveryTaskConsumerGroupState{},
 		Leases: map[string]map[string]ResourceRecoveryTaskEventConsumerLease{},
 		Owners: []ResourceRecoveryTaskConsumerOwnershipToken{},
@@ -47,10 +47,10 @@ func TestWALCheckpointChainStoreCommitAnchoredIsAtomic(t *testing.T) {
 			if err := store.CompareAndSwap(ctx, 0, initial); err != nil { t.Fatal(err) }
 			checkpoints, err := NewResourceRecoveryTaskConsumerWALCheckpointChainStoreV1(store)
 			if err != nil { t.Fatal(err) }
-			if err := checkpoints.CommitAnchored(ctx, 4, checkpoint, anchor); err != nil { t.Fatal(err) }
+			if err := checkpoints.CommitAnchored(ctx, 1, checkpoint, anchor); err != nil { t.Fatal(err) }
 			got, err := store.Load(ctx)
 			if err != nil { t.Fatal(err) }
-			if got.Revision != 5 { t.Fatalf("revision %d, want 5", got.Revision) }
+			if got.Revision != 2 { t.Fatalf("revision %d, want 2", got.Revision) }
 			if _, ok := got.WALCheckpoints["orders"]; ok { t.Fatal("legacy checkpoint remains beside anchored checkpoint") }
 			persisted, ok := got.WALCheckpointChains["orders"]
 			if !ok || persisted != checkpoint { t.Fatalf("anchored checkpoint not persisted: %+v", persisted) }
@@ -65,31 +65,31 @@ func TestWALCheckpointChainStoreRejectsAnchorNotMatchingPriorCheckpoint(t *testi
 	now := time.Now().UTC()
 	store := NewMemoryResourceRecoveryTaskConsumerCoordinationStoreV2()
 	initial := ResourceRecoveryTaskConsumerCoordinationSnapshotV2{
-		Revision: 2, Groups: map[string]ResourceRecoveryTaskConsumerGroupState{},
+		Revision: 1, Groups: map[string]ResourceRecoveryTaskConsumerGroupState{},
 		Leases: map[string]map[string]ResourceRecoveryTaskEventConsumerLease{},
 		Owners: []ResourceRecoveryTaskConsumerOwnershipToken{}, Effects: []ResourceRecoveryTaskConsumerFencedEffect{},
 		WALCheckpoints: map[string]ResourceRecoveryTaskConsumerWALCheckpointV1{
-			"orders": {StreamID:"orders", ThroughSequence:10, WALPrefixHash:[32]byte{1}, CoordinationRevision:2, CreatedAt:now},
+			"orders": {StreamID:"orders", ThroughSequence:10, WALPrefixHash:[32]byte{1}, CoordinationRevision:1, CreatedAt:now},
 		},
 	}
 	if err := store.CompareAndSwap(ctx, 0, initial); err != nil { t.Fatal(err) }
 	anchor := ResourceRecoveryTaskConsumerWALRetentionAnchorV1{
 		Version: 1, StreamID:"orders", ThroughSequence:10, WALPrefixHash:[32]byte{2},
-		CheckpointRevision:2, SnapshotRevision:2, ManifestGeneration:3, CreatedAt:now.Add(time.Second),
+		CheckpointRevision:1, SnapshotRevision:1, ManifestGeneration:3, CreatedAt:now.Add(time.Second),
 	}
 	anchor.AnchorHash = canonicalWALRetentionAnchorHashV1(anchor)
 	checkpoint, err := NewResourceRecoveryTaskConsumerWALCheckpointAnchoredV1(
-		"orders", 11, 10, anchor.AnchorHash, [32]byte{3}, 3, now.Add(2*time.Second),
+		"orders", 11, 10, anchor.AnchorHash, [32]byte{3}, 2, now.Add(2*time.Second),
 	)
 	if err != nil { t.Fatal(err) }
 	checkpoints, err := NewResourceRecoveryTaskConsumerWALCheckpointChainStoreV1(store)
 	if err != nil { t.Fatal(err) }
-	if err := checkpoints.CommitAnchored(ctx, 2, checkpoint, anchor); err == nil {
+	if err := checkpoints.CommitAnchored(ctx, 1, checkpoint, anchor); err == nil {
 		t.Fatal("Anchor not matching prior checkpoint was accepted")
 	}
 	got, err := store.Load(ctx)
 	if err != nil { t.Fatal(err) }
-	if got.Revision != 2 || got.WALCheckpoints["orders"].WALPrefixHash != [32]byte{1} {
+	if got.Revision != 1 || got.WALCheckpoints["orders"].WALPrefixHash != [32]byte{1} {
 		t.Fatal("rejected checkpoint mutated authoritative snapshot")
 	}
 }
@@ -126,7 +126,7 @@ func TestWALCheckpointChainV1RejectsAnchorWithDifferentFileIdentity(t *testing.T
 
 func TestCoordinationSnapshotRejectsCheckpointFileIdentityMismatch(t *testing.T) {
 	now := time.Now().UTC()
-	path := "/var/lib/go-m/orders.wal"
+	path := filepath.Join(t.TempDir(), "orders.wal")
 	instanceID := strings.Repeat("c", 64)
 	checkpoint, err := NewResourceRecoveryTaskConsumerWALCheckpointAnchoredV1(
 		"orders", 11, 10, [32]byte{1}, [32]byte{2}, 5, now,
@@ -136,7 +136,7 @@ func TestCoordinationSnapshotRejectsCheckpointFileIdentityMismatch(t *testing.T)
 	checkpoint.WALPath = path
 	stream := ResourceRecoveryTaskConsumerWALStreamV1{
 		StreamID: "orders", State: ResourceRecoveryTaskConsumerWALStreamStateActiveV1,
-		Generation: 1, WALInstanceID: instanceID, WALPath: "/var/lib/go-m/replaced.wal",
+		Generation: 1, WALInstanceID: instanceID, WALPath: filepath.Join(filepath.Dir(path), "replaced.wal"),
 		CreatedAt: now.Add(-time.Minute), UpdatedAt: now.Add(-time.Minute),
 	}
 	snapshot := ResourceRecoveryTaskConsumerCoordinationSnapshotV2{
@@ -155,7 +155,7 @@ func TestCoordinationSnapshotRejectsCheckpointFileIdentityMismatch(t *testing.T)
 
 func TestCoordinationSnapshotAcceptsCheckpointWithMatchingWALFileIdentity(t *testing.T) {
 	now := time.Now().UTC()
-	path := "/var/lib/go-m/orders.wal"
+	path := filepath.Join(t.TempDir(), "orders.wal")
 	instanceID := strings.Repeat("d", 64)
 	checkpoint, err := NewResourceRecoveryTaskConsumerWALCheckpointAnchoredV1(
 		"orders", 11, 10, [32]byte{1}, [32]byte{2}, 5, now,

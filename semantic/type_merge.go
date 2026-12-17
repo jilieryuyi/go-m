@@ -29,10 +29,10 @@ func MergeTypes(left, right Type) Type {
 	// Equal recursive graphs can be preserved exactly. When distinct cyclic
 	// graphs are merged, widen conservatively rather than expanding forever or
 	// manufacturing a recursive result whose variance has not been proven.
-	if TypesEqual(left, right) {
-		return cloneTypeGraph(left)
-	}
 	if typeGraphHasCycle(left) || typeGraphHasCycle(right) {
+		if TypesEqual(left, right) {
+			return cloneTypeGraph(left)
+		}
 		return AnyType()
 	}
 	return mergeTypesIterative(left, right)

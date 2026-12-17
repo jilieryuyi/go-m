@@ -18,7 +18,8 @@ func TestCoordinationHandoffV2RecoveryAtomicallyReplacesExpiredLeaseAndOwner(t *
 	expired.ExpiresAt = now.Add(-time.Minute)
 	expired.UpdatedAt = now.Add(-2*time.Minute)
 	snapshot.Leases["g"]["a"] = expired
-	if err := store.CompareAndSwap(ctx, snapshot.Revision, snapshot); err != nil { t.Fatal(err) }
+	snapshot.Revision++
+	if err := store.CompareAndSwap(ctx, snapshot.Revision-1, snapshot); err != nil { t.Fatal(err) }
 
 	oldOwnerToken := owners[0]
 	leases["a"] = ResourceRecoveryTaskEventConsumerLease{
@@ -80,7 +81,8 @@ func TestCoordinationHandoffV2RecoveryConcurrentTakeoverHasSingleWinner(t *testi
 	expired.ExpiresAt = now.Add(-time.Minute)
 	expired.UpdatedAt = now.Add(-2 * time.Minute)
 	snapshot.Leases["g"]["a"] = expired
-	if err := store.CompareAndSwap(ctx, snapshot.Revision, snapshot); err != nil {
+	snapshot.Revision++
+	if err := store.CompareAndSwap(ctx, snapshot.Revision-1, snapshot); err != nil {
 		t.Fatal(err)
 	}
 
@@ -173,7 +175,8 @@ func TestCoordinationHandoffV2RecoveryUsesSingleInjectedTimeBoundary(t *testing.
 			predecessor.ExpiresAt = tc.predecessorExpiry(transactionTime)
 			predecessor.UpdatedAt = transactionTime.Add(-time.Minute)
 			snapshot.Leases["g"]["a"] = predecessor
-			if err := store.CompareAndSwap(ctx, snapshot.Revision, snapshot); err != nil {
+			snapshot.Revision++
+			if err := store.CompareAndSwap(ctx, snapshot.Revision-1, snapshot); err != nil {
 				t.Fatal(err)
 			}
 
@@ -210,7 +213,11 @@ func TestCoordinationHandoffV2RecoveryRejectsLeaseGenerationOverflow(t *testing.
 	expired.ExpiresAt = time.Now().Add(-time.Minute)
 	expired.UpdatedAt = time.Now().Add(-2*time.Minute)
 	snapshot.Leases["g"]["a"] = expired
-	if err := store.CompareAndSwap(ctx, snapshot.Revision, snapshot); err != nil { t.Fatal(err) }
+	for i := range snapshot.Owners {
+		snapshot.Owners[i].LeaseGeneration = ^uint64(0)
+	}
+	snapshot.Revision++
+	if err := store.CompareAndSwap(ctx, snapshot.Revision-1, snapshot); err != nil { t.Fatal(err) }
 
 	leases["a"] = ResourceRecoveryTaskEventConsumerLease{
 		GroupID: "g", ConsumerID: "a", Generation: 1,

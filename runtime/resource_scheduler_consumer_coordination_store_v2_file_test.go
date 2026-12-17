@@ -314,8 +314,8 @@ func TestFileCoordinationStoreV2ReportsDirectorySyncFailureAfterInstall(t *testi
 
 func TestFileCoordinationStoreV2TempCleanupTreatsSnapshotNameLiterally(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "[coord]*.json")
-	ownTemp := filepath.Join(dir, ".[coord]*.json.consumer-coordination-v2-abandoned.tmp")
+	path := filepath.Join(dir, "[coord].json")
+	ownTemp := filepath.Join(dir, ".[coord].json.consumer-coordination-v2-abandoned.tmp")
 	if err := os.WriteFile(ownTemp, []byte("partial"), 0600); err != nil {
 		t.Fatal(err)
 	}

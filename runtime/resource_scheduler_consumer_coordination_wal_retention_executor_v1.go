@@ -209,7 +209,9 @@ func RunFileResourceRecoveryTaskConsumerWALRetentionV1(
 	retentionID := fmt.Sprintf("retention-%020d-%020d", manifest.Generation, now.UnixNano())
 	next := manifest
 	next.Generation++
-	next.Segments = append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), manifest.Segments[len(selected):]...)
+	remaining := manifest.Segments[len(selected):]
+	next.Segments = make([]ResourceRecoveryTaskConsumerWALSegmentV1, 0, len(remaining))
+	next.Segments = append(next.Segments, remaining...)
 	sourceManifestHash, err := WALManifestDigestV1(manifest)
 	if err != nil { return fmt.Errorf("digest source WAL Manifest: %w", err) }
 	targetManifestHash, err := WALManifestDigestV1(next)

@@ -114,7 +114,7 @@ func TestWALRetentionAnchorV1SaveRejectsRehashedSnapshotRegression(t *testing.T)
 	// Simulate a caller constructing a validly hashed anchor without using
 	// the constructor. The snapshot still covers its checkpoint, but regresses
 	// relative to the persisted predecessor.
-	next.SnapshotRevision = 8
+	next.SnapshotRevision = 7
 	next.AnchorHash = canonicalWALRetentionAnchorHashV1(next)
 	if err := ValidateResourceRecoveryTaskConsumerWALRetentionAnchorV1(next); err != nil {
 		t.Fatalf("fixture must be individually valid: %v", err)

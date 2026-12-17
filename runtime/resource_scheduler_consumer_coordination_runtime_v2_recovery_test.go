@@ -33,7 +33,8 @@ func TestCoordinationRuntimeV2CommitRecoveryRebalanceTakesOverExpiredLease(t *te
 	expired.ExpiresAt = time.Now().Add(-time.Minute)
 	expired.UpdatedAt = time.Now().Add(-2*time.Minute)
 	snapshot.Leases["g"]["a"] = expired
-	if err := store.CompareAndSwap(ctx, snapshot.Revision, snapshot); err != nil { t.Fatal(err) }
+	snapshot.Revision++
+	if err := store.CompareAndSwap(ctx, snapshot.Revision-1, snapshot); err != nil { t.Fatal(err) }
 
 	committed, err := runtime.CommitRecoveryRebalance(ctx, ready.Revision, "g", 2, time.Hour)
 	if err != nil { t.Fatalf("commit recovery rebalance: %v", err) }

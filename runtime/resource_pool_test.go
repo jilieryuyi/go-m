@@ -290,9 +290,14 @@ func TestResourcePoolCanceledFactoryRollbackRetainsRetryableCleanupFailure(t *te
 	_, _, err := pool.Acquire(ctx, "cancel-retry-context", func(context.Context) (any, func(context.Context) error, error) {
 		cancel()
 		return "allocated", func(cleanupCtx context.Context) error {
-			if cleanupCtx.Value(key) != "retry-context" { t.Errorf("rollback context lost value: %v", cleanupCtx.Value(key)) }
-			if cleanupCtx.Err() != nil { t.Errorf("rollback context unexpectedly canceled: %v", cleanupCtx.Err()) }
-			if calls.Add(1) == 1 { return errors.New("first rollback attempt failed") }; return nil
+			// Only the rollback invocation derives its context from Acquire;
+			// RetryCleanup uses the caller-supplied context.
+			if calls.Add(1) == 1 {
+				if cleanupCtx.Value(key) != "retry-context" { t.Errorf("rollback context lost value: %v", cleanupCtx.Value(key)) }
+				if cleanupCtx.Err() != nil { t.Errorf("rollback context unexpectedly canceled: %v", cleanupCtx.Err()) }
+				return errors.New("first rollback attempt failed")
+			}
+			return nil
 		}, nil
 	})
 	if !errors.Is(err, context.Canceled) { t.Fatalf("Acquire error = %v, want context.Canceled", err) }

@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -22,6 +23,10 @@ func prepareWALRotationReconciliationFixtureV1(t *testing.T, dir string) (
 	source, err := store.Load(ctx)
 	if err != nil { t.Fatal(err) }
 	intent := testWALRotationIntentV1(t)
+	sealedData := encodeWALRecoveryFramesForTest(t, ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 11, Payload: []byte("eleven")})
+	sealed, err := WriteSealedResourceRecoveryTaskConsumerWALSegmentV1(dir, "active-1", "active-1.wal", sealedData)
+	if err != nil { t.Fatal(err) }
+	intent.Sealed = sealed
 	target := source
 	target.Generation = source.Generation + 1
 	target.Segments = append(append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), source.Segments...), intent.Sealed)
@@ -91,9 +96,19 @@ func TestWALRotationReconciliationV1RejectsImpossiblePhaseAndManifestPair(t *tes
 
 func TestWALRotationReconciliationV1RejectsManifestDigestMismatch(t *testing.T) {
 	ctx:=context.Background(); dir:=t.TempDir()
-	store,intent,_,_:=prepareWALRotationReconciliationFixtureV1(t,dir)
-	intent.TargetManifestHash[0]^=0xff
+	store,intent,_,target:=prepareWALRotationReconciliationFixtureV1(t,dir)
+	if err:=CreateActiveResourceRecoveryTaskConsumerWALSegmentV1(dir,intent.NextActiveSegmentID,intent.NextActiveFileName); err!=nil { t.Fatal(err) }
+	intent.Phase=ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
+	intent.UpdatedAt=intent.CreatedAt.Add(time.Second)
 	if err:=SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx,dir,intent); err!=nil { t.Fatal(err) }
+	if err:=store.CompareAndSwap(ctx,intent.SourceGeneration,target); err!=nil { t.Fatal(err) }
+	intentPath:=filepath.Join(dir,".wal-rotation.intent.json")
+	raw,err:=os.ReadFile(intentPath); if err!=nil { t.Fatal(err) }
+	var persisted ResourceRecoveryTaskConsumerWALRotationIntentV1
+	if err:=json.Unmarshal(raw,&persisted); err!=nil { t.Fatal(err) }
+	persisted.TargetManifestHash[0]^=0xff
+	mutated,err:=json.Marshal(persisted); if err!=nil { t.Fatal(err) }
+	if err:=os.WriteFile(intentPath,mutated,0600); err!=nil { t.Fatal(err) }
 	got,err:=ReconcileFileResourceRecoveryTaskConsumerWALRotationV1(ctx,dir,store)
 	if !errors.Is(err,ErrResourceRecoveryTaskConsumerWALRotationReconciliationConflictV1) {
 		t.Fatalf("digest mismatch was not rejected: state=%q err=%v",got.State,err)

@@ -7,9 +7,15 @@ import (
 	"fmt"
 	"encoding/hex"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
+
+// coordinationOwnershipConflictRetryLimit bounds optimistic-concurrency
+// retries for a single ownership update. Contending workers each win a CAS
+// race with probability ~1/N, so a small fixed limit starves under bursts.
+const coordinationOwnershipConflictRetryLimit = 512
 
 // ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2 persists owner
 // fences and immutable effects in the same v2 snapshot as per-consumer leases.
@@ -39,7 +45,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) update(
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	for attempt := 0; attempt < 16; attempt++ {
+	for attempt := 0; attempt < coordinationOwnershipConflictRetryLimit; attempt++ {
 		snapshot, err := s.store.Load(ctx)
 		if err != nil {
 			return err
@@ -63,6 +69,7 @@ func (s *ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2) update(
 		if !isResourceRecoveryTaskConsumerCoordinationRevisionConflict(err) {
 			return err
 		}
+		runtime.Gosched()
 	}
 	return fmt.Errorf("v2 coordination ownership update exceeded conflict retry limit")
 }
