@@ -3607,3 +3607,15 @@ See `docs/P10-2233.md`, Issue #2, and Issue #3.
 - [ ] Implement Issue #3 only with focused tests and executable validation.
 
 See `docs/P10-2234.md`, `docs/P10-2229.md`, Issue #2, and Issue #3.
+
+
+## P10-2235 — Latest main CI failure and retry queued
+
+- [x] Verify the workflow triggered by main HEAD `fbd9c9a9a1b8faed0751ba70a3cc2c37adedf565`.
+- [x] Confirm attempt 1 failed all five jobs with `steps=null` and `logs_url=null`.
+- [x] Request a retry; GitHub accepted attempt 2 and queued it.
+- [x] Record exact job IDs and gate status in `docs/P10-2235.md`.
+- [ ] Inspect attempt 2 after its job records become available.
+- [ ] Restore runner dispatch before changing retained-accounting Runtime code.
+
+See `docs/P10-2235.md`, `docs/P10-2229.md`, Issue #2, and Issue #3.
