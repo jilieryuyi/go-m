@@ -3292,3 +3292,19 @@ This is an infrastructure-blocked validation milestone. Do not stack additional 
 4. **P3 — Full verification and documentation:** run focused tests and all quality gates on the exact commit; update the P10 stage record, this plan, development status, and project progress with the exact SHA and actual outcomes.
 
 Current blocker: run [49967845179 attempt 2](https://github.com/jilieryuyi/go-m/actions/runs/49967845179) still reports five jobs with `runner_id=0` and no steps. Runtime changes remain paused; do not weaken or skip any gate.
+
+
+## P10-2211 — Retry and implementation preparation (2026-12-17)
+
+- [x] Retry the latest main workflow's failed jobs.
+- [x] Inspect all five retry job payloads and confirm `runner_id=0`, empty runner names, and no executed steps.
+- [x] Attempt job-log retrieval; record `BlobNotFound` and distinguish unavailable diagnostics from source failure.
+- [x] Recheck the runner-probe workflow and confirm it requests `ubuntu-24.04` with only an echo and uname step; historical Issue #2 evidence records that this probe also failed before allocation.
+- [x] Trace Issue #3's per-row constructor reservations and pending-row retry state.
+- [ ] Obtain the check-run annotation/dispatch rejection reason through repository-owner UI or GitHub Support.
+- [ ] Restore hosted runner allocation or provide an accessible exact-HEAD checkout.
+- [ ] Run all mandatory gates on the exact candidate before implementation.
+- [ ] Implement iterator-owned schema/index reuse and separately accounted row normalization; keep tests grouped in `runtime/table_iterator_test.go`.
+- [ ] Run focused and full verification; record exact SHA and actual results.
+
+Current blocker: workflow [50080108829 attempt 2](https://github.com/jilieryuyi/go-m/actions/runs/50080108829) again has five jobs with no runner and no steps. No runtime source change or quality-gate pass is claimed. See `docs/P10-2211.md`.

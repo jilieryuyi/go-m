@@ -6172,3 +6172,8 @@ The latest source commit remains `fe7b2d85060bdd2115c265dfefff56178daa258d`. Git
 Retried all failed jobs for exact `main` HEAD `b04c9bcf10a4b150648e403ab652786ba5a21070` in workflow run [49967845179](https://github.com/jilieryuyi/go-m/actions/runs/49967845179). Attempt 2 again failed before runner allocation: every job reports `runner_id=0`, empty runner name, and no steps. No Go or validation command executed. This remains an infrastructure failure, not a source test verdict or pass. See `docs/P10-2210.md` and infrastructure Issue #2.
 
 Reviewed the lazy iterator implementation: `validatingTableIterator.Next` still creates a temporary one-row table during normalization. The schema/index reuse and row-retained-storage accounting task remains tracked in Issue #3 and is held until the mandatory quality gates can execute on the exact candidate SHA. No runtime change or test pass is claimed. Overall estimate remains **43–53% (central 48%, low confidence)**.
+
+
+## P10-2211 — Runner retry and Lazy Table implementation preparation (2026-12-17)
+
+Retried all five failed jobs from latest main workflow 50080108829. Attempt 2 again ended with `runner_id=0`, empty runner names, and no steps for Unit tests, smoke, Unicode, static/race, and fuzz. Job-log retrieval returned `BlobNotFound`; no test or validation command ran. Static review refined the Issue #3 design: iterator-owned schema/index lifetime, row-only retained allocation accounting, temporary staging refunds, and retryable schema/index cleanup while preserving pending normalized rows. Runtime code remains unchanged pending a real exact-HEAD validation path. Overall completion estimate remains **43–53% (central 48%, low confidence)**. See `docs/P10-2211.md` and Issues #2/#3.

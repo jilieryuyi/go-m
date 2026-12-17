@@ -1797,3 +1797,12 @@ Retried all failed jobs for exact `main` HEAD `b04c9bcf10a4b150648e403ab652786ba
 Source review confirms the known Issue #3 path remains in `runtime/table_iterator.go`: lazy-row normalization constructs a one-row table for each yielded row. Schema/index reuse and retained-row-only accounting remain pending. Per `docs/QUALITY_GATES.md`, runtime implementation remains held until a real runner or exact-HEAD local execution path can run the mandatory gates. Tests should remain grouped by module, with the table iterator regressions kept in `runtime/table_iterator_test.go` rather than split into one file per case.
 
 **Status: blocked / unverified.** No source code changed and no test pass is claimed. Whole-project estimate remains 43–53% (central 48%, low confidence).
+
+
+## P10-2211 — Runner retry and Lazy Table design review (2026-12-17)
+
+Retried all failed jobs for workflow [50080108829](https://github.com/jilieryuyi/go-m/actions/runs/50080108829), attempt 2, on exact baseline `b499c41abbfaaefa17252ff036ce0b9dbafe57bc`. All five jobs again failed before runner allocation: Unit tests `154399797370`, Runner/artifact smoke `154399797955`, Unicode `154399797972`, static/race `154399798045`, and fuzz `154399798069`. Each has `runner_id=0`, empty runner name, and no steps. Job-log retrieval returned `BlobNotFound`; annotation metadata exists but the current integration cannot retrieve its payload. No quality-gate command ran.
+
+Further static review of Issue #3 clarified that the repeated charge comes from constructor-owned schema/index and one-row table-slot reservations whose temporary containers are discarded after retaining only the normalized row. The safe design must move immutable schema/index ownership to the validating iterator, account for row-retained storage separately from temporary staging, and make schema/index refund part of retryable Close. Existing pending-row and pending-normalized-row state must remain intact. No runtime code was changed because the exact-HEAD quality gates remain unavailable. See `docs/P10-2211.md` for the detailed constraints and next sequence.
+
+**Status: blocked / unverified.** No test pass is claimed. Overall completion estimate remains 43–53% (central 48%, low confidence).
