@@ -6241,3 +6241,8 @@ Merged all 14 iterator test files into `runtime/table_iterator_test.go` (198 tes
 ## P10-2221 — Deferred-row accounting audit (2026-12-17)
 
 Audited both table-construction paths and identified an uncharged deferred-row normalization path: temporary name-index/slots/presence/order allocations and retained lazy-record storage bypass the materialized-row reservation branch. The shared normalizer must reuse one charged schema index and report staging and retained deltas separately; the iterator owner must hold schema/index plus unpublished row bytes in one transferable token. Added the concrete finding and regression requirements to Issue #3 and `docs/P10-2221.md`. No Runtime implementation or test pass is claimed. Validation remains blocked by GitHub Actions failing before job steps and unavailable local GitHub DNS. Overall capability estimate unchanged.
+
+
+## P10-2222 — Iterator ownership lifecycle checkpoint (2026-12-17)
+
+Confirmed the validating iterator still lacks a lifetime reservation owner for its pending normalized row; normalization detaches the temporary constructor reservation and Close cannot refund/retry that ownership. The shared lazy-row normalizer also rebuilds the schema index and allocates unaccounted staging buffers. Recorded exact-HEAD workflow 50090118980: all five jobs failed before any steps were exposed; no Go tests, race, vet, fuzz, formatting, or Unicode checks are confirmed. Runtime implementation remains gated on executable validation. No Runtime source changed; completion estimate unchanged. See docs/P10-2222.md.
