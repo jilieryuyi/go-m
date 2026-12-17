@@ -3424,3 +3424,15 @@ See commit `09144c7d749aaa54eb0d55bcf3e8baf5c345ec4e`.
 - [ ] Run all mandatory quality gates on one exact candidate SHA before resuming Issue #3 Runtime implementation.
 
 See `docs/P10-2219.md` and Issue #2.
+
+
+## P10-2220 — Iterator test-file consolidation
+
+- [x] Merge the 14 validating-iterator test files into `runtime/table_iterator_test.go`.
+- [x] Preserve all 198 test functions and remove the 13 redundant split files.
+- [x] Correct the unified import block after catching the single-import declaration edge case.
+- [x] Scan for duplicate package-level function declarations.
+- [ ] Run gofmt, focused iterator tests, and full quality gates on the exact candidate SHA.
+- [ ] Resume dedicated iterator-lifetime ownership implementation after executable validation is restored.
+
+See `docs/P10-2220.md`.

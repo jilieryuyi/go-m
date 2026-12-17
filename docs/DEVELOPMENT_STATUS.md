@@ -1864,3 +1864,9 @@ Consolidated all retained-byte reservation regression coverage from `runtime/tab
 Retried workflow run [50085148190](https://github.com/jilieryuyi/go-m/actions/runs/50085148190) for exact main HEAD `2986864843000f9c30abb898370d4c56ae7dc9fb`. Attempt 2 failed all five jobs within seconds; every job reports `runner_id=0`, empty runner name, and no steps. Inspected the regular Ubuntu workflow and the isolated ubuntu-24.04 probe definition. Check-runs report annotations, but the current GitHub inspection path cannot retrieve them; job logs remain unavailable. This still does not reveal whether billing, usage limits, repository/organization policy, or GitHub dispatch caused the failure.
 
 No Go validation ran and no Runtime source changed. Keep Issue #3 gated on exact-HEAD mandatory quality gates. Owner-side next actions are to inspect Summary annotations and Actions billing/policy settings, then restore and verify a minimal runner before full validation. See `docs/P10-2219.md` and Issue #2.
+
+
+
+## P10-2220 — Iterator test organization (2026-12-17)
+
+Consolidated 14 `runtime/table_iterator*_test.go` files into the single `runtime/table_iterator_test.go`, preserving 198 test functions. A static scan found no duplicate package-level function declarations. The import block was normalized in follow-up commit `b0d4da0` after correcting a single-import parsing edge case. Workflow run 50089053528 was still in progress at the time of the checkpoint; no gofmt or test pass is claimed. See `docs/P10-2220.md`.

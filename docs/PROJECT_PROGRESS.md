@@ -6229,3 +6229,9 @@ Merged `runtime/table_reservation_detach_test.go` into `runtime/table_reservatio
 Retried the five failed jobs for exact main HEAD `2986864843000f9c30abb898370d4c56ae7dc9fb`; attempt 2 again failed before runner assignment. All five jobs report `runner_id=0`, blank runner name, and no executed steps. Reviewed both the regular CI workflow and the minimal hosted-runner probe. One check annotation is advertised per failed job, but direct annotation retrieval is unavailable through the current inspection integration, and job logs cannot be retrieved. Root cause remains undiagnosed; no Go tests, race, vet, fuzz, formatting, or Unicode validation can be claimed.
 
 This checkpoint is infrastructure-only: Runtime source is unchanged, Issue #3 remains gated, and overall capability estimate stays 43–53% (central 48%, low confidence). Owner-side billing/policy and Summary-annotation inspection are required. See `docs/P10-2219.md` and Issue #2.
+
+
+
+## P10-2220 — Iterator test consolidation (2026-12-17)
+
+Merged all 14 iterator test files into `runtime/table_iterator_test.go` (198 test functions) and removed the 13 redundant files. Corrected the merged import block and statically checked for duplicate package-level functions. This is a test-organization change only: no Runtime implementation was changed, and no Go formatting/test result is claimed. Await exact-HEAD workflow 50089053528, then run gofmt and focused tests when a runner is available. Overall capability estimate remains unchanged.
