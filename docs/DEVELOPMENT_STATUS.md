@@ -1962,3 +1962,12 @@ Workflow [50186047550](https://github.com/jilieryuyi/go-m/actions/runs/501860475
 Re-audited `runtime/table_iterator.go`, `runtime/table_iterator_test.go`, `runtime/table_reservation.go`, `docs/P10-2237.md`, and `docs/QUALITY_GATES.md`. Issue #3 remains pending: lazy-row validation still uses a temporary one-row Table and lacks an iterator-owned reservation for pending normalized output. The implementation sequence remains schema-plan reuse, direct materialized/lazy row normalization, exact pending-output reservation ownership and transfer, retryable Close cleanup, and regression coverage. Keep iterator tests consolidated in `runtime/table_iterator_test.go` and reservation primitive tests in `runtime/table_reservation_test.go`.
 
 No Runtime source or tests changed because no executable exact-HEAD validation path is available. Added `docs/P10-2248.md`; owner-side Actions annotations, billing/usage/budget, and repository/organization policy inspection remains required. Do not weaken quality gates or infer success. Resume Issue #3 only when a real runner executes steps or an accessible exact-HEAD Go environment is available.
+
+
+## P10-2249 — Runner logs unavailable (2026-12-18)
+
+Workflow [50186203677](https://github.com/jilieryuyi/go-m/actions/runs/50186203677) for main HEAD `0fd78646a2b673a8f9954476a60a8f7ba85baa45` was rechecked. Four jobs had completed as failures with `steps=null` and `logs_url=null`: runner smoke (`154771496336`), pinned Unicode (`154771496604`), static/race (`154771496658`), and unit tests (`154771496788`). The fuzz job (`154771496746`) was queued at inspection time. Direct log retrieval for each failed job returned HTTP 404 Azure `BlobNotFound`. No Go command or quality gate is evidenced as executed or passed.
+
+Reviewed the active `.github/workflows/go.yml`: it still defines bounded `ubuntu-latest` jobs for smoke, unit tests, static/race, Unicode, and fuzz. No gate was weakened. The missing logs do not identify the root cause; repository-owner inspection of run Summary annotations, Actions account availability/usage, billing/payment, spending budget, and repository/organization policy remains necessary. If unresolved, contact GitHub Support with run 50186203677.
+
+Added `docs/P10-2249.md`. No Runtime source or tests changed; Issue #3 remains blocked pending an executable exact-HEAD validation path. Keep iterator tests consolidated in `runtime/table_iterator_test.go` and reservation tests in `runtime/table_reservation_test.go`.
