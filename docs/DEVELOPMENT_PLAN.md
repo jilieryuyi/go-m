@@ -3704,3 +3704,17 @@ See `docs/P10-2241.md`, `docs/P10-2237.md`, `docs/QUALITY_GATES.md`, Issue #2, a
 - [ ] Keep iterator tests in `runtime/table_iterator_test.go` and reservation tests in `runtime/table_reservation_test.go`; run every required gate on one exact candidate SHA.
 
 See `docs/P10-2242.md`, `docs/P10-2241.md`, `docs/P10-2237.md`, `docs/QUALITY_GATES.md`, Issue #2, and Issue #3.
+
+
+## P10-2247 — Latest main retry still fails before runner execution
+
+- [x] Inspect workflow run [50185665061](https://github.com/jilieryuyi/go-m/actions/runs/50185665061), attempt 2, for main HEAD `45a2007cfd238739646bdbc6434f175aa0fee567`.
+- [x] Inspect all five job records; all completed as failures with `steps=null` and `logs_url=null`.
+- [x] Record exact job IDs and distinguish runner-dispatch failure from source-level test failure in `docs/P10-2247.md`.
+- [x] Preserve Issue #3's implementation gate; no Runtime source or tests changed without executable validation.
+- [ ] Repository owner inspects run Summary annotations, Actions usage/minutes, billing/payment status, spending budget, and repository/organization policy; contact GitHub Support if unresolved.
+- [ ] Restore runner allocation or provide an accessible exact-HEAD Go environment.
+- [ ] Resume Issue #3 with iterator regressions consolidated in `runtime/table_iterator_test.go` and reservation tests in `runtime/table_reservation_test.go`.
+- [ ] Run every mandatory quality gate on one exact candidate SHA.
+
+See `docs/P10-2247.md`, `docs/P10-2237.md`, `docs/QUALITY_GATES.md`, Issue #2, and Issue #3.
