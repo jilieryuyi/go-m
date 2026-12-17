@@ -3677,3 +3677,17 @@ See `docs/P10-2235.md`, `docs/P10-2229.md`, Issue #2, and Issue #3.
 - [ ] Run every mandatory quality gate on one exact candidate SHA.
 
 See `docs/P10-2240.md`, `docs/P10-2237.md`, Issue #2, and Issue #3.
+
+
+## P10-2241 — Follow-up exact-main runner investigation
+
+- [x] Recheck `main` at `3aaccf4eee34deb2f9149e94b15d30e81e63e821` and workflow run `50182263473`.
+- [x] Confirm all five jobs again failed before any step, with `runner_id=0`, empty runner names, and empty step lists.
+- [x] Cross-check the independent runner probe on both `ubuntu-latest` and `ubuntu-24.04`; neither label obtained a runner.
+- [x] Re-audit Issue #3 implementation prerequisites and the existing reservation primitives without changing Runtime source/tests.
+- [x] Record evidence and owner-side remediation actions in `docs/P10-2241.md`.
+- [ ] Repository owner inspects Actions policy, hosted runner access, usage/minutes, billing, budgets, and run annotations; escalate to GitHub Support if unresolved.
+- [ ] Resume Issue #3 only after runner allocation is restored or an accessible exact-HEAD Go environment is available.
+- [ ] Keep iterator regressions in `runtime/table_iterator_test.go` and reservation primitive tests in `runtime/table_reservation_test.go`; execute every quality gate on one exact SHA.
+
+See `docs/P10-2241.md`, `docs/P10-2237.md`, `docs/QUALITY_GATES.md`, Issue #2, and Issue #3.
