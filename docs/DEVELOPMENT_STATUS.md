@@ -1857,3 +1857,10 @@ Whole-project estimate remains 43–53% (central 48%, low confidence). No valida
 ## P10-2218 — Reservation test-file consolidation (2026-12-17)
 
 Consolidated all retained-byte reservation regression coverage from `runtime/table_reservation_detach_test.go` into `runtime/table_reservation_test.go`, including partial detach, multi-hop transfer/refund, materialization publication/rollback, and cleanup failure cases. Deleted the former split test file. This follows the repository rule that tests for the same module stay together. No gofmt or Go test result is claimed because the available GitHub runner path has failed before runner allocation; rerun focused runtime tests and all quality gates when executable validation is restored. Next implementation remains the dedicated validating-iterator retained owner and shared ownership-aware row normalization, with iterator regressions kept in `runtime/table_iterator_test.go`.
+
+
+## P10-2219 — Hosted Actions dispatch investigation (2026-12-17)
+
+Retried workflow run [50085148190](https://github.com/jilieryuyi/go-m/actions/runs/50085148190) for exact main HEAD `2986864843000f9c30abb898370d4c56ae7dc9fb`. Attempt 2 failed all five jobs within seconds; every job reports `runner_id=0`, empty runner name, and no steps. Inspected the regular Ubuntu workflow and the isolated ubuntu-24.04 probe definition. Check-runs report annotations, but the current GitHub inspection path cannot retrieve them; job logs remain unavailable. This still does not reveal whether billing, usage limits, repository/organization policy, or GitHub dispatch caused the failure.
+
+No Go validation ran and no Runtime source changed. Keep Issue #3 gated on exact-HEAD mandatory quality gates. Owner-side next actions are to inspect Summary annotations and Actions billing/policy settings, then restore and verify a minimal runner before full validation. See `docs/P10-2219.md` and Issue #2.

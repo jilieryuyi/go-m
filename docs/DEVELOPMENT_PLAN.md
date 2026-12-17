@@ -3411,3 +3411,16 @@ See docs/P10-2217.md and Issue #3.
 - [ ] Continue with validating-iterator lifetime ownership and row normalization; keep all iterator tests in `runtime/table_iterator_test.go`.
 
 See commit `09144c7d749aaa54eb0d55bcf3e8baf5c345ec4e`.
+
+
+## P10-2219 — Hosted Actions dispatch investigation (2026-12-17)
+
+- [x] Retry all failed jobs for exact main HEAD `2986864843000f9c30abb898370d4c56ae7dc9fb`.
+- [x] Inspect attempt-specific runner IDs, runner names, job steps, and completion timing.
+- [x] Reinspect normal CI and minimal runner-probe workflow definitions.
+- [x] Record the remaining evidence gap: check-run annotations are advertised but unavailable through the current GitHub inspection path; job logs return BlobNotFound.
+- [ ] Repository owner inspects Summary annotations and Actions billing/usage/policy settings.
+- [ ] Restore runner allocation and prove the minimal probe executes real steps.
+- [ ] Run all mandatory quality gates on one exact candidate SHA before resuming Issue #3 Runtime implementation.
+
+See `docs/P10-2219.md` and Issue #2.
