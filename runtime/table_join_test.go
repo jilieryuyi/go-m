@@ -192,6 +192,45 @@ func TestTableJoinFlatOutputAndKinds(t *testing.T) {
 	if rightOnly.Kind() != KindNull { t.Fatalf("right-only row left key = %v", rightOnly) }
 }
 
+func TestTableJoinCoalescesSameNamedKeyColumn(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "left", Value: TextValue("a")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "left", Value: TextValue("b")}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "right", Value: TextValue("two")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}, RecordField{Name: "right", Value: TextValue("three")}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	inner, err := left.Join(NewEvaluationContext(), right, []string{"id"}, []string{"id"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	want := []string{"id", "left", "right"}
+	if got := inner.ColumnNames(); len(got) != len(want) || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
+		t.Fatalf("inner schema = %v, want %v", got, want)
+	}
+	if inner.RowCount() != 1 { t.Fatalf("inner rows = %d, want 1", inner.RowCount()) }
+	id, found := inner.rows[0].Field("id")
+	if !found || id.String() != "2" { t.Fatalf("inner coalesced id = %v, found=%v; want 2", id, found) }
+
+	full, err := left.Join(NewEvaluationContext(), right, []string{"id"}, []string{"id"}, JoinKindFullOuter)
+	if err != nil { t.Fatal(err) }
+	if got := full.ColumnNames(); len(got) != 3 { t.Fatalf("full schema = %v, want one coalesced key column", got) }
+	if full.RowCount() != 3 { t.Fatalf("full rows = %d, want 3", full.RowCount()) }
+	rightOnly, found := full.rows[2].Field("id")
+	if !found || rightOnly.String() != "3" { t.Fatalf("right-only coalesced id = %v, found=%v; want 3", rightOnly, found) }
+
+	lineage := full.Plan().ColumnLineage
+	var keySources []string
+	for _, entry := range lineage {
+		if entry.OutputName == "id" { keySources = append(keySources, entry.SourceName) }
+	}
+	if len(lineage) != 3 || len(keySources) != 1 || keySources[0] != "id" {
+		t.Fatalf("coalesced key lineage = %v, want single left source", lineage)
+	}
+}
+
 func TestTableJoinDoesNotChargeNestedIntermediateRows(t *testing.T) {
 	left, err := TableFromRecords([]Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
@@ -264,10 +303,22 @@ func TestTableJoinHashIndexRespectsByteBudget(t *testing.T) {
 }
 
 func TestTableJoinRejectsDuplicateOutputNames(t *testing.T) {
-	left, _ := TableFromRecords([]Value{mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)})})
-	right, _ := TableFromRecords([]Value{mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)})})
-	if _, err := left.Join(NewEvaluationContext(), right, []string{"id"}, []string{"id"}, JoinKindInner); err == nil {
+	left, err := TableFromRecords([]Value{mustRecord(t,
+		RecordField{Name: "id", Value: NumberFromInt64(1)},
+		RecordField{Name: "value", Value: TextValue("left")},
+	)})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{mustRecord(t,
+		RecordField{Name: "id", Value: NumberFromInt64(1)},
+		RecordField{Name: "value", Value: TextValue("right")},
+	)})
+	if err != nil { t.Fatal(err) }
+	_, err = left.Join(NewEvaluationContext(), right, []string{"id"}, []string{"id"}, JoinKindInner)
+	if err == nil {
 		t.Fatal("expected duplicate output column error")
+	}
+	if !strings.Contains(err.Error(), `duplicate output column "value"`) {
+		t.Fatalf("duplicate output error = %v, want non-key column report", err)
 	}
 }
 

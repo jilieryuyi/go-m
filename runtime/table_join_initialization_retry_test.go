@@ -79,17 +79,18 @@ func TestStreamJoinFallbackEntryAndGrowthReservationRollsBackAtomically(t *testi
 	}
 	defer iterator.Close()
 
-	// Materialization retains 64 bytes for one row and the hash-index header
-	// reserves 64. A 135-byte limit leaves only seven bytes for the first slot.
-	limited := NewEvaluationContextWithLimits(nil, 100, 135)
+	// Materialization retains one schema estimate and one row slot (88 bytes)
+	// and the hash-index header reserves 64. A 159-byte limit leaves only
+	// seven bytes for the first slot.
+	limited := NewEvaluationContextWithLimits(nil, 100, 159)
 	if _, ok, err := iterator.Next(limited); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("limited Next = (ok=%v, err=%v); want fallback-index budget error", ok, err)
 	}
 	if iterator.(*validatingTableIterator).inner.(*streamJoinIterator).initialized {
 		t.Fatal("Join published an index after fallback reservation failed")
 	}
-	if got := limited.BytesConsumed(); got != 64 {
-		t.Fatalf("bytes after failed fallback reservation = %d; want materialized snapshot 64", got)
+	if got := limited.BytesConsumed(); got != 88 {
+		t.Fatalf("bytes after failed fallback reservation = %d; want materialized snapshot 88", got)
 	}
 
 	// The failed attempt must not retain a partial fallback entry. A fresh

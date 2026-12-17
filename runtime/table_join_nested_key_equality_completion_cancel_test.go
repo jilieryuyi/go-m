@@ -41,7 +41,7 @@ func TestStreamJoinRetainsCompletedNestedKeyEqualityAtCancellationBoundary(t *te
 	if ok || !errors.Is(err, context.Canceled) {
 		t.Fatalf("first Next=(ok=%t, err=%v), want cancellation after completed equality", ok, err)
 	}
-	stream, ok := iterator.(*streamJoinIterator)
+	stream, ok := unwrapValidatingTableIterator(iterator).(*streamJoinIterator)
 	if !ok { t.Fatalf("iterator type=%T, want *streamJoinIterator", iterator) }
 	if stream.pendingEquality != nil || !stream.pendingEqualityComplete || !stream.pendingEqualityResult {
 		t.Fatal("completed candidate equality checkpoint was not retained across cancellation")

@@ -248,15 +248,15 @@ func TestStreamJoinHashBucketSkipsRedundantSemanticComparison(t *testing.T) {
 	left := joinTestTable(t, []TableColumn{{Name: "id"}, {Name: "tag"}},
 		joinTestNumberRow(t, RecordField{Name: "id", Value: NumberFromInt64(5)}, RecordField{Name: "tag", Value: TextValue("left")}),
 	)
-	right := joinTestTable(t, []TableColumn{{Name: "key"}, {Name: "tag"}},
-		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(5)}, RecordField{Name: "tag", Value: TextValue("R0")}),
-		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(5)}, RecordField{Name: "tag", Value: TextValue("R1")}),
+	right := joinTestTable(t, []TableColumn{{Name: "key"}, {Name: "right_tag"}},
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(5)}, RecordField{Name: "right_tag", Value: TextValue("R0")}),
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(5)}, RecordField{Name: "right_tag", Value: TextValue("R1")}),
 	)
 	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
 	if err != nil { t.Fatal(err) }
 	iterator, err := joined.Iterate()
 	if err != nil { t.Fatal(err) }
-	stream, ok := iterator.(*streamJoinIterator)
+	stream, ok := unwrapValidatingTableIterator(iterator).(*streamJoinIterator)
 	if !ok { t.Fatalf("iterator type=%T, want *streamJoinIterator", iterator) }
 	ctx := NewEvaluationContext()
 	first, ok, err := stream.Next(ctx)
@@ -265,8 +265,8 @@ func TestStreamJoinHashBucketSkipsRedundantSemanticComparison(t *testing.T) {
 	second, ok, err := stream.Next(ctx)
 	if err != nil || !ok { t.Fatalf("second Next=(ok=%t, err=%v)", ok, err) }
 	for i, row := range []Value{first, second} {
-		value, found, fieldErr := row.FieldWithContext("tag", NewEvaluationContext())
-		if fieldErr != nil || !found { t.Fatalf("row %d tag: found=%t err=%v", i, found, fieldErr) }
+		value, found, fieldErr := row.FieldWithContext("right_tag", NewEvaluationContext())
+		if fieldErr != nil || !found { t.Fatalf("row %d right_tag: found=%t err=%v", i, found, fieldErr) }
 		got, _ := value.Text()
 		want := []string{"R0", "R1"}[i]
 		if got != want { t.Fatalf("row %d right tag=%q want %q", i, got, want) }

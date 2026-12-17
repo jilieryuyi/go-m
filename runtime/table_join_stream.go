@@ -45,10 +45,18 @@ func (t *Table) joinLazyWithStrategy(right *Table, leftKeys, rightKeys []string,
 	if kind < JoinKindInner || kind > JoinKindRightSemi {
 		return nil, fmt.Errorf("unsupported join kind %d", kind)
 	}
+	omitRightColumns := make(map[string]struct{})
 	if kind != JoinKindLeftAnti && kind != JoinKindRightAnti && kind != JoinKindLeftSemi && kind != JoinKindRightSemi {
+		for i := range leftKeys {
+			if leftKeys[i] == rightKeys[i] {
+				omitRightColumns[rightKeys[i]] = struct{}{}
+			}
+		}
 		for _, col := range t.columns {
 			if tableColumnIndex(right.columns, col.Name) >= 0 {
-				return nil, fmt.Errorf("Table.Join duplicate output column %q; rename columns before joining", col.Name)
+				if _, coalesced := omitRightColumns[col.Name]; !coalesced {
+					return nil, fmt.Errorf("Table.Join duplicate output column %q; rename columns before joining", col.Name)
+				}
 			}
 		}
 	}
@@ -73,6 +81,17 @@ func (t *Table) joinLazyWithStrategy(right *Table, leftKeys, rightKeys []string,
 	if kind == JoinKindLeftOuter || kind == JoinKindFullOuter {
 		rightColumns = nullableJoinColumns(rightColumns)
 	}
+	var outputRightColumns []TableColumn
+	if len(omitRightColumns) > 0 {
+		for _, column := range rightColumns {
+			if _, omitted := omitRightColumns[column.Name]; omitted {
+				continue
+			}
+			outputRightColumns = append(outputRightColumns, column)
+		}
+	} else {
+		outputRightColumns = rightColumns
+	}
 	var columns []TableColumn
 	switch kind {
 	case JoinKindLeftAnti, JoinKindLeftSemi:
@@ -80,14 +99,18 @@ func (t *Table) joinLazyWithStrategy(right *Table, leftKeys, rightKeys []string,
 	case JoinKindRightAnti, JoinKindRightSemi:
 		columns = rightColumns
 	default:
-		columns = append(leftColumns, rightColumns...)
+		columns = append(append([]TableColumn(nil), leftColumns...), outputRightColumns...)
+	}
+	var omitPlan map[string]struct{}
+	if len(omitRightColumns) > 0 {
+		omitPlan = omitRightColumns
 	}
 	joined, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		left, err := t.Iterate()
 		if err != nil {
 			return nil, err
 		}
-		return &streamJoinIterator{left: left, right: right, leftKeys: leftKeyPlan, rightKeys: rightKeyPlan, kind: kind, strategy: strategy, leftColumns: leftColumns}, nil
+		return &streamJoinIterator{left: left, right: right, leftKeys: leftKeyPlan, rightKeys: rightKeyPlan, kind: kind, strategy: strategy, leftColumns: leftColumns, omitRightColumns: omitPlan}, nil
 	})
 	if err != nil {
 		return nil, err
@@ -121,7 +144,7 @@ func (t *Table) joinLazyWithStrategy(right *Table, leftKeys, rightKeys []string,
 		for _, column := range leftColumns {
 			appendLineage(column.Name, column.Name, leftOperation, 0)
 		}
-		for _, column := range rightColumns {
+		for _, column := range outputRightColumns {
 			appendLineage(column.Name, column.Name, rightOperation, 1)
 		}
 	}
@@ -158,6 +181,10 @@ type streamJoinIterator struct {
 	kind                JoinKind
 	strategy            JoinStrategy
 	leftColumns         []TableColumn
+	// omitRightColumns lists right-side columns coalesced into a same-named
+	// left column (matching join key names). Nil preserves the legacy
+	// concatenation behavior for directly constructed iterators.
+	omitRightColumns    map[string]struct{}
 	initialized         bool
 	initErr             error
 	rightRows           *Table
@@ -777,6 +804,26 @@ func (it *streamJoinIterator) commitRightTailRow(index int) {
 	}
 }
 
+func (it *streamJoinIterator) outputRightColumnCount() int {
+	if it.rightRows == nil {
+		return 0
+	}
+	count := len(it.rightRows.columns)
+	if len(it.omitRightColumns) == 0 {
+		return count
+	}
+	for _, column := range it.rightRows.columns {
+		if _, omitted := it.omitRightColumns[column.Name]; omitted {
+			count--
+		}
+	}
+	return count
+}
+
+func (it *streamJoinIterator) outputFieldCount() int {
+	return len(it.leftColumns) + it.outputRightColumnCount()
+}
+
 func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool, resultErr error) {
 	if ctx == nil {
 		ctx = NewEvaluationContext()
@@ -892,11 +939,11 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				// Lazy record fields can fail transiently while being forced; on
 				// retry the same candidate must still be available for emission.
 				if it.kind != JoinKindLeftAnti && it.kind != JoinKindRightAnti && it.kind != JoinKindLeftSemi && it.kind != JoinKindRightSemi {
-					if rowErr := it.reserveOutput(ctx, len(it.leftColumns)+len(it.rightRows.columns)); rowErr != nil {
+					if rowErr := it.reserveOutput(ctx, it.outputFieldCount()); rowErr != nil {
 						return Value{}, false, rowErr
 					}
 					if !it.hasPendingOutput {
-						row, rowErr := joinRecordWithCancellationDeferral(it.currentLeft, right, ctx)
+						row, rowErr := joinRecordWithCancellationDeferral(it.currentLeft, right, it.omitRightColumns, ctx)
 						if rowErr != nil {
 							return Value{}, false, rowErr
 						}
@@ -972,11 +1019,11 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				return left, true, nil
 			}
 			if !matched && (it.kind == JoinKindLeftOuter || it.kind == JoinKindFullOuter) {
-				if err := it.reserveOutput(ctx, len(it.leftColumns)+len(it.rightRows.columns)); err != nil {
+				if err := it.reserveOutput(ctx, it.outputFieldCount()); err != nil {
 					return Value{}, false, err
 				}
 				if !it.hasPendingOutput {
-					row, err := joinRecordWithNullRightWithCancellationDeferral(left, it.rightRows.columns, ctx)
+					row, err := joinRecordWithNullRightWithCancellationDeferral(left, it.rightRows.columns, it.omitRightColumns, ctx)
 					if err != nil {
 						return Value{}, false, err
 					}
@@ -1078,11 +1125,11 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				}
 				return row, true, nil
 			}
-			if err := it.reserveOutput(ctx, len(it.leftColumns)+len(it.rightRows.columns)); err != nil {
+			if err := it.reserveOutput(ctx, it.outputFieldCount()); err != nil {
 				return Value{}, false, err
 			}
 			if !it.hasPendingOutput {
-				row, err := joinRecordWithNullLeftWithCancellationDeferral(it.leftColumns, it.rightRows.rows[i], ctx)
+				row, err := joinRecordWithNullLeftWithCancellationDeferral(it.leftColumns, it.rightRows.rows[i], it.omitRightColumns, ctx)
 				if err != nil {
 					return Value{}, false, err
 				}
@@ -1176,26 +1223,26 @@ type joinCleanupOnlyError struct {
 func (e joinCleanupOnlyError) Error() string { return e.err.Error() }
 func (e joinCleanupOnlyError) Unwrap() error { return e.err }
 
-func joinRecordWithCancellationDeferral(left, right Value, ctx *EvaluationContext) (Value, error) {
+func joinRecordWithCancellationDeferral(left, right Value, omitRightColumns map[string]struct{}, ctx *EvaluationContext) (Value, error) {
 	if ctx != nil {
 		restore := ctx.deferPostCancellationForCallback()
 		defer restore()
 	}
-	return joinRecord(left, right, ctx)
+	return joinRecord(left, right, omitRightColumns, ctx)
 }
-func joinRecordWithNullRightWithCancellationDeferral(left Value, columns []TableColumn, ctx *EvaluationContext) (Value, error) {
+func joinRecordWithNullRightWithCancellationDeferral(left Value, columns []TableColumn, omitRightColumns map[string]struct{}, ctx *EvaluationContext) (Value, error) {
 	if ctx != nil {
 		restore := ctx.deferPostCancellationForCallback()
 		defer restore()
 	}
-	return joinRecordWithNullRight(left, columns, ctx)
+	return joinRecordWithNullRight(left, columns, omitRightColumns, ctx)
 }
-func joinRecordWithNullLeftWithCancellationDeferral(columns []TableColumn, right Value, ctx *EvaluationContext) (Value, error) {
+func joinRecordWithNullLeftWithCancellationDeferral(columns []TableColumn, right Value, omitRightColumns map[string]struct{}, ctx *EvaluationContext) (Value, error) {
 	if ctx != nil {
 		restore := ctx.deferPostCancellationForCallback()
 		defer restore()
 	}
-	return joinRecordWithNullLeft(columns, right, ctx)
+	return joinRecordWithNullLeft(columns, right, omitRightColumns, ctx)
 }
 func tableRowKeyWithCancellationDeferral(row Value, keys []string, ctx *EvaluationContext) (string, bool, error) {
 	if ctx != nil {
@@ -1205,7 +1252,7 @@ func tableRowKeyWithCancellationDeferral(row Value, keys []string, ctx *Evaluati
 	return tableRowKey(row, keys, ctx)
 }
 
-func joinRecord(left, right Value, ctx *EvaluationContext) (Value, error) {
+func joinRecord(left, right Value, omitRightColumns map[string]struct{}, ctx *EvaluationContext) (Value, error) {
 	lf, err := left.FieldsWithContext(ctx)
 	if err != nil {
 		return Value{}, err
@@ -1214,7 +1261,18 @@ func joinRecord(left, right Value, ctx *EvaluationContext) (Value, error) {
 	if err != nil {
 		return Value{}, err
 	}
-	fields := append(append(make([]RecordField, 0, len(lf)+len(rf)), lf...), rf...)
+	fields := make([]RecordField, 0, len(lf)+len(rf))
+	fields = append(fields, lf...)
+	if len(omitRightColumns) == 0 {
+		fields = append(fields, rf...)
+		return RecordValue(fields...)
+	}
+	for _, field := range rf {
+		if _, omitted := omitRightColumns[field.Name]; omitted {
+			continue
+		}
+		fields = append(fields, field)
+	}
 	return RecordValue(fields...)
 }
 
@@ -1230,27 +1288,51 @@ func joinRemainingFieldsWithContext(value Value, ctx *EvaluationContext) ([]Reco
 	}
 	return value.FieldsWithContext(ctx)
 }
-func joinRecordWithNullRight(left Value, columns []TableColumn, ctx *EvaluationContext) (Value, error) {
+func joinRecordWithNullRight(left Value, columns []TableColumn, omitRightColumns map[string]struct{}, ctx *EvaluationContext) (Value, error) {
 	fields, err := left.FieldsWithContext(ctx)
 	if err != nil {
 		return Value{}, err
 	}
 	fields = append([]RecordField(nil), fields...)
 	for _, c := range columns {
+		if _, omitted := omitRightColumns[c.Name]; omitted {
+			continue
+		}
 		fields = append(fields, RecordField{Name: c.Name, Value: NullValue()})
 	}
 	return RecordValue(fields...)
 }
-func joinRecordWithNullLeft(columns []TableColumn, right Value, ctx *EvaluationContext) (Value, error) {
-	fields := make([]RecordField, 0, len(columns))
-	for _, c := range columns {
-		fields = append(fields, RecordField{Name: c.Name, Value: NullValue()})
-	}
+func joinRecordWithNullLeft(columns []TableColumn, right Value, omitRightColumns map[string]struct{}, ctx *EvaluationContext) (Value, error) {
 	rf, err := right.FieldsWithContext(ctx)
 	if err != nil {
 		return Value{}, err
 	}
-	fields = append(fields, rf...)
+	if len(omitRightColumns) == 0 {
+		fields := make([]RecordField, 0, len(columns)+len(rf))
+		for _, c := range columns {
+			fields = append(fields, RecordField{Name: c.Name, Value: NullValue()})
+		}
+		fields = append(fields, rf...)
+		return RecordValue(fields...)
+	}
+	rightFields := make(map[string]Value, len(rf))
+	for _, field := range rf {
+		rightFields[field.Name] = field.Value
+	}
+	fields := make([]RecordField, 0, len(columns)+len(rf))
+	for _, c := range columns {
+		if _, coalesced := omitRightColumns[c.Name]; coalesced {
+			fields = append(fields, RecordField{Name: c.Name, Value: rightFields[c.Name]})
+			continue
+		}
+		fields = append(fields, RecordField{Name: c.Name, Value: NullValue()})
+	}
+	for _, field := range rf {
+		if _, omitted := omitRightColumns[field.Name]; omitted {
+			continue
+		}
+		fields = append(fields, field)
+	}
 	return RecordValue(fields...)
 }
 
@@ -1276,6 +1358,7 @@ func (it *streamJoinIterator) Close() error {
 		it.leftKeys = nil
 		it.rightKeys = nil
 		it.leftColumns = nil
+		it.omitRightColumns = nil
 		it.rightRows = nil
 		it.materializedRight = nil
 		it.buckets = nil
