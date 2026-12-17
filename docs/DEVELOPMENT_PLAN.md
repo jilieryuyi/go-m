@@ -3507,3 +3507,17 @@ See `docs/P10-2225.md`. No Go test or quality-gate pass is claimed.
 - [ ] Run all focused and full quality gates on one exact SHA before resuming Runtime iterator ownership implementation.
 
 See `docs/P10-2226.md`, Issue #2, and Issue #3.
+
+
+## P10-2227 — Latest main run and check-annotation access checkpoint
+
+- [x] Recheck latest exact-main Go workflow run after P10-2226.
+- [x] Inspect all five attempt-specific job records and confirm no steps/logs were produced.
+- [x] Inspect check-run metadata: each failed check reports one annotation.
+- [x] Record that the available GitHub integration cannot retrieve annotation bodies; no rejection reason is inferred.
+- [x] Add `docs/P10-2227.md` with exact run/job IDs and owner-side actions.
+- [ ] Repository owner inspects annotation text in GitHub UI and resolves Actions billing/policy/runner restriction.
+- [ ] Restore runner execution and verify required-check protection on main.
+- [ ] Resume Issue #3 only after focused and full exact-SHA quality gates can execute.
+
+See `docs/P10-2227.md`, Issue #2, and Issue #3.
