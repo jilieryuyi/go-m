@@ -3619,3 +3619,14 @@ See `docs/P10-2234.md`, `docs/P10-2229.md`, Issue #2, and Issue #3.
 - [ ] Restore runner dispatch before changing retained-accounting Runtime code.
 
 See `docs/P10-2235.md`, `docs/P10-2229.md`, Issue #2, and Issue #3.
+
+
+## P10-2236 — Repeated pre-runner failure confirmed
+
+- [x] Inspect the workflow for HEAD `5351a935bd7f349ba98437471628bcbae6657163`.
+- [x] Confirm all five jobs have empty steps, runner ID 0, and no runner name.
+- [x] Retry all failed jobs; GitHub accepted the retry.
+- [x] Record the evidence and owner escalation actions in `docs/P10-2236.md`.
+- [ ] Inspect the retry attempt after job records repopulate.
+- [ ] Resume Issue #3 implementation only when executable validation is available.
+
