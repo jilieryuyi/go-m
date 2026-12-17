@@ -6266,3 +6266,8 @@ A same-workflow, shell-only probe was executed against both `ubuntu-latest` and 
 ## P10-2226 — Main-branch validation enforcement audit (2026-12-17)
 
 Rechecked main at `db190ed19fd1c4da40515d3265666b00dd829898`: Go run `50091825293` still fails all five jobs before steps (`runner_id=0`). The two-label minimal probe also failed before steps for both Ubuntu labels. The branch endpoint reports protection disabled; rulesets could not be inspected because the endpoint returned HTTP 403, so their existence is unknown. Documented the distinct runner execution and merge-enforcement gaps, the required owner actions, and acceptance criteria in `docs/P10-2226.md`. No Runtime source or tests changed and no quality gate passed. Next step is owner-side runner recovery and effective required-check protection, followed by exact-SHA focused and full validation before iterator retained-owner work.
+
+
+## P10-2227 — Latest main run and check-annotation access checkpoint (2026-12-17)
+
+Rechecked main at `468e037984d841a989649526c9982f211373608e`. Go run `50092307390` failed all five jobs before steps; each job has no logs URL. Check-run metadata exposes `annotations_count=1` for every failed check, but annotation bodies are inaccessible through the current integration, so the exact rejection reason is still unknown. Added `docs/P10-2227.md` and preserved the owner action to inspect annotations in GitHub UI and review Actions billing/policy. Runtime remains unchanged and unverified; no tests passed.
