@@ -1901,3 +1901,8 @@ Updated the isolated probe to run identical shell-only jobs on `ubuntu-latest` a
 ## P10-2226 — Main-branch validation enforcement audit (2026-12-17)
 
 The latest main workflow remains blocked before runner allocation: run `50091825293` has all five jobs at `runner_id=0` with no executed steps. The independent cross-image probe already showed the same pre-step failure on both Ubuntu labels. A separate branch endpoint check reports `main.protected=false`; the rulesets endpoint returned HTTP 403 due to the available plan/access, so ruleset existence could not be determined. The Go workflow contains five validation jobs, but their presence does not prove merge blocking. Recorded the two independent gaps and owner actions in `docs/P10-2226.md`. No Runtime source/tests changed; no Go validation ran or passed.
+
+
+## P10-2227 — Latest main run and check-annotation access checkpoint (2026-12-17)
+
+Latest main HEAD `468e037984d841a989649526c9982f211373608e` triggered Go run `50092307390`. All five jobs failed with `steps=null` and `logs_url=null`. Check-run metadata reports one annotation on each check, but the available integration cannot retrieve annotation bodies; the dispatch reason remains unknown. No Runtime source/tests changed and no Go quality gate ran or passed. Owner-side GitHub UI inspection of the annotation text and Actions billing/policy settings remains required. See `docs/P10-2227.md`.
