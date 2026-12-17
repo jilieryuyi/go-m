@@ -3746,3 +3746,17 @@ See `docs/P10-2248.md`, `docs/P10-2237.md`, `docs/QUALITY_GATES.md`, Issue #2, a
 - [ ] Resume Issue #3; keep iterator tests in `runtime/table_iterator_test.go` and reservation tests in `runtime/table_reservation_test.go`.
 
 See `docs/P10-2249.md`, `docs/P10-2237.md`, `docs/QUALITY_GATES.md`, Issue #2, and Issue #3.
+
+
+## P10-2250 — Recheck completed workflow attempt
+
+- [x] Re-poll run [50186341267](https://github.com/jilieryuyi/go-m/actions/runs/50186341267) after its initially queued state.
+- [x] Confirm all five jobs ultimately completed with failure.
+- [x] Attempt retrieval of every failed job log; all five returned HTTP 404 `BlobNotFound`.
+- [x] Confirm no job exposes step summaries/log URLs and the run has no downloadable artifacts.
+- [x] Record the final evidence and owner-side remediation in `docs/P10-2250.md`.
+- [ ] Repository owner inspects Actions Summary annotations and account/repository/organization Actions availability, usage, billing/payment, budget, and policy.
+- [ ] Restore an inspectable runner path and execute all quality gates on an exact commit.
+- [ ] Resume Issue #3 implementation only after validation is executable and observable.
+
+See `docs/P10-2250.md`, `docs/P10-2249.md`, `docs/QUALITY_GATES.md`, and Issues #2/#3.
