@@ -1,3 +1,6 @@
+> [!WARNING]
+> **Experimental Project:** This project is currently under active development and testing. It is experimental, may be unstable, and its APIs and behavior may change without notice. It is not recommended for production use.
+
 - [P10-2210 — Consolidate Table iterator regression coverage and re-establish CI evidence](docs/P10-2210.md)
 - [Lazy filter cancellation and retry invariant](docs/runtime-filter-cancellation-retry.md)
 - [Project-filter rejection across cancellation](docs/runtime-project-filter-rejected-cancellation.md)
