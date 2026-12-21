@@ -1195,3 +1195,4 @@
 - Added one regression to the existing WAL lock test file; it checks gate-release error propagation, descriptor closure, lock-path removal, and both publication/cleanup directory syncs. No new test file.
 - Source/test authored; gofmt and Go execution have not run in this environment. Exact-HEAD CI remains pending.
 - P10-2610: 4/5 (80%).
+- Latest observed Go Run #25528 (`50900784831`) was Cancelled before job allocation (zero Jobs) on ancestor SHA `1ea992f4e38f3ead39174a87ca255f34124ef3b6`; it does not validate the final source HEAD `6b8c1b482c0cc369bc21c6d4e7413ff79533968e`. No gofmt, focused Go tests, Unit, Race, Vet, Fuzz, Unicode, or Runner-smoke command has executed in this environment.
