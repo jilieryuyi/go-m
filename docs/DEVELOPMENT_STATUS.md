@@ -282,3 +282,9 @@
 - Added a single M-source regression where both join inputs expose OnJoin. The left handler checks side 0, the left key name and inner-join kind, then returns a schema-compatible result; the right handler raises an error if incorrectly invoked.
 - Reused `runtime/m_source_table_view_integration_test.go`; no extra test file or production change. Prior exact-HEAD CI was still Pending with zero jobs at inspection; this commit starts a fresh validation run.
 - P10-2482: 2/3 (67%).
+
+## 2026-12-22 continuation — P10-2483 OnJoin schema validation precedence
+
+- Added a shared M-source integration regression for a malformed left OnJoin result with a right-side handler that could otherwise return a valid join. The test requires evaluation to fail rather than allowing the right handler to mask the left result's schema violation.
+- Reused `runtime/m_source_table_view_integration_test.go`; no new test file and no production change. Prior CI runs are queued/cancelled without jobs, so no successful validation is claimed.
+- P10-2483: 2/3 (67%).
