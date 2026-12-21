@@ -1,4 +1,3 @@
-[object Object]
 
 ## 2026-12-21 — P10-2434 Group contract review
 
@@ -981,3 +980,11 @@
 ## 2026-12-22 — WAL lock gate-release failure coverage
 
 - Added coverage for an error returned by the lifecycle gate release callback after WAL lock removal. It checks the reported error and confirms the lock is closed, directory sync is attempted, and the path is absent. Authored, not executed.
+
+
+## 2026-12-22 — WAL lock acquisition cleanup after gate-release failure
+
+- Fixed the failed acquisition cleanup path after durable lock publication when lifecycle-gate release reports an error. The code now closes the descriptor, verifies inode ownership before unlinking, and syncs the directory after cleanup while preserving all errors.
+- Added the regression to the existing WAL coordination lock test file; no additional test file. The test is authored but not executed.
+- Exact-HEAD Go workflow #25523 (run 50900491700) remains Pending with zero jobs; no CI pass is claimed.
+- P10-2610: 4/5 (80%); whole-project estimate unchanged because this is a runtime lifecycle hardening increment, not a new major capability milestone.
