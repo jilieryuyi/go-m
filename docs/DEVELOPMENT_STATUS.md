@@ -1,3 +1,7 @@
+## P10-2352 — Transfer cached lazy-table schema ownership when iteration changes contexts (2026-12-21)
+
+Source review of Issue #3 found that the iterator reused its cached schema/index across rows but did not transfer the schema reservation when a later Next used a different EvaluationContext. Added an explicit reservation transfer before cached schema use and row-local normalization. Transient transfer failures leave the pending row and original schema owner intact; permanent failures follow the existing terminal cleanup path. Added a cross-context regression beside the existing validating-iterator schema-index tests in runtime/table_iterator_test.go. Validation pending; Actions runner dispatch remains an independent blocker.
+
 ## P10-2346 — Repair runtime test compilation failures reported by CI (2026-12-21)
 
 Run #24654 reached Go 1.22.12 setup and passed the changed-file gofmt step, but `go test -json -count=1 ./...` failed to compile package runtime. The uploaded unit-test report and job logs identified four compile diagnostics across three existing Linux/runtime test files: missing `errors` import, unused Group retry row binding, and two stale references to a nonexistent adaptive-decision encoder. Fixed all four in place, reusing the path-identity test's existing JSONL encoder. No production code or new test files. Exact-HEAD validation pending.
