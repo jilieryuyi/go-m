@@ -793,3 +793,13 @@
 - Commits: b875df03 (runtime guard), 02ef2ddf (regressions).
 - Exact-HEAD test and CI validation remain pending; no local test execution is claimed.
 - P10-2587: 4/5 (80%).
+
+
+## 2026-12-22 — P10-2588 ResourceLease.Release missing-callback recovery
+
+- Hardened the final-lease Release path for a structurally damaged active entry whose cleanup callback is nil. Release now returns the shared invariant diagnostic and never invokes a nil callback.
+- The valid lease record is relinquished without user cleanup; when the final lease is gone, the entry remains retained as a failed cleanup record so the callback can be repaired and RetryCleanup can complete disposal.
+- Added regression coverage to the existing runtime/resource_pool_test.go, including reference accounting, zero callback calls before repair, and successful retry after repair. No new test file.
+- Commits: 4b5ea8de (runtime guard), 93570291 (regression), 7b19611e (plan).
+- Exact-HEAD tests and CI remain pending; no execution success is claimed.
+- P10-2588: 4/5 (80%).
