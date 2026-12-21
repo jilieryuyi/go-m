@@ -140,10 +140,10 @@ func TestWALWriterLifecycleGateV1RejectsDirectoryReplacementDuringAcquire(t *tes
 	if err == nil {
 		t.Fatal("directory replacement between validation and gate open was accepted")
 	}
-	if _, err := os.Lstat(filepath.Join(moved, resourceRecoveryTaskConsumerWALWriterLifecycleGateNameV1)); !os.IsNotExist(err) {
-		t.Fatalf("gate was unexpectedly created in the originally validated directory: %v", err)
+	if _, err := os.Lstat(filepath.Join(moved, resourceRecoveryTaskConsumerWALWriterLifecycleGateNameV1)); err != nil {
+		t.Fatalf("pinned original directory should receive the gate: %v", err)
 	}
-	if _, err := os.Lstat(filepath.Join(dir, resourceRecoveryTaskConsumerWALWriterLifecycleGateNameV1)); err != nil {
-		t.Fatalf("replacement directory gate should be left untouched after rejection: %v", err)
+	if _, err := os.Lstat(filepath.Join(dir, resourceRecoveryTaskConsumerWALWriterLifecycleGateNameV1)); !os.IsNotExist(err) {
+		t.Fatalf("replacement directory was unexpectedly modified: %v", err)
 	}
 }
