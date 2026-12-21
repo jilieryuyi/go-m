@@ -1,12 +1,12 @@
 ## P10-2272 — Multi-source Expand iterator lifecycle audit (2026-12-21)
 
-- [x] Reconfirm the latest main-line implementation checkpoint and preserve the existing consolidated lifecycle regression file `runtime/table_multi_source_iterator_lifecycle_test.go`.
-- [x] Recheck the latest Push workflow for the current main HEAD: run `50709044220` is pending and exposes zero jobs at inspection time; this is not a passing validation.
-- [ ] Trace `ExpandTableColumn` and `ExpandListColumn` ownership across nested iterators, EOF, cancellation, explicit Close, retryable child cleanup, and repeated Next/Close.
-- [ ] Add only missing regressions to `runtime/table_multi_source_iterator_lifecycle_test.go`; do not create per-case test files.
-- [ ] Fix confirmed lifecycle defects, preserving parent-owned resources until transitive cleanup completes and retaining independent cleanup diagnostics.
+- [x] Reconfirm the main-line implementation and retain lifecycle regressions in the consolidated `runtime/table_multi_source_iterator_lifecycle_test.go`.
+- [x] Recheck Push workflow evidence: prior run `50709044220` was pending with zero jobs; no Push workflow was returned for the current follow-up commits. Neither is passing test evidence.
+- [x] Trace ExpandTableColumn and ExpandListColumn ownership across nested cursors, EOF, cancellation, explicit Close, retryable child cleanup, and repeated Next/Close.
+- [x] Add the missing ExpandList retryable-child-cleanup regression to the existing consolidated multi-source lifecycle test file; no new test file was created.
+- [x] Fix ExpandListColumn so a pending child Close diagnostic remains observable through closed Next (including when the caller context is cancelled), and is cleared after a successful Close retry.
 - [ ] Run gofmt, focused iterator tests, runtime/full tests, race, vet, fuzz, pinned Unicode checks, and exact-HEAD CI when a runner executes real steps.
-- Status: 2/6 planning/evidence checkpoints complete (33%); source audit, regression additions, and fixes remain pending. CI runner execution remains unverified; do not claim test success.
+- Status: 5/6 checkpoints complete (83%); implementation and regression committed, execution validation remains pending. Do not claim test success.
 
 ## P10-2254 — Preserve Distinct pending equality cleanup ownership
 
