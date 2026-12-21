@@ -32,6 +32,38 @@ func validWALRetentionIntentForTestV1() ResourceRecoveryTaskConsumerWALRetention
 	}
 }
 
+func TestWALRetentionIntentTempCleanupRequiresOwnedFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, ".wal-retention.intent-temp")
+	if err := os.WriteFile(path, []byte("original"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ownedInfo, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	replacement := []byte("replacement")
+	if err := os.WriteFile(path, replacement, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeWALRetentionIntentTempIfOwnedV1(path, ownedInfo); err == nil {
+		t.Fatal("cleanup removed a path whose file identity changed")
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(replacement) {
+		t.Fatalf("replacement file was modified: %q", got)
+	}
+	if err := removeWALRetentionIntentTempIfOwnedV1(path, nil); err == nil {
+		t.Fatal("cleanup accepted a missing ownership identity")
+	}
+}
+
 func TestWALRetentionIntentV1RejectsSymlinkIntentFile(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(t.TempDir(), "intent.json")
