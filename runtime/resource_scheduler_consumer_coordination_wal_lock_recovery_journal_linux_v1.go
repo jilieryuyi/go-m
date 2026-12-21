@@ -143,6 +143,7 @@ func writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(
 	base := filepath.Base(path)
 	openFlags := syscall.O_RDONLY | syscall.O_DIRECTORY | syscall.O_CLOEXEC | syscall.O_NOFOLLOW
 	var dirInfo os.FileInfo
+	var err error
 	if strings.HasPrefix(dir, "/proc/self/fd/") {
 		// Internal recovery callers may already have pinned the parent
 		// directory. Follow only the exact numeric proc-fd reference; the
