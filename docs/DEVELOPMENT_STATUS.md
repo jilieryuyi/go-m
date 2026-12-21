@@ -1874,3 +1874,12 @@
 - Audited `recoverQuarantinedWALRetentionSegmentV1`: quarantine directory identity is checked before cleanup, but path-based discovery, candidate open/read, and rename operations still have parent-directory replacement windows. The Linux directory-handle helper pins a directory inode and supports no-follow Openat, descriptor sync, and rename-exchange, but does not yet provide the complete safe directory-entry retirement contract.
 - Added P10-2719 to define and implement descriptor-relative recovery with a conservative portable fallback. The task explicitly avoids treating `unlinkat` by itself as sufficient identity validation. Existing WAL finalizer tests are the target location; no new test file is planned.
 - No Go command was executed in this batch; GitHub's pending run has no allocated jobs. No test, formatting, vet, race, fuzz, Unicode or smoke pass is claimed. Overall project estimate is unchanged because this is storage-hardening work and broader M conformance remains the dominant unfinished scope.
+
+
+## 2026-12-22 continuation — P10-2719 pinned WAL quarantine directory retirement primitive
+
+- Added Linux `resourceRecoveryTaskConsumerWALDirectoryHandleV1.removeEmptyDirectory`: it locks and validates the pinned private parent, opens the child with `openat(O_DIRECTORY|O_NOFOLLOW)`, checks the expected inode and emptiness through the child descriptor, then removes the entry with descriptor-relative `unlinkat(AT_REMOVEDIR)`.
+- The helper is deliberately explicit about its trust boundary: `flock` serializes cooperating mutators, not hostile same-privilege processes. It is not yet wired into generic finalizer recovery because doing so must preserve the existing injectable rename/remove/sync failure seams and add a portable fallback.
+- Added three regressions to the existing Linux directory-handle test file: parent pathname replacement still targets the pinned directory; a replaced child inode is preserved; non-empty quarantine evidence is never removed. No additional test file.
+- Implementation commit: `be8b95b33d06b3e360f978f1ecb15978a815f85e`; test commit: `387db081b0ee14ba72662aa883bdd78ea155e65e`. P10-2719: 4/7 (57%).
+- Go formatting/tests and exact-HEAD CI are not yet verified in this update; no test pass is claimed.
