@@ -293,3 +293,78 @@ func TestWALVerifiedExchangeRejectsWritableDirectoryBeforeMutationV1(t *testing.
 		t.Fatal("directory policy failure modified the first entry")
 	}
 }
+
+
+func TestWALDirectoryHandleRemovesEmptyChildRelativeToPinnedParentV1(t *testing.T) {
+	root := t.TempDir()
+	parent := filepath.Join(root, "wal")
+	if err := os.Mkdir(parent, 0700); err != nil { t.Fatal(err) }
+	child := filepath.Join(parent, "quarantine")
+	if err := os.Mkdir(child, 0700); err != nil { t.Fatal(err) }
+	expected, err := os.Lstat(child)
+	if err != nil { t.Fatal(err) }
+
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(parent)
+	if err != nil { t.Fatal(err) }
+	defer handle.close()
+
+	// Replace the parent pathname after pinning it. The operation must retire
+	// the expected child in the original directory, not the replacement tree.
+	moved := filepath.Join(root, "wal-moved")
+	if err := os.Rename(parent, moved); err != nil { t.Fatal(err) }
+	if err := os.Mkdir(parent, 0700); err != nil { t.Fatal(err) }
+	replacement := filepath.Join(parent, "quarantine")
+	if err := os.Mkdir(replacement, 0700); err != nil { t.Fatal(err) }
+
+	if err := handle.removeEmptyDirectory("quarantine", expected); err != nil {
+		t.Fatalf("remove pinned empty child directory: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(moved, "quarantine")); !os.IsNotExist(err) {
+		t.Fatalf("original empty quarantine directory remains: %v", err)
+	}
+	if info, err := os.Lstat(replacement); err != nil || !info.IsDir() {
+		t.Fatalf("replacement quarantine directory was modified: info=%v err=%v", info, err)
+	}
+}
+
+func TestWALDirectoryHandlePreservesReplacedChildDirectoryV1(t *testing.T) {
+	parent := t.TempDir()
+	child := filepath.Join(parent, "quarantine")
+	if err := os.Mkdir(child, 0700); err != nil { t.Fatal(err) }
+	expected, err := os.Lstat(child)
+	if err != nil { t.Fatal(err) }
+	original, err := os.Open(child)
+	if err != nil { t.Fatal(err) }
+	defer original.Close()
+
+	if err := os.Remove(child); err != nil { t.Fatal(err) }
+	if err := os.Mkdir(child, 0700); err != nil { t.Fatal(err) }
+
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(parent)
+	if err != nil { t.Fatal(err) }
+	defer handle.close()
+	if err := handle.removeEmptyDirectory("quarantine", expected); err == nil {
+		t.Fatal("removed a replacement quarantine directory")
+	}
+	if info, err := os.Lstat(child); err != nil || !info.IsDir() {
+		t.Fatalf("replacement directory was not preserved: info=%v err=%v", info, err)
+	}
+}
+
+func TestWALDirectoryHandleRefusesNonEmptyChildDirectoryRemovalV1(t *testing.T) {
+	parent := t.TempDir()
+	child := filepath.Join(parent, "quarantine")
+	if err := os.Mkdir(child, 0700); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(filepath.Join(child, "evidence"), []byte("keep"), 0600); err != nil { t.Fatal(err) }
+	expected, err := os.Lstat(child)
+	if err != nil { t.Fatal(err) }
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(parent)
+	if err != nil { t.Fatal(err) }
+	defer handle.close()
+	if err := handle.removeEmptyDirectory("quarantine", expected); err == nil {
+		t.Fatal("removed a non-empty quarantine directory")
+	}
+	if _, err := os.Lstat(filepath.Join(child, "evidence")); err != nil {
+		t.Fatalf("non-empty quarantine evidence was modified: %v", err)
+	}
+}
