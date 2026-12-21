@@ -158,7 +158,7 @@ func recoverQuarantinedWALRetentionSegmentV1(
 				if err := syncDirectory(quarantineDir); err != nil {
 					return found, fmt.Errorf("sync empty WAL quarantine before retirement: %w", err)
 				}
-				if err := os.Remove(quarantineDir); err != nil && !errors.Is(err, os.ErrNotExist) {
+				if err := removeFile(quarantineDir); err != nil && !errors.Is(err, os.ErrNotExist) {
 					return found, fmt.Errorf("retire empty WAL quarantine %q: %w", quarantineDir, err)
 				}
 				if err := syncDirectory(directory); err != nil {
@@ -195,7 +195,7 @@ func recoverQuarantinedWALRetentionSegmentV1(
 		if err != nil { return found, fmt.Errorf("finish quarantined WAL segment %q: %w", segment.ID, err) }
 		if removed {
 			found = true
-			if err := os.Remove(quarantineDir); err != nil && !errors.Is(err, os.ErrNotExist) {
+			if err := removeFile(quarantineDir); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return found, fmt.Errorf("remove recovered empty WAL quarantine %q: %w", quarantineDir, err)
 			}
 			if err := syncDirectory(directory); err != nil {
