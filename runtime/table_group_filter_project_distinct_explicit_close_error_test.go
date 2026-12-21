@@ -347,7 +347,6 @@ func TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF(t *testing.T) {
 	}
 }
 
-
 type p2326RepeatedEOFCleanupFailureSource struct {
 	row                    Value
 	nextCalls              int
@@ -451,7 +450,6 @@ func TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF(t 
 		t.Fatalf("terminal Close replayed work: Next=%d Close=%d", source.nextCalls, source.closeCalls)
 	}
 }
-
 
 type p2327NextFailureCleanupSource struct {
 	nextCalls              int
