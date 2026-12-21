@@ -2084,3 +2084,11 @@
 - [x] Add colocated regressions for successful Load plus release failure and CAS conflict plus release failure, including exactly-once release attempts.
 - [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); implementation and regression authored, execution pending.
+
+
+## P10-2618 — WAL Manifest lock directory ownership-safe release (2026-12-22)
+- [x] Capture the filesystem identity of the lock directory created by this acquisition.
+- [x] Before release, compare the current lock path identity and refuse to remove a replacement directory.
+- [x] Add a colocated regression proving a replaced lock directory survives the original owner's release attempt.
+- [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); implementation and regression authored, execution pending. Stale lock reclamation remains deliberately disabled: safe lease/owner liveness semantics are not yet defined.
