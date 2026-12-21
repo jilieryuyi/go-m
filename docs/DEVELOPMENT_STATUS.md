@@ -848,3 +848,10 @@
 - Added TestResourceManagerSharedDependencyCleanupRetryDoesNotRepeatPrimaryCleanup to runtime/resource_manager_test.go.
 - Verifies the first parent can release without cleaning a still-shared dependency; the final parent cleanup reports the dependency failure; retry does not repeat either successful primary cleanup and retries only the dependency callback.
 - Confirms final manager stats and Validate after recovery. No new test file or production changes; exact-HEAD validation pending; P10-2552: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2553 shared dependency Close recovery
+
+- Added TestResourceManagerCloseRecoversSharedDependencyAfterAllParentsDrain to runtime/resource_manager_test.go.
+- Uses primary resources in separate pools sharing one dependency; the dependency cleanup fails once during manager Close and succeeds on recovery. Asserts each primary cleanup runs once, dependency cleanup runs exactly twice, manager closes fully, and Validate succeeds.
+- No production changes or new test files. Exact-HEAD formatting, tests and CI validation pending; P10-2553: 2/3 (67%).
