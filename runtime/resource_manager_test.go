@@ -688,6 +688,42 @@ func TestResourceManagerCloseDoesNotHideFailedDependencyPool(t *testing.T) {
 	}
 }
 
+func TestResourceManagerCloseRetriesDependentPoolAfterDependencyProgress(t *testing.T) {
+	manager := NewResourceManager()
+	var dependencyCalls, primaryCalls atomic.Int32
+	_, _, err := manager.AcquireWithDependencies(context.Background(), "app", "service", "owner", []ResourceDependency{
+		{PoolName: "infra", Key: "database", Factory: func(context.Context) (any, func(context.Context) error, error) {
+			return "db", func(context.Context) error {
+				if dependencyCalls.Add(1) < 3 {
+					return errors.New("temporary database cleanup failure")
+				}
+				return nil
+			}, nil
+		}},
+	}, func(context.Context) (any, func(context.Context) error, error) {
+		return "service", func(context.Context) error {
+			primaryCalls.Add(1)
+			return nil
+		}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := manager.Close(context.Background()); err != nil {
+		t.Fatalf("Close should recover the dependent pool after dependency cleanup progresses: %v", err)
+	}
+	if got := dependencyCalls.Load(); got != 3 {
+		t.Fatalf("dependency cleanup calls = %d, want initial release, immediate retry, and dependency-pool close", got)
+	}
+	if got := primaryCalls.Load(); got != 1 {
+		t.Fatalf("primary cleanup calls = %d, want 1", got)
+	}
+	if stats := manager.Stats(); stats.Entries != 0 || stats.FailedCleanup != 0 {
+		t.Fatalf("resources remain after cross-pool recovery: %+v", stats)
+	}
+}
+
 func TestResourceManagerCloseRetriesFailedPoolAndAuditsOutcome(t *testing.T) {
 	manager := NewResourceManager()
 	var calls atomic.Int32
