@@ -9339,3 +9339,58 @@ func TestTransformIteratorRetriesWorkingSetCleanupBeforeSourceAdvance(t *testing
 		t.Fatal(err)
 	}
 }
+
+
+func TestValidatingIteratorReusesSchemaIndexAndReleasesItOnClose(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "label", Value: TextValue("first")}, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "label", Value: TextValue("second")}),
+	}
+	source := &sliceTableIterator{rows: rows}
+	iterator := &validatingTableIterator{
+		inner: source,
+		columns: []TableColumn{{Name: "id"}, {Name: "label"}},
+		normalizeRows: true,
+	}
+	ctx := NewEvaluationContext()
+	first, ok, err := iterator.Next(ctx)
+	if err != nil || !ok {
+		t.Fatalf("first Next = (ok=%t, err=%v)", ok, err)
+	}
+	indexes := iterator.columnIndexes
+	if len(indexes) != 2 || indexes["id"] != 0 || indexes["label"] != 1 {
+		t.Fatalf("schema index = %#v, want id=0 label=1", indexes)
+	}
+	if iterator.indexReservation == nil || iterator.indexReservation.Bytes() != 128 {
+		t.Fatalf("schema index reservation = %#v, want 128 bytes", iterator.indexReservation)
+	}
+	second, ok, err := iterator.Next(ctx)
+	if err != nil || !ok {
+		t.Fatalf("second Next = (ok=%t, err=%v)", ok, err)
+	}
+	if &iterator.columnIndexes["id"] == nil { // Keep the map read in this assertion path.
+		t.Fatal("schema index unexpectedly unavailable")
+	}
+	if iterator.columnIndexes["id"] != 0 || len(iterator.columnIndexes) != 2 {
+		t.Fatalf("schema index changed after second row: %#v", iterator.columnIndexes)
+	}
+	for value, want := range map[Value]string{first: "1", second: "2"} {
+		id, found := value.Field("id")
+		if !found || id.String() != want {
+			t.Fatalf("normalized row id=%v found=%t, want %s", id, found, want)
+		}
+	}
+	beforeClose := ctx.BytesConsumed()
+	if beforeClose < 128 {
+		t.Fatalf("bytes before Close=%d, want retained schema index charge", beforeClose)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if iterator.columnIndexes != nil || iterator.indexReservation != nil {
+		t.Fatal("Close retained schema index or reservation")
+	}
+	if got, want := ctx.BytesConsumed(), beforeClose-128; got != want {
+		t.Fatalf("bytes after Close=%d, want %d after releasing schema index", got, want)
+	}
+}
