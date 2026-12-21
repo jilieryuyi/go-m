@@ -1,3 +1,12 @@
+## P10-2283 — Table equality parent cursor accounting (2026-12-21)
+
+- Confirmed Table row publication incremented `pair.index` inside the Table branch and again in the shared parent-frame path, advancing the Table parent twice for one child row.
+- Removed the branch-local increment in `runtime/evaluator.go`; the shared increment is now the sole advancement point.
+- Added `TestValueEqualityTableParentIndexAdvancesOnceAcrossBudgetPause` to the existing generated-List/Table chain test file. It pauses after publishing one row child, asserts parent index is exactly one, verifies the published-child reservation accounting, then resumes and checks equality plus one EOF probe/close per iterator.
+- Production commit: `e45f0db1d21a0b150c341ae0b646914b3b974d1e`.
+- Test commits: `fa39d6c49446aeab5e861ce1ff90ec24e5ae48ff`, `b35e444d032b104880714bf7049bc6ada2d88961`.
+- This regression has not been executed locally; formatting and all CI gates remain pending.
+
 ## P10-2282 — Nested equality context-transfer regression (2026-12-21)
 
 - Added coverage to the existing `runtime/evaluator_value_equality_generator_table_chain_test.go`; no new test file.
