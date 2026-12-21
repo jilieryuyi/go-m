@@ -4672,3 +4672,10 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - Added `invokeMFunctionWithScopedBudgetedArgs2` beside the existing callback-budget helpers. It charges the two Value slots before entering M code and refunds exactly those slots on success, error, or panic, joining any refund failure with the callback error.
 - Switched only `tableRowsMatchWithComparers` to this scoped helper. Existing NestedJoin comparer cancellation/error/retry assertions already cover the 768-byte leak; they remain consolidated in existing test files.
 - Focused tests and exact-HEAD CI remain pending. P10-2370 implementation checkpoints: 5/7 (71%); broader lineage/schema and full Race/Fuzz validation remain open.
+
+
+### P10-2370 checkpoint — one-sided-empty NestedJoin schema matrix
+
+- Extended the existing `runtime/table_nested_join_zero_row_schema_test.go` rather than adding a new file. The matrix now covers both one-sided-empty directions across Inner, LeftOuter, RightOuter, FullOuter, LeftAnti, and RightAnti.
+- Assertions cover output cardinality, synthesized NULL left keys, nullable left-side schema for right-side synthesis, and preservation of the nested table's declared field order/type/Optional metadata even when one input has no rows.
+- P10-2370 implementation checkpoints remain 5/7 (71%); this adds regression coverage but does not close broader lineage/schema triage or exact-HEAD validation.

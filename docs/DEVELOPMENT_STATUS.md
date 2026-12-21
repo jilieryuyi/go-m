@@ -3227,3 +3227,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - No test files added; existing `table_nested_join_comparer_cancel_retry_test.go` and `stdlib_table_nested_join_metadata_test.go` retain the regression coverage.
 - No local Go test/gofmt execution is claimed. Run #24818 on prior HEAD `91dfccd` is pending without jobs; the new code awaits its own CI run.
 - P10-2370 implementation progress: 5/7 checkpoints (71%). Remaining lineage/schema triage and exact-HEAD Unit/Vet/Race/Fuzz/Unicode validation remain open.
+
+
+### Latest development checkpoint — one-sided-empty NestedJoin schema coverage (2026-12-21)
+
+- Base HEAD: `0c214109d484eeb70fb88ca09358b725c49ae41b`.
+- Extended the existing NestedJoin zero-row schema test file with left-empty and right-empty matrices across all six join kinds. The regression checks row counts, right-only NULL synthesis, nullable left metadata, and nested row schema preservation.
+- No new test file was created. CI #24819 for the preceding NestedJoin budget cleanup remains Pending without Jobs; this new commit will receive its own run. No local Go tests or gofmt are claimed.
+- P10-2370 remains at 5/7 implementation checkpoints (71%); full lineage/schema triage and exact-HEAD CI remain open.

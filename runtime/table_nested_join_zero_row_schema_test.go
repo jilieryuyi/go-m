@@ -453,3 +453,105 @@ func TestExpandTableColumnSkipsNullableNullNestedTablesAndPreservesSchema(t *tes
 		t.Fatalf("expanded value column=%#v; want required text from nested row schema", columns[1])
 	}
 }
+
+
+func TestNestedJoinPreservesSchemaWhenExactlyOneInputIsEmpty(t *testing.T) {
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	leftEmpty, err := NewTable([]TableColumn{{Name: "id", TypeName: numberType.String(), Type: &numberType}}, nil)
+	if err != nil { t.Fatal(err) }
+	rightRows := []Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}, RecordField{Name: "label", Value: TextValue("one")}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}, RecordField{Name: "label", Value: TextValue("two")}),
+	}
+	rightPopulated, err := NewTable([]TableColumn{
+		{Name: "key", TypeName: numberType.String(), Type: &numberType},
+		{Name: "label", TypeName: textType.String(), Type: &textType, Optional: true},
+	}, rightRows)
+	if err != nil { t.Fatal(err) }
+
+	for _, tc := range []struct {
+		name string
+		kind JoinKind
+		wantRows int
+	}{
+		{"inner", JoinKindInner, 0},
+		{"left outer", JoinKindLeftOuter, 0},
+		{"right outer", JoinKindRightOuter, 2},
+		{"full outer", JoinKindFullOuter, 2},
+		{"left anti", JoinKindLeftAnti, 0},
+		{"right anti", JoinKindRightAnti, 2},
+	} {
+		t.Run("empty left/"+tc.name, func(t *testing.T) {
+			joined, joinErr := leftEmpty.NestedJoin(NewEvaluationContext(), rightPopulated,
+				[]string{"id"}, []string{"key"}, "matches", tc.kind)
+			if joinErr != nil { t.Fatal(joinErr) }
+			if joined.RowCount() != tc.wantRows { t.Fatalf("rows=%d, want %d", joined.RowCount(), tc.wantRows) }
+			columns := joined.Columns()
+			if len(columns) != 2 || columns[0].Name != "id" || columns[1].Name != "matches" {
+				t.Fatalf("columns=%#v; want id, matches", columns)
+			}
+			wantNullableLeft := tc.kind == JoinKindRightOuter || tc.kind == JoinKindFullOuter || tc.kind == JoinKindRightAnti
+			if got := columns[0].Type.Kind == semantic.TypeNullable; got != wantNullableLeft {
+				t.Fatalf("left nullable=%v, want %v", got, wantNullableLeft)
+			}
+			nestedType := columns[1].Type
+			if nestedType == nil || nestedType.Kind != semantic.TypeTable || nestedType.Row == nil ||
+				len(nestedType.Row.Fields) != 2 || nestedType.Row.Fields[1].Name != "label" ||
+				!nestedType.Row.Fields[1].Optional {
+				t.Fatalf("nested schema=%#v; want key and optional label", nestedType)
+			}
+			for rowIndex, row := range joined.Rows() {
+				id, found, fieldErr := row.FieldWithContext("id", NewEvaluationContext())
+				if fieldErr != nil || !found || id.Kind() != KindNull {
+					t.Fatalf("right-only row %d id=%v found=%v err=%v; want null", rowIndex, id, found, fieldErr)
+				}
+				value, found, fieldErr := row.FieldWithContext("matches", NewEvaluationContext())
+				if fieldErr != nil || !found { t.Fatalf("matches found=%v err=%v", found, fieldErr) }
+				nested, ok := value.Table()
+				if !ok || nested.RowCount() != 1 { t.Fatalf("nested table=%v ok=%v rows=%d; want one row", value, ok, func() int { if ok { return nested.RowCount() }; return -1 }()) }
+			}
+		})
+	}
+
+	leftPopulated, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: numberType.String(), Type: &numberType},
+	}, []Value{mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)})})
+	if err != nil { t.Fatal(err) }
+	rightEmpty, err := NewTable([]TableColumn{
+		{Name: "key", TypeName: numberType.String(), Type: &numberType},
+		{Name: "label", TypeName: textType.String(), Type: &textType, Optional: true},
+	}, nil)
+	if err != nil { t.Fatal(err) }
+	for _, tc := range []struct {
+		name string
+		kind JoinKind
+		wantRows int
+	}{
+		{"inner", JoinKindInner, 0},
+		{"left outer", JoinKindLeftOuter, 1},
+		{"right outer", JoinKindRightOuter, 0},
+		{"full outer", JoinKindFullOuter, 1},
+		{"left anti", JoinKindLeftAnti, 1},
+		{"right anti", JoinKindRightAnti, 0},
+	} {
+		t.Run("empty right/"+tc.name, func(t *testing.T) {
+			joined, joinErr := leftPopulated.NestedJoin(NewEvaluationContext(), rightEmpty,
+				[]string{"id"}, []string{"key"}, "matches", tc.kind)
+			if joinErr != nil { t.Fatal(joinErr) }
+			if joined.RowCount() != tc.wantRows { t.Fatalf("rows=%d, want %d", joined.RowCount(), tc.wantRows) }
+			columns := joined.Columns()
+			if len(columns) != 2 || columns[1].Name != "matches" || columns[1].Type == nil ||
+				columns[1].Type.Kind != semantic.TypeTable || columns[1].Type.Row == nil ||
+				len(columns[1].Type.Row.Fields) != 2 {
+				t.Fatalf("empty-right output schema=%#v; want nested key/label schema", columns)
+			}
+			if tc.wantRows == 1 {
+				value, found, fieldErr := joined.Rows()[0].FieldWithContext("matches", NewEvaluationContext())
+				if fieldErr != nil || !found { t.Fatalf("matches found=%v err=%v", found, fieldErr) }
+				nested, ok := value.Table()
+				if !ok || nested.RowCount() != 0 { t.Fatalf("matches=%v ok=%v; want empty nested table", value, ok) }
+			}
+		})
+	}
+}
