@@ -370,3 +370,11 @@
 - [x] Add a regression requiring a two-column distinct key list to arrive in the requested order (`name`, then `id`).
 - [ ] Run gofmt, focused Table.View/Distinct integration tests and the full CI matrix against the exact resulting main SHA.
 - Status: 2/3 checkpoints complete (67%); regression authored in the shared integration test file, execution pending.
+
+
+## P10-2477 — Table.View OnSort multi-criteria ordering (2026-12-22)
+
+- [x] Review existing OnSort coverage and confirm it asserts only the first normalized criterion.
+- [x] Add a regression checking both criterion records, including positional column names and ascending/descending directions.
+- [ ] Run gofmt, focused Table.View/Sort integration tests and the full CI matrix against the exact resulting main SHA.
+- Status: 2/3 checkpoints complete (67%); regression authored in the shared integration test file, execution pending.

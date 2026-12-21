@@ -227,3 +227,9 @@
 
 - P10-2476 extends OnDistinct argument coverage to multiple keys and explicitly verifies their positional order.
 - The test remains alongside existing Table.View distinct cases; exact-HEAD validation is pending.
+
+
+## 2026-12-22 — Table.View sort-criteria ordering
+
+- P10-2477 extends OnSort argument coverage to multiple criteria and checks the exact order and direction of each criterion.
+- The regression remains alongside the existing Table.View integration tests; validation is pending.

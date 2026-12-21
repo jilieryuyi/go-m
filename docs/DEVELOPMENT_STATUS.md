@@ -241,3 +241,10 @@
 - Added a second OnDistinct argument regression for a two-column key. The callback checks both list length and positional order (`name` before `id`) before returning its handler result.
 - Reused the existing Table.View M-source integration test file; no production changes or extra test files. Formatting, focused execution and exact-HEAD CI remain pending.
 - P10-2476: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2477 OnSort multi-criteria ordering
+
+- Added an OnSort regression for two criteria: `id` ascending followed by `name` descending. The callback checks list length, positional names and each direction before returning its result.
+- Reused the shared Table.View integration test file; no production changes or extra test files. Formatting, focused execution and exact-HEAD CI remain pending.
+- P10-2477: 2/3 (67%).

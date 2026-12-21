@@ -780,3 +780,23 @@ func TestMSourceTableViewOnDistinctPreservesMultipleColumnOrder(t *testing.T) {
 		t.Fatalf("OnDistinct multi-column order result=%v, want 1", value)
 	}
 }
+
+
+func TestMSourceTableViewOnSortPreservesMultipleCriteriaOrder(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 2, name = "b"], [id = 1, name = "a"], [id = 3, name = "c"]}),
+		view = Table.View(base, [OnSort = (criteria as list) =>
+			if List.Count(criteria) = 2
+				and criteria{0}[Name] = "id"
+				and criteria{0}[Order] = Order.Ascending
+				and criteria{1}[Name] = "name"
+				and criteria{1}[Order] = Order.Descending
+			then Table.FirstN(base, 1)
+			else error "unexpected OnSort criteria order"])
+	in
+		Table.First(Table.Sort(view, {{"id", Order.Ascending}, {"name", Order.Descending}}))[id]`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "2" {
+		t.Fatalf("OnSort multi-criteria order result=%v, want 2", value)
+	}
+}
