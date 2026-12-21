@@ -5,7 +5,7 @@
 - [x] Add regression coverage in the existing equality staggered-cleanup test file using a canceled destination context whose byte budget is intentionally insufficient.
 - [x] Verify cancellation is returned, the original context retains the full reservation, the destination remains uncharged, and Close releases the original charge.
 - [ ] Run gofmt, focused equality cleanup tests, runtime/full tests, race, vet, fuzz, pinned Unicode checks, and exact-HEAD CI.
-- Status: 4/5 checkpoints complete (80%); implementation and regression committed (99488c2d, beebd269). Executable validation pending.
+- Status: 4/5 checkpoints complete (80%); implementation and regression committed (99488c2d, beebd269). Exact-HEAD Push lookup for `fcf5b7ed` returned no run; source/test runs `50710381851` and `50710385945` were cancelled before jobs completed, so executable validation remains unverified.
 
 ## P10-2277 — Verify equality reservation-release retry ownership
 
