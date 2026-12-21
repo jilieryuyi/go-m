@@ -6725,3 +6725,12 @@ P10-2373 dispatch follow-up (2026-12-21): After the three planning/status commit
 - Go run #25003 targets the immediately preceding commit f449cb021544c1522146abc477c0104759d0adac and remains Pending with zero jobs; it is not exact-HEAD validation. The latest commit has no completed workflow evidence yet.
 - Go #25000 still runs on ancestor 847cdc7dc4bf1ce9875b44ea4d89420514c5ec2c; Unit and Vet fail at compile blockers now fixed in main, Race is skipped, and its fuzz job is still running at the last observation.
 - Whole-project estimate remains 43-53% (central 48%, low confidence); exact-current-head validation remains the next gate.
+
+
+## P10-2405 - NestedJoin empty nested schema regression (2026-12-21)
+
+- Extended the existing runtime/m_source_nested_join_expand_cancel_retry_test.go regression. In addition to the matched lazy-payload case, it now constructs a left-outer unmatched row and asserts the resulting zero-row nested table preserves the typed payload column, enumerates cleanly to EOF, and does not increase the payload thunk call count.
+- No new test file and no production-code change in this checkpoint.
+- Current branch baseline before this test extension: 3438eb3b598908666e36faff879324cf6daed6b7. The Go workflow #25005 / run 50807454348 is still Pending with no allocated Jobs; it targets the preceding docs-only HEAD and does not validate the new test.
+- Local execution is unavailable because this environment cannot resolve github.com for cloning. Gofmt, focused tests and all CI gates remain unverified on the resulting HEAD.
+- P10-2405: 2/4 (50%). Overall capability estimate unchanged at 43-53% (central 48%, low confidence).

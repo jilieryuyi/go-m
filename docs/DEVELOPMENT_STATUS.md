@@ -3868,3 +3868,12 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - The short-circuit test table declaration now has gofmt-aligned fields. The plan's formatting action is included in the existing test-structure repair checkpoint; P10-2404 remains 3/5 (60%) until exact-HEAD Unit/Vet/Fuzz execution begins.
 - The latest Go run visible at inspection is #25003 on parent SHA f449cb021544c1522146abc477c0104759d0adac, Pending with zero Jobs. It does not validate the latest style commit. Run #25000 remains in progress on older SHA 847cdc7dc4bf1ce9875b44ea4d89420514c5ec2c, with Unit and Vet failed and Race skipped. Do not treat this as current-HEAD evidence.
 - Local clone/test remains unavailable because github.com DNS resolution fails; exact command and error are recorded in the user-facing report.
+
+
+## P10-2405 - NestedJoin empty nested schema regression (2026-12-21)
+
+- Extended the existing runtime/m_source_nested_join_expand_cancel_retry_test.go regression. In addition to the matched lazy-payload case, it now constructs a left-outer unmatched row and asserts the resulting zero-row nested table preserves the typed payload column, enumerates cleanly to EOF, and does not increase the payload thunk call count.
+- No new test file and no production-code change in this checkpoint.
+- Current branch baseline before this test extension: 3438eb3b598908666e36faff879324cf6daed6b7. The Go workflow #25005 / run 50807454348 is still Pending with no allocated Jobs; it targets the preceding docs-only HEAD and does not validate the new test.
+- Local execution is unavailable because this environment cannot resolve github.com for cloning. Gofmt, focused tests and all CI gates remain unverified on the resulting HEAD.
+- P10-2405: 2/4 (50%). Overall capability estimate unchanged at 43-53% (central 48%, low confidence).

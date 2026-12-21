@@ -382,4 +382,47 @@ func TestNestedJoinDefersNestedPayloadValidationUntilConsumption(t *testing.T) {
 	if payloadCalls != 1 {
 		t.Fatalf("nested payload evaluations=%d, want exactly 1", payloadCalls)
 	}
+
+	// An unmatched left row still publishes a typed empty nested table. Building
+	// and enumerating that empty table must not force any right-side payload.
+	unmatchedLeft, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(8)}),
+	})
+	if err != nil {
+		t.Fatalf("NewTable unmatched left: %v", err)
+	}
+	unmatchedJoin, err := unmatchedLeft.NestedJoin(NewEvaluationContext(), right, []string{"id"}, []string{"key"}, "matches", JoinKindLeftOuter)
+	if err != nil {
+		t.Fatalf("NestedJoin unmatched: %v", err)
+	}
+	unmatchedRows := unmatchedJoin.Rows()
+	if len(unmatchedRows) != 1 {
+		t.Fatalf("unmatched join rows=%d, want 1", len(unmatchedRows))
+	}
+	emptyValue, found, err := unmatchedRows[0].FieldWithContext("matches", NewEvaluationContext())
+	if err != nil || !found {
+		t.Fatalf("empty matches field found=%t err=%v", found, err)
+	}
+	emptyNested, ok := emptyValue.Table()
+	if !ok {
+		t.Fatalf("empty matches kind=%v, want table", emptyValue.Kind())
+	}
+	emptyColumns := emptyNested.Columns()
+	if len(emptyColumns) != 2 || emptyColumns[1].Name != "payload" || emptyColumns[1].Type == nil {
+		t.Fatalf("empty nested schema=%+v, want typed payload column", emptyColumns)
+	}
+	emptyIterator, err := emptyNested.Iterate()
+	if err != nil {
+		t.Fatalf("empty nested Iterate: %v", err)
+	}
+	_, hasEmptyRow, emptyErr := emptyIterator.Next(NewEvaluationContext())
+	if closeErr := emptyIterator.Close(); closeErr != nil {
+		t.Fatalf("empty nested Close: %v", closeErr)
+	}
+	if emptyErr != nil || hasEmptyRow {
+		t.Fatalf("empty nested Next=(ok=%t, err=%v), want EOF", hasEmptyRow, emptyErr)
+	}
+	if payloadCalls != 1 {
+		t.Fatalf("payload evaluations after empty nested traversal=%d, want 1", payloadCalls)
+	}
 }

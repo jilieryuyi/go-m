@@ -5208,3 +5208,12 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Confirm gofmt, go vet ./..., Unit tests and incremental runtime fuzz compile on the resulting exact main HEAD.
 - [ ] Continue the full exact-HEAD Race, all configured Fuzz campaigns, pinned Unicode and runner-smoke gates; fix any further real failures.
 - Status: 3/5 checkpoints complete (60%); two deterministic compile blockers corrected without weakening tests. Exact-HEAD execution remains pending. Whole-project estimate unchanged at 43-53% (central 48%, low confidence).
+
+
+## P10-2405 - Preserve NestedJoin schema for unmatched empty nested tables (2026-12-21)
+
+- [x] Extend the existing NestedJoin deferred-payload regression to cover a left-outer unmatched row.
+- [x] Assert its empty nested table retains the right-side payload column's structural type and can be enumerated to EOF without evaluating the lazy payload.
+- [ ] Run gofmt and focused NestedJoin/Expand tests on the exact resulting HEAD.
+- [ ] Complete Unit, Vet, Race, configured Fuzz, pinned Unicode and runner-smoke gates on one exact HEAD; fix any actual failures.
+- Status: 2/4 checkpoints complete (50%); regression is grouped in the existing runtime test file. Exact-HEAD execution remains pending.
