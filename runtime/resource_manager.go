@@ -656,6 +656,12 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 		return err
 	}
 	m.mu.Lock()
+	// Cancellation may occur after the gate-level check but before the
+	// shutdown state transition acquires the manager mutex.
+	if err := ctx.Err(); err != nil {
+		m.mu.Unlock()
+		return err
+	}
 	m.closed = true
 	m.recordAuditLocked("manager-close", "", "", "", nil)
 	poolOrder := m.poolCloseOrderLocked()
