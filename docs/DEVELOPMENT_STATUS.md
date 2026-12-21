@@ -2519,3 +2519,11 @@ Added two regressions to the existing `runtime/table_group_close_reservation_ret
 - `TestGroupCloseCachesCompletedNestedEqualityDiagnosticWhileSourceRetries` covers completed nested cleanup with a historical diagnostic while the source child remains pending. It verifies that source cleanup retries without replaying the completed equality callback and that the historical diagnostic remains stable.
 
 No new test file or production behavior change. Exact-HEAD gofmt and Go execution remain pending because the current Actions run is queued without Jobs and this environment has no repository checkout. No test success is claimed.
+
+## P10-2295 — Lazy Group completed-cleanup diagnostic retention (2026-12-21)
+
+- Added `TestLazyGroupCachesDiagnosticWhenChildCleanupRetryCompletes` to the existing `runtime/table_group_iterator_close_ownership_test.go`.
+- Covers the case where a lazy Group child first reports retryable cleanup failure, then returns a non-nil diagnostic on the retry that completes cleanup.
+- Verifies the Group detaches the completed child, retains the completed diagnostic across repeated Close and terminal Next, and never replays child Close after completion.
+- No new test file and no production behavior change. The regression is committed; gofmt and executable test/CI validation remain pending.
+- Test commit: `47a01a8c688166e98a05da77e9f99bb70ea78fa7`.
