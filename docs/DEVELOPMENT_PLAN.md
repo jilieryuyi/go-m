@@ -2201,3 +2201,13 @@
 - [x] Verify deferred ownership-aware cleanup preserves the replacement file when Close also fails.
 - [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); colocated regression committed, runner-backed validation pending.
+
+
+## P10-2630 — Preserve WAL temp Stat and Close failures before identity is known (2026-12-22)
+
+- [x] Add a colocated regression for opened-temp Stat failure combined with a Close failure.
+- [x] Verify both errors remain discoverable through errors.Is.
+- [x] Verify cleanup does not remove a path when opened-file identity could not be established, avoiding deletion of an unverified replacement.
+- [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); regression committed, runner-backed validation pending.
+- Safety note: when handle Stat fails, portable path cleanup cannot prove that the reported name still identifies the opened file; retaining a possible orphan temp file is safer than deleting an unverified path.
