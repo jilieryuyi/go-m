@@ -512,6 +512,18 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 			}
 			it.columnIndexes = indexes
 		}
+		// The cached schema snapshot and lookup index remain owned by the
+		// iterator across rows. When a caller resumes with another evaluation
+		// context, move that retained charge before using the cached state or
+		// allocating row-local normalization storage under the new context.
+		if it.indexReservation != nil {
+			if err := it.indexReservation.Transfer(context); err != nil {
+				if isTransientEvaluationError(err) {
+					return Value{}, false, err
+				}
+				return Value{}, false, it.finish(err)
+			}
+		}
 		rowReservation := newRetainedByteReservation(context)
 		normalized, err := normalizeTableRowWithIndexes(it.columns, it.columnIndexes, row, it.index, context, rowReservation)
 		if err != nil {
