@@ -3182,3 +3182,12 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - The Race log also showed `TestFusedDistinctIteratorsKeepSourceOpenForTransientReadError` returning an invalid row identity after retry. Inspection found the shared lifecycle builders intentionally omit projection metadata; the test then asserted the `id` of a projected row without configuring any projected columns.
 - Updated the existing test setup to set `names = []string{"id"}` on each of the three projected Distinct iterator variants before running the transient-read/retry assertion. This keeps the source retry contract and identity assertion intact; it does not change production code or weaken assertions.
 - P10-2370 now has two test-fixture/sequence corrections committed across the existing consolidated predicate-order and lifecycle test files. Focused tests and current-HEAD CI remain pending.
+
+
+### Current main/CI snapshot after P10-2370 test corrections (2026-12-21)
+
+- Current `main` HEAD: `efc71decfd57b3559594db4cfacfc9ec228aacbd`.
+- #24813 / `50762007750` targets this exact HEAD and is Pending with no jobs yet. The immediately preceding #24812 was cancelled when the follow-up test fixture correction was pushed.
+- #24806 / `50760183625` remains In Progress on older `f9da9bd3ef3e858c09296d7df403d3f6c60c04cb`: Unit Tests completed Failed at the gofmt gate (the test command was skipped); pinned Unicode and Runner Smoke passed; Race and Fuzz jobs remain In Progress at this snapshot. This run does not validate current main.
+- P10-2370 has two committed test-only corrections (2/7, 29%): predicate-error test sequencing and projected-id fixture setup for transient source-read retry. Neither has focused or exact-HEAD execution evidence yet.
+- No local Go test or gofmt execution is claimed.
