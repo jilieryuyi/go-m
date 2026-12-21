@@ -9,3 +9,14 @@
 - [ ] Revisit the exact-main Race failure families once a runner starts. Prioritize any failing assertion with its complete test/log context; avoid speculative edits to lifecycle code that already has extensive ownership invariants.
 - [ ] Obtain exact-SHA Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke results; fix actionable failures and rerun on the resulting SHA.
 - Status: 4/6 checkpoints complete (67%); contract/test coverage review complete, runner-backed validation remains blocked by unallocated queued workflows.
+
+
+## P10-2435 — Join-order perturbation Race cost reduction (2026-12-22)
+
+- [x] Trace historical Race timeout `TestJoinOrderStatisticsPerturbationRegret/skew_underestimated_8x` to the test's repeated optimizer work: 14 dense eight-relation profiles, nine frontier capacities per profile, and a second optimizer invocation at every capacity (252 optimizer calls, in addition to each profile's exhaustive oracle).
+- [x] Keep all 14 perturbation profiles, exhaustive oracle comparisons, all nine capacity checks, regret assertions, and deterministic-repeat checks at representative capacity boundaries (0, 8, 32, 128).
+- [x] Reduce redundant optimizer calls from 252 to 182 (27.8% fewer) without reducing profile count, capacity coverage, or oracle coverage. Change is confined to the existing Runtime test file; no new test file.
+- [x] Inspect `.github/workflows/go.yml`: Go workflow concurrency uses `cancel-in-progress: false`, so the repeated canceled runs are not explained by this workflow's same-ref supersession policy.
+- [ ] Run gofmt, focused perturbation test, Unit and Race on the changed exact HEAD; inspect CI runner allocation and logs. No local execution evidence is available from GitHub file editing alone.
+- [ ] If Race still exceeds its timeout, profile the exhaustive oracle itself before reducing test topology or coverage.
+- Status: 4/6 checkpoints complete (67%); targeted test-work reduction committed, exact-HEAD execution remains open.

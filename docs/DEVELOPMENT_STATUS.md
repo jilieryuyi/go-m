@@ -6,3 +6,12 @@
 - Existing Group aggregation cancellation tests already verify that a completed callback value is retained before cancellation is observed, that retry does not replay the callback, and that later groups and the underlying source continue correctly.
 - Existing Group close tests cover reservation refund retries, stable historical cleanup diagnostics, completed-child detachment, independent source/reservation retry, and nested Equality cleanup. The Join wrapper's detach-on-completed-cleanup behavior is a distinct ownership boundary; the test expectations are not inherently contradictory.
 - No production/test source changed; no new test files and no weakened assertions. Continue to prioritize exact-main Race reproduction over speculative lifecycle edits. P10-2434 is 4/6 (67%).
+
+
+## 2026-12-22 continuation — P10-2435 Join-order test execution cost
+
+- Current main: `32e0abd2b3a9aaa172dc534f37c41817c208f5b6`. Historical exact-main run #25116 (run ID `50840564895`) was Cancelled with zero Jobs; earlier runs #25115 and #25113 were also Cancelled, while #25114 remains Queued. No current-head test logs are available.
+- Historical Race timeout in `TestJoinOrderStatisticsPerturbationRegret/skew_underestimated_8x` is consistent with repeated expensive optimizer invocations across 14 profiles × 9 capacities × 2 runs. Updated the existing `runtime/table_join_order_statistics_perturbation_test.go`: every profile/capacity still runs once and is checked against the exhaustive oracle; deterministic repeat is retained at capacities 0, 8, 32 and 128. Optimizer invocations in this test fall from 252 to 182 (27.8%).
+- The change preserves the exhaustive oracle, all 14 perturbation profiles, all nine capacity values, regret checks, and representative deterministic checks. No new test file and no weakened correctness assertions.
+- Inspected `.github/workflows/go.yml`: its concurrency policy is `cancel-in-progress: false`; the canceled runs are not caused by same-ref cancellation configured in this workflow. Exact-head gofmt, focused test, Unit and Race evidence remain pending.
+- P10-2435 is 4/6 (67%).
