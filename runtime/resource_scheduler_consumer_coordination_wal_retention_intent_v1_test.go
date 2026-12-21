@@ -345,3 +345,23 @@ func TestWALRetentionIntentEncodedSizeLimitV1(t *testing.T) {
 		t.Fatal("payload above read limit accepted for persistence")
 	}
 }
+
+func TestWALRetentionIntentV1RequiresPreparedInitialPhase(t *testing.T) {
+	for _, phase := range []ResourceRecoveryTaskConsumerWALRetentionPhaseV1{
+		ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1,
+		ResourceRecoveryTaskConsumerWALRetentionFilesRemovedV1,
+		ResourceRecoveryTaskConsumerWALRetentionCommittedV1,
+	} {
+		t.Run(string(phase), func(t *testing.T) {
+			dir := t.TempDir()
+			intent := validWALRetentionIntentForTestV1()
+			intent.Phase = phase
+			if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(context.Background(), dir, intent); err == nil {
+				t.Fatalf("initial phase %q was accepted without a prepared record", phase)
+			}
+			if _, err := os.Lstat(filepath.Join(dir, ".wal-retention.intent.json")); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("invalid initial phase created a durable intent: %v", err)
+			}
+		})
+	}
+}
