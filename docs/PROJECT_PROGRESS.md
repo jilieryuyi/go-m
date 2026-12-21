@@ -1294,3 +1294,9 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - WAL Retention Intent can now be initially persisted only in `prepared`; this closes a state-machine gap where later phases could be created without their durable predecessor records.
 - Added colocated regression coverage for all three later phases and verified rejected saves do not create the Intent path. No new test file.
 - Exact-HEAD formatting and test validation remain pending; no pass claimed. P10-2683: 3/4 (75%).
+
+
+## 2026-12-22 — P10-2684 WAL Retention Intent phase durability retry
+
+- Added coverage for the post-rename directory-sync failure boundary during phase advancement and confirmed the intended recovery contract: retry the identical phase and re-sync without changing immutable intent identity.
+- Test is colocated in the existing Intent test file; no new test file. Exact-HEAD runner validation remains pending. P10-2684: 2/3 (67%).
