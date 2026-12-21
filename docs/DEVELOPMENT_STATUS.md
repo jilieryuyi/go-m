@@ -2599,3 +2599,9 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - Verifies the transient first-attempt error is not retained, the completed diagnostic remains stable on repeated Close, and nested equality/output reservation budgets return to zero.
 - Reuses the existing Join reservation lifecycle test file; no production-code changes or new test files.
 - Test commit: `a8f2896f075ae8279bd2ffe30f9afe964b3a89a9`. gofmt and focused/exact-HEAD execution remain pending.
+
+### P10-2300 progress / CI status
+
+- Progress: 2/3 checkpoints (combined lifecycle regression committed and plan recorded; gofmt and focused/exact-HEAD execution validation pending).
+- Go workflow #24515 (run ID `50716260502`) targets test commit `a8f2896f075ae8279bd2ffe30f9afe964b3a89a9` and is `pending`; no jobs are currently exposed.
+- The preceding workflow #24514 (run ID `50716151964`) also remains pending with an empty Jobs response. No test execution result is available; this is not evidence of either test failure or success.
