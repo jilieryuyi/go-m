@@ -142,7 +142,7 @@ func TestBuildTableLineageGraphRevisionExecutionScheduleStopsAtCachedIntermediat
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"uncached-leaf", "root-cached", "root-live"}; !reflect.DeepEqual(got.StagesNodes(), want) {
+	if want := []string{"root-cached", "uncached-leaf", "root-live"}; !reflect.DeepEqual(got.StagesNodes(), want) {
 		t.Fatalf("scheduled nodes = %v, want %v", got.StagesNodes(), want)
 	}
 	wantOutputs := []TableLineageOutputExecutionSchedule{
