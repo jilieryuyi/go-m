@@ -495,3 +495,55 @@ func TestValueEqualityTableEOFReportsCloseDiagnosticAfterCleanupRecovery(t *test
 		t.Fatalf("terminal retry replayed completed Close: calls=(%d,%d)", leftIterator.calls, rightIterator.calls)
 	}
 }
+
+
+// When both Table cursors report independent retryable Close diagnostics at
+// EOF, terminalization must preserve both causes while retrying each cursor
+// exactly once and releasing the shared retained-frame reservation.
+func TestValueEqualityTableEOFPreservesBothCursorCloseDiagnostics(t *testing.T) {
+	leftFailure := errors.New("left table EOF Close diagnostic")
+	rightFailure := errors.New("right table EOF Close diagnostic")
+	leftIterator := &repeatedFailureEqualityCloseIterator{
+		failuresRemaining: 1,
+		failure: leftFailure,
+	}
+	rightIterator := &repeatedFailureEqualityCloseIterator{
+		failuresRemaining: 1,
+		failure: rightFailure,
+	}
+	leftTable, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
+		return leftIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rightTable, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
+		return rightIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	state := newValueEqualityState(TableValue(leftTable), TableValue(rightTable))
+	equal, err := state.Next(NewEvaluationContext())
+	if equal || !errors.Is(err, leftFailure) || !errors.Is(err, rightFailure) {
+		t.Fatalf("EOF equality = (%t, %v), want both independent Close diagnostics", equal, err)
+	}
+	if leftIterator.calls != 2 || rightIterator.calls != 2 {
+		t.Fatalf("Close retry counts = (%d,%d), want exactly two each", leftIterator.calls, rightIterator.calls)
+	}
+	if leftIterator.pending || rightIterator.pending {
+		t.Fatalf("cursor cleanup still pending: left=%t right=%t", leftIterator.pending, rightIterator.pending)
+	}
+	if len(state.pending) != 0 || state.pendingReservation != nil {
+		t.Fatalf("EOF cleanup retained state: frames=%d reservation=%p",
+			len(state.pending), state.pendingReservation)
+	}
+	_, retryErr := state.Next(NewEvaluationContext())
+	if !errors.Is(retryErr, leftFailure) || !errors.Is(retryErr, rightFailure) {
+		t.Fatalf("terminal retry = %v, want both historical diagnostics", retryErr)
+	}
+	if leftIterator.calls != 2 || rightIterator.calls != 2 {
+		t.Fatalf("terminal retry replayed Close: calls=(%d,%d)", leftIterator.calls, rightIterator.calls)
+	}
+}
