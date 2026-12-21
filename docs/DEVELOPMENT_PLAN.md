@@ -1650,3 +1650,13 @@
 - [x] Add colocated regression coverage in runtime/resource_manager_test.go for Stats, Leaks, Close and Validate with a nil registered pool.
 - [ ] Run gofmt, focused nil-pool regressions, all ResourceManager/ResourcePool tests, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI logs and fix actionable failures.
 - Status: 4/5 checkpoints complete (80%); exact-HEAD execution and CI validation pending.
+
+
+## P10-2570 — Nil-entry isolation in ResourcePool diagnostics and shutdown (2026-12-22)
+
+- [x] Audit ResourcePool map iteration paths and confirm Stats, Leaks and Close dereferenced nil entries despite Validate/ResourceStatuses already recognizing them.
+- [x] Make Stats and Leaks skip nil entries while preserving the map entry count.
+- [x] Make Close capture nil-entry keys under lock, report deterministic invariant errors, keep the pool closed, and treat corrupt entries as unfinished shutdown work.
+- [x] Add TestResourcePoolNilEntryDiagnosticsAndClose to the existing runtime/resource_pool_test.go; no additional test file.
+- [ ] Run gofmt, focused regression, all ResourcePool/ResourceManager tests, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI logs and fix actionable failures.
+- Status: 4/5 checkpoints complete (80%); exact-HEAD execution and CI validation pending.
