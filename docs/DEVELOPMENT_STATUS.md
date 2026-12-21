@@ -3513,3 +3513,12 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Added a nil guard and one regression in the existing `runtime/table_stats_test.go`; no new test file.
 - Implementation checkpoints: 4/5 (80%). Formatting and executable test/CI gates remain unverified until a hosted runner is assigned.
 - Current main HEAD when recording: `7c39de988528f434643885fcc4c5c210ed49d95a`.
+
+## P10-2387 — WAL recovery journal temporary-file cleanup errors (2026-12-21)
+
+- Implementation: 176adbec59a11f03484aad51480349f5df62ba30; regression: 42b17eb3bc570fc6bcbd0fc804453e3baabbf4a9; plan: 10663500fd95139bbf4f3a7a9e2fce8fe81702c9.
+- The journal writer previously discarded deferred temp-file close and remove errors. A failed rename followed by a failed temp unlink could therefore leave an unpublished journal temp behind without reporting the cleanup failure.
+- The writer now joins deferred close/removal failures into its returned error while preserving the original publication error. The regression injects both rename and remove failures and checks both with errors.Is.
+- Regression is grouped in the existing runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_write_crash_linux_v1_test.go; no new test file.
+- Implementation checkpoints: 4/5 (80%). Exact-HEAD gofmt and executable CI gates remain pending.
+- Current main HEAD when recording: 10663500fd95139bbf4f3a7a9e2fce8fe81702c9.
