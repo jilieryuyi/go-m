@@ -3046,3 +3046,15 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Commit: `e6ef93c0b44904f20b278a04a021e3d0bebb4120`.
 - Validation: pending. The prior run #24727 on the docs-only parent commit was Pending with no jobs; the new source commit must receive its own runnable workflow before this correction can be considered verified.
 - Progress: failure inventory and source-level correction complete (2/3); focused/full/Race/Vet/Fuzz/Unicode validation pending.
+
+
+### P10-2351 follow-up — align historical diagnostic assertions (2026-12-21)
+
+- Cross-checked all existing equality cleanup tests after the source change. Found two older state-level tests that expected `Close` to replay a completed child's historical diagnostic on a later successful retry, conflicting with the newer staggered/matrix retry contract and the Race-log failure inventory.
+- Updated the existing consolidated test files only:
+  - `runtime/evaluator_value_equality_staggered_cleanup_test.go`: a successful recovery Close must return nil; the completed diagnostic must remain in `cleanupErr` and be incorporated into the eventual terminal comparison result.
+  - `runtime/evaluator_value_equality_test.go`: same one-shot Close diagnostic contract; historical cause remains retained in state.
+- Kept direct helper-level assertions that completed diagnostics are recorded, and kept terminal `Next` tests requiring stable historical errors. Only the contradictory expectation that a later successful `Close` replay the already-reported diagnostic was changed.
+- Commits: `a692cf48adea3fc8ea16df8623f688ccb32b2988` and `c9a7c5a931ef393dd56cae8074319257883e0d80`.
+- Validation remains pending; no local Go runner is available, and recent Actions runs have remained Pending/been canceled without executing jobs. Do not mark P10-2351 complete until the focused equality suite and full quality gates execute on the same HEAD.
+- Progress: source correction and conflicting test-contract reconciliation complete (2/3); executable verification pending (3/3).
