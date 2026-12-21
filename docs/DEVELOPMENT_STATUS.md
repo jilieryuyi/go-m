@@ -2951,3 +2951,8 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 
 
 - P10-2348 follow-up: added a regression in the existing Group lifecycle test file verifying closed Next returns both retryable child-cleanup and retained-reservation refund diagnostics ahead of a canceled caller context, caches the closed result without re-invoking cleanup, and leaves both owners available for a later Close retry. No new test file or production change. Progress: 4/6 checkpoints (67%); gofmt and executable validation remain pending.
+
+- P10-2348 follow-up: added closed-Next coverage for simultaneous nested Equality and LocalGroup source cleanup failures, including completed historical diagnostics, retryable ownership, cancellation precedence, stable cached errors, and no cleanup replay. Reused `runtime/table_group_lazy_lifecycle_followup_test.go`; no new test file or production change.
+- Exact-HEAD CI #24705 for `a234f010969a30285faa52f5824d8447b23d0f2a` remains Pending with zero job records and no artifacts. No runner step, gofmt, Go test, Vet, Race, Fuzz, or pinned Unicode result is available.
+- This is an Actions dispatch/runner-allocation infrastructure blocker already documented in P10-2241, not a source-level pass/failure. Do not repeatedly rerun identical jobs or weaken workflow gates. Runtime work remains gated until a runner executes or an accessible exact-HEAD Go environment is provided; owner-side Actions policy, hosted runner, billing/usage/budget and run annotations need inspection.
+- P10-2348 progress: 5/6 checkpoints (83%); executable validation blocked and incomplete. Whole-project estimate unchanged at 43–53% (central 48%, low confidence).
