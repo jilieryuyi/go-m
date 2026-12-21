@@ -376,3 +376,68 @@ func TestLazyGroupCachesDiagnosticWhenChildCleanupRetryCompletes(t *testing.T) {
 		t.Fatalf("terminal cleanup replayed child Close(): calls=%d, want 2", child.closeCalls)
 	}
 }
+
+// groupLocalDiagnosticOnRetryIterator reports a diagnostic on the retry that
+// completes cleanup, matching the lazy Group child lifecycle contract.
+type groupLocalDiagnosticOnRetryIterator struct {
+	closeCalls int
+	pending    bool
+	firstErr   error
+	retryErr   error
+}
+
+func (it *groupLocalDiagnosticOnRetryIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *groupLocalDiagnosticOnRetryIterator) Close() error {
+	it.closeCalls++
+	if it.closeCalls == 1 {
+		return it.firstErr
+	}
+	it.pending = false
+	return it.retryErr
+}
+
+func (it *groupLocalDiagnosticOnRetryIterator) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+func TestLocalGroupCachesDiagnosticWhenChildCleanupRetryCompletes(t *testing.T) {
+	firstFailure := errors.New("local Group child cleanup pending")
+	retryDiagnostic := errors.New("local Group child cleanup completed with diagnostic")
+	child := &groupLocalDiagnosticOnRetryIterator{
+		pending:  true,
+		firstErr: firstFailure,
+		retryErr: retryDiagnostic,
+	}
+	iterator := &localGroupStreamingIterator{inner: child}
+
+	if err := iterator.Close(); !errors.Is(err, firstFailure) {
+		t.Fatalf("first Close() = %v, want pending child failure", err)
+	}
+	if iterator.inner != child || !iterator.tableIteratorCleanupPending() {
+		t.Fatal("first Close() discarded child cleanup ownership")
+	}
+
+	if err := iterator.Close(); !errors.Is(err, retryDiagnostic) {
+		t.Fatalf("retry Close() = %v, want completed cleanup diagnostic", err)
+	}
+	if iterator.inner != nil || iterator.tableIteratorCleanupPending() {
+		t.Fatal("successful cleanup retry did not detach child")
+	}
+	if child.closeCalls != 2 {
+		t.Fatalf("child Close() calls = %d, want 2", child.closeCalls)
+	}
+
+	if err := iterator.Close(); !errors.Is(err, retryDiagnostic) {
+		t.Fatalf("terminal Close() = %v, want cached completed diagnostic", err)
+	}
+	_, ok, err := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(err, retryDiagnostic) {
+		t.Fatalf("Next() after Close() = (ok=%t, err=%v), want cached completed diagnostic", ok, err)
+	}
+	if child.closeCalls != 2 {
+		t.Fatalf("terminal cleanup replayed child Close(): calls=%d, want 2", child.closeCalls)
+	}
+}
