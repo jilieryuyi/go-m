@@ -1,3 +1,13 @@
+## P10-2290 — Repair Unicode reproducibility and Linux test helper collision
+
+- [x] Inspect exact CI logs for Go workflow #24485 on commit `dad3f301b8c6d4025fff00a1f94f969a8a5ddc91`.
+- [x] Fix generated Unicode table formatting to match the checked-in generator's `go/format` output.
+- [x] Rename the recovery-process test's append environment constant to avoid a package-level redeclaration with the existing process test file; retain the same child-process environment variable string.
+- [ ] Re-run exact-HEAD Unicode validation, gofmt, vet, race, unit tests, fuzz campaigns, and runner/artifact smoke; inspect remaining failures and repair them.
+- Status: 3/4 checkpoints complete (75%). Fixes are source changes; final validation awaits the new exact-HEAD CI run.
+
+See `docs/P10-2290.md`.
+
 ## P10-2289 — Recheck exact-HEAD CI runner dispatch after combined regression
 
 - [x] Push P10-2288 regression and identify its exact-HEAD Go workflow run #24485.

@@ -6301,3 +6301,8 @@ Added a combined regression in the existing equality staggered-cleanup test file
 P10-2289 — Recheck exact-HEAD CI runner dispatch after combined regression (2026-12-21)
 
 The exact-HEAD Go workflow #24485 for `dad3f301b8c6d4025fff00a1f94f969a8a5ddc91` is queued and now exposes all five expected jobs (Unicode, fuzz, static/race, unit tests, runner/artifact smoke). This differs from the previous zero-job cancelled runs and indicates that job dispatch is now observable. All jobs remain queued; no test steps have run and no pass is claimed. P10-2288 remains unverified. Whole-project estimate unchanged at 43–53% (central 48%, low confidence).
+
+
+P10-2290 — Repair Unicode reproducibility and Linux test helper collision (2026-12-21)
+
+CI #24485 exposed two real failures: pinned Unicode generation differed at the gofmt-normalized runeRange declaration (byte 327, line 8), and go vet reported a duplicate package-level process-helper environment constant across two Linux test files. Corrected the generated declaration and renamed the recovery-file identifier while preserving the process environment string. Fixes are source changes; a new exact-HEAD CI run must validate them. Whole-project estimate unchanged at 43–53% (central 48%, low confidence).

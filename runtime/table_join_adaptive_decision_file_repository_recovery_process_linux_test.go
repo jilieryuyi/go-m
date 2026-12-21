@@ -158,13 +158,13 @@ func TestFileJoinAdaptiveDecisionRepositoryFailsClosedAcrossProcessesAfterRecove
 
 
 const (
-	joinAdaptiveDecisionProcessAppendEnvV1 = "GO_M_JOIN_ADAPTIVE_PROCESS_APPEND_V1"
+	joinAdaptiveDecisionRecoveryProcessAppendEnvV1 = "GO_M_JOIN_ADAPTIVE_PROCESS_APPEND_V1"
 	joinAdaptiveDecisionProcessSnapshotEnvV1 = "GO_M_JOIN_ADAPTIVE_PROCESS_SNAPSHOT_V1"
 )
 
 func TestJoinAdaptiveDecisionRepositoryProcessAppendSnapshotHelper(t *testing.T) {
 	path := os.Getenv("GO_M_JOIN_ADAPTIVE_PROCESS_PATH_V1")
-	if raw := os.Getenv(joinAdaptiveDecisionProcessAppendEnvV1); raw != "" {
+	if raw := os.Getenv(joinAdaptiveDecisionRecoveryProcessAppendEnvV1); raw != "" {
 		var record JoinAdaptiveDecisionRecord
 		if err := json.Unmarshal([]byte(raw), &record); err != nil {
 			os.Exit(111)
@@ -225,7 +225,7 @@ func TestFileJoinAdaptiveDecisionRepositoryCrossProcessRecoveryAppendSnapshotLif
 	if err != nil {
 		t.Fatal(err)
 	}
-	runChild("TestJoinAdaptiveDecisionRepositoryProcessAppendSnapshotHelper", joinAdaptiveDecisionProcessAppendEnvV1, string(raw))
+	runChild("TestJoinAdaptiveDecisionRepositoryProcessAppendSnapshotHelper", joinAdaptiveDecisionRecoveryProcessAppendEnvV1, string(raw))
 	runChild("TestJoinAdaptiveDecisionRepositoryProcessAppendSnapshotHelper", joinAdaptiveDecisionProcessSnapshotEnvV1, string(raw))
 
 	got, err := os.ReadFile(path)

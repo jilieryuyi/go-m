@@ -1,3 +1,10 @@
+## P10-2290 — Repair Unicode reproducibility and Linux test helper collision (2026-12-21)
+
+- CI #24485 Unicode job failed because generated `type runeRange struct{ lo, hi rune }` differed from checked-in `type runeRange struct { lo, hi rune }` at line 8. Updated the generated file to match `format.Source`.
+- CI #24485 Vet failed because `joinAdaptiveDecisionProcessAppendEnvV1` was declared in both `table_join_adaptive_decision_file_repository_process_linux_test.go` and `table_join_adaptive_decision_file_repository_recovery_process_linux_test.go`. Renamed only the latter Go identifier to `joinAdaptiveDecisionRecoveryProcessAppendEnvV1`; the OS environment variable value remains unchanged.
+- These are actual CI failures and are being fixed without weakening workflow checks.
+- Validation of the fixes is pending a new exact-HEAD CI run.
+
 ## P10-2289 — Recheck exact-HEAD CI runner dispatch after combined regression (2026-12-21)
 
 - P10-2288 commit: `dad3f301b8c6d4025fff00a1f94f969a8a5ddc91`.

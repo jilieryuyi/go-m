@@ -5,7 +5,7 @@
 // M lexical Unicode categories are pinned to Unicode 3.0.0.
 package lexer
 
-type runeRange struct { lo, hi rune }
+type runeRange struct{ lo, hi rune }
 
 var unicode30IdentifierStart = [...]runeRange{
 	{0x41, 0x5A},
