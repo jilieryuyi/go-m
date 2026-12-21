@@ -37,9 +37,13 @@ func quarantineAndRemoveVerifiedWALSegmentV1(
  if err != nil { return false, fmt.Errorf("create quarantine directory: %w",err) }
  quarantinePath := filepath.Join(quarantineDir, filepath.Base(path))
  if err := renameFile(path,quarantinePath); err != nil {
-  _ = removeFile(quarantineDir)
-  if errors.Is(err,os.ErrNotExist) { return false,nil }
-  return false,fmt.Errorf("quarantine segment: %w",err)
+  cleanupErr := removeFile(quarantineDir)
+  if errors.Is(cleanupErr, os.ErrNotExist) { cleanupErr = nil }
+  if errors.Is(err,os.ErrNotExist) && cleanupErr == nil { return false,nil }
+  return false, errors.Join(fmt.Errorf("quarantine segment: %w",err), func() error {
+   if cleanupErr != nil { return fmt.Errorf("remove unused quarantine directory %q: %w", quarantineDir, cleanupErr) }
+   return nil
+  }())
  }
  quarantined,err := os.Lstat(quarantinePath)
  if err != nil { return false,fmt.Errorf("stat quarantined segment (preserved at %q): %w",quarantinePath,err) }
