@@ -831,3 +831,6 @@
 - Commit: ab589df0.
 - Exact-HEAD formatting, tests, and CI remain pending; no test pass is claimed.
 - P10-2590: 4/5 (80%).
+
+
+- Follow-up test-fixture refinement: the valid-pool resource is represented as an idle, zero-lease entry so ResourcePool.Close is expected to invoke its cleanup callback. This avoids incorrectly expecting manager shutdown to forcibly release a caller-owned active lease.
