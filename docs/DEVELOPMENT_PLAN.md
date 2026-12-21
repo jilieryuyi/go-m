@@ -2963,3 +2963,10 @@
 - [x] Add a colocated regression proving the manifest may be installed while a release durability error is still returned.
 - [ ] Run gofmt, focused retention CAS/Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); implementation and regression are committed, executable validation remains open.
+
+## P10-2714 — Preserve dual WAL retention CAS failures (2026-12-22)
+
+- [x] Review the P10-2713 return path where manifest persistence and lock-release directory sync can both fail in one operation.
+- [x] Add a colocated regression to `runtime/resource_scheduler_consumer_coordination_wal_retention_cas_v1_test.go` proving both errors remain discoverable through `errors.Is`; verify the lock acquisition/release sync boundaries are both exercised.
+- [ ] Run gofmt, focused retention CAS tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair actionable failures without weakening assertions.
+- Status: 2/3 checkpoints complete (67%); dual-error regression committed, executable validation remains pending runner allocation.
