@@ -332,10 +332,10 @@ func (it *tableCombineIterator) Close() error {
 	it.closed = true
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
-	// closeTableIteratorOnce preserves a child with retryable cleanup state
-	// and detaches children whose cleanup is complete, even when they return
-	// a historical diagnostic.
-	it.closed = true
+	// closeTableIteratorOnceAttempt preserves a child with retryable cleanup
+	// state and detaches children whose cleanup is complete, even when they
+	// return a historical diagnostic. Keep this attempt's error separate so
+	// a successful retry can clear it without losing completed diagnostics.
 	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.current, &it.closeErr)
 	it.tables = nil
 	it.columns = nil
