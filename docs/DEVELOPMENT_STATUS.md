@@ -2936,3 +2936,5 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - Verified in test assertions that all materialized plan references are cleared after both failed Close attempts while child cleanup ownership remains; a third Close recovers and terminal Close does not replay cleanup.
 - No new test file or production change. Formatting and executable validation remain pending; no test pass is claimed.
 - Progress: 5/7 checkpoints (71%); executable validation pending.
+
+- P10-2347 follow-up review: corrected the repeated-retry test to reuse the package's existing `p1985RetryingCloseIterator` fixture. No new helper or test file. CI remains queued/pending without jobs; executable validation is not claimed.
