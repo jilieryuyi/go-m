@@ -860,8 +860,11 @@ func TestStreamJoinCloseRetriesIndependentReservationRefunds(t *testing.T) {
 		iterator.outputReservation, iterator.indexReservation, iterator.matchTrackingReservation,
 	}
 	for i, owner := range owners {
-		if owner != reservations[i] || owner.Bytes() != 1 {
-			t.Fatalf("first Close lost reservation owner %d: owner=%p bytes=%d", i, owner, owner.Bytes())
+		if owner != reservations[i] {
+			t.Fatalf("first Close lost reservation owner %d: owner=%p want=%p", i, owner, reservations[i])
+		}
+		if owner.Bytes() != 1 {
+			t.Fatalf("first Close reservation owner %d bytes=%d, want 1", i, owner.Bytes())
 		}
 		if err := contexts[i].consumeBytes(1); err != nil {
 			t.Fatalf("repair owner %d ledger: %v", i, err)
