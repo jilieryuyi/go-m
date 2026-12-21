@@ -510,3 +510,9 @@
 - ResourceManager.Validate now checks the lifecycle bookkeeping behind dependency graph declarations: reservation counts must be positive and declared, committed declarations must exist, and provisional declarations must still have an in-flight reservation.
 - Added a colocated test for a valid in-flight declaration and four invalid states. Existing runtime test file reused; no file proliferation.
 - Implementation and regression committed as 5555612c and 05375ba2. Exact-HEAD test and CI validation remain pending; P10-2536: 3/4 (75%).
+
+
+## 2026-12-22 — P10-2537 manager recovery panic containment
+
+- Added manager-wide recovery regression for a cleanup panic followed by successful recovery in a later pool. Confirms aggregate error/results, retryable failed state, continuation, and audit outcomes.
+- Existing runtime/resource_manager_test.go reused; no production change or new file. Regression commit e35c5b14. Exact-HEAD validation pending; P10-2537: 3/4 (75%).
