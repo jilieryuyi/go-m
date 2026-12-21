@@ -557,7 +557,7 @@ func closeWALManifestTempAfterFailureV1(primary error, closeFile func() error) e
 	return primary
 }
 
-func removeOwnedWALManifestTempFileV1(path string, ownedInfo os.FileInfo, renameFile, removeFile func(string) error) error {
+func removeOwnedWALManifestTempFileV1(path string, ownedInfo os.FileInfo, renameFile func(string, string) error, removeFile func(string) error) error {
 	if path == "" || ownedInfo == nil {
 		return fmt.Errorf("WAL manifest temp cleanup requires a path and owned file identity")
 	}
