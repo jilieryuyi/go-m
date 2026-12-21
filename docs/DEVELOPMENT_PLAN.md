@@ -1,3 +1,12 @@
+## P10-2276 — Preserve equality cursor ownership without cleanup proof
+
+- [x] Audit nested equality cursor cleanup against the shared conservative ownership contract.
+- [x] Replace the local optional-probe special case with retainTableIteratorAfterCloseFailure so absent or panicking cleanup probes cannot cause premature detachment.
+- [x] Preserve the one-shot Close-panic behavior from P10-2275 through the shared helper.
+- [x] Add regression coverage in runtime/evaluator_value_equality_staggered_cleanup_test.go for a cursor that fails Close without implementing cleanup-state and later succeeds on retry.
+- [ ] Run gofmt, focused equality cleanup tests, runtime/full tests, race, vet, fuzz, pinned Unicode checks, and exact-HEAD CI.
+- Status: implementation and regression committed (ba274f79, 2b008eb7); executable validation pending.
+
 ## P10-2275 — Do not retry nested equality cursors after Close panic
 
 - [x] Audit structural equality's nested Table cursor cleanup against the shared one-shot Close-panic contract.
