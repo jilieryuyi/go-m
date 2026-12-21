@@ -64,7 +64,6 @@ func TestGroupFilterProjectDistinctPropagatesExplicitCloseFailure(t *testing.T) 
 	}
 }
 
-
 type p2323RetryablePipelineCloseSource struct {
 	row        Value
 	nextCalls  int
@@ -160,7 +159,6 @@ func TestGroupFilterProjectDistinctRetriesTransientSourceClose(t *testing.T) {
 	}
 }
 
-
 type p2324RepeatedFailurePipelineSource struct {
 	row                   Value
 	nextCalls             int
@@ -254,7 +252,6 @@ func TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures(t *t
 		t.Fatalf("terminal Close replayed source work: Next=%d Close=%d, want 1/3", source.nextCalls, source.closeCalls)
 	}
 }
-
 
 type p2325EOFCleanupFailureSource struct {
 	row        Value
