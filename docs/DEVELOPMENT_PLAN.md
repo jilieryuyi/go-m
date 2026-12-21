@@ -4375,3 +4375,11 @@ See `docs/P10-2294.md`.
 - [x] Assert the retry releases the remaining cursor, preserves the historical diagnostic, and does not replay completed cleanup.
 - [ ] Run gofmt, focused Equality tests, runtime/full tests, Vet, Race, Fuzz, Unicode, and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (state-level regression and plan committed; executable validation pending).
+
+## P10-2342 — Preserve nested Equality diagnostics through Group source retry (2026-12-21)
+
+- [x] Add a local streaming Group Close regression with a nested Equality pair whose left child completed with a diagnostic and whose right child remains retryable.
+- [x] Make the Group source independently fail cleanup once, so both ownership layers require retry.
+- [x] Assert the second Close retries only pending children, preserves the completed Equality diagnostic, and drops resolved attempt-local errors.
+- [ ] Run gofmt, focused Group/Equality tests, runtime/full tests, Vet, Race, Fuzz, Unicode, and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (cross-layer regression and plan committed; executable validation pending).

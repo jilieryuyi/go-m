@@ -18,6 +18,81 @@ func (it *groupCloseFailureIterator) Close() error {
 	return it.closeErr
 }
 
+type groupSiblingRetryCloseIterator struct {
+	calls int
+	cause error
+}
+
+func (it *groupSiblingRetryCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *groupSiblingRetryCloseIterator) Close() error {
+	it.calls++
+	if it.calls == 1 {
+		return it.cause
+	}
+	return nil
+}
+
+func (it *groupSiblingRetryCloseIterator) tableIteratorCleanupPending() bool {
+	return it.calls == 1
+}
+
+func TestLocalGroupPreservesCompletedEqualityDiagnosticWhileSourceRetries(t *testing.T) {
+	completedFailure := errors.New("nested equality cleanup completed with diagnostic")
+	equalityRetryFailure := errors.New("nested equality sibling cleanup pending")
+	sourceFailure := errors.New("Group source cleanup pending")
+	completed := &completedDiagnosticEqualityCloseIterator{closeErr: completedFailure}
+	equalityRetry := &retryableEqualityCloseIterator{closeErr: equalityRetryFailure}
+	source := &groupSiblingRetryCloseIterator{cause: sourceFailure}
+	state := &valueEqualityState{
+		pending: []valueEqualityPair{{
+			leftTableIterator: completed,
+			rightTableIterator: equalityRetry,
+		}},
+	}
+	iterator := &localGroupStreamingIterator{
+		candidateEquality: state,
+		inner: source,
+	}
+
+	firstErr := iterator.Close()
+	for _, cause := range []error{completedFailure, equalityRetryFailure, sourceFailure} {
+		if !errors.Is(firstErr, cause) {
+			t.Errorf("first Close error %v does not contain %v", firstErr, cause)
+		}
+	}
+	if iterator.candidateEquality != state || iterator.inner != source {
+		t.Fatal("first Close discarded nested Equality or source cleanup ownership")
+	}
+	if completed.calls != 1 || equalityRetry.calls != 1 || source.calls != 1 {
+		t.Fatalf("first Close calls: completed=%d equalityRetry=%d source=%d, want 1/1/1",
+			completed.calls, equalityRetry.calls, source.calls)
+	}
+
+	secondErr := iterator.Close()
+	if !errors.Is(secondErr, completedFailure) {
+		t.Fatalf("retry Close error=%v, want preserved completed Equality diagnostic", secondErr)
+	}
+	if errors.Is(secondErr, equalityRetryFailure) || errors.Is(secondErr, sourceFailure) {
+		t.Fatalf("retry Close replayed resolved attempt errors: %v", secondErr)
+	}
+	if iterator.candidateEquality != nil || iterator.inner != nil {
+		t.Fatal("successful retry retained nested cleanup ownership")
+	}
+	if completed.calls != 1 || equalityRetry.calls != 2 || source.calls != 2 {
+		t.Fatalf("retry Close calls: completed=%d equalityRetry=%d source=%d, want 1/2/2",
+			completed.calls, equalityRetry.calls, source.calls)
+	}
+	if err := iterator.Close(); !errors.Is(err, completedFailure) {
+		t.Fatalf("idempotent Close=%v, want only historical completed diagnostic", err)
+	}
+	if completed.calls != 1 || equalityRetry.calls != 2 || source.calls != 2 {
+		t.Fatal("idempotent Close replayed completed cleanup")
+	}
+}
+
 func TestGroupLazyReplaysExplicitInnerCloseFailureOnNext(t *testing.T) {
 	closeErr:=errors.New("group output close failure")
 	inner:=&groupCloseFailureIterator{closeErr:closeErr}

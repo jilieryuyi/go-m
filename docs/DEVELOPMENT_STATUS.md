@@ -2878,3 +2878,10 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - The test verifies first Close retains only the right cursor and accumulates only the completed left diagnostic; second Close retries only the right cursor, releases it, and still returns the historical diagnostic.
 - No production changes or new test files. Exact-HEAD CI and executable Go validation remain pending.
 - Progress: 3/4 checkpoints (regression and plan/status committed; validation pending).
+
+## P10-2342 — Group and nested Equality cleanup ownership integration (2026-12-21)
+
+- Added a regression to the existing `runtime/table_group_lazy_lifecycle_followup_test.go` covering two cleanup ownership layers: nested Equality has one completed-but-diagnostic child and one retryable child; Group's source independently remains retryable on its first Close.
+- Verifies first Close exposes all current failures and retains both owners; retry closes only pending children, keeps the completed Equality diagnostic, and does not replay resolved attempt-local errors or completed cleanup.
+- No production changes or new test files. Exact-HEAD CI and executable Go validation pending.
+- Progress: 3/4 checkpoints (regression and plan/status committed; validation pending).

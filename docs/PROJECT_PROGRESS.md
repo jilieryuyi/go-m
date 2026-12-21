@@ -1,3 +1,5 @@
+P10-2342 — Added cross-layer Group/nested Equality Close regression: completed diagnostic in one equality child, retryable equality sibling, and independently retryable Group source. Verifies ownership retention, retry isolation, diagnostic persistence, and no cleanup replay. Existing Group lifecycle test file reused; validation pending. Project estimate unchanged (43–53%, central 48%, low confidence).
+
 P10-2341 — Added a state-level Equality Close regression for completed-but-diagnostic and retryable sibling outcomes. Verifies state cleanup accumulator, retained ownership, retry-only behavior, and historical error visibility. Existing test file reused; no production changes. Validation pending; project estimate unchanged (43–53%, central 48%, low confidence).
 
 P10-2340 — Added mixed-outcome Equality cleanup coverage: completed-but-diagnostic left child plus retryable right child. Verifies historical diagnostic retention, ownership detachment, and no replay after retry. Existing test file reused; no production changes. Validation pending; whole-project estimate unchanged at 43–53% (central 48%, low confidence).
