@@ -1,3 +1,13 @@
+## P10-2281 — Clear recovered Table equality cursor cleanup failures (2026-12-21)
+
+- Found a real retry-state defect in `valueEqualityState.Next`: when the right Table iterator factory failed and the left cursor's Close remained pending, the transient Close diagnostic was stored in sticky `cleanupErr`. A later successful Close retry could complete the comparison but still return the stale cleanup error.
+- Updated both cleanup paths to retain the diagnostic only when the cursor is detached (cleanup complete despite reporting an error). A still-owned cursor's retryable failure is returned for the current call and is not cached after recovery.
+- Added `TestValueEqualityTableOpenCleanupFailureDoesNotPoisonSuccessfulRetry` to the existing `runtime/evaluator_value_equality_test.go`. It exercises a one-time right factory failure, a retryable left Close failure, and a successful subsequent comparison without adding a test file.
+- Production commit: `478ffbb7003a1a53df5fc7cbddeec7970b1a8327`.
+- Regression commit: `17cf47c1fc5cafc36e77b1a3f5cd83a9d606548d`.
+- Plan commit: `82947acf595daf3e971b34ac6a1cc050ad771f92`.
+- Formatting and executable validation have not yet been run; no test pass is claimed.
+
 ## P10-2280 — Deduplicate repeated terminal equality cleanup diagnostics (2026-12-21)
 
 - Extended the existing `runtime/evaluator_value_equality_staggered_cleanup_test.go` with a cursor that fails cleanup twice before succeeding.
