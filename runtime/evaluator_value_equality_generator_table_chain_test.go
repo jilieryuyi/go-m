@@ -8,6 +8,7 @@ import (
 	"unsafe"
 )
 
+// Keep generated-list/table-chain equality lifecycle and retry regressions together in this module test file.
 // P10-2055: a generated outer List yields a generated inner List, which in
 // turn yields a lazy Table. Cancellation between the two table cursor reads
 // must preserve every already-published generator value and the buffered row.
