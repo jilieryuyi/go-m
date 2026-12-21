@@ -1526,3 +1526,11 @@
 - Added boundary regressions in the existing Intent and Manifest test files; no new test files.
 - Commits: Intent source `1432bc5`, Manifest source `5b5697d`, Intent tests `8e356c3`, Manifest tests `5c7a693`.
 - P10-2681: 4/5 (80%). Formatting, focused tests, Runtime Unit/Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain unverified; no pass claimed.
+
+
+## 2026-12-22 continuation — P10-2682 Anchor write-size symmetry
+
+- Anchor loading was bounded to 16 MiB in P10-2680, but arbitrary StreamID/WALPath strings could still produce an oversized serialized Anchor that the next restart could not load.
+- Added a pre-temp-file 16 MiB serialized-size check and exact-limit/limit-plus-one tests in the existing Anchor test file.
+- Commits: source `e5afb72c394a093cbb7723047bf593a1e0623240`; regression `1f0e5b1034e1afc5ecd5137d6e46e9d2e5507509`.
+- P10-2682: 3/4 (75%); runner-backed formatting and test validation pending.
