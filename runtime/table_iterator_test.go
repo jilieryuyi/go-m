@@ -9736,6 +9736,51 @@ func TestValidatingIteratorRetriesPendingNormalizationReservationRelease(t *test
 }
 
 
+func TestFilterIteratorRetainsValidatingChildWithPendingReservationCleanup(t *testing.T) {
+	context := NewEvaluationContextWithLimits(nil, 10, 1024)
+	reservation := newRetainedByteReservation(context)
+	if err := reservation.Reserve(64); err != nil {
+		t.Fatal(err)
+	}
+	child := &validatingTableIterator{
+		inner:                 &sliceTableIterator{},
+		pendingRow:            mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(95)}),
+		hasPendingRow:         true,
+		pendingRowNormalized:  true,
+		pendingRowReservation: reservation,
+	}
+	parent := &filterTableIterator{inner: child}
+
+	// Simulate an accounting inconsistency so the child's local reservation
+	// cannot be released on the first Close attempt. Its upstream iterator
+	// itself closes successfully, leaving only local cleanup pending.
+	if !context.releaseBytes(64) {
+		t.Fatal("test setup could not invalidate aggregate byte balance")
+	}
+	if err := parent.Close(); err == nil {
+		t.Fatal("parent Close unexpectedly succeeded with pending child reservation")
+	}
+	if parent.inner != child {
+		t.Fatal("parent detached validating child with a pending local reservation")
+	}
+	if child.inner != nil || child.pendingRowReservation != reservation {
+		t.Fatal("expected child iterator closed while retaining its failed reservation")
+	}
+
+	if err := context.consumeBytes(64); err != nil {
+		t.Fatalf("restore aggregate byte balance: %v", err)
+	}
+	if err := parent.Close(); err != nil {
+		t.Fatalf("parent Close retry: %v", err)
+	}
+	if parent.inner != nil || child.pendingRowReservation != nil || reservation.Bytes() != 0 {
+		t.Fatal("successful parent Close retry did not release child reservation")
+	}
+	if got := context.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after cleanup retry=%d, want 0", got)
+	}
+}
+
 func TestValidatingIteratorCloseReportsAndRetriesPendingRowRelease(t *testing.T) {
 	context := NewEvaluationContextWithLimits(nil, 10, 1024)
 	reservation := newRetainedByteReservation(context)
