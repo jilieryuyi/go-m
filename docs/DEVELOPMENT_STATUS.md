@@ -1169,3 +1169,9 @@
 
 - Added a 12-caller same-key regression in the existing ResourcePool test file. After the first factory panics, all waiters must wake and converge on exactly one fallback factory/resource; the final lease release must clean up once and leave valid empty state.
 - No production changes or new test files. Runner-backed validation remains pending.
+
+
+## P10-2607 — ResourcePool canceled in-flight waiter / factory panic
+
+- Added a deterministic regression using a context wrapper that signals when Acquire evaluates Done while waiting on an in-flight factory. The waiter is canceled and observed to return before the factory panics; its fallback factory must never run and the pool must return to a valid empty state.
+- Added the case to the existing ResourcePool test file; no production changes or new test files. Runner-backed validation remains pending.

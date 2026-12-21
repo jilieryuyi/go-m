@@ -966,3 +966,8 @@
 ## 2026-12-22 — ResourcePool multi-waiter panic recovery
 
 - Added 12-waiter contention coverage for a panicking in-flight factory, shared retry creation, exactly-once cleanup and final invariant validation. Test is authored but not executed in this environment.
+
+
+## 2026-12-22 — ResourcePool canceled waiter during factory panic
+
+- Added deterministic coverage for cancellation of a caller already waiting on a panicking factory. The test checks cancellation precedence, no fallback creation, panic recovery cleanup of the creating entry and final invariants. Authored, not executed.

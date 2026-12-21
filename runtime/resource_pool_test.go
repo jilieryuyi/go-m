@@ -161,6 +161,83 @@ func TestResourcePoolFactoryPanicWakesAllWaitersAndSharesRetry(t *testing.T) {
 	if err := pool.Validate(); err != nil { t.Fatalf("pool Validate: %v", err) }
 }
 
+type resourcePoolWaitObservedContext struct {
+	context.Context
+	observed chan struct{}
+}
+
+func (c resourcePoolWaitObservedContext) Done() <-chan struct{} {
+	close(c.observed)
+	return c.Context.Done()
+}
+
+func TestResourcePoolCanceledInFlightWaiterDoesNotRetryAfterFactoryPanic(t *testing.T) {
+	pool := NewResourcePool()
+	factoryEntered := make(chan struct{})
+	finishFactory := make(chan struct{})
+	firstDone := make(chan error, 1)
+	var fallbackFactories atomic.Int32
+
+	go func() {
+		_, _, err := pool.Acquire(context.Background(), "panic-canceled-waiter", func(context.Context) (any, func(context.Context) error, error) {
+			close(factoryEntered)
+			<-finishFactory
+			panic("factory panic after waiter cancellation")
+		})
+		firstDone <- err
+	}()
+	select {
+	case <-factoryEntered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("initial factory did not start")
+	}
+
+	baseCtx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	observed := make(chan struct{})
+	waiterDone := make(chan error, 1)
+	go func() {
+		_, _, err := pool.Acquire(resourcePoolWaitObservedContext{Context: baseCtx, observed: observed}, "panic-canceled-waiter", func(context.Context) (any, func(context.Context) error, error) {
+			fallbackFactories.Add(1)
+			return "unexpected", func(context.Context) error { return nil }, nil
+		})
+		waiterDone <- err
+	}()
+	select {
+	case <-observed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("waiter did not enter the in-flight wait")
+	}
+	cancel()
+	select {
+	case err := <-waiterDone:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("waiter Acquire error = %v, want context.Canceled", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("canceled waiter did not return")
+	}
+
+	close(finishFactory)
+	select {
+	case err := <-firstDone:
+		if err == nil || !strings.Contains(err.Error(), "resource factory panic: factory panic after waiter cancellation") {
+			t.Fatalf("initial Acquire error = %v, want recovered panic", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("panicking factory did not finish")
+	}
+	if got := fallbackFactories.Load(); got != 0 {
+		t.Fatalf("fallback factory calls = %d, want 0 after waiter cancellation", got)
+	}
+	if stats := pool.Stats(); stats.Entries != 0 || stats.Creating != 0 || stats.ActiveLeases != 0 {
+		t.Fatalf("pool stats after panic = %+v, want empty pool", stats)
+	}
+	if err := pool.Validate(); err != nil {
+		t.Fatalf("pool Validate: %v", err)
+	}
+}
+
 func TestResourcePoolCanceledFinalReleaseDefersCleanupUntilRetry(t *testing.T) {
 	pool := NewResourcePool()
 	var calls atomic.Int32

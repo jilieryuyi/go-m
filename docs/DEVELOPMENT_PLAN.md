@@ -1992,3 +1992,11 @@
 - [x] Verify exactly one retry factory is published, all waiters receive leases for the shared value, final cleanup runs once, and pool invariants hold.
 - [ ] Run gofmt, focused ResourcePool tests, Runtime Unit/Race and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); regression authored, execution pending.
+
+
+## P10-2607 — ResourcePool canceled in-flight waiter / factory panic (2026-12-22)
+
+- [x] Add a deterministic context seam proving the waiter has entered the in-flight wait before cancellation.
+- [x] Verify the canceled waiter returns before the factory panics, does not invoke its fallback factory, and panic recovery removes the creating entry.
+- [ ] Run gofmt, focused ResourcePool tests, Runtime Unit/Race and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); regression authored, execution pending.
