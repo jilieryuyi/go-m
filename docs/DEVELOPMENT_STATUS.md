@@ -1,3 +1,11 @@
+## P10-2258 Combine pending child-cleanup diagnostics (2026-12-21)
+
+- Source audit found `tableCombineIterator` retained a child iterator after retryable `Close` failure, but closed `Next` returned only `terminalErr` or completed `closeErr`. The current attempt's pending child diagnostic was therefore hidden from callers after explicit close.
+- Added attempt-local `pendingChildErr` and stable `closedResultErr` tracking. `Close` now uses the shared child-close attempt helper; a successful later retry clears the pending diagnostic while completed historical errors remain stable. Closed `Next` uses the shared closed-result precedence/aggregation helper.
+- Added `TestTableCombineClosedNextPreservesPendingChildCleanupDiagnostic` to the existing `runtime/table_combine_lifecycle_test.go`. It verifies the first failed Close is visible through Next, Next does not repeat cleanup, successful Close retry clears the pending error, and subsequent Next returns clean EOF.
+- Commits: `9d08a5318f423f19b6c264b29637ff64ca3b44e8` (implementation); `3a849c53b542c995136f90c9232e6edd67258c42` (regression test).
+- Validation: pending. Local Go toolchain execution is unavailable in this session; CI run lookup and job availability are being checked. Do not mark tests passed until an actual job completes successfully.
+
 ## P10-2257 regression assertion completion (2026-12-21)
 
 - Added the missing assertion to the existing `TestGroupIteratorsContainChildCleanupStateProbePanics`: after the first `Close` leaves child cleanup pending because its cleanup-state probe panics, a subsequent closed `Next` must expose both the child close error and the contained probe-panic diagnostic.
