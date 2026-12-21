@@ -2890,3 +2890,5 @@
 - [x] Verify non-regular candidates fail closed and remain untouched; preserve stale empty directories whenever duplicate-candidate ambiguity aborts preflight. The retention fence serializes cooperating finalizers; arbitrary external filesystem mutation remains outside the process-level guarantee.
 - [ ] Run gofmt, focused tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); duplicate and non-regular candidate regressions committed, executable validation pending.
+
+- [x] Extend ambiguity coverage to a mixed regular/non-regular duplicate set; confirm every candidate and unrelated empty directory remains untouched.
