@@ -383,7 +383,7 @@ func (p *ResourcePool) releaseEntry(ctx context.Context, entry *resourcePoolEntr
 			delete(entry.leases, leaseID)
 			entry.refs--
 			if entry.refs == 0 {
-				entry.failed = errors.Join(failures...)
+				entry.failed = fmt.Errorf("resource %q cleanup callback is missing; cleanup retained for repair", entry.key)
 				p.recordLifecycleEventLocked(entry.key, ResourcePoolEntryActive, ResourcePoolEntryCleanupFailed, entry.failed)
 			}
 			signalResourcePoolEntry(entry)
