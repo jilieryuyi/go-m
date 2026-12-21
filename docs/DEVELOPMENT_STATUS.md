@@ -4174,3 +4174,13 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - The preceding checkpoint's source audit reconfirmed that Issue #3's per-row one-row-table construction has already been replaced by iterator-lifetime schema/index reuse and a separately owned pending-row reservation. Existing regression coverage remains grouped in `runtime/table_iterator_test.go`; this remains source evidence only, not test execution.
 - Keep P10-2431 at 2/4 (50%), P10-2422/P10-2421 at 3/5 (60%), and P10-2415 at 2/4 (50%) until formatting and focused execution can run. Do not count queued jobs or historical ancestor results as exact-HEAD acceptance.
 - No speculative production change is justified by the current evidence. Continue other plan work and inspect the run immediately if jobs are allocated.
+
+## 2026-12-21 continuation — exact-main run #25076 and Runtime triage boundary
+
+- Current `main` HEAD: `8aabf757af208c1113f0add9144b234aae236b12` (`docs(status): record latest exact-head CI queue`).
+- Exact-HEAD Go push workflow #25076 / run `50827148588` exists and is `pending`; Jobs API currently returns an empty list and combined commit status has no completed contexts. This is pending before job execution, not a source failure and not a pass.
+- Re-read the active Go workflow: five jobs remain required (Runner/artifact smoke, Unit + changed-Go gofmt, Vet + Race, pinned Unicode generation/comparison, and the configured ten fuzz campaigns). No quality gate was removed or weakened.
+- Reconciled Issue #12's historical evidence: run #25006 on ancestor `b7935215` had Vet, fuzz, Unicode and runner-smoke successes, but Unit stopped at changed-file gofmt and Race reported behavioral assertion failures (not DATA RACE diagnostics). Those results are ancestor-only and must not be promoted to current-main acceptance.
+- Rechecked the current Runtime iterator implementation and consolidated test placement. No new reproducible defect or exact-HEAD failing log is available; avoid speculative production edits across unrelated budget, WAL, lineage and adapter subsystems. Preserve the existing same-module test grouping.
+- P10-2431 remains 2/4 (50%); P10-2422/P10-2421 remain 3/5 (60%); P10-2415 remains 2/4 (50%); P10-2427 remains 2/4 (50%). Formatting/focused execution and complete exact-HEAD gates remain open.
+- Next actionable step is to inspect run #25076 as soon as Jobs are allocated, fix any concrete formatting/build/test failure, then cluster exact-HEAD Runtime failures by shared code path before modifying production behavior.
