@@ -1279,3 +1279,69 @@ func TestWALManifestWriteAtomicPreservesStatAndCloseErrorsWithoutUnsafeCleanup(t
 		t.Fatal(err)
 	}
 }
+
+
+type removeWALManifestTempPathOnStatV1 struct {
+	resourceRecoveryTaskConsumerWALManifestTempFileV1
+	path string
+	closeErr error
+}
+
+func (f removeWALManifestTempPathOnStatV1) Stat() (os.FileInfo, error) {
+	info, err := f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if err := os.Remove(f.path); err != nil {
+		return nil, err
+	}
+	return info, nil
+}
+
+func (f removeWALManifestTempPathOnStatV1) Close() error {
+	if err := f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Close(); err != nil {
+		return err
+	}
+	return f.closeErr
+}
+
+func TestWALManifestWriteAtomicJoinsMissingTempPathAndCloseFailures(t *testing.T) {
+	dir := t.TempDir()
+	destination := filepath.Join(dir, "manifest.json")
+	var tempPath string
+	closeErr := errors.New("injected temp close failure after path disappearance")
+	store := &FileResourceRecoveryTaskConsumerWALManifestStoreV1{path: destination}
+	removeCalls := 0
+	store.createTemp = func(dir, pattern string) (resourceRecoveryTaskConsumerWALManifestTempFileV1, error) {
+		file, err := os.CreateTemp(dir, pattern)
+		if err != nil {
+			return nil, err
+		}
+		tempPath = file.Name()
+		return removeWALManifestTempPathOnStatV1{
+			resourceRecoveryTaskConsumerWALManifestTempFileV1: file,
+			path: tempPath,
+			closeErr: closeErr,
+		}, nil
+	}
+	store.removeFile = func(path string) error {
+		removeCalls++
+		return os.Remove(path)
+	}
+	got := store.writeAtomic(NewResourceRecoveryTaskConsumerWALManifestV1())
+	if got == nil || !strings.Contains(got.Error(), "stat WAL manifest temp path") {
+		t.Fatalf("error=%v, want missing temp path failure", got)
+	}
+	if !errors.Is(got, os.ErrNotExist) {
+		t.Fatalf("error=%v, want os.ErrNotExist to remain discoverable", got)
+	}
+	if !errors.Is(got, closeErr) {
+		t.Fatalf("error=%v, want close failure to be preserved", got)
+	}
+	if removeCalls != 0 {
+		t.Fatalf("cleanup remove called %d times for an already-missing path, want 0", removeCalls)
+	}
+	if _, err := os.Stat(tempPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("temp path unexpectedly reappeared: %v", err)
+	}
+}
