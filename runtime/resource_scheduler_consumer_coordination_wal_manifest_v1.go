@@ -169,7 +169,36 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) acquireLock(ctx con
 	lockPath := s.path + ".lock"
 	for {
 		err := os.Mkdir(lockPath, 0700)
-		if err == nil { return func() error { if s.removeLock == nil { return fmt.Errorf("WAL manifest lock removal operation is not configured") }; if removeErr := s.removeLock(lockPath); removeErr != nil { return fmt.Errorf("release WAL manifest lock: %w", removeErr) }; return nil }, nil }
+		if err == nil {
+			ownedDir, openErr := os.Open(lockPath)
+			if openErr != nil {
+				cleanupErr := os.Remove(lockPath)
+				return nil, errors.Join(fmt.Errorf("open owned WAL manifest lock directory: %w", openErr), cleanupErr)
+			}
+			ownedInfo, statErr := ownedDir.Stat()
+			if statErr != nil {
+				_ = ownedDir.Close()
+				cleanupErr := os.Remove(lockPath)
+				return nil, errors.Join(fmt.Errorf("inspect owned WAL manifest lock directory: %w", statErr), cleanupErr)
+			}
+			return func() error {
+				defer ownedDir.Close()
+				currentInfo, currentErr := os.Lstat(lockPath)
+				if currentErr != nil {
+					return fmt.Errorf("inspect WAL manifest lock before release: %w", currentErr)
+				}
+				if !os.SameFile(ownedInfo, currentInfo) {
+					return fmt.Errorf("refuse to release WAL manifest lock: directory ownership changed")
+				}
+				if s.removeLock == nil {
+					return fmt.Errorf("WAL manifest lock removal operation is not configured")
+				}
+				if removeErr := s.removeLock(lockPath); removeErr != nil {
+					return fmt.Errorf("release WAL manifest lock: %w", removeErr)
+				}
+				return nil
+			}, nil
+		}
 		if !errors.Is(err, os.ErrExist) && !isLockDirectoryContention(err) { return nil, fmt.Errorf("acquire WAL manifest lock: %w", err) }
 		select {
 		case <-ctx.Done(): return nil, fmt.Errorf("%w: %v", ErrResourceRecoveryTaskConsumerWALManifestLocked, ctx.Err())
