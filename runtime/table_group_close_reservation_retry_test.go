@@ -194,6 +194,9 @@ func TestGroupCloseRetriesChildAndReservationIndependently(t *testing.T) {
 	if secondErr == nil || !strings.Contains(secondErr.Error(), "group retained reservation release") {
 		t.Fatalf("second Close=%v, want reservation refund failure", secondErr)
 	}
+	if errors.Is(secondErr, childFailure) || iterator.pendingChildErr != nil {
+		t.Fatalf("second Close retained completed child failure: err=%v pending=%v", secondErr, iterator.pendingChildErr)
+	}
 	if child.pending || child.closeCalls != 2 || iterator.inner != nil {
 		t.Fatalf("second child state: pending=%t calls=%d retained=%t, want complete/2/false",
 			child.pending, child.closeCalls, iterator.inner == child)
