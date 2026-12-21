@@ -1021,6 +1021,56 @@ func TestResourcePoolResourceStatusesClassifyLifecycleStates(t *testing.T) {
 }
 
 
+func TestResourcePoolRetryCleanupDoesNotRetryReusedKeyAfterConcurrentRecovery(t *testing.T) {
+	pool := NewResourcePool()
+	var calls atomic.Int32
+	entered := make(chan struct{})
+	unblock := make(chan struct{})
+	lease, _, err := pool.Acquire(context.Background(), "reused", func(context.Context) (any, func(context.Context) error, error) {
+		return "old", func(context.Context) error {
+			if calls.Add(1) == 1 { return errors.New("initial cleanup failure") }
+			close(entered)
+			<-unblock
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
+
+	firstDone := make(chan error, 1)
+	go func() { firstDone <- pool.RetryCleanup(context.Background(), "reused") }()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("first retry did not enter cleanup")
+	}
+	secondDone := make(chan error, 1)
+	go func() { secondDone <- pool.RetryCleanup(context.Background(), "reused") }()
+	// Allow the second retry to observe the in-progress release and wait on
+	// the original entry's change signal before replacing the key.
+	time.Sleep(20 * time.Millisecond)
+
+	pool.mu.Lock()
+	newEntry := &resourcePoolEntry{
+		key: "reused", value: "new", refs: 1,
+		cleanup: func(context.Context) error { return nil },
+		leases: make(map[uint64]resourceLeaseInfo),
+		changed: make(chan struct{}),
+	}
+	pool.entries["reused"] = newEntry
+	pool.mu.Unlock()
+	close(unblock)
+	if err := <-firstDone; err != nil { t.Fatalf("first retry: %v", err) }
+	select {
+	case err := <-secondDone:
+		if err != nil { t.Fatalf("second retry against replaced key = %v, want nil", err) }
+	case <-time.After(5 * time.Second):
+		t.Fatal("second retry did not wake after original entry completed")
+	}
+	if got := calls.Load(); got != 2 { t.Fatalf("old cleanup calls = %d, want 2", got) }
+	if pool.entries["reused"] != newEntry { t.Fatal("concurrent retry changed the new resource entry") }
+}
+
 func TestResourcePoolResourceStatusesFollowCleanupRetryTransitions(t *testing.T) {
 	pool := NewResourcePool()
 	var calls atomic.Int32

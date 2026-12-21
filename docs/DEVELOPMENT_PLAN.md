@@ -1219,3 +1219,12 @@
 - [x] Add colocated regressions for a completed stale snapshot with same-key reuse and for a genuine persistent cleanup failure.
 - [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, Vet, Race and configured CI validation on exact HEAD; inspect jobs/logs and fix actionable failures.
 - Status: 3/4 checkpoints complete (75%); implementation and regressions committed, exact-HEAD validation pending.
+
+
+## P10-2518 — Bind concurrent cleanup retries to the original entry (2026-12-22)
+
+- [x] Audit ResourcePool.RetryCleanup wait/retry behavior when a key is removed and reused while another retry is waiting.
+- [x] Retain the identity of an entry observed in releasing state and stop retrying if the key now points to a different entry.
+- [x] Add a colocated concurrent regression proving a waiter cannot retry cleanup against a newly created resource that reused the key.
+- [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit, Vet, Race and configured CI validation on exact HEAD; inspect jobs/logs and repair actionable failures.
+- Status: 3/4 checkpoints complete (75%); implementation and regression committed, exact-HEAD validation pending.

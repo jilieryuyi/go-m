@@ -576,3 +576,10 @@
 - Found a race in RetryFailedCleanups: after taking a cleanup_failed status snapshot, another recovery can remove the entry before this pass calls RetryCleanup. The latter then reports “not retryable” even though the snapshot's resource was already recovered (and the key may already have been reused).
 - Added retryCleanupFromSnapshot to reconcile a retry error against the live state: preserve genuine cleanup_failed errors and context cancellation; treat an advanced or absent entry as concurrent recovery. The single-resource ResourcePool.RetryCleanup contract remains unchanged.
 - Added colocated tests for stale snapshot plus same-key reuse and for preserving persistent cleanup failures. No new test file. Exact-HEAD validation pending. P10-2517: 3/4 (75%).
+
+
+## 2026-12-22 continuation — P10-2518 retry entry identity
+
+- Found a key-reuse race in ResourcePool.RetryCleanup: a caller waiting for an in-progress retry re-read the map by key after wakeup. If the old entry had been removed and the key reused, the waiter could inspect or act on the new resource rather than the entry it originally observed.
+- RetryCleanup now remembers the entry identity when waiting on a release and returns once that original entry has been replaced or removed. It does not alter the semantics for a first-time retry against a creating entry.
+- Added TestResourcePoolRetryCleanupDoesNotRetryReusedKeyAfterConcurrentRecovery in the existing ResourcePool test file. No new test file. Exact-HEAD validation pending. P10-2518: 3/4 (75%).

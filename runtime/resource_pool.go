@@ -406,22 +406,28 @@ func (p *ResourcePool) RetryCleanup(ctx context.Context, key string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	waitedForRelease := false
+	var retryTarget *resourcePoolEntry
 	for {
 		p.mu.Lock()
 		entry := p.entries[key]
 		if entry == nil {
 			p.mu.Unlock()
-			if waitedForRelease {
-				// Another retry completed the cleanup while this caller waited.
+			if retryTarget != nil {
+				// The entry being retried was removed while this caller waited.
 				return nil
 			}
 			return fmt.Errorf("resource %q is not in a retryable failed state", key)
 		}
+		if retryTarget != nil && entry != retryTarget {
+			p.mu.Unlock()
+			// The original entry was removed and its key may already belong to
+			// a different resource. Never retry cleanup against that new entry.
+			return nil
+		}
 		if entry.releasing || entry.creating {
 			changed := entry.changed
-			if entry.releasing {
-				waitedForRelease = true
+			if entry.releasing && retryTarget == nil {
+				retryTarget = entry
 			}
 			p.mu.Unlock()
 			select {
