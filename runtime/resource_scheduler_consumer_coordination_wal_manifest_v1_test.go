@@ -1345,3 +1345,53 @@ func TestWALManifestWriteAtomicJoinsMissingTempPathAndCloseFailures(t *testing.T
 		t.Fatalf("temp path unexpectedly reappeared: %v", err)
 	}
 }
+
+
+type failWALManifestTempChmodAndCloseV1 struct {
+	resourceRecoveryTaskConsumerWALManifestTempFileV1
+	chmodErr error
+	closeErr error
+}
+
+func (f failWALManifestTempChmodAndCloseV1) Chmod(os.FileMode) error {
+	return f.chmodErr
+}
+
+func (f failWALManifestTempChmodAndCloseV1) Close() error {
+	if err := f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Close(); err != nil {
+		return err
+	}
+	return f.closeErr
+}
+
+func TestWALManifestWriteAtomicJoinsPrimaryCloseAndCleanupErrors(t *testing.T) {
+	dir := t.TempDir()
+	destination := filepath.Join(dir, "manifest.json")
+	chmodErr := errors.New("injected temp chmod failure")
+	closeErr := errors.New("injected temp close failure")
+	cleanupErr := errors.New("injected temp cleanup failure")
+	store := &FileResourceRecoveryTaskConsumerWALManifestStoreV1{path: destination}
+	store.createTemp = func(dir, pattern string) (resourceRecoveryTaskConsumerWALManifestTempFileV1, error) {
+		file, err := os.CreateTemp(dir, pattern)
+		if err != nil {
+			return nil, err
+		}
+		return failWALManifestTempChmodAndCloseV1{
+			resourceRecoveryTaskConsumerWALManifestTempFileV1: file,
+			chmodErr: chmodErr,
+			closeErr: closeErr,
+		}, nil
+	}
+	store.removeFile = func(string) error { return cleanupErr }
+
+	got := store.writeAtomic(NewResourceRecoveryTaskConsumerWALManifestV1())
+	for name, want := range map[string]error{
+		"primary chmod": chmodErr,
+		"close": closeErr,
+		"cleanup": cleanupErr,
+	} {
+		if !errors.Is(got, want) {
+			t.Errorf("error=%v, want %s failure to remain discoverable", got, name)
+		}
+	}
+}
