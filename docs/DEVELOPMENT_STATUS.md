@@ -4043,3 +4043,10 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Moved `TestDistinctComparerPanicBecomesTerminalIteratorError` into the existing `runtime/table_distinct_comparer_budget_retry_test.go`, preserving panic containment, cached terminal error, and repeated Close assertions; added the required `strings` import.
 - Removed `runtime/table_distinct_comparer_panic_test.go`. No production code changed and no new test file was added. P10-2425 is 3/5 (60%); gofmt, focused execution and exact-HEAD CI remain unverified.
 - Previous main Go workflow #25054 (run 50820607363) was Pending at inspection; no test result is inferred.
+
+
+## 2026-12-21 checkpoint — Distinct permanent-key terminal error consolidation
+
+- Moved `TestDistinctPermanentKeyErrorClosesSourceAndCachesTerminalResult` and its dedicated source fixture into the existing `runtime/table_distinct_terminal_error_handoff_test.go`. Preserved joined key/Close errors, cached terminal retry, and exactly-once source Next/Close assertions.
+- Removed `runtime/table_distinct_terminal_error_test.go`. No production code changed and no test file was added. P10-2426 is 3/5 (60%); gofmt, focused execution and exact-HEAD CI remain unverified.
+- At inspection, the prior main workflow 50820776893 was Pending with no exposed jobs; no test result is inferred.

@@ -5407,3 +5407,13 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Run canonical gofmt and focused Distinct comparer budget/cancellation/panic tests on exact main HEAD.
 - [ ] Complete exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner-smoke gates; fix actionable failures without weakening assertions.
 - Status: 3/5 checkpoints complete (60%); consolidation is committed, formatting and execution remain CI-gated.
+
+
+## P10-2426 — Consolidate Distinct permanent-key terminal error regression (2026-12-21)
+
+- [x] Verify the permanent key-extraction failure and comparer terminal-error cases share Distinct terminal-result caching and upstream cleanup semantics.
+- [x] Move the complete key-error/source-close regression into the existing `runtime/table_distinct_terminal_error_handoff_test.go` lifecycle test group, retaining joined-error, cached retry and exactly-once source-call assertions.
+- [x] Remove `runtime/table_distinct_terminal_error_test.go`; no new test file or production change.
+- [ ] Run canonical gofmt and focused Distinct terminal-error/cleanup tests on exact main HEAD.
+- [ ] Complete exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner-smoke gates; fix actionable failures without weakening assertions.
+- Status: 3/5 checkpoints complete (60%); consolidation committed, formatting and execution remain CI-gated.
