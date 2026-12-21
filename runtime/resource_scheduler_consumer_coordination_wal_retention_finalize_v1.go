@@ -41,6 +41,16 @@ func quarantineAndRemoveVerifiedWALSegmentV1(
   return false,fmt.Errorf("segment changed identity during quarantine; unexpected inode preserved at %q",quarantinePath)
  }
  if err := removeFile(quarantinePath); err != nil && !errors.Is(err,os.ErrNotExist) {
+  // Restore the verified inode to its original name when that name is still
+  // vacant, preserving retry semantics after a transient unlink failure.
+  if _, statErr := os.Lstat(path); errors.Is(statErr,os.ErrNotExist) {
+   if restoreErr := renameFile(quarantinePath,path); restoreErr == nil {
+    _ = os.Remove(quarantineDir)
+    return false,fmt.Errorf("remove verified segment: %w",err)
+   } else {
+    return false,errors.Join(fmt.Errorf("remove verified segment (preserved at %q): %w",quarantinePath,err),fmt.Errorf("restore retained segment path: %w",restoreErr))
+   }
+  }
   return false,fmt.Errorf("remove verified segment (preserved at %q): %w",quarantinePath,err)
  }
  if err := os.Remove(quarantineDir); err != nil && !errors.Is(err,os.ErrNotExist) {
