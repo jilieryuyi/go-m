@@ -714,3 +714,11 @@
 - Added regression coverage in existing runtime/resource_pool_test.go.
 - Commits: f6e5634cb000c2f7bb8d0ba616c4fd102b739018 and 73823e8bb1f9f63b911f80be4cb6c76d8401287a.
 - Exact-HEAD tests and CI validation pending; P10-2574: 4/5 (80%).
+
+
+## 2026-12-22 — P10-2575 shutdown integrity
+
+- ResourcePool.Close rejects entries whose map key and internal key disagree, preventing cleanup against a corrupted resource identity.
+- Added regression coverage in existing runtime/resource_pool_test.go.
+- Commits: c8bdbf6bab72ab6d3ccaeddc369a9a18d2c41980 and ecd53d251af41abe3d1739d7a1311a1cd8ae9352.
+- Exact-HEAD tests and CI validation pending; P10-2575: 4/5 (80%).
