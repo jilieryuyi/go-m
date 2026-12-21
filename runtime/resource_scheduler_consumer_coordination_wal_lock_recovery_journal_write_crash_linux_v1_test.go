@@ -53,7 +53,7 @@ func TestWALRecoveryJournalDirectorySyncFailureLeavesPublishedJournalV1(t *testi
 		t.Fatalf("journal should remain published after post-rename sync failure: %v", err)
 	}
 	if tempPath == "" { t.Fatal("CreateTemp was not called") }
-	if _, err := os.Lstat(tempPath); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(filepath.Join(dir, filepath.Base(tempPath))); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("temporary pathname should have been consumed by rename, stat err=%v", err)
 	}
 	got, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path)
@@ -119,4 +119,37 @@ func TestWALRecoveryJournalReportsUnpublishedTempCleanupFailureV1(t *testing.T) 
 	if _, statErr := os.Lstat(path); !errors.Is(statErr, os.ErrNotExist) {
 		t.Fatalf("journal path should not exist after failed rename: %v", statErr)
 	}
+}
+
+
+func TestWALRecoveryJournalPublicationStaysInPinnedDirectoryAfterReplacementV1(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "wal")
+	moved := filepath.Join(root, "wal-original")
+	if err := os.Mkdir(dir, 0700); err != nil { t.Fatal(err) }
+	path := filepath.Join(dir, "recovery.journal")
+	journal := newWALJournalWriteTestRecordV1(t)
+	ops := defaultResourceRecoveryTaskConsumerWALJournalWriteOpsV1()
+	createTemp := ops.CreateTemp
+	replaced := false
+	ops.CreateTemp = func(pinnedDirectory, pattern string) (resourceRecoveryTaskConsumerWALJournalFileV1, error) {
+		if !replaced {
+			if err := os.Rename(dir, moved); err != nil { return nil, err }
+			if err := os.Mkdir(dir, 0700); err != nil { return nil, err }
+			replaced = true
+		}
+		return createTemp(pinnedDirectory, pattern)
+	}
+	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(path, journal, ops); err != nil {
+		t.Fatalf("publish journal after parent replacement: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(moved, "recovery.journal")); err != nil {
+		t.Fatalf("journal was not published into pinned original directory: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "recovery.journal")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("replacement directory unexpectedly received journal: %v", err)
+	}
+	got, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(filepath.Join(moved, "recovery.journal"))
+	if err != nil || !found { t.Fatalf("read journal from pinned directory: found=%v err=%v", found, err) }
+	if got.OperationID != journal.OperationID { t.Fatalf("operation ID=%q want %q", got.OperationID, journal.OperationID) }
 }
