@@ -171,6 +171,10 @@ func (p *ResourcePool) AcquireOwned(ctx context.Context, key, owner string, fact
 			return nil, nil, fmt.Errorf("resource %q has a nil entry", key)
 		}
 		if entry != nil {
+			if entry.key != key {
+				p.mu.Unlock()
+				return nil, nil, fmt.Errorf("resource map key %q does not match entry key %q", key, entry.key)
+			}
 			if entry.creating || entry.releasing {
 				changed := entry.changed
 				p.mu.Unlock()
@@ -457,6 +461,10 @@ func (p *ResourcePool) retryCleanup(ctx context.Context, key string, expected *r
 				return nil
 			}
 			return fmt.Errorf("resource %q is not in a retryable failed state", key)
+		}
+		if entry.key != key {
+			p.mu.Unlock()
+			return fmt.Errorf("resource map key %q does not match entry key %q", key, entry.key)
 		}
 		if retryTarget != nil && entry != retryTarget {
 			p.mu.Unlock()
