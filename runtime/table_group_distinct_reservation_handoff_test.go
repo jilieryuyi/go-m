@@ -64,4 +64,18 @@ func TestDistinctRetainsGroupUntilRetainedReservationRefundCompletes(t *testing.
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("context bytes after cleanup=%d, want 0", got)
 	}
+	// Once Distinct has detached the fully-cleaned Group, repeated Close
+	// must not replay the historical child error or refund the token again.
+	if err := distinct.Close(); err != nil {
+		t.Fatalf("repeated Distinct.Close after completed cleanup: %v", err)
+	}
+	if distinct.inner != nil || group.retainedReservation != nil {
+		t.Fatal("repeated Close resurrected the completed Group ownership chain")
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls after repeated Close=%d, want still 1", source.closeCalls)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("context bytes after repeated Close=%d, want 0", got)
+	}
 }
