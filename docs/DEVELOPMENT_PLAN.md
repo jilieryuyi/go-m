@@ -5054,3 +5054,11 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Replace those fixtures with valid JSON string literals, retaining a single literal `\\u0061` escape for the equivalent-key case.
 - [ ] Run gofmt and focused `TestRejectDuplicateWALRecoveryJournalJSONKeysV1` / journal inspection tests, then all required exact-HEAD CI gates.
 - Status: fixture source corrected and committed; parser execution and all gates remain unverified.
+
+
+## P10-2390 Unicode case-fold regression coverage (2026-12-21)
+
+- [x] Extend the existing strict WAL journal JSON scanner test table with a Unicode simple-fold collision (`K` and JSON-escaped Kelvin sign U+212A).
+- [x] Keep the new case in the existing strict-journal test file; no new test file.
+- [ ] Run gofmt and the focused strict JSON tests, then all exact-HEAD Unit, Vet, Race, Fuzz, Unicode and runner-smoke gates.
+- Status: regression case committed; execution remains pending hosted CI.
