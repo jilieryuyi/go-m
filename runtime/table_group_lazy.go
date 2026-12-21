@@ -378,6 +378,7 @@ type localGroupStreamingIterator struct {
 	terminalErr error
 	pendingChildErr error
 	reservationReleaseErr error
+	closedResultErr error
 	stats *TableExecutionStats
 	nodeID string
 	resourceContext *EvaluationContext
@@ -640,7 +641,8 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 	// Once closed, preserve terminal and cleanup diagnostics even when the
 	// caller's context has since been canceled.
 	if it.closed {
-		return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.pendingChildErr, it.reservationReleaseErr)
+		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, it.reservationReleaseErr, &it.closedResultErr)
+		return Value{}, false, err
 	}
 	if err := context.HostContext().Err(); err != nil {
 		return Value{}, false, err
