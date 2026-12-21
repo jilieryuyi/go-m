@@ -1,3 +1,11 @@
+## P10-2269: Group EOF cancellation recovery with automatic close failure (2026-12-21)
+
+- Extended existing `runtime/table_group_eof_cancel_retry_test.go` with a combined lifecycle regression: source EOF cancels the first Context, a healthy retry publishes the final group exactly once, and the automatic source Close failure is reported consistently by subsequent closed Next calls.
+- The test checks that cancellation is not cached as a terminal operation error, aggregation is not replayed, source Close is attempted once, and the later cleanup diagnostic is not masked by stale cancellation.
+- No production change was needed; no new test file was added.
+- Test commit: `3b797527f8fc52051e2fdb93b7208cee8ef73415`.
+- Exact-commit CI and Go test execution are pending; no test pass is claimed.
+
 ## P10-2270: Group checkpoint audit and CI tracking (2026-12-21)
 
 - Audited the local streaming Group checkpoint path for candidate key reservation, retained-row transfer, completed aggregation callbacks, output row admission, EOF, and cleanup. Existing tests already cover output-row budget retry, rejected retained-state transfer, callback cancellation, and lookahead preservation; no additional production defect was confirmed in this pass.
