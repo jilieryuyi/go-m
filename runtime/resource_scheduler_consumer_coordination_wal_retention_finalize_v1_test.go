@@ -1372,6 +1372,14 @@ func TestWALRetentionQuarantineRecoveryDoesNotFollowDirectorySymlinkV1(t *testin
 	if err != nil || found {
 		t.Fatalf("recovery must ignore symlinked quarantine directories: found=%v err=%v", found, err)
 	}
+	// A retry must continue to ignore the symlink and must not mutate its target.
+	found, err = recoverQuarantinedWALRetentionSegmentV1(
+		dir, segment, os.Rename, os.Remove,
+		syncResourceRecoveryTaskConsumerWALDirectoryV1,
+	)
+	if err != nil || found {
+		t.Fatalf("repeated recovery must continue to ignore symlinked quarantine directories: found=%v err=%v", found, err)
+	}
 	got, readErr := os.ReadFile(target)
 	if readErr != nil || !bytes.Equal(got, targetData) {
 		t.Fatalf("external target was modified through symlink: data=%q err=%v", got, readErr)
