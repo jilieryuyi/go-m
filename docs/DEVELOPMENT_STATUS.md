@@ -3636,3 +3636,12 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Go workflow #24918 (run 50791342860) targets implementation HEAD a6fc6416ef953755877c07a4aa3a3d62e3570f53 and was Pending with zero Jobs API entries at inspection. This is a dispatch/runner-allocation state, not a source failure and not a pass.
 - Workflow source .github/workflows/go.yml retains all required gates and cancel-in-progress: false. Continue inspecting real job execution; do not weaken gates, repeatedly rerun identical step-less jobs, or claim unobserved test results.
 - Next: obtain exact-HEAD runner execution, repair any reproduced failures, and then continue WAL journal cleanup durability/error-path review. Keep all WAL cleanup regressions in the existing test file.
+
+
+## P10-2396 deterministic regression follow-up (2026-12-21)
+
+- Added a private openat injection seam beneath the existing production wrapper; production continues to call syscall.Openat. This makes the later-candidate error deterministic without relying on chmod/EACCES behavior or skipping when the test process is root.
+- Strengthened the existing WAL temp-cleanup regression to inject EACCES after the earlier stale-file unlink and inject a directory-sync error. It asserts both causes remain discoverable through errors.Is, one file was removed, and exactly one sync was attempted. Test remains in the existing WAL temp-cleanup test file.
+- Commits: e2fd8349ef4a653e726252b1f43e4623d0db4823 (openat seam), ece3fde00047c900dc33a6d75e1d8fd4fa852652 (deterministic regression).
+- Validation is not claimed: no local checkout/toolchain execution is available here. The latest commit has no associated push workflow run record at inspection; earlier #24918 was Pending with zero jobs on pre-follow-up implementation SHA a6fc6416ef953755877c07a4aa3a3d62e3570f53.
+- Next: run gofmt and focused WAL cleanup tests on exact HEAD, then Unit, Vet, Race, Fuzz, pinned Unicode and runner smoke. Repair any actual failures without weakening gates.
