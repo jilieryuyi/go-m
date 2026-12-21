@@ -950,3 +950,9 @@
 
 - Added the reverse-direction lifecycle regression: when retention owns the shared durable fence, rotation must not publish a new Manifest generation or create a replacement active WAL. The active WAL remains authoritative and intact.
 - No production behavior changed; test execution remains pending.
+
+
+## 2026-12-22 — ResourcePool factory panic recovery
+
+- Added same-key waiter recovery coverage for a panicking ResourceFactory, including exactly-once fallback creation/cleanup and a valid empty final pool.
+- Existing ResourcePool tests were reused; no production behavior changed. Test execution remains pending.

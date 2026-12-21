@@ -1151,3 +1151,9 @@
 
 - Added a rotation regression that acquires the durable `.wal-retention.lock` through the production lock helper, then attempts active-to-sealed rotation. It asserts fail-closed refusal, unchanged Manifest generation/inventory, preserved active WAL, and absence of the replacement file.
 - Coverage remains consolidated in the existing WAL rotation test file; no production behavior or new test file added. Execution remains pending runner allocation.
+
+
+## 2026-12-22 continuation — P10-2604 ResourcePool factory panic
+
+- Added a regression in the existing `runtime/resource_pool_test.go`: a first same-key factory panics while a concurrent caller is waiting for the in-flight entry; the waiter must wake, create the resource once, and clean it up. The test also checks the original panic diagnostic and final pool invariants.
+- No production code or new test file added. Runner-backed execution remains pending.

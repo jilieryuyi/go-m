@@ -1968,3 +1968,11 @@
 - [x] Assert rotation refuses before publishing a generation, leaves the active WAL intact, and does not create the successor active file.
 - [ ] Run gofmt, focused rotation tests, Runtime Unit/Race and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); regression authored, execution pending.
+
+
+## P10-2604 — ResourcePool factory panic recovery (2026-12-22)
+
+- [x] Add a same-key concurrent acquisition regression where the initial factory panics while a second caller waits on the in-flight entry.
+- [x] Assert panic conversion, waiter wake/retry, exactly one fallback factory and cleanup, and empty/valid final pool state.
+- [ ] Run gofmt, focused ResourcePool tests, Runtime Unit/Race and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); regression authored, execution pending.

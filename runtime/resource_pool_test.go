@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"fmt"
 	"errors"
 	"reflect"
 	"strings"
@@ -39,6 +40,57 @@ func TestResourcePoolConcurrentAcquireSharesOneValue(t *testing.T) {
 	}
 	if got := cleanups.Load(); got != 1 { t.Fatalf("cleanup calls = %d, want 1", got) }
 	if got := pool.Stats().Entries; got != 0 { t.Fatalf("entries = %d, want 0", got) }
+}
+
+
+func TestResourcePoolFactoryPanicWakesWaiterAndAllowsRetry(t *testing.T) {
+	pool := NewResourcePool()
+	factoryStarted := make(chan struct{})
+	allowPanic := make(chan struct{})
+	firstResult := make(chan error, 1)
+	waiterStarted := make(chan struct{})
+	waiterResult := make(chan error, 1)
+	var fallbackFactories atomic.Int32
+	var cleanups atomic.Int32
+
+	go func() {
+		_, _, err := pool.Acquire(context.Background(), "panic-recovery", func(context.Context) (any, func(context.Context) error, error) {
+			close(factoryStarted)
+			<-allowPanic
+			panic("intentional factory panic")
+		})
+		firstResult <- err
+	}()
+	<-factoryStarted
+
+	go func() {
+		close(waiterStarted)
+		lease, value, err := pool.Acquire(context.Background(), "panic-recovery", func(context.Context) (any, func(context.Context) error, error) {
+			fallbackFactories.Add(1)
+			return "recovered", func(context.Context) error { cleanups.Add(1); return nil }, nil
+		})
+		if err == nil {
+			if value != "recovered" { err = fmt.Errorf("waiter value = %v, want recovered", value) }
+			if err != nil { _ = lease.Release(context.Background()) } else { err = lease.Release(context.Background()) }
+		}
+		waiterResult <- err
+	}()
+	<-waiterStarted
+	// Keep the first factory in flight long enough for the same-key caller to
+	// encounter the creating entry and wait on its change notification.
+	time.Sleep(10 * time.Millisecond)
+	close(allowPanic)
+
+	if err := <-firstResult; err == nil || !strings.Contains(err.Error(), "resource factory panic: intentional factory panic") {
+		t.Fatalf("first Acquire error = %v, want recovered factory panic", err)
+	}
+	if err := <-waiterResult; err != nil { t.Fatalf("waiting Acquire after factory panic: %v", err) }
+	if got := fallbackFactories.Load(); got != 1 { t.Fatalf("fallback factory calls = %d, want 1", got) }
+	if got := cleanups.Load(); got != 1 { t.Fatalf("cleanup calls = %d, want 1", got) }
+	if stats := pool.Stats(); stats.Entries != 0 || stats.ActiveLeases != 0 || stats.Creating != 0 || stats.Releasing != 0 {
+		t.Fatalf("pool stats after panic recovery = %+v, want empty idle pool", stats)
+	}
+	if err := pool.Validate(); err != nil { t.Fatalf("pool Validate after panic recovery: %v", err) }
 }
 
 func TestResourcePoolCanceledFinalReleaseDefersCleanupUntilRetry(t *testing.T) {
