@@ -521,6 +521,10 @@ func TestResourcePoolCanceledFactoryRetainsFailedRollback(t *testing.T) {
 	})
 	if !errors.Is(err, context.Canceled) { t.Fatalf("Acquire error = %v, want context.Canceled", err) }
 	if stats := pool.Stats(); stats.Entries != 1 || stats.FailedCleanup != 1 { t.Fatalf("failed rollback not retained: %+v", stats) }
+	events := pool.LifecycleEvents()
+	if len(events) != 2 || events[1].From != ResourcePoolEntryCreating || events[1].To != ResourcePoolEntryCleanupFailed {
+		t.Fatalf("canceled factory rollback lifecycle events = %+v", events)
+	}
 	if err := pool.RetryCleanup(context.Background(), "cancel-create"); err != nil { t.Fatal(err) }
 	if stats := pool.Stats(); stats.Entries != 0 { t.Fatalf("entries after rollback retry = %d, want 0", stats.Entries) }
 }
@@ -534,6 +538,10 @@ func TestResourcePoolFactoryErrorRollsBackPartialResource(t *testing.T) {
 	if err == nil { t.Fatal("expected factory error") }
 	if cleanups.Load() != 1 { t.Fatalf("rollback cleanup calls = %d, want 1", cleanups.Load()) }
 	if stats := pool.Stats(); stats.Entries != 0 { t.Fatalf("entries after successful rollback = %d, want 0", stats.Entries) }
+	events := pool.LifecycleEvents()
+	if len(events) != 2 || events[0].From != ResourcePoolEntryInvalid || events[0].To != ResourcePoolEntryCreating || events[1].From != ResourcePoolEntryCreating || events[1].To != ResourcePoolEntryInvalid {
+		t.Fatalf("factory rollback lifecycle events = %+v", events)
+	}
 }
 
 func TestResourcePoolFactoryRollbackFailureCanBeRetried(t *testing.T) {
@@ -547,7 +555,13 @@ func TestResourcePoolFactoryRollbackFailureCanBeRetried(t *testing.T) {
 	})
 	if err == nil { t.Fatal("expected joined factory and rollback error") }
 	if stats := pool.Stats(); stats.Entries != 1 || stats.FailedCleanup != 1 { t.Fatalf("stats = %+v", stats) }
+	beforeRetry := pool.LifecycleEvents()
+	if len(beforeRetry) != 2 || beforeRetry[1].From != ResourcePoolEntryCreating || beforeRetry[1].To != ResourcePoolEntryCleanupFailed {
+		t.Fatalf("failed factory rollback lifecycle events = %+v", beforeRetry)
+	}
 	if err := pool.RetryCleanup(context.Background(), "partial-failure"); err != nil { t.Fatal(err) }
+	allEvents := pool.LifecycleEvents()
+	if got := allEvents[len(allEvents)-1].To; got != ResourcePoolEntryInvalid { t.Fatalf("retry terminal state = %q, want invalid", got) }
 	if stats := pool.Stats(); stats.Entries != 0 { t.Fatalf("entries after retry = %d, want 0", stats.Entries) }
 }
 
