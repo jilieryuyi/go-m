@@ -5,8 +5,9 @@
 - [x] Trace ExpandTableColumn and ExpandListColumn ownership across nested cursors, EOF, cancellation, explicit Close, retryable child cleanup, and repeated Next/Close.
 - [x] Add the missing ExpandList retryable-child-cleanup regression to the existing consolidated multi-source lifecycle test file; no new test file was created.
 - [x] Fix ExpandListColumn so a pending child Close diagnostic remains observable through closed Next (including when the caller context is cancelled), and is cleared after a successful Close retry.
+- [x] Remove duplicate aggregation of the same pending child Close cause; add regression coverage asserting one occurrence across Close and closed Next in the existing ExpandList cleanup test file.
 - [ ] Run gofmt, focused iterator tests, runtime/full tests, race, vet, fuzz, pinned Unicode checks, and exact-HEAD CI when a runner executes real steps.
-- Status: 5/6 checkpoints complete (83%); implementation and regression committed, execution validation remains pending. Do not claim test success.
+- Status: implementation/audit/regression checkpoints complete (6/7, 86%); execution validation remains pending. Do not claim test success.
 
 ## P10-2254 — Preserve Distinct pending equality cleanup ownership
 
