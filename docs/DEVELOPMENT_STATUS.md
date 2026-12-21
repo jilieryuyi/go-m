@@ -2613,3 +2613,10 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - After explicit `Close` completes child cleanup with a diagnostic, verifies the transient first-attempt failure is gone, retained bytes return to zero, and closed `Next` exposes the same cached completed diagnostic without replaying cleanup.
 - Reuses the existing Join reservation lifecycle test file and its retry fixture; no production-code changes or new test files.
 - Test commit: `5831250311c295ec34c8d7e7299ebd775dfcd6d6`. gofmt and focused/exact-HEAD execution remain pending.
+
+### P10-2301 progress / CI status
+
+- Progress: 2/3 checkpoints (regression test and plan committed; gofmt and focused/exact-HEAD execution validation pending).
+- Go workflow #24518 (run ID `50716385694`) targets test commit `5831250311c295ec34c8d7e7299ebd775dfcd6d6` and is pending with no jobs exposed.
+- The follow-up documentation push triggered workflow #24519 (run ID `50716399585`), also pending. The earlier #24517 run (ID `50716292893`) likewise has no jobs.
+- No runner has executed formatting or tests for this change. Pending runs with empty Jobs responses are recorded as infrastructure/queue uncertainty, not as test success or a code failure.
