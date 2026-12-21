@@ -5397,3 +5397,13 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Run canonical gofmt and focused Distinct fallback budget/lifecycle tests on exact main HEAD.
 - [ ] Complete exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner-smoke gates; fix actionable failures without weakening assertions.
 - Status: 3/5 checkpoints complete (60%); test consolidation is committed, formatting and execution remain CI-gated.
+
+
+## P10-2425 — Consolidate Distinct comparer panic regression (2026-12-21)
+
+- [x] Confirm comparer panic containment is part of the same custom-comparer lifecycle as callback budget admission and cancellation retry.
+- [x] Move the complete panic-to-terminal-error regression into the existing `runtime/table_distinct_comparer_budget_retry_test.go`, preserving cached terminal Next and repeated Close assertions.
+- [x] Remove the standalone `runtime/table_distinct_comparer_panic_test.go`; add only the required `strings` import.
+- [ ] Run canonical gofmt and focused Distinct comparer budget/cancellation/panic tests on exact main HEAD.
+- [ ] Complete exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner-smoke gates; fix actionable failures without weakening assertions.
+- Status: 3/5 checkpoints complete (60%); consolidation is committed, formatting and execution remain CI-gated.

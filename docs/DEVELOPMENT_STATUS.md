@@ -4036,3 +4036,10 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Consolidated `TestDistinctFallbackGrowthFailureCloseRefundsLatestContext` and its three iterator-builder variants into the existing `runtime/table_distinct_fallback_budget_retry_test.go`. Preserved budget sizing, failed-growth retry boundary, latest EvaluationContext reservation handoff, callback accounting, repeated Close and retained-state cleanup assertions.
 - Removed `runtime/table_distinct_fallback_close_handoff_test.go`; no production code changed and no test file was added. P10-2424 is 3/5 (60%); gofmt, focused execution and exact-HEAD CI remain unverified.
 - The prior Go workflow #25053 (run 50820390120) for 3051281125f4137012e082a740577f9fc0882b3f was Pending with no exposed jobs at inspection; this is not a test result.
+
+
+## 2026-12-21 checkpoint — Distinct comparer panic test consolidation
+
+- Moved `TestDistinctComparerPanicBecomesTerminalIteratorError` into the existing `runtime/table_distinct_comparer_budget_retry_test.go`, preserving panic containment, cached terminal error, and repeated Close assertions; added the required `strings` import.
+- Removed `runtime/table_distinct_comparer_panic_test.go`. No production code changed and no new test file was added. P10-2425 is 3/5 (60%); gofmt, focused execution and exact-HEAD CI remain unverified.
+- Previous main Go workflow #25054 (run 50820607363) was Pending at inspection; no test result is inferred.
