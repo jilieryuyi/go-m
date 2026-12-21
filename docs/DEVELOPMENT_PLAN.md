@@ -1,3 +1,12 @@
+## P10-2322 — Retain ExpandList cleanup ownership across repeated leaf failures
+
+- [x] Extend the existing Expand/Group/Distinct cleanup-chain suite with a leaf that fails two consecutive Close attempts.
+- [x] Assert every wrapper retains and reports the child through both failures, then detaches only after the third Close completes; verify final Close idempotence.
+- [ ] Run gofmt, focused Expand/Group/Distinct cleanup tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (67%); executable validation pending.
+
+See `docs/P10-2322.md`.
+
 ## P10-2321 — Keep Distinct→Group cleanup detached after refund recovery
 
 - [x] Extend the existing Distinct-wrapped Group retained-reservation handoff regression.
