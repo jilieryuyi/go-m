@@ -86,6 +86,16 @@ func LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx context.Contex
 
 // SaveFileResourceRecoveryTaskConsumerWALRotationCleanupV1 durably creates or
 // advances one cleanup tombstone. Its identity cannot change after creation.
+func closeWALRotationCleanupTempAfterFailureV1(primary error, closeFile func() error) error {
+	if closeFile == nil {
+		return primary
+	}
+	if err := closeFile(); err != nil {
+		return errors.Join(primary, fmt.Errorf("close WAL rotation cleanup temp file after failure: %w", err))
+	}
+	return primary
+}
+
 func SaveFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx context.Context, directory string, next ResourceRecoveryTaskConsumerWALRotationCleanupV1) (retErr error) {
 	if ctx == nil { return fmt.Errorf("nil WAL rotation cleanup context") }
 	if err := ctx.Err(); err != nil { return err }
@@ -119,11 +129,11 @@ func SaveFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx context.Contex
 	tempPath := temp.Name()
 	renamed := false
 	defer func() { if !renamed { if cleanupErr := os.Remove(tempPath); cleanupErr != nil { retErr = errors.Join(retErr, fmt.Errorf("remove WAL rotation cleanup temp file: %w", cleanupErr)) } } }()
-	if err := temp.Chmod(0600); err != nil { _ = temp.Close(); return fmt.Errorf("secure WAL rotation cleanup record: %w", err) }
+	if err := temp.Chmod(0600); err != nil { return closeWALRotationCleanupTempAfterFailureV1(fmt.Errorf("secure WAL rotation cleanup record: %w", err), temp.Close) }
 	n, writeErr := temp.Write(data)
-	if writeErr != nil { _ = temp.Close(); return fmt.Errorf("write WAL rotation cleanup record: %w", writeErr) }
-	if n != len(data) { _ = temp.Close(); return fmt.Errorf("write WAL rotation cleanup record: %w", io.ErrShortWrite) }
-	if err := temp.Sync(); err != nil { _ = temp.Close(); return fmt.Errorf("sync WAL rotation cleanup record: %w", err) }
+	if writeErr != nil { return closeWALRotationCleanupTempAfterFailureV1(fmt.Errorf("write WAL rotation cleanup record: %w", writeErr), temp.Close) }
+	if n != len(data) { return closeWALRotationCleanupTempAfterFailureV1(fmt.Errorf("write WAL rotation cleanup record: %w", io.ErrShortWrite), temp.Close) }
+	if err := temp.Sync(); err != nil { return closeWALRotationCleanupTempAfterFailureV1(fmt.Errorf("sync WAL rotation cleanup record: %w", err), temp.Close) }
 	if err := temp.Close(); err != nil { return fmt.Errorf("close WAL rotation cleanup record: %w", err) }
 	if err := ctx.Err(); err != nil { return err }
 	if err := os.Rename(tempPath, walRotationCleanupRecordPathV1(directory)); err != nil { return fmt.Errorf("publish WAL rotation cleanup record: %w", err) }
