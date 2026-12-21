@@ -4705,3 +4705,12 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - Fixed graph tracing so the legacy single-source alias fallback is not applied to declared multi-source mappings. Each declared branch is now resolved independently: stale branches mark the output unresolved while valid edges remain in the graph.
 - Added a regression to the existing `runtime/table_lineage_graph_test.go` where one of two declared inputs is stale but the other still carries valid lineage. The test asserts the valid edge survives and the output is marked unresolved.
 - This addresses a concrete provenance-loss case; P10-2370 remains 5/7 (71%) until broader semantic checkpoints and exact-HEAD CI are complete.
+
+
+### P10-2370 checkpoint — stop execution traversal at cached lineage nodes (2026-12-21)
+
+- Confirmed a scheduling bug: output reachability traversed through a reusable cached intermediate node, allowing recompute-only descendants that were needed by no other output to enter the global execution stages.
+- Updated `BuildTableLineageGraphRevisionExecutionSchedule` to stop per-output dependency traversal at reusable nodes, derive the required recompute set from all output paths, and topologically schedule only that set. A descendant remains scheduled when another output independently reaches it.
+- Added a regression to the existing `runtime/table_lineage_graph_revision_execution_schedule_multi_output_test.go`: one output terminates at a cached intermediate, a second output independently needs a shared leaf, and a separate cached-only leaf must not be scheduled. No new test file.
+- Commits: `b3d351288833504a4360b98f13f5b20fc0061a25`, `f15d83ad9d91ac90e1e1e5bca45c616488f90219`, and `dfaa6251c26cd304ef955f51d9c906e5ef15e268`.
+- Status: implementation and focused regression are committed; execution, formatting, full Unit, Vet, Race, Fuzz, and pinned Unicode validation remain pending. Do not mark verified until all mandatory gates pass on one exact HEAD.

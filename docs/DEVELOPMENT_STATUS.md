@@ -3331,3 +3331,10 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - This is an implementation/source-review completion, not a test pass. Issue #3 remains open until focused tests and all configured exact-HEAD Unit, Vet, Race, Fuzz, formatting, and pinned Unicode gates complete.
 - Go #24835 (`50767468997`) still targets this exact HEAD but is Pending with zero jobs. Older Go #24827 (`50765623086`) is Queued on `fda8eca0` with five queued jobs; formatter #4 is also obsolete/queued. Formatter #3 completed successfully but only against stale `fda8eca0`, so its artifact was not applied.
 - Updated Issue #2 with this queue evidence and the owner-side cleanup request. Root cause remains unconfirmed; do not claim a runner outage or any exact-HEAD gate pass.
+
+
+## P10-2370 update — cached lineage dependency boundary (2026-12-21)
+
+- Fixed output-specific lineage scheduling to treat a reusable cache hit as a satisfied dependency boundary. Descendants below that boundary are not scheduled for that output; they remain eligible when another output reaches them independently.
+- Added a consolidated multi-output regression in the existing schedule test file, including a cached-only descendant that must not enter execution stages and a shared descendant still required by another output.
+- Implementation commits: `b3d3512`, `f15d83a`, `dfaa625`. Exact-HEAD CI is still pending; no test or formatting pass is claimed.
