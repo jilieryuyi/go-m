@@ -1736,3 +1736,30 @@ func TestResourcePoolRetryCleanupRejectsNilEntry(t *testing.T) {
 	pool.mu.Unlock()
 	if !exists || entry != nil { t.Fatalf("corrupt entry after RetryCleanup = (%v, %v), want preserved nil entry", entry, exists) }
 }
+
+
+func TestResourcePoolRejectsMismatchedEntryKeys(t *testing.T) {
+	pool := NewResourcePool()
+	pool.mu.Lock()
+	pool.entries["registered"] = &resourcePoolEntry{key: "different", leases: make(map[uint64]resourceLeaseInfo)}
+	pool.entries["retry"] = &resourcePoolEntry{key: "different-retry", failed: errors.New("cleanup failed"), cleanup: func(context.Context) error { return nil }, leases: make(map[uint64]resourceLeaseInfo)}
+	pool.mu.Unlock()
+
+	var factories atomic.Int32
+	lease, value, err := pool.Acquire(context.Background(), "registered", func(context.Context) (any, func(context.Context) error, error) {
+		factories.Add(1)
+		return "unexpected", func(context.Context) error { return nil }, nil
+	})
+	if err == nil || !strings.Contains(err.Error(), `resource map key "registered" does not match entry key "different"`) { t.Fatalf("Acquire error = %v, want key-mismatch diagnostic", err) }
+	if lease != nil || value != nil { t.Fatalf("Acquire returned lease=%v value=%v, want nil", lease, value) }
+	if got := factories.Load(); got != 0 { t.Fatalf("factory calls = %d, want 0", got) }
+
+	err = pool.RetryCleanup(context.Background(), "retry")
+	if err == nil || !strings.Contains(err.Error(), `resource map key "retry" does not match entry key "different-retry"`) { t.Fatalf("RetryCleanup error = %v, want key-mismatch diagnostic", err) }
+	pool.mu.Lock()
+	acquireEntry, acquireExists := pool.entries["registered"]
+	retryEntry, retryExists := pool.entries["retry"]
+	pool.mu.Unlock()
+	if !acquireExists || acquireEntry == nil || acquireEntry.key != "different" { t.Fatalf("Acquire corrupted entry was changed: (%+v, %v)", acquireEntry, acquireExists) }
+	if !retryExists || retryEntry == nil || retryEntry.key != "different-retry" { t.Fatalf("RetryCleanup corrupted entry was changed: (%+v, %v)", retryEntry, retryExists) }
+}
