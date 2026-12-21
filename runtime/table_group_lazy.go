@@ -833,7 +833,9 @@ func (it *localGroupStreamingIterator) Close() error {
 	if it.retainedReservation != nil {
 		if err := it.retainedReservation.Release(); err == nil {
 			it.retainedReservation = nil
-			it.reservationReleaseErr = nil
+			// Keep the first failed-release diagnostic as historical evidence.
+			// A successful retry resolves ownership, but must not erase the
+			// cleanup failure already reported to the caller.
 		} else {
 			it.reservationReleaseErr = appendTableIteratorCloseError(it.reservationReleaseErr, fmt.Errorf("%w: group retained reservation release: %w", ErrTableRetainedResourceCleanup, err))
 		}

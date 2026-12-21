@@ -1,3 +1,12 @@
+## P10-2300 — Preserve Group reservation refund diagnostics after retry
+
+- [x] Trace Group Close reservation release: a failed refund is cached, but a successful retry cleared the historical diagnostic despite the existing retry test contract requiring stable reporting.
+- [x] Preserve the cached refund diagnostic after ownership is successfully released; extend the existing test to assert a third Close remains stable and does not replay the source.
+- [ ] Run gofmt, focused Group reservation tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI; repair any failures.
+- Status: 2/3 checkpoints complete (67%); fix and regression committed, executable validation pending.
+
+See `docs/P10-2300.md`.
+
 ## P10-2299 — Preserve cleanup diagnostics across Equality frames
 
 - [x] Extend the nested Equality close audit from same-frame sibling cursors to multiple pending frames; verify an earlier frame's completed panic remains visible while a later frame and the Group source retry independently.

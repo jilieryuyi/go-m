@@ -62,6 +62,14 @@ func TestGroupLocalCloseRetainsReservationAfterRefundFailure(t *testing.T) {
 	if source.closeCalls != 1 {
 		t.Fatalf("upstream Close calls after retry = %d, want still 1", source.closeCalls)
 	}
+	thirdErr := iterator.Close()
+	if thirdErr == nil || !strings.Contains(thirdErr.Error(), "group retained reservation release") {
+		t.Fatalf("third Close error = %v, want stable historical refund diagnostic", thirdErr)
+	}
+	if source.closeCalls != 1 || iterator.retainedReservation != nil {
+		t.Fatalf("third Close replayed source or retained released token: calls=%d reservation=%p",
+			source.closeCalls, iterator.retainedReservation)
+	}
 	if got := context.BytesConsumed(); got != 0 {
 		t.Fatalf("context bytes after retry = %d, want 0", got)
 	}

@@ -1,3 +1,7 @@
+P10-2300 — Preserve Group reservation refund diagnostics after retry
+
+Group Close now retains the first failed reservation refund diagnostic after a later successful release, while dropping the released reservation handle. The existing retry test also checks repeated Close stability and source idempotency.
+
 P10-2299 — Preserve cleanup diagnostics across Equality frames
 
 Added multi-frame coverage for a completed nested cursor panic followed by independent retry of a later Equality frame and Group source. Includes two-frame reservation accounting and terminal Close idempotency. Kept in the existing Group retry test file.

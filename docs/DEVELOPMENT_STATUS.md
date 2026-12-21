@@ -1,3 +1,7 @@
+## P10-2300 — Preserve Group reservation refund diagnostics after retry (2026-12-21)
+
+Group Close previously cleared reservationReleaseErr when a later Release retry succeeded. This erased the historical diagnostic even though the existing retry test expects the failure to remain observable. The successful retry still detaches the reservation handle; only the cached diagnostic is retained. Extended the existing test with a third Close to verify stable reporting and no repeated source cleanup. Runtime test execution remains pending.
+
 ## P10-2299 — Preserve cleanup diagnostics across Equality frames (2026-12-21)
 
 Added a multi-frame regression in the existing Group close retry test file. The first Equality frame's cursor panics and completes; a second frame remains retryable while the Group source also fails independently. The test verifies the first-frame diagnostic survives the later frame retry, two-frame retained reservation accounting remains intact, all cleanup chains complete independently, and repeated Close does not replay completed callbacks. Test execution is pending.
