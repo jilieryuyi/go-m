@@ -2079,7 +2079,20 @@ func TestWALRetentionRecoveryRetriesAfterQuarantineUnlinkSyncFailureV1(t *testin
 		t.Fatalf("expected one retryable empty quarantine directory, got %v", entries)
 	}
 
+	recoverySyncErr := errors.New("injected recovery sync failure for empty quarantine")
+	failedRecoverySync := func(string) error { return recoverySyncErr }
 	found, err := recoverQuarantinedWALRetentionSegmentV1(
+		dir, segment, os.Rename, os.Remove, failedRecoverySync,
+	)
+	if found || !errors.Is(err, recoverySyncErr) {
+		t.Fatalf("recovery must preserve the empty quarantine when its durability sync fails: found=%v err=%v", found, err)
+	}
+	entries, err = os.ReadDir(dir)
+	if err != nil || len(entries) != 1 || !entries[0].IsDir() {
+		t.Fatalf("failed recovery sync must leave the empty quarantine available for retry: entries=%v err=%v", entries, err)
+	}
+
+	found, err = recoverQuarantinedWALRetentionSegmentV1(
 		dir, segment, os.Rename, os.Remove, syncResourceRecoveryTaskConsumerWALDirectoryV1,
 	)
 	if err != nil || found {
