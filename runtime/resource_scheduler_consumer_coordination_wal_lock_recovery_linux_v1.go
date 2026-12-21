@@ -32,6 +32,7 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(
 }
 
 type resourceRecoveryTaskConsumerWALRecoveryHooksV1 struct {
+	AfterDirectoryPin func() error
 	AfterQuarantineLink func(string) error
 	AfterOriginalUnlink func(string) error
 	SyncPinnedDirectory func(*os.File) error
@@ -66,18 +67,9 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderSyncHooksV1(
 	releaseGate, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(directory)
 	if err != nil { return "", fmt.Errorf("acquire WAL writer lifecycle gate for recovery: %w", err) }
 	defer func() { retErr = errors.Join(retErr, releaseGate()) }()
-	cleanupSync := hooks.SyncPinnedDirectory
-	if cleanupSync == nil {
-		cleanupSync = func(*os.File) error { return syncDirectory(directory) }
-	}
-	if _, err := cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithDirectorySyncV1(directory, time.Now().UTC(), cleanupSync, nil); err != nil {
-		return "", fmt.Errorf("clean stale WAL recovery journal temp files: %w", err)
-	}
-
-	// Pin the recovery transaction's parent directory after stale-temp
-	// cleanup. Every subsequent lock/quarantine/journal pathname is rooted
-	// beneath this descriptor, so a later rename/replacement of the caller's
-	// directory path cannot redirect the destructive recovery steps.
+	// Pin the recovery parent before any cleanup or destructive work. The
+	// same descriptor is shared by stale-temp cleanup and every later recovery
+	// phase, eliminating the cleanup-to-pin pathname replacement window.
 	initialDirectory, err := os.Lstat(directory)
 	if err != nil {
 		return "", fmt.Errorf("stat WAL recovery directory before pinning: %w", err)
@@ -89,6 +81,20 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderSyncHooksV1(
 	defer func() { retErr = errors.Join(retErr, directoryHandle.close()) }()
 	if !os.SameFile(initialDirectory, directoryHandle.info) {
 		return "", fmt.Errorf("WAL recovery directory changed while pinning")
+	}
+	if hooks.AfterDirectoryPin != nil {
+		if err := hooks.AfterDirectoryPin(); err != nil {
+			return "", fmt.Errorf("after pin WAL recovery directory hook: %w", err)
+		}
+	}
+	cleanupSync := hooks.SyncPinnedDirectory
+	if cleanupSync == nil {
+		cleanupSync = func(*os.File) error { return syncDirectory(originalDirectory) }
+	}
+	if _, err := cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithHandleV1(
+		directoryHandle.file, time.Now().UTC(), cleanupSync, nil,
+	); err != nil {
+		return "", fmt.Errorf("clean stale WAL recovery journal temp files: %w", err)
 	}
 	directory = filepath.Join("/proc/self/fd", fmt.Sprint(directoryHandle.file.Fd()))
 	absolute = filepath.Join(directory, filepath.Base(absolute))
