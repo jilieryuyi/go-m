@@ -4184,3 +4184,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Rechecked the current Runtime iterator implementation and consolidated test placement. No new reproducible defect or exact-HEAD failing log is available; avoid speculative production edits across unrelated budget, WAL, lineage and adapter subsystems. Preserve the existing same-module test grouping.
 - P10-2431 remains 2/4 (50%); P10-2422/P10-2421 remain 3/5 (60%); P10-2415 remains 2/4 (50%); P10-2427 remains 2/4 (50%). Formatting/focused execution and complete exact-HEAD gates remain open.
 - Next actionable step is to inspect run #25076 as soon as Jobs are allocated, fix any concrete formatting/build/test failure, then cluster exact-HEAD Runtime failures by shared code path before modifying production behavior.
+
+## 2026-12-21 continuation — NestedJoin regression formatting repaired
+
+- Updated the existing `runtime/table_join_schema_metadata_test.go` in place and applied canonical gofmt formatting: expanded compact error branches, normalized semantic type composite literals, and removed excess blank lines. The FullOuter row-count expectation and all schema/nullability assertions were preserved; no new test file or production change was introduced.
+- Plan P10-2427 now records formatting complete; focused NestedJoin execution and full exact-HEAD CI remain pending. Progress is 3/5 checkpoints (60%), not complete.
+- The previous exact-main Go run #25077 / `50827334084` remained pending with an empty Jobs list at recheck. The formatting commit `c791b84cd1e6a3cfa0d8036d6510f62dc4da7fc8` triggered Go run #25078 / `50827634239`, also pending at the latest query; combined status had no completed contexts.
+- Main advanced again with plan checkpoint commit `22afc26371ea0da8c27db9b75e9c72dabd0742cd`; no workflow run was visible for that SHA at the immediate query. Do not infer formatting CI, focused test, Unit, Vet, Race, Fuzz, Unicode, or Runner-smoke success from the local gofmt operation.
+- Local `gofmt -d` on the reconstructed changed test file returned no diff. A local Go test/clone attempt remains unavailable because github.com DNS resolution fails in this environment; no Go test result is claimed.
