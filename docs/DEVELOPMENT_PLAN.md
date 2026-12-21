@@ -49,4 +49,13 @@
 - [x] Cross-check existing regressions in `runtime/evaluator_value_equality_staggered_cleanup_test.go`: completed sibling diagnostics survive pending-child retries, retryable diagnostics do not become historical, terminal comparison errors remain stable, reservation refunds remain independently retryable, and all 62 mixed three-frame cleanup layouts are covered.
 - [x] Confirm the existing tests already cover the change; no duplicate test file or new test file is needed. The implementation is committed as `afc5a4afc7853e1e4f93e952ed6b9c21fd924a14`.
 - [ ] Obtain exact-HEAD Unit, Race, Vet, Fuzz, Unicode and Runner-smoke evidence; inspect job logs and correct any actionable failures without weakening assertions.
-- Status: 3/4 checkpoints complete (75%); implementation and regression-contract review complete. Latest main after plan maintenance is `33b09deaf2f0d8c42143bd16444f89ea50012920`; no workflow run/status has surfaced for that SHA yet. The latest visible run is #25123 on `922b4371aa57c8152c30cb68bbbbe701909ff975`, still Pending with zero jobs.
+- Status: 3/4 checkpoints complete (75%); implementation and regression-contract review complete. Subsequent plan-maintenance commits are not independently validated; latest main at this review is `3297a10b311e12851be85b2865b6c64c8f8a9a48`. Its run #25125 is Pending with zero allocated jobs.
+
+
+## P10-2439 — GitHub Actions pending-run and runner-allocation follow-up (2026-12-22)
+
+- [x] Inspect the workflow concurrency block: `cancel-in-progress: false` is already configured, so active runs are not intentionally canceled by new pushes.
+- [x] Reconcile the recent run sequence: #25122–#25124 were superseded/canceled while pending; #25125 targets current main `3297a10b311e12851be85b2865b6c64c8f8a9a48` and remains Pending with zero jobs. This is not evidence of a test failure.
+- [x] Avoid further rapid documentation-only pushes that would continually replace the single pending concurrency slot; batch plan updates with substantive work.
+- [ ] Recheck #25125 job allocation and capture Unit, Static analysis/Race, Unicode, Fuzz and Runner-smoke outcomes when jobs appear. If it remains unallocated, report the external runner queue limitation without marking validation complete.
+- Status: 3/4 checkpoints complete (75%); workflow configuration checked, exact-HEAD CI execution remains outstanding.
