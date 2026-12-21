@@ -266,6 +266,14 @@ func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName,
 		}
 	}
 	if err != nil {
+		// ResourcePool retains a failed-cleanup entry when the factory's
+		// rollback callback fails. The wrapped primary cleanup still owns the
+		// dependency leases, so keep the graph declaration for shutdown order
+		// and later cleanup recovery.
+		if transferred.Load() && m.primaryCleanupRetained(poolName, key) {
+			m.commitDependencyReservation(primaryNode)
+			reservationCommitted = true
+		}
 		return nil, nil, err
 	}
 	m.commitDependencyReservation(primaryNode)
@@ -274,6 +282,23 @@ func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName,
 		m.recordAudit("dependency-added", poolName, key, dep.PoolName+"/"+dep.Key, nil)
 	}
 	return lease, value, nil
+}
+
+// primaryCleanupRetained reports whether the pool still owns a failed
+// primary entry whose wrapped cleanup retains the dependency leases.
+func (m *ResourceManager) primaryCleanupRetained(poolName, key string) bool {
+	m.mu.Lock()
+	pool := m.pools[poolName]
+	m.mu.Unlock()
+	if pool == nil {
+		return false
+	}
+	for _, status := range pool.ResourceStatuses() {
+		if status.Key == key && status.State == ResourcePoolEntryCleanupFailed {
+			return true
+		}
+	}
+	return false
 }
 
 // reserveDependencyEdges publishes a provisional graph declaration before
