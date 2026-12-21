@@ -1536,14 +1536,22 @@ func TestResourceManagerRetryFailedCleanupIgnoresStaleSnapshot(t *testing.T) {
 	var cleanupCalls atomic.Int32
 	lease, _, err := manager.Acquire(context.Background(), "pool", "resource", func(context.Context) (any, func(context.Context) error, error) {
 		return "old", func(context.Context) error {
-			if cleanupCalls.Add(1) == 1 { return errors.New("initial cleanup failure") }
+			if cleanupCalls.Add(1) == 1 {
+				return errors.New("initial cleanup failure")
+			}
 			return nil
 		}, nil
 	})
-	if err != nil { t.Fatal(err) }
-	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lease.Release(context.Background()); err == nil {
+		t.Fatal("expected initial cleanup failure")
+	}
 	pool, err := manager.Pool("pool")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	// Capture the exact failed entry as the manager would before a concurrent
 	// recovery wins and the key is reused by a different resource.
@@ -1553,7 +1561,9 @@ func TestResourceManagerRetryFailedCleanupIgnoresStaleSnapshot(t *testing.T) {
 	if oldEntry == nil {
 		t.Fatal("failed resource entry missing before snapshot")
 	}
-	if err := pool.RetryCleanup(context.Background(), "resource"); err != nil { t.Fatal(err) }
+	if err := pool.RetryCleanup(context.Background(), "resource"); err != nil {
+		t.Fatal(err)
+	}
 
 	var replacementCleanupCalls atomic.Int32
 	newLease, _, err := pool.Acquire(context.Background(), "resource", func(context.Context) (any, func(context.Context) error, error) {
@@ -1564,7 +1574,9 @@ func TestResourceManagerRetryFailedCleanupIgnoresStaleSnapshot(t *testing.T) {
 			return nil
 		}, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := newLease.Release(context.Background()); err == nil {
 		t.Fatal("expected replacement cleanup failure")
 	}
@@ -1585,14 +1597,19 @@ func TestResourceManagerRetryFailedCleanupIgnoresStaleSnapshot(t *testing.T) {
 		t.Fatalf("replacement cleanup calls after explicit retry = %d, want 2", got)
 	}
 }
-
 func TestResourceManagerRetryFailedCleanupSnapshotPreservesRealFailure(t *testing.T) {
 	pool := NewResourcePool()
 	lease, _, err := pool.Acquire(context.Background(), "resource", func(context.Context) (any, func(context.Context) error, error) {
-		return "value", func(context.Context) error { return errors.New("persistent cleanup failure") }, nil
+		return "value", func(context.Context) error {
+			return errors.New("persistent cleanup failure")
+		}, nil
 	})
-	if err != nil { t.Fatal(err) }
-	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lease.Release(context.Background()); err == nil {
+		t.Fatal("expected initial cleanup failure")
+	}
 	pool.mu.Lock()
 	expected := pool.entries["resource"]
 	pool.mu.Unlock()
@@ -1603,7 +1620,6 @@ func TestResourceManagerRetryFailedCleanupSnapshotPreservesRealFailure(t *testin
 		t.Fatalf("retry error = %v, want persistent cleanup failure", err)
 	}
 }
-
 func TestResourceManagerRetryFailedCleanupsStopsAfterMidPassCancellation(t *testing.T) {
 	manager := NewResourceManager()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -1779,18 +1795,20 @@ func TestResourceManagerRetryFailedCleanupsRecoversPanicAndContinues(t *testing.
 	manager := NewResourceManager()
 	var laterCleanupCalls atomic.Int32
 	for _, item := range []struct {
-		pool string
-		key string
+		pool    string
+		key     string
 		cleanup func(context.Context) error
 	}{
 		{
 			pool: "a-pool",
-			key: "panic-resource",
-			cleanup: func(context.Context) error { panic("cleanup panic during manager recovery") },
+			key:  "panic-resource",
+			cleanup: func(context.Context) error {
+				panic("cleanup panic during manager recovery")
+			},
 		},
 		{
 			pool: "b-pool",
-			key: "later-resource",
+			key:  "later-resource",
 			cleanup: func(context.Context) error {
 				laterCleanupCalls.Add(1)
 				return nil
