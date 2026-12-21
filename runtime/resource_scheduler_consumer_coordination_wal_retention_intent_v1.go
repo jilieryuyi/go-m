@@ -285,7 +285,8 @@ func removeWALRetentionIntentTempIfOwnedWithRenameV1(path string, expected os.Fi
 	}
 	quarantinedPath := filepath.Join(quarantineDir, filepath.Base(path))
 	if err := renameFile(path, quarantinedPath); err != nil {
-		_ = os.Remove(quarantineDir)
+		// Preserve the private parent: its pathname may have been substituted
+		// after creation, so removing it here would delete an unverified entry.
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
@@ -301,9 +302,9 @@ func removeWALRetentionIntentTempIfOwnedWithRenameV1(path string, expected os.Fi
 	if err := os.Remove(quarantinedPath); err != nil {
 		return fmt.Errorf("remove quarantined WAL retention intent temp file: %w", err)
 	}
-	if err := os.Remove(quarantineDir); err != nil {
-		return fmt.Errorf("remove WAL retention intent quarantine directory: %w", err)
-	}
+	// Keep the empty private quarantine directory. Path-based removal here
+	// would reopen the directory substitution race; safe reclamation requires
+	// a directory-handle-relative cleanup primitive.
 	return nil
 }
 
