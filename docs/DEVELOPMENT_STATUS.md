@@ -1,3 +1,7 @@
+## P10-2293 follow-up — shallow checkout parent availability
+
+Set the Unit Tests checkout depth to 2 so the changed-file formatting diff can resolve `HEAD^1` for push and PR merge commits. Exact-HEAD validation pending.
+
 ## P10-2293 — Changed-file gofmt gate (2026-12-21)
 
 #24492 confirmed the existing repository-wide gofmt check rejects a large set of unchanged baseline files, preventing unit tests from starting. The workflow now checks only Go files changed by the current commit/PR diff, while still failing on any changed file that is not gofmt-clean. Exact-HEAD validation remains pending.

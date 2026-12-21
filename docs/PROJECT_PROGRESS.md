@@ -6323,3 +6323,6 @@ P10-2292 — Completed CI log follow-up for #24485: repaired the confirmed Table
 
 
 P10-2293 — Scoped CI gofmt validation to Go files changed by the current commit/PR diff after #24492 showed the repository-wide gate fails on numerous unchanged baseline files. Exact-HEAD CI verification remains pending.
+
+
+P10-2293 follow-up — increased the Unit Tests checkout depth to 2 to ensure the parent commit required by the changed-file gofmt diff is available in shallow CI checkouts.
