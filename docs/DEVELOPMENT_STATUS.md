@@ -717,3 +717,12 @@
 - Audited ResourceManager.RetryCleanup and Close. RetryCleanup intentionally remains usable after manager shutdown; both paths share the pool entry's releasing state, so Close reports busy rather than overlapping a cleanup callback already owned by a retry. Manager audit recording is mutex-protected.
 - Added TestResourceManagerCloseDuringRetryCleanupPreservesRecovery to the existing runtime/resource_manager_test.go. It verifies busy shutdown while recovery is blocked, exactly one retry callback, successful retry and subsequent Close, valid final manager state, and the expected retry/close audit outcomes.
 - No production change was indicated by this interleaving audit. Focused/full tests, race checks and exact-HEAD CI remain pending.
+
+
+## 2026-12-22 continuation — P10-2536 dependency reservation validation
+
+- Extended ResourceManager.Validate to check provisional dependency reservation counts and ownership consistency, including committed declarations and abandoned provisional declarations.
+- Added TestResourceManagerValidateChecksDependencyReservationState in the existing runtime/resource_manager_test.go. It verifies a live in-flight reservation is valid and rejects orphan, non-positive, uncommitted/unreserved, and missing committed-declaration states.
+- No new test file. Implementation commit: 5555612c58ae77bbb8f327f0ab6c3ad19db870d6; regression commit: 05375ba2729ca86d4482a5b14d99b53011d7a589.
+- gofmt, focused/full tests, Vet, Race, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain pending; no pass is claimed.
+- P10-2536: 3/4 (75%).
