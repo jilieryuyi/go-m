@@ -181,17 +181,48 @@ func streamJoinIteratorForTest(t *testing.T, iterator TableRowIterator) *streamJ
 // requireJoinCloseRefund checks that Close returned exactly the bytes this join
 // still owned. Rows already handed to the caller stay charged, so the residual
 // context balance is not expected to reach zero.
+// joinPipelineOwnedRetainedBytes includes reservations held by the outer
+// validating iterator as well as the streaming join. The wrapper's schema index
+// is charged to the same evaluation context and is released by the same Close.
+func joinPipelineOwnedRetainedBytes(t *testing.T, iterator TableRowIterator) int64 {
+	t.Helper()
+	owned := streamJoinOwnedRetainedBytes(streamJoinIteratorForTest(t, iterator))
+	for current := iterator; ; {
+		switch validating := current.(type) {
+		case *validatingTableIterator:
+			for _, reservation := range []*retainedByteReservation{
+				validating.indexReservation,
+				validating.pendingRowReservation,
+			} {
+				if reservation != nil {
+					owned += reservation.Bytes()
+				}
+			}
+			current = validating.inner
+		case *streamJoinIterator:
+			return owned
+		default:
+			t.Fatalf("join iterator chain reaches %T, want validating or stream join iterator", current)
+			return owned
+		}
+	}
+}
+
+// requireJoinCloseRefund checks that Close returned every reservation still
+// owned by the complete join iterator pipeline. Rows already handed to the
+// caller stay charged, so the residual context balance is not expected to be 0.
 func requireJoinCloseRefund(t *testing.T, ctx *EvaluationContext, iterator TableRowIterator) {
 	t.Helper()
-	stream := streamJoinIteratorForTest(t, iterator)
-	owned := streamJoinOwnedRetainedBytes(stream)
+	owned := joinPipelineOwnedRetainedBytes(t, iterator)
 	before := ctx.BytesConsumed()
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
-	if got := streamJoinOwnedRetainedBytes(stream); got != 0 {
-		t.Fatalf("Close retained %d join-owned bytes, want every reservation released", got)
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got := joinPipelineOwnedRetainedBytes(t, iterator); got != 0 {
+		t.Fatalf("Close retained %d pipeline-owned bytes, want every reservation released", got)
 	}
 	if got, want := ctx.BytesConsumed(), before-owned; got != want {
-		t.Fatalf("bytes after Close = %d, want %d (Close must refund all %d join-owned bytes)", got, want, owned)
+		t.Fatalf("bytes after Close = %d, want %d (Close must refund all %d pipeline-owned bytes)", got, want, owned)
 	}
 }
 

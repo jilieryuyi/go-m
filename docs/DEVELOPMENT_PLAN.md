@@ -1,3 +1,11 @@
+## P10-2366 — Correct Join cleanup and persistent tracker retry assertions (2026-12-21)
+
+- [x] Trace Join Close balance failures to the test helper omitting the outer validating iterator's schema-index reservation, which Close correctly releases alongside streaming-join reservations.
+- [x] Trace persistent accuracy tracker retry failure to an incorrect save-attempt count: the scenario performs one failed flush and one successful flush before retrying only lock release.
+- [x] Update existing module tests to account for all pipeline-owned reservations and both flush attempts; retain the resource-release and no-repeated-save assertions.
+- [ ] Run focused Join memory-estimate and persistent tracker tests, gofmt, full Unit Tests, Vet, Race, maintained Fuzz campaigns, pinned Unicode validation, and exact-HEAD CI; continue triaging the remaining CI failures.
+- Status: 3/4 checkpoints complete (75%); two test-accounting defects corrected, broad validation pending.
+
 ## P10-2365 — Assert Join Statistics batch immutability without requiring revision history (2026-12-21)
 
 - [x] Trace batch-workspace and randomized differential failures to tests querying an old revision after publishing a replacement; the catalog intentionally retains only the current revision for each name.

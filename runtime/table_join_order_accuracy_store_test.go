@@ -712,8 +712,8 @@ func TestPersistentJoinAccuracyTrackerCloseRetriesFlushAndLockRelease(t *testing
 	if store.releaseCalls != 2 {
 		t.Fatalf("idempotent Close repeated release: calls=%d", store.releaseCalls)
 	}
-	if savesBeforeRetry != 1 || store.saveCalls != savesBeforeRetry {
-		t.Fatalf("release retry should not repeat successful flush: saves before=%d after=%d", savesBeforeRetry, store.saveCalls)
+	if savesBeforeRetry != 2 || store.saveCalls != savesBeforeRetry {
+		t.Fatalf("release retry should not repeat successful flush (one failed flush and one successful flush already ran): saves before=%d after=%d", savesBeforeRetry, store.saveCalls)
 	}
 }
 
