@@ -126,3 +126,11 @@
 - [x] Add a focused lifecycle regression to the existing `runtime/table_combine_lifecycle_test.go`; assert the first table reference is cleared before the second input row is published, while the active input remains retained.
 - [ ] Run gofmt, focused Table.Combine lifecycle tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA.
 - Status: 2/3 checkpoints complete (67%); ownership-release regression authored on main, exact-HEAD execution pending.
+
+
+## P10-2448 — TransformColumns EOF child cleanup retry (2026-12-22)
+
+- [x] Trace the EOF path: TransformColumns closes its child immediately, preserves a child that reports pending cleanup, and exposes the pending diagnostic through closed Next.
+- [x] Add a regression to the existing `runtime/table_transform_columns_multi_owner_phased_close_test.go`; assert repeated Next does not retry cleanup, explicit Close retries exactly once, and successful cleanup restores clean EOF.
+- [ ] Run gofmt, focused TransformColumns EOF/lifecycle tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA.
+- Status: 2/3 checkpoints complete (67%); EOF cleanup retry regression authored on main, exact-HEAD execution pending.
