@@ -2920,7 +2920,8 @@
 - [x] Audit all recovery-time quarantine-directory removal sites and identify both empty-directory retirement and post-segment-recovery cleanup as bypasses of the P10-2708 identity guard.
 - [x] Capture each discovered quarantine directory's filesystem identity before inspecting its candidate and route both recovery cleanup paths through `removeWALRetentionQuarantineDirectoryIfUnchangedV1`.
 - [x] Add a colocated regression that substitutes an empty quarantine directory with a symlink after the directory sync boundary and asserts the replacement symlink and original directory are preserved.
+- [x] Add a second colocated regression for the post-segment-removal cleanup branch: replace the now-empty outer quarantine directory after its sync and assert the original directory and replacement symlink are preserved while the completed segment removal is reported.
 - [x] Keep the regression in the existing WAL retention test file; no additional test file.
 - [ ] Run gofmt, focused WAL retention tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair actionable failures.
 - [ ] Review the remaining Lstat-to-remove race and define platform-specific directory-handle-relative hardening or explicitly document the residual threat boundary.
-- Status: 4/6 checkpoints complete (67%); recovery cleanup sites and deterministic substitution regression committed; executable validation and atomic directory-relative removal review remain open.
+- Status: 5/7 checkpoints complete (71%); both recovery cleanup branches have deterministic substitution regressions; executable validation and atomic directory-relative removal review remain open.
