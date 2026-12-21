@@ -1847,3 +1847,12 @@
 - Added two colocated regressions in the existing Intent test file: `TestWALRetentionIntentTempCleanupPreservesSubstitutedQuarantineOnRenameFailureV1` and `TestWALRetentionIntentTempCleanupPreservesSubstitutedQuarantineAfterRemovalV1`.
 - Commits: implementation `9334c3f4baddac6ce37249db5e9ba03b04d5104a`; regressions `9db222e8feaf6ed73562af901853f57065669583`; plan `848b5c8d05165c1709e73c8d4fd1e4ea087d0611`.
 - P10-2711: 3/4 (75%). gofmt, focused tests, broader Go validation and exact-HEAD CI remain unverified.
+
+
+## 2026-12-22 continuation — Manifest temp cleanup ownership
+
+- Manifest Store audit found temp cleanup performed an Lstat identity check followed by direct pathname removal, leaving a replacement window between the two operations.
+- Changed cleanup to move the candidate into a newly-created private quarantine directory, verify the moved inode against the originally opened file, and remove only the verified quarantine entry. Unexpected replacement entries are preserved. The empty private quarantine parent is intentionally retained rather than removed by pathname.
+- Added `TestWALManifestTempCleanupPreservesReplacementMovedIntoQuarantineV1` in the existing Manifest Store test file.
+- Commits: implementation `e77cd11bf53020379106d737c0ea9504e927960e`; regression `1fc6115590f1a2f50a49590d52cc418a743d1b7b`; plan `eaa841d78450373533fd91cbc1752e6969bd522a`.
+- P10-2712: 4/5 (80%). gofmt, focused tests, broader Go validation and exact-HEAD CI remain unverified.
