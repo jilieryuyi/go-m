@@ -4857,3 +4857,14 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Update `docs/QUALITY_GATES.md`: changed Go files remain strictly gofmt-gated; repository-wide legacy formatting debt remains explicit and separately tracked, and all test/build gates must run.
 - [ ] Confirm the fixed test file passes changed-file gofmt, and exact-HEAD Unit/Vet/Race/Fuzz/Unicode/runner smoke jobs execute; repair any further current-SHA failures.
 - Status: 5/6 checkpoints complete (83%); source and gate corrections committed, resulting-SHA validation pending.
+
+
+## P10-2383 — Make changed-Go formatting gate safe for deletions and command failures (2026-12-21)
+
+- [x] Review the exact `main` workflow after P10-2382 and identify two edge cases in the changed-file formatter: deleted `.go` paths were included in `--name-only` and then passed to `gofmt`, and `set -eu` did not propagate a failing `git diff` through the pipeline.
+- [x] Exclude deleted paths with `--diff-filter=ACMRT`, retaining added, copied, modified, renamed, and type-changed Go files for strict formatting checks.
+- [x] Enable `set -euo pipefail` so a failed diff or formatter command fails the gate instead of being hidden by a successful downstream command.
+- [x] Keep the existing Unit tests, full changed-file coverage, and all other mandatory gates unchanged; no new test file and no test weakening.
+- [x] Commit the workflow correction directly to `main`.
+- [ ] Inspect the workflow triggered by the resulting exact HEAD; verify formatter behavior and all Unit/Vet/Race/Fuzz/Unicode/Smoke gates once a runner is assigned.
+- Status: 5/6 checkpoints complete (83%); workflow edge cases corrected and recorded, exact-HEAD execution remains pending runner allocation. A queued or step-less run is not a pass.

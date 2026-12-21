@@ -3476,3 +3476,12 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Updated docs/QUALITY_GATES.md to preserve strict gofmt for every changed Go file while explicitly tracking repository-wide formatting debt separately. Commit: d70aa8af31b34ce3325249b4c00a8f3407898be9.
 - Plan checkpoint commit: 50ee8f28d0bcc2283fe01abc6536742e7d363421. These pushes supersede #24873; its failures remain valid evidence for SHA 63f9a8f, not evidence about the repaired SHA. Await the newest run and inspect every job on its exact checkout.
 - P10-2382: 5/6 (83%); source identifier repair and gate design committed; resulting-SHA execution remains unverified.
+
+
+### P10-2383 checkpoint — changed-Go formatter edge cases (2026-12-21)
+
+- `.github/workflows/go.yml` now excludes deleted Go paths from `gofmt` input using `--diff-filter=ACMRT` and uses `set -euo pipefail` to preserve `git diff`/`gofmt` failures through the pipeline.
+- The strict formatter still checks every extant Go file changed by the push/PR, including multi-commit changes; no repository-wide legacy formatting debt was hidden and no other quality gate was skipped.
+- Workflow correction commit: `c826b18c00f0acecc47b2437eeaf5cfabde9b3fd`.
+- Prior exact HEAD `f9e6cb0140e393b4b56bede26b9d3fd5986c0c36` run #24878 (`50782522155`) remained queued with five jobs, all `runner_id=0` and zero steps. It is unverified, not passed; the next resulting HEAD must be inspected separately.
+- P10-2383: 5/6 (83%); gate edge-case repair committed; exact-HEAD formatter and full quality-gate execution remain open.
