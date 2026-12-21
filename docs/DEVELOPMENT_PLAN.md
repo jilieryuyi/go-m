@@ -4897,3 +4897,12 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Commit implementation, regression and plan directly to `main`.
 - [ ] Verify gofmt, focused stats tests and full CI gates on the exact resulting HEAD; hosted-runner allocation is currently blocked.
 - Status: 4/5 checkpoints complete (80%); executable validation pending.
+
+## P10-2387 — Preserve WAL recovery journal temporary-file cleanup errors
+
+- [x] Propagate deferred close and temporary-file removal failures instead of silently discarding them.
+- [x] Preserve the primary journal publication error while joining secondary cleanup failures for errors.Is inspection.
+- [x] Add an injected rename-plus-remove failure regression to the existing WAL journal write crash test file.
+- [x] Commit implementation, regression and plan directly to main.
+- [ ] Verify gofmt, focused WAL journal tests, full Unit, Vet, Race, Fuzz, Unicode and runner smoke gates on the exact resulting HEAD.
+- Status: 4/5 checkpoints complete (80%); executable validation pending hosted CI completion.
