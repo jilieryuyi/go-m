@@ -1131,3 +1131,42 @@ func TestWALManifestWriteAtomicCleanupPreservesReplacedTempPath(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if !bytes.Equal(data, replacement) { t.Fatalf("replacement temp path was removed or changed: %q", data) }
 }
+
+
+type replacePathAfterWALManifestTempStatV1 struct {
+	resourceRecoveryTaskConsumerWALManifestTempFileV1
+	name string
+	replacement []byte
+}
+
+func (f replacePathAfterWALManifestTempStatV1) Name() string { return f.name }
+func (f replacePathAfterWALManifestTempStatV1) Stat() (os.FileInfo, error) {
+	info, err := f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Stat()
+	if err != nil { return nil, err }
+	if err := os.Remove(f.name); err != nil { return nil, err }
+	if err := os.WriteFile(f.name, f.replacement, 0600); err != nil { return nil, err }
+	return info, nil
+}
+
+func TestWALManifestWriteAtomicPreservesReplacementDuringInitialIdentityCheck(t *testing.T) {
+	dir := t.TempDir()
+	destination := filepath.Join(dir, "manifest.json")
+	replacement := []byte("replacement during identity check")
+	var tempPath string
+	store := &FileResourceRecoveryTaskConsumerWALManifestStoreV1{path: destination}
+	store.createTemp = func(dir, pattern string) (resourceRecoveryTaskConsumerWALManifestTempFileV1, error) {
+		file, err := os.CreateTemp(dir, pattern)
+		if err != nil { return nil, err }
+		tempPath = file.Name()
+		return replacePathAfterWALManifestTempStatV1{resourceRecoveryTaskConsumerWALManifestTempFileV1:file, name:tempPath, replacement:replacement}, nil
+	}
+	store.renameFile = os.Rename
+	store.removeFile = os.Remove
+	got := store.writeAtomic(NewResourceRecoveryTaskConsumerWALManifestV1())
+	if got == nil || !strings.Contains(got.Error(), "does not identify the opened regular file") {
+		t.Fatalf("error=%v, want initial identity mismatch", got)
+	}
+	data, err := os.ReadFile(tempPath)
+	if err != nil { t.Fatal(err) }
+	if !bytes.Equal(data, replacement) { t.Fatalf("replacement was removed or changed: %q", data) }
+}
