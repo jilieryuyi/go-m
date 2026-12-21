@@ -630,38 +630,12 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 		if err := context.HostContext().Err(); err != nil {
 			return nil, fmt.Errorf("table row %d: %w", rowIndex, err)
 		}
-		if row.Kind() != KindRecord {
-			return nil, fmt.Errorf("table row %d: %w: expected record", rowIndex, ErrTypeMismatch)
-		}
-		// The input record is immutable and this constructor only reads its
-		// fields. Borrow the backing slice rather than allocating a detached
-		// Fields() snapshot that would be discarded after normalization.
-		// A deferred row is reordered into schema order without forcing it, so
-		// projection and rename pipelines keep the fields their caller skipped
-		// unevaluated. Schemas with structural types force the row instead: a
-		// conformance check has to observe the value.
-		fields, ok := row.recordFieldsView()
-		if !ok {
-			if tableColumnsRequireMaterialization(columnCopy) {
-				materialized, materializeErr := row.FieldsWithContext(context)
-				if materializeErr != nil {
-					return nil, fmt.Errorf("table row %d: %w", rowIndex, materializeErr)
-				}
-				fields = materialized
-			} else {
-				deferred, normalizeErr := normalizeLazyTableRowWithIndexes(columnCopy, indexes, row, rowIndex)
-				if normalizeErr != nil {
-					return nil, normalizeErr
-				}
-				rowCopy[rowIndex] = deferred
-				continue
-			}
-		}
 		normalized, normalizeErr := normalizeTableRowWithIndexes(columnCopy, indexes, row, rowIndex, context, reservation)
 		if normalizeErr != nil {
 			return nil, normalizeErr
 		}
 		rowCopy[rowIndex] = normalized
+	}
 	}
 	reservation.Detach()
 	published = true
