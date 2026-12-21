@@ -1138,3 +1138,12 @@
 - [x] Add a colocated regression verifying deterministic first callback, no later callback after cancellation, restored state, and successful subsequent Close.
 - [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit/full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 3/4 checkpoints complete (75%); implementation, regression and tracking committed, exact-HEAD validation pending.
+
+
+## P10-2509 — ResourceManager shutdown cancellation propagation (2026-12-22)
+
+- [x] Review manager-wide pool shutdown and identify that cancellation from a final successful pool callback could be lost, allowing subsequent pools to be visited.
+- [x] Ensure ResourcePool.Close reports context cancellation even when cancellation occurs during its final callback; make ResourceManager.Close stop immediately after a pool observes cancellation.
+- [x] Add a colocated manager regression proving a later pool is not retried after the first pool cancels shutdown, and that a subsequent uncanceled Close can continue recovery.
+- [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit/full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 3/4 checkpoints complete (75%); implementation, regression and tracking committed, exact-HEAD validation pending.
