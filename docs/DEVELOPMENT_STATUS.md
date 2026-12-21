@@ -1,3 +1,11 @@
+## P10-2252 validation update (2026-12-21)
+
+- Follow-up code review caught and removed an extra closing brace introduced while extracting the constructor loop; correction is commit `8c1ddcd1aa7ff38d56653c379f8bf86c9371bebc`.
+- Formatting alignment for the new iterator fields was committed in `4cf414ff3809aadb530797e93787b1b666f51a15`.
+- Workflow `50702911611` (#24281), which targeted earlier HEAD `8909d1f`, ended `cancelled` without job records. Workflow `50703053993` (#24285), targeting corrected HEAD `8c1ddcd`, is still `pending` and likewise has no job records at this checkpoint.
+- Thus there is no test evidence yet. The candidate must not be treated as passing; run gofmt, focused tests, runtime suite, race, and vet as soon as a runner executes. The repository-wide formatting gate remains in place.
+- The current code has not yet been benchmarked; P10-2252 remains in progress.
+
 ## P10-2252 implementation checkpoint (2026-12-21)
 
 - Shared single-row normalization was extracted in `runtime/table.go`; `newTableWithContext` and `validatingTableIterator` now call the same eager/lazy row normalization primitives. The constructor no longer pre-materializes a lazy row and then repeats the same work inside the shared helper.
