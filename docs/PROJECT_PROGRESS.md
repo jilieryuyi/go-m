@@ -622,3 +622,10 @@
 - Added colocated concurrency regression for two distinct primary leases sharing one dependency and releasing simultaneously.
 - Verifies the shared dependency cleanup callback is never entered more than once, both primary callbacks execute exactly once, all resources drain, and manager invariants hold.
 - No production changes or new test files. Validation pending; P10-2554: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2555 concurrent shared-parent partial failure
+
+- Added a colocated mixed-outcome regression: two shared-dependency parents release concurrently, one primary cleanup fails transiently, and the other succeeds.
+- Checks dependency ownership remains valid until the failed parent is recovered, successful primary cleanup is not repeated, shared dependency cleanup happens once, and manager state fully drains.
+- No production changes or new test files. Validation pending; P10-2555: 2/3 (67%).
