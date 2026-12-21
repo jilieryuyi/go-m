@@ -1420,3 +1420,41 @@ func TestWALManifestAcquireLockPreservesContextCancellationCause(t *testing.T) {
 		t.Fatalf("error=%v, want context cancellation cause to remain discoverable", err)
 	}
 }
+
+
+func TestWALManifestV1LockReleaseJoinsOwnershipRefusalAndHandleCloseError(t *testing.T) {
+	dir := t.TempDir()
+	lockPath := filepath.Join(dir, "manifest.lock")
+	replacedPath := lockPath + ".owned"
+	if err := os.Mkdir(lockPath, 0700); err != nil {
+		t.Fatal(err)
+	}
+	ownedInfo, err := os.Lstat(lockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(lockPath, replacedPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(lockPath, 0700); err != nil {
+		t.Fatal(err)
+	}
+	closeErr := errors.New("injected owned lock handle close failure")
+	closeCalls := 0
+	got := releaseWALManifestLockV1(lockPath, ownedInfo, func() error {
+		closeCalls++
+		return closeErr
+	}, os.Remove)
+	if got == nil || !strings.Contains(got.Error(), "ownership changed") {
+		t.Fatalf("error=%v, want ownership refusal", got)
+	}
+	if !errors.Is(got, closeErr) {
+		t.Fatalf("error=%v, want owned handle close failure to be preserved", got)
+	}
+	if closeCalls != 1 {
+		t.Fatalf("owned handle close called %d times, want exactly once", closeCalls)
+	}
+	if info, err := os.Stat(lockPath); err != nil || !info.IsDir() {
+		t.Fatalf("replacement lock directory was removed: info=%v err=%v", info, err)
+	}
+}
