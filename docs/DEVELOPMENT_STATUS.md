@@ -673,3 +673,4 @@
 - Fixed ResourceManager.Close so cancellation no longer discards cleanup failures collected from pools earlier in the same shutdown pass. The returned joined error is deterministic in pool order and includes the current pool failure plus context cancellation.
 - Added TestResourceManagerClosePreservesEarlierPoolFailuresWhenCanceled to the existing runtime/resource_manager_test.go. It checks errors.Is for the earlier pool's failure, the canceling pool's failure, and context.Canceled, then validates manager invariants.
 - P10-2530: implementation and regression committed; gofmt, focused/full tests, vet, race, fuzz, Unicode, Runner-smoke and exact-HEAD CI remain pending.
+- P10-2530 follow-up: strengthened the same regression to assert rendered aggregate order (a-pool before b-pool), and normalized the touched test file's import block for gofmt compatibility. No additional test file.
