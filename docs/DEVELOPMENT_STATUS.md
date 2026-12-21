@@ -1,3 +1,11 @@
+## P10-2268 follow-up: GroupIncremental accumulator Close panic isolation (2026-12-21)
+
+- Audited the Group iterator cleanup chain, retained reservation retry semantics, nested equality ownership, and GroupIncremental's reverse-order accumulator teardown. Existing production code already recovers each accumulator Close panic and continues closing the remaining accepted accumulators; no production defect was confirmed in this pass.
+- Added `TestGroupIncrementalContinuesClosingAfterAccumulatorClosePanic` to the existing `runtime/table_group_accumulator_close_matrix_test.go`. It verifies a panic in one accumulator's Close is converted to a diagnostic, remaining accumulators still close exactly once, source iterator cleanup still runs, and no result is published.
+- Reused the existing close-matrix fake with a panic injection field; no new test file.
+- Commit: `7073d5985629c2d950640c4266dddc3f92b0f3b2`.
+- Exact-commit CI and Go test execution remain pending; no test pass is claimed.
+
 ## P10-2268 local streaming Group closed-Next diagnostic contract (2026-12-21)
 
 - Found a consistency gap in `localGroupStreamingIterator.Next`: after Close it directly joined terminal/cleanup errors, so a cleanly closed iterator returned EOF even when the caller context was cancelled. Unlike `groupLazyIterator` and the other audited wrappers, it also did not use the shared stable closed-result cache.
