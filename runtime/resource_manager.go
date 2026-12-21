@@ -191,9 +191,14 @@ func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName,
 				// removed the dependency. ResourceLease caches that first result,
 				// so a later parent-cleanup retry must recognize the absent entry
 				// instead of retrying a resource that no longer exists.
-				pool, poolErr := m.Pool(dep.PoolName)
+				// Manager Close marks the manager closed before pool cleanup.
+				// Look up the already-registered pool directly: Pool() correctly
+				// rejects public access after shutdown and would hide this entry.
+				m.mu.Lock()
+				pool := m.pools[dep.PoolName]
+				m.mu.Unlock()
 				dependencyPresent := false
-				if poolErr == nil {
+				if pool != nil {
 					for _, status := range pool.ResourceStatuses() {
 						if status.Key == dep.Key {
 							dependencyPresent = true
