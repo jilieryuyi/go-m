@@ -1,3 +1,5 @@
+P10-2337 — Fixed a runtime build error found by CI: three nested Equality cleanup call sites omitted the required completed-diagnostic accumulator argument. All now pass the owning `state.cleanupErr`. Existing Equality cleanup tests reused; validation pending; whole-project estimate unchanged at 43–53% (central 48%, low confidence).
+
 P10-2336 — Fixed the flaky semantic member-cache expiration regression: replaced a one-nanosecond wall-clock TTL/sleep race with deterministic aging of the existing partition under its mutex, keeping the fresh partition valid for the immediate lookup. Existing semantic expiration test file reused; no production change. Validation pending; whole-project estimate unchanged at 43–53% (central 48%, low confidence).
 
 P10-2335 — Added explicit-Close recovery coverage for a RightAnti final-tail match-bitmap refund failure. The emitted row's output charge remains caller-owned while Close retries bitmap release after ledger repair. Existing RightAnti tail retry test file reused; no new file or production change. Validation pending; whole-project estimate unchanged at 43–53% (central 48%, low confidence).

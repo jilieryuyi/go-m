@@ -916,7 +916,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				// opening another left cursor; otherwise a later attempt would
 				// overwrite the only reference to the still-owned iterator.
 				if pair.leftTableIterator != nil {
-					closeErr := closeValueEqualityPairTableIterators(pair)
+					closeErr := closeValueEqualityPairTableIterators(pair, &state.cleanupErr)
 					if closeErr != nil && pair.leftTableIterator == nil {
 						// A diagnostic whose cleanup is already complete remains
 						// part of the comparison result. A retryable failure is
@@ -935,7 +935,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				rightIterator, err := rightTable.Iterate()
 				if err != nil {
 					pair.leftTableIterator = leftIterator
-					closeErr := closeValueEqualityPairTableIterators(pair)
+					closeErr := closeValueEqualityPairTableIterators(pair, &state.cleanupErr)
 					if closeErr != nil && pair.leftTableIterator == nil {
 						// The cursor has no pending cleanup despite its diagnostic;
 						// preserve that completed failure. Pending cleanup is reported
@@ -1059,7 +1059,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			}
 			if pair.leftTableDone || pair.rightTableDone {
 				if pair.leftTableDone && pair.rightTableDone {
-					if closeErr := closeValueEqualityPairTableIterators(pair); closeErr != nil {
+					if closeErr := closeValueEqualityPairTableIterators(pair, &state.cleanupErr); closeErr != nil {
 						state.terminalErr = errors.Join(state.terminalErr, closeErr)
 						state.finish(false)
 						return false, state.terminalErr

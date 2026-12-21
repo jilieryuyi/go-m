@@ -2839,3 +2839,11 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - Run #24629 also reported gofmt success, pinned Unicode success, runner smoke success; lexer/parser fuzz and static analysis/race were still running when inspected. Unit test stage failed only at the cache expiration test.
 - Progress: 3/5 checkpoints (root cause and deterministic regression repair committed with plan/status; formatting/focused/full validation and exact-HEAD CI pending).
 
+## P10-2337 — Fix runtime build failure in nested Equality cleanup (2026-12-21)
+
+- Run #24629 (commit `6af2fc4e2e2c2a2332e421835d969e843634293a`) exposed a production compile error in `runtime/evaluator.go`: `closeValueEqualityPairTableIterators` now requires the `completedErr *error` accumulator, but three callers at the nested table-equality paths still supplied only the pair.
+- Updated all three call sites to pass `&state.cleanupErr`, matching `valueEqualityState.Close` and preserving completed child cleanup diagnostics.
+- This compile error caused the Vet step to fail and the incremental runtime equivalence fuzz campaign to fail at runtime package build. Race detection was skipped after Vet failed. Unit Tests also had the independent flaky semantic expiration fixture recorded in P10-2336.
+- No new test file; existing nested Equality cleanup tests remain the regression suite.
+- Progress: 3/5 checkpoints (compile repair and plan/status committed; formatting and runtime/full executable validation pending).
+

@@ -4333,3 +4333,12 @@ See `docs/P10-2294.md`.
 - [ ] Run full tests, race, vet, configured fuzz/Unicode checks, and exact-HEAD CI; record each result.
 - Status: 3/5 checkpoints complete (deterministic regression repair and documentation committed; executable validation pending).
 
+## P10-2337 — Repair nested Equality cleanup helper call sites (2026-12-21)
+
+- [x] Inspect Run #24629 Unit Tests, fuzz, and Vet failures and identify the shared compile error.
+- [x] Update all three evaluator call sites to pass the owning `state.cleanupErr` accumulator required by `closeValueEqualityPairTableIterators`.
+- [x] Preserve completed-child diagnostics through the same state accumulator used by `valueEqualityState.Close`.
+- [ ] Run gofmt, focused Equality tests, and the runtime package tests.
+- [ ] Run full tests, race, vet, configured fuzz/Unicode checks, and exact-HEAD CI.
+- Status: 3/5 checkpoints complete (compile repair and plan committed; executable validation pending).
+
