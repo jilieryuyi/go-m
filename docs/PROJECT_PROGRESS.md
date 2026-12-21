@@ -493,3 +493,8 @@
 
 
 - P10-2521 regression strengthened: deterministic mutex-contention cancellation test now covers the cancellation-to-lock window without relying on scheduler sleeps. Validation remains pending; 3/4 (75%).
+
+
+## 2026-12-22 — P10-2522 Close cancellation boundary
+
+- Added an under-lock context check before Close marks the pool closed, plus a deterministic regression for cancellation in the gate-to-lock window. P10-2522: 3/4 (75%); validation pending.

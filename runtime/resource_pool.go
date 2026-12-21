@@ -695,6 +695,12 @@ func (p *ResourcePool) Close(ctx context.Context) error {
 	}
 
 	p.mu.Lock()
+	// Cancellation may occur after the gate-level check but before the
+	// shutdown state transition acquires the pool mutex.
+	if err := ctx.Err(); err != nil {
+		p.mu.Unlock()
+		return err
+	}
 	p.closed = true
 	entries := make([]*resourcePoolEntry, 0, len(p.entries))
 	for _, entry := range p.entries {

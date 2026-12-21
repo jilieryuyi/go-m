@@ -604,3 +604,9 @@
 
 
 - P10-2521 follow-up: added TestResourcePoolRetryCleanupChecksCancellationAfterLockWait using an observed Context and a held pool mutex. The test deterministically cancels after the loop-level check but before the retry caller acquires the mutex, then asserts cleanup is not invoked. P10-2521: 3/4 (75%).
+
+
+## 2026-12-22 continuation — P10-2522 Close cancellation boundary
+
+- ResourcePool.Close now rechecks its context while holding p.mu immediately before setting p.closed, so cancellation between gate acquisition and the shutdown transition cannot close the pool.
+- Added TestResourcePoolCloseChecksCancellationAfterLockWait with explicit synchronization around the gate-level check and mutex contention. P10-2522: 3/4 (75%); exact-HEAD validation pending.

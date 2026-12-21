@@ -1255,3 +1255,12 @@
 - [x] Add a deterministic regression that holds p.mu until the retry caller passes its loop-level context check, then cancels before lock acquisition completes.
 - [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit, Vet, Race and exact-HEAD CI, repairing actionable failures.
 - Status: 3/4 checkpoints complete (75%); lock-window guard and deterministic regression committed, validation pending.
+
+
+## P10-2522 — Recheck Close cancellation under the pool lock (2026-12-22)
+
+- [x] Audit the Close gate-to-mutex transition for cancellation races.
+- [x] Recheck ctx.Err() under p.mu before setting p.closed or changing entry lifecycle state.
+- [x] Add a deterministic regression that pauses after the gate-level check, cancels while the caller contends for p.mu, and verifies the pool remains open.
+- [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit, Vet, Race and exact-HEAD CI; repair actionable failures.
+- Status: 3/4 checkpoints complete (75%); implementation and colocated regression committed, validation pending.

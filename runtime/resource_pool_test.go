@@ -796,6 +796,58 @@ func TestResourcePoolConcurrentCloseWaitsForActiveCleanup(t *testing.T) {
 	if stats := pool.Stats(); stats.Entries != 0 || !stats.Closed { t.Fatalf("final pool stats = %+v", stats) }
 }
 
+type closeObservedContext struct {
+	context.Context
+	calls    atomic.Int32
+	atCheck  chan struct{}
+	proceed  chan struct{}
+}
+
+func (c *closeObservedContext) Err() error {
+	if c.calls.Add(1) == 2 {
+		close(c.atCheck)
+		<-c.proceed
+	}
+	return c.Context.Err()
+}
+
+func TestResourcePoolCloseChecksCancellationAfterLockWait(t *testing.T) {
+	pool := NewResourcePool()
+	pool.closeGate = make(chan struct{}, 1)
+	base, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ctx := &closeObservedContext{
+		Context: base,
+		atCheck: make(chan struct{}),
+		proceed: make(chan struct{}),
+	}
+	done := make(chan error, 1)
+	go func() { done <- pool.Close(ctx) }()
+	select {
+	case <-ctx.atCheck:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Close did not reach the gate-level cancellation check")
+	}
+
+	// Pause the caller after its gate-level check, then make it contend on mu.
+	pool.mu.Lock()
+	close(ctx.proceed)
+	cancel()
+	pool.mu.Unlock()
+
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("Close error = %v, want context.Canceled", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Close did not return after cancellation")
+	}
+	if stats := pool.Stats(); stats.Closed {
+		t.Fatalf("pool became closed after canceled Close: %+v", stats)
+	}
+}
+
 func TestResourcePoolCloseWaitHonorsContextCancellation(t *testing.T) {
 	pool := NewResourcePool()
 	var calls atomic.Int32
