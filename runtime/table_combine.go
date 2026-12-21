@@ -339,7 +339,8 @@ func (it *tableCombineIterator) Close() error {
 	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.current, &it.closeErr)
 	it.tables = nil
 	it.columns = nil
-	return tableIteratorClosedNextResult(nil, true, it.terminalErr, it.closeErr, it.pendingChildErr, nil, &it.closedResultErr)
+	err, _ := tableIteratorClosedNextResult(nil, true, it.terminalErr, it.closeErr, it.pendingChildErr, nil, &it.closedResultErr)
+	return err
 }
 
 func (it *tableCombineIterator) tableIteratorCleanupPending() bool {

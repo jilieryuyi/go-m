@@ -6317,3 +6317,6 @@ P10-2291 follow-up — normalized the existing Group retry test file import orde
 
 
 P10-2291 follow-up — added the complementary cleanup ordering: successful reservation refund must not be repeated while a child iterator remains pending and is retried. No local test execution is claimed.
+
+
+P10-2292 — Completed CI log follow-up for #24485: repaired the confirmed Table.Combine return-arity compiler error, equality cleanup test fixture field mismatch, and two missing Linux test imports. Exact-HEAD validation remains pending.

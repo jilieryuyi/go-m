@@ -1,3 +1,7 @@
+## P10-2292 — CI compile failures from #24485 (2026-12-21)
+
+Inspected completed workflow #24485 logs and verified the remaining build blockers against current main. Fixed the Table.Combine Close return arity, corrected the equality test fixture counter field, and added the missing standard-library errors imports to both Linux WAL journal tests. The previous duplicate identifier and Unicode formatting fixes are separate P10-2290 changes. No test success is claimed until the exact-HEAD run completes.
+
 ## P10-2291 complementary ownership-order regression (2026-12-21)
 
 Added the inverse staggered cleanup case in the existing Group reservation retry test file: reservation release succeeds while child cleanup remains pending, then a later Close retries only the child. This complements the existing case where child cleanup completes before reservation refund succeeds. The test has not been executed locally; exact-HEAD CI remains pending.

@@ -183,8 +183,8 @@ func TestValueEqualityCloseDetachesPanickingNestedCursor(t *testing.T) {
 	if panicCursor.closeCalls != 1 || panicCursor.probeCalls != 0 {
 		t.Fatalf("panicking cursor calls: Close=%d probe=%d, want 1/0", panicCursor.closeCalls, panicCursor.probeCalls)
 	}
-	if peer.closeCalls != 1 || !peer.pending {
-		t.Fatalf("peer after first Close: calls=%d pending=%t, want 1/true", peer.closeCalls, peer.pending)
+	if peer.calls != 1 || !peer.pending {
+		t.Fatalf("peer after first Close: calls=%d pending=%t, want 1/true", peer.calls, peer.pending)
 	}
 	if state.pending[0].leftTableIterator != nil || state.pending[0].rightTableIterator == nil ||
 		state.pendingReservation != reservation {
@@ -197,8 +197,8 @@ func TestValueEqualityCloseDetachesPanickingNestedCursor(t *testing.T) {
 	if panicCursor.closeCalls != 1 || panicCursor.probeCalls != 0 {
 		t.Fatalf("retry replayed panicking cursor: Close=%d probe=%d", panicCursor.closeCalls, panicCursor.probeCalls)
 	}
-	if peer.closeCalls != 2 || peer.pending {
-		t.Fatalf("peer after retry: calls=%d pending=%t, want 2/false", peer.closeCalls, peer.pending)
+	if peer.calls != 2 || peer.pending {
+		t.Fatalf("peer after retry: calls=%d pending=%t, want 2/false", peer.calls, peer.pending)
 	}
 	if len(state.pending) != 0 || state.pendingReservation != nil || ctx.BytesConsumed() != 0 {
 		t.Fatalf("cleanup retained state: frames=%d reservation=%p bytes=%d", len(state.pending), state.pendingReservation, ctx.BytesConsumed())
@@ -206,8 +206,8 @@ func TestValueEqualityCloseDetachesPanickingNestedCursor(t *testing.T) {
 	if err := state.Close(); err != nil {
 		t.Fatalf("third Close=%v, want idempotent success", err)
 	}
-	if panicCursor.closeCalls != 1 || peer.closeCalls != 2 {
-		t.Fatalf("terminal Close replayed callbacks: panic=%d peer=%d", panicCursor.closeCalls, peer.closeCalls)
+	if panicCursor.closeCalls != 1 || peer.calls != 2 {
+		t.Fatalf("terminal Close replayed callbacks: panic=%d peer=%d", panicCursor.closeCalls, peer.calls)
 	}
 }
 

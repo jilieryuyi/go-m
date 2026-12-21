@@ -1,3 +1,12 @@
+## P10-2292 — Repair remaining CI compile blockers
+
+- [x] Inspect completed #24485 Unit Tests and Fuzz build logs and verify each reported compiler error against current main.
+- [x] Fix Table.Combine Close return arity, equality fixture counter references, and missing `errors` imports in the two Linux WAL journal tests.
+- [ ] Run exact-HEAD gofmt, unit tests, vet, race detector, fuzz campaigns, and Unicode validation; repair any new failures.
+- Status: 2/3 checkpoints complete (67%); source fixes committed, exact-HEAD validation pending.
+
+See `docs/P10-2292.md`.
+
 ## P10-2291 — Group child-close and retained-reservation retry composition
 
 - [x] Audit existing Group close/reservation tests for combined failure ordering.
