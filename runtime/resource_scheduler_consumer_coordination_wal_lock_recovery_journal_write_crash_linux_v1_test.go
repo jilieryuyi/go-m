@@ -91,3 +91,32 @@ func TestWALRecoveryJournalRenameFailureRemovesUnpublishedTempV1(t *testing.T) {
 		t.Fatalf("journal path should not exist after failed rename: %v", err)
 	}
 }
+
+func TestWALRecoveryJournalReportsUnpublishedTempCleanupFailureV1(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "recovery.journal")
+	journal := newWALJournalWriteTestRecordV1(t)
+	var tempPath string
+	ops := defaultResourceRecoveryTaskConsumerWALJournalWriteOpsV1()
+	createTemp := ops.CreateTemp
+	ops.CreateTemp = func(directory, pattern string) (resourceRecoveryTaskConsumerWALJournalFileV1, error) {
+		file, err := createTemp(directory, pattern)
+		if err == nil { tempPath = file.Name() }
+		return file, err
+	}
+	renameFailure := errors.New("injected rename failure")
+	removeFailure := errors.New("injected temp cleanup failure")
+	ops.Rename = func(string, string) error { return renameFailure }
+	ops.Remove = func(string) error { return removeFailure }
+
+	err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(path, journal, ops)
+	if !errors.Is(err, renameFailure) { t.Fatalf("write error=%v, want rename failure", err) }
+	if !errors.Is(err, removeFailure) { t.Fatalf("write error=%v, want cleanup failure to be joined", err) }
+	if tempPath == "" { t.Fatal("CreateTemp was not called") }
+	if _, statErr := os.Lstat(tempPath); statErr != nil {
+		t.Fatalf("injected cleanup failure should leave temp available for recovery: %v", statErr)
+	}
+	if _, statErr := os.Lstat(path); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("journal path should not exist after failed rename: %v", statErr)
+	}
+}
