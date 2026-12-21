@@ -3740,3 +3740,10 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Extended the existing shared-pinned-directory recovery regression to assert that the lifecycle gate file was created in the renamed pinned directory and is absent from the replacement directory. This directly covers the lock/cleanup/recovery same-inode guarantee; no new test file.
 - Commit: `d2ce6473`.
 - CI validation is still pending; no formatting or test pass is claimed.
+
+
+## P10-2396 CI formatting failure and correction (2026-12-21)
+
+- Workflow #24962 (run `50794047226`) checked commit `9d77d714b129a458e4cb45e43739871cc582a9e3`. Its Unit job failed specifically at `Verify changed Go formatting`, naming only `runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_linux_v1.go`; the Unit test step was skipped. Fuzz and Unicode jobs were queued; runner smoke passed. This is a formatting failure, not a unit-test result.
+- Expanded compact one-line conditionals throughout the touched recovery source and normalized its struct-field/composite-literal alignment. Commit: `312434e9`.
+- The next exact-HEAD workflow must confirm formatting before any tests can be considered validated. No test pass is claimed from #24962.
