@@ -131,6 +131,7 @@ type FileResourceRecoveryTaskConsumerWALManifestStoreV1 struct {
 	createTemp func(string, string) (resourceRecoveryTaskConsumerWALManifestTempFileV1, error)
 	renameFile func(string, string) error
 	removeFile func(string) error
+	removeLock func(string) error
 	// pendingDurability holds the canonical encoding of a manifest this instance
 	// already renamed into place while its directory flush failed. Only that
 	// exact value on this exact instance may retry the durability barrier; a
@@ -151,6 +152,7 @@ func OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path string) (*FileR
 	store.createTemp = func(dir, pattern string) (resourceRecoveryTaskConsumerWALManifestTempFileV1, error) { return os.CreateTemp(dir, pattern) }
 	store.renameFile = os.Rename
 	store.removeFile = os.Remove
+	store.removeLock = os.Remove
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	lock, err := store.acquireLock(ctx)
@@ -163,11 +165,11 @@ func OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path string) (*FileR
 	return store, nil
 }
 
-func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) acquireLock(ctx context.Context) (func(), error) {
+func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) acquireLock(ctx context.Context) (func() error, error) {
 	lockPath := s.path + ".lock"
 	for {
 		err := os.Mkdir(lockPath, 0700)
-		if err == nil { return func(){ _ = os.Remove(lockPath) }, nil }
+		if err == nil { return func() error { if s.removeLock == nil { return fmt.Errorf("WAL manifest lock removal operation is not configured") }; if removeErr := s.removeLock(lockPath); removeErr != nil { return fmt.Errorf("release WAL manifest lock: %w", removeErr) }; return nil }, nil }
 		if !errors.Is(err, os.ErrExist) && !isLockDirectoryContention(err) { return nil, fmt.Errorf("acquire WAL manifest lock: %w", err) }
 		select {
 		case <-ctx.Done(): return nil, fmt.Errorf("%w: %v", ErrResourceRecoveryTaskConsumerWALManifestLocked, ctx.Err())
@@ -191,7 +193,7 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) loadUnlocked() (Res
 	return manifest, nil
 }
 
-func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) Load(ctx context.Context) (ResourceRecoveryTaskConsumerWALManifestV1, error) {
+func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) Load(ctx context.Context) (manifest ResourceRecoveryTaskConsumerWALManifestV1, retErr error) {
 	if s == nil { return ResourceRecoveryTaskConsumerWALManifestV1{}, fmt.Errorf("nil WAL manifest store") }
 	if ctx == nil { return ResourceRecoveryTaskConsumerWALManifestV1{}, fmt.Errorf("nil WAL manifest context") }
 	if err := ctx.Err(); err != nil { return ResourceRecoveryTaskConsumerWALManifestV1{}, err }
@@ -199,7 +201,7 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) Load(ctx context.Co
 	defer s.mu.Unlock()
 	lock, err := s.acquireLock(ctx)
 	if err != nil { return ResourceRecoveryTaskConsumerWALManifestV1{}, err }
-	defer lock()
+	defer func() { if releaseErr := lock(); releaseErr != nil { retErr = errors.Join(retErr, releaseErr) } }()
 	return s.loadUnlocked()
 }
 
@@ -207,7 +209,7 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) Load(ctx context.Co
 // equals expectedGeneration. Generation increments exactly once per commit.
 func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) CompareAndSwap(
 	ctx context.Context, expectedGeneration uint64, next ResourceRecoveryTaskConsumerWALManifestV1,
-) error {
+) (retErr error) {
 	if s == nil { return fmt.Errorf("nil WAL manifest store") }
 	if ctx == nil { return fmt.Errorf("nil WAL manifest context") }
 	if err := ctx.Err(); err != nil { return err }
@@ -215,7 +217,7 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) CompareAndSwap(
 	defer s.mu.Unlock()
 	lock, err := s.acquireLock(ctx)
 	if err != nil { return err }
-	defer lock()
+	defer func() { if releaseErr := lock(); releaseErr != nil { retErr = errors.Join(retErr, releaseErr) } }()
 	current, err := s.loadUnlocked()
 	if err != nil { return err }
 	if expectedGeneration == ^uint64(0) { return fmt.Errorf("WAL manifest generation exhausted") }
