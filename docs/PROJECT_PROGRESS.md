@@ -1,3 +1,19 @@
+P10-2335 — Added explicit-Close recovery coverage for a RightAnti final-tail match-bitmap refund failure. The emitted row's output charge remains caller-owned while Close retries bitmap release after ledger repair. Existing RightAnti tail retry test file reused; no new file or production change. Validation pending; whole-project estimate unchanged at 43–53% (central 48%, low confidence).
+
+P10-2334 — Added RightAnti final-tail bitmap refund retry coverage; verifies no row re-emission and preserves the detached output charge. Existing test file reused; validation pending; estimate unchanged at 43–53% (central 48%, low confidence).
+
+P10-2333 — Added Join RightOuter final-tail match-bitmap refund retry coverage after the final row commit. Existing lifecycle test file reused; validation pending; estimate unchanged at 43–53% (central 48%, low confidence).
+
+P10-2332 — Added Join right-tail cancellation plus match-tracking refund retry coverage, including independent provisional output cleanup. Existing Join cancellation test file reused; validation pending; estimate unchanged at 43–53% (central 48%, low confidence).
+
+P10-2331 — Added canceled Join build-snapshot refund retry coverage. Existing snapshot reservation transfer test file reused; validation pending; estimate unchanged at 43–53% (central 48%, low confidence).
+
+P10-2330 — Added StreamJoin source Close retry coverage after consumer cancellation. Existing source cancellation test file reused; validation pending; estimate unchanged at 43–53% (central 48%, low confidence).
+
+P10-2329 — Added cancellation cleanup propagation retry coverage for the Join/Filter pipeline. Existing module test file reused; validation pending; estimate unchanged at 43–53% (central 48%, low confidence).
+
+P10-2328 — Added Group/Filter/Project/Distinct cancellation cleanup coverage. Existing module test file reused; validation pending; estimate unchanged at 43–53% (central 48%, low confidence).
+
 P10-2324 — Added repeated-failure explicit-close coverage for the real Group→Filter→Project→Distinct pipeline; two consecutive cleanup failures must remain retryable before the third succeeds. Validation pending; overall estimate unchanged at 43–53% (central 48%, low confidence).
 
 P10-2323 — Added a real Group→Filter→Project→Distinct explicit-close retry regression with a transient leaf Close error, asserting ownership survives the first failure and subsequent cleanup is idempotent. Validation pending; overall estimate unchanged at 43–53% (central 48%, low confidence).

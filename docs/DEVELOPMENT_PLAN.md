@@ -4314,3 +4314,12 @@ See `docs/P10-2250.md`, `docs/P10-2249.md`, `docs/QUALITY_GATES.md`, and Issues 
 - Status: 3/4 checkpoints complete (75%); source-level regressions added, executable validation pending.
 
 See `docs/P10-2294.md`.
+
+## P10-2335 — RightAnti final-tail explicit Close refund recovery (2026-12-21)
+
+- [x] Reuse `runtime/table_join_right_anti_tail_retry_test.go` and add explicit-Close recovery after the final unmatched RightAnti row has already been transferred.
+- [x] Assert the failed Close retains the match-bitmap reservation while preserving caller ownership of the emitted row charge.
+- [x] Repair the source ledger and assert a subsequent Close releases the bitmap exactly once and remains idempotent.
+- [ ] Run gofmt and focused RightAnti tail retry tests.
+- [ ] Run runtime/full tests, race, vet, configured fuzz/Unicode checks, and exact-HEAD CI; record each result.
+- Status: 3/5 checkpoints complete (60%); source regression and plan committed, executable validation pending.

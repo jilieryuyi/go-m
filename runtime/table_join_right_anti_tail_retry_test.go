@@ -137,3 +137,77 @@ func TestStreamRightAntiRetriesFinalMatchBitmapRefundWithoutReemitting(t *testin
 		t.Fatalf("terminal Close=%v, want idempotent success", err)
 	}
 }
+
+// P10-2335: Explicit Close must retry a failed RightAnti final-tail bitmap
+// refund without reclaiming the row charge already transferred to the caller.
+func TestStreamRightAntiCloseRetriesFinalMatchBitmapRefund(t *testing.T) {
+	matchOwner := NewEvaluationContextWithLimits(nil, 1024, 1024)
+	matchReservation := newRetainedByteReservation(matchOwner)
+	if err := matchReservation.Reserve(16); err != nil {
+		t.Fatalf("reserve match bitmap: %v", err)
+	}
+	if !matchOwner.releaseBytes(16) {
+		t.Fatal("failed to inject match bitmap refund accounting inconsistency")
+	}
+	rightRow := mustRecord(t,
+		RecordField{Name: "key", Value: NumberFromInt64(12)},
+		RecordField{Name: "tag", Value: TextValue("anti-close")},
+	)
+	iterator := &streamJoinIterator{
+		kind: JoinKindRightAnti,
+		initialized: true,
+		leftDone: true,
+		rightRows: &Table{columns: []TableColumn{{Name: "key"}, {Name: "tag"}}, rows: []Value{rightRow}},
+		trackRight: true,
+		rightMatched: []bool{false},
+		matchTrackingReservation: matchReservation,
+	}
+	outputOwner := NewEvaluationContext()
+	row, ok, err := iterator.Next(outputOwner)
+	if err != nil || !ok {
+		t.Fatalf("RightAnti final tail Next=(ok=%t, err=%v), want emitted row", ok, err)
+	}
+	tag, found, err := row.FieldWithContext("tag", NewEvaluationContext())
+	if err != nil || !found || tag.String() != `"anti-close"` {
+		t.Fatalf("emitted tag=(%v, found=%t, err=%v), want anti-close", tag, found, err)
+	}
+	if iterator.rightTailIndex != 1 || iterator.rightRows != nil {
+		t.Fatalf("final tail state: index=%d rows=%p, want 1/nil", iterator.rightTailIndex, iterator.rightRows)
+	}
+	if iterator.matchTrackingReservation != matchReservation || matchReservation.Bytes() != 16 {
+		t.Fatalf("failed refund ownership: owner=%p bytes=%d",
+			iterator.matchTrackingReservation, matchReservation.Bytes())
+	}
+	if outputOwner.BytesConsumed() == 0 {
+		t.Fatal("RightAnti output charge was not detached to caller")
+	}
+
+	if err := iterator.Close(); err == nil {
+		t.Fatal("Close succeeded with an unrepaired match bitmap refund")
+	}
+	if iterator.matchTrackingReservation != matchReservation || matchReservation.Bytes() != 16 {
+		t.Fatalf("failed Close discarded bitmap ownership: owner=%p bytes=%d",
+			iterator.matchTrackingReservation, matchReservation.Bytes())
+	}
+	if outputOwner.BytesConsumed() == 0 {
+		t.Fatal("failed Close reclaimed the RightAnti row charge already transferred to caller")
+	}
+
+	if err := matchOwner.consumeBytes(16); err != nil {
+		t.Fatalf("repair match bitmap accounting: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close retry after ledger repair: %v", err)
+	}
+	if iterator.matchTrackingReservation != nil || matchReservation.Bytes() != 0 ||
+		matchOwner.BytesConsumed() != 0 {
+		t.Fatalf("Close retry left match bitmap charged: owner=%p reservationBytes=%d contextBytes=%d",
+			iterator.matchTrackingReservation, matchReservation.Bytes(), matchOwner.BytesConsumed())
+	}
+	if outputOwner.BytesConsumed() == 0 {
+		t.Fatal("Close retry refunded the RightAnti row already transferred to caller")
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("repeated terminal Close: %v", err)
+	}
+}

@@ -2791,3 +2791,42 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - Progress: 2/3 checkpoints (cleanup-state panic regression committed and plan recorded; gofmt plus focused/exact-HEAD execution remain pending).
 - Go workflow #24530 (run ID `50716794980`) for test commit `a8fc741e158b63ace294639b5869801e5a7ea64d` completed as `cancelled`; its Jobs response is empty and the commit has no combined status checks.
 - No runner-side formatting or test result is available. Empty-job cancellation is CI scheduling/runner uncertainty, not test success or code failure.
+
+## P10-2335 — RightAnti final-tail explicit Close refund recovery (2026-12-21)
+
+- Added `TestStreamRightAntiCloseRetriesFinalMatchBitmapRefund` to the existing `runtime/table_join_right_anti_tail_retry_test.go`.
+- Covers the explicit-Close path after the final unmatched RightAnti row has already been emitted and the match-bitmap refund has failed. It verifies Close retains bitmap ownership, does not reclaim the detached caller-owned output charge, then releases the bitmap after ledger repair and remains idempotent.
+- Reuses the existing RightAnti tail retry test file; no production change or new test file.
+- Progress: 3/5 checkpoints (regression and plan/status records committed; gofmt and focused/full executable validation pending).
+- The prior exact-HEAD Go workflow #24632 (run ID `50723697838`) was pending with an empty Jobs list at inspection. This provides no test result. The new commit's exact-HEAD CI must be inspected separately.
+
+## P10-2334 — RightAnti final-tail match bitmap refund retry (2026-12-21)
+
+- Added `TestStreamRightAntiRetriesFinalMatchBitmapRefundWithoutReemitting` to the same existing RightAnti tail retry test file. The final row remains emitted exactly once while a failed bitmap refund stays owned and retryable; the detached output charge remains caller-owned.
+- No production change or new test file. Exact-HEAD workflow #24632 remains pending with no jobs; gofmt/test execution unverified.
+
+## P10-2333 — Join right-tail snapshot refund retry (2026-12-21)
+
+- Added final RightOuter tail commit coverage to the existing Join right-tail snapshot lifecycle test file. Verifies output transfer is not replayed and match-bitmap refund ownership remains retryable.
+- No local test execution claimed; exact-HEAD CI unverified.
+
+## P10-2332 — Join match-tracking cleanup after right-tail cancellation (2026-12-21)
+
+- Added cancellation plus failed match-bitmap refund recovery coverage to the existing Join cancel/Close retry test file. Verifies independent output-reservation cleanup and successful retry after ledger repair.
+- No local test execution claimed; exact-HEAD CI unverified.
+
+## P10-2331 — Canceled Join build-snapshot cleanup retry (2026-12-21)
+
+- Added canceled-initialization snapshot refund retry coverage to the existing snapshot reservation transfer test file. Exact-HEAD validation remains pending.
+
+## P10-2330 — StreamJoin source cleanup retry after cancellation (2026-12-21)
+
+- Added source Close retry coverage after consumer cancellation to the existing Join source cancellation test file. Exact-HEAD validation remains pending.
+
+## P10-2329 — Cancellation cleanup propagation (2026-12-21)
+
+- Added Filter pipeline cleanup retry coverage after cancellation and recorded workflow cancellation; executable validation remains pending.
+
+## P10-2328 — Cancellation cleanup coverage (2026-12-21)
+
+- Added Group/Filter/Project/Distinct cancellation cleanup regression coverage in existing module test files; executable validation remains pending.
