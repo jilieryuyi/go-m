@@ -130,6 +130,26 @@ func writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(
 	if ops.CreateTemp == nil || ops.Rename == nil || ops.Remove == nil || ops.SyncDirectory == nil {
 		return fmt.Errorf("WAL recovery journal write operations are incomplete")
 	}
+	// A phase update is often made on the caller's in-memory journal value.
+	// The first write may have filled phase timestamps only in its local copy,
+	// so inherit already-persisted immutable timestamps before validating the
+	// next phase. Otherwise a later write invents a different timestamp and
+	// either rejects a valid transition or rewrites the phase history.
+	previous, previousFound, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path)
+	if err != nil {
+		return fmt.Errorf("validate existing WAL recovery journal before update: %w", err)
+	}
+	if previousFound && previous.Version == resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1 &&
+		journal.Version == previous.Version && journal.OperationID == previous.OperationID &&
+		journal.MetadataSHA256 == previous.MetadataSHA256 && journal.PID == previous.PID &&
+		journal.RecordedStartTicks == previous.RecordedStartTicks && journal.RecordedBootID == previous.RecordedBootID &&
+		journal.CreatedAt.Equal(previous.CreatedAt) && journal.PreparedAt.Equal(previous.PreparedAt) &&
+		journal.TimestampsEstimated == previous.TimestampsEstimated {
+		if journal.QuarantinedAt.IsZero() { journal.QuarantinedAt = previous.QuarantinedAt }
+		if journal.OriginalRemovedAt.IsZero() { journal.OriginalRemovedAt = previous.OriginalRemovedAt }
+		if journal.CompletedAt.IsZero() { journal.CompletedAt = previous.CompletedAt }
+	}
+
 	now := time.Now().UTC()
 	if journal.OperationID == "" {
 		id, err := newResourceRecoveryTaskConsumerWALLockRecoveryOperationIDV1()
@@ -139,9 +159,16 @@ func writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(
 	if journal.CreatedAt.IsZero() { journal.CreatedAt = now }
 	if journal.PreparedAt.IsZero() { journal.PreparedAt = journal.CreatedAt }
 	if journal.UpdatedAt.IsZero() || now.After(journal.UpdatedAt) { journal.UpdatedAt = now }
-	if journal.Phase == "quarantined" && journal.QuarantinedAt.IsZero() { journal.QuarantinedAt = now }
-	if journal.Phase == "original-removed" && journal.OriginalRemovedAt.IsZero() { journal.OriginalRemovedAt = now }
-	if journal.Phase == "complete" && journal.CompletedAt.IsZero() { journal.CompletedAt = now }
+	phaseRank := resourceRecoveryTaskConsumerWALLockRecoveryJournalPhaseRankV1(journal.Phase)
+	if phaseRank >= resourceRecoveryTaskConsumerWALLockRecoveryJournalPhaseRankV1("quarantined") && journal.QuarantinedAt.IsZero() {
+		journal.QuarantinedAt = now
+	}
+	if phaseRank >= resourceRecoveryTaskConsumerWALLockRecoveryJournalPhaseRankV1("original-removed") && journal.OriginalRemovedAt.IsZero() {
+		journal.OriginalRemovedAt = now
+	}
+	if phaseRank >= resourceRecoveryTaskConsumerWALLockRecoveryJournalPhaseRankV1("complete") && journal.CompletedAt.IsZero() {
+		journal.CompletedAt = now
+	}
 	if journal.Version != resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1 || !validResourceRecoveryTaskConsumerWALLockRecoveryOperationIDV1(journal.OperationID) || journal.CreatedAt.IsZero() || journal.PreparedAt.IsZero() || journal.UpdatedAt.Before(journal.CreatedAt) || !validResourceRecoveryTaskConsumerWALLockMetadataDigestV1(journal.MetadataSHA256) || journal.PID <= 0 || journal.RecordedStartTicks == 0 || !validResourceRecoveryTaskConsumerWALBootIDV1(journal.RecordedBootID) {
 		return fmt.Errorf("invalid WAL lock recovery journal identity")
 	}
@@ -175,9 +202,7 @@ func writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(
 		journal.UpdatedAt.Before(journal.CompletedAt) {
 		return fmt.Errorf("WAL recovery journal phase timestamps are out of order")
 	}
-	if previous, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path); err != nil {
-		return fmt.Errorf("validate existing WAL recovery journal before update: %w", err)
-	} else if found {
+	if previousFound {
 		if previous.MetadataSHA256 != journal.MetadataSHA256 || previous.PID != journal.PID ||
 			previous.RecordedStartTicks != journal.RecordedStartTicks || previous.RecordedBootID != journal.RecordedBootID {
 			return fmt.Errorf("WAL recovery journal identity cannot change during an operation")

@@ -1,3 +1,11 @@
+## P10-2367 — Preserve persisted WAL recovery phase timestamps across retries (2026-12-21)
+
+- [x] Trace broad WAL recovery failures to the journal writer filling phase timestamps in a by-value local copy, while the recovery caller advances the original in-memory value.
+- [x] Inherit already-persisted immutable phase timestamps from the existing journal before validating a later phase update.
+- [x] Add a single focused regression in the existing WAL recovery test file covering prepared → quarantined → original-removed → complete updates from the same caller value.
+- [ ] Run focused WAL recovery tests, gofmt, full Unit Tests, Vet, Race, maintained Fuzz campaigns, pinned Unicode validation, and exact-HEAD CI; investigate remaining independent failures.
+- Status: 3/4 checkpoints complete (75%); production fix and regression committed, validation pending.
+
 ## P10-2366 — Correct Join cleanup and persistent tracker retry assertions (2026-12-21)
 
 - [x] Trace Join Close balance failures to the test helper omitting the outer validating iterator's schema-index reservation, which Close correctly releases alongside streaming-join reservations.
