@@ -2112,3 +2112,12 @@
 - [x] Add colocated Runtime regressions for close failure after successful removal and combined removal/close failures; verify the lock ownership and removal outcomes.
 - [ ] Run gofmt, focused WAL Manifest lock tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; fix actionable failures.
 - Status: 4/5 checkpoints complete (80%); implementation and colocated regressions committed, runner-backed validation pending.
+
+
+## P10-2621 — WAL segment verified-read close error aggregation (2026-12-22)
+
+- [x] Audit verified segment reads and identify ignored file-handle close failures after opened-file stat errors and inode-identity mismatch.
+- [x] Preserve read/stat/identity errors together with close failures; also join simultaneous io.ReadAll and Close errors.
+- [x] Add colocated regression coverage for combined read/close failures and the no-close-error primary-error path.
+- [ ] Run gofmt, focused WAL segment/Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); implementation and colocated regression committed, runner-backed validation pending.
