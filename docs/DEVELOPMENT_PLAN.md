@@ -1336,3 +1336,11 @@
 - [x] Add a colocated regression with two pools: the first cleanup fails, the second cleanup fails while canceling the context, the returned error must match both cleanup causes and context.Canceled, and the rendered aggregate must retain deterministic pool order.
 - [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 3/4 checkpoints complete (75%); production fix and colocated regression committed, validation pending.
+
+## P10-2531 — Do not retry a replacement resource through a stale dependency lease (2026-12-22)
+
+- [x] Identify the stale-key identity hazard in dependency cleanup recovery: a completed dependency lease can outlive its map entry while another resource reuses the same pool/key.
+- [x] Compare the pool's current entry pointer with the original lease entry before attempting dependency cleanup recovery.
+- [x] Add a colocated regression proving a released lease is not considered current after its key is reused, while the replacement lease is current.
+- [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 3/4 checkpoints complete (75%); production guard and colocated identity regression committed, validation pending.
