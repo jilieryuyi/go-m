@@ -732,3 +732,128 @@ func TestStreamJoinCachesSourceAndEqualityRetryDiagnosticsAcrossOutputReservatio
 			source.closeCalls, equalityChild.calls)
 	}
 }
+
+type joinStagedCleanupDiagnosticIterator struct {
+	calls      int
+	completeAt int
+	pending    bool
+	firstErr   error
+	retryErr   error
+}
+
+func (it *joinStagedCleanupDiagnosticIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *joinStagedCleanupDiagnosticIterator) Close() error {
+	it.calls++
+	if it.calls >= it.completeAt {
+		it.pending = false
+		return it.retryErr
+	}
+	return it.firstErr
+}
+
+func (it *joinStagedCleanupDiagnosticIterator) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+// Independent cleanup owners can finish on different Close attempts. A
+// completed source diagnostic must survive while Equality and output refund
+// remain pending, without retrying the already-detached source.
+func TestStreamJoinPreservesCompletedSourceDiagnosticAcrossStaggeredEqualityAndOutputRetries(t *testing.T) {
+	ctx := NewEvaluationContext()
+	equalityReservation := newRetainedByteReservation(ctx)
+	if err := equalityReservation.Reserve(valueEqualityPairRetainedBytes); err != nil {
+		t.Fatalf("reserve equality frame: %v", err)
+	}
+	outputReservation := newRetainedByteReservation(ctx)
+	if err := outputReservation.Reserve(24); err != nil {
+		t.Fatalf("reserve pending output: %v", err)
+	}
+	if !ctx.releaseBytes(24) {
+		t.Fatal("failed to prepare output reservation refund fault")
+	}
+
+	sourceFailure := errors.New("staged source cleanup remains pending")
+	sourceDiagnostic := errors.New("staged source cleanup completed with diagnostic")
+	source := &joinStagedCleanupDiagnosticIterator{
+		pending: true, completeAt: 2, firstErr: sourceFailure, retryErr: sourceDiagnostic,
+	}
+	equalityFailure := errors.New("staged Equality cleanup remains pending")
+	equalityDiagnostic := errors.New("staged Equality cleanup completed with diagnostic")
+	equalityChild := &joinStagedCleanupDiagnosticIterator{
+		pending: true, completeAt: 3, firstErr: equalityFailure, retryErr: equalityDiagnostic,
+	}
+	equality := &valueEqualityState{
+		pending: []valueEqualityPair{{leftTableIterator: equalityChild}},
+		pendingReservation: equalityReservation,
+	}
+	iterator := &streamJoinIterator{
+		left: source, pendingEquality: equality, outputReservation: outputReservation,
+	}
+
+	firstErr := iterator.Close()
+	for _, want := range []error{sourceFailure, equalityFailure} {
+		if !errors.Is(firstErr, want) {
+			t.Errorf("first Close() = %v, want %v", firstErr, want)
+		}
+	}
+	if !strings.Contains(firstErr.Error(), "join pending output reservation release") {
+		t.Fatalf("first Close() = %v, want output refund failure", firstErr)
+	}
+
+	secondErr := iterator.Close()
+	if !errors.Is(secondErr, sourceDiagnostic) || !errors.Is(secondErr, equalityFailure) ||
+		!strings.Contains(secondErr.Error(), "join pending output reservation release") {
+		t.Fatalf("second Close() = %v, want completed source diagnostic plus pending Equality/output failures", secondErr)
+	}
+	if errors.Is(secondErr, sourceFailure) || iterator.left != nil ||
+		iterator.pendingEquality != equality || iterator.outputReservation != outputReservation ||
+		source.calls != 2 || equalityChild.calls != 2 ||
+		equalityReservation.Bytes() != valueEqualityPairRetainedBytes {
+		t.Fatalf("second-attempt ownership: source=%p equality=%p output=%p calls=%d/%d equalityBytes=%d err=%v",
+			iterator.left, iterator.pendingEquality, iterator.outputReservation,
+			source.calls, equalityChild.calls, equalityReservation.Bytes(), secondErr)
+	}
+
+	thirdErr := iterator.Close()
+	if !errors.Is(thirdErr, sourceDiagnostic) || !errors.Is(thirdErr, equalityDiagnostic) ||
+		strings.Contains(thirdErr.Error(), "join pending output reservation release") {
+		// The output refund is still intentionally broken and must remain visible.
+		if !strings.Contains(thirdErr.Error(), "join pending output reservation release") {
+			t.Fatalf("third Close() = %v, want both completed diagnostics and output refund failure", thirdErr)
+		}
+	}
+	if !errors.Is(thirdErr, sourceDiagnostic) || !errors.Is(thirdErr, equalityDiagnostic) ||
+		!strings.Contains(thirdErr.Error(), "join pending output reservation release") {
+		t.Fatalf("third Close() = %v, want both diagnostics plus output refund failure", thirdErr)
+	}
+	if iterator.left != nil || iterator.pendingEquality != nil ||
+		iterator.outputReservation != outputReservation || source.calls != 2 ||
+		equalityChild.calls != 3 || equalityReservation.Bytes() != 0 {
+		t.Fatalf("third-attempt ownership: source=%p equality=%p output=%p calls=%d/%d equalityBytes=%d",
+			iterator.left, iterator.pendingEquality, iterator.outputReservation,
+			source.calls, equalityChild.calls, equalityReservation.Bytes())
+	}
+
+	if err := ctx.consumeBytes(24); err != nil {
+		t.Fatalf("restore output accounting: %v", err)
+	}
+	finalErr := iterator.Close()
+	if !errors.Is(finalErr, sourceDiagnostic) || !errors.Is(finalErr, equalityDiagnostic) ||
+		strings.Contains(finalErr.Error(), "join pending output reservation release") {
+		t.Fatalf("final Close() = %v, want both completed diagnostics without transient refund failure", finalErr)
+	}
+	if iterator.outputReservation != nil || outputReservation.Bytes() != 0 ||
+		ctx.BytesConsumed() != 0 || source.calls != 2 || equalityChild.calls != 3 {
+		t.Fatalf("final cleanup: output=%p bytes=%d context=%d calls=%d/%d",
+			iterator.outputReservation, outputReservation.Bytes(), ctx.BytesConsumed(),
+			source.calls, equalityChild.calls)
+	}
+	if err := iterator.Close(); !errors.Is(err, sourceDiagnostic) ||
+		!errors.Is(err, equalityDiagnostic) || source.calls != 2 || equalityChild.calls != 3 {
+		t.Fatalf("terminal Close() = %v, calls=%d/%d; want cached diagnostics without retries",
+			err, source.calls, equalityChild.calls)
+	}
+}
