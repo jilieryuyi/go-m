@@ -1,3 +1,10 @@
+## P10-2257 regression assertion completion (2026-12-21)
+
+- Added the missing assertion to the existing `TestGroupIteratorsContainChildCleanupStateProbePanics`: after the first `Close` leaves child cleanup pending because its cleanup-state probe panics, a subsequent closed `Next` must expose both the child close error and the contained probe-panic diagnostic.
+- This specifically exercises both materialized Lazy Group and Local Streaming Group using the existing table-driven test; no new test file was added.
+- Regression assertion commit: `cab0c9975436dbe77ff7f27a60b345613e2fbf72`.
+- Validation remains pending. The push-run lookup has not yet exposed a workflow run for this commit; earlier runs #24336–#24338 were cancelled with no jobs, and #24339 remained pending with an empty Jobs list. Do not infer a test result from dispatch status.
+
 ## P10-2257 CI dispatch recheck (2026-12-21)
 
 - Implementation commit `e497b1259159137adfad94c966271b9705d43847` triggered run [50706406749](https://github.com/jilieryuyi/go-m/actions/runs/50706406749) (#24336), cancelled with no job records.
