@@ -696,3 +696,19 @@ func TestMSourceTableViewOnGroupReceivesNormalizedKeysAndAggregations(t *testing
 		t.Fatalf("OnGroup normalized argument result=%v, want 1", value)
 	}
 }
+
+
+func TestMSourceTableViewOnSelectColumnsReceivesRequestedColumns(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1, name = "a"], [id = 2, name = "b"]}),
+		view = Table.View(base, [OnSelectColumns = (columns as list) =>
+			if List.Count(columns) = 1 and List.Contains(columns, "id")
+			then Table.SelectColumns(base, {"id"})
+			else error "unexpected OnSelectColumns arguments"])
+	in
+		Table.ColumnCount(Table.SelectColumns(view, {"id"}))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "1" {
+		t.Fatalf("OnSelectColumns normalized argument result=%v, want 1", value)
+	}
+}
