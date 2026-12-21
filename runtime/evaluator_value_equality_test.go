@@ -118,9 +118,10 @@ func TestValueEqualityDoesNotTreatTypedNilCallablesAsIdentical(t *testing.T) {
 }
 
 type retryableEqualityCloseIterator struct {
-	calls    int
-	pending  bool
-	closeErr error
+	calls                  int
+	pending                bool
+	closeErr               error
+	closeFailuresRemaining int
 }
 
 func (it *retryableEqualityCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
@@ -129,6 +130,11 @@ func (it *retryableEqualityCloseIterator) Next(*EvaluationContext) (Value, bool,
 
 func (it *retryableEqualityCloseIterator) Close() error {
 	it.calls++
+	if it.closeFailuresRemaining > 0 {
+		it.closeFailuresRemaining--
+		it.pending = true
+		return it.closeErr
+	}
 	if it.calls == 1 {
 		it.pending = true
 		return it.closeErr
