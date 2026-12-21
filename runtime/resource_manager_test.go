@@ -1346,6 +1346,79 @@ func TestResourceManagerCloseRetriesSharedDependencyOnLaterCloseWithoutRepeating
 	}
 }
 
+
+func TestResourceManagerCloseAggregatesCrossPoolFailuresAndRecoversOnlyFailedEntries(t *testing.T) {
+	manager := NewResourceManager()
+	var allowRecovery atomic.Bool
+	var alphaCalls, betaCalls, healthyCalls atomic.Int32
+	alphaErr := errors.New("alpha pool cleanup unavailable")
+	betaErr := errors.New("beta pool cleanup unavailable")
+	acquire := func(pool, key string, calls *atomic.Int32, failure error) {
+		t.Helper()
+		lease, _, err := manager.Acquire(context.Background(), pool, key, func(context.Context) (any, func(context.Context) error, error) {
+			return key, func(context.Context) error {
+				calls.Add(1)
+				if !allowRecovery.Load() && failure != nil {
+					return failure
+				}
+				return nil
+			}, nil
+		})
+		if err != nil {
+			t.Fatalf("acquire %s/%s: %v", pool, key, err)
+		}
+		if failure != nil {
+			if err := lease.Release(context.Background()); !errors.Is(err, failure) {
+				t.Fatalf("initial release %s/%s error = %v, want %v", pool, key, err, failure)
+			}
+		}
+	}
+	acquire("zeta", "failed-zeta", &betaCalls, betaErr)
+	acquire("alpha", "failed-alpha", &alphaCalls, alphaErr)
+	acquire("middle", "healthy", &healthyCalls, nil)
+
+	closeErr := manager.Close(context.Background())
+	if !errors.Is(closeErr, alphaErr) || !errors.Is(closeErr, betaErr) {
+		t.Fatalf("first Close error = %v, want both cross-pool cleanup failures", closeErr)
+	}
+	if got := alphaCalls.Load(); got < 2 {
+		t.Fatalf("alpha cleanup calls after failed Close = %d, want initial failure and Close retry", got)
+	}
+	if got := betaCalls.Load(); got < 2 {
+		t.Fatalf("beta cleanup calls after failed Close = %d, want initial failure and Close retry", got)
+	}
+	if got := healthyCalls.Load(); got != 1 {
+		t.Fatalf("healthy cleanup calls after failed Close = %d, want exactly 1", got)
+	}
+	if stats := manager.Stats(); stats.Entries != 2 || stats.FailedCleanup != 2 || stats.ActiveLeases != 0 {
+		t.Fatalf("manager stats after aggregated failures = %+v, want only two failed entries retained", stats)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation after aggregated failures: %v", err)
+	}
+
+	alphaBefore, betaBefore := alphaCalls.Load(), betaCalls.Load()
+	allowRecovery.Store(true)
+	if err := manager.Close(context.Background()); err != nil {
+		t.Fatalf("second Close should recover both failed pools: %v", err)
+	}
+	if got := alphaCalls.Load(); got != alphaBefore+1 {
+		t.Fatalf("alpha cleanup calls during recovery = %d, want one retry", got-alphaBefore)
+	}
+	if got := betaCalls.Load(); got != betaBefore+1 {
+		t.Fatalf("beta cleanup calls during recovery = %d, want one retry", got-betaBefore)
+	}
+	if got := healthyCalls.Load(); got != 1 {
+		t.Fatalf("healthy cleanup repeated during recovery: calls = %d, want 1", got)
+	}
+	if stats := manager.Stats(); stats.Entries != 0 || stats.ActiveLeases != 0 || stats.FailedCleanup != 0 || stats.Releasing != 0 || !stats.Closed {
+		t.Fatalf("manager stats after cross-pool recovery = %+v, want closed and fully drained", stats)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation after cross-pool recovery: %v", err)
+	}
+}
+
 func TestResourceManagerDistinctPrimariesShareDependencyLease(t *testing.T) {
 	manager := NewResourceManager()
 	var dependencyFactoryCalls, dependencyCleanupCalls atomic.Int32
