@@ -91,3 +91,61 @@ func TestTransformRowsReachingEOFDoesNotReopenSource(t *testing.T) {
 	}
 	if opens != 1 || closes != 1 { t.Fatalf("source opens/closes=%d/%d, want 1/1",opens,closes) }
 }
+
+
+type retryableTransformRowsCloseIterator struct {
+	closeCalls int
+	pending bool
+	closeFailure error
+}
+
+func (it *retryableTransformRowsCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *retryableTransformRowsCloseIterator) Close() error {
+	it.closeCalls++
+	if it.pending {
+		it.pending = false
+		return it.closeFailure
+	}
+	return nil
+}
+
+func (it *retryableTransformRowsCloseIterator) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+func TestTransformRowsRetriesPendingSourceCloseAfterTerminalPublication(t *testing.T) {
+	closeFailure := errors.New("temporary source close failure")
+	source := &retryableTransformRowsCloseIterator{pending: true, closeFailure: closeFailure}
+	opens := 0
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		opens++
+		return source, nil
+	})
+	if err != nil { t.Fatal(err) }
+	identity := FunctionValue(&NativeFunction{
+		Name: "Identity",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) { return args[0], nil },
+	})
+	result, err := tableTransformRows([]Value{TableValue(table), identity}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	_, firstErr := result.ListItem(NewEvaluationContext(), 0)
+	if !errors.Is(firstErr, closeFailure) {
+		t.Fatalf("first ListItem error=%v, want initial close failure", firstErr)
+	}
+	if source.closeCalls != 1 { t.Fatalf("Close calls after first attempt=%d, want 1", source.closeCalls) }
+	_, secondErr := result.ListItem(NewEvaluationContext(), 0)
+	if secondErr == nil || !errors.Is(secondErr, ErrListIndexOutOfRange) {
+		t.Fatalf("second ListItem error=%v, want cached EOF after successful cleanup retry", secondErr)
+	}
+	if source.closeCalls != 2 { t.Fatalf("Close calls after retry=%d, want 2", source.closeCalls) }
+	if opens != 1 { t.Fatalf("source opens=%d, want 1", opens) }
+	_, thirdErr := result.ListItem(NewEvaluationContext(), 0)
+	if thirdErr == nil || !errors.Is(thirdErr, ErrListIndexOutOfRange) {
+		t.Fatalf("third ListItem error=%v, want stable cached EOF", thirdErr)
+	}
+	if source.closeCalls != 2 { t.Fatalf("Close calls after cached EOF=%d, want 2", source.closeCalls) }
+}
