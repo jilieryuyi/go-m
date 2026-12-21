@@ -2733,3 +2733,13 @@
 - [x] Populate the field in the executor and add colocated mismatch/matching/legacy compatibility regressions.
 - [ ] Run gofmt, focused Retention Intent/Executor/Anchor tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: 4/5 checkpoints complete (80%); implementation and regressions committed, runner validation pending.
+
+## P10-2688 — WAL Retention Finalizer quarantine recovery and identity revalidation (2026-12-22)
+
+- [x] Audit the Manifest/Intent gates, selected-segment unreferenced check, size/hash validation, and quarantine deletion flow.
+- [x] Revalidate the exact moved inode and its immutable byte size/SHA-256 after quarantine rename, closing the in-place mutation window between pre-move verification and unlink.
+- [x] Recover selected files stranded in `.wal-retention-quarantine-*` after a crash between rename and unlink; do not treat a missing original pathname alone as proof of deletion.
+- [x] Sync the quarantine directory after unlink and sync parent namespace changes before retiring quarantine directories.
+- [x] Add colocated regressions for stranded-quarantine recovery, digest mismatch preservation, and same-inode post-move mutation; no new test file.
+- [ ] Run gofmt, focused Finalizer/Executor/Manifest/Anchor tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: 5/6 checkpoints complete (83%); implementation and regressions committed, runner validation pending.
