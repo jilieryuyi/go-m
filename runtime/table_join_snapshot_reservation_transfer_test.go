@@ -208,3 +208,68 @@ func TestStreamJoinInitializeCancellationAfterSnapshotTransferKeepsRetryableOwne
 			owner.BytesConsumed(), canceled.BytesConsumed(), retry.BytesConsumed())
 	}
 }
+
+
+// P10-2331: a canceled build retains its completed right-side snapshot.
+// If explicit Close cannot refund that snapshot's reservation, the Join must
+// keep the reservation owner reachable and retry the refund on a later Close.
+func TestStreamJoinCloseRetriesCanceledBuildSnapshotRefund(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	rightRow := lazyRecordValue([]LazyRecordField{
+		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			cancel()
+			return NumberFromInt64(7), nil
+		})},
+	})
+	right := &Table{
+		columns: []TableColumn{{Name: "key"}},
+		rows:    []Value{rightRow},
+	}
+	iterator := &streamJoinIterator{
+		left:      &sliceTableIterator{},
+		right:     right,
+		leftKeys:  []string{"id"},
+		rightKeys: []string{"key"},
+		kind:      JoinKindInner,
+	}
+	first := NewEvaluationContextWithContext(host)
+	if err := iterator.initialize(first); !errors.Is(err, context.Canceled) {
+		t.Fatalf("initialize error=%v, want context.Canceled", err)
+	}
+	reservation := iterator.materializedRightReservation
+	snapshot := iterator.materializedRight
+	if reservation == nil || snapshot == nil || reservation.Bytes() == 0 {
+		t.Fatal("canceled build did not retain its completed snapshot and reservation")
+	}
+	retainedBytes := reservation.Bytes()
+	if !first.releaseBytes(retainedBytes) {
+		t.Fatal("failed to inject snapshot reservation accounting inconsistency")
+	}
+
+	firstCloseErr := iterator.Close()
+	if firstCloseErr == nil || !strings.Contains(firstCloseErr.Error(), "build snapshot reservation release") {
+		t.Fatalf("first Close=%v, want build snapshot refund error", firstCloseErr)
+	}
+	if iterator.materializedRightReservation != reservation || reservation.Context() != first {
+		t.Fatal("failed Close lost snapshot reservation ownership")
+	}
+	if iterator.materializedRight != nil {
+		t.Fatal("Close retained the completed snapshot after dropping its data references")
+	}
+	if err := first.consumeBytes(retainedBytes); err != nil {
+		t.Fatalf("repair snapshot reservation ledger: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close retry=%v, want successful snapshot refund", err)
+	}
+	if iterator.materializedRightReservation != nil || reservation.Bytes() != 0 {
+		t.Fatal("successful Close retry left snapshot reservation attached")
+	}
+	if first.BytesConsumed() != 0 {
+		t.Fatalf("snapshot owner retains %d bytes after retry, want 0", first.BytesConsumed())
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("terminal Close=%v, want idempotent success", err)
+	}
+}
