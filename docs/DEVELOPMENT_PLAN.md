@@ -1,3 +1,16 @@
+## P10-2252 — Remove per-row temporary Table construction from validating iterator
+
+- [x] Trace `validatingTableIterator.Next` and confirm the eager normalization path calls `newTableWithContext(columns, []Value{row}, context)` once per source row.
+- [x] Confirm that this constructs and permanently detaches a per-row schema lookup reservation, schema snapshot reservation, one-row container reservation, and normalized record allocation; only the normalized record is needed after the call returns.
+- [x] Confirm cancellation and transient byte-budget failures must retain both the acquired source row and, after successful normalization, the normalized row until row-budget admission succeeds.
+- [ ] Extract a shared single-row normalization primitive from `newTableWithContext` so eager construction and iterator normalization retain identical schema ordering, duplicate/unknown/missing-field checks, optional-column behavior, explicit-null/type conformance, and lazy-row behavior.
+- [ ] Give the iterator a stable schema lookup index rather than rebuilding the name-to-index map for each row; account its lifetime explicitly and release it on Close.
+- [ ] Charge only the output row's retained allocation plus genuinely live scratch; refund scratch on all paths and do not charge a temporary Table/schema/rows container per row.
+- [ ] Add consolidated tests in `runtime/table_iterator_test.go` for value equivalence, malformed rows, optional/null/type semantics, cancellation retry, transient budget retry, exact byte accounting, and Close release.
+- [ ] Benchmark large eager lazy-source scans and compare allocations/bytes per row before and after.
+- [ ] Validate focused tests, runtime suite, race, vet, and full CI on one exact HEAD before marking complete.
+- Status: audit complete; implementation deliberately not committed until shared constructor semantics and accounting can be preserved and tested.
+
 ## P10-2251 — Repair Linux WAL recovery test imports and CI formatting gate
 
 - [x] Restore runner execution evidence on the 2026-12-21 push workflow; verify checkout and Go 1.22.12 setup.
