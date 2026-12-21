@@ -4107,3 +4107,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Corrected only the import order in the existing `runtime/evaluator_value_equality_staggered_cleanup_test.go`; committed as `a3d50e41929ec75985c8a4c2475d8d277109c139`. No test logic/assertions, production code, or test-file count changed. Re-fetched the file and verified the import block is now ordered `context, errors, fmt, strings, testing`.
 - Prior Go run #25063 / `50823324675` was observed as `cancelled` (not a test failure); it exposed no jobs. Run #25065 / `50823490094` was pending for the previous documentation HEAD when last observed; the workflow lookup for the new source SHA has not yet returned a run. No test or gate result is claimed.
 - P10-2430 added to the plan at 2/4 (50%). Next: exact-HEAD gofmt and focused ValueEquality tests, then all required CI gates; continue without waiting idle for hosted runner allocation.
+
+
+## 2026-12-21 follow-up — grouped Runtime coverage review and CI queue
+
+- Reviewed the consolidated ValueEquality test inventory: 14 staggered-cleanup tests remain together in `runtime/evaluator_value_equality_staggered_cleanup_test.go`; the broader equality behavior tests remain in `runtime/evaluator_value_equality_test.go` (13 tests) and resumable traversal tests in `runtime/evaluator_equality_resume_test.go` (24 tests). No extra test files were created.
+- Reviewed delayed Table.Buffer coverage in its existing test file (31 tests) and List.Buffer budget coverage in its existing test file (1 table-driven test). This confirms the module grouping convention is being maintained; it is an inventory/review, not a claim that these tests passed.
+- Source-fix push run #25066 / `50823619932` was cancelled after a subsequent push; latest run #25068 / `50823690083` targets HEAD `30ceca1ff12dff835a7f021fdb48f3accb5b63b0`, remains `pending`, and currently exposes zero jobs. Hosted execution is therefore still unavailable; no test gate is marked passed.
+- Continue with exact-HEAD gofmt and focused test execution when a runner becomes available, then inspect every configured CI gate and remediate failures without stopping other work.
