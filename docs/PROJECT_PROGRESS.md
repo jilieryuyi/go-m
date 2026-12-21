@@ -1306,3 +1306,9 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 
 - Hardened the durable Manifest decoder to reject trailing JSON values instead of accepting a valid first object and ignoring appended content.
 - Added colocated regression coverage for second object/scalar rejection and whitespace acceptance; no new test file. Exact-HEAD formatting and test execution remain pending. P10-2685: 3/4 (75%).
+
+
+## 2026-12-22 — P10-2686 WAL Retention Manifest digest inequality
+
+- Added a consistency guard rejecting identical nonzero source/target Manifest digests for consecutive generations, preserving the legacy both-zero V1 compatibility path.
+- Added a colocated regression to the existing Intent test file; no new test file. Exact-HEAD formatting and test execution remain pending. P10-2686: 3/4 (75%).
