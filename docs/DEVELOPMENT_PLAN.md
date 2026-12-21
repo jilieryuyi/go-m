@@ -2879,3 +2879,11 @@
 - [x] Review retry behavior when multiple quarantine directories coexist; empty directories are retired while non-empty/unrelated entries are preserved.
 - [ ] Run gofmt, focused retention tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
 - Status: 4/5 checkpoints complete (80%); retry and unrelated-entry regressions committed, executable validation pending.
+
+
+## P10-2703 — Fail-closed recovery for duplicate WAL quarantine candidates (2026-12-22)
+
+- [x] Preflight quarantine directories before mutation and reject more than one candidate for the same selected segment filename.
+- [x] Add a colocated regression proving duplicate candidates remain byte-for-byte intact when recovery rejects the ambiguous state.
+- [ ] Review preflight behavior for non-regular candidates, concurrent external mutation, and stale empty quarantine directories; then run gofmt, focused tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (67%); fail-closed implementation and regression committed, review and executable validation pending.
