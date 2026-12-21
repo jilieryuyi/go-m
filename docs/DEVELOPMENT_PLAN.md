@@ -2244,3 +2244,11 @@
 - [x] Verify release refuses to remove the replacement directory, still closes the owned handle exactly once, and preserves the Close error.
 - [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
 - Status: 2/3 checkpoints complete (67%); regression committed, runner-backed validation pending.
+
+
+## P10-2635 — Preserve WAL lock wait deadline cause (2026-12-22)
+
+- [x] Add a colocated regression for lock contention with an already-expired context deadline.
+- [x] Assert both the WAL-locked sentinel and context.DeadlineExceeded remain discoverable through errors.Is.
+- [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (67%); deadline regression committed, runner-backed validation pending.
