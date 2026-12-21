@@ -4123,3 +4123,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Confirmed the same offending expression remained in current main's `TestValidatingIteratorTransfersSchemaReservationAcrossContexts`. Corrected it to an explicit `int64(...)` conversion in the existing `runtime/table_iterator_test.go`; the intended 202-byte accounting baseline and all assertions are unchanged.
 - No production code, test behavior, assertions, or file count changed. P10-2431 is 2/4 (50%); focused test and exact-HEAD Unit/Vet/Race/Fuzz/Unicode/Runner gates remain open.
 - Latest pre-fix exact-main Go run #25069 / `50823951232` targets `601b1a75e0a8416e839d0f72f3f5127c900c5594` and remains Pending with zero jobs. The fix commit will trigger a fresh main workflow; only that resulting SHA can validate this correction.
+
+
+## 2026-12-21 checkpoint — P10-2431 fix awaiting exact-HEAD CI
+
+- Current main HEAD: `71ee335e4bf05e923857cb721c8ef44d6a1ae3e3`; the latest commit fixes the Runtime test constant type in the existing `runtime/table_iterator_test.go` and makes no production-code or test-assertion changes.
+- Go workflow #25070 / run `50824838632` targets this exact SHA. At inspection it was `pending`, and the Jobs API returned zero jobs; this is runner-queue status, not a pass or a test failure.
+- P10-2431 remains 2/4 (50%); focused validating-iterator test, Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner-smoke gates are not yet verified on this SHA.
+- Keep the grouped Runtime test-consolidation tasks P10-2422, P10-2421 and P10-2415 open until exact-HEAD formatting and execution evidence exists. Continue development without treating a pending CI run as a blocker; repair any actionable failure once jobs execute.
