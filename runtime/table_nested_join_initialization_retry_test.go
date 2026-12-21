@@ -212,3 +212,65 @@ func TestNestedJoinCancellationReleasesSnapshotsAndIndexBeforeRetry(t *testing.T
 		t.Fatalf("right key evaluations = %d; want cached single successful evaluation", rightKeyCalls)
 	}
 }
+
+
+// RightAnti discards every matched left row. Its temporary match slice must
+// be refunded per row rather than accumulating until the whole join returns.
+func TestNestedJoinRightAntiRefundsDiscardedMatchStagingPerLeftRow(t *testing.T) {
+	leftOne := joinTestTable(t, []TableColumn{{Name: "id"}},
+		joinTestNumberRow(t, RecordField{Name: "id", Value: NumberFromInt64(7)}),
+	)
+	leftMany := joinTestTable(t, []TableColumn{{Name: "id"}},
+		joinTestNumberRow(t, RecordField{Name: "id", Value: NumberFromInt64(7)}),
+		joinTestNumberRow(t, RecordField{Name: "id", Value: NumberFromInt64(7)}),
+		joinTestNumberRow(t, RecordField{Name: "id", Value: NumberFromInt64(7)}),
+		joinTestNumberRow(t, RecordField{Name: "id", Value: NumberFromInt64(7)}),
+	)
+	right := joinTestTable(t, []TableColumn{{Name: "key"}},
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(7)}),
+	)
+
+	// Find the smallest budget that admits one left-row match. The same
+	// operation with four left rows needs only the additional retained input
+	// snapshot bytes; the one-row temporary match staging is reused per row.
+	var oneRowMinimum int64 = -1
+	for limit := int64(0); limit <= 8192; limit++ {
+		ctx := NewEvaluationContextWithLimits(nil, 100, limit)
+		_, err := leftOne.NestedJoin(ctx, right, []string{"id"}, []string{"key"}, "matches", JoinKindRightAnti)
+		if err == nil {
+			oneRowMinimum = limit
+			break
+		}
+		if !errors.Is(err, ErrEvaluationByteLimit) {
+			t.Fatalf("one-row budget probe at %d bytes: %v", limit, err)
+		}
+		if got := ctx.BytesConsumed(); got != 0 {
+			t.Fatalf("one-row failed probe retained %d bytes at limit %d", got, limit)
+		}
+	}
+	if oneRowMinimum < 0 {
+		t.Fatal("could not find a successful one-row budget")
+	}
+
+	oneSnapshotContext := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	if _, err := leftOne.Materialize(oneSnapshotContext, 0); err != nil {
+		t.Fatal(err)
+	}
+	manySnapshotContext := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	if _, err := leftMany.Materialize(manySnapshotContext, 0); err != nil {
+		t.Fatal(err)
+	}
+	snapshotDelta := manySnapshotContext.BytesConsumed() - oneSnapshotContext.BytesConsumed()
+	if snapshotDelta < 0 {
+		t.Fatalf("many-row snapshot delta=%d, want non-negative", snapshotDelta)
+	}
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, oneRowMinimum+snapshotDelta)
+	result, err := leftMany.NestedJoin(ctx, right, []string{"id"}, []string{"key"}, "matches", JoinKindRightAnti)
+	if err != nil {
+		t.Fatalf("four-row RightAnti with reusable staging budget: %v", err)
+	}
+	if result.RowCount() != 0 {
+		t.Fatalf("RightAnti rows=%d, want 0 because every right row matched", result.RowCount())
+	}
+}

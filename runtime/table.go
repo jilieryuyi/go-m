@@ -1226,7 +1226,17 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		case JoinKindRightAnti:
 			include = false
 		}
-		if !include { continue }
+		if !include {
+			// Anti/semi and right-side joins can discard this left row after
+			// building its candidate matches. Refund that temporary slice
+			// before advancing so later rows are charged only for live memory.
+			if matchesBytes > 0 {
+				if releaseErr := indexWorkingSet.reservation.ReleaseBytes(matchesBytes); releaseErr != nil {
+					return nil, fmt.Errorf("Table.NestedJoin discarded match staging release: %w", releaseErr)
+				}
+			}
+			continue
+		}
 		nestedRows := matches
 		if kind == JoinKindLeftAnti { nestedRows = nil }
 		nested, nestedErr := newTableWithContext(rightMaterialized.columns, nestedRows, context)
