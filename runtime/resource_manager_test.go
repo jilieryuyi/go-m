@@ -1968,6 +1968,83 @@ func TestResourceManagerRetryFailedCleanupsRecoversPanicAndContinues(t *testing.
 }
 
 
+
+func TestResourceManagerNestedDependencyRetryDoesNotRepeatAncestorCleanup(t *testing.T) {
+	manager := NewResourceManager()
+	var rootCalls, middleCalls, leafCalls atomic.Int32
+	var order []string
+	leafFactory := func(context.Context) (any, func(context.Context) error, error) {
+		return "leaf", func(context.Context) error {
+			order = append(order, "leaf")
+			if leafCalls.Add(1) < 3 {
+				return errors.New("leaf cleanup temporarily unavailable")
+			}
+			return nil
+		}, nil
+	}
+	middleFactory := func(context.Context) (any, func(context.Context) error, error) {
+		return "middle", func(context.Context) error {
+			middleCalls.Add(1)
+			order = append(order, "middle")
+			return nil
+		}, nil
+	}
+	middleLease, _, err := manager.AcquireWithDependencies(context.Background(), "services", "middle", "middle-owner", []ResourceDependency{
+		{PoolName: "infra", Key: "leaf", Owner: "middle-owner", Factory: leafFactory},
+	}, middleFactory)
+	if err != nil {
+		t.Fatalf("acquire middle with leaf dependency: %v", err)
+	}
+	rootLease, _, err := manager.AcquireWithDependencies(context.Background(), "services", "root", "root-owner", []ResourceDependency{
+		{PoolName: "services", Key: "middle", Owner: "root-owner", Factory: middleFactory},
+	}, func(context.Context) (any, func(context.Context) error, error) {
+		return "root", func(context.Context) error {
+			rootCalls.Add(1)
+			order = append(order, "root")
+			return nil
+		}, nil
+	})
+	if err != nil {
+		t.Fatalf("acquire root with middle dependency: %v", err)
+	}
+	if err := middleLease.Release(context.Background()); err != nil {
+		t.Fatalf("release standalone middle lease while root retains it: %v", err)
+	}
+
+	if err := rootLease.Release(context.Background()); err == nil || !strings.Contains(err.Error(), "leaf cleanup temporarily unavailable") {
+		t.Fatalf("root release error = %v, want leaf cleanup failure", err)
+	}
+	if rootCalls.Load() != 1 || middleCalls.Load() != 1 || leafCalls.Load() != 2 {
+		t.Fatalf("cleanup calls after failed transitive release: root=%d middle=%d leaf=%d, want 1/1/2", rootCalls.Load(), middleCalls.Load(), leafCalls.Load())
+	}
+	if !reflect.DeepEqual(order, []string{"root", "middle", "leaf", "leaf"}) {
+		t.Fatalf("cleanup order after failed transitive release = %v", order)
+	}
+	graph := manager.DependencyGraph()
+	if len(graph.Edges) != 2 {
+		t.Fatalf("dependency graph after leaf cleanup failure = %+v, want both ancestor edges retained", graph)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation after leaf cleanup failure: %v", err)
+	}
+
+	if err := manager.RetryCleanup(context.Background(), "services", "root"); err != nil {
+		t.Fatalf("retry root cleanup after leaf recovery: %v", err)
+	}
+	if rootCalls.Load() != 1 || middleCalls.Load() != 1 || leafCalls.Load() != 3 {
+		t.Fatalf("cleanup calls after recovery: root=%d middle=%d leaf=%d, want 1/1/3 without repeating successful ancestors", rootCalls.Load(), middleCalls.Load(), leafCalls.Load())
+	}
+	if !reflect.DeepEqual(order, []string{"root", "middle", "leaf", "leaf", "leaf"}) {
+		t.Fatalf("cleanup order after recovery = %v", order)
+	}
+	if stats := manager.Stats(); stats.Entries != 0 || stats.ActiveLeases != 0 || stats.FailedCleanup != 0 {
+		t.Fatalf("manager stats after transitive recovery = %+v, want fully drained manager", stats)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation after transitive recovery: %v", err)
+	}
+}
+
 func TestResourceManagerDependencyCleanupPanicRetainsParentForRecovery(t *testing.T) {
 	manager := NewResourceManager()
 	var primaryCleanupCalls, dependencyCleanupCalls atomic.Int32
