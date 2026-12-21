@@ -1865,3 +1865,12 @@
 - Added `TestWALManifestRetentionCASV1PropagatesLockReleaseDirectorySyncFailure` to the existing retention CAS test file. It verifies that the installed next manifest is observable and that the injected release sync failure is returned.
 - Commits: implementation `f2f876a4ad4428b9a8ea950c5bfd9df50b4ff37a`, import `84c5a0242bb2259eb06334d4282909cde087a754`, regression `845cec75b2d8e359a2aa9e17978e2f57811011f3`, plan `6de01ccc3cc31ef32788148154e0541557678a33`.
 - P10-2713: 3/4 (75%). gofmt, focused tests, broader Go validation and exact-HEAD CI remain unverified.
+
+
+## 2026-12-22 continuation — WAL recovery sync retry and directory-handle audit
+
+- Latest main at start of this batch: `06b6ad53d985273397b83d6b2d3c640c6f54175e`. P10-2718 extends the existing WAL retention finalizer regression to inject a second failure at the recovery-time empty-directory sync barrier; the empty quarantine remains available and a later retry retires it. P10-2718 is 3/4 (75%); exact-HEAD formatting and executable validation remain open.
+- Rechecked GitHub Actions run `50930007637` for the exact HEAD: status Pending, no Jobs allocated. The preceding runs were cancelled while pending; none establishes a current-head Unit/Race/Vet/Fuzz result.
+- Audited `recoverQuarantinedWALRetentionSegmentV1`: quarantine directory identity is checked before cleanup, but path-based discovery, candidate open/read, and rename operations still have parent-directory replacement windows. The Linux directory-handle helper pins a directory inode and supports no-follow Openat, descriptor sync, and rename-exchange, but does not yet provide the complete safe directory-entry retirement contract.
+- Added P10-2719 to define and implement descriptor-relative recovery with a conservative portable fallback. The task explicitly avoids treating `unlinkat` by itself as sufficient identity validation. Existing WAL finalizer tests are the target location; no new test file is planned.
+- No Go command was executed in this batch; GitHub's pending run has no allocated jobs. No test, formatting, vet, race, fuzz, Unicode or smoke pass is claimed. Overall project estimate is unchanged because this is storage-hardening work and broader M conformance remains the dominant unfinished scope.
