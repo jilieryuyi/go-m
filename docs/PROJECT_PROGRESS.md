@@ -803,3 +803,12 @@
 - Commits: 4b5ea8de (runtime guard), 93570291 (regression), 7b19611e (plan).
 - Exact-HEAD tests and CI remain pending; no execution success is claimed.
 - P10-2588: 4/5 (80%).
+
+
+## 2026-12-22 — P10-2589 Multi-lease missing-cleanup recovery
+
+- Tightened the final-lease Release failure record: it now stores a current repair-oriented diagnostic instead of retaining the pre-release validation message that incorrectly described active leases after the last lease had been removed.
+- Added a multi-lease regression in the existing runtime/resource_pool_test.go. It checks per-lease accounting, failure transition only after the final release, stable Validate diagnostics, callback repair and successful RetryCleanup.
+- Commits: 242c9b0c (diagnostic correction), 28341090 (multi-lease regression), 1b9e9167 (plan).
+- Exact-HEAD tests and CI remain pending; no execution success is claimed.
+- P10-2589: 4/5 (80%).
