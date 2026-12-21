@@ -1,3 +1,14 @@
+## P10-2436 — ValueEquality cleanup diagnostics and test-contract reconciliation (2026-12-21)
+
+- [x] Parse the five failing ValueEquality/Table Equality cases in the source-equivalent parent Unit report and trace them to the grouped evaluator implementation/tests.
+- [x] Preserve a retryable left-cursor Close diagnostic when the right lazy-table factory fails; the next comparison attempt may finish cleanup, but the original cleanup diagnostic remains part of the resumed comparison result.
+- [x] Align the panic ownership test with the shared iterator contract: a Close panic is a one-shot diagnostic and the child is detached without probing/replaying it, even if its optional cleanup flag would otherwise say pending.
+- [x] Correct the budget-pause test's row allowance so both table cursors can publish their row before the child comparison frame hits the next row-budget boundary.
+- [x] Use a completed-but-diagnostic iterator for the right EOF cursor test; retain the retryable iterator on the left to test the two distinct cleanup outcomes.
+- [ ] Run gofmt and focused Table Equality, ValueEquality, budget-resume and staggered-cleanup tests on the exact resulting main SHA.
+- [ ] Re-run full Unit and all exact-HEAD CI gates; confirm the corrected failure cases and classify remaining Runtime failures from fresh logs.
+- Status: 5/7 checkpoints complete (71%); implementation/test corrections are committed, executable validation remains open.
+
 ## P10-2435 — Make StreamJoin test inspection lifecycle-aware (2026-12-21)
 
 - [x] Trace the repeated `join iterator chain reaches <nil>` failures across StreamJoin cancellation, retry and memory-estimation tests.

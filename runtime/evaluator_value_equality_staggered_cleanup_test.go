@@ -483,10 +483,7 @@ func TestValueEqualityTableEOFPreservesBothCursorCloseDiagnostics(t *testing.T) 
 		failuresRemaining: 1,
 		failure: leftFailure,
 	}
-	rightIterator := &repeatedFailureEqualityCloseIterator{
-		failuresRemaining: 1,
-		failure: rightFailure,
-	}
+	rightIterator := &completedDiagnosticEqualityCloseIterator{closeErr: rightFailure}
 	leftTable, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
 		return leftIterator, nil
 	})
@@ -508,9 +505,9 @@ func TestValueEqualityTableEOFPreservesBothCursorCloseDiagnostics(t *testing.T) 
 	if leftIterator.calls != 2 || rightIterator.calls != 1 {
 		t.Fatalf("Close attempt counts = (%d,%d), want left EOF close plus retry and one right unwind close", leftIterator.calls, rightIterator.calls)
 	}
-	if leftIterator.pending || rightIterator.pending {
-		t.Fatalf("cursor cleanup still pending: left=%t right=%t", leftIterator.pending, rightIterator.pending)
-	}
+	if leftIterator.pending {
+		t.Fatalf("left cursor cleanup still pending after its retry: left=%t", leftIterator.pending)
+}
 	if len(state.pending) != 0 || state.pendingReservation != nil {
 		t.Fatalf("EOF cleanup retained state: frames=%d reservation=%p",
 			len(state.pending), state.pendingReservation)

@@ -1,3 +1,10 @@
+## 2026-12-21 — ValueEquality failure-cluster correction
+
+- Parent-SHA Unit diagnostics identified five ValueEquality/Table Equality failures. The Table Equality right-factory failure path retained a retryable left cursor but did not preserve that cleanup diagnostic in the comparison's historical cleanup accumulator; it now records the close diagnostic before returning the factory error, so a later successful cleanup retry cannot silently turn the comparison into success.
+- Reconciled three failing test fixtures with existing contracts: Close panic is one-shot/detached (not retried); the table row-budget pause must allow root + both cursor row publications before pausing at the child frame; and the right EOF cleanup diagnostic is completed-but-diagnostic while the left cursor exercises retryable cleanup.
+- Changes are limited to `runtime/evaluator.go` and existing grouped evaluator test files. No new test files.
+- Focused tests, gofmt, full Unit and exact-HEAD gates remain pending.
+
 ## 2026-12-21 — StreamJoin shared test-helper lifecycle correction
 
 - The parent-SHA Unit report contained repeated `join iterator chain reaches <nil>, want *streamJoinIterator` diagnostics in cancellation/retry tests and join-memory estimation tests.

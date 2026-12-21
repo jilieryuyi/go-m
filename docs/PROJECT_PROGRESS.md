@@ -1,3 +1,9 @@
+## 2026-12-21 — ValueEquality cleanup and budget test reconciliation
+
+- Updated the Table Equality retry path to preserve a failed left-cursor cleanup diagnostic when opening the right lazy iterator fails. If the next call successfully retries cleanup and resumes comparison, the historical cleanup failure still remains visible in the comparison result.
+- Corrected conflicting test setup/expectations in existing grouped tests: Close panics follow the shared one-shot detach contract; row budget allows the two table cursor reads before pausing at child-frame evaluation; EOF right-cursor diagnostic uses a completed-cleanup fixture while the left cursor tests retry.
+- No additional test files. Runtime behavior change is narrowly scoped to error preservation in the Table Equality retry path. Exact-HEAD validation is pending.
+
 ## 2026-12-21 — StreamJoin test-helper lifecycle root cause
 
 - Traced repeated StreamJoin Unit diagnostics to a shared test helper, not 33 independent Join runtime defects: after `validatingTableIterator.Close`, the wrapper intentionally sets `inner=nil`; tests then inspect resource ownership through a helper that still demanded a live `*streamJoinIterator`.
