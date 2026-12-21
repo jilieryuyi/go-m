@@ -1524,3 +1524,73 @@ func TestWALRetentionCommittedRetryAcceptsImmediateAnchorSuccessorV1(t *testing.
 		t.Fatalf("committed retry rejected a directly linked next-generation Anchor: %v", err)
 	}
 }
+
+func TestWALRetentionCommittedRetryRejectsWrongImmediateAnchorPredecessorV1(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	created := time.Now().UTC()
+	proof := ResourceRecoveryTaskConsumerWALRetentionProofV1{
+		StreamID: "anchor-wrong-link-stream", ThroughSequence: 10, VerifiedFrames: 10,
+		WALPrefixHash: [32]byte{0x61}, CheckpointRevision: 4,
+		SnapshotRevision: 5, ProofHash: [32]byte{0x62},
+	}
+	intentAnchor, err := NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(proof, 2, nil, created)
+	if err != nil {
+		t.Fatal(err)
+	}
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "anchor-wrong-link-segment", FileName: "anchor-wrong-link-segment.wal",
+		FirstSequence: 1, LastSequence: 1, FrameCount: 1,
+		ByteSize: 1, SHA256: sha256.Sum256([]byte("x")), SealedAt: created,
+	}
+	intent := ResourceRecoveryTaskConsumerWALRetentionIntentV1{
+		Version: resourceRecoveryTaskConsumerWALRetentionIntentVersionV1,
+		RetentionID: "ret-anchor-wrong-link", Phase: ResourceRecoveryTaskConsumerWALRetentionCommittedV1,
+		StreamID: proof.StreamID, SourceManifestGeneration: 1, TargetManifestGeneration: 2,
+		CheckpointThroughSequence: proof.ThroughSequence,
+		CheckpointRevision: proof.CheckpointRevision, SnapshotRevision: proof.SnapshotRevision,
+		ProofHash: proof.ProofHash, Anchor: intentAnchor,
+		Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{segment},
+		CreatedAt: created, UpdatedAt: created,
+	}
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil {
+		t.Fatal(err)
+	}
+	// Construct a different but internally valid Generation 2 predecessor
+	// with the same stream identity. The Generation 3 head links to that
+	// predecessor, not to the committed intent's AnchorHash.
+	otherProof := proof
+	otherProof.WALPrefixHash = [32]byte{0x71}
+	otherProof.ProofHash = [32]byte{0x72}
+	otherPredecessor, err := NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(otherProof, 2, nil, created)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nextProof := proof
+	nextProof.ThroughSequence = 20
+	nextProof.WALPrefixHash = [32]byte{0x81}
+	nextProof.CheckpointRevision = 6
+	nextProof.SnapshotRevision = 7
+	nextProof.ProofHash = [32]byte{0x82}
+	next, err := NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(
+		nextProof, 3, &otherPredecessor, created.Add(time.Second),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".wal-retention.anchor.json"), encoded, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(ctx, dir, store); err == nil ||
+		!strings.Contains(err.Error(), "does not extend committed intent anchor") {
+		t.Fatalf("committed retry accepted an immediate Anchor with the wrong predecessor: %v", err)
+	}
+}
