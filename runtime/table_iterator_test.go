@@ -9458,3 +9458,38 @@ func TestValidatingIteratorRejectsDuplicateLazyRecordColumns(t *testing.T) {
 		t.Fatalf("Close: %v", err)
 	}
 }
+
+
+func BenchmarkValidatingIteratorNormalizeRows(b *testing.B) {
+	const rowCount = 1024
+	rows := make([]Value, rowCount)
+	for index := range rows {
+		rows[index] = MustRecord(
+			RecordField{Name: "label", Value: TextValue("benchmark-row")},
+			RecordField{Name: "id", Value: NumberFromInt64(int64(index))},
+		)
+	}
+	columns := []TableColumn{{Name: "id"}, {Name: "label"}}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for iteration := 0; iteration < b.N; iteration++ {
+		iterator := &validatingTableIterator{
+			inner:         &sliceTableIterator{rows: rows},
+			columns:       columns,
+			normalizeRows: true,
+		}
+		context := NewEvaluationContext()
+		for {
+			_, ok, err := iterator.Next(context)
+			if err != nil {
+				b.Fatal(err)
+			}
+			if !ok {
+				break
+			}
+		}
+		if err := iterator.Close(); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
