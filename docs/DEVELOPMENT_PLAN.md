@@ -2065,5 +2065,6 @@
 - [x] Audit temporary-record failure exits for chmod, write, short write, and file sync.
 - [x] Preserve each primary persistence error together with any temporary-file close failure using errors.Join.
 - [x] Add a colocated regression proving write and close failures remain discoverable and close is attempted exactly once.
+- [x] Extend the regression matrix to chmod, write, short-write, and sync failures paired with Close failure.
 - [ ] Run gofmt, focused WAL rotation cleanup tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); source and regression authored, execution pending.
