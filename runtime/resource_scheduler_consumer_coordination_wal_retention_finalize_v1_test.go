@@ -1692,3 +1692,60 @@ func TestWALRetentionQuarantineRehashRejectsInPlaceMutationAfterRenameV1(t *test
 		t.Fatalf("original WAL pathname unexpectedly reappeared: %v", statErr)
 	}
 }
+
+func TestWALRetentionRecoveryPreservesCandidatesWhenDirectoryBecomesSymlinkV1(t *testing.T) {
+	dir := t.TempDir()
+	quarantineDir := filepath.Join(dir, ".wal-retention-quarantine-race")
+	originalDir := filepath.Join(dir, "renamed-original-quarantine")
+	externalDir := filepath.Join(dir, "external-target")
+	if err := os.Mkdir(quarantineDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(externalDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	original := []byte("original quarantined WAL")
+	external := []byte("unrelated external file")
+	name := "selected.wal"
+	if err := os.WriteFile(filepath.Join(quarantineDir, name), original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(externalDir, name), external, 0600); err != nil {
+		t.Fatal(err)
+	}
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "directory-symlink-race", FileName: name,
+		ByteSize: uint64(len(original)), SHA256: sha256.Sum256(original),
+	}
+	swapped := false
+	renameWithDirectorySwap := func(oldPath, newPath string) error {
+		if !swapped {
+			swapped = true
+			if err := os.Rename(quarantineDir, originalDir); err != nil {
+				return err
+			}
+			if err := os.Symlink(externalDir, quarantineDir); err != nil {
+				return err
+			}
+		}
+		return os.Rename(oldPath, newPath)
+	}
+	removed, err := recoverQuarantinedWALRetentionSegmentV1(
+		dir, segment, renameWithDirectorySwap, os.Remove,
+		syncResourceRecoveryTaskConsumerWALDirectoryV1,
+	)
+	if err == nil || removed {
+		t.Fatalf("directory replacement must fail closed: removed=%v err=%v", removed, err)
+	}
+	gotOriginal, readErr := os.ReadFile(filepath.Join(originalDir, name))
+	if readErr != nil || !bytes.Equal(gotOriginal, original) {
+		t.Fatalf("original quarantine candidate was not preserved: data=%q err=%v", gotOriginal, readErr)
+	}
+	gotExternal, readErr := os.ReadFile(filepath.Join(externalDir, name))
+	if readErr != nil || !bytes.Equal(gotExternal, external) {
+		t.Fatalf("external target was changed by recovery: data=%q err=%v", gotExternal, readErr)
+	}
+	if _, statErr := os.Lstat(quarantineDir); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("temporary symlink was not safely retired: %v", statErr)
+	}
+}
