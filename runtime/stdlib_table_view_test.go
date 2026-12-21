@@ -1734,7 +1734,7 @@ func TestTableViewOperationCancellationOverridesPermanentHandlerError(t *testing
 		t.Fatal(err)
 	}
 	view, _ := viewValue.Table()
-	result, got := tableViewApplyOperation(view, tableViewHandlerValue(view, "OnTake"), NumberFromInt64(1), NewEvaluationContextWithHostContext(host), func() (*Table, error) {
+	result, got := tableViewApplyOperation(view, tableViewHandlerValue(view, "OnTake"), NumberFromInt64(1), NewEvaluationContextWithContext(host), func() (*Table, error) {
 		fallbackCalls++
 		return source, nil
 	})
