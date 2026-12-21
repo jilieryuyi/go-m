@@ -937,3 +937,89 @@ func TestGroupLocalStreamingRetriesOnlyFailedNestedEqualityCleanup(t *testing.T)
 		t.Fatalf("final Close replayed completed cleanup: left/right=%d/%d", leftIterator.closeCalls, rightIterator.closeCalls)
 	}
 }
+
+
+// P10-2318 exercises cancellation one table level below the Group key's
+// immediate nested Equality iterators.
+func TestGroupLocalStreamingResumesDeepNestedKeyEqualityAfterCancellation(t *testing.T) {
+	deepRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	deepLeftIterator := &groupRetryKeyIterator{row: deepRow, cancel: cancel}
+	deepRightIterator := &groupRetryKeyIterator{row: deepRow}
+	deepLeftFactoryCalls, deepRightFactoryCalls := 0, 0
+	deepLeft, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		deepLeftFactoryCalls++
+		return deepLeftIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deepRight, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		deepRightFactoryCalls++
+		return deepRightIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	leftNestedRow := mustRecord(t, RecordField{Name: "child", Value: TableValue(deepLeft)})
+	rightNestedRow := mustRecord(t, RecordField{Name: "child", Value: TableValue(deepRight)})
+	leftIterator := &groupRetryKeyIterator{row: leftNestedRow}
+	rightIterator := &groupRetryKeyIterator{row: rightNestedRow}
+	leftFactoryCalls, rightFactoryCalls := 0, 0
+	leftKey, err := NewLazyTable([]TableColumn{{Name: "child"}}, func() (TableRowIterator, error) {
+		leftFactoryCalls++
+		return leftIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rightKey, err := NewLazyTable([]TableColumn{{Name: "child"}}, func() (TableRowIterator, error) {
+		rightFactoryCalls++
+		return rightIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	first := mustRecord(t, RecordField{Name: "key", Value: TableValue(leftKey)})
+	second := mustRecord(t, RecordField{Name: "key", Value: TableValue(rightKey)})
+	source, err := NewTable([]TableColumn{{Name: "key"}}, []Value{first, second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	grouped, err := source.GroupLocalStreaming([]string{"key"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := grouped.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, ok, firstErr := iterator.Next(NewEvaluationContextWithContext(host))
+	if ok || !errors.Is(firstErr, context.Canceled) {
+		t.Fatalf("first Next=(ok=%t, err=%v), want cancellation in deeper nested Equality", ok, firstErr)
+	}
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next=(ok=%t, err=%v), want grouped row", ok, err)
+	}
+	if leftFactoryCalls != 1 || rightFactoryCalls != 1 ||
+		deepLeftFactoryCalls != 1 || deepRightFactoryCalls != 1 {
+		t.Fatalf("nested factories outer=%d/%d deep=%d/%d, want one each",
+			leftFactoryCalls, rightFactoryCalls, deepLeftFactoryCalls, deepRightFactoryCalls)
+	}
+	if deepLeftIterator.nextCalls != 2 || deepRightIterator.nextCalls != 2 {
+		t.Fatalf("deep iterator Next calls left/right=%d/%d, want 2/2",
+			deepLeftIterator.nextCalls, deepRightIterator.nextCalls)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("final Next=(ok=%t, err=%v), want EOF", ok, err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("group iterator Close: %v", err)
+	}
+}
