@@ -315,8 +315,10 @@ func (it *matchingRowsIterator) comparePendingRuleColumns(rule matchingRowRule, 
 
 func (it *matchingRowsIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if context == nil { context = NewEvaluationContext() }
-	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	// A closed iterator replays its terminal/cleanup result independently of
+	// the caller's later cancellation state, matching the other table owners.
 	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
+	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	for {
 		if !it.hasPending {
 			row, ok, err := invokeTableIteratorNext(it.inner, context)

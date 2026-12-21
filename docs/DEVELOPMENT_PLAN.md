@@ -4650,6 +4650,7 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Correct the fused/nested Filter predicate-error test to consume the first accepted row before asserting the later row's callback error.
 - [x] Configure the existing transient source-read retry test with the projected `id` column before asserting the returned row identity.
 - [ ] Investigate transient source-read retry and cancellation state in Distinct/fused iterator variants; preserve pending rows and exactly-once source cleanup.
+- [x] Align MatchingRows closed-iterator result precedence with other table iterators: replay terminal/cleanup state before consulting a later canceled caller context; add a regression to the existing cancellation-boundary test file.
 - [ ] Triage MatchingRows comparer/key-selector retry state and NestedJoin cancellation/resource ownership.
 - [ ] Triage Table lineage cancellation/error wrapping and zero-row schema nullability separately from runtime iterator lifecycle.
 - [ ] Add regressions to existing module test files; avoid one-test-per-file growth.

@@ -3191,3 +3191,10 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - #24806 / `50760183625` remains In Progress on older `f9da9bd3ef3e858c09296d7df403d3f6c60c04cb`: Unit Tests completed Failed at the gofmt gate (the test command was skipped); pinned Unicode and Runner Smoke passed; Race and Fuzz jobs remain In Progress at this snapshot. This run does not validate current main.
 - P10-2370 has two committed test-only corrections (2/7, 29%): predicate-error test sequencing and projected-id fixture setup for transient source-read retry. Neither has focused or exact-HEAD execution evidence yet.
 - No local Go test or gofmt execution is claimed.
+
+
+### P10-2370 — MatchingRows closed-result precedence
+
+- Static inspection found `matchingRowsIterator.Next` checked the caller context before checking `it.closed`, unlike the fused Distinct/Project iterator owners, whose closed diagnostics take precedence over later cancellation. Consequently, calling `Next` on an already-closed MatchingRows iterator with a subsequently canceled context returned `context.Canceled` instead of replaying the iterator's stable terminal/cleanup result.
+- Reordered the checks and added `TestMatchingRowsClosedResultPrecedesLaterCancellation` to the existing `runtime/table_matching_rows_cancel_boundary_test.go`. No new test file was added.
+- This is a narrow production behavior consistency fix; focused and exact-HEAD CI validation remain pending.

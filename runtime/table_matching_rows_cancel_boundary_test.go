@@ -667,3 +667,29 @@ func TestMatchingRowsRetainsSuccessfulKeySelectorWhenLookupSelectorErrors(t *tes
 		t.Fatalf("selector calls after retry=%d, want 3 (successful source selector must not repeat)", selectorCalls)
 	}
 }
+
+
+func TestMatchingRowsClosedResultPrecedesLaterCancellation(t *testing.T) {
+	sourceRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	table, err := NewTable([]TableColumn{{Name: "id"}}, []Value{sourceRow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := table.ReplaceMatchingRowsLazy(NewEvaluationContext(), nil, NullValue())
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := result.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	if row, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(host)); ok || row.IsValid() || nextErr != nil {
+		t.Fatalf("Next after Close with canceled context = (rowValid=%t, ok=%t, err=%v), want clean closed result", row.IsValid(), ok, nextErr)
+	}
+}
