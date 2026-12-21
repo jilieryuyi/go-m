@@ -1,3 +1,13 @@
+## P10-2272 — Multi-source Expand iterator lifecycle audit (2026-12-21)
+
+- [x] Reconfirm the latest main-line implementation checkpoint and preserve the existing consolidated lifecycle regression file `runtime/table_multi_source_iterator_lifecycle_test.go`.
+- [x] Recheck the latest Push workflow for the current main HEAD: run `50709044220` is pending and exposes zero jobs at inspection time; this is not a passing validation.
+- [ ] Trace `ExpandTableColumn` and `ExpandListColumn` ownership across nested iterators, EOF, cancellation, explicit Close, retryable child cleanup, and repeated Next/Close.
+- [ ] Add only missing regressions to `runtime/table_multi_source_iterator_lifecycle_test.go`; do not create per-case test files.
+- [ ] Fix confirmed lifecycle defects, preserving parent-owned resources until transitive cleanup completes and retaining independent cleanup diagnostics.
+- [ ] Run gofmt, focused iterator tests, runtime/full tests, race, vet, fuzz, pinned Unicode checks, and exact-HEAD CI when a runner executes real steps.
+- Status: 2/6 planning and evidence checkpoints complete (33%); source audit and implementation are in progress. CI runner execution remains unverified; do not claim test success.
+
 ## P10-2254 — Preserve Distinct pending equality cleanup ownership
 
 - [x] Audit structural fallback comparison state ownership in ordinary and fused Project-Distinct iterators.
