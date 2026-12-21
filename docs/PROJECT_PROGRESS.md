@@ -1048,3 +1048,11 @@
 - Added one deterministic regression in the existing Anchor test file; no new test file.
 - Exact-HEAD Go workflow #25673 on base SHA `667cecd3` is Pending with zero Jobs; this new commit still needs exact-SHA Unit/Race/Vet/Fuzz/Unicode/Runner-smoke evidence. No test pass is claimed.
 - P10-2648: 3/4 (75%); overall project estimate unchanged because this is a WAL durability/lifecycle hardening increment rather than a new top-level capability.
+
+
+## 2026-12-22 — WAL Rotation Cleanup tombstone temp ownership
+
+- Hardened the existing cleanup tombstone atomic writer against temporary-path replacement: it now verifies the created file identity before publication and only removes that same file during failed-write cleanup.
+- Added a deterministic regression to the existing WAL rotation cleanup test file; no new test file.
+- Go #25674 for the prior HEAD was Pending with zero Jobs at inspection; this commit requires exact-SHA validation. No test pass is claimed.
+- P10-2649: 3/4 (75%); overall project estimate unchanged because this is WAL durability/lifecycle hardening rather than a new top-level capability.

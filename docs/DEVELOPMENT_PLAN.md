@@ -2369,3 +2369,12 @@
 - [x] Add a deterministic path-replacement regression to the existing WAL retention Anchor test file; assert the replacement file is neither published nor removed. No new test file.
 - [ ] Run gofmt, focused WAL retention Anchor tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures without interrupting development.
 - Status: 3/4 checkpoints complete (75%); ownership guard and regression committed, exact-HEAD execution pending.
+
+
+## P10-2649 — WAL Rotation Cleanup tombstone temporary-file ownership (2026-12-22)
+
+- [x] Audit the cleanup tombstone atomic writer after the Anchor/Retention Intent ownership fixes; identify unconditional deferred pathname removal and missing pre-rename inode revalidation.
+- [x] Capture the created temp descriptor identity, require a regular file, and revalidate the path identity before publication and cleanup.
+- [x] Add a deterministic path-replacement regression to the existing WAL rotation cleanup test file; verify replacement bytes survive and no tombstone is published. No new test file.
+- [ ] Run gofmt, focused WAL rotation cleanup tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
+- Status: 3/4 checkpoints complete (75%); implementation and regression committed, runner-backed validation pending.

@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"strings"
 	"time"
 )
 
@@ -907,5 +908,50 @@ func TestRetireCompletedWALRotationCleanupV1SyncsWhenTombstoneAlreadyDisappeared
 	}
 	if syncCalls != 2 {
 		t.Fatalf("directory sync called %d times, want pre- and post-unlink barriers", syncCalls)
+	}
+}
+
+
+func TestWALRotationCleanupV1DoesNotPublishOrRemoveReplacedTempFile(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	record := validWALRotationCleanupRecordForTestV1()
+	var tempPath string
+	lstatCalls, renameCalls := 0, 0
+	replacement := []byte("replacement owned by another process")
+	createTemp := func(directory, pattern string) (*os.File, error) {
+		file, err := os.CreateTemp(directory, pattern)
+		if err == nil { tempPath = file.Name() }
+		return file, err
+	}
+	lstatFile := func(path string) (os.FileInfo, error) {
+		lstatCalls++
+		if lstatCalls == 1 {
+			original := tempPath + ".owned"
+			if err := os.Rename(tempPath, original); err != nil { return nil, err }
+			if err := os.WriteFile(tempPath, replacement, 0600); err != nil { return nil, err }
+		}
+		return os.Lstat(path)
+	}
+	renameFile := func(oldPath, newPath string) error {
+		renameCalls++
+		return os.Rename(oldPath, newPath)
+	}
+	err := saveFileResourceRecoveryTaskConsumerWALRotationCleanupWithOwnershipOpsV1(
+		ctx, dir, record, createTemp, renameFile, lstatFile,
+	)
+	if err == nil || !strings.Contains(err.Error(), "ownership changed") {
+		t.Fatalf("expected temp ownership refusal, got %v", err)
+	}
+	if renameCalls != 0 {
+		t.Fatalf("rename called %d times after ownership changed, want 0", renameCalls)
+	}
+	got, readErr := os.ReadFile(tempPath)
+	if readErr != nil { t.Fatalf("replacement temp path was removed: %v", readErr) }
+	if string(got) != string(replacement) {
+		t.Fatalf("replacement temp contents changed: %q", got)
+	}
+	if _, statErr := os.Stat(walRotationCleanupRecordPathV1(dir)); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("cleanup record was published after temp ownership changed: %v", statErr)
 	}
 }

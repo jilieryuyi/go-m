@@ -1265,3 +1265,11 @@
 - Source review found the Anchor writer used unconditional `os.Remove(tempPath)` on failed publication and did not verify that the pathname still referenced the created temporary inode before rename. This left a path-replacement cleanup hazard despite the neighboring Retention Intent writer's ownership hardening.
 - Added inode-identity capture and regular-file validation, revalidation before rename, and identity-guarded deferred cleanup. Added a deterministic regression to the existing `runtime/resource_scheduler_consumer_coordination_wal_retention_anchor_v1_test.go`; it replaces the temp pathname after identity capture and verifies neither rename nor cleanup touches the replacement.
 - No new test file. The regression and implementation are authored in this batch; execution remains pending until an exact-HEAD runner or local environment is available. P10-2648: 3/4 (75%).
+
+
+## 2026-12-22 continuation — P10-2649 WAL Rotation Cleanup temp ownership
+
+- Current main before this change: `59dd1010136ebc62d43c1f9c415c0265162b186a`. Go #25674 (run `50908693307`) is Pending with zero Jobs; earlier rapid-push runs were cancelled before runner allocation and are not test failures.
+- Cross-module audit found `SaveFileResourceRecoveryTaskConsumerWALRotationCleanupV1` still unconditionally removed its temp pathname on failure and renamed without checking that it referenced the created file. This was inconsistent with the now-hardened Retention Intent and Anchor writers.
+- Added descriptor identity capture, regular-file validation, pre-rename identity verification, and identity-guarded cleanup. Added deterministic path-replacement coverage to the existing `runtime/resource_scheduler_consumer_coordination_wal_rotation_cleanup_v1_test.go`; no new test file.
+- P10-2649: 3/4 (75%). Exact-HEAD runner validation remains pending; no test pass is claimed.

@@ -96,7 +96,21 @@ func closeWALRotationCleanupTempAfterFailureV1(primary error, closeFile func() e
 	return primary
 }
 
-func SaveFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx context.Context, directory string, next ResourceRecoveryTaskConsumerWALRotationCleanupV1) (retErr error) {
+func SaveFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx context.Context, directory string, next ResourceRecoveryTaskConsumerWALRotationCleanupV1) error {
+	return saveFileResourceRecoveryTaskConsumerWALRotationCleanupWithOwnershipOpsV1(
+		ctx, directory, next, os.CreateTemp, os.Rename, os.Lstat,
+	)
+}
+
+func saveFileResourceRecoveryTaskConsumerWALRotationCleanupWithOwnershipOpsV1(
+	ctx context.Context, directory string, next ResourceRecoveryTaskConsumerWALRotationCleanupV1,
+	createTemp func(string, string) (*os.File, error),
+	renameFile func(string, string) error,
+	lstatFile func(string) (os.FileInfo, error),
+) (retErr error) {
+	if createTemp == nil || renameFile == nil || lstatFile == nil {
+		return fmt.Errorf("WAL rotation cleanup file operations are required")
+	}
 	if ctx == nil { return fmt.Errorf("nil WAL rotation cleanup context") }
 	if err := ctx.Err(); err != nil { return err }
 	if directory == "" { return fmt.Errorf("empty WAL rotation cleanup directory") }
@@ -124,11 +138,38 @@ func SaveFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx context.Contex
 	data, err := json.Marshal(next)
 	if err != nil { return fmt.Errorf("encode WAL rotation cleanup record: %w", err) }
 	if err := os.MkdirAll(directory, 0700); err != nil { return fmt.Errorf("create WAL rotation cleanup directory: %w", err) }
-	temp, err := os.CreateTemp(directory, ".wal-rotation.cleanup-*.tmp")
+	temp, err := createTemp(directory, ".wal-rotation.cleanup-*.tmp")
 	if err != nil { return fmt.Errorf("create WAL rotation cleanup temp file: %w", err) }
 	tempPath := temp.Name()
+	tempInfo, err := temp.Stat()
+	if err != nil {
+		return closeWALRotationCleanupTempAfterFailureV1(
+			fmt.Errorf("inspect WAL rotation cleanup temp file: %w", err), temp.Close,
+		)
+	}
+	if !tempInfo.Mode().IsRegular() {
+		return closeWALRotationCleanupTempAfterFailureV1(
+			fmt.Errorf("WAL rotation cleanup temp file is not regular"), temp.Close,
+		)
+	}
 	renamed := false
-	defer func() { if !renamed { if cleanupErr := os.Remove(tempPath); cleanupErr != nil { retErr = errors.Join(retErr, fmt.Errorf("remove WAL rotation cleanup temp file: %w", cleanupErr)) } } }()
+	defer func() {
+		if !renamed {
+			currentInfo, statErr := lstatFile(tempPath)
+			if errors.Is(statErr, os.ErrNotExist) { return }
+			if statErr != nil {
+				retErr = errors.Join(retErr, fmt.Errorf("inspect WAL rotation cleanup temp file during cleanup: %w", statErr))
+				return
+			}
+			if !currentInfo.Mode().IsRegular() || !os.SameFile(tempInfo, currentInfo) {
+				retErr = errors.Join(retErr, fmt.Errorf("WAL rotation cleanup temp file ownership changed before cleanup"))
+				return
+			}
+			if cleanupErr := os.Remove(tempPath); cleanupErr != nil {
+				retErr = errors.Join(retErr, fmt.Errorf("remove WAL rotation cleanup temp file: %w", cleanupErr))
+			}
+		}
+	}()
 	if err := temp.Chmod(0600); err != nil { return closeWALRotationCleanupTempAfterFailureV1(fmt.Errorf("secure WAL rotation cleanup record: %w", err), temp.Close) }
 	n, writeErr := temp.Write(data)
 	if writeErr != nil { return closeWALRotationCleanupTempAfterFailureV1(fmt.Errorf("write WAL rotation cleanup record: %w", writeErr), temp.Close) }
@@ -136,7 +177,14 @@ func SaveFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx context.Contex
 	if err := temp.Sync(); err != nil { return closeWALRotationCleanupTempAfterFailureV1(fmt.Errorf("sync WAL rotation cleanup record: %w", err), temp.Close) }
 	if err := temp.Close(); err != nil { return fmt.Errorf("close WAL rotation cleanup record: %w", err) }
 	if err := ctx.Err(); err != nil { return err }
-	if err := os.Rename(tempPath, walRotationCleanupRecordPathV1(directory)); err != nil { return fmt.Errorf("publish WAL rotation cleanup record: %w", err) }
+	currentInfo, err := lstatFile(tempPath)
+	if err != nil {
+		return fmt.Errorf("verify WAL rotation cleanup temp ownership before publication: %w", err)
+	}
+	if !currentInfo.Mode().IsRegular() || !os.SameFile(tempInfo, currentInfo) {
+		return fmt.Errorf("WAL rotation cleanup temp file ownership changed before publication")
+	}
+	if err := renameFile(tempPath, walRotationCleanupRecordPathV1(directory)); err != nil { return fmt.Errorf("publish WAL rotation cleanup record: %w", err) }
 	renamed = true
 	if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(directory); err != nil {
 		return fmt.Errorf("%w: sync WAL rotation cleanup directory: %w", ErrResourceRecoveryTaskConsumerWALRotationCleanupDurabilityUncertainV1, err)
