@@ -4826,3 +4826,14 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - Confirmed the same malformed fixture exists on then-current main `d8a02d1fb29372931d6b266ac3ab24f3c8d4eb81`. Corrected it to `errors.New("procfs unavailable")` in the existing WAL diagnostics test file; no new test file or production behavior change.
 - The failing run is on an older SHA; this fix requires exact-resulting-HEAD Unit, Vet, Race, Fuzz and Unicode validation. Do not treat the stale run as current-HEAD validation.
 - P10-2379 remains 3/5 pending focused and full exact-HEAD execution.
+
+
+## P10-2380 — Reconcile WAL syntax CI evidence against the actual checked-out SHA (2026-12-21)
+
+- [x] Inspect the latest dispatched Unit and Static Analysis job logs for the WAL diagnostics fixture parser error.
+- [x] Verify the failing job checked out stale SHA `92badd1a4575674decb80c43eb53e6c082dd9215`, not the current main HEAD; the logged syntax error therefore does not establish a regression in the latest main source.
+- [x] Verify current main's existing `runtime/resource_scheduler_consumer_coordination_wal_lock_diagnostics_v1_test.go` now contains the corrected `errors.New("procfs unavailable")` expression; no extra test file or production change is needed for this incident.
+- [x] Reconcile the latest run #24868 (`50780704663`) targeting `e8084349ad27caa29eead106ae402aa543e38a37`: Pending with an empty Jobs list at inspection. Exact-HEAD execution is still unavailable.
+- [ ] Obtain completed exact-HEAD Unit, Vet, Race, maintained Fuzz, full tracked-Go gofmt, and pinned Unicode results; triage only failures from the SHA actually checked out by the job.
+- [ ] Continue the Runtime retry/ownership, WAL recovery, and lazy-table validation debt without weakening assertions or creating fragmented test files.
+- Status: 4/6 checkpoints complete (67%). CI log attribution and current source correction are reconciled; exact-HEAD validation remains outstanding.
