@@ -327,7 +327,7 @@ func AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(directory string
 	absolute, err := filepath.Abs(directory)
 	if err != nil { return nil, fmt.Errorf("resolve WAL retention fence directory: %w", err) }
 	if err := os.MkdirAll(absolute, 0700); err != nil { return nil, fmt.Errorf("create WAL retention fence directory: %w", err) }
-	if err := validateResourceRecoveryTaskConsumerWALRetentionFenceDirectoryV1(absolute); err != nil {
+	if err := validateResourceRecoveryTaskConsumerWALRetentionDirectoryV1(absolute); err != nil {
 		return nil, fmt.Errorf("validate WAL retention fence directory: %w", err)
 	}
 	return acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(absolute, ".wal-retention.lock"))
