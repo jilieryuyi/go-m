@@ -1326,3 +1326,39 @@ func TestResourceManagerRetryFailedCleanupsHonorsCanceledContext(t *testing.T) {
 	if !errors.Is(err, context.Canceled) { t.Fatalf("error = %v, want context.Canceled", err) }
 	if len(results) != 0 { t.Fatalf("results = %+v, want none", results) }
 }
+
+
+func TestResourceLeaseEntryIdentityRejectsReusedKey(t *testing.T) {
+	pool := NewResourcePool()
+	factory := func(value string) ResourceFactory {
+		return func(context.Context) (any, func(context.Context) error, error) {
+			return value, func(context.Context) error { return nil }, nil
+		}
+	}
+	original, _, err := pool.Acquire(context.Background(), "dependency", factory("original"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !resourceLeaseEntryIsCurrent(pool, original) {
+		t.Fatal("original lease entry should be current before release")
+	}
+	if err := original.Release(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	replacement, value, err := pool.Acquire(context.Background(), "dependency", factory("replacement"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if value != "replacement" {
+		t.Fatalf("replacement value = %v, want replacement", value)
+	}
+	if resourceLeaseEntryIsCurrent(pool, original) {
+		t.Fatal("released lease must not treat a replacement entry with the same key as its original resource")
+	}
+	if !resourceLeaseEntryIsCurrent(pool, replacement) {
+		t.Fatal("replacement lease entry should be current")
+	}
+	if err := replacement.Release(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
