@@ -363,3 +363,50 @@ func TestValueEqualityCloseContainsCleanupStateProbePanic(t *testing.T) {
 		t.Fatal("retry detached cursor while cleanup status remained unknowable")
 	}
 }
+
+func TestValueEqualityTableOpenCleanupFailureDoesNotPoisonSuccessfulRetry(t *testing.T) {
+	openFailure := errors.New("right equality table iterator open failed")
+	cleanupFailure := errors.New("left equality table iterator cleanup failed")
+	columns := []TableColumn{{Name: "id"}}
+
+	var leftOpens int
+	left, err := NewLazyTable(columns, func() (TableRowIterator, error) {
+		leftOpens++
+		if leftOpens == 1 {
+			return &retryableEqualityCloseIterator{closeErr: cleanupFailure}, nil
+		}
+		return &sliceTableIterator{}, nil
+	})
+	if err != nil {
+		t.Fatalf("create left lazy table: %v", err)
+	}
+
+	var rightOpens int
+	right, err := NewLazyTable(columns, func() (TableRowIterator, error) {
+		rightOpens++
+		if rightOpens == 1 {
+			return nil, openFailure
+		}
+		return &sliceTableIterator{}, nil
+	})
+	if err != nil {
+		t.Fatalf("create right lazy table: %v", err)
+	}
+
+	state := newValueEqualityState(TableValue(left), TableValue(right))
+	equal, firstErr := state.Next(NewEvaluationContext())
+	if equal || !errors.Is(firstErr, openFailure) || !errors.Is(firstErr, cleanupFailure) {
+		t.Fatalf("first equality Next=(%t,%v), want both open and retryable cleanup failures", equal, firstErr)
+	}
+	if leftOpens != 1 || rightOpens != 1 {
+		t.Fatalf("first iterator opens=(%d,%d), want (1,1)", leftOpens, rightOpens)
+	}
+
+	equal, retryErr := state.Next(NewEvaluationContext())
+	if retryErr != nil || !equal {
+		t.Fatalf("equality retry=(%t,%v), want successful comparison after cleanup recovery", equal, retryErr)
+	}
+	if leftOpens != 2 || rightOpens != 2 {
+		t.Fatalf("retry iterator opens=(%d,%d), want (2,2)", leftOpens, rightOpens)
+	}
+}
