@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -170,6 +171,43 @@ func TestResourcePoolCloseCleansEntriesInKeyOrder(t *testing.T) {
 	}
 	if stats := pool.Stats(); !stats.Closed || stats.Entries != 0 {
 		t.Fatalf("stats after Close = %+v, want closed empty pool", stats)
+	}
+}
+
+// Close aggregates cleanup failures in the same stable order as callbacks.
+func TestResourcePoolCloseAggregatesFailuresInKeyOrder(t *testing.T) {
+	pool := NewResourcePool()
+	for _, key := range []string{"zeta", "alpha", "middle"} {
+		key := key
+		lease, _, err := pool.Acquire(context.Background(), key, func(context.Context) (any, func(context.Context) error, error) {
+			return key, func(context.Context) error {
+				return errors.New("cleanup failed for " + key)
+			}, nil
+		})
+		if err != nil {
+			t.Fatalf("Acquire %s: %v", key, err)
+		}
+		if err := lease.Release(context.Background()); err == nil {
+			t.Fatalf("Release %s: expected cleanup failure", key)
+		}
+	}
+
+	closeErr := pool.Close(context.Background())
+	if closeErr == nil {
+		t.Fatal("Close: expected aggregated cleanup failures")
+	}
+	message := closeErr.Error()
+	alpha := strings.Index(message, "alpha: cleanup failed for alpha")
+	middle := strings.Index(message, "middle: cleanup failed for middle")
+	zeta := strings.Index(message, "zeta: cleanup failed for zeta")
+	if alpha < 0 || middle < 0 || zeta < 0 {
+		t.Fatalf("Close error %q does not contain all keyed failures", message)
+	}
+	if !(alpha < middle && middle < zeta) {
+		t.Fatalf("Close failures are not key-sorted: %q", message)
+	}
+	if stats := pool.Stats(); !stats.Closed || stats.FailedCleanup != 3 {
+		t.Fatalf("stats after failed Close = %+v, want three retryable failures", stats)
 	}
 }
 
