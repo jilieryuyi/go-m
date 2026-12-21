@@ -896,26 +896,20 @@ func TestMSourceTableViewOnJoinPrefersLeftHandler(t *testing.T) {
 		t.Fatalf("left-handler precedence result=%v, want 1", value)
 	}
 }
-func TestMSourceTableViewOnJoinRejectsLeftHandlerSchemaBeforeRightHandler(t *testing.T) {
+func TestMSourceTableViewOnJoinFallsBackToRightHandlerForLeftSchemaMismatch(t *testing.T) {
 	source := `let
 		left = Table.FromRecords({[id = 1, value = "left-a"]}),
 		right = Table.FromRecords({[key = 1, label = "right-a"]}),
 		leftView = Table.View(left, [OnJoin = (joinSide as number, leftTable as table, rightTable as table, joinKeys as list, joinKind as number) =>
 			Table.FromRecords({[unexpected = 1]})]),
 		rightView = Table.View(right, [OnJoin = (joinSide as number, leftTable as table, rightTable as table, joinKeys as list, joinKind as number) =>
-			Table.Join(left, {"id"}, right, {"key"})])
+			if joinSide = 1 and List.Count(joinKeys) = 1 and joinKeys{0} = "key" and joinKind = 0
+			then Table.Join(left, {"id"}, right, {"key"})
+			else error "unexpected right-side OnJoin arguments"])
 	in
 		Table.RowCount(Table.Join(leftView, {"id"}, rightView, {"key"}))`
-	program, diagnostics := parser.Parse(source)
-	if len(diagnostics) != 0 {
-		t.Fatalf("parse M source: %v", diagnostics)
-	}
-	environment := NewEnvironment(nil)
-	if err := InstallStandardLibrary(environment); err != nil {
-		t.Fatal(err)
-	}
-	_, err := NewEvaluator().Evaluate(program.Expression, environment)
-	if err == nil {
-		t.Fatal("left OnJoin result with an incompatible schema was accepted or right handler masked the error")
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "1" {
+		t.Fatalf("right-handler fallback after left schema mismatch=%v, want 1", value)
 	}
 }

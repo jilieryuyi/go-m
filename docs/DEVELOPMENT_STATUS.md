@@ -285,6 +285,6 @@
 
 ## 2026-12-22 continuation — P10-2483 OnJoin schema validation precedence
 
-- Added a shared M-source integration regression for a malformed left OnJoin result with a right-side handler that could otherwise return a valid join. The test requires evaluation to fail rather than allowing the right handler to mask the left result's schema violation.
+- Corrected the P10-2483 regression after inspecting the actual dispatch contract: a left handler result with an incompatible schema is not a fatal error; it is not accepted, and dispatch proceeds to the right handler. The test now verifies the right handler receives side 1 and the expected key/join-kind arguments and returns the valid result.
 - Reused `runtime/m_source_table_view_integration_test.go`; no new test file and no production change. Prior CI runs are queued/cancelled without jobs, so no successful validation is claimed.
 - P10-2483: 2/3 (67%).

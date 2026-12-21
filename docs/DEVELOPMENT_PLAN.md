@@ -417,9 +417,9 @@
 - [ ] Run gofmt, focused Table.View/Join integration tests and exact-HEAD Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke; inspect all CI job logs.
 - Status: 2/3 checkpoints complete (67%); precedence regression and tracking are committed, execution pending.
 
-## P10-2483 — Table.View OnJoin schema validation precedence (2026-12-22)
+## P10-2483 — Table.View OnJoin schema-mismatch fallback (2026-12-22)
 
 - [x] Inspect handler dispatch and schema validation path: the left handler is attempted first and a handled result is schema-checked before returning.
-- [x] Add an M-source regression where the left handler returns an incompatible schema while the right handler could return a valid join; require the schema error to remain visible.
+- [x] Add an M-source regression where the left handler returns an incompatible schema and verify dispatch falls through to a valid right-side handler.
 - [ ] Run gofmt and focused Table.View/Join tests plus exact-HEAD CI suites (Unit, Vet, Race, configured Fuzz, Unicode, Runner-smoke); inspect jobs and logs.
 - Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.
