@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"sync"
 	"fmt"
 )
 
@@ -18,8 +19,8 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 	table, _ := args[0].Table()
 	generator := &listGeneratorData{}
 	var iterator TableRowIterator
-	var closed bool
 	var closeErr error
+	var closeMu sync.Mutex
 	var terminalErr error
 	var exhausted bool
 	transform := args[1]
@@ -40,15 +41,18 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 		return nil
 	}
 	closeIterator := func() error {
-		if closed || iterator == nil {
-			return closeErr
+		closeMu.Lock()
+		defer closeMu.Unlock()
+		attemptErr := closeTableIteratorOnceAttempt(&iterator, &closeErr)
+		if iterator != nil {
+			return attemptErr
 		}
-		closed = true
-		current := iterator
-		iterator = nil
-		closeErr = invokeTableIteratorClose(current)
 		return closeErr
 	}
+	// The generator invokes this only after a terminal callback result has
+	// been memoized. Keep it separately so failed reads can retry cleanup
+	// without rerunning the source callback.
+	generator.retryCleanup = closeIterator
 
 	generator.next = func(callCtx *EvaluationContext, index int64) (Value, bool, error) {
 		if callCtx == nil {
