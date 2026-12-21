@@ -1482,3 +1482,67 @@ func TestWALManifestAcquireLockPreservesContextDeadlineCause(t *testing.T) {
 		t.Fatalf("error=%v, want context deadline cause to remain discoverable", err)
 	}
 }
+
+
+func TestWALManifestV1CompletesPendingDurabilityBeforeNextGenerationCAS(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "wal.manifest.json")
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial, err := store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := initial
+	first.Generation++
+	firstSyncErr := errors.New("injected first-generation directory sync failure")
+	syncCalls := 0
+	store.syncDirectory = func(string) error {
+		syncCalls++
+		data, readErr := os.ReadFile(path)
+		if readErr != nil {
+			return readErr
+		}
+		var onDisk ResourceRecoveryTaskConsumerWALManifestV1
+		if decodeErr := json.Unmarshal(data, &onDisk); decodeErr != nil {
+			return decodeErr
+		}
+		switch syncCalls {
+		case 1:
+			if onDisk.Generation != first.Generation {
+				t.Fatalf("first sync observed generation %d, want %d", onDisk.Generation, first.Generation)
+			}
+			return firstSyncErr
+		case 2:
+			if onDisk.Generation != first.Generation {
+				t.Fatalf("pending durability barrier ran after next rename: observed generation %d, want %d", onDisk.Generation, first.Generation)
+			}
+		case 3:
+			if onDisk.Generation != first.Generation+1 {
+				t.Fatalf("second generation sync observed generation %d, want %d", onDisk.Generation, first.Generation+1)
+			}
+		}
+		return nil
+	}
+	if err := store.CompareAndSwap(ctx, initial.Generation, first); !errors.Is(err, firstSyncErr) {
+		t.Fatalf("first CAS error=%v, want injected sync failure", err)
+	}
+
+	second := first
+	second.Generation++
+	if err := store.CompareAndSwap(ctx, first.Generation, second); err != nil {
+		t.Fatalf("next-generation CAS failed after pending durability was recovered: %v", err)
+	}
+	if syncCalls != 3 {
+		t.Fatalf("directory sync called %d times, want 3 (initial failure, recovery barrier, next commit)", syncCalls)
+	}
+	persisted, err := store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if persisted.Generation != second.Generation {
+		t.Fatalf("persisted generation=%d, want %d", persisted.Generation, second.Generation)
+	}
+}
