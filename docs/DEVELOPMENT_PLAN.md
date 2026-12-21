@@ -2882,6 +2882,8 @@
 
 
 ## P10-2703 — Fail-closed recovery for duplicate WAL quarantine candidates (2026-12-22)
+- Strengthened the duplicate-candidate regression to include an unrelated stale empty quarantine directory and assert that preflight ambiguity preserves it too; no partial cleanup occurs before the ambiguity error.
+
 
 - [x] Preflight quarantine directories before mutation and reject more than one candidate for the same selected segment filename.
 - [x] Add a colocated regression proving duplicate candidates remain byte-for-byte intact when recovery rejects the ambiguous state.
