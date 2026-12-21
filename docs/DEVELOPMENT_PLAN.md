@@ -1,3 +1,14 @@
+## P10-2288 — Nested equality cleanup plus reservation refund recovery
+
+- [x] Review the existing nested cursor cleanup and retained-byte reservation release retry coverage.
+- [x] Add a combined regression to the existing `runtime/evaluator_value_equality_staggered_cleanup_test.go`; no new test file.
+- [x] Exercise two independently retryable cursor Close failures followed by a retained reservation refund failure.
+- [x] Assert all historical causes remain discoverable, reservation ownership survives failed refund, a repaired aggregate balance permits release, and completed cursor cleanup is never replayed.
+- [ ] Run gofmt, focused equality cleanup tests, runtime/full tests, race, vet, fuzz, pinned Unicode checks, and exact-HEAD CI.
+- Status: 4/5 checkpoints complete (80%). Regression committed as source only; executable validation remains pending.
+
+See `docs/P10-2288.md`.
+
 ## P10-2287 — Exact-HEAD runner availability and local checkout recheck
 
 - [x] Recheck main HEAD `35aa6e076bea7c66830955de4f7a907ab39a9c12` and its push workflow #24483.

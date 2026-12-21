@@ -1,3 +1,11 @@
+## P10-2288 — Nested equality cleanup plus reservation refund recovery (2026-12-21)
+
+- Added `TestValueEqualityTerminalNestedCleanupAndReservationReleaseRetry` to the existing `runtime/evaluator_value_equality_staggered_cleanup_test.go`.
+- Combines two independent retryable cursor Close failures with an intentionally inconsistent aggregate byte balance that makes retained reservation Release fail after both cursors recover.
+- Verifies terminal, left cursor, right cursor, and reservation-refund diagnostics remain observable; the exact reservation token remains owned after failed refund; restoring aggregate balance allows a later terminal retry to release it; and cursor callbacks are not replayed.
+- No new test file and no production-code change.
+- Source review only. gofmt, focused tests, full tests, race, vet, fuzz, Unicode, and exact-HEAD CI are not confirmed as executed.
+
 ## P10-2287 — Exact-HEAD runner availability and local checkout recheck (2026-12-21)
 
 - Exact main HEAD at inspection: `35aa6e076bea7c66830955de4f7a907ab39a9c12`.

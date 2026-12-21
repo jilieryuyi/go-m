@@ -607,3 +607,97 @@ func TestValueEqualityTerminalNestedCleanupPreservesDiagnosticsAndReservation(t 
 		t.Fatalf("terminal replay repeated nested cleanup: calls=(%d,%d)", left.calls, right.calls)
 	}
 }
+
+
+// P10-2288: nested cursor cleanup and retained-byte refund failures must be
+// independently retryable without losing either class of diagnostic.
+func TestValueEqualityTerminalNestedCleanupAndReservationReleaseRetry(t *testing.T) {
+	terminalFailure := errors.New("nested cleanup plus reservation terminal failure")
+	leftFailure := errors.New("nested reservation left cursor cleanup failure")
+	rightFailure := errors.New("nested reservation right cursor cleanup failure")
+	ctx := NewEvaluationContext()
+	reservation := newRetainedByteReservation(ctx)
+	const retainedFrames = int64(2)
+	const retainedBytes = valueEqualityPairRetainedBytes * retainedFrames
+	if err := reservation.Reserve(retainedBytes); err != nil {
+		t.Fatalf("reserve nested equality frames: %v", err)
+	}
+
+	left := &repeatedFailureEqualityCloseIterator{failuresRemaining: 1, failure: leftFailure}
+	right := &repeatedFailureEqualityCloseIterator{failuresRemaining: 1, failure: rightFailure}
+	state := &valueEqualityState{
+		pending: []valueEqualityPair{
+			{leftTableIterator: left},
+			{rightTableIterator: right},
+		},
+		pendingReservation: reservation,
+		done: true,
+		terminalErr: terminalFailure,
+	}
+
+	// Make the aggregate accounting inconsistent. Cursor cleanup can still
+	// progress, but the reservation token must remain attached on refund error.
+	if !ctx.releaseBytes(retainedBytes) {
+		t.Fatal("failed to prepare aggregate reservation mismatch")
+	}
+
+	_, firstErr := state.Next(NewEvaluationContext())
+	if !errors.Is(firstErr, terminalFailure) ||
+		!errors.Is(firstErr, leftFailure) || !errors.Is(firstErr, rightFailure) {
+		t.Fatalf("first terminal Next=%v, want terminal and both cursor diagnostics", firstErr)
+	}
+	if left.calls != 1 || right.calls != 1 || !left.pending || !right.pending {
+		t.Fatalf("first cleanup state=(%d,%t),(%d,%t), want both pending after one attempt",
+			left.calls, left.pending, right.calls, right.pending)
+	}
+	if state.pendingReservation != reservation || reservation.Bytes() != retainedBytes {
+		t.Fatal("first cleanup attempt lost reservation ownership while cursors remained pending")
+	}
+
+	_, secondErr := state.Next(NewEvaluationContext())
+	if !errors.Is(secondErr, terminalFailure) ||
+		!errors.Is(secondErr, leftFailure) || !errors.Is(secondErr, rightFailure) {
+		t.Fatalf("second terminal Next=%v, want all historical cursor diagnostics", secondErr)
+	}
+	if !strings.Contains(secondErr.Error(), "smaller than retained reservation release") {
+		t.Fatalf("second terminal Next=%v, want reservation refund diagnostic", secondErr)
+	}
+	if left.calls != 2 || right.calls != 2 || left.pending || right.pending {
+		t.Fatalf("second cleanup state=(%d,%t),(%d,%t), want both recovered",
+			left.calls, left.pending, right.calls, right.pending)
+	}
+	if len(state.pending) != 0 || state.pendingReservation != reservation ||
+		reservation.Bytes() != retainedBytes {
+		t.Fatalf("failed refund ownership: frames=%d reservation=%p bytes=%d",
+			len(state.pending), state.pendingReservation, reservation.Bytes())
+	}
+
+	// Repair the aggregate balance and retry only the outstanding refund.
+	if err := ctx.consumeBytes(retainedBytes); err != nil {
+		t.Fatalf("restore aggregate reservation balance: %v", err)
+	}
+	_, thirdErr := state.Next(NewEvaluationContext())
+	if !errors.Is(thirdErr, terminalFailure) ||
+		!errors.Is(thirdErr, leftFailure) || !errors.Is(thirdErr, rightFailure) ||
+		!strings.Contains(thirdErr.Error(), "smaller than retained reservation release") {
+		t.Fatalf("third terminal Next=%v, want stable historical diagnostics", thirdErr)
+	}
+	if state.pendingReservation != nil || reservation.Bytes() != 0 ||
+		reservation.Context() != nil || ctx.BytesConsumed() != 0 {
+		t.Fatalf("recovered reservation: owner=%p bytes=%d context=%p consumed=%d",
+			state.pendingReservation, reservation.Bytes(), reservation.Context(), ctx.BytesConsumed())
+	}
+	if left.calls != 2 || right.calls != 2 {
+		t.Fatalf("reservation retry replayed completed cursor cleanup: calls=(%d,%d)",
+			left.calls, right.calls)
+	}
+
+	_, fourthErr := state.Next(NewEvaluationContext())
+	if fourthErr == nil || fourthErr.Error() != thirdErr.Error() {
+		t.Fatalf("terminal diagnostic changed after full recovery: third=%v fourth=%v",
+			thirdErr, fourthErr)
+	}
+	if left.calls != 2 || right.calls != 2 {
+		t.Fatalf("terminal retry replayed cursor cleanup: calls=(%d,%d)", left.calls, right.calls)
+	}
+}

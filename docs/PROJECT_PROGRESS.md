@@ -6291,3 +6291,8 @@ Completed a targeted inventory of the shared validating iterator test file (198 
 P10-2287 — Exact-HEAD runner availability and local checkout recheck (2026-12-21)
 
 Rechecked main at `35aa6e076bea7c66830955de4f7a907ab39a9c12`. Go workflow #24483 targets this exact SHA but remains pending with zero jobs; preceding attempts were cancelled with no job records. An independent shallow clone also failed before checkout because this environment cannot resolve `github.com`. P10-2286's nested terminal equality cleanup regression remains implemented but unverified. No gofmt, focused/full Go tests, race, vet, fuzz, or pinned Unicode pass is claimed. This is a validation-infrastructure checkpoint only; whole-project estimate remains 43–53% (central 48%, low confidence). Next: restore an executable runner or accessible exact-HEAD checkout, then run every mandatory quality gate without weakening the workflow.
+
+
+P10-2288 — Nested equality cleanup plus reservation refund recovery (2026-12-21)
+
+Added a combined regression in the existing equality staggered-cleanup test file. It drives two independently retryable nested cursor Close failures, then a retained-byte reservation refund failure caused by inconsistent aggregate accounting. The test checks all historical diagnostics, reservation-token ownership, successful refund after repairing the aggregate balance, and no replay of completed cursor cleanup. No production change or new test file. Source-reviewed only; executable validation remains pending. Whole-project estimate unchanged at 43–53% (central 48%, low confidence).
