@@ -4465,3 +4465,5 @@ See `docs/P10-2347.md`.
 See `docs/P10-2348.md`.
 
 - [x] Assert a failed retained-byte refund preserves the reservation token for retry alongside pending Equality/source ownership; after restoring the ledger, verify the retry releases the token without replaying resolved child cleanup.
+- [x] Verify closed Next preserves both pending-child and reservation-refund diagnostics before caller cancellation, caches the result without re-running cleanup, and allows later Close recovery.
+- Status: 4/6 checkpoints complete (67%); gofmt and executable validation pending.
