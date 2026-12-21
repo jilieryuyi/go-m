@@ -152,8 +152,8 @@ func (m *ResourceManager) AcquireOwned(ctx context.Context, poolName, key, owner
 
 // AcquireWithDependencies acquires dependencies before the primary resource.
 // The primary cleanup runs first; dependencies are then released in reverse
-// acquisition order. Dependency declarations are checked before acquisition
-// and committed to the manager graph only after the primary is acquired.
+// acquisition order. A provisional graph declaration prevents concurrent
+// dependency cycles and is committed only after the primary is acquired.
 func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName, key, owner string, dependencies []ResourceDependency, factory ResourceFactory) (*ResourceLease, any, error) {
 	if m == nil { return nil, nil, fmt.Errorf("nil M resource manager") }
 	if ctx == nil { return nil, nil, fmt.Errorf("nil resource acquisition context") }
