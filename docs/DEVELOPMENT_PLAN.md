@@ -1,3 +1,12 @@
+## P10-2318 — Resume Group Equality through deeper nested tables
+
+- [x] Extend the existing Group/Equality retry suite with a three-level table-key comparison where cancellation occurs in the deepest child iterator.
+- [x] Assert the retry completes the grouped row without recreating either outer or deep lazy iterator factories.
+- [ ] Run gofmt, focused Group/Equality tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (67%); executable validation pending.
+
+See `docs/P10-2318.md`.
+
 ## P10-2317 — Retry only the failed nested Equality cleanup child
 
 - [x] Reuse the existing Group/Equality iterator fixture with one transient left-child Close error and a successful right-child Close.
