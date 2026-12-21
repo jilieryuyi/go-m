@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -131,5 +132,80 @@ func TestValueEqualityCloseRecoversAcrossNestedFrames(t *testing.T) {
 	}
 	if first.calls != 2 || second.calls != 2 {
 		t.Fatalf("third nested Close replayed child cleanup: calls=(%d,%d)", first.calls, second.calls)
+	}
+}
+
+
+type panickingEqualityCloseIterator struct {
+	closeCalls int
+	probeCalls int
+}
+
+func (it *panickingEqualityCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *panickingEqualityCloseIterator) Close() error {
+	it.closeCalls++
+	panic("equality cursor close panic")
+}
+
+func (it *panickingEqualityCloseIterator) tableIteratorCleanupPending() bool {
+	it.probeCalls++
+	return true
+}
+
+// A Close panic is a one-shot historical diagnostic. Its optional cleanup
+// probe must not be called and the same callback must never be replayed.
+func TestValueEqualityCloseDetachesPanickingNestedCursor(t *testing.T) {
+	panicCursor := &panickingEqualityCloseIterator{}
+	pendingErr := errors.New("peer equality cursor still pending")
+	peer := &retryableEqualityCloseIterator{closeErr: pendingErr}
+	ctx := NewEvaluationContext()
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(valueEqualityPairRetainedBytes); err != nil {
+		t.Fatalf("reserve equality frame: %v", err)
+	}
+	state := &valueEqualityState{
+		pending: []valueEqualityPair{{
+			leftTableIterator: panicCursor,
+			rightTableIterator: peer,
+		}},
+		pendingReservation: reservation,
+	}
+
+	firstErr := state.Close()
+	if firstErr == nil || !strings.Contains(firstErr.Error(), "table iterator Close panicked: equality cursor close panic") ||
+		!errors.Is(firstErr, pendingErr) {
+		t.Fatalf("first Close=%v, want panic diagnostic and independent peer cleanup error", firstErr)
+	}
+	if panicCursor.closeCalls != 1 || panicCursor.probeCalls != 0 {
+		t.Fatalf("panicking cursor calls: Close=%d probe=%d, want 1/0", panicCursor.closeCalls, panicCursor.probeCalls)
+	}
+	if peer.closeCalls != 1 || !peer.pending {
+		t.Fatalf("peer after first Close: calls=%d pending=%t, want 1/true", peer.closeCalls, peer.pending)
+	}
+	if state.pending[0].leftTableIterator != nil || state.pending[0].rightTableIterator == nil ||
+		state.pendingReservation != reservation {
+		t.Fatal("first Close did not detach only the panicking cursor while retaining peer ownership")
+	}
+
+	if err := state.Close(); err != nil {
+		t.Fatalf("second Close=%v, want peer cleanup retry to succeed", err)
+	}
+	if panicCursor.closeCalls != 1 || panicCursor.probeCalls != 0 {
+		t.Fatalf("retry replayed panicking cursor: Close=%d probe=%d", panicCursor.closeCalls, panicCursor.probeCalls)
+	}
+	if peer.closeCalls != 2 || peer.pending {
+		t.Fatalf("peer after retry: calls=%d pending=%t, want 2/false", peer.closeCalls, peer.pending)
+	}
+	if len(state.pending) != 0 || state.pendingReservation != nil || ctx.BytesConsumed() != 0 {
+		t.Fatalf("cleanup retained state: frames=%d reservation=%p bytes=%d", len(state.pending), state.pendingReservation, ctx.BytesConsumed())
+	}
+	if err := state.Close(); err != nil {
+		t.Fatalf("third Close=%v, want idempotent success", err)
+	}
+	if panicCursor.closeCalls != 1 || peer.closeCalls != 2 {
+		t.Fatalf("terminal Close replayed callbacks: panic=%d peer=%d", panicCursor.closeCalls, peer.closeCalls)
 	}
 }
