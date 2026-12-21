@@ -4837,3 +4837,12 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Obtain completed exact-HEAD Unit, Vet, Race, maintained Fuzz, full tracked-Go gofmt, and pinned Unicode results; triage only failures from the SHA actually checked out by the job.
 - [ ] Continue the Runtime retry/ownership, WAL recovery, and lazy-table validation debt without weakening assertions or creating fragmented test files.
 - Status: 4/6 checkpoints complete (67%). CI log attribution and current source correction are reconciled; exact-HEAD validation remains outstanding.
+
+
+## P10-2381 — Prevent stale main CI runs from blocking latest-SHA validation (2026-12-21)
+
+- [x] Inspect `.github/workflows/go.yml` concurrency policy and confirm `cancel-in-progress: false` allowed an older 20-minute fuzz campaign to hold the branch concurrency slot while newer main runs remained Pending with no jobs.
+- [x] Change the branch workflow concurrency policy to `cancel-in-progress: true`, with comments explaining that a newer main push supersedes stale validation and should receive the runner slot.
+- [ ] Confirm the previous stale run is cancelled and the workflow for the latest resulting main SHA obtains real jobs and executes steps.
+- [ ] Verify all mandatory gates still run on one exact resulting SHA; cancellations of superseded commits remain unverified and must not be counted as passes.
+- Status: 2/4 checkpoints complete (50%); policy change committed, exact-HEAD dispatch and gate execution remain open.
