@@ -1281,3 +1281,10 @@
 - Found that exclusive active-owner sidecar creation left partial files behind on write/short-write/Sync failures. Since creation uses O_EXCL, a partial artifact blocks retry and cannot be overwritten safely.
 - Added opened-inode identity checks, ownership-safe cleanup for failed installs, and joined cleanup/close/directory-sync errors. Added colocated failure and replacement-path regressions in the existing active-owner test file.
 - P10-2650: 4/5 (80%). Exact-HEAD validation pending; no test pass claimed.
+
+
+## 2026-12-22 continuation — P10-2651 WAL active-owner token encoding
+
+- Audit of the newly hardened sidecar writer found it encoded the delimiter as literal backslash+n while verification expects a newline. This breaks the normal persist-then-verify path, despite the failure-cleanup tests being independent of the success path.
+- Corrected the persisted delimiter to an actual newline. Existing `TestWALActiveCreationOwnerV1PersistsAndVerifiesToken` covers the success path; no new test file or redundant test was added.
+- P10-2651: 2/3 (67%). Exact-HEAD test execution pending; no test pass claimed.

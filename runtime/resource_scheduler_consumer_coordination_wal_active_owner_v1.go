@@ -92,7 +92,7 @@ func persistWALActiveCreationOwnerWithOpsV1(
 	if !currentInfo.Mode().IsRegular() || !os.SameFile(openedInfo, currentInfo) {
 		return fmt.Errorf("new WAL active ownership sidecar changed identity before write")
 	}
-	data := []byte(token+"\\n")
+	data := []byte(token+"\n")
 	n, writeErr := file.Write(data)
 	if writeErr != nil { return fmt.Errorf("write WAL active ownership sidecar: %w", writeErr) }
 	if n != len(data) { return fmt.Errorf("write WAL active ownership sidecar: %w", io.ErrShortWrite) }

@@ -2388,3 +2388,11 @@
 - [x] Add colocated regressions for write/Sync failure cleanup and path replacement preservation. No new test file.
 - [ ] Run gofmt, focused WAL active-owner tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
 - Status: 4/5 checkpoints complete (80%); implementation and regressions committed, runner-backed validation pending.
+
+
+## P10-2651 — WAL active-owner token encoding consistency (2026-12-22)
+
+- [x] Cross-check persisted sidecar bytes against the verification contract and identify an escaped-backslash/newline mismatch in the writer.
+- [x] Correct the writer to persist the actual newline delimiter consumed by the verifier; retain the existing persist-and-verify regression as the success-path guard.
+- [ ] Run gofmt, focused WAL active-owner tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
+- Status: 2/3 checkpoints complete (67%); source correction committed, runner-backed validation pending.

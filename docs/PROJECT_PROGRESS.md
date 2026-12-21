@@ -1064,3 +1064,10 @@
 - Added colocated tests for write/Sync failure cleanup and preservation of a replacement sidecar path; no new test file.
 - Exact-HEAD Go Unit/Race/Vet/Fuzz/Unicode/Runner-smoke evidence remains pending; no test pass is claimed.
 - P10-2650: 4/5 (80%); overall project estimate unchanged because this is WAL ownership/lifecycle hardening rather than a new top-level capability.
+
+
+## 2026-12-22 — WAL active-owner token encoding consistency
+
+- Corrected a delimiter mismatch in the active-owner sidecar writer: the persisted token now ends with the newline expected by the verifier, restoring persist-then-verify consistency.
+- Existing active-owner persistence/verification regression already covers this path; no additional test file was created.
+- Exact-HEAD Go Unit/Race/Vet/Fuzz/Unicode/Runner-smoke evidence remains pending; no test pass is claimed. P10-2651: 2/3 (67%).
