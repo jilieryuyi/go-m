@@ -1272,6 +1272,63 @@ func TestResourceManagerCloseUsesDependencyAwareDeterministicPoolOrder(t *testin
 	if !reflect.DeepEqual(got,want) { t.Fatalf("pool close order = %v, want %v",got,want) }
 }
 
+
+func TestResourceManagerCloseRecoversSharedDependencyAfterAllParentsDrain(t *testing.T) {
+	manager := NewResourceManager()
+	var dependencyFactoryCalls, dependencyCleanupCalls atomic.Int32
+	var alphaCleanupCalls, betaCleanupCalls atomic.Int32
+	dependency := ResourceDependency{
+		PoolName: "infra",
+		Key: "shared-database",
+		Owner: "database-owner",
+		Factory: func(context.Context) (any, func(context.Context) error, error) {
+			dependencyFactoryCalls.Add(1)
+			return "database", func(context.Context) error {
+				if dependencyCleanupCalls.Add(1) == 1 {
+					return errors.New("transient shared database cleanup failure")
+				}
+				return nil
+			}, nil
+		},
+	}
+	_, _, err := manager.AcquireWithDependencies(context.Background(), "alpha", "service", "alpha-owner", []ResourceDependency{dependency},
+		func(context.Context) (any, func(context.Context) error, error) {
+			return "alpha", func(context.Context) error { alphaCleanupCalls.Add(1); return nil }, nil
+		})
+	if err != nil {
+		t.Fatalf("acquire alpha service: %v", err)
+	}
+	_, _, err = manager.AcquireWithDependencies(context.Background(), "beta", "service", "beta-owner", []ResourceDependency{dependency},
+		func(context.Context) (any, func(context.Context) error, error) {
+			return "beta", func(context.Context) error { betaCleanupCalls.Add(1); return nil }, nil
+		})
+	if err != nil {
+		t.Fatalf("acquire beta service: %v", err)
+	}
+	if got := dependencyFactoryCalls.Load(); got != 1 {
+		t.Fatalf("shared dependency factory calls = %d, want 1", got)
+	}
+
+	if err := manager.Close(context.Background()); err != nil {
+		t.Fatalf("Close should recover the shared dependency after draining both parents: %v", err)
+	}
+	if got := alphaCleanupCalls.Load(); got != 1 {
+		t.Fatalf("alpha primary cleanup calls = %d, want 1", got)
+	}
+	if got := betaCleanupCalls.Load(); got != 1 {
+		t.Fatalf("beta primary cleanup calls = %d, want 1", got)
+	}
+	if got := dependencyCleanupCalls.Load(); got != 2 {
+		t.Fatalf("shared dependency cleanup calls = %d, want one failed attempt and one recovery", got)
+	}
+	if stats := manager.Stats(); stats.Entries != 0 || stats.ActiveLeases != 0 || stats.FailedCleanup != 0 || !stats.Closed {
+		t.Fatalf("manager stats after shared dependency shutdown recovery = %+v, want closed and fully drained", stats)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation after shared dependency shutdown recovery: %v", err)
+	}
+}
+
 func TestResourceManagerCloseDoesNotHideFailedDependencyPool(t *testing.T) {
 	manager := NewResourceManager()
 	var dependencyCalls atomic.Int32
