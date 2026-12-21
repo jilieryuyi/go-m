@@ -609,3 +609,75 @@ func TestExpandListGroupDistinctPropagatesPendingCleanupAcrossCancellation(t *te
 		t.Fatalf("terminal Close replayed completed leaf callback: calls=%d", leaf.closeCalls)
 	}
 }
+
+
+// p2322MultiRetryCleanupLeaf requires multiple independent Close retries before
+// its cleanup obligation is complete.
+type p2322MultiRetryCleanupLeaf struct {
+	closeCalls        int
+	failuresRemaining int
+}
+
+func (it *p2322MultiRetryCleanupLeaf) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *p2322MultiRetryCleanupLeaf) Close() error {
+	it.closeCalls++
+	if it.failuresRemaining > 0 {
+		it.failuresRemaining--
+		return errors.New("P10-2322 leaf cleanup still pending")
+	}
+	return nil
+}
+
+func (it *p2322MultiRetryCleanupLeaf) tableIteratorCleanupPending() bool {
+	return it.failuresRemaining > 0
+}
+
+// P10-2322 verifies that an ExpandList -> Group -> Distinct chain retains
+// ownership across more than one failed cleanup attempt, rather than treating
+// the first retry as proof that the leaf has completed.
+func TestExpandListGroupDistinctRetainsOwnershipAcrossRepeatedLeafFailures(t *testing.T) {
+	leaf := &p2322MultiRetryCleanupLeaf{failuresRemaining: 2}
+	distinct := &distinctTableIterator{inner: leaf, seen: make(map[string]struct{})}
+	group := &groupLazyIterator{inner: distinct}
+	expand := &expandListColumnIterator{inner: group}
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		err := expand.Close()
+		if err == nil || !strings.Contains(err.Error(), "P10-2322 leaf cleanup still pending") {
+			t.Fatalf("Close attempt %d=%v, want retryable leaf failure", attempt, err)
+		}
+		if expand.inner != group || group.inner != distinct || distinct.inner != leaf {
+			t.Fatalf("attempt %d detached a still-owned child in ExpandList -> Group -> Distinct", attempt)
+		}
+		if !expand.tableIteratorCleanupPending() || !group.tableIteratorCleanupPending() ||
+			!distinct.tableIteratorCleanupPending() {
+			t.Fatalf("attempt %d did not propagate pending cleanup through every wrapper", attempt)
+		}
+		if leaf.closeCalls != attempt {
+			t.Fatalf("attempt %d leaf Close calls=%d, want %d", attempt, leaf.closeCalls, attempt)
+		}
+	}
+
+	if err := expand.Close(); err != nil {
+		t.Fatalf("third Close=%v, want completion after two transient failures", err)
+	}
+	if expand.inner != nil || group.inner != nil || distinct.inner != nil {
+		t.Fatal("successful third attempt retained a completed child handle")
+	}
+	if expand.tableIteratorCleanupPending() || group.tableIteratorCleanupPending() ||
+		distinct.tableIteratorCleanupPending() {
+		t.Fatal("successful third attempt left cleanup pending in a wrapper")
+	}
+	if leaf.closeCalls != 3 {
+		t.Fatalf("leaf Close calls after completion=%d, want 3", leaf.closeCalls)
+	}
+	if err := expand.Close(); err != nil {
+		t.Fatalf("repeated Close=%v, want idempotent success", err)
+	}
+	if leaf.closeCalls != 3 {
+		t.Fatalf("repeated Close replayed leaf callback: calls=%d, want 3", leaf.closeCalls)
+	}
+}
