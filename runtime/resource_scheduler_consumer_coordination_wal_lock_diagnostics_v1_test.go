@@ -16,16 +16,16 @@ func TestInspectWALLockOwnerV1ClassifiesProcessIdentityWithoutMutation(t *testin
 		identityErr error
 		want        ResourceRecoveryTaskConsumerWALLockOwnerStateV1
 	}{
-		{name: "live", metadata: "pid=42\nprocess_start_ticks=100\nprocess_boot_id=" + boot + "\n", identity: resourceRecoveryTaskConsumerWALProcessIdentityV1{PID: 42, StartTicks: 100, BootID: boot, State: 'S'}, want: ResourceRecoveryTaskWALLockOwnerLiveV1},
-		{name: "pid reused", metadata: "pid=42\nprocess_start_ticks=100\nprocess_boot_id=" + boot + "\n", identity: resourceRecoveryTaskConsumerWALProcessIdentityV1{PID: 42, StartTicks: 101, BootID: boot, State: 'S'}, want: ResourceRecoveryTaskWALLockOwnerPIDReusedV1},
-		{name: "boot mismatch", metadata: "pid=42\nprocess_start_ticks=100\nprocess_boot_id=" + boot + "\n", identity: resourceRecoveryTaskConsumerWALProcessIdentityV1{PID: 42, StartTicks: 100, BootID: "11234567-89ab-cdef-0123-456789abcdef", State: 'S'}, want: ResourceRecoveryTaskWALLockOwnerBootMismatchV1},
-		{name: "exited", metadata: "pid=42\nprocess_start_ticks=100\nprocess_boot_id=" + boot + "\n", identityErr: errResourceRecoveryTaskConsumerWALProcessNotFoundV1, want: ResourceRecoveryTaskWALLockOwnerExitedV1},
-		{name: "zombie", metadata: "pid=42\nprocess_start_ticks=100\nprocess_boot_id=" + boot + "\n", identity: resourceRecoveryTaskConsumerWALProcessIdentityV1{PID: 42, StartTicks: 100, BootID: boot, State: 'Z'}, want: ResourceRecoveryTaskWALLockOwnerExitedV1},
+		{name: "live", metadata: "pid=42\nprocess_start_ticks=100\nprocess_boot_id=" + boot + "\n", identity: resourceRecoveryTaskConsumerWALProcessIdentityV1{PID: 42, StartTicks: 100, BootID: boot, State: 'S'}, want: ResourceRecoveryTaskConsumerWALLockOwnerLiveV1},
+		{name: "pid reused", metadata: "pid=42\nprocess_start_ticks=100\nprocess_boot_id=" + boot + "\n", identity: resourceRecoveryTaskConsumerWALProcessIdentityV1{PID: 42, StartTicks: 101, BootID: boot, State: 'S'}, want: ResourceRecoveryTaskConsumerWALLockOwnerPIDReusedV1},
+		{name: "boot mismatch", metadata: "pid=42\nprocess_start_ticks=100\nprocess_boot_id=" + boot + "\n", identity: resourceRecoveryTaskConsumerWALProcessIdentityV1{PID: 42, StartTicks: 100, BootID: "11234567-89ab-cdef-0123-456789abcdef", State: 'S'}, want: ResourceRecoveryTaskConsumerWALLockOwnerBootMismatchV1},
+		{name: "exited", metadata: "pid=42\nprocess_start_ticks=100\nprocess_boot_id=" + boot + "\n", identityErr: errResourceRecoveryTaskConsumerWALProcessNotFoundV1, want: ResourceRecoveryTaskConsumerWALLockOwnerExitedV1},
+		{name: "zombie", metadata: "pid=42\nprocess_start_ticks=100\nprocess_boot_id=" + boot + "\n", identity: resourceRecoveryTaskConsumerWALProcessIdentityV1{PID: 42, StartTicks: 100, BootID: boot, State: 'Z'}, want: ResourceRecoveryTaskConsumerWALLockOwnerExitedV1},
 		{name: "procfs metadata missing", metadata: "pid=42\nprocess_start_ticks=100\nprocess_boot_id=" + boot + "\n", identityErr: os.ErrNotExist, want: ResourceRecoveryTaskConsumerWALLockOwnerUnknownV1},
-		{name: "identity unavailable", metadata: "pid=42\nprocess_start_ticks=100\nprocess_boot_id=" + boot + "\n", identityErr: errors.New("procfs unavailable"), want: ResourceRecoveryTaskWALLockOwnerUnknownV1},
-		{name: "pid only", metadata: "pid=42\n", want: ResourceRecoveryTaskWALLockOwnerUnknownV1},
-		{name: "duplicate key", metadata: "pid=42\npid=43\n", want: ResourceRecoveryTaskWALLockOwnerMalformedV1},
-		{name: "invalid pid", metadata: "pid=0\n", want: ResourceRecoveryTaskWALLockOwnerMalformedV1},
+		{name: "identity unavailable", metadata: "pid=42\nprocess_start_ticks=100\nprocess_boot_id=" + boot + "\n", identityErr: errors.New("procfs unavailable"), want: ResourceRecoveryTaskConsumerWALLockOwnerUnknownV1},
+		{name: "pid only", metadata: "pid=42\n", want: ResourceRecoveryTaskConsumerWALLockOwnerUnknownV1},
+		{name: "duplicate key", metadata: "pid=42\npid=43\n", want: ResourceRecoveryTaskConsumerWALLockOwnerMalformedV1},
+		{name: "invalid pid", metadata: "pid=0\n", want: ResourceRecoveryTaskConsumerWALLockOwnerMalformedV1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -123,7 +123,7 @@ func TestInspectWALLockOwnerV1RejectsInconsistentObservedIdentity(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if report.State != ResourceRecoveryTaskWALLockOwnerUnknownV1 {
+	if report.State != ResourceRecoveryTaskConsumerWALLockOwnerUnknownV1 {
 		t.Fatalf("state=%q want unknown", report.State)
 	}
 }
