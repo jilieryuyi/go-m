@@ -144,6 +144,25 @@ func recoverQuarantinedWALRetentionSegmentV1(
  if syncDirectory == nil { return false, fmt.Errorf("WAL retention directory sync operation is required") }
  entries, err := os.ReadDir(directory)
  if err != nil { return false, fmt.Errorf("read WAL directory for quarantined segment recovery: %w", err) }
+ // A selected filename must have at most one quarantine candidate.
+ // Preflight every directory before deleting anything; ambiguous recovery
+ // preserves all candidates for explicit repair.
+ candidates := 0
+ for _, entry := range entries {
+  if !entry.IsDir() || !strings.HasPrefix(entry.Name(), ".wal-retention-quarantine-") { continue }
+  candidate := filepath.Join(directory, entry.Name(), segment.FileName)
+  _, statErr := os.Lstat(candidate)
+  if statErr == nil {
+   candidates++
+   if candidates > 1 {
+    return false, fmt.Errorf("multiple quarantined WAL candidates found for segment %q; refusing ambiguous recovery", segment.ID)
+   }
+   continue
+  }
+  if !errors.Is(statErr, os.ErrNotExist) {
+   return false, fmt.Errorf("inspect quarantined WAL candidate %q: %w", segment.ID, statErr)
+  }
+ }
  found := false
 	for _, entry := range entries {
 		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), ".wal-retention-quarantine-") { continue }
