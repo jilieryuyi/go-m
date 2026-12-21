@@ -1,3 +1,10 @@
+## P10-2365 — Assert Join Statistics batch immutability without requiring revision history (2026-12-21)
+
+- [x] Trace batch-workspace and randomized differential failures to tests querying an old revision after publishing a replacement; the catalog intentionally retains only the current revision for each name.
+- [x] Capture the immutable base-snapshot view before batch publication and assert its payload remains unchanged afterward in both existing tests.
+- [ ] Run focused Join Statistics batch tests, gofmt, full Unit Tests, Vet, Race, maintained Fuzz campaigns, pinned Unicode validation, and exact-HEAD CI; repair any implementation regressions exposed by the corrected assertions.
+- Status: 2/3 checkpoints complete (67%); test assumptions corrected, executable validation pending.
+
 ## P10-2364 — Keep Join Statistics relation-only lookup fixture valid (2026-12-21)
 
 - [x] Trace the Race job's `TestJoinStatisticsCatalogGetRelationReturnsDetachedRelationOnly` failure to its fixture: it supplied 128 duplicate complete-key vectors without corresponding exact frequency maps, so `Publish` correctly rejected the fixture before lookup.

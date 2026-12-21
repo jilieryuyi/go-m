@@ -126,6 +126,13 @@ func TestJoinStatisticsCatalogBatchWorkspacePreservesBaseSnapshotAcrossRepeatedB
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Hold the immutable base view before publication. The catalog stores only
+	// the current revision per name, so an old revision cannot be queried after
+	// the batch replaces it.
+	baseSnapshot, ok := catalog.snapshotByRevision("events", baseRevision)
+	if !ok {
+		t.Fatal("base snapshot missing before batch")
+	}
 
 	deltas := []TableJoinStatisticsDelta{
 		batchDeltaForTest("C", "C"),
@@ -149,12 +156,8 @@ func TestJoinStatisticsCatalogBatchWorkspacePreservesBaseSnapshotAcrossRepeatedB
 		t.Fatal("batch did not publish")
 	}
 
-	base, ok := catalog.GetByRevision("events", baseRevision)
-	if !ok {
-		t.Fatal("base snapshot was not retained")
-	}
-	if !reflect.DeepEqual(base.Statistics, initial) {
-		t.Fatalf("batch workspace mutated base snapshot: got=%+v want=%+v", base.Statistics, initial)
+	if !reflect.DeepEqual(baseSnapshot.Statistics, initial) {
+		t.Fatalf("batch workspace mutated the retained base snapshot: got=%+v want=%+v", baseSnapshot.Statistics, initial)
 	}
 	updated, ok := catalog.GetByRevision("events", nextRevision)
 	if !ok {

@@ -118,6 +118,8 @@ func TestJoinStatisticsCatalogBatchRandomizedAgainstFullRebuild(t *testing.T) {
 		if err != nil { t.Fatal(err) }
 		revision, err := catalog.Publish("batch", uint64(scenario+1), initial)
 		if err != nil { t.Fatal(err) }
+		baseSnapshot, ok := catalog.snapshotByRevision("batch", revision)
+		if !ok { t.Fatalf("seed=%d scenario=%d base snapshot missing before batch", seed, scenario) }
 		nextRevision, published, err := catalog.ApplyDeltasAndPublish("batch", revision, uint64(scenario+2), deltas)
 		if err != nil { t.Fatalf("seed=%d scenario=%d batch apply: %v", seed, scenario, err) }
 		if !published { t.Fatalf("seed=%d scenario=%d batch lost CAS", seed, scenario) }
@@ -129,8 +131,7 @@ func TestJoinStatisticsCatalogBatchRandomizedAgainstFullRebuild(t *testing.T) {
 		if err := ValidateTableJoinStatistics(actual.Statistics); err != nil {
 			t.Fatalf("seed=%d scenario=%d batch snapshot invalid: %v", seed, scenario, err)
 		}
-		base, ok := catalog.GetByRevision("batch", revision)
-		if !ok || !reflect.DeepEqual(base.Statistics, initial) {
+		if !reflect.DeepEqual(baseSnapshot.Statistics, initial) {
 			t.Fatalf("seed=%d scenario=%d batch mutated the retained base snapshot", seed, scenario)
 		}
 	}
