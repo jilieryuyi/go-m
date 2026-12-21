@@ -1750,3 +1750,5 @@
 - Replaced DirEntry.IsDir() filtering in both quarantine recovery passes with Lstat-based checks. This avoids silently skipping actual quarantine directories on filesystems that return unknown directory-entry types and avoids following symlinked directory entries.
 - Added a colocated regression that recognizes a real quarantine directory and rejects a symlink to it; no new test file.
 - P10-2704: 2/3 (67%); filesystem error/race review and executable validation remain pending.
+
+- Extended P10-2704 directory-discovery regression: dangling symlinks and regular files with the quarantine prefix are explicitly rejected as directories, in addition to symlinked directories.
