@@ -5,7 +5,7 @@
 - [x] Preserve both the child Close diagnostic and the contained probe-panic diagnostic for the current failed cleanup attempt.
 - [x] Add focused regressions to the existing `runtime/table_expand_group_distinct_cleanup_chain_test.go` covering both Expand wrappers and successful Close retry after a panicking probe.
 - [ ] Run gofmt, focused Expand cleanup tests, runtime/full tests, race, vet, fuzz, pinned Unicode checks, and exact-HEAD CI.
-- Status: implementation and regression committed; executable validation pending because recent Actions runs have not allocated jobs.
+- Status: 4/5 checkpoints complete (80%); implementation and regression committed, executable validation pending because exact-HEAD Push run `50709570093` is pending with zero jobs.
 
 ## P10-2272 — Multi-source Expand iterator lifecycle audit (2026-12-21)
 
