@@ -1244,3 +1244,10 @@
 - Added a shared failure-close helper using errors.Join and retained deferred temporary-file removal error aggregation.
 - Added table-driven coverage in the existing WAL Manifest test file for all four primary failure classes, both errors.Is identities, and exactly-once Close.
 - Tests have not executed; runner-backed validation remains pending. P10-2616: 3/4 (75%).
+
+
+## 2026-12-22 continuation — P10-2617 WAL Manifest lock release errors
+- Found that the filesystem lock release callback ignored os.Remove failures, allowing Load/CAS to report success despite a retained lock directory.
+- Changed the release callback to return contextual errors and joined those errors with Load/CAS primary failures. Added an injectable lock-removal operation.
+- Added tests in the existing Manifest test file for successful Load with failed release and CAS conflict combined with failed release; verifies errors.Is and exactly-once removal.
+- Tests have not executed; runner-backed validation remains pending. P10-2617: 3/4 (75%).
