@@ -796,6 +796,7 @@ type listGeneratorData struct {
 	next            func(*EvaluationContext, int64) (Value, bool, error)
 	pipeline        *listTransformPipeline
 	records         *tableRecordsListState
+	retryCleanup    func() error
 }
 
 // item returns a memoized item, allowing exactly one producer callback at a
@@ -846,12 +847,16 @@ func (g *listGeneratorData) itemWithCacheBudget(ctx *EvaluationContext, index in
 		case listGeneratorFailed:
 			err := g.err
 			records := g.records
+			retryCleanup := g.retryCleanup
 			g.mu.Unlock()
-			// ToRecords owns a source iterator independently of the generator
-			// callback. A terminal callback error may have been published while
-			// that iterator still had retryable cleanup pending. Retry the
-			// retained cleanup on later reads without rerunning the callback or
-			// changing the generator's cached terminal result.
+			// Some adapters own cleanup independently of the generator callback.
+			// Retry retained cleanup after publishing a terminal callback error,
+			// without rerunning the callback or changing its cached result.
+			if retryCleanup != nil {
+				if cleanupErr := retryCleanup(); cleanupErr != nil {
+					return Value{}, joinTableIteratorCloseErrors(err, fmt.Errorf("list generator cleanup retry: %w", cleanupErr))
+				}
+			}
 			if records != nil {
 				if cleanupErr := records.retryPendingClose(); cleanupErr != nil {
 					return Value{}, joinTableIteratorCloseErrors(err, fmt.Errorf("Table.ToRecords iterator close retry: %w", cleanupErr))
