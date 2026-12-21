@@ -1312,3 +1312,9 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 
 - Added a consistency guard rejecting identical nonzero source/target Manifest digests for consecutive generations, preserving the legacy both-zero V1 compatibility path.
 - Added a colocated regression to the existing Intent test file; no new test file. Exact-HEAD formatting and test execution remain pending. P10-2686: 3/4 (75%).
+
+
+## 2026-12-22 — P10-2687 Retention Anchor prefix digest binding
+
+- New WAL Retention Intents explicitly persist the proof WAL prefix hash, bind it to the embedded Anchor, and include it in immutable identity and proof digest computation. Executor populates the field from the verified proof.
+- Older V1 anchored intents with the field absent remain readable; nonzero mismatches are rejected. Added colocated regressions without creating test files. Validation runners remain pending. P10-2687: 4/5 (80%).
