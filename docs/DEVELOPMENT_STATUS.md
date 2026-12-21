@@ -1,3 +1,12 @@
+## P10-2280 — Deduplicate repeated terminal equality cleanup diagnostics (2026-12-21)
+
+- Extended the existing `runtime/evaluator_value_equality_staggered_cleanup_test.go` with a cursor that fails cleanup twice before succeeding.
+- The regression verifies that terminal comparison and cleanup causes remain discoverable, the same cleanup diagnostic appears only once across repeated terminal Next calls, cleanup ownership is released after recovery, and subsequent calls do not replay the callback.
+- No production change was needed after auditing `valueEqualityState.Next` and the shared close-diagnostic deduplication helper.
+- Test commit: `616fee853780c5346101ccc16737b5463c7ef95f`.
+- Plan update: `28846200298d81b6dce1b702e9d1f7802b0738e8`.
+- Exact-commit validation is pending. The preceding Go workflow #24435 was cancelled before any jobs were returned; no Go test, race, vet, fuzz, or Unicode pass is claimed.
+
 ## P10-2271: Group final-row publication across Join EOF cleanup (2026-12-21)
 
 - Added `TestLocalStreamingGroupPublishesFinalGroupBeforeJoinEOFCloseFailure` in the existing Group cleanup-separation test file. It exposed a composition defect: streaming Join reports its probe-source Close diagnostic on the same call that discovers EOF, causing downstream Group to discard its already accumulated final group.
