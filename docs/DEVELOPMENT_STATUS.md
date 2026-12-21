@@ -488,3 +488,10 @@
 - Eligible idle entries are now sorted by resource key before cleanup, keeping cleanup side effects deterministic while retaining partial-drain semantics for active/in-flight entries.
 - Added a regression in runtime/resource_pool_test.go using deliberately unsorted keys and retained cleanup failures; it asserts retry order is alpha, middle, zeta.
 - No new test file. Exact-HEAD gofmt, focused tests and CI validation pending.
+
+
+## 2026-12-22 follow-up — P10-2506 deterministic Close error aggregation
+
+- Added a colocated regression verifying that errors.Join returned by ResourcePool.Close lists keyed cleanup failures in stable key order, matching callback invocation order.
+- Confirms all failed entries remain retryable after the aggregate failure. Reuses runtime/resource_pool_test.go; no additional test file.
+- Exact-HEAD gofmt, tests and CI validation pending.
