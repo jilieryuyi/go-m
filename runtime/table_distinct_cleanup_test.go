@@ -6,6 +6,26 @@ import (
 	"testing"
 )
 
+func TestDistinctReservationTransferRejectsCombinedByteOverflow(t *testing.T) {
+	const maxInt64 = int64(^uint64(0) >> 1)
+	oldContext := NewEvaluationContext()
+	newContext := NewEvaluationContext()
+	previous := &retainedByteReservation{context: oldContext, bytes: maxInt64}
+	iterator := &distinctTableIterator{resourceReservation: previous}
+
+	err := iterator.reserveResource(newContext, tableResourceDistinctHashIndex, 1)
+	if err == nil || !strings.Contains(err.Error(), "Distinct retained resource size overflow") {
+		t.Fatalf("reserveResource error = %v, want combined-size overflow", err)
+	}
+	if iterator.resourceReservation != previous || previous.Bytes() != maxInt64 || previous.Context() != oldContext {
+		t.Fatalf("failed transfer mutated previous reservation: token=%p bytes=%d context=%p",
+			iterator.resourceReservation, previous.Bytes(), previous.Context())
+	}
+	if newContext.BytesConsumed() != 0 {
+		t.Fatalf("failed transfer charged destination context %d bytes, want 0", newContext.BytesConsumed())
+	}
+}
+
 func TestDistinctCloseReleasesPendingRowAndAllIndexes(t *testing.T) {
 	closeErr := errors.New("distinct source close failed")
 	pending := mustRecord(t, RecordField{Name: "payload", Value: ListValue(TextValue("large-retained-value"))})
