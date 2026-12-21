@@ -1,5 +1,13 @@
 ## P10-2401 — Runtime Unit baseline triage (2026-12-21)
 
+## P10-2402 — Runtime Race baseline evidence (2026-12-21)
+
+- The ancestor Go run #24980 now shows both Unit and Race failures: 530 unique Runtime Unit failures and 529 failed Runtime test/subtest lines under `go test -race -count=1 ./...`.
+- Race job `156756175485` completed after 479.455s; `go vet ./...` passed in the same job. The log contains no race detector warning marker, so no data race is confirmed; behavior assertions still fail under race instrumentation.
+- Pinned Unicode and Runner/artifact smoke passed on ancestor `45793e8`; eight fuzz campaigns passed while the overall Fuzz job remained in progress.
+- Current main at the prior checkpoint was `9093f0d2b4c75273fb59773bf6160bbb5ea6b78d`; exact-HEAD Go run `50800120489` was Pending with zero jobs. All exact-current-head gates remain unverified.
+- Whole-project estimate remains **43–53% (central 48%, low confidence)**. This adds validation evidence only, not M-language capability.
+
 - Go #24980 provides real runner evidence on ancestor `45793e8`: changed-Go formatting, Vet, pinned Unicode and Runner/artifact smoke passed; Unit failed with 530 unique Runtime tests.
 - Failure families span budget/reservation ownership, lazy iterator retry/cancellation, nested M pipelines, table conversion/planning, WAL recovery/process behavior and other runtime semantics. The retrieved log confirms concrete failures in pending-child cleanup ownership, Join/Expand retry, ListBuffer byte accounting and inode replacement checks.
 - Added [Issue #12](https://github.com/jilieryuyi/go-m/issues/12) for root-cause grouping and repair.

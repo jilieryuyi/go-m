@@ -1,5 +1,14 @@
 ## P10-2401 — Runtime Unit baseline failure triage (2026-12-21)
 
+## P10-2402 — Race and Fuzz status update (2026-12-21)
+
+- Go #24980 / run `50795376396` targets ancestor `45793e8c752e7d17021b9ca032a9f1fad83f69c0`, not current main.
+- Unit job failed with 530 unique Runtime tests; changed-Go formatting passed.
+- Static analysis job: `go vet ./...` passed; Race detector failed after 479.455s with 529 failed Runtime test/subtest lines. The retrieved log has no `WARNING: DATA RACE` or `race detected` marker. This is a failing race-instrumented test run, not evidence of a detected data race.
+- Pinned Unicode and Runner/artifact smoke passed. Fuzz remained in progress: eight campaign steps had passed, with later semantic corruption/runtime cache validation steps unfinished at inspection.
+- Exact current main is `9093f0d2b4c75273fb59773bf6160bbb5ea6b78d`; its Go run `50800120489` is Pending with zero Jobs API records. No current-head gate is verified by that run.
+- Next: reproduce representative Runtime failures on exact main, group by shared implementation paths, fix without weakening assertions, and rerun every mandatory gate on one exact SHA.
+
 - Go #24980 / run `50795376396`, Unit job `156756174956`, targets ancestor `45793e8c752e7d17021b9ca032a9f1fad83f69c0`.
 - Changed-Go formatting check passed; `go test -json -count=1 ./...` failed in `runtime` with 530 unique failing tests. Non-Runtime packages shown in the report completed successfully.
 - Representative failure groups: EvaluationContext budget/reservation ownership; Lazy List/Table cancellation and retry; nested M-source pipelines; table/schema/plan/conversion; WAL directory/journal/crash/process tests; other runtime semantics.
