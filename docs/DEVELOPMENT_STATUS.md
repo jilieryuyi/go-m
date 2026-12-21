@@ -1,3 +1,11 @@
+## P10-2268 local streaming Group closed-Next diagnostic contract (2026-12-21)
+
+- Found a consistency gap in `localGroupStreamingIterator.Next`: after Close it directly joined terminal/cleanup errors, so a cleanly closed iterator returned EOF even when the caller context was cancelled. Unlike `groupLazyIterator` and the other audited wrappers, it also did not use the shared stable closed-result cache.
+- Updated the local Group closed branch to use `tableIteratorClosedNextResult`, preserving cleanup/terminal diagnostic precedence, stable error identity, and caller cancellation after a clean close.
+- Added two regressions to the existing `runtime/table_group_lazy_lifecycle_followup_test.go`: pending child cleanup must win over cancellation and remain stable across repeated Next; clean closed Next must observe cancellation. Reused the existing retryable Group child helper; no new test file.
+- Commits: `da8351bac0e4f9d8d56a23567885abbab4b0e922` (fix), `eb63bbf4a890fd6cf9cbfe0d891c4f72df4a7e51` (tests).
+- Exact-commit CI and source validation remain pending; no Go test result is claimed.
+
 ## P10-2267 follow-up: clean closed Expand iterators still observe cancellation (2026-12-21)
 
 - Refined both Expand closed-state branches to use `tableIteratorClosedNext`: retained terminal/cleanup diagnostics take precedence, while a cleanly closed iterator still returns the caller's Context error. This preserves the established closed-iterator contract rather than turning clean cancelled Next calls into EOF.
