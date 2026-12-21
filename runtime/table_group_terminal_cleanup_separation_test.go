@@ -124,3 +124,53 @@ func TestLocalStreamingGroupReadAndCloseFailuresRemainIndependent(t *testing.T) 
 		t.Fatalf("source Close calls=%d, want 1", source.closeCalls)
 	}
 }
+
+
+// A streaming Join closes its probe source as soon as it observes EOF. A
+// completed final Group must still be publishable when that child Close
+// reports a cleanup-only diagnostic; the diagnostic belongs to the following
+// lifecycle boundary, not to the already-computed group result.
+func TestLocalStreamingGroupPublishesFinalGroupBeforeJoinEOFCloseFailure(t *testing.T) {
+	closeFailure := errors.New("joined probe EOF close failure")
+	source := &p1973GroupEOFSource{
+		rows: []Value{mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)})},
+		closeErr: closeFailure,
+	}
+	left, err := NewLazyTable([]TableColumn{{Name: "key"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "joinKey", Value: NumberFromInt64(1)}, RecordField{Name: "region", Value: TextValue("North")}),
+	})
+	if err != nil { t.Fatal(err) }
+	joined, err := left.JoinLazy(right, []string{"key"}, []string{"joinKey"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	grouped, err := joined.GroupLocalStreaming([]string{"region"}, nil)
+	if err != nil { t.Fatal(err) }
+	iterator, err := grouped.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	row, ok, firstErr := iterator.Next(NewEvaluationContext())
+	if firstErr != nil || !ok {
+		t.Fatalf("first Group Next=(ok=%t, err=%v), want completed final group before cleanup diagnostic", ok, firstErr)
+	}
+	if region, found := row.Field("region"); !found || region.String() != `"North"` {
+		t.Fatalf("final group region=%v found=%t, want North", region, found)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("probe Close calls after final group=%d, want 1", source.closeCalls)
+	}
+
+	_, ok, nextErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(nextErr, closeFailure) {
+		t.Fatalf("following Next=(ok=%t, err=%v), want deferred Join cleanup diagnostic", ok, nextErr)
+	}
+	_, ok, repeatedErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(repeatedErr, closeFailure) {
+		t.Fatalf("repeated Next=(ok=%t, err=%v), want stable deferred cleanup diagnostic", ok, repeatedErr)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("probe Close calls after replay=%d, want exactly 1", source.closeCalls)
+	}
+}
