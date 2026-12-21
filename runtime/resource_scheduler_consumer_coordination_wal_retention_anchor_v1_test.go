@@ -501,3 +501,33 @@ func TestWALRetentionAnchorV1RejectsSymlinkAndPreservesTarget(t *testing.T) {
  if err!=nil{t.Fatal(err)}
  if string(got)!=string(encoded){t.Fatal("symlink target was modified")}
 }
+
+
+func TestWALRetentionAnchorTempCleanupQuarantinesReplacementV1(t *testing.T) {
+ dir:=t.TempDir()
+ path:=filepath.Join(dir,"anchor.tmp")
+ if err:=os.WriteFile(path,[]byte("owned"),0600);err!=nil{t.Fatal(err)}
+ owned,err:=os.Lstat(path);if err!=nil{t.Fatal(err)}
+ replacement:=[]byte("replacement")
+ renameFile:=func(source,destination string)error{
+  backup:=source+".owned"
+  if err:=os.Rename(source,backup);err!=nil{return err}
+  if err:=os.WriteFile(source,replacement,0600);err!=nil{return err}
+  return os.Rename(source,destination)
+ }
+ err=removeWALRetentionAnchorTempIfOwnedWithOpsV1(path,owned,renameFile,os.Lstat)
+ if err==nil || !strings.Contains(err.Error(),"was replaced"){
+  t.Fatalf("expected replacement detection, got %v",err)
+ }
+ if _,err:=os.Lstat(path);!errors.Is(err,os.ErrNotExist){
+  t.Fatalf("replacement remained at original path, want quarantine: %v",err)
+ }
+ entries,err:=os.ReadDir(dir);if err!=nil{t.Fatal(err)}
+ found:=false
+ for _,entry:=range entries{
+  if !entry.IsDir() || !strings.HasPrefix(entry.Name(),".wal-retention-anchor-quarantine-"){continue}
+  data,readErr:=os.ReadFile(filepath.Join(dir,entry.Name(),"anchor.tmp"))
+  if readErr==nil && string(data)==string(replacement){found=true}
+ }
+ if !found{t.Fatal("replacement was not preserved in private quarantine")}
+}
