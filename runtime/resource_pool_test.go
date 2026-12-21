@@ -434,6 +434,64 @@ func TestResourcePoolCloseRetriesPreviouslyFailedCleanup(t *testing.T) {
 	if calls.Load() != 2 { t.Fatalf("cleanup calls = %d, want 2", calls.Load()) }
 }
 
+func TestResourcePoolCloseDoesNotOverlapActiveRetryCleanup(t *testing.T) {
+	pool := NewResourcePool()
+	var cleanupCalls atomic.Int32
+	cleanupEntered := make(chan struct{})
+	finishCleanup := make(chan struct{})
+	entry := &resourcePoolEntry{
+		key: "retry-close-handoff", refs: 0,
+		failed: errors.New("previous cleanup failed"),
+		changed: make(chan struct{}),
+		cleanup: func(context.Context) error {
+			cleanupCalls.Add(1)
+			close(cleanupEntered)
+			<-finishCleanup
+			return nil
+		},
+	}
+	pool.entries[entry.key] = entry
+
+	retryDone := make(chan error, 1)
+	go func() { retryDone <- pool.RetryCleanup(context.Background(), entry.key) }()
+	select {
+	case <-cleanupEntered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("RetryCleanup did not enter failed-entry cleanup")
+	}
+
+	closeDone := make(chan error, 1)
+	go func() { closeDone <- pool.Close(context.Background()) }()
+	select {
+	case err := <-closeDone:
+		if !errors.Is(err, ErrResourcePoolBusy) {
+			t.Fatalf("Close while retry cleanup is active = %v, want ErrResourcePoolBusy", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Close did not report the in-flight retry cleanup")
+	}
+	if got := cleanupCalls.Load(); got != 1 {
+		t.Fatalf("cleanup callbacks overlapped or repeated: calls = %d, want 1", got)
+	}
+
+	close(finishCleanup)
+	select {
+	case err := <-retryDone:
+		if err != nil { t.Fatalf("RetryCleanup: %v", err) }
+	case <-time.After(5 * time.Second):
+		t.Fatal("RetryCleanup did not finish")
+	}
+	if err := pool.Close(context.Background()); err != nil {
+		t.Fatalf("Close after retry cleanup completed: %v", err)
+	}
+	if got := cleanupCalls.Load(); got != 1 {
+		t.Fatalf("cleanup calls after Close retry = %d, want 1", got)
+	}
+	if stats := pool.Stats(); stats.Entries != 0 || stats.FailedCleanup != 0 || !stats.Closed {
+		t.Fatalf("pool state after retry/close handoff: %+v", stats)
+	}
+}
+
 func TestResourcePoolRetryCleanupWaitsForCloseFailure(t *testing.T) {
 	pool := NewResourcePool()
 	var cleanupCalls atomic.Int32
