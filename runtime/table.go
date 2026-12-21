@@ -636,7 +636,6 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 		}
 		rowCopy[rowIndex] = normalized
 	}
-	}
 	reservation.Detach()
 	published = true
 	return &Table{columns: columnCopy, rows: rowCopy}, nil
