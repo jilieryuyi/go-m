@@ -1221,3 +1221,11 @@
 - The test asserts both errors are returned, gate release is attempted exactly once even when directory sync fails, the descriptor is closed, and the path is absent while durability remains uncertain.
 - Test is colocated in the existing WAL coordination lock test file; no new test file or production change.
 - Test has not executed; runner-backed validation remains pending.
+
+
+## 2026-12-22 continuation — P10-2614 WAL retention early lock-release errors
+- Found three early-return paths that ignored cleanup failures after acquiring the retention fence: reader-gate acquisition failure, reader-count failure, and active-reader refusal.
+- Updated the executor to preserve the primary error plus any reader-gate/fence release failures with errors.Join; centralized the behavior in a small helper.
+- Added table-driven tests to the existing WAL retention executor test file, covering all three callback combinations, error identity and exactly-once release attempts. No new test file.
+- Test has not executed; runner-backed validation remains pending.
+- P10-2614: 3/4 (75%).
