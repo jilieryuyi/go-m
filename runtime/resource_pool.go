@@ -165,7 +165,11 @@ func (p *ResourcePool) AcquireOwned(ctx context.Context, key, owner string, fact
 			p.mu.Unlock()
 			return nil, nil, ErrResourcePoolClosed
 		}
-		entry := p.entries[key]
+		entry, exists := p.entries[key]
+		if exists && entry == nil {
+			p.mu.Unlock()
+			return nil, nil, fmt.Errorf("resource %q has a nil entry", key)
+		}
 		if entry != nil {
 			if entry.creating || entry.releasing {
 				changed := entry.changed
