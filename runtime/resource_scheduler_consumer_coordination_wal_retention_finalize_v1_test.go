@@ -471,7 +471,7 @@ func mustEncodeRetentionFrameForFinalizeTestV1(t *testing.T, sequence uint64, pa
 
 
 func TestWALRetentionFinalizeV1RecoversInjectedUnlinkAndDirectorySyncFailures(t *testing.T) {
-	for _, failurePoint := range []string{"second unlink", "directory sync"} {
+	for _, failurePoint := range []string{"second unlink", "directory sync", "quarantine directory cleanup"} {
 		t.Run(failurePoint, func(t *testing.T) {
 			ctx := context.Background()
 			dir := t.TempDir()
@@ -516,12 +516,19 @@ func TestWALRetentionFinalizeV1RecoversInjectedUnlinkAndDirectorySyncFailures(t 
 			if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
 
 			removeCalls := 0
+			cleanupInjected := false
 			remove := func(path string) error {
 				if strings.HasSuffix(path, ".wal") {
 					removeCalls++
 					if failurePoint == "second unlink" && removeCalls == 2 {
 						return errors.New("injected unlink failure")
 					}
+				}
+				if failurePoint == "quarantine directory cleanup" &&
+					strings.HasPrefix(filepath.Base(path), ".wal-retention-quarantine-") &&
+					!cleanupInjected {
+					cleanupInjected = true
+					return errors.New("injected quarantine directory cleanup failure")
 				}
 				return os.Remove(path)
 			}
@@ -560,6 +567,25 @@ func TestWALRetentionFinalizeV1RecoversInjectedUnlinkAndDirectorySyncFailures(t 
 				matches, err := filepath.Glob(filepath.Join(dir, ".wal-retention-quarantine-*", segments[0].FileName))
 				if err != nil || len(matches) != 1 {
 					t.Fatalf("first segment must remain recoverable in quarantine: matches=%v err=%v", matches, err)
+				}
+			}
+			if failurePoint == "quarantine directory cleanup" {
+				if !cleanupInjected || removeCalls != 1 {
+					t.Fatalf("cleanup fault was not reached after exactly one segment unlink: injected=%v removeCalls=%d", cleanupInjected, removeCalls)
+				}
+				if _, err := os.Stat(firstPath); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("first segment should be unlinked before quarantine cleanup failure: %v", err)
+				}
+				if _, err := os.Stat(secondPath); err != nil {
+					t.Fatalf("second segment must remain after quarantine cleanup failure: %v", err)
+				}
+				matches, err := filepath.Glob(filepath.Join(dir, ".wal-retention-quarantine-*"))
+				if err != nil || len(matches) != 1 {
+					t.Fatalf("empty quarantine directory should remain retryable: matches=%v err=%v", matches, err)
+				}
+				entries, err := os.ReadDir(matches[0])
+				if err != nil || len(entries) != 0 {
+					t.Fatalf("quarantine directory should be empty after unlink: entries=%v err=%v", entries, err)
 				}
 			}
 			persisted, err := LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir)
