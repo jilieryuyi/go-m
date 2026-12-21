@@ -4217,3 +4217,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Reconciled P10-2416 with P10-2415: both described the same third backing-array growth followed by failed third logical-slot reservation, already covered by the single boundary case in `runtime/stdlib_list_buffer_budget_test.go`. P10-2416 now references the shared coverage instead of implying a second test is needed; no duplicate test or file was added.
 - Rechecked main at `1ce8d556a858d043ef8a91474388a08adb8c06f9`: Go push run #25087 / `50828448276` is Pending and the Jobs API returns an empty list. Earlier runs #25083 and #25080 also still expose no jobs. Combined commit status has no contexts.
 - A documentation-only plan commit now records the deduplication. No test execution or exact-HEAD CI pass is claimed; canonical gofmt and focused test execution remain open for the consolidated Runtime test groups.
+
+
+## 2026-12-21 continuation — exact-HEAD queue recheck and regression inventory
+
+- Reconciled main at `a36fc20ed10b9843070b01fbfcf8b10cc94ffafa`. Go push workflow #25089 / run `50828694557` is Pending; the Jobs API returns an empty list and combined commit status has no contexts. No gate execution or pass is inferred.
+- Re-inspected the consolidated List.Buffer test: the one-item, first-slot rejection, 1→2 replacement, third-growth/logical-slot rejection, and successful 1→2→4 growth cases all reside in the single existing test function/file. The boundary arithmetic explicitly accounts for 1+2+4 backing slots plus two logical slots on the third-slot failure, and 1+2+4 plus three logical slots on success.
+- Re-inventoried the existing delayed Table.Buffer and ValueEquality regression files; their related cases remain grouped in one file per module. No duplicate standalone test file or new production change was identified in this pass.
+- Exact local gofmt/test execution is still not claimed: this environment has no working GitHub DNS/clone path, and the GitHub Actions run has not exposed jobs. Continue to require canonical formatting, focused package tests and all configured quality gates on one exact HEAD.
