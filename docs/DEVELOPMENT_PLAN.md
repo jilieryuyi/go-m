@@ -1450,3 +1450,11 @@
 - [x] Add a deterministic colocated regression that blocks the primary factory, completes manager shutdown, then resumes factory completion and verifies ErrResourcePoolClosed, exactly-once primary/dependency rollback, no retained entries, and provisional graph rollback.
 - [ ] Run gofmt, focused shutdown/acquisition race regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
+
+
+## P10-2545 — Manager recovery racing shutdown (2026-12-22)
+
+- [x] Trace the pool-level retry/Close handoff: Close must report unfinished work while a manager-wide recovery callback is active, without overlapping or duplicating cleanup.
+- [x] Add a colocated manager-level regression that starts RetryFailedCleanups, blocks its cleanup callback, verifies Close reports ErrResourcePoolBusy, then resumes recovery and verifies a later Close drains the closed manager.
+- [ ] Run gofmt, focused recovery/Close handoff regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).

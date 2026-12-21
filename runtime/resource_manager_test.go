@@ -2136,3 +2136,73 @@ func TestResourceManagerCloseRacingDependencyAcquisitionRollsBackInFlightResourc
 		t.Fatalf("manager validation after close/acquire race: %v", err)
 	}
 }
+
+
+func TestResourceManagerCloseReportsBusyDuringManagerRecovery(t *testing.T) {
+	manager := NewResourceManager()
+	var cleanupCalls atomic.Int32
+	retryCleanupEntered := make(chan struct{})
+	allowRetryCleanup := make(chan struct{})
+	lease, _, err := manager.Acquire(context.Background(), "workers", "retry-close", func(context.Context) (any, func(context.Context) error, error) {
+		return "worker", func(context.Context) error {
+			switch cleanupCalls.Add(1) {
+			case 1:
+				return errors.New("initial cleanup failure")
+			case 2:
+				close(retryCleanupEntered)
+				<-allowRetryCleanup
+				return nil
+			default:
+				return nil
+			}
+		}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lease.Release(context.Background()); err == nil {
+		t.Fatal("expected initial cleanup failure")
+	}
+
+	recoveryDone := make(chan error, 1)
+	go func() {
+		_, err := manager.RetryFailedCleanups(context.Background())
+		recoveryDone <- err
+	}()
+	select {
+	case <-retryCleanupEntered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("manager recovery did not enter the retry cleanup")
+	}
+
+	closeErr := manager.Close(context.Background())
+	if !errors.Is(closeErr, ErrResourcePoolBusy) {
+		t.Fatalf("manager Close during active recovery = %v, want ErrResourcePoolBusy", closeErr)
+	}
+	if got := cleanupCalls.Load(); got != 2 {
+		t.Fatalf("cleanup calls while recovery is blocked = %d, want 2 without overlap", got)
+	}
+
+	close(allowRetryCleanup)
+	select {
+	case err := <-recoveryDone:
+		if err != nil {
+			t.Fatalf("manager recovery: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("manager recovery did not finish")
+	}
+	if err := manager.Close(context.Background()); err != nil {
+		t.Fatalf("manager Close after recovery completed: %v", err)
+	}
+	if got := cleanupCalls.Load(); got != 2 {
+		t.Fatalf("cleanup calls after final Close = %d, want 2", got)
+	}
+	stats := manager.Stats()
+	if stats.Entries != 0 || stats.FailedCleanup != 0 || !stats.Closed {
+		t.Fatalf("manager state after recovery/Close handoff = %+v, want closed and fully drained", stats)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation after recovery/Close handoff: %v", err)
+	}
+}

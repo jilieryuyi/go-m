@@ -552,3 +552,9 @@
 
 - Added a deterministic regression for ResourceManager.Close racing an in-flight AcquireWithDependencies call, covering closed-pool publication rejection, primary/dependency rollback and provisional graph cleanup.
 - Existing runtime/resource_manager_test.go reused; no production change or new test file. Exact-HEAD validation pending; P10-2544: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2545 recovery/Close handoff
+
+- Added manager-level regression for RetryFailedCleanups racing ResourceManager.Close: busy shutdown signal during active cleanup, no duplicate callback, successful later shutdown after recovery.
+- Existing runtime/resource_manager_test.go reused. No production changes or new test files. Validation pending; P10-2545: 2/3 (67%).

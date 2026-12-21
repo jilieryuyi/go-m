@@ -790,3 +790,10 @@
 - Audited the close race with a dependency-managed primary factory already in flight. ResourcePool rejects publication when it observes the closed pool; the wrapped primary cleanup then rolls back its own resource and dependency lease.
 - Added TestResourceManagerCloseRacingDependencyAcquisitionRollsBackInFlightResources to the existing runtime/resource_manager_test.go. It gates the primary factory until manager Close completes, then verifies ErrResourcePoolClosed, exactly-once rollback, empty pool state and removal of the provisional dependency declaration.
 - No production change or new test file. Exact-HEAD formatting, tests and CI validation remain pending; P10-2544: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2545 recovery/Close handoff
+
+- Confirmed ResourcePool.Close already reports ErrResourcePoolBusy when a retry callback is in flight; this is intentional protection against overlapping cleanup and premature successful shutdown.
+- Added TestResourceManagerCloseReportsBusyDuringManagerRecovery at the manager API boundary. It verifies shutdown reports busy during RetryFailedCleanups, cleanup is not duplicated, and a later Close completes after recovery.
+- Existing runtime/resource_manager_test.go reused; no production changes or new files. Exact-HEAD validation pending; P10-2545: 2/3 (67%).
