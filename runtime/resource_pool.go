@@ -700,7 +700,11 @@ func (p *ResourcePool) Close(ctx context.Context) error {
 			p.mu.Lock()
 			for _, pending := range entries[i:] {
 				pending.releasing = false
-				p.recordLifecycleEventLocked(pending.key, ResourcePoolEntryCleanupRetrying, ResourcePoolEntryCleanupFailed, err)
+				from, to := ResourcePoolEntryReleasing, ResourcePoolEntryInvalid
+				if pending.failed != nil {
+					from, to = ResourcePoolEntryCleanupRetrying, ResourcePoolEntryCleanupFailed
+				}
+				p.recordLifecycleEventLocked(pending.key, from, to, err)
 				signalResourcePoolEntry(pending)
 			}
 			p.mu.Unlock()
