@@ -1,3 +1,10 @@
+## P10-2265 Stream Join closed cleanup diagnostics under cancellation (2026-12-21)
+
+- Extended the existing `runtime/table_join_reservation_close_retry_test.go` with `TestStreamJoinClosedNextPrioritizesPendingEqualityCleanupBeforeCancellation`.
+- The regression verifies that a pending nested equality cleanup diagnostic wins over a cancelled caller context, closed `Next` does not repeat cleanup, a later `Close` retry releases the nested reservation, and a clean closed iterator then observes caller cancellation.
+- No new test file was added. Test commit: `060d0d61f6f8e6d7a065f5faec03b475c040aea7`.
+- Validation remains pending; current Go Actions run #24365 (ID `50707491599`) is pending with an empty Jobs list. No local Go execution is available in this session; do not infer a pass or source-level failure from dispatch state.
+
 ## P10-2264 CI dispatch status (2026-12-21)
 
 - Regression-test commit `a0ac82acbdb7b4d46a20594089348707668e5c3d` triggered Go run #24363 (ID `50707465289`), currently `pending`; Jobs API returned an empty list.
