@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 const resourceRecoveryTaskConsumerWALManifestVersionV1 = 1
@@ -654,6 +655,9 @@ func WALManifestDigestV1(manifest ResourceRecoveryTaskConsumerWALManifestV1) ([3
 // rejectDuplicateWALManifestJSONKeysV1 rejects ambiguous JSON object members
 // before a Manifest is decoded and hashed as canonical recovery evidence.
 func rejectDuplicateWALManifestJSONKeysV1(data []byte) error {
+	if !utf8.Valid(data) {
+		return fmt.Errorf("WAL manifest JSON is not valid UTF-8")
+	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	if err := consumeWALManifestJSONValueV1(decoder, data); err != nil {
 		return err
