@@ -197,6 +197,11 @@ func tableIndexAppendReservation(currentLength, currentCapacity int, elementByte
 // for its unused slots. Callers charge the slack before allocating/appending;
 // each logical element is charged separately by the owning index.
 func tableSliceGrowthSlack(currentCapacity, requiredLength int, elementBytes int64) (int, int64) {
+	if elementBytes < 0 {
+		// Saturate invalid estimates even when no capacity growth is needed;
+		// callers must never interpret a negative element size as free memory.
+		return currentCapacity, int64(^uint64(0) >> 1)
+	}
 	if requiredLength <= currentCapacity {
 		return currentCapacity, 0
 	}
