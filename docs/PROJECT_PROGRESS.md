@@ -1345,3 +1345,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Audited the recovery directory-handle boundary for P10-2719. Existing Linux code pins directory descriptors and supports no-follow relative opens and descriptor sync, but finalizer recovery still resolves parent paths for candidate inspection and mutation. Descriptor-relative cleanup needs a verified move/identity protocol, not a bare unlink call; a portable fallback must fail conservatively.
 - Exact HEAD `06b6ad53d985273397b83d6b2d3c640c6f54175e` has Go Actions run `50930007637` Pending with zero Jobs. No executable validation is claimed; no local Go toolchain commands were run in this batch.
 - P10-2719 is added at 2/6 (33%) for platform-boundary design, implementation, colocated race regressions, and exact-HEAD validation. Whole-project completion estimate is unchanged: this increment hardens persistence recovery but does not materially close the larger Power Query M conformance gap.
+
+
+## 2026-12-22 — P10-2719 pinned WAL quarantine directory retirement primitive
+
+- Added a Linux directory-handle operation that removes only an expected empty child directory relative to a pinned parent descriptor. It uses no-follow `openat`, validates inode identity and emptiness, enforces the existing private-parent/cooperating-mutator lock policy, and performs descriptor-relative `unlinkat(AT_REMOVEDIR)`.
+- Added three tests in the existing Linux directory-handle test file for parent pathname replacement, replaced child identity preservation, and refusal to remove non-empty evidence. No new test file.
+- Commits: implementation `be8b95b33d06b3e360f978f1ecb15978a815f85e`; tests `387db081b0ee14ba72662aa883bdd78ea155e65e`.
+- The primitive is not yet connected to the generic finalizer: integration must preserve injected remove/sync failure behavior and provide a conservative non-Linux fallback. P10-2719: 4/7 (57%). Exact-HEAD gofmt, focused tests, broader checks and CI remain pending; no pass claimed.
