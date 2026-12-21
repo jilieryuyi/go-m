@@ -1032,3 +1032,10 @@
 - Fixed the deterministic diagnostics test fixture: refs is now 3 while there are 2 lease records, matching the expected validation error. Reformatted the test body.
 - Exact-HEAD test and CI validation pending.
 - P10-2585: 2/3 (fixture and regression correction committed; execution/CI pending).
+
+
+## 2026-12-22 continuation — P10-2586 cleanup-cause preservation
+
+- ResourceStatuses now reports both per-entry invariant violations and the original cleanup error instead of replacing the cleanup cause when both exist.
+- Added a colocated regression. Exact-HEAD tests and CI pending.
+- P10-2586: 2/3 (implementation and regression committed; execution/CI pending).

@@ -702,6 +702,9 @@ func (p *ResourcePool) ResourceStatuses() []ResourcePoolEntryStatus {
 		}
 		if failures := resourcePoolEntryValidationFailures(key, entry, p.nextLeaseID); len(failures) != 0 {
 			status.State = ResourcePoolEntryInvalid
+			if entry != nil && entry.failed != nil {
+				failures = append(failures, fmt.Errorf("cleanup failure: %w", entry.failed))
+			}
 			status.Failure = errors.Join(failures...).Error()
 		}
 		statuses = append(statuses, status)

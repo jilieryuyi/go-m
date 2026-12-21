@@ -778,3 +778,8 @@
 ## 2026-12-22 — P10-2585 regression fixture correction
 
 - Corrected the lease/reference mismatch fixture and formatted the colocated deterministic diagnostic regression. Execution and CI validation pending.
+
+
+## 2026-12-22 — P10-2586 cleanup-cause preservation
+
+- Invalid resource status snapshots now retain original cleanup errors alongside invariant diagnostics; added colocated regression coverage. Exact-HEAD verification pending.

@@ -1786,3 +1786,11 @@
 - [x] Format the new test in standard Go style and retain ascending invalid lease ID assertions.
 - [ ] Run gofmt, focused ResourcePool/ResourceManager tests and exact-HEAD CI.
 - Status: 2/3 checkpoints complete (fixture corrected and colocated regression updated; execution/CI pending).
+
+
+## P10-2586 — Preserve cleanup causes in invalid status snapshots (2026-12-22)
+
+- [x] Keep the original cleanup failure visible when an entry also violates structural invariants.
+- [x] Add a colocated regression covering a failed cleanup with an inconsistent active reference count.
+- [ ] Run gofmt, focused ResourcePool/ResourceManager tests and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (implementation and regression committed; execution/CI pending).

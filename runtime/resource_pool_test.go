@@ -1953,3 +1953,31 @@ func TestResourcePoolStatusValidationFailuresAreDeterministic(t *testing.T) {
 		t.Fatalf("Failure = %q, want deterministic ordered diagnostics %q", first[0].Failure, want)
 	}
 }
+
+
+func TestResourcePoolStatusesPreserveCleanupFailureAlongsideInvariantFailures(t *testing.T) {
+	pool := NewResourcePool()
+	pool.mu.Lock()
+	pool.entries["failed-active"] = &resourcePoolEntry{
+		key: "failed-active",
+		refs: 1,
+		leases: map[uint64]resourceLeaseInfo{1: {}},
+		cleanup: func(context.Context) error { return nil },
+		failed: errors.New("original cleanup failure"),
+	}
+	pool.nextLeaseID = 1
+	pool.mu.Unlock()
+
+	statuses := pool.ResourceStatuses()
+	if len(statuses) != 1 || statuses[0].State != ResourcePoolEntryInvalid {
+		t.Fatalf("statuses = %+v, want one invalid entry", statuses)
+	}
+	for _, want := range []string{
+		`resource "failed-active" has failed cleanup with 1 active references`,
+		"cleanup failure: original cleanup failure",
+	} {
+		if !strings.Contains(statuses[0].Failure, want) {
+			t.Errorf("Failure = %q, want it to contain %q", statuses[0].Failure, want)
+		}
+	}
+}
