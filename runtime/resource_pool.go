@@ -638,6 +638,42 @@ func (p *ResourcePool) Validate() error {
 	return errors.Join(failures...)
 }
 
+// resourcePoolEntryInvalid mirrors the per-entry invariants checked by Validate.
+// The caller must hold p.mu; nil entries are invalid by definition.
+func resourcePoolEntryInvalid(key string, entry *resourcePoolEntry, nextLeaseID uint64) bool {
+	if entry == nil {
+		return true
+	}
+	if key == "" || entry.key != key || entry.refs < 0 || (entry.creating && entry.releasing) {
+		return true
+	}
+	if entry.creating {
+		if entry.refs != 1 || len(entry.leases) != 0 {
+			return true
+		}
+	} else if entry.refs != len(entry.leases) {
+		return true
+	}
+	if entry.failed != nil && (entry.refs != 0 || entry.creating || entry.cleanup == nil) {
+		return true
+	}
+	if entry.releasing && (entry.refs != 0 || len(entry.leases) != 0 || entry.cleanup == nil) {
+		return true
+	}
+	if !entry.creating && !entry.releasing && entry.failed == nil && entry.refs == 0 && entry.cleanup == nil {
+		return true
+	}
+	if !entry.creating && entry.refs > 0 && entry.cleanup == nil {
+		return true
+	}
+	for id := range entry.leases {
+		if id == 0 || id > nextLeaseID {
+			return true
+		}
+	}
+	return false
+}
+
 // resourcePoolEntryState classifies a locked entry without mutating it.
 func resourcePoolEntryState(entry *resourcePoolEntry) ResourcePoolEntryState {
 	if entry == nil || (entry.creating && entry.releasing) {
@@ -724,7 +760,7 @@ func (p *ResourcePool) Stats() ResourcePoolStats {
 	defer p.mu.Unlock()
 	stats := ResourcePoolStats{Entries: len(p.entries), Closed: p.closed}
 	for key, entry := range p.entries {
-		if entry == nil || entry.key != key || resourcePoolEntryState(entry) == ResourcePoolEntryInvalid {
+		if resourcePoolEntryInvalid(key, entry, p.nextLeaseID) {
 			stats.InvalidEntries++
 		}
 		if entry == nil {

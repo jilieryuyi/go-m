@@ -1881,10 +1881,23 @@ func TestResourcePoolStatsCountInvalidEntries(t *testing.T) {
 	pool.entries["nil-entry"] = nil
 	pool.entries["relocated"] = &resourcePoolEntry{key: "actual-key", leases: make(map[uint64]resourceLeaseInfo)}
 	pool.entries["valid"] = &resourcePoolEntry{key: "valid", cleanup: func(context.Context) error { return nil }, leases: make(map[uint64]resourceLeaseInfo)}
+	pool.entries["bad-refs"] = &resourcePoolEntry{key: "bad-refs", refs: 1, leases: make(map[uint64]resourceLeaseInfo)}
 	pool.mu.Unlock()
 
 	stats := pool.Stats()
-	if stats.Entries != 3 || stats.InvalidEntries != 2 {
+	if stats.Entries != 4 || stats.InvalidEntries != 3 {
 		t.Fatalf("pool stats = %+v, want three entries including two invalid entries", stats)
+	}
+}
+
+
+func TestResourcePoolStatsInvalidEntriesMatchValidate(t *testing.T) {
+	pool := NewResourcePool()
+	pool.mu.Lock()
+	pool.entries["bad-refs"] = &resourcePoolEntry{key: "bad-refs", refs: 2, leases: make(map[uint64]resourceLeaseInfo)}
+	pool.mu.Unlock()
+	if err := pool.Validate(); err == nil { t.Fatal("Validate should reject reference/lease mismatch") }
+	if stats := pool.Stats(); stats.InvalidEntries != 1 {
+		t.Fatalf("InvalidEntries = %d, want 1 for the same invariant rejected by Validate", stats.InvalidEntries)
 	}
 }

@@ -1004,3 +1004,10 @@
 - ResourcePool.Stats now reports InvalidEntries for nil, relocated-key and invalid-state entries. ResourceManager.Stats aggregates the new count across pools.
 - Added tests in existing runtime/resource_pool_test.go and runtime/resource_manager_test.go. No new test files; exact-HEAD tests and CI remain pending.
 - P10-2580: 3/4 (75%).
+
+
+## 2026-12-22 continuation — P10-2581 validation-aligned invalid counts
+
+- Tightened InvalidEntries to mirror all per-entry ResourcePool.Validate invariants, including reference/lease mismatch, invalid lease IDs, and cleanup/lifecycle constraints.
+- Added colocated coverage proving Stats counts an entry rejected by Validate. Exact-HEAD execution and CI pending.
+- P10-2581: 3/4 (75%).

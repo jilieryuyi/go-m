@@ -1752,3 +1752,12 @@
 - [x] Add colocated ResourcePool and ResourceManager aggregation regression tests; no new test files.
 - [ ] Run gofmt, focused regression, ResourcePool/ResourceManager tests and exact-HEAD CI; repair actionable failures.
 - Status: 3/4 checkpoints complete (implementation and colocated regressions committed; execution and CI validation pending).
+
+
+## P10-2581 — Align invalid-entry statistics with validation invariants (2026-12-22)
+
+- [x] Audit the P10-2580 InvalidEntries definition against every per-entry invariant enforced by ResourcePool.Validate.
+- [x] Count reference/lease mismatches, invalid lease IDs, missing cleanup callbacks and other validation failures, not only identity/state-classification failures.
+- [x] Add a colocated regression proving a reference/lease mismatch rejected by Validate is also counted by Stats.
+- [ ] Run gofmt, focused regression, ResourcePool/ResourceManager tests and exact-HEAD CI; repair actionable failures.
+- Status: 3/4 checkpoints complete (implementation and colocated regression committed; execution and CI validation pending).

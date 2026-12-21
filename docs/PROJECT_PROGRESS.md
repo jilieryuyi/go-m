@@ -755,3 +755,9 @@
 
 - Added invalid-entry counts to pool and manager statistics, aligning aggregate observability with ResourceStatuses and Validate for corrupt entries.
 - Added colocated tests in existing resource pool and manager test files. Exact-HEAD tests and CI pending.
+
+
+## 2026-12-22 — P10-2581 validation-aligned invalid counts
+
+- Corrected InvalidEntries so it reflects the full set of per-entry invariants checked by ResourcePool.Validate, rather than only nil/identity/basic state classification.
+- Added a colocated regression for reference/lease mismatch. Exact-HEAD tests and CI pending.
