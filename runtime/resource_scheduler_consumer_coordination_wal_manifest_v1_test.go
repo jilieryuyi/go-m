@@ -2121,3 +2121,13 @@ func TestWALSealedSegmentFailureCleanupPreservesInstalledPath(t *testing.T) {
 		t.Fatalf("installed segment was modified: data=%q err=%v", got, err)
 	}
 }
+
+func TestWALManifestEncodedSizeLimitV1(t *testing.T) {
+	limit := int(resourceRecoveryTaskConsumerWALManifestMaxBytesV1)
+	if err := validateWALManifestEncodedSizeV1(make([]byte, limit)); err != nil {
+		t.Fatalf("payload at exact limit rejected: %v", err)
+	}
+	if err := validateWALManifestEncodedSizeV1(make([]byte, limit+1)); err == nil {
+		t.Fatal("payload above read limit accepted for persistence")
+	}
+}
