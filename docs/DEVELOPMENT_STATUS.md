@@ -3626,3 +3626,13 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Added a shared error-return path that syncs the pinned directory whenever earlier candidates were removed, preserving the original error and joining a sync failure when present.
 - Added a regression to the existing WAL temp-cleanup test file. It uses sorted candidate names so a stale regular file is removed before a later mode-000 file triggers EACCES on unprivileged Linux runners; the test explicitly skips under root.
 - No new test file. gofmt, focused execution and all exact-HEAD CI gates remain pending; no pass is claimed.
+
+
+## Main checkpoint — P10-2396 WAL cleanup durability and CI dispatch (2026-12-21)
+
+- Main implementation HEAD inspected: a6fc6416ef953755877c07a4aa3a3d62e3570f53. The WAL journal temp cleanup now attempts to sync the pinned directory before returning a later candidate open/stat/close/unlink error if earlier stale candidates were already removed; any sync failure is joined with the original candidate error.
+- Regression coverage is colocated in runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_temp_cleanup_linux_v1_test.go. It verifies one earlier unlink, a later permission error, and exactly one directory sync. The permission-dependent case explicitly skips under root; this is documented in the test and is not claimed as executed here.
+- P10-2396 implementation is 4/5 (80%); focused execution, changed-file gofmt, Unit, Vet, Race, Fuzz, pinned Unicode and runner smoke remain unverified.
+- Go workflow #24918 (run 50791342860) targets implementation HEAD a6fc6416ef953755877c07a4aa3a3d62e3570f53 and was Pending with zero Jobs API entries at inspection. This is a dispatch/runner-allocation state, not a source failure and not a pass.
+- Workflow source .github/workflows/go.yml retains all required gates and cancel-in-progress: false. Continue inspecting real job execution; do not weaken gates, repeatedly rerun identical step-less jobs, or claim unobserved test results.
+- Next: obtain exact-HEAD runner execution, repair any reproduced failures, and then continue WAL journal cleanup durability/error-path review. Keep all WAL cleanup regressions in the existing test file.
