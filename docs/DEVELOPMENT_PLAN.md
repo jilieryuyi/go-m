@@ -1538,3 +1538,11 @@
 - [x] Add a colocated regression in runtime/resource_manager_test.go: concurrently release two distinct parents sharing one dependency, fail one primary cleanup once, verify dependency ownership remains retained and the successful sibling is not retried, then recover the failed parent and verify the dependency is cleaned exactly once.
 - [ ] Run gofmt, focused mixed-outcome regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
+
+
+## P10-2556 — Close recovery after one shared parent cleanup fails (2026-12-22)
+
+- [x] Audit concurrent shared-parent partial failure recovery and existing Close retry coverage; identify missing Close-specific mixed outcome with a failed primary retaining a shared dependency while its sibling has already cleaned successfully.
+- [x] Add a colocated regression in runtime/resource_manager_test.go: acquire two parents sharing one dependency, make one primary cleanup fail on the first manager Close, verify the sibling is not repeated and the dependency remains owned, then call Close again and assert full recovery without duplicate successful cleanup.
+- [ ] Run gofmt, focused Close mixed-outcome regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
