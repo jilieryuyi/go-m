@@ -657,63 +657,9 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 				continue
 			}
 		}
-		if err := reserveTableConversionBytesWithReservation(reservation, 1, int64(len(columnCopy)), "Table constructor normalized row"); err != nil {
-			return nil, fmt.Errorf("table row %d allocation: %w", rowIndex, err)
-		}
-
-		// Stage values in schema-index order. The zero Value is invalid, so
-		// it also serves as the missing-field marker without a second bitmap.
-		if int64(len(columnCopy)) > int64(^uint64(0)>>1)/24 {
-			return nil, fmt.Errorf("table row %d staging size overflow", rowIndex)
-		}
-		if err := reservation.Reserve(int64(len(columnCopy)) * 24); err != nil {
-			return nil, fmt.Errorf("table row %d staging allocation: %w", rowIndex, err)
-		}
-		values := make([]Value, len(columnCopy))
-		for _, field := range fields {
-			index, exists := indexes[field.Name]
-			if !exists {
-				return nil, fmt.Errorf("table row %d has unknown column %q", rowIndex, field.Name)
-			}
-			if !field.Value.IsValid() {
-				return nil, fmt.Errorf("table row %d column %q contains an invalid value", rowIndex, field.Name)
-			}
-			values[index] = field.Value
-		}
-		ordered := make([]RecordField, len(columnCopy))
-		for index, column := range columnCopy {
-			value := values[index]
-			if !value.IsValid() {
-				if !column.Optional {
-					return nil, fmt.Errorf("table row %d is missing required column %q", rowIndex, column.Name)
-				}
-				// Optional columns are normalized to null in row records. This
-				// runtime representation treats that synthesized null as absence.
-				value = NullValue()
-			} else if column.Type != nil {
-				// Optional describes whether a record may omit the field; it does
-				// not make an explicitly supplied null conform to a non-nullable
-				// field type. Nullable is represented by the semantic type itself.
-				matches, typeErr := valueMatchesType(value, *column.Type, context)
-				if typeErr != nil {
-					return nil, fmt.Errorf("table row %d column %q: %w", rowIndex, column.Name, typeErr)
-				}
-				if !matches {
-					return nil, fmt.Errorf("table row %d column %q: value does not conform to %s: %w", rowIndex, column.Name, column.Type.String(), ErrTypeMismatch)
-				}
-			}
-			ordered[index] = RecordField{Name: column.Name, Value: value}
-		}
-		// ordered is a fresh, exact-capacity slice owned by this constructor;
-		// transfer it directly rather than copying it through RecordValue.
-		normalized, err := recordValueOwned(ordered)
-		if err != nil {
-			return nil, err
-		}
-		// The schema-indexed Value staging slice is no longer retained after
-		// RecordValue has copied the ordered fields into the normalized row.
-		if err := reservation.ReleaseBytes(int64(len(columnCopy)) * 24); err != nil {
-			return nil, fmt.Errorf("table row %d staging release: %w", rowIndex, err)
+		normalized, normalizeErr := normalizeTableRowWithIndexes(columnCopy, indexes, row, rowIndex, context, reservation)
+		if normalizeErr != nil {
+			return nil, normalizeErr
 		}
 		rowCopy[rowIndex] = normalized
 	}
@@ -723,16 +669,92 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 }
 
 
-// normalizeLazyTableRow reorders a deferred row into schema order without
-// forcing any thunk. Deferred rows reach the validating iterator from projection
-// and rename pipelines, whose laziness contract forbids evaluating fields the
-// caller never requested, so an absent optional column stays absent instead of
-// being filled in eagerly.
-func normalizeLazyTableRow(columns []TableColumn, row Value, rowIndex int) (Value, error) {
-	indexes := make(map[string]int, len(columns))
-	for index, column := range columns {
-		indexes[column.Name] = index
+// normalizeTableRowWithIndexes normalizes one eager record using a caller-owned
+// schema index and reservation. Keeping this primitive shared ensures eager
+// construction and streaming validation apply identical field ordering,
+// optionality, and structural type checks without constructing a one-row Table.
+func normalizeTableRowWithIndexes(columns []TableColumn, indexes map[string]int, row Value, rowIndex int, context *EvaluationContext, reservation *retainedByteReservation) (Value, error) {
+	if context == nil {
+		context = NewEvaluationContext()
 	}
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, fmt.Errorf("table row %d: %w", rowIndex, err)
+	}
+	if row.Kind() != KindRecord {
+		return Value{}, fmt.Errorf("table row %d: %w: expected record", rowIndex, ErrTypeMismatch)
+	}
+	fields, ok := row.recordFieldsView()
+	if !ok {
+		if tableColumnsRequireMaterialization(columns) {
+			materialized, err := row.FieldsWithContext(context)
+			if err != nil {
+				return Value{}, fmt.Errorf("table row %d: %w", rowIndex, err)
+			}
+			fields = materialized
+		} else {
+			deferred, err := normalizeLazyTableRowWithIndexes(columns, indexes, row, rowIndex)
+			if err != nil {
+				return Value{}, err
+			}
+			return deferred, nil
+		}
+	}
+	if err := reserveTableConversionBytesWithReservation(reservation, 1, int64(len(columns)), "Table row normalization"); err != nil {
+		return Value{}, fmt.Errorf("table row %d allocation: %w", rowIndex, err)
+	}
+	if int64(len(columns)) > int64(^uint64(0)>>1)/24 {
+		return Value{}, fmt.Errorf("table row %d staging size overflow", rowIndex)
+	}
+	stagingBytes := int64(len(columns)) * 24
+	if err := reservation.Reserve(stagingBytes); err != nil {
+		return Value{}, fmt.Errorf("table row %d staging allocation: %w", rowIndex, err)
+	}
+	values := make([]Value, len(columns))
+	for _, field := range fields {
+		index, exists := indexes[field.Name]
+		if !exists {
+			_ = reservation.ReleaseBytes(stagingBytes)
+			return Value{}, fmt.Errorf("table row %d has unknown column %q", rowIndex, field.Name)
+		}
+		if !field.Value.IsValid() {
+			_ = reservation.ReleaseBytes(stagingBytes)
+			return Value{}, fmt.Errorf("table row %d column %q contains an invalid value", rowIndex, field.Name)
+		}
+		values[index] = field.Value
+	}
+	ordered := make([]RecordField, len(columns))
+	for index, column := range columns {
+		value := values[index]
+		if !value.IsValid() {
+			if !column.Optional {
+				_ = reservation.ReleaseBytes(stagingBytes)
+				return Value{}, fmt.Errorf("table row %d is missing required column %q", rowIndex, column.Name)
+			}
+			value = NullValue()
+		} else if column.Type != nil {
+			matches, err := valueMatchesType(value, *column.Type, context)
+			if err != nil {
+				_ = reservation.ReleaseBytes(stagingBytes)
+				return Value{}, fmt.Errorf("table row %d column %q: %w", rowIndex, column.Name, err)
+			}
+			if !matches {
+				_ = reservation.ReleaseBytes(stagingBytes)
+				return Value{}, fmt.Errorf("table row %d column %q: value does not conform to %s: %w", rowIndex, column.Name, column.Type.String(), ErrTypeMismatch)
+			}
+		}
+		ordered[index] = RecordField{Name: column.Name, Value: value}
+	}
+	normalized, err := recordValueOwned(ordered)
+	if releaseErr := reservation.ReleaseBytes(stagingBytes); releaseErr != nil {
+		err = errors.Join(err, fmt.Errorf("table row %d staging release: %w", rowIndex, releaseErr))
+	}
+	if err != nil {
+		return Value{}, err
+	}
+	return normalized, nil
+}
+
+func normalizeLazyTableRowWithIndexes(columns []TableColumn, indexes map[string]int, row Value, rowIndex int) (Value, error) {
 	slots := make([]LazyRecordField, len(columns))
 	present := make([]bool, len(columns))
 	for _, field := range row.lazyFields {
@@ -749,10 +771,6 @@ func normalizeLazyTableRow(columns []TableColumn, row Value, rowIndex int) (Valu
 		slots[index] = LazyRecordField{Name: field.Name, Thunk: field.Thunk}
 		present[index] = true
 	}
-	// Absence is the runtime representation of a missing optional column, so an
-	// omitted optional field is dropped rather than synthesized as an explicit
-	// null. A supplied null would not conform to a non-nullable optional field,
-	// while an absent field is what the schema actually declares.
 	ordered := make([]LazyRecordField, 0, len(columns))
 	for index, column := range columns {
 		if !present[index] {
@@ -764,6 +782,19 @@ func normalizeLazyTableRow(columns []TableColumn, row Value, rowIndex int) (Valu
 		ordered = append(ordered, slots[index])
 	}
 	return lazyRecordValue(ordered), nil
+}
+
+// normalizeLazyTableRow reorders a deferred row into schema order without
+// forcing any thunk. Deferred rows reach the validating iterator from projection
+// and rename pipelines, whose laziness contract forbids evaluating fields the
+// caller never requested, so an absent optional column stays absent instead of
+// being filled in eagerly.
+func normalizeLazyTableRow(columns []TableColumn, row Value, rowIndex int) (Value, error) {
+	indexes := make(map[string]int, len(columns))
+	for index, column := range columns {
+		indexes[column.Name] = index
+	}
+	return normalizeLazyTableRowWithIndexes(columns, indexes, row, rowIndex)
 }
 
 // tableColumnAcceptsNull reports whether an explicit null conforms to the
