@@ -389,3 +389,11 @@
 - Added regression coverage for cleanup callbacks that panic repeatedly: panic recovery must preserve a retryable failed entry, and a later Close must be able to complete cleanup.
 - Kept the test in runtime/resource_pool_test.go; no production code or additional test file.
 - P10-2507: 2/3 (67%); exact-HEAD formatting, test and CI validation pending.
+
+
+
+## 2026-12-22 — P10-2508 ResourcePool Close cancellation boundary
+
+- ResourcePool.Close now observes context cancellation between callbacks and restores unattempted entries to retryable failed state instead of invoking more callbacks with an already-canceled context.
+- Added regression coverage for cancellation after the first key-sorted callback, waiter/state restoration, and successful later Close. Reused runtime/resource_pool_test.go.
+- P10-2508: 3/4 (75%); exact-HEAD formatting, test and CI validation pending.
