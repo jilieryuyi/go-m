@@ -557,12 +557,12 @@ func closeWALManifestTempAfterFailureV1(primary error, closeFile func() error) e
 	return primary
 }
 
-func removeOwnedWALManifestTempFileV1(path string, ownedInfo os.FileInfo, removeFile func(string) error) error {
+func removeOwnedWALManifestTempFileV1(path string, ownedInfo os.FileInfo, renameFile, removeFile func(string) error) error {
 	if path == "" || ownedInfo == nil {
 		return fmt.Errorf("WAL manifest temp cleanup requires a path and owned file identity")
 	}
-	if removeFile == nil {
-		return fmt.Errorf("WAL manifest temp cleanup operation is not configured")
+	if renameFile == nil || removeFile == nil {
+		return fmt.Errorf("WAL manifest temp cleanup operations are not configured")
 	}
 	currentInfo, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -574,9 +574,30 @@ func removeOwnedWALManifestTempFileV1(path string, ownedInfo os.FileInfo, remove
 	if !currentInfo.Mode().IsRegular() || !os.SameFile(ownedInfo, currentInfo) {
 		return fmt.Errorf("refusing to remove WAL manifest temp path %q because its file identity changed", path)
 	}
-	if err := removeFile(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("remove WAL manifest temp file: %w", err)
+	quarantineDir, err := os.MkdirTemp(filepath.Dir(path), ".wal-manifest-temp-quarantine-")
+	if err != nil {
+		return fmt.Errorf("create WAL manifest temp cleanup quarantine: %w", err)
 	}
+	quarantinedPath := filepath.Join(quarantineDir, filepath.Base(path))
+	if err := renameFile(path, quarantinedPath); err != nil {
+		// Retain the private directory: its pathname may have been substituted.
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return fmt.Errorf("quarantine WAL manifest temp file: %w", err)
+	}
+	movedInfo, err := os.Lstat(quarantinedPath)
+	if err != nil {
+		return fmt.Errorf("inspect quarantined WAL manifest temp file: %w", err)
+	}
+	if !movedInfo.Mode().IsRegular() || !os.SameFile(ownedInfo, movedInfo) {
+		return fmt.Errorf("WAL manifest temp path was replaced; unexpected file preserved at %s", quarantinedPath)
+	}
+	if err := removeFile(quarantinedPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("remove quarantined WAL manifest temp file: %w", err)
+	}
+	// Keep the empty quarantine directory; pathname-based parent removal
+	// would reintroduce a directory-substitution race.
 	return nil
 }
 
@@ -600,7 +621,7 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) writeAtomic(manifes
 	renamed := false
 	defer func() {
 		if renamed { return }
-		if cleanupErr := removeOwnedWALManifestTempFileV1(tempPath, openedInfo, s.removeFile); cleanupErr != nil {
+		if cleanupErr := removeOwnedWALManifestTempFileV1(tempPath, openedInfo, s.renameFile, s.removeFile); cleanupErr != nil {
 			retErr = errors.Join(retErr, cleanupErr)
 		}
 	}()
