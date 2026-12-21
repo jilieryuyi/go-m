@@ -1325,3 +1325,9 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Retries recover matching selected segments stranded in quarantine after a crash between rename and unlink; unrelated quarantine entries and digest-mismatched content are preserved. Quarantine and parent directory namespace updates are synchronized.
 - Regressions are colocated in the existing Finalizer test file; no new test file. Formatting, Go tests, Race, Vet and exact-HEAD CI remain unverified. P10-2688: 5/6 (83%).
 - Durability ordering was tightened: sync both sides of the quarantine move before unlink, then sync the quarantine directory after unlink and the parent after quarantine retirement; retries sync an empty leftover quarantine before removing it.
+
+
+## 2026-12-22 — P10-2689 Committed Intent durability retry
+
+- Finalizer no longer acknowledges an already-visible Committed Intent until the WAL parent directory has been synchronized on the current attempt. This closes the retry gap after atomic Intent replacement succeeded but directory sync failed.
+- Added a committed-phase sync-failure/retry regression to the existing Finalizer test file. Committed Intent remains retained as durable transaction evidence; no automatic retirement API was found. Validation runners remain pending. P10-2689: 3/4 (75%).
