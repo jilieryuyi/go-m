@@ -53,7 +53,12 @@ func resourceRecoveryTaskConsumerWALPIDFDExitedV1(fd int) (bool,error) {
   if errno==syscall.EINTR { continue }
   if errno!=0 { return false,fmt.Errorf("poll pidfd %d: %w",fd,errno) }
   if pfd.Revents&resourceRecoveryTaskConsumerWALPollNvalV1!=0 { return false,fmt.Errorf("poll reported invalid pidfd %d",fd) }
-  if pfd.Revents&(resourceRecoveryTaskConsumerWALPollErrV1|resourceRecoveryTaskConsumerWALPollHupV1)!=0 { return false,fmt.Errorf("poll reported unexpected pidfd events %#x",pfd.Revents) }
+  if pfd.Revents&resourceRecoveryTaskConsumerWALPollErrV1!=0 { return false,fmt.Errorf("poll reported unexpected pidfd events %#x",pfd.Revents) }
+  // Linux reports POLLIN|POLLHUP (0x11) when a pidfd's process exits.
+  // HUP is expected with POLLIN; POLLIN remains the exit indication.
+  if pfd.Revents&resourceRecoveryTaskConsumerWALPollHupV1!=0 && pfd.Revents&resourceRecoveryTaskConsumerWALPollInV1==0 {
+   return false,fmt.Errorf("poll reported unexpected pidfd events %#x",pfd.Revents)
+  }
   return pfd.Revents&resourceRecoveryTaskConsumerWALPollInV1!=0,nil
  }
 }
