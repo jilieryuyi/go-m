@@ -1897,3 +1897,13 @@
 - [x] No deterministic production defect established by source/test review; no speculative code change or duplicate test file added.
 - [ ] Obtain exact-HEAD Unit/Race execution when Actions runners are assigned; review any new failures and patch only reproducible defects.
 - Status: 4/5 checkpoints complete (80%); source audit complete, runner-backed validation remains blocked by queued workflow with zero jobs.
+
+
+## P10-2597 — List.Buffer and generator-cache retry regression audit (2026-12-22)
+
+- [x] Reconcile the current List.Buffer implementation with its colocated runtime/stdlib_list_buffer_budget_test.go cases: exact one-item charge, logical-slot rejection, replacement backing array, third-growth rejection, and 1→2→4 capacity expectation.
+- [x] Trace listGeneratorData.itemWithCacheBudget publication and pending-value retry in runtime/value.go; confirm the producer result is retained when cache growth is rejected, the producer claim is released, and a later context can publish the pending value without rerunning the callback.
+- [x] Review the existing runtime/value_materialization_budget_test.go cases for known-length exact preallocation, empty materialization, failed generator-cache admission, and concurrent cross-context handoff. Keep tests consolidated; no duplicate file or weakened assertion.
+- [ ] Obtain exact-HEAD runner execution for these tests and the full Runtime suite; historical failures remain regression targets only.
+- [ ] If exact-HEAD execution exposes a deterministic defect, patch the shared growth/publication path and add focused coverage to the existing module test file.
+- Status: 3/5 checkpoints complete (60%); source and test audit complete, exact-HEAD execution remains blocked by Actions run #25506 having zero allocated jobs.

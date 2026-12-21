@@ -894,3 +894,11 @@
 - Reviewed `runtime/resource_pool.go` lifecycle and shutdown paths and its existing single-file suite (`runtime/resource_pool_test.go`, 63 test functions). Coverage already includes cancellation, concurrency, cleanup retry, factory rollback, shutdown races, diagnostics, and invariant validation.
 - No confirmed code defect found; avoided speculative implementation changes and unnecessary test-file creation.
 - Latest Go run #25505 remains Pending with zero jobs; exact-HEAD validation remains outstanding.
+
+
+## 2026-12-22 — List.Buffer and generator-cache retry audit
+
+- Audited current List.Buffer backing-array and logical-slot accounting alongside the existing colocated budget tests, including the geometric capacity expectation.
+- Traced generator cache admission failure and pending-value publication across evaluation contexts. Existing tests cover callback non-reexecution and concurrent budget handoff; no duplicated tests were introduced.
+- Current main Go workflow #25506 remains Pending with zero jobs allocated. No exact-HEAD tests have run through the available Actions evidence; no pass is claimed.
+- No deterministic production defect was established by source inspection, so no speculative runtime change was made. P10-2597 remains 3/5 (60%), awaiting runner-backed verification.

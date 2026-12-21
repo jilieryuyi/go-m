@@ -1085,3 +1085,13 @@
 - Source review found no deterministic defect to justify a speculative patch. No new files or duplicated tests created.
 - Current main at audit start: `54c434be3b2f86dd909d53c9b5cad6b157a9628c`. Go workflow #25505 (`50896051214`) remains Pending with zero jobs; no exact-HEAD Unit or Race result is available.
 - P10-2596: 4/5 (80%); exact-HEAD runner-backed validation remains open.
+
+
+## 2026-12-22 continuation — P10-2597 List.Buffer and generator-cache retry audit
+
+- Rechecked main HEAD 6950d7c38687c5db5c5edc7e1d478244b9dc5278. The Go workflow #25506 / run 50896346507 remains Pending; the Jobs API still returns an empty list. No current-SHA test execution or pass is claimed.
+- Re-read runtime/stdlib_list_extra.go and the consolidated runtime/stdlib_list_buffer_budget_test.go. Current List.Buffer charges backing-array growth and logical item slots separately. Existing cases assert exact budget boundaries, replacement-array accounting, and geometric capacity 1→2→4.
+- Traced listGeneratorData.itemWithCacheBudget in runtime/value.go: when the producer succeeds but cache growth is rejected, the value is retained as pending, the generating flag is cleared, waiters are notified, and a later caller can publish the pending value under its own context without rerunning the producer.
+- Reviewed runtime/value_materialization_budget_test.go: existing tests cover exact-size known-length materialization, empty output, retry after generator-cache admission failure, and concurrent context handoff. No additional test file or duplicate case was added.
+- No deterministic defect was established from source review alone; no speculative production patch was made. Historical failure logs are not current-main execution evidence.
+- P10-2597: 3/5 (60%); source/test audit complete, exact-HEAD runner validation and any evidence-driven repair remain open.
