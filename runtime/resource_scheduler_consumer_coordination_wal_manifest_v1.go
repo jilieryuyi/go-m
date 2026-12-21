@@ -297,6 +297,16 @@ func ValidateResourceRecoveryTaskConsumerWALManifestTransitionV1(
 	return nil
 }
 
+func closeWALManifestTempAfterFailureV1(primary error, closeFile func() error) error {
+	if closeFile == nil {
+		return primary
+	}
+	if err := closeFile(); err != nil {
+		return errors.Join(primary, fmt.Errorf("close WAL manifest temp file after failure: %w", err))
+	}
+	return primary
+}
+
 func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) writeAtomic(manifest ResourceRecoveryTaskConsumerWALManifestV1) (retErr error) {
 	data, err := json.Marshal(manifest)
 	if err != nil { return fmt.Errorf("encode WAL manifest: %w", err) }
@@ -312,11 +322,11 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) writeAtomic(manifes
 			retErr = errors.Join(retErr, fmt.Errorf("remove WAL manifest temp file: %w", cleanupErr))
 		}
 	}()
-	if err := temp.Chmod(0600); err != nil { _ = temp.Close(); return fmt.Errorf("secure WAL manifest temp file: %w", err) }
+	if err := temp.Chmod(0600); err != nil { return closeWALManifestTempAfterFailureV1(fmt.Errorf("secure WAL manifest temp file: %w", err), temp.Close) }
 	n, writeErr := temp.Write(data)
-	if writeErr != nil { _ = temp.Close(); return fmt.Errorf("write WAL manifest temp file: %w", writeErr) }
-	if n != len(data) { _ = temp.Close(); return fmt.Errorf("write WAL manifest temp file: %w", io.ErrShortWrite) }
-	if err := temp.Sync(); err != nil { _ = temp.Close(); return fmt.Errorf("sync WAL manifest temp file: %w", err) }
+	if writeErr != nil { return closeWALManifestTempAfterFailureV1(fmt.Errorf("write WAL manifest temp file: %w", writeErr), temp.Close) }
+	if n != len(data) { return closeWALManifestTempAfterFailureV1(fmt.Errorf("write WAL manifest temp file: %w", io.ErrShortWrite), temp.Close) }
+	if err := temp.Sync(); err != nil { return closeWALManifestTempAfterFailureV1(fmt.Errorf("sync WAL manifest temp file: %w", err), temp.Close) }
 	if err := temp.Close(); err != nil { return fmt.Errorf("close WAL manifest temp file: %w", err) }
 	if err := s.renameFile(tempPath, s.path); err != nil { return fmt.Errorf("replace WAL manifest: %w", err) }
 	renamed = true
