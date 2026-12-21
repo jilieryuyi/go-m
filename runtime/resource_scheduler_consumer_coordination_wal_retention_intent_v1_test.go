@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -34,10 +35,6 @@ func validWALRetentionIntentForTestV1() ResourceRecoveryTaskConsumerWALRetention
 func TestWALRetentionIntentV1RejectsSymlinkIntentFile(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(t.TempDir(), "intent.json")
-	data, err := os.ReadFile(filepath.Join(dir, "missing"))
-	if !errors.Is(err, os.ErrNotExist) || data != nil {
-		t.Fatalf("unexpected fixture read: data=%q err=%v", data, err)
-	}
 	encoded, err := json.Marshal(validWALRetentionIntentForTestV1())
 	if err != nil { t.Fatal(err) }
 	if err := os.WriteFile(target, encoded, 0600); err != nil { t.Fatal(err) }
