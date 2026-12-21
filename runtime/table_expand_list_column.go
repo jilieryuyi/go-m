@@ -281,14 +281,12 @@ func (it *expandListColumnIterator) Close() error {
 	}
 	// Closing the wrapper is terminal, but a failed child cleanup remains
 	// owned and must be retried by a later Close call.
-	var childCleanupErr error
 	it.closeRetryErr = nil
 	if it.inner != nil {
 		if err := invokeTableIteratorClose(it.inner); err != nil {
 			if state, ok := it.inner.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
 				// This is an attempt-local failure: keep the child reachable, but
 				// do not cache the diagnostic after a later successful retry.
-				childCleanupErr = err
 				it.closeRetryErr = err
 			} else {
 				// The child reports cleanup complete. Preserve its diagnostic,
@@ -301,7 +299,7 @@ func (it *expandListColumnIterator) Close() error {
 		}
 	}
 	_ = it.releaseWorkingSet("close cleanup")
-	return joinTableIteratorCloseErrors(it.closeErr, it.closeRetryErr, childCleanupErr, it.workingSetReleaseErr)
+	return joinTableIteratorCloseErrors(it.closeErr, it.closeRetryErr, it.workingSetReleaseErr)
 }
 
 func tableExpandListColumn(args []Value, ctx *EvaluationContext) (Value, error) {
