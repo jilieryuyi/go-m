@@ -608,3 +608,10 @@
 - Added colocated regression for two primary resources sharing one dependency when the final dependency cleanup attempt fails.
 - Verifies first-parent release preserves the shared dependency, successful primary cleanup callbacks are not repeated, dependency cleanup alone is retried, and manager invariants recover.
 - No new test file or production changes. Validation pending; P10-2552: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2553 shared dependency Close recovery
+
+- Added colocated cross-pool shutdown regression for two primary resources sharing one dependency whose cleanup fails transiently.
+- Verifies both parents clean exactly once, shared dependency cleanup is retried once and recovers, manager shutdown drains all entries and invariants remain valid.
+- No production changes or new test files. Validation pending; P10-2553: 2/3 (67%).
