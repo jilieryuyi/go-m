@@ -12,10 +12,10 @@ import (
 // turn yields a lazy Table. Cancellation between the two table cursor reads
 // must preserve every already-published generator value and the buffered row.
 type equalityChainCancelIterator struct {
-	row Value
-	cancel context.CancelFunc
-	delivered bool
-	nextCalls int
+	row        Value
+	cancel     context.CancelFunc
+	delivered  bool
+	nextCalls  int
 	closeCalls int
 }
 
@@ -73,24 +73,32 @@ func TestValueEqualityResumesAcrossGeneratedListAndLazyTableChain(t *testing.T) 
 	var leftInnerCalls, rightInnerCalls int
 	leftInner := generatedEqualityList(func(_ *EvaluationContext, index int64) (Value, bool, error) {
 		leftInnerCalls++
-		if index > 0 { return Value{}, false, nil }
+		if index > 0 {
+			return Value{}, false, nil
+		}
 		return TableValue(leftTable), true, nil
 	})
 	rightInner := generatedEqualityList(func(_ *EvaluationContext, index int64) (Value, bool, error) {
 		rightInnerCalls++
-		if index > 0 { return Value{}, false, nil }
+		if index > 0 {
+			return Value{}, false, nil
+		}
 		return TableValue(rightTable), true, nil
 	})
 
 	var leftOuterCalls, rightOuterCalls int
 	leftOuter := generatedEqualityList(func(_ *EvaluationContext, index int64) (Value, bool, error) {
 		leftOuterCalls++
-		if index > 0 { return Value{}, false, nil }
+		if index > 0 {
+			return Value{}, false, nil
+		}
 		return leftInner, true, nil
 	})
 	rightOuter := generatedEqualityList(func(_ *EvaluationContext, index int64) (Value, bool, error) {
 		rightOuterCalls++
-		if index > 0 { return Value{}, false, nil }
+		if index > 0 {
+			return Value{}, false, nil
+		}
 		return rightInner, true, nil
 	})
 
@@ -161,8 +169,8 @@ func TestValueEqualityResumesAcrossGeneratedListAndLazyTableChain(t *testing.T) 
 // equalityMismatchIterator exposes a finite sequence and records whether
 // structural equality stops reading once a row proves the tables unequal.
 type equalityMismatchIterator struct {
-	rows []Value
-	nextCalls int
+	rows       []Value
+	nextCalls  int
 	closeCalls int
 }
 
@@ -195,38 +203,54 @@ func TestValueEqualityClosesNestedGeneratedTableCursorsAfterMismatch(t *testing.
 	leftTable, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
 		return leftIterator, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	rightTable, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
 		return rightIterator, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	var leftInnerCalls, rightInnerCalls, leftOuterCalls, rightOuterCalls int
 	leftInner := generatedEqualityList(func(_ *EvaluationContext, index int64) (Value, bool, error) {
 		leftInnerCalls++
-		if index > 0 { return Value{}, false, nil }
+		if index > 0 {
+			return Value{}, false, nil
+		}
 		return TableValue(leftTable), true, nil
 	})
 	rightInner := generatedEqualityList(func(_ *EvaluationContext, index int64) (Value, bool, error) {
 		rightInnerCalls++
-		if index > 0 { return Value{}, false, nil }
+		if index > 0 {
+			return Value{}, false, nil
+		}
 		return TableValue(rightTable), true, nil
 	})
 	leftOuter := generatedEqualityList(func(_ *EvaluationContext, index int64) (Value, bool, error) {
 		leftOuterCalls++
-		if index > 0 { return Value{}, false, nil }
+		if index > 0 {
+			return Value{}, false, nil
+		}
 		return leftInner, true, nil
 	})
 	rightOuter := generatedEqualityList(func(_ *EvaluationContext, index int64) (Value, bool, error) {
 		rightOuterCalls++
-		if index > 0 { return Value{}, false, nil }
+		if index > 0 {
+			return Value{}, false, nil
+		}
 		return rightInner, true, nil
 	})
 
 	state := newValueEqualityState(leftOuter, rightOuter)
 	equal, err := state.Next(NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
-	if equal { t.Fatal("tables with different first rows compared equal") }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if equal {
+		t.Fatal("tables with different first rows compared equal")
+	}
 	if leftIterator.nextCalls != 1 || rightIterator.nextCalls != 1 {
 		t.Fatalf("table rows consumed after decisive mismatch: left=%d right=%d, want 1 each",
 			leftIterator.nextCalls, rightIterator.nextCalls)
@@ -249,10 +273,10 @@ func TestValueEqualityClosesNestedGeneratedTableCursorsAfterMismatch(t *testing.
 // publishing its row. It lets the equality test verify that the opposite
 // cursor's already-buffered row survives the failed attempt.
 type retryOnceEqualityIterator struct {
-	row Value
-	firstErr error
-	delivered bool
-	nextCalls int
+	row        Value
+	firstErr   error
+	delivered  bool
+	nextCalls  int
 	closeCalls int
 }
 
@@ -290,11 +314,15 @@ func TestValueEqualityResumesBufferedTableRowAfterPeerIteratorError(t *testing.T
 	leftTable, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
 		return leftIterator, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	rightTable, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
 		return rightIterator, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	state := newValueEqualityState(TableValue(leftTable), TableValue(rightTable))
 	if equal, err := state.Next(NewEvaluationContext()); equal || !errors.Is(err, transientErr) {
@@ -330,9 +358,9 @@ func TestValueEqualityResumesBufferedTableRowAfterPeerIteratorError(t *testing.T
 
 
 type factoryRetryEqualityIterator struct {
-	row Value
-	delivered bool
-	nextCalls int
+	row        Value
+	delivered  bool
+	nextCalls  int
 	closeCalls int
 }
 
@@ -366,7 +394,9 @@ func TestValueEqualityRetriesAfterRightTableIteratorFactoryFailure(t *testing.T)
 		leftIterators = append(leftIterators, iterator)
 		return iterator, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	rightTable, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
 		rightFactoryCalls++
 		if rightFactoryCalls == 1 {
@@ -374,7 +404,9 @@ func TestValueEqualityRetriesAfterRightTableIteratorFactoryFailure(t *testing.T)
 		}
 		return rightIterator, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	state := newValueEqualityState(TableValue(leftTable), TableValue(rightTable))
 	if equal, err := state.Next(NewEvaluationContext()); equal || !errors.Is(err, transientErr) {
@@ -382,7 +414,12 @@ func TestValueEqualityRetriesAfterRightTableIteratorFactoryFailure(t *testing.T)
 	}
 	if len(leftIterators) != 1 || leftIterators[0].closeCalls != 1 {
 		t.Fatalf("left cursor after right factory failure: created=%d closeCalls=%v, want one cursor closed once",
-			len(leftIterators), func() int { if len(leftIterators) == 0 { return 0 }; return leftIterators[0].closeCalls }())
+			len(leftIterators), func() int {
+				if len(leftIterators) == 0 {
+					return 0
+				}
+				return leftIterators[0].closeCalls
+			}())
 	}
 	if rightFactoryCalls != 1 {
 		t.Fatalf("right factory calls after first attempt = %d, want 1", rightFactoryCalls)
@@ -416,21 +453,29 @@ func TestValueEqualityRetriesAfterRightTableIteratorFactoryFailure(t *testing.T)
 func TestValueEqualityReservationTransferFailurePreservesBufferedGeneratedRows(t *testing.T) {
 	var leftOuterCalls, rightOuterCalls int
 	leftInner := generatedEqualityList(func(_ *EvaluationContext, index int64) (Value, bool, error) {
-		if index > 0 { return Value{}, false, nil }
+		if index > 0 {
+			return Value{}, false, nil
+		}
 		return NumberFromInt64(2060), true, nil
 	})
 	rightInner := generatedEqualityList(func(_ *EvaluationContext, index int64) (Value, bool, error) {
-		if index > 0 { return Value{}, false, nil }
+		if index > 0 {
+			return Value{}, false, nil
+		}
 		return NumberFromInt64(2060), true, nil
 	})
 	leftOuter := generatedEqualityList(func(_ *EvaluationContext, index int64) (Value, bool, error) {
 		leftOuterCalls++
-		if index > 0 { return Value{}, false, nil }
+		if index > 0 {
+			return Value{}, false, nil
+		}
 		return leftInner, true, nil
 	})
 	rightOuter := generatedEqualityList(func(_ *EvaluationContext, index int64) (Value, bool, error) {
 		rightOuterCalls++
-		if index > 0 { return Value{}, false, nil }
+		if index > 0 {
+			return Value{}, false, nil
+		}
 		return rightInner, true, nil
 	})
 
@@ -494,21 +539,29 @@ func TestValueEqualityReservationTransferFailurePreservesBufferedGeneratedRows(t
 func TestValueEqualityCanceledContextBeforeReservationTransferCanResume(t *testing.T) {
 	var leftCalls, rightCalls int
 	leftChild := generatedEqualityList(func(_ *EvaluationContext, index int64) (Value, bool, error) {
-		if index > 0 { return Value{}, false, nil }
+		if index > 0 {
+			return Value{}, false, nil
+		}
 		return NumberFromInt64(2061), true, nil
 	})
 	rightChild := generatedEqualityList(func(_ *EvaluationContext, index int64) (Value, bool, error) {
-		if index > 0 { return Value{}, false, nil }
+		if index > 0 {
+			return Value{}, false, nil
+		}
 		return NumberFromInt64(2061), true, nil
 	})
 	left := generatedEqualityList(func(_ *EvaluationContext, index int64) (Value, bool, error) {
 		leftCalls++
-		if index > 0 { return Value{}, false, nil }
+		if index > 0 {
+			return Value{}, false, nil
+		}
 		return leftChild, true, nil
 	})
 	right := generatedEqualityList(func(_ *EvaluationContext, index int64) (Value, bool, error) {
 		rightCalls++
-		if index > 0 { return Value{}, false, nil }
+		if index > 0 {
+			return Value{}, false, nil
+		}
 		return rightChild, true, nil
 	})
 
@@ -563,9 +616,9 @@ func TestValueEqualityCanceledContextBeforeReservationTransferCanResume(t *testi
 
 type equalityStaggeredCloseIterator struct {
 	pendingOnError bool
-	pending bool
-	closeCalls int
-	firstErr error
+	pending        bool
+	closeCalls     int
+	firstErr       error
 }
 
 func (it *equalityStaggeredCloseIterator) Next(_ *EvaluationContext) (Value, bool, error) {
@@ -631,7 +684,7 @@ func TestValueEqualityCloseDetachesCompletedPeerBeforeRetryingPendingCursor(t *t
 
 type equalityPersistentCleanupFailureIterator struct {
 	closeCalls int
-	cause error
+	cause      error
 	diagnostic error
 }
 
@@ -703,8 +756,8 @@ func TestValueEqualityTerminalCleanupRetryDeduplicatesErrorCauses(t *testing.T) 
 
 type equalityRecoveringCleanupIterator struct {
 	closeCalls int
-	failures int
-	cause error
+	failures   int
+	cause      error
 }
 
 func (it *equalityRecoveringCleanupIterator) Next(_ *EvaluationContext) (Value, bool, error) {
