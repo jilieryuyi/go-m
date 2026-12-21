@@ -9560,6 +9560,53 @@ func TestValidatingIteratorMaterializesLazyRecordForTypedColumns(t *testing.T) {
 	}
 }
 
+func TestValidatingIteratorLazyNormalizationRetainsAndReleasesReservation(t *testing.T) {
+	forced := 0
+	row := lazyRecordValue([]LazyRecordField{
+		{Name: "label", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			forced++
+			return TextValue("deferred"), nil
+		})},
+		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			forced++
+			return NumberFromInt64(18), nil
+		})},
+	})
+	iterator := &validatingTableIterator{
+		inner: &sliceTableIterator{rows: []Value{row}},
+		columns: []TableColumn{
+			{Name: "id"},
+			{Name: "label"},
+		},
+		normalizeRows: true,
+	}
+	context := NewEvaluationContextWithLimits(nil, 0, 10_000)
+	if _, ok, err := iterator.Next(context); ok || !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("Next = (ok=%t, err=%v), want publication row-budget failure", ok, err)
+	}
+	if forced != 0 {
+		t.Fatalf("lazy normalization forced %d fields, want none", forced)
+	}
+	if iterator.pendingRowReservation == nil || iterator.pendingRowReservation.Bytes() <= 0 {
+		t.Fatal("pending lazy row has no retained allocation reservation")
+	}
+	if got := context.BytesConsumed(); got <= 64 {
+		t.Fatalf("bytes before Close=%d, want schema index plus lazy row allocation", got)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if iterator.pendingRowReservation != nil || iterator.indexReservation != nil {
+		t.Fatal("Close retained lazy row or schema reservation")
+	}
+	if got := context.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after Close=%d, want 0", got)
+	}
+	if forced != 0 {
+		t.Fatalf("Close forced %d lazy fields, want none", forced)
+	}
+}
+
 func BenchmarkValidatingIteratorNormalizeRows(b *testing.B) {
 	const rowCount = 1024
 	rows := make([]Value, rowCount)

@@ -668,7 +668,27 @@ func normalizeTableRowWithIndexes(columns []TableColumn, indexes map[string]int,
 			}
 			fields = materialized
 		} else {
-			return normalizeLazyTableRowWithIndexes(columns, indexes, row, rowIndex)
+			// Lazy normalization still allocates a reordered field slice and
+			// lazy-record index. Reserve the retained output and temporary
+			// staging before constructing either, just as the eager path does.
+			if err := reserveTableConversionBytesWithReservation(reservation, 1, int64(len(columns)), "Table row normalization"); err != nil {
+				return Value{}, fmt.Errorf("table row %d allocation: %w", rowIndex, err)
+			}
+			if int64(len(columns)) > int64(^uint64(0)>>1)/24 {
+				return Value{}, fmt.Errorf("table row %d staging size overflow", rowIndex)
+			}
+			stagingBytes := int64(len(columns)) * 24
+			if err := reservation.Reserve(stagingBytes); err != nil {
+				return Value{}, fmt.Errorf("table row %d staging allocation: %w", rowIndex, err)
+			}
+			lazyNormalized, normalizeErr := normalizeLazyTableRowWithIndexes(columns, indexes, row, rowIndex)
+			if err := reservation.ReleaseBytes(stagingBytes); err != nil {
+				return Value{}, errors.Join(normalizeErr, fmt.Errorf("table row %d staging release: %w", rowIndex, err))
+			}
+			if normalizeErr != nil {
+				return Value{}, normalizeErr
+			}
+			return lazyNormalized, nil
 		}
 	}
 	if err := reserveTableConversionBytesWithReservation(reservation, 1, int64(len(columns)), "Table row normalization"); err != nil {
