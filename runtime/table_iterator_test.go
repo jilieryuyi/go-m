@@ -9529,3 +9529,42 @@ func TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow(t *testing.T) {
 		t.Fatalf("bytes after Close=%d, want 0 after releasing unpublished output and schema", got)
 	}
 }
+
+
+func TestValidatingIteratorRetriesPendingNormalizationReservationRelease(t *testing.T) {
+	context := NewEvaluationContextWithLimits(nil, 10, 4096)
+	reservation := newRetainedByteReservation(context)
+	if err := reservation.Reserve(64); err != nil {
+		t.Fatal(err)
+	}
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(93)})
+	iterator := &validatingTableIterator{
+		inner:                 &sliceTableIterator{},
+		columns:               []TableColumn{{Name: "id"}},
+		normalizeRows:         true,
+		pendingRow:            row,
+		hasPendingRow:         true,
+		pendingRowReservation: reservation,
+	}
+	if !context.releaseBytes(64) {
+		t.Fatal("test setup could not invalidate aggregate byte balance")
+	}
+	if _, ok, err := iterator.Next(context); ok || err == nil {
+		t.Fatalf("Next with inconsistent rollback balance = (ok=%t, err=%v), want cleanup failure", ok, err)
+	}
+	if iterator.pendingRowReservation != reservation || reservation.Bytes() != 64 {
+		t.Fatal("failed rollback discarded its retained reservation owner")
+	}
+	if err := context.consumeBytes(64); err != nil {
+		t.Fatalf("restore aggregate byte balance: %v", err)
+	}
+	if _, ok, err := iterator.Next(context); err != nil || !ok {
+		t.Fatalf("Next after restoring balance = (ok=%t, err=%v), want successful retry", ok, err)
+	}
+	if iterator.pendingRowReservation != nil || reservation.Bytes() != 0 {
+		t.Fatal("successful rollback retry did not release the old reservation")
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+}
