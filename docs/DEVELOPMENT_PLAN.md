@@ -1,3 +1,13 @@
+## P10-2362 — Bound the unified Join Explain integration fixture (2026-12-21)
+
+- [x] Trace the old Race job's 10-minute timeout to the six-relation, fully connected unified Explain fixture invoking the optimizer with an unlimited frontier.
+- [x] Give the existing unified Explain tests an explicit 32-state frontier ceiling while continuing to compare the report with the optimizer's actual diagnostics.
+- [x] Keep all coverage in `runtime/table_join_order_unified_explain_test.go`; do not add another test file or weaken assertions.
+- [ ] Run gofmt, focused unified Explain tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI; repair any follow-up failures.
+- Status: 3/4 checkpoints complete (75%); CI verification pending.
+
+See `docs/P10-2362.md`.
+
 ## P10-2361 — Retain composed Join-Distinct-Group leaf after cleanup-state probe panic (2026-12-21)
 
 - [x] Add a regression to the existing Join-Distinct-Group budget-transfer suite for a leaf Close failure followed by a one-time cleanup-state probe panic.
