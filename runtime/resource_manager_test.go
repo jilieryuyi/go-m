@@ -645,6 +645,49 @@ func TestResourceManagerCloseUsesDependencyAwareDeterministicPoolOrder(t *testin
 	if !reflect.DeepEqual(got,want) { t.Fatalf("pool close order = %v, want %v",got,want) }
 }
 
+func TestResourceManagerCloseDoesNotHideFailedDependencyPool(t *testing.T) {
+	manager := NewResourceManager()
+	var dependencyCalls atomic.Int32
+	_, _, err := manager.AcquireWithDependencies(context.Background(), "app", "service", "owner", []ResourceDependency{
+		{PoolName: "infra", Key: "database", Factory: func(context.Context) (any, func(context.Context) error, error) {
+			return "db", func(context.Context) error {
+				dependencyCalls.Add(1)
+				return errors.New("database cleanup remains unavailable")
+			}, nil
+		}},
+	}, func(context.Context) (any, func(context.Context) error, error) {
+		return "service", func(context.Context) error { return nil }, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := manager.Close(context.Background()); err == nil {
+		t.Fatal("Close unexpectedly succeeded with a persistently failing dependency")
+	}
+	if got := dependencyCalls.Load(); got != 3 {
+		t.Fatalf("dependency cleanup calls = %d, want failed release, explicit retry, and dependency-pool close", got)
+	}
+	var recovered, failed bool
+	for _, event := range manager.AuditEvents(0) {
+		if event.Action == "dependency-release-recovered" {
+			recovered = true
+		}
+		if event.Action == "dependency-release-failed" {
+			failed = true
+		}
+	}
+	if recovered {
+		t.Fatal("manager recorded dependency recovery while its cleanup remained failed")
+	}
+	if !failed {
+		t.Fatal("manager did not record the failed dependency release")
+	}
+	if stats := manager.Stats(); stats.FailedCleanup != 1 || stats.Entries != 1 {
+		t.Fatalf("manager stats after failed dependency shutdown = %+v, want one retained failed dependency", stats)
+	}
+}
+
 func TestResourceManagerCloseRetriesFailedPoolAndAuditsOutcome(t *testing.T) {
 	manager := NewResourceManager()
 	var calls atomic.Int32
