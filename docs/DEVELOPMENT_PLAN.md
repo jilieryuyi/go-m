@@ -1442,3 +1442,11 @@
 - [x] Add a deterministic colocated concurrency regression: hold the primary factory until both callers hold the same dependency entry, then verify one dependency factory and one primary factory, no leaked extra dependency lease, and cleanup only after the final primary lease is released.
 - [ ] Run gofmt, focused concurrent dependency regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
+
+
+## P10-2544 — Manager shutdown racing an in-flight dependency acquisition (2026-12-22)
+
+- [x] Trace the manager-close transition against a primary factory already running after its dependency lease has been acquired. The pool must reject publication after closure and execute the wrapped rollback, which releases the dependency.
+- [x] Add a deterministic colocated regression that blocks the primary factory, completes manager shutdown, then resumes factory completion and verifies ErrResourcePoolClosed, exactly-once primary/dependency rollback, no retained entries, and provisional graph rollback.
+- [ ] Run gofmt, focused shutdown/acquisition race regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).

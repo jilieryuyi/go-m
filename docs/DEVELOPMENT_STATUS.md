@@ -783,3 +783,10 @@
 - Audited concurrent same-primary acquisition: only the caller that creates the primary entry transfers dependency ownership; a cache-hit caller must release its temporary dependency lease.
 - Added TestResourceManagerConcurrentIdenticalDependencyAcquisitionsShareOwnership in the existing runtime/resource_manager_test.go. It deterministically waits for both callers to hold the shared dependency before allowing the single primary factory to finish, then checks factory counts, lease counts, final cleanup order and manager invariants.
 - No production change or new test file. Exact-HEAD formatting, tests and CI validation remain pending; P10-2543: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2544 shutdown/acquisition race
+
+- Audited the close race with a dependency-managed primary factory already in flight. ResourcePool rejects publication when it observes the closed pool; the wrapped primary cleanup then rolls back its own resource and dependency lease.
+- Added TestResourceManagerCloseRacingDependencyAcquisitionRollsBackInFlightResources to the existing runtime/resource_manager_test.go. It gates the primary factory until manager Close completes, then verifies ErrResourcePoolClosed, exactly-once rollback, empty pool state and removal of the provisional dependency declaration.
+- No production change or new test file. Exact-HEAD formatting, tests and CI validation remain pending; P10-2544: 2/3 (67%).

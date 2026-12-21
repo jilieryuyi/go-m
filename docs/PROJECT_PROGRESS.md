@@ -546,3 +546,9 @@
 
 - Added a deterministic concurrency regression for two identical AcquireWithDependencies calls targeting one primary key. It checks shared factory execution, temporary dependency lease rollback on cache hit, final-owner cleanup and manager validation.
 - Existing runtime/resource_manager_test.go reused; no production change or new test file. Exact-HEAD validation pending; P10-2543: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2544 shutdown/acquisition race
+
+- Added a deterministic regression for ResourceManager.Close racing an in-flight AcquireWithDependencies call, covering closed-pool publication rejection, primary/dependency rollback and provisional graph cleanup.
+- Existing runtime/resource_manager_test.go reused; no production change or new test file. Exact-HEAD validation pending; P10-2544: 2/3 (67%).

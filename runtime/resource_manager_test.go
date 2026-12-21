@@ -2057,3 +2057,82 @@ func TestResourceManagerConcurrentIdenticalDependencyAcquisitionsShareOwnership(
 		t.Fatalf("manager validation after concurrent releases: %v", err)
 	}
 }
+
+
+func TestResourceManagerCloseRacingDependencyAcquisitionRollsBackInFlightResources(t *testing.T) {
+	manager := NewResourceManager()
+	var dependencyCleanupCalls, primaryCleanupCalls atomic.Int32
+	dependencyFactory := func(context.Context) (any, func(context.Context) error, error) {
+		return "database", func(context.Context) error {
+			dependencyCleanupCalls.Add(1)
+			return nil
+		}, nil
+	}
+	primaryFactoryEntered := make(chan struct{})
+	allowPrimaryFactory := make(chan struct{})
+	acquireResult := make(chan error, 1)
+	go func() {
+		_, _, err := manager.AcquireWithDependencies(context.Background(), "app", "service", "owner", []ResourceDependency{
+			{PoolName: "infra", Key: "database", Factory: dependencyFactory},
+		}, func(context.Context) (any, func(context.Context) error, error) {
+			close(primaryFactoryEntered)
+			<-allowPrimaryFactory
+			return "service", func(context.Context) error {
+				primaryCleanupCalls.Add(1)
+				return nil
+			}, nil
+		})
+		acquireResult <- err
+	}()
+	select {
+	case <-primaryFactoryEntered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("primary factory did not start")
+	}
+
+	closeResult := make(chan error, 1)
+	go func() { closeResult <- manager.Close(context.Background()) }()
+	deadline := time.After(5 * time.Second)
+	for !manager.Stats().Closed {
+		select {
+		case err := <-closeResult:
+			t.Fatalf("manager Close returned before shutdown state was published: %v", err)
+		case <-deadline:
+			t.Fatal("manager Close did not publish closed state")
+		case <-time.After(time.Millisecond):
+		}
+	}
+	select {
+	case err := <-closeResult:
+		if err != nil {
+			t.Fatalf("manager Close with an in-flight acquisition: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("manager Close did not finish while acquisition factory was blocked")
+	}
+
+	close(allowPrimaryFactory)
+	select {
+	case err := <-acquireResult:
+		if !errors.Is(err, ErrResourcePoolClosed) {
+			t.Fatalf("in-flight acquisition error = %v, want ErrResourcePoolClosed", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("in-flight acquisition did not roll back after pool shutdown")
+	}
+	if got := primaryCleanupCalls.Load(); got != 1 {
+		t.Fatalf("primary rollback cleanup calls = %d, want 1", got)
+	}
+	if got := dependencyCleanupCalls.Load(); got != 1 {
+		t.Fatalf("dependency cleanup calls = %d, want 1", got)
+	}
+	if stats := manager.Stats(); stats.Entries != 0 || stats.ActiveLeases != 0 || stats.Creating != 0 || stats.FailedCleanup != 0 {
+		t.Fatalf("manager stats after close/acquire race = %+v, want fully rolled back", stats)
+	}
+	if graph := manager.DependencyGraph(); len(graph.Edges) != 0 {
+		t.Fatalf("dependency graph after failed in-flight acquisition = %+v, want provisional declaration rolled back", graph)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation after close/acquire race: %v", err)
+	}
+}
