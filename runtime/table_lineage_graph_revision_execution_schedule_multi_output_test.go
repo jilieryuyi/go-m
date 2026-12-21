@@ -134,6 +134,7 @@ func TestBuildTableLineageGraphRevisionExecutionScheduleStopsAtCachedIntermediat
 			{NodeID: "root-cached"},
 			{NodeID: "root-live"},
 			{NodeID: "uncached-leaf"},
+			{NodeID: "cached-only-leaf"},
 		},
 		Reusable: []TableLineageCachedNodeLookup{
 			{AfterNodeID: "cached-middle", Hit: true, Value: "cached-result"},
