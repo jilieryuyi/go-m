@@ -517,9 +517,11 @@ func TestWALRetentionFinalizeV1RecoversInjectedUnlinkAndDirectorySyncFailures(t 
 
 			removeCalls := 0
 			remove := func(path string) error {
-				removeCalls++
-				if failurePoint == "second unlink" && removeCalls == 2 {
-					return errors.New("injected unlink failure")
+				if strings.HasSuffix(path, ".wal") {
+					removeCalls++
+					if failurePoint == "second unlink" && removeCalls == 2 {
+						return errors.New("injected unlink failure")
+					}
 				}
 				return os.Remove(path)
 			}
