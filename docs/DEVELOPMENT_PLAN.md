@@ -2931,7 +2931,7 @@
 
 - [x] Audit the WAL retention Anchor temporary-file cleanup path and confirm it already moves a candidate into a private quarantine location before verifying the moved file identity.
 - [x] Identify the remaining unchecked directory-retirement operations in that path: the rename-failure branch unconditionally removes the newly created quarantine parent, and the success branch removes it after unlinking the temp file without rechecking parent identity.
-- [ ] Extend the ownership-safe retirement protocol to the Anchor temp quarantine parent without reintroducing an Lstat-to-Remove race; preserve any substituted directory and report its recovery path.
-- [ ] Add colocated regressions for parent substitution both when the temp-file rename fails and after the quarantined temp file is removed; keep tests in the existing Anchor test file.
+- [x] Remove unsafe pathname-based retirement of the private Anchor temp quarantine parent; retain empty quarantine directories rather than risk unlinking a substituted directory. Document the bounded cleanup tradeoff for a future directory-handle-relative reaper.
+- [x] Add colocated regressions for parent substitution both when the temp-file rename fails and after the quarantined temp file is removed; keep tests in the existing Anchor test file.
 - [ ] Run gofmt, focused Anchor/WAL retention tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
-- Status: 2/5 checkpoints complete (40%); audit is complete, implementation and regression coverage remain open.
+- Status: 4/5 checkpoints complete (80%); unsafe parent deletion is removed and both substitution cases are covered; executable validation remains open.
