@@ -191,3 +191,11 @@
 - Tests are colocated with the existing Table.View integration cases. No production changes or new test files.
 - Exact-HEAD test execution and CI remain pending.
 - P10-2469: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2470 OnGroup normalized callback arguments
+
+- Added an M-source regression beside existing Table.View OnGroup cases. The handler now branches on the actual normalized grouping-key list and aggregation-list length, so omitted or malformed callback arguments cannot silently pass via local fallback.
+- The regression remains in `runtime/m_source_table_view_integration_test.go`; no additional test file and no production change.
+- Formatting, focused execution and exact-HEAD CI are pending; no pass is claimed.
+- P10-2470: 2/3 (67%).
