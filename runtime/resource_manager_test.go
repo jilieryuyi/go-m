@@ -761,6 +761,59 @@ func TestResourceManagerRetryFailedCleanupsContinuesAndSorts(t *testing.T) {
 	}
 }
 
+// Cancellation during a recovery callback must stop the pass before later pools are retried.
+func TestResourceManagerRetryFailedCleanupsStopsAfterMidPassCancellation(t *testing.T) {
+	manager := NewResourceManager()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var firstCalls, laterCalls atomic.Int32
+	for _, item := range []struct {
+		pool string
+		cleanup func(context.Context) error
+	}{
+		{pool: "a-pool", cleanup: func(context.Context) error {
+			if firstCalls.Add(1) == 1 {
+				return errors.New("initial cleanup failure")
+			}
+			cancel()
+			return nil
+		}},
+		{pool: "b-pool", cleanup: func(context.Context) error {
+			laterCalls.Add(1)
+			return nil
+		}},
+	} {
+		lease, _, err := manager.Acquire(ctx, item.pool, "resource", func(context.Context) (any, func(context.Context) error, error) {
+			return item.pool, item.cleanup, nil
+		})
+		if err != nil {
+			t.Fatalf("Acquire %s: %v", item.pool, err)
+		}
+		if err := lease.Release(context.Background()); err == nil {
+			t.Fatalf("Release %s: expected initial cleanup failure", item.pool)
+		}
+	}
+
+	results, err := manager.RetryFailedCleanups(ctx)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("RetryFailedCleanups error = %v, want context.Canceled", err)
+	}
+	if len(results) != 1 || results[0].Pool != "a-pool" || results[0].Key != "resource" || results[0].Error != "" {
+		t.Fatalf("recovery results = %+v, want only successful a-pool retry", results)
+	}
+	if got := firstCalls.Load(); got != 2 {
+		t.Fatalf("first cleanup calls = %d, want 2", got)
+	}
+	if got := laterCalls.Load(); got != 1 {
+		t.Fatalf("later cleanup calls = %d, want 1 initial attempt and no recovery retry", got)
+	}
+	stats := manager.Stats()
+	if stats.FailedCleanup != 1 || stats.Entries != 1 {
+		t.Fatalf("stats after canceled recovery = %+v, want one unrecovered entry", stats)
+	}
+}
+
 func TestResourceManagerRetryFailedCleanupsHonorsCanceledContext(t *testing.T) {
 	manager := NewResourceManager()
 	ctx, cancel := context.WithCancel(context.Background())

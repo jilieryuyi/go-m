@@ -348,3 +348,10 @@
 - Removed the two recent helper-level OnJoin regressions after confirming existing M-source integration tests already cover the same externally observable fallback cases.
 - Kept the existing integration tests as canonical end-to-end coverage and marked P10-2501/P10-2502 superseded in the development plan.
 - No production code change or new test file.
+
+
+## 2026-12-22 — P10-2503 ResourceManager recovery cancellation
+
+- Added mid-pass cancellation coverage for RetryFailedCleanups: first retry succeeds while canceling the context; the recovery pass must stop before attempting the next pool and return context.Canceled.
+- Test is colocated in runtime/resource_manager_test.go. No production change or new test file.
+- P10-2503: 2/3 (67%); exact-HEAD CI validation pending.

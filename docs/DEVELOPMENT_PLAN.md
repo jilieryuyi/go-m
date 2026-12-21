@@ -1087,3 +1087,11 @@
 - [x] Confirm `TestMSourceTableViewOnJoinFallsBackLocallyWhenBothHandlersFail` already verifies local fallback when both sides reject handler execution; remove the redundant unit-level duplicate.
 - [x] Retain the existing integration regression as the canonical coverage instead of duplicating it in the helper-level test file.
 - Status: superseded by existing integration coverage; no outstanding implementation work.
+
+
+## P10-2503 — ResourceManager recovery stops after mid-pass cancellation (2026-12-22)
+
+- [x] Review manager-wide cleanup recovery and existing pre-canceled-context coverage.
+- [x] Add a colocated regression where the first sorted cleanup retry cancels the recovery context; assert the current item is recorded, the pass returns context.Canceled, and the later pool is not retried.
+- [ ] Run gofmt, focused ResourceManager tests, Runtime Unit/full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, exact-HEAD validation pending.

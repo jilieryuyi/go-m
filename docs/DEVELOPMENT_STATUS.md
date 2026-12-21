@@ -458,3 +458,10 @@
 - Re-audited the two recent helper-level OnJoin tests against the existing M-source integration suite.
 - Found established end-to-end tests for right-handler fallback after left schema mismatch and local fallback when both handlers fail. Removed the redundant helper-level tests to keep same-module coverage focused and avoid growing the test file with overlapping cases.
 - Updated P10-2501 and P10-2502 as superseded by the existing integration regressions; no production change or new test file.
+
+
+## 2026-12-22 follow-up — P10-2503 ResourceManager recovery cancellation
+
+- Added a regression for context cancellation triggered during a manager-wide cleanup retry, verifying that subsequent pools are not retried and the completed item remains reported.
+- Kept the test in the existing ResourceManager test file; no production code or additional test file.
+- Exact-HEAD validation pending.
