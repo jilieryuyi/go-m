@@ -1,3 +1,12 @@
+## P10-2323 — Retry transient source cleanup through Group→Filter→Project→Distinct
+
+- [x] Reuse the existing explicit-close pipeline regression file and add a source fixture that fails its first Close only.
+- [x] Verify root Close propagates the transient error, a second Close reaches and completes the retained source cleanup, and later Close does not replay source reads or cleanup.
+- [ ] Run gofmt, focused Group/Filter/Project/Distinct cleanup tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (67%); executable validation pending.
+
+See `docs/P10-2323.md`.
+
 ## P10-2322 — Retain ExpandList cleanup ownership across repeated leaf failures
 
 - [x] Extend the existing Expand/Group/Distinct cleanup-chain suite with a leaf that fails two consecutive Close attempts.
