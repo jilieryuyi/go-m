@@ -783,3 +783,13 @@
 ## 2026-12-22 — P10-2586 cleanup-cause preservation
 
 - Invalid resource status snapshots now retain original cleanup errors alongside invariant diagnostics; added colocated regression coverage. Exact-HEAD verification pending.
+
+
+## 2026-12-22 — P10-2587 ResourcePool rejects corrupt cleanup entries
+
+- Hardened RetryCleanup to run the shared per-entry invariant validator before marking a failed entry as releasing or calling its cleanup callback. A failed entry with a missing callback now returns the stable invariant diagnostic and remains available for repair.
+- Hardened Close to skip all structurally invalid entries, report their deterministic validation failures, and continue closing independent valid resources in the same pool.
+- Added two regressions to the existing runtime/resource_pool_test.go: missing-callback retry rejection and Close isolation/continued progress. No new test file.
+- Commits: b875df03 (runtime guard), 02ef2ddf (regressions).
+- Exact-HEAD test and CI validation remain pending; no local test execution is claimed.
+- P10-2587: 4/5 (80%).
