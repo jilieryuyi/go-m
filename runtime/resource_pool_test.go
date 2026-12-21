@@ -1700,3 +1700,23 @@ func TestResourcePoolNilEntryDiagnosticsAndClose(t *testing.T) {
 	if !pool.Stats().Closed { t.Fatal("pool should remain closed after reporting invalid entry") }
 	if err := pool.Validate(); err == nil || !strings.Contains(err.Error(), `resource "corrupt" has a nil entry`) { t.Fatalf("Validate error = %v, want nil-entry invariant diagnostic", err) }
 }
+
+
+func TestResourcePoolAcquireRejectsNilEntryWithoutReplacingIt(t *testing.T) {
+	pool := NewResourcePool()
+	pool.mu.Lock()
+	pool.entries["corrupt"] = nil
+	pool.mu.Unlock()
+	var creates atomic.Int32
+	lease, value, err := pool.Acquire(context.Background(), "corrupt", func(context.Context) (any, func(context.Context) error, error) {
+		creates.Add(1)
+		return "unexpected", func(context.Context) error { return nil }, nil
+	})
+	if err == nil || !strings.Contains(err.Error(), `resource "corrupt" has a nil entry`) { t.Fatalf("Acquire error = %v, want nil-entry diagnostic", err) }
+	if lease != nil || value != nil { t.Fatalf("Acquire returned lease=%v value=%v, want nil", lease, value) }
+	if got := creates.Load(); got != 0 { t.Fatalf("factory calls = %d, want 0", got) }
+	pool.mu.Lock()
+	entry, exists := pool.entries["corrupt"]
+	pool.mu.Unlock()
+	if !exists || entry != nil { t.Fatalf("corrupt entry after Acquire = (%v, %v), want preserved nil entry", entry, exists) }
+}
