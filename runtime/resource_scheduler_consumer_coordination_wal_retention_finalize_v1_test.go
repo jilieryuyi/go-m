@@ -685,7 +685,7 @@ func TestWALRetentionFinalizeV1PreservesMismatchedQuarantinedSegment(t *testing.
 	replacement := []byte("replacement segment")
 	path := filepath.Join(quarantineDir, segment.FileName)
 	if err := os.WriteFile(path, replacement, 0600); err != nil { t.Fatal(err) }
-	if _, err := recoverQuarantinedWALRetentionSegmentV1(dir, segment, os.Rename, os.Remove); err == nil {
+	if _, err := recoverQuarantinedWALRetentionSegmentV1(dir, segment, os.Rename, os.Remove, syncResourceRecoveryTaskConsumerWALDirectoryV1); err == nil {
 		t.Fatal("recovery accepted a quarantined segment with mismatched immutable digest")
 	}
 	got, err := os.ReadFile(path)
