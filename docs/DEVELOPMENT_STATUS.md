@@ -2980,3 +2980,12 @@ Re-inspected the current `main` version of `runtime/table_group_numeric_accumula
 - Reconfirmed the source-review formatting finding in `runtime/table_group_numeric_accumulators.go`. Repository-wide `gofmt` has not run; defer canonical formatting to an executable checkout and handle all reported Go files together.
 - Issue #2 records the owner-side Actions follow-up. Issue #3's iterator-accounting implementation remains gated; no speculative Runtime source change was made without focused executable tests and exact-HEAD quality gates.
 - Validation status: infrastructure-blocked; no Go test, gofmt, Vet, Race, Fuzz, or pinned Unicode pass is claimed.
+
+
+## Latest exact-HEAD Actions recheck — 2026-12-21 13:0x +08:00
+
+- Current `main` HEAD remains `1baf74397ec4edeb44bcb76dcec7b72a88831516` (`docs: record latest main CI recheck`). Its push workflow #24715 (run `50730276819`) is Pending with a null conclusion; Jobs API returns zero jobs and Artifacts API returns zero artifacts.
+- No runner step or Go validation has started. The preceding code-bearing commit `f8602e34fef1c6e89c170f50fbdf1235ca856ee9` remains unverified; its run #24713 was Cancelled with zero jobs/artifacts.
+- A fresh local remote lookup still cannot resolve `github.com`, so no exact-HEAD checkout is available for gofmt, tests, Vet, Race, Fuzz, or pinned Unicode validation.
+- Issue #2 was updated with the #24715 evidence. No duplicate workflow was dispatched, no quality gate was weakened, and no Runtime implementation was changed without an executable regression path. Issue #3's iterator-accounting implementation remains gated.
+- Validation status: infrastructure-blocked; no test or formatter pass is claimed.
