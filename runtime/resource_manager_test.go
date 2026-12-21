@@ -332,6 +332,46 @@ func TestResourceManagerDependencyCycleRejected(t *testing.T) {
 	if stats := manager.Stats(); stats.ActiveLeases != 0 { t.Fatalf("cycle rejection leaked leases: %+v", stats) }
 }
 
+func TestResourceManagerDependencyCleanupCancellationCanBeRetried(t *testing.T) {
+	manager := NewResourceManager()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var dependencyCalls, primaryCalls atomic.Int32
+	lease, _, err := manager.AcquireWithDependencies(context.Background(), "app", "primary", "owner", []ResourceDependency{
+		{PoolName: "infra", Key: "dependency", Factory: func(context.Context) (any, func(context.Context) error, error) {
+			return "dependency", func(context.Context) error {
+				dependencyCalls.Add(1)
+				cancel()
+				return nil
+			}, nil
+		}},
+	}, func(context.Context) (any, func(context.Context) error, error) {
+		return "primary", func(context.Context) error {
+			primaryCalls.Add(1)
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("primary Release error = %v, want context.Canceled", err)
+	}
+	if stats := manager.Stats(); stats.Entries != 1 || stats.FailedCleanup != 1 {
+		t.Fatalf("stats after canceled dependency cleanup = %+v, want only retryable primary retained", stats)
+	}
+	if err := manager.RetryCleanup(context.Background(), "app", "primary"); err != nil {
+		t.Fatalf("retry primary cleanup after dependency already completed: %v", err)
+	}
+	if got := dependencyCalls.Load(); got != 1 {
+		t.Fatalf("dependency cleanup calls = %d, want 1", got)
+	}
+	if got := primaryCalls.Load(); got != 1 {
+		t.Fatalf("primary cleanup calls = %d, want 1", got)
+	}
+	if stats := manager.Stats(); stats.Entries != 0 || stats.ActiveLeases != 0 || stats.FailedCleanup != 0 {
+		t.Fatalf("stats after recovery = %+v, want all resources drained", stats)
+	}
+}
+
 func TestResourceManagerDependencyAcquisitionFailureRollsBackEarlierDependencies(t *testing.T) {
 	manager := NewResourceManager()
 	var cleanup atomic.Int32
@@ -917,6 +957,48 @@ func TestResourceManagerRetryFailedCleanupsContinuesAndSorts(t *testing.T) {
 }
 
 // Cancellation during a recovery callback must stop the pass before later pools are retried.
+func TestResourceManagerRetryFailedCleanupIgnoresStaleSnapshot(t *testing.T) {
+	manager := NewResourceManager()
+	var cleanupCalls atomic.Int32
+	lease, _, err := manager.Acquire(context.Background(), "pool", "resource", func(context.Context) (any, func(context.Context) error, error) {
+		return "old", func(context.Context) error {
+			if cleanupCalls.Add(1) == 1 { return errors.New("initial cleanup failure") }
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
+	pool, err := manager.Pool("pool")
+	if err != nil { t.Fatal(err) }
+
+	// Model a concurrent recovery winning after the manager captured its
+	// cleanup_failed snapshot, followed by legitimate reuse of the same key.
+	if err := pool.RetryCleanup(context.Background(), "resource"); err != nil { t.Fatal(err) }
+	newLease, _, err := pool.Acquire(context.Background(), "resource", func(context.Context) (any, func(context.Context) error, error) {
+		return "new", func(context.Context) error { return nil }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := retryCleanupFromSnapshot(context.Background(), pool, "resource"); err != nil {
+		t.Fatalf("stale snapshot retry error = %v, want nil after concurrent recovery", err)
+	}
+	if got := cleanupCalls.Load(); got != 2 {
+		t.Fatalf("old resource cleanup calls = %d, want 2", got)
+	}
+	if err := newLease.Release(context.Background()); err != nil { t.Fatal(err) }
+}
+
+func TestResourceManagerRetryFailedCleanupSnapshotPreservesRealFailure(t *testing.T) {
+	pool := NewResourcePool()
+	lease, _, err := pool.Acquire(context.Background(), "resource", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error { return errors.New("persistent cleanup failure") }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
+	if err := retryCleanupFromSnapshot(context.Background(), pool, "resource"); err == nil || !strings.Contains(err.Error(), "persistent cleanup failure") {
+		t.Fatalf("retry error = %v, want persistent cleanup failure", err)
+	}
+}
+
 func TestResourceManagerRetryFailedCleanupsStopsAfterMidPassCancellation(t *testing.T) {
 	manager := NewResourceManager()
 	ctx, cancel := context.WithCancel(context.Background())
