@@ -1551,3 +1551,12 @@
 - Added a colocated regression for the ManifestPublished transition: inject sync failure, read back the installed phase, retry the exact immutable identity/phase/timestamp, and verify successful sync and unchanged contents.
 - Test commit: `eaae6ab7e039b75ff70654d7487864b887e5c8c7`.
 - P10-2684: 2/3 (67%). Formatting, Go tests, race, vet, fuzz, Unicode, runner-smoke and exact-HEAD CI remain unverified; no pass claimed.
+
+
+## 2026-12-22 continuation — P10-2685 strict WAL Manifest JSON decoding
+
+- Found that Manifest load decoded and validated only the first JSON value, unlike Retention Intent load which explicitly requires EOF after the value. A second JSON object or scalar could therefore be silently ignored.
+- Manifest load now performs a second decode and accepts only io.EOF. JSON whitespace remains valid; a second value or malformed trailing content is rejected.
+- Added tests in the existing Manifest test file for an appended Manifest object, appended scalar, and valid trailing whitespace. No new test file.
+- Commits: source `c5665b91ff9aef12eb4c2a5d0662871e9dea0e5c`; tests `3b3132033feb072675c0b1da033b035016f2a51c`.
+- P10-2685: 3/4 (75%). gofmt, focused Go tests, Runtime Unit/Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain unverified.
