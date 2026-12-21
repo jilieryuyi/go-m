@@ -1371,6 +1371,8 @@ func TestResourceManagerCloseAggregatesCrossPoolFailuresAndRecoversOnlyFailedEnt
 			if err := lease.Release(context.Background()); !errors.Is(err, failure) {
 				t.Fatalf("initial release %s/%s error = %v, want %v", pool, key, err, failure)
 			}
+		} else if err := lease.Release(context.Background()); err != nil {
+			t.Fatalf("release successful resource %s/%s: %v", pool, key, err)
 		}
 	}
 	acquire("zeta", "failed-zeta", &betaCalls, betaErr)
