@@ -36,8 +36,9 @@ type expandTableColumnIterator struct {
 
 func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value, resultOK bool, resultErr error) {
 	if ctx == nil { ctx = NewEvaluationContext() }
-	if err := ctx.HostContext().Err(); err != nil { return Value{}, false, err }
+	// Closed cleanup diagnostics take precedence over a caller's cancelled context.
 	if it.closed { return Value{}, false, joinTableIteratorCloseErrors(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, false, err }
 	// A previous output row may have failed to refund its temporary working
 	// set. Retry that exact owner before touching the nested cursor or row.
 	if it.workingSet != nil {
