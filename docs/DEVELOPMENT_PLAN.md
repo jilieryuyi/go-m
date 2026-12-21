@@ -314,3 +314,11 @@
 - [x] Add adjacent M-source regressions that branch on the exact requested count, so incorrect/missing arguments cannot silently fall back and pass.
 - [ ] Run gofmt, focused Table.View take/skip tests and full CI on the exact main SHA.
 - Status: 2/3 checkpoints complete (67%); argument-contract regressions and tracking committed, execution pending.
+
+
+## P10-2470 — Table.View OnGroup normalized callback arguments (2026-12-22)
+
+- [x] Review the existing OnGroup integration coverage and identify that it verifies interception/fallback but not the normalized keys and aggregation payload.
+- [x] Add an M-source regression to the existing `runtime/m_source_table_view_integration_test.go`; assert the callback receives the requested grouping key and an empty aggregation list, and make the handler result conditional on both.
+- [ ] Run gofmt, the focused Table.View/Group integration tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting main SHA.
+- Status: 2/3 checkpoints complete (67%); regression authored in the existing module test file, execution pending.
