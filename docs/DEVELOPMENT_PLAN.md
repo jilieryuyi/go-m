@@ -1569,5 +1569,6 @@
 
 - [x] Audit existing manager recovery coverage: Close-during-recovery is covered, but simultaneous RetryFailedCleanups calls were not directly exercised.
 - [x] Add a colocated regression in runtime/resource_manager_test.go: block the first bulk recovery inside a cleanup callback, invoke a second bulk recovery, assert it reports ErrResourcePoolBusy without overlapping or repeating cleanup, then verify the first recovery drains the manager and Validate succeeds.
+- [x] Add a colocated cancellation regression: while one bulk recovery holds the manager recovery gate in a blocked cleanup callback, a second bulk recovery waits with its own context; cancel that context and verify prompt context.Canceled, no overlapping cleanup, and successful completion of the first pass.
 - [ ] Run gofmt, focused concurrent-bulk-recovery regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
-- Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
+- Status: 3/4 checkpoints complete (audit, no-overlap regression and waiter-cancellation regression authored; exact-HEAD execution and CI validation pending).
