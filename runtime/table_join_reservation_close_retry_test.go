@@ -850,3 +850,71 @@ func TestStreamJoinPreservesCompletedSourceDiagnosticAcrossStaggeredEqualityAndO
 			err, source.calls, equalityChild.calls)
 	}
 }
+
+type joinCleanupStatePanicOnceIterator struct {
+	closeCalls int
+	stateCalls int
+	firstErr   error
+	retryErr   error
+}
+
+func (it *joinCleanupStatePanicOnceIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *joinCleanupStatePanicOnceIterator) Close() error {
+	it.closeCalls++
+	if it.closeCalls == 1 {
+		return it.firstErr
+	}
+	return it.retryErr
+}
+
+func (it *joinCleanupStatePanicOnceIterator) tableIteratorCleanupPending() bool {
+	it.stateCalls++
+	if it.stateCalls == 1 {
+		panic("cleanup state temporarily unavailable")
+	}
+	return false
+}
+
+// A panic while querying a child's optional cleanup state must conservatively
+// preserve ownership for retry. Once the query succeeds, only the completed
+// retry diagnostic is cached; the attempt-local state-query panic is cleared.
+func TestStreamJoinRetainsChildWhenCleanupStateProbePanics(t *testing.T) {
+	firstFailure := errors.New("Join child cleanup remains pending")
+	retryDiagnostic := errors.New("Join child cleanup completed with diagnostic")
+	child := &joinCleanupStatePanicOnceIterator{
+		firstErr: firstFailure,
+		retryErr: retryDiagnostic,
+	}
+	iterator := &streamJoinIterator{left: child}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, firstFailure) ||
+		!strings.Contains(firstErr.Error(), "cleanup-state query panicked") {
+		t.Fatalf("first Close() = %v, want child failure and cleanup-state panic diagnostic", firstErr)
+	}
+	if iterator.left != child || child.closeCalls != 1 || child.stateCalls != 1 {
+		t.Fatalf("first cleanup state: child=%p calls=%d stateQueries=%d",
+			iterator.left, child.closeCalls, child.stateCalls)
+	}
+
+	secondErr := iterator.Close()
+	if !errors.Is(secondErr, retryDiagnostic) {
+		t.Fatalf("retry Close() = %v, want completed child diagnostic", secondErr)
+	}
+	if errors.Is(secondErr, firstFailure) ||
+		strings.Contains(secondErr.Error(), "cleanup-state query panicked") {
+		t.Fatalf("retry Close() retained transient cleanup failure: %v", secondErr)
+	}
+	if iterator.left != nil || child.closeCalls != 2 || child.stateCalls != 2 {
+		t.Fatalf("retry cleanup state: child=%p calls=%d stateQueries=%d",
+			iterator.left, child.closeCalls, child.stateCalls)
+	}
+	if err := iterator.Close(); !errors.Is(err, retryDiagnostic) ||
+		child.closeCalls != 2 || child.stateCalls != 2 {
+		t.Fatalf("terminal Close() = %v, calls=%d stateQueries=%d; want cached diagnostic without replay",
+			err, child.closeCalls, child.stateCalls)
+	}
+}
