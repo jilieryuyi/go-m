@@ -2288,3 +2288,11 @@
 - [x] Keep the coverage in the existing WAL Manifest test file; no new test file added.
 - [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; fix actionable failures.
 - Status: 3/4 checkpoints complete (75%); regression committed in `1045f862f00ed8bfefc0c1b3b9a5a1ffdb0426c3`, runner-backed validation pending.
+
+
+## P10-2640 — Reject invalid UTF-8 in WAL Manifest JSON (2026-12-22)
+
+- [x] Validate raw manifest bytes as UTF-8 before tokenization or decoding; encoding/json otherwise replaces malformed UTF-8 with U+FFFD and can silently normalize corrupt recovery evidence.
+- [x] Add colocated regressions for invalid UTF-8 in JSON string values and object keys.
+- [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; fix actionable failures.
+- Status: 3/4 checkpoints complete (75%); implementation `8787216ce31b50f79b28db1cdace93e7c49c06fa`, regression `b697681cac27e467eee5fdbdf9592f81b91b53f4`, runner-backed validation pending.
