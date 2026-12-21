@@ -19,7 +19,9 @@ func TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries(t 
 	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		return &sliceTableIterator{rows: append([]Value(nil), rows...)}, nil
 	})
-	if err != nil { t.Fatalf("NewLazyTable: %v", err) }
+	if err != nil {
+		t.Fatalf("NewLazyTable: %v", err)
+	}
 	comparerCalls := 0
 	comparer := FunctionValue(&NativeFunction{
 		Name: "BudgetedDistinctComparer",
@@ -28,22 +30,34 @@ func TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries(t 
 			comparerCalls++
 			left, leftOK := args[0].Field("id")
 			right, rightOK := args[1].Field("id")
-			if !leftOK || !rightOK { return Value{}, errors.New("comparer row missing id") }
+			if !leftOK || !rightOK {
+				return Value{}, errors.New("comparer row missing id")
+			}
 			return LogicalValue(left.String() == right.String()), nil
 		},
 	})
 	distinct, err := table.DistinctLazyWithComparer(comparer)
-	if err != nil { t.Fatalf("DistinctLazyWithComparer: %v", err) }
+	if err != nil {
+		t.Fatalf("DistinctLazyWithComparer: %v", err)
+	}
 	iterator, err := distinct.Iterate()
-	if err != nil { t.Fatalf("Iterate: %v", err) }
+	if err != nil {
+		t.Fatalf("Iterate: %v", err)
+	}
 	defer iterator.Close()
 
 	firstContext := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 	first, ok, err := iterator.Next(firstContext)
-	if err != nil || !ok { t.Fatalf("first Next: ok=%t err=%v", ok, err) }
-	if id, _ := first.Field("id"); id.String() != "1" { t.Fatalf("first id=%s, want 1", id) }
+	if err != nil || !ok {
+		t.Fatalf("first Next: ok=%t err=%v", ok, err)
+	}
+	if id, _ := first.Field("id"); id.String() != "1" {
+		t.Fatalf("first id=%s, want 1", id)
+	}
 	retained := firstContext.BytesConsumed()
-	if retained <= 0 { t.Fatal("Distinct retained index did not reserve bytes") }
+	if retained <= 0 {
+		t.Fatal("Distinct retained index did not reserve bytes")
+	}
 	validationTotal := retained - (tableHashIndexBaseBytes + distinctFallbackEntryBytes)
 	if validationTotal <= 0 {
 		t.Fatalf("first context charge %d does not exceed the retained index reservation", retained)
@@ -55,7 +69,9 @@ func TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries(t 
 	if _, ok, err := iterator.Next(limited); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("limited Next: ok=%t err=%v, want callback argument budget failure", ok, err)
 	}
-	if comparerCalls != 0 { t.Fatalf("comparer calls after rejected argument admission=%d, want 0", comparerCalls) }
+	if comparerCalls != 0 {
+		t.Fatalf("comparer calls after rejected argument admission=%d, want 0", comparerCalls)
+	}
 	// The handoff moves only the detachable index reservation. The old context
 	// keeps the row-normalization charges it accumulated, because those are
 	// cumulative vetted work rather than a refundable retained allocation.
@@ -72,9 +88,15 @@ func TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries(t 
 
 	retryContext := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 	last, ok, err := iterator.Next(retryContext)
-	if err != nil || !ok { t.Fatalf("retry Next: ok=%t err=%v, want final unique row", ok, err) }
-	if id, _ := last.Field("id"); id.String() != "2" { t.Fatalf("retry id=%s, want 2", id) }
-	if comparerCalls != 2 { t.Fatalf("comparer calls=%d, want exactly 2 (duplicate and unique candidate)", comparerCalls) }
+	if err != nil || !ok {
+		t.Fatalf("retry Next: ok=%t err=%v, want final unique row", ok, err)
+	}
+	if id, _ := last.Field("id"); id.String() != "2" {
+		t.Fatalf("retry id=%s, want 2", id)
+	}
+	if comparerCalls != 2 {
+		t.Fatalf("comparer calls=%d, want exactly 2 (duplicate and unique candidate)", comparerCalls)
+	}
 	// The retry moves the reservation off the limited context again; only its
 	// own row-normalization charge may remain.
 	if got := limited.BytesConsumed(); got != adopted-reservationMoved {
@@ -82,7 +104,9 @@ func TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries(t 
 	}
 
 	beforeEOF := retryContext.BytesConsumed()
-	if _, ok, err := iterator.Next(retryContext); err != nil || ok { t.Fatalf("EOF Next: ok=%t err=%v, want clean EOF", ok, err) }
+	if _, ok, err := iterator.Next(retryContext); err != nil || ok {
+		t.Fatalf("EOF Next: ok=%t err=%v, want clean EOF", ok, err)
+	}
 	// EOF refunds the retained index reservation from its owning context while
 	// leaving the accumulated row-normalization charges untouched.
 	if got := retryContext.BytesConsumed(); got >= beforeEOF {
@@ -106,7 +130,9 @@ func TestDistinctComparerDecisionSurvivesCancellationBeforeCommit(t *testing.T) 
 	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		return &sliceTableIterator{rows: rows}, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	host, cancel := context.WithCancel(context.Background())
 	comparerCalls := 0
@@ -117,32 +143,50 @@ func TestDistinctComparerDecisionSurvivesCancellationBeforeCommit(t *testing.T) 
 			comparerCalls++
 			left, leftOK := args[0].Field("id")
 			right, rightOK := args[1].Field("id")
-			if !leftOK || !rightOK { return Value{}, ErrTypeMismatch }
+			if !leftOK || !rightOK {
+				return Value{}, ErrTypeMismatch
+			}
 			equal := left.String() == right.String()
-			if comparerCalls == 1 { cancel() }
+			if comparerCalls == 1 {
+				cancel()
+			}
 			return LogicalValue(equal), nil
 		},
 	})
 	distinct, err := source.DistinctLazyWithComparer(comparer)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := distinct.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer iterator.Close()
 
 	first, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("first Next: ok=%t err=%v", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("first Next: ok=%t err=%v", ok, err)
+	}
 	id, found := first.Field("id")
-	if !found || id.String() != "1" { t.Fatalf("first row id=%v found=%t, want 1", id, found) }
+	if !found || id.String() != "1" {
+		t.Fatalf("first row id=%v found=%t, want 1", id, found)
+	}
 
 	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled comparer Next: ok=%t err=%v, want context.Canceled", ok, err)
 	}
-	if comparerCalls != 1 { t.Fatalf("comparer calls after cancellation=%d, want 1", comparerCalls) }
+	if comparerCalls != 1 {
+		t.Fatalf("comparer calls after cancellation=%d, want 1", comparerCalls)
+	}
 
 	last, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("retry Next: ok=%t err=%v, want next unique row", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("retry Next: ok=%t err=%v, want next unique row", ok, err)
+	}
 	id, found = last.Field("id")
-	if !found || id.String() != "2" { t.Fatalf("retry row id=%v found=%t, want 2", id, found) }
+	if !found || id.String() != "2" {
+		t.Fatalf("retry row id=%v found=%t, want 2", id, found)
+	}
 	if comparerCalls != 2 {
 		t.Fatalf("comparer calls after retry=%d, want 2 (cached duplicate decision must not be replayed)", comparerCalls)
 	}
