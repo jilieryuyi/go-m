@@ -546,16 +546,17 @@ func (it *validatingTableIterator) Close() error {
 		it.pendingRowNormalized = false
 		it.columns = nil
 		it.columnIndexes = nil
-		if it.indexReservation != nil {
-			if err := it.indexReservation.Release(); err != nil {
-				it.closeErr = errors.Join(it.closeErr, fmt.Errorf("Table iterator schema index release: %w", err))
-			} else {
-				it.indexReservation = nil
-			}
+	}
+	var indexReleaseErr error
+	if it.indexReservation != nil {
+		if err := it.indexReservation.Release(); err != nil {
+			indexReleaseErr = fmt.Errorf("Table iterator schema index release: %w", err)
+		} else {
+			it.indexReservation = nil
 		}
 	}
 	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
-	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, nil)
+	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, indexReleaseErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
