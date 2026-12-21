@@ -79,7 +79,7 @@ func TestResourcePoolCanceledFinalReleaseDefersCleanupUntilRetry(t *testing.T) {
 		t.Fatalf("pool stats after retry = %+v, want empty pool", stats)
 	}
 }
- 
+
 func TestResourcePoolCleanupPropagatesCancellationAfterSuccessfulCallback(t *testing.T) {
 	t.Run("release", func(t *testing.T) {
 		pool := NewResourcePool()
