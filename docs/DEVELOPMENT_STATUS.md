@@ -3716,3 +3716,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Added a private `AfterDirectoryPin` hook to the existing recovery test seam and a regression in the existing WAL recovery test file. It replaces the directory immediately after pinning, plants a same-named temp in the replacement, and verifies the stale temp is removed only from the pinned original directory while replacement content remains untouched; recovery evidence remains in the original directory.
 - Commits: `7c79097c` descriptor-based cleanup helper; `21c42652` shared recovery descriptor; `781dbcf9` regression test.
 - Validation: local Go 1.23.2 and gofmt are available, but no local repository checkout could be obtained because outbound GitHub DNS/network access is unavailable. No local gofmt/test execution is claimed. Exact-HEAD hosted CI must validate formatting, compile, focused tests, Unit, Vet, Race, Fuzz, pinned Unicode and runner smoke.
+
+
+## P10-2396 recovery resume return-path correction (2026-12-21)
+
+- Re-review after sharing the pinned directory found one resume-success return still exposed the `/proc/self/fd/<fd>/...` path, which becomes invalid after the directory descriptor is closed. It now returns the stable caller-visible directory/basename path.
+- The resume-success branch now also performs the final original-directory inode/path revalidation before reporting success, matching the normal completion branch.
+- Commit: `11e8adde`.
+- Exact-HEAD validation remains pending; latest hosted run allocation must be checked and no unexecuted gate may be marked successful.
