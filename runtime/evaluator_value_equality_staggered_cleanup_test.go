@@ -8,7 +8,7 @@ import (
 )
 
 type completedDiagnosticEqualityCloseIterator struct {
-	calls int
+	calls    int
 	closeErr error
 }
 
