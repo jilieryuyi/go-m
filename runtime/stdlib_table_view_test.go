@@ -61,6 +61,7 @@ func tableViewHandlersValue(t *testing.T, fields ...RecordField) Value {
 func TestTableViewSourceIteratorFactoryRetriesTransientFailure(t *testing.T) {
 	source := tableViewTestSource(t)
 	factoryCalls := 0
+	getRowsCalls := 0
 	rows, err := NewLazyTable(source.Columns(), func() (TableRowIterator, error) {
 		factoryCalls++
 		if factoryCalls == 1 {
@@ -76,6 +77,7 @@ func TestTableViewSourceIteratorFactoryRetriesTransientFailure(t *testing.T) {
 		t.Fatalf("NewLazyTable: %v", err)
 	}
 	getRows := FunctionValue(&NativeFunction{Name: "test.transientFactoryGetRows", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+		getRowsCalls++
 		return TableValue(rows), nil
 	}})
 	result, err := tableView([]Value{TableValue(source), tableViewHandlersValue(t, RecordField{Name: "GetRows", Value: getRows})}, NewEvaluationContext())
@@ -106,6 +108,9 @@ func TestTableViewSourceIteratorFactoryRetriesTransientFailure(t *testing.T) {
 	}
 	if factoryCalls != 2 {
 		t.Fatalf("source iterator factory calls=%d, want 2 (transient failure then success)", factoryCalls)
+	}
+	if getRowsCalls != 1 {
+		t.Fatalf("GetRows calls=%d, want 1; successful source selection must survive iterator-factory retry", getRowsCalls)
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("Close: %v", err)

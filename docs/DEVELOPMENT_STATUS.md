@@ -403,3 +403,11 @@
 
 - Static review caught that the test file aliases the context package as stdcontext; corrected the new regression to use stdcontext.Canceled consistently before relying on CI.
 - The workflow for the preceding HEAD had not started any jobs when checked, so no test result is available yet.
+
+
+## 2026-12-22 continuation — P10-2498 GetRows result checkpoint across iterator retry
+
+- Strengthened the existing transient source iterator-factory retry regression: GetRows now has an explicit invocation counter and must remain exactly-once when iterator acquisition fails transiently and succeeds on retry.
+- Kept the assertion in `runtime/stdlib_table_view_test.go`; no new test file and no production code change. This protects the completed GetRows source-selection checkpoint from accidental replay.
+- Latest inspected main before this change was `9af25fd99f0cef9b5c6babdcccf6863551b7e21c`; its Go workflow run `50867159551` was Pending with zero jobs at inspection. The immediately preceding run was Cancelled, not failed. Exact-HEAD validation remains pending; no pass is claimed.
+- P10-2498: 2/3 (67%).

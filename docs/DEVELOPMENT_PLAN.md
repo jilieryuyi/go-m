@@ -1046,3 +1046,11 @@
 - [x] Add a regression in runtime/stdlib_table_view_test.go: first factory attempt returns context.Canceled, the next demand retries acquisition and yields the expected row.
 - [ ] Run gofmt, focused Table.View tests and exact-HEAD Runtime Unit/full Unit/Vet/Race/configured Fuzz/Unicode/Runner-smoke; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (67%); regression and tracking committed, exact-HEAD validation pending.
+
+
+## P10-2498 — Table.View preserves GetRows result across source iterator retry (2026-12-22)
+
+- [x] Review the P10-2497 transient iterator-factory retry regression and trace the initialization checkpoint: GetRows completes before the selected table's iterator factory is opened.
+- [x] Strengthen the existing regression in `runtime/stdlib_table_view_test.go` to count GetRows invocations and require exactly one call across a transient factory failure and successful retry. This prevents accidentally replaying a completed connector callback while retrying only iterator acquisition.
+- [ ] Run gofmt, focused Table.View tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against exact HEAD; inspect all CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (67%); regression and tracking updated in the existing module test file, validation pending.
