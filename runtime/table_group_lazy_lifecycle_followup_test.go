@@ -53,8 +53,20 @@ func TestLocalGroupPreservesCompletedEqualityDiagnosticWhileSourceRetries(t *tes
 		}},
 	}
 	iterator := &localGroupStreamingIterator{
+		inputColumns: []TableColumn{{Name: "region", TypeName: "text"}},
+		keys: []string{"region"},
+		aggregations: []TableAggregation{{Name: "count"}},
+		active: true,
+		activeKeys: []Value{TextValue("North")},
+		activeRows: []Value{TextValue("retained row")},
+		candidate: TextValue("lookahead"),
+		hasCandidate: true,
+		candidateKeys: []Value{TextValue("South")},
+		candidateKeysReady: true,
 		candidateEquality: state,
 		inner: source,
+		stats: newTableExecutionStats(),
+		nodeID: "local-group-nested-cleanup",
 	}
 
 	firstErr := iterator.Close()
@@ -65,6 +77,12 @@ func TestLocalGroupPreservesCompletedEqualityDiagnosticWhileSourceRetries(t *tes
 	}
 	if iterator.candidateEquality != state || iterator.inner != source {
 		t.Fatal("first Close discarded nested Equality or source cleanup ownership")
+	}
+	if iterator.inputColumns != nil || iterator.keys != nil || iterator.aggregations != nil ||
+		iterator.active || iterator.activeKeys != nil || iterator.activeRows != nil ||
+		iterator.candidate.IsValid() || iterator.hasCandidate || iterator.candidateKeys != nil ||
+		iterator.candidateKeysReady || iterator.stats != nil || iterator.nodeID != "" {
+		t.Fatal("first Close retained LocalGroup plan or row-checkpoint references while nested cleanup was pending")
 	}
 	if completed.calls != 1 || equalityRetry.calls != 1 || source.calls != 1 {
 		t.Fatalf("first Close calls: completed=%d equalityRetry=%d source=%d, want 1/1/1",
