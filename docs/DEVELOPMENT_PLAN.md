@@ -2900,3 +2900,5 @@
 - [x] Ensure symlinked quarantine directory entries are not followed; add a colocated regression for real-directory recognition and symlink rejection.
 - [ ] Review filesystem error/race handling and run focused tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: 2/3 checkpoints complete (67%); implementation and colocated regression committed, executable validation pending.
+
+- [x] Extend directory-discovery regression to reject both dangling symlinks and regular files whose names share the quarantine prefix.
