@@ -426,3 +426,54 @@ func TestStreamJoinCloseDoesNotCacheRetryableChildCleanupError(t *testing.T) {
 		t.Fatalf("idempotent Close replayed child cleanup: calls=%d", left.calls)
 	}
 }
+
+// A closed Join must keep reporting a pending nested equality cleanup even
+// when the caller context is cancelled. Once cleanup is retried successfully,
+// the clean closed iterator must still observe caller cancellation.
+func func TestStreamJoinClosedNextPrioritizesPendingEqualityCleanupBeforeCancellation(t *testing.T) {
+	cleanupErr := errors.New("nested join equality cleanup pending before cancellation")
+	ctx := NewEvaluationContext()
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(valueEqualityPairRetainedBytes); err != nil {
+		t.Fatalf("reserve equality frame: %v", err)
+	}
+	child := &retryableEqualityCloseIterator{closeErr: cleanupErr}
+	equality := &valueEqualityState{
+		pending: []valueEqualityPair{{leftTableIterator: child}},
+		pendingReservation: reservation,
+	}
+	iterator := &streamJoinIterator{pendingEquality: equality}
+
+	if err := iterator.Close(); !errors.Is(err, cleanupErr) {
+		t.Fatalf("first Close = %v, want pending equality cleanup", err)
+	}
+	if child.calls != 1 || !iterator.tableIteratorCleanupPending() {
+		t.Fatalf("first cleanup: child calls=%d pending=%t", child.calls, iterator.tableIteratorCleanupPending())
+	}
+
+	hostContext, cancel := context.WithCancel(context.Background())
+	cancel()
+	cancelled := NewEvaluationContextWithContext(hostContext)
+	if _, ok, err := iterator.Next(cancelled); ok || !errors.Is(err, cleanupErr) {
+		t.Fatalf("closed Next with cancellation = (ok=%t, err=%v), want pending equality cleanup", ok, err)
+	}
+	if errors.Is(iterator.closedResultErr, context.Canceled) {
+		t.Fatalf("closed result cached caller cancellation ahead of pending cleanup: %v", iterator.closedResultErr)
+	}
+	if child.calls != 1 {
+		t.Fatalf("closed Next retried cleanup unexpectedly: child Close calls=%d", child.calls)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close retry = %v, want successful equality cleanup", err)
+	}
+	if iterator.tableIteratorCleanupPending() || reservation.Bytes() != 0 || ctx.BytesConsumed() != 0 {
+		t.Fatal("successful retry retained nested equality cleanup ownership")
+	}
+	if child.calls != 2 {
+		t.Fatalf("child Close calls after retry=%d, want 2", child.calls)
+	}
+	if _, ok, err := iterator.Next(cancelled); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("clean closed Next with cancellation = (ok=%t, err=%v), want context cancellation", ok, err)
+	}
+}
