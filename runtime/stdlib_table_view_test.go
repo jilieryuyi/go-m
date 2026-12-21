@@ -1740,7 +1740,13 @@ func TestTableViewOperationInvalidHandlerResultsFallBack(t *testing.T) {
 					return testCase.result, testCase.err
 				},
 			})
-			result, got := tableViewApplyOperation(source, handler, NumberFromInt64(1), NewEvaluationContext(), func() (*Table, error) {
+			handlers := tableViewHandlersValue(t, RecordField{Name: "OnTake", Value: handler})
+			viewValue, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+			if err != nil {
+				t.Fatal(err)
+			}
+			view, _ := viewValue.Table()
+			result, got := tableViewApplyOperation(view, handler, NumberFromInt64(1), NewEvaluationContext(), func() (*Table, error) {
 				fallbackCalls++
 				return source, nil
 			})
