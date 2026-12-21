@@ -2928,3 +2928,11 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - Closed Next preserves the first cleanup diagnostic. A subsequent Close retries the child, releases ownership, and terminal Close does not replay completed cleanup.
 - Source change and plan/status records are committed on main. gofmt and executable tests have not been run locally; exact-HEAD CI validation is pending.
 - Progress: 3/5 checkpoints (60%); executable validation pending.
+
+
+## P10-2347 additional retry-depth coverage (2026-12-21)
+
+- Extended the existing GroupLazy lifecycle regression file with a two-consecutive-failure child cleanup scenario.
+- Verified in test assertions that all materialized plan references are cleared after both failed Close attempts while child cleanup ownership remains; a third Close recovers and terminal Close does not replay cleanup.
+- No new test file or production change. Formatting and executable validation remain pending; no test pass is claimed.
+- Progress: 5/7 checkpoints (71%); executable validation pending.
