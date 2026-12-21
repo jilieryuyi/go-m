@@ -9765,6 +9765,43 @@ func TestDistinctIteratorReportsPendingEqualityCleanupOwnership(t *testing.T) {
 	if projected.tableIteratorCleanupPending() {
 		t.Fatal("Project-Distinct iterator still reports cleanup pending after successful cleanup")
 	}
+
+	fusedBuilders := []struct {
+		name string
+		build func(*valueEqualityState) TableRowIterator
+	}{
+		{
+			name: "filter-project-distinct",
+			build: func(equality *valueEqualityState) TableRowIterator {
+				return &filterProjectDistinctTableIterator{
+					distinct: distinctTableIterator{pendingEquality: equality},
+				}
+			},
+		},
+		{
+			name: "filter-then-project-distinct",
+			build: func(equality *valueEqualityState) TableRowIterator {
+				return &filterThenProjectDistinctTableIterator{
+					distinct: distinctTableIterator{pendingEquality: equality},
+				}
+			},
+		},
+	}
+	for _, builder := range fusedBuilders {
+		t.Run(builder.name, func(t *testing.T) {
+			equality := newValueEqualityState(NumberFromInt64(3), NumberFromInt64(3))
+			iterator := builder.build(equality)
+			if !iterator.(interface{ tableIteratorCleanupPending() bool }).tableIteratorCleanupPending() {
+				t.Fatal("fused iterator did not report pending nested equality ownership")
+			}
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("Close: %v", err)
+			}
+			if iterator.(interface{ tableIteratorCleanupPending() bool }).tableIteratorCleanupPending() {
+				t.Fatal("fused iterator still reports pending ownership after cleanup")
+			}
+		})
+	}
 }
 
 func TestFilterIteratorRetainsValidatingChildWithPendingReservationCleanup(t *testing.T) {
