@@ -454,7 +454,17 @@ func (it *localGroupStreamingIterator) prepareCandidateKeys(context *EvaluationC
 func (it *localGroupStreamingIterator) pullCandidate(context *EvaluationContext) error {
 	if it.hasCandidate || it.sourceDone { return nil }
 	row, ok, err := it.inner.Next(context)
-	if err != nil { return err }
+	if err != nil {
+		// A streaming child can observe EOF and close itself in the same
+		// call. Its cleanup diagnostic must not discard the final group
+		// already accumulated from preceding rows.
+		var cleanupOnly joinCleanupOnlyError
+		if errors.As(err, &cleanupOnly) {
+			it.sourceDone = true
+			return nil
+		}
+		return err
+	}
 	if !ok {
 		// EOF is a source checkpoint too. A source can discover EOF and cancel
 		// the consumer in the same call; retain sourceDone, but do not proceed
