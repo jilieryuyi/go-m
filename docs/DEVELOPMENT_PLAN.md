@@ -1660,3 +1660,12 @@
 - [x] Add TestResourcePoolNilEntryDiagnosticsAndClose to the existing runtime/resource_pool_test.go; no additional test file.
 - [ ] Run gofmt, focused regression, all ResourcePool/ResourceManager tests, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI logs and fix actionable failures.
 - Status: 4/5 checkpoints complete (80%); exact-HEAD execution and CI validation pending.
+
+
+## P10-2571 — Reject corrupted nil entries during ResourcePool acquisition (2026-12-22)
+
+- [x] Audit AcquireOwned map lookup after P10-2570: a present nil entry was indistinguishable from an absent key and could be silently overwritten, masking state corruption.
+- [x] Distinguish map-key presence from its value and return a deterministic invariant error for a present nil entry without invoking the factory or mutating the map.
+- [x] Add TestResourcePoolAcquireRejectsNilEntryWithoutReplacingIt to the existing runtime/resource_pool_test.go.
+- [ ] Run gofmt, focused regression, all ResourcePool/ResourceManager tests, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI logs and repair actionable failures.
+- Status: 3/4 checkpoints complete (75%); code and regression committed, execution/CI validation pending.
