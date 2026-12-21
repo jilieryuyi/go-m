@@ -1,3 +1,9 @@
+## P10-2256 CI dispatch recheck (2026-12-21)
+
+- Exact implementation commit `f4c04a789ae7a23533b388798cd1b6e6a309f6d2` triggered run [50706101544](https://github.com/jilieryuyi/go-m/actions/runs/50706101544) (#24329), which ended `cancelled`; the latest-attempt Jobs API returned an empty list.
+- Regression commit `6820fa5948c81c2de4106c496e90fc31f067e8df` triggered run [50706109297](https://github.com/jilieryuyi/go-m/actions/runs/50706109297) (#24330), also `cancelled` with an empty Jobs list.
+- These runs contain no executable job/test evidence and are not source-level test failures or passes. P10-2256 remains implemented but unverified; retain all repository quality gates and continue development while runner dispatch is unavailable.
+
 ## P10-2256 Group closed-diagnostic precedence under cancellation (2026-12-21)
 
 - Source audit found that both `groupLazyIterator.Next` and `localGroupStreamingIterator.Next` checked the caller's canceled HostContext before checking whether the iterator was already closed. This could mask the stable terminal/cleanup diagnostic from an earlier Close and differed from iterator families that prioritize closed-state results.
