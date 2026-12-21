@@ -14,7 +14,10 @@ import (
 	"time"
 )
 
-const resourceRecoveryTaskConsumerWALRetentionIntentVersionV1 = 1
+const (
+	resourceRecoveryTaskConsumerWALRetentionIntentVersionV1 = 1
+	maxResourceRecoveryTaskConsumerWALRetentionIntentBytesV1 = 16 << 20
+)
 
 type ResourceRecoveryTaskConsumerWALRetentionPhaseV1 string
 
@@ -112,9 +115,31 @@ func LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx context.Contex
 	if ctx == nil { return zero, fmt.Errorf("nil WAL retention intent context") }
 	if err := ctx.Err(); err != nil { return zero, err }
 	if directory == "" { return zero, fmt.Errorf("empty WAL retention intent directory") }
+	if err := validateResourceRecoveryTaskConsumerWALRetentionDirectoryV1(directory); err != nil {
+		return zero, fmt.Errorf("validate WAL retention intent directory: %w", err)
+	}
 	path := filepath.Join(directory, ".wal-retention.intent.json")
-	data, err := os.ReadFile(path)
+	info, err := os.Lstat(path)
 	if err != nil { return zero, err }
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+		return zero, fmt.Errorf("WAL retention intent path is not a regular file")
+	}
+	file, err := os.Open(path)
+	if err != nil { return zero, err }
+	defer file.Close()
+	openedInfo, err := file.Stat()
+	if err != nil { return zero, err }
+	if !os.SameFile(info, openedInfo) {
+		return zero, fmt.Errorf("WAL retention intent changed while opening")
+	}
+	if info.Size() > maxResourceRecoveryTaskConsumerWALRetentionIntentBytesV1 {
+		return zero, fmt.Errorf("WAL retention intent exceeds maximum size")
+	}
+	data, err := io.ReadAll(io.LimitReader(file, maxResourceRecoveryTaskConsumerWALRetentionIntentBytesV1+1))
+	if err != nil { return zero, fmt.Errorf("read WAL retention intent: %w", err) }
+	if len(data) > maxResourceRecoveryTaskConsumerWALRetentionIntentBytesV1 {
+		return zero, fmt.Errorf("WAL retention intent exceeds maximum size")
+	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	var intent ResourceRecoveryTaskConsumerWALRetentionIntentV1
@@ -141,6 +166,9 @@ func saveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(
 	if directory == "" { return fmt.Errorf("empty WAL retention intent directory") }
 	if err := ValidateResourceRecoveryTaskConsumerWALRetentionIntentV1(next); err != nil { return err }
 	if err := os.MkdirAll(directory, 0700); err != nil { return fmt.Errorf("create WAL retention intent directory: %w", err) }
+	if err := validateResourceRecoveryTaskConsumerWALRetentionDirectoryV1(directory); err != nil {
+		return fmt.Errorf("validate WAL retention intent directory: %w", err)
+	}
 	path := filepath.Join(directory, ".wal-retention.intent.json")
 	current, err := LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, directory)
 	if err == nil {
@@ -181,7 +209,7 @@ func saveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(
 	return nil
 }
 
-func validateResourceRecoveryTaskConsumerWALRetentionFenceDirectoryV1(directory string) error {
+func validateResourceRecoveryTaskConsumerWALRetentionDirectoryV1(directory string) error {
 	info, err := os.Lstat(directory)
 	if err != nil {
 		return err
