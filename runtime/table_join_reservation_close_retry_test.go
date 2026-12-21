@@ -454,8 +454,13 @@ func TestStreamJoinClosedNextPrioritizesPendingEqualityCleanupBeforeCancellation
 	hostContext, cancel := context.WithCancel(context.Background())
 	cancel()
 	cancelled := NewEvaluationContextWithContext(hostContext)
-	if _, ok, err := iterator.Next(cancelled); ok || !errors.Is(err, cleanupErr) {
-		t.Fatalf("closed Next with cancellation = (ok=%t, err=%v), want pending equality cleanup", ok, err)
+	_, ok, firstNextErr := iterator.Next(cancelled)
+	if ok || !errors.Is(firstNextErr, cleanupErr) {
+		t.Fatalf("closed Next with cancellation = (ok=%t, err=%v), want pending equality cleanup", ok, firstNextErr)
+	}
+	_, ok, repeatedNextErr := iterator.Next(cancelled)
+	if ok || repeatedNextErr != firstNextErr {
+		t.Fatalf("repeated closed Next error = %v, want stable cached error identity %v", repeatedNextErr, firstNextErr)
 	}
 	if errors.Is(iterator.closedResultErr, context.Canceled) {
 		t.Fatalf("closed result cached caller cancellation ahead of pending cleanup: %v", iterator.closedResultErr)
