@@ -1147,3 +1147,41 @@ func TestWALRetentionQuarantineRecoveryPreservesUnrelatedEntriesV1(t *testing.T)
 		t.Fatalf("unrelated quarantine entry changed: %q", got)
 	}
 }
+
+
+func TestWALRetentionQuarantineRecoveryRejectsDuplicateCandidatesV1(t *testing.T) {
+	dir := t.TempDir()
+	data := []byte("same immutable WAL segment duplicated across quarantine directories")
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "duplicate-candidate", FileName: "duplicate-candidate.wal",
+		ByteSize: uint64(len(data)), SHA256: sha256.Sum256(data),
+	}
+	paths := make([]string, 0, 2)
+	for _, suffix := range []string{"one", "two"} {
+		quarantineDir := filepath.Join(dir, ".wal-retention-quarantine-"+suffix)
+		if err := os.Mkdir(quarantineDir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(quarantineDir, segment.FileName)
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, path)
+	}
+	found, err := recoverQuarantinedWALRetentionSegmentV1(
+		dir, segment, os.Rename, os.Remove,
+		syncResourceRecoveryTaskConsumerWALDirectoryV1,
+	)
+	if err == nil || found {
+		t.Fatalf("ambiguous duplicate candidates should fail closed: found=%v err=%v", found, err)
+	}
+	for _, path := range paths {
+		got, readErr := os.ReadFile(path)
+		if readErr != nil {
+			t.Fatalf("ambiguous candidate %q was removed: %v", path, readErr)
+		}
+		if !bytes.Equal(got, data) {
+			t.Fatalf("ambiguous candidate %q changed: %q", path, got)
+		}
+	}
+}
