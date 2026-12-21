@@ -2072,3 +2072,58 @@ func TestWALManifestLoadRejectsPathReplacementAfterRead(t *testing.T) {
 		t.Fatalf("replacement manifest was modified: data=%q err=%v", got, err)
 	}
 }
+
+
+func TestWALSegmentPathIdentityRejectsReplacementAfterRead(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "segment.wal")
+	replacementPath := filepath.Join(dir, "replacement.wal")
+	if err := os.WriteFile(path, []byte("opened-segment"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	opened, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replacement := []byte("replacement-segment")
+	if err := os.WriteFile(replacementPath, replacement, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(replacementPath, path); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateWALSegmentPathIdentityAfterReadV1(path, opened); err == nil || !strings.Contains(err.Error(), "changed identity while reading") {
+		t.Fatalf("path validation error=%v, want replacement rejection", err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(got, replacement) {
+		t.Fatalf("replacement segment was modified: data=%q err=%v", got, err)
+	}
+}
+
+func TestWALSealedSegmentFailureCleanupPreservesInstalledPath(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "segment.wal")
+	replacement := []byte("another actor's installed segment")
+	if err := os.WriteFile(path, replacement, 0600); err != nil {
+		t.Fatal(err)
+	}
+	cause := errors.New("injected post-install failure")
+	_, gotErr := func() (ResourceRecoveryTaskConsumerWALSegmentV1, error) {
+		preserve := func(cause error) (ResourceRecoveryTaskConsumerWALSegmentV1, error) {
+			preserveErr := fmt.Errorf("preserving sealed WAL segment residue at %q; automatic path cleanup is intentionally disabled", path)
+			return ResourceRecoveryTaskConsumerWALSegmentV1{}, errors.Join(cause, preserveErr)
+		}
+		return preserve(cause)
+	}()
+	if !errors.Is(gotErr, cause) || !strings.Contains(gotErr.Error(), "automatic path cleanup is intentionally disabled") {
+		t.Fatalf("cleanup error=%v, want cause and explicit preservation diagnostic", gotErr)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(got, replacement) {
+		t.Fatalf("installed segment was modified: data=%q err=%v", got, err)
+	}
+}

@@ -1441,3 +1441,13 @@
 - Manifest loading now checks the pathname again after bounded read and close, rejecting non-regular paths or inode replacement.
 - Added a deterministic EOF replacement test to the existing Manifest test file. The replacement bytes must remain unchanged.
 - Exact-HEAD validation remains pending; no local Go test result is claimed.
+
+
+
+## 2026-12-22 continuation — P10-2671 / P10-2672 WAL Segment hardening
+
+- Starting main HEAD: bd9ee42a74fab2adc8c1341790e4cf2dd5f52d88. Go workflow #25703 was pending without allocated jobs at inspection.
+- Segment reads now revalidate that the pathname still resolves to the opened regular-file inode after bounded read and close.
+- Sealed-segment failure cleanup no longer calls os.Remove(path); it preserves partial/orphan files to avoid deleting a replacement entry and retains close errors.
+- Regression coverage was added to the existing Manifest/segment test file; no new test file.
+- Exact-HEAD gofmt/unit/race/vet/fuzz/Unicode/runner-smoke validation remains pending; no pass is claimed.

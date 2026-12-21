@@ -61,28 +61,24 @@ func WriteSealedResourceRecoveryTaskConsumerWALSegmentV1(
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil { return segment, fmt.Errorf("create sealed WAL segment: %w", err) }
 	cleanup := func(cause error) (ResourceRecoveryTaskConsumerWALSegmentV1, error) {
-		removeErr := os.Remove(path)
-		var syncErr error
-		if removeErr == nil {
-			dir, openErr := os.Open(directory)
-			if openErr != nil { syncErr = openErr
-			} else {
-				syncErr = syncOpenedDirectory(dir)
-			}
-		}
-		return ResourceRecoveryTaskConsumerWALSegmentV1{}, errors.Join(cause, removeErr, syncErr)
+		// Never unlink by pathname here: after O_EXCL creation another actor
+		// could replace the directory entry, and Remove(path) would delete
+		// that replacement. Preserve any partial/orphan file for explicit
+		// recovery rather than risk deleting data we no longer own.
+		preserveErr := fmt.Errorf("preserving sealed WAL segment residue at %q; automatic path cleanup is intentionally disabled", path)
+		return ResourceRecoveryTaskConsumerWALSegmentV1{}, errors.Join(cause, preserveErr)
 	}
 	if err := file.Chmod(0600); err != nil {
-		_ = file.Close()
-		return cleanup(fmt.Errorf("secure sealed WAL segment: %w", err))
+		closeErr := file.Close()
+		return cleanup(errors.Join(fmt.Errorf("secure sealed WAL segment: %w", err), closeErr))
 	}
 	if _, err := bytes.NewReader(data).WriteTo(file); err != nil {
-		_ = file.Close()
-		return cleanup(fmt.Errorf("write sealed WAL segment: %w", err))
+		closeErr := file.Close()
+		return cleanup(errors.Join(fmt.Errorf("write sealed WAL segment: %w", err), closeErr))
 	}
 	if err := file.Sync(); err != nil {
-		_ = file.Close()
-		return cleanup(fmt.Errorf("sync sealed WAL segment: %w", err))
+		closeErr := file.Close()
+		return cleanup(errors.Join(fmt.Errorf("sync sealed WAL segment: %w", err), closeErr))
 	}
 	if err := file.Close(); err != nil { return cleanup(fmt.Errorf("close sealed WAL segment: %w", err)) }
 	dir, err := os.Open(directory)

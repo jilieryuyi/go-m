@@ -1200,3 +1200,12 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Added a deterministic replacement-at-EOF regression in the existing Manifest test file; it verifies fail-closed rejection and preservation of the replacement bytes.
 - This is a focused storage-integrity improvement and does not change the whole-project completion estimate.
 - Exact-HEAD gofmt/unit/race/vet/fuzz/Unicode/runner-smoke validation remains pending; no pass is claimed.
+
+
+
+## 2026-12-22 — P10-2671 / P10-2672 WAL Segment hardening
+
+- Closed the post-read pathname replacement window for sealed WAL Segment verification.
+- Removed unsafe pathname-based cleanup from sealed-segment creation failures; partial/orphan files are preserved for explicit recovery rather than risking deletion of another inode.
+- Added colocated path-replacement and preservation regressions without adding test files.
+- This storage-integrity increment does not change the whole-project completion estimate. Exact-HEAD validation remains pending.

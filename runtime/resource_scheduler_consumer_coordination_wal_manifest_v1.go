@@ -685,6 +685,21 @@ func joinWALSegmentReadCloseErrorV1(primaryErr, closeErr error) error {
 	return errors.Join(primaryErr, fmt.Errorf("close WAL segment after read failure: %w", closeErr))
 }
 
+
+// validateWALSegmentPathIdentityAfterReadV1 ensures the sealed segment name
+// still identifies the inode whose bytes were read. A pathname replacement
+// during the read must not be mistaken for a verified current segment.
+func validateWALSegmentPathIdentityAfterReadV1(path string, opened os.FileInfo) error {
+	current, err := os.Lstat(path)
+	if err != nil {
+		return fmt.Errorf("stat segment path after read: %w", err)
+	}
+	if !current.Mode().IsRegular() || !os.SameFile(opened, current) {
+		return fmt.Errorf("WAL segment path changed identity while reading")
+	}
+	return nil
+}
+
 func ReadVerifiedResourceRecoveryTaskConsumerWALSegmentV1(directory string, segment ResourceRecoveryTaskConsumerWALSegmentV1) ([]byte, error) {
 	if directory == "" {
 		return nil, fmt.Errorf("WAL segment directory must not be empty")
@@ -717,6 +732,9 @@ func ReadVerifiedResourceRecoveryTaskConsumerWALSegmentV1(directory string, segm
 		return nil, joinWALSegmentReadCloseErrorV1(fmt.Errorf("read WAL segment %q: %w", segment.ID, readErr), closeErr)
 	}
 	if closeErr != nil { return nil, fmt.Errorf("close WAL segment %q: %w", segment.ID, closeErr) }
+	if err := validateWALSegmentPathIdentityAfterReadV1(path, opened); err != nil {
+		return nil, fmt.Errorf("revalidate WAL segment %q path after read: %w", segment.ID, err)
+	}
 	if uint64(len(data)) != segment.ByteSize || sha256.Sum256(data) != segment.SHA256 {
 		return nil, fmt.Errorf("WAL segment %q digest or size mismatch", segment.ID)
 	}

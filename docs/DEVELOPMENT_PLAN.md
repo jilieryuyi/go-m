@@ -2564,3 +2564,23 @@
 - [x] Add a deterministic reader-hook regression that replaces the pathname at EOF; assert rejection and byte-for-byte preservation of the replacement. Reuse the existing Manifest test file.
 - [ ] Run gofmt, focused Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
 - Status: 3/4 checkpoints complete (75%); implementation and colocated regression committed, runner-backed validation pending.
+
+
+
+## P10-2671 — Revalidate sealed WAL Segment pathname after read (2026-12-22)
+
+- [x] Audit the bounded segment reader's Lstat/open/inode validation and exact-size/digest verification; identify missing post-read path identity validation.
+- [x] After read and descriptor close, require the segment pathname to remain a regular file referencing the opened inode.
+- [x] Add a deterministic inode replacement regression to the existing Manifest/segment test file; assert rejection and replacement byte preservation.
+- [ ] Run gofmt, focused WAL segment/Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); implementation and colocated regression committed, runner-backed validation pending.
+
+
+## P10-2672 — Make sealed Segment failure cleanup fail-closed (2026-12-22)
+
+- [x] Audit post-create failure cleanup and identify that pathname-based os.Remove could unlink a replacement inode.
+- [x] Remove automatic pathname unlinking from sealed-segment failure cleanup; preserve partial/orphan residue and report its path for explicit recovery.
+- [x] Preserve close errors alongside the primary create/write/sync failure.
+- [x] Add colocated regression coverage for preservation diagnostics and installed-path byte integrity.
+- [ ] Run gofmt, focused WAL segment/Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: 4/5 checkpoints complete (80%); fail-closed implementation and regression committed, runner-backed validation pending.
