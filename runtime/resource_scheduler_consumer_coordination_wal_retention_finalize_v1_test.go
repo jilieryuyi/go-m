@@ -1645,3 +1645,50 @@ func TestWALRetentionQuarantinePreservesPathReplacementAtRenameBoundaryV1(t *tes
 		t.Fatalf("unverified replacement was not preserved in quarantine: data=%q err=%v", gotReplacement, readErr)
 	}
 }
+
+func TestWALRetentionQuarantineRehashRejectsInPlaceMutationAfterRenameV1(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "selected.wal")
+	original := []byte("verified bytes before quarantine")
+	mutated := []byte("changed bytes after quarantine rename")
+	if err := os.WriteFile(path, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	expected, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "post-rename-mutation", FileName: filepath.Base(path),
+		ByteSize: uint64(len(original)), SHA256: sha256.Sum256(original),
+	}
+	var quarantinePath string
+	syncCalls := 0
+	syncWithMutation := func(directory string) error {
+		syncCalls++
+		if strings.Contains(filepath.Base(directory), ".wal-retention-quarantine-") && syncCalls == 1 {
+			matches, globErr := filepath.Glob(filepath.Join(directory, filepath.Base(path)))
+			if globErr != nil || len(matches) != 1 {
+				t.Fatalf("locate quarantined file before final hash: matches=%v err=%v", matches, globErr)
+			}
+			quarantinePath = matches[0]
+			if err := os.WriteFile(quarantinePath, mutated, 0600); err != nil {
+				return err
+			}
+		}
+		return syncResourceRecoveryTaskConsumerWALDirectoryV1(directory)
+	}
+	removed, err := quarantineAndRemoveVerifiedWALSegmentV1(
+		path, segment, expected, os.Rename, os.Remove, syncWithMutation,
+	)
+	if err == nil || removed || !strings.Contains(err.Error(), "does not match immutable size and SHA-256") {
+		t.Fatalf("post-rename in-place mutation was not rejected: removed=%v err=%v", removed, err)
+	}
+	got, readErr := os.ReadFile(quarantinePath)
+	if readErr != nil || !bytes.Equal(got, mutated) {
+		t.Fatalf("mutated quarantined inode was not preserved for recovery: data=%q err=%v", got, readErr)
+	}
+	if _, statErr := os.Lstat(path); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("original WAL pathname unexpectedly reappeared: %v", statErr)
+	}
+}
