@@ -648,3 +648,5 @@
 - Added Creating-to-Invalid and Creating-to-CleanupFailed lifecycle events in the close-race completion path.
 - Extended TestResourcePoolCloseDuringFactoryRollsBackWithoutPublishingLease and TestResourcePoolCloseRaceRollbackFailureRemainsRetryable in the existing resource_pool_test.go to assert the terminal lifecycle state. No new test file.
 - P10-2527: 3/4 (75%); formatting, focused/full tests, vet, race and exact-HEAD CI validation remain pending.
+
+- Extended existing factory rollback tests to assert Invalid-to-Creating-to-Invalid on successful rollback, Creating-to-CleanupFailed on failed rollback, and CleanupFailed-to-CleanupRetrying-to-Invalid on retry. Also asserted canceled factory rollback failure remains visible in lifecycle events. Test coverage remains colocated in runtime/resource_pool_test.go.
