@@ -957,3 +957,11 @@
 - Added TestResourceLeaseReleaseRejectsMismatchedEntryKey to runtime/resource_pool_test.go; verifies references and lease records remain untouched on rejection.
 - Commits: f6e5634cb000c2f7bb8d0ba616c4fd102b739018 and 73823e8bb1f9f63b911f80be4cb6c76d8401287a.
 - Exact-HEAD test execution and CI validation pending; P10-2574: 4/5 (80%).
+
+
+## 2026-12-22 continuation — P10-2575 shutdown integrity
+
+- ResourcePool.Close now validates the actual map key against entry.key before snapshotting cleanup work. Nil and mismatched entries are reported without running callbacks or mutating those entries.
+- Added TestResourcePoolCloseRejectsMismatchedEntryKey in the existing runtime/resource_pool_test.go.
+- Commits: c8bdbf6bab72ab6d3ccaeddc369a9a18d2c41980 and ecd53d251af41abe3d1739d7a1311a1cd8ae9352.
+- Exact-HEAD tests and CI validation pending; P10-2575: 4/5 (80%).
