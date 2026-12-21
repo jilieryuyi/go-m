@@ -1383,11 +1383,11 @@ func TestResourceManagerCloseAggregatesCrossPoolFailuresAndRecoversOnlyFailedEnt
 	if !errors.Is(closeErr, alphaErr) || !errors.Is(closeErr, betaErr) {
 		t.Fatalf("first Close error = %v, want both cross-pool cleanup failures", closeErr)
 	}
-	if got := alphaCalls.Load(); got < 2 {
-		t.Fatalf("alpha cleanup calls after failed Close = %d, want initial failure and Close retry", got)
+	if got := alphaCalls.Load(); got != 2 {
+		t.Fatalf("alpha cleanup calls after failed Close = %d, want exactly initial failure and one Close retry", got)
 	}
-	if got := betaCalls.Load(); got < 2 {
-		t.Fatalf("beta cleanup calls after failed Close = %d, want initial failure and Close retry", got)
+	if got := betaCalls.Load(); got != 2 {
+		t.Fatalf("beta cleanup calls after failed Close = %d, want exactly initial failure and one Close retry", got)
 	}
 	if got := healthyCalls.Load(); got != 1 {
 		t.Fatalf("healthy cleanup calls after failed Close = %d, want exactly 1", got)
