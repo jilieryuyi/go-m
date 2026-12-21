@@ -5563,3 +5563,14 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Recheck #25112 and inspect job steps/logs immediately when jobs are allocated; repair concrete formatting/build/test failures without weakening assertions.
 - [ ] Run focused tests and canonical gofmt for P10-2415, P10-2421 through P10-2427, and P10-2430 on one exact SHA; then complete Unit, Vet, Race, configured Fuzz, pinned Unicode, and Runner-smoke gates on that same SHA.
 - Status: 3/5 checkpoints complete (60%); exact-SHA and queue state are reconciled, while executable validation remains pending. A pending run with zero jobs is neither a pass nor a source failure.
+
+
+## P10-2432 — Exact-main CI dispatch and historical Race failure triage (2026-12-21)
+
+- [x] Reconcile current main HEAD `4ddcd5359665d509be68b047d9041ec732b440d1`; verify the ValueEquality generator/table-chain gofmt correction from P10-2439 is already included in main commit `e627620d334e901e31b544c17b9d37d777a1307d`.
+- [x] Inspect Go #25107 / run `50835307362`: it checked out ancestor SHA `2730c78b91d03ed6080421695ccdc165a47725d1`, not current main. Unit stopped at changed-file gofmt before running tests; Vet, Runner smoke and pinned Unicode passed on that ancestor.
+- [x] Retrieve Race diagnostics on that ancestor. Failures cluster around Join/Group reservation refund ownership, Join/Group cancellation/close counts, aggregation replay, cross-context retained bytes, StreamJoin partial-key reservation, join pipeline output equivalence, and a 10-minute exhaustive join-order oracle timeout. These are historical ancestor failures, not yet reproduced on current main.
+- [x] Confirm exact-current-main Go #25113 / run `50839338459` remains Pending with zero jobs; no current-head validation result is available.
+- [ ] Obtain a new exact-HEAD workflow after the formatting fix and run focused ValueEquality, Join/Group, StreamJoin and join-order regressions; use current logs to decide which historical failure families remain.
+- [ ] Complete Unit, Vet, Race, all configured Fuzz campaigns, pinned Unicode and Runner smoke on one exact SHA; repair concrete current-head defects without weakening assertions.
+- Status: 4/6 checkpoints complete (67%); source formatting correction is present and historical evidence is classified, while exact-HEAD execution and regression triage remain open.

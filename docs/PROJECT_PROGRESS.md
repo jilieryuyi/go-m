@@ -6832,3 +6832,10 @@ P10-2373 dispatch follow-up (2026-12-21): After the three planning/status commit
 - The Equality Table parent-index pause test's row limit of 1 stopped at the second table read, before a child frame existed. Increased that fixture to 2 so the test exercises the documented child-field budget pause after publishing the child.
 - Commits: a56a053c06cff53007576862537b3c65b055b12e and 6348b93ae59f9c79b89863721e85332844363663; test budget correction 22ca71b691cf16a9a162203e446f2c9a681abc26.
 - No new test files. Exact-HEAD CI is not yet available: Go #25024 Pending with zero Jobs; WAL formatting workflow #18 Queued. No local Go commands were executed and no validation gate is marked passed.
+
+
+## 2026-12-21 — Historical Race triage and exact-main queue
+
+- Go #25107 targets ancestor `2730c78b91d03ed6080421695ccdc165a47725d1`: Unit stopped at changed-Go gofmt; Vet, Runner smoke and pinned Unicode passed; Race failed with Join/Group retained-reservation and cleanup symptoms, aggregation replay, cross-context retained bytes, StreamJoin key-cache accounting, join-pipeline zero-row output and join-order oracle timeout. Fuzz remained in progress at last inspection (six campaigns passed, one running, three pending).
+- The reported ValueEquality formatting file was corrected in commit `e627620d334e901e31b544c17b9d37d777a1307d`, already included in current main `4ddcd5359665d509be68b047d9041ec732b440d1`.
+- Exact-main Go #25113 remains Pending with zero Jobs. No current-head quality gate is claimed as passed. Historical Race symptoms require exact-main reproduction before source repair.
