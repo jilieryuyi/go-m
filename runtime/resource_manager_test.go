@@ -1545,20 +1545,45 @@ func TestResourceManagerRetryFailedCleanupIgnoresStaleSnapshot(t *testing.T) {
 	pool, err := manager.Pool("pool")
 	if err != nil { t.Fatal(err) }
 
-	// Model a concurrent recovery winning after the manager captured its
-	// cleanup_failed snapshot, followed by legitimate reuse of the same key.
+	// Capture the exact failed entry as the manager would before a concurrent
+	// recovery wins and the key is reused by a different resource.
+	pool.mu.Lock()
+	oldEntry := pool.entries["resource"]
+	pool.mu.Unlock()
+	if oldEntry == nil {
+		t.Fatal("failed resource entry missing before snapshot")
+	}
 	if err := pool.RetryCleanup(context.Background(), "resource"); err != nil { t.Fatal(err) }
+
+	var replacementCleanupCalls atomic.Int32
 	newLease, _, err := pool.Acquire(context.Background(), "resource", func(context.Context) (any, func(context.Context) error, error) {
-		return "new", func(context.Context) error { return nil }, nil
+		return "new", func(context.Context) error {
+			if replacementCleanupCalls.Add(1) == 1 {
+				return errors.New("replacement cleanup failure")
+			}
+			return nil
+		}, nil
 	})
 	if err != nil { t.Fatal(err) }
-	if err := retryCleanupFromSnapshot(context.Background(), pool, "resource"); err != nil {
-		t.Fatalf("stale snapshot retry error = %v, want nil after concurrent recovery", err)
+	if err := newLease.Release(context.Background()); err == nil {
+		t.Fatal("expected replacement cleanup failure")
 	}
-	if got := cleanupCalls.Load(); got != 2 {
-		t.Fatalf("old resource cleanup calls = %d, want 2", got)
+	if err := retryCleanupFromSnapshot(context.Background(), pool, "resource", oldEntry); err != nil {
+		t.Fatalf("stale snapshot retry error = %v, want nil after old entry recovery", err)
 	}
-	if err := newLease.Release(context.Background()); err != nil { t.Fatal(err) }
+	if got := replacementCleanupCalls.Load(); got != 1 {
+		t.Fatalf("replacement cleanup calls after stale retry = %d, want 1 (must not touch replacement)", got)
+	}
+	statuses := pool.ResourceStatuses()
+	if len(statuses) != 1 || statuses[0].State != ResourcePoolEntryCleanupFailed {
+		t.Fatalf("replacement status after stale retry = %+v, want cleanup_failed", statuses)
+	}
+	if err := pool.RetryCleanup(context.Background(), "resource"); err != nil {
+		t.Fatalf("explicit replacement retry: %v", err)
+	}
+	if got := replacementCleanupCalls.Load(); got != 2 {
+		t.Fatalf("replacement cleanup calls after explicit retry = %d, want 2", got)
+	}
 }
 
 func TestResourceManagerRetryFailedCleanupSnapshotPreservesRealFailure(t *testing.T) {
@@ -1568,7 +1593,13 @@ func TestResourceManagerRetryFailedCleanupSnapshotPreservesRealFailure(t *testin
 	})
 	if err != nil { t.Fatal(err) }
 	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected initial cleanup failure") }
-	if err := retryCleanupFromSnapshot(context.Background(), pool, "resource"); err == nil || !strings.Contains(err.Error(), "persistent cleanup failure") {
+	pool.mu.Lock()
+	expected := pool.entries["resource"]
+	pool.mu.Unlock()
+	if expected == nil {
+		t.Fatal("failed resource entry missing")
+	}
+	if err := retryCleanupFromSnapshot(context.Background(), pool, "resource", expected); err == nil || !strings.Contains(err.Error(), "persistent cleanup failure") {
 		t.Fatalf("retry error = %v, want persistent cleanup failure", err)
 	}
 }
