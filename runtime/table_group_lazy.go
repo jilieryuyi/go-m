@@ -57,10 +57,12 @@ func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, erro
 	if context == nil {
 		context = NewEvaluationContext()
 	}
+	// Once closed, preserve the iterator's terminal/cleanup diagnostic.
+	// Caller cancellation must not mask the result of an earlier Close.
+	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	if err := context.HostContext().Err(); err != nil {
 		return Value{}, false, err
 	}
-	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	if stats := it.stats; it.stats != nil {
 		nodeID := it.nodeID
 		started := time.Now()
@@ -627,10 +629,12 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 	if context == nil {
 		context = NewEvaluationContext()
 	}
+	// Once closed, preserve terminal and cleanup diagnostics even when the
+	// caller's context has since been canceled.
+	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.reservationReleaseErr) }
 	if err := context.HostContext().Err(); err != nil {
 		return Value{}, false, err
 	}
-	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.reservationReleaseErr) }
 	if stats := it.stats; it.stats != nil {
 		nodeID := it.nodeID
 		started := time.Now()
