@@ -571,7 +571,13 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 	return publishedRow, true, nil
 }
 
-func (it *validatingTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil }
+func (it *validatingTableIterator) tableIteratorCleanupPending() bool {
+	// A parent wrapper owns this iterator until both its child and every local
+	// reservation have been released. Close may successfully close the child
+	// while a local reservation release fails; reporting only inner != nil
+	// would let the parent detach this iterator and lose the retry owner.
+	return it.inner != nil || it.indexReservation != nil || it.pendingRowReservation != nil
+}
 
 func (it *validatingTableIterator) Close() error {
 	if !it.closed {
