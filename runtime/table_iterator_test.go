@@ -8337,6 +8337,58 @@ func TestValidatingIteratorNormalizesBeforeChargingPublishedRow(t *testing.T) {
 	}
 }
 
+func TestValidatingIteratorRetriesRejectedPendingRowTransfer(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(95)})
+	upstream := &validatingRetryIterator{row: row}
+	iterator := &validatingTableIterator{
+		inner:         upstream,
+		columns:       []TableColumn{{Name: "id"}},
+		normalizeRows: true,
+	}
+	origin := NewEvaluationContextWithLimits(nil, 0, 10_000)
+	if _, ok, err := iterator.Next(origin); ok || !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("origin Next = (ok=%t, err=%v), want publication row-budget failure", ok, err)
+	}
+	reservation := iterator.pendingRowReservation
+	if reservation == nil || reservation.Bytes() == 0 || reservation.Context() != origin {
+		t.Fatal("normalized pending row has no origin-owned reservation")
+	}
+
+	rejected := NewEvaluationContextWithLimits(nil, 1, 1)
+	if _, ok, err := iterator.Next(rejected); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("rejected transfer Next = (ok=%t, err=%v), want byte-budget failure", ok, err)
+	}
+	if reservation.Context() != origin || reservation.Bytes() == 0 {
+		t.Fatal("failed transfer changed the pending row reservation owner or balance")
+	}
+	if got := origin.BytesConsumed(); got <= 64 {
+		t.Fatalf("origin bytes after rejected transfer=%d, want schema index plus pending row", got)
+	}
+	if got := rejected.BytesConsumed(); got != 0 {
+		t.Fatalf("rejected destination consumed %d bytes, want atomic rejection", got)
+	}
+
+	retry := NewEvaluationContextWithLimits(nil, 1, 10_000)
+	if _, ok, err := iterator.Next(retry); err != nil || !ok {
+		t.Fatalf("retry transfer Next = (ok=%t, err=%v), want published row", ok, err)
+	}
+	if iterator.pendingRowReservation != nil || reservation.Bytes() != 0 {
+		t.Fatal("successful retry did not detach the published row reservation")
+	}
+	if got := origin.BytesConsumed(); got != 64 {
+		t.Fatalf("origin bytes after transfer=%d, want only schema index charge", got)
+	}
+	if got := retry.BytesConsumed(); got == 0 {
+		t.Fatal("successful destination has no published row charge")
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if got := origin.BytesConsumed(); got != 0 {
+		t.Fatalf("origin bytes after Close=%d, want 0", got)
+	}
+}
+
 func TestValidatingIteratorRetainsAcquiredRowAcrossCancellation(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(42)})
 	host, cancel := context.WithCancel(context.Background())
