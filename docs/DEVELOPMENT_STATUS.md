@@ -1,3 +1,7 @@
+## P10-2320 — Keep Join→Distinct→Group budget refunds idempotent after repair (2026-12-21)
+
+Extended the existing Join→Distinct→Group cross-context refund-retry regression: after repairing the receiver ledger and successfully retrying Close, a further Close must remain successful, leave origin and receiver balances at zero, and avoid closing either leaf source again. Reused the existing test file; no new test file or production code was added. Executable validation remains pending.
+
 ## P10-2319 — Preserve Join source ownership on Group close after cancellation (2026-12-21)
 
 Added a regression to the existing Join→Filter→Group cancellation handoff test file. After the predicate accepts a joined row and cancels the host context, explicit Group Close must close the original Join input source exactly once; repeated Group Close must not replay cleanup. No new test file or production code was added. Executable validation remains pending.
