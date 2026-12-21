@@ -367,6 +367,7 @@ func TestWALCoordinationLockV1RequiresLifecycleGateForRelease(t *testing.T) {
 func TestWALCoordinationLockV1AcquirePreservesCloseAndCleanupFailures(t *testing.T) {
 	path := filepath.Join(t.TempDir(), ".wal-rotation.lock")
 	closeErr := errors.New("injected lock descriptor close failure")
+	gateErr := errors.New("injected lifecycle gate release failure")
 	removeErr := errors.New("injected owned lock removal failure")
 	var opened *os.File
 	var removeCalls, directorySyncs int
@@ -380,7 +381,7 @@ func TestWALCoordinationLockV1AcquirePreservesCloseAndCleanupFailures(t *testing
 		return walLockCloseErrorFileV1{File: file, closeErr: closeErr}, nil
 	}
 	ops.acquireGate = func(string) (func() error, error) {
-		return func() error { return nil }, nil
+		return func() error { return gateErr }, nil
 	}
 	ops.remove = func(string) error {
 		removeCalls++
@@ -392,8 +393,8 @@ func TestWALCoordinationLockV1AcquirePreservesCloseAndCleanupFailures(t *testing
 	}
 
 	_, err := acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(path, ops)
-	if !errors.Is(err, closeErr) || !errors.Is(err, removeErr) {
-		t.Fatalf("acquire error = %v, want both close and cleanup failures", err)
+	if !errors.Is(err, gateErr) || !errors.Is(err, closeErr) || !errors.Is(err, removeErr) {
+		t.Fatalf("acquire error = %v, want gate, close, and cleanup failures", err)
 	}
 	if opened == nil {
 		t.Fatal("lock file was not opened")
