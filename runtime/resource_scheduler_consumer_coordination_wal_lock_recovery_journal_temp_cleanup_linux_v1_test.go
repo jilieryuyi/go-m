@@ -200,7 +200,17 @@ func TestCleanupStaleWALJournalTempsV1SkipsFIFOAndNonPrivateCandidates(t *testin
 }
 
 func TestCleanupStaleWALJournalTempsV1SkipsUnixSocketCandidates(t *testing.T) {
-	dir := t.TempDir()
+	// Unix-domain socket paths are limited to 108 bytes on Linux. t.TempDir
+	// includes this long test name in its path, which can exceed that limit.
+	dir, err := os.MkdirTemp("", "wal-sock-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Errorf("remove temporary WAL socket directory: %v", err)
+		}
+	})
 	acquireWALCleanupTestGate(t, dir)
 	now := time.Now().UTC()
 	old := now.Add(-resourceRecoveryTaskConsumerWALJournalTempMinAgeV1 - time.Minute)

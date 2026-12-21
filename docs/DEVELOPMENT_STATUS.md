@@ -5,6 +5,7 @@
 - Representative failure groups: EvaluationContext budget/reservation ownership; Lazy List/Table cancellation and retry; nested M-source pipelines; table/schema/plan/conversion; WAL directory/journal/crash/process tests; other runtime semantics.
 - `go vet ./...`, pinned Unicode validation, and Runner/artifact smoke passed on that ancestor SHA. Race and fuzz jobs remained in progress at the latest poll.
 - Current main is `734b15e2fa8a50c90250b788b6572248257c8118`, seven commits ahead of the tested ancestor. Those commits are docs/workflow changes plus gofmt-only WAL formatting; no intended Runtime semantic changes. Exact-current-HEAD confirmation is still required.
+- One environment-specific failure was isolated: the Unix socket test generated a 110-byte pathname, above Linux's 108-byte AF_UNIX limit. The existing test now creates a short unique temp directory and cleans it up; no new test file was added. Exact-head execution is pending.
 - Tracking: [Issue #12](https://github.com/jilieryuyi/go-m/issues/12). Issue #3 Lazy Table optimization remains gated until the baseline failures are understood and mandatory gates can be executed.
 - This is a real test failure, not a runner-allocation failure. Do not mark the full CI gate as passed.
 
