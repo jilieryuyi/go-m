@@ -3609,3 +3609,12 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - [x] Repaired only the backtick raw-string JSON fixtures, removing unnecessary structural quote escapes while retaining the literal JSON `\\u0061` escape.
 - [ ] Verify gofmt and execute focused strict-journal tests, then all exact-HEAD CI gates.
 - Status: source quoting corrected and committed; executable validation pending.
+
+
+## P10-2394 — Preserve active CI validation runs across pushes (2026-12-21)
+
+- Workflow source inspection found `.github/workflows/go.yml` set `cancel-in-progress: true`, contradicting the stated requirement not to interrupt active CI while follow-up work is pushed.
+- Changed only the concurrency policy to `cancel-in-progress: false`. The concurrency group remains per ref; GitHub still permits only one pending run in a group, so newer pending runs supersede stale pending runs while an already-running workflow can finish.
+- All quality gates and test commands remain unchanged. No test was skipped, deleted, or weakened.
+- Previous observed state: #24915 (SHA `25c5f1383b40a1ac6ded767d552460acc737ba29`) had Unicode success, three jobs cancelled before runner assignment, and Fuzz running on runner `1000192900`; #24916 (current prior SHA `26d934bae0241f2cf98258a75747fcac15ff7d27`) was pending with no Jobs API entries. The observed pending/running combination was not explained by the workflow's prior `cancel-in-progress: true` setting; do not infer runner outage or successful validation from it.
+- This correction must be validated against the resulting exact HEAD. No Unit, Vet, Race, Fuzz, Unicode or smoke pass is claimed for this commit.

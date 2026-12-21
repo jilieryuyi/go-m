@@ -5002,3 +5002,13 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Repaired only the backtick raw-string JSON fixtures, removing unnecessary structural quote escapes while retaining the literal JSON `\\u0061` escape.
 - [ ] Verify gofmt and execute focused strict-journal tests, then all exact-HEAD CI gates.
 - Status: source quoting corrected and committed; executable validation pending.
+
+
+## P10-2394 — Preserve active CI validation runs across pushes (2026-12-21)
+
+- [x] Reconcile the workflow's actual concurrency configuration with the project requirement that CI failures and in-flight validation must not be interrupted by routine follow-up commits.
+- [x] Identify the mismatch: `.github/workflows/go.yml` used `cancel-in-progress: true`, explicitly cancelling an active run when a newer push arrived.
+- [x] Change the branch concurrency policy to `cancel-in-progress: false`; keep the single pending-run limit so the newest pending main run supersedes stale pending work while an active run can finish.
+- [x] Preserve all existing Unit, Vet/Race, Fuzz, Unicode, changed-file formatting, and runner smoke steps; no test is removed or weakened.
+- [ ] Verify on the resulting exact HEAD that an active run is not cancelled by a subsequent push, then complete all quality gates on one SHA.
+- Status: 4/5 checkpoints complete (80%); policy correction committed, runtime behavior and exact-HEAD quality gates pending CI evidence.

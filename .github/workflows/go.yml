@@ -8,9 +8,9 @@ on:
 
 concurrency:
   group: go-${{ github.ref }}
-  # Prefer validating the newest main SHA over finishing stale, long fuzz runs.
-  # Older runs are cancelled when a newer push supersedes them.
-  cancel-in-progress: true
+  # Do not interrupt an active validation run when a new commit is pushed.
+  # GitHub keeps one pending run per group; the newest pending run supersedes older pending work.
+  cancel-in-progress: false
 
 permissions:
   contents: read
