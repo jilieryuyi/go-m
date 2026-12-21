@@ -445,6 +445,9 @@ func (m *ResourceManager) Leaks(minAge time.Duration) []ResourceLeak {
 	m.mu.Unlock()
 	var leaks []ResourceLeak
 	for name, pool := range pools {
+		if pool == nil {
+			continue
+		}
 		for _, leak := range pool.Leaks(minAge) {
 			leaks = append(leaks, ResourceLeak{Pool: name, ResourcePoolLeak: leak})
 		}
@@ -744,6 +747,9 @@ func (m *ResourceManager) Stats() ResourceManagerStats {
 	for _, edges := range m.dependencies { stats.DependencyEdges += len(edges) }
 	m.mu.Unlock()
 	for _, pool := range pools {
+		if pool == nil {
+			continue
+		}
 		poolStats := pool.Stats()
 		stats.Entries += poolStats.Entries
 		stats.ActiveLeases += poolStats.ActiveLeases
@@ -832,6 +838,12 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 
 	pending := pools
 	latestFailures := make(map[string]error)
+	for _, name := range poolOrder {
+		if m.pools[name] == nil {
+			latestFailures[name] = fmt.Errorf("resource pool %q is nil", name)
+			m.recordAudit("pool-close-failed", name, "", "", latestFailures[name])
+		}
+	}
 	for len(pending) > 0 {
 		// A cleanup callback may release a lease owned by a pool that was
 		// already visited in this pass. Snapshot every pending pool so that
@@ -860,9 +872,9 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 				// failures that occurred before cancellation was observed.
 				latestFailures[item.name] = errors.Join(err, ctx.Err())
 				var failures []error
-				for _, failedPool := range pools {
-					if failure := latestFailures[failedPool.name]; failure != nil {
-						failures = append(failures, fmt.Errorf("pool %q: %w", failedPool.name, failure))
+				for _, failedPoolName := range poolOrder {
+					if failure := latestFailures[failedPoolName]; failure != nil {
+						failures = append(failures, fmt.Errorf("pool %q: %w", failedPoolName, failure))
 					}
 				}
 				return errors.Join(failures...)
@@ -887,9 +899,9 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 		pending = next
 	}
 	var failures []error
-	for _, item := range pools {
-		if err := latestFailures[item.name]; err != nil {
-			failures = append(failures, fmt.Errorf("pool %q: %w", item.name, err))
+	for _, name := range poolOrder {
+		if err := latestFailures[name]; err != nil {
+			failures = append(failures, fmt.Errorf("pool %q: %w", name, err))
 		}
 	}
 	return errors.Join(failures...)
