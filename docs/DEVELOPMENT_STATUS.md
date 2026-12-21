@@ -2919,3 +2919,12 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - Run #24654's changed-file gofmt step passed, but Unit Tests failed during package compilation before runtime tests executed.
 - Follow-up push workflow #24662 targets exact main HEAD `4a50e433c1b508d1dc9919afb964a8c26395341d`; at the latest inspection it is Pending with no job records. This is not a validation pass.
 - Post-fix gofmt, Unit Tests, Vet, Race, Fuzz, pinned Unicode, and runner smoke remain unverified. Progress: 3/4 checkpoints; exact-HEAD validation pending.
+
+
+## P10-2347 — GroupLazy plan release during retryable child cleanup (2026-12-21)
+
+- Added a regression to the existing `runtime/table_group_lazy_lifecycle_followup_test.go`; no new test file and no production change.
+- The test verifies that the first Close drops source, key, aggregation, comparer, stats, and node references even while the output child advertises pending cleanup; only the child cleanup owner remains reachable.
+- Closed Next preserves the first cleanup diagnostic. A subsequent Close retries the child, releases ownership, and terminal Close does not replay completed cleanup.
+- Source change and plan/status records are committed on main. gofmt and executable tests have not been run locally; exact-HEAD CI validation is pending.
+- Progress: 3/5 checkpoints (60%); executable validation pending.
