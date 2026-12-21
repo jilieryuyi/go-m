@@ -1,3 +1,11 @@
+## P10-2262 Fused Distinct nested equality ownership (2026-12-21)
+
+- Found an ownership propagation gap in both `filterProjectDistinctTableIterator.tableIteratorCleanupPending` and `filterThenProjectDistinctTableIterator.tableIteratorCleanupPending`: they reported the retained hash-index reservation but omitted `distinct.pendingEquality`.
+- A parent wrapper could therefore detach a fused Distinct child while its nested structural-equality cursor still owned cleanup state.
+- Updated both predicates to include the nested equality owner. Extended the existing `TestDistinctIteratorReportsPendingEqualityCleanupOwnership` in `runtime/table_iterator_test.go` to cover both fused iterator forms and verify ownership clears after Close.
+- Commits: `60c37d0d65a315ded5176b223aacd3b62abf606a` (fix), `6fe4309471e04ab752dbde24184dd7f714007c1a` (regression test).
+- Validation pending; no local Go test execution is available in this session.
+
 ## P10-2261 CI dispatch recheck (2026-12-21)
 
 - Test commit `054fbd62ad36d474da640a0c9bb188e899a145fb` triggered run #24353 (ID `50706968851`), currently `pending`; Jobs API returned an empty list.
