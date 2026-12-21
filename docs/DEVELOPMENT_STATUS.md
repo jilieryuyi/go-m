@@ -1,3 +1,9 @@
+## P10-2260 CI dispatch recheck (2026-12-21)
+
+- Test commit `364d37d4a201f3e8004c1d02288ccedefce58bf8` triggered run #24350 (ID `50706858500`), currently `pending`; Jobs API returned an empty list.
+- Documentation HEAD `7df1ba633a50c07079d427c44af1bebd2d208262` has no push run returned by the commit-run lookup.
+- No executable test result is available yet.
+
 ## P10-2260 TransformColumns closed cleanup diagnostics (2026-12-21)
 
 - Audited `transformColumnsTableIterator`: its Close path retains both the working-set reservation and child iterator when cleanup remains pending; retries independently release each owner, and completed child diagnostics are retained separately from attempt-local pending errors.
