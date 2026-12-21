@@ -3485,3 +3485,14 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Workflow correction commit: `c826b18c00f0acecc47b2437eeaf5cfabde9b3fd`.
 - Prior exact HEAD `f9e6cb0140e393b4b56bede26b9d3fd5986c0c36` run #24878 (`50782522155`) remained queued with five jobs, all `runner_id=0` and zero steps. It is unverified, not passed; the next resulting HEAD must be inspected separately.
 - P10-2383: 5/6 (83%); gate edge-case repair committed; exact-HEAD formatter and full quality-gate execution remain open.
+
+
+## P10-2384 — Distinct retained-reservation transfer overflow guard (2026-12-21)
+
+- Branch: `main`; implementation commit `7e4952e755beb114aeeb93060adbdc3c3e8279ca`; regression commit `abcbe64e36c41d4f1a1629293329bcda3cd69e7f`.
+- Source review found that `distinctTableIterator.reserveResource` added `previous.Bytes() + bytes` before calling the reservation's own overflow-checked `Reserve`. The addition itself could wrap and turn an impossible combined reservation into an undercharge.
+- Added a checked `int64` sum before creating/charging the destination token. Overflow returns a diagnostic without releasing or mutating the old token, and without charging the destination context.
+- Added `TestDistinctReservationTransferRejectsCombinedByteOverflow` to the existing `runtime/table_distinct_cleanup_test.go`; no new test file and no production/test fragmentation.
+- P10-2384 plan/status checkpoint is recorded in `docs/DEVELOPMENT_PLAN.md`. Implementation checkpoints: 4/5 (80%); exact-HEAD validation remains open.
+- CI evidence before this source fix: Go run #24880 (`50783120527`) targeted the prior HEAD `0c36aad1`; all five jobs existed but were queued with `runner_id=0` and empty steps. That is infrastructure/dispatch evidence only, not a test failure or pass.
+- No local repository checkout is available in this execution environment, so no local gofmt or Go test result is claimed. The final documentation push will trigger a new exact-HEAD workflow; inspect every job and repair only failures reproduced on its checked-out SHA.
