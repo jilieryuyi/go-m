@@ -1174,3 +1174,12 @@
 - [x] Add a focused regression in runtime/resource_pool_test.go proving untouched entries are not misreported as cleanup failures and remain closable on retry.
 - [ ] Run gofmt, focused ResourcePool tests, Runtime Unit/full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 3/4 checkpoints complete (75%); implementation, regression and tracking committed, exact-HEAD validation pending.
+
+
+## P10-2513 — Retry manager pools when busy is joined with cleanup failures (2026-12-22)
+
+- [x] Audit ResourceManager.Close handling of ResourcePool.Close errors.
+- [x] Use errors.Is for ErrResourcePoolBusy so joined/wrapped busy errors remain eligible for a later shutdown pass.
+- [x] Add a regression where one pool has both a failed cleanup and an active lease, and a later pool releases that lease; verify the manager revisits and drains the first pool.
+- [ ] Run gofmt and focused/full CI validation on exact HEAD; inspect jobs/logs and fix actionable failures.
+- Status: 3/4 checkpoints complete (75%); exact-HEAD validation pending.
