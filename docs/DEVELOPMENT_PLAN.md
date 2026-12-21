@@ -142,3 +142,11 @@
 - [x] Add a regression to the existing `runtime/table_group_lazy_lifecycle_followup_test.go`; assert EOF reports the pending source cleanup, repeated Next does not retry it, explicit Close completes it, and later Next returns clean EOF.
 - [ ] Run gofmt, focused LocalGroup lifecycle tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA.
 - Status: 2/3 checkpoints complete (67%); EOF source cleanup retry regression authored on main, exact-HEAD execution pending.
+
+
+## P10-2450 — Preserve final LocalGroup row across reservation cleanup retry (2026-12-22)
+
+- [x] Trace final-group publication: the completed result is returned before deferred retained-checkpoint cleanup diagnostics are surfaced on the closed iterator.
+- [x] Add a regression to the existing `runtime/table_group_lazy_lifecycle_followup_test.go`; inject a retained-byte refund failure, assert the final row is still published once, then restore accounting and retry Close to release ownership.
+- [ ] Run gofmt, focused LocalGroup lifecycle tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA.
+- Status: 2/3 checkpoints complete (67%); final-row preservation and reservation retry regression authored on main, exact-HEAD execution pending.
