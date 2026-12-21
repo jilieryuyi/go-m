@@ -1,3 +1,10 @@
+## P10-2270: Group checkpoint audit and CI tracking (2026-12-21)
+
+- Audited the local streaming Group checkpoint path for candidate key reservation, retained-row transfer, completed aggregation callbacks, output row admission, EOF, and cleanup. Existing tests already cover output-row budget retry, rejected retained-state transfer, callback cancellation, and lookahead preservation; no additional production defect was confirmed in this pass.
+- Confirmed the repository's `.github/workflows/go.yml` runs formatting, `go test -count=1 ./...`, `go vet ./...`, `go test -race -count=1 ./...`, pinned Unicode validation, and fuzz campaigns.
+- CI for HEAD `f03f6918128aba84b90f540871dabd1d28eb7612` is run #24393 (ID `50708581963`), status `pending`; Jobs API currently reports zero allocated jobs. Continue checking rather than treating queue delay as a test failure or success.
+- Commit: this documentation update.
+
 ## P10-2269: completed nested Group equality checkpoint transfer retry (2026-12-21)
 
 - Extended the existing `runtime/table_group_local_key_equality_completion_cancel_test.go` regression to cover a multi-context retry after nested key equality has completed but the outer Group cancellation boundary fires.
