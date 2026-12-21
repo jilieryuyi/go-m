@@ -1143,3 +1143,5 @@
 
 - Added a focused retention executor test using a real file-backed active WAL handle that holds the writer lock. The test asserts retention refuses at active-writer fencing, does not remove the writer lock, and releases its own retention fence and reader gate.
 - Kept coverage in the existing WAL retention executor test file; no production behavior or new test file added. Test execution is pending a runner/local Go test environment.
+
+- Follow-up static review corrected the reader-gate assertion to use the repository's actual `.wal-retention.readers.gate.lock` filename; no runtime behavior changed.

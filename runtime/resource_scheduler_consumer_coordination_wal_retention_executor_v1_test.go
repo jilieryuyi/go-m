@@ -6,8 +6,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"testing"
 	"strings"
+	"testing"
 	"time"
 )
 
@@ -493,7 +493,7 @@ func TestWALRetentionExecutorV1RejectsActiveWriterAndReleasesLifecycleLocks(t *t
 	if _, statErr := os.Stat(filepath.Join(dir, ".wal-retention.lock")); !errors.Is(statErr, os.ErrNotExist) {
 		t.Fatalf("retention fence leaked after active-writer refusal: %v", statErr)
 	}
-	if _, statErr := os.Stat(filepath.Join(dir, ".wal-reader-gate.lock")); !errors.Is(statErr, os.ErrNotExist) {
+	if _, statErr := os.Stat(filepath.Join(dir, ".wal-retention.readers.gate.lock")); !errors.Is(statErr, os.ErrNotExist) {
 		t.Fatalf("reader gate leaked after active-writer refusal: %v", statErr)
 	}
 	if _, statErr := os.Stat(activePath + ".lock"); statErr != nil {
