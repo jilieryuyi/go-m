@@ -120,10 +120,12 @@ func TestBuildTableLineageGraphRevisionExecutionScheduleStopsAtCachedIntermediat
 			{ID: "root-live", PlanNodeID: "pl", Operation: "Project", Column: "out-live"},
 			{ID: "cached-middle", PlanNodeID: "cm", Operation: "Transform", Column: "shared"},
 			{ID: "uncached-leaf", PlanNodeID: "leaf", Operation: "Source", Column: "value", Terminal: true},
+			{ID: "cached-only-leaf", PlanNodeID: "cached-leaf", Operation: "Source", Column: "other", Terminal: true},
 		},
 		Edges: []ColumnLineageGraphEdge{
 			{From: "root-cached", To: "cached-middle"},
 			{From: "cached-middle", To: "uncached-leaf"},
+			{From: "cached-middle", To: "cached-only-leaf"},
 			{From: "root-live", To: "uncached-leaf"},
 		},
 	}
