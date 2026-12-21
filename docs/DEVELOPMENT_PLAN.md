@@ -1,3 +1,12 @@
+## P10-2315 — Resume nested Equality after right-cursor cancellation
+
+- [x] Add a regression to the existing Group/Equality retry test file that cancels the host context from the right nested cursor's Next after both comparison cursors have advanced.
+- [x] Verify retry returns the grouped row without recreating lazy iterators or replaying completed cleanup.
+- [ ] Run gofmt, focused Group/Equality tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (67%); executable validation pending.
+
+See `docs/P10-2315.md`.
+
 ## P10-2314 — Resume completed Equality after nested cleanup cancels Group
 
 - [x] Add a regression to the existing Group/Equality retry test file that cancels the host context from nested table iterator Close after Equality computes its result.
