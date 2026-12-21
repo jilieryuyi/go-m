@@ -3301,3 +3301,12 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - The formatting was based on the successful formatter #2 artifact generated from `cd0fd47725d1a0f8e98699cc217a2ff7d93ab15b`, which already contained the corrected comparer result contract. The temporary workflow has been removed; no automation-only workflow remains.
 - Go #24833 (`50767088641`) targets current main `8385c3d832ed57d3e51292ccb5c52e7204b97650` and is Pending with zero jobs at inspection. Previous Go runs #24830–#24832 were cancelled before jobs ran; formatter #4 remains a stale queued run for an older commit and is not evidence for current main.
 - No exact-HEAD Unit, Vet, Race, Runtime Fuzz, or Unicode pass is claimed. P10-2371 implementation checkpoints: 2/3 (67%); the final checkpoint remains exact-HEAD quality-gate validation.
+
+### P10-2371 / Issue #2 follow-up — exact-HEAD Actions dispatch recheck (2026-12-21)
+
+- Current main at inspection: `42fa2e61ff4f986e5bc2ffb05f714983fd270196`.
+- Go run #24834 (`50767182916`) targets this exact commit and remains Pending; Jobs API returned zero jobs. No runner assignment or executed steps are visible.
+- Runs #24830–#24833 were cancelled before execution as later pushes superseded them. The temporary formatter workflow is removed; canonical MatchingRows formatting and the comparer regression are already committed.
+- Posted the exact-HEAD evidence and owner-side follow-up checklist to Issue #2: inspect Actions billing/included minutes/spending budget, repository or organization Actions policies, run annotations, and GitHub Support diagnosis. The observed queue state alone does not prove the root cause.
+- Issue #3 (lazy table-constructor accounting) remains gated by the repository's required quality checks; no speculative runtime accounting changes were made while current-main validation is unavailable.
+- No exact-HEAD Unit, Vet, Race, Runtime Fuzz, or Unicode pass is claimed. P10-2371 remains 2/3 (67%); final exact-HEAD validation is open.

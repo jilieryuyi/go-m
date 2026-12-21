@@ -1,10 +1,11 @@
-## Main checkpoint — MatchingRows formatting committed; temporary formatter removed (2026-12-21)
+## Main checkpoint — exact-HEAD Actions dispatch still pending (2026-12-21)
 
-- Current main: 8385c3d832ed57d3e51292ccb5c52e7204b97650.
-- Committed canonical struct-field alignment for the MatchingRows implementation and its existing cancellation-boundary test file. The formatted source derives from successful formatter #2 artifact (source HEAD `cd0fd47725d1a0f8e98699cc217a2ff7d93ab15b`), which contains the corrected comparer result contract.
-- Removed `.github/workflows/temp-matching-rows-gofmt.yml`; no temporary formatting workflow is left in the repository.
-- Go #24833 (`50767088641`) is Pending with zero jobs. Runs #24830–#24832 were cancelled before jobs ran; stale formatter #4 is queued against older code. No exact-HEAD Unit, Vet, Race, Runtime Fuzz, or Unicode pass is claimed.
-- P10-2370 remains 6/7 (86%), awaiting final semantic review and executable gates. P10-2371 remains 2/3 (67%), awaiting exact-HEAD validation.
+- Current main at this checkpoint: 42fa2e61ff4f986e5bc2ffb05f714983fd270196.
+- MatchingRows comparer result validation and its regression test are committed; both existing Go files have canonical gofmt alignment. Temporary formatter workflow removed.
+- Go #24834 (`50767182916`) targets this exact HEAD but remains Pending with zero Jobs; no runner/step execution has occurred. Runs #24830–#24833 were cancelled before execution as newer commits superseded them.
+- Added an exact-HEAD evidence update to Issue #2, requesting owner-side review of Actions billing/minutes/budget, repository/organization policies, run annotations, and GitHub Support diagnosis. Root cause remains unconfirmed.
+- Issue #3 lazy table-constructor accounting remains blocked on reliable quality-gate execution; no speculative runtime change made.
+- No exact-HEAD Unit, Vet, Race, Runtime Fuzz, or Unicode pass is claimed. P10-2370 remains 6/7 (86%); P10-2371 remains 2/3 (67%).
 
 
 
