@@ -1239,3 +1239,38 @@ func TestWALRetentionQuarantineRecoveryRejectsNonRegularCandidateV1(t *testing.T
 		t.Fatalf("non-regular candidate was not preserved: info=%v err=%v", info, statErr)
 	}
 }
+
+
+func TestWALRetentionQuarantineDirectoryDetectionUsesLstatV1(t *testing.T) {
+	dir := t.TempDir()
+	realDir := filepath.Join(dir, ".wal-retention-quarantine-real")
+	if err := os.Mkdir(realDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(realDir, filepath.Join(dir, ".wal-retention-quarantine-link")); err != nil {
+		t.Skipf("symlink creation unavailable: %v", err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundReal, foundLink := false, false
+	for _, entry := range entries {
+		isDirectory, detectErr := isWALRetentionQuarantineDirectoryV1(dir, entry)
+		if detectErr != nil {
+			t.Fatalf("detect quarantine directory %q: %v", entry.Name(), detectErr)
+		}
+		switch entry.Name() {
+		case ".wal-retention-quarantine-real":
+			foundReal = isDirectory
+		case ".wal-retention-quarantine-link":
+			foundLink = isDirectory
+		}
+	}
+	if !foundReal {
+		t.Fatal("real quarantine directory was not recognized")
+	}
+	if foundLink {
+		t.Fatal("symlink to quarantine directory must not be followed")
+	}
+}
