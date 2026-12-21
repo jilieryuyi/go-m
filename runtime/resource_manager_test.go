@@ -125,6 +125,9 @@ func TestResourceManagerCloseRetriesUntouchedPendingCleanupAfterCancellation(t *
 	if err := pool.Validate(); err != nil {
 		t.Fatalf("pool invariants after canceled manager Close: %v", err)
 	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager invariants after canceled Close: %v", err)
+	}
 	if got := firstCalls.Load(); got != 2 { t.Fatalf("alpha cleanup calls = %d, want 2", got) }
 	if got := pendingCalls.Load(); got != 1 { t.Fatalf("zeta cleanup calls = %d, want only initial failed attempt", got) }
 	if stats := manager.Stats(); stats.Entries != 1 || stats.FailedCleanup != 0 {
