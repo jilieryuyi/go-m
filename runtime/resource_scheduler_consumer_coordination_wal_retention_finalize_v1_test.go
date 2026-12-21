@@ -1865,3 +1865,59 @@ func TestWALRetentionRecoveryCleanupPreservesSubstitutedEmptyDirectoryV1(t *test
 		t.Fatalf("original quarantine directory should remain empty: entries=%v err=%v", entries, readErr)
 	}
 }
+
+
+func TestWALRetentionRecoveryAfterRemovalPreservesSubstitutedDirectoryV1(t *testing.T) {
+	dir := t.TempDir()
+	quarantineDir := filepath.Join(dir, ".wal-retention-quarantine-candidate")
+	originalDir := filepath.Join(dir, "original-quarantine-candidate")
+	externalDir := t.TempDir()
+	if err := os.Mkdir(quarantineDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	original := []byte("verified quarantined WAL candidate")
+	name := "selected.wal"
+	if err := os.WriteFile(filepath.Join(quarantineDir, name), original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "post-removal-directory-swap",
+		FileName: name,
+		ByteSize: uint64(len(original)),
+		SHA256: sha256.Sum256(original),
+	}
+	swapped := false
+	syncWithDirectorySwap := func(path string) error {
+		if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(path); err != nil {
+			return err
+		}
+		if path == quarantineDir && !swapped {
+			swapped = true
+			if err := os.Rename(quarantineDir, originalDir); err != nil {
+				return err
+			}
+			if err := os.Symlink(externalDir, quarantineDir); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	found, err := recoverQuarantinedWALRetentionSegmentV1(
+		dir, segment, os.Rename, os.Remove, syncWithDirectorySwap,
+	)
+	if err == nil || !found {
+		t.Fatalf("substituted post-removal directory must be reported after segment removal: found=%v err=%v", found, err)
+	}
+	linkInfo, statErr := os.Lstat(quarantineDir)
+	if statErr != nil || linkInfo.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("replacement symlink should be preserved: info=%v err=%v", linkInfo, statErr)
+	}
+	originalInfo, statErr := os.Lstat(originalDir)
+	if statErr != nil || !originalInfo.IsDir() {
+		t.Fatalf("original quarantine directory should be preserved: info=%v err=%v", originalInfo, statErr)
+	}
+	entries, readErr := os.ReadDir(originalDir)
+	if readErr != nil || len(entries) != 0 {
+		t.Fatalf("original quarantine directory should be empty after segment removal: entries=%v err=%v", entries, readErr)
+	}
+}
