@@ -1360,3 +1360,10 @@
 - [x] Preserve and test the dependency graph when primary factory rollback cleanup fails and the pool retains a cleanup_failed primary entry; verify manager Close retries the primary before its dependency.
 - [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 4/5 checkpoints complete (reservation implementation and failure-path regressions committed, verification pending).
+
+## P10-2534 — Serialize pool Close against active RetryCleanup (2026-12-22)
+
+- [x] Audit the per-entry handoff between ResourcePool.Close and RetryCleanup; confirm both claim the same entry through the releasing state under the pool mutex.
+- [x] Add a deterministic regression where RetryCleanup owns a blocked cleanup callback while Close runs; assert Close reports busy without invoking a duplicate callback, then succeeds after retry completion.
+- [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (regression committed; execution/CI verification pending).
