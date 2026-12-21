@@ -149,8 +149,11 @@ func LoadFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx context.Contex
 	}
 	data, readErr := io.ReadAll(file)
 	closeErr := file.Close()
-	if readErr != nil || closeErr != nil {
+	if readErr != nil {
 		return zero, errors.Join(fmt.Errorf("read WAL retention anchor: %w", readErr), closeErr)
+	}
+	if closeErr != nil {
+		return zero, fmt.Errorf("close WAL retention anchor: %w", closeErr)
 	}
 	after, statErr := os.Lstat(path)
 	if statErr != nil {
