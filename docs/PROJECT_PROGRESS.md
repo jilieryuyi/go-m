@@ -1353,3 +1353,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Added three tests in the existing Linux directory-handle test file for parent pathname replacement, replaced child identity preservation, and refusal to remove non-empty evidence. No new test file.
 - Commits: implementation `be8b95b33d06b3e360f978f1ecb15978a815f85e`; tests `387db081b0ee14ba72662aa883bdd78ea155e65e`.
 - The primitive is not yet connected to the generic finalizer: integration must preserve injected remove/sync failure behavior and provide a conservative non-Linux fallback. P10-2719: 4/7 (57%). Exact-HEAD gofmt, focused tests, broader checks and CI remain pending; no pass claimed.
+
+
+## 2026-12-22 — P10-2719 Linux helper follow-up and validation state
+
+- Follow-up code review added `goruntime.KeepAlive` to ensure the pathname buffer remains live through the raw `unlinkat(AT_REMOVEDIR)` syscall. Latest main code commit: `8fe089786a99803de95af4e77312c40a4370a504`.
+- The exact-HEAD push-run lookup returned no Actions run. The latest observed ancestor run was cancelled before allocating jobs; no test result is available. No local Go toolchain execution was performed, so no formatting, compile, test, vet, race, fuzz, Unicode or smoke pass is claimed.
+- P10-2719 remains 4/7 (57%); generic finalizer integration and non-Linux fallback are still open.
