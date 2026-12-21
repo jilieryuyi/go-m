@@ -330,3 +330,11 @@
 - [x] Add a regression beside existing Table.View M-source tests; require the callback's list to contain exactly the requested `id` column before returning the handler result.
 - [ ] Run gofmt, focused Table.View/SelectColumns tests and the complete CI matrix against the exact resulting main SHA.
 - Status: 2/3 checkpoints complete (67%); regression authored in the existing integration test file, execution pending.
+
+
+## P10-2472 — Table.View OnSelectRows predicate callback contract (2026-12-22)
+
+- [x] Review existing OnSelectRows interception and fallback cases; identify missing verification that the actual predicate function is forwarded to the callback.
+- [x] Add a regression beside existing OnSelectRows cases; invoke the received predicate against representative row records and branch on the expected true/false results.
+- [ ] Run gofmt, focused Table.View/SelectRows integration tests and the full CI matrix against the exact resulting main SHA.
+- Status: 2/3 checkpoints complete (67%); regression authored in the existing integration test file, execution pending.

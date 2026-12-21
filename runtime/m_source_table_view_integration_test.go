@@ -712,3 +712,19 @@ func TestMSourceTableViewOnSelectColumnsReceivesRequestedColumns(t *testing.T) {
 		t.Fatalf("OnSelectColumns normalized argument result=%v, want 1", value)
 	}
 }
+
+
+func TestMSourceTableViewOnSelectRowsReceivesPredicateFunction(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1], [id = 2], [id = 3]}),
+		view = Table.View(base, [OnSelectRows = (predicate as function) =>
+			if predicate([id = 1]) and not predicate([id = 2])
+			then Table.SelectRows(base, each [id] = 1)
+			else error "unexpected OnSelectRows predicate"])
+	in
+		Table.RowCount(Table.SelectRows(view, each [id] = 2))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "1" {
+		t.Fatalf("OnSelectRows predicate argument result=%v, want 1", value)
+	}
+}

@@ -197,3 +197,9 @@
 
 - P10-2471 adds normalized OnSelectColumns argument coverage alongside P10-2470 OnGroup argument coverage.
 - Both regressions remain colocated in the existing Table.View integration test file; exact-HEAD execution is pending.
+
+
+## 2026-12-22 — Table.View row-selection predicate contract
+
+- P10-2472 adds executable predicate-forwarding coverage for OnSelectRows alongside the existing interception, handler-failure and incompatible-schema fallback cases.
+- Coverage remains colocated in the existing Table.View integration test file; exact-HEAD validation is pending.
