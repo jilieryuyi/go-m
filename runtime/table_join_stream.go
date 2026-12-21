@@ -855,7 +855,10 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 			// retrying Close a second time in the same call.
 			it.terminalErr = nil
 			aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, it.closeCleanupErr)
-			resultErr = cacheTableIteratorResult(&it.closedResultErr, aggregate)
+			// Preserve the distinction between a completed EOF and a
+			// cleanup-only diagnostic for downstream streaming operators.
+			// They may still have a fully computed final row to publish.
+			resultErr = cacheTableIteratorResult(&it.closedResultErr, joinCleanupOnlyError{err: aggregate})
 			return
 		}
 		// EOF probe cleanup failures are cleanup-only. Retry Close once for
