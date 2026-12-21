@@ -1754,7 +1754,6 @@ func TestWALRetentionRecoveryPreservesCandidatesWhenDirectoryBecomesSymlinkV1(t 
 	}
 }
 
-
 func TestWALRetentionQuarantineCleanupPreservesSubstitutedDirectoryV1(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "selected.wal")
