@@ -4082,3 +4082,12 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - The earlier log is an ancestor result, not proof that these failures remain on current main. Avoid changing production behavior based solely on ancestor logs. In particular, do not rewrite WAL durability or process-coordination assertions without current exact-HEAD evidence and subsystem-specific reproduction.
 - Confirmed a new Go workflow #25060 / run `50821892768` targeting latest main SHA `294cc4babab415602f55be86dcd2cb464d07b659`. At inspection it is Pending and exposes no jobs yet; no gate result is inferred. Older #25057 remains queued against the previous SHA.
 - Local Go execution remains blocked by unavailable GitHub DNS. Continue polling #25060; when jobs appear, use its own logs as the source of truth and fix only failures reproduced on that SHA. No production change or test assertion weakening in this checkpoint.
+
+
+## 2026-12-21 checkpoint — Exact-main Runtime validation follow-up
+
+- Reconciled the latest main commit before this documentation update: `8dfbd1ab878c348ab9c19e5b85b937f11accea21`.
+- Reviewed the existing consolidated test files for ValueEquality cleanup, delayed Table.Buffer lifecycle, and List.Buffer backing-growth accounting. The tests remain grouped by module; no additional test file was introduced and no test assertion was changed in this checkpoint.
+- Go push workflow #25061 / run `50822174515` targets the exact SHA above and is Pending. The Jobs API returned an empty list; combined commit statuses also returned no completed statuses. Therefore gofmt, focused tests, Unit, Vet, Race, Fuzz, Unicode, and Runner smoke are not yet evidenced on this SHA.
+- P10-2428 was added to `docs/DEVELOPMENT_PLAN.md`: focused validation of P10-2422, P10-2421, and P10-2415, followed by all mandatory quality gates on one exact SHA. Current completion is 3/6 (50%); executable acceptance remains open.
+- Prior Race failures are still classified as ancestor-SHA Runtime assertion failures without a captured data-race detector warning. Continue to require exact-HEAD reproduction before modifying production behavior or treating them as current regressions.
