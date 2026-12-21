@@ -603,3 +603,78 @@ func TestWALRetentionFinalizeV1QuarantinePreservesReplacementInode(t *testing.T)
  if err != nil || !bytes.Equal(got,replacement) { t.Fatalf("replacement data lost: data=%q err=%v",got,err) }
  if _,err := os.Stat(path); !errors.Is(err,os.ErrNotExist) { t.Fatalf("replacement unexpectedly remains at original path: %v",err) }
 }
+
+
+func TestWALRetentionFinalizeV1RecoversSegmentStrandedInQuarantine(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
+	if err != nil { t.Fatal(err) }
+	now := time.Now().UTC()
+	data, err := MarshalResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 1, Payload: []byte("stranded in quarantine")})
+	if err != nil { t.Fatal(err) }
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "stranded", FileName: "stranded.wal", FirstSequence: 1, LastSequence: 1,
+		FrameCount: 1, ByteSize: uint64(len(data)), SHA256: sha256.Sum256(data), SealedAt: now,
+	}
+	manifest := ResourceRecoveryTaskConsumerWALManifestV1{
+		Version: resourceRecoveryTaskConsumerWALManifestVersionV1, Generation: 2,
+		Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{},
+		ActiveSegmentID: "active", ActiveFileName: "active.wal", ActiveFirstSequence: 2,
+	}
+	if err := store.persist(manifest); err != nil { t.Fatal(err) }
+	targetHash, err := WALManifestDigestV1(manifest)
+	if err != nil { t.Fatal(err) }
+	intent := ResourceRecoveryTaskConsumerWALRetentionIntentV1{
+		Version: resourceRecoveryTaskConsumerWALRetentionIntentVersionV1,
+		RetentionID: "ret-stranded-quarantine",
+		Phase: ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1,
+		StreamID: "stream", SourceManifestGeneration: 1, TargetManifestGeneration: 2,
+		SourceManifestHash: [32]byte{1}, TargetManifestHash: targetHash,
+		CheckpointThroughSequence: 1, CheckpointRevision: 2, SnapshotRevision: 3,
+		ProofHash: [32]byte{4}, Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{segment},
+		CreatedAt: now, UpdatedAt: now,
+	}
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+
+	// Simulate process death after rename into quarantine but before unlink.
+	quarantineDir := filepath.Join(dir, ".wal-retention-quarantine-crash")
+	if err := os.Mkdir(quarantineDir, 0700); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(filepath.Join(quarantineDir, segment.FileName), data, 0600); err != nil { t.Fatal(err) }
+
+	if err := FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(ctx, dir, store); err != nil {
+		t.Fatalf("finalizer did not recover stranded quarantine entry: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(quarantineDir, segment.FileName)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("verified stranded segment remained in quarantine: %v", err)
+	}
+	if _, err := os.Stat(quarantineDir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("empty crash quarantine was not retired: %v", err)
+	}
+	got, err := LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if got.Phase != ResourceRecoveryTaskConsumerWALRetentionCommittedV1 {
+		t.Fatalf("intent phase=%q, want committed", got.Phase)
+	}
+}
+
+func TestWALRetentionFinalizeV1PreservesMismatchedQuarantinedSegment(t *testing.T) {
+	dir := t.TempDir()
+	original := []byte("expected segment")
+	now := time.Now().UTC()
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "quarantine-mismatch", FileName: "quarantine-mismatch.wal",
+		ByteSize: uint64(len(original)), SHA256: sha256.Sum256(original), SealedAt: now,
+	}
+	quarantineDir := filepath.Join(dir, ".wal-retention-quarantine-mismatch")
+	if err := os.Mkdir(quarantineDir, 0700); err != nil { t.Fatal(err) }
+	replacement := []byte("replacement segment")
+	path := filepath.Join(quarantineDir, segment.FileName)
+	if err := os.WriteFile(path, replacement, 0600); err != nil { t.Fatal(err) }
+	if _, err := recoverQuarantinedWALRetentionSegmentV1(dir, segment, os.Rename, os.Remove); err == nil {
+		t.Fatal("recovery accepted a quarantined segment with mismatched immutable digest")
+	}
+	got, err := os.ReadFile(path)
+	if err != nil { t.Fatalf("mismatched quarantined file was not preserved: %v", err) }
+	if !bytes.Equal(got, replacement) { t.Fatalf("quarantined replacement changed: %q", got) }
+}
