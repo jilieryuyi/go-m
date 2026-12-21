@@ -4050,3 +4050,10 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Moved `TestDistinctPermanentKeyErrorClosesSourceAndCachesTerminalResult` and its dedicated source fixture into the existing `runtime/table_distinct_terminal_error_handoff_test.go`. Preserved joined key/Close errors, cached terminal retry, and exactly-once source Next/Close assertions.
 - Removed `runtime/table_distinct_terminal_error_test.go`. No production code changed and no test file was added. P10-2426 is 3/5 (60%); gofmt, focused execution and exact-HEAD CI remain unverified.
 - At inspection, the prior main workflow 50820776893 was Pending with no exposed jobs; no test result is inferred.
+
+
+## 2026-12-21 checkpoint — Distinct terminal lifecycle test formatting repair
+
+- Re-formatted the newly consolidated `distinctTerminalSource` fixture and permanent-key terminal-error regression in the existing `runtime/table_distinct_terminal_error_handoff_test.go` file; no new test file or production change.
+- Commit: `fa6653e57f00ccc68c51b39adf7fd84b55166d62`. P10-2426 now records 4/6 checkpoints (67%): formatting repair is committed; focused Distinct tests and exact-HEAD Unit/Vet/Race/Fuzz/Unicode/Runner gates remain pending.
+- The previous Go push run `50821036111` for HEAD `7d96234e77ad133e627f1b65da5754afc5807142` was Pending with no jobs exposed. It provides no test evidence; inspect the new exact-HEAD run and continue despite queue delay.
