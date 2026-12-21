@@ -33,6 +33,8 @@ See `docs/P10-2360.md`.
 - [ ] Run gofmt, focused reservation handoff tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI; fix failures.
 - Status: 2/3 checkpoints complete (67%); executable validation pending.
 
+CI follow-up: add the missing `strings` import identified by Run #24782 Vet; exact-HEAD verification pending.
+
 See `docs/P10-2359.md`.
 
 ## P10-2358 — Recover nested Group Equality and Group reservation independently (2026-12-21)
