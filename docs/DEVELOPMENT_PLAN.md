@@ -4888,3 +4888,12 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Commit implementation and regression directly to `main`.
 - [ ] Verify changed-file gofmt, focused resource-estimate tests, full Unit, Vet, Race, Fuzz, Unicode and runner smoke gates on one exact HEAD; repair any reproduced failures.
 - Status: 4/5 implementation checkpoints complete (80%); executable validation remains pending hosted-runner allocation.
+
+## P10-2386 — Make optional table operator statistics updates nil-safe
+
+- [x] Align `addOperator` with the existing nil-safe `addOperatorAtNode` and elapsed-time update helpers.
+- [x] Make a nil `*TableExecutionStats` receiver a no-op instead of dereferencing its mutex.
+- [x] Add one regression to the existing `runtime/table_stats_test.go` covering all four operator update helpers on a nil receiver.
+- [x] Commit implementation, regression and plan directly to `main`.
+- [ ] Verify gofmt, focused stats tests and full CI gates on the exact resulting HEAD; hosted-runner allocation is currently blocked.
+- Status: 4/5 checkpoints complete (80%); executable validation pending.
