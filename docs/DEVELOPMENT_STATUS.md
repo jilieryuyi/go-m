@@ -696,3 +696,7 @@
 - Added TestResourceManagerFailedDependencyAcquisitionDoesNotRetainGraphDeclaration and TestResourceManagerPrimaryFactoryFailureDoesNotRetainGraphDeclaration in the existing runtime/resource_manager_test.go.
 - Both regressions prove failed acquisition leaves no graph nodes/edges and permits a retry using a different dependency set; dependency leases are cleaned during rollback.
 - Implementation and tests are committed; formatting, execution tests and CI verification remain pending.
+
+- P10-2533 design hardening: replaced the initial non-mutating preflight approach with provisional per-primary graph reservations. Reservations publish edges before lease acquisition to prevent concurrent opposite dependency declarations from bypassing cycle detection; successful acquisition commits the declaration, while failures remove it only after all concurrent reservations fail.
+- Added TestResourceManagerDependencyGraphReservationSurvivesConcurrentFailure to verify one failed concurrent reservation cannot erase another in-flight declaration, successful commit preserves it, and an entirely failed declaration is removed.
+- P10-2533 remains implementation-committed / verification-pending.
