@@ -1679,3 +1679,13 @@
 - [x] Add TestResourcePoolRetryCleanupRejectsNilEntry to runtime/resource_pool_test.go.
 - [ ] Run gofmt, focused regression, all ResourcePool/ResourceManager tests, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI logs and repair actionable failures.
 - Status: 4/5 checkpoints complete (80%); code and regression committed, execution/CI validation pending.
+
+
+## P10-2573 — Reject ResourcePool map-key/entry-key corruption on use (2026-12-22)
+
+- [x] Audit found AcquireOwned and RetryCleanup trusted entry.key even when the entry was stored under a different map key; this can create unreachable leases or cleanup the wrong logical resource.
+- [x] Reject mismatched keys in AcquireOwned before lease mutation/factory execution.
+- [x] Reject mismatched keys in RetryCleanup before cleanup callback execution; retain the existing expected-entry stale snapshot guard.
+- [x] Add TestResourcePoolRejectsMismatchedEntryKeys to the existing runtime/resource_pool_test.go.
+- [ ] Run gofmt, focused regression, all ResourcePool/ResourceManager tests, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI logs and repair actionable failures.
+- Status: 4/5 checkpoints complete (80%); code and regression committed, execution/CI validation pending.
