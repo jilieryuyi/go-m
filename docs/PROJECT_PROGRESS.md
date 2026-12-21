@@ -996,3 +996,10 @@
 - Verified lifecycle-gate, close, and removal failures remain discoverable, cleanup is still attempted, and the remaining path is not silently treated as removed. Test remains colocated with existing WAL lock cases.
 - No production behavior changed; no test execution is claimed. Exact-HEAD Go CI is pending runner allocation.
 - P10-2611: 3/4 (75%).
+
+
+## 2026-12-22 — WAL acquisition cleanup ownership race
+- Added a regression ensuring failed-acquisition cleanup does not unlink a lock path after its inode ownership changes.
+- Both the initiating chmod failure and lock-ownership-lost sentinel are asserted; replacement contents remain untouched and no removal is attempted.
+- Test remains colocated with the existing WAL lock test file. Execution and exact-HEAD CI remain pending; no test pass is claimed.
+- P10-2612: 3/4 (75%).
