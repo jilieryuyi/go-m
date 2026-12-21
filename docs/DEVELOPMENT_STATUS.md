@@ -1815,3 +1815,8 @@
 - Added `TestWALRetentionRecoveryCleanupPreservesSubstitutedEmptyDirectoryV1` to the existing WAL retention test file. It deterministically replaces an empty quarantine directory with a symlink at the sync/cleanup boundary and asserts both the replacement symlink and original directory remain intact. No new test file.
 - Commits: `ef77dfdd6dd16811efba884f3af0329270c4f190` (implementation), `bb9a311bdf22b90b943f81a0504df52286557513` (regression), `587c4158b13608c0b62139ce006c82d61caab85c` (test callback avoids syncing through substituted symlink), and `a94357af2b0ed2adb6923ca00960cb5acc7a2600` (plan).
 - Validation is pending: exact-HEAD CI must be checked; no local Go test/gofmt/vet/race result is available. P10-2709: 4/6 (67%).
+
+
+- Extended P10-2709 coverage with `TestWALRetentionRecoveryAfterRemovalPreservesSubstitutedDirectoryV1`. This exercises the second recovery cleanup branch after the selected quarantined WAL has been verified and removed: the outer quarantine directory is replaced at its sync boundary, and cleanup must preserve both the replacement symlink and original empty directory while reporting that the segment removal already occurred.
+- The test remains in the existing WAL retention test file. Commit: `7fed3abcc358c6230e2f50e6f8ea19453e0c51df`; plan update: `05ce38e52bbdcf6eacb6f376babf6c7e8ba2c9ed`.
+- P10-2709 is now 5/7 (71%). Executable validation remains pending; CI runs on these commits have repeatedly been cancelled before allocating jobs.
