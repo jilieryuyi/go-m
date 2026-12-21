@@ -1200,7 +1200,7 @@
 
 ## 2026-12-22 continuation — P10-2611 WAL lock close-error cleanup aggregation
 - Extended the WAL acquisition failure matrix for the case where descriptor Close reports an error after durable publication and lifecycle-gate release has also failed. The regression injects a close error while closing the real descriptor, then injects owned-path removal failure.
-- Asserted errors.Is preserves both close and removal errors, cleanup still attempts the inode-verified unlink despite the reported close error, the underlying descriptor is closed, and the path remains when removal fails.
+- Asserted errors.Is preserves the lifecycle-gate release, close, and removal errors; cleanup still attempts the inode-verified unlink despite the reported close error; the underlying descriptor is closed; and the path remains when removal fails.
 - Added the regression/helper to the existing WAL coordination lock test file; no new test file or production change.
 - Test is authored but not executed. Go Run #25532 (50900911754) on previous HEAD e949497a32166b19b1f4a7a165b5e4d15e6157ce remains Pending with zero jobs; it does not validate this test commit.
 - P10-2611: 3/4 (75%).
