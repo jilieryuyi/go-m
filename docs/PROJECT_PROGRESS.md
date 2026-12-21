@@ -834,3 +834,6 @@
 
 
 - Follow-up test-fixture refinement: the valid-pool resource is represented as an idle, zero-lease entry so ResourcePool.Close is expected to invoke its cleanup callback. This avoids incorrectly expecting manager shutdown to forcibly release a caller-owned active lease.
+
+
+- Additional verification note: the synthetic entry now initializes its lifecycle notification channel because Close signals state transitions before invoking cleanup. This was corrected in commit f21e82e0 and recorded in the plan at fdc67b57. The current workflow run remains pending with no jobs allocated; validation is not yet complete.
