@@ -27,15 +27,25 @@ import (
  // removeWALRetentionQuarantineDirectoryIfUnchangedV1 only retires the
 // directory created by this attempt. A replaced path (for example, a symlink)
 // is preserved rather than passed to the remover.
-func removeWALRetentionQuarantineDirectoryIfUnchangedV1(path string, expected os.FileInfo, removeFile func(string) error) error {
- current, err := os.Lstat(path)
- if errors.Is(err, os.ErrNotExist) { return nil }
- if err != nil { return fmt.Errorf("inspect quarantine directory before cleanup: %w", err) }
- if expected == nil || !current.IsDir() || !os.SameFile(expected, current) {
-  return fmt.Errorf("WAL quarantine directory changed identity; preserving replacement at %q", path)
- }
- if err := removeFile(path); err != nil && !errors.Is(err, os.ErrNotExist) { return err }
- return nil
+func removeWALRetentionQuarantineDirectoryIfUnchangedV1(
+	path string,
+	expected os.FileInfo,
+	removeFile func(string) error,
+) error {
+	current, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("inspect quarantine directory before cleanup: %w", err)
+	}
+	if expected == nil || !current.IsDir() || !os.SameFile(expected, current) {
+		return fmt.Errorf("WAL quarantine directory changed identity; preserving replacement at %q", path)
+	}
+	if err := removeFile(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 // quarantineAndRemoveVerifiedWALSegmentV1 detaches the current pathname
