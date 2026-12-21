@@ -1,3 +1,13 @@
+## P10-2251 — Repair Linux WAL recovery test imports and CI formatting gate
+
+- [x] Restore runner execution evidence on the 2026-12-21 push workflow; verify checkout and Go 1.22.12 setup.
+- [x] Fix duplicate `bytes` import and missing `errors` import in the Linux WAL recovery process test; commit `1ac3e1f95a2bdbb75a3db3cc6ba02e84e6e235f2`.
+- [x] Capture the independent repository-wide gofmt gate failure and Vet diagnostic from run `50495362872`.
+- [ ] Verify follow-up run `50702415603` on the repair commit.
+- [ ] Resolve remaining tracked-Go-file formatting failures in module-sized batches; retain the global formatting gate.
+- [ ] Re-run vet, race, unit tests, fuzz campaigns, and pinned Unicode validation on one exact HEAD.
+- [ ] Resume P10-2237 direct validating-iterator normalization/accounting implementation and keep its tests consolidated in `runtime/table_iterator_test.go`.
+
 ## P10-2204 — Generic unification shape walker cycle guard
 
 - Fixed `genericUnificationCallbackShapePath` to track active type-pointer pairs and skip revisited pairs. Recursive record/list graphs no longer loop inside the shape walker, so `TestGenericUnificationPreservesCallbackResultVarianceOnRecursiveGraphs` finishes immediately instead of timing out.
