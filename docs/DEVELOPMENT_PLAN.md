@@ -115,5 +115,6 @@
 - [x] Add a generator-owned retry-cleanup callback, invoked on memoized terminal reads after releasing the generator mutex; serialize callback execution with the TransformRows cleanup mutex.
 - [x] Retain the source iterator through `closeTableIteratorOnceAttempt` only while its cleanup state remains pending. Completed cleanup diagnostics remain cached; retry success does not alter the published terminal result or rerun source reads/transforms.
 - [x] Add regression coverage to the existing `runtime/table_transform_rows_terminal_followup_test.go`; assert one source open/read, zero transforms after terminal read failure, one pending Close retry, and stable cached terminal diagnostics.
+- [x] Add a concurrent terminal-read regression in the same test file; block the first Close attempt, issue a second memoized read, and verify cleanup attempts serialize, the recovered attempt-local Close error is not sticky, and source reads are not replayed.
 - [ ] Run gofmt, focused TransformRows lifecycle tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the resulting exact SHA.
-- Status: 4/5 checkpoints complete (80%); implementation and regression authored on main, exact-HEAD runner-backed validation pending.
+- Status: 5/6 checkpoints complete (83%); sequential and concurrent regressions authored on main, exact-HEAD runner-backed validation pending.
