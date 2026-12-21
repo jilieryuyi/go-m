@@ -1814,3 +1814,51 @@ func TestWALRetentionQuarantineCleanupPreservesSubstitutedDirectoryV1(t *testing
 		t.Fatalf("original quarantine directory should remain empty and intact: entries=%v err=%v", entries, readDirErr)
 	}
 }
+
+
+func TestWALRetentionRecoveryCleanupPreservesSubstitutedEmptyDirectoryV1(t *testing.T) {
+	dir := t.TempDir()
+	quarantineDir := filepath.Join(dir, ".wal-retention-quarantine-empty")
+	originalDir := filepath.Join(dir, "original-empty-quarantine")
+	externalDir := t.TempDir()
+	if err := os.Mkdir(quarantineDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	swapped := false
+	syncWithDirectorySwap := func(path string) error {
+		if path == quarantineDir && !swapped {
+			swapped = true
+			if err := os.Rename(quarantineDir, originalDir); err != nil {
+				return err
+			}
+			if err := os.Symlink(externalDir, quarantineDir); err != nil {
+				return err
+			}
+		}
+		return syncResourceRecoveryTaskConsumerWALDirectoryV1(path)
+	}
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "empty-quarantine-directory-swap",
+		FileName: "selected.wal",
+		ByteSize: 1,
+		SHA256: sha256.Sum256([]byte("x")),
+	}
+	found, err := recoverQuarantinedWALRetentionSegmentV1(
+		dir, segment, os.Rename, os.Remove, syncWithDirectorySwap,
+	)
+	if err == nil || found {
+		t.Fatalf("substituted empty quarantine directory must fail closed: found=%v err=%v", found, err)
+	}
+	linkInfo, statErr := os.Lstat(quarantineDir)
+	if statErr != nil || linkInfo.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("replacement symlink should be preserved: info=%v err=%v", linkInfo, statErr)
+	}
+	originalInfo, statErr := os.Lstat(originalDir)
+	if statErr != nil || !originalInfo.IsDir() {
+		t.Fatalf("original empty quarantine directory should be preserved: info=%v err=%v", originalInfo, statErr)
+	}
+	entries, readErr := os.ReadDir(originalDir)
+	if readErr != nil || len(entries) != 0 {
+		t.Fatalf("original quarantine directory should remain empty: entries=%v err=%v", entries, readErr)
+	}
+}
