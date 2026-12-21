@@ -1920,3 +1920,25 @@ func TestResourcePoolStatusesReportValidationFailures(t *testing.T) {
 	}
 	if err := pool.Validate(); err == nil { t.Fatal("Validate should reject the same entries") }
 }
+
+
+func TestResourcePoolStatusValidationFailuresAreDeterministic(t *testing.T) {
+	pool := NewResourcePool()
+	pool.mu.Lock()
+	pool.entries["bad-leases"] = &resourcePoolEntry{key: "bad-leases", refs: 2, leases: map[uint64]resourceLeaseInfo{99: {owner: "late"}, 42: {owner: "early"}}}
+	pool.nextLeaseID = 1
+	pool.mu.Unlock()
+
+	first := pool.ResourceStatuses()
+	if len(first) != 1 { t.Fatalf("statuses = %+v, want one entry", first) }
+	for i := 0; i < 20; i++ {
+		got := pool.ResourceStatuses()
+		if len(got) != 1 || got[0].Failure != first[0].Failure {
+			t.Fatalf("status failure changed between snapshots: first=%q got=%+v", first[0].Failure, got)
+		}
+	}
+	want := "resource \\\"bad-leases\\\" reference count 2 does not match lease records 2\\nresource \\\"bad-leases\\\" has invalid lease id 42\\nresource \\\"bad-leases\\\" has invalid lease id 99"
+	if first[0].Failure != want {
+		t.Fatalf("Failure = %q, want deterministic ordered diagnostics %q", first[0].Failure, want)
+	}
+}

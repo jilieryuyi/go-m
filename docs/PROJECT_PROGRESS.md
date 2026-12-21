@@ -767,3 +767,9 @@
 
 - Restored the shared per-entry validation helper referenced by resource status snapshots and aggregate stats; Validate now delegates to the same implementation.
 - Exact-HEAD test and CI verification pending.
+
+
+## 2026-12-22 — P10-2584 deterministic lease diagnostics
+
+- Sorted lease IDs in shared entry validation to keep ResourceStatuses and Validate diagnostics deterministic.
+- Added a colocated regression for repeated snapshots and stable ordered lease errors. Exact-HEAD verification pending.

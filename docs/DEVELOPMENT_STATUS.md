@@ -1018,3 +1018,10 @@
 - Restored the missing resourcePoolEntryValidationFailures helper and made Validate, ResourceStatuses and Stats share it. This resolves an undefined-function compile failure in the preceding commit.
 - Existing tests remain colocated; exact-HEAD tests and CI pending.
 - P10-2583: 3/4 (75%).
+
+
+## 2026-12-22 continuation — P10-2584 deterministic lease diagnostics
+
+- Validation diagnostics now sort lease IDs before reporting invalid lease IDs, removing map-iteration-order nondeterminism in status snapshots and Validate.
+- Added colocated repeated-snapshot regression coverage. Exact-HEAD tests and CI pending.
+- P10-2584: 2/3 (implementation and regression committed; execution/CI pending).

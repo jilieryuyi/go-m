@@ -1770,3 +1770,11 @@
 - [x] Preserve deterministic key ordering and existing diagnostic messages; reuse current colocated regression coverage.
 - [ ] Run gofmt, focused ResourcePool/ResourceManager tests and exact-HEAD CI; repair any actionable failures.
 - Status: 3/4 checkpoints complete (compile-blocking implementation defect corrected; execution and CI validation pending).
+
+
+## P10-2584 — Deterministic lease validation diagnostics (2026-12-22)
+
+- [x] Sort lease IDs before producing validation failures so snapshots and Validate output are stable despite Go map iteration order.
+- [x] Add a colocated regression checking repeated status snapshots and ascending lease-ID diagnostics.
+- [ ] Run gofmt, focused ResourcePool/ResourceManager tests and exact-HEAD CI; repair actionable failures.
+- Status: 2/3 checkpoints complete (implementation and regression committed; execution and CI validation pending).

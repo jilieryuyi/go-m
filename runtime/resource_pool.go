@@ -622,7 +622,12 @@ func resourcePoolEntryValidationFailures(key string, entry *resourcePoolEntry, n
 	if !entry.creating && entry.refs > 0 && entry.cleanup == nil {
 		failures = append(failures, fmt.Errorf("resource %q has active leases but no cleanup callback", key))
 	}
+	leaseIDs := make([]uint64, 0, len(entry.leases))
 	for id := range entry.leases {
+		leaseIDs = append(leaseIDs, id)
+	}
+	sort.Slice(leaseIDs, func(i, j int) bool { return leaseIDs[i] < leaseIDs[j] })
+	for _, id := range leaseIDs {
 		if id == 0 || id > nextLeaseID {
 			failures = append(failures, fmt.Errorf("resource %q has invalid lease id %d", key, id))
 		}
