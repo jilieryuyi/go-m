@@ -108,6 +108,88 @@ func TestDistinctCloseReleasesPendingEqualityAndConfiguration(t *testing.T) {
 	}
 }
 
+// P10-2354: nested equality cleanup and the Distinct reservation refund are
+// independent owners; a failure in both must be retryable without replay.
+func TestDistinctCloseRetriesNestedEqualityAndReservationFailures(t *testing.T) {
+	childErr := errors.New("Distinct nested equality child cleanup failure")
+	ctx := NewEvaluationContext()
+	reservation := newRetainedByteReservation(ctx)
+	const retainedBytes = int64(128)
+	if err := reservation.Reserve(retainedBytes); err != nil {
+		t.Fatalf("reserve Distinct resources: %v", err)
+	}
+	child := &repeatedFailureEqualityCloseIterator{
+		failuresRemaining: 1,
+		failure: childErr,
+	}
+	iterator := &distinctTableIterator{
+		pendingEquality: &valueEqualityState{
+			pending: []valueEqualityPair{{leftTableIterator: child}},
+		},
+		resourceReservation: reservation,
+	}
+	source := &lifecycleTestIterator{}
+	iterator.inner = source
+
+	// Make the aggregate ledger too small for the independent Distinct
+	// reservation refund. Both cleanup owners should remain reachable.
+	if !ctx.releaseBytes(1) {
+		t.Fatal("failed to prepare aggregate reservation mismatch")
+	}
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, childErr) ||
+		!errors.Is(firstErr, ErrTableRetainedResourceCleanup) ||
+		!strings.Contains(firstErr.Error(), "Distinct retained resource release") {
+		t.Fatalf("first Close=%v, want nested equality and reservation diagnostics", firstErr)
+	}
+	if iterator.pendingEquality == nil || iterator.resourceReservation != reservation ||
+		reservation.Bytes() != retainedBytes || !child.pending || child.calls != 1 {
+		t.Fatalf("first cleanup lost owner: equality=%p reservation=%p bytes=%d child=(%d,%t)",
+			iterator.pendingEquality, iterator.resourceReservation, reservation.Bytes(), child.calls, child.pending)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly once", source.closeCalls)
+	}
+
+	// The child can now finish, but the still-corrupt ledger must keep only the
+	// reservation owner pending. The child callback must not be replayed.
+	secondErr := iterator.Close()
+	if !errors.Is(secondErr, ErrTableRetainedResourceCleanup) ||
+		!strings.Contains(secondErr.Error(), "Distinct retained resource release") ||
+		errors.Is(secondErr, childErr) {
+		t.Fatalf("second Close=%v, want only the outstanding reservation diagnostic", secondErr)
+	}
+	if iterator.pendingEquality != nil || iterator.resourceReservation != reservation ||
+		reservation.Bytes() != retainedBytes || child.calls != 2 || child.pending {
+		t.Fatalf("second cleanup state: equality=%p reservation=%p bytes=%d child=(%d,%t)",
+			iterator.pendingEquality, iterator.resourceReservation, reservation.Bytes(), child.calls, child.pending)
+	}
+
+	if err := ctx.consumeBytes(1); err != nil {
+		t.Fatalf("repair aggregate reservation balance: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("third Close after ledger repair=%v, want successful refund", err)
+	}
+	if iterator.pendingEquality != nil || iterator.resourceReservation != nil ||
+		reservation.Bytes() != 0 || reservation.Context() != nil || ctx.BytesConsumed() != 0 {
+		t.Fatalf("recovered owners: equality=%p reservation=%p bytes=%d context=%p consumed=%d",
+			iterator.pendingEquality, iterator.resourceReservation, reservation.Bytes(),
+			reservation.Context(), ctx.BytesConsumed())
+	}
+	if child.calls != 2 || source.closeCalls != 1 {
+		t.Fatalf("completed cleanup replayed: child calls=%d source closes=%d, want 2/1",
+			child.calls, source.closeCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("fourth Close=%v, want idempotent success", err)
+	}
+	if child.calls != 2 || source.closeCalls != 1 {
+		t.Fatalf("idempotent Close replayed callbacks: child calls=%d source closes=%d",
+			child.calls, source.closeCalls)
+	}
+}
+
 // P10-1954: Distinct must retain a failed reservation token after dropping
 // duplicate-detection state, so a later Close can retry the exact refund
 // without closing the source twice.
