@@ -4066,3 +4066,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Reviewed Issue #12: 530 Runtime failures on ancestor `45793e8` span budget ownership, lazy adapters, NestedJoin pipelines, table semantics, WAL recovery and other families. Issue #3 explicitly defers speculative lazy-table accounting changes until those failures are understood and mandatory gates can execute. No speculative production change was made in this checkpoint.
 - Local clone/test execution was attempted but blocked by DNS resolution for github.com. No local Go test, gofmt, vet or race result is claimed.
 - P10-2423 through P10-2426 remain implemented/consolidated but unverified; P10-2426 is 4/6 (67%). Next action is owner-initiated Actions -> Go -> Run workflow on exact `main` SHA `4f794910137e65d4e8c90915d5e24a9bc6c98675`, then inspect job-level steps/logs and repair concrete failures without weakening gates.
+
+
+## 2026-12-21 checkpoint — NestedJoin FullOuter row-count assertion correction
+
+- Inspected the completed Race job log from Go #25006 / run `50807779152`. `TestNestedJoinMarksSynthesizedLeftColumnsNullable/full-outer` failed with 2 rows versus the test's expected 1.
+- The fixture has one unmatched left row and one unmatched right row. FullOuter correctly emits both; RightOuter and RightAnti emit one right-only row. Corrected the existing test in `runtime/table_join_schema_metadata_test.go` to expect two only for FullOuter, preserving checks that the synthesized left key is required-but-nullable and contains null in the right-only row.
+- Test-only correction committed on main as `1c1a6ec9603247e1d0e25152abca02a61f06ed0d`; plan tracking committed as `a943a52e81a7c6023ad10cbb421688d1538a7a8a`. No new test file or production change.
+- P10-2427 is 2/4 (50%); gofmt, focused test execution and exact-HEAD quality gates remain pending. Go #25057 / run `50821552702` still targets older SHA `0150ade8507e1667284eeaaef4e0b291b320eb00`; its jobs were all queued at last inspection, so it cannot validate these commits.
