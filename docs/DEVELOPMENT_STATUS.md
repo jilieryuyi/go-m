@@ -2948,3 +2948,6 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - Progress: 3/5 checkpoints (60%); executable validation pending.
 
 - P10-2348 follow-up now injects a retained-byte refund failure concurrently with pending Equality/source cleanup. It checks token retention, ledger restoration, successful refund on retry, and stable historical diagnostics. No production change or new test file; execution remains unverified.
+
+
+- P10-2348 follow-up: added a regression in the existing Group lifecycle test file verifying closed Next returns both retryable child-cleanup and retained-reservation refund diagnostics ahead of a canceled caller context, caches the closed result without re-invoking cleanup, and leaves both owners available for a later Close retry. No new test file or production change. Progress: 4/6 checkpoints (67%); gofmt and executable validation remain pending.
