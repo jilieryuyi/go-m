@@ -1689,3 +1689,12 @@
 - [x] Add TestResourcePoolRejectsMismatchedEntryKeys to the existing runtime/resource_pool_test.go.
 - [ ] Run gofmt, focused regression, all ResourcePool/ResourceManager tests, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI logs and repair actionable failures.
 - Status: 4/5 checkpoints complete (80%); code and regression committed, execution/CI validation pending.
+
+
+## P10-2574 — Detect relocated ResourcePool entries during lease release (2026-12-22)
+
+- [x] Audit found releaseEntry silently treated an entry moved under a different map key as a stale lease, caching a nil Release result while leaving the lease/reference active.
+- [x] Scan for the exact entry pointer when its recorded key lookup misses; report map-key corruption if found under another key, while preserving harmless stale-lease behavior when the entry is truly absent/replaced.
+- [x] Add TestResourceLeaseReleaseRejectsMismatchedEntryKey to the existing runtime/resource_pool_test.go; assert error and no lease/ref mutation.
+- [ ] Run gofmt, focused regression, all ResourcePool/ResourceManager tests, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI logs and repair actionable failures.
+- Status: 4/5 checkpoints complete (80%); code and regression committed, execution/CI validation pending.
