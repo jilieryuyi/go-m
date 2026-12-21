@@ -3809,3 +3809,13 @@ See `docs/P10-2249.md`, `docs/P10-2237.md`, `docs/QUALITY_GATES.md`, Issue #2, a
 - [ ] Resume Issue #3 implementation only after validation is executable and observable.
 
 See `docs/P10-2250.md`, `docs/P10-2249.md`, `docs/QUALITY_GATES.md`, and Issues #2/#3.
+
+
+## P10-2255 — Contain Group child cleanup-state probe panics
+
+- [x] Audit lazy and local-streaming Group child Close ownership handling against the shared iterator cleanup contract.
+- [x] Route failed child Close state inspection through `retainTableIteratorAfterCloseFailure` so panicking optional probes are contained and ownership is retained conservatively.
+- [x] Preserve attempt-local cleanup errors and completed cleanup diagnostics consistently in both Group iterator implementations.
+- [x] Add consolidated regression coverage for both Group iterator shapes, including repeated Close after a panicking cleanup-state probe.
+- [ ] Run gofmt and focused Group cleanup tests.
+- [ ] Run runtime/full tests, race, vet, fuzz, Unicode checks, and exact-HEAD CI; record results without weakening gates.
