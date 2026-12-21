@@ -1182,3 +1182,12 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 ## 2026-12-22 continuation — canonical identity parser coverage
 
 - Added additional malformed encodings and asserted rejected sidecars are preserved and startup locks are cleaned.
+
+
+
+## 2026-12-22 — P10-2669 WAL identity pathname revalidation
+
+- Closed a replacement window in the WAL identity sidecar loader: after bounded read and descriptor close, the pathname must still identify the regular-file inode that was opened.
+- Added a deterministic replacement-inode regression in the existing WAL file test suite; the replacement remains byte-for-byte intact.
+- This storage-hardening increment does not change the whole-project completion estimate; broader Power Query M conformance remains the dominant unfinished work.
+- Exact-HEAD gofmt/unit/race/vet/fuzz/Unicode/runner-smoke validation is pending; no test pass is claimed.

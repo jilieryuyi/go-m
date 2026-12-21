@@ -1423,3 +1423,12 @@
 ## 2026-12-22 continuation — P10-2668
 
 - Expanded malformed identity coverage to include case normalization, invalid alphabet, truncation and overlength; each case verifies residue preservation and writer-lock cleanup.
+
+
+
+## 2026-12-22 continuation — P10-2669 WAL identity pathname revalidation
+
+- Starting exact main HEAD: 467cad5e79e64b5b6fecdf6e08be7717e6536c39. Go workflow #25700 was Pending with zero jobs assigned when inspected; this is runner allocation evidence, not a test result.
+- Added a post-read/post-close Lstat + SameFile check so a sidecar replaced during the bounded read is rejected rather than silently adopting the detached inode's identity.
+- Added one deterministic replacement-inode regression in the existing WAL identity test file. No new test file.
+- Validation remains pending; no gofmt, unit, race, vet, fuzz or Unicode pass is claimed.

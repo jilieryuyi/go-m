@@ -198,6 +198,7 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) loadOrCreateIdentityLocked() err
 		closeErr := file.Close()
 		if readErr != nil { return fmt.Errorf("read WAL identity sidecar: %w", readErr) }
 		if closeErr != nil { return fmt.Errorf("close WAL identity sidecar: %w", closeErr) }
+		if err := validateResourceRecoveryTaskConsumerWALIdentityPathV1(identityPath, openedInfo); err != nil { return err }
 		if int64(len(data)) > resourceRecoveryTaskConsumerWALIdentityMaxBytesV1 {
 			return fmt.Errorf("WAL identity sidecar exceeds maximum size of %d bytes", resourceRecoveryTaskConsumerWALIdentityMaxBytesV1)
 		}
@@ -229,6 +230,20 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) loadOrCreateIdentityLocked() err
 		return fmt.Errorf("sync WAL identity directory: %w", err)
 	}
 	w.instanceID = value
+	return nil
+}
+
+
+// validateResourceRecoveryTaskConsumerWALIdentityPathV1 rejects a sidecar
+// pathname that was replaced while its opened descriptor was being read.
+func validateResourceRecoveryTaskConsumerWALIdentityPathV1(path string, expected os.FileInfo) error {
+	current, err := os.Lstat(path)
+	if err != nil {
+		return fmt.Errorf("stat WAL identity sidecar after read: %w", err)
+	}
+	if !current.Mode().IsRegular() || !os.SameFile(expected, current) {
+		return fmt.Errorf("WAL identity sidecar changed while reading")
+	}
 	return nil
 }
 

@@ -414,3 +414,36 @@ func TestFileResourceRecoveryTaskConsumerWALV1RejectsNonCanonicalIdentitySidecar
 		})
 	}
 }
+
+
+// A replacement installed while the sidecar descriptor is being read must
+// not cause the opener to adopt the detached inode's identity.
+func TestWALIdentitySidecarRejectsPathReplacementAfterRead(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "events.wal.identity")
+	replacement := filepath.Join(dir, "replacement.identity")
+	if err := os.WriteFile(path, []byte(strings.Repeat("a", 64)+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	expected, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replacementData := []byte(strings.Repeat("b", 64) + "\n")
+	if err := os.WriteFile(replacement, replacementData, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(replacement, path); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateResourceRecoveryTaskConsumerWALIdentityPathV1(path, expected); err == nil || !strings.Contains(err.Error(), "changed while reading") {
+		t.Fatalf("replacement validation error=%v, want path identity rejection", err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(got, replacementData) {
+		t.Fatalf("replacement sidecar was modified: data=%q err=%v", got, err)
+	}
+}

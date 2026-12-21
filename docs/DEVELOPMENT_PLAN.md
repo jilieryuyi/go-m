@@ -2544,3 +2544,13 @@
 - [x] Assert failed opens release their writer lock; keep cases in the existing WAL file test suite.
 - [ ] Run gofmt, focused WAL file tests, Runtime Unit/Race, Vet and exact-HEAD CI.
 - Status: regression committed; runner-backed validation pending.
+
+
+
+## P10-2669 — Revalidate WAL identity pathname after bounded read (2026-12-22)
+
+- [x] Audit the identity loader's Lstat/open/descriptor validation and bounded read; identify that a pathname replacement during the read could leave the opener adopting an identity from a detached inode.
+- [x] Revalidate the sidecar pathname against the opened descriptor's captured file identity after the read and close complete.
+- [x] Add a deterministic inode-replacement regression to the existing WAL identity test file; assert rejection and byte-for-byte preservation of the replacement. No new test file.
+- [ ] Run gofmt, focused WAL file tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
+- Status: 3/4 checkpoints complete (75%); source and colocated regression committed, runner-backed validation pending.
