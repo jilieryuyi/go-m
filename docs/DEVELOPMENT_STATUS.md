@@ -1752,3 +1752,6 @@
 - P10-2704: 2/3 (67%); filesystem error/race review and executable validation remain pending.
 
 - Extended P10-2704 directory-discovery regression: dangling symlinks and regular files with the quarantine prefix are explicitly rejected as directories, in addition to symlinked directories.
+
+- Follow-up defensive coverage: added a colocated regression proving nil DirEntry values and unrelated directory names are ignored without being mistaken for quarantine directories. Kept coverage in the existing WAL retention finalizer test file.
+- P10-2704: 3/4 (75%). Implementation, symlink/non-directory cases, and defensive-input coverage are complete; gofmt, focused/runtime tests, Vet, and exact-HEAD CI validation remain pending.
