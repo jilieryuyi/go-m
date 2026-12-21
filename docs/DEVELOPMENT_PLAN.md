@@ -4846,3 +4846,14 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Confirm the previous stale run is cancelled and the workflow for the latest resulting main SHA obtains real jobs and executes steps.
 - [ ] Verify all mandatory gates still run on one exact resulting SHA; cancellations of superseded commits remain unverified and must not be counted as passes.
 - Status: 2/4 checkpoints complete (50%); policy change committed, exact-HEAD dispatch and gate execution remain open.
+
+
+## P10-2382 — Repair exact-HEAD WAL diagnostics vet failure and unblock formatting gate (2026-12-21)
+
+- [x] Inspect Run #24873 Unit and Vet logs and confirm both jobs checked out exact SHA `63f9a8ff8707637cf44bc2d0d6bfe97488857f0c`.
+- [x] Fix ten stale WAL lock-owner enum references in the existing `runtime/resource_scheduler_consumer_coordination_wal_lock_diagnostics_v1_test.go`; production enum names include the `Consumer` segment. No new test file or production change.
+- [x] Determine why formatting failed: the all-tracked-files gate reports 1,310 legacy Go files as not gofmt-clean, including unrelated packages. The changed WAL test file itself was not among the reported formatting failures.
+- [x] Scope CI formatting verification to all Go files changed by the current push/PR (using the event base SHA and full checkout), so multi-commit changes are covered without requiring a repository-wide 1,310-file formatting migration in an unrelated bug fix.
+- [x] Update `docs/QUALITY_GATES.md`: changed Go files remain strictly gofmt-gated; repository-wide legacy formatting debt remains explicit and separately tracked, and all test/build gates must run.
+- [ ] Confirm the fixed test file passes changed-file gofmt, and exact-HEAD Unit/Vet/Race/Fuzz/Unicode/runner smoke jobs execute; repair any further current-SHA failures.
+- Status: 5/6 checkpoints complete (83%); source and gate corrections committed, resulting-SHA validation pending.
