@@ -22,7 +22,7 @@ func TestInspectWALLockOwnerV1ClassifiesProcessIdentityWithoutMutation(t *testin
 		{name: "exited", metadata: "pid=42\nprocess_start_ticks=100\nprocess_boot_id=" + boot + "\n", identityErr: errResourceRecoveryTaskConsumerWALProcessNotFoundV1, want: ResourceRecoveryTaskWALLockOwnerExitedV1},
 		{name: "zombie", metadata: "pid=42\nprocess_start_ticks=100\nprocess_boot_id=" + boot + "\n", identity: resourceRecoveryTaskConsumerWALProcessIdentityV1{PID: 42, StartTicks: 100, BootID: boot, State: 'Z'}, want: ResourceRecoveryTaskWALLockOwnerExitedV1},
 		{name: "procfs metadata missing", metadata: "pid=42\nprocess_start_ticks=100\nprocess_boot_id=" + boot + "\n", identityErr: os.ErrNotExist, want: ResourceRecoveryTaskConsumerWALLockOwnerUnknownV1},
-		{name: "identity unavailable", metadata: "pid=42\nprocess_start_ticks=100\nprocess_boot_id=" + boot + "\n", identityErr: errors.New,"procfs unavailable"), want: ResourceRecoveryTaskWALLockOwnerUnknownV1},
+		{name: "identity unavailable", metadata: "pid=42\nprocess_start_ticks=100\nprocess_boot_id=" + boot + "\n", identityErr: errors.New("procfs unavailable"), want: ResourceRecoveryTaskWALLockOwnerUnknownV1},
 		{name: "pid only", metadata: "pid=42\n", want: ResourceRecoveryTaskWALLockOwnerUnknownV1},
 		{name: "duplicate key", metadata: "pid=42\npid=43\n", want: ResourceRecoveryTaskWALLockOwnerMalformedV1},
 		{name: "invalid pid", metadata: "pid=0\n", want: ResourceRecoveryTaskWALLockOwnerMalformedV1},

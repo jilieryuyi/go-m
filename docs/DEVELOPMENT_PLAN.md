@@ -4818,3 +4818,11 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - Ran gofmt on the existing test file and committed the formatting-only correction as 684c94886c4c0a3a91062229c76bd0cbfef57e4f. Test behavior and assertions are unchanged; no test file was added.
 - The push triggered Go run #24866 (50780321160) on this exact SHA. At inspection it was Pending and had no dispatched jobs yet.
 - P10-2379 remains 3/5 (60%) until focused tests and all required exact-HEAD gates execute and pass.
+
+
+### P10-2379 checkpoint — repair WAL lock diagnostics test syntax (2026-12-21)
+
+- Run 50779270647 (source SHA 92badd1a4575674decb80c43eb53e6c082dd9215) started its Static Analysis job; `go vet ./...` failed to parse `runtime/resource_scheduler_consumer_coordination_wal_lock_diagnostics_v1_test.go:25:155` due to a malformed `errors.New` test fixture expression. Race step was consequently skipped by the workflow's fail-fast shell.
+- Confirmed the same malformed fixture exists on then-current main `d8a02d1fb29372931d6b266ac3ab24f3c8d4eb81`. Corrected it to `errors.New("procfs unavailable")` in the existing WAL diagnostics test file; no new test file or production behavior change.
+- The failing run is on an older SHA; this fix requires exact-resulting-HEAD Unit, Vet, Race, Fuzz and Unicode validation. Do not treat the stale run as current-HEAD validation.
+- P10-2379 remains 3/5 pending focused and full exact-HEAD execution.

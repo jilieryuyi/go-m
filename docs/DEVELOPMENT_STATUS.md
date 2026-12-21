@@ -3438,3 +3438,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Corrected gofmt violations in the existing runtime/table_incremental_execution_batch_claim_test.go; verified the fetched committed file has standard gofmt layout. The correction changes formatting only and preserves test logic.
 - Exact-HEAD Go run #24866 (50780321160) was created for this SHA and was Pending with no jobs at inspection. No focused, Unit, Vet, Race, Fuzz, or Unicode pass is claimed.
 - P10-2379 remains 3/5 (60%); the gofmt correction is committed, but focused and mandatory quality-gate checkpoints remain open.
+
+
+### P10-2379 follow-up — WAL lock diagnostics syntax repair (2026-12-21)
+
+- Found a concrete parser error from `go vet ./...` in Run 50779270647: `runtime/resource_scheduler_consumer_coordination_wal_lock_diagnostics_v1_test.go:25:155`, caused by an invalid `errors.New` expression in the "identity unavailable" fixture.
+- Repaired the fixture to call `errors.New("procfs unavailable")` in the existing WAL diagnostics test file. Scope is test syntax only; no production code and no extra test file.
+- The error was observed on SHA 92badd1; current pre-fix main was d8a02d1. The correction is not verified until all mandatory gates complete on its resulting exact SHA.
+- P10-2379 remains 3/5 (60%); focused tests, Unit, Vet, Race, Fuzz and pinned Unicode validation remain open.
