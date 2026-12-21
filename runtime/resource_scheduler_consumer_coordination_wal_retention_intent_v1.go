@@ -63,9 +63,14 @@ func ValidateResourceRecoveryTaskConsumerWALRetentionIntentV1(intent ResourceRec
 	if intent.Anchor.Version == 0 && intent.Anchor != (ResourceRecoveryTaskConsumerWALRetentionAnchorV1{}) {
 		return fmt.Errorf("partial WAL retention intent anchor")
 	}
+	if intent.Anchor.Version == 0 && intent.WALPrefixHash != ([32]byte{}) {
+		return fmt.Errorf("WAL retention intent has a prefix digest without an Anchor")
+	}
 	if intent.Anchor.Version != 0 {
 		if err := ValidateResourceRecoveryTaskConsumerWALRetentionAnchorV1(intent.Anchor); err != nil { return fmt.Errorf("invalid WAL retention intent anchor: %w", err) }
-		if intent.WALPrefixHash == ([32]byte{}) || intent.Anchor.WALPrefixHash != intent.WALPrefixHash {
+		// A zero field is accepted only for V1 intents written before the
+		// explicit prefix-digest binding was added. New intents always persist it.
+		if intent.WALPrefixHash != ([32]byte{}) && intent.Anchor.WALPrefixHash != intent.WALPrefixHash {
 			return fmt.Errorf("WAL retention intent prefix digest does not match its Anchor")
 		}
 		if intent.Anchor.StreamID != intent.StreamID || intent.Anchor.ThroughSequence != intent.CheckpointThroughSequence ||
