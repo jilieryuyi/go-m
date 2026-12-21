@@ -5432,9 +5432,10 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 
 - [x] Trace the Race failure in `TestNestedJoinMarksSynthesizedLeftColumnsNullable` to its join-kind fixture: FullOuter has one unmatched left row and one unmatched right row, so its correct output count is two; RightOuter and RightAnti remain one for this fixture.
 - [x] Update the existing schema metadata test to assert the per-kind row count while retaining the synthesized nullable left-key assertions.
-- [ ] Run canonical gofmt and the focused NestedJoin schema metadata test group on exact main HEAD.
+- [x] Apply canonical gofmt to the existing `runtime/table_join_schema_metadata_test.go`; normalize composite-literal spacing, control-flow blocks, and blank lines without changing test semantics.
+- [ ] Run the focused NestedJoin schema metadata test group on exact main HEAD.
 - [ ] Complete exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner-smoke gates; fix actionable failures without weakening assertions.
-- Status: 2/4 checkpoints complete (50%); this is a test-contract correction only, not a production behavior change, and remains CI-gated.
+- Status: 3/5 checkpoints complete (60%); formatting is committed, focused execution and full exact-HEAD acceptance remain CI-gated.
 
 
 ## P10-2428 — Exact-main validation and consolidated Runtime regression acceptance (2026-12-21)
