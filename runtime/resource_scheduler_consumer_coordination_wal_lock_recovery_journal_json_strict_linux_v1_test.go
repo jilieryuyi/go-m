@@ -40,7 +40,7 @@ func TestRejectDuplicateWALRecoveryJournalJSONKeysV1(t *testing.T) {
 		{name: "duplicate inside array object", data: "{\"items\":[{\"phase\":\"prepared\",\"phase\":\"complete\"}]}", wantErr: true},
 		{name: "escaped equivalent key", data: "{\"a\":1,\"\\u0061\":2}", wantErr: true},
 		{name: "case-insensitive field alias", data: "{\"version\":1,\"Version\":2}", wantErr: true},
-		{name: "unicode simple-fold field alias", data: "{"K":1,"\\u212A":2}", wantErr: true},
+		{name: "unicode simple-fold field alias", data: "{\"K\":1,\"\\u212A\":2}", wantErr: true},
 		{name: "trailing JSON value", data: "{\"phase\":\"prepared\"} {\"phase\":\"complete\"}", wantErr: true},
 		{name: "truncated object", data: "{\"identity\":{\"digest\":\"abc\"}", wantErr: true},
 	}
