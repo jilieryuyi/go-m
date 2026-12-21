@@ -2489,3 +2489,13 @@
 - [x] Add an oversized-sidecar regression to the existing WAL file test file; assert rejection and preservation of the sidecar. No new test file.
 - [ ] Run gofmt, focused WAL file tests, Runtime Unit/Race, Vet and exact-HEAD CI.
 - Status: implementation and colocated regression prepared; runner-backed validation pending.
+
+
+## P10-2663 — Preserve replaced WAL identity sidecars during failed-create cleanup (2026-12-22)
+
+- [x] Audit failed WAL identity sidecar creation cleanup; found unconditional pathname removal after write/sync failure.
+- [x] Capture the created descriptor identity and compare it with the current path before cleanup; refuse to remove a replacement inode.
+- [x] Sync the parent directory after removing the owned partial sidecar.
+- [x] Add colocated tests for replacement preservation and successful owned-partial cleanup.
+- [ ] Run gofmt, focused WAL file tests, Runtime Unit/Race, Vet and exact-HEAD CI.
+- Status: implementation and regression committed; runner-backed validation pending.

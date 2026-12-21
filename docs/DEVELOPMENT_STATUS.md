@@ -1385,3 +1385,11 @@
 - Added an oversized 1 MiB sidecar regression in the existing WAL file test file. It verifies fast rejection and that the evidence file is not modified.
 - No local Go test run is claimed; runner-backed validation remains pending.
 - P10-2662 implementation and regression committed; validation pending.
+
+
+## 2026-12-22 continuation — P10-2663
+
+- Fixed failed WAL identity sidecar creation cleanup: write/sync failure now closes and identifies the descriptor, checks that the path still names the same regular-file inode, and only then removes the partial file and syncs its parent directory.
+- A replaced path is preserved and reported rather than blindly unlinked.
+- Added two regression cases to the existing WAL file test file. No new test file.
+- No local Go tests are claimed; exact-HEAD CI remains pending.

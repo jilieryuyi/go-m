@@ -1152,3 +1152,8 @@
 ## 2026-12-22 continuation — WAL identity sidecar read bound
 
 The WAL instance identity sidecar now has an explicit 65-byte maximum (64 lowercase hex digits plus newline). Loading rejects oversized descriptor sizes and reads at most 66 bytes to detect concurrent growth. Regression coverage is colocated in the existing WAL file test suite. Validation is pending exact-HEAD CI.
+
+
+## 2026-12-22 continuation — WAL identity failed-create cleanup
+
+Failed creation of a WAL identity sidecar now performs inode-aware cleanup. It refuses to remove a path that has been replaced since the descriptor was created and syncs the parent directory after removing an owned partial file. Replacement-preservation and owned-cleanup tests are colocated in the existing WAL file test suite.
