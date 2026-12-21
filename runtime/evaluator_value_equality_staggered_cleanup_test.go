@@ -257,3 +257,51 @@ func TestValueEqualityCloseRetainsCursorWithoutCleanupProbe(t *testing.T) {
 		t.Fatalf("terminal Close replayed callback: calls=%d", cursor.closeCalls)
 	}
 }
+
+
+// A failed reservation refund must leave the token attached even after all
+// nested cursors and frames have been detached, so a later Close can retry it.
+func TestValueEqualityCloseRetriesPendingReservationRelease(t *testing.T) {
+	const retained = valueEqualityPairRetainedBytes
+	ctx := NewEvaluationContext()
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(retained); err != nil {
+		t.Fatalf("reserve equality frame: %v", err)
+	}
+	state := &valueEqualityState{
+		pending: []valueEqualityPair{{}},
+		pendingReservation: reservation,
+	}
+
+	// Simulate an inconsistent aggregate balance. Release must fail without
+	// marking the reservation released or dropping its exact ownership token.
+	if !ctx.releaseBytes(retained) {
+		t.Fatal("failed to prepare aggregate balance mismatch")
+	}
+	firstErr := state.Close()
+	if firstErr == nil || !strings.Contains(firstErr.Error(), "smaller than retained reservation release") {
+		t.Fatalf("first Close=%v, want reservation release diagnostic", firstErr)
+	}
+	if state.pendingReservation != reservation || reservation.Bytes() != retained ||
+		state.pending != nil {
+		t.Fatalf("first Close lost reservation ownership: token=%p bytes=%d frames=%d",
+			state.pendingReservation, reservation.Bytes(), len(state.pending))
+	}
+
+	// Restore the aggregate charge and retry. The original token must refund
+	// exactly its own balance and become detached only after success.
+	if err := ctx.consumeBytes(retained); err != nil {
+		t.Fatalf("restore aggregate balance: %v", err)
+	}
+	if err := state.Close(); err != nil {
+		t.Fatalf("second Close=%v, want reservation recovery", err)
+	}
+	if state.pendingReservation != nil || reservation.Bytes() != 0 ||
+		reservation.Context() != nil || ctx.BytesConsumed() != 0 {
+		t.Fatalf("recovered reservation: owner=%p bytes=%d context=%p consumed=%d",
+			state.pendingReservation, reservation.Bytes(), reservation.Context(), ctx.BytesConsumed())
+	}
+	if err := state.Close(); err != nil {
+		t.Fatalf("third Close=%v, want idempotent success", err)
+	}
+}
