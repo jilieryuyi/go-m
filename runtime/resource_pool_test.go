@@ -987,6 +987,10 @@ func TestResourcePoolCloseDuringFactoryRollsBackWithoutPublishingLease(t *testin
 	if stats := pool.Stats(); stats.Entries != 0 || stats.ActiveLeases != 0 || stats.Creating != 0 {
 		t.Fatalf("pool retained a published resource after close race: %+v", stats)
 	}
+	events := pool.LifecycleEvents()
+	if got := events[len(events)-1].To; got != ResourcePoolEntryInvalid {
+		t.Fatalf("final lifecycle state = %q, want invalid after successful rollback", got)
+	}
 }
 
 func TestResourcePoolCloseRaceRollbackFailureRemainsRetryable(t *testing.T) {
@@ -1023,6 +1027,10 @@ func TestResourcePoolCloseRaceRollbackFailureRemainsRetryable(t *testing.T) {
 	}
 	if stats := pool.Stats(); stats.Entries != 1 || stats.FailedCleanup != 1 || stats.ActiveLeases != 0 {
 		t.Fatalf("rollback failure was not retained for retry: %+v", stats)
+	}
+	events := pool.LifecycleEvents()
+	if got := events[len(events)-1].To; got != ResourcePoolEntryCleanupFailed {
+		t.Fatalf("final lifecycle state = %q, want cleanup-failed after rollback failure", got)
 	}
 	if err := pool.RetryCleanup(context.Background(), "close-factory-rollback"); err != nil { t.Fatalf("RetryCleanup: %v", err) }
 	if stats := pool.Stats(); stats.Entries != 0 { t.Fatalf("entry remains after retry: %+v", stats) }
