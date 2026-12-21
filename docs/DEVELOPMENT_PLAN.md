@@ -1522,3 +1522,11 @@
 - [x] Add a colocated regression in runtime/resource_manager_test.go: acquire two primary resources in separate pools sharing one dependency, make the dependency cleanup fail once during Close, and assert both primary cleanups run once, dependency cleanup recovers exactly once, and the manager closes fully with valid invariants.
 - [ ] Run gofmt, focused shared-dependency-close regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
+
+
+## P10-2554 — Concurrent parent releases serialize shared dependency cleanup (2026-12-22)
+
+- [x] Audit concurrent identical dependency acquisition and sequential shared-parent release coverage; identify missing simultaneous release of distinct parents sharing one dependency.
+- [x] Add a colocated regression in runtime/resource_manager_test.go: release both parent leases concurrently, hold the shared dependency cleanup callback in flight, assert it is entered exactly once, then verify both releases complete and manager invariants are clean.
+- [ ] Run gofmt, focused concurrent-shared-release regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
