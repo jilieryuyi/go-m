@@ -503,3 +503,10 @@
 ## 2026-12-22 — P10-2523 Close-to-retry handoff
 
 - Added a regression for Close-owned cleanup failure followed by a waiting RetryCleanup successfully recovering the same entry. P10-2523: 3/4 (75%); exact-HEAD validation pending.
+
+
+## 2026-12-22 — P10-2536 dependency reservation validation
+
+- ResourceManager.Validate now checks the lifecycle bookkeeping behind dependency graph declarations: reservation counts must be positive and declared, committed declarations must exist, and provisional declarations must still have an in-flight reservation.
+- Added a colocated test for a valid in-flight declaration and four invalid states. Existing runtime test file reused; no file proliferation.
+- Implementation and regression committed as 5555612c and 05375ba2. Exact-HEAD test and CI validation remain pending; P10-2536: 3/4 (75%).
