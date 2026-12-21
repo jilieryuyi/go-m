@@ -19,6 +19,9 @@ import (
 
 const resourceRecoveryTaskConsumerWALManifestVersionV1 = 1
 
+// Keep manifest decoding bounded even if the file is replaced or grows while read.
+const resourceRecoveryTaskConsumerWALManifestMaxBytesV1 int64 = 16 << 20
+
 var (
 	ErrResourceRecoveryTaskConsumerWALManifestConflict = errors.New("WAL manifest generation conflict")
 	ErrResourceRecoveryTaskConsumerWALManifestLocked = errors.New("WAL manifest is locked")
@@ -350,12 +353,20 @@ func readWALManifestFileV1(file resourceRecoveryTaskConsumerWALManifestReaderV1)
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("WAL manifest is not a regular file")
 	}
+	if info.Size() > resourceRecoveryTaskConsumerWALManifestMaxBytesV1 {
+		return nil, fmt.Errorf("WAL manifest exceeds maximum size of %d bytes", resourceRecoveryTaskConsumerWALManifestMaxBytesV1)
+	}
 	if err := file.Chmod(0600); err != nil {
 		return nil, fmt.Errorf("secure opened WAL manifest: %w", err)
 	}
-	data, err = io.ReadAll(file)
+	// The Stat size check is only an early rejection: the opened file may grow
+	// after Stat, so cap the actual read and consume at most one detection byte.
+	data, err = io.ReadAll(io.LimitReader(file, resourceRecoveryTaskConsumerWALManifestMaxBytesV1+1))
 	if err != nil {
 		return nil, fmt.Errorf("read opened WAL manifest: %w", err)
+	}
+	if int64(len(data)) > resourceRecoveryTaskConsumerWALManifestMaxBytesV1 {
+		return nil, fmt.Errorf("WAL manifest exceeds maximum size of %d bytes", resourceRecoveryTaskConsumerWALManifestMaxBytesV1)
 	}
 	return data, nil
 }

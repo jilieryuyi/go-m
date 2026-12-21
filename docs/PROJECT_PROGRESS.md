@@ -1126,3 +1126,11 @@
 
 - Manifest lock acquisition now distinguishes an actual directory lock from regular-file and symlink collisions, avoiding misleading full-timeout waits on invalid paths.
 - Added colocated regressions for both invalid path types and verified by source readback after commit; Go tests have not been run.
+
+
+## 2026-12-22 — P10-2660 WAL Manifest bounded reads
+
+- Hardened the authoritative WAL Manifest loader against unbounded allocation: a 16 MiB maximum is checked against descriptor metadata and enforced again during the actual read with one extra detection byte for concurrent file growth.
+- Added regressions to the existing Manifest test file for both oversized declared size and growth after Stat. No additional test file.
+- Whole-project completion estimate is unchanged from the repository's prior baseline; this narrow storage-hardening increment does not establish broader M-language conformance. Capability-area estimates require a fresh conformance inventory rather than extrapolation from task count.
+- Validation: no local gofmt/test/race/vet execution is available through the GitHub repository connector; exact-HEAD CI remains pending and must be reconciled separately.

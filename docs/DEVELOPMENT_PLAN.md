@@ -2470,3 +2470,13 @@
 - [x] Add colocated regressions for regular-file and symlink lock paths; preserve both invalid paths.
 - [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet and exact-HEAD CI.
 - Status: implementation and regressions committed; runner validation pending.
+
+
+## P10-2660 — Bound WAL Manifest file reads (2026-12-22)
+
+- [x] Audit the Manifest loader and identify unbounded `io.ReadAll` on the authoritative manifest file.
+- [x] Reject files whose opened-descriptor size already exceeds 16 MiB.
+- [x] Bound the actual read to 16 MiB plus one detection byte, covering growth after the initial Stat.
+- [x] Add colocated regressions for oversized declared size and post-Stat file growth; assert the reader closes exactly once and does not return oversized data. No new test file.
+- [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; fix actionable failures.
+- Status: 4/5 checkpoints complete (80%); source and regression committed, runner-backed validation pending.

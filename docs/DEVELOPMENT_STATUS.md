@@ -1351,3 +1351,12 @@
 - Audited mkdir contention handling: EEXIST also occurs when the lock path is a regular file or symlink, not only when another process owns a real lock directory.
 - Acquisition now Lstats the contended path and rejects non-directory/symlink paths immediately; a concurrently removed path is retried. No invalid path is modified.
 - Added regular-file and symlink regressions to the existing Manifest test file. Go runner validation pending.
+
+
+## 2026-12-22 continuation — P10-2660 WAL Manifest bounded reads
+
+- Audited the Manifest reader and found that it used unbounded `io.ReadAll` after validating only the file type. A malformed or externally replaced Manifest could therefore cause unbounded allocation before JSON validation.
+- Added a 16 MiB declared-size guard and a bounded 16 MiB + 1 byte read to detect growth after Stat without unbounded memory use.
+- Added two colocated regressions in the existing WAL Manifest test file: oversized descriptor-reported size and post-Stat growth. Both assert close-once behavior; the growth case also verifies the read stops at the detection byte.
+- No local Go toolchain is available through the GitHub connector. Formatting and Go tests are not claimed; exact-HEAD CI is pending runner allocation.
+- P10-2660: 4/5 (80%).

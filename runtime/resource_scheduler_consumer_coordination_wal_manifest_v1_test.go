@@ -1077,6 +1077,53 @@ func TestReadWALManifestFileV1ClosesAfterStatOrChmodFailure(t *testing.T) {
 	}
 }
 
+type walManifestFileInfoSizeOverrideV1 struct {
+	os.FileInfo
+	size int64
+}
+
+func (i walManifestFileInfoSizeOverrideV1) Size() int64 { return i.size }
+
+func TestReadWALManifestFileV1BoundsManifestSize(t *testing.T) {
+	manifestPath := filepath.Join(t.TempDir(), "manifest.json")
+	if err := os.WriteFile(manifestPath, []byte("manifest"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oversized := bytes.Repeat([]byte("x"), int(resourceRecoveryTaskConsumerWALManifestMaxBytesV1+1))
+	for _, tt := range []struct {
+		name string
+		info os.FileInfo
+		data []byte
+	}{
+		{name: "declared size", info: walManifestFileInfoSizeOverrideV1{FileInfo: info, size: resourceRecoveryTaskConsumerWALManifestMaxBytesV1 + 1}},
+		{name: "file grows after stat", info: info, data: oversized},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			file := &fakeWALManifestReaderV1{reader: bytes.NewReader(tt.data), info: tt.info}
+			got, readErr := readWALManifestFileV1(file)
+			if readErr == nil || !strings.Contains(readErr.Error(), "exceeds maximum size") {
+				t.Fatalf("read error=%v, want bounded-size rejection", readErr)
+			}
+			if len(got) != 0 {
+				t.Fatalf("oversized manifest returned %d bytes", len(got))
+			}
+			if file.closeCalls != 1 {
+				t.Fatalf("close called %d times, want 1", file.closeCalls)
+			}
+			if tt.name == "declared size" && file.chmodCalls != 0 {
+				t.Fatalf("Chmod called %d times before rejecting declared size, want 0", file.chmodCalls)
+			}
+			if tt.name == "file grows after stat" && file.reader.Len() != 0 {
+				t.Fatalf("reader retained %d bytes after bounded detection read", file.reader.Len())
+			}
+		})
+	}
+}
+
 func TestReadWALManifestFileV1RejectsNonRegularFile(t *testing.T) {
 	info, err := os.Stat(t.TempDir())
 	if err != nil { t.Fatal(err) }
