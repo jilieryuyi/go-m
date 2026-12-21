@@ -1,3 +1,12 @@
+## P10-2324 — Preserve pipeline source ownership across repeated Close failures
+
+- [x] Add a repeated-failure source fixture to the existing explicit-close pipeline suite.
+- [x] Exercise Group→Filter→Project→Distinct through public construction APIs; assert two failed root Close attempts retain retryability, the third completes cleanup, and later Close is idempotent.
+- [ ] Run gofmt, focused pipeline cleanup tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (67%); executable validation pending.
+
+See `docs/P10-2324.md`.
+
 ## P10-2323 — Retry transient source cleanup through Group→Filter→Project→Distinct
 
 - [x] Reuse the existing explicit-close pipeline regression file and add a source fixture that fails its first Close only.
