@@ -211,6 +211,41 @@ func TestResourcePoolCloseAggregatesFailuresInKeyOrder(t *testing.T) {
 	}
 }
 
+// A panic from a cleanup callback is converted into a retryable cleanup failure.
+func TestResourcePoolCloseRecoversCleanupPanicAndCanRetry(t *testing.T) {
+	pool := NewResourcePool()
+	var calls atomic.Int32
+	lease, _, err := pool.Acquire(context.Background(), "panic-close", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error {
+			if calls.Add(1) == 1 {
+				panic("cleanup exploded")
+			}
+			return nil
+		}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lease.Release(context.Background()); err == nil || !strings.Contains(err.Error(), "cleanup exploded") {
+		t.Fatalf("Release error = %v, want recovered cleanup panic", err)
+	}
+	if err := pool.Close(context.Background()); err == nil || !strings.Contains(err.Error(), "cleanup exploded") {
+		t.Fatalf("first Close error = %v, want retained panic failure", err)
+	}
+	if stats := pool.Stats(); !stats.Closed || stats.FailedCleanup != 1 {
+		t.Fatalf("stats after recovered panic = %+v, want one retryable failure", stats)
+	}
+	if err := pool.Close(context.Background()); err != nil {
+		t.Fatalf("Close retry after panic: %v", err)
+	}
+	if stats := pool.Stats(); stats.Entries != 0 || !stats.Closed {
+		t.Fatalf("final stats = %+v, want closed empty pool", stats)
+	}
+	if calls.Load() != 3 {
+		t.Fatalf("cleanup calls = %d, want 3 (release, failed close, successful retry)", calls.Load())
+	}
+}
+
 func TestResourcePoolCanceledWaiterDoesNotCreateDuplicate(t *testing.T) {
 	pool := NewResourcePool()
 	entered := make(chan struct{})
