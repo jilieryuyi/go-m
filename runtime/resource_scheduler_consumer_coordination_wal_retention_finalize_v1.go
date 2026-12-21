@@ -28,7 +28,8 @@ import (
  // atomically, verifies the moved inode, and only then unlinks it. A replaced
  // inode is left in quarantine for explicit recovery.
 func quarantineAndRemoveVerifiedWALSegmentV1(
- path string, expected os.FileInfo, renameFile func(string,string) error, removeFile func(string) error,
+ path string, segment ResourceRecoveryTaskConsumerWALSegmentV1, expected os.FileInfo,
+ renameFile func(string,string) error, removeFile func(string) error,
 ) (bool,error) {
  quarantineDir, err := os.MkdirTemp(filepath.Dir(path), ".wal-retention-quarantine-")
  if err != nil { return false, fmt.Errorf("create quarantine directory: %w",err) }
@@ -42,6 +43,30 @@ func quarantineAndRemoveVerifiedWALSegmentV1(
  if err != nil { return false,fmt.Errorf("stat quarantined segment (preserved at %q): %w",quarantinePath,err) }
  if !quarantined.Mode().IsRegular() || !os.SameFile(expected,quarantined) {
   return false,fmt.Errorf("segment changed identity during quarantine; unexpected inode preserved at %q",quarantinePath)
+ }
+ // Re-hash the moved inode itself. The earlier path-based read can race with
+ // an in-place writer even when the inode remains unchanged.
+ file, err := os.Open(quarantinePath)
+ if err != nil { return false,fmt.Errorf("open quarantined segment for final verification: %w",err) }
+ opened, statErr := file.Stat()
+ if statErr != nil || !opened.Mode().IsRegular() || !os.SameFile(quarantined,opened) {
+  closeErr := file.Close()
+  if statErr != nil { return false,errors.Join(fmt.Errorf("stat quarantined segment for final verification: %w",statErr),closeErr) }
+  return false,errors.Join(fmt.Errorf("quarantined segment identity changed before final verification"),closeErr)
+ }
+ readLimit := int64(^uint64(0) >> 1)
+ if segment.ByteSize < uint64(readLimit) { readLimit = int64(segment.ByteSize)+1 }
+ data, readErr := io.ReadAll(io.LimitReader(file,readLimit))
+ closeErr := file.Close()
+ if readErr != nil { return false,errors.Join(fmt.Errorf("read quarantined segment for final verification: %w",readErr),closeErr) }
+ if closeErr != nil { return false,fmt.Errorf("close quarantined segment after final verification: %w",closeErr) }
+ after, statErr := os.Lstat(quarantinePath)
+ if statErr != nil || !after.Mode().IsRegular() || !os.SameFile(opened,after) {
+  if statErr != nil { return false,fmt.Errorf("recheck quarantined segment after final verification: %w",statErr) }
+  return false,fmt.Errorf("quarantined segment identity changed during final verification")
+ }
+ if uint64(len(data)) != segment.ByteSize || sha256.Sum256(data) != segment.SHA256 {
+  return false,fmt.Errorf("quarantined segment does not match immutable size and SHA-256; preserved at %q",quarantinePath)
  }
  if err := removeFile(quarantinePath); err != nil && !errors.Is(err,os.ErrNotExist) {
   // Restore the verified inode to its original name when that name is still
@@ -129,7 +154,7 @@ func recoverQuarantinedWALRetentionSegmentV1(
 		if uint64(len(data)) != segment.ByteSize || sha256.Sum256(data) != segment.SHA256 {
 			return found, fmt.Errorf("quarantined WAL segment %q does not match immutable size and SHA-256", segment.ID)
 		}
-		removed, err := quarantineAndRemoveVerifiedWALSegmentV1(path, info, renameFile, removeFile)
+		removed, err := quarantineAndRemoveVerifiedWALSegmentV1(path, segment, info, renameFile, removeFile)
 		if err != nil { return found, fmt.Errorf("finish quarantined WAL segment %q: %w", segment.ID, err) }
 		if removed {
 			found = true
@@ -320,7 +345,7 @@ func finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1(
 		if !os.SameFile(info, current) || !current.Mode().IsRegular() {
 			return fmt.Errorf("retained WAL segment %q changed identity before quarantine", segment.ID)
 		}
-		removed, quarantineErr := quarantineAndRemoveVerifiedWALSegmentV1(path, info, renameFile, removeFile)
+		removed, quarantineErr := quarantineAndRemoveVerifiedWALSegmentV1(path, segment, info, renameFile, removeFile)
 		if quarantineErr != nil { return fmt.Errorf("finalize retained WAL segment %q: %w", segment.ID, quarantineErr) }
 		if !removed { continue }
 		removedAny = true
