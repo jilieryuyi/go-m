@@ -33,11 +33,12 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (result Value, 
 	if ctx == nil {
 		ctx = NewEvaluationContext()
 	}
-	if err := ctx.HostContext().Err(); err != nil {
-		return Value{}, false, err
-	}
+	// Closed cleanup diagnostics take precedence over a caller's cancelled context.
 	if it.closed {
 		return Value{}, false, joinTableIteratorCloseErrors(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr)
+	}
+	if err := ctx.HostContext().Err(); err != nil {
+		return Value{}, false, err
 	}
 	if err := it.releaseWorkingSet("working set cleanup retry"); err != nil {
 		return Value{}, false, err
