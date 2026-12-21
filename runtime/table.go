@@ -889,7 +889,21 @@ func newTableFromNormalizedRowsWithContext(columns []TableColumn, rows []Value, 
 				}
 				fields = materialized
 			} else {
-				if _, normalizeErr := normalizeLazyTableRow(columnCopy, row, rowIndex); normalizeErr != nil {
+				// Deferred validation copies and sorts the source lazy-field slice.
+				// Account for that temporary staging before allocating it, then
+				// release the staging charge before moving to the next row.
+				if int64(len(row.lazyFields)) > int64(^uint64(0)>>1)/24 {
+					return nil, fmt.Errorf("table row %d deferred validation staging size overflow", rowIndex)
+				}
+				stagingBytes := int64(len(row.lazyFields)) * 24
+				if err := reservation.Reserve(stagingBytes); err != nil {
+					return nil, fmt.Errorf("table row %d deferred validation staging: %w", rowIndex, err)
+				}
+				_, normalizeErr := normalizeLazyTableRowWithIndexes(columnCopy, indexes, row, rowIndex)
+				if releaseErr := reservation.ReleaseBytes(stagingBytes); releaseErr != nil {
+					return nil, errors.Join(normalizeErr, fmt.Errorf("table row %d deferred validation staging release: %w", rowIndex, releaseErr))
+				}
+				if normalizeErr != nil {
 					return nil, normalizeErr
 				}
 				continue

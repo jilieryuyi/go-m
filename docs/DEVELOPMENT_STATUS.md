@@ -2989,3 +2989,8 @@ Re-inspected the current `main` version of `runtime/table_group_numeric_accumula
 - A fresh local remote lookup still cannot resolve `github.com`, so no exact-HEAD checkout is available for gofmt, tests, Vet, Race, Fuzz, or pinned Unicode validation.
 - Issue #2 was updated with the #24715 evidence. No duplicate workflow was dispatched, no quality gate was weakened, and no Runtime implementation was changed without an executable regression path. Issue #3's iterator-accounting implementation remains gated.
 - Validation status: infrastructure-blocked; no test or formatter pass is claimed.
+
+
+## P10-2349 — Deferred-row constructor staging accounting (2026-12-21)
+
+Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now reuses the constructor's existing schema index, reserves the temporary copied/sorted lazy-field slice before allocation, and refunds the staging charge after validation. Added a regression to the existing runtime/table_iterator_test.go covering insufficient staging budget, constructor rollback to zero retained bytes, successful staging refund, and thunk laziness. No new test file. Exact-HEAD validation pending.

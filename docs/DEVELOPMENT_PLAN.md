@@ -4469,3 +4469,12 @@ See `docs/P10-2348.md`.
 - [x] Verify closed Next preserves completed and retryable nested Equality plus LocalGroup source diagnostics, cancellation precedence, stable cached error identity, and independent Close retry without replay.
 - [ ] Complete gofmt, focused tests, and all mandatory exact-HEAD quality gates. CI #24705 is Pending with zero jobs and no artifacts; runner allocation/dispatch remains unresolved. Follow P10-2241 owner-side remediation; do not repeatedly rerun identical jobs or weaken gates.
 - Status: 5/6 checkpoints complete (83%); executable validation blocked by runner dispatch and remains incomplete.
+
+
+## P10-2349 — Account deferred-row validation staging in normalized-table adoption (2026-12-21)
+
+- [x] Reuse the constructor's existing schema index when validating deferred rows; do not rebuild a name-to-column map per row.
+- [x] Reserve the temporary copied lazy-field slice before normalization and release it immediately after validation.
+- [x] Add a regression to the existing runtime/table_iterator_test.go proving schema-only budget is insufficient for deferred staging, failed construction rolls back all bytes, successful validation releases staging, and thunks remain unforced.
+- [ ] Run gofmt, focused deferred-normalization test, full Unit Tests, Vet, Race, Fuzz, pinned Unicode, and exact-HEAD CI; repair any failures.
+- Status: 3/4 checkpoints complete (source correction, regression, and plan committed; executable validation pending).

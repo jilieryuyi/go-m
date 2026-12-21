@@ -9888,3 +9888,41 @@ func TestValidatingIteratorCloseReportsAndRetriesPendingRowRelease(t *testing.T)
 		t.Fatalf("Next after successful cleanup retry = (ok=%t, err=%v), want clean EOF", ok, err)
 	}
 }
+
+
+func TestNormalizedRowConstructorChargesDeferredValidationStaging(t *testing.T) {
+	columns := []TableColumn{{Name: "id"}, {Name: "label"}}
+	baseline := NewEvaluationContext()
+	if _, err := newTableFromNormalizedRowsWithContext(columns, nil, baseline); err != nil {
+		t.Fatalf("baseline constructor: %v", err)
+	}
+	schemaBytes := baseline.BytesConsumed()
+	if schemaBytes <= 0 {
+		t.Fatalf("baseline schema reservation = %d, want positive", schemaBytes)
+	}
+
+	row := lazyRecordValue([]LazyRecordField{
+		{Name: "label", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { return TextValue("deferred"), nil })},
+		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(7), nil })},
+	})
+	limited := NewEvaluationContextWithLimits(nil, 0, schemaBytes)
+	if _, err := newTableFromNormalizedRowsWithContext(columns, []Value{row}, limited); err == nil {
+		t.Fatal("constructor accepted deferred-row staging without available byte budget")
+	}
+	if got := limited.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after rejected deferred validation = %d, want 0 after constructor rollback", got)
+	}
+
+	context := NewEvaluationContext()
+	if _, err := newTableFromNormalizedRowsWithContext(columns, []Value{row}, context); err != nil {
+		t.Fatalf("constructor with deferred row: %v", err)
+	}
+	if got := context.BytesConsumed(); got != schemaBytes {
+		t.Fatalf("bytes after deferred validation = %d, want schema-only %d after staging release", got, schemaBytes)
+	}
+	for _, field := range row.lazyFields {
+		if field.Thunk.Status() != ThunkPending {
+			t.Fatalf("deferred field %q was forced during validation: %v", field.Name, field.Thunk.Status())
+		}
+	}
+}
