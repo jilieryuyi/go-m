@@ -1614,3 +1614,10 @@
 - [x] Add a colocated regression in runtime/resource_manager_test.go: cancel a blocked targeted retry, call Close, assert Close performs the final cleanup exactly once and leaves a closed, drained, valid manager.
 - [ ] Run gofmt, focused Close-after-targeted-cancellation regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
+
+## P10-2566 — Canceled manager Close preserves failed cleanup for retry (2026-12-22)
+
+- [x] Audit shutdown cancellation coverage: a waiting concurrent Close can be canceled, and targeted retry cancellation is covered, but cancellation of the active Close while its cleanup callback is running lacked a direct recovery regression.
+- [x] Add a colocated regression in runtime/resource_manager_test.go: cancel the active Close context from a blocked cleanup callback, assert context.Canceled and retained failed-entry accounting, then invoke Close again and validate successful drain.
+- [ ] Run gofmt, focused active-Close cancellation regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
