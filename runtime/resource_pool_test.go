@@ -246,6 +246,56 @@ func TestResourcePoolCloseRecoversCleanupPanicAndCanRetry(t *testing.T) {
 	}
 }
 
+// Close must not begin another cleanup callback after its context is canceled.
+func TestResourcePoolCloseStopsBeforeNextCleanupAfterCancellation(t *testing.T) {
+	pool := NewResourcePool()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var callsMu sync.Mutex
+	calls := make([]string, 0, 3)
+	for _, key := range []string{"zeta", "alpha", "middle"} {
+		key := key
+		lease, _, err := pool.Acquire(context.Background(), key, func(context.Context) (any, func(context.Context) error, error) {
+			return key, func(context.Context) error {
+				callsMu.Lock()
+				calls = append(calls, key)
+				callsMu.Unlock()
+				if key != "alpha" || len(calls) == 1 {
+					return errors.New("retain for close")
+				}
+				cancel()
+				return nil
+			}, nil
+		})
+		if err != nil { t.Fatalf("Acquire %s: %v", key, err) }
+		if err := lease.Release(context.Background()); err == nil {
+			t.Fatalf("Release %s: expected initial cleanup failure", key)
+		}
+	}
+	callsMu.Lock()
+	calls = nil
+	callsMu.Unlock()
+
+	if err := pool.Close(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Close error = %v, want context.Canceled", err)
+	}
+	callsMu.Lock()
+	got := append([]string(nil), calls...)
+	callsMu.Unlock()
+	if !reflect.DeepEqual(got, []string{"alpha"}) {
+		t.Fatalf("cleanup calls after cancellation = %v, want only alpha", got)
+	}
+	if stats := pool.Stats(); !stats.Closed || stats.Entries != 2 || stats.FailedCleanup != 2 || stats.Releasing != 0 {
+		t.Fatalf("stats after canceled Close = %+v, want two retryable failures and no releasing entries", stats)
+	}
+	if err := pool.Close(context.Background()); err != nil {
+		t.Fatalf("Close retry: %v", err)
+	}
+	if stats := pool.Stats(); stats.Entries != 0 || !stats.Closed {
+		t.Fatalf("final stats = %+v, want closed empty pool", stats)
+	}
+}
+
 func TestResourcePoolCanceledWaiterDoesNotCreateDuplicate(t *testing.T) {
 	pool := NewResourcePool()
 	entered := make(chan struct{})
