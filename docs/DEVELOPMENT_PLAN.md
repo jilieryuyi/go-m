@@ -1,3 +1,12 @@
+## P10-2313 — Preserve Group and Equality ownership when Next starts canceled
+
+- [x] Add a regression to the existing Group/Equality retry test file with both retained reservations live and a destination EvaluationContext canceled before Next.
+- [x] Verify Next returns context.Canceled before either reservation transfers or the source advances, then Close refunds both reservations from the origin.
+- [ ] Run gofmt, focused Group/Equality tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (67%); regression authored, executable validation pending.
+
+See `docs/P10-2313.md`.
+
 ## P10-2312 — Recover concurrent Group refund and nested Equality cleanup failures
 
 - [x] Add a regression in the existing Group/Equality retry test file that injects a destination Group refund mismatch while nested Equality child cleanup is independently retryable.

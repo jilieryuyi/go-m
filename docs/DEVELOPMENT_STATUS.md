@@ -1,3 +1,7 @@
+## P10-2313 — Preserve Group and Equality ownership when Next starts canceled (2026-12-21)
+
+Added a cancellation-precedence regression to the existing Group nested-key Equality retry test file. It starts with independent Group and nested Equality reservations owned by the origin, then calls Next with an already-canceled destination context. The call must return context.Canceled before transferring either token or advancing/closing the source. A subsequent Close must refund both tokens from the origin and remain idempotent. No production code or new test file was added. Executable validation remains pending.
+
 ## P10-2312 — Recover concurrent Group refund and nested Equality cleanup failures (2026-12-21)
 
 Added a combined cleanup regression to the existing Group nested-key Equality retry test file. After the Group reservation partially transfers to a destination, the test independently corrupts that destination's aggregate byte balance and makes nested Equality child cleanup retryable. The first Close must report both errors and retain both ownership handles. After repairing the destination balance, the next Close must release both reservations, clear pending child state, and preserve only the historical Group refund diagnostic. Source cleanup must not replay. No production code or new test file was added. Executable validation remains pending.

@@ -568,3 +568,82 @@ func TestGroupCloseRetriesNestedEqualityAndReservationAfterPartialHandoff(t *tes
 		t.Fatalf("terminal Close replayed cleanup: child=%d source=%d", child.calls, source.closeCalls)
 	}
 }
+
+
+// P10-2313 ensures a canceled consumer cannot partially transfer either
+// Group or nested Equality retained ownership before honoring cancellation.
+func TestGroupCanceledNextKeepsGroupAndEqualityReservationsAtOrigin(t *testing.T) {
+	origin := NewEvaluationContextWithLimits(nil, 100, 256)
+	outerReservation := newRetainedByteReservation(origin)
+	const outerBytes int64 = 96
+	if err := outerReservation.Reserve(outerBytes); err != nil {
+		t.Fatalf("reserve Group checkpoint: %v", err)
+	}
+	equalityReservation := newRetainedByteReservation(origin)
+	if err := equalityReservation.Reserve(valueEqualityPairRetainedBytes); err != nil {
+		t.Fatalf("reserve nested Equality frame: %v", err)
+	}
+	source := &p2004GroupCandidateSource{}
+	equality := &valueEqualityState{
+		pending: []valueEqualityPair{{left: NumberFromInt64(1), right: NumberFromInt64(1)}},
+		pendingReservation: equalityReservation,
+	}
+	iterator := &localGroupStreamingIterator{
+		inner: source,
+		inputColumns: []TableColumn{{Name: "key"}},
+		keys: []string{"key"},
+		active: true,
+		activeKeys: []Value{NumberFromInt64(1)},
+		activeKeyBytes: 24,
+		activeRows: []Value{mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)})},
+		candidate: mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+		hasCandidate: true,
+		candidateCharged: true,
+		candidateKeys: []Value{NumberFromInt64(1)},
+		candidateKeysReady: true,
+		candidateKeyBytes: 24,
+		candidateEquality: equality,
+		retainedReservation: outerReservation,
+		resourceContext: origin,
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	canceled := NewEvaluationContextWithContext(host)
+	if _, ok, err := iterator.Next(canceled); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled Next=(ok=%t, err=%v), want context.Canceled", ok, err)
+	}
+	if outerReservation.Context() != origin || equalityReservation.Context() != origin ||
+		outerReservation.Bytes() != outerBytes || equalityReservation.Bytes() != valueEqualityPairRetainedBytes {
+		t.Fatalf("canceled Next moved ownership: Group=%p/%d Equality=%p/%d",
+			outerReservation.Context(), outerReservation.Bytes(),
+			equalityReservation.Context(), equalityReservation.Bytes())
+	}
+	if origin.BytesConsumed() != outerBytes+valueEqualityPairRetainedBytes ||
+		canceled.BytesConsumed() != 0 || source.nextCalls != 0 || source.closeCalls != 0 {
+		t.Fatalf("canceled Next changed state: origin=%d canceled=%d source Next/Close=%d/%d",
+			origin.BytesConsumed(), canceled.BytesConsumed(), source.nextCalls, source.closeCalls)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close after cancellation: %v", err)
+	}
+	if outerReservation.Context() != nil || equalityReservation.Context() != nil ||
+		outerReservation.Bytes() != 0 || equalityReservation.Bytes() != 0 ||
+		origin.BytesConsumed() != 0 || canceled.BytesConsumed() != 0 {
+		t.Fatalf("Close left retained ownership: Group=%p/%d Equality=%p/%d contexts=%d/%d",
+			outerReservation.Context(), outerReservation.Bytes(),
+			equalityReservation.Context(), equalityReservation.Bytes(),
+			origin.BytesConsumed(), canceled.BytesConsumed())
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly one", source.closeCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("repeated Close: %v", err)
+	}
+	if source.closeCalls != 1 || origin.BytesConsumed() != 0 {
+		t.Fatalf("repeated Close replayed cleanup: source closes=%d origin bytes=%d",
+			source.closeCalls, origin.BytesConsumed())
+	}
+}
