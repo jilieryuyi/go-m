@@ -3505,3 +3505,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Negative element estimates now saturate to `MaxInt64` before the no-growth path. Extended the existing `runtime/table_resource_test.go` case to cover a negative estimate with `requiredLength <= currentCapacity`; no new test file.
 - P10-2385 implementation checkpoints: 4/5 (80%). Exact-HEAD gofmt and executable CI gates remain unverified because hosted runners are still not assigned.
 - Latest pre-change workflow #24884 targeted `66d772f62436a7286c4a5f1056c8c0ad0fdab4e9` and remained queued with five jobs, zero steps, and no runner IDs. It is not validation evidence for these commits.
+
+## P10-2386 — Nil-safe table operator statistics updates (2026-12-21)
+
+- Implementation: `8c242e76ae4ae0bb3751b23e3fe50c0ef1b3220b`; regression: `2cd8789e362653309341bfeaf55bb9494ca9a4f5`; plan: `7c39de988528f434643885fcc4c5c210ed49d95a`.
+- `addOperator` previously dereferenced `s.mu` without a nil guard, while `addOperatorAtNode`, `addOperatorElapsed`, and `addOperatorElapsedAtNode` already treated nil stats receivers as no-ops. This inconsistent behavior could panic in optional instrumentation paths.
+- Added a nil guard and one regression in the existing `runtime/table_stats_test.go`; no new test file.
+- Implementation checkpoints: 4/5 (80%). Formatting and executable test/CI gates remain unverified until a hosted runner is assigned.
+- Current main HEAD when recording: `7c39de988528f434643885fcc4c5c210ed49d95a`.
