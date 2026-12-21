@@ -225,3 +225,46 @@ func TestGroupCloseRetriesChildAndReservationIndependently(t *testing.T) {
 		t.Fatalf("child Close calls after reservation retry=%d, want 2", child.closeCalls)
 	}
 }
+
+
+func TestGroupCloseKeepsChildRetryIndependentAfterReservationRelease(t *testing.T) {
+	context := NewEvaluationContextWithLimits(nil, 10, 256)
+	reservation := newRetainedByteReservation(context)
+	if err := reservation.Reserve(64); err != nil {
+		t.Fatalf("Reserve: %v", err)
+	}
+
+	childFailure := errors.New("retryable child close after reservation release")
+	child := &groupCloseRetryingIterator{failure: childFailure}
+	iterator := &localGroupStreamingIterator{
+		inner: child,
+		retainedReservation: reservation,
+		resourceContext: context,
+	}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, childFailure) {
+		t.Fatalf("first Close=%v, want child cleanup failure", firstErr)
+	}
+	if iterator.retainedReservation != nil || reservation.Bytes() != 0 ||
+		reservation.Context() != nil || context.BytesConsumed() != 0 {
+		t.Fatalf("reservation after first Close: owner=%p bytes=%d context=%p consumed=%d, want fully released",
+			iterator.retainedReservation, reservation.Bytes(), reservation.Context(), context.BytesConsumed())
+	}
+	if !child.pending || child.closeCalls != 1 || iterator.inner != child {
+		t.Fatalf("child after first Close: pending=%t calls=%d retained=%t, want pending/1/true",
+			child.pending, child.closeCalls, iterator.inner == child)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("second Close after child recovery: %v", err)
+	}
+	if child.pending || child.closeCalls != 2 || iterator.inner != nil {
+		t.Fatalf("child after retry: pending=%t calls=%d retained=%t, want complete/2/false",
+			child.pending, child.closeCalls, iterator.inner == child)
+	}
+	if iterator.retainedReservation != nil || context.BytesConsumed() != 0 {
+		t.Fatalf("retry changed released reservation: owner=%p consumed=%d, want nil/0",
+			iterator.retainedReservation, context.BytesConsumed())
+	}
+}

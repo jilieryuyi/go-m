@@ -6314,3 +6314,6 @@ Added combined failure/retry regression in the existing Group reservation test f
 
 
 P10-2291 follow-up — normalized the existing Group retry test file import ordering to gofmt's lexical order. No local formatter/test execution is claimed; CI is still pending.
+
+
+P10-2291 follow-up — added the complementary cleanup ordering: successful reservation refund must not be repeated while a child iterator remains pending and is retried. No local test execution is claimed.

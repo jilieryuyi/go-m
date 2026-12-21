@@ -1,3 +1,8 @@
+## P10-2291 complementary ownership-order regression (2026-12-21)
+
+Added the inverse staggered cleanup case in the existing Group reservation retry test file: reservation release succeeds while child cleanup remains pending, then a later Close retries only the child. This complements the existing case where child cleanup completes before reservation refund succeeds. The test has not been executed locally; exact-HEAD CI remains pending.
+
+
 ## P10-2291 formatting follow-up (2026-12-21)
 
 Normalized the touched Group retry test file's import ordering (`errors` before `strings`) to match gofmt. This is a source formatting correction, not evidence that gofmt or tests have executed. Exact-HEAD validation remains pending.
