@@ -2229,8 +2229,10 @@ func TestResourceManagerBulkRecoveryDoesNotRetryReusedKeySnapshot(t *testing.T) 
 	var oldKeyCalls atomic.Int32
 	oldLease, _, err := manager.Acquire(context.Background(), "pool", "b-reused", func(context.Context) (any, func(context.Context) error, error) {
 		return "old", func(context.Context) error {
-			oldKeyCalls.Add(1)
-			return errors.New("initial old cleanup failure")
+			if oldKeyCalls.Add(1) == 1 {
+				return errors.New("initial old cleanup failure")
+			}
+			return nil
 		}, nil
 	})
 	if err != nil {
