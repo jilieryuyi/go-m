@@ -1021,5 +1021,5 @@
 
 ## 2026-12-22 — WAL rotation cleanup temp-file close error propagation
 - Fixed four temporary tombstone persistence failure branches to preserve both the initiating chmod/write/short-write/sync error and any Close error.
-- Added a regression in the existing WAL rotation cleanup test file for combined write and Close failure, including exactly-once close.
+- Extended the existing WAL rotation cleanup regression to cover chmod, write, short-write, and sync failures combined with Close failure; every case checks both causes and exactly-once close.
 - Test execution remains pending; no pass is claimed.
