@@ -979,7 +979,9 @@ func (f *fakeWALManifestReaderV1) Chmod(os.FileMode) error { f.chmodCalls++; ret
 func (f *fakeWALManifestReaderV1) Close() error { f.closeCalls++; return f.closeErr }
 
 func TestReadWALManifestFileV1AggregatesReadAndCloseErrors(t *testing.T) {
-	info, err := os.Stat(t.TempDir())
+	manifestPath := filepath.Join(t.TempDir(), "manifest.json")
+	if err := os.WriteFile(manifestPath, []byte("manifest"), 0600); err != nil { t.Fatal(err) }
+	info, err := os.Stat(manifestPath)
 	if err != nil { t.Fatal(err) }
 	readErr := errors.New("injected manifest read error")
 	closeErr := errors.New("injected manifest close error")
