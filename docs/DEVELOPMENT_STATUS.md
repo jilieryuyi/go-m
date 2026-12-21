@@ -1,3 +1,7 @@
+## Correction — formatter bot-push behavior (2026-12-21)
+
+The earlier P10-2398 note suggested the formatter's own bot commit would trigger another push workflow. That was an unverified assumption: GitHub generally suppresses workflow runs caused by pushes authenticated with `GITHUB_TOKEN`, except for supported dispatch events. Do not count a bot-generated follow-up run as an established duplicate-run cause. The seven-file path filter is still useful to avoid dispatching this temporary formatter for docs-only or unrelated pushes.
+
 ## P10-2399 — Formatter failure diagnosis and correction (2026-12-21)
 
 - Failed historical run: formatter #4, run ID `50794871673`, triggered at `68a59f1e78a9bd92c12b6beb61e154808eea3760`; job `156754054697`.

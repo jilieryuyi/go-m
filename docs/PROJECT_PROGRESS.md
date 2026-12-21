@@ -1,3 +1,7 @@
+## P10-2398 rationale correction (2026-12-21)
+
+Earlier notes attributed a possible second formatter run to the formatter bot's own push. This is not established: GitHub generally suppresses workflow runs for pushes authenticated with `GITHUB_TOKEN` (except supported dispatch events). The verified benefit of the path filter is avoiding formatter dispatches on docs-only and unrelated main pushes. The actual formatter script failure is tracked separately under P10-2399.
+
 ## P10-2399 — WAL formatter failure correction (2026-12-21)
 
 - Inspected formatter #4 job log (run 50794871673 / job 156754054697): hosted runner was allocated, checkout and Go setup succeeded, then `gofmt` failed with `stat \\: no such file or directory`.

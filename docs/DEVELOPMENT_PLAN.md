@@ -1,3 +1,9 @@
+## P10-2398 correction — formatter bot push trigger assumption (2026-12-21)
+
+- Correction to the earlier P10-2398 rationale: GitHub Actions pushes made with the repository's `GITHUB_TOKEN` generally do not trigger additional workflow runs (except explicitly supported dispatch events). Therefore, the claim that the formatter's own bot commit necessarily caused a second formatter run was not established and should not be treated as a root cause.
+- The verified reason for the path filter remains narrower: documentation-only and unrelated source pushes should not enqueue this temporary WAL formatter.
+- P10-2399 separately addresses the confirmed formatter shell argument failure and exact-SHA checkout behavior.
+
 ## P10-2399 — Repair formatter shell arguments and pin checkout SHA (2026-12-21)
 
 - [x] Inspect failed formatter run #4 (run ID 50794871673) and retrieve executed job log (job ID 156754054697).
