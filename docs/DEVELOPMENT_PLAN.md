@@ -1875,3 +1875,15 @@
 - [x] Correct Issue #3's stale problem description via an audit comment: the original per-row one-row Table construction is no longer the current implementation; Issue #3 remains open for verification, not because that obsolete code path is still present.
 - [ ] Obtain exact-HEAD Unit/Race/Vet/Fuzz/Unicode/Runner-smoke results and repair any reproducible failures without weakening tests.
 - Status: 4/5 checkpoints complete (80%); source audit and issue correction complete; exact-HEAD execution remains blocked by Actions job allocation.
+
+
+## P10-2595 — Recover and classify runner-backed historical Runtime failures (2026-12-22)
+
+- [x] Reconcile current main HEAD `e61fe670c2ed058e6f4b481cf757d8de9166be2b` and latest Go run #25504: Pending with zero jobs; no exact-HEAD execution evidence is available.
+- [x] Recover historical run #25099 (`50830774534`, SHA `153a1c942e58fa56c4abd94adb3ffb6495759de2`) job status and logs. Runner Smoke, pinned Unicode, all configured fuzz campaigns, and Vet passed; Unit and Race jobs failed.
+- [x] Count 521 Go test failure events in Unit logs, all in package runtime; treat parent/subtest events as evidence, not 521 independent root causes. Race log has no explicit `WARNING: DATA RACE` marker; do not claim a proven race.
+- [x] Extract representative diagnostics for equality cursor cleanup, nested Join/Expand budget isolation, WAL process coordination, List.Buffer growth/retry, and Table.ToList retained output accounting. Sync exact evidence and historical-SHA caveat to Issues #2/#12.
+- [x] Compare historical test SHA with current main: current main is 467 commits ahead and includes intervening production/test changes. Historical failures are regression targets, not current-main failures.
+- [ ] Obtain a fresh exact-HEAD runner-backed run; reproduce still-failing representative tests on that exact SHA and cluster by shared production root.
+- [ ] Fix confirmed current defects in cohesive batches and existing module test files; rerun focused tests and all required gates.
+- Status: 5/7 checkpoints complete (71%); historical evidence recovered/classified; current exact-HEAD reproduction and fixes remain open.

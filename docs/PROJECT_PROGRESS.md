@@ -878,3 +878,12 @@
 - Posted a correction to Issue #3 because its original problem description is stale; kept the issue open for exact-HEAD verification. No duplicate test or new source file was added.
 - Exact-HEAD Go run #25503 remains Pending with zero jobs; all quality gates remain unverified.
 - P10-2594: 4/5 (80%); runner-backed validation remains outstanding.
+
+
+## 2026-12-22 — P10-2595 historical runner evidence recovered
+
+- Historical Go run #25099 did obtain hosted runners. Runner Smoke, Unicode, fuzz and Vet passed; Unit and Race jobs failed. This proves runner allocation is intermittent, not categorically unavailable.
+- Unit logs contain 521 Runtime failure events (including parent/subtest records). The Race job log contains no explicit data-race warning; no confirmed data race is asserted.
+- Captured concrete historical List.Buffer capacity/retry diagnostics and nested Join/Expand/WAL failure clusters. The tested SHA is 467 commits behind current main, so no historical failure is labeled current without exact-head reproduction.
+- Latest current-main run #25504 remains Pending with zero jobs. Issues #2/#12 synchronized. No source patch made without a confirmed current defect.
+- P10-2595: 5/7 (71%); fresh exact-head execution and fixes remain open.

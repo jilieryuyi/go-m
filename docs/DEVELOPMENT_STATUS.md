@@ -1065,3 +1065,14 @@
 - Corrected Issue #3's stale description in a comment. The originally described per-row one-row Table construction is no longer present on current main; Issue #3 remains open for exact-HEAD gate verification and any newly reproduced defect.
 - Exact-HEAD Go run #25503 / `50895085123` remains Pending with zero jobs; no test execution or pass is claimed.
 - P10-2594: 4/5 (80%); source audit complete, exact-HEAD validation outstanding.
+
+
+## 2026-12-22 continuation — P10-2595 historical runner evidence recovered
+
+- Current main at audit time: `e61fe670c2ed058e6f4b481cf757d8de9166be2b`; exact-HEAD Go run #25504 / `50895354579` remains Pending with zero Jobs. No current-head gate result is claimed.
+- Recovered historical Go run #25099 / `50830774534` on ancestor SHA `153a1c942e58fa56c4abd94adb3ffb6495759de2`. Runner Smoke, pinned Unicode validation, all configured fuzz campaigns and Vet passed; Unit and Race jobs failed.
+- Unit log contains 521 failure events, all in runtime (including nested subtest/parent events). Race job failed but retrieved output contains no explicit `WARNING: DATA RACE`; this is not evidence of a detected data race.
+- Representative log evidence includes List.Buffer geometric growth expectation (capacity 3 vs 4), a List.Buffer retry path that generated one item instead of retaining the second pending item, nested Join/Expand consumer byte-budget isolation, and several WAL process-coordination tests.
+- Current main is 467 commits ahead of the tested ancestor and the comparison includes intervening runtime production/test modifications. These historical failures are regression candidates only; current-source reproduction is mandatory before patching.
+- Issues #2 and #12 updated with the historical run details and caveats. No speculative production patch made.
+- P10-2595: 5/7 (71%); exact-HEAD execution and reproduced-root fixes remain outstanding.
