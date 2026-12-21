@@ -4,9 +4,11 @@ package runtime
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"syscall"
+	"unsafe"
 )
 
 // resourceRecoveryTaskConsumerWALDirectoryHandleV1 pins a directory inode.
@@ -86,6 +88,66 @@ func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) sync() error {
 }
 
  
+// removeEmptyDirectory removes an expected empty child directory relative
+// to the pinned parent descriptor. The parent lock and private-directory policy
+// serialize cooperating WAL mutators; the child is opened without following
+// symlinks and its inode is checked before the descriptor-relative removal.
+// Non-cooperating processes with the same filesystem privileges remain outside
+// the advisory-lock trust boundary.
+func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) removeEmptyDirectory(name string, expected os.FileInfo) (resultErr error) {
+	if h == nil || h.file == nil {
+		return fmt.Errorf("WAL directory handle is not open")
+	}
+	if !validResourceRecoveryTaskConsumerWALDirectoryBasenameV1(name) || expected == nil || !expected.IsDir() {
+		return fmt.Errorf("empty WAL directory removal requires a safe basename and expected directory identity")
+	}
+	if err := h.lockExclusive(); err != nil {
+		return err
+	}
+	defer func() {
+		if err := h.unlockExclusive(); err != nil && resultErr == nil {
+			resultErr = err
+		}
+	}()
+	if err := h.validatePrivateDirectory(uint32(os.Geteuid())); err != nil {
+		return fmt.Errorf("WAL directory security policy rejected child removal: %w", err)
+	}
+	fd, err := syscall.Openat(int(h.file.Fd()), name, syscall.O_RDONLY|syscall.O_CLOEXEC|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return fmt.Errorf("open WAL child directory relative to pinned parent: %w", err)
+	}
+	child := os.NewFile(uintptr(fd), name)
+	defer func() {
+		if err := child.Close(); err != nil && resultErr == nil {
+			resultErr = fmt.Errorf("close pinned WAL child directory: %w", err)
+		}
+	}()
+	info, err := child.Stat()
+	if err != nil {
+		return fmt.Errorf("stat pinned WAL child directory: %w", err)
+	}
+	if !info.IsDir() || !os.SameFile(expected, info) {
+		return fmt.Errorf("WAL child directory identity changed; preserving replacement %q", name)
+	}
+	entries, err := child.ReadDir(1)
+	if err != nil && err != io.EOF {
+		return fmt.Errorf("read pinned WAL child directory: %w", err)
+	}
+	if len(entries) != 0 {
+		return fmt.Errorf("WAL child directory %q is not empty", name)
+	}
+	namePtr, err := syscall.BytePtrFromString(name)
+	if err != nil {
+		return fmt.Errorf("encode WAL child directory name: %w", err)
+	}
+	_, _, errno := syscall.Syscall6(syscall.SYS_UNLINKAT, h.file.Fd(), uintptr(unsafe.Pointer(namePtr)), uintptr(0x200), 0, 0, 0)
+	runtime.KeepAlive(namePtr)
+	if errno != 0 {
+		return fmt.Errorf("remove empty WAL child directory relative to pinned parent: %w", errno)
+	}
+	return nil
+}
+
 // exchangeEntries atomically exchanges two directory entries relative to the
 // pinned directory. It does not compare inode identities: callers must pin and
 // validate both objects before and after the exchange. The operation never
