@@ -1280,3 +1280,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - WAL Retention Intent and Manifest now reject serialized JSON larger than their 16 MiB read limit before creating a temporary file. This prevents successful persistence of metadata that cannot be loaded after restart.
 - Added exact-limit acceptance and limit-plus-one rejection tests alongside existing Intent and Manifest tests. No new test files.
 - Runner-backed formatting and validation are pending; no test pass is claimed. P10-2681: 4/5 (80%).
+
+
+## 2026-12-22 — P10-2682 WAL Retention Anchor write-size symmetry
+
+- Anchor persistence now rejects serialized JSON larger than the 16 MiB loader limit before creating a temporary file.
+- Added exact-limit and limit-plus-one regression coverage in the existing Anchor test file; no new test file.
+- Formatting and exact-HEAD validation remain pending; no pass claimed. P10-2682: 3/4 (75%).
