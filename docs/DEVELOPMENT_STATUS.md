@@ -3020,3 +3020,19 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - The corrected workflow is present on main. Push run #24725 (run ID `50734225346`, code commit `542e88826dd54c605f25d435dd08fb2c3cf6b3f9`) is Pending with no job records at the latest check. Exact-HEAD gofmt/tests/Race/Fuzz/Unicode remain unverified.
 - Earlier Race job in #24718 did execute on pre-format-fix commit `f944476` and failed many Runtime assertions before the package's 10-minute test timeout; the log contained no `WARNING: DATA RACE` marker. Failures clustered around Equality cleanup diagnostics/ownership and Group/Join retained-budget cleanup. This is real failing test evidence, not a pass; triage it against the corrected current HEAD after normal Unit Tests start.
 - Progress for P10-2349: source change plus consolidated tests now cover insufficient staging budget, successful staging refund, constructor rollback on invalid deferred fields, and thunk laziness. Executable validation remains pending.
+
+
+## P10-2351 — Equality cleanup retry and reservation ownership triage (2026-12-21)
+
+- Re-read the complete Race job log for run #24718 (job 156549087102). Confirmed concrete assertion failures in existing equality tests:
+  - `TestTableEqualityRetainsLeftCursorWhenRightFactoryCleanupNeedsRetry`: resumed Next returned a row rather than the sticky cleanup diagnostic.
+  - `TestValueEqualityCloseContainsPanicAndContinuesSiblingCleanup` and `TestValueEqualityCloseRetriesPanicWithPendingChildOwnership`: panic diagnostic and child ownership handling disagree with the regression contract.
+  - `TestValueEqualityCanceledContextAfterReservationTransferCanResume`: canceled retry changed reservation ownership unexpectedly.
+  - `TestValueEqualityCloseDetachesCompletedPeerBeforeRetryingPendingCursor`: completed child's historical diagnostic was returned on a later recovery Close.
+  - `TestValueEqualityTableParentIndexAdvancesOnceAcrossBudgetPause`: nested parent/child frame count was not preserved.
+  - `TestValueEqualityCloseMixedCleanupAcrossNestedFrames`: later recovery Close replayed historical diagnostics across mixed cleanup masks.
+- The package test process subsequently hit the 10-minute timeout. The inspected log contained no `WARNING: DATA RACE` marker; therefore this evidence establishes assertion failures and timeout, not a detected data race.
+- Existing equality regression files already consolidate these cases (`evaluator_table_equality_test.go`, `evaluator_value_equality_generator_table_chain_test.go`, `evaluator_value_equality_matrix_cleanup_test.go`, `evaluator_value_equality_staggered_cleanup_test.go`). Do not add more test files.
+- Updated Issue #3 with the concrete failure inventory and the next source-review target: `valueEqualityState.Close`, nested frame ownership, reservation transfer, and separation of completed historical diagnostics from pending cleanup. Updated Issue #2 with the current Actions runner evidence.
+- Latest main at time of triage: `694a76e2cee6fd58a9263cb7b0e3f4b81aa5e900`; workflow #24726 / run `50734297548` remains Pending, with Jobs=0 and Artifacts=0. No exact-HEAD executable test is available.
+- Progress: diagnostic reproduction inventory complete (1/3); source-level correction pending an identifiable implementation path and executable checkout; focused/full/Race/Vet/Fuzz/Unicode validation pending. No runtime source was changed based only on stale test output.
