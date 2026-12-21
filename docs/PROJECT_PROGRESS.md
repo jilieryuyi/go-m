@@ -993,6 +993,6 @@
 
 ## 2026-12-22 — WAL lock close-error cleanup aggregation
 - Added regression coverage for acquisition cleanup when descriptor Close returns an error after the underlying descriptor has actually closed and owned-path removal independently fails.
-- Verified both failures remain discoverable, cleanup is still attempted, and the remaining path is not silently treated as removed. Test remains colocated with existing WAL lock cases.
+- Verified lifecycle-gate, close, and removal failures remain discoverable, cleanup is still attempted, and the remaining path is not silently treated as removed. Test remains colocated with existing WAL lock cases.
 - No production behavior changed; no test execution is claimed. Exact-HEAD Go CI is pending runner allocation.
 - P10-2611: 3/4 (75%).
