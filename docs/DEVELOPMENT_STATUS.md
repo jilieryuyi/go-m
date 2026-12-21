@@ -2872,3 +2872,9 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - Focused and full executable validation pending.
 - Progress: 3/4 checkpoints (regression and plan/status committed; validation pending).
 
+## P10-2341 — Equality state-level cleanup diagnostic retention (2026-12-21)
+
+- Extended the existing `runtime/evaluator_value_equality_test.go` with an integration-level `valueEqualityState.Close` regression. It combines a completed-but-diagnostic left cursor with a retryable right cursor.
+- The test verifies first Close retains only the right cursor and accumulates only the completed left diagnostic; second Close retries only the right cursor, releases it, and still returns the historical diagnostic.
+- No production changes or new test files. Exact-HEAD CI and executable Go validation remain pending.
+- Progress: 3/4 checkpoints (regression and plan/status committed; validation pending).

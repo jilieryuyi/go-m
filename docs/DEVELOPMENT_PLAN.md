@@ -4368,3 +4368,10 @@ See `docs/P10-2294.md`.
 - [ ] Run gofmt, focused Equality tests, runtime/full tests, Vet, Race, Fuzz, Unicode, and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (regression and plan committed; executable validation pending).
 
+## P10-2341 — Exercise Equality diagnostic retention through state Close (2026-12-21)
+
+- [x] Add a state-level regression with one completed-but-diagnostic child and one retryable child.
+- [x] Assert the first Close retains only the retryable cursor while accumulating the completed diagnostic.
+- [x] Assert the retry releases the remaining cursor, preserves the historical diagnostic, and does not replay completed cleanup.
+- [ ] Run gofmt, focused Equality tests, runtime/full tests, Vet, Race, Fuzz, Unicode, and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (state-level regression and plan committed; executable validation pending).

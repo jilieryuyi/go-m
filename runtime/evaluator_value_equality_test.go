@@ -281,6 +281,38 @@ func TestValueEqualityPairPreservesCompletedDiagnosticWhileSiblingRetries(t *tes
 	}
 }
 
+func TestValueEqualityStateClosePreservesCompletedDiagnosticAcrossSiblingRetry(t *testing.T) {
+	completedFailure := errors.New("left equality cursor completed with diagnostic")
+	pendingFailure := errors.New("right equality cursor cleanup pending")
+	left := &completedDiagnosticEqualityCloseIterator{closeErr: completedFailure}
+	right := &retryableEqualityCloseIterator{closeErr: pendingFailure}
+	state := &valueEqualityState{
+		pending: []valueEqualityPair{{leftTableIterator: left, rightTableIterator: right}},
+	}
+
+	firstErr := state.Close()
+	if !errors.Is(firstErr, completedFailure) || !errors.Is(firstErr, pendingFailure) {
+		t.Fatalf("first state Close error = %v, want both child diagnostics", firstErr)
+	}
+	if !errors.Is(state.cleanupErr, completedFailure) || errors.Is(state.cleanupErr, pendingFailure) {
+		t.Fatalf("state cleanup diagnostic = %v, want only completed left diagnostic", state.cleanupErr)
+	}
+	if len(state.pending) != 1 || state.pending[0].leftTableIterator != nil || state.pending[0].rightTableIterator == nil {
+		t.Fatal("first state Close did not retain only the retryable right cursor")
+	}
+
+	retryErr := state.Close()
+	if !errors.Is(retryErr, completedFailure) || errors.Is(retryErr, pendingFailure) {
+		t.Fatalf("retry state Close error = %v, want preserved completed diagnostic only", retryErr)
+	}
+	if left.calls != 1 || right.calls != 2 {
+		t.Fatalf("state Close calls = (%d,%d), want (1,2)", left.calls, right.calls)
+	}
+	if len(state.pending) != 0 || state.cleanupErr == nil || !errors.Is(state.cleanupErr, completedFailure) {
+		t.Fatalf("state after retry: pending=%d cleanupErr=%v; want no pending cursors and retained diagnostic", len(state.pending), state.cleanupErr)
+	}
+}
+
 func TestValueEqualityPairCompletionRetainsRetryableTableCursors(t *testing.T) {
 	leftFailure := errors.New("left completion cleanup failed")
 	rightFailure := errors.New("right completion cleanup failed")
