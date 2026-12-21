@@ -5031,3 +5031,9 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Confirm concurrency uses cancel-in-progress: false so a newer push does not interrupt an active validation run.
 - [ ] Obtain actual job allocation and inspect every step on the exact resulting HEAD; repair any reproduced formatting, compile, test, race, vet, fuzz, Unicode, or runner failure.
 - Status: implementation 4/5 (80%); exact-HEAD workflow #24918 (run 50791342860) is Pending with zero job records at inspection. No test or quality-gate pass is claimed.
+
+
+- [x] Replace the permission-bit-dependent later-candidate failure with a private injected openat seam, so the partial-removal regression executes deterministically under root and unprivileged runners.
+- [x] Extend the same regression to assert errors.Is sees both the later candidate EACCES and the joined directory-sync failure; assert exactly one sync after one successful unlink.
+- [ ] Run gofmt and the focused WAL temp-cleanup tests, followed by all exact-HEAD quality gates. The GitHub contents-API commits have not produced a workflow run record for the latest test commit at inspection; do not infer execution.
+- Status update: P10-2396 regression robustness improved; implementation and test remain unverified pending an executable runner.
