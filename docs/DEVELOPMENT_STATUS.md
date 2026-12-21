@@ -5,7 +5,7 @@
 - The regression asserts the original reservation token, owner Context, and byte balance remain unchanged; the destination consumes zero bytes; and the live Table cursors are not advanced or closed by the failed transfer. A subsequent healthy Context must still complete equality.
 - Test commit: `5b47477866f6188ebcd81e52e8f58a104b3b8f0d`.
 - No production defect was confirmed in this pass. Local gofmt and executable Go tests have not been run; do not interpret the added regression as passing.
-- CI for the latest test commit is being checked separately; any pending/cancelled result will be recorded without treating it as success.
+- Go workflow #24456 for the immediately preceding HEAD `399e9ac4` is pending; its Jobs API currently returns no jobs. The new test commit `5b474778` has workflow #24454 cancelled with no jobs. Neither state provides executable validation.
 
 ## P10-2282 — Nested equality context-transfer and buffered-child recovery audit (2026-12-21)
 
