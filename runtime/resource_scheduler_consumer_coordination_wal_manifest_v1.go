@@ -381,7 +381,8 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) CompareAndSwap(
 		// generation, or a value installed by another instance, as success.
 		if pendingDurabilityRecovered && current.Generation == next.Generation {
 			currentData, currentErr := json.Marshal(current)
-			if currentErr == nil && bytes.Equal(currentData, mustMarshalWALManifestV1(next)) {
+			nextData, nextErr := json.Marshal(next)
+			if currentErr == nil && nextErr == nil && bytes.Equal(currentData, nextData) {
 				return nil
 			}
 		}
