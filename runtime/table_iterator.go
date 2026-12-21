@@ -2762,16 +2762,29 @@ func (it *distinctTableIterator) reserveResource(context *EvaluationContext, kin
 // releaseState drops all memory retained solely for duplicate detection.
 // It is safe to call more than once and does not close the upstream iterator.
 func (it *distinctTableIterator) releaseState() error {
-	// Drop all transient references even if the byte refund fails. Keep the
-	// reservation token reachable so a later Close can retry that refund.
-	if it.resourceReservation != nil {
-		if err := it.resourceReservation.Release(); err != nil {
-			it.resourceReleaseErr = appendTableIteratorCloseError(it.resourceReleaseErr, fmt.Errorf("%w: Distinct retained resource release: %w", ErrTableRetainedResourceCleanup, err))
+	// A structural fallback comparison can retain its own traversal frames
+	// and byte reservation. Close it before dropping the last owner reference;
+	// if cleanup fails, keep the state reachable for a later Close retry.
+	var cleanupErr error
+	if it.pendingEquality != nil {
+		if err := it.pendingEquality.Close(); err != nil {
+			cleanupErr = appendTableIteratorCloseError(cleanupErr, fmt.Errorf("%w: Distinct pending equality cleanup: %w", ErrTableRetainedResourceCleanup, err))
 		} else {
-			it.resourceReservation = nil
-			it.resourceReleaseErr = nil
+			it.pendingEquality = nil
 		}
 	}
+	// Keep the reservation token reachable when its refund fails so a later
+	// Close can retry it independently of the equality-state cleanup.
+	if it.resourceReservation != nil {
+		if err := it.resourceReservation.Release(); err != nil {
+			cleanupErr = appendTableIteratorCloseError(cleanupErr, fmt.Errorf("%w: Distinct retained resource release: %w", ErrTableRetainedResourceCleanup, err))
+		} else {
+			it.resourceReservation = nil
+		}
+	}
+	it.resourceReleaseErr = cleanupErr
+	// Drop ordinary transient references even if either retained-resource
+	// cleanup failed; the corresponding owner objects above remain reachable.
 	it.seen = nil
 	it.fallback = nil
 	it.pendingRow = Value{}
@@ -2784,7 +2797,6 @@ func (it *distinctTableIterator) releaseState() error {
 	it.fallbackCursor = 0
 	it.pendingDuplicate = false
 	it.hasPendingDecision = false
-	it.pendingEquality = nil
 	it.keyNames = nil
 	it.comparer = Value{}
 	return it.resourceReleaseErr
