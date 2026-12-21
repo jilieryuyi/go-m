@@ -560,6 +560,40 @@ func TestResourceManagerDependencyCleanupCancellationCanBeRetried(t *testing.T) 
 	}
 }
 
+func TestResourceManagerDependencyGraphReservationSurvivesConcurrentFailure(t *testing.T) {
+	manager := NewResourceManager()
+	primary := resourceNode{pool: "app", key: "service"}
+	deps := []ResourceDependency{{PoolName: "infra", Key: "database", Factory: func(context.Context) (any, func(context.Context) error, error) {
+		return "database", func(context.Context) error { return nil }, nil
+	}}}
+	if err := manager.reserveDependencyEdges(primary, deps); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.reserveDependencyEdges(primary, deps); err != nil {
+		t.Fatal(err)
+	}
+	manager.rollbackDependencyReservation(primary)
+	if graph := manager.DependencyGraph(); len(graph.Edges) != 1 {
+		t.Fatalf("graph after one concurrent reservation rolls back = %+v, want edge retained", graph)
+	}
+	manager.commitDependencyReservation(primary)
+	if graph := manager.DependencyGraph(); len(graph.Edges) != 1 {
+		t.Fatalf("graph after remaining reservation commits = %+v, want edge retained", graph)
+	}
+
+	failedPrimary := resourceNode{pool: "app", key: "failed"}
+	if err := manager.reserveDependencyEdges(failedPrimary, deps); err != nil {
+		t.Fatal(err)
+	}
+	manager.rollbackDependencyReservation(failedPrimary)
+	if graph := manager.DependencyGraph(); len(graph.Edges) != 1 {
+		t.Fatalf("graph after all reservations fail = %+v, want only committed edge", graph)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation after reservation lifecycle: %v", err)
+	}
+}
+
 func TestResourceManagerFailedDependencyAcquisitionDoesNotRetainGraphDeclaration(t *testing.T) {
 	manager := NewResourceManager()
 	cleanupCalls := atomic.Int32{}
