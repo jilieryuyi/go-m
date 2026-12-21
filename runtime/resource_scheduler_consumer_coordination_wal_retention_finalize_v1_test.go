@@ -1594,3 +1594,54 @@ func TestWALRetentionCommittedRetryRejectsWrongImmediateAnchorPredecessorV1(t *t
 		t.Fatalf("committed retry accepted an immediate Anchor with the wrong predecessor: %v", err)
 	}
 }
+
+func TestWALRetentionQuarantinePreservesPathReplacementAtRenameBoundaryV1(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "selected.wal")
+	original := []byte("verified original WAL segment")
+	replacement := []byte("unverified replacement must not be deleted")
+	if err := os.WriteFile(path, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	expected, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "rename-boundary-race", FileName: filepath.Base(path),
+		ByteSize: uint64(len(original)), SHA256: sha256.Sum256(original),
+	}
+	backup := filepath.Join(dir, "original-inode.wal")
+	renameCalls := 0
+	renameWithReplacement := func(oldPath, newPath string) error {
+		renameCalls++
+		if renameCalls == 1 {
+			if err := os.Rename(oldPath, backup); err != nil {
+				return err
+			}
+			if err := os.WriteFile(oldPath, replacement, 0600); err != nil {
+				return err
+			}
+		}
+		return os.Rename(oldPath, newPath)
+	}
+	removed, err := quarantineAndRemoveVerifiedWALSegmentV1(
+		path, segment, expected, renameWithReplacement, os.Remove,
+		syncResourceRecoveryTaskConsumerWALDirectoryV1,
+	)
+	if err == nil || removed {
+		t.Fatalf("replacement at rename boundary must fail closed: removed=%v err=%v", removed, err)
+	}
+	gotOriginal, readErr := os.ReadFile(backup)
+	if readErr != nil || !bytes.Equal(gotOriginal, original) {
+		t.Fatalf("verified original inode was not preserved: data=%q err=%v", gotOriginal, readErr)
+	}
+	matches, globErr := filepath.Glob(filepath.Join(dir, ".wal-retention-quarantine-*", filepath.Base(path)))
+	if globErr != nil || len(matches) != 1 {
+		t.Fatalf("unexpected quarantined replacement paths: matches=%v err=%v", matches, globErr)
+	}
+	gotReplacement, readErr := os.ReadFile(matches[0])
+	if readErr != nil || !bytes.Equal(gotReplacement, replacement) {
+		t.Fatalf("unverified replacement was not preserved in quarantine: data=%q err=%v", gotReplacement, readErr)
+	}
+}
