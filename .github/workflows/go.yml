@@ -8,7 +8,9 @@ on:
 
 concurrency:
   group: go-${{ github.ref }}
-  cancel-in-progress: false
+  # Prefer validating the newest main SHA over finishing stale, long fuzz runs.
+  # Older runs are cancelled when a newer push supersedes them.
+  cancel-in-progress: true
 
 permissions:
   contents: read
