@@ -1118,6 +1118,6 @@
 
 - [x] Review ResourcePool.Close collection and cleanup ordering for multiple independent idle entries.
 - [x] Sort eligible entries by resource key before invoking cleanup callbacks; preserve the existing behavior that leased/in-flight entries do not block unrelated cleanup.
-- [x] Add a colocated regression that creates failed-cleanup entries in non-sorted order and asserts Close retries them in sorted key order.
+- [x] Add colocated regressions that create failed-cleanup entries in non-sorted order and assert both callback order and aggregated error order are sorted by key.
 - [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit/full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and repair actionable failures.
-- Status: 3/4 checkpoints complete (75%); implementation, regression and tracking committed, exact-HEAD validation pending.
+- Status: 3/4 checkpoints complete (75%); implementation, callback/error-order regressions and tracking committed, exact-HEAD validation pending.
