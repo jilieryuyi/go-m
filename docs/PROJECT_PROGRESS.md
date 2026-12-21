@@ -1011,3 +1011,9 @@
 - Added combined-failure coverage for WAL lock release when unlink succeeds but directory sync and lifecycle-gate release both fail.
 - Verified both errors remain discoverable, gate release still runs, the descriptor closes, and the path is absent with durability uncertainty reported.
 - Existing WAL lock test file reused; no new test file. Execution remains pending; no test pass is claimed.
+
+
+## 2026-12-22 — WAL retention early lock-release error propagation
+- Fixed early WAL retention exits that discarded errors from releasing the already-acquired reader gate and retention fence.
+- Added table-driven regression coverage for gate acquisition failure, reader-count failure, and active-reader refusal cleanup combinations. Primary and cleanup errors remain discoverable, and callbacks are attempted exactly once.
+- Reused the existing retention executor test file. No Go test execution is claimed; exact-HEAD CI remains pending.
