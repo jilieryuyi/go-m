@@ -102,6 +102,33 @@ func invokeMFunctionWithBudgetedArgs2(function, first, second Value, context *Ev
 	})
 }
 
+// invokeMFunctionWithScopedBudgetedArgs2 reserves a two-value callback tuple
+// for a blocking operator whose enclosing operation releases all temporary
+// working-set charges before returning. Unlike the general budgeted helper,
+// this tuple is refunded on success, error, or panic.
+func invokeMFunctionWithScopedBudgetedArgs2(function, first, second Value, context *EvaluationContext, operation string) (result Value, resultErr error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	arguments := [2]Value{first, second}
+	if err := reserveCallbackArgumentBytes(context, int64(len(arguments)), operation); err != nil {
+		return Value{}, err
+	}
+	slotBytes := int64(len(arguments)) * int64(unsafe.Sizeof(Value{}))
+	defer func() {
+		if !context.releaseBytes(slotBytes) {
+			refundErr := fmt.Errorf("%s arguments: temporary callback tuple release failed", operation)
+			if resultErr == nil {
+				result = Value{}
+				resultErr = refundErr
+			} else {
+				resultErr = errors.Join(resultErr, refundErr)
+			}
+		}
+	}()
+	return invokeMFunction(function, arguments[:], context)
+}
+
 // invokeHostFunctionWithBudgetedArgs3 reserves a three-value tuple before
 // invoking a host callback.
 func invokeHostFunctionWithBudgetedArgs3(function, first, second, third Value, context *EvaluationContext, operation string) (Value, error) {

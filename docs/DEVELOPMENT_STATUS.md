@@ -3217,3 +3217,13 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Regression coverage is consolidated in the existing `runtime/table_matching_rows_cancel_boundary_test.go` test file.
 - No local Go test/gofmt execution is claimed. Current-HEAD CI and focused test evidence are pending.
 - P10-2370 progress: 4/7 checkpoints (57%). NestedJoin's separate 768-byte cleanup failure remains open and is not claimed fixed.
+
+
+### Latest development checkpoint — NestedJoin comparer budget cleanup (2026-12-21)
+
+- Base HEAD: `91dfccd0da5b587572d28043296eec8ac9d27342`.
+- Race log from #24806 showed NestedJoin comparer error/cancellation cases retaining exactly 768 bytes. Source inspection traced the residue to the general two-argument M callback helper, which deliberately retains tuple charges after invocation; that policy is correct for ordinary callbacks but not for NestedJoin's invocation-local temporary working set.
+- Added a scoped two-argument M callback helper that reserves the tuple before user code and refunds the exact tuple bytes on all exits. NestedJoin comparer calls now use it; existing cancellation/error/retry tests already assert that retained bytes return to zero.
+- No test files added; existing `table_nested_join_comparer_cancel_retry_test.go` and `stdlib_table_nested_join_metadata_test.go` retain the regression coverage.
+- No local Go test/gofmt execution is claimed. Run #24818 on prior HEAD `91dfccd` is pending without jobs; the new code awaits its own CI run.
+- P10-2370 implementation progress: 5/7 checkpoints (71%). Remaining lineage/schema triage and exact-HEAD Unit/Vet/Race/Fuzz/Unicode validation remain open.

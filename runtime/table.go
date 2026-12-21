@@ -1464,7 +1464,7 @@ func tableRowsMatchWithComparers(left, right Value, leftKeys, rightKeys []string
 		rv, rok, err := right.FieldWithContext(rightKeys[i], context)
 		if err != nil { return false, err }
 		if !lok || !rok { return false, fmt.Errorf("join key missing from row") }
-		result, err := invokeMFunctionWithBudgetedArgs2(comparers[i], lv, rv, context, "Table.NestedJoin key comparer")
+		result, err := invokeMFunctionWithScopedBudgetedArgs2(comparers[i], lv, rv, context, "Table.NestedJoin key comparer")
 		if err != nil { return false, fmt.Errorf("key comparer %d: %w", i, err) }
 		// A host comparer is user code and may cancel the evaluation while
 		// still returning a valid comparison result. Observe cancellation at

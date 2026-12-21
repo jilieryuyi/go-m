@@ -4664,3 +4664,11 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - Updated `runtime/table_matching_rows.go` to invoke native comparer callbacks through the existing native completion-boundary path, while retaining the existing callback-argument byte reservation and generic fallback for non-native callables. This lets the iterator commit the successful decision before returning the caller's cancellation.
 - The regression remains in the existing `runtime/table_matching_rows_cancel_boundary_test.go`; no test file was added. Focused and exact-HEAD CI execution are still pending.
 - P10-2370: 4/7 checkpoints complete (57%); remaining NestedJoin cancellation cleanup, lineage/schema, broader Race triage, and exact-HEAD validation are open.
+
+
+### P10-2370 checkpoint — NestedJoin temporary comparer tuple ownership
+
+- The previous Race log showed a consistent 768-byte residue after NestedJoin comparer errors and cancellation. Inspection traced this to `invokeMFunctionWithBudgetedArgs2`: the general eager-callback helper intentionally retains its argument tuple charge, but NestedJoin is a blocking operation that releases all invocation-local reservations before returning.
+- Added `invokeMFunctionWithScopedBudgetedArgs2` beside the existing callback-budget helpers. It charges the two Value slots before entering M code and refunds exactly those slots on success, error, or panic, joining any refund failure with the callback error.
+- Switched only `tableRowsMatchWithComparers` to this scoped helper. Existing NestedJoin comparer cancellation/error/retry assertions already cover the 768-byte leak; they remain consolidated in existing test files.
+- Focused tests and exact-HEAD CI remain pending. P10-2370 implementation checkpoints: 5/7 (71%); broader lineage/schema and full Race/Fuzz validation remain open.
