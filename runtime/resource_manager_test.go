@@ -3827,8 +3827,8 @@ func TestResourceManagerNilPoolDiagnosticsAndClose(t *testing.T) {
 	if stats.Pools != 2 || stats.Entries != 1 || stats.Closed {
 		t.Fatalf("Stats with nil pool = %+v, want two registered pools, one entry and open manager", stats)
 	}
-	if leaks := manager.Leaks(0); len(leaks) != 1 {
-		t.Fatalf("Leaks with nil pool = %+v, want the valid pool resource", leaks)
+	if leaks := manager.Leaks(0); len(leaks) != 0 {
+		t.Fatalf("Leaks with idle valid-pool resource = %+v, want no outstanding leases", leaks)
 	}
 	err = manager.Close(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "resource pool \"a-nil\" is nil") {
