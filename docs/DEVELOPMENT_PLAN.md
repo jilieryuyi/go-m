@@ -69,3 +69,11 @@
 - [x] Compare the Equality fix: `closeValueEqualityPairTableIterators` now records historical diagnostics only after child cleanup is complete, while retryable child errors remain attempt-local. Existing regressions exercise this ownership distinction.
 - [ ] Re-run all required gates against the current main SHA before attributing any remaining failures or declaring P10-2434–P10-2438 complete.
 - Status: 4/5 checkpoints complete (80%); stale CI evidence is classified, current-HEAD CI remains Pending with no allocated jobs.
+
+
+## P10-2441 — Join probe-cache Close refund retry regression (2026-12-22)
+
+- [x] Review the Join Close path for failed retained-byte refunds: the reservation token must remain reachable and report pending cleanup until a later Close retry succeeds.
+- [x] Add a regression to the existing `runtime/table_join_stream_test.go` that injects an inconsistent owner ledger, verifies the first Close retains the exact reservation, repairs the ledger, and verifies the second Close refunds exactly once without re-closing the probe source.
+- [ ] Obtain focused Runtime test and exact-HEAD Unit/Race/Vet/Fuzz/Unicode/Runner-smoke results; CI must not be marked complete while its jobs remain unallocated.
+- Status: 2/3 checkpoints complete (67%); regression added, runner-backed validation pending.
