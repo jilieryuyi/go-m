@@ -1742,3 +1742,75 @@ func TestResourceManagerValidateChecksDependencyReservationState(t *testing.T) {
 		})
 	}
 }
+
+
+func TestResourceManagerRetryFailedCleanupsRecoversPanicAndContinues(t *testing.T) {
+	manager := NewResourceManager()
+	var laterCleanupCalls atomic.Int32
+	for _, item := range []struct {
+		pool string
+		key string
+		cleanup func(context.Context) error
+	}{
+		{
+			pool: "a-pool",
+			key: "panic-resource",
+			cleanup: func(context.Context) error { panic("cleanup panic during manager recovery") },
+		},
+		{
+			pool: "b-pool",
+			key: "later-resource",
+			cleanup: func(context.Context) error {
+				laterCleanupCalls.Add(1)
+				return nil
+			},
+		},
+	} {
+		lease, _, err := manager.Acquire(context.Background(), item.pool, item.key, func(context.Context) (any, func(context.Context) error, error) {
+			return item.key, item.cleanup, nil
+		})
+		if err != nil {
+			t.Fatalf("Acquire %s/%s: %v", item.pool, item.key, err)
+		}
+		if err := lease.Release(context.Background()); err == nil {
+			t.Fatalf("Release %s/%s: expected initial cleanup failure", item.pool, item.key)
+		}
+	}
+
+	results, err := manager.RetryFailedCleanups(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "cleanup panic during manager recovery") {
+		t.Fatalf("RetryFailedCleanups error = %v, want recovered panic", err)
+	}
+	if len(results) != 2 {
+		t.Fatalf("RetryFailedCleanups results = %+v, want both resources attempted", results)
+	}
+	if results[0].Pool != "a-pool" || results[0].Error == "" {
+		t.Fatalf("first result = %+v, want panic failure for a-pool", results[0])
+	}
+	if results[1].Pool != "b-pool" || results[1].Error != "" {
+		t.Fatalf("second result = %+v, want successful recovery for b-pool", results[1])
+	}
+	if got := laterCleanupCalls.Load(); got != 1 {
+		t.Fatalf("later cleanup calls = %d, want recovery to continue exactly once", got)
+	}
+
+	var panicAudit, successAudit bool
+	for _, event := range manager.AuditEvents(0) {
+		if event.Action != "cleanup-retry" || event.Owner != "manager-recovery" {
+			continue
+		}
+		if event.Pool == "a-pool" && strings.Contains(event.Error, "cleanup panic during manager recovery") {
+			panicAudit = true
+		}
+		if event.Pool == "b-pool" && event.Error == "" {
+			successAudit = true
+		}
+	}
+	if !panicAudit || !successAudit {
+		t.Fatalf("manager recovery audit missing panic/success outcomes: panic=%v success=%v events=%+v", panicAudit, successAudit, manager.AuditEvents(0))
+	}
+	stats := manager.Stats()
+	if stats.FailedCleanup != 1 || stats.Entries != 1 {
+		t.Fatalf("stats after panic recovery = %+v, want one retained failed entry", stats)
+	}
+}
