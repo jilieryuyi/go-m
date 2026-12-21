@@ -934,6 +934,77 @@ func TestResourceManagerDependencyAcquisitionFailureRollsBackEarlierDependencies
 	if stats := manager.Stats(); stats.ActiveLeases != 0 || stats.Entries != 0 { t.Fatalf("rollback stats = %+v", stats) }
 }
 
+
+func TestResourceManagerSharedDependencyCleanupRetryDoesNotRepeatPrimaryCleanup(t *testing.T) {
+	manager := NewResourceManager()
+	var dependencyFactoryCalls, dependencyCleanupCalls atomic.Int32
+	var firstPrimaryCleanupCalls, secondPrimaryCleanupCalls atomic.Int32
+	dependency := ResourceDependency{
+		PoolName: "infra",
+		Key: "shared",
+		Owner: "shared-owner",
+		Factory: func(context.Context) (any, func(context.Context) error, error) {
+			dependencyFactoryCalls.Add(1)
+			return "shared", func(context.Context) error {
+				if dependencyCleanupCalls.Add(1) == 1 {
+					return errors.New("shared dependency cleanup temporarily unavailable")
+				}
+				return nil
+			}, nil
+		},
+	}
+	first, _, err := manager.AcquireWithDependencies(context.Background(), "apps", "first", "first-owner", []ResourceDependency{dependency},
+		func(context.Context) (any, func(context.Context) error, error) {
+			return "first", func(context.Context) error { firstPrimaryCleanupCalls.Add(1); return nil }, nil
+		})
+	if err != nil {
+		t.Fatalf("acquire first primary: %v", err)
+	}
+	second, _, err := manager.AcquireWithDependencies(context.Background(), "apps", "second", "second-owner", []ResourceDependency{dependency},
+		func(context.Context) (any, func(context.Context) error, error) {
+			return "second", func(context.Context) error { secondPrimaryCleanupCalls.Add(1); return nil }, nil
+		})
+	if err != nil {
+		t.Fatalf("acquire second primary: %v", err)
+	}
+	if err := first.Release(context.Background()); err != nil {
+		t.Fatalf("release first primary while shared dependency remains leased: %v", err)
+	}
+	if firstPrimaryCleanupCalls.Load() != 1 || secondPrimaryCleanupCalls.Load() != 0 || dependencyCleanupCalls.Load() != 0 {
+		t.Fatalf("cleanup calls after first release: first=%d second=%d dependency=%d, want 1/0/0",
+			firstPrimaryCleanupCalls.Load(), secondPrimaryCleanupCalls.Load(), dependencyCleanupCalls.Load())
+	}
+
+	err = second.Release(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "shared dependency cleanup temporarily unavailable") {
+		t.Fatalf("last primary release error = %v, want shared dependency cleanup failure", err)
+	}
+	if firstPrimaryCleanupCalls.Load() != 1 || secondPrimaryCleanupCalls.Load() != 1 || dependencyCleanupCalls.Load() != 2 {
+		t.Fatalf("cleanup calls after failed final release: first=%d second=%d dependency=%d, want 1/1/2",
+			firstPrimaryCleanupCalls.Load(), secondPrimaryCleanupCalls.Load(), dependencyCleanupCalls.Load())
+	}
+	if stats := manager.Stats(); stats.Entries != 1 || stats.ActiveLeases != 0 || stats.FailedCleanup != 1 {
+		t.Fatalf("manager stats after shared dependency cleanup failure = %+v, want one failed dependency entry", stats)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation after shared dependency cleanup failure: %v", err)
+	}
+
+	if err := manager.RetryCleanup(context.Background(), "apps", "second"); err != nil {
+		t.Fatalf("retry final primary cleanup: %v", err)
+	}
+	if firstPrimaryCleanupCalls.Load() != 1 || secondPrimaryCleanupCalls.Load() != 1 || dependencyCleanupCalls.Load() != 3 {
+		t.Fatalf("cleanup calls after shared dependency recovery: first=%d second=%d dependency=%d, want 1/1/3",
+			firstPrimaryCleanupCalls.Load(), secondPrimaryCleanupCalls.Load(), dependencyCleanupCalls.Load())
+	}
+	if stats := manager.Stats(); stats.Entries != 0 || stats.ActiveLeases != 0 || stats.FailedCleanup != 0 {
+		t.Fatalf("manager stats after shared dependency recovery = %+v, want fully drained manager", stats)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation after shared dependency recovery: %v", err)
+	}
+}
+
 func TestResourceManagerDistinctPrimariesShareDependencyLease(t *testing.T) {
 	manager := NewResourceManager()
 	var dependencyFactoryCalls, dependencyCleanupCalls atomic.Int32
