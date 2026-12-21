@@ -896,3 +896,64 @@ func TestWALRetentionQuarantineRollbackSyncsBothDirectoriesV1(t *testing.T) {
 		t.Fatalf("rollback left unexpected quarantine artifacts: %v", entries)
 	}
 }
+
+
+func TestWALRetentionQuarantineRollbackReportsDirectorySyncFailuresV1(t *testing.T) {
+	for _, failureCall := range []int{3, 4} {
+		t.Run(fmt.Sprintf("sync call %d", failureCall), func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "segment.wal")
+			data := []byte("verified segment retained after rollback sync failure")
+			if err := os.WriteFile(path, data, 0600); err != nil {
+				t.Fatal(err)
+			}
+			segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+				ID: "rollback-sync", FileName: filepath.Base(path),
+				ByteSize: uint64(len(data)), SHA256: sha256.Sum256(data),
+			}
+			expected, err := os.Lstat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			unlinkErr := errors.New("injected unlink failure")
+			syncErr := errors.New("injected rollback directory sync failure")
+			syncCalls := 0
+			removed, err := quarantineAndRemoveVerifiedWALSegmentV1(
+				path, segment, expected, os.Rename,
+				func(string) error { return unlinkErr },
+				func(syncPath string) error {
+					syncCalls++
+					if syncCalls == failureCall {
+						return syncErr
+					}
+					return syncResourceRecoveryTaskConsumerWALDirectoryV1(syncPath)
+				},
+			)
+			if removed || !errors.Is(err, unlinkErr) || !errors.Is(err, syncErr) {
+				t.Fatalf("rollback result removed=%v err=%v, want both unlink and sync failures", removed, err)
+			}
+			if syncCalls != failureCall {
+				t.Fatalf("directory sync calls=%d, want failure at call %d", syncCalls, failureCall)
+			}
+			got, readErr := os.ReadFile(path)
+			if readErr != nil || !bytes.Equal(got, data) {
+				t.Fatalf("verified segment was not restored: data=%q err=%v", got, readErr)
+			}
+			entries, readErr := os.ReadDir(dir)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			if len(entries) != 2 || entries[0].Name() != filepath.Base(path) && entries[1].Name() != filepath.Base(path) {
+				t.Fatalf("rollback did not retain only the restored segment and recoverable quarantine directory: %v", entries)
+			}
+			for _, entry := range entries {
+				if entry.IsDir() && strings.HasPrefix(entry.Name(), ".wal-retention-quarantine-") {
+					quarantined, err := os.ReadDir(filepath.Join(dir, entry.Name()))
+					if err != nil || len(quarantined) != 0 {
+						t.Fatalf("failed rollback left unexpected quarantine contents: entries=%v err=%v", quarantined, err)
+					}
+				}
+			}
+		})
+	}
+}
