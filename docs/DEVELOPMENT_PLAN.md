@@ -5046,3 +5046,11 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Sort the entries returned from the already-pinned directory descriptor before processing; retain descriptor-relative open/unlink behavior and production syscall.Openat.
 - [ ] Run gofmt, focused WAL cleanup tests, and all required exact-HEAD CI gates. Latest implementation commit currently has no associated push workflow run record; do not infer validation.
 - Status: deterministic ordering fix implemented; validation pending.
+
+
+## P10-2390 strict JSON fixture execution correction (2026-12-21)
+
+- [x] Re-open the committed strict-journal regression rather than relying on earlier plan notes; discovered its raw-string fixture still contained backslashes before structural JSON quotes and was therefore malformed.
+- [x] Replace those fixtures with valid JSON string literals, retaining a single literal `\\u0061` escape for the equivalent-key case.
+- [ ] Run gofmt and focused `TestRejectDuplicateWALRecoveryJournalJSONKeysV1` / journal inspection tests, then all required exact-HEAD CI gates.
+- Status: fixture source corrected and committed; parser execution and all gates remain unverified.
