@@ -989,3 +989,10 @@
 - Exact-HEAD Go workflow #25523 (run 50900491700) remains Pending with zero jobs; no CI pass is claimed.
 - P10-2610: 4/5 (80%); whole-project estimate unchanged because this is a runtime lifecycle hardening increment, not a new major capability milestone.
 - Follow-up CI reconciliation: Go Run #25528 (`50900784831`) was Cancelled with zero Jobs and checked out ancestor `1ea992f4e38f3ead39174a87ca255f34124ef3b6`; final source commit `6b8c1b482c0cc369bc21c6d4e7413ff79533968e` has no reported run yet. No test result is inferred from this cancellation.
+
+
+## 2026-12-22 — WAL lock close-error cleanup aggregation
+- Added regression coverage for acquisition cleanup when descriptor Close returns an error after the underlying descriptor has actually closed and owned-path removal independently fails.
+- Verified both failures remain discoverable, cleanup is still attempted, and the remaining path is not silently treated as removed. Test remains colocated with existing WAL lock cases.
+- No production behavior changed; no test execution is claimed. Exact-HEAD Go CI is pending runner allocation.
+- P10-2611: 3/4 (75%).
