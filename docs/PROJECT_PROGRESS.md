@@ -643,3 +643,10 @@
 - Added a colocated regression for shared dependency cleanup that remains failed through the first manager Close and recovers only on a subsequent Close.
 - Confirms parent cleanup callbacks are not repeated, dependency factory is single-shot, failed state survives between Close calls, and final shutdown leaves no resources or invariant violations.
 - No production changes or new test files. Validation pending; P10-2557: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2558 cross-pool Close error aggregation
+
+- Added a colocated regression for simultaneous cleanup failures across independent pools with one successful sibling resource.
+- Checks aggregated error identity, retained failed-entry state, invariant validity, and a later recovery pass that retries only failed entries without repeating successful cleanup.
+- No production changes or new test files. Validation pending; P10-2558: 2/3 (67%).
