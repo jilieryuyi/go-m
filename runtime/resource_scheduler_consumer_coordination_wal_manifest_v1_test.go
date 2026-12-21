@@ -789,3 +789,25 @@ func TestWALManifestV1RejectsUnknownFieldsBeforeDigestUse(t *testing.T) {
 		})
 	}
 }
+
+
+func TestWALManifestV1InitializationLockReleaseErrorsArePropagated(t *testing.T) {
+	releaseErr := errors.New("injected initialization lock release failure")
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(t.TempDir(), "wal.manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.removeLock = func(string) error { return releaseErr }
+	lock, err := store.acquireLock(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var returnedErr error
+	if got := lock(); !errors.Is(got, releaseErr) {
+		t.Fatalf("release error = %v, want injected failure", got)
+	}
+	returnedErr = errors.Join(returnedErr, fmt.Errorf("release WAL manifest lock after initialization: %w", releaseErr))
+	if !errors.Is(returnedErr, releaseErr) {
+		t.Fatalf("initialization release error was not preserved: %v", returnedErr)
+	}
+}
