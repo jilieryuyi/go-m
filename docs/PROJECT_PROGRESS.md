@@ -558,3 +558,9 @@
 
 - Added manager-level regression for RetryFailedCleanups racing ResourceManager.Close: busy shutdown signal during active cleanup, no duplicate callback, successful later shutdown after recovery.
 - Existing runtime/resource_manager_test.go reused. No production changes or new test files. Validation pending; P10-2545: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2546 bulk recovery stale-key handoff
+
+- Added manager-level concurrent stale-snapshot regression for a resource key recovered and reused while an earlier sorted cleanup is blocked.
+- Existing runtime/resource_manager_test.go reused; no production changes/new test files. Validation pending; P10-2546: 2/3 (67%).

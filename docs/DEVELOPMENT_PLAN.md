@@ -1458,3 +1458,11 @@
 - [x] Add a colocated manager-level regression that starts RetryFailedCleanups, blocks its cleanup callback, verifies Close reports ErrResourcePoolBusy, then resumes recovery and verifies a later Close drains the closed manager.
 - [ ] Run gofmt, focused recovery/Close handoff regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
+
+
+## P10-2546 — Bulk recovery and reused resource keys (2026-12-22)
+
+- [x] Trace manager-wide recovery snapshots across multiple entries in one pool. Each snapshot pins the exact entry identity; a recovered-and-reused key must not redirect a later retry to the replacement resource.
+- [x] Add a deterministic manager API regression: block recovery of the first sorted key, recover and replace the second key concurrently, then verify the bulk pass does not invoke the replacement cleanup.
+- [ ] Run gofmt, focused bulk stale-snapshot regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).

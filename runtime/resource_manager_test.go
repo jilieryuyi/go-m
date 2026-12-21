@@ -2206,3 +2206,118 @@ func TestResourceManagerCloseReportsBusyDuringManagerRecovery(t *testing.T) {
 		t.Fatalf("manager validation after recovery/Close handoff: %v", err)
 	}
 }
+
+
+func TestResourceManagerBulkRecoveryDoesNotRetryReusedKeySnapshot(t *testing.T) {
+	manager := NewResourceManager()
+	var firstKeyCalls atomic.Int32
+	firstEntered := make(chan struct{})
+	allowFirstRetry := make(chan struct{})
+	firstLease, _, err := manager.Acquire(context.Background(), "pool", "a-first", func(context.Context) (any, func(context.Context) error, error) {
+		return "first", func(context.Context) error {
+			if firstKeyCalls.Add(1) == 1 {
+				return errors.New("initial first cleanup failure")
+			}
+			close(firstEntered)
+			<-allowFirstRetry
+			return nil
+		}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var oldKeyCalls atomic.Int32
+	oldLease, _, err := manager.Acquire(context.Background(), "pool", "b-reused", func(context.Context) (any, func(context.Context) error, error) {
+		return "old", func(context.Context) error {
+			oldKeyCalls.Add(1)
+			return errors.New("initial old cleanup failure")
+		}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := firstLease.Release(context.Background()); err == nil {
+		t.Fatal("expected initial first cleanup failure")
+	}
+	if err := oldLease.Release(context.Background()); err == nil {
+		t.Fatal("expected initial old-key cleanup failure")
+	}
+
+	recoveryDone := make(chan struct {
+		results []ResourceCleanupRetryResult
+		err error
+	}, 1)
+	go func() {
+		results, err := manager.RetryFailedCleanups(context.Background())
+		recoveryDone <- struct {
+			results []ResourceCleanupRetryResult
+			err error
+		}{results: results, err: err}
+	}()
+	select {
+	case <-firstEntered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("bulk recovery did not begin with the first sorted key")
+	}
+
+	pool, err := manager.Pool("pool")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.RetryCleanup(context.Background(), "b-reused"); err != nil {
+		t.Fatalf("recover old b-reused entry: %v", err)
+	}
+	var replacementCalls atomic.Int32
+	replacement, _, err := manager.Acquire(context.Background(), "pool", "b-reused", func(context.Context) (any, func(context.Context) error, error) {
+		return "replacement", func(context.Context) error {
+			if replacementCalls.Add(1) == 1 {
+				return errors.New("replacement cleanup failure")
+			}
+			return nil
+		}, nil
+	})
+	if err != nil {
+		t.Fatalf("acquire replacement under reused key: %v", err)
+	}
+	if err := replacement.Release(context.Background()); err == nil {
+		t.Fatal("expected replacement cleanup failure")
+	}
+
+	close(allowFirstRetry)
+	var recovery struct {
+		results []ResourceCleanupRetryResult
+		err error
+	}
+	select {
+	case recovery = <-recoveryDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("bulk recovery did not finish")
+	}
+	if recovery.err != nil {
+		t.Fatalf("bulk recovery with a stale snapshot: %v", recovery.err)
+	}
+	if len(recovery.results) != 2 || recovery.results[0].Key != "a-first" || recovery.results[1].Key != "b-reused" {
+		t.Fatalf("bulk recovery results = %+v, want sorted snapshots for both original entries", recovery.results)
+	}
+	if got := oldKeyCalls.Load(); got != 2 {
+		t.Fatalf("old entry cleanup calls = %d, want initial failure plus one explicit recovery", got)
+	}
+	if got := replacementCalls.Load(); got != 1 {
+		t.Fatalf("replacement cleanup calls after stale bulk snapshot = %d, want only its initial failure", got)
+	}
+	if statuses := pool.ResourceStatuses(); len(statuses) != 1 || statuses[0].Key != "b-reused" || statuses[0].Failure != "replacement cleanup failure" {
+		t.Fatalf("replacement state after stale bulk snapshot = %+v, want replacement retained as failed", statuses)
+	}
+	if err := manager.RetryCleanup(context.Background(), "pool", "b-reused"); err != nil {
+		t.Fatalf("explicit replacement recovery: %v", err)
+	}
+	if got := replacementCalls.Load(); got != 2 {
+		t.Fatalf("replacement cleanup calls after explicit recovery = %d, want 2", got)
+	}
+	if stats := manager.Stats(); stats.Entries != 0 || stats.FailedCleanup != 0 {
+		t.Fatalf("manager state after explicit recovery = %+v, want drained", stats)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation after stale-snapshot recovery: %v", err)
+	}
+}

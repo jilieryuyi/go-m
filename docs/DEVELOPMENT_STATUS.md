@@ -797,3 +797,10 @@
 - Confirmed ResourcePool.Close already reports ErrResourcePoolBusy when a retry callback is in flight; this is intentional protection against overlapping cleanup and premature successful shutdown.
 - Added TestResourceManagerCloseReportsBusyDuringManagerRecovery at the manager API boundary. It verifies shutdown reports busy during RetryFailedCleanups, cleanup is not duplicated, and a later Close completes after recovery.
 - Existing runtime/resource_manager_test.go reused; no production changes or new files. Exact-HEAD validation pending; P10-2545: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2546 bulk recovery stale-key handoff
+
+- Added TestResourceManagerBulkRecoveryDoesNotRetryReusedKeySnapshot, exercising the public RetryFailedCleanups path while a later key is independently recovered and reused.
+- Confirms the bulk snapshot cannot redirect cleanup to a replacement entry, and the replacement remains explicitly retryable. Existing runtime/resource_manager_test.go reused; no production changes or new files.
+- Exact-HEAD validation pending; P10-2546: 2/3 (67%).
