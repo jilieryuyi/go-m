@@ -101,3 +101,10 @@
 - [x] Add a concurrent retry regression to the existing `runtime/table_from_records_lazy_test.go`: hold the child Close open, inspect goroutine stacks to confirm the ordinary adapter cleanup path is actually blocked on the shared mutex, then assert both requests complete and the child is closed exactly once.
 - [ ] Run gofmt, the focused concurrent cleanup regression, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the resulting exact SHA.
 - Status: 2/3 checkpoints complete (67%); focused concurrency regression authored, execution awaits an allocated CI runner.
+
+## P10-2445 — ExpandListColumn partially consumed list cursor cleanup (2026-12-22)
+
+- [x] Trace the adapter's pending-row lifecycle and confirm clearPending explicitly closes a partially consumed ListIterator before dropping its reference.
+- [x] Add a regression to the existing `runtime/table_expand_list_column_test.go`: consume one item from a multi-item list, explicitly close the adapter, and assert the retained cursor is closed and pending row/item state is cleared.
+- [ ] Run gofmt, the focused ExpandListColumn lifecycle regression, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the resulting exact SHA.
+- Status: 2/3 checkpoints complete (67%); lifecycle regression authored, execution awaits an allocated CI runner.
