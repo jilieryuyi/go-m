@@ -704,3 +704,10 @@
 - P10-2533 follow-up: fixed the case where the primary factory returns an error and its rollback cleanup also fails. ResourcePool retains the primary as cleanup_failed, and its wrapped cleanup still owns dependency leases; ResourceManager now detects that retained primary entry and commits the graph reservation instead of deleting the relationship.
 - Added TestResourceManagerPrimaryRollbackFailureRetainsDependencyGraph. It verifies the retained graph edge, Validate, primary-before-dependency Close ordering, successful cleanup retry, and zero remaining entries/leases.
 - Implementation and regression are committed; formatting, Go test suites and exact-HEAD CI verification remain pending.
+
+## 2026-12-22 continuation — P10-2534 active retry / close handoff
+
+- Audited ResourcePool's per-entry serialization: RetryCleanup marks an entry releasing before invoking cleanup; Close skips entries that are already releasing and reports ErrResourcePoolBusy instead of overlapping callbacks.
+- Added TestResourcePoolCloseDoesNotOverlapActiveRetryCleanup in the existing runtime/resource_pool_test.go. The test blocks RetryCleanup's callback, runs Close, verifies busy/no duplicate callback, then releases the retry and verifies a subsequent Close drains the pool.
+- No production change was needed for this interleaving; current state-lock ownership already enforces single cleanup callback execution.
+- Focused and full Go tests, race checks and exact-HEAD CI remain pending.
