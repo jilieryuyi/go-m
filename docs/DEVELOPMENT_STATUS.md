@@ -517,3 +517,10 @@
 - ResourceManager.Close now stops visiting later pools once the active pool reports context cancellation, returning the cancellation with pool context.
 - Added a colocated ResourceManager test: first pool cancels during its final cleanup, later pool is not retried, and a subsequent uncanceled Close resumes cleanup.
 - Reused runtime/resource_manager_test.go; no new test file. Exact-HEAD validation pending.
+
+
+## 2026-12-22 follow-up — P10-2510 close-gate cancellation race
+
+- Closed a cancellation race after the manager Close gate is acquired: context is rechecked before setting closed and recording manager-close, preventing a canceled waiter that wins the select race from starting a shutdown pass.
+- Extended the existing canceled-waiter test to assert exactly one manager-close audit event (the active caller only). Reused runtime/resource_manager_test.go.
+- Exact-HEAD validation pending.
