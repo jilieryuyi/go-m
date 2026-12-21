@@ -735,8 +735,11 @@ func TestValueEqualityClosePreservesDiagnosticAcrossFrameRetry(t *testing.T) {
 	}
 
 	retryErr := state.Close()
-	if !errors.Is(retryErr, completedErr) || errors.Is(retryErr, pendingErr) {
-		t.Fatalf("retry Close = %v, want preserved completed diagnostic only", retryErr)
+	if retryErr != nil {
+		t.Fatalf("retry Close = %v, want only diagnostics from this successful attempt", retryErr)
+	}
+	if !errors.Is(state.cleanupErr, completedErr) || errors.Is(state.cleanupErr, pendingErr) {
+		t.Fatalf("historical cleanup diagnostic = %v, want only the completed child diagnostic", state.cleanupErr)
 	}
 	if completed.calls != 1 || pending.calls != 2 || pending.pending {
 		t.Fatalf("retry cleanup replayed completed work or missed pending child: completed=%d pending=(%d,%t)",
@@ -750,9 +753,16 @@ func TestValueEqualityClosePreservesDiagnosticAcrossFrameRetry(t *testing.T) {
 	}
 
 	thirdErr := state.Close()
-	if !errors.Is(thirdErr, completedErr) || errors.Is(thirdErr, pendingErr) ||
-		completed.calls != 1 || pending.calls != 2 {
-		t.Fatalf("terminal Close = %v calls=(%d,%d), want stable diagnostic without replay",
+	if thirdErr != nil || completed.calls != 1 || pending.calls != 2 {
+		t.Fatalf("terminal Close = %v calls=(%d,%d), want no replay after completed cleanup",
 			thirdErr, completed.calls, pending.calls)
+	}
+
+	// The completed diagnostic is not replayed by Close, but it must remain
+	// available to the terminal comparison result.
+	state.finish(true)
+	if !errors.Is(state.terminalErr, completedErr) || state.cleanupErr != nil || state.equal {
+		t.Fatalf("terminal state: err=%v cleanupErr=%v equal=%t, want historical diagnostic retained and equality rejected",
+			state.terminalErr, state.cleanupErr, state.equal)
 	}
 }
