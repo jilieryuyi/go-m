@@ -2938,3 +2938,11 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - Progress: 5/7 checkpoints (71%); executable validation pending.
 
 - P10-2347 follow-up review: corrected the repeated-retry test to reuse the package's existing `p1985RetryingCloseIterator` fixture. No new helper or test file. CI remains queued/pending without jobs; executable validation is not claimed.
+
+
+## P10-2348 LocalGroup nested cleanup ownership (2026-12-21)
+
+- Extended the existing LocalGroup nested Equality/source retry regression with representative schema, active group, lookahead, aggregation, stats and node references.
+- Added assertions that first Close releases those references while retaining pending Equality and source cleanup ownership. No production change and no new test file.
+- gofmt and executable validation remain pending; no test pass is claimed.
+- Progress: 2/4 checkpoints (50%); executable validation pending.
