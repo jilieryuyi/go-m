@@ -2970,3 +2970,11 @@
 - [x] Add a colocated regression to `runtime/resource_scheduler_consumer_coordination_wal_retention_cas_v1_test.go` proving both errors remain discoverable through `errors.Is`; verify the lock acquisition/release sync boundaries are both exercised.
 - [ ] Run gofmt, focused retention CAS tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair actionable failures without weakening assertions.
 - Status: 2/3 checkpoints complete (67%); dual-error regression committed, executable validation remains pending runner allocation.
+
+## P10-2715 — Recover multiple WAL segments sharing one quarantine directory (2026-12-22)
+
+- [x] Trace recovery of a quarantine directory containing more than one selected segment: the first recovered segment previously attempted to remove the still-nonempty parent and aborted the recovery pass.
+- [x] Change recovery cleanup to inspect the quarantine directory after removing the current candidate; retire the parent only when it is empty, otherwise preserve remaining candidates for their own recovery pass.
+- [x] Add a colocated regression in `runtime/resource_scheduler_consumer_coordination_wal_retention_finalize_v1_test.go` that recovers two independently verified segment entries from one quarantine directory, verifies the second candidate survives the first pass, and verifies final empty-directory retirement.
+- [ ] Run gofmt, focused WAL retention recovery/finalization tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair actionable failures.
+- Status: 3/4 checkpoints complete (75%); implementation and regression committed, executable validation remains pending runner allocation.
