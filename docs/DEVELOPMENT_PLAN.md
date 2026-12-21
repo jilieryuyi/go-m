@@ -394,3 +394,11 @@
 - [x] Add a regression checking both key-list length and positional order for a two-column left-side join.
 - [ ] Run gofmt, focused Table.View/Join integration tests and the full CI matrix against the exact resulting main SHA.
 - Status: 2/3 checkpoints complete (67%); regression authored in the shared integration test file, execution pending.
+
+
+## P10-2480 — Table.View OnJoin right-side composite key ordering (2026-12-22)
+
+- [x] Review right-side OnJoin coverage and confirm it checks only one key.
+- [x] Add a regression requiring the right-side callback to receive both composite keys in their original order.
+- [ ] Run gofmt, focused Table.View/Join integration tests and the full CI matrix against the exact resulting main SHA.
+- Status: 2/3 checkpoints complete (67%); regression authored in the shared integration test file, execution pending.

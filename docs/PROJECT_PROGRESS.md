@@ -245,3 +245,9 @@
 
 - P10-2479 extends OnJoin argument coverage to a two-column composite key and checks its exact positional order and join kind.
 - The regression remains in the existing Table.View integration test file; execution validation is pending.
+
+
+## 2026-12-22 — Table.View right-side composite join keys
+
+- P10-2480 adds right-side OnJoin composite-key ordering coverage, complementing P10-2479's left-side case.
+- Regression remains grouped in the existing Table.View integration test file; execution validation is pending.

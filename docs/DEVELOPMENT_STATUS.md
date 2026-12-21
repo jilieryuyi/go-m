@@ -262,3 +262,10 @@
 - Added a composite-key OnJoin regression. It verifies the left-side callback receives exactly two keys in order (`id`, then `region`) and the expected inner-join kind.
 - Reused the shared Table.View integration test file; no production changes or extra test files. Formatting, focused execution and exact-HEAD CI remain pending.
 - P10-2479: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2480 OnJoin right-side composite key ordering
+
+- Added a right-side OnJoin regression checking side value, two-key positional order (`key`, then `zone`), and left-outer join kind.
+- Reused the shared Table.View integration test file; no production changes or extra test files. Formatting, focused execution and exact-HEAD CI remain pending.
+- P10-2480: 2/3 (67%).

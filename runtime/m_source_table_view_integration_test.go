@@ -839,3 +839,23 @@ func TestMSourceTableViewOnJoinPreservesMultipleKeyOrder(t *testing.T) {
 		t.Fatalf("OnJoin multi-key order result=%v, want 1", value)
 	}
 }
+
+func TestMSourceTableViewOnJoinRightSidePreservesMultipleKeyOrder(t *testing.T) {
+	source := `let
+		left = Table.FromRecords({[id = 1, region = "north", value = "a"], [id = 2, region = "south", value = "b"]}),
+		base = Table.FromRecords({[key = 1, zone = "north", label = "x"], [key = 2, zone = "south", label = "y"]}),
+		view = Table.View(base, [OnJoin = (joinSide as number, leftTable as table, rightTable as table, joinKeys as list, joinKind as number) =>
+			if joinSide = 1
+				and List.Count(joinKeys) = 2
+				and joinKeys{0} = "key"
+				and joinKeys{1} = "zone"
+				and joinKind = 1
+			then Table.FirstN(Table.Join(left, {"id", "region"}, base, {"key", "zone"}, JoinKind.LeftOuter), 1)
+			else error "unexpected right-side OnJoin key order"])
+	in
+		Table.RowCount(Table.Join(left, {"id", "region"}, view, {"key", "zone"}, JoinKind.LeftOuter))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "1" {
+		t.Fatalf("right-side OnJoin multi-key order result=%v, want 1", value)
+	}
+}
