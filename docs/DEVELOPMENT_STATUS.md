@@ -3446,3 +3446,13 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Repaired the fixture to call `errors.New("procfs unavailable")` in the existing WAL diagnostics test file. Scope is test syntax only; no production code and no extra test file.
 - The error was observed on SHA 92badd1; current pre-fix main was d8a02d1. The correction is not verified until all mandatory gates complete on its resulting exact SHA.
 - P10-2379 remains 3/5 (60%); focused tests, Unit, Vet, Race, Fuzz and pinned Unicode validation remain open.
+
+
+### P10-2380 — exact-SHA reconciliation for WAL diagnostics CI (2026-12-21)
+
+- The latest inspected Static Analysis and Unit logs were from run #24864 (`50779270647`), whose jobs checked out `92badd1a4575674decb80c43eb53e6c082dd9215`. The WAL parser error at line 25 and follow-on gofmt parse errors are real for that stale checkout, but must not be attributed to current main.
+- Current main before this documentation checkpoint was `e8084349ad27caa29eead106ae402aa543e38a37`; its existing WAL diagnostics test source has the corrected `errors.New("procfs unavailable")` fixture. No new test file or production change was needed.
+- Exact-main run #24868 (`50780704663`, SHA `e8084349ad27caa29eead106ae402aa543e38a37`) remained Pending with zero Jobs at inspection. It supplies no test result. The previous report's #24864 identification as an exact-main run is superseded by the job log's explicit checkout SHA.
+- This follow-up records evidence attribution only. No test is claimed as passed, and the broad historical Runtime Unit/Race failures still require reproduction on one exact current SHA.
+- P10-2380: 4/6 (67%); stale-run root attribution and current-source verification complete, exact-HEAD quality gates remain open.
+- Next: inspect the next dispatched exact-main job logs, keep CI failures non-blocking for development, and fix only confirmed current-HEAD defects. Keep module regressions grouped in existing test files.
