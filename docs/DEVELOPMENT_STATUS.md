@@ -1,3 +1,9 @@
+## P10-2259 CI dispatch recheck (2026-12-21)
+
+- Implementation commit `051d4afa53b4ff5c12591b763f9d7a5a4ed45643` triggered run [50706750094](https://github.com/jilieryuyi/go-m/actions/runs/50706750094) (#24347), completed as `cancelled`; Jobs API returned an empty list.
+- The current documentation HEAD `85d390442df9332be7b9eda2e00024bb2df1d88e` has no push workflow run returned by the commit-run lookup.
+- No code test result is available. Treat this as CI dispatch/runner unavailability, not a code failure or pass.
+
 ## P10-2259 Combine closed-result retry consistency (2026-12-21)
 
 - Follow-up review of P10-2258 confirmed the new closed-result helper clears its cached aggregate after a successful child cleanup retry, while preserving completed historical diagnostics in `closeErr`.
