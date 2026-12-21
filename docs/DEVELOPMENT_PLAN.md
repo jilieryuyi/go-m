@@ -482,3 +482,11 @@
 - [x] Add the success-result cancellation regression beside the existing grouped Table.View operation cancellation tests; assert cancellation wins, the handler runs once, no result escapes, and local fallback is not invoked.
 - [ ] Run gofmt, focused Table.View tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and fix actionable failures.
 - Status: 2/3 checkpoints complete (67%); regression and tracking committed, exact-HEAD validation pending.
+
+
+## P10-2492 — Table.View OnGroup empty-key argument contract (2026-12-22)
+
+- [x] Compare existing OnGroup M-source tests and identify that normalized non-empty key lists and aggregation descriptors were covered, but the global-group (empty key list) callback contract was not pinned.
+- [x] Add an M-source integration regression in the existing runtime/m_source_table_view_integration_test.go. It verifies OnGroup receives an empty key list, preserves the aggregation descriptor, and returns the single global aggregate result.
+- [ ] Run gofmt, focused Table.View M-source tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (67%); grouped regression and tracking committed, exact-HEAD validation pending.

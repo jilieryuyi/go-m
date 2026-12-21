@@ -264,3 +264,9 @@
 
 - P10-2491 adds explicit coverage for a connector callback that cancels its consumer but returns a valid table successfully. Cancellation must override the nominal success before the result is published.
 - Test is grouped with the existing Table.View operation tests; no file proliferation. Validation remains pending.
+
+
+## 2026-12-22 — Table.View global grouping contract
+
+- P10-2492 extends M-source integration coverage to global grouping (`Table.Group` with no key columns), ensuring OnGroup sees an empty key list and still receives aggregation descriptors.
+- The regression is colocated with existing OnGroup tests; no additional test file. Runtime behavior is unchanged; CI validation remains pending.

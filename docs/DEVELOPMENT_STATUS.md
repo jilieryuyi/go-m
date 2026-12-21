@@ -340,3 +340,11 @@
 - Reused runtime/stdlib_table_view_test.go; no production change and no new test file. This pins the existing post-callback cancellation guard against accidentally publishing a successful result after cancellation.
 - Current main at start: 9f6b189e3e7384cceb404451c621f18a5a71acf0. Go #25221 remained Pending with zero jobs at inspection; exact-HEAD validation remains outstanding.
 - P10-2491: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2492 OnGroup empty key list
+
+- Added M-source coverage for Table.Group with an empty grouping-key list through Table.View OnGroup. The handler must receive zero keys and the expected single aggregation descriptor; the folded global aggregate returns 6.
+- Test is grouped with existing OnGroup integration coverage in runtime/m_source_table_view_integration_test.go; no new test file or production behavior change.
+- Exact-HEAD execution is pending; latest main before this change was 3592ee3bf9ecd1712e602e01a80a7a69a228b0e5 and Go #25222 was Pending with no jobs.
+- P10-2492: 2/3 (67%).

@@ -784,6 +784,24 @@ func TestMSourceTableViewOnDistinctReceivesNormalizedColumns(t *testing.T) {
 }
 
 
+func TestMSourceTableViewOnGroupPreservesEmptyKeyList(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1], [id = 2], [id = 3]}),
+		view = Table.View(base, [OnGroup = (keys as list, aggregates as list) =>
+			if List.Count(keys) = 0
+				and List.Count(aggregates) = 1
+				and aggregates{0}{0} = "total"
+			then Table.Group(base, {}, {{"total", each List.Sum([id]), type number}})
+			else error "unexpected OnGroup empty-key arguments"])
+	in
+		Table.First(Table.Group(view, {}, {{"total", each List.Sum([id]), type number}}))[total]`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "6" {
+		t.Fatalf("OnGroup empty-key result=%v, want 6", value)
+	}
+}
+
+
 func TestMSourceTableViewOnGroupReceivesAggregationDescriptors(t *testing.T) {
 	source := `let
 		base = Table.FromRecords({[id = 1, amount = 10], [id = 1, amount = 20], [id = 2, amount = 5]}),
