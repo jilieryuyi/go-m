@@ -3897,3 +3897,19 @@ func TestResourceManagerRecoveryCorruptionSnapshotIgnoresConcurrentRepair(t *tes
 		t.Fatalf("removed nil snapshot error = %v, want stale snapshot ignored", err)
 	}
 }
+
+
+func TestResourceManagerStatsAggregateInvalidEntries(t *testing.T) {
+	manager := NewResourceManager()
+	pool, err := manager.Pool("diagnostics")
+	if err != nil { t.Fatal(err) }
+	pool.mu.Lock()
+	pool.entries["nil-entry"] = nil
+	pool.entries["relocated"] = &resourcePoolEntry{key: "actual-key", leases: make(map[uint64]resourceLeaseInfo)}
+	pool.mu.Unlock()
+
+	stats := manager.Stats()
+	if stats.Pools != 1 || stats.Entries != 2 || stats.InvalidEntries != 2 {
+		t.Fatalf("manager stats = %+v, want one pool, two entries and two invalid entries", stats)
+	}
+}

@@ -36,6 +36,7 @@ type ResourceManagerStats struct {
 	Creating int
 	Releasing int
 	FailedCleanup int
+	InvalidEntries int
 	Closed bool
 	Leaks int
 	DependencyEdges int
@@ -789,6 +790,7 @@ func (m *ResourceManager) Stats() ResourceManagerStats {
 		stats.Creating += poolStats.Creating
 		stats.Releasing += poolStats.Releasing
 		stats.FailedCleanup += poolStats.FailedCleanup
+		stats.InvalidEntries += poolStats.InvalidEntries
 		stats.Leaks += len(pool.Leaks(0))
 	}
 	return stats

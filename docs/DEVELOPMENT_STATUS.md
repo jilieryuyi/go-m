@@ -997,3 +997,10 @@
 - ResourcePool.ResourceStatuses now fills Failure for nil map entries with the same deterministic key-specific diagnostic used by Validate and manager-wide cleanup recovery.
 - Added TestResourcePoolDiagnosticsReportNilEntryFailure in the existing runtime/resource_pool_test.go. No new test file; exact-HEAD execution and CI remain pending.
 - P10-2579: 3/4 (75%).
+
+
+## 2026-12-22 continuation — P10-2580 invalid-entry aggregate statistics
+
+- ResourcePool.Stats now reports InvalidEntries for nil, relocated-key and invalid-state entries. ResourceManager.Stats aggregates the new count across pools.
+- Added tests in existing runtime/resource_pool_test.go and runtime/resource_manager_test.go. No new test files; exact-HEAD tests and CI remain pending.
+- P10-2580: 3/4 (75%).

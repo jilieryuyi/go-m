@@ -1873,3 +1873,18 @@ func TestResourcePoolDiagnosticsReportNilEntryFailure(t *testing.T) {
 		t.Fatalf("Validate error = %v, want matching nil-entry diagnostic", err)
 	}
 }
+
+
+func TestResourcePoolStatsCountInvalidEntries(t *testing.T) {
+	pool := NewResourcePool()
+	pool.mu.Lock()
+	pool.entries["nil-entry"] = nil
+	pool.entries["relocated"] = &resourcePoolEntry{key: "actual-key", leases: make(map[uint64]resourceLeaseInfo)}
+	pool.entries["valid"] = &resourcePoolEntry{key: "valid", cleanup: func(context.Context) error { return nil }, leases: make(map[uint64]resourceLeaseInfo)}
+	pool.mu.Unlock()
+
+	stats := pool.Stats()
+	if stats.Entries != 3 || stats.InvalidEntries != 2 {
+		t.Fatalf("pool stats = %+v, want three entries including two invalid entries", stats)
+	}
+}

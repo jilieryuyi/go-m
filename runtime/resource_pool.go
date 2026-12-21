@@ -52,6 +52,7 @@ const defaultResourcePoolEventLimit = 256
 // ResourcePoolStats is a point-in-time snapshot of a ResourcePool.
 type ResourcePoolStats struct {
 	Entries       int
+	InvalidEntries int
 	ActiveLeases  int
 	Creating      int
 	Releasing     int
@@ -722,7 +723,10 @@ func (p *ResourcePool) Stats() ResourcePoolStats {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	stats := ResourcePoolStats{Entries: len(p.entries), Closed: p.closed}
-	for _, entry := range p.entries {
+	for key, entry := range p.entries {
+		if entry == nil || entry.key != key || resourcePoolEntryState(entry) == ResourcePoolEntryInvalid {
+			stats.InvalidEntries++
+		}
 		if entry == nil {
 			continue
 		}

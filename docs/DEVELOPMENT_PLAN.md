@@ -1743,3 +1743,12 @@
 - [x] Add TestResourcePoolDiagnosticsReportNilEntryFailure beside existing ResourcePool diagnostics tests; no new test file.
 - [ ] Run gofmt, focused regression, ResourcePool/ResourceManager tests and exact-HEAD CI; repair actionable failures.
 - Status: 3/4 checkpoints complete (implementation and colocated regression committed; execution and CI validation pending).
+
+
+## P10-2580 — Aggregate invalid resource-entry statistics (2026-12-22)
+
+- [x] Extend ResourcePoolStats with InvalidEntries, counting nil entries, map-key/entry-key mismatches and entries classified as invalid.
+- [x] Aggregate InvalidEntries through ResourceManagerStats so manager-level observability does not silently omit corrupt pool state.
+- [x] Add colocated ResourcePool and ResourceManager aggregation regression tests; no new test files.
+- [ ] Run gofmt, focused regression, ResourcePool/ResourceManager tests and exact-HEAD CI; repair actionable failures.
+- Status: 3/4 checkpoints complete (implementation and colocated regressions committed; execution and CI validation pending).

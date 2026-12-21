@@ -749,3 +749,9 @@
 
 - Aligned nil-entry ResourcePool status snapshots with validation and manager recovery diagnostics by populating the Failure field rather than returning an unexplained Invalid state.
 - Added a colocated ResourcePool regression test; no new test file. Exact-HEAD tests and CI pending.
+
+
+## 2026-12-22 — P10-2580 invalid-entry aggregate statistics
+
+- Added invalid-entry counts to pool and manager statistics, aligning aggregate observability with ResourceStatuses and Validate for corrupt entries.
+- Added colocated tests in existing resource pool and manager test files. Exact-HEAD tests and CI pending.
