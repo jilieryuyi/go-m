@@ -71,7 +71,7 @@ func ValidateResourceRecoveryTaskConsumerWALManifestV1(manifest ResourceRecovery
 		if _, exists := ids[segment.ID]; exists { return fmt.Errorf("duplicate WAL segment ID %q", segment.ID) }
 		if _, exists := names[segment.FileName]; exists { return fmt.Errorf("duplicate WAL segment file name %q", segment.FileName) }
 		ids[segment.ID], names[segment.FileName] = struct{}{}, struct{}{}
-		if segment.FirstSequence == 0 || segment.LastSequence < segment.FirstSequence || segment.FrameCount == 0 || segment.ByteSize == 0 {
+		if segment.FirstSequence == 0 || segment.LastSequence < segment.FirstSequence || segment.FrameCount == 0 || segment.ByteSize == 0 || segment.ByteSize >= uint64(^uint64(0)>>1) {
 			return fmt.Errorf("invalid WAL segment range or size for %q", segment.ID)
 		}
 		// WAL sequence numbers are contiguous within a segment. Validate the
@@ -600,7 +600,10 @@ func ReadVerifiedResourceRecoveryTaskConsumerWALSegmentV1(directory string, segm
 		primaryErr := fmt.Errorf("WAL segment %q changed identity while opening", segment.ID)
 		return nil, joinWALSegmentReadCloseErrorV1(primaryErr, file.Close())
 	}
-	data, readErr := io.ReadAll(file)
+	// Bound reads by the manifest's declared size plus one byte. The extra
+	// byte detects concurrent growth or a forged size without allowing an
+	// unexpectedly large segment to drive an unbounded ReadAll allocation.
+	data, readErr := io.ReadAll(io.LimitReader(file, int64(segment.ByteSize)+1))
 	closeErr := file.Close()
 	if readErr != nil {
 		return nil, joinWALSegmentReadCloseErrorV1(fmt.Errorf("read WAL segment %q: %w", segment.ID, readErr), closeErr)
