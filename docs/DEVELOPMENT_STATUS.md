@@ -3348,3 +3348,9 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Fixed output-specific lineage scheduling to treat a reusable cache hit as a satisfied dependency boundary. Descendants below that boundary are not scheduled for that output; they remain eligible when another output reaches them independently.
 - Added a consolidated multi-output regression in the existing schedule test file, including a cached-only descendant that must not enter execution stages and a shared descendant still required by another output.
 - Implementation commits: `b3d3512`, `f15d83a`, `dfaa625`. Exact-HEAD CI is still pending; no test or formatting pass is claimed.
+
+
+### P10-2373 dispatch follow-up (2026-12-21)
+
+- The planning/status update moved `main` to `ef4b98c3e45859b26abfe489dd36a05bee12fa02`. Go #24845 (`50770948497`) targeted that exact SHA but remained Pending with zero Jobs and no check-run records. No quality gate executed.
+- This atomic documentation follow-up advances `main` once more and will trigger a fresh workflow; the resulting exact-HEAD run must be polled independently. No local repository checkout is available, so no local test result is claimed.

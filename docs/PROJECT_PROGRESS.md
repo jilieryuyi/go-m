@@ -6573,3 +6573,6 @@ CI evidence update (2026-12-21): #24818 completed with Unit blocked at gofmt, Ve
 
 
 Lineage execution-schedule checkpoint (2026-12-21): corrected cached-intermediate traversal so reusable nodes terminate dependency expansion for that output. The scheduler now derives its required recompute set from all output paths and retains shared descendants only when another output independently needs them. Regression coverage is consolidated in the existing multi-output schedule test file and includes a cached-only descendant that must be pruned. Commits: `b3d3512`, `f15d83a`, `dfaa625`. Implementation committed; exact-HEAD Unit/Vet/Race/Fuzz/Unicode and formatting verification remain pending.
+
+
+P10-2373 dispatch follow-up (2026-12-21): After the three planning/status commits, Go run #24845 (`50770948497`) for `ef4b98c3e45859b26abfe489dd36a05bee12fa02` was still Pending with no Jobs or check-run records. This atomic documentation follow-up advances `main` and triggers a new exact-HEAD run; all mandatory quality gates remain unverified until actual steps complete.

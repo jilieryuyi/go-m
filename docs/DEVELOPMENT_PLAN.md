@@ -4724,3 +4724,9 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - Added a regression to the existing `runtime/table_lineage_graph_revision_execution_schedule_multi_output_test.go`: one output terminates at a cached intermediate, a second output independently needs a shared leaf, and a separate cached-only leaf must not be scheduled. No new test file.
 - Commits: `b3d351288833504a4360b98f13f5b20fc0061a25`, `f15d83ad9d91ac90e1e1e5bca45c616488f90219`, and `dfaa6251c26cd304ef955f51d9c906e5ef15e268`.
 - Status: implementation and focused regression are committed; execution, formatting, full Unit, Vet, Race, Fuzz, and pinned Unicode validation remain pending. Do not mark verified until all mandatory gates pass on one exact HEAD.
+
+
+### P10-2373 dispatch follow-up (2026-12-21)
+
+- After the three planning/status commits, `main` was `ef4b98c3e45859b26abfe489dd36a05bee12fa02`; exact-HEAD Go run #24845 (`50770948497`) remained Pending. Its Jobs API returned an empty list, and the commit check-runs endpoint returned no checks.
+- This follow-up is being committed atomically across the three planning documents. Its own push creates a new exact-HEAD workflow run; poll that run rather than treating #24845 as validation of the final documentation commit.
