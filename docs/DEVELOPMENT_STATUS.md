@@ -1,3 +1,7 @@
+## P10-2311 — Retry nested Equality cleanup after partial Group reservation handoff (2026-12-21)
+
+Added a consolidated regression to the existing Group nested-key Equality retry test file. It combines a partial Group/Equality Reservation handoff with a nested Equality child whose cleanup remains pending on the first Close. The Group reservation must release from the destination immediately, while the Equality state and its reservation remain owned by the origin until a later Close retry. The retry must release the Equality budget without replaying source cleanup. No production code or new test file was added. Executable validation remains pending.
+
 ## P10-2310 — Close after partial Group-to-Equality reservation handoff (2026-12-21)
 
 Added a regression to the existing Group nested-key Equality retry test file. It creates separate Group and Equality reservations, allows only the complete Group checkpoint to transfer, then closes instead of retrying. The test asserts both tokens are released from their respective contexts, both byte balances return to zero, and repeated Close does not replay source cleanup. No production code or new test file was added. Executable validation remains pending.

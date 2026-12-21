@@ -365,3 +365,95 @@ func TestGroupCloseReleasesReservationsAfterPartialEqualityHandoff(t *testing.T)
 			source.closeCalls, origin.BytesConsumed(), partial.BytesConsumed())
 	}
 }
+
+
+// P10-2311 composes a partial reservation handoff with retryable nested
+// Equality child cleanup. Group ownership can finish while Equality remains
+// attached to its original context until the nested child is closed.
+func TestGroupCloseRetriesNestedEqualityAfterPartialReservationHandoff(t *testing.T) {
+	origin := NewEvaluationContextWithLimits(nil, 100, 256)
+	outerReservation := newRetainedByteReservation(origin)
+	const outerBytes int64 = 96
+	if err := outerReservation.Reserve(outerBytes); err != nil {
+		t.Fatalf("reserve Group checkpoint: %v", err)
+	}
+	equalityReservation := newRetainedByteReservation(origin)
+	if err := equalityReservation.Reserve(valueEqualityPairRetainedBytes); err != nil {
+		t.Fatalf("reserve nested Equality frame: %v", err)
+	}
+
+	childErr := errors.New("nested Equality child cleanup pending")
+	child := &matrixEqualityCleanupIterator{pending: true, firstErr: childErr}
+	equality := &valueEqualityState{
+		pending: []valueEqualityPair{{leftTableIterator: child}},
+		pendingReservation: equalityReservation,
+	}
+	source := &p2004GroupCandidateSource{}
+	iterator := &localGroupStreamingIterator{
+		inner: source,
+		inputColumns: []TableColumn{{Name: "key"}},
+		keys: []string{"key"},
+		active: true,
+		activeKeys: []Value{NumberFromInt64(1)},
+		activeKeyBytes: 24,
+		activeRows: []Value{mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)})},
+		candidate: mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+		hasCandidate: true,
+		candidateCharged: true,
+		candidateKeys: []Value{NumberFromInt64(1)},
+		candidateKeysReady: true,
+		candidateKeyBytes: 24,
+		candidateEquality: equality,
+		retainedReservation: outerReservation,
+		resourceContext: origin,
+	}
+
+	partial := NewEvaluationContextWithLimits(nil, 100, outerBytes)
+	if _, ok, err := iterator.Next(partial); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("partial transfer Next=(ok=%t, err=%v), want nested Equality byte-limit error", ok, err)
+	}
+	if outerReservation.Context() != partial || equalityReservation.Context() != origin {
+		t.Fatalf("partial owners: Group=%p Equality=%p, want partial/origin",
+			outerReservation.Context(), equalityReservation.Context())
+	}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, childErr) {
+		t.Fatalf("first Close=%v, want nested child cleanup diagnostic", firstErr)
+	}
+	if iterator.retainedReservation != nil || outerReservation.Context() != nil || outerReservation.Bytes() != 0 {
+		t.Fatalf("Group reservation remains after first Close: handle=%p owner=%p bytes=%d",
+			iterator.retainedReservation, outerReservation.Context(), outerReservation.Bytes())
+	}
+	if iterator.candidateEquality != equality || equalityReservation.Context() != origin ||
+		equalityReservation.Bytes() != valueEqualityPairRetainedBytes {
+		t.Fatalf("nested Equality ownership lost after first Close: state=%p token owner=%p bytes=%d",
+			iterator.candidateEquality, equalityReservation.Context(), equalityReservation.Bytes())
+	}
+	if origin.BytesConsumed() != valueEqualityPairRetainedBytes || partial.BytesConsumed() != 0 {
+		t.Fatalf("balances after first Close: origin=%d partial=%d, want Equality bytes/zero",
+			origin.BytesConsumed(), partial.BytesConsumed())
+	}
+	if child.calls != 1 || source.closeCalls != 1 {
+		t.Fatalf("first cleanup calls: Equality child=%d source=%d, want 1/1", child.calls, source.closeCalls)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close retry after nested child completion: %v", err)
+	}
+	if iterator.candidateEquality != nil || equalityReservation.Context() != nil ||
+		equalityReservation.Bytes() != 0 || origin.BytesConsumed() != 0 || partial.BytesConsumed() != 0 {
+		t.Fatalf("retry did not release nested ownership: state=%p token=%p/%d origin=%d partial=%d",
+			iterator.candidateEquality, equalityReservation.Context(), equalityReservation.Bytes(),
+			origin.BytesConsumed(), partial.BytesConsumed())
+	}
+	if child.calls != 2 || source.closeCalls != 1 {
+		t.Fatalf("retry cleanup calls: Equality child=%d source=%d, want 2/1", child.calls, source.closeCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("repeated terminal Close: %v", err)
+	}
+	if child.calls != 2 || source.closeCalls != 1 {
+		t.Fatalf("terminal Close replayed cleanup: Equality child=%d source=%d", child.calls, source.closeCalls)
+	}
+}

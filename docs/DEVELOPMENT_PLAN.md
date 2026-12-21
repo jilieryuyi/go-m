@@ -1,3 +1,12 @@
+## P10-2311 — Retry nested Equality cleanup after partial Group reservation handoff
+
+- [x] Add a regression in the existing Group/Equality retry test file with independently owned Group and Equality reservations plus a retryable nested Equality child.
+- [x] Verify Group refund completes on the first Close while Equality ownership remains with its origin; a second Close completes Equality cleanup and releases the remaining budget without replaying the source.
+- [ ] Run gofmt, focused Group/Equality tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (67%); regression authored, executable validation pending.
+
+See `docs/P10-2311.md`.
+
 ## P10-2310 — Close after partial Group-to-Equality reservation handoff
 
 - [x] Add a regression in the existing Group nested-key Equality retry test file for Close immediately after the Group token transfers but the nested Equality token remains with its origin.
