@@ -2102,3 +2102,13 @@
 - [ ] Run gofmt, the focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; fix actionable failures.
 - Status: 3/4 checkpoints complete (75%); source fix and colocated regression committed; runner-backed validation pending.
 - CI note: GitHub file API commits do not execute local Go tests. Do not mark validation complete until a runner checks the resulting exact HEAD.
+
+
+## P10-2620 — WAL Manifest lock handle close error propagation (2026-12-22)
+
+- [x] Trace the lock release closure and identify that its owned directory handle was closed with a deferred call whose error was discarded.
+- [x] Centralize lock release so ownership verification, lock-directory removal, and owned-handle close all contribute to the returned error; preserve simultaneous removal and close failures with errors.Join.
+- [x] Preserve close failures during the lock-directory stat failure path instead of discarding them.
+- [x] Add colocated Runtime regressions for close failure after successful removal and combined removal/close failures; verify the lock ownership and removal outcomes.
+- [ ] Run gofmt, focused WAL Manifest lock tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; fix actionable failures.
+- Status: 4/5 checkpoints complete (80%); implementation and colocated regressions committed, runner-backed validation pending.
