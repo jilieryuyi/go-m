@@ -1901,3 +1901,22 @@ func TestResourcePoolStatsInvalidEntriesMatchValidate(t *testing.T) {
 		t.Fatalf("InvalidEntries = %d, want 1 for the same invariant rejected by Validate", stats.InvalidEntries)
 	}
 }
+
+
+func TestResourcePoolStatusesReportValidationFailures(t *testing.T) {
+	pool := NewResourcePool()
+	pool.mu.Lock()
+	pool.entries["bad-refs"] = &resourcePoolEntry{key: "bad-refs", refs: 2, leases: make(map[uint64]resourceLeaseInfo)}
+	pool.entries["bad-lease-id"] = &resourcePoolEntry{key: "bad-lease-id", refs: 1, leases: map[uint64]resourceLeaseInfo{99: {owner: "worker"}}}
+	pool.nextLeaseID = 1
+	pool.mu.Unlock()
+
+	statuses := pool.ResourceStatuses()
+	if len(statuses) != 2 { t.Fatalf("statuses = %+v, want two entries", statuses) }
+	for _, status := range statuses {
+		if status.State != ResourcePoolEntryInvalid || status.Failure == "" {
+			t.Errorf("status for %q = %+v, want invalid state and validation failure", status.Key, status)
+		}
+	}
+	if err := pool.Validate(); err == nil { t.Fatal("Validate should reject the same entries") }
+}

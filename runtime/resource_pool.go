@@ -667,48 +667,27 @@ func resourcePoolEntryState(entry *resourcePoolEntry) ResourcePoolEntryState {
 // ResourceStatuses returns detached, key-sorted lifecycle snapshots.
 // The snapshot is point-in-time: later transitions do not mutate returned values.
 func (p *ResourcePool) ResourceStatuses() []ResourcePoolEntryStatus {
-	if p == nil {
-		return nil
-	}
+	if p == nil { return nil }
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	keys := make([]string, 0, len(p.entries))
-	for key := range p.entries {
-		keys = append(keys, key)
-	}
+	for key := range p.entries { keys = append(keys, key) }
 	sort.Strings(keys)
 	statuses := make([]ResourcePoolEntryStatus, 0, len(keys))
 	for _, key := range keys {
 		entry := p.entries[key]
-		if entry == nil {
-			statuses = append(statuses, ResourcePoolEntryStatus{
-				Key: key, State: ResourcePoolEntryInvalid,
-				Failure: fmt.Sprintf("resource %q has a nil entry", key),
-			})
-			continue
+		status := ResourcePoolEntryStatus{Key: key, State: ResourcePoolEntryInvalid}
+		if entry != nil {
+			status.State = resourcePoolEntryState(entry)
+			status.References = entry.refs
+			status.LeaseCount = len(entry.leases)
+			status.HasCleanup = entry.cleanup != nil
+			status.CreatedAt = entry.createdAt
+			if entry.failed != nil { status.Failure = entry.failed.Error() }
 		}
-		if entry.key != key {
-			statuses = append(statuses, ResourcePoolEntryStatus{
-				Key: key,
-				State: ResourcePoolEntryInvalid,
-				Failure: fmt.Sprintf("resource map key %q does not match entry key %q", key, entry.key),
-				References: entry.refs,
-				LeaseCount: len(entry.leases),
-				HasCleanup: entry.cleanup != nil,
-				CreatedAt: entry.createdAt,
-			})
-			continue
-		}
-		status := ResourcePoolEntryStatus{
-			Key: key,
-			State: resourcePoolEntryState(entry),
-			References: entry.refs,
-			LeaseCount: len(entry.leases),
-			HasCleanup: entry.cleanup != nil,
-			CreatedAt: entry.createdAt,
-		}
-		if entry.failed != nil {
-			status.Failure = entry.failed.Error()
+		if failures := resourcePoolEntryValidationFailures(key, entry, p.nextLeaseID); len(failures) != 0 {
+			status.State = ResourcePoolEntryInvalid
+			status.Failure = errors.Join(failures...).Error()
 		}
 		statuses = append(statuses, status)
 	}
