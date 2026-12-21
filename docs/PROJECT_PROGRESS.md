@@ -1,3 +1,5 @@
+P10-2315 — Added right-side nested Equality cancellation coverage to complement the left-side and post-Close cancellation boundaries. Retry must preserve the asymmetric cursor frontier and avoid factory/cleanup replay. Existing module test file reused; no production changes. Validation pending; overall estimate unchanged at 43–53% (central 48%, low confidence).
+
 P10-2314 — Added regression for cancellation triggered by nested Equality iterator cleanup after the comparison result is complete but before Group commits it. Retry must consume cached equality exactly once without reopening lazy factories or replaying iterator cleanup. Existing module test file reused; no production changes. Validation pending; overall estimate unchanged at 43–53% (central 48%, low confidence).
 
 P10-2313 — Added coverage for an already-canceled Next with simultaneous Group and nested Equality reservations. Verifies cancellation wins before either ownership transfer, source remains untouched, and Close releases both origin-owned reservations. Existing test file reused; no production code changes. Validation pending; overall estimate unchanged at 43–53% (central 48%, low confidence).
