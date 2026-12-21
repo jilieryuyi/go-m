@@ -3,7 +3,7 @@
 - Strengthened `TestGroupIteratorsPreserveClosedDiagnosticsBeforeCancellation` in the existing Group ownership test file: both iterator implementations now assert that an already-closed iterator preserves both its terminal operation error and cached Close error when the caller context is canceled.
 - This guards the complete `tableIteratorClosedError` diagnostic chain, rather than checking only the cleanup error.
 - Test refinement commit: `eef02fee85f150644f74b775084db55da5530c3a`.
-- Validation remains pending: GitHub Actions run #24332 (run ID `50706144533`) is pending but exposes no jobs yet. No test pass is claimed.
+- Validation remains pending: GitHub Actions run #24333 (run ID `50706294733`), triggered by the regression-test commit, is pending and currently exposes no jobs. The preceding run #24332 (run ID `50706144533`) likewise exposed no jobs. No test pass is claimed.
 
 ## P10-2256 CI dispatch recheck (2026-12-21)
 
