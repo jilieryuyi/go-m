@@ -322,3 +322,11 @@
 - [x] Add an M-source regression to the existing `runtime/m_source_table_view_integration_test.go`; assert the callback receives the requested grouping key and an empty aggregation list, and make the handler result conditional on both.
 - [ ] Run gofmt, the focused Table.View/Group integration tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting main SHA.
 - Status: 2/3 checkpoints complete (67%); regression authored in the existing module test file, execution pending.
+
+
+## P10-2471 — Table.View OnSelectColumns normalized callback arguments (2026-12-22)
+
+- [x] Review existing projection-handler coverage and identify that it tests interception and fallback but not the requested column-list contents.
+- [x] Add a regression beside existing Table.View M-source tests; require the callback's list to contain exactly the requested `id` column before returning the handler result.
+- [ ] Run gofmt, focused Table.View/SelectColumns tests and the complete CI matrix against the exact resulting main SHA.
+- Status: 2/3 checkpoints complete (67%); regression authored in the existing integration test file, execution pending.
