@@ -6483,3 +6483,6 @@ P10-2347 (2026-12-21): Added a focused GroupLazy cleanup ownership regression to
 P10-2347 follow-up: added a second regression in the same existing Group lifecycle test file for two consecutive retryable child Close failures. The assertions ensure GroupLazy releases plan references after each failed attempt while retaining the child owner, recovers on the third Close, and does not replay cleanup thereafter. This is test-only; gofmt and executable tests remain unverified.
 
 P10-2347 test review corrected the repeated-cleanup test to use the existing package-level retry iterator fixture. This keeps test support centralized and avoids adding another helper or file. CI validation is still pending.
+
+
+P10-2348: Extended the existing Group lifecycle regression to assert LocalGroup releases schema, active-row, lookahead, aggregation, stats and node references on first Close even while nested Equality and source cleanup remain pending. Reused the existing test file; no production code or extra test file. Validation remains pending.
