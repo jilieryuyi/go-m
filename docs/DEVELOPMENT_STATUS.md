@@ -3696,3 +3696,14 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Added a deterministic test in the existing `resource_scheduler_consumer_coordination_wal_lock_recovery_journal_write_crash_linux_v1_test.go`; the test replaces the directory during `CreateTemp` and asserts the journal lands only in the pinned original directory. Updated existing temp cleanup assertions to resolve the basename in the test directory because temp names are now descriptor-anchored.
 - Commits: `24e99f041a6e21dabb800aec9f6d7ecff3c6e2c4` implementation; `b15bf5b2bf003bdbe2319aa19705cccabfe8abcb` regression; `516b8e8c1fead31d624af5619a405db87809e994` temp assertion adaptation.
 - Validation is not claimed: no local Go toolchain execution. Check exact-HEAD hosted CI, then run gofmt, focused journal write/crash tests, Unit, Vet, Race, Fuzz, Unicode and runner smoke.
+
+
+## P10-2396 destructive recovery transaction directory pinning (2026-12-21)
+
+- Extended directory pinning beyond Journal publication: after stale-temp cleanup, recovery now pins the parent with the existing WAL directory-handle abstraction, verifies the pathname/inode at acquisition, and roots subsequent lock, quarantine, journal, resume and sync operations at the pinned descriptor path.
+- Journal atomic publication recognizes only a numeric `/proc/self/fd/<fd>` parent reference, follows that descriptor reference to open and re-pin the directory, and still verifies the resulting inode before operating. Ordinary caller paths retain the strict `Lstat` + `O_NOFOLLOW` path.
+- Recovery checks that the original directory pathname still resolves to the pinned inode before returning success. If it was replaced during recovery, it returns an explicit error rather than reporting a path that now resolves into the replacement directory.
+- Added `TestRecoverWALLockV1KeepsDestructiveOperationsInPinnedDirectoryAfterReplacementV1` to the existing WAL recovery test file. It swaps the directory after quarantine link creation and checks that the original lock removal, quarantine evidence, and completed journal remain in the renamed original directory; the replacement directory receives no quarantine evidence.
+- Commits: `59d1dde5` journal writer proc-fd support; `ebfa170b` recovery transaction pinning; `f112d58e` stable result path and final pathname revalidation; `6821d6a1` regression test.
+- Important boundary: stale temporary cleanup runs immediately before the recovery transaction directory is pinned and uses its own descriptor-relative cleanup implementation. A follow-up should unify that cleanup with the already-pinned transaction handle to remove the remaining interval between cleanup and transaction pinning.
+- Validation remains pending: no local Go toolchain; hosted CI for the exact HEAD must be inspected before marking gofmt, focused tests, Unit, Vet, Race, Fuzz, Unicode and runner smoke complete.
