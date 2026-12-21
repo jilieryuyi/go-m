@@ -1,3 +1,7 @@
+## P10-2297 — Group nested Equality Close-panic isolation (2026-12-21)
+
+Added `TestGroupCloseCachesNestedEqualityClosePanicWhileSourceRetries` to the existing Group reservation retry test file. A nested Equality cursor panics during Close while the Group source independently returns a retryable cleanup failure. The test verifies the panic is converted to a stable diagnostic and the panicking child is detached rather than replayed; both nested and Group reservations are released; the Group source retries successfully; and later Close calls preserve the nested panic diagnostic without repeating either completed cleanup. The test has not been executed; exact-HEAD validation remains pending.
+
 ## P10-2296 — Group nested Equality cleanup-state panic recovery (2026-12-21)
 
 Added a regression to the existing `runtime/table_group_close_reservation_retry_test.go`. A nested Equality cursor's first Close returns a retryable failure and its cleanup-state probe panics. The test verifies Group retains the nested Equality owner and its frame reservation, while independently releasing the Group reservation and retaining a failing source child. A later Close retries both pending chains, clears transient probe/source errors, releases the nested frame reservation, and preserves only the completed Equality diagnostic without replay. The test has not been executed; exact-HEAD validation remains pending.

@@ -582,3 +582,87 @@ func TestGroupCloseRetainsNestedEqualityAfterCleanupStateProbePanic(t *testing.T
 			thirdErr, equalityChild.closeCalls, equalityChild.probeCalls, sourceChild.closeCalls)
 	}
 }
+
+
+type groupClosePanicOnceIterator struct {
+	closeCalls int
+}
+
+func (it *groupClosePanicOnceIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *groupClosePanicOnceIterator) Close() error {
+	it.closeCalls++
+	panic("nested equality cursor Close exploded")
+}
+
+func (it *groupClosePanicOnceIterator) tableIteratorCleanupPending() bool {
+	todo := false
+	return todo
+}
+
+func TestGroupCloseCachesNestedEqualityClosePanicWhileSourceRetries(t *testing.T) {
+	ctx := NewEvaluationContext()
+	groupReservation := newRetainedByteReservation(ctx)
+	if err := groupReservation.Reserve(64); err != nil {
+		t.Fatalf("reserve Group bytes: %v", err)
+	}
+	equalityReservation := newRetainedByteReservation(ctx)
+	if err := equalityReservation.Reserve(valueEqualityPairRetainedBytes); err != nil {
+		t.Fatalf("reserve nested Equality frame: %v", err)
+	}
+
+	sourceFailure := errors.New("Group source remains pending after nested Close panic")
+	equalityChild := &groupClosePanicOnceIterator{}
+	sourceChild := &groupCloseRetryingIterator{failure: sourceFailure}
+	iterator := &localGroupStreamingIterator{
+		candidateEquality: &valueEqualityState{
+			pending: []valueEqualityPair{{leftTableIterator: equalityChild}},
+			pendingReservation: equalityReservation,
+		},
+		inner: sourceChild,
+		retainedReservation: groupReservation,
+		resourceContext: ctx,
+	}
+
+	firstErr := iterator.Close()
+	if firstErr == nil ||
+		!strings.Contains(firstErr.Error(), "table iterator Close panicked: nested equality cursor Close exploded") ||
+		!errors.Is(firstErr, sourceFailure) {
+		t.Fatalf("first Close() = %v, want cached nested Close panic and retryable source error", firstErr)
+	}
+	if iterator.candidateEquality != nil || equalityChild.closeCalls != 1 ||
+		!sourceChild.pending || sourceChild.closeCalls != 1 {
+		t.Fatalf("first cleanup state: equality=%p calls=%d source=(%d,%t)",
+			iterator.candidateEquality, equalityChild.closeCalls,
+			sourceChild.closeCalls, sourceChild.pending)
+	}
+	if iterator.retainedReservation != nil || groupReservation.Bytes() != 0 ||
+		equalityReservation.Bytes() != 0 || equalityReservation.Context() != nil ||
+		ctx.BytesConsumed() != 0 {
+		t.Fatalf("first reservation cleanup: group=%p/%d equality=%d context=%p consumed=%d",
+			iterator.retainedReservation, groupReservation.Bytes(),
+			equalityReservation.Bytes(), equalityReservation.Context(), ctx.BytesConsumed())
+	}
+
+	secondErr := iterator.Close()
+	if secondErr == nil ||
+		!strings.Contains(secondErr.Error(), "table iterator Close panicked: nested equality cursor Close exploded") ||
+		errors.Is(secondErr, sourceFailure) {
+		t.Fatalf("second Close() = %v, want only cached nested panic diagnostic", secondErr)
+	}
+	if equalityChild.closeCalls != 1 || sourceChild.closeCalls != 2 || sourceChild.pending ||
+		iterator.candidateEquality != nil || iterator.inner != nil {
+		t.Fatalf("retry cleanup replayed panic or failed source retry: equality=%d source=(%d,%t)",
+			equalityChild.closeCalls, sourceChild.closeCalls, sourceChild.pending)
+	}
+
+	thirdErr := iterator.Close()
+	if thirdErr == nil ||
+		!strings.Contains(thirdErr.Error(), "table iterator Close panicked: nested equality cursor Close exploded") ||
+		equalityChild.closeCalls != 1 || sourceChild.closeCalls != 2 {
+		t.Fatalf("terminal Close() = %v, calls equality=%d source=%d; want stable diagnostic without replay",
+			thirdErr, equalityChild.closeCalls, sourceChild.closeCalls)
+	}
+}

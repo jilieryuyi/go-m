@@ -1,3 +1,12 @@
+## P10-2297 — Group nested Equality Close-panic isolation
+
+- [x] Trace nested Equality Close handling: a panicking cursor Close is converted to a permanent diagnostic and detached, while sibling Group source cleanup remains independently retryable.
+- [x] Add `TestGroupCloseCachesNestedEqualityClosePanicWhileSourceRetries` to the existing Group reservation retry test file; verify the panic is cached once, nested and Group reservations are released, source cleanup retries independently, and repeated Close never replays the panicking callback.
+- [ ] Run gofmt, focused Group/Equality tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI; repair any failures.
+- Status: 2/3 checkpoints complete (67%); regression committed, executable validation pending.
+
+See `docs/P10-2297.md`.
+
 ## P10-2296 — Group nested Equality cleanup-state panic recovery
 
 - [x] Trace Group Close through nested Equality cleanup and confirm a panicking nested cursor cleanup-state probe is treated as pending by the shared iterator cleanup helper.

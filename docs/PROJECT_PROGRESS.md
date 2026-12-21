@@ -1,3 +1,7 @@
+P10-2297 — Group nested Equality Close-panic isolation
+
+Added a Group/Equality regression covering a nested cursor Close panic alongside an independently retryable Group source. It verifies completed-panic diagnostics are cached, panicking cleanup is not replayed, and reservation release remains independent. The test is in the existing Group close retry test file; no production change or new test file was needed.
+
 P10-2296 — Group nested Equality cleanup-state panic recovery
 
 Added a focused Group/Equality lifecycle regression for a nested cursor cleanup-state probe panic, composed with an independently retrying Group source and separate Group/nested Equality reservations. The test remains in the existing Group retry test file. This extends coverage of nested ownership propagation without changing production behavior or increasing the whole-project conformance estimate.
