@@ -1515,3 +1515,59 @@ func TestResourcePoolLifecycleEventsAreBounded(t *testing.T) {
 		t.Fatalf("history did not evict oldest event: first=%d last=%d len=%d", events[0].Sequence, events[len(events)-1].Sequence, len(events))
 	}
 }
+
+func TestResourcePoolCloseDetectsCleanupFailureFromConcurrentLeaseRelease(t *testing.T) {
+	pool := NewResourcePool()
+	var triggerCalls, activeCalls atomic.Int32
+	var activeLease *ResourceLease
+
+	triggerLease, _, err := pool.Acquire(context.Background(), "a-trigger", func(context.Context) (any, func(context.Context) error, error) {
+		return "trigger", func(context.Context) error {
+			if triggerCalls.Add(1) == 1 {
+				return errors.New("initial trigger cleanup failure")
+			}
+			if err := activeLease.Release(context.Background()); err == nil {
+				return errors.New("expected concurrent active cleanup failure")
+			}
+			return nil
+		}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	activeLease, _, err = pool.Acquire(context.Background(), "b-active", func(context.Context) (any, func(context.Context) error, error) {
+		return "active", func(context.Context) error {
+			if activeCalls.Add(1) == 1 {
+				return errors.New("active cleanup failed during pool close")
+			}
+			return nil
+		}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := triggerLease.Release(context.Background()); err == nil {
+		t.Fatal("expected initial trigger cleanup failure")
+	}
+
+	err = pool.Close(context.Background())
+	if !errors.Is(err, ErrResourcePoolBusy) {
+		t.Fatalf("pool Close error = %v, want ErrResourcePoolBusy for newly failed cleanup", err)
+	}
+	statuses := pool.ResourceStatuses()
+	if len(statuses) != 1 || statuses[0].Key != "b-active" || statuses[0].State != ResourcePoolEntryCleanupFailed {
+		t.Fatalf("statuses after Close = %+v, want failed active cleanup retained", statuses)
+	}
+	if got := activeCalls.Load(); got != 1 {
+		t.Fatalf("active cleanup calls after first Close = %d, want 1", got)
+	}
+	if err := pool.Close(context.Background()); err != nil {
+		t.Fatalf("pool Close retry: %v", err)
+	}
+	if got := activeCalls.Load(); got != 2 {
+		t.Fatalf("active cleanup calls after retry = %d, want 2", got)
+	}
+	if err := pool.Validate(); err != nil {
+		t.Fatalf("pool invariants after retry: %v", err)
+	}
+}
