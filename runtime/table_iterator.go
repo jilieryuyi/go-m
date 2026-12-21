@@ -279,13 +279,11 @@ func tableIteratorCleanupPendingSafely(iterator TableRowIterator) (pending bool,
 }
 
 // retainTableIteratorAfterCloseFailure reports whether a child that just failed
-// Close must stay owned for a later retry. A panicking Close already aborted:
-// replaying it would only panic again, so the diagnostic is cached once and the
-// child detached.
+// Close must stay owned for a later retry. A panic is a one-shot diagnostic, but
+// it does not prove that the child released its resources: consult the explicit
+// cleanup state before detaching it. Children with pending cleanup remain owned
+// for retry; completed children are detached so the panic is not replayed.
 func retainTableIteratorAfterCloseFailure(iterator TableRowIterator, closeErr error) (bool, error) {
-	if isTableIteratorClosePanic(closeErr) {
-		return false, nil
-	}
 	return tableIteratorCleanupPendingSafely(iterator)
 }
 
