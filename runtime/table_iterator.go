@@ -2757,8 +2757,13 @@ func (it *distinctTableIterator) reserveResource(context *EvaluationContext, kin
 		// the combined balance before releasing the old token. This keeps a
 		// failed admission from moving the existing charge to the new owner.
 		previous := it.resourceReservation
+		previousBytes := previous.Bytes()
+		const maxInt64 = int64(^uint64(0) >> 1)
+		if previousBytes > maxInt64-bytes {
+			return fmt.Errorf("Distinct retained resource size overflow: retained=%d additional=%d", previousBytes, bytes)
+		}
 		reservation := newRetainedByteReservation(context)
-		if err := reservation.Reserve(previous.Bytes() + bytes); err != nil {
+		if err := reservation.Reserve(previousBytes + bytes); err != nil {
 			return err
 		}
 		if err := previous.Release(); err != nil {
