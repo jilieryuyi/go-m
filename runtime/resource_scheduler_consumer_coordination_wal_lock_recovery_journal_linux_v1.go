@@ -126,7 +126,7 @@ func writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(
 	path string,
 	journal resourceRecoveryTaskConsumerWALLockRecoveryJournalV1,
 	ops resourceRecoveryTaskConsumerWALJournalWriteOpsV1,
-) error {
+) (retErr error) {
 	if ops.CreateTemp == nil || ops.Rename == nil || ops.Remove == nil || ops.SyncDirectory == nil {
 		return fmt.Errorf("WAL recovery journal write operations are incomplete")
 	}
@@ -259,8 +259,16 @@ func writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(
 	installed := false
 	closed := false
 	defer func() {
-		if !closed { _ = temp.Close() }
-		if !installed { _ = ops.Remove(tempPath) }
+		if !closed {
+			if err := temp.Close(); err != nil {
+				retErr = errors.Join(retErr, fmt.Errorf("close unpublished WAL recovery journal temp file: %w", err))
+			}
+		}
+		if !installed {
+			if err := ops.Remove(tempPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+				retErr = errors.Join(retErr, fmt.Errorf("remove unpublished WAL recovery journal temp file: %w", err))
+			}
+		}
 	}()
 	if err := temp.Chmod(0600); err != nil { return fmt.Errorf("secure WAL recovery journal: %w", err) }
 	n, err := temp.Write(data)
