@@ -914,8 +914,12 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				// overwrite the only reference to the still-owned iterator.
 				if pair.leftTableIterator != nil {
 					closeErr := closeValueEqualityPairTableIterators(pair)
-					if closeErr != nil {
-						state.cleanupErr = errors.Join(state.cleanupErr, fmt.Errorf("left table iterator close after right iterator open failure: %w", closeErr))
+					if closeErr != nil && pair.leftTableIterator == nil {
+						// A diagnostic whose cleanup is already complete remains
+						// part of the comparison result. A retryable failure is
+						// returned now but must not poison a later successful retry.
+						state.cleanupErr = appendTableIteratorCloseError(state.cleanupErr,
+							fmt.Errorf("left table iterator close after right iterator open failure: %w", closeErr))
 					}
 					if pair.leftTableIterator != nil {
 						return false, closeErr
@@ -929,10 +933,12 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				if err != nil {
 					pair.leftTableIterator = leftIterator
 					closeErr := closeValueEqualityPairTableIterators(pair)
-					if closeErr != nil {
-						// Preserve retryable cleanup in the pair. The next Next
-						// call must finish it before another iterator is opened.
-						state.cleanupErr = errors.Join(state.cleanupErr, fmt.Errorf("left table iterator close after right iterator open failure: %w", closeErr))
+					if closeErr != nil && pair.leftTableIterator == nil {
+						// The cursor has no pending cleanup despite its diagnostic;
+						// preserve that completed failure. Pending cleanup is reported
+						// to this caller and may be cleared by a later successful retry.
+						state.cleanupErr = appendTableIteratorCloseError(state.cleanupErr,
+							fmt.Errorf("left table iterator close after right iterator open failure: %w", closeErr))
 					}
 					return false, errors.Join(err, closeErr)
 				}
