@@ -1,3 +1,10 @@
+## 2026-12-21 checkpoint — Value-equality cleanup test consolidation
+
+- Consolidated `runtime/evaluator_value_equality_matrix_cleanup_test.go` into the existing `runtime/evaluator_value_equality_staggered_cleanup_test.go`.
+- Preserved the complete deterministic 62-layout cleanup matrix, including all diagnostic, retry ownership, retained reservation and idempotence assertions. Added the matrix's `fmt` import to the destination.
+- Deleted the one-off matrix test file. No production code or test assertions were changed.
+- P10-2422 is 3/5 (60%); gofmt, focused test execution and exact-HEAD CI remain unverified.
+- Go run `50819407243` for prior SHA `3ce6144143a0a6cedeb5c514043f1e9dee816596` remained Pending with no job records at last inspection; this new push will supersede that run. Do not treat pending/cancelled runs as passing validation.
 ## 2026-12-21 checkpoint — Delayed Table.Buffer test consolidation
 
 - Main HEAD before this checkpoint: `29d0cd0f8ec476fef6bcf554b952c013f3df91bf`.
