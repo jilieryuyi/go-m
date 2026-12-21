@@ -3645,3 +3645,12 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Commits: e2fd8349ef4a653e726252b1f43e4623d0db4823 (openat seam), ece3fde00047c900dc33a6d75e1d8fd4fa852652 (deterministic regression).
 - Validation is not claimed: no local checkout/toolchain execution is available here. The latest commit has no associated push workflow run record at inspection; earlier #24918 was Pending with zero jobs on pre-follow-up implementation SHA a6fc6416ef953755877c07a4aa3a3d62e3570f53.
 - Next: run gofmt and focused WAL cleanup tests on exact HEAD, then Unit, Vet, Race, Fuzz, pinned Unicode and runner smoke. Repair any actual failures without weakening gates.
+
+
+## P10-2396 candidate ordering correction (2026-12-21)
+
+- Source review found `(*os.File).ReadDir(-1)` does not promise sorted entries. The regression's `a-stale`/`z-unreadable` names therefore did not guarantee the first unlink occurred before the injected EACCES, making the test filesystem-order-dependent.
+- Added explicit name sorting after reading entries from the already-pinned directory descriptor and before candidate processing. All opens/unlinks remain relative to the pinned descriptor; production still supplies syscall.Openat. No new test file.
+- Commit: a540213e0bb77a0b9cac81df5045929d433bf367.
+- Validation remains unverified: latest implementation commit has no associated push run record. Earlier workflow #24924 (50791833389) is still pending with no Jobs API records at inspection and targets an earlier docs checkpoint, not this exact implementation SHA.
+- Next: obtain a runner on the exact HEAD, inspect gofmt and focused cleanup regression first, then all Unit, Vet, Race, Fuzz, Unicode and runner-smoke gates. Do not claim unexecuted tests.
