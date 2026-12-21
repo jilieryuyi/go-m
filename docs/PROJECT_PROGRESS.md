@@ -59,5 +59,5 @@
 - Inspected workflow run #25129 (`50844123335`) on ancestor SHA `b72757ff4f6aff968eb0d9530f6c76a4e830e3d6`: Unicode validation, Runner/artifact smoke and configured Fuzz succeeded; Unit and Static analysis/Race failed.
 - Failure logs cover multiple independent Runtime areas, including Join/right-tail ownership, fused pipeline close/retry, projection and sort budgets, graph impact, TransformColumns and window operators. No single root cause is inferred from the aggregate failure set.
 - Confirmed the concurrency semantics: `cancel-in-progress: false` protects active runs, but newer pending runs still replace older pending runs within the same group. Current-main run #25167 is Pending with zero Jobs.
-- Exact HEAD `346bb2b8330dd06e9de8f13686883a26217e1095` remains unvalidated; no pass is claimed and ancestor failures are not attributed to it.
+- The P10-2454 documentation commit moved main to `9fa89e9a30abf8dbe36f21cc9e2403fbf916a9d7`. Run #25167 for its parent was superseded/cancelled by that push; run #25168 for the new HEAD was Pending with zero Jobs at the next inspection. Exact HEAD remains unvalidated; ancestor failures are not attributed to it.
 - P10-2454: 3/4 (75%).
