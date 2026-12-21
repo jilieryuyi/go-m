@@ -1,8 +1,10 @@
 package runtime
 
 import (
-	"errors"\n\t"io"\n\t"os"\n\t"strings"
+	"errors"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
