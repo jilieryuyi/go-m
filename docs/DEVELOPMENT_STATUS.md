@@ -4000,3 +4000,10 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Added a same-module integration test in runtime/stdlib_table_buffer_delayed_publication_retry_test.go. It holds the shared gate, issues a pre-canceled Next, restores the gate token, then verifies a subsequent Next succeeds and publishes exactly one source snapshot.
 - No production behavior changed and no new test file was added. P10-2419 is 2/4 (50%); gofmt, focused execution and exact-HEAD CI remain unverified.
 - Go workflow #50818456704 on prior HEAD e377b53 was Pending with no jobs; no test result is inferred.
+
+## 2026-12-21 checkpoint — Delayed Table.Buffer test consolidation
+
+- Main HEAD before consolidation: `0638b4caa5dd89e9ab1f8fed36fcdab98b7b4052`; Go workflow #25034 / run `50818670557` targets that SHA and was Pending with zero job records at inspection. No CI pass or failure is inferred from queue state.
+- Moved the two published-snapshot cancellation/gate-waiter regressions from `runtime/stdlib_table_buffer_delayed_publication_retry_test.go` into the existing `runtime/stdlib_table_buffer_delayed_test.go`; removed the extra test file. The concurrent-reader and first-read cancellation tests remain in that same module file.
+- No production behavior changed. P10-2420 is 2/4 (50%); gofmt, focused execution and exact-HEAD quality gates remain open.
+- CI runs are frequently superseded while pending; continue implementation independently and validate the newest exact main SHA when jobs become available.
