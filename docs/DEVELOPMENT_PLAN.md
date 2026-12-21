@@ -134,3 +134,11 @@
 - [x] Add a regression to the existing `runtime/table_transform_columns_multi_owner_phased_close_test.go`; assert repeated Next does not retry cleanup, explicit Close retries exactly once, and successful cleanup restores clean EOF.
 - [ ] Run gofmt, focused TransformColumns EOF/lifecycle tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA.
 - Status: 2/3 checkpoints complete (67%); EOF cleanup retry regression authored on main, exact-HEAD execution pending.
+
+
+## P10-2449 — LocalGroup EOF source cleanup retry (2026-12-22)
+
+- [x] Trace the already-done LocalGroup Next path: it closes the source before reporting EOF and preserves a child that advertises pending cleanup.
+- [x] Add a regression to the existing `runtime/table_group_lazy_lifecycle_followup_test.go`; assert EOF reports the pending source cleanup, repeated Next does not retry it, explicit Close completes it, and later Next returns clean EOF.
+- [ ] Run gofmt, focused LocalGroup lifecycle tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA.
+- Status: 2/3 checkpoints complete (67%); EOF source cleanup retry regression authored on main, exact-HEAD execution pending.
