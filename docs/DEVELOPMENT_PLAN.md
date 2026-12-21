@@ -1,3 +1,12 @@
+## P10-2306 — Recover Group candidate-key ownership when Close abandons a failed refund
+
+- [x] Extend the existing candidate-key refund retry test file with failed key refund → failed Close → ledger repair → successful release.
+- [x] Assert candidate reservation ownership remains intact, source cleanup runs once, and the historical cleanup diagnostic survives recovery.
+- [ ] Run gofmt, focused Group candidate-key/Close tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (67%); regression authored, executable validation pending.
+
+See `docs/P10-2306.md`.
+
 ## P10-2305 — Recover Group reservation ownership when Close follows a failed transfer
 
 - [x] Extend the existing Group retained-reservation transfer test file with a failed-transfer → failed-Close → ledger-repair → successful-release regression.

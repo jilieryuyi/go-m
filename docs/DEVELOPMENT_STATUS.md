@@ -1,3 +1,7 @@
+## P10-2306 — Recover Group candidate-key ownership when Close abandons a failed refund (2026-12-21)
+
+Added a regression to the existing Group candidate-key refund test file for callers that stop retrying Next and invoke Close after a candidate-key refund fails. The test verifies the retained token remains owned by the original EvaluationContext, Close can retry the full token after ledger repair, the historical cleanup diagnostic remains stable, and the source is closed exactly once. No production code or new test file was added. Executable validation remains pending.
+
 ## P10-2305 — Recover Group reservation ownership when Close follows a failed transfer (2026-12-21)
 
 Extended the existing Group retained-reservation transfer test file to cover abandoning a failed ownership transfer via Close. The regression requires the original reservation token and source-context ownership to survive a failed refund, then verifies ledger repair permits a later Close to release the token without replaying source cleanup. The historical cleanup diagnostic remains stable after recovery. No new test file or production code was added. gofmt and executable tests remain pending because the exact-HEAD Actions run has no dispatched jobs.

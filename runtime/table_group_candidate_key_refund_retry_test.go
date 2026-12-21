@@ -95,3 +95,70 @@ func TestLocalGroupCandidateKeyRefundFailureRetriesBeforeSourceAdvance(t *testin
 		t.Fatalf("source Close calls=%d, want exactly 1", source.closeCalls)
 	}
 }
+
+
+func TestLocalGroupCandidateKeyCloseRetriesAfterRefundFailure(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1024)
+	retainedBytes, err := tableRetainedRowBytes(1)
+	if err != nil {
+		t.Fatalf("tableRetainedRowBytes: %v", err)
+	}
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(retainedBytes); err != nil {
+		t.Fatalf("Reserve: %v", err)
+	}
+	if !ctx.releaseBytes(retainedBytes) {
+		t.Fatal("failed to inject candidate-key accounting mismatch")
+	}
+
+	source := &p2004GroupCandidateSource{}
+	iterator := &localGroupStreamingIterator{
+		inner:               source,
+		active:              true,
+		activeKeys:          []Value{NumberFromInt64(7)},
+		activeRows:          []Value{NullValue()},
+		candidateKeys:       []Value{NumberFromInt64(7)},
+		candidateKeyBytes:   retainedBytes,
+		candidateKeysReady:  true,
+		retainedReservation: reservation,
+		resourceContext:    ctx,
+	}
+
+	if _, ok, err := iterator.Next(ctx); ok || !errors.Is(err, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("Next with inconsistent candidate-key ledger = (ok=%t, err=%v), want retryable refund failure", ok, err)
+	}
+	if source.nextCalls != 0 || source.closeCalls != 0 ||
+		iterator.retainedReservation != reservation || iterator.candidateKeyBytes != retainedBytes {
+		t.Fatalf("failed key refund changed lifecycle: source Next/Close=%d/%d token=%p key bytes=%d",
+			source.nextCalls, source.closeCalls, iterator.retainedReservation, iterator.candidateKeyBytes)
+	}
+
+	firstCloseErr := iterator.Close()
+	if !errors.Is(firstCloseErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("first Close = %v, want retained-reservation release failure", firstCloseErr)
+	}
+	if iterator.retainedReservation != reservation || reservation.Context() != ctx ||
+		reservation.Bytes() != retainedBytes || source.closeCalls != 1 {
+		t.Fatalf("after failed Close: token=%p owner=%p bytes=%d source closes=%d",
+			iterator.retainedReservation, reservation.Context(), reservation.Bytes(), source.closeCalls)
+	}
+
+	if err := ctx.consumeBytes(retainedBytes); err != nil {
+		t.Fatalf("repair context ledger: %v", err)
+	}
+	if err := iterator.Close(); !errors.Is(err, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("recovered Close = %v, want stable historical cleanup diagnostic", err)
+	}
+	if iterator.retainedReservation != nil || reservation.Context() != nil ||
+		reservation.Bytes() != 0 || ctx.BytesConsumed() != 0 || source.closeCalls != 1 {
+		t.Fatalf("after recovery: token=%p owner=%p bytes=%d context bytes=%d source closes=%d",
+			iterator.retainedReservation, reservation.Context(), reservation.Bytes(),
+			ctx.BytesConsumed(), source.closeCalls)
+	}
+	if err := iterator.Close(); !errors.Is(err, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("repeated Close = %v, want stable historical cleanup diagnostic", err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("repeated Close replayed source cleanup: calls=%d, want 1", source.closeCalls)
+	}
+}

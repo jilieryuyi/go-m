@@ -1,3 +1,5 @@
+P10-2306 — Added candidate-key refund abandonment coverage to the existing Group candidate-key test file. Failed Next refund followed by failed Close must retain ownership; after ledger repair Close releases the token without replaying source cleanup. Validation pending; overall estimate unchanged at 43–53% (central 48%, low confidence).
+
 P10-2305 — Added a Group retained-reservation lifecycle regression for failed transfer followed by failed Close and later successful cleanup after source-ledger repair. The test stays in the existing transfer test file; no production change or new test file. Validation remains pending; overall estimate unchanged at 43–53% (central 48%, low confidence).
 
 P10-2304 — Keep failed Group reservation transfers retryable
