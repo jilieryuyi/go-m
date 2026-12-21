@@ -516,3 +516,9 @@
 
 - Added manager-wide recovery regression for a cleanup panic followed by successful recovery in a later pool. Confirms aggregate error/results, retryable failed state, continuation, and audit outcomes.
 - Existing runtime/resource_manager_test.go reused; no production change or new file. Regression commit e35c5b14. Exact-HEAD validation pending; P10-2537: 3/4 (75%).
+
+
+## 2026-12-22 — P10-2538 manager cleanup snapshot identity
+
+- Fixed stale-key retry redirection in manager-wide cleanup recovery by snapshotting exact failed entry pointers under the pool lock and using identity-pinned retry.
+- Strengthened the colocated regression with a replacement entry that is itself cleanup_failed; stale recovery cannot touch it, while explicit retry succeeds. Implementation 3a206ca0; regression de8872aa. Exact-HEAD validation pending; P10-2538: 3/4 (75%).
