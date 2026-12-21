@@ -3943,3 +3943,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Go #25024 targets exact code HEAD 6348b93 and is Pending with no Jobs exposed at inspection. Go #25022 was cancelled by subsequent pushes. WAL formatting workflow #18 remains Queued. No exact-HEAD test, format, Unit, Vet, Race, Fuzz, Unicode or Runner pass is claimed.
 - P10-2410 WAL cleanup seam correction: 2/4 (50%); P10-2411 Equality cleanup retry semantics: 3/5 (60%); P10-2412 Equality Table budget-pause regression: 2/4 (50%).
 - Local Go execution remains unavailable in this environment; CI is the required validation source.
+
+
+## 2026-12-21 checkpoint — Exact-HEAD CI queue recheck
+
+- Reconfirmed main HEAD: ebea6d3501d2bcea2d14972ca0c55ae7f32d007c (`test(runtime): align equality EOF close retry counts`). No newer commit was present at this checkpoint.
+- Go workflow #50815882845 targets this exact SHA and remains Pending; the Actions jobs endpoint returned an empty job list, so no test, vet, race, fuzz, Unicode or runner step has started and no pass is claimed.
+- The preceding workflow attempts were cancelled as newer commits superseded their pending runs; the most recent completed successful run in the inspected list targeted older SHA 6f8f44627790c1cbf42f09fe5b068b448ea7434d, not current main.
+- Continue development independently of queue state. On the next available result, inspect job-level failures and logs; prioritize changed-Go gofmt, Equality cleanup/budget regressions, and the previously classified Runtime/Race baseline failures. Do not mark any exact-HEAD gate complete until its result is attached to this SHA.
