@@ -149,3 +149,66 @@ func TestStreamJoinCachesCompletedProbeRetryDiagnostic(t *testing.T) {
 		t.Fatalf("terminal Close() replayed probe cleanup: calls=%d, want 2", probe.closeCalls)
 	}
 }
+
+// Join owns both its EOF probe and provisional output budget until each
+// cleanup succeeds. A later child retry diagnostic must survive successful
+// reservation recovery without retaining the transient refund failure.
+func TestStreamJoinCachesProbeRetryDiagnosticAcrossOutputReservationRecovery(t *testing.T) {
+	ctx := NewEvaluationContext()
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(16); err != nil {
+		t.Fatalf("reserve pending output: %v", err)
+	}
+	if !ctx.releaseBytes(16) {
+		t.Fatal("failed to prepare output reservation refund fault")
+	}
+
+	firstFailure := errors.New("Join probe cleanup pending during output refund failure")
+	retryDiagnostic := errors.New("Join probe cleanup completed with retry diagnostic")
+	probe := &p24505EOFProbeDiagnosticRetryIterator{
+		pending:  true,
+		firstErr: firstFailure,
+		retryErr: retryDiagnostic,
+	}
+	iterator := &streamJoinIterator{
+		left:              probe,
+		initialized:       true,
+		kind:              JoinKindInner,
+		outputReservation: reservation,
+	}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, firstFailure) ||
+		!strings.Contains(firstErr.Error(), "join pending output reservation release") {
+		t.Fatalf("first Close() = %v, want probe and output-refund failures", firstErr)
+	}
+	if iterator.left != probe || iterator.outputReservation != reservation ||
+		!probe.pending || probe.closeCalls != 1 {
+		t.Fatalf("first cleanup state: child=%p pending=%t calls=%d reservation=%p",
+			iterator.left, probe.pending, probe.closeCalls, iterator.outputReservation)
+	}
+
+	if err := ctx.consumeBytes(16); err != nil {
+		t.Fatalf("restore output accounting: %v", err)
+	}
+	secondErr := iterator.Close()
+	if !errors.Is(secondErr, retryDiagnostic) {
+		t.Fatalf("retry Close() = %v, want completed probe diagnostic", secondErr)
+	}
+	if errors.Is(secondErr, firstFailure) ||
+		strings.Contains(secondErr.Error(), "join pending output reservation release") {
+		t.Fatalf("retry Close() retained transient failures: %v", secondErr)
+	}
+	if iterator.left != nil || iterator.outputReservation != nil ||
+		probe.pending || probe.closeCalls != 2 || ctx.BytesConsumed() != 0 {
+		t.Fatalf("recovered cleanup: child=%p pending=%t calls=%d reservation=%p consumed=%d",
+			iterator.left, probe.pending, probe.closeCalls, iterator.outputReservation, ctx.BytesConsumed())
+	}
+
+	if err := iterator.Close(); !errors.Is(err, retryDiagnostic) {
+		t.Fatalf("terminal Close() = %v, want cached completed probe diagnostic", err)
+	}
+	if probe.closeCalls != 2 {
+		t.Fatalf("terminal Close() replayed probe cleanup: calls=%d, want 2", probe.closeCalls)
+	}
+}
