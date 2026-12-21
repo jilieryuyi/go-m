@@ -253,17 +253,22 @@ func TestResourcePoolCloseStopsBeforeNextCleanupAfterCancellation(t *testing.T) 
 	defer cancel()
 	var callsMu sync.Mutex
 	calls := make([]string, 0, 3)
+	attempts := make(map[string]int)
 	for _, key := range []string{"zeta", "alpha", "middle"} {
 		key := key
 		lease, _, err := pool.Acquire(context.Background(), key, func(context.Context) (any, func(context.Context) error, error) {
 			return key, func(context.Context) error {
 				callsMu.Lock()
 				calls = append(calls, key)
+				attempts[key]++
+				attempt := attempts[key]
 				callsMu.Unlock()
-				if key != "alpha" || len(calls) == 1 {
+				if attempt == 1 {
 					return errors.New("retain for close")
 				}
-				cancel()
+				if key == "alpha" {
+					cancel()
+				}
 				return nil
 			}, nil
 		})
