@@ -1165,3 +1165,12 @@
 - [x] Extend the existing pool close-wait cancellation regression to assert that a canceled waiter adds no lifecycle events; reuse runtime/resource_pool_test.go.
 - [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit/full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 3/4 checkpoints complete (75%); fix, regression assertion and tracking committed, exact-HEAD validation pending.
+
+
+## P10-2512 — Preserve untouched entry state on canceled pool close (2026-12-22)
+
+- [x] Audit cancellation rollback transitions for entries snapshotted by ResourcePool.Close.
+- [x] Restore never-attempted entries to their prior non-failed state; retain cleanup_failed only for entries that already had a cleanup failure.
+- [x] Add a focused regression in runtime/resource_pool_test.go proving untouched entries are not misreported as cleanup failures and remain closable on retry.
+- [ ] Run gofmt, focused ResourcePool tests, Runtime Unit/full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 3/4 checkpoints complete (75%); implementation, regression and tracking committed, exact-HEAD validation pending.
