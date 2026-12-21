@@ -9368,16 +9368,16 @@ func TestValidatingIteratorReusesSchemaIndexAndReleasesItOnClose(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("second Next = (ok=%t, err=%v)", ok, err)
 	}
-	if &iterator.columnIndexes["id"] == nil { // Keep the map read in this assertion path.
-		t.Fatal("schema index unexpectedly unavailable")
-	}
 	if iterator.columnIndexes["id"] != 0 || len(iterator.columnIndexes) != 2 {
 		t.Fatalf("schema index changed after second row: %#v", iterator.columnIndexes)
 	}
-	for value, want := range map[Value]string{first: "1", second: "2"} {
-		id, found := value.Field("id")
-		if !found || id.String() != want {
-			t.Fatalf("normalized row id=%v found=%t, want %s", id, found, want)
+	for _, item := range []struct {
+		value Value
+		want string
+	}{{value: first, want: "1"}, {value: second, want: "2"}} {
+		id, found := item.value.Field("id")
+		if !found || id.String() != item.want {
+			t.Fatalf("normalized row id=%v found=%t, want %s", id, found, item.want)
 		}
 	}
 	beforeClose := ctx.BytesConsumed()
