@@ -1330,35 +1330,45 @@ func TestResourceManagerRetryFailedCleanupsHonorsCanceledContext(t *testing.T) {
 
 func TestResourceLeaseEntryIdentityRejectsReusedKey(t *testing.T) {
 	pool := NewResourcePool()
-	factory := func(value string) ResourceFactory {
-		return func(context.Context) (any, func(context.Context) error, error) {
-			return value, func(context.Context) error { return nil }, nil
-		}
-	}
-	original, _, err := pool.Acquire(context.Background(), "dependency", factory("original"))
+	var replacementCleanupCalls atomic.Int32
+	original, _, err := pool.Acquire(context.Background(), "dependency", func(context.Context) (any, func(context.Context) error, error) {
+		return "original", func(context.Context) error { return nil }, nil
+	})
 	if err != nil {
 		t.Fatal(err)
-	}
-	if !resourceLeaseEntryIsCurrent(pool, original) {
-		t.Fatal("original lease entry should be current before release")
 	}
 	if err := original.Release(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	replacement, value, err := pool.Acquire(context.Background(), "dependency", factory("replacement"))
+	replacement, value, err := pool.Acquire(context.Background(), "dependency", func(context.Context) (any, func(context.Context) error, error) {
+		return "replacement", func(context.Context) error {
+			replacementCleanupCalls.Add(1)
+			return errors.New("replacement cleanup failure")
+		}, nil
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if value != "replacement" {
 		t.Fatalf("replacement value = %v, want replacement", value)
 	}
-	if resourceLeaseEntryIsCurrent(pool, original) {
-		t.Fatal("released lease must not treat a replacement entry with the same key as its original resource")
+	if err := replacement.Release(context.Background()); err == nil {
+		t.Fatal("replacement release should retain its failed cleanup")
 	}
-	if !resourceLeaseEntryIsCurrent(pool, replacement) {
-		t.Fatal("replacement lease entry should be current")
+	if err := pool.retryCleanup(context.Background(), "dependency", original.entry); err != nil {
+		t.Fatalf("retry through stale original lease = %v, want no-op", err)
 	}
-	if err := replacement.Release(context.Background()); err != nil {
-		t.Fatal(err)
+	if got := replacementCleanupCalls.Load(); got != 1 {
+		t.Fatalf("replacement cleanup calls after stale retry = %d, want 1", got)
+	}
+	if stats := pool.Stats(); stats.Entries != 1 || stats.FailedCleanup != 1 {
+		t.Fatalf("replacement state after stale retry = %+v, want failed replacement retained", stats)
+	}
+	if err := pool.RetryCleanup(context.Background(), "dependency"); err == nil {
+		t.Fatal("retrying current replacement should still report its cleanup failure")
+	}
+	if got := replacementCleanupCalls.Load(); got != 2 {
+		t.Fatalf("replacement cleanup calls after explicit retry = %d, want 2", got)
 	}
 }
+
