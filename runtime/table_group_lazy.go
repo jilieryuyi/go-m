@@ -23,8 +23,10 @@ type groupLazyIterator struct {
 	stats        *TableExecutionStats
 	nodeID       string
 	closed       bool
-	closeErr     error
-	terminalErr  error
+	closeErr         error
+	terminalErr      error
+	pendingChildErr  error
+	closedResultErr  error
 }
 
 func (it *groupLazyIterator) initialize(context *EvaluationContext) error {
@@ -59,7 +61,10 @@ func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, erro
 	}
 	// Once closed, preserve the iterator's terminal/cleanup diagnostic.
 	// Caller cancellation must not mask the result of an earlier Close.
-	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
+	if it.closed {
+		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, nil, &it.closedResultErr)
+		return Value{}, false, err
+	}
 	if err := context.HostContext().Err(); err != nil {
 		return Value{}, false, err
 	}
@@ -104,15 +109,17 @@ func (it *groupLazyIterator) Close() error {
 		if err := invokeTableIteratorClose(it.inner); err != nil {
 			pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, err)
 			if pending {
-				// This failure belongs to this attempt only. Do not poison later
-				// Close retries with a stale child error. A broken cleanup-state
-				// probe is contained and conservatively retains child ownership.
+				// Keep the latest attempt diagnostic visible through Next while
+				// retaining the child so a later Close can retry cleanup.
 				childCleanupErr = joinTableIteratorCloseErrors(err, stateErr)
+				it.pendingChildErr = childCleanupErr
 			} else {
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, joinTableIteratorCloseErrors(err, stateErr))
+				it.pendingChildErr = nil
 				it.inner = nil
 			}
 		} else {
+			it.pendingChildErr = nil
 			it.inner = nil
 		}
 	}
