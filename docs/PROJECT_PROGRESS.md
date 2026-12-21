@@ -1147,3 +1147,8 @@
 
 - Go 1.23.2 is installed in the execution container, but outbound DNS resolution for github.com prevented cloning the repository. No local formatting or test result is claimed.
 - Exact-HEAD GitHub Actions for P10-2661 remains Pending with zero jobs; runner allocation is outstanding.
+
+
+## 2026-12-22 continuation — WAL identity sidecar read bound
+
+The WAL instance identity sidecar now has an explicit 65-byte maximum (64 lowercase hex digits plus newline). Loading rejects oversized descriptor sizes and reads at most 66 bytes to detect concurrent growth. Regression coverage is colocated in the existing WAL file test suite. Validation is pending exact-HEAD CI.

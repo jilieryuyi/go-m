@@ -2480,3 +2480,12 @@
 - [x] Add colocated regressions for oversized declared size and post-Stat file growth; assert the reader closes exactly once and does not return oversized data. No new test file.
 - [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; fix actionable failures.
 - Status: 4/5 checkpoints complete (80%); source and regression committed, runner-backed validation pending.
+
+
+## P10-2662 — Bound WAL instance identity sidecar reads (2026-12-22)
+
+- [x] Audit WAL open/recovery metadata and identify unbounded `io.ReadAll` of the `.identity` sidecar despite its fixed 64-hex-character representation.
+- [x] Reject opened sidecars larger than 65 bytes before reading; cap actual reads at 66 bytes to detect post-Stat growth.
+- [x] Add an oversized-sidecar regression to the existing WAL file test file; assert rejection and preservation of the sidecar. No new test file.
+- [ ] Run gofmt, focused WAL file tests, Runtime Unit/Race, Vet and exact-HEAD CI.
+- Status: implementation and colocated regression prepared; runner-backed validation pending.

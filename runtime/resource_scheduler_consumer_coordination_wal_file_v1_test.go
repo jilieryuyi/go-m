@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -333,5 +334,24 @@ func TestFileWALAtSequenceV1RejectsFramesBeforeSegmentBoundary(t *testing.T) {
 	if got := writer.LastSequence(); got != 5 { t.Fatalf("recovered last sequence=%d, want 5", got) }
 	if got, err := writer.Append([]byte("six")); err != nil || got != 6 {
 		t.Fatalf("append after boundary recovery sequence=%d err=%v, want 6", got, err)
+	}
+}
+
+
+func TestFileResourceRecoveryTaskConsumerWALV1RejectsOversizedIdentitySidecar(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "events.wal")
+	wal, err := OpenFileResourceRecoveryTaskConsumerWALV1(path)
+	if err != nil { t.Fatal(err) }
+	if err := wal.Close(); err != nil { t.Fatal(err) }
+
+	identityPath := path + ".identity"
+	if err := os.WriteFile(identityPath, []byte(strings.Repeat("a", 1<<20)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := OpenFileResourceRecoveryTaskConsumerWALV1(path); err == nil || !strings.Contains(err.Error(), "exceeds maximum size") {
+		t.Fatalf("open with oversized identity sidecar error=%v, want bounded-size rejection", err)
+	}
+	if info, err := os.Stat(identityPath); err != nil || info.Size() != 1<<20 {
+		t.Fatalf("oversized identity sidecar was modified: info=%v err=%v", info, err)
 	}
 }

@@ -1376,3 +1376,12 @@
 - Confirmed the container has Go 1.23.2, but a shallow clone of the repository could not be completed because outbound DNS resolution for github.com failed. Consequently the repository source could not be staged locally for gofmt or tests.
 - The exact-HEAD GitHub Actions run for `ac1f9ef43349a485b508dd51ec449ade89cdffc6` is Pending with zero jobs assigned; this is runner queue/startup evidence, not a test pass or a source-level failure.
 - Keep P10-2661 validation open until the run starts and all required jobs complete.
+
+
+## 2026-12-22 continuation — P10-2662 WAL identity sidecar bounded read
+
+- Cross-module audit found `loadOrCreateIdentityLocked` used unbounded `io.ReadAll` for a sidecar whose canonical representation is exactly 64 lowercase hexadecimal characters plus newline.
+- Added an opened-descriptor size guard (65 bytes) and a bounded 66-byte read to detect growth after Stat, preserving descriptor/path identity validation and close-error propagation.
+- Added an oversized 1 MiB sidecar regression in the existing WAL file test file. It verifies fast rejection and that the evidence file is not modified.
+- No local Go test run is claimed; runner-backed validation remains pending.
+- P10-2662 implementation and regression committed; validation pending.

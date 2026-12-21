@@ -12,6 +12,8 @@ import (
 	"sync"
 )
 
+const resourceRecoveryTaskConsumerWALIdentityMaxBytesV1 int64 = 65 // 64 lowercase hex digits plus newline
+
 var (
 	ErrResourceRecoveryTaskConsumerWALClosed = errors.New("WAL file is closed")
 	ErrResourceRecoveryTaskConsumerWALNeedsRecovery = errors.New("WAL file requires reopen and recovery after write failure")
@@ -184,11 +186,20 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) loadOrCreateIdentityLocked() err
 			if fileStatErr != nil { return fmt.Errorf("stat opened WAL identity sidecar: %w", fileStatErr) }
 			return fmt.Errorf("WAL identity sidecar changed while opening")
 		}
+		if openedInfo.Size() > resourceRecoveryTaskConsumerWALIdentityMaxBytesV1 {
+			_ = file.Close()
+			return fmt.Errorf("WAL identity sidecar exceeds maximum size of %d bytes", resourceRecoveryTaskConsumerWALIdentityMaxBytesV1)
+		}
 		if err := file.Chmod(0600); err != nil { _ = file.Close(); return fmt.Errorf("secure WAL identity sidecar: %w", err) }
-		data, readErr := io.ReadAll(file)
+		// The descriptor may grow after Stat. Read one byte beyond the exact
+		// canonical representation so oversized sidecars are rejected boundedly.
+		data, readErr := io.ReadAll(io.LimitReader(file, resourceRecoveryTaskConsumerWALIdentityMaxBytesV1+1))
 		closeErr := file.Close()
 		if readErr != nil { return fmt.Errorf("read WAL identity sidecar: %w", readErr) }
 		if closeErr != nil { return fmt.Errorf("close WAL identity sidecar: %w", closeErr) }
+		if int64(len(data)) > resourceRecoveryTaskConsumerWALIdentityMaxBytesV1 {
+			return fmt.Errorf("WAL identity sidecar exceeds maximum size of %d bytes", resourceRecoveryTaskConsumerWALIdentityMaxBytesV1)
+		}
 		value := strings.TrimSpace(string(data))
 		decoded, decodeErr := hex.DecodeString(value)
 		if decodeErr != nil || len(decoded) != 32 || value != strings.ToLower(value) {
