@@ -4463,3 +4463,5 @@ See `docs/P10-2347.md`.
 - Status: 2/4 checkpoints complete (50%); executable validation pending.
 
 See `docs/P10-2348.md`.
+
+- [x] Assert LocalGroup independently releases its retained-byte reservation on first Close even when nested Equality and source cleanup remain pending.
