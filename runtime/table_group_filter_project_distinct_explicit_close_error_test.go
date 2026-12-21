@@ -62,3 +62,99 @@ func TestGroupFilterProjectDistinctPropagatesExplicitCloseFailure(t *testing.T) 
 		t.Fatalf("source calls Next=%d Close=%d, want 1/1", source.nextCalls, source.closeCalls)
 	}
 }
+
+
+type p2323RetryablePipelineCloseSource struct {
+	row        Value
+	nextCalls  int
+	closeCalls int
+}
+
+func (it *p2323RetryablePipelineCloseSource) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if it.nextCalls == 1 {
+		return it.row, true, nil
+	}
+	return Value{}, false, nil
+}
+
+func (it *p2323RetryablePipelineCloseSource) Close() error {
+	it.closeCalls++
+	if it.closeCalls == 1 {
+		return errors.New("P10-2323 transient pipeline source cleanup failure")
+	}
+	return nil
+}
+
+// P10-2323 verifies an actual Group -> Filter -> Project -> Distinct pipeline
+// keeps its source reachable after explicit root Close fails, and releases it
+// on retry without replaying reads or cleanup after success.
+func TestGroupFilterProjectDistinctRetriesTransientSourceClose(t *testing.T) {
+	source := &p2323RetryablePipelineCloseSource{
+		row: mustRecord(t, RecordField{Name: "region", Value: TextValue("North")}),
+	}
+	table, err := NewLazyTable([]TableColumn{{Name: "region", TypeName: "text"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	grouped, err := table.GroupLocalStreaming([]string{"region"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	predicate := FunctionValue(&NativeFunction{
+		Name: "P2323KeepGroup",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) { return LogicalValue(true), nil },
+	})
+	filtered, err := grouped.SelectRowsLazy(predicate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projected, err := filtered.SelectColumnsLazy([]string{"region"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	distinct, err := projected.DistinctLazy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := distinct.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("first Next=(ok=%t, err=%v), want pipeline row", ok, err)
+	}
+	region, found := row.Field("region")
+	if !found || region.String() != `"North"` {
+		t.Fatalf("region=%v found=%t, want North", region, found)
+	}
+
+	firstCloseErr := iterator.Close()
+	if firstCloseErr == nil || !strings.Contains(firstCloseErr.Error(), "P10-2323 transient pipeline source cleanup failure") {
+		t.Fatalf("first Close=%v, want transient source cleanup failure", firstCloseErr)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls after first attempt=%d, want 1", source.closeCalls)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close retry=%v, want successful source cleanup", err)
+	}
+	if source.closeCalls != 2 {
+		t.Fatalf("source Close calls after retry=%d, want 2", source.closeCalls)
+	}
+	if source.nextCalls != 1 {
+		t.Fatalf("source Next calls=%d, want 1; cleanup retry must not replay reads", source.nextCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("repeated Close=%v, want idempotent success", err)
+	}
+	if source.closeCalls != 2 || source.nextCalls != 1 {
+		t.Fatalf("repeated Close replayed source work: Next=%d Close=%d, want 1/2", source.nextCalls, source.closeCalls)
+	}
+}
