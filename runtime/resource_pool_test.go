@@ -1071,6 +1071,49 @@ func TestResourcePoolRetryCleanupDoesNotRetryReusedKeyAfterConcurrentRecovery(t 
 	if pool.entries["reused"] != newEntry { t.Fatal("concurrent retry changed the new resource entry") }
 }
 
+func TestResourcePoolRetryCleanupCancellationWinsOverCreationNotification(t *testing.T) {
+	pool := NewResourcePool()
+	creating := &resourcePoolEntry{
+		key: "cancel-wait", refs: 1, creating: true,
+		changed: make(chan struct{}),
+	}
+	pool.entries[creating.key] = creating
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var cleanupCalls atomic.Int32
+	done := make(chan error, 1)
+	go func() { done <- pool.RetryCleanup(ctx, creating.key) }()
+	// Ensure RetryCleanup has entered its wait on the creating entry.
+	time.Sleep(20 * time.Millisecond)
+
+	pool.mu.Lock()
+	creating.creating = false
+	creating.refs = 0
+	creating.failed = errors.New("creation rollback cleanup failed")
+	creating.cleanup = func(context.Context) error {
+		cleanupCalls.Add(1)
+		return nil
+	}
+	cancel()
+	signalResourcePoolEntry(creating)
+	pool.mu.Unlock()
+
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("RetryCleanup error = %v, want context.Canceled", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("RetryCleanup did not return after cancellation and notification")
+	}
+	if got := cleanupCalls.Load(); got != 0 {
+		t.Fatalf("cleanup calls after cancellation = %d, want 0", got)
+	}
+	if state := resourcePoolEntryState(creating); state != ResourcePoolEntryCleanupFailed {
+		t.Fatalf("entry state = %q, want cleanup_failed", state)
+	}
+}
+
 func TestResourcePoolRetryCleanupDoesNotFollowReusedKeyAfterCreationWait(t *testing.T) {
 	pool := NewResourcePool()
 	creating := &resourcePoolEntry{

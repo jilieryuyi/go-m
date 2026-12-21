@@ -590,3 +590,9 @@
 - Extended the RetryCleanup identity guard to callers that first encounter an in-flight creation. If that creating entry disappears or is replaced, the waiter now returns an error rather than accidentally retrying a different failed resource that reused the same key.
 - Kept the releasing-entry case distinct: disappearance/replacement after a release still means the original cleanup was completed concurrently and returns success.
 - Added TestResourcePoolRetryCleanupDoesNotFollowReusedKeyAfterCreationWait to the existing ResourcePool test file. Exact-HEAD validation pending. P10-2519: 3/4 (75%).
+
+
+## 2026-12-22 continuation — P10-2520 cancellation after wait notifications
+
+- RetryCleanup now checks ctx.Err() at the start of every retry iteration. This closes the select race where both a state-change notification and context cancellation are ready: choosing the notification can no longer cause cleanup to start with an already-canceled context.
+- Added TestResourcePoolRetryCleanupCancellationWinsOverCreationNotification in the existing ResourcePool test file. It transitions a waited-on creating entry to cleanup_failed while canceling the waiter and verifies the callback is not invoked. Exact-HEAD validation pending. P10-2520: 3/4 (75%).

@@ -409,6 +409,12 @@ func (p *ResourcePool) RetryCleanup(ctx context.Context, key string) error {
 	var retryTarget *resourcePoolEntry
 	var retryTargetWasReleasing bool
 	for {
+		// A state-change notification and cancellation can become ready at
+		// the same time. Recheck cancellation after every wakeup so a
+		// canceled waiter never starts a cleanup callback.
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		p.mu.Lock()
 		entry := p.entries[key]
 		if entry == nil {

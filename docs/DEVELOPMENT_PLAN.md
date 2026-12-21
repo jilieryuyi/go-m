@@ -1237,3 +1237,12 @@
 - [x] Add a colocated regression proving a waiter cannot retry cleanup on a different resource that reused the key after creation.
 - [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit, Vet, Race and configured CI validation on exact HEAD; inspect jobs/logs and fix actionable failures.
 - Status: 3/4 checkpoints complete (75%); implementation and regression committed, exact-HEAD validation pending.
+
+
+## P10-2520 — Recheck cancellation after cleanup-retry wakeups (2026-12-22)
+
+- [x] Audit RetryCleanup's wait loop for simultaneous context cancellation and entry-state notifications.
+- [x] Recheck context cancellation at the top of every retry iteration so a notification cannot cause a canceled waiter to start cleanup.
+- [x] Add a colocated regression that cancels a waiter while the creating entry transitions to cleanup_failed and verifies no cleanup callback runs.
+- [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit, Vet, Race and configured CI validation on exact HEAD; inspect jobs/logs and fix actionable failures.
+- Status: 3/4 checkpoints complete (75%); implementation and regression committed, exact-HEAD validation pending.
