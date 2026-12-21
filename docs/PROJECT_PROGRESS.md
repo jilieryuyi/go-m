@@ -1331,3 +1331,9 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 
 - Finalizer no longer acknowledges an already-visible Committed Intent until the WAL parent directory has been synchronized on the current attempt. This closes the retry gap after atomic Intent replacement succeeded but directory sync failed.
 - Added a committed-phase sync-failure/retry regression to the existing Finalizer test file. Committed Intent remains retained as durable transaction evidence; no automatic retirement API was found. Validation runners remain pending. P10-2689: 3/4 (75%).
+
+
+## 2026-12-22 — P10-2690 Committed Anchor integrity
+
+- Committed retry now verifies the persisted Anchor against the embedded Intent evidence before reporting success; missing, corrupt, or same-generation replaced Anchors are rejected. A later epoch must advance the same WAL identity and checkpoint evidence.
+- Added colocated missing/corrupt/replaced Anchor regressions. No new test file. Runtime validation and exact-HEAD CI remain pending. P10-2690: 3/4 (75%).
