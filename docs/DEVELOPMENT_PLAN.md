@@ -1064,9 +1064,10 @@
 - Status: 2/3 checkpoints complete (67%); regression and tracking prepared, validation pending.
 
 
-## P10-2500 — Table.View retries transient OnAccess failure before GetRows (2026-12-22)
 
-- [x] Inspect the completion-boundary helper: transient callback errors are incomplete and must leave the OnAccess checkpoint unset; successful completion is committed once.
-- [x] Add a colocated lifecycle regression: first OnAccess attempt returns context.Canceled, retry succeeds, then GetRows runs once; assert callback counts 2/1 and no GetRows call before OnAccess succeeds.
+## P10-2500 — Consolidate Table.View transient OnAccess retry coverage (2026-12-22)
+
+- [x] Compare the new regression with the pre-existing `TestTableViewOnAccessTransientErrorRetriesOnlyIncompleteCallback` and identify overlapping retry assertions.
+- [x] Move the GetRows ordering/count assertions into the existing test and remove the duplicate test, keeping callback lifecycle coverage together in one place.
 - [ ] Run gofmt, focused Table.View tests, Runtime Unit/full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and repair actionable failures.
-- Status: 2/3 checkpoints complete (67%); regression and tracking committed, validation pending.
+- Status: 2/3 checkpoints complete (67%); duplicate coverage consolidated, validation pending.

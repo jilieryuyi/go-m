@@ -427,3 +427,11 @@
 - Assertions require OnAccess/GetRows counts of 1/0 after the first attempt and 2/1 after successful retry, protecting callback ordering and checkpoint semantics.
 - No production code change and no new test file. Exact-HEAD validation and CI results remain pending.
 - P10-2500: 2/3 (67%).
+
+
+## 2026-12-22 follow-up — P10-2500 test consolidation
+
+- Review found that the repository already had `TestTableViewOnAccessTransientErrorRetriesOnlyIncompleteCallback`, covering the same transient OnAccess retry behavior.
+- Consolidated the GetRows ordering assertions (0 calls before OnAccess succeeds, 1 call after retry) into that existing test and removed the redundant P10-2500 test. This preserves coverage while avoiding duplicate lifecycle tests.
+- No production code change and no new test file. Formatting and exact-HEAD CI validation remain pending.
+- P10-2500: 2/3 (67%).

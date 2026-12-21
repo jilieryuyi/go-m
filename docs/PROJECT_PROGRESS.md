@@ -320,3 +320,10 @@
 - Added one colocated regression proving transient OnAccess failure is retryable, does not advance to GetRows, and a successful retry advances exactly once (OnAccess/GetRows call counts 2/1).
 - No production code change or new test file. Formatting and exact-HEAD CI validation remain pending.
 - P10-2500: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2500 test consolidation
+
+- Merged GetRows call-order assertions into the pre-existing transient OnAccess retry test and removed the duplicate test introduced during the prior continuation.
+- Expected callback counts remain OnAccess/GetRows = 1/0 after cancellation and 2/1 after successful retry.
+- No production code change or new test file. Exact-HEAD validation remains pending.
