@@ -1330,3 +1330,41 @@ func TestTableRecordsListStateRetriesPendingSourceClose(t *testing.T) {
 		t.Fatalf("successful retry retained child: iterator=%p calls=%d", state.iterator, child.closeCalls)
 	}
 }
+
+
+func TestTableToRecordsListRetriesCleanupAfterCachedGeneratorFailure(t *testing.T) {
+	child := &tableRecordsRetryCloseIterator{failFirst: true, pending: true}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return child, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := table.ToRecordsWithContext(NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := list.ListItem(NewEvaluationContext(), 0); err == nil {
+		t.Fatal("first list access succeeded, want source cleanup failure")
+	}
+	if child.closeCalls != 1 || !child.pending {
+		t.Fatalf("first cleanup: calls=%d pending=%t, want one pending close", child.closeCalls, child.pending)
+	}
+
+	// The generator has cached the terminal error and discarded its callback.
+	// A later list access must still retry the separately-owned source cleanup.
+	if _, err := list.ListItem(NewEvaluationContext(), 0); err == nil {
+		t.Fatal("second list access succeeded, want the cached terminal error")
+	}
+	if child.closeCalls != 2 || child.pending {
+		t.Fatalf("retry cleanup: calls=%d pending=%t, want second close and released source", child.closeCalls, child.pending)
+	}
+
+	if _, err := list.ListItem(NewEvaluationContext(), 0); err == nil {
+		t.Fatal("third list access succeeded, want the stable cached terminal error")
+	}
+	if child.closeCalls != 2 {
+		t.Fatalf("source Close called %d times after cleanup completed, want 2", child.closeCalls)
+	}
+}

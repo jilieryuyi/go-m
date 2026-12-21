@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"sync"
 	"time"
 	"unsafe"
 
@@ -2041,11 +2042,12 @@ func (t *Table) TransformColumnsWithMissingFieldLazy(operations []TableColumnTra
 // index-based list generator. If a transient evaluation failure closes the
 // iterator, the next request reopens it and replays the already-cached prefix.
 type tableRecordsListState struct {
-	table    *Table
-	iterator TableRowIterator
-	index    int64
-	closed   bool
-	closeErr error
+	cleanupMu sync.Mutex
+	table     *Table
+	iterator  TableRowIterator
+	index     int64
+	closed    bool
+	closeErr  error
 }
 
 // diagnosticSnapshot renders at most limit rows through an independent
@@ -2077,11 +2079,32 @@ func (s *tableRecordsListState) diagnosticSnapshot(limit int) ([]Value, bool) {
 }
 
 func (s *tableRecordsListState) closeIterator() error {
+	s.cleanupMu.Lock()
+	defer s.cleanupMu.Unlock()
+	return s.closeIteratorLocked()
+}
+
+func (s *tableRecordsListState) closeIteratorLocked() error {
 	// Retain a child whose cleanup is still pending so a later list request
 	// can retry Close. Completed failures are detached and cached by the
 	// shared helper, while retryable failures remain attempt-local.
 	attemptErr := closeTableIteratorOnceAttempt(&s.iterator, &s.closeErr)
 	return joinTableIteratorCloseErrors(s.closeErr, attemptErr)
+}
+
+// retryPendingClose is called after the list generator has published a
+// permanent callback failure. It serializes with ordinary adapter cleanup so
+// concurrent failed-list reads cannot Close the retained child simultaneously.
+func (s *tableRecordsListState) retryPendingClose() error {
+	if s == nil {
+		return nil
+	}
+	s.cleanupMu.Lock()
+	defer s.cleanupMu.Unlock()
+	if !s.closed || s.iterator == nil {
+		return nil
+	}
+	return s.closeIteratorLocked()
 }
 
 // fail closes the active traversal before classifying the failure. A

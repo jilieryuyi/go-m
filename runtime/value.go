@@ -845,7 +845,18 @@ func (g *listGeneratorData) itemWithCacheBudget(ctx *EvaluationContext, index in
 		switch state := g.lifecycleStateLocked(); state {
 		case listGeneratorFailed:
 			err := g.err
+			records := g.records
 			g.mu.Unlock()
+			// ToRecords owns a source iterator independently of the generator
+			// callback. A terminal callback error may have been published while
+			// that iterator still had retryable cleanup pending. Retry the
+			// retained cleanup on later reads without rerunning the callback or
+			// changing the generator's cached terminal result.
+			if records != nil {
+				if cleanupErr := records.retryPendingClose(); cleanupErr != nil {
+					return Value{}, joinTableIteratorCloseErrors(err, fmt.Errorf("Table.ToRecords iterator close retry: %w", cleanupErr))
+				}
+			}
 			return Value{}, err
 		case listGeneratorExhausted:
 			g.mu.Unlock()

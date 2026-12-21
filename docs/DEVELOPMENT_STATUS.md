@@ -46,3 +46,12 @@
 - Closed list-state requests now retry retained source cleanup before returning EOF. Completed close failures remain cached; transient pending failures remain attempt-local.
 - Added TestTableRecordsListStateRetriesPendingSourceClose to the existing runtime/table_from_records_lazy_test.go; no new test file.
 - Test authored but not executed locally or by CI. P10-2443: 3/4 (75%).
+
+
+## 2026-12-22 continuation — P10-2443 cached generator failure cleanup retry
+
+- Fixed the missed public-list path: when listGeneratorData is in its cached failed state, later list reads now retry pending ToRecords source cleanup before returning the original terminal error.
+- Serialized ordinary and cached-failure cleanup attempts with tableRecordsListState.cleanupMu, preventing concurrent list readers from closing the retained child at the same time.
+- Added TestTableToRecordsListRetriesCleanupAfterCachedGeneratorFailure to the existing records/lazy-table test file. It checks the first failed Close, retry on a later ListItem despite the cached generator error, stable terminal error behavior, and no extra Close after release.
+- The retry does not rerun the producer callback and does not turn a terminal list into a successful list.
+- Tests and gofmt are authored but not executed in this environment. P10-2443: 4/5 (80%).

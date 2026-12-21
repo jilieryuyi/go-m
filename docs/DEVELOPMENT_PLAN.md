@@ -89,6 +89,7 @@
 
 - [x] Trace the lazy Table.ToRecordsWithContext list adapter's EOF and terminal-error cleanup paths.
 - [x] Preserve the source iterator when its Close reports pending cleanup; retry it on subsequent list requests rather than discarding the only owner reference.
-- [x] Add a focused regression to the existing runtime/table_from_records_lazy_test.go; keep the test in the existing records/list adapter suite.
+- [x] Fix the generator's cached-failure path to retry independently-owned ToRecords cleanup under a dedicated mutex, without rerunning the producer or changing its terminal result.
+- [x] Add state-level and end-to-end ToRecords list regressions to the existing runtime/table_from_records_lazy_test.go; keep the module tests consolidated.
 - [ ] Run gofmt, focused regression, Runtime Unit, full Unit, Vet, Race, Fuzz, Unicode and Runner-smoke on the exact resulting SHA.
-- Status: 3/4 checkpoints complete (75%); regression authored, exact-HEAD execution pending.
+- Status: 4/5 checkpoints complete (80%); end-to-end retry path is covered in source, exact-HEAD execution pending.

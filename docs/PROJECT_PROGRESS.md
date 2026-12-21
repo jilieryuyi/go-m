@@ -43,3 +43,12 @@
 - The adapter now retains retryable children and retries cleanup on later list requests after terminal EOF/error. Added one focused regression in the existing records/lazy-table test file.
 - No exact-HEAD test execution is claimed; CI runner allocation remains outstanding.
 - P10-2443: 3/4 (75%).
+
+
+## 2026-12-22 — P10-2443 cached failure retry correction
+
+- Closed the end-to-end gap where a cached list-generator failure bypassed tableRecordsListState.next and stranded retryable ToRecords source cleanup.
+- Subsequent list reads now retry pending cleanup under a dedicated state mutex, while preserving the cached terminal error and avoiding producer replay or duplicate Close after success.
+- Added an end-to-end ToRecords ListItem regression beside the existing state-level test; no new test file.
+- Exact-HEAD gofmt and test execution remain pending; no CI pass is claimed.
+- P10-2443: 4/5 (80%).
