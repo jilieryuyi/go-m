@@ -1607,3 +1607,10 @@
 - [x] Add a colocated regression in runtime/resource_manager_test.go: block a targeted retry callback, assert manager Close reports ErrResourcePoolBusy without duplicate cleanup, then release the retry, close successfully, and validate the drained manager.
 - [ ] Run gofmt, focused Close-vs-targeted-retry regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
+
+## P10-2565 — Close recovers failed cleanup after targeted retry cancellation (2026-12-22)
+
+- [x] Audit lifecycle handoff coverage: targeted retry cancellation retained the failed entry and a later targeted retry recovered it, but manager Close taking over recovery after cancellation was not covered.
+- [x] Add a colocated regression in runtime/resource_manager_test.go: cancel a blocked targeted retry, call Close, assert Close performs the final cleanup exactly once and leaves a closed, drained, valid manager.
+- [ ] Run gofmt, focused Close-after-targeted-cancellation regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
