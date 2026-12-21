@@ -1835,3 +1835,11 @@
 - [x] Initialize the synthetic idle entry's change-notification channel so Close exercises the production lifecycle path without a nil-channel panic.
 - [ ] Run gofmt, focused ResourceManager tests, full Unit, Vet, Race and configured integration checks against the exact resulting SHA; inspect CI and fix actionable failures.
 - Status: 4/5 checkpoints complete; exact-HEAD validation pending.
+
+
+## P10-2591 — ResourcePool close/release lifecycle audit (2026-12-22)
+
+- [x] Trace Close gate acquisition, cancellation rechecks, idle-entry snapshot ordering, cleanup panic/error handling, and restoration of untouched entries after cancellation.
+- [x] Trace final-lease Release, missing-callback invariant handling, retry ownership pinning, and concurrent Close/RetryCleanup interactions; cross-check the existing colocated regression suite.
+- [ ] Run gofmt, focused ResourcePool tests, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA; inspect CI logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (code-path audit complete; no unsubstantiated production change; exact-HEAD execution/CI validation pending).
