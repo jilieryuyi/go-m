@@ -258,3 +258,9 @@
 - P10-2490 closes a cancellation boundary gap shared by non-Join Table.View operations: reject an already-canceled consumer before invoking the folding handler, so no connector work or local fallback starts.
 - The regression is grouped with existing Table.View runtime tests; no new file. This is a correctness hardening step, not evidence of a broad capability milestone, so the whole-project estimate is unchanged.
 - Exact-HEAD CI is required; no local test result is claimed.
+
+
+## 2026-12-22 — Table.View successful callback cancellation boundary
+
+- P10-2491 adds explicit coverage for a connector callback that cancels its consumer but returns a valid table successfully. Cancellation must override the nominal success before the result is published.
+- Test is grouped with the existing Table.View operation tests; no file proliferation. Validation remains pending.

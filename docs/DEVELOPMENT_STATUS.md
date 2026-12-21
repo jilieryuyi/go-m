@@ -332,3 +332,11 @@
 - Added one regression beside the existing operation transient/cancellation tests in runtime/stdlib_table_view_test.go; no new test file. The test checks zero callback/fallback calls and a nil result.
 - Exact-HEAD local formatting/test commands are not available through the GitHub editing path; CI must provide the authoritative result. Current base was cc46df5e9b1b743cf466810f03b5e995edfa477d; its Go run #25220 was Pending with no Jobs.
 - P10-2490: 3/4 (75%); full workflow validation remains open.
+
+
+## 2026-12-22 continuation — P10-2491 successful handler cancellation
+
+- Added a grouped regression for the Table.View non-Join operation path where OnTake cancels the consumer context but returns a valid schema-compatible table and nil error. The expected outcome is context.Canceled, nil result and no local fallback.
+- Reused runtime/stdlib_table_view_test.go; no production change and no new test file. This pins the existing post-callback cancellation guard against accidentally publishing a successful result after cancellation.
+- Current main at start: 9f6b189e3e7384cceb404451c621f18a5a71acf0. Go #25221 remained Pending with zero jobs at inspection; exact-HEAD validation remains outstanding.
+- P10-2491: 2/3 (67%).

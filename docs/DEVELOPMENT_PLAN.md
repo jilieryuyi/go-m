@@ -474,3 +474,11 @@
 - [x] Add a regression to the existing runtime/stdlib_table_view_test.go asserting zero handler calls, zero fallback calls, no returned table, and context.Canceled.
 - [ ] Run gofmt, focused Table.View tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA; inspect every CI job/log and repair actionable failures.
 - Status: 3/4 checkpoints complete (75%); implementation and regression committed together, exact-HEAD validation pending.
+
+
+## P10-2491 — Table.View successful handler cancellation precedence (2026-12-22)
+
+- [x] Review the post-handler context check and identify a missing explicit regression for a handler that cancels the consumer but returns a schema-compatible table with no error.
+- [x] Add the success-result cancellation regression beside the existing grouped Table.View operation cancellation tests; assert cancellation wins, the handler runs once, no result escapes, and local fallback is not invoked.
+- [ ] Run gofmt, focused Table.View tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and fix actionable failures.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, exact-HEAD validation pending.
