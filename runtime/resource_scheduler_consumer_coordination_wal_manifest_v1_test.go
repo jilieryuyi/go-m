@@ -1458,3 +1458,27 @@ func TestWALManifestV1LockReleaseJoinsOwnershipRefusalAndHandleCloseError(t *tes
 		t.Fatalf("replacement lock directory was removed: info=%v err=%v", info, err)
 	}
 }
+
+
+func TestWALManifestAcquireLockPreservesContextDeadlineCause(t *testing.T) {
+	dir := t.TempDir()
+	store := &FileResourceRecoveryTaskConsumerWALManifestStoreV1{
+		path: filepath.Join(dir, "manifest.json"),
+	}
+	if err := os.Mkdir(store.path+".lock", 0700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+
+	unlock, err := store.acquireLock(ctx)
+	if unlock != nil {
+		t.Fatal("acquireLock returned an unlock function while the lock was held")
+	}
+	if !errors.Is(err, ErrResourceRecoveryTaskConsumerWALManifestLocked) {
+		t.Fatalf("error=%v, want WAL manifest locked sentinel", err)
+	}
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("error=%v, want context deadline cause to remain discoverable", err)
+	}
+}
