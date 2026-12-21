@@ -5,8 +5,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"testing"
 	"strings"
+	"testing"
 )
 
 func TestRotateFileWALV1SealsAndPublishesReplacementActive(t *testing.T) {
