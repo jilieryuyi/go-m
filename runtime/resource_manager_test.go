@@ -665,8 +665,8 @@ func TestResourceManagerCloseDoesNotHideFailedDependencyPool(t *testing.T) {
 	if err := manager.Close(context.Background()); err == nil {
 		t.Fatal("Close unexpectedly succeeded with a persistently failing dependency")
 	}
-	if got := dependencyCalls.Load(); got != 3 {
-		t.Fatalf("dependency cleanup calls = %d, want failed release, explicit retry, and dependency-pool close", got)
+	if got := dependencyCalls.Load(); got != 4 {
+		t.Fatalf("dependency cleanup calls = %d, want initial release, release retry, parent-pool retry, and dependency-pool close", got)
 	}
 	var recovered, failed bool
 	for _, event := range manager.AuditEvents(0) {
