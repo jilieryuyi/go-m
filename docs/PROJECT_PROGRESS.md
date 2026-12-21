@@ -682,3 +682,11 @@
 - Added regression coverage in the existing runtime/resource_pool_test.go, without creating a new test file.
 - Commits: 45938c532308b7a2a2a96d1c76c451c066ec06bf and b18f53666c8ec3297362171c9b5496882c077c1d.
 - Exact-HEAD tests and CI validation pending; P10-2570: 4/5 (80%).
+
+
+## 2026-12-22 — P10-2571 Acquire corruption handling
+
+- Prevented ResourcePool.AcquireOwned from silently replacing a registered nil entry; acquisition now reports corruption and leaves state untouched.
+- Added colocated regression coverage in runtime/resource_pool_test.go.
+- Commits: 209c4308e977fbb331e5e9e9b694d95217c8d992 and e1938dc12e4251918bff39406bc980d621c8ed15.
+- Exact-HEAD tests and CI validation pending; P10-2571: 3/4 (75%).
