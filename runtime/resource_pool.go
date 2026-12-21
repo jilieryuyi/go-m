@@ -506,6 +506,10 @@ func (p *ResourcePool) retryCleanup(ctx context.Context, key string, expected *r
 			p.mu.Unlock()
 			return fmt.Errorf("resource %q is not in a retryable failed state", key)
 		}
+		if failures := resourcePoolEntryValidationFailures(key, entry, p.nextLeaseID); len(failures) != 0 {
+			p.mu.Unlock()
+			return errors.Join(failures...)
+		}
 		entry.releasing = true
 		p.recordLifecycleEventLocked(key, ResourcePoolEntryCleanupFailed, ResourcePoolEntryCleanupRetrying, nil)
 		signalResourcePoolEntry(entry)
@@ -782,10 +786,10 @@ func (p *ResourcePool) Close(ctx context.Context) error {
 			invalidEntries = append(invalidEntries, fmt.Errorf("resource %q has a nil entry", key))
 			continue
 		}
-		if entry.key != key {
-			// Never run a cleanup callback or delete by the entry's claimed key
-			// when the map itself says this resource belongs to another key.
-			invalidEntries = append(invalidEntries, fmt.Errorf("resource map key %q does not match entry key %q", key, entry.key))
+		if validationFailures := resourcePoolEntryValidationFailures(key, entry, p.nextLeaseID); len(validationFailures) != 0 {
+			// Corrupt entries are diagnostic-only until repaired. In particular,
+			// never invoke a missing or otherwise untrusted cleanup callback.
+			invalidEntries = append(invalidEntries, validationFailures...)
 			continue
 		}
 		// A pool may contain resources from both sides of a cross-pool
