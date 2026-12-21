@@ -1351,3 +1351,11 @@
 - [x] Add a colocated regression proving two different primaries share one dependency factory/entry, the first primary release preserves the dependency, and the final primary release cleans it exactly once.
 - [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (implementation not changed; regression committed, verification pending).
+
+## P10-2533 — Commit dependency graph declarations only after successful acquisition (2026-12-22)
+
+- [x] Identify graph edges retained when dependency acquisition or primary factory creation fails.
+- [x] Add non-mutating preflight validation and commit the dependency declaration only after the primary resource has been successfully acquired; retain commit-time checks for concurrent cycle/conflict safety.
+- [x] Add colocated regressions for dependency factory failure and primary factory failure, proving rollback leaves no graph nodes/edges and a retry with a different dependency set succeeds.
+- [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 3/4 checkpoints complete (implementation and regressions committed, verification pending).
