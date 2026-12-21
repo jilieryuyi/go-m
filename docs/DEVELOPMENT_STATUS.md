@@ -1,3 +1,11 @@
+## P10-2253 nested cleanup ownership fix (2026-12-21)
+
+- Source audit found that `validatingTableIterator.tableIteratorCleanupPending` reported only whether its upstream iterator remained attached. If the upstream child closed successfully but releasing the validating iterator's own schema-index or pending-row reservation failed, a parent wrapper could incorrectly detach it and lose the only retry owner.
+- Fixed cleanup-state reporting to include both local reservation tokens as well as the child iterator.
+- Added `TestFilterIteratorRetainsValidatingChildWithPendingReservationCleanup` to `runtime/table_iterator_test.go`: force local release failure after child Close, assert the parent retains the validating child, repair the accounting balance, then assert parent Close retries and releases the reservation.
+- Implementation commit: `5ae6a2f22ad6cec240949dc293b75e1f856c9da6`; regression commit: `fe6a2799481d277859b5e54c0b2ad3adc191905c`.
+- The change is source-reviewed but not executed in this environment: the repository is not mounted locally, outbound GitHub DNS is unavailable, and recent Actions runs have been pending/cancelled with no job records. Focused/full tests, race, vet, fuzz, Unicode, and benchmark validation remain pending.
+
 ## P10-2252 / Actions dispatch recheck (2026-12-21, follow-up)
 
 - Re-polled implementation/test workflow run [50704914056](https://github.com/jilieryuyi/go-m/actions/runs/50704914056) for HEAD `70e4fe289e91c7f6b5f96edc7b0242198c0e9ed1`: it is now `cancelled`; the latest-attempt Jobs API returns an empty list. This run yielded no executable test evidence.
