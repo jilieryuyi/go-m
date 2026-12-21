@@ -2652,3 +2652,12 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - Go workflow #24527 (run ID `50716686417`) for test commit `ea5f48b29081d920964ec8d6789286f7acf0f19d` completed as `cancelled`; its Jobs response is empty and the commit has no combined status checks.
 - The prior Go workflow #24522 (run ID `50716532983`) was likewise cancelled with no jobs. No runner-side formatting or test result is available.
 - Empty-job cancellations are tracked as CI scheduling/runner uncertainty, not test success or code failure.
+
+## P10-2304 — Join child cleanup-state probe panic recovery (2026-12-21)
+
+- Added `TestStreamJoinRetainsChildWhenCleanupStateProbePanics` to the existing `runtime/table_join_reservation_close_retry_test.go`.
+- Exercises a child whose first Close fails and whose optional cleanup-pending query panics once.
+- Verifies the Join conservatively retains child ownership and reports the query panic, retries the child after the query becomes reliable, then detaches it and caches only the completed retry diagnostic.
+- Verifies the transient child failure and state-query panic do not leak into the completed result, and terminal Close does not replay child cleanup or the state query.
+- Reuses the existing Join reservation/cleanup retry test file; no production-code changes or new test files.
+- Test commit: `a8fc741e158b63ace294639b5869801e5a7ea64d`. gofmt and focused/exact-HEAD execution remain pending.
