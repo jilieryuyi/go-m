@@ -513,6 +513,9 @@ func (p *ResourcePool) Leaks(minAge time.Duration) []ResourcePoolLeak {
 	defer p.mu.Unlock()
 	var leaks []ResourcePoolLeak
 	for _, entry := range p.entries {
+		if entry == nil {
+			continue
+		}
 		// A creating entry reserves one reference before a lease is published.
 		// It is an in-flight acquisition, not an outstanding lease or leak.
 		if entry.refs == 0 || entry.creating || entry.releasing || len(entry.leases) == 0 { continue }
@@ -676,6 +679,9 @@ func (p *ResourcePool) Stats() ResourcePoolStats {
 	defer p.mu.Unlock()
 	stats := ResourcePoolStats{Entries: len(p.entries), Closed: p.closed}
 	for _, entry := range p.entries {
+		if entry == nil {
+			continue
+		}
 		stats.ActiveLeases += len(entry.leases)
 		if entry.creating { stats.Creating++ }
 		if entry.releasing { stats.Releasing++ }
@@ -725,7 +731,12 @@ func (p *ResourcePool) Close(ctx context.Context) error {
 	}
 	p.closed = true
 	entries := make([]*resourcePoolEntry, 0, len(p.entries))
-	for _, entry := range p.entries {
+	var invalidEntries []string
+	for key, entry := range p.entries {
+		if entry == nil {
+			invalidEntries = append(invalidEntries, key)
+			continue
+		}
 		// A pool may contain resources from both sides of a cross-pool
 		// dependency. Close every currently idle entry instead of letting
 		// one leased entry prevent unrelated cleanup in the same pool.
@@ -743,9 +754,13 @@ func (p *ResourcePool) Close(ctx context.Context) error {
 	// Map iteration is deliberately unordered. Stable key order makes cleanup
 	// callbacks and their externally visible side effects deterministic.
 	sort.Slice(entries, func(i, j int) bool { return entries[i].key < entries[j].key })
+	sort.Strings(invalidEntries)
 	p.mu.Unlock()
 
 	var failures []error
+	for _, key := range invalidEntries {
+		failures = append(failures, fmt.Errorf("resource %q has a nil entry", key))
+	}
 	for i, entry := range entries {
 		if err := ctx.Err(); err != nil {
 			// Entries not yet attempted must leave the releasing state so a
@@ -791,6 +806,10 @@ func (p *ResourcePool) Close(ctx context.Context) error {
 	p.mu.Lock()
 	busy := false
 	for _, entry := range p.entries {
+		if entry == nil {
+			busy = true
+			continue
+		}
 		// A concurrent final lease release may fail after this Close pass
 		// skipped the still-leased or already-releasing entry. Treat the
 		// resulting failed cleanup as unfinished shutdown work, not success.
