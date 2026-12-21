@@ -597,11 +597,6 @@ func (it *groupClosePanicOnceIterator) Close() error {
 	panic("nested equality cursor Close exploded")
 }
 
-func (it *groupClosePanicOnceIterator) tableIteratorCleanupPending() bool {
-	todo := false
-	return todo
-}
-
 func TestGroupCloseCachesNestedEqualityClosePanicWhileSourceRetries(t *testing.T) {
 	ctx := NewEvaluationContext()
 	groupReservation := newRetainedByteReservation(ctx)
