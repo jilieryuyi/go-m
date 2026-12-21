@@ -79,6 +79,61 @@ func TestResourceManagerCloseChecksCancellationAfterLockWait(t *testing.T) {
 // A successful cleanup can cancel the manager shutdown after the pool has
 // snapshotted multiple failed entries. The untouched entry must remain visible
 // as pending cleanup and be drained by a later manager Close.
+func TestResourceManagerClosePreservesEarlierPoolFailuresWhenCanceled(t *testing.T) {
+	manager := NewResourceManager()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	firstFailure := errors.New("first pool cleanup failure")
+	initialSecondFailure := errors.New("initial second pool cleanup failure")
+	cancelFailure := errors.New("second pool cleanup failure during cancellation")
+	var secondCalls atomic.Int32
+
+	firstLease, _, err := manager.Acquire(context.Background(), "a-pool", "first", func(context.Context) (any, func(context.Context) error, error) {
+		return "first", func(context.Context) error {
+			return firstFailure
+		}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondLease, _, err := manager.Acquire(context.Background(), "b-pool", "second", func(context.Context) (any, func(context.Context) error, error) {
+		return "second", func(context.Context) error {
+			if secondCalls.Add(1) == 1 {
+				return initialSecondFailure
+			}
+			cancel()
+			return cancelFailure
+		}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := firstLease.Release(context.Background()); !errors.Is(err, firstFailure) {
+		t.Fatalf("first lease release error = %v, want first cleanup failure", err)
+	}
+	if err := secondLease.Release(context.Background()); !errors.Is(err, initialSecondFailure) {
+		t.Fatalf("second lease release error = %v, want initial second cleanup failure", err)
+	}
+
+	err = manager.Close(ctx)
+	if !errors.Is(err, firstFailure) {
+		t.Errorf("manager Close error = %v, want earlier first-pool failure", err)
+	}
+	if !errors.Is(err, cancelFailure) {
+		t.Errorf("manager Close error = %v, want second-pool cancellation failure", err)
+	}
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("manager Close error = %v, want context.Canceled", err)
+	}
+	if got := secondCalls.Load(); got != 2 {
+		t.Fatalf("second pool cleanup calls = %d, want 2", got)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager invariants after canceled Close: %v", err)
+	}
+}
+
 func TestResourceManagerCloseRetriesUntouchedPendingCleanupAfterCancellation(t *testing.T) {
 	manager := NewResourceManager()
 	ctx, cancel := context.WithCancel(context.Background())
