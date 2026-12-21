@@ -199,3 +199,10 @@
 - The regression remains in `runtime/m_source_table_view_integration_test.go`; no additional test file and no production change.
 - Formatting, focused execution and exact-HEAD CI are pending; no pass is claimed.
 - P10-2470: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2471 OnSelectColumns callback arguments
+
+- Added an M-source regression in the existing Table.View integration file. The OnSelectColumns handler only returns its result when the normalized requested-column list contains exactly the expected single column.
+- No production change and no new test file. Formatting, focused execution and exact-HEAD CI remain pending.
+- P10-2471: 2/3 (67%).
