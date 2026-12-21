@@ -370,6 +370,7 @@ func (p *ResourcePool) releaseEntry(ctx context.Context, entry *resourcePoolEntr
 	p.mu.Unlock()
 
 	err := callResourceCleanup(ctx, cleanup)
+	ctxErr := ctx.Err()
 	p.mu.Lock()
 	entry.releasing = false
 	if err != nil {
@@ -381,7 +382,7 @@ func (p *ResourcePool) releaseEntry(ctx context.Context, entry *resourcePoolEntr
 	}
 	signalResourcePoolEntry(entry)
 	p.mu.Unlock()
-	return err
+	return errors.Join(err, ctxErr)
 }
 
 func callResourceCleanup(ctx context.Context, cleanup func(context.Context) error) (err error) {
@@ -441,6 +442,7 @@ func (p *ResourcePool) RetryCleanup(ctx context.Context, key string) error {
 		p.mu.Unlock()
 
 		err := callResourceCleanup(ctx, cleanup)
+		ctxErr := ctx.Err()
 		p.mu.Lock()
 		entry.releasing = false
 		if err != nil {
@@ -455,7 +457,7 @@ func (p *ResourcePool) RetryCleanup(ctx context.Context, key string) error {
 		}
 		signalResourcePoolEntry(entry)
 		p.mu.Unlock()
-		return err
+		return errors.Join(err, ctxErr)
 	}
 }
 

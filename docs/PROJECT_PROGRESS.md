@@ -442,3 +442,11 @@
 - Switched to pass-wide snapshots of all pending pools, so cross-pool lease release triggers a retry of newly unblocked pools while preserving the no-progress guard.
 - Added the regression to runtime/resource_manager_test.go; no new test file. The test keeps the trigger pool's own cleanup failure visible and verifies a subsequent Close recovers it.
 - Exact-HEAD tests and CI remain pending. P10-2514: 3/4 (75%).
+
+
+## 2026-12-22 — P10-2515 cleanup cancellation propagation
+
+- Aligned ResourceLease.Release and ResourcePool.RetryCleanup with ResourcePool.Close: cancellation observed after a cleanup callback is now returned even when the callback itself succeeded.
+- Cleanup state still follows the callback result: successful cleanup removes the entry; a genuine cleanup error remains retryable. The context error is reported separately via errors.Join.
+- Added both regressions to runtime/resource_pool_test.go; no additional test file. Exact-HEAD CI remains pending.
+- P10-2515: 3/4 (75%).

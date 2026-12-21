@@ -553,3 +553,11 @@
 - ResourceManager.Close now snapshots all pools pending at the start of each pass and evaluates progress across the full snapshot after callbacks finish. The no-progress guard remains in place.
 - Added TestResourceManagerCloseDetectsCrossPoolLeaseReleaseWithCleanupFailure beside the existing manager Close cases. It verifies the earlier pool is drained during the same call while the trigger pool's independent cleanup error remains retryable, then verifies a later Close drains the trigger.
 - No new test file; exact-HEAD gofmt and CI execution pending. P10-2514: 3/4 (75%).
+
+
+## 2026-12-22 continuation — P10-2515 cleanup cancellation propagation
+
+- Release and RetryCleanup previously returned success if a cleanup callback canceled its context and then returned nil. This differed from ResourcePool.Close, which reports cancellation even when cancellation occurs during the final successful callback.
+- Both paths now snapshot ctx.Err() immediately after callback completion, finalize the actual cleanup result (remove on success; retain cleanup failure on error), and return errors.Join(cleanupErr, ctxErr). A completed cleanup is not incorrectly marked failed or invoked twice.
+- Added one colocated test with Release and RetryCleanup subtests that cancel from inside a successful cleanup callback and verify context.Canceled is reported while the resource is removed.
+- No new test file. Exact-HEAD formatting and CI validation pending. P10-2515: 3/4 (75%).

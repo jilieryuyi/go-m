@@ -1192,3 +1192,12 @@
 - [x] Change progress detection to compare snapshots for every pool pending at the start of each pass, preserving the existing no-progress termination guard.
 - [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and fix actionable failures.
 - Status: 3/4 checkpoints complete (75%); fix and colocated regression committed, exact-HEAD execution pending.
+
+
+## P10-2515 — Propagate cancellation after successful resource cleanup callbacks (2026-12-22)
+
+- [x] Compare Release and RetryCleanup callback completion semantics with the existing ResourcePool.Close cancellation boundary.
+- [x] Preserve successful cleanup/removal while returning context cancellation observed immediately after the callback; retain genuine cleanup failures as retryable entry state.
+- [x] Add colocated Release and RetryCleanup regressions where callbacks cancel their context and then return success.
+- [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit, Vet, Race and configured CI validation on exact HEAD; inspect jobs/logs and repair actionable failures.
+- Status: 3/4 checkpoints complete (75%); implementation and regression committed, exact-HEAD validation pending.

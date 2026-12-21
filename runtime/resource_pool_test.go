@@ -41,6 +41,47 @@ func TestResourcePoolConcurrentAcquireSharesOneValue(t *testing.T) {
 	if got := pool.Stats().Entries; got != 0 { t.Fatalf("entries = %d, want 0", got) }
 }
 
+func TestResourcePoolCleanupPropagatesCancellationAfterSuccessfulCallback(t *testing.T) {
+	t.Run("release", func(t *testing.T) {
+		pool := NewResourcePool()
+		ctx, cancel := context.WithCancel(context.Background())
+		lease, _, err := pool.Acquire(context.Background(), "release", func(context.Context) (any, func(context.Context) error, error) {
+			return "value", func(context.Context) error { cancel(); return nil }, nil
+		})
+		if err != nil { t.Fatal(err) }
+		if err := lease.Release(ctx); !errors.Is(err, context.Canceled) {
+			t.Fatalf("Release error = %v, want context.Canceled", err)
+		}
+		if stats := pool.Stats(); stats.Entries != 0 || stats.FailedCleanup != 0 {
+			t.Fatalf("pool stats after completed cleanup = %+v, want resource removed", stats)
+		}
+	})
+
+	t.Run("retry", func(t *testing.T) {
+		pool := NewResourcePool()
+		var calls atomic.Int32
+		var cancel context.CancelFunc
+		lease, _, err := pool.Acquire(context.Background(), "retry", func(context.Context) (any, func(context.Context) error, error) {
+			return "value", func(context.Context) error {
+				if calls.Add(1) == 1 { return errors.New("initial cleanup failure") }
+				cancel()
+				return nil
+			}, nil
+		})
+		if err != nil { t.Fatal(err) }
+		if err := lease.Release(context.Background()); err == nil { t.Fatal("initial cleanup should fail") }
+		ctx, cancelFn := context.WithCancel(context.Background())
+		cancel = cancelFn
+		defer cancelFn()
+		if err := pool.RetryCleanup(ctx, "retry"); !errors.Is(err, context.Canceled) {
+			t.Fatalf("RetryCleanup error = %v, want context.Canceled", err)
+		}
+		if stats := pool.Stats(); stats.Entries != 0 || stats.FailedCleanup != 0 {
+			t.Fatalf("pool stats after completed retry = %+v, want resource removed", stats)
+		}
+	})
+}
+
 func TestResourcePoolFailedCleanupCanBeRetried(t *testing.T) {
 	pool := NewResourcePool()
 	var calls atomic.Int32
