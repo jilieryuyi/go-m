@@ -58,7 +58,6 @@ func TestDistinctCompositeFallbackRetriesBudgetWithoutDoubleCounting(t *testing.
 	}
 }
 
-
 func TestDistinctFallbackChargesEveryRetainedValueSlot(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(1))}),
@@ -84,7 +83,6 @@ func TestDistinctFallbackChargesEveryRetainedValueSlot(t *testing.T) {
 		t.Fatalf("fallback entries=%d, want 2", len(iterator.fallback))
 	}
 }
-
 
 func TestDistinctFallbackCapacityBudgetIsAtomic(t *testing.T) {
 	// The third key is deliberately wider than the retained ones so the equality
