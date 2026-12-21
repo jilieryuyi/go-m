@@ -140,6 +140,20 @@ type FileResourceRecoveryTaskConsumerWALManifestStoreV1 struct {
 	pendingDurability []byte
 }
 
+func finishWALManifestInitializationV1(
+	lock func() error,
+	result **FileResourceRecoveryTaskConsumerWALManifestStoreV1,
+	retErr *error,
+) {
+	if lock == nil {
+		return
+	}
+	if releaseErr := lock(); releaseErr != nil {
+		*retErr = errors.Join(*retErr, fmt.Errorf("release WAL manifest lock after initialization: %w", releaseErr))
+		*result = nil
+	}
+}
+
 func OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path string) (result *FileResourceRecoveryTaskConsumerWALManifestStoreV1, retErr error) {
 	if path == "" { return nil, fmt.Errorf("WAL manifest path must not be empty") }
 	absolute, err := filepath.Abs(path)
@@ -157,12 +171,7 @@ func OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path string) (result
 	defer cancel()
 	lock, err := store.acquireLock(ctx)
 	if err != nil { return nil, err }
-	defer func() {
-		if releaseErr := lock(); releaseErr != nil {
-			retErr = errors.Join(retErr, fmt.Errorf("release WAL manifest lock after initialization: %w", releaseErr))
-			result = nil
-		}
-	}()
+	defer finishWALManifestInitializationV1(lock, &result, &retErr)
 	if _, err := os.Stat(absolute); errors.Is(err, os.ErrNotExist) {
 		if err := store.writeAtomic(NewResourceRecoveryTaskConsumerWALManifestV1()); err != nil { return nil, fmt.Errorf("initialize WAL manifest: %w", err) }
 	} else if err != nil { return nil, fmt.Errorf("stat WAL manifest: %w", err) }
