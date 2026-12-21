@@ -1917,3 +1917,12 @@
 - [x] Confirm colocated tests already cover the observed pause/retry/cleanup boundaries; avoid redundant test files or speculative runtime edits.
 - [ ] Obtain exact-HEAD runner-backed unit/race validation and expand only if a deterministic defect is reproduced.
 - Status: 4/5 checkpoints complete (80%); source and existing-test audit complete, CI runner allocation remains outstanding.
+
+
+## P10-2599 — Stream-isolated WAL segment retention proof (2026-12-22)
+
+- [x] Compare the single-segment retention proof lookup with the established stream-scoped full-prefix effect index.
+- [x] Fix the segment proof to key authoritative effects by WAL stream, group, task, and sequence; reject duplicate claims only within that exact namespace.
+- [x] Reuse the existing effect-index tests for cross-stream sequence reuse and duplicate detection; keep tests consolidated in the existing retention effect-index test file.
+- [ ] Obtain exact-HEAD unit/race CI evidence and verify the segment-proof integration on the runner.
+- Status: 3/4 checkpoints complete (75%); deterministic source defect fixed, runner-backed validation pending.

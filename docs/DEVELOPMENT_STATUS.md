@@ -1106,3 +1106,12 @@
 - CI Go Workflow #25507 / run 50896784352 targets this exact HEAD but remains Pending with zero allocated jobs. No test pass is claimed.
 - No deterministic defect was established by source/test review; no speculative production patch or redundant test file was added.
 - P10-2598: 4/5 (80%); exact-HEAD runner-backed unit/race validation remains open.
+
+
+## 2026-12-22 continuation — P10-2599 stream-scoped WAL segment proof fix
+
+- Found a deterministic namespace bug in `runtime/resource_scheduler_consumer_coordination_wal_segment_retention_v1.go`: `BuildSegmentRetentionProof` indexed effects by only group/task/sequence. Two independent streams can reuse the same sequence for the same task; the old index could either accept an effect from the wrong stream or mark valid cross-stream effects as duplicate claims.
+- Replaced the local unscoped map with `newResourceRecoveryTaskConsumerWALEffectIndexV1` and its exact `(streamID, groupID, taskID, sequence)` lookup. Duplicate detection is now scoped to that exact key. Added a committer-vs-requested-stream mismatch guard.
+- Existing `runtime/resource_scheduler_consumer_coordination_wal_retention_effect_index_v1_test.go` already tests stream namespace separation and duplicate detection; reused it rather than adding another test file.
+- This is a source-level deterministic fix; no local Go test execution is available in this environment. Latest exact-HEAD Go Workflow #25508 remains Pending with zero jobs.
+- P10-2599: 3/4 (75%); runner-backed unit/race verification remains open.

@@ -911,3 +911,10 @@
 - Audited WAL reader lease release/reaping, including process-instance proof, inode revalidation, concurrent release, and directory-sync retry after unlink.
 - Exact-HEAD Go Workflow #25507 remains Pending with zero jobs; no current-SHA test result is available. No speculative production change was made.
 - P10-2598 is 4/5 (80%), awaiting runner-backed validation.
+
+
+## 2026-12-22 — Stream-isolated WAL segment proof fix
+
+- Fixed `BuildSegmentRetentionProof` to resolve fenced effects using the shared stream-scoped index, preventing cross-stream sequence collisions from being accepted as the wrong effect or falsely treated as duplicates.
+- Added an explicit mismatch guard when the committer is bound to a different stream. Reused the existing effect-index tests; no new test file.
+- Exact-HEAD CI is still Pending with zero jobs; runner-backed verification is outstanding.
