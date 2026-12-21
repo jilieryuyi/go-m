@@ -577,6 +577,27 @@ func (m *ResourceManager) Validate() error {
 			failures = append(failures, fmt.Errorf("dependency declaration has invalid node %q/%q", node.pool, node.key))
 		}
 	}
+	for node, reservations := range m.dependencyReservations {
+		if node.pool == "" || node.key == "" {
+			failures = append(failures, fmt.Errorf("dependency reservation has invalid node %q/%q", node.pool, node.key))
+		}
+		if reservations <= 0 {
+			failures = append(failures, fmt.Errorf("dependency reservation for %q/%q has invalid count %d", node.pool, node.key, reservations))
+		}
+		if !m.dependencyDeclared[node] {
+			failures = append(failures, fmt.Errorf("dependency reservation for %q/%q has no declaration", node.pool, node.key))
+		}
+	}
+	for node, committed := range m.dependencyCommitted {
+		if committed && !m.dependencyDeclared[node] {
+			failures = append(failures, fmt.Errorf("committed dependency declaration %q/%q is missing", node.pool, node.key))
+		}
+	}
+	for node, declared := range m.dependencyDeclared {
+		if declared && !m.dependencyCommitted[node] && m.dependencyReservations[node] == 0 {
+			failures = append(failures, fmt.Errorf("dependency declaration %q/%q has neither a committed owner nor an in-flight reservation", node.pool, node.key))
+		}
+	}
 	if len(graph.TopologicalOrder) != len(graph.Nodes) {
 		failures = append(failures, fmt.Errorf("resource dependency graph contains a cycle: ordered %d of %d nodes", len(graph.TopologicalOrder), len(graph.Nodes)))
 	}
