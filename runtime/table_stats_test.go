@@ -793,3 +793,11 @@ func TestIterateWithJoinPlanStatsBindsBothPlanFingerprints(t *testing.T) {
 		t.Fatal("snapshot has no execution ID")
 	}
 }
+
+func TestTableExecutionStatsNilReceiverOperatorUpdatesAreNoops(t *testing.T) {
+	var stats *TableExecutionStats
+	stats.addOperator("Filter", TableOperatorStats{RowsIn: 1})
+	stats.addOperatorElapsed("Filter", time.Second)
+	stats.addOperatorAtNode("Filter", "node-1", TableOperatorStats{RowsOut: 1})
+	stats.addOperatorElapsedAtNode("Filter", "node-1", time.Second)
+}
