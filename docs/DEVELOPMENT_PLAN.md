@@ -458,3 +458,10 @@
 - [x] Add an OnTake regression where the callback cancels the consumer and returns an ordinary connector error; cancellation must propagate and local fallback must not run.
 - [ ] Run gofmt, focused Table.View tests and exact-HEAD Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke; inspect CI jobs and logs.
 - Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.
+
+## P10-2489 — Table.View non-Join invalid handler result fallback (2026-12-22)
+
+- [x] Review shared operation result validation: non-table values and schema mismatches are treated as unhandled; permanent handler errors also permit local fallback.
+- [x] Add one grouped regression covering non-table result, mismatched table schema and permanent handler error for OnTake; assert the local fallback is called exactly once and supplies the returned table.
+- [ ] Run gofmt, focused Table.View tests and exact-HEAD Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke; inspect CI jobs and logs.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.

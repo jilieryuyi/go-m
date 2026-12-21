@@ -318,3 +318,9 @@
 - Added a regression for OnTake canceling the host context while returning an ordinary connector error. The test requires context cancellation to take precedence over fallback and verifies no result/fallback.
 - Reused `runtime/stdlib_table_view_test.go`; no production change or new test file. Latest main CI run 50864713937 was still pending with no jobs at inspection; no validation result is claimed.
 - P10-2488: 2/3 (67%).
+
+## 2026-12-22 continuation — P10-2489 invalid operation handler results
+
+- Added grouped OnTake fallback coverage for non-table handler output, table schema mismatch and permanent callback error. Each case asserts one handler call and exactly one local fallback returning the source table.
+- Reused `runtime/stdlib_table_view_test.go`; no new test file or production change. CI Run 50864989125 was pending without assigned jobs when inspected.
+- P10-2489: 2/3 (67%).

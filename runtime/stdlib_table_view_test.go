@@ -1713,6 +1713,53 @@ func TestTableViewOperationTransientLimitDoesNotFallBack(t *testing.T) {
 }
 
 
+
+func TestTableViewOperationInvalidHandlerResultsFallBack(t *testing.T) {
+	source := tableViewTestSource(t)
+	wrongSchema, err := NewTable([]TableColumn{{Name: "other", TypeName: "number"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	for _, testCase := range []struct {
+		name   string
+		result Value
+		err    error
+	}{
+		{name: "non-table result", result: NumberFromInt64(1)},
+		{name: "schema mismatch", result: TableValue(wrongSchema)},
+		{name: "permanent handler error", err: fmt.Errorf("connector unavailable")},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			calls, fallbackCalls := 0, 0
+			handler := FunctionValue(&NativeFunction{
+				Name:       "test.OnTakeInvalidResult",
+				Parameters: []NativeParameter{{Name: "count", Type: &number}},
+				Contextual: func([]Value, *EvaluationContext) (Value, error) {
+					calls++
+					return testCase.result, testCase.err
+				},
+			})
+			result, got := tableViewApplyOperation(source, handler, NumberFromInt64(1), NewEvaluationContext(), func() (*Table, error) {
+				fallbackCalls++
+				return source, nil
+			})
+			if got != nil {
+				t.Fatalf("operation error=%v, want nil fallback error", got)
+			}
+			if result != source {
+				t.Fatal("operation did not return local fallback table")
+			}
+			if calls != 1 {
+				t.Fatalf("handler calls=%d, want 1", calls)
+			}
+			if fallbackCalls != 1 {
+				t.Fatalf("fallback calls=%d, want 1", fallbackCalls)
+			}
+		})
+	}
+}
+
 func TestTableViewOperationCancellationOverridesPermanentHandlerError(t *testing.T) {
 	source := tableViewTestSource(t)
 	host, cancel := stdcontext.WithCancel(stdcontext.Background())
