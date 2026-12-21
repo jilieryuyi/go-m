@@ -1,3 +1,12 @@
+## P10-2307 — Preserve completed Equality diagnostics while Group reservation cleanup retries
+
+- [x] Add a regression to the existing Group nested-key Equality retry test file combining a completed nested cleanup diagnostic with an independently retryable Group reservation release.
+- [x] Verify the Equality child is detached once, Group reservation ownership survives the failed refund, and both historical diagnostics remain visible after recovery.
+- [ ] Run gofmt, focused Group/Equality tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (67%); regression authored, executable validation pending.
+
+See `docs/P10-2307.md`.
+
 ## P10-2306 — Recover Group candidate-key ownership when Close abandons a failed refund
 
 - [x] Extend the existing candidate-key refund retry test file with failed key refund → failed Close → ledger repair → successful release.

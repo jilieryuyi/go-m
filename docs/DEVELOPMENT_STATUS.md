@@ -1,3 +1,7 @@
+## P10-2307 — Preserve completed Equality diagnostics while Group reservation cleanup retries (2026-12-21)
+
+Added a combined cleanup regression in the existing Group nested-key Equality retry test file. A nested Equality child completes Close with a diagnostic while the Group's independent retained reservation cannot be refunded. The test requires the completed Equality diagnostic to be cached and the child detached exactly once, while the Group token remains owned until a later Close succeeds after ledger repair. Both historical diagnostics must remain observable after recovery. No production code or new test file was added. Executable validation remains pending.
+
 ## P10-2306 — Recover Group candidate-key ownership when Close abandons a failed refund (2026-12-21)
 
 Added a regression to the existing Group candidate-key refund test file for callers that stop retrying Next and invoke Close after a candidate-key refund fails. The test verifies the retained token remains owned by the original EvaluationContext, Close can retry the full token after ledger repair, the historical cleanup diagnostic remains stable, and the source is closed exactly once. No production code or new test file was added. Executable validation remains pending.

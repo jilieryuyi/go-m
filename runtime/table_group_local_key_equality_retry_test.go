@@ -128,3 +128,77 @@ func TestGroupLocalStreamingClosePropagatesPendingKeyEqualityErrors(t *testing.T
 		t.Fatalf("nested iterator Close calls left=%d right=%d, want exactly once", leftIterator.closeCalls, rightIterator.closeCalls)
 	}
 }
+
+
+type p2307CompletedEqualityCleanupIterator struct {
+	closeCalls int
+	closeErr error
+}
+func (it *p2307CompletedEqualityCleanupIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+func (it *p2307CompletedEqualityCleanupIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+func (it *p2307CompletedEqualityCleanupIterator) tableIteratorCleanupPending() bool {
+	return false
+}
+
+func TestGroupClosePreservesCompletedEqualityDiagnosticAlongsideReservationRetry(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1024)
+	const retainedBytes int64 = 64
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(retainedBytes); err != nil {
+		t.Fatalf("Reserve: %v", err)
+	}
+	if !ctx.releaseBytes(retainedBytes) {
+		t.Fatal("failed to inject Group reservation ledger mismatch")
+	}
+
+	equalityCloseErr := errors.New("completed nested equality cleanup diagnostic")
+	equalityIterator := &p2307CompletedEqualityCleanupIterator{closeErr: equalityCloseErr}
+	equality := &valueEqualityState{pending: []valueEqualityPair{{leftTableIterator: equalityIterator}}}
+	source := &p2004GroupCandidateSource{}
+	iterator := &localGroupStreamingIterator{
+		inner: source, candidateEquality: equality,
+		retainedReservation: reservation, resourceContext: ctx,
+	}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, equalityCloseErr) || !errors.Is(firstErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("first Close=%v, want completed Equality diagnostic and reservation cleanup failure", firstErr)
+	}
+	if iterator.candidateEquality != nil || iterator.retainedReservation != reservation ||
+		reservation.Context() != ctx || reservation.Bytes() != retainedBytes ||
+		equalityIterator.closeCalls != 1 || source.closeCalls != 1 {
+		t.Fatalf("first Close state: equality=%p reservation=%p owner=%p bytes=%d equality closes=%d source closes=%d",
+			iterator.candidateEquality, iterator.retainedReservation, reservation.Context(),
+			reservation.Bytes(), equalityIterator.closeCalls, source.closeCalls)
+	}
+
+	if err := ctx.consumeBytes(retainedBytes); err != nil {
+		t.Fatalf("repair context ledger: %v", err)
+	}
+	retryErr := iterator.Close()
+	if !errors.Is(retryErr, equalityCloseErr) || !errors.Is(retryErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("recovered Close=%v, want both historical diagnostics", retryErr)
+	}
+	if iterator.retainedReservation != nil || reservation.Context() != nil ||
+		reservation.Bytes() != 0 || ctx.BytesConsumed() != 0 {
+		t.Fatalf("recovered reservation: token=%p owner=%p bytes=%d context bytes=%d",
+			iterator.retainedReservation, reservation.Context(), reservation.Bytes(), ctx.BytesConsumed())
+	}
+	if equalityIterator.closeCalls != 1 || source.closeCalls != 1 {
+		t.Fatalf("cleanup replayed: equality closes=%d source closes=%d, want 1/1",
+			equalityIterator.closeCalls, source.closeCalls)
+	}
+	if err := iterator.Close(); !errors.Is(err, equalityCloseErr) ||
+		!errors.Is(err, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("repeated Close=%v, want stable historical diagnostics", err)
+	}
+	if equalityIterator.closeCalls != 1 || source.closeCalls != 1 {
+		t.Fatalf("repeated Close replayed completed cleanup: equality=%d source=%d",
+			equalityIterator.closeCalls, source.closeCalls)
+	}
+}
