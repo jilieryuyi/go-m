@@ -20,6 +20,8 @@ type ResourceManager struct {
 	pools map[string]*ResourcePool
 	dependencies map[resourceNode]map[resourceNode]struct{}
 	dependencyDeclared map[resourceNode]bool
+	dependencyReservations map[resourceNode]int
+	dependencyCommitted map[resourceNode]bool
 	closed bool
 	audit []ResourceAuditEvent
 	auditSeq uint64
@@ -104,7 +106,7 @@ type ResourceLeak struct {
 
 // NewResourceManager creates an empty manager.
 func NewResourceManager() *ResourceManager {
-	return &ResourceManager{pools: make(map[string]*ResourcePool), dependencies: make(map[resourceNode]map[resourceNode]struct{}), dependencyDeclared: make(map[resourceNode]bool), auditLimit: defaultResourceAuditLimit}
+	return &ResourceManager{pools: make(map[string]*ResourcePool), dependencies: make(map[resourceNode]map[resourceNode]struct{}), dependencyDeclared: make(map[resourceNode]bool), dependencyReservations: make(map[resourceNode]int), dependencyCommitted: make(map[resourceNode]bool), auditLimit: defaultResourceAuditLimit}
 }
 
 // Pool returns the named pool, creating it on first use.
@@ -172,10 +174,16 @@ func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName,
 		deps = append(deps, dep)
 	}
 	primaryNode := resourceNode{pool: poolName, key: key}
-	if err := m.checkDependencyEdges(primaryNode, deps); err != nil {
+	if err := m.reserveDependencyEdges(primaryNode, deps); err != nil {
 		m.recordAudit("dependency-rejected", poolName, key, owner, err)
 		return nil, nil, err
 	}
+	reservationCommitted := false
+	defer func() {
+		if !reservationCommitted {
+			m.rollbackDependencyReservation(primaryNode)
+		}
+	}()
 
 	leases := make([]*ResourceLease, 0, len(deps))
 	releaseDependencies := func(cleanupCtx context.Context) error {
@@ -260,21 +268,18 @@ func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName,
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := m.addDependencyEdges(primaryNode, deps); err != nil {
-		m.recordAudit("dependency-rejected", poolName, key, owner, err)
-		rollbackErr := lease.Release(resourceRollbackContext(ctx))
-		return nil, nil, errors.Join(err, rollbackErr)
-	}
+	m.commitDependencyReservation(primaryNode)
+	reservationCommitted = true
 	for _, dep := range deps {
 		m.recordAudit("dependency-added", poolName, key, dep.PoolName+"/"+dep.Key, nil)
 	}
 	return lease, value, nil
 }
 
-// checkDependencyEdges validates a prospective declaration without mutating
-// the graph. addDependencyEdges repeats the checks when committing, so
-// concurrent declarations cannot bypass cycle or conflict detection.
-func (m *ResourceManager) checkDependencyEdges(primary resourceNode, deps []ResourceDependency) error {
+// reserveDependencyEdges publishes a provisional graph declaration before
+// acquiring leases. This prevents concurrent opposite declarations from
+// deadlocking while ensuring failed acquisitions can roll the declaration back.
+func (m *ResourceManager) reserveDependencyEdges(primary resourceNode, deps []ResourceDependency) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.closed {
@@ -294,14 +299,66 @@ func (m *ResourceManager) checkDependencyEdges(primary resourceNode, deps []Reso
 				return fmt.Errorf("resource %s/%s was already declared with a different dependency set", primary.pool, primary.key)
 			}
 		}
-		return nil
-	}
-	for node := range requested {
-		if m.hasDependencyPathLocked(node, primary, make(map[resourceNode]bool)) {
-			return fmt.Errorf("resource dependency %s/%s -> %s/%s creates a cycle", primary.pool, primary.key, node.pool, node.key)
+	} else {
+		if m.dependencies == nil {
+			m.dependencies = make(map[resourceNode]map[resourceNode]struct{})
 		}
+		if m.dependencyDeclared == nil {
+			m.dependencyDeclared = make(map[resourceNode]bool)
+		}
+		if m.dependencies[primary] == nil {
+			m.dependencies[primary] = make(map[resourceNode]struct{})
+		}
+		added := make([]resourceNode, 0, len(requested))
+		for node := range requested {
+			m.dependencies[primary][node] = struct{}{}
+			if m.hasDependencyPathLocked(node, primary, make(map[resourceNode]bool)) {
+				delete(m.dependencies[primary], node)
+				for _, addedNode := range added {
+					delete(m.dependencies[primary], addedNode)
+				}
+				delete(m.dependencies, primary)
+				return fmt.Errorf("resource dependency %s/%s -> %s/%s creates a cycle", primary.pool, primary.key, node.pool, node.key)
+			}
+			added = append(added, node)
+		}
+		m.dependencyDeclared[primary] = true
 	}
+	if m.dependencyReservations == nil {
+		m.dependencyReservations = make(map[resourceNode]int)
+	}
+	m.dependencyReservations[primary]++
 	return nil
+}
+
+// commitDependencyReservation makes a provisional declaration permanent once
+// its primary resource has been acquired successfully.
+func (m *ResourceManager) commitDependencyReservation(primary resourceNode) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.dependencyReservations[primary] > 0 {
+		m.dependencyReservations[primary]--
+	}
+	if m.dependencyCommitted == nil {
+		m.dependencyCommitted = make(map[resourceNode]bool)
+	}
+	m.dependencyCommitted[primary] = true
+}
+
+// rollbackDependencyReservation removes a declaration only after every
+// concurrent acquisition using that declaration has failed.
+func (m *ResourceManager) rollbackDependencyReservation(primary resourceNode) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.dependencyReservations[primary] > 0 {
+		m.dependencyReservations[primary]--
+	}
+	if m.dependencyReservations[primary] != 0 || m.dependencyCommitted[primary] {
+		return
+	}
+	delete(m.dependencies, primary)
+	delete(m.dependencyDeclared, primary)
+	delete(m.dependencyReservations, primary)
 }
 
 func (m *ResourceManager) addDependencyEdges(primary resourceNode, deps []ResourceDependency) error {
@@ -337,6 +394,10 @@ func (m *ResourceManager) addDependencyEdges(primary resourceNode, deps []Resour
 		added = append(added, node)
 	}
 	m.dependencyDeclared[primary] = true
+	if m.dependencyCommitted == nil {
+		m.dependencyCommitted = make(map[resourceNode]bool)
+	}
+	m.dependencyCommitted[primary] = true
 	return nil
 }
 
