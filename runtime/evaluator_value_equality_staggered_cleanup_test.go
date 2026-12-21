@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -303,5 +304,38 @@ func TestValueEqualityCloseRetriesPendingReservationRelease(t *testing.T) {
 	}
 	if err := state.Close(); err != nil {
 		t.Fatalf("third Close=%v, want idempotent success", err)
+	}
+}
+
+
+func TestValueEqualityCanceledRetryDoesNotTransferReservation(t *testing.T) {
+	const retained = valueEqualityPairRetainedBytes
+	ownerContext := NewEvaluationContext()
+	reservation := newRetainedByteReservation(ownerContext)
+	if err := reservation.Reserve(retained); err != nil {
+		t.Fatalf("reserve equality frame: %v", err)
+	}
+	state := &valueEqualityState{
+		pending: []valueEqualityPair{{left: NullValue(), right: NullValue()}},
+		pendingReservation: reservation,
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	canceledContext := NewEvaluationContextWithLimits(host, 10, retained-1)
+	if _, err := state.Next(canceledContext); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Next on canceled context=%v, want context.Canceled before transfer budget error", err)
+	}
+	if reservation.Context() != ownerContext || reservation.Bytes() != retained ||
+		ownerContext.BytesConsumed() != retained || canceledContext.BytesConsumed() != 0 {
+		t.Fatalf("canceled retry changed reservation ownership: owner=%p bytes=%d old=%d new=%d",
+			reservation.Context(), reservation.Bytes(), ownerContext.BytesConsumed(), canceledContext.BytesConsumed())
+	}
+	if err := state.Close(); err != nil {
+		t.Fatalf("Close after canceled retry=%v", err)
+	}
+	if reservation.Bytes() != 0 || ownerContext.BytesConsumed() != 0 {
+		t.Fatalf("Close did not release original reservation: bytes=%d context=%d",
+			reservation.Bytes(), ownerContext.BytesConsumed())
 	}
 }
