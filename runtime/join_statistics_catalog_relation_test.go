@@ -1,19 +1,40 @@
 package runtime
 
-import "testing"
+import (
+	"strconv"
+	"testing"
+)
+
+func catalogFixtureWithCompleteVectors(name string, count int) TableJoinStatistics {
+	statistics := catalogFixtureStatistics(name, "A", 7)
+	statistics.CompleteKeyVectors = make([][]string, count)
+	statistics.Relation.DistinctKeys = make(map[string]uint64, count)
+	statistics.Relation.MaxKeyFrequency = make(map[string]uint64, count)
+	statistics.Relation.KeyFrequencyHistogram = make(map[string][]uint64, count)
+	statistics.Relation.KeyFrequencyByValue = make(map[string]map[string]uint64, count)
+	for i := range statistics.CompleteKeyVectors {
+		column := "key"
+		if i > 0 {
+			column = "customer_id_" + strconv.Itoa(i)
+		}
+		key := joinOrderKeyName([]string{column})
+		statistics.CompleteKeyVectors[i] = []string{column}
+		statistics.Relation.DistinctKeys[key] = 1
+		statistics.Relation.MaxKeyFrequency[key] = 7
+		statistics.Relation.KeyFrequencyHistogram[key] = []uint64{7}
+		statistics.Relation.KeyFrequencyByValue[key] = map[string]uint64{"A": 7}
+	}
+	return statistics
+}
 
 func TestJoinStatisticsCatalogGetRelationReturnsDetachedRelationOnly(t *testing.T) {
 	catalog, err := NewJoinStatisticsCatalog(4, 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
-	statistics := catalogFixtureStatistics("orders", "A", 7)
-	// Make the unused portion deliberately nontrivial: GetRelation must not
-	// need to copy these vectors merely to return the optimizer relation.
-	statistics.CompleteKeyVectors = make([][]string, 128)
-	for i := range statistics.CompleteKeyVectors {
-		statistics.CompleteKeyVectors[i] = []string{"customer_id", "region_id", "partition_id"}
-	}
+	// Keep the unused portion deliberately nontrivial but valid: every complete
+	// key vector must have a matching exact frequency distribution at Publish.
+	statistics := catalogFixtureWithCompleteVectors("orders", 128)
 	if _, err := catalog.Publish("orders", 3, statistics); err != nil {
 		t.Fatal(err)
 	}
@@ -50,11 +71,7 @@ func BenchmarkJoinStatisticsCatalogGetRelation(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	statistics := catalogFixtureStatistics("orders", "A", 7)
-	statistics.CompleteKeyVectors = make([][]string, 512)
-	for i := range statistics.CompleteKeyVectors {
-		statistics.CompleteKeyVectors[i] = []string{"customer_id", "region_id", "partition_id"}
-	}
+	statistics := catalogFixtureWithCompleteVectors("orders", 512)
 	if _, err := catalog.Publish("orders", 3, statistics); err != nil {
 		b.Fatal(err)
 	}

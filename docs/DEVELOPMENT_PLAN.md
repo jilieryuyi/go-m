@@ -1,3 +1,10 @@
+## P10-2364 — Keep Join Statistics relation-only lookup fixture valid (2026-12-21)
+
+- [x] Trace the Race job's `TestJoinStatisticsCatalogGetRelationReturnsDetachedRelationOnly` failure to its fixture: it supplied 128 duplicate complete-key vectors without corresponding exact frequency maps, so `Publish` correctly rejected the fixture before lookup.
+- [x] Reuse the existing relation-only lookup test and benchmark file; build 128/512 distinct complete vectors with matching distinct-key, max-frequency, histogram, and exact-frequency entries.
+- [ ] Run focused lookup tests, gofmt, full Unit Tests, Vet, Race, maintained Fuzz campaigns, pinned Unicode validation, and exact-HEAD CI; repair follow-up failures.
+- Status: 2/3 checkpoints complete (67%); invalid fixture corrected, executable validation pending.
+
 ## P10-2363 — Diagnose incremental graph execution missing member thunk (2026-12-21)
 
 - [x] Reproduce from the maintained incremental-session equivalence fuzz seed on a real GitHub Actions runner.
