@@ -841,3 +841,10 @@
 - Added TestResourceManagerNestedDependencyRetryDoesNotRepeatAncestorCleanup to runtime/resource_manager_test.go.
 - Exercises root -> middle -> leaf cleanup, with leaf cleanup failing during transitive release and succeeding on retry. Asserts ancestors clean exactly once, leaf retries only, deterministic order, graph validity, and complete resource recovery.
 - No production changes or new test files. Exact-HEAD formatting, tests and CI validation pending; P10-2551: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2552 shared dependency cleanup retry
+
+- Added TestResourceManagerSharedDependencyCleanupRetryDoesNotRepeatPrimaryCleanup to runtime/resource_manager_test.go.
+- Verifies the first parent can release without cleaning a still-shared dependency; the final parent cleanup reports the dependency failure; retry does not repeat either successful primary cleanup and retries only the dependency callback.
+- Confirms final manager stats and Validate after recovery. No new test file or production changes; exact-HEAD validation pending; P10-2552: 2/3 (67%).
