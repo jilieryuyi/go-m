@@ -1,3 +1,12 @@
+## P10-2273 — Contain Expand cleanup-state probe panics
+
+- [x] Audit ExpandTableColumn and ExpandListColumn child-Close failure handling against the shared safe cleanup-state query contract.
+- [x] Replace direct optional cleanup-state calls with `retainTableIteratorAfterCloseFailure`, retaining child ownership conservatively when the probe panics.
+- [x] Preserve both the child Close diagnostic and the contained probe-panic diagnostic for the current failed cleanup attempt.
+- [x] Add focused regressions to the existing `runtime/table_expand_group_distinct_cleanup_chain_test.go` covering both Expand wrappers and successful Close retry after a panicking probe.
+- [ ] Run gofmt, focused Expand cleanup tests, runtime/full tests, race, vet, fuzz, pinned Unicode checks, and exact-HEAD CI.
+- Status: implementation and regression committed; executable validation pending because recent Actions runs have not allocated jobs.
+
 ## P10-2272 — Multi-source Expand iterator lifecycle audit (2026-12-21)
 
 - [x] Reconfirm the main-line implementation and retain lifecycle regressions in the consolidated `runtime/table_multi_source_iterator_lifecycle_test.go`.
