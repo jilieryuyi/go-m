@@ -434,6 +434,73 @@ func (f failingWALManifestTempFileV1) Close() error {
 	if f.stage == "close" { _ = f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Close(); return f.failure }; return f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Close()
 }
 
+type walManifestPrimaryAndCloseFaultTempV1 struct {
+	resourceRecoveryTaskConsumerWALManifestTempFileV1
+	stage string
+	primaryErr error
+	closeErr error
+}
+
+func (f walManifestPrimaryAndCloseFaultTempV1) Chmod(mode os.FileMode) error {
+	if f.stage == "chmod" { return f.primaryErr }
+	return f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Chmod(mode)
+}
+func (f walManifestPrimaryAndCloseFaultTempV1) Write(data []byte) (int, error) {
+	if f.stage == "write" { return 0, f.primaryErr }
+	if f.stage == "short-write" { return len(data)-1, nil }
+	return f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Write(data)
+}
+func (f walManifestPrimaryAndCloseFaultTempV1) Sync() error {
+	if f.stage == "sync" { return f.primaryErr }
+	return f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Sync()
+}
+func (f walManifestPrimaryAndCloseFaultTempV1) Close() error {
+	_ = f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Close()
+	return f.closeErr
+}
+
+func TestWALManifestV1AtomicWriterJoinsPrimaryAndTempCloseFailures(t *testing.T) {
+	for _, stage := range []string{"chmod", "write", "short-write", "sync"} {
+		t.Run(stage, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "wal.manifest.json")
+			store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+			if err != nil { t.Fatal(err) }
+			initial, err := store.Load(context.Background())
+			if err != nil { t.Fatal(err) }
+			primaryErr := errors.New("injected " + stage + " failure")
+			closeErr := errors.New("injected temp close failure")
+			closeCalls := 0
+			store.createTemp = func(dir, pattern string) (resourceRecoveryTaskConsumerWALManifestTempFileV1, error) {
+				file, createErr := os.CreateTemp(dir, pattern)
+				if createErr != nil { return nil, createErr }
+				return &walManifestPrimaryAndCloseCountedTempV1{
+					walManifestPrimaryAndCloseFaultTempV1: walManifestPrimaryAndCloseFaultTempV1{
+						resourceRecoveryTaskConsumerWALManifestTempFileV1: file,
+						stage: stage, primaryErr: primaryErr, closeErr: closeErr,
+					},
+					closeCalls: &closeCalls,
+				}, nil
+			}
+			next := initial
+			next.Generation++
+			got := store.CompareAndSwap(context.Background(), initial.Generation, next)
+			if !errors.Is(got, primaryErr) || !errors.Is(got, closeErr) {
+				t.Fatalf("primary and close errors not both preserved: %v", got)
+			}
+			if closeCalls != 1 { t.Fatalf("temp Close called %d times, want 1", closeCalls) }
+		})
+	}
+}
+
+type walManifestPrimaryAndCloseCountedTempV1 struct {
+	walManifestPrimaryAndCloseFaultTempV1
+	closeCalls *int
+}
+func (f *walManifestPrimaryAndCloseCountedTempV1) Close() error {
+	*f.closeCalls++
+	return f.walManifestPrimaryAndCloseFaultTempV1.Close()
+}
+
 func TestWALManifestV1AtomicWriterPreRenameFaultsPreserveCommittedSnapshot(t *testing.T) {
 	for _, stage := range []string{"create", "chmod", "write", "short-write", "sync", "close", "rename"} {
 		t.Run(stage, func(t *testing.T) {
