@@ -11,6 +11,7 @@ type closeMatrixAccumulator struct {
 	resultCalls int
 	closeCalls int
 	closeErr error
+	closePanic any
 }
 func (a *closeMatrixAccumulator) Add(Value,*EvaluationContext) error {
 	a.addCalls++
@@ -22,6 +23,9 @@ func (a *closeMatrixAccumulator) Result(*EvaluationContext)(Value,error) {
 }
 func (a *closeMatrixAccumulator) Close() error {
 	a.closeCalls++
+	if a.closePanic != nil {
+		panic(a.closePanic)
+	}
 	return a.closeErr
 }
 
@@ -189,5 +193,37 @@ func TestGroupIncrementalClosesEarlierGroupAccumulatorsWhenLaterFactoryPanics(t 
 	}
 	if accepted.addCalls != 1 || accepted.resultCalls != 0 || accepted.closeCalls != 1 {
 		t.Fatalf("earlier group accumulator Add=%d Result=%d Close=%d, want 1/0/1", accepted.addCalls, accepted.resultCalls, accepted.closeCalls)
+	}
+}
+
+
+func TestGroupIncrementalContinuesClosingAfterAccumulatorClosePanic(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "key", Value: TextValue("group")})
+	sourceIterator := &lifecycleGroupIterator{rows: []Value{row}}
+	source, err := NewLazyTable([]TableColumn{{Name: "key", TypeName: "text"}}, func() (TableRowIterator, error) {
+		return sourceIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	first := &closeMatrixAccumulator{}
+	second := &closeMatrixAccumulator{closePanic: "second accumulator close boom"}
+	result, gotErr := source.GroupIncremental(NewEvaluationContext(), []string{"key"}, []IncrementalTableAggregation{
+		{Name: "first", NewAccumulator: func() TableAccumulator { return first }},
+		{Name: "second", NewAccumulator: func() TableAccumulator { return second }},
+	}, GroupKindLocal)
+
+	if result != nil {
+		t.Fatalf("result=%#v, want nil after accumulator Close panic", result)
+	}
+	if gotErr == nil || !strings.Contains(gotErr.Error(), "Close panicked: second accumulator close boom") {
+		t.Fatalf("error=%v, want recovered accumulator Close panic", gotErr)
+	}
+	if first.closeCalls != 1 || second.closeCalls != 1 {
+		t.Fatalf("accumulator Close calls first/second=%d/%d, want 1/1 despite panic", first.closeCalls, second.closeCalls)
+	}
+	if sourceIterator.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly one", sourceIterator.closeCalls)
 	}
 }
