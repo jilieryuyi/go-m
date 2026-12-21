@@ -1392,3 +1392,12 @@
 - [x] Verify returned per-resource results, aggregate error, retained failed entry, and manager audit outcomes for both panic and success.
 - [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 3/4 checkpoints complete (regression committed; exact-HEAD execution and CI validation pending).
+
+
+## P10-2538 — Pin manager-wide cleanup recovery to resource entry identity (2026-12-22)
+
+- [x] Identify the stale-key race between manager cleanup snapshotting and retry: an old failed entry may be removed and its key reused before the retry begins.
+- [x] Capture failed resource entry pointers under the pool mutex and pin each manager retry to the exact snapshot entry.
+- [x] Strengthen the colocated regression to prove a stale snapshot cannot retry a replacement entry that is itself cleanup_failed; verify explicit recovery of the replacement still succeeds.
+- [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 3/4 checkpoints complete (identity-pinned implementation and regression committed; exact-HEAD execution and CI validation pending).
