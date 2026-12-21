@@ -8,6 +8,16 @@ import (
 	"testing"
 )
 
+type walLockCloseErrorFileV1 struct {
+	*os.File
+	closeErr error
+}
+
+func (f walLockCloseErrorFileV1) Close() error {
+	_ = f.File.Close()
+	return f.closeErr
+}
+
 func TestWALCoordinationLockV1ExclusiveAndDurableLifecycle(t *testing.T) {
 	path := filepath.Join(t.TempDir(), ".wal-rotation.lock")
 	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(path)
@@ -352,6 +362,54 @@ func TestWALCoordinationLockV1RequiresLifecycleGateForRelease(t *testing.T) {
 		t.Fatalf("lock path was removed without holding lifecycle gate: %v", err)
 	}
 	if err := os.Remove(path); err != nil { t.Fatal(err) }
+}
+
+func TestWALCoordinationLockV1AcquirePreservesCloseAndCleanupFailures(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".wal-rotation.lock")
+	closeErr := errors.New("injected lock descriptor close failure")
+	removeErr := errors.New("injected owned lock removal failure")
+	var opened *os.File
+	var removeCalls, directorySyncs int
+	ops := defaultFileResourceRecoveryTaskConsumerWALLockOpsV1()
+	ops.openFile = func(path string, flag int, mode os.FileMode) (fileResourceRecoveryTaskConsumerWALLockFileV1, error) {
+		file, err := os.OpenFile(path, flag, mode)
+		if err != nil {
+			return nil, err
+		}
+		opened = file
+		return walLockCloseErrorFileV1{File: file, closeErr: closeErr}, nil
+	}
+	ops.acquireGate = func(string) (func() error, error) {
+		return func() error { return nil }, nil
+	}
+	ops.remove = func(string) error {
+		removeCalls++
+		return removeErr
+	}
+	ops.syncDirectory = func(string) error {
+		directorySyncs++
+		return nil
+	}
+
+	_, err := acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(path, ops)
+	if !errors.Is(err, closeErr) || !errors.Is(err, removeErr) {
+		t.Fatalf("acquire error = %v, want both close and cleanup failures", err)
+	}
+	if opened == nil {
+		t.Fatal("lock file was not opened")
+	}
+	if _, statErr := opened.Stat(); statErr == nil {
+		t.Fatal("underlying lock descriptor remained open")
+	}
+	if removeCalls != 1 {
+		t.Fatalf("owned lock removal attempts = %d, want 1 despite close error", removeCalls)
+	}
+	if directorySyncs != 1 {
+		t.Fatalf("directory sync calls = %d, want initial durable publication only", directorySyncs)
+	}
+	if _, statErr := os.Lstat(path); statErr != nil {
+		t.Fatalf("injected removal failure should leave path for recovery: %v", statErr)
+	}
 }
 
 func TestWALCoordinationLockV1AcquireCleansOwnedPathWhenLifecycleGateReleaseFails(t *testing.T) {
