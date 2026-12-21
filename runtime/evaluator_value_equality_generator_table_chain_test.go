@@ -792,8 +792,12 @@ func TestValueEqualityTableParentIndexAdvancesOnceAcrossBudgetPause(t *testing.T
 	if got := state.pending[0].index; got != 1 {
 		t.Fatalf("table parent index after publishing one row = %d, want 1", got)
 	}
-	if !state.pending[0].childFrameReserved {
-		t.Fatal("table parent did not retain its child-frame reservation across pause")
+	if state.pending[0].childFrameReserved {
+		t.Fatal("table parent retained a child-frame reservation after publishing the child")
+	}
+	if state.pendingReservation == nil || state.pendingReservation.Bytes() != valueEqualityPairRetainedBytes {
+		t.Fatalf("retained reservation = %#v, want one row-child frame (%d bytes)",
+			state.pendingReservation, valueEqualityPairRetainedBytes)
 	}
 	if leftIterator.nextCalls != 1 || rightIterator.nextCalls != 1 {
 		t.Fatalf("table reads before pause = (%d,%d), want one row each", leftIterator.nextCalls, rightIterator.nextCalls)
