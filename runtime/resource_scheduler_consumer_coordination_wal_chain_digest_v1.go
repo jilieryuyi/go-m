@@ -7,7 +7,7 @@ import (
 	"fmt"
 )
 
-var resourceRecoveryTaskConsumerWALChainDomainV1 = []byte("go-m/wal-retention-chain/v1\x00")
+const resourceRecoveryTaskConsumerWALChainDomainV1 = "go-m/wal-retention-chain/v1\x00"
 
 // ResourceRecoveryTaskConsumerWALChainStateV1 is a composable digest state.
 // Unlike SHA-256(data), this construction can resume from a trusted digest
@@ -25,7 +25,7 @@ func NewResourceRecoveryTaskConsumerWALChainStateV1(streamID string) (ResourceRe
 		return ResourceRecoveryTaskConsumerWALChainStateV1{}, fmt.Errorf("invalid WAL chain stream ID: %w", err)
 	}
 	var canonical bytes.Buffer
-	canonical.Write(resourceRecoveryTaskConsumerWALChainDomainV1)
+	canonical.WriteString(resourceRecoveryTaskConsumerWALChainDomainV1)
 	_ = binary.Write(&canonical, binary.BigEndian, uint64(len(streamID)))
 	canonical.WriteString(streamID)
 	return ResourceRecoveryTaskConsumerWALChainStateV1{StreamID:streamID,Digest:sha256.Sum256(canonical.Bytes())},nil
@@ -48,7 +48,7 @@ func AdvanceResourceRecoveryTaskConsumerWALChainStateV1(
 	encoded,err:=MarshalResourceRecoveryTaskConsumerWALFrameV1(frame)
 	if err!=nil{return state,err}
 	var canonical bytes.Buffer
-	canonical.Write(resourceRecoveryTaskConsumerWALChainDomainV1)
+	canonical.WriteString(resourceRecoveryTaskConsumerWALChainDomainV1)
 	canonical.Write(state.Digest[:])
 	_ = binary.Write(&canonical,binary.BigEndian,frame.Sequence)
 	_ = binary.Write(&canonical,binary.BigEndian,uint64(len(encoded)))

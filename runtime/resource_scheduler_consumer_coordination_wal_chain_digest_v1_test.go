@@ -2,10 +2,29 @@ package runtime
 
 import (
 	"bytes"
+	"encoding/hex"
 	"fmt"
 	"strings"
 	"testing"
 )
+
+func TestWALChainStateV1GenesisDigestVector(t *testing.T) {
+	genesis, err := NewResourceRecoveryTaskConsumerWALChainStateV1("stream-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "369d1baf5523fdf597d4ac5a9c4036fe03aece777d18d07d8f2975c7fcfc8d22"
+	if got := hex.EncodeToString(genesis.Digest[:]); got != want {
+		t.Fatalf("genesis digest = %s, want %s", got, want)
+	}
+	other, err := NewResourceRecoveryTaskConsumerWALChainStateV1("stream-b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if genesis.Digest == other.Digest {
+		t.Fatal("different stream IDs produced the same genesis digest")
+	}
+}
 
 func TestWALChainStateV1IsComposableAcrossBatches(t *testing.T) {
 	genesis,err:=NewResourceRecoveryTaskConsumerWALChainStateV1("stream-a")
@@ -31,8 +50,6 @@ func TestWALChainStateV1IsComposableAcrossBatches(t *testing.T) {
 	if whole!=batched{t.Fatalf("batch extension differs: whole=%+v batched=%+v",whole,batched)}
 	if whole.ThroughSequence!=3{t.Fatalf("through sequence=%d",whole.ThroughSequence)}
 }
-
-
 
 func TestWALChainStateV1RejectsNonCanonicalStreamIDs(t *testing.T) {
 	for _, streamID := range []string{

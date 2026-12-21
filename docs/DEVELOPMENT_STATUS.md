@@ -1623,3 +1623,11 @@
 - Reused validateResourceRecoveryTaskConsumerWALStreamIDV1 in both genesis construction and state advancement. This prevents callers from creating digest states under identities that other WAL APIs reject.
 - Added focused cases to the existing WAL chain digest test file; no additional test file.
 - P10-2692: 3/4 (75%). gofmt, focused tests, Runtime Unit/Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain pending.
+
+
+## 2026-12-22 continuation — P10-2693 immutable WAL chain domain separation
+
+- The WAL chain digest domain separator was stored as a package-level mutable byte slice. An accidental in-package mutation could silently change the digest format for all subsequent operations in the process.
+- Replaced it with a string constant and `WriteString`, keeping the encoded bytes unchanged while making the domain separator immutable.
+- Added a fixed genesis SHA-256 vector and a distinct-stream check in the existing chain digest test file. No new test file.
+- P10-2693: 3/4 (75%). gofmt, focused tests, Runtime Unit/Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain pending.

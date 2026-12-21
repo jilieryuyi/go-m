@@ -2779,3 +2779,12 @@
 - [x] Add colocated regressions for leading/trailing whitespace, control characters, invalid UTF-8, overlong IDs, and malformed state IDs.
 - [ ] Run gofmt, focused chain-digest/checkpoint/recovery tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair actionable failures.
 - Status: 3/4 checkpoints complete (75%); source and colocated tests committed, runner validation pending.
+
+
+## P10-2693 — Freeze WAL chain digest domain separation (2026-12-22)
+
+- [x] Audit the chain digest domain separator for accidental process-wide mutation.
+- [x] Replace the mutable package-level byte slice with an immutable string constant.
+- [x] Pin the genesis encoding with a known SHA-256 test vector and verify stream IDs produce distinct genesis digests.
+- [ ] Run gofmt, focused chain-digest/checkpoint/recovery tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair actionable failures.
+- Status: 3/4 checkpoints complete (75%); implementation and colocated regression committed, runner validation pending.
