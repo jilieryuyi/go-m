@@ -449,6 +449,10 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) writeAtomic(manifes
 	temp, err := s.createTemp(dir, "."+filepath.Base(s.path)+".manifest-*.tmp")
 	if err != nil { return fmt.Errorf("create WAL manifest temp file: %w", err) }
 	tempPath := temp.Name()
+	if tempPath == "" || filepath.Clean(filepath.Dir(tempPath)) != filepath.Clean(dir) || filepath.Clean(tempPath) == filepath.Clean(s.path) {
+		invalidPathErr := fmt.Errorf("temporary WAL manifest path %q is empty, outside the manifest directory, or aliases the destination", tempPath)
+		return closeWALManifestTempAfterFailureV1(invalidPathErr, temp.Close)
+	}
 	renamed := false
 	defer func() {
 		if renamed { return }
