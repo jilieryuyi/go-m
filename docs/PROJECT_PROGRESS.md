@@ -698,3 +698,11 @@
 - Added colocated regression coverage in runtime/resource_pool_test.go.
 - Commits: 3b36ccde6ad743dd9aa97e269779ce66b907e821 and db032870c0b756cbcdce81349a977da029b8e692.
 - Exact-HEAD tests and CI validation pending; P10-2572: 4/5 (80%).
+
+
+## 2026-12-22 — P10-2573 map-key consistency
+
+- Prevented ResourcePool acquisition and cleanup retry from operating on entries whose internal key does not match their map key.
+- Added regression coverage in the existing runtime/resource_pool_test.go.
+- Commits: bea189084f0590b7f78dde697f199e6bb4ea951b and ddf849931e0994e418071890d6b870274459c6bc.
+- Exact-HEAD tests and CI validation pending; P10-2573: 4/5 (80%).
