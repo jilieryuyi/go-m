@@ -1554,3 +1554,11 @@
 - [x] Add a colocated regression in runtime/resource_manager_test.go: two parent resources share one dependency; fail its cleanup for both attempts made by the first Close, then allow the second Close to recover it. Assert parent cleanup callbacks remain single-shot, dependency factory runs once, failure state is retained between Close calls, and final manager invariants are clean.
 - [ ] Run gofmt, focused later-Close shared-dependency regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
+
+
+## P10-2558 — Aggregate cross-pool Close failures and recover only failed entries (2026-12-22)
+
+- [x] Audit existing ResourceManager Close/retry coverage; identify missing combined case with independent failures in multiple pools, a successful sibling resource, aggregate error identity, and a later recovery pass.
+- [x] Add a colocated regression in runtime/resource_manager_test.go: make cleanup fail independently in two pools while a third pool cleans successfully; verify Close reports both errors, retains only failed entries, preserves manager invariants, then recovers each failed entry exactly once on a later Close without repeating successful cleanup.
+- [ ] Run gofmt, focused cross-pool aggregation/recovery regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
