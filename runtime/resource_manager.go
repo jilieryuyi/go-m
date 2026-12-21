@@ -150,8 +150,8 @@ func (m *ResourceManager) AcquireOwned(ctx context.Context, poolName, key, owner
 
 // AcquireWithDependencies acquires dependencies before the primary resource.
 // The primary cleanup runs first; dependencies are then released in reverse
-// acquisition order. Dependency edges are retained for the manager lifetime
-// and checked for cycles before any lease is acquired.
+// acquisition order. Dependency declarations are checked before acquisition
+// and committed to the manager graph only after the primary is acquired.
 func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName, key, owner string, dependencies []ResourceDependency, factory ResourceFactory) (*ResourceLease, any, error) {
 	if m == nil { return nil, nil, fmt.Errorf("nil M resource manager") }
 	if ctx == nil { return nil, nil, fmt.Errorf("nil resource acquisition context") }
@@ -171,12 +171,10 @@ func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName,
 		seen[node] = struct{}{}
 		deps = append(deps, dep)
 	}
-	if err := m.addDependencyEdges(resourceNode{pool: poolName, key: key}, deps); err != nil {
+	primaryNode := resourceNode{pool: poolName, key: key}
+	if err := m.checkDependencyEdges(primaryNode, deps); err != nil {
 		m.recordAudit("dependency-rejected", poolName, key, owner, err)
 		return nil, nil, err
-	}
-	for _, dep := range deps {
-		m.recordAudit("dependency-added", poolName, key, dep.PoolName+"/"+dep.Key, nil)
 	}
 
 	leases := make([]*ResourceLease, 0, len(deps))
@@ -259,7 +257,51 @@ func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName,
 			return nil, nil, errors.Join(dependencyErr, primaryErr)
 		}
 	}
-	return lease, value, err
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := m.addDependencyEdges(primaryNode, deps); err != nil {
+		m.recordAudit("dependency-rejected", poolName, key, owner, err)
+		rollbackErr := lease.Release(resourceRollbackContext(ctx))
+		return nil, nil, errors.Join(err, rollbackErr)
+	}
+	for _, dep := range deps {
+		m.recordAudit("dependency-added", poolName, key, dep.PoolName+"/"+dep.Key, nil)
+	}
+	return lease, value, nil
+}
+
+// checkDependencyEdges validates a prospective declaration without mutating
+// the graph. addDependencyEdges repeats the checks when committing, so
+// concurrent declarations cannot bypass cycle or conflict detection.
+func (m *ResourceManager) checkDependencyEdges(primary resourceNode, deps []ResourceDependency) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed {
+		return ErrResourcePoolClosed
+	}
+	requested := make(map[resourceNode]struct{}, len(deps))
+	for _, dep := range deps {
+		requested[resourceNode{pool: dep.PoolName, key: dep.Key}] = struct{}{}
+	}
+	if m.dependencyDeclared[primary] {
+		existing := m.dependencies[primary]
+		if len(existing) != len(requested) {
+			return fmt.Errorf("resource %s/%s was already declared with a different dependency set", primary.pool, primary.key)
+		}
+		for node := range requested {
+			if _, ok := existing[node]; !ok {
+				return fmt.Errorf("resource %s/%s was already declared with a different dependency set", primary.pool, primary.key)
+			}
+		}
+		return nil
+	}
+	for node := range requested {
+		if m.hasDependencyPathLocked(node, primary, make(map[resourceNode]bool)) {
+			return fmt.Errorf("resource dependency %s/%s -> %s/%s creates a cycle", primary.pool, primary.key, node.pool, node.key)
+		}
+	}
+	return nil
 }
 
 func (m *ResourceManager) addDependencyEdges(primary resourceNode, deps []ResourceDependency) error {
