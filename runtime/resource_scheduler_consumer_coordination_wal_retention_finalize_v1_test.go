@@ -1185,3 +1185,31 @@ func TestWALRetentionQuarantineRecoveryRejectsDuplicateCandidatesV1(t *testing.T
 		}
 	}
 }
+
+
+func TestWALRetentionQuarantineRecoveryRejectsNonRegularCandidateV1(t *testing.T) {
+	dir := t.TempDir()
+	quarantineDir := filepath.Join(dir, ".wal-retention-quarantine-nonregular")
+	if err := os.Mkdir(quarantineDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	candidate := filepath.Join(quarantineDir, "nonregular.wal")
+	if err := os.Mkdir(candidate, 0700); err != nil {
+		t.Fatal(err)
+	}
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "nonregular-candidate", FileName: filepath.Base(candidate),
+		ByteSize: 1, SHA256: sha256.Sum256([]byte("x")),
+	}
+	found, err := recoverQuarantinedWALRetentionSegmentV1(
+		dir, segment, os.Rename, os.Remove,
+		syncResourceRecoveryTaskConsumerWALDirectoryV1,
+	)
+	if err == nil || found {
+		t.Fatalf("non-regular quarantine candidate should fail closed: found=%v err=%v", found, err)
+	}
+	info, statErr := os.Lstat(candidate)
+	if statErr != nil || !info.IsDir() {
+		t.Fatalf("non-regular candidate was not preserved: info=%v err=%v", info, statErr)
+	}
+}
