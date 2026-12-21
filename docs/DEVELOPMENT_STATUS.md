@@ -3146,3 +3146,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Updated the existing `runtime/table_pipeline_fusion_boundary_differential_test.go` assertion to compare result length and then each ID. Non-empty ordering/content checks remain strict; no production behavior is changed and no new test file is added.
 - This removes a test-only false positive so the differential test can expose actual fused/composed semantic differences. It does not resolve the separate lifecycle failure reported by the old Race run.
 - Source correction checkpoint: 2/6 (33%); execution and exact-HEAD CI validation pending.
+
+
+### P10-2369 follow-up — align composed EOF lifecycle expectation
+
+- The previous Race log showed `TestFusedDistinctLifecycleDifferentialMatrix` failing because the test expected the composed source to remain open after EOF. Inspection confirms `distinctTableIterator.Next` explicitly calls `it.Close()` when its upstream returns EOF, and the composed chain propagates Close through Project and Filter to the source.
+- Updated the existing differential test to require both fused and composed sources to have been closed exactly once at EOF; retained the later explicit-Close assertion that neither source receives a duplicate Close.
+- This corrects a contradictory test expectation; it does not relax production lifecycle guarantees or suppress cleanup failures.
+- Source/test corrections: 3/7 checkpoints (43%); exact-HEAD focused and full CI validation pending.

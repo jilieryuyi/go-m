@@ -208,8 +208,8 @@ func TestFusedDistinctLifecycleDifferentialMatrix(t *testing.T) {
 			if fusedSource.nextCalls != len(input)+1 || composedSource.nextCalls != len(input)+1 {
 				t.Fatalf("source Next calls fused=%d composed=%d, want both %d", fusedSource.nextCalls, composedSource.nextCalls, len(input)+1)
 			}
-			if fusedSource.closeCalls != 1 || composedSource.closeCalls != 0 {
-				t.Fatalf("source Close before explicit cleanup fused=%d composed=%d, want fused EOF close=1 composed=0", fusedSource.closeCalls, composedSource.closeCalls)
+			if fusedSource.closeCalls != 1 || composedSource.closeCalls != 1 {
+				t.Fatalf("source Close after EOF fused=%d composed=%d, want both EOF close=1", fusedSource.closeCalls, composedSource.closeCalls)
 			}
 			if err := fused.Close(); err != nil {
 				t.Fatalf("fused Close: %v", err)
