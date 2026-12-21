@@ -3369,3 +3369,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Commits 5da33ac and 577ac70 charge the temporary per-left-row match slice by its capacity growth before allocation, guard accumulated charge overflow, and release the temporary charge after the nested table owns detached row storage.
 - Existing tests already cover NestedJoin join-kind semantics, cancellation/retry, retained output-only accounting, and rollback on index/snapshot failures. No test files were added for this source correction.
 - Exact-head CI dispatch remains blocked/unverified; no test command has executed on this exact source checkpoint. P10-2375: 3/4 (75%), quality gates open.
+
+
+### P10-2375 follow-up — LeftAnti budget regression (2026-12-21)
+
+- Added TestNestedJoinLeftAntiRefundsDiscardedMatchStagingPerLeftRow to the existing NestedJoin initialization/retry test file. It checks that four matched left rows succeed with a budget equal to the one-row minimum plus only the additional retained left snapshot bytes.
+- Existing RightAnti coverage and new LeftAnti coverage now exercise both anti-join variants that discard candidate match slices; test organization remains consolidated.
+- Test commit: 23027437e23710481c10837cfc82d527551defe8. No local test execution is claimed.
+- Preceding source HEAD 189d786772269b1b52ca790014f98a6e98b09e14 had Go run #24854 (50773096147) Pending with zero jobs. The exact final HEAD must obtain actual runner steps and pass every required quality gate before P10-2375 or Issue #3 is marked complete.

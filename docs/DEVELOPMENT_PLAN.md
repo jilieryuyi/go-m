@@ -4748,3 +4748,12 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Release the temporary match-slice charge immediately after the nested Table constructor adopts its own detached row storage; failures continue through the enclosing reservation rollback.
 - [ ] Run focused NestedJoin tests and full unit/race/vet/fuzz/Unicode quality gates on one exact HEAD.
 - Status: 3/4 checkpoints complete (75%); implementation committed, validation pending runner execution. No tests claimed passed.
+
+
+### P10-2375 checkpoint — LeftAnti discarded match staging
+
+- Extended the existing runtime/table_nested_join_initialization_retry_test.go with a four-row JoinKindLeftAnti budget regression. It calibrates the one-row minimum budget and allows only the additional retained left-input snapshot bytes for four rows, proving discarded match staging is refunded per row.
+- This complements the existing RightAnti regression in the same test file; no new test file was created.
+- Commit: 23027437e23710481c10837cfc82d527551defe8 (test only).
+- CI for the preceding source commit 189d786772269b1b52ca790014f98a6e98b09e14, run #24854 (50773096147), was Pending with no jobs at inspection. The new test has not been executed locally in this environment; the workflow triggered by the documentation checkpoint must be inspected on its exact final HEAD.
+- P10-2375: implementation and RightAnti/LeftAnti regression coverage committed; exact-HEAD focused, Unit, Vet, Race, Fuzz, and pinned Unicode validation remain open. Do not claim the task verified.
