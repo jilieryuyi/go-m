@@ -522,3 +522,9 @@
 
 - Fixed stale-key retry redirection in manager-wide cleanup recovery by snapshotting exact failed entry pointers under the pool lock and using identity-pinned retry.
 - Strengthened the colocated regression with a replacement entry that is itself cleanup_failed; stale recovery cannot touch it, while explicit retry succeeds. Implementation 3a206ca0; regression de8872aa. Exact-HEAD validation pending; P10-2538: 3/4 (75%).
+
+## 2026-12-22 — P10-2539 ResourcePool.Close concurrent cleanup failure
+
+- Fixed a false-success shutdown race: the final pool-close scan now treats entries that became cleanup_failed during a concurrent lease release as unfinished work.
+- Added a colocated regression proving Close reports ErrResourcePoolBusy, retains the failed resource, and a later Close successfully retries it. Existing runtime/resource_pool_test.go reused; no new test file.
+- Implementation 9622c15f; regression d4a29668. Exact-HEAD formatting, tests and CI validation pending; P10-2539: 3/4 (75%).
