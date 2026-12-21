@@ -2969,3 +2969,14 @@ Re-inspected the current `main` version of `runtime/table_group_numeric_accumula
 - Attempted a shallow checkout of the public repository to obtain a local exact-HEAD Go validation path; the environment cannot resolve `github.com` (DNS/network unavailable). No local Go test, gofmt, Vet, Race, Fuzz, or Unicode pass is claimed.
 - No identical workflow rerun was triggered. Existing Issue #2/P10-2241 owner-side Actions dispatch investigation and Issue #3 Runtime implementation gate remain in force. Continue source-level Runtime work only after an executable exact-HEAD validation path is restored; keep the existing consolidated test files and mandatory gates.
 - Validation status: blocked by infrastructure; current HEAD remains unverified.
+
+
+## Follow-up exact-HEAD CI recheck — 2026-12-21
+
+- Current `main` HEAD: `b78eb84f729a26b4822590d62d168c9d626993e0` (documentation-only validation checkpoint).
+- Its push workflow #24714 (run `50730107365`) remains Pending with a null conclusion; the Jobs API returns zero jobs and the Artifacts API returns zero artifacts. This documentation commit provides no Go validation evidence.
+- The latest code-bearing commit `f8602e34fef1c6e89c170f50fbdf1235ca856ee9` workflow #24713 (run `50729803734`) is now Cancelled; its Jobs and Artifacts APIs both return zero entries. No source-level test result or runner step is available, so the code change remains unverified rather than failed or passed.
+- Re-inspected `.github/workflows/go.yml` and `docs/QUALITY_GATES.md`: runner-smoke, unit tests, Vet, Race, pinned Unicode, and fuzz gates remain configured and mandatory. No gate or runner label was changed.
+- Reconfirmed the source-review formatting finding in `runtime/table_group_numeric_accumulators.go`. Repository-wide `gofmt` has not run; defer canonical formatting to an executable checkout and handle all reported Go files together.
+- Issue #2 records the owner-side Actions follow-up. Issue #3's iterator-accounting implementation remains gated; no speculative Runtime source change was made without focused executable tests and exact-HEAD quality gates.
+- Validation status: infrastructure-blocked; no Go test, gofmt, Vet, Race, Fuzz, or pinned Unicode pass is claimed.
