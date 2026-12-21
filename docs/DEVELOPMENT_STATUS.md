@@ -71,3 +71,12 @@
 - Updated the existing sort comparer boundary test to use `Value.Text()`, check both kind flags, and preserve the input-order assertion. No production sorting behavior changed and no new test file was added.
 - Current main before this correction: `3df3ff48387ad1c4800fa925e9ea3855b904922d`. Its Go #25170 run (`50854693027`) remains Pending with zero Jobs; the historical #25129 failure is ancestor evidence only. No test or CI pass is claimed.
 - P10-2455: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2456 Table.Sort row-budget enforcement
+
+- Revisited historical Go #25129 Unit log evidence: `TestTableSortUsesCallerRowBudgetForOutput` returned success despite a two-row source and a one-row caller limit. `Table.SortBy` previously charged temporary bytes but did not charge source-row processing.
+- Updated `Table.SortBy` to consume one row-budget unit before resolving each row's keys. This preserves cancellation checks and fails before further key evaluation when the caller's row budget is exhausted.
+- Corrected `TestTableSortChargesCallerByteBudget`: reservations are atomic and the deferred working-set cleanup refunds temporary charges, so the correct post-error retained balance is zero (the old nonzero assertion contradicted reservation semantics).
+- Changes are confined to existing `runtime/table.go` and `runtime/table_sort_budget_test.go`; no new test file. Focused and CI execution is still pending.
+- P10-2456: 3/4 (75%).

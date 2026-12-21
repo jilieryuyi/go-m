@@ -1998,6 +1998,11 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 		if err := context.HostContext().Err(); err != nil {
 			return nil, fmt.Errorf("Table.Sort row %d: %w", rowIndex, err)
 		}
+		// Sorting consumes every source row even though it does not emit rows
+		// incrementally. Apply the caller's row budget before resolving keys.
+		if err := context.consumeRows(1); err != nil {
+			return nil, fmt.Errorf("Table.Sort row %d: %w", rowIndex, err)
+		}
 		keyStart := rowIndex * len(criteria)
 		keys := keyStorage[keyStart : keyStart+len(criteria)]
 		for keyIndex, criterion := range criteria {

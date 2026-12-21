@@ -191,3 +191,12 @@
 - [x] Correct the existing `runtime/table_sort_comparer_boundary_test.go` assertion to use `Text()` and validate both values are text; retain the stable-sort behavior assertion and do not change production sorting logic.
 - [ ] Run gofmt and the focused sort comparer tests, then Runtime Unit/full Unit/Vet/Race/Fuzz/Unicode/Runner smoke on the exact resulting main SHA.
 - Status: 2/3 checkpoints complete (67%); deterministic test assertion defect corrected, execution remains pending.
+
+
+## P10-2456 — Table.Sort caller row-budget enforcement (2026-12-22)
+
+- [x] Trace the historical Unit failures for `TestTableSortUsesCallerRowBudgetForOutput` and `TestTableSortChargesCallerByteBudget` against the current implementation and reservation semantics.
+- [x] Charge one caller row-budget unit before resolving each source row's sort keys; stop at the first rejected row and retain the existing temporary-working-set rollback.
+- [x] Correct the byte-budget regression assertion: a failed atomic reservation and deferred working-set cleanup must leave zero temporary bytes retained.
+- [ ] Run focused Table.Sort tests and the complete CI matrix on the exact resulting main SHA.
+- Status: 3/4 checkpoints complete (75%); code and regression assertions updated, execution remains pending.

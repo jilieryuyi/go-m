@@ -23,8 +23,10 @@ func TestTableSortChargesCallerByteBudget(t *testing.T) {
 	if !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("SortBy error = %v, want byte budget limit", err)
 	}
-	if ctx.BytesConsumed() == 0 {
-		t.Fatal("SortBy did not charge its allocation budget")
+	// Failed reservations are atomic and the deferred working-set cleanup
+	// must refund any earlier temporary charges before SortBy returns.
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes retained after failed SortBy = %d, want 0 after rollback", got)
 	}
 }
 

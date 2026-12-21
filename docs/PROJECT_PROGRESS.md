@@ -69,3 +69,11 @@
 - Kept the regression in `runtime/table_sort_comparer_boundary_test.go`; production sort code unchanged; no additional test file.
 - Exact-HEAD test execution remains pending. Go #25170 for prior main SHA `3df3ff48387ad1c4800fa925e9ea3855b904922d` is still Pending with zero Jobs; ancestor run failures are not attributed to current main.
 - P10-2455: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2456 Table.Sort budget accounting
+
+- Fixed Table.Sort source-row accounting by charging the caller's row budget before each row's sort-key evaluation. A too-small row budget now aborts rather than silently allowing the full blocking sort.
+- Corrected the byte-budget regression test to expect zero retained temporary bytes after a failed atomic reservation and working-set rollback.
+- Kept tests in the existing sort budget test file. Exact-HEAD execution remains pending; no CI pass claimed.
+- P10-2456: 3/4 (75%).
