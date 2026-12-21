@@ -1120,3 +1120,9 @@
 - Added actionable lock-directory path to Manifest acquisition timeout/cancellation errors without changing sentinel/context error discoverability.
 - Extended the existing cancellation regression to ensure the contended directory remains intact.
 - Audited stale-lock recovery: current directory lock has no owner metadata, so automatic cleanup would be unsafe. Explicit identity-bearing recovery remains an open follow-up; no automatic unlink was added.
+
+
+## 2026-12-22 — Manifest lock path type validation
+
+- Manifest lock acquisition now distinguishes an actual directory lock from regular-file and symlink collisions, avoiding misleading full-timeout waits on invalid paths.
+- Added colocated regressions for both invalid path types and verified by source readback after commit; Go tests have not been run.

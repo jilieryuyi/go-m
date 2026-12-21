@@ -1489,6 +1489,42 @@ func TestWALManifestAcquireLockPreservesContextCancellationCause(t *testing.T) {
 }
 
 
+func TestWALManifestAcquireLockRejectsNonDirectoryLockPath(t *testing.T) {
+	for _, kind := range []string{"regular file", "symlink"} {
+		t.Run(kind, func(t *testing.T) {
+			dir := t.TempDir()
+			store := &FileResourceRecoveryTaskConsumerWALManifestStoreV1{
+				path: filepath.Join(dir, "manifest.json"),
+			}
+			lockPath := store.path + ".lock"
+			switch kind {
+			case "regular file":
+				if err := os.WriteFile(lockPath, []byte("not a lock directory"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "symlink":
+				target := filepath.Join(dir, "target")
+				if err := os.Mkdir(target, 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(target, lockPath); err != nil {
+					t.Skipf("symlink unavailable: %v", err)
+				}
+			}
+			unlock, err := store.acquireLock(context.Background())
+			if unlock != nil {
+				t.Fatal("acquireLock returned unlock for a non-directory path")
+			}
+			if err == nil || !strings.Contains(err.Error(), "not a real directory") {
+				t.Fatalf("error=%v, want immediate non-directory path error", err)
+			}
+			if _, statErr := os.Lstat(lockPath); statErr != nil {
+				t.Fatalf("invalid lock path was modified: %v", statErr)
+			}
+		})
+	}
+}
+
 func TestWALManifestV1LockReleaseJoinsOwnershipRefusalAndHandleCloseError(t *testing.T) {
 	dir := t.TempDir()
 	lockPath := filepath.Join(dir, "manifest.lock")

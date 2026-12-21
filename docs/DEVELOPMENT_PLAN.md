@@ -2461,3 +2461,12 @@
 - [ ] Design and implement safe stale-lock diagnosis/recovery. Current Manifest lock directories contain no process identity metadata; automatic reclamation is unsafe because it cannot distinguish a crashed owner from a live or PID-reused owner. Do not unlink stale-looking directories without explicit, revalidated evidence.
 - [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet and exact-HEAD CI.
 - Status: diagnostics/regression complete; stale-lock recovery remains a separate safety-critical follow-up. Validation pending.
+
+
+## P10-2659 — WAL Manifest lock-path type validation (2026-12-22)
+
+- [x] Distinguish a real lock directory from a regular file or symlink that also causes mkdir to return EEXIST.
+- [x] Fail immediately with the exact path for invalid lock-path types instead of waiting until context timeout.
+- [x] Add colocated regressions for regular-file and symlink lock paths; preserve both invalid paths.
+- [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet and exact-HEAD CI.
+- Status: implementation and regressions committed; runner validation pending.

@@ -1344,3 +1344,10 @@
 - Confirmed Manifest lock directories currently contain no owner identity metadata. Therefore a crashed process can leave an indefinitely contended directory, but automatic deletion cannot safely prove the owner is dead or distinguish PID reuse.
 - Acquisition timeout/cancellation now reports the exact `.lock` path and preserves Err...Locked plus context cause. Regression asserts path visibility and that contention does not mutate the directory.
 - P10-2658 diagnostics complete; safe stale-lock recovery remains open. Go runner validation pending.
+
+
+## 2026-12-22 continuation — P10-2659 Manifest lock path type validation
+
+- Audited mkdir contention handling: EEXIST also occurs when the lock path is a regular file or symlink, not only when another process owns a real lock directory.
+- Acquisition now Lstats the contended path and rejects non-directory/symlink paths immediately; a concurrently removed path is retried. No invalid path is modified.
+- Added regular-file and symlink regressions to the existing Manifest test file. Go runner validation pending.
