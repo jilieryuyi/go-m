@@ -610,6 +610,11 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+	// Cancellation can race with acquiring the gate. Recheck before changing
+	// manager state so a canceled waiter cannot start a shutdown pass.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	m.mu.Lock()
 	m.closed = true
 	m.recordAuditLocked("manager-close", "", "", "", nil)
