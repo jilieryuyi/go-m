@@ -274,9 +274,6 @@ func TestCleanupStaleWALJournalTempsV1ReportsDirectorySyncFailureAfterRemoval(t 
 
 
 func TestCleanupStaleWALJournalTempsV1SyncsPartialRemovalBeforeCandidateError(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("permission-denied open requires an unprivileged test process")
-	}
 	dir := t.TempDir()
 	acquireWALCleanupTestGate(t, dir)
 	now := time.Now().UTC()
@@ -297,22 +294,28 @@ func TestCleanupStaleWALJournalTempsV1SyncsPartialRemovalBeforeCandidateError(t 
 	if err := os.Chtimes(unreadable, old, old); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(unreadable, 0000); err != nil {
-		t.Fatal(err)
-	}
-
+	syncFailure := errors.New("injected partial-removal directory sync failure")
 	syncCalls := 0
-	removed, err := cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithDirectorySyncV1(
+	removed, err := cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithOpenatV1(
 		dir,
 		now,
 		func(*os.File) error {
 			syncCalls++
-			return nil
+			return syncFailure
 		},
 		nil,
+		func(dirFD int, name string, flags int, mode uint32) (int, error) {
+			if name == filepath.Base(unreadable) {
+				return -1, syscall.EACCES
+			}
+			return syscall.Openat(dirFD, name, flags, mode)
+		},
 	)
 	if !errors.Is(err, syscall.EACCES) {
 		t.Fatalf("cleanup error=%v, want permission denied on later candidate", err)
+	}
+	if !errors.Is(err, syncFailure) {
+		t.Fatalf("cleanup error=%v, want joined directory sync failure", err)
 	}
 	if removed != 1 {
 		t.Fatalf("removed=%d want=1 before later candidate error", removed)
