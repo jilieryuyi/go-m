@@ -268,18 +268,19 @@ func closeExpandOwnedIterator(owner *TableRowIterator, pending *bool, diagnostic
 	}
 	err := invokeTableIteratorClose(*owner)
 	if err != nil {
-		if state, ok := (*owner).(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
+		stillPending, stateErr := retainTableIteratorAfterCloseFailure(*owner, err)
+		if stillPending {
 			// A still-live child failure belongs only to this attempt. Do not
 			// promote it to a historical diagnostic before cleanup completes.
 			*pending = true
-			return err
+			return joinTableIteratorCloseErrors(err, stateErr)
 		}
-		// The child reports cleanup complete. Preserve this final diagnostic,
-		// but discard errors from earlier attempts that were still pending.
+		// The child reports cleanup complete (or Close panicked). Preserve
+		// this final diagnostic, but never replay the completed callback.
 		*owner = nil
 		*pending = false
-		*diagnostic = err
-		return err
+		*diagnostic = joinTableIteratorCloseErrors(err, stateErr)
+		return *diagnostic
 	}
 	*owner = nil
 	if *pending {
