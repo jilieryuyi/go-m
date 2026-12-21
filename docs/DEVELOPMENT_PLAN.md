@@ -12,9 +12,11 @@
 - [x] Add tests for lazy-record field ordering/non-forcing, duplicate lazy field rejection, and typed lazy field materialization/type mismatch.
 - [x] Add tests for pending-row byte ownership transfer across contexts, transfer rejection/retry, Close cleanup, failed normalization rollback retry, and failed Close release retry.
 - [x] Add a 1,024-row allocation-reporting benchmark for validating iterator normalization.
+- [x] Account for retained Lazy Record output and temporary staging allocations during validating-iterator normalization; add a Close/budget regression.
+- [x] Reduce lazy-row normalization allocations by using the slot thunk as the presence marker and sizing the ordered slice to the actual input field count.
 - [ ] Run gofmt, focused runtime tests, full runtime suite, race detector, vet, and full CI on a stable exact HEAD.
 - [ ] Run the new benchmark and compare against the pre-optimization revision; do not claim improvement until measured.
-- Status: implementation and targeted ownership, transfer-retry, lazy-schema, and cleanup regressions committed; execution validation and measured comparison remain pending.
+- Status: implementation, lazy/eager normalization accounting, allocation reduction, and targeted ownership/transfer/cleanup regressions committed; execution validation and measured comparison remain pending.
 
 
 ## P10-2251 — Repair Linux WAL recovery test imports and CI formatting gate

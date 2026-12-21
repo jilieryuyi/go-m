@@ -1,3 +1,13 @@
+## P10-2252 lazy normalization accounting follow-up (2026-12-21)
+
+- Added retained-byte and staging reservations around the lazy validating-iterator normalization path; the normalized row remains covered by its pending reservation until publication or Close.
+- Added TestValidatingIteratorLazyNormalizationRetainsAndReleasesReservation to verify publication row-budget failure retains the lazy output charge, Close releases it and the cached schema index, and no thunk is forced.
+- Reduced per-row lazy normalization allocations by eliminating the separate presence bitmap (a non-nil thunk marks a populated slot) and sizing the ordered slice to the input lazy-field count.
+- Commits: 8a9c94e (lazy normalization accounting/regression), 34df5cf (lazy normalization allocation reduction).
+- Latest code/test HEAD: 34df5cf5fe8602efc269dcd380bd39651215196d.
+- Latest workflow for this HEAD is pending without job records. Older run #24303 has started the lexer fuzz campaign, but it targets a95e0be, not the current HEAD; unit, race, vet, and Unicode jobs remain queued. No test, gofmt, race, vet, or benchmark result is claimed.
+- Remaining: execute all quality gates on one stable exact HEAD and measure the benchmark against the pre-optimization revision.
+
 ## P10-2252 additional regression coverage (2026-12-21)
 
 - Corrected the duplicate-lazy-column test: validation errors are terminal, so both Next and subsequent Close must preserve the duplicate-column diagnostic. The previous assertion incorrectly expected Close to return nil.
