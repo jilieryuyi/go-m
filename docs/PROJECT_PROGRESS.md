@@ -1337,3 +1337,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 
 - Committed retry now verifies the persisted Anchor against the embedded Intent evidence before reporting success; missing, corrupt, or same-generation replaced Anchors are rejected. A later epoch must advance the same WAL identity and checkpoint evidence.
 - Added colocated missing/corrupt/replaced Anchor regressions. No new test file. Runtime validation and exact-HEAD CI remain pending. P10-2690: 3/4 (75%).
+
+
+## 2026-12-22 — P10-2718 WAL recovery sync retry and P10-2719 race review
+
+- P10-2718 now covers a second recovery-time empty-quarantine directory-sync failure and a subsequent successful retry in the existing WAL retention finalizer test file. No test-file proliferation; task progress 3/4 (75%).
+- Audited the recovery directory-handle boundary for P10-2719. Existing Linux code pins directory descriptors and supports no-follow relative opens and descriptor sync, but finalizer recovery still resolves parent paths for candidate inspection and mutation. Descriptor-relative cleanup needs a verified move/identity protocol, not a bare unlink call; a portable fallback must fail conservatively.
+- Exact HEAD `06b6ad53d985273397b83d6b2d3c640c6f54175e` has Go Actions run `50930007637` Pending with zero Jobs. No executable validation is claimed; no local Go toolchain commands were run in this batch.
+- P10-2719 is added at 2/6 (33%) for platform-boundary design, implementation, colocated race regressions, and exact-HEAD validation. Whole-project completion estimate is unchanged: this increment hardens persistence recovery but does not materially close the larger Power Query M conformance gap.
