@@ -5438,3 +5438,13 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Complete Unit, Vet, Race, all configured Fuzz campaigns, pinned Unicode, and Runner smoke on one exact SHA; repair concrete failures without weakening assertions.
 - [ ] Reconcile P10-2427 NestedJoin correction and the outstanding Runtime failure families against exact-HEAD logs; do not promote ancestor-only failures to current regressions.
 - Status: 3/6 checkpoints complete (50%); source/test consolidation review and exact-SHA CI inspection complete, executable acceptance remains open because the current workflow has not allocated jobs.
+
+
+## P10-2429 — CI queue reconciliation and exact-HEAD acceptance tracking (2026-12-21)
+
+- [x] Confirm current main HEAD is `1f8663ed91084c5a3431b1cf5e824d2fe4061f04` and inspect its push-triggered Go workflow #25063 / run `50823324675`.
+- [x] Inspect the Go workflow definition and enumerate its required jobs: Runner smoke, Unit + changed-file gofmt, Vet + Race, pinned Unicode generation, and the configured Lexer/Parser/Runtime/Semantic fuzz campaigns.
+- [x] Query the run's Jobs API; it remains Pending and currently exposes zero jobs. No exact-HEAD gate has started, so no pass/fail is inferred.
+- [ ] Once the runner allocates jobs, inspect every failed job's steps and logs; repair concrete code, test, formatting, or workflow defects and keep unrelated development moving.
+- [ ] Obtain successful exact-HEAD evidence for all configured jobs; rerun only transient/failed jobs where appropriate.
+- Status: 3/5 checkpoints complete (60%); workflow requirements and queue state are reconciled, execution and acceptance remain pending.
