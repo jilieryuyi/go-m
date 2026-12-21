@@ -4166,3 +4166,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Re-read `.github/workflows/go.yml`: required gates remain Unit (including changed-Go gofmt), Vet + Race, all ten configured fuzz campaigns, pinned Unicode generation/comparison, and Runner/artifact smoke. No gate was weakened or removed.
 - Reconciled outstanding plan items without inflating completion: P10-2431 remains 2/4 (50%); P10-2422 and P10-2421 remain 3/5 (60%); P10-2415 remains 2/4 (50%). Their formatting/focused execution and full exact-HEAD acceptance are still open. Same-module tests remain consolidated in existing files.
 - The current evidence is runner/job scheduling delay, not a source failure. Keep implementation moving, inspect logs when jobs appear, and only repair failures reproduced on the relevant SHA. No speculative Runtime production change is justified by the ancestor-only failure inventory.
+
+## 2026-12-21 follow-up — latest main CI still has no allocated jobs
+
+- Current `main` HEAD: `1907701357e0209c5e0112a623120f5d1a664bd2` (`docs(status): reconcile exact-main Runtime CI queue`).
+- Exact-HEAD Go push workflow #25075 / run `50826959665` is `pending`; the run Jobs API returns an empty array. Combined commit status has no completed contexts. This is an infrastructure queue state; no Unit, Vet, Race, Fuzz, Unicode, or Runner-smoke result is available for this SHA.
+- The preceding checkpoint's source audit reconfirmed that Issue #3's per-row one-row-table construction has already been replaced by iterator-lifetime schema/index reuse and a separately owned pending-row reservation. Existing regression coverage remains grouped in `runtime/table_iterator_test.go`; this remains source evidence only, not test execution.
+- Keep P10-2431 at 2/4 (50%), P10-2422/P10-2421 at 3/5 (60%), and P10-2415 at 2/4 (50%) until formatting and focused execution can run. Do not count queued jobs or historical ancestor results as exact-HEAD acceptance.
+- No speculative production change is justified by the current evidence. Continue other plan work and inspect the run immediately if jobs are allocated.
