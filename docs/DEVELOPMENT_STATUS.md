@@ -4091,3 +4091,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Go push workflow #25061 / run `50822174515` targets the exact SHA above and is Pending. The Jobs API returned an empty list; combined commit statuses also returned no completed statuses. Therefore gofmt, focused tests, Unit, Vet, Race, Fuzz, Unicode, and Runner smoke are not yet evidenced on this SHA.
 - P10-2428 was added to `docs/DEVELOPMENT_PLAN.md`: focused validation of P10-2422, P10-2421, and P10-2415, followed by all mandatory quality gates on one exact SHA. Current completion is 3/6 (50%); executable acceptance remains open.
 - Prior Race failures are still classified as ancestor-SHA Runtime assertion failures without a captured data-race detector warning. Continue to require exact-HEAD reproduction before modifying production behavior or treating them as current regressions.
+
+
+## 2026-12-21 checkpoint — Go CI queue reconciliation
+
+- Current main before this status update: `1f8663ed91084c5a3431b1cf5e824d2fe4061f04`. Its push-triggered Go workflow is #25063 / run `50823324675`, Pending; Jobs API still returns an empty list.
+- Inspected `.github/workflows/go.yml`. Required acceptance includes Runner/artifact smoke; changed-Go-file gofmt plus `go test -json -count=1 ./...`; `go vet ./...` and `go test -race -count=1 ./...`; pinned Unicode regeneration/cmp; and the configured lexer, parser, runtime, and semantic fuzz campaigns.
+- No test execution is evidenced yet. In particular, a Pending run with zero jobs is runner queue/dispatch state, not a test failure and not a pass. Existing test files remain grouped by module; no new test files, production changes, or weakened assertions in this checkpoint.
+- P10-2429 was added to the plan at 3/5 (60%). Continue development while waiting for hosted execution; once jobs appear, inspect logs and fix actionable failures, then require all gates on one exact HEAD.
