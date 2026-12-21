@@ -1829,3 +1829,12 @@
 - Added P10-2710 to track ownership-safe retirement of this Anchor quarantine parent and the two corresponding deterministic regressions. No implementation or test is claimed complete yet.
 - Exact latest HEAD before this plan update had Go workflow Run #25893 pending with zero allocated jobs; combined statuses were empty. This is not a passing validation result.
 - Plan commit: `a7e8eb6164bc73ad5f9c27fb97fdc34f571b1663`. P10-2710: 2/5 (40%).
+
+
+## 2026-12-22 continuation — Anchor quarantine parent ownership hardening
+
+- Updated `removeWALRetentionAnchorTempIfOwnedWithOpsV1` to stop removing its private quarantine parent by pathname, both when the temp-file rename fails and after the owned quarantined file is removed. Such a removal could unlink a replacement directory or symlink between validation and removal.
+- The helper now deliberately leaves an empty private quarantine directory. This is a conservative safety tradeoff: it prevents deleting an unverified replacement, at the cost of small empty-directory artifacts. Reclamation is deferred until a directory-handle-relative/no-follow cleanup design is available; no claim of complete race-free parent retirement is made.
+- Added two regressions to the existing Anchor test file: `TestWALRetentionAnchorTempCleanupPreservesSubstitutedQuarantineOnRenameFailureV1` and `TestWALRetentionAnchorTempCleanupPreservesSubstitutedQuarantineAfterRemovalV1`. Both verify that the substituted symlink and original directory survive; the second also verifies that only the owned quarantined temp file is removed.
+- Commits: implementation `640219296bd7dd97ea941eb20539c2f2e0964f9d`; regressions `750502498fe22984406aab004fb93b8f11703cd4`; plan update `7dfe2e5850790aeb27463574f8852508d7cb8861`.
+- P10-2710: 4/5 (80%). gofmt, focused tests, broader Go checks and exact-HEAD CI remain unverified; no local Go toolchain execution is available.
