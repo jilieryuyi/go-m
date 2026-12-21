@@ -110,12 +110,14 @@ func TestResourceManagerCloseRetriesUntouchedPendingCleanupAfterCancellation(t *
 	if err != nil { t.Fatal(err) }
 	if err := firstLease.Release(context.Background()); err == nil { t.Fatal("expected initial alpha cleanup failure") }
 	if err := pendingLease.Release(context.Background()); err == nil { t.Fatal("expected initial zeta cleanup failure") }
+	// Retain the pool handle before manager shutdown; Pool intentionally rejects
+	// lookups after the manager has entered its closed state.
+	pool, err := manager.Pool("pool")
+	if err != nil { t.Fatal(err) }
 
 	if err := manager.Close(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatalf("manager Close error = %v, want context.Canceled", err)
 	}
-	pool, err := manager.Pool("pool")
-	if err != nil { t.Fatal(err) }
 	statuses := pool.ResourceStatuses()
 	if len(statuses) != 1 || statuses[0].Key != "zeta" || statuses[0].State != ResourcePoolEntryCleanupPending || !statuses[0].HasCleanup {
 		t.Fatalf("pool statuses after canceled manager Close = %+v, want zeta pending cleanup", statuses)
