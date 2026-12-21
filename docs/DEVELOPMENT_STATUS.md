@@ -907,3 +907,12 @@
 - Added TestResourceManagerRetryFailedCleanupsSkipsNilPoolAndContinues to runtime/resource_manager_test.go; no new test file.
 - Implementation commit: cb3a1bedf78716f56bcfcd9eea1008ca854f224a. Regression commit: b754a8826a9ec964706a6e6d24b6f056e554dda2.
 - Exact-HEAD gofmt/tests and CI have not yet been observed; P10-2568: 3/4 (75%).
+
+
+## 2026-12-22 continuation — P10-2569 nil-pool diagnostics and shutdown
+
+- Hardened ResourceManager.Stats and ResourceManager.Leaks to avoid nil-pool dereferences while retaining registered-pool counts.
+- Hardened ResourceManager.Close: nil pool names are captured under the manager lock, reported as deterministic shutdown failures, and included in cancellation/error aggregation instead of being silently skipped.
+- Added TestResourceManagerNilPoolDiagnosticsAndClose to the existing runtime/resource_manager_test.go. No new test file.
+- Commits: 74cc93c3bd04e0baf1d8e1acb86b6b8f10edb39e, cc69a8beb41d9a9f7bf5175326bc0108d77bcb62, c28b4326d4ce18df991e0e2739aa925ccb3727a7.
+- Exact-HEAD formatting/tests and CI validation pending; P10-2569: 4/5 (80%).
