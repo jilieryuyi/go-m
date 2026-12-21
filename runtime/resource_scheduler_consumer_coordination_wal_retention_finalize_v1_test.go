@@ -2034,3 +2034,62 @@ func TestWALRetentionRecoveryStopsAtCorruptGroupedCandidateV1(t *testing.T) {
 		t.Fatalf("quarantine directory remained after successful retry: %v", err)
 	}
 }
+
+
+func TestWALRetentionRecoveryRetriesAfterQuarantineUnlinkSyncFailureV1(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "post-unlink-sync.wal")
+	data := []byte("verified segment with a post-unlink sync interruption")
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	expected, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "post-unlink-sync", FileName: filepath.Base(path),
+		ByteSize: uint64(len(data)), SHA256: sha256.Sum256(data),
+	}
+
+	syncCalls := 0
+	syncErr := errors.New("injected quarantine sync failure after unlink")
+	syncWithFailure := func(directory string) error {
+		syncCalls++
+		if syncCalls == 3 {
+			return syncErr
+		}
+		return syncResourceRecoveryTaskConsumerWALDirectoryV1(directory)
+	}
+	removed, err := quarantineAndRemoveVerifiedWALSegmentV1(
+		path, segment, expected, os.Rename, os.Remove, syncWithFailure,
+	)
+	if removed || !errors.Is(err, syncErr) {
+		t.Fatalf("post-unlink sync interruption returned removed=%v err=%v", removed, err)
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("segment should remain unlinked after injected post-unlink sync failure: %v", err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || !entries[0].IsDir() ||
+		!strings.HasPrefix(entries[0].Name(), ".wal-retention-quarantine-") {
+		t.Fatalf("expected one retryable empty quarantine directory, got %v", entries)
+	}
+
+	found, err := recoverQuarantinedWALRetentionSegmentV1(
+		dir, segment, os.Rename, os.Remove, syncResourceRecoveryTaskConsumerWALDirectoryV1,
+	)
+	if err != nil || found {
+		t.Fatalf("retry should retire the empty quarantine without recovering another segment: found=%v err=%v", found, err)
+	}
+	entries, err = os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("empty quarantine survived successful retry: %v", entries)
+	}
+}
