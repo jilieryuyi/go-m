@@ -468,3 +468,53 @@ func TestGroupLazyCloseReleasesPlanWhileRetainingRetryableChild(t *testing.T) {
 		t.Fatalf("terminal Close replayed child cleanup: calls=%d", child.calls)
 	}
 }
+
+
+func TestGroupLazyReleasesPlanAcrossRepeatedChildCleanupFailures(t *testing.T) {
+	cleanupErr := errors.New("GroupLazy child cleanup still pending")
+	child := &wrapperRetryCloseIterator{failures: 2, cause: cleanupErr}
+	iterator := &groupLazyIterator{
+		source:       &Table{columns: []TableColumn{{Name: "key"}}},
+		keys:         []string{"key"},
+		aggregations: []TableAggregation{{Name: "count"}},
+		kind:         GroupKindGlobal,
+		comparer:     TextValue("repeated retry comparer"),
+		stats:        &TableExecutionStats{},
+		nodeID:       "group-lazy-repeated-retry",
+		inner:        child,
+	}
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		err := iterator.Close()
+		if !errors.Is(err, cleanupErr) {
+			t.Fatalf("Close attempt %d = %v, want pending child cleanup diagnostic", attempt, err)
+		}
+		if iterator.inner != child || !iterator.tableIteratorCleanupPending() {
+			t.Fatalf("GroupLazy lost child cleanup ownership after attempt %d", attempt)
+		}
+		if iterator.source != nil || iterator.keys != nil || iterator.aggregations != nil ||
+			iterator.comparer.Kind() != KindInvalid || iterator.stats != nil ||
+			iterator.nodeID != "" || iterator.kind != 0 {
+			t.Fatalf("GroupLazy retained plan references after cleanup attempt %d", attempt)
+		}
+		if child.calls != attempt {
+			t.Fatalf("child Close calls after attempt %d = %d, want %d", attempt, child.calls, attempt)
+		}
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("third Close() = %v, want successful cleanup", err)
+	}
+	if iterator.inner != nil || iterator.tableIteratorCleanupPending() {
+		t.Fatal("GroupLazy retained child ownership after successful third attempt")
+	}
+	if child.calls != 3 {
+		t.Fatalf("child Close calls after recovery = %d, want 3", child.calls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("terminal Close() = %v, want idempotent success", err)
+	}
+	if child.calls != 3 {
+		t.Fatalf("terminal Close replayed completed child cleanup: calls=%d", child.calls)
+	}
+}
