@@ -1344,3 +1344,10 @@
 - [x] Add a colocated regression proving a stale lease cannot retry a replacement resource with the same key, while an explicit retry of that current replacement still succeeds.
 - [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 3/4 checkpoints complete (75%); entry-pinned retry and colocated stale-lease regression committed, validation pending.
+
+## P10-2532 — Verify shared dependencies across distinct primary resources (2026-12-22)
+
+- [x] Audit shared dependency lease acquisition and reverse-order release across distinct primary resource keys.
+- [x] Add a colocated regression proving two different primaries share one dependency factory/entry, the first primary release preserves the dependency, and the final primary release cleans it exactly once.
+- [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (implementation not changed; regression committed, verification pending).
