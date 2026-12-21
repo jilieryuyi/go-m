@@ -3679,3 +3679,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - The existing directory-replacement test now verifies the gate is created only in the originally pinned directory and that the replacement directory remains untouched. No new test file was added.
 - Commits: `b6b40fe24af66caeb1a81209a048281ff217816e` (implementation), `e1f162c84b92569d20efa2d21fc16ea47d4e959f` (regression test).
 - `gofmt`, focused tests, race tests and full CI have not been executed in this environment; do not treat this change as validated until hosted CI reports completion.
+
+
+## P10-2396 CI allocation recheck (2026-12-21)
+
+- The pinned lifecycle-gate implementation and regression checkpoint `45a94af330be8e6d9c66cc61a4d2fa974b081edc` has Go workflow #24939 (run `50792590315`) recorded as `pending`; `fetch_workflow_run_jobs` returns an empty job list. Combined commit status is also empty.
+- This is not a pass or a test failure; no job logs or steps are available to inspect. Keep gofmt, focused lifecycle-gate tests, Unit, Vet, Race, Fuzz, pinned Unicode and runner smoke marked unverified.
+- Source review reconfirmed all acquisition failure paths close the pinned directory descriptor and gate file; post-lock path/inode checks reject directory or gate-path replacement, while the persistent gate inode is not unlinked.
+- Next: recheck #24939 allocation and inspect the exact job/step output when available; continue with journal directory pinning and crash-recovery boundaries without weakening CI gates.
