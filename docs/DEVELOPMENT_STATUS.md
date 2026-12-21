@@ -1,4 +1,3 @@
-[object Object]
 
 ## 2026-12-21 continuation — P10-2434 Group contract review
 
@@ -1187,3 +1186,12 @@
 
 - Added a focused regression for the final release-gate callback returning an error after the lock has been safely unlinked. The test verifies that the error remains visible while descriptor closure, directory sync, and unlink have still occurred.
 - Added to the existing WAL lock test file; no production changes or new test files. Runner-backed validation remains pending.
+
+
+## 2026-12-22 continuation — P10-2610 WAL lock acquisition cleanup
+
+- Found that a lifecycle-gate release error after successful WAL lock publication returned an acquisition error but left the newly created lock path behind after closing its descriptor. This could strand an unowned lock and block future O_EXCL acquisition until external recovery.
+- Updated the existing lock acquisition path to close the descriptor, revalidate that the path still names the inode created by this attempt, remove only that owned inode, and sync the containing directory. All gate/close/ownership/removal/durability errors remain discoverable through errors.Join.
+- Added one regression to the existing WAL lock test file; it checks gate-release error propagation, descriptor closure, lock-path removal, and both publication/cleanup directory syncs. No new test file.
+- Source/test authored; gofmt and Go execution have not run in this environment. Exact-HEAD CI remains pending.
+- P10-2610: 4/5 (80%).
