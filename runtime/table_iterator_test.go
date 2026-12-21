@@ -10253,3 +10253,55 @@ func TestNormalizedRowConstructorChargesDeferredValidationStaging(t *testing.T) 
 		t.Fatalf("invalid deferred field thunk was forced: %v", invalidThunk.Status())
 	}
 }
+
+func TestValidatingIteratorTransfersSchemaReservationAcrossContexts(t *testing.T) {
+	columns := []TableColumn{{Name: "id"}}
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+	}
+	table, err := NewLazyTable(columns, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: append([]Value(nil), rows...)}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := table.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A published one-column normalized record retains 202 bytes. The
+	// iterator additionally owns one schema/index reservation until Close.
+	const rowBytes int64 = 64 + 24 + 112 + len("id")
+	firstContext := NewEvaluationContext()
+	if _, ok, err := iterator.Next(firstContext); err != nil || !ok {
+		t.Fatalf("first Next = (ok=%t, err=%v)", ok, err)
+	}
+	if got := firstContext.BytesConsumed(); got <= rowBytes {
+		t.Fatalf("first context retained %d bytes, want row plus iterator schema reservation (> %d)", got, rowBytes)
+	}
+
+	secondContext := NewEvaluationContext()
+	if _, ok, err := iterator.Next(secondContext); err != nil || !ok {
+		t.Fatalf("second Next = (ok=%t, err=%v)", ok, err)
+	}
+	// Transferring the iterator-owned schema token must refund the old
+	// context before the second normalized row is published.
+	if got := firstContext.BytesConsumed(); got != rowBytes {
+		t.Fatalf("first context retained %d bytes after transfer, want only its published row (%d)", got, rowBytes)
+	}
+	if got := secondContext.BytesConsumed(); got <= rowBytes {
+		t.Fatalf("second context retained %d bytes, want row plus transferred schema reservation (> %d)", got, rowBytes)
+	}
+
+	if _, ok, err := iterator.Next(secondContext); err != nil || ok {
+		t.Fatalf("EOF Next = (ok=%t, err=%v), want clean EOF", ok, err)
+	}
+	if got := secondContext.BytesConsumed(); got != rowBytes {
+		t.Fatalf("second context retained %d bytes after EOF, want only its published row (%d)", got, rowBytes)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("repeated Close: %v", err)
+	}
+}

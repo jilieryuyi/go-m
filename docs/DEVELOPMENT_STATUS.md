@@ -3951,3 +3951,12 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Go workflow #50815882845 targets this exact SHA and remains Pending; the Actions jobs endpoint returned an empty job list, so no test, vet, race, fuzz, Unicode or runner step has started and no pass is claimed.
 - The preceding workflow attempts were cancelled as newer commits superseded their pending runs; the most recent completed successful run in the inspected list targeted older SHA 6f8f44627790c1cbf42f09fe5b068b448ea7434d, not current main.
 - Continue development independently of queue state. On the next available result, inspect job-level failures and logs; prioritize changed-Go gofmt, Equality cleanup/budget regressions, and the previously classified Runtime/Race baseline failures. Do not mark any exact-HEAD gate complete until its result is attached to this SHA.
+
+
+## 2026-12-21 checkpoint — Lazy validating iterator reservation ownership
+
+- Main HEAD before this change: ca36b133b7b55c73f047d05e3e816966147a8e06.
+- Reviewed the existing `validatingTableIterator` implementation and added a focused cross-context lifecycle regression in the existing `runtime/table_iterator_test.go`.
+- The regression checks that the schema/index reservation transfers from the first EvaluationContext to the second, that the first context retains only its published row, and that EOF releases iterator metadata while preserving both published rows' retained charges.
+- P10-2414: 2/4 (50%). Focused execution, gofmt and exact-HEAD CI validation remain pending; no pass is claimed.
+- Latest Go workflow #50816347198 targets ca36b133b7b55c73f047d05e3e816966147a8e06; all five jobs are queued with runner_id=0 and no steps, so no quality gate has started. Do not interpret this as a test failure or success.

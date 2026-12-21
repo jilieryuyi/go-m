@@ -5302,3 +5302,12 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Recheck the run after subsequent development commits and capture job-level outcomes/logs when jobs become available.
 - [ ] Close P10-2403 through P10-2412 focused checks and exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner gates; fix actionable failures without weakening tests.
 - Status: 2/4 checkpoints complete (50%); this is a validation/coordination item, not a substitute for implementation or test execution. See DEVELOPMENT_STATUS.md for the observed run ID and SHA.
+
+
+## P10-2414 — Validate lazy-table schema reservation transfer and release (2026-12-21)
+
+- [x] Confirm the lazy validating iterator owns a single schema/index reservation separately from each published normalized row.
+- [x] Add a same-module regression that publishes rows across two EvaluationContexts, verifies schema reservation transfer refunds the previous owner, and verifies EOF releases iterator metadata without reclaiming published row storage.
+- [ ] Run the focused validating-iterator tests and canonical gofmt on exact main HEAD.
+- [ ] Complete exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner gates; fix actionable failures without weakening assertions.
+- Status: 2/4 checkpoints complete (50%); test is grouped in the existing runtime/table_iterator_test.go. Execution remains CI-gated.
