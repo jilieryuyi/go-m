@@ -130,6 +130,37 @@ func writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(
 	if ops.CreateTemp == nil || ops.Rename == nil || ops.Remove == nil || ops.SyncDirectory == nil {
 		return fmt.Errorf("WAL recovery journal write operations are incomplete")
 	}
+	if path == "" {
+		return fmt.Errorf("WAL recovery journal path must not be empty")
+	}
+	// Pin the parent directory before reading or publishing the journal. All
+	// subsequent path operations are rooted at this descriptor, so replacing
+	// the directory pathname cannot redirect temp creation, rename, cleanup,
+	// or directory fsync into a different directory.
+	dir := filepath.Dir(path)
+	base := filepath.Base(path)
+	dirInfo, err := os.Lstat(dir)
+	if err != nil {
+		return fmt.Errorf("stat WAL recovery journal directory: %w", err)
+	}
+	if !dirInfo.IsDir() || dirInfo.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("WAL recovery journal parent is not a real directory")
+	}
+	dirFD, err := syscall.Open(dir, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return fmt.Errorf("open pinned WAL recovery journal directory: %w", err)
+	}
+	dirFile := os.NewFile(uintptr(dirFD), dir)
+	defer dirFile.Close()
+	pinnedInfo, err := dirFile.Stat()
+	if err != nil {
+		return fmt.Errorf("stat pinned WAL recovery journal directory: %w", err)
+	}
+	if !os.SameFile(dirInfo, pinnedInfo) {
+		return fmt.Errorf("WAL recovery journal directory changed while pinning")
+	}
+	pinnedDir := filepath.Join("/proc/self/fd", fmt.Sprint(dirFD))
+	path = filepath.Join(pinnedDir, base)
 	// A phase update is often made on the caller's in-memory journal value.
 	// The first write may have filled phase timestamps only in its local copy,
 	// so inherit already-persisted immutable timestamps before validating the
@@ -252,8 +283,7 @@ func writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(
 	}
 	data, err := json.Marshal(journal)
 	if err != nil { return fmt.Errorf("encode WAL recovery journal: %w", err) }
-	dir := filepath.Dir(path)
-	temp, err := ops.CreateTemp(dir, ".wal-recovery-journal-*.tmp")
+	temp, err := ops.CreateTemp(pinnedDir, ".wal-recovery-journal-*.tmp")
 	if err != nil { return fmt.Errorf("create WAL recovery journal temp file: %w", err) }
 	tempPath := temp.Name()
 	installed := false
@@ -279,7 +309,7 @@ func writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(
 	closed = true
 	if err := ops.Rename(tempPath, path); err != nil { return fmt.Errorf("install WAL recovery journal: %w", err) }
 	installed = true
-	if err := ops.SyncDirectory(dir); err != nil {
+	if err := ops.SyncDirectory(pinnedDir); err != nil {
 		return fmt.Errorf("WAL recovery journal installed but directory durability is uncertain: %w", err)
 	}
 	return nil
