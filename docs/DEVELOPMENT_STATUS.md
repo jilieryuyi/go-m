@@ -1095,3 +1095,14 @@
 - Reviewed runtime/value_materialization_budget_test.go: existing tests cover exact-size known-length materialization, empty output, retry after generator-cache admission failure, and concurrent context handoff. No additional test file or duplicate case was added.
 - No deterministic defect was established from source review alone; no speculative production patch was made. Historical failure logs are not current-main execution evidence.
 - P10-2597: 3/5 (60%); source/test audit complete, exact-HEAD runner validation and any evidence-driven repair remain open.
+
+
+## 2026-12-22 continuation — P10-2598 equality, NestedJoin/Expand, WAL lease audit
+
+- Main HEAD at start: 37ced008a688a6c5d90fdb18756fa7911f945958.
+- Equality: reviewed runtime/evaluator.go and existing runtime/evaluator_value_equality_generator_table_chain_test.go. The Table parent index advances only after child-frame reservation succeeds; already-read rows remain buffered when reservation fails, and retry reuses those rows. Existing tests cover row-budget pause, child reservation failure, transient peer-read followed by reservation failure, and exact cursor close/read counts.
+- NestedJoin/Expand: reviewed runtime/m_source_nested_join_expand_cancel_retry_test.go. Existing cases cover transient nested payload cancellation, repeated cancellations across rows, and suspension through Expand → Filter → Group. Assertions verify retained rows and no replay after successful expansion. No confirmed source defect found.
+- WAL reader leases: reviewed runtime/resource_scheduler_consumer_coordination_wal_reader_lease_v1.go, reader-gate recovery, and lease-reaper implementation/tests. Release retains retry state after unlink or directory-sync failures; stale reaping requires proven process-instance staleness and revalidates the inode before unlink; repeated reap syncs the directory to close the crash-durability window. Existing tests cover concurrent idempotent release, PID reuse, malformed/symlink entries, and directory-sync retry.
+- CI Go Workflow #25507 / run 50896784352 targets this exact HEAD but remains Pending with zero allocated jobs. No test pass is claimed.
+- No deterministic defect was established by source/test review; no speculative production patch or redundant test file was added.
+- P10-2598: 4/5 (80%); exact-HEAD runner-backed unit/race validation remains open.

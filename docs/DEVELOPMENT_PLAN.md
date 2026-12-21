@@ -1907,3 +1907,13 @@
 - [ ] Obtain exact-HEAD runner execution for these tests and the full Runtime suite; historical failures remain regression targets only.
 - [ ] If exact-HEAD execution exposes a deterministic defect, patch the shared growth/publication path and add focused coverage to the existing module test file.
 - Status: 3/5 checkpoints complete (60%); source and test audit complete, exact-HEAD execution remains blocked by Actions run #25506 having zero allocated jobs.
+
+
+## P10-2598 — Equality, NestedJoin/Expand, and WAL reader-lease recovery audit (2026-12-22)
+
+- [x] Reconcile table equality parent-index advancement with buffered child rows and retained byte reservations across row/byte budget pauses and transient peer iterator errors.
+- [x] Review M NestedJoin → Expand retry coverage across repeated context cancellations and downstream Filter/Group suspension; confirm successful payload work is not replayed after publication.
+- [x] Review WAL reader lease acquisition/release and stale-reader reaping: inode revalidation, process-instance identity checks, directory-sync retry, concurrent release, and fail-closed retention behavior.
+- [x] Confirm colocated tests already cover the observed pause/retry/cleanup boundaries; avoid redundant test files or speculative runtime edits.
+- [ ] Obtain exact-HEAD runner-backed unit/race validation and expand only if a deterministic defect is reproduced.
+- Status: 4/5 checkpoints complete (80%); source and existing-test audit complete, CI runner allocation remains outstanding.

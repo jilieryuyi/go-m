@@ -902,3 +902,12 @@
 - Traced generator cache admission failure and pending-value publication across evaluation contexts. Existing tests cover callback non-reexecution and concurrent budget handoff; no duplicated tests were introduced.
 - Current main Go workflow #25506 remains Pending with zero jobs allocated. No exact-HEAD tests have run through the available Actions evidence; no pass is claimed.
 - No deterministic production defect was established by source inspection, so no speculative runtime change was made. P10-2597 remains 3/5 (60%), awaiting runner-backed verification.
+
+
+## 2026-12-22 — Equality, NestedJoin/Expand, and WAL reader-lease audit
+
+- Audited resumable structural equality: buffered Table rows and parent index are preserved across child reservation and transient iterator failures; existing tests assert no duplicate reads and correct cleanup.
+- Audited NestedJoin → Expand retry across repeated cancellations and downstream Filter/Group; existing tests cover retained payloads and non-replay after successful publication.
+- Audited WAL reader lease release/reaping, including process-instance proof, inode revalidation, concurrent release, and directory-sync retry after unlink.
+- Exact-HEAD Go Workflow #25507 remains Pending with zero jobs; no current-SHA test result is available. No speculative production change was made.
+- P10-2598 is 4/5 (80%), awaiting runner-backed validation.
