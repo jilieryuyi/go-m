@@ -1727,6 +1727,9 @@ func TestWALRetentionRecoveryPreservesCandidatesWhenDirectoryBecomesSymlinkV1(t 
 			if err := os.Symlink(externalDir, quarantineDir); err != nil {
 				return err
 			}
+			// Abort before the real rename: the helper's cleanup must unlink
+			// the substituted symlink, not follow it into the external target.
+			return errors.New("injected quarantine directory substitution")
 		}
 		return os.Rename(oldPath, newPath)
 	}
