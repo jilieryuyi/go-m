@@ -1774,3 +1774,10 @@
 
 - Added the positive counterpart for committed-intent retry: a Generation 3 Anchor whose PreviousAnchorHash exactly equals the committed Generation 2 AnchorHash is accepted. This guards against over-rejecting the normal immediate-successor case while generation gaps remain fail-closed.
 - P10-2706: 3/4 (75%). Immediate-successor acceptance and generation-gap rejection are both covered; broader chain mutation review and executable validation remain pending.
+
+- Added a negative direct-successor regression: a self-consistent Generation 3 Anchor that links to a different Generation 2 predecessor (same stream identity, different AnchorHash) must be rejected. P10-2706: 4/5 (80%); direct-link positive/negative and generation-gap coverage are complete; broader consistency review and executable validation remain.
+ 
+## 2026-12-22 continuation — P10-2707 WAL filesystem replacement boundaries
+
+- Added a deterministic rename-boundary race regression for the existing quarantine-and-remove helper. The injected rename operation replaces the selected pathname after the original inode was verified but before rename; the helper must detect the moved inode mismatch and preserve both the original inode and the unverified replacement in quarantine.
+- No new test file; coverage remains in the existing WAL retention finalizer test file. P10-2707: 1/3 (33%); source-path replacement at quarantine rename is covered; directory-entry replacement and executable validation remain pending.
