@@ -4192,3 +4192,12 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - The previous exact-main Go run #25077 / `50827334084` remained pending with an empty Jobs list at recheck. The formatting commit `c791b84cd1e6a3cfa0d8036d6510f62dc4da7fc8` triggered Go run #25078 / `50827634239`, also pending at the latest query; combined status had no completed contexts.
 - Main advanced again with plan checkpoint commit `22afc26371ea0da8c27db9b75e9c72dabd0742cd`; no workflow run was visible for that SHA at the immediate query. Do not infer formatting CI, focused test, Unit, Vet, Race, Fuzz, Unicode, or Runner-smoke success from the local gofmt operation.
 - Local `gofmt -d` on the reconstructed changed test file returned no diff. A local Go test/clone attempt remains unavailable because github.com DNS resolution fails in this environment; no Go test result is claimed.
+
+
+## 2026-12-21 continuation — List.Buffer budget boundary and formatting repair
+
+- Updated the existing `runtime/stdlib_list_buffer_budget_test.go` in place. Added a boundary regression in which the third backing allocation (capacity four) is charged successfully but the third logical-slot reservation exceeds the byte budget; the test verifies the retained 1+2+4 backing slots and first two logical slots remain accounted. Existing successful 1→2→4 growth assertions remain intact.
+- Applied canonical gofmt to the existing test file and verified `gofmt -d` returned no diff. No production code or additional test file was introduced.
+- P10-2415 now records 4/6 checkpoints complete (67%); focused execution and full exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner gates remain pending.
+- The preceding exact-main Go workflow #25080 / run `50827732659` remained pending with an empty Jobs list and no completed combined-status contexts. This is queue state, not test evidence.
+- Local Go test execution remains unavailable because this environment cannot resolve github.com; no focused test or full-suite pass is claimed.
