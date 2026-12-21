@@ -111,7 +111,7 @@ func FuzzIncrementalSessionsMatchFullEvaluationAcrossGraphs(f *testing.F) {
 	})
 }
 
- 
+
 // TestIncrementalPlanExcludesAllMembersBeforeConcurrentExecution guards the
 // cache invalidation phase that must finish before the executor launches any
 // worker. Otherwise the first worker can initialize the shared section thunk
