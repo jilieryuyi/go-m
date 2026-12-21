@@ -583,6 +583,24 @@ func TestMSourceTableViewOnJoinRightSideReceivesSideSpecificKeysAndKind(t *testi
 	}
 }
 
+func TestMSourceTableViewOnJoinTriesRightHandlerAfterLeftSchemaMismatch(t *testing.T) {
+	source := `let
+		leftBase = Table.FromRecords({[id = 1, leftValue = "a"], [id = 2, leftValue = "b"]}),
+		rightBase = Table.FromRecords({[key = 1, rightValue = "x"], [key = 2, rightValue = "y"]}),
+		wrong = Table.FromRecords({[unexpected = 99]}),
+		leftView = Table.View(leftBase, [OnJoin = (joinSide as number, leftTable as table, rightTable as table, joinKeys as list, joinKind as number) => wrong]),
+		rightView = Table.View(rightBase, [OnJoin = (joinSide as number, leftTable as table, rightTable as table, joinKeys as list, joinKind as number) =>
+			if joinSide = 1
+			then Table.Join(leftBase, "id", rightBase, "key")
+			else error "unexpected join side"])
+	in
+		Table.RowCount(Table.Join(leftView, "id", rightView, "key"))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "2" {
+		t.Fatalf("OnJoin right-handler retry result=%v, want 2", value)
+	}
+}
+
 func TestMSourceTableViewOnJoinRightSideRejectsIncompatibleSchemaAndFallsBack(t *testing.T) {
 	source := `let
 		left = Table.FromRecords({[id = 1, leftValue = "a"], [id = 2, leftValue = "b"]}),

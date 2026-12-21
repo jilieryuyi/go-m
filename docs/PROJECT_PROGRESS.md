@@ -164,3 +164,10 @@
 - Added right-side OnJoin incompatible-schema regression; retained tests in the existing integration file.
 - Actions #25187 for the preceding SHA was Pending; this commit's validation remains pending.
 - P10-2466: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2467 OnJoin opposite-side retry
+
+- Added coverage for the two-view dispatch sequence: reject incompatible left handler output, then accept the valid right handler output.
+- No production change or new test file; exact-HEAD validation pending.
+- P10-2467: 2/3 (67%).

@@ -290,3 +290,11 @@
 - [x] Add a right-side M-source regression for a handler returning an incompatible schema; verify local Table.Join fallback.
 - [ ] Run gofmt, focused Table.View/Join tests and the full CI matrix against the exact main SHA.
 - Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.
+
+
+## P10-2467 — Table.View OnJoin tries the opposite side after schema mismatch (2026-12-22)
+
+- [x] Trace left-to-right OnJoin dispatch and confirm an incompatible left-handler result must not prevent trying a valid right-handler result.
+- [x] Add a combined M-source regression with both inputs as views: left handler returns an incompatible schema, right handler returns the joined table.
+- [ ] Run gofmt, focused Table.View/Join tests and full CI on the exact main SHA.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.

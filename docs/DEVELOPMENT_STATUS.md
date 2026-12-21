@@ -167,3 +167,11 @@
 - Added a right-view M-source regression beside existing OnJoin tests, complementing left-view schema fallback coverage.
 - No production change or new test file. Exact-HEAD execution remains pending.
 - P10-2466: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2467 OnJoin opposite-side retry
+
+- Verified the join dispatcher attempts the left view first and then the right view when the left handler declines folding (including schema mismatch).
+- Added a combined two-view M-source regression asserting that a valid right-side handler is still used after the left handler returns an incompatible schema.
+- Existing integration test file retained; no production code or additional test file. Execution pending.
+- P10-2467: 2/3 (67%).
