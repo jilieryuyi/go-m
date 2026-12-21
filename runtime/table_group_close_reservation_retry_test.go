@@ -404,3 +404,63 @@ func TestGroupCloseCachesCompletedNestedEqualityDiagnosticWhileSourceRetries(t *
 			equalityChild.calls, sourceChild.closeCalls)
 	}
 }
+
+func TestGroupCloseCachesChildRetryDiagnosticAcrossReservationRecovery(t *testing.T) {
+	context := NewEvaluationContextWithLimits(nil, 10, 256)
+	reservation := newRetainedByteReservation(context)
+	if err := reservation.Reserve(64); err != nil {
+		t.Fatalf("Reserve: %v", err)
+	}
+	if !context.releaseBytes(64) {
+		t.Fatal("failed to create aggregate/token mismatch")
+	}
+
+	firstFailure := errors.New("child cleanup pending during reservation refund failure")
+	retryDiagnostic := errors.New("child cleanup completed with retry diagnostic")
+	child := &groupLocalDiagnosticOnRetryIterator{
+		pending:  true,
+		firstErr: firstFailure,
+		retryErr: retryDiagnostic,
+	}
+	iterator := &localGroupStreamingIterator{
+		inner:               child,
+		retainedReservation: reservation,
+		resourceContext:     context,
+	}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, firstFailure) ||
+		!strings.Contains(firstErr.Error(), "group retained reservation release") {
+		t.Fatalf("first Close() = %v, want child and reservation failures", firstErr)
+	}
+	if iterator.inner != child || iterator.retainedReservation != reservation ||
+		!child.pending || child.closeCalls != 1 {
+		t.Fatalf("first cleanup ownership: child=%p pending=%t calls=%d reservation=%p",
+			iterator.inner, child.pending, child.closeCalls, iterator.retainedReservation)
+	}
+
+	if err := context.consumeBytes(64); err != nil {
+		t.Fatalf("restore aggregate balance: %v", err)
+	}
+	secondErr := iterator.Close()
+	if !errors.Is(secondErr, retryDiagnostic) {
+		t.Fatalf("second Close() = %v, want completed child retry diagnostic", secondErr)
+	}
+	if errors.Is(secondErr, firstFailure) ||
+		strings.Contains(secondErr.Error(), "group retained reservation release") {
+		t.Fatalf("second Close() retained transient failures: %v", secondErr)
+	}
+	if iterator.inner != nil || iterator.retainedReservation != nil ||
+		child.pending || child.closeCalls != 2 || context.BytesConsumed() != 0 {
+		t.Fatalf("recovered cleanup: child owner=%p pending=%t calls=%d reservation=%p consumed=%d",
+			iterator.inner, child.pending, child.closeCalls, iterator.retainedReservation, context.BytesConsumed())
+	}
+
+	thirdErr := iterator.Close()
+	if !errors.Is(thirdErr, retryDiagnostic) {
+		t.Fatalf("third Close() = %v, want cached completed child diagnostic", thirdErr)
+	}
+	if child.closeCalls != 2 {
+		t.Fatalf("terminal Close() replayed child cleanup: calls=%d, want 2", child.closeCalls)
+	}
+}
