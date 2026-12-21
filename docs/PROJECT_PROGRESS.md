@@ -690,3 +690,11 @@
 - Added colocated regression coverage in runtime/resource_pool_test.go.
 - Commits: 209c4308e977fbb331e5e9e9b694d95217c8d992 and e1938dc12e4251918bff39406bc980d621c8ed15.
 - Exact-HEAD tests and CI validation pending; P10-2571: 3/4 (75%).
+
+
+## 2026-12-22 — P10-2572 cleanup retry diagnostics
+
+- Hardened ResourcePool.RetryCleanup to report a present nil entry distinctly from a missing key, without running cleanup or altering the corrupt map value.
+- Added colocated regression coverage in runtime/resource_pool_test.go.
+- Commits: 3b36ccde6ad743dd9aa97e269779ce66b907e821 and db032870c0b756cbcdce81349a977da029b8e692.
+- Exact-HEAD tests and CI validation pending; P10-2572: 4/5 (80%).
