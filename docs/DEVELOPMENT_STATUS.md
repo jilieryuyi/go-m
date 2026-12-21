@@ -2945,6 +2945,6 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - Extended the existing LocalGroup nested Equality/source retry regression with representative schema, active group, lookahead, aggregation, stats and node references.
 - Added assertions that first Close releases those references while retaining pending Equality and source cleanup ownership. No production change and no new test file.
 - gofmt and executable validation remain pending; no test pass is claimed.
-- Progress: 2/4 checkpoints (50%); executable validation pending.
+- Progress: 3/5 checkpoints (60%); executable validation pending.
 
 - P10-2348 follow-up now injects a retained-byte refund failure concurrently with pending Equality/source cleanup. It checks token retention, ledger restoration, successful refund on retry, and stable historical diagnostics. No production change or new test file; execution remains unverified.
