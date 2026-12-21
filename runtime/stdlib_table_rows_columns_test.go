@@ -768,6 +768,76 @@ func TestTableToListTextSizesAccountsForCSVQuoting(t *testing.T) {
 
 
 
+type tableToColumnsBudgetCaptureIterator struct {
+	row Value
+	observedBeforeAppend int64
+	closeCalls int
+}
+
+func (it *tableToColumnsBudgetCaptureIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
+	if it.row.IsValid() {
+		row := it.row
+		it.row = Value{}
+		it.observedBeforeAppend = ctx.BytesConsumed()
+		return row, true, nil
+	}
+	return Value{}, false, nil
+}
+
+func (it *tableToColumnsBudgetCaptureIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
+func (it *tableToColumnsBudgetCaptureIterator) tableIteratorCleanupPending() bool { return false }
+
+func TestTableToColumnsLazyGrowthBudgetFailureRollsBackAndCloses(t *testing.T) {
+	row := mustRecord(t,
+		RecordField{Name: "id", Value: NumberFromInt64(1)},
+		RecordField{Name: "name", Value: TextValue("a")},
+	)
+	newTable := func(iterator *tableToColumnsBudgetCaptureIterator) Value {
+		table, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "name"}}, func() (TableRowIterator, error) {
+			return iterator, nil
+		})
+		if err != nil { t.Fatal(err) }
+		return TableValue(table)
+	}
+
+	// First measure the live budget immediately after the source yields its
+	// first row, before ToColumns reserves the first pair of output cell slots.
+	probe := &tableToColumnsBudgetCaptureIterator{row: row}
+	probeContext := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	if _, err := tableToColumns([]Value{newTable(probe)}, probeContext); err != nil {
+		t.Fatalf("probe conversion: %v", err)
+	}
+	if probe.observedBeforeAppend <= 0 {
+		t.Fatalf("iterator observed no staged bytes before append: %d", probe.observedBeforeAppend)
+	}
+	if probe.closeCalls != 1 {
+		t.Fatalf("probe iterator Close calls = %d, want 1", probe.closeCalls)
+	}
+
+	// The same budget admits schema/iterator staging but cannot reserve the
+	// first dynamic backing arrays (one Value slot per each of two columns).
+	limited := &tableToColumnsBudgetCaptureIterator{row: row}
+	ctx := NewEvaluationContextWithLimits(nil, 100, probe.observedBeforeAppend)
+	result, err := tableToColumns([]Value{newTable(limited)}, ctx)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("ToColumns error = %v, want byte-limit error", err)
+	}
+	if result.IsValid() {
+		t.Fatalf("failed conversion published partial result %v", result)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("failed conversion retained %d bytes, want complete rollback", got)
+	}
+	if limited.closeCalls != 1 {
+		t.Fatalf("iterator Close calls = %d, want exactly 1", limited.closeCalls)
+	}
+}
+
+
 func TestTableToColumnsLazySourceBudgetsActualRetainedCapacity(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "name", Value: TextValue("a")}),

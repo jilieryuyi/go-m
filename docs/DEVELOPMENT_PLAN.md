@@ -5327,3 +5327,11 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Run focused List.Buffer budget tests and canonical gofmt on exact main HEAD.
 - [ ] Complete Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner gates on one exact HEAD; repair actionable failures without weakening assertions.
 - Status: 2/4 checkpoints complete (50%); regression is grouped in runtime/stdlib_list_buffer_budget_test.go, execution remains CI-gated.
+
+## P10-2417 — Verify lazy Table.ToColumns growth-budget rollback (2026-12-21)
+
+- [x] Trace lazy ToColumns staging, iterator ownership, and dynamic per-column backing growth.
+- [x] Add a regression that calibrates the live pre-growth budget, then reruns with exactly that limit so the first two-column backing growth fails; assert ErrEvaluationByteLimit, no partial result, complete reservation rollback, and exactly one iterator Close.
+- [ ] Run focused Table.ToColumns conversion tests and canonical gofmt on exact main HEAD.
+- [ ] Complete Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner gates on one exact HEAD; repair actionable failures without weakening assertions.
+- Status: 2/4 checkpoints complete (50%); test remains CI-gated.

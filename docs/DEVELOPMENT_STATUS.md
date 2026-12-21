@@ -3976,3 +3976,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Added a boundary regression in the existing List.Buffer budget test: with a nine-slot byte budget, the third backing array is charged, the third logical slot reservation fails, and the retained budget remains seven backing slots plus two logical slots.
 - No production behavior changed and no new test file was added. P10-2416 is 2/4 (50%); focused execution, gofmt and exact-HEAD gates remain unverified.
 - Prior Go workflow #50817607298 for 24a59e1 was Pending without job records at last inspection; this is not a test result.
+
+
+## 2026-12-21 checkpoint — Lazy Table.ToColumns growth-budget rollback
+
+- Main HEAD before this change: 32d4482bcc6bc3828dbc92a71fba9a36e3625dc4.
+- Added a regression to existing runtime/stdlib_table_rows_columns_test.go. It observes the staged budget immediately after the lazy iterator yields a row, then sets the second conversion's budget to that exact amount so dynamic output-column backing growth is rejected. It asserts ErrEvaluationByteLimit, invalid/no partial result, zero retained bytes after rollback, and one iterator Close.
+- No production code changed and no test file was added. P10-2417 is 2/4 (50%); gofmt, focused execution and exact-HEAD CI remain unverified.
+- Go workflow #50817868354 on prior HEAD 32d4482 remained Pending without job records at the latest check; no test result is inferred.
