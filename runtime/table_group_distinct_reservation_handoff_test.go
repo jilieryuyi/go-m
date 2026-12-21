@@ -81,7 +81,6 @@ func TestDistinctRetainsGroupUntilRetainedReservationRefundCompletes(t *testing.
 	}
 }
 
-
 // P10-2359 verifies two nested retained-byte owners can fail independently:
 // Group's refund must be retried before Distinct's own refund, and neither
 // retry may replay the already-completed leaf Close.
