@@ -4447,3 +4447,8 @@ See `docs/P10-2347.md`.
 - [x] Verify plan references are released after each failure, child ownership persists through retries, and the third Close completes without terminal replay.
 - [ ] Complete gofmt, focused and full tests, Vet, Race, Fuzz, pinned Unicode and exact-HEAD CI.
 - Updated status: 5/7 checkpoints (71%); executable validation pending.
+
+### P10-2347 fixture consistency correction
+
+- [x] Reuse the existing `p1985RetryingCloseIterator` package fixture for the repeated-failure regression rather than introducing a second helper dependency.
+- [ ] Verify gofmt, focused tests, full validation and exact-HEAD CI.
