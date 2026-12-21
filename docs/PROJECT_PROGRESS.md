@@ -1,3 +1,12 @@
+## Main checkpoint — P10-2397 WAL recovery CI queue and source review (2026-12-21)
+
+- Current `main` HEAD: `0a93cbde0575c9694da7d8e57e24720c468880dc`.
+- Go #24981 (`50795651875`) targets this exact SHA but is Pending with no job records or executed steps. Temporary WAL formatter #11 (`50795651795`) is Queued with one queued job. Neither provides test evidence.
+- Reviewed the WAL temp cleanup implementation and existing consolidated regression file: sorted pinned-directory enumeration, descriptor-relative no-follow/nonblocking candidate opens, ENXIO socket skipping, one pinned-directory sync after partial removals, and joined candidate/sync errors are present. No new test file or source edit in this checkpoint.
+- Previous Vet compile and formatter command issues have later source corrections, but exact-HEAD confirmation remains open. Focused WAL tests, gofmt, Unit, Vet, Race, all configured Fuzz campaigns, pinned Unicode and runner smoke are not yet verified on one exact SHA.
+- Next: inspect the current run as jobs are allocated; accept the formatter result only after its actual completion, remove the temporary workflow afterward, and finish all mandatory gates on the resulting exact HEAD.
+- Whole-project completion remains **43–53% (central estimate 48%, low confidence)**. This checkpoint changes validation evidence only and does not increase M-language capability completion.
+
 ## Main checkpoint — exact-HEAD Actions dispatch still blocked (2026-12-21)
 
 - Current `main` before this documentation checkpoint: `115728b0ca96d0a3dee2a6edf35386ccb6739cc7`.

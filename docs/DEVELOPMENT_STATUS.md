@@ -1,3 +1,14 @@
+## P10-2397 — Exact-HEAD WAL recovery validation and runner queue follow-up (2026-12-21)
+
+- Current branch: `main`; reconciled HEAD: `0a93cbde0575c9694da7d8e57e24720c468880dc`.
+- Go workflow #24981 / run `50795651875` targets this exact SHA and is Pending. The Jobs API returns no job records; no formatting, unit, Vet, Race, Fuzz, Unicode, or runner-smoke step has executed on this SHA.
+- Temporary WAL formatter workflow #11 / run `50795651795` targets the same SHA and is Queued with one queued job. It has not formatted, committed, or pushed anything yet.
+- Source review of the cleanup path confirms it operates from the pinned directory descriptor, sorts entries before processing, uses descriptor-relative no-follow/nonblocking opens, skips ENXIO socket candidates, and syncs the pinned directory after any successful partial removals before returning a later candidate error. Existing regression coverage is in the existing WAL temp-cleanup test file; no new test file was added.
+- The earlier Vet `undefined: err` issue and temporary formatter shell-continuation issue have source corrections in later commits, but neither correction has exact-HEAD validation evidence yet.
+- Required focused WAL recovery/journal/temp-cleanup tests, gofmt, Unit, Vet, Race, configured Fuzz campaigns, pinned Unicode and runner smoke remain unverified. Do not count queued jobs or old-SHA passes as current acceptance.
+- Next: allow the current formatter/Go runs to obtain runners; inspect actual steps and logs. After a successful formatter commit, remove the temporary formatter workflow, then complete all gates on one exact final HEAD.
+- Whole-project estimate unchanged: 43–53% (central 48%, low confidence). This is a validation/infrastructure checkpoint, not a new M-language capability milestone.
+
 ## P10-2393 — Exact-HEAD CI partial runner allocation follow-up (2026-12-21)
 
 - Current `main` HEAD at inspection: `25c5f1383b40a1ac6ded767d552460acc737ba29`.

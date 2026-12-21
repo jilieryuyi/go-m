@@ -1,3 +1,14 @@
+## P10-2397 — Exact-HEAD WAL recovery validation and runner queue follow-up (2026-12-21)
+
+- [x] Reconcile the live `main` ref and bind the validation snapshot to HEAD `0a93cbde0575c9694da7d8e57e24720c468880dc`.
+- [x] Inspect Go workflow #24981 / run `50795651875`: it targets the exact HEAD but remains Pending with no job records or executed steps.
+- [x] Inspect temporary WAL formatter workflow #11 / run `50795651795`: it targets the same HEAD and remains Queued with one queued formatter job.
+- [x] Review the pinned-directory cleanup implementation: directory enumeration is sorted for deterministic processing; candidate opens are descriptor-relative and no-follow/nonblocking; non-file ENXIO entries are skipped; partial successful unlinks trigger one pinned-directory sync before a later candidate error is returned.
+- [x] Confirm regression coverage remains consolidated in the existing WAL temp-cleanup test file, including socket skipping, post-unlink sync failure, deterministic partial-removal ordering, and joined candidate/sync errors. No test file was added.
+- [ ] Obtain formatter completion and inspect its resulting main commit; remove the temporary formatter workflow only after the formatter has completed successfully.
+- [ ] On one exact final HEAD, execute the focused WAL recovery/journal/temp-cleanup tests, changed-file gofmt, Unit, Vet, Race, all configured Fuzz campaigns, pinned Unicode validation, and runner smoke. Fix every reproduced failure without weakening gates.
+- Status: source review and CI reconciliation checkpoints complete (5/7, 71%); executable acceptance remains open. Run #24981 has zero jobs and formatter #11 is queued; neither is a pass. The previous Vet `undefined: err` and formatter shell-continuation issues were corrected in intervening commits but are not yet confirmed on this exact HEAD.
+
 ## P10-2393 — Exact-HEAD CI partial runner allocation follow-up (2026-12-21)
 
 - [x] Reconcile current `main` HEAD and latest Go workflow run #24915 (`50789478703`), which targets `25c5f1383b40a1ac6ded767d552460acc737ba29`.
