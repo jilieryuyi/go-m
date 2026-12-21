@@ -2858,3 +2858,13 @@
 - [x] Add colocated fault cases for failures while syncing either directory after rollback; assert the original unlink and durability errors remain discoverable and the restored file is retained.
 - [ ] Run gofmt, focused retention tests, Runtime Unit/Race, Vet, Fuzz and exact-HEAD CI.
 - Status: 4/5 checkpoints complete (80%); rollback success and rollback-sync failure coverage committed, executable validation pending.
+
+
+## P10-2701 — Complete WAL quarantine cleanup operation injection (2026-12-22)
+
+- [x] Route quarantine-directory retirement through the operation-scoped remover in normal finalization and crash recovery.
+- [x] Repair the stale direct recovery-helper test call to provide the required directory-sync operation.
+- [x] Preserve both quarantine-rename and quarantine-directory cleanup errors when setup cleanup fails.
+- [x] Add colocated regression coverage proving cleanup failure is reported and the original WAL segment remains unchanged.
+- [ ] Run gofmt, focused retention tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair actionable failures.
+- Status: 4/5 checkpoints complete (80%); implementation and colocated regression committed, executable validation pending.
