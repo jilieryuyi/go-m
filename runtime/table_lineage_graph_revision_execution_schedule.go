@@ -68,6 +68,7 @@ func BuildTableLineageGraphRevisionExecutionSchedule(graph TableLineageGraph, pl
 	}
 
 	outputsByNode := make(map[string][]string, len(nodeByID))
+	neededRecompute := make(map[string]struct{}, len(recompute))
 	outputScheduleIndex := make(map[string]int, len(graph.Roots))
 	for index, root := range graph.Roots {
 		outputScheduleIndex[root.OutputName] = index
@@ -85,7 +86,13 @@ func BuildTableLineageGraphRevisionExecutionSchedule(graph TableLineageGraph, pl
 			id := queue[head]
 			if _, ok := seen[id]; ok { continue }
 			seen[id] = struct{}{}
+			if _, cached := reused[id]; cached {
+				// A cached result satisfies this dependency edge. Its inputs are
+				// irrelevant to this output unless another output reaches them.
+				continue
+			}
 			if _, ok := recompute[id]; ok {
+				neededRecompute[id] = struct{}{}
 				outputsByNode[id] = append(outputsByNode[id], root.OutputName)
 			}
 			queue = append(queue, dependencies[id]...)
@@ -93,12 +100,12 @@ func BuildTableLineageGraphRevisionExecutionSchedule(graph TableLineageGraph, pl
 	}
 	for id := range outputsByNode { sort.Strings(outputsByNode[id]) }
 
-	remainingDependencies := make(map[string]int, len(recompute))
-	consumers := make(map[string][]string, len(recompute))
-	for id := range recompute { remainingDependencies[id] = 0 }
+	remainingDependencies := make(map[string]int, len(neededRecompute))
+	consumers := make(map[string][]string, len(neededRecompute))
+	for id := range neededRecompute { remainingDependencies[id] = 0 }
 	for _, edge := range graph.Edges {
-		if _, consumer := recompute[edge.From]; !consumer { continue }
-		if _, dependency := recompute[edge.To]; !dependency { continue }
+		if _, consumer := neededRecompute[edge.From]; !consumer { continue }
+		if _, dependency := neededRecompute[edge.To]; !dependency { continue }
 		remainingDependencies[edge.From]++
 		consumers[edge.To] = append(consumers[edge.To], edge.From)
 	}
@@ -128,8 +135,8 @@ func BuildTableLineageGraphRevisionExecutionSchedule(graph TableLineageGraph, pl
 		scheduledNodeCount += len(stageNodes)
 		sort.Strings(ready)
 	}
-	if scheduledNodeCount != len(recompute) {
-		return TableLineageGraphRevisionExecutionSchedule{}, fmt.Errorf("lineage graph contains a dependency cycle among recompute nodes")
+	if scheduledNodeCount != len(neededRecompute) {
+		return TableLineageGraphRevisionExecutionSchedule{}, fmt.Errorf("lineage graph contains a dependency cycle among required recompute nodes")
 	}
 	for id := range reused { result.ReusedNodeIDs = append(result.ReusedNodeIDs, id) }
 	sort.Strings(result.ReusedNodeIDs)

@@ -107,3 +107,52 @@ func TestBuildTableLineageGraphRevisionExecutionScheduleStableAcrossGraphStorage
 		t.Fatalf("schedule changed with graph storage order\nfirst:  %#v\nsecond: %#v", first, second)
 	}
 }
+
+
+func TestBuildTableLineageGraphRevisionExecutionScheduleStopsAtCachedIntermediatePerOutput(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{
+			{OutputName: "out-cached", NodeID: "root-cached"},
+			{OutputName: "out-live", NodeID: "root-live"},
+		},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root-cached", PlanNodeID: "pc", Operation: "Project", Column: "out-cached"},
+			{ID: "root-live", PlanNodeID: "pl", Operation: "Project", Column: "out-live"},
+			{ID: "cached-middle", PlanNodeID: "cm", Operation: "Transform", Column: "shared"},
+			{ID: "uncached-leaf", PlanNodeID: "leaf", Operation: "Source", Column: "value", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root-cached", To: "cached-middle"},
+			{From: "cached-middle", To: "uncached-leaf"},
+			{From: "root-live", To: "uncached-leaf"},
+		},
+	}
+	plan := TableLineageGraphRevisionExecutionPlan{
+		Recompute: []TableLineageNodeExecutionDecision{
+			{NodeID: "root-cached"},
+			{NodeID: "root-live"},
+			{NodeID: "uncached-leaf"},
+		},
+		Reusable: []TableLineageCachedNodeLookup{
+			{AfterNodeID: "cached-middle", Hit: true, Value: "cached-result"},
+		},
+	}
+
+	got, err := BuildTableLineageGraphRevisionExecutionSchedule(graph, plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"uncached-leaf", "root-cached", "root-live"}; !reflect.DeepEqual(got.StagesNodes(), want) {
+		t.Fatalf("scheduled nodes = %v, want %v", got.StagesNodes(), want)
+	}
+	wantOutputs := []TableLineageOutputExecutionSchedule{
+		{OutputName: "out-cached", NodeIDs: []string{"root-cached"}},
+		{OutputName: "out-live", NodeIDs: []string{"uncached-leaf", "root-live"}},
+	}
+	if !reflect.DeepEqual(got.Outputs, wantOutputs) {
+		t.Fatalf("output schedules = %#v, want %#v", got.Outputs, wantOutputs)
+	}
+	if !reflect.DeepEqual(got.ReusedNodeIDs, []string{"cached-middle"}) {
+		t.Fatalf("reused nodes = %v, want [cached-middle]", got.ReusedNodeIDs)
+	}
+}
