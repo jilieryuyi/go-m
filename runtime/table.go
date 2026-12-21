@@ -649,7 +649,7 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 				}
 				fields = materialized
 			} else {
-				deferred, normalizeErr := normalizeLazyTableRow(columnCopy, row, rowIndex)
+				deferred, normalizeErr := normalizeLazyTableRowWithIndexes(columnCopy, indexes, row, rowIndex)
 				if normalizeErr != nil {
 					return nil, normalizeErr
 				}
@@ -673,9 +673,12 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 // schema index and reservation. Keeping this primitive shared ensures eager
 // construction and streaming validation apply identical field ordering,
 // optionality, and structural type checks without constructing a one-row Table.
-func normalizeTableRowWithIndexes(columns []TableColumn, indexes map[string]int, row Value, rowIndex int, context *EvaluationContext, reservation *retainedByteReservation) (Value, error) {
+func normalizeTableRowWithIndexes(columns []TableColumn, indexes map[string]int, row Value, rowIndex int, context *EvaluationContext, reservation *retainedByteReservation) (normalized Value, resultErr error) {
 	if context == nil {
 		context = NewEvaluationContext()
+	}
+	if reservation == nil {
+		return Value{}, fmt.Errorf("table row %d normalization requires a reservation", rowIndex)
 	}
 	if err := context.HostContext().Err(); err != nil {
 		return Value{}, fmt.Errorf("table row %d: %w", rowIndex, err)
@@ -692,11 +695,7 @@ func normalizeTableRowWithIndexes(columns []TableColumn, indexes map[string]int,
 			}
 			fields = materialized
 		} else {
-			deferred, err := normalizeLazyTableRowWithIndexes(columns, indexes, row, rowIndex)
-			if err != nil {
-				return Value{}, err
-			}
-			return deferred, nil
+			return normalizeLazyTableRowWithIndexes(columns, indexes, row, rowIndex)
 		}
 	}
 	if err := reserveTableConversionBytesWithReservation(reservation, 1, int64(len(columns)), "Table row normalization"); err != nil {
@@ -709,15 +708,23 @@ func normalizeTableRowWithIndexes(columns []TableColumn, indexes map[string]int,
 	if err := reservation.Reserve(stagingBytes); err != nil {
 		return Value{}, fmt.Errorf("table row %d staging allocation: %w", rowIndex, err)
 	}
+	stagingReserved := true
+	defer func() {
+		if !stagingReserved {
+			return
+		}
+		if err := reservation.ReleaseBytes(stagingBytes); err != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("table row %d staging release: %w", rowIndex, err))
+			normalized = Value{}
+		}
+	}()
 	values := make([]Value, len(columns))
 	for _, field := range fields {
 		index, exists := indexes[field.Name]
 		if !exists {
-			_ = reservation.ReleaseBytes(stagingBytes)
 			return Value{}, fmt.Errorf("table row %d has unknown column %q", rowIndex, field.Name)
 		}
 		if !field.Value.IsValid() {
-			_ = reservation.ReleaseBytes(stagingBytes)
 			return Value{}, fmt.Errorf("table row %d column %q contains an invalid value", rowIndex, field.Name)
 		}
 		values[index] = field.Value
@@ -727,31 +734,31 @@ func normalizeTableRowWithIndexes(columns []TableColumn, indexes map[string]int,
 		value := values[index]
 		if !value.IsValid() {
 			if !column.Optional {
-				_ = reservation.ReleaseBytes(stagingBytes)
 				return Value{}, fmt.Errorf("table row %d is missing required column %q", rowIndex, column.Name)
 			}
 			value = NullValue()
 		} else if column.Type != nil {
 			matches, err := valueMatchesType(value, *column.Type, context)
 			if err != nil {
-				_ = reservation.ReleaseBytes(stagingBytes)
 				return Value{}, fmt.Errorf("table row %d column %q: %w", rowIndex, column.Name, err)
 			}
 			if !matches {
-				_ = reservation.ReleaseBytes(stagingBytes)
 				return Value{}, fmt.Errorf("table row %d column %q: value does not conform to %s: %w", rowIndex, column.Name, column.Type.String(), ErrTypeMismatch)
 			}
 		}
 		ordered[index] = RecordField{Name: column.Name, Value: value}
 	}
-	normalized, err := recordValueOwned(ordered)
-	if releaseErr := reservation.ReleaseBytes(stagingBytes); releaseErr != nil {
-		err = errors.Join(err, fmt.Errorf("table row %d staging release: %w", rowIndex, releaseErr))
+	normalized, resultErr = recordValueOwned(ordered)
+	if resultErr == nil {
+		// Release staging before the caller transfers the output reservation.
+		if err := reservation.ReleaseBytes(stagingBytes); err != nil {
+			resultErr = fmt.Errorf("table row %d staging release: %w", rowIndex, err)
+			normalized = Value{}
+		} else {
+			stagingReserved = false
+		}
 	}
-	if err != nil {
-		return Value{}, err
-	}
-	return normalized, nil
+	return normalized, resultErr
 }
 
 func normalizeLazyTableRowWithIndexes(columns []TableColumn, indexes map[string]int, row Value, rowIndex int) (Value, error) {
