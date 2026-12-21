@@ -1856,3 +1856,12 @@
 - Added `TestWALManifestTempCleanupPreservesReplacementMovedIntoQuarantineV1` in the existing Manifest Store test file.
 - Commits: implementation `e77cd11bf53020379106d737c0ea9504e927960e`; regression `1fc6115590f1a2f50a49590d52cc418a743d1b7b`; plan `eaa841d78450373533fd91cbc1752e6969bd522a`.
 - P10-2712: 4/5 (80%). gofmt, focused tests, broader Go validation and exact-HEAD CI remain unverified.
+
+
+## 2026-12-22 continuation — Retention CAS lock-release error propagation
+
+- Audited `CompareAndSwapRetention` against the ordinary Manifest CAS and load paths. Unlike those paths, retention CAS used a bare `defer lock()`, silently discarding lock release errors including the parent-directory durability barrier failure.
+- Changed retention CAS to use a named return and join lock-release failures with any primary operation error. This preserves the important distinction that the manifest may already be durably/atomically installed even though lock-release durability failed.
+- Added `TestWALManifestRetentionCASV1PropagatesLockReleaseDirectorySyncFailure` to the existing retention CAS test file. It verifies that the installed next manifest is observable and that the injected release sync failure is returned.
+- Commits: implementation `f2f876a4ad4428b9a8ea950c5bfd9df50b4ff37a`, import `84c5a0242bb2259eb06334d4282909cde087a754`, regression `845cec75b2d8e359a2aa9e17978e2f57811011f3`, plan `6de01ccc3cc31ef32788148154e0541557678a33`.
+- P10-2713: 3/4 (75%). gofmt, focused tests, broader Go validation and exact-HEAD CI remain unverified.
