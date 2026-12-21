@@ -587,3 +587,10 @@
 - Added colocated regression for a panic from the primary factory after dependency acquisition.
 - Asserts dependency cleanup, provisional graph rollback, empty resource state, valid invariants and successful retry with a different dependency.
 - No production changes or new test files. Validation pending; P10-2549: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2550 dependency factory panic rollback
+
+- Added colocated regression for a panic in a later dependency factory after an earlier dependency lease has been acquired.
+- Asserts exactly-once rollback cleanup, primary factory suppression, empty graph/resource state, valid invariants and successful replacement acquisition.
+- No production changes or new test files. Validation pending; P10-2550: 2/3 (67%).
