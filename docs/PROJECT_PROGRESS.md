@@ -1023,3 +1023,9 @@
 - Fixed four temporary tombstone persistence failure branches to preserve both the initiating chmod/write/short-write/sync error and any Close error.
 - Extended the existing WAL rotation cleanup regression to cover chmod, write, short-write, and sync failures combined with Close failure; every case checks both causes and exactly-once close.
 - Test execution remains pending; no pass is claimed.
+
+
+## 2026-12-22 — WAL Manifest atomic temp-file close error propagation
+- Fixed four pre-rename persistence failure branches to retain both the primary chmod/write/short-write/Sync error and a simultaneous Close failure.
+- Added colocated table-driven regression coverage for both error identities and exactly-once Close; no new test file.
+- Test execution remains pending; no pass is claimed. P10-2616: 3/4 (75%).
