@@ -132,6 +132,46 @@ func TestResourcePoolCloseCleansIdleEntriesWhileOtherLeaseIsActive(t *testing.T)
 	}
 }
 
+// Close runs independent resource cleanups in stable key order.
+func TestResourcePoolCloseCleansEntriesInKeyOrder(t *testing.T) {
+	pool := NewResourcePool()
+	var mu sync.Mutex
+	var cleaned []string
+	calls := make(map[string]int)
+	for _, key := range []string{"zeta", "alpha", "middle"} {
+		key := key
+		lease, _, err := pool.Acquire(context.Background(), key, func(context.Context) (any, func(context.Context) error, error) {
+			return key, func(context.Context) error {
+				mu.Lock()
+				defer mu.Unlock()
+				calls[key]++
+				if calls[key] == 1 {
+					return errors.New("retain until Close")
+				}
+				cleaned = append(cleaned, key)
+				return nil
+			}, nil
+		})
+		if err != nil {
+			t.Fatalf("Acquire %s: %v", key, err)
+		}
+		if err := lease.Release(context.Background()); err == nil {
+			t.Fatalf("Release %s: expected retained cleanup failure", key)
+		}
+	}
+
+	if err := pool.Close(context.Background()); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	want := []string{"alpha", "middle", "zeta"}
+	if !reflect.DeepEqual(cleaned, want) {
+		t.Fatalf("cleanup order = %v, want %v", cleaned, want)
+	}
+	if stats := pool.Stats(); !stats.Closed || stats.Entries != 0 {
+		t.Fatalf("stats after Close = %+v, want closed empty pool", stats)
+	}
+}
+
 func TestResourcePoolCanceledWaiterDoesNotCreateDuplicate(t *testing.T) {
 	pool := NewResourcePool()
 	entered := make(chan struct{})
