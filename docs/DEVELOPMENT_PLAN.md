@@ -1,3 +1,12 @@
+## P10-2345 — Preserve Equality cleanup diagnostics across frame retries
+
+- [x] Reuse the existing staggered Equality cleanup test suite; add a two-frame case with a completed diagnostic in the earlier frame and a retryable child in the later frame.
+- [x] Assert the completed callback is not replayed, the pending frame and shared reservation remain owned until retry, and the diagnostic remains observable after recovery and repeated Close.
+- [ ] Run gofmt, focused Equality cleanup tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI; repair any failures.
+- Status: 2/3 checkpoints complete (67%); executable validation pending.
+
+See `docs/P10-2345.md`.
+
 ## P10-2324 — Preserve pipeline source ownership across repeated Close failures
 
 - [x] Add a repeated-failure source fixture to the existing explicit-close pipeline suite.
