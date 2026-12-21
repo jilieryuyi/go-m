@@ -9607,6 +9607,28 @@ func TestValidatingIteratorLazyNormalizationRetainsAndReleasesReservation(t *tes
 	}
 }
 
+func BenchmarkNormalizeLazyTableRowSparseSchema(b *testing.B) {
+	const columnCount = 4096
+	columns := make([]TableColumn, columnCount)
+	indexes := make(map[string]int, columnCount)
+	for index := range columns {
+		name := fmt.Sprintf("column_%04d", index)
+		columns[index] = TableColumn{Name: name, Optional: true}
+		indexes[name] = index
+	}
+	row := lazyRecordValue([]LazyRecordField{
+		{Name: "column_3072", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil })},
+		{Name: "column_0010", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(2), nil })},
+	})
+	b.ReportAllocs()
+	b.ResetTimer()
+	for iteration := 0; iteration < b.N; iteration++ {
+		if _, err := normalizeLazyTableRowWithIndexes(columns, indexes, row, 0); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 func BenchmarkValidatingIteratorNormalizeRows(b *testing.B) {
 	const rowCount = 1024
 	rows := make([]Value, rowCount)

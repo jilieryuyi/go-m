@@ -755,31 +755,34 @@ func normalizeTableRowWithIndexes(columns []TableColumn, indexes map[string]int,
 }
 
 func normalizeLazyTableRowWithIndexes(columns []TableColumn, indexes map[string]int, row Value, rowIndex int) (Value, error) {
-	slots := make([]LazyRecordField, len(columns))
-	for _, field := range row.lazyFields {
-		index, exists := indexes[field.Name]
-		if !exists {
+	// Copy only the fields actually present in this projection. A schema-sized
+	// slot array wastes memory when a wide source is narrowed to a few columns.
+	ordered := append([]LazyRecordField(nil), row.lazyFields...)
+	for _, field := range ordered {
+		if _, exists := indexes[field.Name]; !exists {
 			return Value{}, fmt.Errorf("table row %d has unknown column %q", rowIndex, field.Name)
-		}
-		if slots[index].Thunk != nil {
-			return Value{}, fmt.Errorf("table row %d has duplicate column %q", rowIndex, field.Name)
 		}
 		if field.Thunk == nil {
 			return Value{}, fmt.Errorf("table row %d column %q has no deferred value", rowIndex, field.Name)
 		}
-		slots[index] = LazyRecordField{Name: field.Name, Thunk: field.Thunk}
 	}
-	// A nil thunk is invalid above, so the slot itself is the presence marker;
-	// avoid allocating a second schema-sized bool slice for every lazy row.
-	ordered := make([]LazyRecordField, 0, len(row.lazyFields))
-	for index, column := range columns {
-		if slots[index].Thunk == nil {
-			if !column.Optional {
-				return Value{}, fmt.Errorf("table row %d is missing required column %q", rowIndex, column.Name)
-			}
+	sort.Slice(ordered, func(i, j int) bool {
+		return indexes[ordered[i].Name] < indexes[ordered[j].Name]
+	})
+	for index := 1; index < len(ordered); index++ {
+		if ordered[index-1].Name == ordered[index].Name {
+			return Value{}, fmt.Errorf("table row %d has duplicate column %q", rowIndex, ordered[index].Name)
+		}
+	}
+	fieldIndex := 0
+	for _, column := range columns {
+		if fieldIndex < len(ordered) && ordered[fieldIndex].Name == column.Name {
+			fieldIndex++
 			continue
 		}
-		ordered = append(ordered, slots[index])
+		if !column.Optional {
+			return Value{}, fmt.Errorf("table row %d is missing required column %q", rowIndex, column.Name)
+		}
 	}
 	return lazyRecordValue(ordered), nil
 }
