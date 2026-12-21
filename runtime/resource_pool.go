@@ -737,6 +737,9 @@ func (p *ResourcePool) Close(ctx context.Context) error {
 	if busy {
 		failures = append(failures, ErrResourcePoolBusy)
 	}
+	if err := ctx.Err(); err != nil {
+		failures = append(failures, err)
+	}
 	if len(failures) != 0 {
 		return errors.Join(failures...)
 	}
