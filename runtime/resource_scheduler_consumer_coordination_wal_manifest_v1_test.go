@@ -497,7 +497,7 @@ type walManifestPrimaryAndCloseCountedTempV1 struct {
 	closeCalls *int
 }
 func (f *walManifestPrimaryAndCloseCountedTempV1) Close() error {
-	*f.closeCalls++
+	*f.closeCalls = *f.closeCalls + 1
 	return f.walManifestPrimaryAndCloseFaultTempV1.Close()
 }
 
