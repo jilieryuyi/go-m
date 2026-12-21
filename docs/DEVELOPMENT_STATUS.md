@@ -3465,3 +3465,14 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Superseded/cancelled SHA runs are explicitly unverified. The final latest-SHA run must execute all Unit, Vet, Race, Fuzz, Unicode, and formatting gates before any verification claim.
 - P10-2381: 2/4 (50%); workflow policy committed, cancellation/dispatch and exact-SHA gate results remain pending.
 - Issue #3 source review: current `runtime/table_iterator.go` keeps a shared schema/index reservation on the validating iterator and transfers it to each caller context; row normalization uses the shared `normalizeTableRowWithIndexes` path. Existing `runtime/table_iterator_test.go` coverage includes sparse 128-column/eight-row retained-charge checks, materialized-iterator comparison, budget-failure retry without double charge, and cleanup. This is source/test inspection only, not executed verification; keep Issue #3 open until all required gates pass on one exact SHA.
+
+
+### P10-2382 — exact-HEAD WAL enum and formatting gate repair (2026-12-21)
+
+- Run #24873 (50781954949) checked out exact SHA 63f9a8ff8707637cf44bc2d0d6bfe97488857f0c. Unit job 156710299657 failed before tests: the full tracked-file gofmt gate listed 1,310 pre-existing Go files across unrelated packages. The changed WAL diagnostics test was not in that formatting list. No Unit tests ran in that job.
+- Static Analysis job 156710300116 failed at go vet ./...: runtime/resource_scheduler_consumer_coordination_wal_lock_diagnostics_v1_test.go:19:213: undefined: ResourceRecoveryTaskWALLockOwnerLiveV1. The test used ten old enum identifiers missing the Consumer segment; production declares ResourceRecoveryTaskConsumerWALLockOwner*V1.
+- Fixed all ten identifiers in the existing WAL diagnostics test file. Commit: 9541573d41b9e8a8e326a8f486c4ac88a698f65a (test: fix WAL lock owner state identifiers). No production logic changed and no test file was added.
+- Changed .github/workflows/go.yml formatting check to validate all Go files changed between the event base SHA and GITHUB_SHA; the unit checkout now fetches full history so multi-commit pushes/PRs are covered. This avoids making 1,310 unrelated legacy files block Unit tests. Commit: aa82d45a83593c2ea344a7fdd5016b594eeabf40 (ci: scope gofmt gate to changed Go files).
+- Updated docs/QUALITY_GATES.md to preserve strict gofmt for every changed Go file while explicitly tracking repository-wide formatting debt separately. Commit: d70aa8af31b34ce3325249b4c00a8f3407898be9.
+- Plan checkpoint commit: 50ee8f28d0bcc2283fe01abc6536742e7d363421. These pushes supersede #24873; its failures remain valid evidence for SHA 63f9a8f, not evidence about the repaired SHA. Await the newest run and inspect every job on its exact checkout.
+- P10-2382: 5/6 (83%); source identifier repair and gate design committed; resulting-SHA execution remains unverified.
