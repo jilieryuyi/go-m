@@ -659,6 +659,13 @@ func (m *ResourceManager) RetryFailedCleanups(ctx context.Context) ([]ResourceCl
 			break
 		}
 		pool := pools[name]
+		if pool == nil {
+			err := fmt.Errorf("resource pool %q is nil", name)
+			results = append(results, ResourceCleanupRetryResult{Pool: name, Error: err.Error()})
+			failures = append(failures, err)
+			m.recordAudit("cleanup-retry", name, "", "manager-recovery", err)
+			continue
+		}
 		type cleanupSnapshot struct {
 			key   string
 			entry *resourcePoolEntry
