@@ -3129,3 +3129,12 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Local clone remains unavailable in this environment (`github.com` DNS resolution failed); do not claim local Go tests or gofmt ran.
 - Incremental next focus: P10-2369, fused Filter/Project/Distinct parity. Existing module test files already contain lifecycle, cancellation, predicate-order and retained-budget transfer coverage; extend those files rather than adding test files.
 - P10-2368 remains open pending exact-HEAD Unit Tests, Race, Fuzz completion and final CI evidence. P10-2369 starts at 0%; no implementation completion is claimed.
+
+
+### P10-2369 implementation increment — preserve Distinct reservation identity on zero-byte rebind
+
+- Race-suite triage isolated a deterministic contract mismatch in `distinctTableIterator.reserveResource`: a zero-byte context rebind allocated a replacement reservation token and released the original token. The existing consolidated regression `TestFusedFilterProjectDistinctBudgetTransferFailureIsRetryable` retains the original token and requires a successful retry to move that same token to the new context.
+- Changed zero-byte rebinds to call the existing token's `Transfer(context)` method in place. The destination transfer still leaves the old owner unchanged on failure; successful transfer preserves token identity and its exact byte balance.
+- Kept the reserve-combined-balance-before-release path for rebinds that add new retained bytes, so a failed admission does not prematurely move the prior charge.
+- Modified only `runtime/table_iterator.go`; reused existing tests in `runtime/table_pipeline_fusion_distinct_budget_transfer_retry_test.go`. No new test file and no weakened assertions.
+- Progress: production correction 1/6 checkpoints (17%); exact-HEAD focused/full/Race/Vet/Fuzz/Unicode validation remains pending. No test pass is claimed.

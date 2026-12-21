@@ -2745,10 +2745,17 @@ func (it *distinctTableIterator) reserveResource(context *EvaluationContext, kin
 		if err := it.resourceReservation.Reserve(bytes); err != nil {
 			return err
 		}
+	} else if bytes == 0 {
+		// A zero-byte rebind is only an ownership transfer. Keep the existing
+		// token stable so callers and cleanup paths continue to observe the
+		// same reservation object after a successful context switch.
+		if err := it.resourceReservation.Transfer(context); err != nil {
+			return err
+		}
 	} else {
-		// Rebinding to a new context replaces the token so the previous
-		// reservation's balance is explicitly released and the new token owns
-		// the complete retained charge. Failure leaves the old owner intact.
+		// When new retained bytes are added during a context switch, reserve
+		// the combined balance before releasing the old token. This keeps a
+		// failed admission from moving the existing charge to the new owner.
 		previous := it.resourceReservation
 		reservation := newRetainedByteReservation(context)
 		if err := reservation.Reserve(previous.Bytes() + bytes); err != nil {
