@@ -270,3 +270,9 @@
 
 - P10-2492 extends M-source integration coverage to global grouping (`Table.Group` with no key columns), ensuring OnGroup sees an empty key list and still receives aggregation descriptors.
 - The regression is colocated with existing OnGroup tests; no additional test file. Runtime behavior is unchanged; CI validation remains pending.
+
+
+## 2026-12-22 — Table.View OnGroup key-order contract
+
+- P10-2493 closes an integration-test gap: OnGroup now has explicit coverage that two requested grouping keys retain their original order, alongside aggregation descriptors.
+- The test is added to the existing M-source Table.View integration file. No extra test file; CI validation remains pending.

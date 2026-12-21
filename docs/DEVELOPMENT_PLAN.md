@@ -490,3 +490,11 @@
 - [x] Add an M-source integration regression in the existing runtime/m_source_table_view_integration_test.go. It verifies OnGroup receives an empty key list, preserves the aggregation descriptor, and returns the single global aggregate result.
 - [ ] Run gofmt, focused Table.View M-source tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (67%); grouped regression and tracking committed, exact-HEAD validation pending.
+
+
+## P10-2493 — Table.View OnGroup multiple-key ordering (2026-12-22)
+
+- [x] Compare existing ordering regressions for OnDistinct, OnSort, OnSelectColumns and OnJoin with OnGroup coverage; identify that OnGroup key normalization was tested for membership but not preservation of caller-specified order.
+- [x] Add an M-source integration regression beside existing OnGroup tests. It asserts the exact two-key order and aggregation descriptor before returning the locally grouped table.
+- [ ] Run gofmt, focused Table.View M-source tests and exact-HEAD Runtime Unit/full Unit/Vet/Race/configured Fuzz/Unicode/Runner-smoke; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (67%); grouped regression and tracking committed, exact-HEAD validation pending.

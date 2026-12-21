@@ -348,3 +348,11 @@
 - Test is grouped with existing OnGroup integration coverage in runtime/m_source_table_view_integration_test.go; no new test file or production behavior change.
 - Exact-HEAD execution is pending; latest main before this change was 3592ee3bf9ecd1712e602e01a80a7a69a228b0e5 and Go #25222 was Pending with no jobs.
 - P10-2492: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2493 OnGroup key ordering
+
+- Added an M-source regression verifying OnGroup preserves the order of multiple grouping keys (id, then region) and still supplies the expected aggregation descriptor.
+- Test is colocated with existing Table.View OnGroup/ordering integration tests; no new test file or production code change.
+- Previous exact HEAD 050523e34d937457e4b3ace56896d6bcaa81630f had Go #25223 pending with no jobs available; validation for this new HEAD is pending.
+- P10-2493: 2/3 (67%).

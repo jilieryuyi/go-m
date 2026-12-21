@@ -820,6 +820,30 @@ func TestMSourceTableViewOnGroupReceivesAggregationDescriptors(t *testing.T) {
 }
 
 
+func TestMSourceTableViewOnGroupPreservesMultipleKeyOrder(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({
+			[id = 1, region = "north", amount = 10],
+			[id = 1, region = "south", amount = 20],
+			[id = 2, region = "north", amount = 5]
+		}),
+		view = Table.View(base, [OnGroup = (keys as list, aggregates as list) =>
+			if List.Count(keys) = 2
+				and keys{0} = "id"
+				and keys{1} = "region"
+				and List.Count(aggregates) = 1
+				and aggregates{0}{0} = "total"
+			then Table.Group(base, {"id", "region"}, {{"total", each List.Sum([amount]), type number}})
+			else error "unexpected OnGroup key order"])
+	in
+		Table.RowCount(Table.Group(view, {"id", "region"}, {{"total", each List.Sum([amount]), type number}}))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "3" {
+		t.Fatalf("OnGroup multi-key order result=%v, want 3", value)
+	}
+}
+
+
 func TestMSourceTableViewOnDistinctPreservesMultipleColumnOrder(t *testing.T) {
 	source := `let
 		base = Table.FromRecords({[id = 1, name = "a"], [id = 1, name = "b"], [id = 2, name = "a"]}),
