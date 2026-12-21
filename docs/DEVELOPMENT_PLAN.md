@@ -2913,3 +2913,14 @@
 - [ ] Run gofmt, the focused quarantine substitution/retention tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI. GitHub Actions currently has no allocated jobs; do not claim executable validation.
 - [ ] Review the remaining path-based Lstat-to-remove race and determine whether directory-handle-relative removal is needed for the supported platforms.
 - Status: 5/7 checkpoints complete (71%); identity-checked cleanup and direct regression coverage are committed, executable validation and portable race-hardening review remain open.
+
+
+## P10-2709 — Guard recovery-time WAL quarantine directory retirement (2026-12-22)
+
+- [x] Audit all recovery-time quarantine-directory removal sites and identify both empty-directory retirement and post-segment-recovery cleanup as bypasses of the P10-2708 identity guard.
+- [x] Capture each discovered quarantine directory's filesystem identity before inspecting its candidate and route both recovery cleanup paths through `removeWALRetentionQuarantineDirectoryIfUnchangedV1`.
+- [x] Add a colocated regression that substitutes an empty quarantine directory with a symlink after the directory sync boundary and asserts the replacement symlink and original directory are preserved.
+- [x] Keep the regression in the existing WAL retention test file; no additional test file.
+- [ ] Run gofmt, focused WAL retention tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair actionable failures.
+- [ ] Review the remaining Lstat-to-remove race and define platform-specific directory-handle-relative hardening or explicitly document the residual threat boundary.
+- Status: 4/6 checkpoints complete (67%); recovery cleanup sites and deterministic substitution regression committed; executable validation and atomic directory-relative removal review remain open.
