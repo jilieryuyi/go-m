@@ -150,6 +150,20 @@ func TestJoinDistinctGroupCloseRetriesRefundAfterContextHandoff(t *testing.T) {
 	if leftCloses != 1 || rightCloses != 1 {
 		t.Fatalf("leaf Close counts after retry=(%d,%d), want still 1/1", leftCloses, rightCloses)
 	}
+	// A completed refund retry must be terminal: another Close cannot
+	// refund the same retained reservation twice or revisit leaf resources.
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("repeated Close after successful refund retry: %v", err)
+	}
+	if got := receiver.BytesConsumed(); got != 0 {
+		t.Fatalf("receiver context after repeated Close=%d, want 0", got)
+	}
+	if got := origin.BytesConsumed(); got != 0 {
+		t.Fatalf("origin context after repeated Close=%d, want 0", got)
+	}
+	if leftCloses != 1 || rightCloses != 1 {
+		t.Fatalf("leaf Close counts after repeated Close=(%d,%d), want still 1/1", leftCloses, rightCloses)
+	}
 	if leftOpens != 1 || rightOpens != 1 {
 		t.Fatalf("leaf open counts=(%d,%d), want 1/1", leftOpens, rightOpens)
 	}
