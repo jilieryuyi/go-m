@@ -736,3 +736,10 @@
 - Hardened manager-wide failed-cleanup recovery so nil and relocated pool entries produce deterministic per-resource diagnostics and audit records rather than being silently omitted.
 - Recovery continues across independent entries, preserving cleanup progress for valid resources. Regression coverage reuses runtime/resource_manager_test.go.
 - Exact-HEAD tests and CI validation pending; no test pass claimed.
+
+
+## 2026-12-22 — P10-2578 stale corruption snapshot revalidation
+
+- Prevented manager-wide cleanup recovery from reporting stale nil/mismatched-entry diagnostics after another goroutine has repaired or replaced the affected pool slot.
+- Revalidation is performed under the pool mutex against the exact captured entry identity. Regression tests reuse runtime/resource_manager_test.go.
+- Exact-HEAD tests and CI validation pending; no test pass claimed.

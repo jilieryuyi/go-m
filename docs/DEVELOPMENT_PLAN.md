@@ -1725,3 +1725,12 @@
 - [x] Add TestResourceManagerRetryFailedCleanupsReportsCorruptEntriesAndContinues to the existing runtime/resource_manager_test.go; verify sorted diagnostics, no callback for corrupted entries, successful later recovery, and audit ordering.
 - [ ] Run gofmt, focused regression, ResourceManager/ResourcePool tests, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI logs and fix actionable failures.
 - Status: 3/4 checkpoints complete (implementation and colocated regression committed; exact-HEAD execution and CI validation pending).
+
+
+## P10-2578 — Revalidate corrupt cleanup-recovery snapshots (2026-12-22)
+
+- [x] Audit the P10-2577 manager recovery snapshot: corrupt nil/mismatched entries were diagnosed from the captured snapshot without checking whether another goroutine repaired or replaced the slot before reporting.
+- [x] Revalidate the exact map slot under the pool mutex before returning a corruption failure; removed/replaced snapshots are treated as stale and cannot report a false current failure.
+- [x] Add TestResourceManagerRecoveryCorruptionSnapshotIgnoresConcurrentRepair beside the existing ResourceManager tests, covering both nil and mismatched-entry snapshots and their repaired/removed forms.
+- [ ] Run gofmt, focused regression, ResourceManager/ResourcePool tests, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI logs and repair actionable failures.
+- Status: 3/4 checkpoints complete (implementation and colocated regression committed; exact-HEAD execution and CI validation pending).

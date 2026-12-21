@@ -3865,3 +3865,35 @@ func TestResourceManagerRetryFailedCleanupsReportsCorruptEntriesAndContinues(t *
 		t.Fatalf("recovery audit events = %+v, want deterministic per-entry audit", recoveryEvents)
 	}
 }
+
+
+func TestResourceManagerRecoveryCorruptionSnapshotIgnoresConcurrentRepair(t *testing.T) {
+	pool := NewResourcePool()
+	mismatched := &resourcePoolEntry{key: "old-key", leases: make(map[uint64]resourceLeaseInfo)}
+	pool.mu.Lock()
+	pool.entries["relocated"] = mismatched
+	pool.entries["nil-entry"] = nil
+	pool.mu.Unlock()
+
+	if err := resourceRecoverySnapshotError(pool, "relocated", mismatched); err == nil ||
+		!strings.Contains(err.Error(), `resource map key "relocated" does not match entry key "old-key"`) {
+		t.Fatalf("mismatched snapshot error = %v, want deterministic identity diagnostic", err)
+	}
+	if err := resourceRecoverySnapshotError(pool, "nil-entry", nil); err == nil ||
+		!strings.Contains(err.Error(), `resource "nil-entry" has a nil entry`) {
+		t.Fatalf("nil snapshot error = %v, want deterministic nil-entry diagnostic", err)
+	}
+
+	// Repair both map slots after snapshot capture. The old diagnostics must
+	// not be reported against a healthy replacement or a removed entry.
+	pool.mu.Lock()
+	delete(pool.entries, "nil-entry")
+	pool.entries["relocated"] = &resourcePoolEntry{key: "relocated", leases: make(map[uint64]resourceLeaseInfo)}
+	pool.mu.Unlock()
+	if err := resourceRecoverySnapshotError(pool, "relocated", mismatched); err != nil {
+		t.Fatalf("repaired mismatched snapshot error = %v, want stale snapshot ignored", err)
+	}
+	if err := resourceRecoverySnapshotError(pool, "nil-entry", nil); err != nil {
+		t.Fatalf("removed nil snapshot error = %v, want stale snapshot ignored", err)
+	}
+}

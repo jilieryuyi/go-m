@@ -692,7 +692,9 @@ func (m *ResourceManager) RetryFailedCleanups(ctx context.Context) ([]ResourceCl
 		for _, snapshot := range snapshots {
 			result := ResourceCleanupRetryResult{Pool: name, Key: snapshot.key}
 			err := snapshot.err
-			if err == nil {
+			if err != nil {
+				err = resourceRecoverySnapshotError(pool, snapshot.key, snapshot.entry)
+			} else {
 				err = retryCleanupFromSnapshot(ctx, pool, snapshot.key, snapshot.entry)
 			}
 			if err != nil {
@@ -718,6 +720,28 @@ func (m *ResourceManager) RetryFailedCleanups(ctx context.Context) ([]ResourceCl
 // an old recovery attempt to a replacement resource.
 func retryCleanupFromSnapshot(ctx context.Context, pool *ResourcePool, key string, expected *resourcePoolEntry) error {
 	return pool.retryCleanup(ctx, key, expected)
+}
+
+// resourceRecoverySnapshotError revalidates a corrupt snapshot before reporting
+// it. A concurrent repair or replacement makes the snapshot stale, not a
+// current recovery failure.
+func resourceRecoverySnapshotError(pool *ResourcePool, key string, expected *resourcePoolEntry) error {
+	if pool == nil {
+		return fmt.Errorf("nil M resource pool")
+	}
+	pool.mu.Lock()
+	defer pool.mu.Unlock()
+	entry, exists := pool.entries[key]
+	if !exists || entry != expected {
+		return nil
+	}
+	if entry == nil {
+		return fmt.Errorf("resource %q has a nil entry", key)
+	}
+	if entry.key != key {
+		return fmt.Errorf("resource map key %q does not match entry key %q", key, entry.key)
+	}
+	return nil
 }
 
 // RetryCleanup retries a failed resource cleanup in a named pool. It

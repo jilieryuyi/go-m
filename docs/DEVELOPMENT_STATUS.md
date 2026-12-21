@@ -982,3 +982,11 @@
 - Corrupt entries never invoke cleanup callbacks; the recovery pass continues to later valid resources and records an audit event for each result.
 - Added colocated coverage in runtime/resource_manager_test.go; no new test file. Exact-HEAD gofmt/tests/CI remain pending; no pass is claimed.
 - P10-2577: 3/4 (75%).
+
+
+## 2026-12-22 continuation — P10-2578 stale corruption snapshot revalidation
+
+- Manager-wide recovery now revalidates nil and mismatched-key snapshots against the current pool map slot while holding the pool mutex.
+- A removed or replaced entry is treated as a stale snapshot, preventing false corruption reports after concurrent repair; still-corrupt entries retain deterministic diagnostics.
+- Added colocated regression coverage in runtime/resource_manager_test.go; no new test file. Exact-HEAD tests and CI pending; no pass claimed.
+- P10-2578: 3/4 (75%).
