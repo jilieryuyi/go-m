@@ -90,14 +90,18 @@ func recoverQuarantinedWALRetentionSegmentV1(
 		path := filepath.Join(quarantineDir, segment.FileName)
 		info, statErr := os.Lstat(path)
 		if errors.Is(statErr, os.ErrNotExist) {
-			// An empty quarantine may be left by a crash after unlink but
-			// before its directory was removed. Retire it idempotently.
-			if err := os.Remove(quarantineDir); err == nil {
+			// A quarantine directory may belong to another selected segment.
+			// Remove it only when it is actually empty; never disturb another
+			// in-flight recovery entry.
+			quarantinedEntries, readErr := os.ReadDir(quarantineDir)
+			if readErr != nil { return found, fmt.Errorf("read WAL quarantine %q: %w", quarantineDir, readErr) }
+			if len(quarantinedEntries) == 0 {
+				if err := os.Remove(quarantineDir); err != nil && !errors.Is(err, os.ErrNotExist) {
+					return found, fmt.Errorf("retire empty WAL quarantine %q: %w", quarantineDir, err)
+				}
 				if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(directory); err != nil {
 					return found, fmt.Errorf("sync directory after retiring empty WAL quarantine: %w", err)
 				}
-			} else if !errors.Is(err, os.ErrNotExist) && !errors.Is(err, os.ErrExist) {
-				return found, fmt.Errorf("retire empty WAL quarantine %q: %w", quarantineDir, err)
 			}
 			continue
 		}
