@@ -449,3 +449,49 @@ func TestValueEqualityTerminalErrorDeduplicatesRepeatedCleanupFailures(t *testin
 		t.Fatalf("terminal replay=%v calls=%d, want stable diagnostic and no cleanup replay", finalErr, cursor.calls)
 	}
 }
+
+
+// P10-2284: EOF finalization must retain a Close diagnostic even when the
+// state immediately retries pending cleanup and successfully releases ownership.
+func TestValueEqualityTableEOFReportsCloseDiagnosticAfterCleanupRecovery(t *testing.T) {
+	closeFailure := errors.New("table equality EOF cursor close diagnostic")
+	leftIterator := &repeatedFailureEqualityCloseIterator{
+		failuresRemaining: 1,
+		failure: closeFailure,
+	}
+	rightIterator := &repeatedFailureEqualityCloseIterator{}
+	leftTable, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
+		return leftIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rightTable, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
+		return rightIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	state := newValueEqualityState(TableValue(leftTable), TableValue(rightTable))
+	equal, err := state.Next(NewEvaluationContext())
+	if equal || !errors.Is(err, closeFailure) {
+		t.Fatalf("EOF equality = (%t, %v), want false and preserved Close diagnostic", equal, err)
+	}
+	if leftIterator.calls != 2 {
+		t.Fatalf("left Close calls = %d, want initial failure plus successful cleanup retry", leftIterator.calls)
+	}
+	if rightIterator.calls != 1 {
+		t.Fatalf("right Close calls = %d, want one successful Close", rightIterator.calls)
+	}
+	if len(state.pending) != 0 || state.pendingReservation != nil {
+		t.Fatalf("EOF cleanup retained state: frames=%d reservation=%p, want fully released",
+			len(state.pending), state.pendingReservation)
+	}
+	if _, retryErr := state.Next(NewEvaluationContext()); !errors.Is(retryErr, closeFailure) {
+		t.Fatalf("terminal retry error = %v, want stable historical Close diagnostic", retryErr)
+	}
+	if leftIterator.calls != 2 || rightIterator.calls != 1 {
+		t.Fatalf("terminal retry replayed completed Close: calls=(%d,%d)", leftIterator.calls, rightIterator.calls)
+	}
+}
