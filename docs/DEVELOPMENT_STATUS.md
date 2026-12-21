@@ -2645,3 +2645,10 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - Verifies the final result contains both completed diagnostics but neither transient child failure nor the recovered output-refund failure; repeated terminal Close does not replay either child.
 - Reuses the same Join reservation lifecycle test file; no production-code changes or new test files.
 - Test commits: `0a5347e9b0d1f0a62562a0518d8c80ec60f3167b`, `ea5f48b29081d920964ec8d6789286f7acf0f19d`. gofmt and focused/exact-HEAD execution remain pending.
+
+### P10-2303 progress / CI status
+
+- Progress: 2/3 checkpoints (staggered retry regression committed and plan recorded; gofmt plus focused/exact-HEAD execution remain pending).
+- Go workflow #24527 (run ID `50716686417`) for test commit `ea5f48b29081d920964ec8d6789286f7acf0f19d` completed as `cancelled`; its Jobs response is empty and the commit has no combined status checks.
+- The prior Go workflow #24522 (run ID `50716532983`) was likewise cancelled with no jobs. No runner-side formatting or test result is available.
+- Empty-job cancellations are tracked as CI scheduling/runner uncertainty, not test success or code failure.
