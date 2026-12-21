@@ -54,6 +54,22 @@ func TestListBufferBudgetsBackingGrowthAndLogicalSlots(t *testing.T) {
 		}
 	})
 
+
+	t.Run("reject logical slot after third backing allocation", func(t *testing.T) {
+		context := NewEvaluationContextWithLimits(nil, 10, valueSize*9)
+		_, err := listBufferValue(ListValue(NumberFromInt64(7), NumberFromInt64(8), NumberFromInt64(9)), context)
+		if !errors.Is(err, ErrEvaluationByteLimit) {
+			t.Fatalf("List.Buffer error = %v, want byte-limit error", err)
+		}
+		// The third backing array (capacity four) is allocated and charged
+		// before the third logical slot is reserved. On failure, all three
+		// backing allocations and the first two published slots remain live
+		// and accounted; the third logical slot must not be appended.
+		if consumed, want := context.BytesConsumed(), valueSize*9; consumed != want {
+			t.Fatalf("bytes consumed = %d, want %d (1+2+4 backing slots plus 2 logical slots)", consumed, want)
+		}
+	})
+
 	t.Run("multiple backing growth steps", func(t *testing.T) {
 		context := NewEvaluationContextWithLimits(nil, 10, valueSize*10)
 		got, err := listBufferValue(ListValue(NumberFromInt64(7), NumberFromInt64(8), NumberFromInt64(9)), context)

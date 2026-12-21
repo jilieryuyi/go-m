@@ -5319,3 +5319,11 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Run the focused validating-iterator tests and canonical gofmt on exact main HEAD.
 - [ ] Complete exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner gates; fix actionable failures without weakening assertions.
 - Status: 2/4 checkpoints complete (50%); test is grouped in the existing runtime/table_iterator_test.go. Execution remains CI-gated.
+
+## P10-2416 — Verify List.Buffer failed logical-slot reservation after growth (2026-12-21)
+
+- [x] Trace List.Buffer allocation order: backing growth is charged before the next logical item slot.
+- [x] Add a same-file regression where the third backing allocation succeeds but its logical slot reservation fails; assert the operation returns ErrEvaluationByteLimit and retains accounting for all live backing allocations and only the two appended logical slots.
+- [ ] Run focused List.Buffer budget tests and canonical gofmt on exact main HEAD.
+- [ ] Complete Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner gates on one exact HEAD; repair actionable failures without weakening assertions.
+- Status: 2/4 checkpoints complete (50%); regression is grouped in runtime/stdlib_list_buffer_budget_test.go, execution remains CI-gated.

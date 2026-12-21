@@ -3968,3 +3968,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Extended the existing `runtime/stdlib_list_buffer_budget_test.go` test to cover three buffered items, verify final capacity four after backing growth 1→2→4, and assert budget accounting includes all intermediate backing allocations plus three logical slots.
 - No production behavior changed and no new test file was created. P10-2415 is 2/4 (50%); focused test, gofmt and exact-HEAD quality gates remain unverified.
 - Go workflow #50816826481 targets a934ab1 and remains Pending with no job records; prior run #50816347198 is Queued. Neither provides execution evidence.
+
+
+## 2026-12-21 checkpoint — List.Buffer failure boundary after backing growth
+
+- Main HEAD before this change: 24a59e1b36261a885db41704b1c868b8eb40ee66.
+- Added a boundary regression in the existing List.Buffer budget test: with a nine-slot byte budget, the third backing array is charged, the third logical slot reservation fails, and the retained budget remains seven backing slots plus two logical slots.
+- No production behavior changed and no new test file was added. P10-2416 is 2/4 (50%); focused execution, gofmt and exact-HEAD gates remain unverified.
+- Prior Go workflow #50817607298 for 24a59e1 was Pending without job records at last inspection; this is not a test result.
