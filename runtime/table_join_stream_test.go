@@ -845,12 +845,12 @@ func TestStreamJoinCloseRetriesIndependentReservationRefunds(t *testing.T) {
 
 	source := &closeTrackingJoinIterator{}
 	iterator := &streamJoinIterator{
-		left: source,
-		materializedRightReservation: reservations[0],
+		left:                             source,
+		materializedRightReservation:     reservations[0],
 		fallbackLeftKeyValuesReservation: reservations[1],
-		outputReservation: reservations[2],
-		indexReservation: reservations[3],
-		matchTrackingReservation: reservations[4],
+		outputReservation:                reservations[2],
+		indexReservation:                 reservations[3],
+		matchTrackingReservation:         reservations[4],
 	}
 	if err := iterator.Close(); err == nil {
 		t.Fatal("first Close succeeded with five damaged reservation ledgers")
