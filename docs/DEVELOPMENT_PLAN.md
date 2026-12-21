@@ -4946,3 +4946,6 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Add regression coverage to the existing `runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_json_strict_linux_v1_test.go`; no new test file.
 - [ ] Verify gofmt, focused strict-journal tests, full Unit, Vet, Race, Fuzz, Unicode and runner smoke gates on exact HEAD.
 - Status: 4/5 checkpoints complete (80%); hosted CI is queued and local repository network access is unavailable.
+
+
+- [ ] P10-2390 follow-up: ensure raw-string JSON fixtures are valid JSON (raw literals must not escape structural quotes); run focused parser regression and exact-HEAD CI.

@@ -3556,3 +3556,8 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Source review found a strict-decoding gap: duplicate detection compared JSON key strings exactly, while Go encoding/json matches struct field names case-insensitively. Differently-cased spellings of a known field could therefore target the same journal field without being rejected as duplicates.
 - Updated the recursive duplicate-key scanner to reject strings.EqualFold collisions, retaining exact duplicate and nested-object checks. Added a case-insensitive field-alias regression in the existing strict journal test file; no new test file.
 - P10-2390 implementation and regression are committed; gofmt and executable tests remain pending exact-HEAD CI. Workflow #24903 remains queued on prior HEAD `f7d49a19` and does not validate this change.
+
+
+## P10-2390 fixture correction (2026-12-21)
+
+- Follow-up source review found the newly added raw-string JSON test fixtures had escaped structural quotes, making those fixtures malformed before the intended duplicate-key assertions. Correcting the fixtures to valid raw JSON; escaped-key coverage retains a literal `\\u0061` JSON escape. Exact-HEAD validation remains pending.

@@ -6612,3 +6612,6 @@ P10-2373 dispatch follow-up (2026-12-21): After the three planning/status commit
 
 - P10-2390 closes a strict JSON decoding gap: exact duplicate-key checks did not reject case-folded collisions that Go's encoding/json may map to the same struct field. The recursive scanner now rejects case-insensitive collisions and the existing Linux strict-journal test file covers the regression.
 - No new test file was added. Exact-HEAD gofmt, focused tests, Unit, Vet, Race, Fuzz, pinned Unicode and runner smoke remain pending; workflow #24903 targets the previous HEAD and remains queued.
+
+
+- P10-2390 follow-up review caught malformed structural quoting in raw-string JSON regression fixtures. Correct fixtures before trusting focused test results; #24906 has smoke and Unicode successful, Static/Race in progress, Unit and Fuzz queued on previous HEAD.
