@@ -368,9 +368,11 @@ func finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1(
 				if current.PreviousAnchorHash == ([32]byte{}) {
 					return fmt.Errorf("later WAL retention anchor is missing its predecessor link")
 				}
-				if intent.Anchor.ManifestGeneration < ^uint64(0) &&
-					current.ManifestGeneration == intent.Anchor.ManifestGeneration+1 &&
-					current.PreviousAnchorHash != intent.Anchor.AnchorHash {
+				if intent.Anchor.ManifestGeneration == ^uint64(0) ||
+					current.ManifestGeneration != intent.Anchor.ManifestGeneration+1 {
+					return fmt.Errorf("later WAL retention anchor skips the committed intent generation; predecessor chain cannot be verified")
+				}
+				if current.PreviousAnchorHash != intent.Anchor.AnchorHash {
 					return fmt.Errorf("later WAL retention anchor does not extend committed intent anchor")
 				}
 			}
