@@ -9394,3 +9394,67 @@ func TestValidatingIteratorReusesSchemaIndexAndReleasesItOnClose(t *testing.T) {
 		t.Fatalf("bytes after Close=%d, want %d after releasing schema index", got, want)
 	}
 }
+
+
+func TestValidatingIteratorNormalizesLazyRecordWithoutForcingFields(t *testing.T) {
+	forced := 0
+	idThunk := NewThunk(func(*EvaluationContext) (Value, error) {
+		forced++
+		return NumberFromInt64(17), nil
+	})
+	labelThunk := NewThunk(func(*EvaluationContext) (Value, error) {
+		forced++
+		return TextValue("deferred"), nil
+	})
+	row := lazyRecordValue([]LazyRecordField{
+		{Name: "label", Thunk: labelThunk},
+		{Name: "id", Thunk: idThunk},
+	})
+	iterator := &validatingTableIterator{
+		inner: &sliceTableIterator{rows: []Value{row}},
+		columns: []TableColumn{
+			{Name: "id"},
+			{Name: "label"},
+			{Name: "optional", Optional: true},
+		},
+		normalizeRows: true,
+	}
+	published, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("Next = (ok=%t, err=%v), want normalized lazy row", ok, err)
+	}
+	if forced != 0 || idThunk.Status() != ThunkPending || labelThunk.Status() != ThunkPending {
+		t.Fatalf("normalization forced lazy fields: forced=%d id=%v label=%v", forced, idThunk.Status(), labelThunk.Status())
+	}
+	if len(published.lazyFields) != 2 || published.lazyFields[0].Name != "id" || published.lazyFields[1].Name != "label" {
+		t.Fatalf("normalized lazy field order = %#v, want [id label]", published.lazyFields)
+	}
+	value, found, err := published.FieldWithContext("label", NewEvaluationContext())
+	if err != nil || !found || value.String() != "\"deferred\"" {
+		t.Fatalf("FieldWithContext(label) = (%v, %t, %v), want deferred", value, found, err)
+	}
+	if forced != 1 || idThunk.Status() != ThunkPending || labelThunk.Status() != ThunkCompleted {
+		t.Fatalf("field access forced unexpected thunks: forced=%d id=%v label=%v", forced, idThunk.Status(), labelThunk.Status())
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+}
+
+func TestValidatingIteratorRejectsDuplicateLazyRecordColumns(t *testing.T) {
+	row := lazyRecordValue([]LazyRecordField{
+		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil })},
+		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(2), nil })},
+	})
+	iterator := &validatingTableIterator{
+		inner: &sliceTableIterator{rows: []Value{row}},
+		columns: []TableColumn{{Name: "id"}},
+		normalizeRows: true,
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err == nil || !strings.Contains(err.Error(), "duplicate column") {
+		t.Fatalf("Next = (ok=%t, err=%v), want duplicate lazy column error", ok, err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+}
