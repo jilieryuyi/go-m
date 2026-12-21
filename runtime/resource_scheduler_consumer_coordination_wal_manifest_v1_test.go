@@ -806,3 +806,58 @@ func TestWALManifestV1InitializationLockReleaseErrorsArePropagated(t *testing.T)
 		t.Fatalf("initialization and lock release errors were not both preserved: %v", returnedErr)
 	}
 }
+
+
+func TestWALManifestV1LockReleasePropagatesHandleCloseError(t *testing.T) {
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(t.TempDir(), "wal.manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lockPath := store.path + ".lock"
+	if err := os.Mkdir(lockPath, 0700); err != nil {
+		t.Fatal(err)
+	}
+	ownedInfo, err := os.Lstat(lockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	closeErr := errors.New("injected lock handle close failure")
+	removeCalls := 0
+	got := releaseWALManifestLockV1(lockPath, ownedInfo, func() error { return closeErr }, func(path string) error {
+		removeCalls++
+		return os.Remove(path)
+	})
+	if !errors.Is(got, closeErr) {
+		t.Fatalf("lock handle close error not propagated: %v", got)
+	}
+	if removeCalls != 1 {
+		t.Fatalf("lock removal called %d times, want 1", removeCalls)
+	}
+	if _, err := os.Stat(lockPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("lock directory remains after successful removal: %v", err)
+	}
+}
+
+func TestWALManifestV1LockReleaseJoinsRemovalAndHandleCloseErrors(t *testing.T) {
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(t.TempDir(), "wal.manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lockPath := store.path + ".lock"
+	if err := os.Mkdir(lockPath, 0700); err != nil {
+		t.Fatal(err)
+	}
+	ownedInfo, err := os.Lstat(lockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	removeErr := errors.New("injected lock removal failure")
+	closeErr := errors.New("injected lock handle close failure")
+	got := releaseWALManifestLockV1(lockPath, ownedInfo, func() error { return closeErr }, func(string) error { return removeErr })
+	if !errors.Is(got, removeErr) || !errors.Is(got, closeErr) {
+		t.Fatalf("removal and close errors not both preserved: %v", got)
+	}
+	if info, err := os.Stat(lockPath); err != nil || !info.IsDir() {
+		t.Fatalf("lock directory unexpectedly removed: info=%v err=%v", info, err)
+	}
+}
