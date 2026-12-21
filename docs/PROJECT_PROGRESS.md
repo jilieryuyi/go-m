@@ -84,3 +84,11 @@
 - Prevented double charging in lazy Table.Sort: iterator materialization consumes the caller row budget already, so the subsequent eager snapshot sort skips the second charge. Direct eager sorting still charges each source row.
 - Added an exact-row-budget lazy-source regression to the existing sort budget test file.
 - Final exact-HEAD CI remains pending.
+
+
+## 2026-12-22 — P10-2457 table equality cleanup retry tests
+
+- Corrected two table equality cleanup retry tests to match the existing terminal comparison contract: retry cleanup without reopening the left/right iterator factories after a factory failure plus cleanup failure.
+- Asserted the retained cursor is released, the diagnostic remains stable, and repeated Next does not replay factories.
+- Kept coverage in `runtime/evaluator_table_equality_test.go`; no production change or new test file. Validation pending.
+- P10-2457: 2/3 (67%).

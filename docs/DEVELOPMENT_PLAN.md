@@ -209,3 +209,11 @@
 - [x] Add a same-module regression proving a lazy sort succeeds with exactly the source row count available.
 - [ ] Run focused and full CI validation on the final main SHA.
 - Status: 3/4 checkpoints complete (75%); eager/lazy accounting paths now distinguished, execution pending.
+
+
+## P10-2457 — Align table equality cleanup retry tests with terminal semantics (2026-12-22)
+
+- [x] Trace the historical failures in `TestTableEqualityRetainsLeftCursorWhenRightFactoryCleanupNeedsRetry` and `TestTableEqualityRetainsLeftCursorAcrossRepeatedFactoryCleanupFailures` to their exact assertion mismatches.
+- [x] Update the existing tests to assert that retrying pending cleanup releases the retained cursor but does not reopen either iterator factory after the original factory/cleanup failure has made the comparison terminal.
+- [ ] Run the focused equality tests and full CI matrix on the exact resulting main SHA.
+- Status: 2/3 checkpoints complete (67%); assertions aligned with current terminal-state contract, execution pending.

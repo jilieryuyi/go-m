@@ -468,23 +468,24 @@ func TestTableEqualityRetainsLeftCursorWhenRightFactoryCleanupNeedsRetry(t *test
 		t.Fatalf("left cleanup state = (%d, %t), want one pending close", leftIterator.calls, leftIterator.pending)
 	}
 
-	// The next call retries cleanup before opening replacement cursors. The
-	// prior diagnostic remains sticky even though the retry succeeds.
+	// The next call retries cleanup before returning the terminal diagnostic.
+	// A failed factory plus failed cleanup ends this comparison; reopening either
+	// factory would silently restart work after the caller received an error.
 	if equal, err := state.Next(ctx); equal || !errors.Is(err, closeErr) {
 		t.Fatalf("resumed Next = (%t, %v), want sticky cleanup diagnostic", equal, err)
 	}
 	if leftIterator.calls != 2 || leftIterator.pending {
 		t.Fatalf("left cleanup retry state = (%d, %t), want completed on second close", leftIterator.calls, leftIterator.pending)
 	}
-	if leftCalls != 2 || rightCalls != 2 {
-		t.Fatalf("factory calls after cleanup retry = (%d,%d), want (2,2)", leftCalls, rightCalls)
+	if leftCalls != 1 || rightCalls != 1 {
+		t.Fatalf("factory calls after cleanup retry = (%d,%d), want no reopen (1,1)", leftCalls, rightCalls)
 	}
 
 	// A terminal retry is stable and must not reopen either cursor.
 	if equal, err := state.Next(ctx); equal || !errors.Is(err, closeErr) {
 		t.Fatalf("repeated Next = (%t, %v), want stable cleanup error", equal, err)
 	}
-	if leftCalls != 2 || rightCalls != 2 {
+	if leftCalls != 1 || rightCalls != 1 {
 		t.Fatalf("terminal Next reopened iterators: (%d,%d)", leftCalls, rightCalls)
 	}
 	if state.hasPendingCleanup() {
@@ -541,8 +542,8 @@ func TestTableEqualityRetainsLeftCursorAcrossRepeatedFactoryCleanupFailures(t *t
 	if equal, err := state.Next(ctx); equal || !errors.Is(err, closeErr) {
 		t.Fatalf("recovered Next = (%t, %v), want sticky cleanup diagnostic", equal, err)
 	}
-	if leftIterator.calls != 3 || leftIterator.pending || leftCalls != 2 || rightCalls != 2 {
-		t.Fatalf("recovered state: cleanup=(%d,%t), factories=(%d,%d), want completed cleanup and one reopen",
+	if leftIterator.calls != 3 || leftIterator.pending || leftCalls != 1 || rightCalls != 1 {
+		t.Fatalf("recovered state: cleanup=(%d,%t), factories=(%d,%d), want completed cleanup without reopening",
 			leftIterator.calls, leftIterator.pending, leftCalls, rightCalls)
 	}
 	if state.hasPendingCleanup() {
@@ -552,7 +553,7 @@ func TestTableEqualityRetainsLeftCursorAcrossRepeatedFactoryCleanupFailures(t *t
 	if equal, err := state.Next(ctx); equal || !errors.Is(err, closeErr) {
 		t.Fatalf("terminal Next = (%t, %v), want stable cleanup diagnostic", equal, err)
 	}
-	if leftCalls != 2 || rightCalls != 2 || leftIterator.calls != 3 {
+	if leftCalls != 1 || rightCalls != 1 || leftIterator.calls != 3 {
 		t.Fatalf("terminal Next replayed work: factories=(%d,%d), cleanup=%d", leftCalls, rightCalls, leftIterator.calls)
 	}
 }

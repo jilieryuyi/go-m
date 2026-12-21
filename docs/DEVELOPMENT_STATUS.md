@@ -88,3 +88,11 @@
 - Split the public SortBy entry from its internal implementation. Eager sources charge each row in the sort loop; the lazy-source path calls the internal implementation with row charging disabled after materialization has already charged those rows.
 - Added `TestTableSortLazySourceDoesNotDoubleChargeMaterializedRows` to the existing sort budget test file; it uses a separate counting context and then sorts with exactly that many row-budget units.
 - Focused/full CI execution remains pending.
+
+
+## 2026-12-22 continuation — P10-2457 table equality cleanup retry expectations
+
+- Re-read the exact historical Unit failure messages and current `valueEqualityState.Next` branch. The implementation intentionally preserves the cleanup diagnostic and terminates the comparison once a right-side iterator factory fails and left-side cleanup also fails; a later Next retries only cleanup and must not reopen either factory.
+- Corrected two existing tests in `runtime/evaluator_table_equality_test.go` that incorrectly expected one factory reopen after cleanup recovery. They now assert factory counts remain (1,1), cleanup retries complete, pending ownership is cleared, and terminal diagnostics remain stable.
+- No production equality/cleanup code changed; no additional test file. Focused and exact-HEAD CI validation remains pending.
+- P10-2457: 2/3 (67%).
