@@ -887,3 +887,10 @@
 - Captured concrete historical List.Buffer capacity/retry diagnostics and nested Join/Expand/WAL failure clusters. The tested SHA is 467 commits behind current main, so no historical failure is labeled current without exact-head reproduction.
 - Latest current-main run #25504 remains Pending with zero jobs. Issues #2/#12 synchronized. No source patch made without a confirmed current defect.
 - P10-2595: 5/7 (71%); fresh exact-head execution and fixes remain open.
+
+
+## 2026-12-22 — ResourcePool lifecycle audit
+
+- Reviewed `runtime/resource_pool.go` lifecycle and shutdown paths and its existing single-file suite (`runtime/resource_pool_test.go`, 63 test functions). Coverage already includes cancellation, concurrency, cleanup retry, factory rollback, shutdown races, diagnostics, and invariant validation.
+- No confirmed code defect found; avoided speculative implementation changes and unnecessary test-file creation.
+- Latest Go run #25505 remains Pending with zero jobs; exact-HEAD validation remains outstanding.

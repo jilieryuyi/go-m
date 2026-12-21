@@ -1076,3 +1076,12 @@
 - Current main is 467 commits ahead of the tested ancestor and the comparison includes intervening runtime production/test modifications. These historical failures are regression candidates only; current-source reproduction is mandatory before patching.
 - Issues #2 and #12 updated with the historical run details and caveats. No speculative production patch made.
 - P10-2595: 5/7 (71%); exact-HEAD execution and reproduced-root fixes remain outstanding.
+
+
+## 2026-12-22 continuation — P10-2596 ResourcePool audit
+
+- Audited `runtime/resource_pool.go` acquisition and factory rollback, ref-counted lease release, cleanup retry, serialized Close, cancellation handling, lifecycle diagnostics, and invariant validation.
+- Existing `runtime/resource_pool_test.go` already groups 63 test functions in one file. Coverage includes concurrent acquire/release, factory rollback and cleanup retry, Close races and deterministic cleanup order, cancellation, retry handoff, leak diagnostics, bounded lifecycle events, corrupt-entry diagnostics, and Validate/Stats consistency.
+- Source review found no deterministic defect to justify a speculative patch. No new files or duplicated tests created.
+- Current main at audit start: `54c434be3b2f86dd909d53c9b5cad6b157a9628c`. Go workflow #25505 (`50896051214`) remains Pending with zero jobs; no exact-HEAD Unit or Race result is available.
+- P10-2596: 4/5 (80%); exact-HEAD runner-backed validation remains open.

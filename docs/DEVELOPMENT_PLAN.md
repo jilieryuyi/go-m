@@ -1887,3 +1887,13 @@
 - [ ] Obtain a fresh exact-HEAD runner-backed run; reproduce still-failing representative tests on that exact SHA and cluster by shared production root.
 - [ ] Fix confirmed current defects in cohesive batches and existing module test files; rerun focused tests and all required gates.
 - Status: 5/7 checkpoints complete (71%); historical evidence recovered/classified; current exact-HEAD reproduction and fixes remain open.
+
+
+## P10-2596 — ResourcePool lifecycle and shutdown audit (2026-12-22)
+
+- [x] Review current `runtime/resource_pool.go` acquisition, factory rollback, lease release, retry cleanup, close serialization, cancellation, status/diagnostic, and invariant-validation paths.
+- [x] Review the existing cohesive `runtime/resource_pool_test.go` suite: 63 test functions, including concurrent acquire/release, canceled factory rollback, cleanup retry, Close/factory races, Close/retry handoff, cancellation after lock wait, lease leak diagnostics, lifecycle events, corrupt-entry handling, and validation consistency.
+- [x] Trace shutdown behavior: Close gates concurrent attempts; marks pool closed before draining; skips leased/in-flight entries; cleans idle entries in stable key order; retains failed callbacks for retry; restores unattempted entries after cancellation; reports concurrent release failures as unfinished shutdown work.
+- [x] No deterministic production defect established by source/test review; no speculative code change or duplicate test file added.
+- [ ] Obtain exact-HEAD Unit/Race execution when Actions runners are assigned; review any new failures and patch only reproducible defects.
+- Status: 4/5 checkpoints complete (80%); source audit complete, runner-backed validation remains blocked by queued workflow with zero jobs.
