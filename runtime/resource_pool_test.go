@@ -807,6 +807,8 @@ func (c *closeObservedContext) Err() error {
 	if c.calls.Add(1) == 2 {
 		close(c.atCheck)
 		<-c.proceed
+		// Model cancellation immediately after the gate-level check returns.
+		return nil
 	}
 	return c.Context.Err()
 }
