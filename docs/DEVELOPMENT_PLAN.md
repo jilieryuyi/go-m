@@ -2855,5 +2855,6 @@
 - [x] Audit the unlink-error rollback path after quarantine rename.
 - [x] Synchronize both namespace directories after restoring the segment, and synchronize the WAL parent again after retiring the empty quarantine directory.
 - [x] Add a focused regression test proving the original segment is restored, quarantine artifacts are removed, and both directories receive the expected durability barriers.
+- [x] Add colocated fault cases for failures while syncing either directory after rollback; assert the original unlink and durability errors remain discoverable and the restored file is retained.
 - [ ] Run gofmt, focused retention tests, Runtime Unit/Race, Vet, Fuzz and exact-HEAD CI.
-- Status: 3/4 checkpoints complete (75%); rollback test added, validation pending.
+- Status: 4/5 checkpoints complete (80%); rollback success and rollback-sync failure coverage committed, executable validation pending.
