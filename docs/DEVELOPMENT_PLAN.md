@@ -2508,3 +2508,12 @@
 - [x] Add a colocated regression asserting failed-create residue is preserved for explicit recovery.
 - [ ] Run gofmt, focused WAL file tests, Runtime Unit/Race, Vet and exact-HEAD CI.
 - Status: fail-closed correction committed; runner-backed validation pending. A partial identity sidecar intentionally blocks automatic reopen and requires operator-directed repair.
+
+
+## P10-2665 — Enforce canonical WAL identity sidecar encoding (2026-12-22)
+
+- [x] Replace whitespace trimming with exact 65-byte validation: 64 lowercase hexadecimal characters followed by one LF.
+- [x] Reject missing newline, CRLF, and leading/trailing whitespace variants.
+- [x] Add table-driven regression cases to the existing WAL file test file.
+- [ ] Run gofmt, focused WAL file tests, Runtime Unit/Race, Vet and exact-HEAD CI.
+- Status: strict parser and colocated regression committed; runner-backed validation pending.

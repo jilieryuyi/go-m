@@ -201,7 +201,10 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) loadOrCreateIdentityLocked() err
 		if int64(len(data)) > resourceRecoveryTaskConsumerWALIdentityMaxBytesV1 {
 			return fmt.Errorf("WAL identity sidecar exceeds maximum size of %d bytes", resourceRecoveryTaskConsumerWALIdentityMaxBytesV1)
 		}
-		value := strings.TrimSpace(string(data))
+		if len(data) != int(resourceRecoveryTaskConsumerWALIdentityMaxBytesV1) || data[len(data)-1] != '\n' {
+			return fmt.Errorf("WAL identity sidecar is malformed")
+		}
+		value := string(data[:len(data)-1])
 		decoded, decodeErr := hex.DecodeString(value)
 		if decodeErr != nil || len(decoded) != 32 || value != strings.ToLower(value) {
 			return fmt.Errorf("WAL identity sidecar is malformed")

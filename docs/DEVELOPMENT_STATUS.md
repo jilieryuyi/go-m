@@ -1401,3 +1401,10 @@
 - Failed WAL identity writes/syncs now close the descriptor but preserve the partial sidecar. This favors fail-closed behavior over a potentially unsafe unlink; automatic reopen will reject the malformed sidecar until it is explicitly repaired.
 - Replaced the prior helper tests with one colocated regression for preserving the partial sidecar.
 - Exact-HEAD CI is pending; no local test pass is claimed.
+
+
+## 2026-12-22 continuation — P10-2665
+
+- WAL identity loading now accepts only the canonical 65-byte representation (64 lowercase hex bytes plus LF), rather than trimming arbitrary surrounding whitespace.
+- Added colocated rejection cases for missing newline, CRLF, and leading/trailing whitespace. No new test file.
+- Local Go validation remains unavailable; exact-HEAD CI status will be checked after push.

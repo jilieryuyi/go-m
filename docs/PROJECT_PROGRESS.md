@@ -1162,3 +1162,8 @@ Failed creation of a WAL identity sidecar now performs inode-aware cleanup. It r
 ## 2026-12-22 continuation — fail-closed WAL identity creation
 
 A second review found that inode-check-then-remove still allowed a replacement between check and unlink. The cleanup was changed to preserve the partial identity sidecar on write/sync failure and close only the descriptor. The incomplete sidecar deliberately blocks automatic reopen pending explicit repair, avoiding destructive cleanup of an unowned replacement.
+
+
+## 2026-12-22 continuation — canonical WAL identity encoding
+
+The identity sidecar parser now enforces one exact byte representation: 64 lowercase hexadecimal characters followed by LF. Non-canonical whitespace and line-ending variants are rejected to keep identity serialization unambiguous.
