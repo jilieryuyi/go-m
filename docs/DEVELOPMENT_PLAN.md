@@ -506,3 +506,11 @@
 - [x] Add a lifecycle regression in the existing runtime/table_view_composed_cleanup_test.go. Closing an iterator before its first Next (including repeated Close) must not invoke the lazy source opener.
 - [ ] Run gofmt, focused Table.View composition/cleanup tests and exact-HEAD Runtime Unit/full Unit/Vet/Race/configured Fuzz/Unicode/Runner-smoke; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (67%); regression and tracking committed, exact-HEAD validation pending.
+
+
+## P10-2495 — Table.View close-before-demand callback laziness (2026-12-22)
+
+- [x] Extend the unopened-iterator lifecycle review from source acquisition to deferred Table.View callbacks.
+- [x] Add a regression in the existing runtime/stdlib_table_view_test.go asserting Close before first Next invokes neither OnAccess nor GetRows.
+- [ ] Run gofmt, focused Table.View tests and exact-HEAD Runtime Unit/full Unit/Vet/Race/configured Fuzz/Unicode/Runner-smoke; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, exact-HEAD validation pending.

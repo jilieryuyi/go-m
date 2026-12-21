@@ -57,6 +57,47 @@ func tableViewHandlersValue(t *testing.T, fields ...RecordField) Value {
 	return value
 }
 
+func TestTableViewCloseBeforeFirstNextDoesNotInvokeHandlers(t *testing.T) {
+	source := tableViewTestSource(t)
+	accessCalls, getRowsCalls := 0, 0
+	onAccess := FunctionValue(&NativeFunction{
+		Name: "test.closeBeforeDemandOnAccess",
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			accessCalls++
+			return NullValue(), nil
+		},
+	})
+	getRows := FunctionValue(&NativeFunction{
+		Name: "test.closeBeforeDemandGetRows",
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			getRowsCalls++
+			return TableValue(source), nil
+		},
+	})
+	handlers := tableViewHandlersValue(t,
+		RecordField{Name: "OnAccess", Value: onAccess},
+		RecordField{Name: "GetRows", Value: getRows},
+	)
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("Table.View: %v", err)
+	}
+	view, ok := result.Table()
+	if !ok {
+		t.Fatal("Table.View did not return a table")
+	}
+	iterator, err := view.Iterate()
+	if err != nil {
+		t.Fatalf("iterate: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("close before first Next: %v", err)
+	}
+	if accessCalls != 0 || getRowsCalls != 0 {
+		t.Fatalf("closing unopened view invoked handlers: OnAccess=%d GetRows=%d, want 0/0", accessCalls, getRowsCalls)
+	}
+}
+
 func TestTableViewDefersHandlersUntilFirstRowAndUsesConsumerContext(t *testing.T) {
 	source := tableViewTestSource(t)
 	accesses, reads := 0, 0

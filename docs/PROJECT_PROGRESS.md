@@ -282,3 +282,9 @@
 
 - P10-2494 adds coverage that explicit Close before the first row demand does not eagerly open the lazy source, including repeated Close.
 - Regression is colocated with existing composed cleanup tests; no new file. Exact-HEAD CI validation remains pending.
+
+
+## 2026-12-22 — Table.View deferred callback close semantics
+
+- P10-2495 adds coverage that closing a newly-created Table.View iterator without demanding a row leaves both OnAccess and GetRows uninvoked.
+- The regression is colocated with existing Table.View callback tests; no new file. CI validation remains pending.
