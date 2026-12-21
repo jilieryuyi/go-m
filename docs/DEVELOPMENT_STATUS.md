@@ -899,3 +899,11 @@
 - Verified the resulting tree contains 5,294 entries and that the ResourceManager implementation, ResourcePool implementation and Go CI workflow are present.
 - The Go workflow run for the restored SHA is pending; the hosted runner probe is queued. Local Go tests cannot reach GitHub from this execution environment, so no unrun test is reported as passing.
 - P10-2567: 3/5 (60%); exact-SHA CI validation remains open.
+
+
+## 2026-12-22 continuation — P10-2568 nil-pool recovery isolation
+
+- Updated ResourceManager.RetryFailedCleanups to report a nil registered pool as a per-pool error and continue deterministic recovery of later pools instead of panicking.
+- Added TestResourceManagerRetryFailedCleanupsSkipsNilPoolAndContinues to runtime/resource_manager_test.go; no new test file.
+- Implementation commit: cb3a1bedf78716f56bcfcd9eea1008ca854f224a. Regression commit: b754a8826a9ec964706a6e6d24b6f056e554dda2.
+- Exact-HEAD gofmt/tests and CI have not yet been observed; P10-2568: 3/4 (75%).
