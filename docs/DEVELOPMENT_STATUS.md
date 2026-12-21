@@ -2562,3 +2562,11 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - Progress: 2/3 checkpoints (regression committed and plan recorded; gofmt and focused/exact-HEAD execution validation pending).
 - Go workflow #24504 (run ID `50715824685`) targets test commit `7b1f8c1851ffe354e63ffb87a02c26580c378649` and is `pending`. No job results or test execution are available yet.
 - Earlier run #24500 remains pending with an empty Jobs response. These are runner-allocation delays, not source failures and not successful validation.
+
+## P10-2298 — Join EOF probe cleanup retry diagnostic retention (2026-12-21)
+
+- Added `TestStreamJoinCachesCompletedProbeRetryDiagnostic` to the existing `runtime/table_join_eof_probe_close_retry_test.go`.
+- Covers an EOF probe child whose first Close reports pending cleanup and whose retry completes cleanup while returning a diagnostic.
+- Verifies Join retains the child while pending, detaches it after completion, replaces the transient pending error with the completed diagnostic, and does not replay child Close on terminal repeated Close.
+- Reuses the existing Join EOF probe lifecycle test file; no production-code changes or new test files.
+- Test commit: `a7c6de6cecb501c719a8e6524bf98e2a496dea12`. Formatting and exact-HEAD execution remain pending.
