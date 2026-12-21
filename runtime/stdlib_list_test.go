@@ -598,9 +598,13 @@ func TestStandardLibraryListNonNullCountAndBuffer(t *testing.T) {
 
 func TestListBufferHonorsAllocationBudget(t *testing.T) {
 	program, diagnostics := parser.Parse(`List.Buffer({1, 2, 3})`)
-	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
 	environment := NewEnvironment(nil)
-	if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
+	if err := InstallStandardLibrary(environment); err != nil {
+		t.Fatal(err)
+	}
 
 	// Backing-array growth is charged at each capacity transition while
 	// logical output slots are charged separately: 1 + 2 + 4 backing slots,
@@ -615,7 +619,9 @@ func TestListBufferHonorsAllocationBudget(t *testing.T) {
 
 	exact := NewEvaluationContextWithLimits(nil, 10, 240)
 	result, err := NewEvaluator().EvaluateWithContext(program.Expression, environment, exact)
-	if err != nil { t.Fatalf("evaluate with exact allocation budget: %v", err) }
+	if err != nil {
+		t.Fatalf("evaluate with exact allocation budget: %v", err)
+	}
 	if got, want := result.String(), "{1, 2, 3}"; got != want {
 		t.Fatalf("buffer result = %s, want %s", got, want)
 	}
