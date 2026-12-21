@@ -1741,3 +1741,5 @@
 - Strengthened the duplicate-candidate regression to include an unrelated stale empty quarantine directory and assert that preflight ambiguity preserves it too; no partial cleanup occurs before the ambiguity error.
 
 - Additional regression: mixed regular and non-regular paths sharing the selected basename are both counted as ambiguous candidates; repeated recovery leaves both regular files, the directory candidate, and an unrelated empty quarantine directory intact.
+
+- P10-2703 progress corrected to 4/5 (80%): mixed regular/non-regular duplicate-candidate coverage is complete; executable validation remains the only outstanding checkpoint.
