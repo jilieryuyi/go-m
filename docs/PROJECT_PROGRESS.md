@@ -1,3 +1,5 @@
+P10-2336 — Fixed the flaky semantic member-cache expiration regression: replaced a one-nanosecond wall-clock TTL/sleep race with deterministic aging of the existing partition under its mutex, keeping the fresh partition valid for the immediate lookup. Existing semantic expiration test file reused; no production change. Validation pending; whole-project estimate unchanged at 43–53% (central 48%, low confidence).
+
 P10-2335 — Added explicit-Close recovery coverage for a RightAnti final-tail match-bitmap refund failure. The emitted row's output charge remains caller-owned while Close retries bitmap release after ledger repair. Existing RightAnti tail retry test file reused; no new file or production change. Validation pending; whole-project estimate unchanged at 43–53% (central 48%, low confidence).
 
 P10-2334 — Added RightAnti final-tail bitmap refund retry coverage; verifies no row re-emission and preserves the detached output charge. Existing test file reused; validation pending; estimate unchanged at 43–53% (central 48%, low confidence).

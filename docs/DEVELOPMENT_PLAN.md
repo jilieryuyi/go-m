@@ -4323,3 +4323,13 @@ See `docs/P10-2294.md`.
 - [ ] Run gofmt and focused RightAnti tail retry tests.
 - [ ] Run runtime/full tests, race, vet, configured fuzz/Unicode checks, and exact-HEAD CI; record each result.
 - Status: 3/5 checkpoints complete (60%); source regression and plan committed, executable validation pending.
+
+## P10-2336 — Make expired member-cache partition replacement deterministic (2026-12-21)
+
+- [x] Trace the exact CI failure in `TestMemberTypeCacheExpiredPartitionCannotBeRevivedByStore` to its nanosecond TTL fixture.
+- [x] Replace wall-clock sleep with explicit aging of the existing partition's `createdAt` under the cache lock.
+- [x] Keep a one-minute TTL so the freshly-created replacement remains valid through the immediate lookup; preserve assertions for new value and expiration counters.
+- [ ] Run gofmt and focused semantic cache expiration tests.
+- [ ] Run full tests, race, vet, configured fuzz/Unicode checks, and exact-HEAD CI; record each result.
+- Status: 3/5 checkpoints complete (deterministic regression repair and documentation committed; executable validation pending).
+

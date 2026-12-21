@@ -2830,3 +2830,12 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 ## P10-2328 — Cancellation cleanup coverage (2026-12-21)
 
 - Added Group/Filter/Project/Distinct cancellation cleanup regression coverage in existing module test files; executable validation remains pending.
+
+## P10-2336 — Repair nondeterministic member-cache expiration regression (2026-12-21)
+
+- Diagnosed Run #24629 (run ID `50723221512`) Unit Tests failure: `semantic.TestMemberTypeCacheExpiredPartitionCannotBeRevivedByStore`, line 56. The test used a one-nanosecond TTL and a sleep, then expected the newly-created replacement partition to survive its immediate Get; the TTL could expire that replacement before lookup.
+- Fixed the test fixture, not production behavior: use a one-minute TTL and explicitly age the original partition's `createdAt` under `cache.mu` before Store. This deterministically exercises expiration/recreation while leaving the new partition valid for Get.
+- Existing `semantic/member_type_cache_expiration_test.go` reused; no new test file or production code.
+- Run #24629 also reported gofmt success, pinned Unicode success, runner smoke success; lexer/parser fuzz and static analysis/race were still running when inspected. Unit test stage failed only at the cache expiration test.
+- Progress: 3/5 checkpoints (root cause and deterministic regression repair committed with plan/status; formatting/focused/full validation and exact-HEAD CI pending).
+

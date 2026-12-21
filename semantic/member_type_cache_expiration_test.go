@@ -43,12 +43,16 @@ func TestMemberTypeCachePruneExpiredByIdleTime(t *testing.T) {
 func TestMemberTypeCacheExpiredPartitionCannotBeRevivedByStore(t *testing.T) {
 	program := parseDependencyProgram(t, "section Main; A = 1;")
 	graph := BuildDependencyGraph(program, Resolve(program))
-	cache := NewMemberTypeCacheWithOptions(MemberTypeCacheOptions{TTL: time.Nanosecond})
+	cache := NewMemberTypeCacheWithOptions(MemberTypeCacheOptions{TTL: time.Minute})
 	member := findUniqueCacheMember(t, graph, "A")
 	if !cache.Store(graph, member, primitive("number")) {
 		t.Fatal("initial store failed")
 	}
-	time.Sleep(time.Millisecond)
+	// Age the existing partition deterministically instead of relying on a
+	// nanosecond TTL that can expire the replacement before its first lookup.
+	cache.mu.Lock()
+	cache.entries[graph.SnapshotVersion()].createdAt.Store(time.Now().Add(-2 * time.Minute).UnixNano())
+	cache.mu.Unlock()
 	if !cache.Store(graph, member, primitive("text")) {
 		t.Fatal("store should create a fresh partition after expiration")
 	}
