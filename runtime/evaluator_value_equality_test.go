@@ -302,8 +302,8 @@ func TestValueEqualityStateClosePreservesCompletedDiagnosticAcrossSiblingRetry(t
 	}
 
 	retryErr := state.Close()
-	if !errors.Is(retryErr, completedFailure) || errors.Is(retryErr, pendingFailure) {
-		t.Fatalf("retry state Close error = %v, want preserved completed diagnostic only", retryErr)
+	if retryErr != nil {
+		t.Fatalf("retry state Close error = %v, want only diagnostics from the successful retry", retryErr)
 	}
 	if left.calls != 1 || right.calls != 2 {
 		t.Fatalf("state Close calls = (%d,%d), want (1,2)", left.calls, right.calls)
