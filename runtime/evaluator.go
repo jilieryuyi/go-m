@@ -942,10 +942,20 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 					closeErr := closeValueEqualityPairTableIterators(pair, &state.cleanupErr)
 					if closeErr != nil && pair.leftTableIterator == nil {
 						// The cursor has no pending cleanup despite its diagnostic;
-						// preserve that completed failure. Pending cleanup is reported
-						// to this caller and may be cleared by a later successful retry.
+						// preserve that completed failure for the terminal result.
 						state.cleanupErr = appendTableIteratorCloseError(state.cleanupErr,
 							fmt.Errorf("left table iterator close after right iterator open failure: %w", closeErr))
+					}
+					if !isTransientEvaluationError(err) {
+						// A permanent factory failure ends this comparison. If child
+						// cleanup is still pending, retain the frame and reservation
+						// so terminal Next/Close can retry cleanup without reopening
+						// either factory or losing the original failure.
+						state.terminalErr = errors.Join(err, closeErr)
+						if !state.hasPendingCleanup() {
+							state.finish(false)
+						}
+						return false, state.terminalErr
 					}
 					return false, errors.Join(err, closeErr)
 				}
