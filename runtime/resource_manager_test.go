@@ -781,7 +781,7 @@ func TestResourceManagerRetryFailedCleanupsStopsAfterMidPassCancellation(t *test
 		}},
 		{pool: "b-pool", cleanup: func(context.Context) error {
 			laterCalls.Add(1)
-			return nil
+			return errors.New("initial cleanup failure")
 		}},
 	} {
 		lease, _, err := manager.Acquire(ctx, item.pool, "resource", func(context.Context) (any, func(context.Context) error, error) {
