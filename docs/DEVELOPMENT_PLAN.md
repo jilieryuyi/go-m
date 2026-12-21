@@ -2743,3 +2743,11 @@
 - [x] Add colocated regressions for stranded-quarantine recovery, digest mismatch preservation, and same-inode post-move mutation; no new test file.
 - [ ] Run gofmt, focused Finalizer/Executor/Manifest/Anchor tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: 5/6 checkpoints complete (83%); implementation and regressions committed, runner validation pending.
+
+## P10-2689 — WAL Retention committed-phase durability retry (2026-12-22)
+
+- [x] Audit the ManifestPublished → FilesRemoved → Committed transitions and retry behavior after directory-sync failures.
+- [x] Make a retry that observes Committed re-sync the WAL parent directory before acknowledging success; a visible phase record alone is not a durable commit acknowledgement.
+- [x] Add a colocated regression that injects committed-phase directory-sync failure and verifies a later retry re-attempts the sync.
+- [ ] Run gofmt, focused Finalizer/Intent tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); implementation and regression committed, runner validation pending. No separate Intent retirement API was found; Committed Intent remains durable transaction evidence and is not automatically deleted.
