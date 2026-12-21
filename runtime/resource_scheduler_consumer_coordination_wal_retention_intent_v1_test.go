@@ -42,7 +42,8 @@ func TestWALRetentionIntentTempCleanupRequiresOwnedFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(path); err != nil {
+	originalPath := path + ".original"
+	if err := os.Rename(path, originalPath); err != nil {
 		t.Fatal(err)
 	}
 	replacement := []byte("replacement")
