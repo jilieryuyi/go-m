@@ -1,3 +1,12 @@
+## P10-2252 follow-up (2026-12-21)
+
+- Additional review fixed closed-iterator diagnostics so a failed pending-row reservation release remains observable from `Next` after Close.
+- Added a regression that corrupts the aggregate test balance, verifies Close and closed Next preserve the cleanup error and reservation owner, then restores the balance and verifies a later Close succeeds.
+- Latest implementation/test commits: `a3e9076` (transfer pending normalized row reservation), `83c3997` (cross-context transfer and Close cleanup), `a0b3d49` / `840e85d` (rollback token retention and retry), `549c416` (published charge lifetime), `d4433eb` / `3433d47` (closed cleanup diagnostics and retry).
+- Latest code/test HEAD before this documentation update: `3433d47181fc13d295a44e2f5b04aad78b718556`. Its workflow #24300 (run `50703797672`) was queued with no job records at the last check; #24298 and earlier were cancelled before useful jobs. No test, formatting, race, vet, or benchmark result is claimed.
+- Repository-wide gofmt gate remains unchanged; earlier CI diagnosis found formatting debt across many tracked Go files. Resolve actual runner failures rather than weakening the gate.
+- Remaining: execute validation on a stable HEAD; measure the benchmark against the pre-optimization revision; then close P10-2252 only with evidence.
+
 ## P10-2252 ownership retry correction (2026-12-21)
 
 - Review found a lifecycle/accounting gap in the first implementation: a normalized pending row was detached in the first caller's EvaluationContext before publication. If a later call published it with a different context, the retained bytes remained charged to the original context; closing before publication could also strand the detached charge.
