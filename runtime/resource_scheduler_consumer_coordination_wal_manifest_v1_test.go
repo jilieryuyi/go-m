@@ -121,6 +121,16 @@ func TestWALManifestV1SegmentVerificationRejectsTampering(t *testing.T) {
 }
 
 
+func TestWALManifestV1SegmentReadRejectsEmptyDirectory(t *testing.T) {
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "segment", FileName: "segment.wal", FirstSequence: 1, LastSequence: 1,
+		FrameCount: 1, ByteSize: 1, SHA256: [32]byte{1}, SealedAt: time.Now().UTC(),
+	}
+	if _, err := ReadVerifiedResourceRecoveryTaskConsumerWALSegmentV1("", segment); err == nil {
+		t.Fatal("empty WAL segment directory was accepted")
+	}
+}
+
 func TestWALManifestV1SegmentReadIsBoundedByDeclaredSize(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "segment.wal")
