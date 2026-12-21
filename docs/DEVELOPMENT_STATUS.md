@@ -1,3 +1,10 @@
+## P10-2262 CI dispatch recheck (2026-12-21)
+
+- Fix commit `60c37d0d65a315ded5176b223aacd3b62abf606a` run #24356 (ID `50707075090`) was cancelled with an empty Jobs API result.
+- Regression-test commit `6fe4309471e04ab752dbde24184dd7f714007c1a` run #24357 (ID `50707082651`) was cancelled with an empty Jobs API result.
+- Documentation HEAD `b4bf6ec74fabf2c8ddc8ef28c8949e6b9e37ec86` run #24358 (ID `50707097671`) is pending; Jobs API is empty.
+- No test execution result is available; do not infer a code failure or pass from these dispatch states.
+
 ## P10-2262 Fused Distinct nested equality ownership (2026-12-21)
 
 - Found an ownership propagation gap in both `filterProjectDistinctTableIterator.tableIteratorCleanupPending` and `filterThenProjectDistinctTableIterator.tableIteratorCleanupPending`: they reported the retained hash-index reservation but omitted `distinct.pendingEquality`.
