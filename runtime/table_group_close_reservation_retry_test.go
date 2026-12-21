@@ -747,3 +747,84 @@ func TestGroupClosePreservesNestedPanicWhileSiblingCursorRetries(t *testing.T) {
 			thirdErr, leftChild.closeCalls, rightChild.closeCalls, sourceChild.closeCalls)
 	}
 }
+
+
+func TestGroupClosePreservesPanicAcrossEqualityFrames(t *testing.T) {
+	ctx := NewEvaluationContext()
+	groupReservation := newRetainedByteReservation(ctx)
+	if err := groupReservation.Reserve(64); err != nil {
+		t.Fatalf("reserve Group bytes: %v", err)
+	}
+	equalityReservation := newRetainedByteReservation(ctx)
+	if err := equalityReservation.Reserve(2 * valueEqualityPairRetainedBytes); err != nil {
+		t.Fatalf("reserve two nested Equality frames: %v", err)
+	}
+
+	secondFrameFailure := errors.New("second Equality frame cleanup pending")
+	sourceFailure := errors.New("Group source cleanup pending across Equality frames")
+	firstFrameChild := &groupClosePanicOnceIterator{}
+	secondFrameChild := &groupCloseRetryingIterator{failure: secondFrameFailure}
+	sourceChild := &groupCloseRetryingIterator{failure: sourceFailure}
+	iterator := &localGroupStreamingIterator{
+		candidateEquality: &valueEqualityState{
+			pending: []valueEqualityPair{
+				{leftTableIterator: firstFrameChild},
+				{rightTableIterator: secondFrameChild},
+			},
+			pendingReservation: equalityReservation,
+		},
+		inner: sourceChild,
+		retainedReservation: groupReservation,
+		resourceContext: ctx,
+	}
+
+	firstErr := iterator.Close()
+	for _, want := range []error{secondFrameFailure, sourceFailure} {
+		if !errors.Is(firstErr, want) {
+			t.Fatalf("first Close() = %v, want %v", firstErr, want)
+		}
+	}
+	if !strings.Contains(firstErr.Error(), "table iterator Close panicked: nested equality cursor Close exploded") {
+		t.Fatalf("first Close() = %v, want first-frame panic diagnostic", firstErr)
+	}
+	if firstFrameChild.closeCalls != 1 || secondFrameChild.closeCalls != 1 ||
+		!secondFrameChild.pending || sourceChild.closeCalls != 1 || !sourceChild.pending ||
+		iterator.candidateEquality == nil || len(iterator.candidateEquality.pending) != 2 {
+		t.Fatalf("first cleanup: frame1=%d frame2=(%d,%t) source=(%d,%t) equality=%p",
+			firstFrameChild.closeCalls, secondFrameChild.closeCalls, secondFrameChild.pending,
+			sourceChild.closeCalls, sourceChild.pending, iterator.candidateEquality)
+	}
+	if equalityReservation.Bytes() != 2*valueEqualityPairRetainedBytes ||
+		groupReservation.Bytes() != 0 || ctx.BytesConsumed() != 2*valueEqualityPairRetainedBytes {
+		t.Fatalf("first reservations: equality=%d group=%d consumed=%d",
+			equalityReservation.Bytes(), groupReservation.Bytes(), ctx.BytesConsumed())
+	}
+
+	secondErr := iterator.Close()
+	if secondErr == nil ||
+		!strings.Contains(secondErr.Error(), "table iterator Close panicked: nested equality cursor Close exploded") ||
+		errors.Is(secondErr, secondFrameFailure) || errors.Is(secondErr, sourceFailure) {
+		t.Fatalf("second Close() = %v, want only cached first-frame panic diagnostic", secondErr)
+	}
+	if iterator.candidateEquality != nil || iterator.inner != nil ||
+		firstFrameChild.closeCalls != 1 || secondFrameChild.closeCalls != 2 || secondFrameChild.pending ||
+		sourceChild.closeCalls != 2 || sourceChild.pending {
+		t.Fatalf("retry cleanup: equality=%p inner=%p frame1=%d frame2=(%d,%t) source=(%d,%t)",
+			iterator.candidateEquality, iterator.inner, firstFrameChild.closeCalls,
+			secondFrameChild.closeCalls, secondFrameChild.pending, sourceChild.closeCalls, sourceChild.pending)
+	}
+	if equalityReservation.Bytes() != 0 || equalityReservation.Context() != nil ||
+		groupReservation.Bytes() != 0 || ctx.BytesConsumed() != 0 {
+		t.Fatalf("recovered reservations: equality=%d context=%p group=%d consumed=%d",
+			equalityReservation.Bytes(), equalityReservation.Context(),
+			groupReservation.Bytes(), ctx.BytesConsumed())
+	}
+
+	thirdErr := iterator.Close()
+	if thirdErr == nil ||
+		!strings.Contains(thirdErr.Error(), "table iterator Close panicked: nested equality cursor Close exploded") ||
+		firstFrameChild.closeCalls != 1 || secondFrameChild.closeCalls != 2 || sourceChild.closeCalls != 2 {
+		t.Fatalf("terminal Close() = %v, calls frame1=%d frame2=%d source=%d; want cached diagnostic without replay",
+			thirdErr, firstFrameChild.closeCalls, secondFrameChild.closeCalls, sourceChild.closeCalls)
+	}
+}

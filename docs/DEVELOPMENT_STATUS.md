@@ -1,3 +1,7 @@
+## P10-2299 — Preserve cleanup diagnostics across Equality frames (2026-12-21)
+
+Added a multi-frame regression in the existing Group close retry test file. The first Equality frame's cursor panics and completes; a second frame remains retryable while the Group source also fails independently. The test verifies the first-frame diagnostic survives the later frame retry, two-frame retained reservation accounting remains intact, all cleanup chains complete independently, and repeated Close does not replay completed callbacks. Test execution is pending.
+
 ## P10-2298 — Preserve completed Equality sibling cleanup diagnostics (2026-12-21)
 
 Fixed a nested Equality cleanup diagnostic-loss edge case. When one cursor completed with a Close panic while its sibling still reported pending cleanup, the completed panic was returned only for the first attempt and was not retained by the Equality state. The state now caches completed child diagnostics independently while preserving retryable sibling ownership. Added a Group regression combining left-cursor panic, right-cursor retry, independent Group source retry, and nested/outer reservation accounting. Tests have not been executed; exact-HEAD validation remains pending.

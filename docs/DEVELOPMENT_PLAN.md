@@ -1,3 +1,12 @@
+## P10-2299 — Preserve cleanup diagnostics across Equality frames
+
+- [x] Extend the nested Equality close audit from same-frame sibling cursors to multiple pending frames; verify an earlier frame's completed panic remains visible while a later frame and the Group source retry independently.
+- [x] Add `TestGroupClosePreservesPanicAcrossEqualityFrames` to the existing Group reservation retry test file, including two-frame reservation accounting and repeated Close idempotency.
+- [ ] Run gofmt, focused Group/Equality tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI; repair any failures.
+- Status: 2/3 checkpoints complete (67%); regression committed, executable validation pending.
+
+See `docs/P10-2299.md`.
+
 ## P10-2298 — Preserve completed Equality sibling cleanup diagnostics
 
 - [x] Trace a mixed nested Equality frame where one cursor Close panics/completes while its sibling remains retryable; identify that the completed diagnostic was attempt-local and disappeared on the next Close.
