@@ -3,7 +3,7 @@
 - Go #24980 now provides real runner execution evidence: smoke, pinned Unicode, changed-Go formatting and Vet passed on ancestor `45793e8`.
 - The Unit job failed with 530 unique Runtime test failures spanning budget/reservation ownership, lazy iterator retry/cancellation, nested M pipelines, table conversion/planning, WAL recovery/process behavior and other runtime semantics.
 - Added [Issue #12](https://github.com/jilieryuyi/go-m/issues/12) for root-cause grouping and repair.
-- Fixed one confirmed environment-specific test issue in the existing WAL temp-cleanup test: its Unix socket pathname was 110 bytes, exceeding Linux's 108-byte AF_UNIX limit. It now uses a short unique temp directory; exact-head CI verification is pending. No assertion was weakened and no production runtime code changed.
+- Fixed two confirmed test-only defects: shortened an over-limit Unix socket path, and made three inode-replacement tests deterministic by holding the original inode open across unlink/replacement. Both fixes stay in existing WAL test files; exact-HEAD CI verification is pending. No assertion was weakened and no production runtime code changed.
 - Current main `734b15e` is seven commits ahead; the intervening changes do not intentionally alter Runtime semantics. Exact-HEAD validation is still required.
 - Runner allocation has recovered for some jobs, but complete quality-gate acceptance is blocked by the Unit failures and still-running Race/Fuzz jobs.
 

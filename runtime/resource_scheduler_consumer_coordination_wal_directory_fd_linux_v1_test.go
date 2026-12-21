@@ -60,6 +60,11 @@ func TestWALDirectoryHandleRejectsUnexpectedInodeV1(t *testing.T) {
 	if err := os.WriteFile(path, []byte("first"), 0600); err != nil { t.Fatal(err) }
 	expected, err := os.Lstat(path)
 	if err != nil { t.Fatal(err) }
+	// Keep the original inode alive so the filesystem cannot immediately
+	// recycle its inode number for the replacement created below.
+	original, err := os.Open(path)
+	if err != nil { t.Fatal(err) }
+	defer original.Close()
 	if err := os.Remove(path); err != nil { t.Fatal(err) }
 	if err := os.WriteFile(path, []byte("second"), 0600); err != nil { t.Fatal(err) }
 
@@ -164,6 +169,11 @@ func TestWALDirectoryHandleVerifiedExchangeRejectsPreexistingReplacementV1(t *te
 	if err := os.WriteFile(second, []byte("other"), 0600); err != nil { t.Fatal(err) }
 	expectedFirst, err := os.Lstat(first)
 	if err != nil { t.Fatal(err) }
+	// Retain the original inode across unlink so a replacement cannot reuse
+	// its inode number and make the identity check nondeterministic.
+	originalFirst, err := os.Open(first)
+	if err != nil { t.Fatal(err) }
+	defer originalFirst.Close()
 	expectedSecond, err := os.Lstat(second)
 	if err != nil { t.Fatal(err) }
 	if err := os.Remove(first); err != nil { t.Fatal(err) }
@@ -211,6 +221,10 @@ func TestWALVerifiedExchangeReleasesDirectoryLockAfterPreconditionFailureV1(t *t
 	if err := os.WriteFile(secondPath, []byte("second"), 0600); err != nil { t.Fatal(err) }
 	expectedFirst, err := os.Lstat(firstPath)
 	if err != nil { t.Fatal(err) }
+	// Keep the original inode allocated while replacing its directory entry.
+	originalFirst, err := os.Open(firstPath)
+	if err != nil { t.Fatal(err) }
+	defer originalFirst.Close()
 	expectedSecond, err := os.Lstat(secondPath)
 	if err != nil { t.Fatal(err) }
 	if err := os.Remove(firstPath); err != nil { t.Fatal(err) }
