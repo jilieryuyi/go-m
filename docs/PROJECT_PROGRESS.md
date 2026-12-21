@@ -178,3 +178,10 @@
 - Added paired schema-rejection fallback coverage for Table.View OnTake and OnSkip.
 - No production code or new test file. CI/test execution pending.
 - P10-2468: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2469 OnTake/OnSkip callback arguments
+
+- Added callback argument contract regressions for the requested row count on both OnTake and OnSkip.
+- No production changes or new test files; validation pending.
+- P10-2469: 2/3 (67%).

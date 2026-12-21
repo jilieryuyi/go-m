@@ -306,3 +306,11 @@
 - [x] Add adjacent M-source regressions for both handlers returning an unrelated schema; verify local FirstN/Skip fallback row counts.
 - [ ] Run gofmt, focused Table.View take/skip tests and full CI on the exact main SHA.
 - Status: 2/3 checkpoints complete (67%); regression coverage and tracking committed, execution pending.
+
+
+## P10-2469 — Table.View OnTake/OnSkip callback count arguments (2026-12-22)
+
+- [x] Review OnTake/OnSkip dispatch and confirm each callback receives the requested row count.
+- [x] Add adjacent M-source regressions that branch on the exact requested count, so incorrect/missing arguments cannot silently fall back and pass.
+- [ ] Run gofmt, focused Table.View take/skip tests and full CI on the exact main SHA.
+- Status: 2/3 checkpoints complete (67%); argument-contract regressions and tracking committed, execution pending.

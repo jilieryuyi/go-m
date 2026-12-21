@@ -263,6 +263,32 @@ func TestMSourceTableViewOnSkipInterceptsSkip(t *testing.T) {
 	}
 }
 
+func TestMSourceTableViewOnTakeReceivesRequestedCount(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1], [id = 2], [id = 3]}),
+		view = Table.View(base, [OnTake = (count as number) =>
+			if count = 2 then Table.FirstN(base, 1) else error "unexpected OnTake count"])
+	in
+		Table.RowCount(Table.FirstN(view, 2))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "1" {
+		t.Fatalf("OnTake count argument result=%v, want 1", value)
+	}
+}
+
+func TestMSourceTableViewOnSkipReceivesRequestedCount(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1], [id = 2], [id = 3]}),
+		view = Table.View(base, [OnSkip = (count as number) =>
+			if count = 1 then Table.Skip(base, 2) else error "unexpected OnSkip count"])
+	in
+		Table.RowCount(Table.Skip(view, 1))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "1" {
+		t.Fatalf("OnSkip count argument result=%v, want 1", value)
+	}
+}
+
 func TestMSourceTableViewOnTakeRejectsIncompatibleSchemaAndFallsBack(t *testing.T) {
 	source := `let
 		base = Table.FromRecords({[id = 1], [id = 2], [id = 3]}),

@@ -183,3 +183,11 @@
 - Kept both tests in the existing Table.View integration test file. No production change or new test file.
 - Exact-HEAD validation remains pending.
 - P10-2468: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2469 OnTake/OnSkip callback arguments
+
+- Added paired M-source contract tests asserting OnTake receives the requested FirstN count and OnSkip receives the requested Skip count.
+- Tests are colocated with the existing Table.View integration cases. No production changes or new test files.
+- Exact-HEAD test execution and CI remain pending.
+- P10-2469: 2/3 (67%).
