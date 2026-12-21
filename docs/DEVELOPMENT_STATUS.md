@@ -502,3 +502,10 @@
 - Audited the shared cleanup invocation helper: callback panics are recovered and converted into ordinary cleanup errors.
 - Added a colocated ResourcePool regression where cleanup panics on the initial Release and subsequent Close retry, then succeeds on a later Close. The test checks the failure remains retryable and the pool ultimately drains.
 - No production change or new test file; exact-HEAD validation pending.
+
+
+## 2026-12-22 follow-up — P10-2508 ResourcePool Close cancellation boundary
+
+- Fixed Close to check its context between cleanup callbacks. If cancellation occurs during a callback, remaining entries are restored from releasing to retryable cleanup-failed state and their waiters are signaled; no further callback is started.
+- Added a colocated regression that cancels from the first sorted cleanup callback, verifies later callbacks are skipped and entries remain retryable, then verifies a later Close drains them.
+- No new test file. Exact-HEAD formatting, focused tests and CI validation pending.
