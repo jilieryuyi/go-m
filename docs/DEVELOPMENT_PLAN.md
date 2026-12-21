@@ -5062,3 +5062,13 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Keep the new case in the existing strict-journal test file; no new test file.
 - [ ] Run gofmt and the focused strict JSON tests, then all exact-HEAD Unit, Vet, Race, Fuzz, Unicode and runner-smoke gates.
 - Status: regression case committed; execution remains pending hosted CI.
+
+
+## P10-2396 pin lifecycle-gate directory during acquisition (2026-12-21)
+
+- [x] Pin the validated WAL directory with an `O_DIRECTORY|O_NOFOLLOW` descriptor and verify its inode before use.
+- [x] Create/open the persistent lifecycle gate relative to that descriptor with `openat`, avoiding writes into a path-replacement directory.
+- [x] Sync the pinned directory descriptor and close it with the gate descriptor on success/failure paths.
+- [x] Update the existing directory-replacement regression test to assert the replacement directory remains untouched.
+- [ ] Run gofmt, focused lifecycle-gate tests, race tests, and all exact-HEAD CI gates.
+- Status: code and regression test committed; hosted execution is pending.
