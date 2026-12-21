@@ -862,3 +862,10 @@
 - Added TestResourceManagerConcurrentSharedParentReleasesCleanupDependencyOnce to runtime/resource_manager_test.go.
 - Starts two parent lease releases concurrently while they share one dependency, blocks the dependency cleanup callback to detect overlap, and asserts it runs exactly once. Verifies both parent cleanups run once, all releases finish, resource/releasing counts drain, and Validate succeeds.
 - No production changes or new test files. Exact-HEAD formatting, tests and CI validation pending; P10-2554: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2555 concurrent shared-parent partial failure
+
+- Added TestResourceManagerConcurrentSharedParentReleaseFailureRetainsDependencyOwnership to runtime/resource_manager_test.go.
+- Concurrently releases two parents sharing one dependency while one primary cleanup fails once. Asserts the successful sibling cleans once, the failed parent remains recoverable, the shared dependency is retained until recovery, and recovery does not repeat successful cleanup or leak entries/leases.
+- No production changes or new test files. Exact-HEAD formatting, tests and CI validation pending; P10-2555: 2/3 (67%).
