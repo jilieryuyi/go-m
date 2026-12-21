@@ -1820,3 +1820,12 @@
 - Extended P10-2709 coverage with `TestWALRetentionRecoveryAfterRemovalPreservesSubstitutedDirectoryV1`. This exercises the second recovery cleanup branch after the selected quarantined WAL has been verified and removed: the outer quarantine directory is replaced at its sync boundary, and cleanup must preserve both the replacement symlink and original empty directory while reporting that the segment removal already occurred.
 - The test remains in the existing WAL retention test file. Commit: `7fed3abcc358c6230e2f50e6f8ea19453e0c51df`; plan update: `05ce38e52bbdcf6eacb6f376babf6c7e8ba2c9ed`.
 - P10-2709 is now 5/7 (71%). Executable validation remains pending; CI runs on these commits have repeatedly been cancelled before allocating jobs.
+
+
+## 2026-12-22 continuation — Anchor temporary quarantine cleanup audit
+
+- Reviewed the Anchor persistence ownership protocol. Its temp-file cleanup already moves the candidate into a private quarantine directory and verifies the moved inode before unlinking it, avoiding a direct temp-file Lstat-to-Remove deletion.
+- Found a remaining adjacent directory-ownership gap in `removeWALRetentionAnchorTempIfOwnedWithOpsV1`: on rename failure it calls `os.Remove(quarantineDir)` without revalidating the directory identity; after successful temp-file unlink it also removes the quarantine parent directly. These operations can race with replacement of the private parent pathname.
+- Added P10-2710 to track ownership-safe retirement of this Anchor quarantine parent and the two corresponding deterministic regressions. No implementation or test is claimed complete yet.
+- Exact latest HEAD before this plan update had Go workflow Run #25893 pending with zero allocated jobs; combined statuses were empty. This is not a passing validation result.
+- Plan commit: `a7e8eb6164bc73ad5f9c27fb97fdc34f571b1663`. P10-2710: 2/5 (40%).
