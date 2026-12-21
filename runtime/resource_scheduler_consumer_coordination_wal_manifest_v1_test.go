@@ -1664,3 +1664,27 @@ func TestWALManifestV1RetainsPendingDurabilityAcrossRepeatedBarrierFailures(t *t
 		t.Fatalf("final generation=%d, want %d", persisted.Generation, second.Generation)
 	}
 }
+
+
+func TestRejectDuplicateWALManifestJSONKeysV1RequiresSingleCompleteDocument(t *testing.T) {
+	tests := []struct {
+		name string
+		data string
+		wantErr bool
+	}{
+		{name: "leading and trailing whitespace", data: " \n\t{} \n", wantErr: false},
+		{name: "second root value", data: "{} {}", wantErr: true},
+		{name: "trailing garbage", data: "{} trailing", wantErr: true},
+		{name: "unterminated object", data: "{\"version\":1", wantErr: true},
+		{name: "unterminated array", data: "{\"segments\":[}", wantErr: true},
+		{name: "nested duplicate after array boundary", data: "{\"segments\":[{\"id\":\"a\",\"id\":\"b\"}]}", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := rejectDuplicateWALManifestJSONKeysV1([]byte(tt.data))
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("rejectDuplicateWALManifestJSONKeysV1(%q) error=%v, wantErr=%v", tt.data, err, tt.wantErr)
+			}
+		})
+	}
+}
