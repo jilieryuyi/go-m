@@ -351,6 +351,52 @@ func (it *joinRetryableCloseIterator) tableIteratorCleanupPending() bool {
 	return it.calls <= it.failures
 }
 
+func TestStreamJoinRetainsPendingNestedEqualityCleanupOwnership(t *testing.T) {
+	cleanupErr := errors.New("nested join equality cleanup pending")
+	ctx := NewEvaluationContext()
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(valueEqualityPairRetainedBytes); err != nil {
+		t.Fatalf("reserve equality frame: %v", err)
+	}
+	child := &retryableEqualityCloseIterator{closeErr: cleanupErr}
+	equality := &valueEqualityState{
+		pending: []valueEqualityPair{{leftTableIterator: child}},
+		pendingReservation: reservation,
+	}
+	iterator := &streamJoinIterator{pendingEquality: equality}
+
+	if !iterator.tableIteratorCleanupPending() {
+		t.Fatal("Join did not report nested equality cleanup ownership before Close")
+	}
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, cleanupErr) {
+		t.Fatalf("first Close = %v, want nested equality cleanup error", firstErr)
+	}
+	if iterator.pendingEquality != equality || !iterator.tableIteratorCleanupPending() {
+		t.Fatal("Join discarded nested equality state while its child cleanup remained pending")
+	}
+	if child.calls != 1 || !child.pending || ctx.BytesConsumed() != valueEqualityPairRetainedBytes {
+		t.Fatalf("first cleanup state: calls=%d pending=%t bytes=%d", child.calls, child.pending, ctx.BytesConsumed())
+	}
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok || !errors.Is(nextErr, cleanupErr) {
+		t.Fatalf("Next after failed Close = (ok=%t, err=%v), want pending equality diagnostic", ok, nextErr)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close retry = %v, want successful nested cleanup", err)
+	}
+	if iterator.pendingEquality != nil || iterator.tableIteratorCleanupPending() {
+		t.Fatal("Join retained nested equality ownership after successful retry")
+	}
+	if child.calls != 2 || child.pending || reservation.Bytes() != 0 || ctx.BytesConsumed() != 0 {
+		t.Fatalf("recovered cleanup state: calls=%d pending=%t reservation=%d context=%d",
+			child.calls, child.pending, reservation.Bytes(), ctx.BytesConsumed())
+	}
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok || nextErr != nil {
+		t.Fatalf("Next after successful cleanup = (ok=%t, err=%v), want clean EOF", ok, nextErr)
+	}
+}
+
 func TestStreamJoinCloseDoesNotCacheRetryableChildCleanupError(t *testing.T) {
 	cleanupErr := errors.New("probe source close refund pending")
 	left := &joinRetryableCloseIterator{failures: 1, cause: cleanupErr}
