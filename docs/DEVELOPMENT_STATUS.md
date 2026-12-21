@@ -1743,3 +1743,10 @@
 - Additional regression: mixed regular and non-regular paths sharing the selected basename are both counted as ambiguous candidates; repeated recovery leaves both regular files, the directory candidate, and an unrelated empty quarantine directory intact.
 
 - P10-2703 progress corrected to 4/5 (80%): mixed regular/non-regular duplicate-candidate coverage is complete; executable validation remains the only outstanding checkpoint.
+
+
+## 2026-12-22 continuation — P10-2704 portable quarantine directory discovery
+
+- Replaced DirEntry.IsDir() filtering in both quarantine recovery passes with Lstat-based checks. This avoids silently skipping actual quarantine directories on filesystems that return unknown directory-entry types and avoids following symlinked directory entries.
+- Added a colocated regression that recognizes a real quarantine directory and rejects a symlink to it; no new test file.
+- P10-2704: 2/3 (67%); filesystem error/race review and executable validation remain pending.
