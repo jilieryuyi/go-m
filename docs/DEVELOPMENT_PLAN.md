@@ -1,3 +1,12 @@
+## P10-2421 — Consolidate delayed Table.Buffer lifecycle regressions (2026-12-21)
+
+- [x] Move the retained snapshot-reservation ownership regression into the existing `runtime/stdlib_table_buffer_delayed_test.go`.
+- [x] Move the source-graph detachment and immutable plan snapshot regressions into that same module test file.
+- [x] Delete the two one-off test files after preserving their complete test bodies and assertions.
+- [ ] Run gofmt and focused delayed Table.Buffer lifecycle tests on exact main HEAD.
+- [ ] Complete Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner gates on one exact HEAD; fix actionable failures without weakening assertions.
+- Status: 3/5 checkpoints complete (60%); two same-module test files removed, with no production behavior change. Formatting, execution and CI acceptance remain open.
+
 ## P10-2415 — Verify List.Buffer multi-step backing growth accounting (2026-12-21)
 
 - [x] Review List.Buffer's explicit backing-slice growth and separate logical-item charging.
