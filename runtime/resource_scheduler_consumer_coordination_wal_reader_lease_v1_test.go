@@ -31,6 +31,47 @@ func TestWALReaderLeaseV1LifecycleAndRetentionGate(t *testing.T) {
  if err:=gate.Release();err!=nil{t.Fatal(err)}
 }
 
+func TestWALReaderLeaseV1RejectsSymlinkReaderDirectory(t *testing.T) {
+	dir := t.TempDir()
+	outside := t.TempDir()
+	readerDir := filepath.Join(dir, resourceRecoveryTaskConsumerWALReaderDirectoryV1)
+	if err := os.Symlink(outside, readerDir); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+
+	if _, err := AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(dir); err == nil {
+		t.Fatal("reader lease was created through a symlinked reader directory")
+	}
+	entries, err := os.ReadDir(outside)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("symlink target received unexpected lease entries: %v", entries)
+	}
+}
+
+func TestWALReaderGateV1RejectsSymlinkReaderDirectory(t *testing.T) {
+	dir := t.TempDir()
+	outside := t.TempDir()
+	gate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := gate.Release(); err != nil {
+			t.Errorf("release reader gate: %v", err)
+		}
+	}()
+	readerDir := filepath.Join(dir, resourceRecoveryTaskConsumerWALReaderDirectoryV1)
+	if err := os.Symlink(outside, readerDir); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	if _, err := gate.ReaderCount(); err == nil {
+		t.Fatal("reader gate followed a symlinked reader directory")
+	}
+}
+
 func TestWALReaderLeaseV1RejectsRetentionInProgress(t *testing.T) {
  dir:=t.TempDir()
  if err:=os.WriteFile(filepath.Join(dir,resourceRecoveryTaskConsumerWALRetentionFenceNameV1),[]byte("retention"),0600);err!=nil{t.Fatal(err)}
