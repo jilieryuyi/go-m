@@ -1251,3 +1251,9 @@
 - Changed the release callback to return contextual errors and joined those errors with Load/CAS primary failures. Added an injectable lock-removal operation.
 - Added tests in the existing Manifest test file for successful Load with failed release and CAS conflict combined with failed release; verifies errors.Is and exactly-once removal.
 - Tests have not executed; runner-backed validation remains pending. P10-2617: 3/4 (75%).
+
+
+## 2026-12-22 continuation — P10-2618 lock ownership-safe release
+- Hardened Manifest lock release by retaining an open handle and filesystem identity for the directory created by the acquisition. Release now checks os.SameFile against the current path and refuses to remove a replacement directory.
+- Added a colocated regression that renames the owned directory, installs a replacement at the lock path, and verifies release refuses to remove the replacement.
+- Automatic stale-lock reclamation remains intentionally unsupported: PID/mtime-only reclamation can incorrectly steal a live lock across hosts, PID reuse, or slow operations. Tests remain unexecuted pending runner availability. P10-2618: 3/4 (75%).
