@@ -1406,8 +1406,15 @@ func TestTableRecordsListConcurrentCleanupRetryClosesChildOnce(t *testing.T) {
 	<-child.started
 
 	// A second reader reaches the same retained child while the first Close
-	// is blocked. The state mutex must serialize both cleanup attempts.
-	go func() { results <- state.retryPendingClose() }()
+	// is blocked. Synchronize its launch before releasing the first Close so
+	// the test exercises overlapping cleanup requests rather than two
+	// sequential retries.
+	secondStarted := make(chan struct{})
+	go func() {
+		close(secondStarted)
+		results <- state.retryPendingClose()
+	}()
+	<-secondStarted
 	close(child.release)
 
 	for i := 0; i < 2; i++ {
