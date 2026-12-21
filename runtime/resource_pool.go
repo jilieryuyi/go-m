@@ -22,6 +22,7 @@ const (
 	ResourcePoolEntryReleasing ResourcePoolEntryState = "releasing"
 	ResourcePoolEntryCleanupFailed ResourcePoolEntryState = "cleanup_failed"
 	ResourcePoolEntryCleanupRetrying ResourcePoolEntryState = "cleanup_retrying"
+	ResourcePoolEntryCleanupPending ResourcePoolEntryState = "cleanup_pending"
 	ResourcePoolEntryInvalid ResourcePoolEntryState = "invalid"
 )
 
@@ -570,7 +571,7 @@ func (p *ResourcePool) Validate() error {
 		if entry.failed != nil && entry.creating {
 			failures = append(failures, fmt.Errorf("resource %q has failed cleanup while still creating", key))
 		}
-		if !entry.creating && !entry.releasing && entry.failed == nil && entry.refs == 0 {
+		if !entry.creating && !entry.releasing && entry.failed == nil && entry.refs == 0 && entry.cleanup == nil {
 			failures = append(failures, fmt.Errorf("resource %q is retained without leases, cleanup, or an in-flight transition", key))
 		}
 		if entry.failed != nil && entry.cleanup == nil {
@@ -607,6 +608,9 @@ func resourcePoolEntryState(entry *resourcePoolEntry) ResourcePoolEntryState {
 	}
 	if entry.refs > 0 {
 		return ResourcePoolEntryActive
+	}
+	if entry.cleanup != nil {
+		return ResourcePoolEntryCleanupPending
 	}
 	return ResourcePoolEntryInvalid
 }
@@ -732,10 +736,14 @@ func (p *ResourcePool) Close(ctx context.Context) error {
 			// later Close can retry them. Their previous failure is retained.
 			p.mu.Lock()
 			for _, pending := range entries[i:] {
-				pending.releasing = false
-				from, to := ResourcePoolEntryReleasing, ResourcePoolEntryInvalid
+				from := ResourcePoolEntryReleasing
 				if pending.failed != nil {
-					from, to = ResourcePoolEntryCleanupRetrying, ResourcePoolEntryCleanupFailed
+					from = ResourcePoolEntryCleanupRetrying
+				}
+				pending.releasing = false
+				to := ResourcePoolEntryCleanupPending
+				if pending.failed != nil {
+					to = ResourcePoolEntryCleanupFailed
 				}
 				p.recordLifecycleEventLocked(pending.key, from, to, err)
 				signalResourcePoolEntry(pending)
