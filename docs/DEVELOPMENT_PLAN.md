@@ -5293,3 +5293,12 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Run the focused Equality Table budget/resume test group on exact main HEAD.
 - [ ] Complete exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and runner-smoke gates.
 - Status: 2/4 checkpoints complete (50%); test remains in the existing Equality test file. Exact-HEAD validation remains pending.
+
+
+## P10-2413 — Exact-HEAD CI queue observability and validation closure (2026-12-21)
+
+- [x] Reconcile the latest main SHA with the newest Go workflow run; confirm the run targets the exact inspected code revision.
+- [x] Query workflow jobs and record that the run is Pending with no jobs exposed; distinguish queue delay from a test failure and do not claim validation success.
+- [ ] Recheck the run after subsequent development commits and capture job-level outcomes/logs when jobs become available.
+- [ ] Close P10-2403 through P10-2412 focused checks and exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner gates; fix actionable failures without weakening tests.
+- Status: 2/4 checkpoints complete (50%); this is a validation/coordination item, not a substitute for implementation or test execution. See DEVELOPMENT_STATUS.md for the observed run ID and SHA.
