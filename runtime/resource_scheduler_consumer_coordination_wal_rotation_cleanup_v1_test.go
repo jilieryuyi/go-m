@@ -955,3 +955,51 @@ func TestWALRotationCleanupV1DoesNotPublishOrRemoveReplacedTempFile(t *testing.T
 		t.Fatalf("cleanup record was published after temp ownership changed: %v", statErr)
 	}
 }
+
+
+func TestRetireCompletedWALRotationCleanupV1PreservesReplacedTombstone(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
+	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil { t.Fatal(err) }
+
+	fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer fence.release()
+	gate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer gate.Release()
+	if count, err := gate.ReaderCount(); err != nil || count != 0 { t.Fatalf("reader count=%d err=%v", count, err) }
+	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(dir, ".wal-rotation.lock"))
+	if err != nil { t.Fatal(err) }
+	defer lock.release()
+
+	recordPath := walRotationCleanupRecordPathV1(dir)
+	replacement := []byte("replacement tombstone owned by another actor")
+	ownedPath := recordPath + ".owned"
+	removeCalls := 0
+	syncCalls := 0
+	ops := defaultWALRotationCleanupRetirementOpsV1()
+	ops.remove = func(path string) error {
+		removeCalls++
+		return os.Remove(path)
+	}
+	ops.syncDir = func(path string) error {
+		syncCalls++
+		if syncCalls == 1 {
+			if err := os.Rename(recordPath, ownedPath); err != nil { return err }
+			if err := os.WriteFile(recordPath, replacement, 0600); err != nil { return err }
+		}
+		return syncResourceRecoveryTaskConsumerWALDirectoryV1(path)
+	}
+	err = retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, ops)
+	if err == nil || !strings.Contains(err.Error(), "identity changed before unlink") {
+		t.Fatalf("error=%v, want tombstone ownership refusal", err)
+	}
+	if removeCalls != 0 { t.Fatalf("remove called %d times after tombstone replacement", removeCalls) }
+	got, readErr := os.ReadFile(recordPath)
+	if readErr != nil { t.Fatalf("replacement tombstone was removed: %v", readErr) }
+	if !bytes.Equal(got, replacement) { t.Fatalf("replacement tombstone changed: %q", got) }
+	if _, statErr := os.Stat(ownedPath); statErr != nil { t.Fatalf("original tombstone backup missing: %v", statErr) }
+}

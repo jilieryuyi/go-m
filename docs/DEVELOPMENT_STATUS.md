@@ -1304,3 +1304,11 @@
 - Cross-module audit found WAL Manifest's atomic writer did not revalidate the temp pathname after Sync/Close and before Rename. A path replacement during that window could publish an unowned file as the authoritative manifest.
 - Added a post-close Lstat/regular-file/SameFile gate immediately before Rename. Added a deterministic replacement-during-Sync regression in the existing manifest test file; no new test file.
 - P10-2653: 3/4 (75%). Exact-HEAD test execution pending; no test pass claimed.
+
+
+## 2026-12-22 continuation — P10-2654 WAL Cleanup Tombstone retirement
+
+- Latest main before this increment: `fd4250d8ac4cc7cfbcf9205970606290f7eb0f62`. Exact-HEAD Go run #25681 was Pending at inspection; no Jobs/test result available.
+- Audit found retirement validated tombstone contents and Manifest but did not bind the final pathname unlink to the inode that had been validated. A pathname replacement during the pre-unlink directory-sync boundary could cause an unrelated file to be removed.
+- Captured a regular-file identity before load; revalidated after load and immediately before unlink. Added deterministic replacement-during-sync coverage in the existing WAL Rotation Cleanup test file. No new test file.
+- P10-2654: 3/4 (75%). Exact-HEAD test execution pending; no test pass claimed.

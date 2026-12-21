@@ -2415,3 +2415,12 @@
 - [x] Add a deterministic replacement-during-Sync regression to the existing WAL Manifest test file; assert no rename, replacement preservation, and authoritative manifest preservation. No new test file.
 - [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
 - Status: 3/4 checkpoints complete (75%); source fix and colocated regression committed, runner-backed validation pending.
+
+
+## P10-2654 — WAL Cleanup Tombstone retirement identity guard (2026-12-22)
+
+- [x] Audit completed-tombstone retirement and identify that it validated record contents/Manifest but unlinked the tombstone pathname without preserving the validated inode identity across the directory-sync boundary.
+- [x] Capture the regular-file identity before loading, revalidate after load, and revalidate again immediately before unlink.
+- [x] Add a deterministic replacement-during-directory-sync regression in the existing WAL Rotation Cleanup test file; assert replacement preservation and zero unlink calls. No new test file.
+- [ ] Run gofmt, focused WAL Rotation Cleanup tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
+- Status: 3/4 checkpoints complete (75%); implementation and colocated regression committed, runner-backed validation pending.

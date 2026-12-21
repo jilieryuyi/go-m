@@ -1085,3 +1085,10 @@
 - Hardened the WAL Manifest atomic writer with a second inode identity check after Sync/Close and immediately before Rename, preventing a replaced temporary pathname from being published as authoritative state.
 - Added colocated replacement-during-Sync coverage in the existing manifest test file. No new test file.
 - Exact-HEAD Go Unit/Race/Vet/Fuzz/Unicode/Runner-smoke evidence remains pending; no test pass is claimed. P10-2653: 3/4 (75%).
+
+
+## 2026-12-22 — WAL Cleanup Tombstone retirement identity guard
+
+- Hardened completed cleanup tombstone retirement to retain and revalidate the validated regular-file inode before unlink, including after the directory-sync callback.
+- Added a colocated replacement-during-sync regression asserting the replacement tombstone is preserved and unlink is not attempted.
+- Exact-HEAD Go Unit/Race/Vet/Fuzz/Unicode/Runner-smoke evidence remains pending; no test pass is claimed. P10-2654: 3/4 (75%).

@@ -437,6 +437,11 @@ func retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(
 	if err := ctx.Err(); err != nil { return err }
 	if ops.remove == nil || ops.syncDir == nil { return fmt.Errorf("incomplete WAL cleanup retirement filesystem operations") }
 
+	recordPath := walRotationCleanupRecordPathV1(directory)
+	recordInfo, identityErr := os.Lstat(recordPath)
+	if identityErr != nil && !errors.Is(identityErr, os.ErrNotExist) {
+		return fmt.Errorf("inspect WAL cleanup tombstone before retirement: %w", identityErr)
+	}
 	record, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, directory)
 	if errors.Is(err, os.ErrNotExist) {
 		// Absence is not enough after an earlier unlink whose directory sync
@@ -448,6 +453,16 @@ func retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(
 		return nil
 	}
 	if err != nil { return fmt.Errorf("load WAL cleanup tombstone for retirement: %w", err) }
+	if recordInfo == nil || !recordInfo.Mode().IsRegular() {
+		return fmt.Errorf("WAL cleanup tombstone is not the opened regular-file candidate; refusing retirement")
+	}
+	currentInfo, inspectErr := os.Lstat(recordPath)
+	if inspectErr != nil {
+		return fmt.Errorf("revalidate WAL cleanup tombstone after load: %w", inspectErr)
+	}
+	if !currentInfo.Mode().IsRegular() || !os.SameFile(recordInfo, currentInfo) {
+		return fmt.Errorf("WAL cleanup tombstone identity changed during load; refusing retirement")
+	}
 	if record.Phase != ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1 {
 		return fmt.Errorf("cannot retire WAL cleanup tombstone before SidecarRemoved")
 	}
@@ -473,7 +488,17 @@ func retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(
 		return fmt.Errorf("%w: sync WAL directory before tombstone retirement: %w", ErrResourceRecoveryTaskConsumerWALRotationCleanupRetirementDurabilityUncertainV1, err)
 	}
 	if err := ctx.Err(); err != nil { return err }
-	if err := ops.remove(walRotationCleanupRecordPathV1(directory)); err != nil && !errors.Is(err, os.ErrNotExist) {
+	// The directory-sync callback is an external boundary. Revalidate the
+	// tombstone inode immediately before unlink so a replaced pathname is
+	// never retired as if it were the record we validated above.
+	currentInfo, inspectErr = os.Lstat(recordPath)
+	if inspectErr != nil {
+		return fmt.Errorf("revalidate WAL cleanup tombstone before unlink: %w", inspectErr)
+	}
+	if !currentInfo.Mode().IsRegular() || !os.SameFile(recordInfo, currentInfo) {
+		return fmt.Errorf("WAL cleanup tombstone identity changed before unlink; refusing retirement")
+	}
+	if err := ops.remove(recordPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("unlink completed WAL cleanup tombstone: %w", err)
 	}
 	if err := ops.syncDir(directory); err != nil {
