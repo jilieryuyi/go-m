@@ -621,3 +621,67 @@ func TestLocalGroupClosedNextPreservesReservationAndPendingChildDiagnostics(t *t
 	}
 }
 
+func TestLocalGroupClosedNextPreservesNestedEqualityAndSourceDiagnostics(t *testing.T) {
+	completedFailure := errors.New("nested Equality cleanup completed with diagnostic")
+	equalityRetryFailure := errors.New("nested Equality cleanup still pending")
+	sourceFailure := errors.New("LocalGroup source cleanup still pending")
+	completed := &completedDiagnosticEqualityCloseIterator{closeErr: completedFailure}
+	equalityRetry := &retryableEqualityCloseIterator{closeErr: equalityRetryFailure}
+	source := &groupSiblingRetryCloseIterator{cause: sourceFailure}
+	state := &valueEqualityState{
+		pending: []valueEqualityPair{{
+			leftTableIterator: completed,
+			rightTableIterator: equalityRetry,
+		}},
+	}
+	iterator := &localGroupStreamingIterator{
+		candidateEquality: state,
+		inner: source,
+	}
+
+	firstCloseErr := iterator.Close()
+	for _, cause := range []error{completedFailure, equalityRetryFailure, sourceFailure} {
+		if !errors.Is(firstCloseErr, cause) {
+			t.Fatalf("first Close() = %v, want diagnostic %v", firstCloseErr, cause)
+		}
+	}
+	if iterator.candidateEquality != state || iterator.inner != source {
+		t.Fatal("first Close lost nested Equality or source cleanup ownership")
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	closedContext := NewEvaluationContextWithContext(host)
+	_, ok, firstNextErr := iterator.Next(closedContext)
+	for _, cause := range []error{completedFailure, equalityRetryFailure, sourceFailure} {
+		if ok || !errors.Is(firstNextErr, cause) {
+			t.Fatalf("closed Next() = (ok=%t, err=%v), want diagnostic %v", ok, firstNextErr, cause)
+		}
+	}
+	if errors.Is(firstNextErr, context.Canceled) {
+		t.Fatalf("closed Next() = %v, want cleanup diagnostics before cancellation", firstNextErr)
+	}
+	_, ok, repeatedNextErr := iterator.Next(closedContext)
+	if ok || repeatedNextErr != firstNextErr {
+		t.Fatalf("repeated closed Next() = (ok=%t, err=%v), want stable cached error identity %v",
+			ok, repeatedNextErr, firstNextErr)
+	}
+	if completed.calls != 1 || equalityRetry.calls != 1 || source.calls != 1 {
+		t.Fatalf("closed Next retried cleanup: completed=%d equality=%d source=%d, want 1/1/1",
+			completed.calls, equalityRetry.calls, source.calls)
+	}
+
+	retryCloseErr := iterator.Close()
+	if !errors.Is(retryCloseErr, completedFailure) ||
+		errors.Is(retryCloseErr, equalityRetryFailure) || errors.Is(retryCloseErr, sourceFailure) {
+		t.Fatalf("retry Close() = %v, want only historical completed Equality diagnostic", retryCloseErr)
+	}
+	if iterator.candidateEquality != nil || iterator.inner != nil {
+		t.Fatal("successful retry retained nested Equality or source ownership")
+	}
+	if completed.calls != 1 || equalityRetry.calls != 2 || source.calls != 2 {
+		t.Fatalf("retry Close calls: completed=%d equality=%d source=%d, want 1/2/2",
+			completed.calls, equalityRetry.calls, source.calls)
+	}
+}
+
