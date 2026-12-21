@@ -93,3 +93,11 @@
 - [x] Add state-level and end-to-end ToRecords list regressions to the existing runtime/table_from_records_lazy_test.go; keep the module tests consolidated.
 - [ ] Run gofmt, focused regression, Runtime Unit, full Unit, Vet, Race, Fuzz, Unicode and Runner-smoke on the exact resulting SHA.
 - Status: 4/5 checkpoints complete (80%); end-to-end retry path is covered in source, exact-HEAD execution pending.
+
+
+## P10-2444 — ToRecords concurrent cleanup retry serialization (2026-12-22)
+
+- [x] Trace the cached-generator failure cleanup retry into `tableRecordsListState.retryPendingClose`; confirm it shares `cleanupMu` with ordinary adapter Close paths and clears the retained iterator only after cleanup completes.
+- [x] Add a concurrent retry regression to the existing `runtime/table_from_records_lazy_test.go`: hold the child Close open while a second cleanup request overlaps, then assert both requests complete and the child is closed exactly once.
+- [ ] Run gofmt, the focused concurrent cleanup regression, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the resulting exact SHA.
+- Status: 2/3 checkpoints complete (67%); focused concurrency regression authored, execution awaits an allocated CI runner.
