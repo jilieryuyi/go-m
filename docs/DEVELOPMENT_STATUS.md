@@ -3733,3 +3733,10 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Recovery now holds the lifecycle gate and performs stale-temp cleanup, journal publication, quarantine and unlink against the same directory inode. This removes the pathname gap between gate acquisition and recovery pinning.
 - Commits: `279ef21b` pinned-directory gate helper; `9d77d714` recovery integration.
 - Hosted CI and formatting/tests remain unverified pending exact-HEAD runner execution.
+
+
+## P10-2396 gate-placement regression strengthening (2026-12-21)
+
+- Extended the existing shared-pinned-directory recovery regression to assert that the lifecycle gate file was created in the renamed pinned directory and is absent from the replacement directory. This directly covers the lock/cleanup/recovery same-inode guarantee; no new test file.
+- Commit: `d2ce6473`.
+- CI validation is still pending; no formatting or test pass is claimed.
