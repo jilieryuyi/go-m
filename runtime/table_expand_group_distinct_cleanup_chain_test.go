@@ -477,3 +477,72 @@ func TestExpandGroupDistinctPropagatesAndRetriesLeafCleanupAtEOF(t *testing.T) {
 		t.Fatalf("post-EOF calls replayed leaf Close: calls=%d, want 2", leaf.closeCalls)
 	}
 }
+
+
+type p1978PanickingCleanupProbe struct {
+	closeCalls int
+	pending bool
+}
+
+func (it *p1978PanickingCleanupProbe) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *p1978PanickingCleanupProbe) Close() error {
+	it.closeCalls++
+	if it.closeCalls == 1 {
+		return errors.New("child close failed before cleanup completed")
+	}
+	it.pending = false
+	return nil
+}
+
+func (it *p1978PanickingCleanupProbe) tableIteratorCleanupPending() bool {
+	panic("cleanup probe panic")
+}
+
+// P10-2273: Expand wrappers must conservatively retain children when their
+// optional cleanup-state probe panics, then allow a later Close to retry.
+func TestExpandWrappersRetainChildrenWhenCleanupProbePanics(t *testing.T) {
+	t.Run("ExpandTableColumn", func(t *testing.T) {
+		child := &p1978PanickingCleanupProbe{pending: true}
+		iterator := &expandTableColumnIterator{outer: child}
+		firstErr := iterator.Close()
+		if firstErr == nil || !strings.Contains(firstErr.Error(), "cleanup-state query panicked") {
+			t.Fatalf("first Close=%v, want contained cleanup probe panic", firstErr)
+		}
+		if iterator.outer != child || !iterator.tableIteratorCleanupPending() {
+			t.Fatal("ExpandTableColumn detached child after cleanup probe panic")
+		}
+		if child.closeCalls != 1 {
+			t.Fatalf("child Close calls=%d, want 1", child.closeCalls)
+		}
+		if err := iterator.Close(); err != nil {
+			t.Fatalf("Close retry=%v, want successful cleanup", err)
+		}
+		if iterator.outer != nil || iterator.tableIteratorCleanupPending() || child.closeCalls != 2 {
+			t.Fatal("ExpandTableColumn did not release child after retry")
+		}
+	})
+
+	t.Run("ExpandListColumn", func(t *testing.T) {
+		child := &p1978PanickingCleanupProbe{pending: true}
+		iterator := &expandListColumnIterator{inner: child}
+		firstErr := iterator.Close()
+		if firstErr == nil || !strings.Contains(firstErr.Error(), "cleanup-state query panicked") {
+			t.Fatalf("first Close=%v, want contained cleanup probe panic", firstErr)
+		}
+		if iterator.inner != child || !iterator.tableIteratorCleanupPending() {
+			t.Fatal("ExpandListColumn detached child after cleanup probe panic")
+		}
+		if child.closeCalls != 1 {
+			t.Fatalf("child Close calls=%d, want 1", child.closeCalls)
+		}
+		if err := iterator.Close(); err != nil {
+			t.Fatalf("Close retry=%v, want successful cleanup", err)
+		}
+		if iterator.inner != nil || iterator.tableIteratorCleanupPending() || child.closeCalls != 2 {
+			t.Fatal("ExpandListColumn did not release child after retry")
+		}
+	})
+}
