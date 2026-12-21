@@ -1929,8 +1929,8 @@ func TestResourceManagerDependencyCleanupPanicRetainsParentForRecovery(t *testin
 	if stats := manager.Stats(); stats.Entries != 0 || stats.FailedCleanup != 0 || stats.ActiveLeases != 0 {
 		t.Fatalf("manager stats after dependency recovery = %+v, want all resources drained", stats)
 	}
-	if graph := manager.DependencyGraph(); len(graph.Nodes) != 0 || len(graph.Edges) != 0 {
-		t.Fatalf("dependency graph after recovery = %+v, want empty graph", graph)
+	if graph := manager.DependencyGraph(); len(graph.Edges) != 1 || graph.Edges[0].From.Pool != "app" || graph.Edges[0].To.Pool != "infra" {
+		t.Fatalf("dependency graph after recovery = %+v, want the committed declaration retained", graph)
 	}
 	if err := manager.Validate(); err != nil {
 		t.Fatalf("manager validation after dependency recovery: %v", err)
