@@ -1,3 +1,12 @@
+## P10-2439 — Correct changed-Go formatting failure in ValueEquality generator tests (2026-12-21)
+
+- [x] Inspect Go workflow #25107 / run `50835307362` on exact SHA `2730c78b91d03ed6080421695ccdc165a47725d1`; Unit stopped at the changed-Go formatting gate before running tests.
+- [x] Identify the only reported path: `runtime/evaluator_value_equality_generator_table_chain_test.go`.
+- [x] Normalize struct-field alignment and compact inline conditionals in the existing grouped ValueEquality generator/table-chain test file. No test file was added and no assertions or production behavior were changed.
+- [ ] Verify canonical `gofmt` and focused ValueEquality/Table Equality tests on the resulting exact main SHA.
+- [ ] Obtain a new exact-HEAD Go workflow run and complete Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner-smoke gates.
+- Status: 2/4 checkpoints complete (50%); formatting correction committed as `e627620d334e901e31b544c17b9d37d777a1307d`. The GitHub Contents-API commit has no push-triggered run or status contexts yet; exact-HEAD validation is still open.
+
 ## P10-2438 — ValueEquality table row-budget boundary (2026-12-21)
 
 - [x] Trace row-budget accounting through `valueEqualityState.Next` and `validatingTableIterator.Next`.
