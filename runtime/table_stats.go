@@ -429,6 +429,9 @@ func (s *TableExecutionStats) operatorNodeIDs(operations ...string) map[string]s
 }
 
 func (s *TableExecutionStats) addOperator(name string, delta TableOperatorStats) {
+	if s == nil {
+		return
+	}
 	s.mu.Lock()
 	s.operators[name] = mergeTableOperatorStats(s.operators[name], delta)
 	if id, ok := s.nodeByOperator[name]; ok {
