@@ -2130,3 +2130,14 @@
 - [x] Add colocated regressions for read-plus-close failures, successful-read-plus-close failure, and exactly-once close.
 - [ ] Run gofmt, focused WAL segment/Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); implementation and colocated regressions committed, runner-backed validation pending.
+
+
+## P10-2623 — WAL Manifest failed lock-acquisition ownership-safe cleanup (2026-12-22)
+
+- [x] Audit post-Mkdir lock acquisition failure paths and identify unconditional path removal after directory open/stat failures.
+- [x] Capture the newly created lock directory identity, verify the opened handle matches it, and condition cleanup on the path still referring to that identity.
+- [x] Preserve open/stat/close/cleanup errors and avoid deleting a replacement lock directory.
+- [x] Add colocated regressions proving owned directories are cleaned and replacement directories survive without a remove attempt.
+- [ ] Run gofmt, focused WAL Manifest lock tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
+- Status: 4/5 checkpoints complete (80%); implementation and colocated regressions committed, runner-backed validation pending.
+- Safety note: path identity is checked immediately before removal, but portable path-based removal cannot make the check-and-remove pair atomic against a hostile concurrent rename; stronger guarantees require platform-specific directory-relative APIs.
