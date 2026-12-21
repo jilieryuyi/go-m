@@ -105,6 +105,7 @@ func TestNestedJoinReleasesInvocationLocalIndexAfterSuccess(t *testing.T) {
 	)
 	right := joinTestTable(t, []TableColumn{{Name: "key"}},
 		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(7)}),
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(7)}),
 	)
 
 	context := NewEvaluationContextWithLimits(nil, 100, 4096)
@@ -228,6 +229,7 @@ func TestNestedJoinRightAntiRefundsDiscardedMatchStagingPerLeftRow(t *testing.T)
 	)
 	right := joinTestTable(t, []TableColumn{{Name: "key"}},
 		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(7)}),
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(7)}),
 	)
 
 	// Find the smallest budget that admits one left-row match. The same
@@ -289,6 +291,7 @@ func TestNestedJoinLeftAntiRefundsDiscardedMatchStagingPerLeftRow(t *testing.T) 
 		joinTestNumberRow(t, RecordField{Name: "id", Value: NumberFromInt64(7)}),
 	)
 	right := joinTestTable(t, []TableColumn{{Name: "key"}},
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(7)}),
 		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(7)}),
 	)
 
