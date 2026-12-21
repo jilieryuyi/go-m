@@ -4225,3 +4225,12 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Re-inspected the consolidated List.Buffer test: the one-item, first-slot rejection, 1→2 replacement, third-growth/logical-slot rejection, and successful 1→2→4 growth cases all reside in the single existing test function/file. The boundary arithmetic explicitly accounts for 1+2+4 backing slots plus two logical slots on the third-slot failure, and 1+2+4 plus three logical slots on success.
 - Re-inventoried the existing delayed Table.Buffer and ValueEquality regression files; their related cases remain grouped in one file per module. No duplicate standalone test file or new production change was identified in this pass.
 - Exact local gofmt/test execution is still not claimed: this environment has no working GitHub DNS/clone path, and the GitHub Actions run has not exposed jobs. Continue to require canonical formatting, focused package tests and all configured quality gates on one exact HEAD.
+
+
+## 2026-12-21 continuation — regression grouping and workflow supersession
+
+- Reconciled exact main before this note: `b65c4b81de4880eb2939b9f5a829aeb98c6865d4`. Go push workflow #25090 / run `50828864999` remains Pending with no Jobs API entries. The immediately preceding documentation HEAD's run #25089 / `50828694557` is now Cancelled after the newer push; it had no jobs and supplies no test evidence.
+- Rechecked the existing ValueEquality cleanup test file: its import block is in canonical standard-library order (`context, errors, fmt, strings, testing`) and its 14 cleanup-focused tests remain together. This confirms the narrow import-order correction; it does not substitute for running canonical gofmt or the focused tests. P10-2430 remains 2/4 (50%).
+- Rechecked the iterator compile correction in `runtime/table_iterator_test.go`: `rowBytes` now uses an explicit `int64(...)` conversion, preserving the intended 202-byte accounting expectation. The existing iterator test file contains the regression among its other lifecycle tests; no new file or production edit is justified by this source review.
+- Recounted the consolidated groups: delayed Table.Buffer has 31 top-level tests in its existing file; ValueEquality staggered cleanup has 14 in its existing file. These are inventory counts only, not test-pass claims.
+- No new exact-HEAD job logs are available. Focused tests, full Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner-smoke acceptance remain open on the current main SHA. No CI gate or assertion was weakened.
