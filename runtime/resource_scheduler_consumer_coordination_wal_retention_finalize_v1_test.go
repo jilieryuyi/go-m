@@ -678,3 +678,38 @@ func TestWALRetentionFinalizeV1PreservesMismatchedQuarantinedSegment(t *testing.
 	if err != nil { t.Fatalf("mismatched quarantined file was not preserved: %v", err) }
 	if !bytes.Equal(got, replacement) { t.Fatalf("quarantined replacement changed: %q", got) }
 }
+
+
+func TestWALRetentionFinalizeV1RechecksDigestAfterQuarantineMove(t *testing.T) {
+	dir := t.TempDir()
+	original := []byte("verified before move")
+	replacement := []byte("mutated same inode after move")
+	now := time.Now().UTC()
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "mutated-after-move", FileName: "mutated-after-move.wal",
+		ByteSize: uint64(len(original)), SHA256: sha256.Sum256(original), SealedAt: now,
+	}
+	path := filepath.Join(dir, segment.FileName)
+	if err := os.WriteFile(path, original, 0600); err != nil { t.Fatal(err) }
+	info, err := os.Lstat(path)
+	if err != nil { t.Fatal(err) }
+	renameAndMutate := func(oldPath, newPath string) error {
+		if err := os.Rename(oldPath, newPath); err != nil { return err }
+		return os.WriteFile(newPath, replacement, 0600) // truncate/write the same moved inode.
+	}
+	if _, err := quarantineAndRemoveVerifiedWALSegmentV1(path, segment, info, renameAndMutate, os.Remove); err == nil {
+		t.Fatal("quarantine removal accepted bytes mutated in-place after the pre-move verification")
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("moved segment unexpectedly returned to source path: %v", err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil { t.Fatal(err) }
+	preserved := false
+	for _, entry := range entries {
+		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), ".wal-retention-quarantine-") { continue }
+		got, readErr := os.ReadFile(filepath.Join(dir, entry.Name(), segment.FileName))
+		if readErr == nil && bytes.Equal(got, replacement) { preserved = true }
+	}
+	if !preserved { t.Fatal("mutated quarantined inode was not preserved for recovery") }
+}
