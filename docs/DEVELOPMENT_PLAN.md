@@ -5093,9 +5093,11 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 
 ## P10-2396 pin the destructive recovery transaction (2026-12-21)
 
-- [x] Reuse the existing WAL directory-handle abstraction to pin the recovery parent after stale-temp cleanup and verify the pathname still resolves to the pinned inode.
+- [x] Reuse the existing WAL directory-handle abstraction to pin the recovery parent before stale-temp cleanup and verify the pathname still resolves to the pinned inode.
 - [x] Root subsequent original-lock, quarantine, recovery-journal, resume-scan and directory-sync paths at `/proc/self/fd/<dirfd>`; teach the journal writer to accept only a validated numeric proc-fd directory reference and pin it again before publication.
 - [x] Revalidate the caller-visible directory pathname before reporting recovery success; report an explicit ambiguous-location error if it was replaced during the transaction.
 - [x] Add a regression to the existing WAL recovery test file that replaces the directory after quarantine creation and verifies original-lock removal, quarantine evidence and completed journal remain in the pinned original directory, never the replacement.
+- [x] Share the same pinned directory descriptor with stale-temp cleanup, eliminating the cleanup-to-transaction pinning window.
+- [x] Add a regression that replaces the directory immediately after pinning and proves stale-temp cleanup affects only the original directory while replacement content survives.
 - [ ] Run gofmt, focused WAL recovery/journal crash tests and exact-HEAD CI gates; inspect and fix any failures.
-- Status: implementation and regression committed; execution validation pending.
+- Status: implementation and regressions committed; execution validation pending.
