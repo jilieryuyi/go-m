@@ -4,8 +4,9 @@
 - [x] Remove the duplicate parent index increment so each published row advances the Table frame exactly once.
 - [x] Add a focused row-budget pause/resume regression to the existing `runtime/evaluator_value_equality_generator_table_chain_test.go`.
 - [x] Add a byte-budget failure regression proving both Table rows remain buffered and the parent index stays unchanged until the child-frame reservation succeeds.
+- [x] Combine a transient peer-iterator read failure followed by child-frame byte-reservation failure; verify both rows survive and a healthy retry completes without duplicate reads.
 - [ ] Run gofmt, focused equality tests, runtime/full tests, race, vet, fuzz, pinned Unicode checks, and exact-HEAD CI.
-- Status: 4/5 checkpoints complete (80%). Production fix and focused regressions are committed; executable validation remains pending.
+- Status: 5/6 checkpoints complete (83%). Production fix and focused regressions are committed; executable validation remains pending.
 
 ## P10-2282 — Nested equality context-transfer and buffered-child recovery
 
