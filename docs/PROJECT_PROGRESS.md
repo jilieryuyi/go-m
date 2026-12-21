@@ -594,3 +594,10 @@
 - Added colocated regression for a panic in a later dependency factory after an earlier dependency lease has been acquired.
 - Asserts exactly-once rollback cleanup, primary factory suppression, empty graph/resource state, valid invariants and successful replacement acquisition.
 - No production changes or new test files. Validation pending; P10-2550: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2551 nested dependency cleanup retry
+
+- Added colocated three-level dependency regression for leaf cleanup failure and subsequent recovery.
+- Verifies successful root/middle cleanup callbacks are not repeated, only the failed leaf cleanup is retried, callback order remains deterministic, graph invariants hold, and all resources are drained.
+- No production changes or new test files. Validation pending; P10-2551: 2/3 (67%).
