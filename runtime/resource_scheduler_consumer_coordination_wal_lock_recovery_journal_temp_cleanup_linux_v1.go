@@ -3,6 +3,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -79,6 +80,14 @@ func cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithDirectorySyncV1(
 		return 0, fmt.Errorf("read pinned WAL directory for journal temp cleanup: %w", err)
 	}
 	removed := 0
+	syncAfterPartialRemoval := func(cause error) (int, error) {
+		if removed > 0 {
+			if syncErr := syncDirectory(dir); syncErr != nil {
+				cause = errors.Join(cause, fmt.Errorf("sync pinned WAL directory after partial stale journal temp cleanup: %w", syncErr))
+			}
+		}
+		return removed, cause
+	}
 	for _, entry := range entries {
 		name := entry.Name()
 		if len(name) <= len(resourceRecoveryTaskConsumerWALJournalTempPrefixV1)+len(resourceRecoveryTaskConsumerWALJournalTempSuffixV1) ||
@@ -94,16 +103,16 @@ func cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithDirectorySyncV1(
 			if err == syscall.ENOENT || err == syscall.ELOOP || err == syscall.ENXIO {
 				continue
 			}
-			return removed, fmt.Errorf("open WAL journal temp %q relative to pinned directory: %w", name, err)
+			return syncAfterPartialRemoval(fmt.Errorf("open WAL journal temp %q relative to pinned directory: %w", name, err))
 		}
 		file := os.NewFile(uintptr(fileFD), name)
 		info, statErr := file.Stat()
 		closeErr := file.Close()
 		if statErr != nil {
-			return removed, fmt.Errorf("stat opened WAL journal temp %q: %w", name, statErr)
+			return syncAfterPartialRemoval(fmt.Errorf("stat opened WAL journal temp %q: %w", name, statErr))
 		}
 		if closeErr != nil {
-			return removed, fmt.Errorf("close WAL journal temp %q: %w", name, closeErr)
+			return syncAfterPartialRemoval(fmt.Errorf("close WAL journal temp %q: %w", name, closeErr))
 		}
 		if !info.Mode().IsRegular() || info.Mode().Perm() != 0600 ||
 			now.Sub(info.ModTime()) < resourceRecoveryTaskConsumerWALJournalTempMinAgeV1 {
@@ -120,7 +129,7 @@ func cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithDirectorySyncV1(
 			if err == syscall.ENOENT {
 				continue
 			}
-			return removed, fmt.Errorf("unlink stale WAL journal temp %q relative to pinned directory: %w", name, err)
+			return syncAfterPartialRemoval(fmt.Errorf("unlink stale WAL journal temp %q relative to pinned directory: %w", name, err))
 		}
 		removed++
 	}

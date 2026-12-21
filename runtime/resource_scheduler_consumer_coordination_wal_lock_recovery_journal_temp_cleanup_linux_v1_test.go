@@ -272,3 +272,55 @@ func TestCleanupStaleWALJournalTempsV1ReportsDirectorySyncFailureAfterRemoval(t 
 	}
 }
 
+
+func TestCleanupStaleWALJournalTempsV1SyncsPartialRemovalBeforeCandidateError(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("permission-denied open requires an unprivileged test process")
+	}
+	dir := t.TempDir()
+	acquireWALCleanupTestGate(t, dir)
+	now := time.Now().UTC()
+	old := now.Add(-resourceRecoveryTaskConsumerWALJournalTempMinAgeV1 - time.Minute)
+
+	stale := filepath.Join(dir, resourceRecoveryTaskConsumerWALJournalTempPrefixV1+"a-stale"+resourceRecoveryTaskConsumerWALJournalTempSuffixV1)
+	if err := os.WriteFile(stale, []byte("orphan"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(stale, old, old); err != nil {
+		t.Fatal(err)
+	}
+
+	unreadable := filepath.Join(dir, resourceRecoveryTaskConsumerWALJournalTempPrefixV1+"z-unreadable"+resourceRecoveryTaskConsumerWALJournalTempSuffixV1)
+	if err := os.WriteFile(unreadable, []byte("not readable"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(unreadable, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(unreadable, 0000); err != nil {
+		t.Fatal(err)
+	}
+
+	syncCalls := 0
+	removed, err := cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithDirectorySyncV1(
+		dir,
+		now,
+		func(*os.File) error {
+			syncCalls++
+			return nil
+		},
+		nil,
+	)
+	if !errors.Is(err, syscall.EACCES) {
+		t.Fatalf("cleanup error=%v, want permission denied on later candidate", err)
+	}
+	if removed != 1 {
+		t.Fatalf("removed=%d want=1 before later candidate error", removed)
+	}
+	if syncCalls != 1 {
+		t.Fatalf("directory sync calls=%d want=1 after partial removal", syncCalls)
+	}
+	if _, err := os.Lstat(stale); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("first stale temp should be unlinked before candidate error: %v", err)
+	}
+}

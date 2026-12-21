@@ -5012,3 +5012,13 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Preserve all existing Unit, Vet/Race, Fuzz, Unicode, changed-file formatting, and runner smoke steps; no test is removed or weakened.
 - [ ] Verify on the resulting exact HEAD that an active run is not cancelled by a subsequent push, then complete all quality gates on one SHA.
 - Status: 4/5 checkpoints complete (80%); policy correction committed, runtime behavior and exact-HEAD quality gates pending CI evidence.
+
+
+## P10-2396 — Sync WAL journal temp removals before returning later candidate errors (2026-12-21)
+
+- [x] Trace every early-return path after stale temp unlink in the pinned-directory cleanup loop.
+- [x] Identify that a later candidate open/stat/close/unlink error returned immediately without syncing the directory after earlier successful removals.
+- [x] Add a shared partial-removal error path that attempts directory sync and joins any sync failure with the original candidate error.
+- [x] Add one regression to the existing WAL temp-cleanup test file: delete an earlier stale file, force EACCES on a later unreadable candidate, and assert exactly one directory sync. The permission-dependent test skips when run as root.
+- [ ] Verify gofmt and focused cleanup tests, then run all exact-HEAD Unit, Vet, Race, Fuzz, Unicode and runner-smoke gates.
+- Status: 4/5 implementation checkpoints complete (80%); source and regression committed, execution pending hosted CI.

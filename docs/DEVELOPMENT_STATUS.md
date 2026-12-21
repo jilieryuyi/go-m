@@ -3618,3 +3618,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - All quality gates and test commands remain unchanged. No test was skipped, deleted, or weakened.
 - Previous observed state: #24915 (SHA `25c5f1383b40a1ac6ded767d552460acc737ba29`) had Unicode success, three jobs cancelled before runner assignment, and Fuzz running on runner `1000192900`; #24916 (current prior SHA `26d934bae0241f2cf98258a75747fcac15ff7d27`) was pending with no Jobs API entries. The observed pending/running combination was not explained by the workflow's prior `cancel-in-progress: true` setting; do not infer runner outage or successful validation from it.
 - This correction must be validated against the resulting exact HEAD. No Unit, Vet, Race, Fuzz, Unicode or smoke pass is claimed for this commit.
+
+
+## P10-2396 — WAL cleanup partial-progress durability (2026-12-21)
+
+- Code review found that cleanup could unlink one or more stale journal temps, then return on a later unexpected candidate open/stat/close/unlink error without syncing the pinned directory. This left already-applied namespace changes without the routine's durability confirmation.
+- Added a shared error-return path that syncs the pinned directory whenever earlier candidates were removed, preserving the original error and joining a sync failure when present.
+- Added a regression to the existing WAL temp-cleanup test file. It uses sorted candidate names so a stale regular file is removed before a later mode-000 file triggers EACCES on unprivileged Linux runners; the test explicitly skips under root.
+- No new test file. gofmt, focused execution and all exact-HEAD CI gates remain pending; no pass is claimed.
