@@ -1737,3 +1737,5 @@
 
 - Follow-up review: a single non-regular path at the selected quarantine filename is counted during preflight and rejected by the existing regular-file check without removal. Added a colocated regression using a directory at the candidate path and verified it remains intact. Duplicate-candidate preflight aborts before stale empty-directory cleanup, preserving the whole ambiguous state. The retention fence coordinates cooperating finalizers; arbitrary external filesystem mutation is not claimed to be serialized.
 - P10-2703: 3/4 (75%). Only executable validation remains.
+
+- Strengthened the duplicate-candidate regression to include an unrelated stale empty quarantine directory and assert that preflight ambiguity preserves it too; no partial cleanup occurs before the ambiguity error.
