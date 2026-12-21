@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"testing"
 )
@@ -291,5 +292,53 @@ func TestGroupFilterDistinctNestedCleanupSurvivesRepeatedFailures(t *testing.T) 
 				t.Fatalf("terminal Close repeated completed cleanup: calls=%d", source.calls)
 			}
 		})
+	}
+}
+
+
+func TestLocalGroupClosedNextPrioritizesPendingCleanupOverCancellation(t *testing.T) {
+	cleanupErr := errors.New("local Group child cleanup pending")
+	child := &groupLazyRetryableCloseIterator{pending: true, firstErr: cleanupErr}
+	iterator := &localGroupStreamingIterator{inner: child}
+	if err := iterator.Close(); !errors.Is(err, cleanupErr) {
+		t.Fatalf("first Close() = %v, want pending child cleanup", err)
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	ctx := NewEvaluationContextWithContext(host)
+	_, ok, firstErr := iterator.Next(ctx)
+	if ok || !errors.Is(firstErr, cleanupErr) || errors.Is(firstErr, context.Canceled) {
+		t.Fatalf("closed Next() = (ok=%v, err=%v), want cleanup diagnostic before cancellation", ok, firstErr)
+	}
+	_, ok, repeatedErr := iterator.Next(ctx)
+	if ok || repeatedErr != firstErr {
+		t.Fatalf("repeated closed Next error = %v, want stable cached identity %v", repeatedErr, firstErr)
+	}
+	if child.closeCalls != 1 {
+		t.Fatalf("child Close calls from closed Next = %d, want 1", child.closeCalls)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close retry = %v, want successful cleanup", err)
+	}
+	if iterator.tableIteratorCleanupPending() {
+		t.Fatal("local Group retained child ownership after successful cleanup")
+	}
+	if child.closeCalls != 2 {
+		t.Fatalf("child Close calls after retry = %d, want 2", child.closeCalls)
+	}
+}
+
+func TestLocalGroupCleanClosedNextObservesCancellation(t *testing.T) {
+	iterator := &localGroupStreamingIterator{}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close() = %v, want clean close", err)
+	}
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, ok, err := iterator.Next(NewEvaluationContextWithContext(host))
+	if ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("clean closed Next() = (ok=%v, err=%v), want caller cancellation", ok, err)
 	}
 }
