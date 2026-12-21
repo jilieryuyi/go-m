@@ -1718,3 +1718,8 @@
 
 - Extended P10-2702 coverage to multiple quarantine directories: an empty stale directory is retired, while a non-empty directory containing another segment is preserved byte-for-byte. Recovery reports no segment recovered when it only cleans an empty directory.
 - P10-2702: 3/4 (75%). Executable validation remains pending.
+
+
+- Added an end-to-end finalizer restart fault point: inject failure removing the empty quarantine directory after the first selected segment is unlinked; verify the first attempt leaves the intent uncommitted and the next normal finalizer invocation cleans the stale directory, removes the remaining segment, and commits.
+- This extends the existing recovery/fault-injection test rather than creating another test file.
+- P10-2702 remains 3/4 (75%); only formatting and executable validation remain.
