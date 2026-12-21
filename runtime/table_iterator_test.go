@@ -10355,8 +10355,9 @@ func TestValidatingIteratorRetriesChildAndBothLocalReservationsIndependently(t *
 
 	firstErr := iterator.Close()
 	if firstErr == nil || !strings.Contains(firstErr.Error(), "P10-2453 validating child cleanup pending") ||
-		!errors.Is(firstErr, ErrTableRetainedResourceCleanup) {
-		t.Fatalf("first Close=%v, want child and local reservation cleanup failures", firstErr)
+		!strings.Contains(firstErr.Error(), "schema index release") ||
+		!strings.Contains(firstErr.Error(), "pending row release") {
+		t.Fatalf("first Close=%v, want child, schema-index and pending-row cleanup failures", firstErr)
 	}
 	if child.calls != 1 || iterator.inner != child ||
 		iterator.indexReservation != indexReservation || iterator.pendingRowReservation != rowReservation {
@@ -10364,7 +10365,8 @@ func TestValidatingIteratorRetriesChildAndBothLocalReservationsIndependently(t *
 	}
 
 	secondErr := iterator.Close()
-	if !errors.Is(secondErr, ErrTableRetainedResourceCleanup) ||
+	if secondErr == nil || !strings.Contains(secondErr.Error(), "schema index release") ||
+		!strings.Contains(secondErr.Error(), "pending row release") ||
 		strings.Contains(secondErr.Error(), "P10-2453 validating child cleanup pending") {
 		t.Fatalf("second Close=%v, want only remaining local reservation failures", secondErr)
 	}
@@ -10376,8 +10378,9 @@ func TestValidatingIteratorRetriesChildAndBothLocalReservationsIndependently(t *
 		t.Fatalf("repair schema index ledger: %v", err)
 	}
 	thirdErr := iterator.Close()
-	if !errors.Is(thirdErr, ErrTableRetainedResourceCleanup) {
-		t.Fatalf("third Close=%v, want remaining normalized-row refund failure", thirdErr)
+	if thirdErr == nil || strings.Contains(thirdErr.Error(), "schema index release") ||
+		!strings.Contains(thirdErr.Error(), "pending row release") {
+		t.Fatalf("third Close=%v, want only remaining normalized-row refund failure", thirdErr)
 	}
 	if iterator.indexReservation != nil || indexOwner.BytesConsumed() != 0 ||
 		iterator.pendingRowReservation != rowReservation {
