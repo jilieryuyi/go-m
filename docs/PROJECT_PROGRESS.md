@@ -812,3 +812,12 @@
 - Commits: 242c9b0c (diagnostic correction), 28341090 (multi-lease regression), 1b9e9167 (plan).
 - Exact-HEAD tests and CI remain pending; no execution success is claimed.
 - P10-2589: 4/5 (80%).
+
+
+## 2026-12-22 — P10-2590 ResourceManager.Close control-flow repair
+
+- Fixed the extra closing brace following nil-pool failure collection in ResourceManager.Close. The intended loop now reports each nil registered pool and proceeds into the normal pending-pool shutdown loop.
+- Reused existing ResourceManager coverage for nil-pool Close diagnostics and continued valid-pool shutdown; no duplicate test file or redundant test was added.
+- Commits: 91463493 (runtime control-flow fix), 10cf2e79 (plan).
+- Exact-HEAD gofmt/tests/CI are pending; no test execution success is claimed.
+- P10-2590: 3/4 (75%).
