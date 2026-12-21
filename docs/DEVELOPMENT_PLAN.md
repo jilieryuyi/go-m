@@ -2978,3 +2978,10 @@
 - [x] Add a colocated regression in `runtime/resource_scheduler_consumer_coordination_wal_retention_finalize_v1_test.go` that recovers three independently verified segment entries from one quarantine directory, checks each prior entry is gone while every later candidate remains intact, and verifies final empty-directory retirement.
 - [ ] Run gofmt, focused WAL retention recovery/finalization tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair actionable failures.
 - Status: 3/4 checkpoints complete (75%); implementation and regression committed, executable validation remains pending runner allocation.
+
+## P10-2716 — Preserve later corrupt candidates in grouped WAL recovery (2026-12-22)
+
+- [x] Add a colocated regression for a shared quarantine directory where an earlier selected segment is valid but a later selected segment no longer matches its immutable size/hash.
+- [x] Verify recovery can complete the valid earlier segment, fails closed on the corrupt later candidate, and preserves the corrupt bytes for diagnosis/retry rather than deleting or rewriting them.
+- [ ] Run gofmt, focused WAL retention recovery/finalization tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair actionable failures.
+- Status: 2/3 checkpoints complete (67%); regression committed, executable validation pending CI runner allocation.
