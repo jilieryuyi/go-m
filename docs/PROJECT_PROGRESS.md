@@ -1,3 +1,10 @@
+## P10-2408 — Race baseline classification and NestedJoin schema assertion review (2026-12-21)
+
+- Go #25006 Race log contains 523 failed test/subtest records across Equality cleanup, M-source nested pipelines, WAL recovery/process coordination, List/Record/Table resource accounting and other Runtime paths. No `WARNING: DATA RACE` marker was found; failures are behavioral under race instrumentation, not confirmed data races.
+- Found an incorrect expectation in the unmatched NestedJoin regression: the primitive payload column is typed by `TypeName:text`; `Type` is an optional nested structural descriptor and is nil here. Correct the assertion to check `TypeName == "text"` in the existing test file.
+- The same test file was the exact gofmt blocker in #25006. Combine assertion correction with canonical gofmt; preserve all other checks and avoid a new test file.
+- Current #25011 has only Runner/artifact smoke completed; Unicode, Fuzz, Unit and Vet/Race are queued. #25014 exact-main run is Pending with zero jobs. P10-2407 remains 2/4; P10-2408 investigation 3/5. Whole-project estimate remains 43–53% (central 48%, low confidence).
+
 ## P10-2401 — Runtime Unit baseline triage (2026-12-21)
 
 ## P10-2402 — Runtime Race baseline evidence (2026-12-21)

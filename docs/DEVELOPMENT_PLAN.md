@@ -5247,3 +5247,13 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Run the focused LocalGroupStreaming stats test and related Group stats tests on exact main HEAD.
 - [ ] Complete Unit, Vet, Race, Fuzz, Unicode and Runner gates on one exact HEAD; investigate remaining Runtime failures without weakening assertions.
 - Status: 2/4 checkpoints complete (50%); production telemetry correction is committed with the existing stats regression, no new test file. Exact-HEAD validation pending.
+
+
+## P10-2408 — Race baseline classification and NestedJoin schema assertion correction (2026-12-21)
+
+- [x] Retrieve the complete Go #25006 Race job log and group failures by visible subsystem signatures; 523 failed test/subtest records span Equality cleanup, M-source pipelines, WAL recovery/process coordination, List/Record/Table accounting and other Runtime behavior.
+- [x] Confirm the log contains no `WARNING: DATA RACE` marker. Treat these as race-instrumented behavioral failures, not proof of a detected data race or one shared root cause.
+- [x] Inspect the unmatched NestedJoin empty-schema regression. The returned primitive payload column is `TypeName:text` with `Type:nil`; `Type` is an optional nested structural descriptor, so the test's non-nil-Type expectation is incorrect. Correct the assertion to require `TypeName == "text"` in the existing test file.
+- [ ] Apply canonical gofmt to the existing `runtime/m_source_nested_join_expand_cancel_retry_test.go` while correcting the schema assertion; preserve cancellation, laziness and EOF checks.
+- [ ] Run focused NestedJoin/Expand tests and all exact-HEAD Unit, Vet, Race, configured Fuzz, Unicode and Runner gates; classify failures by root cause without weakening assertions.
+- Status: 3/5 investigation checkpoints complete (60%); source/test correction and exact-HEAD validation remain open. No new test file. Whole-project estimate remains 43–53% (central 48%, low confidence).

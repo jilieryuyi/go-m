@@ -3907,3 +3907,13 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Traced the extra 72 bytes to `prepareCandidateKeys` accumulating comparison-only key-vector workspace into `GroupRetainedBytes` for every candidate. The metric contract/test counts retained source-row slots, not temporary key vectors; removed that incorrect telemetry increment and clarified the field comment. Budget reservation behavior is unchanged.
 - Reused the existing `runtime/table_stats_test.go` regression; no new test file. Exact-HEAD Unit/Race and focused Group stats validation remain pending.
 - P10-2407: 2/4 (50%). Whole-project estimate remains 43-53% (central 48%, low confidence).
+
+
+## 2026-12-21 checkpoint — Go #25011 queue and Race failure triage
+
+- Current main at inspection: `6a386c4249d5f5a409a32d6df5d55769e6fe6481`.
+- Go #25011 (`50810477208`) targets code-fix SHA `cbbb0fc75e5a82548f813ad0d085c7aaaad0932c`. Runner/artifact smoke passed; Pinned Unicode, Fuzz, Unit and Static analysis/Race remained queued with no steps. Go #25014 (`50811650066`) targets exact current main but is Pending with zero jobs.
+- Re-read #25006 Race job log: 523 failed test/subtest records across multiple Runtime subsystems; no `WARNING: DATA RACE` marker. Do not attribute this to a confirmed data race or assume one common cause.
+- Identified a test expectation defect in the unmatched NestedJoin regression: primitive payload schema is represented by `TypeName:text`; optional `Type` is nil. Update the existing test assertion to check `TypeName`, not a nested structural descriptor. This same existing file was the changed-Go gofmt blocker in #25006, so the assertion fix must be combined with canonical formatting.
+- P10-2407 remains 2/4 (50%) pending focused Group stats and full CI. P10-2408 investigation is 3/5 (60%). No exact-current-HEAD Unit/Vet/Race/Fuzz/Unicode result is claimed.
+- Local clone/test remains unavailable in this environment due to github.com DNS resolution failure; no local Go command was executed.
