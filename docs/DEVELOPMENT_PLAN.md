@@ -5205,6 +5205,7 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Retrieve exact Unit, Vet and Fuzz logs from Go run #25000 (ancestor 847cdc7dc4bf1ce9875b44ea4d89420514c5ec2c); distinguish compile errors from runtime assertion failures.
 - [x] Remove the unused phaseRank local from the WAL journal writer while retaining the phase-rank comparison used for monotonic transition validation.
 - [x] Add the missing first Value and want string fields to the existing List.AllTrue/List.AnyTrue test-case struct; preserve the short-circuit assertions and keep the tests in runtime/stdlib_list_test.go.
+- [x] Align the expanded test-case struct fields to gofmt's canonical column alignment.
 - [ ] Confirm gofmt, go vet ./..., Unit tests and incremental runtime fuzz compile on the resulting exact main HEAD.
 - [ ] Continue the full exact-HEAD Race, all configured Fuzz campaigns, pinned Unicode and runner-smoke gates; fix any further real failures.
 - Status: 3/5 checkpoints complete (60%); two deterministic compile blockers corrected without weakening tests. Exact-HEAD execution remains pending. Whole-project estimate unchanged at 43-53% (central 48%, low confidence).

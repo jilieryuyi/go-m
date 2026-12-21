@@ -1005,10 +1005,10 @@ func TestListRangeNegativeOffsetHonorsOutputBudgetBeforePublishing(t *testing.T)
 
 func TestListAllTrueAndAnyTrueShortCircuitLazySources(t *testing.T) {
 	tests := []struct {
-		name string
+		name       string
 		expression string
-		first Value
-		want string
+		first      Value
+		want       string
 	}{
 		{name: "AllTrue stops at false", expression: "List.AllTrue(source)", first: LogicalValue(false), want: "false"},
 		{name: "AnyTrue stops at true", expression: "List.AnyTrue(source)", first: LogicalValue(true), want: "true"},
