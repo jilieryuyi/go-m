@@ -1418,3 +1418,8 @@
 ## 2026-12-22 continuation — P10-2667
 
 - Extended the malformed identity open regression to verify failed startup cleans up its owned writer lock and a subsequent retry still rejects without modifying the partial identity file.
+
+
+## 2026-12-22 continuation — P10-2668
+
+- Expanded malformed identity coverage to include case normalization, invalid alphabet, truncation and overlength; each case verifies residue preservation and writer-lock cleanup.

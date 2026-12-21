@@ -383,11 +383,15 @@ func TestWALIdentityFailedCreatePreservesPartialSidecar(t *testing.T) {
 	}
 }
 func TestFileResourceRecoveryTaskConsumerWALV1RejectsNonCanonicalIdentitySidecars(t *testing.T) {
-	for _, tc := range []struct { name string; prefix string; suffix string }{
-		{name: "missing newline", suffix: ""},
-		{name: "carriage return line ending", suffix: "\r\n"},
-		{name: "trailing whitespace", suffix: " \n"},
-		{name: "leading whitespace", prefix: " ", suffix: "\n"},
+	for _, tc := range []struct { name string; value string }{
+		{name: "missing newline", value: strings.Repeat("a", 64)},
+		{name: "carriage return line ending", value: strings.Repeat("a", 64) + "\\r\\n"},
+		{name: "trailing whitespace", value: strings.Repeat("a", 64) + " \\n"},
+		{name: "leading whitespace", value: " " + strings.Repeat("a", 64) + "\\n"},
+		{name: "uppercase hexadecimal", value: strings.Repeat("A", 64) + "\\n"},
+		{name: "non-hexadecimal character", value: strings.Repeat("a", 63) + "z\\n"},
+		{name: "truncated identity", value: strings.Repeat("a", 63) + "\\n"},
+		{name: "extra identity byte", value: strings.Repeat("a", 65) + "\\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "events.wal")
@@ -395,10 +399,17 @@ func TestFileResourceRecoveryTaskConsumerWALV1RejectsNonCanonicalIdentitySidecar
 			if err != nil { t.Fatal(err) }
 			if err := wal.Close(); err != nil { t.Fatal(err) }
 			identityPath := path + ".identity"
-			canonical := strings.Repeat("a", 64)
-			if err := os.WriteFile(identityPath, []byte(tc.prefix+canonical+tc.suffix), 0600); err != nil { t.Fatal(err) }
+			original := []byte(tc.value)
+			if err := os.WriteFile(identityPath, original, 0600); err != nil { t.Fatal(err) }
 			if _, err := OpenFileResourceRecoveryTaskConsumerWALV1(path); err == nil || !strings.Contains(err.Error(), "malformed") {
 				t.Fatalf("open with non-canonical identity error=%v, want malformed rejection", err)
+			}
+			got, err := os.ReadFile(identityPath)
+			if err != nil || !bytes.Equal(got, original) {
+				t.Fatalf("rejected identity sidecar was modified: data=%q err=%v", got, err)
+			}
+			if _, err := os.Lstat(path + ".lock"); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("writer lock remained after identity rejection: err=%v", err)
 			}
 		})
 	}

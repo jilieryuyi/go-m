@@ -1177,3 +1177,8 @@ The partial-sidecar regression now exercises normal WAL reopen: malformed residu
 ## 2026-12-22 continuation — lock cleanup on identity failure
 
 WAL startup failure due to malformed identity is now covered for both ownership cleanup (writer lock removal) and fail-closed retry behavior.
+
+
+## 2026-12-22 continuation — canonical identity parser coverage
+
+- Added additional malformed encodings and asserted rejected sidecars are preserved and startup locks are cleaned.

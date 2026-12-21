@@ -2535,3 +2535,12 @@
 - [x] Keep all assertions in the existing WAL file test suite.
 - [ ] Run gofmt, focused WAL file tests, Runtime Unit/Race, Vet and exact-HEAD CI.
 - Status: regression committed; runner-backed validation pending.
+
+
+## P10-2668 — Expand canonical WAL identity parser regressions (2026-12-22)
+
+- [x] Cover uppercase hex, invalid hex, truncated values, and extra identity bytes in addition to whitespace/line-ending variants.
+- [x] Assert every rejected sidecar remains byte-for-byte unchanged.
+- [x] Assert failed opens release their writer lock; keep cases in the existing WAL file test suite.
+- [ ] Run gofmt, focused WAL file tests, Runtime Unit/Race, Vet and exact-HEAD CI.
+- Status: regression committed; runner-backed validation pending.
