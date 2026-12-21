@@ -229,7 +229,9 @@ func TestWALRecoveryJournalPhaseUpdatesInheritPersistedTimestampsV1(t *testing.T
 		RecordedBootID: testResourceRecoveryTaskConsumerWALBootIDV1,
 		Phase: "prepared",
 	}
-	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, journal); err != nil { t.Fatal(err) }
+	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, journal); err != nil {
+		t.Fatal(err)
+	}
 
 	journal.Phase = "quarantined"
 	journal.QuarantineName = "events.wal.lock.quarantine.0123456789abcdef0123456789abcdef"
@@ -237,7 +239,9 @@ func TestWALRecoveryJournalPhaseUpdatesInheritPersistedTimestampsV1(t *testing.T
 		t.Fatalf("write quarantined phase from unchanged caller value: %v", err)
 	}
 	quarantined, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path)
-	if err != nil || !found { t.Fatalf("read quarantined phase: found=%v err=%v", found, err) }
+	if err != nil || !found {
+		t.Fatalf("read quarantined phase: found=%v err=%v", found, err)
+	}
 	if quarantined.QuarantinedAt.IsZero() { t.Fatal("quarantined_at was not persisted") }
 
 	journal.Phase = "original-removed"
@@ -245,7 +249,9 @@ func TestWALRecoveryJournalPhaseUpdatesInheritPersistedTimestampsV1(t *testing.T
 		t.Fatalf("write original-removed phase without copying persisted timestamp into caller: %v", err)
 	}
 	removed, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path)
-	if err != nil || !found { t.Fatalf("read original-removed phase: found=%v err=%v", found, err) }
+	if err != nil || !found {
+		t.Fatalf("read original-removed phase: found=%v err=%v", found, err)
+	}
 	if !removed.QuarantinedAt.Equal(quarantined.QuarantinedAt) || removed.OriginalRemovedAt.IsZero() {
 		t.Fatalf("phase timestamps after removal = quarantined:%s removed:%s", removed.QuarantinedAt, removed.OriginalRemovedAt)
 	}
@@ -255,7 +261,9 @@ func TestWALRecoveryJournalPhaseUpdatesInheritPersistedTimestampsV1(t *testing.T
 		t.Fatalf("write complete phase without copying persisted timestamps into caller: %v", err)
 	}
 	complete, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path)
-	if err != nil || !found { t.Fatalf("read complete phase: found=%v err=%v", found, err) }
+	if err != nil || !found {
+		t.Fatalf("read complete phase: found=%v err=%v", found, err)
+	}
 	if !complete.QuarantinedAt.Equal(removed.QuarantinedAt) || !complete.OriginalRemovedAt.Equal(removed.OriginalRemovedAt) || complete.CompletedAt.IsZero() {
 		t.Fatalf("phase timestamps after completion changed: quarantined=%s original_removed=%s completed=%s", complete.QuarantinedAt, complete.OriginalRemovedAt, complete.CompletedAt)
 	}

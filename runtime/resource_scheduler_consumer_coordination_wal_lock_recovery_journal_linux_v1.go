@@ -145,9 +145,15 @@ func writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(
 		journal.RecordedStartTicks == previous.RecordedStartTicks && journal.RecordedBootID == previous.RecordedBootID &&
 		journal.CreatedAt.Equal(previous.CreatedAt) && journal.PreparedAt.Equal(previous.PreparedAt) &&
 		journal.TimestampsEstimated == previous.TimestampsEstimated {
-		if journal.QuarantinedAt.IsZero() { journal.QuarantinedAt = previous.QuarantinedAt }
-		if journal.OriginalRemovedAt.IsZero() { journal.OriginalRemovedAt = previous.OriginalRemovedAt }
-		if journal.CompletedAt.IsZero() { journal.CompletedAt = previous.CompletedAt }
+		if journal.QuarantinedAt.IsZero() {
+			journal.QuarantinedAt = previous.QuarantinedAt
+		}
+		if journal.OriginalRemovedAt.IsZero() {
+			journal.OriginalRemovedAt = previous.OriginalRemovedAt
+		}
+		if journal.CompletedAt.IsZero() {
+			journal.CompletedAt = previous.CompletedAt
+		}
 	}
 
 	now := time.Now().UTC()
