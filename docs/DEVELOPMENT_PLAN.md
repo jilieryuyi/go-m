@@ -5224,7 +5224,8 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Inspect Go #25006 Unit job log and identify the exact changed Go file rejected by the workflow gofmt gate.
 - [ ] Apply gofmt to the P10-2403/P10-2405 NestedJoin regression in the existing test file; retain all assertions and avoid adding a test file.
 - [ ] Re-run exact-HEAD formatting, Unit, Vet, Race and fuzz jobs; investigate any subsequent failures.
-- Status: the #25006 log identified this exact file as not gofmt-clean, but inspection of current main still shows unformatted Go statements. The earlier "formatting source corrected" status was premature and is corrected here. Exact-HEAD run #25011 / 50810477208 remains queued with no steps; formatting and test execution are not verified.
+- [x] Remove three excess consecutive-blank-line runs from the existing regression file without changing assertions (commit 39753818a4513d2eb8ae7944b45300df305452c5).
+- Status: #25006 confirmed the file fails the changed-Go-file gofmt gate. The cleanup commit is only a whitespace normalization, not proof of gofmt compliance; several compact one-line Go statements remain and formatter execution is still required. Run 50811295637 for the prior plan-only commit was cancelled after a newer push. Exact-HEAD run 50811485381 for 39753818a4513d2eb8ae7944b45300df305452c5 is pending and currently exposes no Jobs/steps; no Unit, Vet, Race or Fuzz result is available for this HEAD.
 
 
 ## P10-2406 — Verify NestedJoin comparer cancellation boundary (2026-12-21)
