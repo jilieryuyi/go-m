@@ -5,7 +5,7 @@
 - Reviewed List one-sided item buffering, Table one-sided row buffering, Record field lookup retry boundaries, and Table EOF cleanup.
 - No new production defect was confirmed in this audit; no speculative runtime changes were made. A mixed List/Record/Table context-switch regression remains planned pending coverage-gap confirmation.
 - Plan commit: `230f105a43b76ece77a51ced5aea41b9598fe15a`.
-- Latest pre-audit Go workflow #24450 for HEAD `ebc90506` remains pending and the Jobs API returns an empty list; combined status has no checks. This is a scheduling/visibility state, not a test pass or code failure.
+- Latest pre-audit Go workflow #24450 for HEAD `ebc90506` has since completed with conclusion `cancelled` and no jobs returned. The current documentation HEAD `fc5afd9f` has no Push workflow record or combined status checks yet. This is not a test pass or evidence of a code failure.
 - No local gofmt or executable Go test/race/vet/fuzz/Unicode validation has been run in this environment.
 
 ## P10-2281 validation and formatting follow-up (2026-12-21)
