@@ -1477,3 +1477,11 @@
 - Lease Release now uses quarantine-and-verify deletion instead of pathname unlink.
 - Stored inode identity is checked on every retry even when the original descriptor has already been closed.
 - Added a replacement-race regression to the existing reader lease test file. Exact-HEAD validation remains pending.
+
+
+
+## 2026-12-22 continuation — P10-2676 WAL Retention Anchor read hardening
+
+- Anchor loading now opens the file explicitly, rejects non-regular/symlink paths, and checks pathname/inode identity both before and after reading.
+- Read and close errors are preserved separately. Added a colocated symlink regression that verifies the target bytes remain unchanged.
+- Exact-HEAD formatting and test/CI validation remains pending.

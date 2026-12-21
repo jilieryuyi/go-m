@@ -2617,3 +2617,14 @@
 - [x] Add a colocated regression proving Release cannot delete a replacement lease.
 - [ ] Run gofmt, focused reader lease/reaper tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: 4/5 checkpoints complete (80%); runner-backed validation pending.
+
+
+
+## P10-2676 — Revalidate WAL Retention Anchor path identity (2026-12-22)
+
+- [x] Replace path-following ReadFile with explicit open and regular-file validation.
+- [x] Verify the pathname resolves to the opened inode before reading and again after read/close.
+- [x] Preserve read and close errors; reject symlink and pathname replacement.
+- [x] Add a colocated symlink regression proving the target remains unchanged.
+- [ ] Run gofmt, focused anchor/intent tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: 4/5 checkpoints complete (80%); runner-backed validation pending.

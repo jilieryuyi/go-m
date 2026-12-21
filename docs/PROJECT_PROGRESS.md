@@ -1233,3 +1233,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Closed the Release-side pathname replacement gap by quarantining and verifying the lease inode before unlink.
 - Retry paths retain inode checks after descriptor close; replacement bytes are preserved by regression coverage.
 - No additional test file added. Exact-HEAD CI validation remains pending.
+
+
+
+## 2026-12-22 — P10-2676 WAL Retention Anchor read hardening
+
+- Closed the symlink-following and read-time pathname replacement gaps in retention anchor loading using descriptor/path inode identity checks.
+- Added regression coverage to the existing anchor test file; no new test file.
+- Exact-HEAD CI validation remains pending.
