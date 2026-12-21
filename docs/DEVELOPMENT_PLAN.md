@@ -2350,3 +2350,13 @@
 - [x] Add colocated regressions for symlinked Intent files and oversized payloads; ensure save does not modify a symlink target.
 - [ ] Run gofmt, focused WAL Retention Intent/Executor/Reader Lease tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; fix actionable failures.
 - Status: 4/5 checkpoints complete (80%); implementation `4a5524b78a934af01f1b7a3a7e825e1f6ebd273e`, regressions `bfb3f850738372a6eb72a80da8df55206c18bd7e` plus fixture correction `4dee004d7149fe6b470e2adbdea28388def3567a`, runner-backed validation pending.
+
+
+## P10-2647 — Verify WAL Retention Intent temporary-file ownership (2026-12-22)
+
+- [x] Capture the temporary file inode identity immediately after creation.
+- [x] Verify the temporary path still names that inode before atomic rename publication.
+- [x] Restrict deferred cleanup to the originally created inode, preserving any replacement path.
+- [x] Add a colocated regression proving cleanup refuses to delete a replacement file.
+- [ ] Run gofmt, focused WAL Retention Intent/Executor/Reader Lease tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; fix actionable failures.
+- Status: 4/5 checkpoints complete (80%); implementation `b6c561963c026972c0e760cf6a75fcf9fc16e792`, regression `7412015f347a59be6589811f5c4b063f2a758673`, runner-backed validation pending.
