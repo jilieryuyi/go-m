@@ -636,3 +636,10 @@
 - Added a colocated Close-specific mixed-outcome regression for two parents sharing one dependency when one primary cleanup fails transiently.
 - Checks the successful sibling is not cleaned twice, the shared dependency remains owned until recovery, a second Close completes cleanup, and manager invariants remain valid.
 - No production changes or new test files. Validation pending; P10-2556: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2557 later Close shared-dependency recovery
+
+- Added a colocated regression for shared dependency cleanup that remains failed through the first manager Close and recovers only on a subsequent Close.
+- Confirms parent cleanup callbacks are not repeated, dependency factory is single-shot, failed state survives between Close calls, and final shutdown leaves no resources or invariant violations.
+- No production changes or new test files. Validation pending; P10-2557: 2/3 (67%).
