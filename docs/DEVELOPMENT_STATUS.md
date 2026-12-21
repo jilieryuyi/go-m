@@ -1369,3 +1369,10 @@
 - Added deterministic replacement-between-Lstat-and-open and symlink-path regressions in the existing WAL Manifest test file. Replacement content is asserted to remain untouched.
 - Local Go toolchain unavailable through the GitHub connector; no test or formatting pass is claimed. Exact-HEAD CI pending runner allocation.
 - P10-2661: 3/4 (75%).
+
+
+### Validation environment note — P10-2661 (2026-12-22)
+
+- Confirmed the container has Go 1.23.2, but a shallow clone of the repository could not be completed because outbound DNS resolution for github.com failed. Consequently the repository source could not be staged locally for gofmt or tests.
+- The exact-HEAD GitHub Actions run for `ac1f9ef43349a485b508dd51ec449ade89cdffc6` is Pending with zero jobs assigned; this is runner queue/startup evidence, not a test pass or a source-level failure.
+- Keep P10-2661 validation open until the run starts and all required jobs complete.

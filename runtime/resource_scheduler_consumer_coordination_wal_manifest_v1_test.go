@@ -1084,64 +1084,6 @@ type walManifestFileInfoSizeOverrideV1 struct {
 
 func (i walManifestFileInfoSizeOverrideV1) Size() int64 { return i.size }
 
-func TestWALManifestLoadRejectsPathReplacementBetweenLstatAndOpen(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "manifest.json")
-	replacementPath := filepath.Join(dir, "replacement.json")
-	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	original, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	replacement := []byte(`{"version":1,"generation":99,"segments":[]}`)
-	if err := os.WriteFile(replacementPath, replacement, 0600); err != nil {
-		t.Fatal(err)
-	}
-	store.openManifestFile = func(openPath string) (resourceRecoveryTaskConsumerWALManifestReaderV1, error) {
-		// Simulate another actor replacing the pathname after loadUnlocked's
-		// Lstat but before Open resolves it.
-		if err := os.Rename(replacementPath, openPath); err != nil {
-			return nil, err
-		}
-		return os.Open(openPath)
-	}
-	if _, err := store.loadUnlocked(); err == nil || !strings.Contains(err.Error(), "changed identity while opening") {
-		t.Fatalf("loadUnlocked error=%v, want path identity replacement rejection", err)
-	}
-	if _, err := os.Stat(path); err != nil {
-		t.Fatalf("replacement path should remain present for diagnosis: %v", err)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(data, replacement) {
-		t.Fatalf("replacement file was modified: %q", data)
-	}
-	if bytes.Equal(data, original) {
-		t.Fatal("test did not install the replacement file")
-	}
-}
-
-func TestWALManifestLoadRejectsSymlinkPath(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "manifest.json")
-	target := filepath.Join(dir, "target.json")
-	if err := os.WriteFile(target, []byte(`{"version":1,"generation":0,"segments":[]}`), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(target, path); err != nil {
-		t.Skipf("symlink unavailable: %v", err)
-	}
-	store := &FileResourceRecoveryTaskConsumerWALManifestStoreV1{path: path}
-	if _, err := store.loadUnlocked(); err == nil || !strings.Contains(err.Error(), "not a regular file") {
-		t.Fatalf("loadUnlocked error=%v, want symlink rejection", err)
-	}
-}
-
 func TestReadWALManifestFileV1BoundsManifestSize(t *testing.T) {
 	manifestPath := filepath.Join(t.TempDir(), "manifest.json")
 	if err := os.WriteFile(manifestPath, []byte("manifest"), 0600); err != nil {

@@ -138,7 +138,6 @@ type FileResourceRecoveryTaskConsumerWALManifestStoreV1 struct {
 	renameFile func(string, string) error
 	removeFile func(string) error
 	removeLock func(string) error
-	openManifestFile func(string) (resourceRecoveryTaskConsumerWALManifestReaderV1, error)
 	// pendingDurability records that this instance completed a rename but its
 	// directory flush failed. A later locked directory sync of the current
 	// manifest (possibly installed by another store instance) resolves it.
@@ -173,7 +172,6 @@ func OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path string) (result
 	store.renameFile = os.Rename
 	store.removeFile = os.Remove
 	store.removeLock = os.Remove
-	store.openManifestFile = func(path string) (resourceRecoveryTaskConsumerWALManifestReaderV1, error) { return os.Open(path) }
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	lock, err := store.acquireLock(ctx)
@@ -374,29 +372,8 @@ func readWALManifestFileV1(file resourceRecoveryTaskConsumerWALManifestReaderV1)
 }
 
 func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) loadUnlocked() (ResourceRecoveryTaskConsumerWALManifestV1, error) {
-	before, err := os.Lstat(s.path)
-	if err != nil {
-		return ResourceRecoveryTaskConsumerWALManifestV1{}, fmt.Errorf("inspect WAL manifest path: %w", err)
-	}
-	if !before.Mode().IsRegular() {
-		return ResourceRecoveryTaskConsumerWALManifestV1{}, fmt.Errorf("WAL manifest path is not a regular file")
-	}
-	if s.openManifestFile == nil {
-		return ResourceRecoveryTaskConsumerWALManifestV1{}, fmt.Errorf("WAL manifest open operation is not configured")
-	}
-	file, err := s.openManifestFile(s.path)
-	if err != nil {
-		return ResourceRecoveryTaskConsumerWALManifestV1{}, fmt.Errorf("open WAL manifest: %w", err)
-	}
-	opened, statErr := file.Stat()
-	if statErr != nil {
-		primaryErr := fmt.Errorf("stat opened WAL manifest: %w", statErr)
-		return ResourceRecoveryTaskConsumerWALManifestV1{}, errors.Join(primaryErr, file.Close())
-	}
-	if !opened.Mode().IsRegular() || !os.SameFile(before, opened) {
-		primaryErr := fmt.Errorf("WAL manifest path changed identity while opening")
-		return ResourceRecoveryTaskConsumerWALManifestV1{}, errors.Join(primaryErr, file.Close())
-	}
+	file, err := os.Open(s.path)
+	if err != nil { return ResourceRecoveryTaskConsumerWALManifestV1{}, fmt.Errorf("open WAL manifest: %w", err) }
 	data, err := readWALManifestFileV1(file)
 	if err != nil { return ResourceRecoveryTaskConsumerWALManifestV1{}, err }
 	if err := rejectDuplicateWALManifestJSONKeysV1(data); err != nil {

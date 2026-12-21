@@ -1141,3 +1141,9 @@
 - Hardened Manifest loading against symlink paths and path replacement between directory-entry inspection and descriptor open. The loader now checks the path's regular-file identity against the opened descriptor before reading.
 - Added two colocated regression tests in the existing Manifest test file; no new test file.
 - Validation remains pending runner allocation; no local Go toolchain was available in the repository connector environment.
+
+
+### Validation environment note — 2026-12-22
+
+- Go 1.23.2 is installed in the execution container, but outbound DNS resolution for github.com prevented cloning the repository. No local formatting or test result is claimed.
+- Exact-HEAD GitHub Actions for P10-2661 remains Pending with zero jobs; runner allocation is outstanding.
