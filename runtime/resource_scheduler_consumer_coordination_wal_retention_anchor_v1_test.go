@@ -482,3 +482,22 @@ func TestWALRetentionAnchorV1DoesNotPublishOrRemoveReplacedTempFile(t *testing.T
 		t.Fatalf("anchor was published after temp ownership changed: %v", statErr)
 	}
 }
+
+
+func TestWALRetentionAnchorV1RejectsSymlinkAndPreservesTarget(t *testing.T) {
+ dir:=t.TempDir()
+ target:=filepath.Join(t.TempDir(),"anchor.json")
+ anchor,err:=NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(retentionProofForAnchorTestV1(),4,nil,time.Now().UTC())
+ if err!=nil{t.Fatal(err)}
+ encoded,err:=json.Marshal(anchor)
+ if err!=nil{t.Fatal(err)}
+ if err:=os.WriteFile(target,encoded,0600);err!=nil{t.Fatal(err)}
+ link:=filepath.Join(dir,".wal-retention.anchor.json")
+ if err:=os.Symlink(target,link);err!=nil{t.Skipf("symlink unavailable: %v",err)}
+ if _,err:=LoadFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(context.Background(),dir);err==nil{
+  t.Fatal("symlinked retention anchor accepted")
+ }
+ got,err:=os.ReadFile(target)
+ if err!=nil{t.Fatal(err)}
+ if string(got)!=string(encoded){t.Fatal("symlink target was modified")}
+}
