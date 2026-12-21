@@ -78,7 +78,9 @@ func acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateWithHookV1(directo
 	}
 	for {
 		err = syscall.Flock(fd, syscall.LOCK_EX)
-		if !errors.Is(err, syscall.EINTR) { break }
+		if !errors.Is(err, syscall.EINTR) {
+			break
+		}
 	}
 	if err != nil {
 		return fail(fmt.Errorf("lock WAL writer lifecycle gate: %w", err))
@@ -114,7 +116,6 @@ func acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateWithHookV1(directo
 		return errors.Join(unlockErr, closeErr, dirCloseErr)
 	}, nil
 }
-
 
 // acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateWithDirectoryHandleV1
 // opens and locks the persistent gate relative to a directory descriptor that
@@ -156,7 +157,9 @@ func acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateWithDirectoryHandl
 	}
 	for {
 		err = syscall.Flock(fd, syscall.LOCK_EX)
-		if !errors.Is(err, syscall.EINTR) { break }
+		if !errors.Is(err, syscall.EINTR) {
+			break
+		}
 	}
 	if err != nil {
 		return fail(fmt.Errorf("lock pinned WAL lifecycle gate: %w", err))
