@@ -1353,44 +1353,8 @@ func NewStandardLibrary() (map[string]Value, error) {
 				}
 				return TableValue(result), nil
 			}),
-			stdlibFunction("Table.ExpandTableColumn", []string{"table", "column", "columnNames", "newColumnNames"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				table, ok := a[0].Table()
-				if !ok {
-					return Value{}, ErrTypeMismatch
-				}
-				column, ok := a[1].Text()
-				if !ok {
-					return Value{}, ErrTypeMismatch
-				}
-				selected, err := textListOrSingle(a[2], ctx)
-				if err != nil {
-					return Value{}, err
-				}
-				var output []string
-				if len(a) > 3 && a[3].Kind() != KindNull {
-					output, err = textListOrSingle(a[3], ctx)
-					if err != nil {
-						return Value{}, err
-					}
-				}
-				result, err := table.ExpandTableColumn(ctx, column, selected, output)
-				if err != nil {
-					return Value{}, err
-				}
-				return TableValue(result), nil
-			}, true),
-			stdlibFunction("Table.Sort", []string{"table", "comparisonCriteria", "defaultComparer"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				table, _ := a[0].Table()
-				criteria, err := tableSortCriteria(a[1], ctx)
-				if err != nil {
-					return Value{}, err
-				}
-				result, err := table.SortBy(ctx, criteria, a[2])
-				if err != nil {
-					return Value{}, err
-				}
-				return TableValue(result), nil
-			}, true),
+			stdlibFunction("Table.ExpandTableColumn", []string{"table", "column", "columnNames", "newColumnNames"}, nil, tableExpandTableColumn, true),
+			stdlibFunctionWithOptional("Table.Sort", []string{"table", "comparisonCriteria", "defaultComparer"}, []int{2}, tableSort),
 			stdlibFunction("Table.ReverseRows", []string{"table"}, tableUnary, tableReverseRows),
 			stdlibFunctionWithOptional("Table.Range", []string{"table", "offset", "count"}, []int{2}, func(a []Value, _ *EvaluationContext) (Value, error) {
 				table, ok := a[0].Table()

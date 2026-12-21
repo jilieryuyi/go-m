@@ -92,3 +92,11 @@
 - Asserted the retained cursor is released, the diagnostic remains stable, and repeated Next does not replay factories.
 - Kept coverage in `runtime/evaluator_table_equality_test.go`; no production change or new test file. Validation pending.
 - P10-2457: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2458 standard-library table operation dispatch
+
+- Fixed Table.ExpandTableColumn registration to preserve the existing lazy expansion iterator instead of eagerly materializing it during M evaluation.
+- Fixed Table.Sort registration to use the Table.View-aware dispatch path, so OnSort callbacks can intercept sorting; optional defaultComparer is preserved and passed to fallback sorting.
+- Added optional defaultComparer regression coverage to the existing sort test file. Existing M-source tests cover lazy nested expansion and OnSort interception.
+- Focused and exact-HEAD CI validation pending. P10-2458: 3/4 (75%).

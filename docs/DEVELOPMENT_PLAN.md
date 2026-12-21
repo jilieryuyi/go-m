@@ -217,3 +217,12 @@
 - [x] Update the existing tests to assert that retrying pending cleanup releases the retained cursor but does not reopen either iterator factory after the original factory/cleanup failure has made the comparison terminal.
 - [ ] Run the focused equality tests and full CI matrix on the exact resulting main SHA.
 - Status: 2/3 checkpoints complete (67%); assertions aligned with current terminal-state contract, execution pending.
+
+
+## P10-2458 — Preserve lazy Table.ExpandTableColumn and dispatch Table.Sort view handlers (2026-12-22)
+
+- [x] Trace the old M-source regressions to the standard-library registrations: Table.ExpandTableColumn called the eager materializing API, and Table.Sort bypassed the Table.View OnSort dispatch path.
+- [x] Route Table.ExpandTableColumn through the existing lazy iterator implementation and route Table.Sort through the Table.View-aware adapter while preserving its optional default comparer.
+- [x] Extend focused Table.Sort coverage for the optional comparer and keep existing M-source expansion/OnSort regressions in their existing test files.
+- [ ] Run focused tests and full CI on the exact main SHA.
+- Status: 3/4 checkpoints complete (75%); static call-path correction and regression coverage committed, CI pending.

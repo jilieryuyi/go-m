@@ -96,3 +96,12 @@
 - Corrected two existing tests in `runtime/evaluator_table_equality_test.go` that incorrectly expected one factory reopen after cleanup recovery. They now assert factory counts remain (1,1), cleanup retries complete, pending ownership is cleared, and terminal diagnostics remain stable.
 - No production equality/cleanup code changed; no additional test file. Focused and exact-HEAD CI validation remains pending.
 - P10-2457: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2458 standard-library table operation dispatch
+
+- Historical Unit logs showed nested-join expansion canceling during M evaluation. The standard-library Table.ExpandTableColumn registration called the eager `Table.ExpandTableColumn` method, which materializes the lazy iterator immediately; changed it to call the existing `tableExpandTableColumn` lazy implementation.
+- Historical Table.View OnSort regression was explained by the Table.Sort registration calling `table.SortBy` directly, bypassing `tableSort` and its OnSort handler dispatch. Routed registration through `tableSort`, retained optional `defaultComparer` support, and extended the helper to pass it through the local fallback.
+- Added optional comparer coverage in `runtime/stdlib_table_sort_test.go`; existing M-source nested expansion and OnSort regressions remain in their current module test file.
+- No local Go test execution is available in this environment; exact-HEAD CI pending.
+- P10-2458: 3/4 (75%).

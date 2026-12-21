@@ -5,14 +5,21 @@ import "fmt"
 // tableSort converts the M comparisonCriteria representation
 // ({{"column", Order.Ascending}, ...}) into runtime sort criteria.
 func tableSort(args []Value, ctx *EvaluationContext) (Value, error) {
-	if len(args) != 2 {
-		return Value{}, fmt.Errorf("%w: Table.Sort requires a table and comparison criteria", ErrInvalidArity)
+	if len(args) < 2 || len(args) > 3 {
+		return Value{}, fmt.Errorf("%w: Table.Sort requires a table, comparison criteria, and optional default comparer", ErrInvalidArity)
 	}
 	if args[0].Kind() != KindTable {
 		return Value{}, fmt.Errorf("Table.Sort table: %w", ErrTypeMismatch)
 	}
 	if ctx == nil {
 		ctx = NewEvaluationContext()
+	}
+	comparer := Value{}
+	if len(args) == 3 && args[2].Kind() != KindNull {
+		if args[2].Kind() != KindFunction {
+			return Value{}, fmt.Errorf("Table.Sort defaultComparer must be a function or null: %w", ErrTypeMismatch)
+		}
+		comparer = args[2]
 	}
 	criteriaValues, err := args[1].ListWithContext(ctx)
 	if err != nil {
@@ -64,7 +71,7 @@ func tableSort(args []Value, ctx *EvaluationContext) (Value, error) {
 	}
 	viewArgument := ListValue(viewCriteria...)
 	sorted, err := tableViewApplyOperation(table, tableViewHandlerValue(table, "OnSort"), viewArgument, ctx, func() (*Table, error) {
-		return table.SortBy(ctx, criteria, Value{})
+		return table.SortBy(ctx, criteria, comparer)
 	})
 	if err != nil {
 		return Value{}, fmt.Errorf("Table.Sort: %w", err)

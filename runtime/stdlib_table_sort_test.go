@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"testing"
+	"strings"
 
 	"github.com/jilieryuyi/go-m/parser"
 )
@@ -122,7 +123,7 @@ func TestStandardLibraryTableSortRejectsInvalidArgumentArity(t *testing.T) {
 		args []Value
 	}{
 		{name: "missing criteria", args: []Value{TableValue(table)}},
-		{name: "extra argument", args: []Value{TableValue(table), validCriteria, NullValue()}},
+		{name: "too many arguments", args: []Value{TableValue(table), validCriteria, NullValue(), NullValue()}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -131,6 +132,31 @@ func TestStandardLibraryTableSortRejectsInvalidArgumentArity(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestStandardLibraryTableSortAcceptsOptionalDefaultComparer(t *testing.T) {
+	table, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "key", Value: TextValue("b")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "key", Value: TextValue("A")}),
+	})
+	if err != nil { t.Fatal(err) }
+	comparer := FunctionValue(&NativeFunction{
+		Name: "test.caseInsensitiveComparer",
+		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
+		Implementation: func(args []Value) (Value, error) {
+			left, _ := args[0].Text()
+			right, _ := args[1].Text()
+			return NumberFromInt64(int64(strings.Compare(strings.ToLower(left), strings.ToLower(right)))), nil
+		},
+	})
+	criteria := ListValue(ListValue(TextValue("key"), NumberFromInt64(0)))
+	result, err := tableSort([]Value{TableValue(table), criteria, comparer}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	sorted, _ := result.Table()
+	rows, err := sorted.Rows()
+	if err != nil { t.Fatal(err) }
+	first, _, _ := rows[0].Field("id")
+	if got, _ := first.Number(); got.Int64() != 2 { t.Fatalf("first sorted id=%s, want 2", got.RatString()) }
 }
 
 func TestStandardLibraryTableSortNullBeforeScalarValues(t *testing.T) {
