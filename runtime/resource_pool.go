@@ -254,8 +254,10 @@ func (p *ResourcePool) AcquireOwned(ctx context.Context, key, owner string, fact
 				entry.cleanup = cleanup
 				entry.refs = 0
 				entry.failed = rollbackErr
+				p.recordLifecycleEventLocked(key, ResourcePoolEntryCreating, ResourcePoolEntryCleanupFailed, rollbackErr)
 			} else {
 				delete(p.entries, key)
+				p.recordLifecycleEventLocked(key, ResourcePoolEntryCreating, ResourcePoolEntryInvalid, nil)
 			}
 			signalResourcePoolEntry(entry)
 			p.mu.Unlock()
