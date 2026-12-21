@@ -1,11 +1,10 @@
-## Main checkpoint — MatchingRows comparer fix committed; Actions runner queue unresolved (2026-12-21)
+## Main checkpoint — formatter artifact provenance checked; Actions queue still blocked (2026-12-21)
 
-- Current main: 023a5088b555302f3a20b789716ca94bfb49ffb2.
-- MatchingRows comparer helper now returns a validated logical value while preserving native completion-boundary semantics. A non-logical return regression was added to the existing `runtime/table_matching_rows_cancel_boundary_test.go`; no new test file.
-- Run #24818 on older HEAD `91dfccd0`: Unit stopped at changed-file gofmt, Vet failed on the old Value/bool mismatch, Race was skipped, lexer/parser fuzz passed, and runtime fuzz could not compile for the same mismatch.
-- Latest formatter run #4 (`50765778544`) remains Queued; Go run #24829 (`50765904911`) remains Pending with zero jobs. No exact-HEAD test, vet, race, fuzz, or Unicode pass is claimed.
-- P10-2370 table lineage implementation remains 6/7 (86%), awaiting semantic review and quality gates. P10-2371 MatchingRows implementation/regression is 2/3 (67%), awaiting gofmt and exact-HEAD validation.
-- Next: commit canonical gofmt output, remove the temporary formatter workflow, then inspect Unit/Vet/Race/Fuzz/Unicode logs and fix every new failure without adding redundant test files.
+- Current main: e593f2655577ee5b5c9da19672322ada0fd3c7f5.
+- The first formatter artifact was generated from pre-fix commit `f0c2673629104345a64b1519d06e8155b28cf58e`; it is stale relative to the current comparer implementation and was deliberately not applied.
+- Formatter #4 (`50765778544`) remains Queued; Go #24830 (`50766301460`) remains Pending with zero jobs. These statuses are not validation evidence.
+- MatchingRows helper and non-logical-result regression are committed. The formatter job is configured to format both changed Go files from current main when scheduled; remove it after successful formatting commit.
+- No exact-HEAD Unit, Vet, Race, Runtime Fuzz or Unicode pass is claimed. P10-2370 remains 6/7 (86%); P10-2371 remains 2/3 (67%).
 
 
 

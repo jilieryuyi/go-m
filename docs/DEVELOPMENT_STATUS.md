@@ -3287,3 +3287,10 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - The formatter workflow is still queued (#4, run ID `50765778544`); Go #24829 (run ID `50765904911`) is Pending with no jobs. The latest main at this checkpoint is `023a5088b555302f3a20b789716ca94bfb49ffb2`. These are queue states, not test results.
 - Implementation and regression edits are committed. Formatting, focused MatchingRows tests, Unit, Vet, Race and runtime Fuzz remain unverified on the current HEAD. Remove the temporary formatter workflow once canonical formatting is committed.
 - P10-2371 implementation checkpoints: 2/3 (67%); final formatter/CI validation remains open.
+
+### P10-2371 follow-up — formatter artifact provenance and queue check (2026-12-21)
+
+- Rechecked main at `e593f2655577ee5b5c9da19672322ada0fd3c7f5`: Go #24830 (`50766301460`) is Pending with zero jobs; temporary formatter #4 (`50765778544`) remains Queued. No current-HEAD test result is available.
+- Formatter #1 succeeded but its artifact was produced from pre-fix commit `f0c2673629104345a64b1519d06e8155b28cf58e`; it does not contain the current comparer signature/regression state and was not applied. Do not reuse it as the current source.
+- Formatter #4 checks out current `main` at execution and formats both MatchingRows Go files before committing. Keep it until that run completes; then remove the temporary workflow and verify the resulting commit with Go CI.
+- No new Go source or tests added in this checkpoint. P10-2371 remains 2/3 implementation checkpoints (67%); gofmt and exact-HEAD quality gates remain open.
