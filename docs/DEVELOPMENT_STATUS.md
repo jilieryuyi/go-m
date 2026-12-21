@@ -1,3 +1,13 @@
+## P10-2251 — Repair Linux WAL recovery process test and re-establish CI execution (2026-12-21)
+
+- Latest executable push run before the repair: `50495362872`, exact source HEAD `c7a58735ee67c348d92ad35f333b90ff8e18d4c0`. Runner allocation, checkout, and Go 1.22.12 setup succeeded.
+- Static analysis failed because `runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_process_linux_v1_test.go` imported `bytes` twice. The file also used `errors.Is` without importing `errors`.
+- Unit-test job stopped at the repository-wide formatting gate; `gofmt -l $(git ls-files '*.go')` reported a large pre-existing set of unformatted tracked Go files, so unit tests were skipped. The affected list includes files across ast, automation, lexer, parser, runtime, semantic, token, and tools; do not narrow or weaken the gate to hide this debt.
+- Fixed the Linux WAL recovery test imports and formatted that file in commit `1ac3e1f95a2bdbb75a3db3cc6ba02e84e6e235f2` on `main`.
+- Follow-up push run `50702415603` (#24269) was created for the repair commit; its result is pending at this checkpoint.
+- Next: inspect the follow-up run, repair remaining formatting debt in manageable module batches without changing behavior, then rerun vet, race, unit, fuzz, and Unicode gates. Continue the P10-2237 validating-iterator implementation/test work in parallel with CI diagnosis; CI failure alone is not a reason to abandon development.
+- Status: import/compile blocker fixed; broad formatting and full validation remain pending.
+
 ## P10-2205 — Iterator close diagnostic contract and test-suite triage (2026-12-16)
 
 - Unified the iterator wrapper close contract in `runtime/table_iterator.go`: every wrapper (`validating`, `filter`, `fusedFilter`, `projectFilter`, `filterProject`, `transform`, `distinct`, `projectDistinct`, plus join/fusion/transform-columns families) aggregates permanent terminal diagnostics with cached completed-cleanup diagnostics and attempt-local pending child cleanup failures through `aggregateTableIteratorClosedResult` / `tableIteratorClosedNextResult`. Repeated Close/Next calls replay the same cached aggregate via `cacheTableIteratorResult`, preserving error identity for equivalent causes.
