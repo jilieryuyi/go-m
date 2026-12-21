@@ -74,7 +74,11 @@ func TestRemoveRowsLazyOffsetBeyondEndPreservesAllRows(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	result, err := source.RemoveRowsLazy(9, 2)
 	if err != nil { t.Fatal(err) }
-	got := result.Rows()
+	materialized, err := result.Materialize(NewEvaluationContext(), 0)
+	if err != nil {
+		t.Fatalf("materialize result: %v", err)
+	}
+	got := materialized.Rows()
 	if len(got) != len(rows) {
 		t.Fatalf("rows after out-of-range removal = %d, want %d", len(got), len(rows))
 	}
