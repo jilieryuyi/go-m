@@ -1834,6 +1834,9 @@ func TestWALRetentionRecoveryCleanupPreservesSubstitutedEmptyDirectoryV1(t *test
 			if err := os.Symlink(externalDir, quarantineDir); err != nil {
 				return err
 			}
+			// The original directory sync succeeded immediately before the
+			// adversarial replacement; do not sync through the new symlink.
+			return nil
 		}
 		return syncResourceRecoveryTaskConsumerWALDirectoryV1(path)
 	}
