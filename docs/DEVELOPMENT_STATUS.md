@@ -1517,3 +1517,12 @@
 - Added table-driven-style focused helper coverage for oversized declared size and post-Stat growth in the existing Anchor test file; no new test file.
 - Source commit: `158300c76696cc7de228dc12287906669386037d`; regression commit: `f6be753d6bf48c6e400ef2f50b04f1b68adb6541`.
 - P10-2680: 4/5 (80%). Formatting, Go tests, race, vet, fuzz, Unicode, runner-smoke, and exact-HEAD CI are not yet evidenced; no test pass is claimed.
+
+
+## 2026-12-22 continuation — P10-2681 WAL metadata write-size symmetry
+
+- Found that WAL Retention Intent and Manifest loaders enforce 16 MiB bounds, but their save paths could serialize and publish larger JSON payloads that the next load would reject.
+- Added pre-temp-file serialized-size checks to both writers. Exact-limit payloads remain accepted; limit-plus-one payloads are rejected before filesystem publication.
+- Added boundary regressions in the existing Intent and Manifest test files; no new test files.
+- Commits: Intent source `1432bc5`, Manifest source `5b5697d`, Intent tests `8e356c3`, Manifest tests `5c7a693`.
+- P10-2681: 4/5 (80%). Formatting, focused tests, Runtime Unit/Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain unverified; no pass claimed.
