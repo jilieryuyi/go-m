@@ -671,13 +671,17 @@ func normalizeTableRowWithIndexes(columns []TableColumn, indexes map[string]int,
 			// Lazy normalization still allocates a reordered field slice and
 			// lazy-record index. Reserve the retained output and temporary
 			// staging before constructing either, just as the eager path does.
-			if err := reserveTableConversionBytesWithReservation(reservation, 1, int64(len(columns)), "Table row normalization"); err != nil {
+			// Lazy normalization retains only the fields present in this
+			// sparse row. Charge the detached record by that retained field
+			// count, not by the full (possibly very wide) table schema.
+			retainedFields := int64(len(row.lazyFields))
+			if err := reserveTableConversionBytesWithReservation(reservation, 1, retainedFields, "Table row normalization"); err != nil {
 				return Value{}, fmt.Errorf("table row %d allocation: %w", rowIndex, err)
 			}
-			if int64(len(columns)) > int64(^uint64(0)>>1)/24 {
+			if retainedFields > int64(^uint64(0)>>1)/24 {
 				return Value{}, fmt.Errorf("table row %d staging size overflow", rowIndex)
 			}
-			stagingBytes := int64(len(columns)) * 24
+			stagingBytes := retainedFields * 24
 			if err := reservation.Reserve(stagingBytes); err != nil {
 				return Value{}, fmt.Errorf("table row %d staging allocation: %w", rowIndex, err)
 			}
