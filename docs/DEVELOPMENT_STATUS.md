@@ -1,3 +1,12 @@
+## P10-2252 additional regression coverage (2026-12-21)
+
+- Corrected the duplicate-lazy-column test: validation errors are terminal, so both Next and subsequent Close must preserve the duplicate-column diagnostic. The previous assertion incorrectly expected Close to return nil.
+- Added a typed Lazy Record regression proving structural schema validation materializes the deferred field exactly once and returns the expected type mismatch.
+- Added an iterator-level rejected-transfer regression: a destination with insufficient byte capacity must remain uncharged and the pending row reservation must remain owned by the origin; a later adequately sized context can publish it.
+- Latest code/test HEAD: `057b8fec80b9a7a0682653f056686dc1d6dddbf3`.
+- Latest push workflow #24305 (`50704136436`) is pending with no job records. Run #24303 (`50703914968`) has five queued jobs but none has started; later run #24304 was cancelled before job creation. No Go test, gofmt, race, vet, or benchmark result is claimed.
+- Remaining: wait for actual runner execution, resolve concrete failures without weakening gates, run benchmark and compare to baseline.
+
 ## P10-2252 test expectation correction (2026-12-21)
 
 - Updated both publication-budget retry regressions to assert that the pending normalized row's byte reservation moves from the first EvaluationContext to the context that successfully publishes it. They also verify Close releases the original schema-index charge while preserving the published row's detached charge.

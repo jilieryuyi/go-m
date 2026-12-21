@@ -5,15 +5,16 @@
 - [x] Cache and account for the iterator schema name-to-index map once per iterator.
 - [x] Preserve normalized output across publication-budget retries without repeating normalization.
 - [x] Keep the normalized row reservation live until publication; transfer it to the retrying EvaluationContext when a different context publishes the row.
+- [x] Reject insufficient destination byte budgets atomically and retain the pending row reservation for a later transfer retry.
 - [x] Release an unpublished normalized row reservation on Close; retain failed rollback/release ownership for later retry and preserve diagnostics through closed Next.
 - [x] Release cached schema-index reservation on Close and preserve ownership for cleanup retry on release failure.
 - [x] Add consolidated tests for schema-index reuse, field ordering, and reservation release.
-- [x] Add tests for lazy-record field ordering/non-forcing and duplicate lazy field rejection.
-- [x] Add tests for pending-row byte ownership transfer across contexts, Close cleanup, failed normalization rollback retry, and failed Close release retry.
+- [x] Add tests for lazy-record field ordering/non-forcing, duplicate lazy field rejection, and typed lazy field materialization/type mismatch.
+- [x] Add tests for pending-row byte ownership transfer across contexts, transfer rejection/retry, Close cleanup, failed normalization rollback retry, and failed Close release retry.
 - [x] Add a 1,024-row allocation-reporting benchmark for validating iterator normalization.
 - [ ] Run gofmt, focused runtime tests, full runtime suite, race detector, vet, and full CI on a stable exact HEAD.
 - [ ] Run the new benchmark and compare against the pre-optimization revision; do not claim improvement until measured.
-- Status: implementation and targeted ownership/cleanup regressions committed; execution validation and measured comparison remain pending.
+- Status: implementation and targeted ownership, transfer-retry, lazy-schema, and cleanup regressions committed; execution validation and measured comparison remain pending.
 
 
 ## P10-2251 — Repair Linux WAL recovery test imports and CI formatting gate
