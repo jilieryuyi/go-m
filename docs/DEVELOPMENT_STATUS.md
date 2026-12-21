@@ -1204,3 +1204,11 @@
 - Added the regression/helper to the existing WAL coordination lock test file; no new test file or production change.
 - Test is authored but not executed. Go Run #25532 (50900911754) on previous HEAD e949497a32166b19b1f4a7a165b5e4d15e6157ce remains Pending with zero jobs; it does not validate this test commit.
 - P10-2611: 3/4 (75%).
+
+
+## 2026-12-22 continuation — P10-2612 WAL acquisition cleanup ownership race
+- Added a regression for the race where the lock path no longer resolves to the inode created by the failed acquisition when cleanup begins.
+- The test injects a chmod failure, substitutes another inode through the lstat seam, and asserts cleanup does not call remove, preserves both the original chmod error and the lock-lost sentinel, and leaves the replacement contents unchanged.
+- Test is colocated in the existing WAL coordination lock test file; no new test file and no production change.
+- Test has not executed. Latest previous-head Go workflow Run #25540 (50901280139) was pending with zero jobs and did not validate this commit.
+- P10-2612: 3/4 (75%).
