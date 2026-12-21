@@ -32,7 +32,7 @@
 - [x] Confirm Unit job `156756174956` failed on ancestor `45793e8c752e7d17021b9ca032a9f1fad83f69c0` with 530 unique failing Runtime tests; changed-Go formatting passed.
 - [x] Confirm Static analysis job `156756175485`: `go vet ./...` passed; `go test -race -count=1 ./...` failed in Runtime with 529 failed test/subtest lines after 479.455s. The captured log contains no `WARNING: DATA RACE` or `race detected` marker; classify this as Runtime assertion/behavior failures under race instrumentation, not as a confirmed data race.
 - [x] Confirm pinned Unicode and Runner/artifact smoke jobs passed on that ancestor SHA.
-- [x] Record Fuzz job `156756174782` as still in progress at inspection: eight campaign steps had completed successfully; semantic corruption and runtime cache report validation had not completed. Do not mark the overall Fuzz gate passed.
+- [x] Recheck completed Fuzz job `156756174782`: all ten configured campaign steps (Lexer, Parser, incremental runtime equivalence, Join histogram, Join-order Pareto, candidate-mask enumeration, incremental dependency graph, semantic snapshot, semantic corruption, and Runtime cache-report validation) completed successfully. The Fuzz job conclusion is `success`; this is ancestor-SHA evidence only, not current-main acceptance.
 - [ ] Reproduce representative Unit and Race failures on exact current main, starting with shared runtime paths and separating environment-dependent WAL/process tests.
 - [ ] Repair root causes without weakening assertions; keep related regressions in existing module test files.
 - [ ] Complete Unit, Vet, Race, all configured Fuzz campaigns, Unicode and Runner smoke on one exact HEAD.
