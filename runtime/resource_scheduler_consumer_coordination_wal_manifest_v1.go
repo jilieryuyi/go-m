@@ -399,6 +399,16 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) loadUnlocked() (Res
 	}
 	data, err := readWALManifestFileV1(file)
 	if err != nil { return ResourceRecoveryTaskConsumerWALManifestV1{}, err }
+	// The pathname can be replaced while the opened descriptor is read. Do
+	// not accept bytes from a detached inode as the current authoritative
+	// manifest: revalidate the path after the bounded read and close.
+	current, pathErr := os.Lstat(s.path)
+	if pathErr != nil {
+		return ResourceRecoveryTaskConsumerWALManifestV1{}, fmt.Errorf("revalidate WAL manifest path after read: %w", pathErr)
+	}
+	if !current.Mode().IsRegular() || !os.SameFile(opened, current) {
+		return ResourceRecoveryTaskConsumerWALManifestV1{}, fmt.Errorf("WAL manifest path changed identity while reading")
+	}
 	if err := rejectDuplicateWALManifestJSONKeysV1(data); err != nil {
 		return ResourceRecoveryTaskConsumerWALManifestV1{}, fmt.Errorf("validate WAL manifest JSON keys: %w", err)
 	}

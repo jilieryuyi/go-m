@@ -1432,3 +1432,12 @@
 - Added a post-read/post-close Lstat + SameFile check so a sidecar replaced during the bounded read is rejected rather than silently adopting the detached inode's identity.
 - Added one deterministic replacement-inode regression in the existing WAL identity test file. No new test file.
 - Validation remains pending; no gofmt, unit, race, vet, fuzz or Unicode pass is claimed.
+
+
+
+## 2026-12-22 continuation — P10-2670 Manifest pathname revalidation
+
+- Starting HEAD: 1b3f120dd4f97efc7e09f73c474dbd02d357fbd8. Its Go workflow #25700 was Pending with no jobs allocated at inspection time.
+- Manifest loading now checks the pathname again after bounded read and close, rejecting non-regular paths or inode replacement.
+- Added a deterministic EOF replacement test to the existing Manifest test file. The replacement bytes must remain unchanged.
+- Exact-HEAD validation remains pending; no local Go test result is claimed.

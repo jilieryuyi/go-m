@@ -2554,3 +2554,13 @@
 - [x] Add a deterministic inode-replacement regression to the existing WAL identity test file; assert rejection and byte-for-byte preservation of the replacement. No new test file.
 - [ ] Run gofmt, focused WAL file tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
 - Status: 3/4 checkpoints complete (75%); source and colocated regression committed, runner-backed validation pending.
+
+
+
+## P10-2670 — Revalidate WAL Manifest pathname after bounded read (2026-12-22)
+
+- [x] Audit Manifest Lstat/open/inode validation and bounded-read lifecycle; identify pathname replacement after descriptor validation but during read.
+- [x] Revalidate the manifest pathname as a regular file with the same inode after the bounded read and descriptor close.
+- [x] Add a deterministic reader-hook regression that replaces the pathname at EOF; assert rejection and byte-for-byte preservation of the replacement. Reuse the existing Manifest test file.
+- [ ] Run gofmt, focused Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
+- Status: 3/4 checkpoints complete (75%); implementation and colocated regression committed, runner-backed validation pending.

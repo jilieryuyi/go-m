@@ -2018,3 +2018,52 @@ func TestWALManifestV1LockReleaseDirectorySyncFailureIsReported(t *testing.T) {
 		t.Fatalf("lock directory should be removed before failed directory sync: %v", err)
 	}
 }
+
+
+type replacingWALManifestReaderV1 struct {
+	*os.File
+	replace func() error
+	replaced bool
+}
+
+func (r *replacingWALManifestReaderV1) Read(p []byte) (int, error) {
+	n, err := r.File.Read(p)
+	if errors.Is(err, io.EOF) && !r.replaced {
+		r.replaced = true
+		if replaceErr := r.replace(); replaceErr != nil {
+			return n, replaceErr
+		}
+	}
+	return n, err
+}
+
+func TestWALManifestLoadRejectsPathReplacementAfterRead(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "manifest.json")
+	replacementPath := filepath.Join(dir, "replacement.json")
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replacement := []byte(`{"version":1,"generation":77,"segments":[]}`)
+	if err := os.WriteFile(replacementPath, replacement, 0600); err != nil {
+		t.Fatal(err)
+	}
+	store.openManifestFile = func(openPath string) (resourceRecoveryTaskConsumerWALManifestReaderV1, error) {
+		file, err := os.Open(openPath)
+		if err != nil {
+			return nil, err
+		}
+		return &replacingWALManifestReaderV1{
+			File: file,
+			replace: func() error { return os.Rename(replacementPath, openPath) },
+		}, nil
+	}
+	if _, err := store.loadUnlocked(); err == nil || !strings.Contains(err.Error(), "changed identity while reading") {
+		t.Fatalf("loadUnlocked error=%v, want post-read path identity rejection", err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(got, replacement) {
+		t.Fatalf("replacement manifest was modified: data=%q err=%v", got, err)
+	}
+}

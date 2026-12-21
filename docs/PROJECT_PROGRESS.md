@@ -1191,3 +1191,12 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Added a deterministic replacement-inode regression in the existing WAL file test suite; the replacement remains byte-for-byte intact.
 - This storage-hardening increment does not change the whole-project completion estimate; broader Power Query M conformance remains the dominant unfinished work.
 - Exact-HEAD gofmt/unit/race/vet/fuzz/Unicode/runner-smoke validation is pending; no test pass is claimed.
+
+
+
+## 2026-12-22 — P10-2670 WAL Manifest pathname revalidation
+
+- Closed the post-open pathname replacement window in authoritative Manifest loading by rechecking regular-file type and inode identity after bounded reading and close.
+- Added a deterministic replacement-at-EOF regression in the existing Manifest test file; it verifies fail-closed rejection and preservation of the replacement bytes.
+- This is a focused storage-integrity improvement and does not change the whole-project completion estimate.
+- Exact-HEAD gofmt/unit/race/vet/fuzz/Unicode/runner-smoke validation remains pending; no pass is claimed.
