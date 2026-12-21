@@ -1392,7 +1392,6 @@ func TestRecoverWALLockV1CleansTempsThroughSamePinnedDirectoryV1(t *testing.T) {
 			replaced = true
 			return nil
 		},
-		SyncPinnedDirectory: func(dir *os.File) error { return dir.Sync() },
 	}
 	_, err = recoverFileResourceRecoveryTaskConsumerWALLockWithReaderSyncHooksV1(path, report, reader, syncResourceRecoveryTaskConsumerWALDirectoryV1, hooks)
 	if !replaced {
