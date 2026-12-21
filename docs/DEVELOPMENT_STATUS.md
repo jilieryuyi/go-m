@@ -1,4 +1,5 @@
 ## P10-2284 — Table EOF cleanup diagnostic recovery (2026-12-21)
+- CI: Go workflow #24472 for the preceding HEAD `f6b61382` completed as `cancelled`; the Jobs API returned no jobs. Current HEAD `591ad8e7` has no push workflow record or combined-status checks, so validation is not established.
 
 - Added `TestValueEqualityTableEOFReportsCloseDiagnosticAfterCleanupRecovery` to the existing `runtime/evaluator_value_equality_staggered_cleanup_test.go`.
 - Exercises the real Table equality EOF path: one cursor reports a retryable Close diagnostic, the other closes normally, and terminal finalization retries the pending cleanup. The test asserts the historical diagnostic remains observable, the retry is not replayed, and retained state is released.
