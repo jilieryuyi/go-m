@@ -1706,3 +1706,11 @@
 
 - Follow-up test audit: after directory removals joined the same injected remover, narrowed the existing “second unlink” fault callback to count only `.wal` paths. This preserves the original test's intent (failure on the second segment unlink) rather than accidentally failing quarantine-directory retirement.
 - P10-2701: 5/6 (83%); executable validation remains pending.
+
+
+## 2026-12-22 continuation — P10-2702 empty quarantine cleanup retry
+
+- Added a colocated regression for the crash/retry boundary after a verified WAL segment has been unlinked but removal of its now-empty quarantine directory fails.
+- The test verifies the first attempt reports the injected cleanup error, the segment remains absent, the empty quarantine directory remains visible, and a later recovery pass removes only that empty directory without claiming a segment was recovered.
+- Kept the case in the existing WAL retention finalizer test file; no additional test file.
+- P10-2702: 2/4 (50%). Multi-directory/non-empty preservation review and executable validation remain pending.
