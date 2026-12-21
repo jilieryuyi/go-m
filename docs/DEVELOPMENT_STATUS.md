@@ -1,3 +1,10 @@
+## P10-2271: Group final-row publication across Join EOF cleanup (2026-12-21)
+
+- Added `TestLocalStreamingGroupPublishesFinalGroupBeforeJoinEOFCloseFailure` in the existing Group cleanup-separation test file. It exposed a composition defect: streaming Join reports its probe-source Close diagnostic on the same call that discovers EOF, causing downstream Group to discard its already accumulated final group.
+- Join now preserves an internal cleanup-only marker for EOF cleanup diagnostics. Local streaming Group recognizes that marker as completed source EOF, publishes the final group, and surfaces the cached cleanup diagnostic at the subsequent lifecycle boundary.
+- Changes: `f271db74a8f30f2dd5e87b5a46ac48b17444d5d5` (Join marker), `53178e3e8d05804c84c19c5a5573a977f1e661fb` (Group deferral), regression test `9e459872272f3758ed4137ace5e8b6f5962048a1`.
+- All changes are on `main`; exact-commit CI and Go test execution remain pending. No test pass is claimed.
+
 ## P10-2269: Group EOF cancellation recovery with automatic close failure (2026-12-21)
 
 - Extended existing `runtime/table_group_eof_cancel_retry_test.go` with a combined lifecycle regression: source EOF cancels the first Context, a healthy retry publishes the final group exactly once, and the automatic source Close failure is reported consistently by subsequent closed Next calls.
