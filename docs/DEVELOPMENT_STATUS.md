@@ -965,3 +965,12 @@
 - Added TestResourcePoolCloseRejectsMismatchedEntryKey in the existing runtime/resource_pool_test.go.
 - Commits: c8bdbf6bab72ab6d3ccaeddc369a9a18d2c41980 and ecd53d251af41abe3d1739d7a1311a1cd8ae9352.
 - Exact-HEAD tests and CI validation pending; P10-2575: 4/5 (80%).
+
+
+## 2026-12-22 continuation — P10-2576 ResourcePool diagnostic identity integrity
+
+- `ResourceStatuses` now marks an entry whose internal key differs from its containing map key as invalid and returns a deterministic mismatch diagnostic under the actual registered key.
+- `Leaks` excludes relocated entries, preventing a corrupted map entry from being presented as a valid lease under a misleading identity.
+- Added `TestResourcePoolDiagnosticsRejectMismatchedEntryKeys` in the existing `runtime/resource_pool_test.go`; it checks the status, leak filtering, and read-only behavior before the lease's own Release reports corruption. No new test file.
+- Exact-HEAD formatting/tests/CI are pending; no local test pass is claimed. Latest pre-change Go run #25461 on SHA `9a4d1537db43a58280ec30e0bee1c8e19a6ed93d` was Pending with zero jobs.
+- P10-2576: 3/4 (75%).

@@ -722,3 +722,10 @@
 - Added regression coverage in existing runtime/resource_pool_test.go.
 - Commits: c8bdbf6bab72ab6d3ccaeddc369a9a18d2c41980 and ecd53d251af41abe3d1739d7a1311a1cd8ae9352.
 - Exact-HEAD tests and CI validation pending; P10-2575: 4/5 (80%).
+
+
+## 2026-12-22 — P10-2576 ResourcePool diagnostic identity integrity
+
+- Read-only ResourcePool diagnostics now reject corrupted map-key/entry-key identity: status snapshots expose an invalid state and deterministic error, while leak reports omit the invalid entry.
+- Added a colocated regression in `runtime/resource_pool_test.go`; no new test file. This is incremental lifecycle hardening and does not justify changing the whole-project completion estimate.
+- Exact-HEAD test and CI validation remain pending; no test pass is inferred from source review or a successful commit.

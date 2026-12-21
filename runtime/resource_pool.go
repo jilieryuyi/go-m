@@ -540,8 +540,9 @@ func (p *ResourcePool) Leaks(minAge time.Duration) []ResourcePoolLeak {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	var leaks []ResourcePoolLeak
-	for _, entry := range p.entries {
-		if entry == nil {
+	for key, entry := range p.entries {
+		if entry == nil || entry.key != key {
+			// Corrupt map identity is not a trustworthy lease diagnostic.
 			continue
 		}
 		// A creating entry reserves one reference before a lease is published.
@@ -680,6 +681,18 @@ func (p *ResourcePool) ResourceStatuses() []ResourcePoolEntryStatus {
 		entry := p.entries[key]
 		if entry == nil {
 			statuses = append(statuses, ResourcePoolEntryStatus{Key: key, State: ResourcePoolEntryInvalid})
+			continue
+		}
+		if entry.key != key {
+			statuses = append(statuses, ResourcePoolEntryStatus{
+				Key: key,
+				State: ResourcePoolEntryInvalid,
+				Failure: fmt.Sprintf("resource map key %q does not match entry key %q", key, entry.key),
+				References: entry.refs,
+				LeaseCount: len(entry.leases),
+				HasCleanup: entry.cleanup != nil,
+				CreatedAt: entry.createdAt,
+			})
 			continue
 		}
 		status := ResourcePoolEntryStatus{

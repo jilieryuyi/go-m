@@ -1707,3 +1707,12 @@
 - [x] Add TestResourcePoolCloseRejectsMismatchedEntryKey to runtime/resource_pool_test.go; assert no cleanup, no mutation and closed state retained.
 - [ ] Run gofmt, focused regression, all ResourcePool/ResourceManager tests, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI logs and repair actionable failures.
 - Status: 4/5 checkpoints complete (80%); implementation/regression committed, execution/CI validation pending.
+
+## P10-2576 — ResourcePool diagnostics reject relocated entry identities (2026-12-22)
+
+- [x] Audit the remaining read-only diagnostics after P10-2573 through P10-2575: `ResourceStatuses` classified a relocated entry using its internal key, while `Leaks` could report the lease under a corrupted resource identity.
+- [x] Make `ResourceStatuses` report the actual map key as an invalid entry with a deterministic mismatch diagnostic; exclude mismatched entries from `Leaks` rather than presenting misleading ownership data.
+- [x] Add `TestResourcePoolDiagnosticsRejectMismatchedEntryKeys` beside the existing ResourcePool tests. The test verifies deterministic diagnostics, no false leak report, and that diagnostic reads do not mutate lease ownership.
+- [ ] Run gofmt, the focused regression, all ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD. Inspect exact-SHA CI jobs/logs and repair actionable failures.
+- Status: 3/4 checkpoints complete (implementation and colocated regression committed; exact-HEAD execution and CI validation pending).
+

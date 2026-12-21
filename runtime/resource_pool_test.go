@@ -1815,3 +1815,43 @@ func TestResourcePoolCloseRejectsMismatchedEntryKey(t *testing.T) {
 	if !exists || entry == nil || entry.key != "different" { t.Fatalf("corrupt entry changed: (%+v, %v)", entry, exists) }
 	if !closed { t.Fatal("pool should remain closed after rejected shutdown") }
 }
+
+
+// Relocated entries must be visible as invalid diagnostics, not attributed to
+// the resource identity recorded inside the entry.
+func TestResourcePoolDiagnosticsRejectMismatchedEntryKeys(t *testing.T) {
+	pool := NewResourcePool()
+	lease, _, err := pool.AcquireOwned(context.Background(), "original", "worker", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error { return nil }, nil
+	})
+	if err != nil {
+		t.Fatalf("AcquireOwned: %v", err)
+	}
+
+	pool.mu.Lock()
+	entry := pool.entries["original"]
+	delete(pool.entries, "original")
+	pool.entries["relocated"] = entry
+	pool.mu.Unlock()
+
+	statuses := pool.ResourceStatuses()
+	if len(statuses) != 1 {
+		t.Fatalf("ResourceStatuses = %+v, want one status", statuses)
+	}
+	status := statuses[0]
+	if status.Key != "relocated" || status.State != ResourcePoolEntryInvalid {
+		t.Fatalf("ResourceStatuses = %+v, want invalid status under actual map key", status)
+	}
+	if want := `resource map key "relocated" does not match entry key "original"`; status.Failure != want {
+		t.Fatalf("status failure = %q, want %q", status.Failure, want)
+	}
+	if leaks := pool.Leaks(0); len(leaks) != 0 {
+		t.Fatalf("Leaks = %+v, want corrupted identity excluded", leaks)
+	}
+
+	// Diagnostics are read-only: the lease still owns its original entry and
+	// reports the corruption rather than releasing the relocated resource.
+	if err := lease.Release(context.Background()); err == nil || !strings.Contains(err.Error(), `resource map key "relocated" does not match entry key "original"`) {
+		t.Fatalf("Release error = %v, want mismatched-key diagnostic", err)
+	}
+}
