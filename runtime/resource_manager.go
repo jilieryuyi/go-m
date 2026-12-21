@@ -685,7 +685,7 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 	m.mu.Unlock()
 
 	pending := pools
-	var failures []error
+	latestFailures := make(map[string]error)
 	for len(pending) > 0 {
 		// A cleanup callback may release a lease owned by a pool that was
 		// already visited in this pass. Snapshot every pending pool so that
@@ -702,19 +702,19 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 			m.recordAudit("pool-close-start", item.name, "", "", nil)
 			err := item.pool.Close(ctx)
 			if err == nil {
+				delete(latestFailures, item.name)
 				m.recordAudit("pool-close-finished", item.name, "", "", nil)
 				continue
 			}
+			latestFailures[item.name] = err
 			m.recordAudit("pool-close-failed", item.name, "", "", err)
 			if ctx.Err() != nil {
-				failures = append(failures, fmt.Errorf("pool %q: %w", item.name, errors.Join(err, ctx.Err())))
-				return errors.Join(failures...)
+				return fmt.Errorf("pool %q: %w", item.name, errors.Join(err, ctx.Err()))
 			}
-			if errors.Is(err, ErrResourcePoolBusy) {
-				next = append(next, item)
-				continue
-			}
-			failures = append(failures, fmt.Errorf("pool %q: %w", item.name, err))
+			// Retry failed cleanup as well as busy pools if another pool made
+			// progress. A dependency pool may have released the resource that
+			// caused an earlier dependent-pool cleanup to fail.
+			next = append(next, item)
 		}
 		progress := false
 		for pool, before := range passStats {
@@ -725,16 +725,16 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 				break
 			}
 		}
-		if len(next) == 0 {
-			break
-		}
-		if !progress {
-			for _, item := range next {
-				failures = append(failures, fmt.Errorf("pool %q: %w", item.name, ErrResourcePoolBusy))
-			}
+		if len(next) == 0 || !progress {
 			break
 		}
 		pending = next
+	}
+	var failures []error
+	for _, item := range pools {
+		if err := latestFailures[item.name]; err != nil {
+			failures = append(failures, fmt.Errorf("pool %q: %w", item.name, err))
+		}
 	}
 	return errors.Join(failures...)
 }
