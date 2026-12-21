@@ -938,3 +938,9 @@
 
 - Updated the positive proof test to construct a genuine file-backed, stream-bound WAL committer, ensuring its fixture satisfies the same durable identity contract as production. No new file or production code change.
 - Execution still awaits an allocated CI runner.
+
+
+## 2026-12-22 — Retention/active-writer exclusion
+
+- Added a regression for retention attempting to take a proof snapshot while the active file-backed WAL writer lock is held. It verifies safe refusal and cleanup of retention-owned lifecycle locks without disturbing the writer's lock.
+- No production behavior changed; execution remains pending.

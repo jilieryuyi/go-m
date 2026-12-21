@@ -1951,3 +1951,12 @@
 - [x] Use a real file-backed WAL handle and the stream-aware committer constructor so the integration test exercises durable WAL identity/location validation.
 - [ ] Execute the focused and full CI gates once a runner is allocated.
 - Status: fixture aligned with production identity contract; execution pending.
+
+
+## P10-2602 — Retention versus active WAL writer fencing (2026-12-22)
+
+- [x] Add an executor regression with a real file-backed active WAL handle holding its writer lock while a sealed prefix and Manifest are present.
+- [x] Assert retention refuses before proof construction and preserves the writer lock.
+- [x] Assert the retention fence and reader gate are released on refusal; keep the case in the existing retention executor test file.
+- [ ] Run gofmt, focused retention tests, Runtime Unit/Race and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); test authored, execution pending.

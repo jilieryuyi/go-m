@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"strings"
 	"time"
 )
 
@@ -458,5 +459,44 @@ func TestWALRetentionExecutorV1RecoversPreparedIntentAfterManifestPublicationAnd
 		if _, err := os.Stat(filepath.Join(dir, segment.FileName)); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("published prefix segment %q was not finalized: %v", segment.ID, err)
 		}
+	}
+}
+
+func TestWALRetentionExecutorV1RejectsActiveWriterAndReleasesLifecycleLocks(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
+	if err != nil { t.Fatal(err) }
+
+	sealedData := encodeWALRecoveryFramesForTest(t, ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 1, Payload: []byte("sealed")})
+	sealed, err := WriteSealedResourceRecoveryTaskConsumerWALSegmentV1(dir, "sealed-1", "sealed-1.wal", sealedData)
+	if err != nil { t.Fatal(err) }
+	activePath := filepath.Join(dir, "active-2.wal")
+	active, err := OpenFileResourceRecoveryTaskConsumerWALAtSequenceV1(activePath, 1)
+	if err != nil { t.Fatal(err) }
+	defer active.Close()
+	manifest := ResourceRecoveryTaskConsumerWALManifestV1{
+		Version: resourceRecoveryTaskConsumerWALManifestVersionV1,
+		Generation: 1,
+		Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{sealed},
+		ActiveSegmentID: "active-2",
+		ActiveFileName: "active-2.wal",
+		ActiveFirstSequence: 2,
+	}
+	if err := store.persist(manifest); err != nil { t.Fatal(err) }
+
+	err = RunFileResourceRecoveryTaskConsumerWALRetentionV1(ctx, dir, "writer-fence-stream", store, &ResourceRecoveryTaskConsumerWALRecoveryV1{})
+	if err == nil { t.Fatal("retention proceeded while the active WAL writer lock was held") }
+	if !strings.Contains(err.Error(), "fence active WAL writer for retention proof") {
+		t.Fatalf("retention returned unexpected active-writer error: %v", err)
+	}
+	if _, statErr := os.Stat(filepath.Join(dir, ".wal-retention.lock")); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("retention fence leaked after active-writer refusal: %v", statErr)
+	}
+	if _, statErr := os.Stat(filepath.Join(dir, ".wal-reader-gate.lock")); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("reader gate leaked after active-writer refusal: %v", statErr)
+	}
+	if _, statErr := os.Stat(activePath + ".lock"); statErr != nil {
+		t.Fatalf("retention disturbed the active writer lock: %v", statErr)
 	}
 }

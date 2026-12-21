@@ -1137,3 +1137,9 @@
 
 - Tightened the positive segment-proof integration fixture to use a real file-backed active WAL handle and `NewResourceRecoveryTaskConsumerWALCommitterForStreamV1`, rather than manually setting only the stream ID on a legacy test appender. This exercises the production durable WAL identity/location binding required by stream-scoped commits.
 - The fixture starts the active WAL at sequence 2's successor while the sealed segment covers 1–2. No production code changed. Test remains unexecuted pending an allocated runner.
+
+
+## 2026-12-22 continuation — P10-2602 active writer fencing
+
+- Added a focused retention executor test using a real file-backed active WAL handle that holds the writer lock. The test asserts retention refuses at active-writer fencing, does not remove the writer lock, and releases its own retention fence and reader gate.
+- Kept coverage in the existing WAL retention executor test file; no production behavior or new test file added. Test execution is pending a runner/local Go test environment.
