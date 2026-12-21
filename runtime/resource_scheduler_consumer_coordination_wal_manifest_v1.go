@@ -53,6 +53,13 @@ type ResourceRecoveryTaskConsumerWALManifestV1 struct {
 	ActiveFirstSequence uint64 `json:"active_first_sequence,omitempty"`
 }
 
+func validateWALManifestEncodedSizeV1(data []byte) error {
+	if int64(len(data)) > resourceRecoveryTaskConsumerWALManifestMaxBytesV1 {
+		return fmt.Errorf("WAL manifest exceeds maximum size")
+	}
+	return nil
+}
+
 func NewResourceRecoveryTaskConsumerWALManifestV1() ResourceRecoveryTaskConsumerWALManifestV1 {
 	return ResourceRecoveryTaskConsumerWALManifestV1{Version: resourceRecoveryTaskConsumerWALManifestVersionV1, Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{}}
 }
@@ -572,6 +579,7 @@ func removeOwnedWALManifestTempFileV1(path string, ownedInfo os.FileInfo, remove
 func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) writeAtomic(manifest ResourceRecoveryTaskConsumerWALManifestV1) (retErr error) {
 	data, err := json.Marshal(manifest)
 	if err != nil { return fmt.Errorf("encode WAL manifest: %w", err) }
+	if err := validateWALManifestEncodedSizeV1(data); err != nil { return err }
 	dir := filepath.Dir(s.path)
 	if s.createTemp == nil || s.renameFile == nil || s.removeFile == nil { return fmt.Errorf("WAL manifest file operations are not fully configured") }
 	temp, err := s.createTemp(dir, "."+filepath.Base(s.path)+".manifest-*.tmp")
