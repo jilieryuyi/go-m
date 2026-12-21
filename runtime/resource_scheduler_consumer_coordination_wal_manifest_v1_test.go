@@ -1396,3 +1396,27 @@ func TestWALManifestWriteAtomicJoinsPrimaryCloseAndCleanupErrors(t *testing.T) {
 		}
 	}
 }
+
+
+func TestWALManifestAcquireLockPreservesContextCancellationCause(t *testing.T) {
+	dir := t.TempDir()
+	store := &FileResourceRecoveryTaskConsumerWALManifestStoreV1{
+		path: filepath.Join(dir, "manifest.json"),
+	}
+	if err := os.Mkdir(store.path+".lock", 0700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	unlock, err := store.acquireLock(ctx)
+	if unlock != nil {
+		t.Fatal("acquireLock returned an unlock function while the lock was held")
+	}
+	if !errors.Is(err, ErrResourceRecoveryTaskConsumerWALManifestLocked) {
+		t.Fatalf("error=%v, want WAL manifest locked sentinel", err)
+	}
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("error=%v, want context cancellation cause to remain discoverable", err)
+	}
+}
