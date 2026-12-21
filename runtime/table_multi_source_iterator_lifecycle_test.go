@@ -27,9 +27,13 @@ func (it *multiSourceLifecycleIterator) Next(*EvaluationContext) (Value, bool, e
 }
 func (it *multiSourceLifecycleIterator) Close() error {
 	it.closeCalls++
-	if it.closeFailures > 0 && it.closeCalls <= it.closeFailures {
-		it.cleanupPending = true
-		return it.closeErr
+	if it.closeFailures > 0 {
+		if it.closeCalls <= it.closeFailures {
+			it.cleanupPending = true
+			return it.closeErr
+		}
+		it.cleanupPending = false
+		return nil
 	}
 	it.cleanupPending = false
 	return it.closeErr
