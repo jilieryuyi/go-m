@@ -6326,3 +6326,4 @@ P10-2293 — Scoped CI gofmt validation to Go files changed by the current commi
 
 
 P10-2293 follow-up — increased the Unit Tests checkout depth to 2 to ensure the parent commit required by the changed-file gofmt diff is available in shallow CI checkouts.
+\n\nP10-2294 — Added combined Group cleanup regression for nested equality and source child failures with independently retained reservations. Exact-HEAD validation pending.\n
