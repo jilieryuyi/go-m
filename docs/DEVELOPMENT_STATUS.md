@@ -1,3 +1,11 @@
+## P10-2267 Expand closed-Next cleanup diagnostic precedence (2026-12-21)
+
+- Fixed `expandListColumnIterator.Next` and `expandTableColumnIterator.Next` to inspect closed-state cleanup diagnostics before returning the caller context error. Previously, both methods checked cancellation first, allowing `context.Canceled` to mask an explicit Close/cleanup failure after closure.
+- Added regressions to the existing `runtime/table_expand_list_column_lifecycle_test.go` and `runtime/table_expand_table_column_lifecycle_followup_test.go`. Both verify repeated closed Next calls with a cancelled context continue to expose the close failure and do not invoke child Close again.
+- Production commits: `39d50064b8248cf25b5c391bd5f4d4e5800194a7` (ExpandListColumn), `10fda0910bee2ec0dec2025f62be9eff62c9bfed` (ExpandTableColumn).
+- Test commits: `a35d9d41218071a29a58ffc7aa6f0582aaaccdce`, `7b71593aa30ae279ac168bccf68583ffa5efa1c0`. No new test files.
+- Validation and CI dispatch remain pending; exact-commit workflow/status checks will be rechecked. No Go test pass is claimed.
+
 ## P10-2266 Table.Combine retryable child cleanup ownership (2026-12-21)
 
 - Extended the existing `runtime/table_multi_source_iterator_lifecycle_test.go` lifecycle fake to model a child whose first Close fails with cleanup still pending and whose second Close succeeds.
