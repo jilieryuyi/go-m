@@ -1,3 +1,12 @@
+## P10-2320 — Keep Join→Distinct→Group budget refunds idempotent after repair
+
+- [x] Extend the existing cross-context refund-retry regression to call Close again after the failed refund is repaired.
+- [x] Assert repeated Close leaves both context ledgers at zero and does not revisit leaf iterators.
+- [ ] Run gofmt, focused Join/Distinct/Group budget tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (67%); executable validation pending.
+
+See `docs/P10-2320.md`.
+
 ## P10-2319 — Preserve Join source ownership on Group close after cancellation
 
 - [x] Reuse the existing Join→Filter→Group cancellation handoff test file and source fixture.
