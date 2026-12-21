@@ -8309,8 +8309,11 @@ func TestValidatingIteratorNormalizesBeforeChargingPublishedRow(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("retry Next = (ok=%t, err=%v), want published row", ok, err)
 	}
-	if got := retry.BytesConsumed(); got != 0 {
-		t.Fatalf("retry re-normalized retained row and charged %d bytes, want 0", got)
+	if got := retry.BytesConsumed(); got == 0 {
+		t.Fatal("retry did not receive the retained normalized row's byte charge")
+	}
+	if got := short.BytesConsumed(); got != 64 {
+		t.Fatalf("original context retained %d bytes after transfer, want only schema index", got)
 	}
 	if got := retry.RowsConsumed(); got != 1 {
 		t.Fatalf("retry consumed %d rows, want exactly one publication", got)
@@ -8322,8 +8325,15 @@ func TestValidatingIteratorNormalizesBeforeChargingPublishedRow(t *testing.T) {
 	if !found || id.String() != "91" {
 		t.Fatalf("published id = %v found=%t, want 91", id, found)
 	}
+	publishedBytes := retry.BytesConsumed()
 	if err := iterator.Close(); err != nil {
 		t.Fatal(err)
+	}
+	if got := short.BytesConsumed(); got != 0 {
+		t.Fatalf("original context retained %d bytes after Close, want 0", got)
+	}
+	if got := retry.BytesConsumed(); got != publishedBytes {
+		t.Fatalf("published row charge changed on Close: got %d, want %d", got, publishedBytes)
 	}
 }
 
