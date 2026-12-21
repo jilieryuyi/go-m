@@ -1029,3 +1029,9 @@
 - Fixed four pre-rename persistence failure branches to retain both the primary chmod/write/short-write/Sync error and a simultaneous Close failure.
 - Added colocated table-driven regression coverage for both error identities and exactly-once Close; no new test file.
 - Test execution remains pending; no pass is claimed. P10-2616: 3/4 (75%).
+
+
+## 2026-12-22 — WAL Manifest lock release error propagation
+- Fixed Manifest filesystem lock release to surface lock-directory removal failures rather than silently ignoring them.
+- Load and CompareAndSwap now join lock-release errors with any primary operation error. Added colocated tests for success-path and combined-error behavior; no new test file.
+- Test execution remains pending; no pass is claimed. P10-2617: 3/4 (75%).
