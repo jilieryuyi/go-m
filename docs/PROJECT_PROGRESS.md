@@ -1,3 +1,5 @@
+P10-2323 — Added a real Group→Filter→Project→Distinct explicit-close retry regression with a transient leaf Close error, asserting ownership survives the first failure and subsequent cleanup is idempotent. Validation pending; overall estimate unchanged at 43–53% (central 48%, low confidence).
+
 P10-2322 — Added multi-attempt leaf cleanup coverage to the existing ExpandList→Group→Distinct chain, requiring ownership retention across two consecutive Close failures before final release. Validation pending; overall estimate unchanged at 43–53% (central 48%, low confidence).
 
 P10-2321 — Added repeated-root-Close assertions to the Distinct→Group reservation refund-recovery chain, checking detached ownership, one-time leaf cleanup, and zero residual budget. Validation pending; overall estimate unchanged at 43–53% (central 48%, low confidence).
