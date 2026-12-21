@@ -5,7 +5,7 @@
 - No production change was needed after auditing `valueEqualityState.Next` and the shared close-diagnostic deduplication helper.
 - Test commit: `616fee853780c5346101ccc16737b5463c7ef95f`.
 - Plan update: `28846200298d81b6dce1b702e9d1f7802b0738e8`.
-- Exact-commit validation is pending. The preceding Go workflow #24435 was cancelled before any jobs were returned; no Go test, race, vet, fuzz, or Unicode pass is claimed.
+- Exact-commit Push workflow #24437 for the regression commit was cancelled before jobs were returned; plan-update run #24438 was also cancelled before job allocation. The latest documentation HEAD `4a42a774` has Go run #24439 pending with an empty Jobs response. No Go test, race, vet, fuzz, or Unicode pass is claimed; validation remains pending.
 
 ## P10-2271: Group final-row publication across Join EOF cleanup (2026-12-21)
 
