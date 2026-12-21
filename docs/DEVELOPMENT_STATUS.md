@@ -3114,3 +3114,18 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Run #24805 targets current main but is Pending with zero jobs. Because `.github/workflows/go.yml` serializes all runs for the same ref and sets `cancel-in-progress: false`, while #24798 remains In Progress on `main`, #24805 is consistent with queueing behind #24798. Do not label this a runner outage or a pass.
 - Race failures span Equality cleanup, M Source cancellation/retry, Table byte accounting, Join/Pipeline behavior, WAL recovery/identity and standard-library conversion budgets. The available log excerpt shows assertion failures; it does not show a `WARNING: DATA RACE` marker.
 - Next: inspect final Fuzz status, then exact-HEAD #24805. If formatting passes, run focused WAL tests and triage Runtime failures by module before broader validation. No local Go execution or successful exact-HEAD tests are claimed.
+
+
+## P10-2368 follow-up — latest exact CI evidence on main (2026-12-21)
+
+- Current `main` HEAD: `f9da9bd3ef3e858c09296d7df403d3f6c60c04cb` (`docs: clarify serialized CI and runtime race findings`).
+- Push run #24806 / `50760183625` targets this exact HEAD. At inspection it was Pending with no job records; this is queued/unstarted evidence, not a pass.
+- Run #24798 / `50757664819` targets `bba6d131beb52fba20df07564eb68a3f333d4623` and remains In Progress:
+  - Unit Tests failed at the changed-file gofmt gate for `runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_linux_v1.go` and `runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_linux_v1_test.go`; the unit-test step was skipped, so this run provides no unit-test result.
+  - Vet passed; Runner/artifact smoke passed; pinned Unicode validation passed.
+  - Race job failed after running the Runtime package (483 seconds). The log reports many assertion failures across Equality, fused Table pipeline lifecycle and retained-budget handoff, projection/Sort/Distinct resource accounting, WAL recovery, and related Runtime operators. The inspected excerpt does not establish a `WARNING: DATA RACE`; classify these as Race-instrumented test assertion failures, not confirmed data races.
+  - Lexer, Parser, incremental-runtime, Join histogram/order, dependency graph and semantic-analysis fuzz campaigns shown in the job steps passed; Runtime cache-report fuzz was still running when inspected. Do not infer the whole Fuzz job passed.
+- The latest WAL gofmt failure belongs to the older `bba6d13` run. Later commits `5d5f564` and `82de9f2` attempted formatting corrections, but exact-HEAD verification remains pending because subsequent runs were canceled/queued.
+- Local clone remains unavailable in this environment (`github.com` DNS resolution failed); do not claim local Go tests or gofmt ran.
+- Incremental next focus: P10-2369, fused Filter/Project/Distinct parity. Existing module test files already contain lifecycle, cancellation, predicate-order and retained-budget transfer coverage; extend those files rather than adding test files.
+- P10-2368 remains open pending exact-HEAD Unit Tests, Race, Fuzz completion and final CI evidence. P10-2369 starts at 0%; no implementation completion is claimed.

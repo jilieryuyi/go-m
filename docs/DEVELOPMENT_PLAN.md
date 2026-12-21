@@ -4628,3 +4628,15 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - The two reported WAL files have formatting-only commits `5d5f564cf1afdb10c51571f9a31a2e07dbb362b4` and `82de9f2ad0cbe6d8a5f86614c0f17dc35203e949`; exact-HEAD formatting and focused/full tests are still unverified.
 - Next: allow #24798 to finish, inspect its final Fuzz outcome, then inspect #24805 jobs and logs. If gofmt passes, prioritize focused WAL recovery tests and triage Runtime failures by module; do not close P10-2367/P10-2368 until all mandatory gates pass on one SHA.
 - No source changes or test results are claimed in this checkpoint.
+
+
+## P10-2369 — Fused Table pipeline lifecycle and retained-budget parity
+
+- [ ] Reproduce the Race-suite failures for fused Filter/Project/Distinct and compare each result with the equivalent unfused operator chain.
+- [ ] Trace the first divergent transition for source EOF/Close, permanent predicate errors, transient cancellation, pending Distinct decisions, and retained-byte ownership transfer.
+- [ ] Correct the production iterator state machine without weakening existing semantic, cleanup, or budget assertions.
+- [ ] Consolidate any regression cases into the existing `runtime/table_pipeline_fusion_*.go` module test files; do not create one-file-per-case tests.
+- [ ] Run gofmt and focused fused-pipeline tests on the exact commit.
+- [ ] Run Runtime/full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and inspect exact-HEAD CI results; repair failures and keep the task open until evidence is complete.
+- Status: planned; 0/6 implementation and validation checkpoints complete (0%).
+- Dependency: P10-2368 CI triage identified these as concrete Runtime Race-suite failures; no claim is made that they are caused by a data race.
