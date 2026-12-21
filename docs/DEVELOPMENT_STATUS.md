@@ -1761,3 +1761,7 @@
 - Added a colocated recovery regression for a selected filename that is a symlink inside a recognized quarantine directory. Recovery must reject the non-regular candidate, preserve the symlink itself, and leave its external target byte-for-byte unchanged.
 - Kept the regression in the existing WAL retention finalizer test file; no new test file.
 - P10-2705: 1/3 (33%). Symlink-candidate preservation is covered; sync-failure/retry ordering review and executable validation remain pending.
+
+- Review checkpoint: the existing colocated fault-injection matrix covers failure after quarantine rename (directory sync), segment unlink, and empty quarantine-directory cleanup, then reopens durable state and retries. These cases preserve the intent in ManifestPublished until all namespace changes are synced and the retry commits.
+- Added end-to-end recovery coverage proving that a quarantine-prefixed symlink to an external directory is ignored and its matching external WAL file remains byte-for-byte unchanged.
+- P10-2705: 2/3 (67%). Symlink candidate and symlink-directory trust boundaries plus existing sync/unlink/cleanup retry ordering are covered; executable validation remains pending.
