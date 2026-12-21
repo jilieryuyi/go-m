@@ -2723,3 +2723,13 @@
 - [x] Add the regression to the existing Retention Intent test file; no new test file.
 - [ ] Run gofmt, focused Intent/Manifest/Anchor tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); guard and regression committed, runner validation pending.
+
+
+## P10-2687 — Bind WAL Retention Intent to Anchor prefix digest (2026-12-22)
+
+- [x] Audit the retention proof producer, Intent validation, immutable identity, and Anchor publication path.
+- [x] Persist the proof WALPrefixHash explicitly in new Retention Intents and require it to match the embedded Anchor when present.
+- [x] Include WALPrefixHash in the immutable Intent identity and WALRetentionIntentProofDigestV1.
+- [x] Populate the field in the executor and add colocated mismatch/matching/legacy compatibility regressions.
+- [ ] Run gofmt, focused Retention Intent/Executor/Anchor tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: 4/5 checkpoints complete (80%); implementation and regressions committed, runner validation pending.
