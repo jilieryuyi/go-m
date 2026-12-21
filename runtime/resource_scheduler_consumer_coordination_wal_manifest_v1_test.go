@@ -1170,3 +1170,57 @@ func TestWALManifestWriteAtomicPreservesReplacementDuringInitialIdentityCheck(t 
 	if err != nil { t.Fatal(err) }
 	if !bytes.Equal(data, replacement) { t.Fatalf("replacement was removed or changed: %q", data) }
 }
+
+
+type replacePathAndFailCloseWALManifestTempV1 struct {
+	replacePathAfterWALManifestTempStatV1
+	closeErr error
+}
+
+func (f replacePathAndFailCloseWALManifestTempV1) Close() error {
+	if err := f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Close(); err != nil {
+		return err
+	}
+	return f.closeErr
+}
+
+func TestWALManifestWriteAtomicPreservesReplacementAndCloseErrorOnInitialIdentityMismatch(t *testing.T) {
+	dir := t.TempDir()
+	destination := filepath.Join(dir, "manifest.json")
+	tempPath := ""
+	replacement := []byte("replacement survives identity failure and close failure")
+	closeErr := errors.New("injected temp close failure")
+	store := &FileResourceRecoveryTaskConsumerWALManifestStoreV1{path: destination}
+	store.createTemp = func(dir, pattern string) (resourceRecoveryTaskConsumerWALManifestTempFileV1, error) {
+		file, err := os.CreateTemp(dir, pattern)
+		if err != nil {
+			return nil, err
+		}
+		tempPath = file.Name()
+		return replacePathAndFailCloseWALManifestTempV1{
+			replacePathAfterWALManifestTempStatV1: replacePathAfterWALManifestTempStatV1{
+				resourceRecoveryTaskConsumerWALManifestTempFileV1: file,
+				name: tempPath,
+				replacement: replacement,
+			},
+			closeErr: closeErr,
+		}, nil
+	}
+	store.renameFile = os.Rename
+	store.removeFile = os.Remove
+
+	got := store.writeAtomic(NewResourceRecoveryTaskConsumerWALManifestV1())
+	if got == nil || !strings.Contains(got.Error(), "does not identify the opened regular file") {
+		t.Fatalf("error=%v, want initial identity mismatch", got)
+	}
+	if !errors.Is(got, closeErr) {
+		t.Fatalf("error=%v, want close failure to be preserved", got)
+	}
+	data, err := os.ReadFile(tempPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(data, replacement) {
+		t.Fatalf("replacement temp path was removed or changed: %q", data)
+	}
+}
