@@ -1,3 +1,10 @@
+## P10-2284 — Table EOF cleanup diagnostic recovery (2026-12-21)
+
+- Added `TestValueEqualityTableEOFReportsCloseDiagnosticAfterCleanupRecovery` to the existing `runtime/evaluator_value_equality_staggered_cleanup_test.go`.
+- Exercises the real Table equality EOF path: one cursor reports a retryable Close diagnostic, the other closes normally, and terminal finalization retries the pending cleanup. The test asserts the historical diagnostic remains observable, the retry is not replayed, and retained state is released.
+- Test commit: `c39dfd4bd4d4875d5d6f72145446504c55fd0607`.
+- P10-2284 is 2/3 checkpoints (67%); executable validation remains pending. No new test file was added.
+
 ## P10-2283 — Combined Table read and reservation retry (2026-12-21)
 
 - Added `TestValueEqualityTableBufferedRowsSurviveReadAndReservationRetries` to the existing generated-List/Table equality chain test file.
