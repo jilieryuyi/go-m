@@ -287,3 +287,31 @@ func TestTransformTableIteratorRecoversWorkingSetAndChildInPhases(t *testing.T) 
 		t.Fatalf("bytes after phased cleanup=%d, want 0", got)
 	}
 }
+
+
+func TestTransformColumnsClosedNextPreservesPendingChildCleanupDiagnostic(t *testing.T) {
+	childFailure := errors.New("P10-2259 TransformColumns pending child cleanup")
+	child := &p101991TransformCloseRetryChild{pending: true, failure: childFailure}
+	iterator := &transformColumnsTableIterator{inner: child}
+
+	if err := iterator.Close(); !errors.Is(err, childFailure) {
+		t.Fatalf("first Close=%v, want pending child cleanup error", err)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, childFailure) {
+		t.Fatalf("closed Next=(ok=%t, err=%v), want pending cleanup diagnostic", ok, err)
+	}
+	if child.calls != 1 || iterator.inner != child {
+		t.Fatalf("closed Next changed cleanup ownership: calls=%d inner=%v", child.calls, iterator.inner)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close retry=%v, want successful cleanup", err)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err != nil {
+		t.Fatalf("closed Next after cleanup=(ok=%t, err=%v), want clean EOF", ok, err)
+	}
+	if child.calls != 2 || iterator.inner != nil || iterator.tableIteratorCleanupPending() {
+		t.Fatalf("cleanup recovery calls=%d inner=%v pending=%t, want 2/nil/false",
+			child.calls, iterator.inner, iterator.tableIteratorCleanupPending())
+	}
+}
