@@ -423,3 +423,10 @@
 - [x] Add an M-source regression where the left handler returns an incompatible schema and verify dispatch falls through to a valid right-side handler.
 - [ ] Run gofmt and focused Table.View/Join tests plus exact-HEAD CI suites (Unit, Vet, Race, configured Fuzz, Unicode, Runner-smoke); inspect jobs and logs.
 - Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.
+
+## P10-2484 — Table.View OnJoin handler-error fallback (2026-12-22)
+
+- [x] Inspect the shared OnJoin dispatch path and confirm non-transient handler errors are treated as an unhandled optimization, while transient cancellation/resource errors propagate.
+- [x] Add an M-source integration regression where the left OnJoin raises an ordinary error and the right OnJoin successfully handles the join with side-specific keys.
+- [ ] Run gofmt, focused Table.View/Join tests and exact-HEAD Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke; inspect CI jobs and logs.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.

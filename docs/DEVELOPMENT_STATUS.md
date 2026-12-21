@@ -288,3 +288,9 @@
 - Corrected the P10-2483 regression after inspecting the actual dispatch contract: a left handler result with an incompatible schema is not a fatal error; it is not accepted, and dispatch proceeds to the right handler. The test now verifies the right handler receives side 1 and the expected key/join-kind arguments and returns the valid result.
 - Reused `runtime/m_source_table_view_integration_test.go`; no new test file and no production change. Prior CI runs are queued/cancelled without jobs, so no successful validation is claimed.
 - P10-2483: 2/3 (67%).
+
+## 2026-12-22 continuation — P10-2484 OnJoin handler-error fallback
+
+- Added a regression where the left view's OnJoin raises a normal folding error and the right view validates side 1, its own key list and inner-join kind before returning a valid join.
+- Reused `runtime/m_source_table_view_integration_test.go`; no extra test file or production change. Exact-HEAD CI for the prior commit remains Pending with zero jobs, so validation is not claimed.
+- P10-2484: 2/3 (67%).
