@@ -686,7 +686,23 @@ Added a maximum-size (12 relation) connected-chain optimizer regression test and
 
 Fixed a remaining float64-to-uint64 work-field fixture in the frontier equivalence test. Added nil/empty-map signature normalization and feedback-bit distinction coverage, plus duplicate-heavy allocation benchmarks at 128/512/2048 candidates. Production retention semantics are unchanged. Hosted Actions remains blocked before runner startup; no test or benchmark pass is claimed. Details: docs/P10-1180.md.
 
-## P10-1179 — Heap versus sorted-reference frontier benchmarks\n\nAdded a sorted-reference baseline and paired allocation benchmarks for 128, 512, and 2048 candidates at K=128. Both paths use the same generated candidates and canonical signature calculation. Runtime measurements remain pending because hosted Actions jobs fail before executing steps. Details: docs/P10-1179.md.\n\n## P10-1178 — Join optimizer compile-time fixes\n\nFixed two compile-time defects: missing strconv import for AppendUint and incorrect float64 assignment to uint64 work in the frontier benchmark. CI jobs still fail before executing steps, so tests and static analysis are not yet verified. Details: docs/P10-1178.md.\n\n## P10-1177 — Randomized differential verification for Join DP Frontier\n\nAdded deterministic randomized differential coverage (300 candidate sets × 8 limits × 2 baseline modes) against a simple sorted reference. The test verifies canonical-state deduplication and representative selection. GitHub Actions currently fails before runner steps; execution remains pending. Details: docs/P10-1177.md.\n\n## P10-1176 — Deduplicate Join DP candidates before Top-K retention\n\nAdded a signature index to the bounded heap. Duplicate statistical states no longer consume multiple frontier slots; a better-ranked duplicate updates the retained representative and repairs the heap. Baseline reservation remains intact. Added sorted-reference equivalence coverage. Go tests/race/vet remain unverified pending CI runner recovery. Details: docs/P10-1176.md.\n\n## P10-1175 — Bounded Join DP frontier selection
+## P10-1179 — Heap versus sorted-reference frontier benchmarks
+
+Added a sorted-reference baseline and paired allocation benchmarks for 128, 512, and 2048 candidates at K=128. Both paths use the same generated candidates and canonical signature calculation. Runtime measurements remain pending because hosted Actions jobs fail before executing steps. Details: docs/P10-1179.md.
+
+## P10-1178 — Join optimizer compile-time fixes
+
+Fixed two compile-time defects: missing strconv import for AppendUint and incorrect float64 assignment to uint64 work in the frontier benchmark. CI jobs still fail before executing steps, so tests and static analysis are not yet verified. Details: docs/P10-1178.md.
+
+## P10-1177 — Randomized differential verification for Join DP Frontier
+
+Added deterministic randomized differential coverage (300 candidate sets × 8 limits × 2 baseline modes) against a simple sorted reference. The test verifies canonical-state deduplication and representative selection. GitHub Actions currently fails before runner steps; execution remains pending. Details: docs/P10-1177.md.
+
+## P10-1176 — Deduplicate Join DP candidates before Top-K retention
+
+Added a signature index to the bounded heap. Duplicate statistical states no longer consume multiple frontier slots; a better-ranked duplicate updates the retained representative and repairs the heap. Baseline reservation remains intact. Added sorted-reference equivalence coverage. Go tests/race/vet remain unverified pending CI runner recovery. Details: docs/P10-1176.md.
+
+## P10-1175 — Bounded Join DP frontier selection
 
 Frontier retention now selects the best K candidates with a bounded max-heap and sorts only the retained set. Baseline feedback exploration remains reserved. Added semantic equivalence tests and scaling benchmarks; execution is pending CI recovery.
 
@@ -6326,4 +6342,8 @@ P10-2293 — Scoped CI gofmt validation to Go files changed by the current commi
 
 
 P10-2293 follow-up — increased the Unit Tests checkout depth to 2 to ensure the parent commit required by the changed-file gofmt diff is available in shallow CI checkouts.
-\n\nP10-2294 — Added combined Group cleanup regression for nested equality and source child failures with independently retained reservations. Exact-HEAD validation pending.\n
+
+
+P10-2294 — Added combined Group cleanup regression for nested equality and source child failures with independently retained reservations. Exact-HEAD validation pending.
+
+P10-2294 — Extended the existing Group cleanup retry test file with a complementary completed-nested-cleanup diagnostic case. The combined regressions now cover both pending nested cleanup recovery and completed nested cleanup diagnostics while the Group source independently retries. No new test file or production change. Exact-HEAD validation remains pending; project estimate unchanged at 43–53% (central 48%, low confidence).

@@ -2510,3 +2510,12 @@ Commits:
 - Plan update: `71a679fd6f2dd4df7779a3f6ac1f0d90b578150f`
 
 Validation is pending. This environment has not executed gofmt, focused tests, runtime/full tests, race, vet, fuzz, or Unicode checks. No test or CI success is claimed. Continue to preserve every workflow quality gate.
+
+
+## P10-2294 — Nested Group equality/source cleanup composition (2026-12-21)
+
+Added two regressions to the existing `runtime/table_group_close_reservation_retry_test.go`:
+- `TestGroupCloseRetriesNestedEqualityAndSourceCleanupTogether` covers independent pending nested-equality and Group-source cleanup, separately owned reservations, retry recovery, and idempotent terminal Close.
+- `TestGroupCloseCachesCompletedNestedEqualityDiagnosticWhileSourceRetries` covers completed nested cleanup with a historical diagnostic while the source child remains pending. It verifies that source cleanup retries without replaying the completed equality callback and that the historical diagnostic remains stable.
+
+No new test file or production behavior change. Exact-HEAD gofmt and Go execution remain pending because the current Actions run is queued without Jobs and this environment has no repository checkout. No test success is claimed.

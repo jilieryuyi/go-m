@@ -344,3 +344,63 @@ func TestGroupCloseRetriesNestedEqualityAndSourceCleanupTogether(t *testing.T) {
 			equalityChild.calls, sourceChild.closeCalls)
 	}
 }
+
+
+func TestGroupCloseCachesCompletedNestedEqualityDiagnosticWhileSourceRetries(t *testing.T) {
+	ctx := NewEvaluationContext()
+	const groupRetained = int64(64)
+	groupReservation := newRetainedByteReservation(ctx)
+	if err := groupReservation.Reserve(groupRetained); err != nil {
+		t.Fatalf("reserve group bytes: %v", err)
+	}
+	equalityReservation := newRetainedByteReservation(ctx)
+	if err := equalityReservation.Reserve(valueEqualityPairRetainedBytes); err != nil {
+		t.Fatalf("reserve equality frame: %v", err)
+	}
+
+	equalityFailure := errors.New("completed nested equality cleanup diagnostic")
+	sourceFailure := errors.New("pending Group source cleanup")
+	equalityChild := &completedDiagnosticEqualityCloseIterator{closeErr: equalityFailure}
+	sourceChild := &groupCloseRetryingIterator{failure: sourceFailure}
+	iterator := &localGroupStreamingIterator{
+		candidateEquality: &valueEqualityState{
+			pending: []valueEqualityPair{{leftTableIterator: equalityChild}},
+			pendingReservation: equalityReservation,
+		},
+		inner: sourceChild,
+		retainedReservation: groupReservation,
+		resourceContext: ctx,
+	}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, equalityFailure) || !errors.Is(firstErr, sourceFailure) {
+		t.Fatalf("first Close=%v, want completed equality diagnostic and source retry error", firstErr)
+	}
+	if equalityChild.calls != 1 || iterator.candidateEquality != nil ||
+		!sourceChild.pending || sourceChild.closeCalls != 1 {
+		t.Fatalf("first cleanup state: equality calls=%d owner=%p source=(%d,%t)",
+			equalityChild.calls, iterator.candidateEquality, sourceChild.closeCalls, sourceChild.pending)
+	}
+	if groupReservation.Bytes() != 0 || equalityReservation.Bytes() != 0 ||
+		equalityReservation.Context() != nil || ctx.BytesConsumed() != 0 {
+		t.Fatalf("first Close retained bytes: group=%d equality=%d consumed=%d",
+			groupReservation.Bytes(), equalityReservation.Bytes(), ctx.BytesConsumed())
+	}
+
+	secondErr := iterator.Close()
+	if !errors.Is(secondErr, equalityFailure) || errors.Is(secondErr, sourceFailure) {
+		t.Fatalf("second Close=%v, want only the historical equality diagnostic", secondErr)
+	}
+	if equalityChild.calls != 1 || sourceChild.closeCalls != 2 || sourceChild.pending {
+		t.Fatalf("second cleanup replayed completed equality or failed source retry: equality=%d source=(%d,%t)",
+			equalityChild.calls, sourceChild.closeCalls, sourceChild.pending)
+	}
+	thirdErr := iterator.Close()
+	if !errors.Is(thirdErr, equalityFailure) || errors.Is(thirdErr, sourceFailure) {
+		t.Fatalf("third Close=%v, want stable historical equality diagnostic", thirdErr)
+	}
+	if equalityChild.calls != 1 || sourceChild.closeCalls != 2 {
+		t.Fatalf("terminal Close replayed cleanup: equality=%d source=%d",
+			equalityChild.calls, sourceChild.closeCalls)
+	}
+}

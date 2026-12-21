@@ -4023,3 +4023,14 @@ See `docs/P10-2250.md`, `docs/P10-2249.md`, `docs/QUALITY_GATES.md`, and Issues 
 - [x] Add consolidated regression coverage for both Group iterator shapes, including repeated Close after a panicking cleanup-state probe.
 - [ ] Run gofmt and focused Group cleanup tests.
 - [ ] Run runtime/full tests, race, vet, fuzz, Unicode checks, and exact-HEAD CI; record results without weakening gates.
+
+
+## P10-2294 — Nested Group equality/source cleanup composition
+
+- [x] Add a combined regression for nested equality cursor cleanup and Group source cleanup failing independently while each owns a retained reservation.
+- [x] Verify pending nested and source cleanup chains recover independently and release their reservations without replaying completed work.
+- [x] Add the complementary case where nested equality cleanup completes with a diagnostic while the source child remains retryable; preserve the historical diagnostic without replaying equality cleanup.
+- [ ] Run gofmt, focused Group cleanup tests, runtime/full tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); source-level regressions added, executable validation pending.
+
+See `docs/P10-2294.md`.
