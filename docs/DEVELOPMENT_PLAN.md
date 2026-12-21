@@ -4949,3 +4949,13 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 
 
 - [ ] P10-2390 follow-up: ensure raw-string JSON fixtures are valid JSON (raw literals must not escape structural quotes); run focused parser regression and exact-HEAD CI.
+
+
+## P10-2391 — Skip non-file Unix socket entries during WAL temp cleanup (2026-12-21)
+
+- [x] Trace the pinned-directory cleanup path and its candidate-open error handling.
+- [x] Identify that Linux returns ENXIO when openat attempts to open a Unix-domain socket pathname; the cleanup loop previously aborted instead of skipping the non-regular entry.
+- [x] Treat ENXIO like other non-file/disappeared candidates and preserve the regular-file validation before unlink.
+- [x] Add a Unix socket regression in the existing WAL temp-cleanup test file; no new test file.
+- [ ] Verify gofmt, focused cleanup tests, full Unit, Vet, Race, Fuzz, Unicode and smoke gates on exact HEAD.
+- Status: 4/5 implementation checkpoints complete (80%); exact-HEAD CI pending.

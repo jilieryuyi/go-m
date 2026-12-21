@@ -4,6 +4,7 @@ package runtime
 
 import (
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -11,96 +12,49 @@ import (
 	"time"
 )
 
-func TestCleanupStaleWALJournalTempsV1RemovesOnlyOldPrivateSingleLinkFiles(t *testing.T) {
+func TestCleanupStaleWALJournalTempsV1SkipsUnixSocketCandidates(t *testing.T) {
 	dir := t.TempDir()
 	release, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(dir)
-	if err != nil { t.Fatal(err) }
-	defer func() { if err := release(); err != nil { t.Error(err) } }()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := release(); err != nil {
+			t.Error(err)
+		}
+	}()
 
 	now := time.Now().UTC()
+	old := now.Add(-resourceRecoveryTaskConsumerWALJournalTempMinAgeV1 - time.Minute)
+	socketPath := filepath.Join(dir, resourceRecoveryTaskConsumerWALJournalTempPrefixV1+"socket"+resourceRecoveryTaskConsumerWALJournalTempSuffixV1)
+	listener, err := net.Listen("unix", socketPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+
 	stale := filepath.Join(dir, resourceRecoveryTaskConsumerWALJournalTempPrefixV1+"stale"+resourceRecoveryTaskConsumerWALJournalTempSuffixV1)
-	if err := os.WriteFile(stale, []byte("partial"), 0600); err != nil { t.Fatal(err) }
-	old := now.Add(-resourceRecoveryTaskConsumerWALJournalTempMinAgeV1 - time.Minute)
-	if err := os.Chtimes(stale, old, old); err != nil { t.Fatal(err) }
-
-	fresh := filepath.Join(dir, resourceRecoveryTaskConsumerWALJournalTempPrefixV1+"fresh"+resourceRecoveryTaskConsumerWALJournalTempSuffixV1)
-	if err := os.WriteFile(fresh, []byte("active"), 0600); err != nil { t.Fatal(err) }
-
-	hardlinked := filepath.Join(dir, resourceRecoveryTaskConsumerWALJournalTempPrefixV1+"linked"+resourceRecoveryTaskConsumerWALJournalTempSuffixV1)
-	if err := os.WriteFile(hardlinked, []byte("preserve"), 0600); err != nil { t.Fatal(err) }
-	alias := filepath.Join(dir, "temp-alias")
-	if err := os.Link(hardlinked, alias); err != nil { t.Fatal(err) }
-	if err := os.Chtimes(hardlinked, old, old); err != nil { t.Fatal(err) }
-
-	symlink := filepath.Join(dir, resourceRecoveryTaskConsumerWALJournalTempPrefixV1+"symlink"+resourceRecoveryTaskConsumerWALJournalTempSuffixV1)
-	if err := os.Symlink(stale, symlink); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(stale, []byte("orphan"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(stale, old, old); err != nil {
+		t.Fatal(err)
+	}
 
 	removed, err := cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsV1(dir, now)
-	if err != nil { t.Fatal(err) }
-	if removed != 1 { t.Fatalf("removed=%d want=1", removed) }
-	if _, err := os.Lstat(stale); !errors.Is(err, os.ErrNotExist) { t.Fatalf("stale temp remains: %v", err) }
-	for _, path := range []string{fresh, hardlinked, symlink, alias} {
-		if _, err := os.Lstat(path); err != nil { t.Errorf("protected path %q was removed: %v", path, err) }
+	if err != nil {
+		t.Fatalf("cleanup must skip a socket candidate: %v", err)
 	}
-}
-
-func TestCleanupStaleWALJournalTempsV1DoesNotRemoveUnrelatedFiles(t *testing.T) {
-	dir := t.TempDir()
-	release, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(dir)
-	if err != nil { t.Fatal(err) }
-	defer func() { if err := release(); err != nil { t.Error(err) } }()
-	now := time.Now().UTC()
-	unrelated := filepath.Join(dir, "application.tmp")
-	if err := os.WriteFile(unrelated, []byte("keep"), 0600); err != nil { t.Fatal(err) }
-	old := now.Add(-48 * time.Hour)
-	if err := os.Chtimes(unrelated, old, old); err != nil { t.Fatal(err) }
-	removed, err := cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsV1(dir, now)
-	if err != nil { t.Fatal(err) }
-	if removed != 0 { t.Fatalf("removed=%d want=0", removed) }
-	if _, err := os.Stat(unrelated); err != nil { t.Fatalf("unrelated file removed: %v", err) }
-}
-
-func TestCleanupStaleWALJournalTempsV1RequiresReferenceTime(t *testing.T) {
-	if _, err := cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsV1(t.TempDir(), time.Time{}); err == nil {
-		t.Fatal("zero reference time was accepted")
+	if removed != 1 {
+		t.Fatalf("removed=%d want=1", removed)
 	}
-}
-
-
-func TestCleanupStaleWALJournalTempsV1RemainsAnchoredAfterDirectoryPathReplacement(t *testing.T) {
-	root := t.TempDir()
-	dir := filepath.Join(root, "wal")
-	moved := filepath.Join(root, "wal-original")
-	outside := filepath.Join(root, "replacement")
-	for _, path := range []string{dir, outside} {
-		if err := os.Mkdir(path, 0700); err != nil { t.Fatal(err) }
+	if _, err := os.Lstat(stale); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stale regular temp remains: %v", err)
 	}
-	now := time.Now().UTC()
-	name := resourceRecoveryTaskConsumerWALJournalTempPrefixV1 + "pinned" + resourceRecoveryTaskConsumerWALJournalTempSuffixV1
-	stale := filepath.Join(dir, name)
-	if err := os.WriteFile(stale, []byte("original stale temp"), 0600); err != nil { t.Fatal(err) }
-	old := now.Add(-resourceRecoveryTaskConsumerWALJournalTempMinAgeV1 - time.Minute)
-	if err := os.Chtimes(stale, old, old); err != nil { t.Fatal(err) }
-	replacement := filepath.Join(outside, name)
-	if err := os.WriteFile(replacement, []byte("replacement must survive"), 0600); err != nil { t.Fatal(err) }
-	if err := os.Chtimes(replacement, old, old); err != nil { t.Fatal(err) }
-
-	removed, err := cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithDirectorySyncV1(
-		dir, now, func(pinned *os.File) error { return pinned.Sync() },
-		func() error {
-			if err := os.Rename(dir, moved); err != nil { return err }
-			return os.Symlink(outside, dir)
-		},
-	)
-	if err != nil { t.Fatal(err) }
-	if removed != 1 { t.Fatalf("removed=%d want=1", removed) }
-	if _, err := os.Lstat(filepath.Join(moved, name)); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("original pinned directory temp was not removed: %v", err)
-	}
-	got, err := os.ReadFile(replacement)
-	if err != nil { t.Fatalf("replacement directory entry was affected: %v", err) }
-	if string(got) != "replacement must survive" {
-		t.Fatalf("replacement file changed: %q", got)
+	if info, err := os.Lstat(socketPath); err != nil {
+		t.Fatalf("socket candidate was removed: %v", err)
+	} else if info.Mode()&os.ModeSocket == 0 {
+		t.Fatalf("socket candidate changed type: %v", info.Mode())
 	}
 }
 

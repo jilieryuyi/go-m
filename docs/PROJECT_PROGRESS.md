@@ -6615,3 +6615,9 @@ P10-2373 dispatch follow-up (2026-12-21): After the three planning/status commit
 
 
 - P10-2390 follow-up review caught malformed structural quoting in raw-string JSON regression fixtures. Correct fixtures before trusting focused test results; #24906 has smoke and Unicode successful, Static/Race in progress, Unit and Fuzz queued on previous HEAD.
+
+
+## Current main checkpoint — WAL temp cleanup socket resilience (2026-12-21)
+
+- P10-2391 handles Unix-domain socket candidates whose openat returns ENXIO. Such non-regular entries are now skipped rather than aborting the cleanup pass; eligible stale regular temps continue to be removed.
+- Regression is colocated in the existing WAL temp-cleanup test file. Exact-HEAD Unit, Vet, Race, Fuzz, Unicode and smoke checks remain pending; no local execution is claimed.

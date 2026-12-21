@@ -89,7 +89,9 @@ func cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithDirectorySyncV1(
 
 		fileFD, err := syscall.Openat(fd, name, syscall.O_RDONLY|syscall.O_CLOEXEC|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 		if err != nil {
-			if err == syscall.ENOENT || err == syscall.ELOOP {
+			// A socket pathname cannot be opened as a regular file on Linux
+			// (ENXIO). It is not a journal temp and must not abort cleanup.
+			if err == syscall.ENOENT || err == syscall.ELOOP || err == syscall.ENXIO {
 				continue
 			}
 			return removed, fmt.Errorf("open WAL journal temp %q relative to pinned directory: %w", name, err)
@@ -129,4 +131,3 @@ func cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithDirectorySyncV1(
 	}
 	return removed, nil
 }
-

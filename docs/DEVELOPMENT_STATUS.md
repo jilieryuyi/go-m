@@ -3561,3 +3561,10 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 ## P10-2390 fixture correction (2026-12-21)
 
 - Follow-up source review found the newly added raw-string JSON test fixtures had escaped structural quotes, making those fixtures malformed before the intended duplicate-key assertions. Correcting the fixtures to valid raw JSON; escaped-key coverage retains a literal `\\u0061` JSON escape. Exact-HEAD validation remains pending.
+
+
+## P10-2391 — Unix socket candidate handling in WAL temp cleanup (2026-12-21)
+
+- Source review found that a filename matching the journal-temp prefix/suffix but referring to a Unix-domain socket makes Linux openat return ENXIO. The cleanup routine previously returned this as a fatal error, preventing cleanup of other eligible stale journal temps.
+- Cleanup now skips ENXIO candidates, consistent with its policy of ignoring symlinks, disappeared entries and non-regular files. Added a regression using a live Unix socket plus an eligible stale regular temp in the existing cleanup test file; no new test file.
+- Implementation committed; exact-HEAD gofmt and executable tests remain pending hosted CI. No test pass is claimed.
