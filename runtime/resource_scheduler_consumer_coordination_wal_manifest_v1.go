@@ -510,6 +510,16 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) writeAtomic(manifes
 	if n != len(data) { return closeWALManifestTempAfterFailureV1(fmt.Errorf("write WAL manifest temp file: %w", io.ErrShortWrite), temp.Close) }
 	if err := temp.Sync(); err != nil { return closeWALManifestTempAfterFailureV1(fmt.Errorf("sync WAL manifest temp file: %w", err), temp.Close) }
 	if err := temp.Close(); err != nil { return fmt.Errorf("close WAL manifest temp file: %w", err) }
+	// Sync and Close are external-call boundaries: the temporary pathname may
+	// have been replaced after the initial identity check. Never publish a
+	// different inode as the authoritative manifest.
+	pathInfo, lstatErr = os.Lstat(tempPath)
+	if lstatErr != nil {
+		return fmt.Errorf("revalidate WAL manifest temp path before publication: %w", lstatErr)
+	}
+	if !pathInfo.Mode().IsRegular() || !os.SameFile(openedInfo, pathInfo) {
+		return fmt.Errorf("WAL manifest temp path %q changed identity before publication", tempPath)
+	}
 	if err := s.renameFile(tempPath, s.path); err != nil { return fmt.Errorf("replace WAL manifest: %w", err) }
 	renamed = true
 	// The rename installed data. Record it so this instance alone may retry the

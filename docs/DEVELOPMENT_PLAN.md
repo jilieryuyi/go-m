@@ -2406,3 +2406,12 @@
 - [x] Add a deterministic replacement-during-Sync regression in the existing Rotation Intent test file; assert no publish, no replacement deletion, and committed intent unchanged. No new test file.
 - [ ] Run gofmt, focused WAL Rotation Intent tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
 - Status: 4/5 checkpoints complete (80%); implementation and colocated regression committed, runner-backed validation pending.
+
+
+## P10-2653 — WAL Manifest temp identity revalidation before publication (2026-12-22)
+
+- [x] Audit the manifest atomic writer and find that it checked temp inode identity before write but not after Sync/Close immediately before Rename.
+- [x] Revalidate that the temp pathname still names the opened regular-file inode after Sync and Close; refuse publication if replaced or missing.
+- [x] Add a deterministic replacement-during-Sync regression to the existing WAL Manifest test file; assert no rename, replacement preservation, and authoritative manifest preservation. No new test file.
+- [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
+- Status: 3/4 checkpoints complete (75%); source fix and colocated regression committed, runner-backed validation pending.

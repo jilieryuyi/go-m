@@ -1078,3 +1078,10 @@
 - Hardened Rotation Intent atomic persistence against temporary-path replacement: the writer now verifies the created inode before writing/publication and only cleans up that inode after failure.
 - Also preserved Close errors alongside chmod/write/short-write/Sync failures.
 - Added colocated replacement-during-Sync regression coverage; no new test file. Exact-HEAD Go validation remains pending; no test pass claimed. P10-2652: 4/5 (80%).
+
+
+## 2026-12-22 — WAL Manifest temp identity revalidation
+
+- Hardened the WAL Manifest atomic writer with a second inode identity check after Sync/Close and immediately before Rename, preventing a replaced temporary pathname from being published as authoritative state.
+- Added colocated replacement-during-Sync coverage in the existing manifest test file. No new test file.
+- Exact-HEAD Go Unit/Race/Vet/Fuzz/Unicode/Runner-smoke evidence remains pending; no test pass is claimed. P10-2653: 3/4 (75%).

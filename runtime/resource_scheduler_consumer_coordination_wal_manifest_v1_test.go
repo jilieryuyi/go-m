@@ -1761,3 +1761,51 @@ func TestRejectDuplicateWALManifestJSONKeysV1RejectsInvalidUTF8(t *testing.T) {
 		}
 	}
 }
+
+
+
+type replacePathOnWALManifestTempSyncV1 struct {
+	resourceRecoveryTaskConsumerWALManifestTempFileV1
+	name string
+	replacement []byte
+}
+func (f replacePathOnWALManifestTempSyncV1) Sync() error {
+	if err := f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Sync(); err != nil { return err }
+	owned := f.name + ".owned"
+	if err := os.Rename(f.name, owned); err != nil { return err }
+	return os.WriteFile(f.name, f.replacement, 0600)
+}
+
+func TestWALManifestWriteAtomicDoesNotPublishOrRemoveReplacedTempAfterSync(t *testing.T) {
+	dir := t.TempDir()
+	destination := filepath.Join(dir, "manifest.json")
+	original := []byte("authoritative manifest remains unchanged")
+	if err := os.WriteFile(destination, original, 0600); err != nil { t.Fatal(err) }
+	replacement := []byte("replacement owned by another actor")
+	store := &FileResourceRecoveryTaskConsumerWALManifestStoreV1{path:destination}
+	var tempPath string
+	store.createTemp = func(dir, pattern string) (resourceRecoveryTaskConsumerWALManifestTempFileV1, error) {
+		file, err := os.CreateTemp(dir, pattern)
+		if err != nil { return nil, err }
+		tempPath = file.Name()
+		return replacePathOnWALManifestTempSyncV1{resourceRecoveryTaskConsumerWALManifestTempFileV1:file, name:tempPath, replacement:replacement}, nil
+	}
+	renameCalls := 0
+	store.renameFile = func(oldPath, newPath string) error {
+		renameCalls++
+		return os.Rename(oldPath, newPath)
+	}
+	store.removeFile = os.Remove
+	err := store.writeAtomic(NewResourceRecoveryTaskConsumerWALManifestV1())
+	if err == nil || !strings.Contains(err.Error(), "changed identity before publication") {
+		t.Fatalf("error=%v, want temp identity refusal", err)
+	}
+	if renameCalls != 0 { t.Fatalf("rename called %d times after temp replacement", renameCalls) }
+	got, readErr := os.ReadFile(tempPath)
+	if readErr != nil { t.Fatalf("replacement temp path was removed: %v", readErr) }
+	if !bytes.Equal(got, replacement) { t.Fatalf("replacement contents changed: %q", got) }
+	after, readErr := os.ReadFile(destination)
+	if readErr != nil { t.Fatal(readErr) }
+	if !bytes.Equal(after, original) { t.Fatalf("authoritative manifest changed: %q", after) }
+}
+

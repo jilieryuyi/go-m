@@ -1296,3 +1296,11 @@
 - Cross-module audit found Rotation Intent still removed its temp pathname unconditionally on failure and renamed without checking that the pathname referenced the created descriptor. It also discarded Close errors on chmod/write/short-write/Sync failures.
 - Added descriptor identity capture, regular-file/path validation, pre-rename verification, identity-guarded cleanup, and joined close errors. Added a deterministic replacement-during-Sync regression to the existing Rotation Intent test file; no new test file.
 - P10-2652: 4/5 (80%). Exact-HEAD test execution pending; no test pass claimed.
+
+
+## 2026-12-22 continuation — P10-2653 WAL Manifest temp identity
+
+- Exact current HEAD before this increment: `1df85daa99c81dd3830d4227fad0437f5ef00822`. Go run #25680 was Pending with zero Jobs at inspection.
+- Cross-module audit found WAL Manifest's atomic writer did not revalidate the temp pathname after Sync/Close and before Rename. A path replacement during that window could publish an unowned file as the authoritative manifest.
+- Added a post-close Lstat/regular-file/SameFile gate immediately before Rename. Added a deterministic replacement-during-Sync regression in the existing manifest test file; no new test file.
+- P10-2653: 3/4 (75%). Exact-HEAD test execution pending; no test pass claimed.
