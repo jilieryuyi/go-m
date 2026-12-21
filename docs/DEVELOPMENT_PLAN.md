@@ -1,3 +1,12 @@
+## P10-2277 — Verify equality reservation-release retry ownership
+
+- [x] Audit valueEqualityState.Close after nested cursors detach, including retained-byte reservation release failures.
+- [x] Add regression coverage in the existing equality staggered-cleanup test file for an aggregate byte-balance mismatch during Release.
+- [x] Verify failed Release preserves the exact reservation token and byte balance after clearing completed frames.
+- [x] Verify repairing the aggregate balance allows a later Close to refund the reservation exactly once and remain idempotent.
+- [ ] Run gofmt, focused equality cleanup tests, runtime/full tests, race, vet, fuzz, pinned Unicode checks, and exact-HEAD CI.
+- Status: 4/5 checkpoints complete (80%); regression committed (2e20aeb1). Executable validation pending.
+
 ## P10-2276 — Preserve equality cursor ownership without cleanup proof
 
 - [x] Audit nested equality cursor cleanup against the shared conservative ownership contract.
