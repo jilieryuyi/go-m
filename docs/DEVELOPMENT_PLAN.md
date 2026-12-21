@@ -1506,3 +1506,11 @@
 - [x] Add a colocated regression in runtime/resource_manager_test.go: construct root -> middle -> leaf, fail leaf cleanup during transitive release, verify root/middle cleanup callbacks are not repeated on retry, verify deterministic callback order, retained graph validity, and complete recovery.
 - [ ] Run gofmt, focused nested-dependency-retry regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
+
+
+## P10-2552 — Shared dependency cleanup failure and retry ownership (2026-12-22)
+
+- [x] Audit existing shared-dependency coverage: normal two-parent lease sharing is covered, but final-owner dependency cleanup failure and retry ownership were not combined.
+- [x] Add a colocated regression in runtime/resource_manager_test.go: release one of two parents while the shared dependency remains leased; fail cleanup on final-parent release; retry and assert neither primary cleanup repeats, dependency cleanup retries once, and manager invariants recover.
+- [ ] Run gofmt, focused shared-dependency-retry regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
