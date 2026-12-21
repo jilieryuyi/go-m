@@ -2305,3 +2305,12 @@
 - [x] Add colocated validation regressions for all four identity fields, with otherwise-valid active-segment metadata.
 - [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; fix actionable failures.
 - Status: 3/4 checkpoints complete (75%); validation `95adf78fc9de0e3c653014e92bc651c53036576a`, tests `5cd46f8ba03570a17304d9690bad889abc9c127c` and `a4c4c6a35feb6b336358f34e1b7f4ff27f77ae81`, runner-backed validation pending.
+
+
+## P10-2642 — Bound WAL Segment reads by manifest-declared size (2026-12-22)
+
+- [x] Reject declared segment sizes that cannot safely be represented with an extra-byte read limit.
+- [x] Limit segment reads to the declared byte size plus one byte, so unexpected growth is detected without unbounded ReadAll growth.
+- [x] Add colocated regressions for oversized on-disk content and unrepresentable declared sizes.
+- [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; fix actionable failures.
+- Status: 3/4 checkpoints complete (75%); implementation `48fbb98ad5ea8de2376529c34670de009d57be7d`, regression `8a8b93a39bcaca042d7543d150a0fa1c81475ee8` and import fix `1aaff3df10f10ce9edbfbbacec5fd023a282ca2f`, runner-backed validation pending.
