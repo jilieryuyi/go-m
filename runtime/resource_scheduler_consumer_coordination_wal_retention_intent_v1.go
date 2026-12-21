@@ -72,6 +72,9 @@ func ValidateResourceRecoveryTaskConsumerWALRetentionIntentV1(intent ResourceRec
 		}
 	}
 	if (intent.SourceManifestHash == ([32]byte{})) != (intent.TargetManifestHash == ([32]byte{})) { return fmt.Errorf("WAL retention source and target manifest hashes must be supplied together") }
+	if intent.SourceManifestHash != ([32]byte{}) && intent.SourceManifestHash == intent.TargetManifestHash {
+		return fmt.Errorf("WAL retention source and target manifest hashes must differ")
+	}
 	if len(intent.Segments) == 0 { return fmt.Errorf("WAL retention intent must select at least one prefix segment") }
 	manifest := ResourceRecoveryTaskConsumerWALManifestV1{Version:resourceRecoveryTaskConsumerWALManifestVersionV1, Segments:intent.Segments}
 	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(manifest); err != nil { return fmt.Errorf("invalid WAL retention segment prefix: %w", err) }
