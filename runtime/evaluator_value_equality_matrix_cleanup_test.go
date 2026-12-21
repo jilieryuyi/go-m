@@ -80,6 +80,13 @@ func TestValueEqualityCloseMixedCleanupAcrossNestedFrames(t *testing.T) {
 					t.Fatalf("first Close error does not contain resource %d diagnostic: %v", i, firstErr)
 				}
 			}
+			for i, diagnostic := range firstErrors {
+				wantRetained := mask&(1<<i) == 0
+				if errors.Is(state.cleanupErr, diagnostic) != wantRetained {
+					t.Fatalf("resource %d cached diagnostic=%t, want completed=%t; cleanupErr=%v",
+						i, errors.Is(state.cleanupErr, diagnostic), wantRetained, state.cleanupErr)
+				}
+			}
 			if len(state.pending) != frames || state.pendingReservation != reservation {
 				t.Fatalf("first Close discarded pending ownership: frames=%d reservation=%p", len(state.pending), state.pendingReservation)
 			}
@@ -107,6 +114,19 @@ func TestValueEqualityCloseMixedCleanupAcrossNestedFrames(t *testing.T) {
 			}
 			if len(state.pending) != 0 || state.pendingReservation != nil || ctx.BytesConsumed() != 0 {
 				t.Fatalf("recovered state: frames=%d reservation=%p bytes=%d", len(state.pending), state.pendingReservation, ctx.BytesConsumed())
+			}
+			// A successful retry releases ownership but must not erase
+			// diagnostics from resources whose cleanup completed with an error.
+			state.finish(true)
+			for i, diagnostic := range firstErrors {
+				wantRetained := mask&(1<<i) == 0
+				if errors.Is(state.terminalErr, diagnostic) != wantRetained {
+					t.Fatalf("resource %d terminal diagnostic=%t, want completed=%t; terminalErr=%v",
+						i, errors.Is(state.terminalErr, diagnostic), wantRetained, state.terminalErr)
+				}
+			}
+			if state.equal {
+				t.Fatal("comparison reported equal despite completed cleanup diagnostics")
 			}
 			for i, iterator := range iterators {
 				wantCalls := 1
