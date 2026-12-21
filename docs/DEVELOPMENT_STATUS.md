@@ -1145,3 +1145,9 @@
 - Kept coverage in the existing WAL retention executor test file; no production behavior or new test file added. Test execution is pending a runner/local Go test environment.
 
 - Follow-up static review corrected the reader-gate assertion to use the repository's actual `.wal-retention.readers.gate.lock` filename; no runtime behavior changed.
+
+
+## 2026-12-22 continuation — P10-2603 shared WAL lifecycle fence
+
+- Added a rotation regression that acquires the durable `.wal-retention.lock` through the production lock helper, then attempts active-to-sealed rotation. It asserts fail-closed refusal, unchanged Manifest generation/inventory, preserved active WAL, and absence of the replacement file.
+- Coverage remains consolidated in the existing WAL rotation test file; no production behavior or new test file added. Execution remains pending runner allocation.

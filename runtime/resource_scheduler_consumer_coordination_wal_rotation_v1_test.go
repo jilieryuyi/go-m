@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"strings"
 )
 
 func TestRotateFileWALV1SealsAndPublishesReplacementActive(t *testing.T) {
@@ -471,4 +472,43 @@ func TestRotateFileWALV1RetiresIntentBeforeCompletedCleanupTombstone(t *testing.
 		t.Fatalf("new rotation intent missing after successful rotation: %v", err)
 	}
 	_ = intent
+}
+
+func TestRotateFileWALV1RefusesRetentionFence(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "wal.manifest.json"))
+	if err != nil { t.Fatal(err) }
+	manifest, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	manifest.Generation++
+	manifest.ActiveSegmentID = "active-1"
+	manifest.ActiveFileName = "active-1.wal"
+	manifest.ActiveFirstSequence = 1
+	if err := store.CompareAndSwap(ctx, 0, manifest); err != nil { t.Fatal(err) }
+	activeData := encodeWALRecoveryFramesForTest(t, ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 1, Payload: []byte("active")})
+	activePath := filepath.Join(dir, manifest.ActiveFileName)
+	if err := os.WriteFile(activePath, activeData, 0600); err != nil { t.Fatal(err) }
+
+	retentionFence, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(dir, ".wal-retention.lock"))
+	if err != nil { t.Fatal(err) }
+	defer func() { if err := retentionFence.release(); err != nil { t.Errorf("release test retention fence: %v", err) } }()
+
+	if _, err := RotateFileResourceRecoveryTaskConsumerWALV1(ctx, store, dir,
+		manifest.ActiveSegmentID, manifest.ActiveFileName, "active-2", "active-2.wal"); err == nil {
+		t.Fatal("rotation proceeded while retention owned the shared lifecycle fence")
+	} else if !strings.Contains(err.Error(), "WAL retention is in progress") {
+		t.Fatalf("rotation returned unexpected retention-fence error: %v", err)
+	}
+	persisted, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if persisted.Generation != manifest.Generation || persisted.ActiveSegmentID != manifest.ActiveSegmentID || len(persisted.Segments) != 0 {
+		t.Fatalf("retention-fence rejection changed authoritative Manifest: %+v", persisted)
+	}
+	if _, err := os.Stat(activePath); err != nil {
+		t.Fatalf("retention-fence rejection disturbed active WAL file: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "active-2.wal")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("rotation created replacement active file despite retention fence: %v", err)
+	}
 }

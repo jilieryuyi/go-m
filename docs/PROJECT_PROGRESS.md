@@ -944,3 +944,9 @@
 
 - Added a regression for retention attempting to take a proof snapshot while the active file-backed WAL writer lock is held. It verifies safe refusal and cleanup of retention-owned lifecycle locks without disturbing the writer's lock.
 - No production behavior changed; execution remains pending.
+
+
+## 2026-12-22 — Rotation/Retention exclusion
+
+- Added the reverse-direction lifecycle regression: when retention owns the shared durable fence, rotation must not publish a new Manifest generation or create a replacement active WAL. The active WAL remains authoritative and intact.
+- No production behavior changed; test execution remains pending.

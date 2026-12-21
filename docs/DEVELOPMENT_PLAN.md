@@ -1960,3 +1960,11 @@
 - [x] Assert the retention fence and reader gate are released on refusal; keep the case in the existing retention executor test file.
 - [ ] Run gofmt, focused retention tests, Runtime Unit/Race and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); test authored, execution pending.
+
+
+## P10-2603 — WAL Rotation/Retention shared-fence exclusion (2026-12-22)
+
+- [x] Add a regression to the existing WAL rotation test file that holds the same durable retention fence used by the retention executor.
+- [x] Assert rotation refuses before publishing a generation, leaves the active WAL intact, and does not create the successor active file.
+- [ ] Run gofmt, focused rotation tests, Runtime Unit/Race and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); regression authored, execution pending.
