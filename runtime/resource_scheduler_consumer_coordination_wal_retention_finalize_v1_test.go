@@ -1250,11 +1250,18 @@ func TestWALRetentionQuarantineDirectoryDetectionUsesLstatV1(t *testing.T) {
 	if err := os.Symlink(realDir, filepath.Join(dir, ".wal-retention-quarantine-link")); err != nil {
 		t.Skipf("symlink creation unavailable: %v", err)
 	}
+	if err := os.Symlink(filepath.Join(dir, "missing-target"), filepath.Join(dir, ".wal-retention-quarantine-dangling")); err != nil {
+		t.Skipf("dangling symlink creation unavailable: %v", err)
+	}
+	regularPath := filepath.Join(dir, ".wal-retention-quarantine-regular")
+	if err := os.WriteFile(regularPath, []byte("not a directory"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	foundReal, foundLink := false, false
+	foundReal, foundLink, foundDangling, foundRegular := false, false, false, false
 	for _, entry := range entries {
 		isDirectory, detectErr := isWALRetentionQuarantineDirectoryV1(dir, entry)
 		if detectErr != nil {
@@ -1265,6 +1272,10 @@ func TestWALRetentionQuarantineDirectoryDetectionUsesLstatV1(t *testing.T) {
 			foundReal = isDirectory
 		case ".wal-retention-quarantine-link":
 			foundLink = isDirectory
+		case ".wal-retention-quarantine-dangling":
+			foundDangling = isDirectory
+		case ".wal-retention-quarantine-regular":
+			foundRegular = isDirectory
 		}
 	}
 	if !foundReal {
@@ -1272,5 +1283,11 @@ func TestWALRetentionQuarantineDirectoryDetectionUsesLstatV1(t *testing.T) {
 	}
 	if foundLink {
 		t.Fatal("symlink to quarantine directory must not be followed")
+	}
+	if foundDangling {
+		t.Fatal("dangling symlink must not be recognized as a quarantine directory")
+	}
+	if foundRegular {
+		t.Fatal("regular file with quarantine prefix must not be recognized as a directory")
 	}
 }
