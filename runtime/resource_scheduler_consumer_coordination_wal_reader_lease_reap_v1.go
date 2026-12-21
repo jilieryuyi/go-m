@@ -68,6 +68,40 @@ func reapExitedFileResourceRecoveryTaskConsumerWALReaderLeasesWithOpsV1(director
  return report,retErr
 }
 
+
+ // quarantineAndRemoveVerifiedWALReaderLeaseV1 detaches a stale lease from
+ // the counted reader directory, verifies the moved inode, and only then
+ // unlinks it. Unexpected replacement entries are preserved for recovery.
+func quarantineAndRemoveVerifiedWALReaderLeaseV1(path string, expected os.FileInfo, renameFile func(string,string)error, removeFile func(string)error)(bool,error) {
+ root:=filepath.Dir(filepath.Dir(path))
+ quarantineDir,err:=os.MkdirTemp(root,".wal-reader-lease-reap-")
+ if err!=nil{return false,fmt.Errorf("create lease quarantine: %w",err)}
+ quarantinePath:=filepath.Join(quarantineDir,filepath.Base(path))
+ if err:=renameFile(path,quarantinePath);err!=nil {
+  _=os.Remove(quarantineDir)
+  if errors.Is(err,os.ErrNotExist){return false,nil}
+  return false,fmt.Errorf("move lease into quarantine: %w",err)
+ }
+ moved,err:=os.Lstat(quarantinePath)
+ if err!=nil{return false,fmt.Errorf("stat quarantined lease (preserved at %q): %w",quarantinePath,err)}
+ if !moved.Mode().IsRegular()||!os.SameFile(expected,moved) {
+  return false,fmt.Errorf("lease path changed identity during quarantine; unexpected entry preserved at %q",quarantinePath)
+ }
+ if err:=removeFile(quarantinePath);err!=nil&&!errors.Is(err,os.ErrNotExist) {
+  if _,statErr:=os.Lstat(path);errors.Is(statErr,os.ErrNotExist) {
+   if restoreErr:=renameFile(quarantinePath,path);restoreErr==nil {
+    _=os.Remove(quarantineDir)
+    return false,fmt.Errorf("remove verified lease: %w",err)
+   } else {
+    return false,errors.Join(fmt.Errorf("remove verified lease (preserved at %q): %w",quarantinePath,err),fmt.Errorf("restore lease path: %w",restoreErr))
+   }
+  }
+  return false,fmt.Errorf("remove verified lease (preserved at %q): %w",quarantinePath,err)
+ }
+ if err:=os.Remove(quarantineDir);err!=nil&&!errors.Is(err,os.ErrNotExist){return false,fmt.Errorf("remove empty lease quarantine %q: %w",quarantineDir,err)}
+ return true,nil
+}
+
 func reapOneResourceRecoveryTaskConsumerWALReaderLeaseV1(readerDir,name string) (ResourceRecoveryTaskConsumerWALReaderLeaseDiagnosticV1,bool,error) {
  return reapOneResourceRecoveryTaskConsumerWALReaderLeaseWithRemoveV1(readerDir,name,os.Remove)
 }
@@ -91,7 +125,8 @@ func reapOneResourceRecoveryTaskConsumerWALReaderLeaseWithRemoveV1(readerDir,nam
   d.MetadataIssue=fmt.Sprintf("open lease metadata: %v",err)
   return d,false,fmt.Errorf("open WAL reader lease %q: %w",name,err)
  }
- defer func() { retErr=errors.Join(retErr,f.Close()) }()
+ fileClosed := false
+ defer func() { if !fileClosed { retErr=errors.Join(retErr,f.Close()) } }()
  opened,err:=f.Stat()
  if err!=nil {
   d.MetadataIssue=fmt.Sprintf("stat opened lease: %v",err)
@@ -127,6 +162,12 @@ func reapOneResourceRecoveryTaskConsumerWALReaderLeaseWithRemoveV1(readerDir,nam
   d.ProcessStatus!=resourceRecoveryTaskConsumerWALProcessStatusBootChangedV1 {
   return d,false,nil
  }
+ if err := f.Close(); err != nil {
+  fileClosed = true
+  d.RemovalIssue = fmt.Sprintf("close lease before quarantine: %v", err)
+  return d,false,fmt.Errorf("close stale WAL reader lease %q before quarantine: %w",name,err)
+ }
+ fileClosed = true
  current,err:=os.Lstat(path)
  if errors.Is(err,os.ErrNotExist) {
   d.RemovalIssue="lease disappeared before unlink"
@@ -137,18 +178,17 @@ func reapOneResourceRecoveryTaskConsumerWALReaderLeaseWithRemoveV1(readerDir,nam
   return d,false,fmt.Errorf("revalidate WAL reader lease %q: %w",name,err)
  }
  if !os.SameFile(opened,current) {
-  d.RemovalIssue="lease inode changed before unlink"
+  d.RemovalIssue="lease inode changed before quarantine"
   return d,false,nil
  }
- if err:=removeFile(path);err!=nil {
-  if errors.Is(err,os.ErrNotExist) {
-   // A concurrent Release may have removed this exact lease after our
-   // inode revalidation. Treat that as an idempotent completion.
-   d.RemovalIssue="lease was already removed before unlink"
-   return d,false,nil
-  }
-  d.RemovalIssue=fmt.Sprintf("unlink lease: %v",err)
-  return d,false,fmt.Errorf("unlink stale WAL reader lease %q: %w",name,err)
+ removed,quarantineErr:=quarantineAndRemoveVerifiedWALReaderLeaseV1(path,opened,os.Rename,removeFile)
+ if quarantineErr!=nil {
+  d.RemovalIssue=quarantineErr.Error()
+  return d,false,fmt.Errorf("quarantine stale WAL reader lease %q: %w",name,quarantineErr)
+ }
+ if !removed {
+  d.RemovalIssue="lease was already removed before quarantine"
+  return d,false,nil
  }
  return d,true,nil
 }
