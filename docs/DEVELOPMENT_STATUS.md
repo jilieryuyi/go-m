@@ -1039,3 +1039,11 @@
 - ResourceStatuses now reports both per-entry invariant violations and the original cleanup error instead of replacing the cleanup cause when both exist.
 - Added a colocated regression. Exact-HEAD tests and CI pending.
 - P10-2586: 2/3 (implementation and regression committed; execution/CI pending).
+
+
+## 2026-12-22 continuation — P10-2592 Runtime failure inventory and CI recovery
+
+- Current main: `b9c3c93909beccea6e1d99030c05b7053660d6d3` (documentation-only commit following P10-2591). Exact-HEAD Go workflow #25501 / run `50894340735` is Pending with zero jobs allocated; jobs endpoint reports `total_count: 0`. The prior three runs #25498–#25500 were cancelled before allocating jobs. No Unit, Vet, Race, Fuzz, Unicode or Runner-smoke result is claimed for this HEAD.
+- Reconciled open Issue #12: its historical 530 unique Runtime Unit failures came from an ancestor SHA and cover several independent failure families. Existing current-main source/test reviews already found coverage for List.Buffer accounting, Table.ToColumns capacity, NestedJoin/Expand consumer byte-budget isolation and WAL publication/cleanup crash boundaries. These are coverage inventories only; they do not establish that tests passed.
+- The current exact-HEAD blocker is runner/job allocation, not a newly observed Go test failure. No source patch is justified without exact failing test/log evidence. Continue with the first allocated Unit/Race logs, group failures by shared code path, and repair real defects in existing module test files.
+- P10-2592: 3/6 (50%); CI evidence reconciliation is complete, exact-HEAD execution and failure reproduction remain outstanding.

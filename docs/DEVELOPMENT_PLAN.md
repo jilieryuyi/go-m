@@ -1843,3 +1843,14 @@
 - [x] Trace final-lease Release, missing-callback invariant handling, retry ownership pinning, and concurrent Close/RetryCleanup interactions; cross-check the existing colocated regression suite.
 - [ ] Run gofmt, focused ResourcePool tests, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA; inspect CI logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (code-path audit complete; no unsubstantiated production change; exact-HEAD execution/CI validation pending).
+
+
+## P10-2592 — Runtime failure inventory and exact-HEAD CI recovery (2026-12-22)
+
+- [x] Reconcile the actual main HEAD: `b9c3c93909beccea6e1d99030c05b7053660d6d3`; the previous P10-2591 audit is present in the plan and no later runtime source commit is ahead of this documentation-only head.
+- [x] Inspect exact-HEAD Go workflow Run #25501 (`50894340735`): status Pending, zero jobs allocated. The immediately preceding #25500/#25499/#25498 runs were cancelled before job allocation; none supplies test evidence for this HEAD.
+- [x] Re-read Issue #12's heterogeneous Runtime Unit failure inventory (historical ancestor run): failures span evaluation budgets/reservations, lazy List/Table retry, nested Join/Expand, table plan/conversion, WAL durability/process coordination, and other independent subsystems. Existing current-main tests/source already cover several representative invariants; source review is not execution evidence.
+- [ ] Obtain runner-backed exact-HEAD Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke results; record each gate independently and inspect complete failing logs.
+- [ ] Reproduce representative Runtime failures on the exact checked-out SHA, cluster by shared production path, and fix actionable roots in cohesive batches without weakening assertions or adding redundant test files.
+- [ ] After each coherent fix batch, rerun focused tests and the required exact-HEAD gates; keep unrelated work moving while CI is unavailable, but do not stack dependent runtime changes on a known failing change.
+- Status: 3/6 checkpoints complete (50%); evidence reconciliation complete, exact-HEAD runner execution and source-level failure triage remain open.

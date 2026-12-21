@@ -852,3 +852,11 @@
 - Cross-checked existing colocated tests for cancellation, concurrent cleanup/retry, close/release races, corrupt-entry rejection and retry recovery. No additional production defect was established; no speculative code change or duplicate test file was added.
 - Workflow Run #25499 for the preceding SHA remained pending with no jobs allocated. P10-2591 exact-HEAD verification is outstanding; no local or CI test pass is claimed.
 - P10-2591: 2/3 checkpoints complete.
+
+
+## 2026-12-22 — P10-2592 Runtime failure inventory and CI recovery
+
+- Confirmed main HEAD `b9c3c93909beccea6e1d99030c05b7053660d6d3` and inspected Go workflow #25501 (`50894340735`): Pending with zero jobs. The preceding #25498–#25500 runs were cancelled before jobs started; no test gate is inferred as passing.
+- Reconciled Issue #12's historical Runtime failure inventory against current-main source/tests. Several budget, nested-consumer and WAL invariants already have colocated coverage, but this is not execution evidence and the issue remains open.
+- No speculative production edit or duplicate test was added without exact-HEAD failure evidence. Next: obtain exact-HEAD runner logs, reproduce representative failures, and fix shared root causes while preserving assertions.
+- P10-2592: 3/6 (50%); overall project estimate unchanged pending a complete capability/conformance inventory.
