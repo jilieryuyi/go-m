@@ -3,7 +3,7 @@
 - Reviewed the repository Go workflow: it gates on `gofmt -l $(git ls-files '*.go')`, `go test -count=1 ./...`, `go vet ./...`, `go test -race -count=1 ./...`, pinned Unicode table generation, and multiple fuzz campaigns.
 - Aligned the equality test fixture struct fields in the two existing equality test files. Formatting has been adjusted manually, but the gofmt command itself has not run; do not mark formatting verified.
 - Workflow #24444 for the preceding docs HEAD was cancelled before job allocation. Latest HEAD `efadfb697b4340bbab8022a22c35453e6e04079c` has Go workflow #24447 pending; Jobs API still returns an empty list and combined commit status has no checks. No test pass is claimed.
-- Formatting commits: `cc9162013a2a6629c78fd1243dcf5c85066f6e83`, `4c9418c95415a6524d86ace3d230755dc4b864ae`, `efadfb697b4340bbab8022a22c35453e6e04079c`.
+- Formatting commits: `cc9162013a2a6629c78fd1243dcf5c85066f6e83`, `4c9418c95415a6524d86ace3d230755dc4b864ae`, `efadfb697b4340bbab8022a22c35453e6e04079c`. The new regression now uses a small local empty-table iterator fixture rather than depending on a helper from another test file (`a7e870ad8c078944ae2fdbac12027f052bcb5ca5`).
 
 ## P10-2281 — Clear recovered Table equality cursor cleanup failures (2026-12-21)
 
