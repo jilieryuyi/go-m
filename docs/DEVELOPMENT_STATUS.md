@@ -1631,3 +1631,10 @@
 - Replaced it with a string constant and `WriteString`, keeping the encoded bytes unchanged while making the domain separator immutable.
 - Added a fixed genesis SHA-256 vector and a distinct-stream check in the existing chain digest test file. No new test file.
 - P10-2693: 3/4 (75%). gofmt, focused tests, Runtime Unit/Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain pending.
+
+
+## 2026-12-22 continuation — P10-2694 canonical legacy checkpoint stream IDs
+
+- Snapshot validation already enforced the shared canonical StreamID contract for versioned chain checkpoints and WAL stream registry entries, but legacy full-prefix checkpoints only required a nonempty map key and matching embedded StreamID. This left a persisted compatibility path that accepted whitespace, control characters, invalid UTF-8 and oversized IDs.
+- Applied validateResourceRecoveryTaskConsumerWALStreamIDV1 to each legacy checkpoint key and added regressions in the existing coordination snapshot test file.
+- P10-2694: 3/4 (75%). gofmt, focused tests, Runtime Unit/Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain pending.

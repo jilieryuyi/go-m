@@ -2,6 +2,8 @@ package runtime
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"crypto/sha256"
 	"testing"
 	"time"
@@ -205,3 +207,30 @@ func TestWALCheckpointLegacyMigrationPreservesIdentity(t *testing.T) {
 		t.Fatal("mismatched legacy checkpoint key accepted")
 	}
 }
+
+func TestCoordinationSnapshotV2RejectsNonCanonicalLegacyWALCheckpointStreamIDs(t *testing.T) {
+	now := time.Now().UTC()
+	for _, streamID := range []string{
+		" leading", "trailing ", "control\x00byte", string([]byte{0xff}), strings.Repeat("s", resourceRecoveryTaskConsumerWALStreamIDMaxBytesV1+1),
+	} {
+		t.Run(fmt.Sprintf("%q", streamID), func(t *testing.T) {
+			snapshot := ResourceRecoveryTaskConsumerCoordinationSnapshotV2{
+				Revision: 1,
+				Groups: map[string]ResourceRecoveryTaskConsumerGroupState{},
+				Leases: map[string]map[string]ResourceRecoveryTaskEventConsumerLease{},
+				Owners: []ResourceRecoveryTaskConsumerOwnershipToken{},
+				Effects: []ResourceRecoveryTaskConsumerFencedEffect{},
+				WALCheckpoints: map[string]ResourceRecoveryTaskConsumerWALCheckpointV1{
+					streamID: {
+						StreamID: streamID, ThroughSequence: 1, WALPrefixHash: [32]byte{1},
+						CoordinationRevision: 1, CreatedAt: now,
+					},
+				},
+			}
+			if err := ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(snapshot); err == nil {
+				t.Fatal("non-canonical legacy WAL checkpoint stream ID was accepted")
+			}
+		})
+	}
+}
+

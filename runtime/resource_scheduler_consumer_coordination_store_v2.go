@@ -232,7 +232,10 @@ func ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(
 		}
 	}
 	for streamID, checkpoint := range snapshot.WALCheckpoints {
-		if streamID == "" || checkpoint.StreamID != streamID || checkpoint.ThroughSequence == 0 ||
+		if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(streamID, false); err != nil {
+			return fmt.Errorf("invalid v2 WAL checkpoint stream key: %w", err)
+		}
+		if checkpoint.StreamID != streamID || checkpoint.ThroughSequence == 0 ||
 			checkpoint.CoordinationRevision == 0 || checkpoint.CoordinationRevision > snapshot.Revision ||
 			checkpoint.WALPrefixHash == ([32]byte{}) || checkpoint.CreatedAt.IsZero() {
 			return fmt.Errorf("invalid v2 WAL checkpoint for stream %q", streamID)

@@ -2788,3 +2788,12 @@
 - [x] Pin the genesis encoding with a known SHA-256 test vector and verify stream IDs produce distinct genesis digests.
 - [ ] Run gofmt, focused chain-digest/checkpoint/recovery tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair actionable failures.
 - Status: 3/4 checkpoints complete (75%); implementation and colocated regression committed, runner validation pending.
+
+
+## P10-2694 — Validate legacy WAL checkpoint stream identities (2026-12-22)
+
+- [x] Compare legacy checkpoint snapshot validation with the canonical WAL stream identity contract.
+- [x] Apply the shared validator to legacy checkpoint map keys before accepting persisted snapshots.
+- [x] Add colocated snapshot-validation regressions for whitespace, control characters, invalid UTF-8 and overlong stream IDs.
+- [ ] Run gofmt, focused coordination/checkpoint tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair actionable failures.
+- Status: 3/4 checkpoints complete (75%); implementation and colocated regressions committed, runner validation pending.
