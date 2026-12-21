@@ -2059,3 +2059,11 @@
 - [x] Centralize the early cleanup path and add colocated table-driven coverage for acquisition/count/refusal cleanup combinations and exactly-once release callbacks.
 - [ ] Run gofmt, focused WAL retention tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); implementation and regression authored, execution pending.
+
+
+## P10-2615 — WAL rotation cleanup temp-file close error aggregation (2026-12-22)
+- [x] Audit temporary-record failure exits for chmod, write, short write, and file sync.
+- [x] Preserve each primary persistence error together with any temporary-file close failure using errors.Join.
+- [x] Add a colocated regression proving write and close failures remain discoverable and close is attempted exactly once.
+- [ ] Run gofmt, focused WAL rotation cleanup tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); source and regression authored, execution pending.
