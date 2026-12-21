@@ -1,3 +1,7 @@
+## P10-2308 — Retry partial Group-to-Equality reservation handoff (2026-12-21)
+
+Added a focused partial-transfer regression to the existing Group nested-key Equality retry test file. The outer Group reservation fits in the first destination while the nested Equality frame reservation does not. The test verifies that the outer token moves independently, the nested token remains with its original owner, and the comparison/lookahead checkpoint remains intact. A third context then accepts both transfers and the final grouped result releases both reservations. No production code or new test file was added. Executable validation remains pending.
+
 ## P10-2307 — Preserve completed Equality diagnostics while Group reservation cleanup retries (2026-12-21)
 
 Added a combined cleanup regression in the existing Group nested-key Equality retry test file. A nested Equality child completes Close with a diagnostic while the Group's independent retained reservation cannot be refunded. The test requires the completed Equality diagnostic to be cached and the child detached exactly once, while the Group token remains owned until a later Close succeeds after ledger repair. Both historical diagnostics must remain observable after recovery. No production code or new test file was added. Executable validation remains pending.

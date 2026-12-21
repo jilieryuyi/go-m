@@ -1,3 +1,5 @@
+P10-2308 — Added partial ownership-handoff coverage across a Group retained checkpoint and its independent nested Equality frame reservation. The first destination accepts only the outer token; a later context accepts both, and final publication refunds both. Existing Group Equality test file reused; no production change or new test file. Validation pending; whole-project estimate unchanged at 43–53% (central 48%, low confidence).
+
 P10-2307 — Added a combined Group/Equality cleanup regression: a completed nested Equality Close diagnostic must survive independently while Group retained-reservation refund retries. Existing Group nested-key Equality test file reused; no production change or new test file. Validation pending; overall estimate unchanged at 43–53% (central 48%, low confidence).
 
 P10-2306 — Added candidate-key refund abandonment coverage to the existing Group candidate-key test file. Failed Next refund followed by failed Close must retain ownership; after ledger repair Close releases the token without replaying source cleanup. Validation pending; overall estimate unchanged at 43–53% (central 48%, low confidence).

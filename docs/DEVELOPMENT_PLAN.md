@@ -1,3 +1,12 @@
+## P10-2308 — Retry partial Group-to-Equality reservation handoff
+
+- [x] Add a regression to the existing Group nested-key Equality retry file where the Group reservation transfers but the independent Equality frame reservation cannot fit in the same destination.
+- [x] Verify partial ownership remains explicit, a third context can accept both reservations, and both are refunded after the grouped result is published.
+- [ ] Run gofmt, focused Group/Equality tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (67%); regression authored, executable validation pending.
+
+See `docs/P10-2308.md`.
+
 ## P10-2307 — Preserve completed Equality diagnostics while Group reservation cleanup retries
 
 - [x] Add a regression to the existing Group nested-key Equality retry test file combining a completed nested cleanup diagnostic with an independently retryable Group reservation release.

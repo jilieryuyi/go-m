@@ -202,3 +202,89 @@ func TestGroupClosePreservesCompletedEqualityDiagnosticAlongsideReservationRetry
 			equalityIterator.closeCalls, source.closeCalls)
 	}
 }
+
+
+// P10-2308 covers a partial ownership handoff across the Group checkpoint and
+// its nested key comparer. The outer Group reservation fits in the first
+// destination, but the independent Equality reservation does not. A later
+// context must accept both transfers without losing either checkpoint.
+func TestGroupLocalStreamingRetriesPartialTransferAcrossNestedEqualityReservation(t *testing.T) {
+	origin := NewEvaluationContextWithLimits(nil, 100, 256)
+	outerReservation := newRetainedByteReservation(origin)
+	const outerBytes int64 = 72 // two row slots plus the active key vector
+	if err := outerReservation.Reserve(outerBytes); err != nil {
+		t.Fatalf("reserve Group checkpoint: %v", err)
+	}
+	equalityReservation := newRetainedByteReservation(origin)
+	if err := equalityReservation.Reserve(valueEqualityPairRetainedBytes); err != nil {
+		t.Fatalf("reserve nested Equality frame: %v", err)
+	}
+
+	first := mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)})
+	lookahead := mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)})
+	iterator := &localGroupStreamingIterator{
+		inner: &sliceTableIterator{},
+		inputColumns: []TableColumn{{Name: "key"}},
+		keys: []string{"key"},
+		active: true,
+		activeKeys: []Value{NumberFromInt64(1)},
+		activeKeyBytes: 24,
+		activeRows: []Value{first},
+		candidate: lookahead,
+		hasCandidate: true,
+		candidateCharged: true,
+		candidateKeys: []Value{NumberFromInt64(1)},
+		candidateKeysReady: true,
+		candidateEquality: &valueEqualityState{
+			pending: []valueEqualityPair{{left: NumberFromInt64(1), right: NumberFromInt64(1)}},
+			pendingReservation: equalityReservation,
+		},
+		retainedReservation: outerReservation,
+		resourceContext: origin,
+	}
+
+	partial := NewEvaluationContextWithLimits(nil, 100, outerBytes)
+	if _, ok, err := iterator.Next(partial); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("partial transfer Next=(ok=%t, err=%v), want nested Equality byte-limit error", ok, err)
+	}
+	if outerReservation.Context() != partial || outerReservation.Bytes() != outerBytes {
+		t.Fatalf("Group reservation owner=%p bytes=%d, want partial context/%d",
+			outerReservation.Context(), outerReservation.Bytes(), outerBytes)
+	}
+	if equalityReservation.Context() != origin || equalityReservation.Bytes() != valueEqualityPairRetainedBytes {
+		t.Fatalf("Equality reservation owner=%p bytes=%d, want origin/%d",
+			equalityReservation.Context(), equalityReservation.Bytes(), valueEqualityPairRetainedBytes)
+	}
+	if partial.BytesConsumed() != outerBytes || origin.BytesConsumed() != valueEqualityPairRetainedBytes {
+		t.Fatalf("balances after partial transfer: origin=%d partial=%d, want %d/%d",
+			origin.BytesConsumed(), partial.BytesConsumed(), valueEqualityPairRetainedBytes, outerBytes)
+	}
+	if iterator.candidateEquality == nil || iterator.candidateCompareIndex != 0 || !iterator.hasCandidate {
+		t.Fatal("partial handoff discarded the nested comparison or lookahead checkpoint")
+	}
+
+	retry := NewEvaluationContextWithLimits(nil, 100, outerBytes+valueEqualityPairRetainedBytes)
+	row, ok, err := iterator.Next(retry)
+	if err != nil || !ok {
+		t.Fatalf("complete transfer retry=(ok=%t, err=%v), want grouped row", ok, err)
+	}
+	if key, found := row.Field("key"); !found || key.String() != "1" {
+		t.Fatalf("grouped key=%v found=%t, want 1", key, found)
+	}
+	if outerReservation.Context() != nil || outerReservation.Bytes() != 0 ||
+		equalityReservation.Context() != nil || equalityReservation.Bytes() != 0 {
+		t.Fatalf("reservations after completed group: Group=%p/%d Equality=%p/%d, want released",
+			outerReservation.Context(), outerReservation.Bytes(),
+			equalityReservation.Context(), equalityReservation.Bytes())
+	}
+	if origin.BytesConsumed() != 0 || partial.BytesConsumed() != 0 || retry.BytesConsumed() != 0 {
+		t.Fatalf("context balances after completion: origin=%d partial=%d retry=%d, want all zero",
+			origin.BytesConsumed(), partial.BytesConsumed(), retry.BytesConsumed())
+	}
+	if iterator.candidateEquality != nil || iterator.retainedReservation != nil {
+		t.Fatal("completed Group retained nested Equality or Group reservation ownership")
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err != nil {
+		t.Fatalf("Next after final group=(ok=%t, err=%v), want EOF", ok, err)
+	}
+}
