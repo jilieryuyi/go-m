@@ -183,3 +183,11 @@
 - [x] Confirm #25129 Unicode, Runner smoke and configured Fuzz jobs passed; Unit and Static analysis/Race failed. Do not attribute those outcomes to current main.
 - [ ] Obtain runner-backed results for the exact current `main` HEAD at validation time (never substitute an ancestor run), then fix reproducible failures in small module-scoped batches and rerun.
 - Status: 3/4 checkpoints complete (75%); CI evidence reconciled, exact-current-head validation still pending.
+
+
+## P10-2455 — Correct stable-sort comparer test text assertion (2026-12-22)
+
+- [x] Trace the failed `TestTableSortComparerReturningZeroPreservesInputOrder` assertion against `Value.String` and `Value.Text`: String is a diagnostic formatter that quotes text values, while Text returns the underlying text.
+- [x] Correct the existing `runtime/table_sort_comparer_boundary_test.go` assertion to use `Text()` and validate both values are text; retain the stable-sort behavior assertion and do not change production sorting logic.
+- [ ] Run gofmt and the focused sort comparer tests, then Runtime Unit/full Unit/Vet/Race/Fuzz/Unicode/Runner smoke on the exact resulting main SHA.
+- Status: 2/3 checkpoints complete (67%); deterministic test assertion defect corrected, execution remains pending.

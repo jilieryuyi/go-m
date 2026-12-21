@@ -63,3 +63,11 @@
 - Retrieved Go run #25129 (`50844123335`) at ancestor SHA `b72757ff4f6aff968eb0d9530f6c76a4e830e3d6`. Unicode validation, Runner/artifact smoke and configured Fuzz passed; Unit and Static analysis/Race failed with broad Runtime failures across Join/right-tail cleanup, fused pipelines, projection/sort budgets, graph impact, TransformColumns and window operators.
 - These are historical ancestor results, not evidence about current main. Run #25167 (`50853710102`) for `346bb2b8330dd06e9de8f13686883a26217e1095` was Pending when inspected, then was superseded and cancelled by the P10-2454 documentation push. Run #25168 (`50854550217`) for `9fa89e9a30abf8dbe36f21cc9e2403fbf916a9d7` was Pending with zero Jobs at the next inspection. Exact-head validation remains outstanding; no pass is claimed.
 - P10-2454: 3/4 (75%).
+
+
+## 2026-12-22 continuation — P10-2455 stable-sort test assertion correction
+
+- Reviewed historical Unit failure evidence from Go #25129 and traced `TestTableSortComparerReturningZeroPreservesInputOrder` to a test-only mismatch: `Value.String()` returns quoted diagnostic text, but the assertion compared it to unquoted raw text.
+- Updated the existing sort comparer boundary test to use `Value.Text()`, check both kind flags, and preserve the input-order assertion. No production sorting behavior changed and no new test file was added.
+- Current main before this correction: `3df3ff48387ad1c4800fa925e9ea3855b904922d`. Its Go #25170 run (`50854693027`) remains Pending with zero Jobs; the historical #25129 failure is ancestor evidence only. No test or CI pass is claimed.
+- P10-2455: 2/3 (67%).

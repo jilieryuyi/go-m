@@ -61,3 +61,11 @@
 - Confirmed the concurrency semantics: `cancel-in-progress: false` protects active runs, but newer pending runs still replace older pending runs within the same group. Current-main run #25167 is Pending with zero Jobs.
 - The P10-2454 documentation commit moved main to `9fa89e9a30abf8dbe36f21cc9e2403fbf916a9d7`. Run #25167 for its parent was superseded/cancelled by that push; run #25168 for the new HEAD was Pending with zero Jobs at the next inspection. Exact HEAD remains unvalidated; ancestor failures are not attributed to it.
 - P10-2454: 3/4 (75%).
+
+
+## 2026-12-22 — P10-2455 stable-sort test assertion correction
+
+- Corrected the existing Table.Sort comparer stability test: compare underlying text via `Value.Text()` rather than the quoted diagnostic representation from `Value.String()`.
+- Kept the regression in `runtime/table_sort_comparer_boundary_test.go`; production sort code unchanged; no additional test file.
+- Exact-HEAD test execution remains pending. Go #25170 for prior main SHA `3df3ff48387ad1c4800fa925e9ea3855b904922d` is still Pending with zero Jobs; ancestor run failures are not attributed to current main.
+- P10-2455: 2/3 (67%).

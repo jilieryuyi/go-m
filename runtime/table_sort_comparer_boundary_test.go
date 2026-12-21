@@ -57,8 +57,10 @@ func TestTableSortComparerReturningZeroPreservesInputOrder(t *testing.T) {
 	if !firstOK { t.Fatal("first row missing id") }
 	secondID, secondOK := rows[1].Field("id")
 	if !secondOK { t.Fatal("second row missing id") }
-	if firstID.String() != "first" || secondID.String() != "second" {
-		t.Fatalf("zero comparer changed input order: %s, %s", firstID.String(), secondID.String())
+	firstText, firstTextOK := firstID.Text()
+	secondText, secondTextOK := secondID.Text()
+	if !firstTextOK || !secondTextOK || firstText != "first" || secondText != "second" {
+		t.Fatalf("zero comparer changed input order: %q, %q (text values valid: %t, %t)", firstText, secondText, firstTextOK, secondTextOK)
 	}
 }
 
