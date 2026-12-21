@@ -1,3 +1,13 @@
+## P10-2304 — Keep failed Group reservation transfers retryable
+
+- [x] Reproduce that a source-context ledger mismatch makes `retainedByteReservation.Transfer` fail before ownership changes.
+- [x] Fix `rechargeRetainedRows` to classify failed ownership handoff as `ErrTableRetainedResourceCleanup`, preserving the checkpoint instead of triggering terminal Close.
+- [x] Strengthen the P10-2303 regression to require the retryable sentinel; it verifies source remains open and retry succeeds after ledger repair.
+- [ ] Run gofmt, focused Group transfer tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); executable validation pending.
+
+See `docs/P10-2304.md`.
+
 ## P10-2303 — Retry Group reservation transfer after source-ledger mismatch
 
 - [x] Trace reservation transfer failure when the source EvaluationContext aggregate balance is inconsistent with its token.

@@ -538,7 +538,10 @@ func (it *localGroupStreamingIterator) rechargeRetainedRows(context *EvaluationC
 		it.retainedReservation = newRetainedByteReservation(context)
 		if err := it.retainedReservation.Reserve(bytes); err != nil { return err }
 	} else if err := it.retainedReservation.Transfer(context); err != nil {
-		return err
+		// A failed ownership handoff leaves the retained checkpoint and its
+		// original context intact. Treat it as retryable cleanup so Next's
+		// terminal-error handler does not close the iterator and discard it.
+		return fmt.Errorf("%w: group retained reservation transfer: %w", ErrTableRetainedResourceCleanup, err)
 	}
 	it.resourceContext = context
 	return nil

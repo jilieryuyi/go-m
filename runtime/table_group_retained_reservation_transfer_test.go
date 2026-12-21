@@ -138,7 +138,7 @@ func TestGroupLocalStreamingTransferRetriesAfterSourceLedgerMismatch(t *testing.
 	}
 	newContext := NewEvaluationContextWithLimits(nil, 10, 256)
 
-	if _, ok, err := iterator.Next(newContext); ok || err == nil ||
+	if _, ok, err := iterator.Next(newContext); ok || !errors.Is(err, ErrTableRetainedResourceCleanup) ||
 		!strings.Contains(err.Error(), "transfer retained byte reservation") {
 		t.Fatalf("Next with inconsistent source ledger = (ok=%t, err=%v), want transfer failure", ok, err)
 	}

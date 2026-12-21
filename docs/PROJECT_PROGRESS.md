@@ -1,3 +1,7 @@
+P10-2304 — Keep failed Group reservation transfers retryable
+
+Fixed transfer-error classification to preserve the retained checkpoint and permit retry after source-ledger repair; strengthened the existing transfer regression.
+
 P10-2303 — Retry Group reservation transfer after source-ledger mismatch
 
 Added a regression to the existing Group reservation-transfer test file, checking atomic failure and retry after source-accounting repair.

@@ -1,3 +1,7 @@
+## P10-2304 — Keep failed Group reservation transfers retryable (2026-12-21)
+
+Fixed a real lifecycle issue: transfer failures were ordinary errors, so Group Next's deferred terminal cleanup could close the iterator and discard the retained checkpoint. They now wrap ErrTableRetainedResourceCleanup, retaining original token ownership and allowing retry. The transfer regression asserts the sentinel and source remains open until retry. Tests not executed yet.
+
 ## P10-2303 — Retry Group reservation transfer after source-ledger mismatch (2026-12-21)
 
 Added a regression for transfer failure caused by a source-context aggregate/token mismatch. It asserts no partial ownership or budget mutation, no source advancement, and successful retry after repairing the source ledger. Test execution remains pending.
