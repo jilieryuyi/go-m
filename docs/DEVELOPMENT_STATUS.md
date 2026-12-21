@@ -1,3 +1,10 @@
+## P10-2267 follow-up: clean closed Expand iterators still observe cancellation (2026-12-21)
+
+- Refined both Expand closed-state branches to use `tableIteratorClosedNext`: retained terminal/cleanup diagnostics take precedence, while a cleanly closed iterator still returns the caller's Context error. This preserves the established closed-iterator contract rather than turning clean cancelled Next calls into EOF.
+- Follow-up production commits: `2d50245a840e35e1577e45873af5dffd37675a22` (ExpandListColumn), `cab055dd41be48d33839d063c87861106bff4de6` (ExpandTableColumn).
+- Added clean-close cancellation regressions to the same existing lifecycle test files: `5165c5f3c86d0e1917c1453d62d6dd1dafe409b9`, `2259c054d091c8352b40be6f7b518f571d0f7d93`.
+- Validation remains pending; no Go test pass is claimed.
+
 ## P10-2267 Expand closed-Next cleanup diagnostic precedence (2026-12-21)
 
 - Fixed `expandListColumnIterator.Next` and `expandTableColumnIterator.Next` to inspect closed-state cleanup diagnostics before returning the caller context error. Previously, both methods checked cancellation first, allowing `context.Canceled` to mask an explicit Close/cleanup failure after closure.
