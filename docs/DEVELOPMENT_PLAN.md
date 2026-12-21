@@ -1586,3 +1586,10 @@
 - [x] Add a colocated regression in runtime/resource_manager_test.go: block a targeted RetryCleanup inside the callback, invoke RetryFailedCleanups for the same entry, assert ErrResourcePoolBusy is reported without duplicate cleanup, then release the targeted retry and validate the drained manager.
 - [ ] Run gofmt, focused bulk-vs-targeted recovery regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
+
+## P10-2562 — Canceled targeted cleanup retry preserves recoverable failure (2026-12-22)
+
+- [x] Audit existing cancellation coverage: manager bulk recovery and session Close cancellation are covered, but cancellation during a direct ResourceManager.RetryCleanup callback was not explicitly verified.
+- [x] Add a colocated regression in runtime/resource_manager_test.go: cancel the context while targeted cleanup is blocked, assert context.Canceled and retained failed-entry accounting, then retry successfully and validate the manager.
+- [ ] Run gofmt, focused targeted-retry cancellation regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
