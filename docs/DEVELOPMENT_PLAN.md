@@ -1357,5 +1357,6 @@
 - [x] Identify graph edges retained when dependency acquisition or primary factory creation fails.
 - [x] Use provisional graph reservations before resource acquisition to preserve concurrent cycle prevention; commit after primary acquisition and roll back only when every concurrent reservation for that declaration fails.
 - [x] Add colocated regressions for dependency factory failure and primary factory failure, proving rollback leaves no graph nodes/edges and a retry with a different dependency set succeeds; cover concurrent reservation rollback/commit.
+- [x] Preserve and test the dependency graph when primary factory rollback cleanup fails and the pool retains a cleanup_failed primary entry; verify manager Close retries the primary before its dependency.
 - [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
-- Status: 3/4 checkpoints complete (reservation-based implementation and regressions committed, verification pending).
+- Status: 4/5 checkpoints complete (reservation implementation and failure-path regressions committed, verification pending).
