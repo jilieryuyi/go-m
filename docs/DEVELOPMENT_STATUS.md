@@ -2617,6 +2617,6 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 ### P10-2301 progress / CI status
 
 - Progress: 2/3 checkpoints (regression test and plan committed; gofmt and focused/exact-HEAD execution validation pending).
-- Go workflow #24518 (run ID `50716385694`) targets test commit `5831250311c295ec34c8d7e7299ebd775dfcd6d6` and is pending with no jobs exposed.
-- The follow-up documentation push triggered workflow #24519 (run ID `50716399585`), also pending. The earlier #24517 run (ID `50716292893`) likewise has no jobs.
-- No runner has executed formatting or tests for this change. Pending runs with empty Jobs responses are recorded as infrastructure/queue uncertainty, not as test success or a code failure.
+- Go workflow #24518 (run ID `50716385694`) for test commit `5831250311c295ec34c8d7e7299ebd775dfcd6d6` has since completed as `cancelled`; its Jobs response was empty.
+- The follow-up documentation push triggered workflow #24519 (run ID `50716399585`), which remains pending with no jobs exposed. The earlier #24517 run (ID `50716292893`) also has no jobs.
+- No runner has executed formatting or tests for this change. These empty-job cancellations/pending runs are infrastructure/queue uncertainty, not test success or a code failure.
