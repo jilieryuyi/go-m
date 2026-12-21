@@ -2590,3 +2590,12 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - Progress: 2/3 checkpoints (regression and plan committed; formatting and focused/exact-HEAD execution pending).
 - Go workflow #24512 (run ID `50716113937`) targets the corrected test commit `2ccfcb8ddb9dd20c7d808b1d701410af372b766f` and completed as `cancelled`; Jobs API returned an empty list.
 - The prior run #24510 (run ID `50716092029`) for the initial test commit was also cancelled with no jobs. These runs provide no test result and do not indicate a code test failure or success.
+
+## P10-2300 — Join nested Equality and output reservation retry composition (2026-12-21)
+
+- Added `TestStreamJoinCachesEqualityRetryDiagnosticAcrossOutputReservationRecovery` to the existing `runtime/table_join_reservation_close_retry_test.go`.
+- Composes a pending nested Equality child cleanup with a provisional output reservation whose first refund fails.
+- Verifies Join retains both ownership paths after the first Close, then releases both after accounting recovery and a successful child retry that still reports a diagnostic.
+- Verifies the transient first-attempt error is not retained, the completed diagnostic remains stable on repeated Close, and nested equality/output reservation budgets return to zero.
+- Reuses the existing Join reservation lifecycle test file; no production-code changes or new test files.
+- Test commit: `a8f2896f075ae8279bd2ffe30f9afe964b3a89a9`. gofmt and focused/exact-HEAD execution remain pending.
