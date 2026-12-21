@@ -118,3 +118,11 @@
 - [x] Add a concurrent terminal-read regression in the same test file; block the first Close attempt, issue a second memoized read, and verify cleanup attempts serialize, the recovered attempt-local Close error is not sticky, and source reads are not replayed.
 - [ ] Run gofmt, focused TransformRows lifecycle tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the resulting exact SHA.
 - Status: 5/6 checkpoints complete (83%); sequential and concurrent regressions authored on main, exact-HEAD runner-backed validation pending.
+
+
+## P10-2447 — Table.Combine releases consumed input ownership eagerly (2026-12-22)
+
+- [x] Trace the sequential input transition and confirm successfully exhausted inputs are detached from `tables` immediately after their iterator cleanup completes.
+- [x] Add a focused lifecycle regression to the existing `runtime/table_combine_lifecycle_test.go`; assert the first table reference is cleared before the second input row is published, while the active input remains retained.
+- [ ] Run gofmt, focused Table.Combine lifecycle tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA.
+- Status: 2/3 checkpoints complete (67%); ownership-release regression authored on main, exact-HEAD execution pending.
