@@ -2527,3 +2527,9 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - Verifies the Group detaches the completed child, retains the completed diagnostic across repeated Close and terminal Next, and never replays child Close after completion.
 - No new test file and no production behavior change. The regression is committed; gofmt and executable test/CI validation remain pending.
 - Test commit: `47a01a8c688166e98a05da77e9f99bb70ea78fa7`.
+
+### P10-2295 progress / CI recheck
+
+- Progress: 2/3 checkpoints (regression committed; development status recorded; exact-HEAD formatting and execution validation pending).
+- Go workflow #24498 (run ID `50715625910`) for test commit `47a01a8c688166e98a05da77e9f99bb70ea78fa7` was cancelled before job allocation; the Jobs API returned an empty list. No workflow steps or Go test results are available.
+- This is an infrastructure cancellation, not a source-level failure and not a pass. Continue implementation while preserving all quality gates; rerun/verify when Actions allocates jobs.
