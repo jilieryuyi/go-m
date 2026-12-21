@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -756,4 +757,58 @@ func TestWALRetentionFinalizeV1CommittedRetryResyncsIntentDirectory(t *testing.T
 		t.Fatalf("Committed retry did not recover after directory sync failure: %v", err)
 	}
 	if syncCalls != 1 { t.Fatalf("successful retry sync calls=%d, want 1", syncCalls) }
+}
+
+ 
+func TestWALRetentionFinalizeV1CommittedRetryRequiresMatchingAnchor(t *testing.T) {
+	for _, mode := range []string{"missing", "corrupt", "replaced"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx := context.Background()
+			dir := t.TempDir()
+			store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
+			if err != nil { t.Fatal(err) }
+			now := time.Now().UTC()
+			proof := retentionProofForAnchorTestV1()
+			proof.ThroughSequence = 1
+			proof.CheckpointRevision = 2
+			proof.SnapshotRevision = 3
+			anchor, err := NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(proof, 2, nil, now)
+			if err != nil { t.Fatal(err) }
+			intent := ResourceRecoveryTaskConsumerWALRetentionIntentV1{
+				Version: resourceRecoveryTaskConsumerWALRetentionIntentVersionV1,
+				RetentionID: "ret-committed-anchor-" + mode,
+				Phase: ResourceRecoveryTaskConsumerWALRetentionCommittedV1,
+				StreamID: proof.StreamID, SourceManifestGeneration: 1, TargetManifestGeneration: 2,
+				CheckpointThroughSequence: proof.ThroughSequence,
+				CheckpointRevision: proof.CheckpointRevision, SnapshotRevision: proof.SnapshotRevision,
+				ProofHash: proof.ProofHash, WALPrefixHash: proof.WALPrefixHash, Anchor: anchor,
+				Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{{
+					ID: "committed-anchor", FileName: "committed-anchor.wal",
+					FirstSequence: 1, LastSequence: 1, FrameCount: 1, ByteSize: 1,
+					SHA256: sha256.Sum256([]byte("x")), SealedAt: now,
+				}},
+				CreatedAt: now, UpdatedAt: now,
+			}
+			if err := SaveFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, dir, anchor); err != nil { t.Fatal(err) }
+			if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+
+			anchorPath := filepath.Join(dir, ".wal-retention.anchor.json")
+			switch mode {
+			case "missing":
+				if err := os.Remove(anchorPath); err != nil { t.Fatal(err) }
+			case "corrupt":
+				if err := os.WriteFile(anchorPath, []byte("{"), 0600); err != nil { t.Fatal(err) }
+			case "replaced":
+				replacement := anchor
+				replacement.WALPrefixHash = [32]byte{99}
+				replacement.AnchorHash = canonicalWALRetentionAnchorHashV1(replacement)
+				data, err := json.Marshal(replacement)
+				if err != nil { t.Fatal(err) }
+				if err := os.WriteFile(anchorPath, data, 0600); err != nil { t.Fatal(err) }
+			}
+			if err := FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(ctx, dir, store); err == nil {
+				t.Fatalf("Committed retry accepted %s on-disk anchor", mode)
+			}
+		})
+	}
 }
