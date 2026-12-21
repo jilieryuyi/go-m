@@ -5089,3 +5089,13 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Add a deterministic regression to the existing journal write/crash test file that renames the original directory during temp creation and verifies publication remains in the pinned directory, not the replacement.
 - [ ] Run gofmt, focused journal publication/crash tests, and all exact-HEAD CI gates; inspect and repair any failures.
 - Status: source and regression committed; runtime verification pending.
+
+
+## P10-2396 pin the destructive recovery transaction (2026-12-21)
+
+- [x] Reuse the existing WAL directory-handle abstraction to pin the recovery parent after stale-temp cleanup and verify the pathname still resolves to the pinned inode.
+- [x] Root subsequent original-lock, quarantine, recovery-journal, resume-scan and directory-sync paths at `/proc/self/fd/<dirfd>`; teach the journal writer to accept only a validated numeric proc-fd directory reference and pin it again before publication.
+- [x] Revalidate the caller-visible directory pathname before reporting recovery success; report an explicit ambiguous-location error if it was replaced during the transaction.
+- [x] Add a regression to the existing WAL recovery test file that replaces the directory after quarantine creation and verifies original-lock removal, quarantine evidence and completed journal remain in the pinned original directory, never the replacement.
+- [ ] Run gofmt, focused WAL recovery/journal crash tests and exact-HEAD CI gates; inspect and fix any failures.
+- Status: implementation and regression committed; execution validation pending.
