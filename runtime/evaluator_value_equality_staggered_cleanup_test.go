@@ -61,7 +61,6 @@ func TestValueEqualityCloseStaggeredChildRecovery(t *testing.T) {
 	}
 }
 
-
 func TestValueEqualityCloseRecoversAcrossNestedFrames(t *testing.T) {
 	firstErr := errors.New("first nested equality cursor cleanup failed")
 	secondErr := errors.New("second nested equality cursor cleanup failed")
@@ -118,7 +117,6 @@ func TestValueEqualityCloseRecoversAcrossNestedFrames(t *testing.T) {
 		t.Fatalf("third nested Close replayed child cleanup: calls=(%d,%d)", first.calls, second.calls)
 	}
 }
-
 
 type panickingEqualityCloseIterator struct {
 	closeCalls int
@@ -194,7 +192,6 @@ func TestValueEqualityCloseDetachesPanickingNestedCursor(t *testing.T) {
 	}
 }
 
-
 type equalityCloseWithoutCleanupProbe struct {
 	closeCalls int
 	firstErr   error
@@ -241,7 +238,6 @@ func TestValueEqualityCloseRetainsCursorWithoutCleanupProbe(t *testing.T) {
 		t.Fatalf("terminal Close replayed callback: calls=%d", cursor.closeCalls)
 	}
 }
-
 
 // A failed reservation refund must leave the token attached even after all
 // nested cursors and frames have been detached, so a later Close can retry it.
@@ -290,7 +286,6 @@ func TestValueEqualityCloseRetriesPendingReservationRelease(t *testing.T) {
 	}
 }
 
-
 func TestValueEqualityCanceledRetryDoesNotTransferReservation(t *testing.T) {
 	const retained = valueEqualityPairRetainedBytes
 	ownerContext := NewEvaluationContext()
@@ -322,7 +317,6 @@ func TestValueEqualityCanceledRetryDoesNotTransferReservation(t *testing.T) {
 			reservation.Bytes(), ownerContext.BytesConsumed())
 	}
 }
-
 
 // Terminal comparison errors remain stable while retryable cursor cleanup progresses.
 func TestValueEqualityTerminalErrorSurvivesCleanupRetry(t *testing.T) {
@@ -433,7 +427,6 @@ func TestValueEqualityTerminalErrorDeduplicatesRepeatedCleanupFailures(t *testin
 	}
 }
 
-
 // P10-2284: EOF finalization must retain a Close diagnostic even when the
 // state immediately retries pending cleanup and successfully releases ownership.
 func TestValueEqualityTableEOFReportsCloseDiagnosticAfterCleanupRecovery(t *testing.T) {
@@ -478,7 +471,6 @@ func TestValueEqualityTableEOFReportsCloseDiagnosticAfterCleanupRecovery(t *test
 		t.Fatalf("terminal retry replayed completed Close: calls=(%d,%d)", leftIterator.calls, rightIterator.calls)
 	}
 }
-
 
 // When the left Table cursor reports a retryable Close diagnostic while
 // surfacing EOF, terminalization must preserve both cursor diagnostics. The
@@ -531,7 +523,6 @@ func TestValueEqualityTableEOFPreservesBothCursorCloseDiagnostics(t *testing.T) 
 		t.Fatalf("terminal retry replayed Close: calls=(%d,%d)", leftIterator.calls, rightIterator.calls)
 	}
 }
-
 
 // Terminal Next must unwind every nested frame, preserve independent cursor
 // diagnostics, and keep the shared reservation until all retries succeed.
@@ -591,7 +582,6 @@ func TestValueEqualityTerminalNestedCleanupPreservesDiagnosticsAndReservation(t 
 		t.Fatalf("terminal replay repeated nested cleanup: calls=(%d,%d)", left.calls, right.calls)
 	}
 }
-
 
 // P10-2288: nested cursor cleanup and retained-byte refund failures must be
 // independently retryable without losing either class of diagnostic.
@@ -685,7 +675,6 @@ func TestValueEqualityTerminalNestedCleanupAndReservationReleaseRetry(t *testing
 		t.Fatalf("terminal retry replayed cursor cleanup: calls=(%d,%d)", left.calls, right.calls)
 	}
 }
-
 
 // A completed diagnostic in an earlier frame must survive while a later
 // frame's child cleanup is retried. The earlier callback must not be replayed,
