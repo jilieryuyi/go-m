@@ -667,3 +667,9 @@
 - P10-2529: regression committed; formatting, focused/full tests, vet, race and exact-HEAD CI validation remain pending.
 
 - P10-2529 test-strengthening follow-up: assert ResourceManager.Validate in addition to ResourcePool.Validate after canceled shutdown, so dependency graph and all managed-pool invariants are checked at the manager boundary.
+
+## 2026-12-22 continuation — P10-2530 aggregate cleanup errors on cancellation
+
+- Fixed ResourceManager.Close so cancellation no longer discards cleanup failures collected from pools earlier in the same shutdown pass. The returned joined error is deterministic in pool order and includes the current pool failure plus context cancellation.
+- Added TestResourceManagerClosePreservesEarlierPoolFailuresWhenCanceled to the existing runtime/resource_manager_test.go. It checks errors.Is for the earlier pool's failure, the canceling pool's failure, and context.Canceled, then validates manager invariants.
+- P10-2530: implementation and regression committed; gofmt, focused/full tests, vet, race, fuzz, Unicode, Runner-smoke and exact-HEAD CI remain pending.
