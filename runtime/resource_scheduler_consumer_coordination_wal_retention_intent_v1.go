@@ -126,19 +126,33 @@ func LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx context.Contex
 	}
 	file, err := os.Open(path)
 	if err != nil { return zero, err }
-	defer file.Close()
 	openedInfo, err := file.Stat()
-	if err != nil { return zero, err }
+	if err != nil {
+		return zero, errors.Join(fmt.Errorf("stat opened WAL retention intent: %w", err), file.Close())
+	}
 	if !os.SameFile(info, openedInfo) {
-		return zero, fmt.Errorf("WAL retention intent changed while opening")
+		return zero, errors.Join(fmt.Errorf("WAL retention intent changed while opening"), file.Close())
 	}
 	if info.Size() > maxResourceRecoveryTaskConsumerWALRetentionIntentBytesV1 {
-		return zero, fmt.Errorf("WAL retention intent exceeds maximum size")
+		return zero, errors.Join(fmt.Errorf("WAL retention intent exceeds maximum size"), file.Close())
 	}
-	data, err := io.ReadAll(io.LimitReader(file, maxResourceRecoveryTaskConsumerWALRetentionIntentBytesV1+1))
-	if err != nil { return zero, fmt.Errorf("read WAL retention intent: %w", err) }
+	data, readErr := io.ReadAll(io.LimitReader(file, maxResourceRecoveryTaskConsumerWALRetentionIntentBytesV1+1))
+	closeErr := file.Close()
+	if readErr != nil {
+		return zero, errors.Join(fmt.Errorf("read WAL retention intent: %w", readErr), closeErr)
+	}
+	if closeErr != nil {
+		return zero, fmt.Errorf("close WAL retention intent: %w", closeErr)
+	}
 	if len(data) > maxResourceRecoveryTaskConsumerWALRetentionIntentBytesV1 {
 		return zero, fmt.Errorf("WAL retention intent exceeds maximum size")
+	}
+	afterInfo, err := os.Lstat(path)
+	if err != nil {
+		return zero, fmt.Errorf("revalidate WAL retention intent path after read: %w", err)
+	}
+	if afterInfo.Mode()&os.ModeSymlink != 0 || !afterInfo.Mode().IsRegular() || !os.SameFile(openedInfo, afterInfo) {
+		return zero, fmt.Errorf("WAL retention intent path identity changed during read")
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
