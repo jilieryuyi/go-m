@@ -174,30 +174,6 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) openAndRecoverLocked() error {
 // the WAL. The WAL writer lock is already held, so competing openers cannot
 // race identity creation.
 
-// cleanupFailedWALIdentitySidecarV1 closes the newly created descriptor and
-// removes the path only when it still names the inode created by this attempt.
-// The caller holds the WAL writer lifecycle gate throughout creation/cleanup.
-func cleanupFailedWALIdentitySidecarV1(path string, file *os.File) error {
-	if file == nil { return nil }
-	ownedInfo, statErr := file.Stat()
-	closeErr := file.Close()
-	if statErr != nil {
-		return errors.Join(fmt.Errorf("identify failed WAL identity sidecar before cleanup: %w", statErr), closeErr)
-	}
-	currentInfo, lstatErr := os.Lstat(path)
-	if errors.Is(lstatErr, os.ErrNotExist) { return closeErr }
-	if lstatErr != nil {
-		return errors.Join(fmt.Errorf("inspect failed WAL identity sidecar before cleanup: %w", lstatErr), closeErr)
-	}
-	if !currentInfo.Mode().IsRegular() || !os.SameFile(ownedInfo, currentInfo) {
-		return errors.Join(fmt.Errorf("WAL identity sidecar path changed; refusing to remove an unowned file"), closeErr)
-	}
-	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return errors.Join(fmt.Errorf("remove failed WAL identity sidecar: %w", err), closeErr)
-	}
-	return errors.Join(closeErr, syncResourceRecoveryTaskConsumerWALDirectoryV1(filepath.Dir(path)))
-}
-
 func (w *FileResourceRecoveryTaskConsumerWALV1) loadOrCreateIdentityLocked() error {
 	identityPath := w.path + ".identity"
 	info, statErr := os.Lstat(identityPath)
@@ -240,10 +216,10 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) loadOrCreateIdentityLocked() err
 	file, err := os.OpenFile(identityPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil { return fmt.Errorf("create WAL identity sidecar: %w", err) }
 	if _, err := file.Write([]byte(value+"\n")); err != nil {
-		return errors.Join(fmt.Errorf("write WAL identity sidecar: %w", err), cleanupFailedWALIdentitySidecarV1(identityPath, file))
+		return errors.Join(fmt.Errorf("write WAL identity sidecar: %w", err), file.Close())
 	}
 	if err := file.Sync(); err != nil {
-		return errors.Join(fmt.Errorf("sync WAL identity sidecar: %w", err), cleanupFailedWALIdentitySidecarV1(identityPath, file))
+		return errors.Join(fmt.Errorf("sync WAL identity sidecar: %w", err), file.Close())
 	}
 	if err := file.Close(); err != nil { return fmt.Errorf("close WAL identity sidecar: %w", err) }
 	if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(filepath.Dir(identityPath)); err != nil {

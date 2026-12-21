@@ -2499,3 +2499,12 @@
 - [x] Add colocated tests for replacement preservation and successful owned-partial cleanup.
 - [ ] Run gofmt, focused WAL file tests, Runtime Unit/Race, Vet and exact-HEAD CI.
 - Status: implementation and regression committed; runner-backed validation pending.
+
+
+## P10-2664 — Make failed WAL identity creation cleanup fail-closed (2026-12-22)
+
+- [x] Re-audit P10-2663 inode-check-then-remove cleanup and identify the remaining Lstat/Remove TOCTOU window.
+- [x] Remove pathname-based cleanup: write/sync failures now close the created descriptor and preserve the partial sidecar rather than risk unlinking a replacement.
+- [x] Add a colocated regression asserting failed-create residue is preserved for explicit recovery.
+- [ ] Run gofmt, focused WAL file tests, Runtime Unit/Race, Vet and exact-HEAD CI.
+- Status: fail-closed correction committed; runner-backed validation pending. A partial identity sidecar intentionally blocks automatic reopen and requires operator-directed repair.

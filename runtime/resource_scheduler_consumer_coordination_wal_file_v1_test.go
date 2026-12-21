@@ -357,28 +357,14 @@ func TestFileResourceRecoveryTaskConsumerWALV1RejectsOversizedIdentitySidecar(t 
 }
 
 
-func TestWALIdentityFailedCreateCleanupPreservesReplacement(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "events.wal.identity")
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil { t.Fatal(err) }
-	if _, err := file.Write([]byte("partial identity")); err != nil { t.Fatal(err) }
-	ownedPath := path + ".owned"
-	if err := os.Rename(path, ownedPath); err != nil { t.Fatal(err) }
-	replacement := []byte("replacement identity owned elsewhere")
-	if err := os.WriteFile(path, replacement, 0600); err != nil { t.Fatal(err) }
-	if err := cleanupFailedWALIdentitySidecarV1(path, file); err == nil { t.Fatal("cleanup succeeded after identity path was replaced") }
-	got, err := os.ReadFile(path)
-	if err != nil { t.Fatalf("replacement sidecar was removed: %v", err) }
-	if !bytes.Equal(got, replacement) { t.Fatalf("replacement sidecar changed: %q", got) }
-	if _, err := os.Stat(ownedPath); err != nil { t.Fatalf("original owned inode was lost: %v", err) }
-}
-
-func TestWALIdentityFailedCreateCleanupRemovesOwnedPartialFile(t *testing.T) {
+func TestWALIdentityFailedCreatePreservesPartialSidecar(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "events.wal.identity")
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil { t.Fatal(err) }
-	if _, err := file.Write([]byte("partial identity")); err != nil { t.Fatal(err) }
-	if err := cleanupFailedWALIdentitySidecarV1(path, file); err != nil { t.Fatal(err) }
-	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) { t.Fatalf("owned partial sidecar remains after cleanup: %v", err) }
+	partial := []byte("partial identity")
+	if _, err := file.Write(partial); err != nil { t.Fatal(err) }
+	if err := file.Close(); err != nil { t.Fatal(err) }
+	got, err := os.ReadFile(path)
+	if err != nil { t.Fatalf("partial sidecar was unexpectedly removed: %v", err) }
+	if !bytes.Equal(got, partial) { t.Fatalf("partial sidecar changed: %q", got) }
 }

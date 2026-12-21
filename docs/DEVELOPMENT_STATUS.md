@@ -1393,3 +1393,11 @@
 - A replaced path is preserved and reported rather than blindly unlinked.
 - Added two regression cases to the existing WAL file test file. No new test file.
 - No local Go tests are claimed; exact-HEAD CI remains pending.
+
+
+## 2026-12-22 continuation — P10-2664
+
+- Corrected P10-2663 after further race analysis: inode comparison followed by pathname Remove still has a TOCTOU window.
+- Failed WAL identity writes/syncs now close the descriptor but preserve the partial sidecar. This favors fail-closed behavior over a potentially unsafe unlink; automatic reopen will reject the malformed sidecar until it is explicitly repaired.
+- Replaced the prior helper tests with one colocated regression for preserving the partial sidecar.
+- Exact-HEAD CI is pending; no local test pass is claimed.

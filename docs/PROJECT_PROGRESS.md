@@ -1157,3 +1157,8 @@ The WAL instance identity sidecar now has an explicit 65-byte maximum (64 lowerc
 ## 2026-12-22 continuation — WAL identity failed-create cleanup
 
 Failed creation of a WAL identity sidecar now performs inode-aware cleanup. It refuses to remove a path that has been replaced since the descriptor was created and syncs the parent directory after removing an owned partial file. Replacement-preservation and owned-cleanup tests are colocated in the existing WAL file test suite.
+
+
+## 2026-12-22 continuation — fail-closed WAL identity creation
+
+A second review found that inode-check-then-remove still allowed a replacement between check and unlink. The cleanup was changed to preserve the partial identity sidecar on write/sync failure and close only the descriptor. The incomplete sidecar deliberately blocks automatic reopen pending explicit repair, avoiding destructive cleanup of an unowned replacement.
