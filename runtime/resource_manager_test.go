@@ -411,6 +411,76 @@ func TestResourceManagerStatsAggregate(t *testing.T) {
 	if err := manager.Close(context.Background()); err != nil { t.Fatal(err) }
 }
 
+func TestResourceManagerCloseDuringRetryCleanupPreservesRecovery(t *testing.T) {
+	manager := NewResourceManager()
+	var cleanupCalls atomic.Int32
+	cleanupEntered := make(chan struct{})
+	finishCleanup := make(chan struct{})
+	lease, _, err := manager.Acquire(context.Background(), "recovery", "resource", func(context.Context) (any, func(context.Context) error, error) {
+		return "resource", func(context.Context) error {
+			if cleanupCalls.Add(1) == 1 {
+				return errors.New("initial cleanup failure")
+			}
+			close(cleanupEntered)
+			<-finishCleanup
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil {
+		t.Fatal("expected initial cleanup failure")
+	}
+
+	retryDone := make(chan error, 1)
+	go func() { retryDone <- manager.RetryCleanup(context.Background(), "recovery", "resource") }()
+	select {
+	case <-cleanupEntered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("manager RetryCleanup did not enter cleanup callback")
+	}
+
+	closeErr := manager.Close(context.Background())
+	if !errors.Is(closeErr, ErrResourcePoolBusy) {
+		t.Fatalf("Close during active retry = %v, want ErrResourcePoolBusy", closeErr)
+	}
+	if got := cleanupCalls.Load(); got != 2 {
+		t.Fatalf("cleanup calls while retry is active = %d, want 2 total", got)
+	}
+	if stats := manager.Stats(); !stats.Closed || stats.Entries != 1 || stats.Releasing != 1 {
+		t.Fatalf("manager state during retry/close handoff: %+v", stats)
+	}
+
+	close(finishCleanup)
+	select {
+	case err := <-retryDone:
+		if err != nil { t.Fatalf("manager RetryCleanup: %v", err) }
+	case <-time.After(5 * time.Second):
+		t.Fatal("manager RetryCleanup did not finish")
+	}
+	if err := manager.Close(context.Background()); err != nil {
+		t.Fatalf("Close after retry completion: %v", err)
+	}
+	if stats := manager.Stats(); stats.Entries != 0 || stats.FailedCleanup != 0 || stats.Releasing != 0 {
+		t.Fatalf("manager state after recovery: %+v", stats)
+	}
+	if err := manager.Validate(); err != nil { t.Fatalf("Validate after recovery: %v", err) }
+
+	var retryAudits, closeFailures, closeSuccesses int
+	for _, event := range manager.AuditEvents(0) {
+		switch event.Action {
+		case "cleanup-retry":
+			retryAudits++
+		case "pool-close-failed":
+			closeFailures++
+		case "pool-close-finished":
+			closeSuccesses++
+		}
+	}
+	if retryAudits != 1 || closeFailures != 1 || closeSuccesses != 1 {
+		t.Fatalf("recovery audit counts: retry=%d close-failed=%d close-finished=%d", retryAudits, closeFailures, closeSuccesses)
+	}
+}
+
 func TestResourceManagerRetryCleanup(t *testing.T) {
 	manager := NewResourceManager()
 	var calls atomic.Int32
