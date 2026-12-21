@@ -289,3 +289,79 @@ func TestGroupLocalStreamingRetriesPartialTransferAcrossNestedEqualityReservatio
 		t.Fatalf("Next after final group=(ok=%t, err=%v), want EOF", ok, err)
 	}
 }
+
+
+// P10-2310 verifies that Close releases both independently owned reservations
+// after the Group checkpoint transferred but the nested Equality frame did not.
+func TestGroupCloseReleasesReservationsAfterPartialEqualityHandoff(t *testing.T) {
+	origin := NewEvaluationContextWithLimits(nil, 100, 256)
+	outerReservation := newRetainedByteReservation(origin)
+	const outerBytes int64 = 96
+	if err := outerReservation.Reserve(outerBytes); err != nil {
+		t.Fatalf("reserve Group checkpoint: %v", err)
+	}
+	equalityReservation := newRetainedByteReservation(origin)
+	if err := equalityReservation.Reserve(valueEqualityPairRetainedBytes); err != nil {
+		t.Fatalf("reserve nested Equality frame: %v", err)
+	}
+
+	first := mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)})
+	lookahead := mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)})
+	source := &p2004GroupCandidateSource{}
+	iterator := &localGroupStreamingIterator{
+		inner: source,
+		inputColumns: []TableColumn{{Name: "key"}},
+		keys: []string{"key"},
+		active: true,
+		activeKeys: []Value{NumberFromInt64(1)},
+		activeKeyBytes: 24,
+		activeRows: []Value{first},
+		candidate: lookahead,
+		hasCandidate: true,
+		candidateCharged: true,
+		candidateKeys: []Value{NumberFromInt64(1)},
+		candidateKeysReady: true,
+		candidateKeyBytes: 24,
+		candidateEquality: &valueEqualityState{
+			pending: []valueEqualityPair{{left: NumberFromInt64(1), right: NumberFromInt64(1)}},
+			pendingReservation: equalityReservation,
+		},
+		retainedReservation: outerReservation,
+		resourceContext: origin,
+	}
+
+	partial := NewEvaluationContextWithLimits(nil, 100, outerBytes)
+	if _, ok, err := iterator.Next(partial); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("partial transfer Next=(ok=%t, err=%v), want nested Equality byte-limit error", ok, err)
+	}
+	if outerReservation.Context() != partial || equalityReservation.Context() != origin {
+		t.Fatalf("partial owners: Group=%p Equality=%p, want partial/origin", outerReservation.Context(), equalityReservation.Context())
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close after partial handoff: %v", err)
+	}
+	if iterator.retainedReservation != nil || iterator.candidateEquality != nil {
+		t.Fatal("Close retained Group or nested Equality ownership handles")
+	}
+	if outerReservation.Context() != nil || outerReservation.Bytes() != 0 ||
+		equalityReservation.Context() != nil || equalityReservation.Bytes() != 0 {
+		t.Fatalf("reservations after Close: Group=%p/%d Equality=%p/%d, want released",
+			outerReservation.Context(), outerReservation.Bytes(),
+			equalityReservation.Context(), equalityReservation.Bytes())
+	}
+	if origin.BytesConsumed() != 0 || partial.BytesConsumed() != 0 {
+		t.Fatalf("context balances after Close: origin=%d partial=%d, want zero",
+			origin.BytesConsumed(), partial.BytesConsumed())
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly one", source.closeCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("repeated Close: %v", err)
+	}
+	if source.closeCalls != 1 || origin.BytesConsumed() != 0 || partial.BytesConsumed() != 0 {
+		t.Fatalf("repeated Close changed cleanup: source closes=%d origin=%d partial=%d",
+			source.closeCalls, origin.BytesConsumed(), partial.BytesConsumed())
+	}
+}

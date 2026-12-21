@@ -1,3 +1,12 @@
+## P10-2310 — Close after partial Group-to-Equality reservation handoff
+
+- [x] Add a regression in the existing Group nested-key Equality retry test file for Close immediately after the Group token transfers but the nested Equality token remains with its origin.
+- [x] Assert both reservations are released from their distinct owners, both context balances return to zero, and repeated Close does not replay source cleanup.
+- [ ] Run gofmt, focused Group/Equality tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (67%); regression authored, executable validation pending.
+
+See `docs/P10-2310.md`.
+
 ## P10-2309 — Account both Group key vectors in the partial Equality handoff regression
 
 - [x] Strengthen P10-2308's existing test fixture to include the independently retained candidate key vector in the Group reservation total.

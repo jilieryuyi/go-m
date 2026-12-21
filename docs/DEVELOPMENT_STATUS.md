@@ -1,3 +1,7 @@
+## P10-2310 — Close after partial Group-to-Equality reservation handoff (2026-12-21)
+
+Added a regression to the existing Group nested-key Equality retry test file. It creates separate Group and Equality reservations, allows only the complete Group checkpoint to transfer, then closes instead of retrying. The test asserts both tokens are released from their respective contexts, both byte balances return to zero, and repeated Close does not replay source cleanup. No production code or new test file was added. Executable validation remains pending.
+
 ## P10-2309 — Account both Group key vectors in partial Equality handoff (2026-12-21)
 
 Strengthened the P10-2308 fixture to model the full retained Group checkpoint: two row slots, active key vector, and candidate key vector. The first destination now fits the complete 96-byte Group reservation but not the additional nested Equality frame reservation. This avoids under-modeling the candidate-key memory that `rechargeRetainedRows` includes in the transferred token. Existing test file reused; no production change or new test file. Executable validation remains pending.
