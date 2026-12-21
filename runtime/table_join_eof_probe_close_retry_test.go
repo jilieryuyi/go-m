@@ -83,3 +83,69 @@ func TestStreamJoinRetainsProbeOwnerWhenEOFCloseRemainsPending(t *testing.T) {
 		t.Fatalf("repeated Close replayed probe callback: calls=%d, want 3", probe.closeCalls)
 	}
 }
+
+type p24505EOFProbeDiagnosticRetryIterator struct {
+	closeCalls int
+	pending    bool
+	firstErr   error
+	retryErr   error
+}
+
+func (it *p24505EOFProbeDiagnosticRetryIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *p24505EOFProbeDiagnosticRetryIterator) Close() error {
+	it.closeCalls++
+	if it.closeCalls == 1 {
+		return it.firstErr
+	}
+	it.pending = false
+	return it.retryErr
+}
+
+func (it *p24505EOFProbeDiagnosticRetryIterator) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+// A retry that completes the EOF probe cleanup may still report a diagnostic.
+// Join must detach the completed child and replace the transient pending error
+// with the completed diagnostic for subsequent Close calls.
+func TestStreamJoinCachesCompletedProbeRetryDiagnostic(t *testing.T) {
+	firstFailure := errors.New("Join EOF probe cleanup remains pending")
+	retryDiagnostic := errors.New("Join EOF probe cleanup completed with diagnostic")
+	probe := &p24505EOFProbeDiagnosticRetryIterator{
+		pending:  true,
+		firstErr: firstFailure,
+		retryErr: retryDiagnostic,
+	}
+	iterator := &streamJoinIterator{
+		left:        probe,
+		initialized: true,
+		kind:        JoinKindInner,
+	}
+
+	if err := iterator.Close(); !errors.Is(err, firstFailure) {
+		t.Fatalf("first Close() = %v, want pending probe cleanup failure", err)
+	}
+	if iterator.left != probe || !probe.pending || probe.closeCalls != 1 {
+		t.Fatalf("first cleanup state: owner=%p pending=%t calls=%d",
+			iterator.left, probe.pending, probe.closeCalls)
+	}
+
+	if err := iterator.Close(); !errors.Is(err, retryDiagnostic) {
+		t.Fatalf("retry Close() = %v, want completed probe diagnostic", err)
+	}
+	if errors.Is(iterator.closedResultErr, firstFailure) ||
+		iterator.left != nil || probe.pending || probe.closeCalls != 2 {
+		t.Fatalf("retry cleanup state: cached=%v owner=%p pending=%t calls=%d",
+			iterator.closedResultErr, iterator.left, probe.pending, probe.closeCalls)
+	}
+
+	if err := iterator.Close(); !errors.Is(err, retryDiagnostic) {
+		t.Fatalf("terminal Close() = %v, want cached completed diagnostic", err)
+	}
+	if probe.closeCalls != 2 {
+		t.Fatalf("terminal Close() replayed probe cleanup: calls=%d, want 2", probe.closeCalls)
+	}
+}
