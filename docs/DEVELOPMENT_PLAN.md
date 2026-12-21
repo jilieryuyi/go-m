@@ -386,3 +386,11 @@
 - [x] Add a regression requiring two requested columns to arrive in their original positional order.
 - [ ] Run gofmt, focused Table.View/projection integration tests and the full CI matrix against the exact resulting main SHA.
 - Status: 2/3 checkpoints complete (67%); regression authored in the shared integration test file, execution pending.
+
+
+## P10-2479 — Table.View OnJoin multi-key ordering (2026-12-22)
+
+- [x] Review existing OnJoin tests and confirm they validate side-specific single keys but not ordered composite keys.
+- [x] Add a regression checking both key-list length and positional order for a two-column left-side join.
+- [ ] Run gofmt, focused Table.View/Join integration tests and the full CI matrix against the exact resulting main SHA.
+- Status: 2/3 checkpoints complete (67%); regression authored in the shared integration test file, execution pending.

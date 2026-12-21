@@ -239,3 +239,9 @@
 
 - P10-2478 extends OnSelectColumns coverage from one column to two ordered columns and checks the callback's positional argument contract.
 - The regression remains in the existing Table.View integration test file; execution validation is pending.
+
+
+## 2026-12-22 — Table.View composite join-key ordering
+
+- P10-2479 extends OnJoin argument coverage to a two-column composite key and checks its exact positional order and join kind.
+- The regression remains in the existing Table.View integration test file; execution validation is pending.

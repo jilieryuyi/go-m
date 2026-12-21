@@ -818,3 +818,24 @@ func TestMSourceTableViewOnSelectColumnsPreservesMultipleColumnOrder(t *testing.
 		t.Fatalf("OnSelectColumns multi-column order result=%v, want 2", value)
 	}
 }
+
+
+func TestMSourceTableViewOnJoinPreservesMultipleKeyOrder(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1, region = "north", value = "a"], [id = 2, region = "south", value = "b"]}),
+		right = Table.FromRecords({[key = 1, zone = "north", label = "x"], [key = 2, zone = "south", label = "y"]}),
+		view = Table.View(base, [OnJoin = (joinSide as number, leftTable as table, rightTable as table, joinKeys as list, joinKind as number) =>
+			if joinSide = 0
+				and List.Count(joinKeys) = 2
+				and joinKeys{0} = "id"
+				and joinKeys{1} = "region"
+				and joinKind = 0
+			then Table.FirstN(Table.Join(base, {"id", "region"}, right, {"key", "zone"}), 1)
+			else error "unexpected OnJoin key order"])
+	in
+		Table.RowCount(Table.Join(view, {"id", "region"}, right, {"key", "zone"}))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "1" {
+		t.Fatalf("OnJoin multi-key order result=%v, want 1", value)
+	}
+}
