@@ -844,3 +844,11 @@
 - Reviewed dependency-edge reservation, cycle detection, rollback/commit accounting, deterministic topological snapshots, manager validation, and AcquireWithDependencies failure/panic cleanup ownership.
 - Cross-checked the existing colocated regressions for concurrent reservation rollback, cycle rejection, primary factory panic, dependency factory panic, dependency cleanup panic recovery, and cross-pool close ordering. No additional production defect was established, so no speculative code change or duplicate test was introduced.
 - Exact-HEAD workflow Run #25498 (SHA 725fd37c) is still pending with no jobs allocated; validation remains outstanding and no test pass is claimed.
+
+
+## 2026-12-22 — P10-2591 ResourcePool close/release lifecycle audit
+
+- Reviewed Close gate/cancellation behavior, deterministic idle-entry cleanup, panic/error retention, restoration of untouched entries, final-lease Release invariants, retry identity pinning, and concurrent Close/RetryCleanup interactions.
+- Cross-checked existing colocated tests for cancellation, concurrent cleanup/retry, close/release races, corrupt-entry rejection and retry recovery. No additional production defect was established; no speculative code change or duplicate test file was added.
+- Workflow Run #25499 for the preceding SHA remained pending with no jobs allocated. P10-2591 exact-HEAD verification is outstanding; no local or CI test pass is claimed.
+- P10-2591: 2/3 checkpoints complete.
