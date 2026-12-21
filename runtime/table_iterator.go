@@ -399,6 +399,8 @@ func tableIteratorClosedError(terminalErr, closeErr error) error {
 type validatingTableIterator struct {
 	inner           TableRowIterator
 	columns         []TableColumn
+	columnIndexes   map[string]int
+	indexReservation *retainedByteReservation
 	normalizeRows   bool
 	index           int
 	closed          bool
@@ -472,17 +474,42 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 	// and this evaluation has not published or charged that outer row.
 	publishedRow := row
 	if it.normalizeRows && !it.pendingRowNormalized {
-		normalized, err := newTableWithContext(it.columns, []Value{row}, context)
+		if it.columnIndexes == nil {
+			reservation := newRetainedByteReservation(context)
+			if err := reservation.ReserveSchema(int64(len(it.columns)), "Table iterator schema lookup"); err != nil {
+				return Value{}, false, err
+			}
+			indexes := make(map[string]int, len(it.columns))
+			for index, column := range it.columns {
+				if column.Name == "" {
+					_ = reservation.Release()
+					return Value{}, false, fmt.Errorf("table column name must not be empty")
+				}
+				if _, exists := indexes[column.Name]; exists {
+					_ = reservation.Release()
+					return Value{}, false, fmt.Errorf("duplicate table column %q", column.Name)
+				}
+				indexes[column.Name] = index
+			}
+			it.columnIndexes = indexes
+			it.indexReservation = reservation
+		}
+		rowReservation := newRetainedByteReservation(context)
+		normalized, err := normalizeTableRowWithIndexes(it.columns, it.columnIndexes, row, it.index, context, rowReservation)
 		if err != nil {
+			if releaseErr := rowReservation.Release(); releaseErr != nil {
+				err = errors.Join(err, fmt.Errorf("table row %d normalization rollback: %w", it.index, releaseErr))
+			}
 			wrapped := fmt.Errorf("table row %d: %w", it.index, err)
 			if isTransientEvaluationError(err) {
 				return Value{}, false, wrapped
 			}
 			return Value{}, false, it.finish(wrapped)
 		}
-		publishedRow = normalized.rows[0]
-		// Retain the normalized value until row-budget admission succeeds.
-		// Retrying only publication avoids duplicate nested validation work.
+		// The normalized record is now the retained output; transfer only its
+		// row charge. The schema index remains owned by the iterator until Close.
+		rowReservation.Detach()
+		publishedRow = normalized
 		it.pendingRow = publishedRow
 		it.pendingRowNormalized = true
 	} else if it.pendingRowNormalized {
@@ -518,6 +545,14 @@ func (it *validatingTableIterator) Close() error {
 		it.hasPendingRow = false
 		it.pendingRowNormalized = false
 		it.columns = nil
+		it.columnIndexes = nil
+		if it.indexReservation != nil {
+			if err := it.indexReservation.Release(); err != nil {
+				it.closeErr = errors.Join(it.closeErr, fmt.Errorf("Table iterator schema index release: %w", err))
+			} else {
+				it.indexReservation = nil
+			}
+		}
 	}
 	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, nil)
