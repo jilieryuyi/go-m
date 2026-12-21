@@ -3818,6 +3818,7 @@ func TestResourceManagerNilPoolDiagnosticsAndClose(t *testing.T) {
 			return nil
 		},
 		leases: make(map[uint64]resourceLeaseInfo),
+		changed: make(chan struct{}),
 	}
 	pool.mu.Unlock()
 	manager.mu.Lock()
