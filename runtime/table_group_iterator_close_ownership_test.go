@@ -224,6 +224,10 @@ func TestGroupIteratorsContainChildCleanupStateProbePanics(t *testing.T) {
 			if firstErr == nil || !strings.Contains(firstErr.Error(), "cleanup-state query panicked") {
 				t.Fatalf("first Close() = %v, want contained cleanup-state panic diagnostic", firstErr)
 			}
+			_, nextOK, nextErr := iterator.Next(NewEvaluationContext())
+			if nextOK || !errors.Is(nextErr, closeErr) || !strings.Contains(nextErr.Error(), "cleanup-state query panicked") {
+				t.Fatalf("Next after pending child cleanup = (ok=%t, err=%v), want the pending child diagnostic", nextOK, nextErr)
+			}
 			if !state.tableIteratorCleanupPending() {
 				t.Fatal("Group detached child after cleanup-state probe panic")
 			}
