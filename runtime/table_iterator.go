@@ -2691,7 +2691,7 @@ func (it *projectDistinctTableIterator) fail(err error) error {
 }
 
 func (it *projectDistinctTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.distinct.resourceReservation != nil
+	return it.inner != nil || it.distinct.resourceReservation != nil || it.distinct.pendingEquality != nil
 }
 
 func (it *projectDistinctTableIterator) Close() error {
@@ -2803,7 +2803,7 @@ func (it *distinctTableIterator) releaseState() error {
 }
 
 func (it *distinctTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.resourceReservation != nil
+	return it.inner != nil || it.resourceReservation != nil || it.pendingEquality != nil
 }
 
 func (it *distinctTableIterator) Close() error {
