@@ -814,3 +814,61 @@ func TestValueEqualityTableParentIndexAdvancesOnceAcrossBudgetPause(t *testing.T
 		t.Fatalf("table close calls = (%d,%d), want exactly one each", leftIterator.closeCalls, rightIterator.closeCalls)
 	}
 }
+
+
+// P10-2283: if reserving the child frame fails after both Table rows have
+// been read, keep both rows buffered and leave the parent index untouched.
+func TestValueEqualityTableChildReservationFailurePreservesBufferedRows(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(22831)})
+	leftIterator := &equalityMismatchIterator{rows: []Value{row}}
+	rightIterator := &equalityMismatchIterator{rows: []Value{row}}
+	leftTable, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
+		return leftIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rightTable, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
+		return rightIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	state := newValueEqualityState(TableValue(leftTable), TableValue(rightTable))
+	limited := NewEvaluationContextWithLimits(nil, 100, valueEqualityPairRetainedBytes-1)
+	if equal, err := state.Next(limited); equal || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("limited equality = (%t, %v), want child-frame reservation failure", equal, err)
+	}
+	if len(state.pending) != 1 {
+		t.Fatalf("pending frames after reservation failure = %d, want only Table parent", len(state.pending))
+	}
+	parent := &state.pending[0]
+	if parent.index != 0 || parent.leftTableReady != true || parent.rightTableReady != true {
+		t.Fatalf("Table parent after reservation failure: index=%d ready=%t/%t, want 0/true/true",
+			parent.index, parent.leftTableReady, parent.rightTableReady)
+	}
+	if parent.childFrameReserved {
+		t.Fatal("Table parent marked child frame reserved after failed reservation")
+	}
+	if leftIterator.nextCalls != 1 || rightIterator.nextCalls != 1 {
+		t.Fatalf("Table reads before retry = (%d,%d), want one buffered row each", leftIterator.nextCalls, rightIterator.nextCalls)
+	}
+	if state.pendingReservation == nil || state.pendingReservation.Bytes() != 0 {
+		t.Fatalf("reservation after failed reserve = %#v, want zero-byte retryable reservation", state.pendingReservation)
+	}
+
+	equal, err := state.Next(NewEvaluationContext())
+	if err != nil || !equal {
+		t.Fatalf("resumed equality = (%t, %v), want (true, nil)", equal, err)
+	}
+	if leftIterator.nextCalls != 2 || rightIterator.nextCalls != 2 {
+		t.Fatalf("Table reads after resume = (%d,%d), want buffered row reuse plus EOF probe", leftIterator.nextCalls, rightIterator.nextCalls)
+	}
+	if leftIterator.closeCalls != 1 || rightIterator.closeCalls != 1 {
+		t.Fatalf("Table close calls = (%d,%d), want exactly one each", leftIterator.closeCalls, rightIterator.closeCalls)
+	}
+	if state.pendingReservation != nil {
+		t.Fatal("retained reservation remained after successful resume")
+	}
+}
