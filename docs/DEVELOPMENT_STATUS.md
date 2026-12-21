@@ -1,3 +1,10 @@
+## P10-2252 execution-path recheck (2026-12-21)
+
+- Rechecked exact implementation/test HEAD `70e4fe289e91c7f6b5f96edc7b0242198c0e9ed1`: its push workflow run [50704914056](https://github.com/jilieryuyi/go-m/actions/runs/50704914056) remains pending and the Jobs API currently returns no jobs. No CI step or test result is evidenced.
+- Rechecked the workflow definition: it still requires repository-wide gofmt, `go test -count=1 ./...`, `go vet ./...`, `go test -race -count=1 ./...`, pinned Unicode regeneration/comparison, and all configured fuzz campaigns. No gate was weakened.
+- The available execution container has Go 1.23.2, but the repository is not mounted and outbound DNS/network access to GitHub is unavailable, so this environment cannot run the project checks against the exact HEAD. This is an execution-environment limitation, not a passing local validation.
+- The sparse normalization implementation and consolidated benchmark remain committed; no measured performance claim is made. P10-2252 remains implemented but unverified. Resume source-level follow-up only when a reproducible checkout/runner is available; continue diagnosing the independent Actions dispatch blocker in Issue #2.
+
 ## P10-2252 sparse lazy-row allocation follow-up (2026-12-21)
 
 - Reworked lazy normalization to copy only present Lazy Record fields, sort that compact slice by cached schema index, detect adjacent duplicate columns, and validate required columns without allocating a schema-width slot array.
