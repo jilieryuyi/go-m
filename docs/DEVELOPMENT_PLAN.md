@@ -40,3 +40,12 @@
 - [ ] Obtain current-HEAD Unit/Race/Fuzz jobs and classify exact failures before making broad runtime changes. Old job log blobs are no longer retrievable for Race/Fuzz; do not infer their outcome.
 - [ ] Once exact-head CI starts, fix root causes in focused batches, keep module tests together, and preserve assertions.
 - Status: 3/5 checkpoints complete (60%); CI evidence reconciled, exact-head validation remains blocked by Pending/no Jobs.
+
+
+## P10-2438 — Equality cursor cleanup diagnostic lifetime and mixed-frame ownership (2026-12-22)
+
+- [x] Review the current-main fix in `runtime/evaluator.go`: only cleanup failures whose child reports cleanup complete are retained in the historical `cleanupErr`; retryable children remain attached and their attempt-local errors are returned without becoming sticky after successful recovery.
+- [x] Cross-check existing regressions in `runtime/evaluator_value_equality_staggered_cleanup_test.go`: completed sibling diagnostics survive pending-child retries, retryable diagnostics do not become historical, terminal comparison errors remain stable, reservation refunds remain independently retryable, and all 62 mixed three-frame cleanup layouts are covered.
+- [x] Confirm the existing tests already cover the change; no duplicate test file or new test file is needed. The implementation is committed as `afc5a4afc7853e1e4f93e952ed6b9c21fd924a14`.
+- [ ] Obtain exact-HEAD Unit, Race, Vet, Fuzz, Unicode and Runner-smoke evidence; inspect job logs and correct any actionable failures without weakening assertions.
+- Status: 3/4 checkpoints complete (75%); implementation and regression-contract review complete, exact-HEAD CI remains Pending with zero allocated jobs.
