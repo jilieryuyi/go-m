@@ -672,6 +672,25 @@ func TestMSourceTableViewOnJoinFallsBackToRightHandlerAfterLeftError(t *testing.
 	}
 }
 
+
+func TestMSourceTableViewOnJoinFallsBackLocallyWhenBothHandlersFail(t *testing.T) {
+	source := `let
+		left = Table.FromRecords({[id = 1, leftValue = "left-a"], [id = 2, leftValue = "left-b"]}),
+		right = Table.FromRecords({[key = 1, rightValue = "right-a"], [key = 3, rightValue = "right-c"]}),
+		leftView = Table.View(left, [OnJoin = (joinSide as number, leftTable as table, rightTable as table, joinKeys as list, joinKind as number) =>
+			error "left-side folding unavailable"]),
+		rightView = Table.View(right, [OnJoin = (joinSide as number, leftTable as table, rightTable as table, joinKeys as list, joinKind as number) =>
+			if joinSide = 1 and List.Count(joinKeys) = 1 and joinKeys{0} = "key" and joinKind = 0
+			then error "right-side folding unavailable"
+			else error "unexpected right-side OnJoin arguments"])
+	in
+		Table.RowCount(Table.Join(leftView, "id", rightView, "key"))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "1" {
+		t.Fatalf("local Join fallback after both OnJoin handlers fail=%v, want 1", value)
+	}
+}
+
 func TestMSourceTableViewOnJoinRightSideRejectsIncompatibleSchemaAndFallsBack(t *testing.T) {
 	source := `let
 		left = Table.FromRecords({[id = 1, leftValue = "a"], [id = 2, leftValue = "b"]}),

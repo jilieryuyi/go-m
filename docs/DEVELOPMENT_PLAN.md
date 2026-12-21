@@ -430,3 +430,10 @@
 - [x] Add an M-source integration regression where the left OnJoin raises an ordinary error and the right OnJoin successfully handles the join with side-specific keys.
 - [ ] Run gofmt, focused Table.View/Join tests and exact-HEAD Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke; inspect CI jobs and logs.
 - Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.
+
+## P10-2485 — Table.View OnJoin local fallback after both handlers fail (2026-12-22)
+
+- [x] Inspect the join dispatch path: left and right handlers are attempted in order; if neither returns a compatible result, the precomputed local join is retained.
+- [x] Add an M-source regression where both handlers decline folding via ordinary errors and the local inner join returns the matching row.
+- [ ] Run gofmt, focused Table.View/Join tests and exact-HEAD Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke; inspect CI jobs and logs.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.

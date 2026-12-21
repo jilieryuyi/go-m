@@ -294,3 +294,9 @@
 - Added a regression where the left view's OnJoin raises a normal folding error and the right view validates side 1, its own key list and inner-join kind before returning a valid join.
 - Reused `runtime/m_source_table_view_integration_test.go`; no extra test file or production change. Exact-HEAD CI for the prior commit remains Pending with zero jobs, so validation is not claimed.
 - P10-2484: 2/3 (67%).
+
+## 2026-12-22 continuation — P10-2485 OnJoin local fallback
+
+- Added a shared M-source integration regression where the left and right OnJoin callbacks both report ordinary folding failures; the normal local inner join must still return the matching row.
+- Reused `runtime/m_source_table_view_integration_test.go`; no extra test file or production change. Latest prior exact-HEAD CI run 50864081470 remained Pending with zero jobs when inspected.
+- P10-2485: 2/3 (67%).
