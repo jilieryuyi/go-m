@@ -17,7 +17,7 @@ func TestMatchingRowsRetainsComparerDecisionWhenCallbackCancels(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	comparerCalls := 0
 	comparer := FunctionValue(&NativeFunction{
-		Name: "CancelAfterMatch",
+		Name:       "CancelAfterMatch",
 		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
 		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
 			comparerCalls++
@@ -59,37 +59,55 @@ func TestMatchingRowsResumesUnaryKeySelectorBetweenArguments(t *testing.T) {
 	newRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(8)})
 	sourceRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(4)})
 	table, err := NewTable([]TableColumn{{Name: "id"}}, []Value{sourceRow})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	host, cancel := context.WithCancel(context.Background())
 	selectorCalls := 0
 	selector := FunctionValue(&NativeFunction{
-		Name: "CancelFirstKey",
+		Name:       "CancelFirstKey",
 		Parameters: []NativeParameter{{Name: "row"}},
 		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
 			selectorCalls++
-			if selectorCalls == 1 { cancel() }
+			if selectorCalls == 1 {
+				cancel()
+			}
 			value, found := args[0].Field("id")
-			if !found { return Value{}, errors.New("id field missing") }
+			if !found {
+				return Value{}, errors.New("id field missing")
+			}
 			return value, nil
 		},
 	})
 	result, err := table.ReplaceMatchingRowsLazy(NewEvaluationContext(), []Value{ListValue(oldRow, newRow)}, selector)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := result.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer iterator.Close()
 
 	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
 		t.Fatalf("first Next=(ok=%v, err=%v), want cancellation after source key", ok, err)
 	}
-	if selectorCalls != 1 { t.Fatalf("selector calls after cancellation=%d, want 1", selectorCalls) }
+	if selectorCalls != 1 {
+		t.Fatalf("selector calls after cancellation=%d, want 1", selectorCalls)
+	}
 
 	got, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("retry Next=(ok=%v, err=%v), want replacement", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("retry Next=(ok=%v, err=%v), want replacement", ok, err)
+	}
 	id, found, err := got.FieldWithContext("id", NewEvaluationContext())
-	if err != nil || !found || id.String() != "8" { t.Fatalf("replacement id=%v found=%v err=%v, want 8", id, found, err) }
-	if selectorCalls != 2 { t.Fatalf("selector calls after retry=%d, want 2 (one per key)", selectorCalls) }
+	if err != nil || !found || id.String() != "8" {
+		t.Fatalf("replacement id=%v found=%v err=%v, want 8", id, found, err)
+	}
+	if selectorCalls != 2 {
+		t.Fatalf("selector calls after retry=%d, want 2 (one per key)", selectorCalls)
+	}
 }
 
 func TestMatchingRowsResumesMultiColumnComparisonAfterFieldCancellation(t *testing.T) {
@@ -117,11 +135,17 @@ func TestMatchingRowsResumesMultiColumnComparisonAfterFieldCancellation(t *testi
 	source, err := NewLazyTable([]TableColumn{{Name: "a"}, {Name: "b"}}, func() (TableRowIterator, error) {
 		return &countingTransformRowsIterator{rows: []Value{sourceRow}}, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	result, err := source.ReplaceMatchingRowsLazy(NewEvaluationContext(), []Value{ListValue(oldRow, newRow)}, NullValue())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := result.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer iterator.Close()
 
 	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
@@ -131,7 +155,9 @@ func TestMatchingRowsResumesMultiColumnComparisonAfterFieldCancellation(t *testi
 		t.Fatalf("field evaluations after cancellation=%v, want a=1 b=1", leftCalls)
 	}
 	got, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("retry Next=(ok=%v, err=%v), want replacement", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("retry Next=(ok=%v, err=%v), want replacement", ok, err)
+	}
 	for name, want := range map[string]string{"a": "10", "b": "20"} {
 		value, found, err := got.FieldWithContext(name, NewEvaluationContext())
 		if err != nil || !found || value.String() != want {
@@ -152,7 +178,9 @@ func TestMatchingRowsResumesNestedCompositeEqualityAfterCancellation(t *testing.
 	})})
 	second := lazyListValue([]*Thunk{NewThunk(func(*EvaluationContext) (Value, error) {
 		secondCalls++
-		if secondCalls == 1 { cancel() }
+		if secondCalls == 1 {
+			cancel()
+		}
 		return NumberFromInt64(2), nil
 	})})
 	sourceKey := ListValue(first, second)
@@ -163,11 +191,17 @@ func TestMatchingRowsResumesNestedCompositeEqualityAfterCancellation(t *testing.
 	source, err := NewLazyTable([]TableColumn{{Name: "key"}}, func() (TableRowIterator, error) {
 		return &countingTransformRowsIterator{rows: []Value{sourceRow}}, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	result, err := source.ReplaceMatchingRowsLazy(NewEvaluationContext(), []Value{ListValue(oldRow, newRow)}, NullValue())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := result.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer iterator.Close()
 
 	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
@@ -177,7 +211,9 @@ func TestMatchingRowsResumesNestedCompositeEqualityAfterCancellation(t *testing.
 		t.Fatalf("nested thunk calls after cancellation: first=%d second=%d, want 1/1", firstCalls, secondCalls)
 	}
 	got, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("retry Next=(ok=%v, err=%v), want replacement", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("retry Next=(ok=%v, err=%v), want replacement", ok, err)
+	}
 	value, found, err := got.FieldWithContext("key", NewEvaluationContext())
 	if err != nil || !found || value.String() != "replaced" {
 		t.Fatalf("replacement key=%v found=%v err=%v", value, found, err)
@@ -186,7 +222,6 @@ func TestMatchingRowsResumesNestedCompositeEqualityAfterCancellation(t *testing.
 		t.Fatalf("nested thunk calls after retry: first=%d second=%d, want 1/2", firstCalls, secondCalls)
 	}
 }
-
 
 func TestMatchingRowsCommitsFalseComparerDecisionBeforeCancellation(t *testing.T) {
 	firstOld := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(99)})
@@ -202,7 +237,7 @@ func TestMatchingRowsCommitsFalseComparerDecisionBeforeCancellation(t *testing.T
 	host, cancel := context.WithCancel(context.Background())
 	comparerCalls := 0
 	comparer := FunctionValue(&NativeFunction{
-		Name: "CancelAfterNonMatch",
+		Name:       "CancelAfterNonMatch",
 		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
 		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
 			comparerCalls++
@@ -250,7 +285,6 @@ func TestMatchingRowsCommitsFalseComparerDecisionBeforeCancellation(t *testing.T
 	}
 }
 
-
 func TestRemoveMatchingRowsCommitsFalseComparerDecisionBeforeCancellation(t *testing.T) {
 	firstOld := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(99)})
 	secondOld := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
@@ -263,7 +297,7 @@ func TestRemoveMatchingRowsCommitsFalseComparerDecisionBeforeCancellation(t *tes
 	host, cancel := context.WithCancel(context.Background())
 	comparerCalls := 0
 	comparer := FunctionValue(&NativeFunction{
-		Name: "CancelAfterRemoveNonMatch",
+		Name:       "CancelAfterRemoveNonMatch",
 		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
 		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
 			comparerCalls++
@@ -303,7 +337,6 @@ func TestRemoveMatchingRowsCommitsFalseComparerDecisionBeforeCancellation(t *tes
 	}
 }
 
-
 func TestMatchingRowsPreservesSourceWhenAllRulesMissAcrossCancellation(t *testing.T) {
 	for _, operation := range []string{"remove", "replace"} {
 		t.Run(operation, func(t *testing.T) {
@@ -318,7 +351,7 @@ func TestMatchingRowsPreservesSourceWhenAllRulesMissAcrossCancellation(t *testin
 			host, cancel := context.WithCancel(context.Background())
 			comparerCalls := 0
 			comparer := FunctionValue(&NativeFunction{
-				Name: "CancelAfterAllMisses",
+				Name:       "CancelAfterAllMisses",
 				Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
 				Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
 					comparerCalls++
@@ -374,7 +407,6 @@ func TestMatchingRowsPreservesSourceWhenAllRulesMissAcrossCancellation(t *testin
 	}
 }
 
-
 func TestMatchingRowsIteratorsKeepIndependentProgress(t *testing.T) {
 	sourceRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
 	oldRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
@@ -386,7 +418,7 @@ func TestMatchingRowsIteratorsKeepIndependentProgress(t *testing.T) {
 
 	comparerCalls := 0
 	comparer := FunctionValue(&NativeFunction{
-		Name: "CountIndependentComparisons",
+		Name:       "CountIndependentComparisons",
 		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
 		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
 			comparerCalls++
@@ -437,11 +469,10 @@ func TestMatchingRowsIteratorsKeepIndependentProgress(t *testing.T) {
 	}
 }
 
-
 type closeTrackingMatchingRowsIterator struct {
-	rows  	[]Value
-	index 	int
-	closed	bool
+	rows   []Value
+	index  int
+	closed bool
 }
 
 func (it *closeTrackingMatchingRowsIterator) Next(*EvaluationContext) (Value, bool, error) {
@@ -524,7 +555,6 @@ func TestMatchingRowsCloseReleasesPendingStateAndClosesSource(t *testing.T) {
 	}
 }
 
-
 func TestMatchingRowsResumesNestedEqualityAfterRowBudgetExhaustion(t *testing.T) {
 	sourceNested := equalityRecord(t,
 		RecordField{Name: "inner", Value: NumberFromInt64(7)},
@@ -587,43 +617,56 @@ func TestMatchingRowsResumesNestedEqualityAfterRowBudgetExhaustion(t *testing.T)
 	}
 }
 
-
 func TestMatchingRowsDoesNotCommitComparerDecisionOnOrdinaryError(t *testing.T) {
 	oldRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
 	newRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(9)})
 	sourceRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
 	table, err := NewTable([]TableColumn{{Name: "id"}}, []Value{sourceRow})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	callbackErr := errors.New("temporary comparer failure")
 	comparerCalls := 0
 	comparer := FunctionValue(&NativeFunction{
-		Name: "FailOnceComparer",
+		Name:       "FailOnceComparer",
 		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
 		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
 			comparerCalls++
-			if comparerCalls == 1 { return Value{}, callbackErr }
+			if comparerCalls == 1 {
+				return Value{}, callbackErr
+			}
 			return LogicalValue(true), nil
 		},
 	})
 	result, err := table.ReplaceMatchingRowsLazy(NewEvaluationContext(), []Value{ListValue(oldRow, newRow)}, comparer)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := result.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer iterator.Close()
 
 	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok || !errors.Is(nextErr, callbackErr) {
 		t.Fatalf("first Next=(ok=%v, err=%v), want original comparer error", ok, nextErr)
 	}
-	if comparerCalls != 1 { t.Fatalf("comparer calls after error=%d, want 1", comparerCalls) }
+	if comparerCalls != 1 {
+		t.Fatalf("comparer calls after error=%d, want 1", comparerCalls)
+	}
 
 	got, ok, nextErr := iterator.Next(NewEvaluationContext())
-	if nextErr != nil || !ok { t.Fatalf("retry Next=(ok=%v, err=%v), want replacement", ok, nextErr) }
+	if nextErr != nil || !ok {
+		t.Fatalf("retry Next=(ok=%v, err=%v), want replacement", ok, nextErr)
+	}
 	id, found, fieldErr := got.FieldWithContext("id", NewEvaluationContext())
 	if fieldErr != nil || !found || id.String() != "9" {
 		t.Fatalf("replacement id=%v found=%v err=%v, want 9", id, found, fieldErr)
 	}
-	if comparerCalls != 2 { t.Fatalf("comparer calls after retry=%d, want 2", comparerCalls) }
+	if comparerCalls != 2 {
+		t.Fatalf("comparer calls after retry=%d, want 2", comparerCalls)
+	}
 }
 
 func TestMatchingRowsRetainsSuccessfulKeySelectorWhenLookupSelectorErrors(t *testing.T) {
@@ -631,34 +674,48 @@ func TestMatchingRowsRetainsSuccessfulKeySelectorWhenLookupSelectorErrors(t *tes
 	newRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(8)})
 	sourceRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(4)})
 	table, err := NewTable([]TableColumn{{Name: "id"}}, []Value{sourceRow})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	callbackErr := errors.New("temporary lookup key failure")
 	selectorCalls := 0
 	selector := FunctionValue(&NativeFunction{
-		Name: "FailOnceLookupKey",
+		Name:       "FailOnceLookupKey",
 		Parameters: []NativeParameter{{Name: "row"}},
 		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
 			selectorCalls++
-			if selectorCalls == 2 { return Value{}, callbackErr }
+			if selectorCalls == 2 {
+				return Value{}, callbackErr
+			}
 			value, found := args[0].Field("id")
-			if !found { return Value{}, errors.New("id field missing") }
+			if !found {
+				return Value{}, errors.New("id field missing")
+			}
 			return value, nil
 		},
 	})
 	result, err := table.ReplaceMatchingRowsLazy(NewEvaluationContext(), []Value{ListValue(oldRow, newRow)}, selector)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := result.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer iterator.Close()
 
 	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok || !errors.Is(nextErr, callbackErr) {
 		t.Fatalf("first Next=(ok=%v, err=%v), want lookup selector error", ok, nextErr)
 	}
-	if selectorCalls != 2 { t.Fatalf("selector calls after error=%d, want source and lookup calls", selectorCalls) }
+	if selectorCalls != 2 {
+		t.Fatalf("selector calls after error=%d, want source and lookup calls", selectorCalls)
+	}
 
 	got, ok, nextErr := iterator.Next(NewEvaluationContext())
-	if nextErr != nil || !ok { t.Fatalf("retry Next=(ok=%v, err=%v), want replacement", ok, nextErr) }
+	if nextErr != nil || !ok {
+		t.Fatalf("retry Next=(ok=%v, err=%v), want replacement", ok, nextErr)
+	}
 	id, found, fieldErr := got.FieldWithContext("id", NewEvaluationContext())
 	if fieldErr != nil || !found || id.String() != "8" {
 		t.Fatalf("replacement id=%v found=%v err=%v, want 8", id, found, fieldErr)
@@ -667,7 +724,6 @@ func TestMatchingRowsRetainsSuccessfulKeySelectorWhenLookupSelectorErrors(t *tes
 		t.Fatalf("selector calls after retry=%d, want 3 (successful source selector must not repeat)", selectorCalls)
 	}
 }
-
 
 // A completed Close owns the iterator's stable result; a later caller cancellation must not mask it.
 func TestMatchingRowsClosedResultPrecedesLaterCancellation(t *testing.T) {
@@ -697,7 +753,7 @@ func TestMatchingRowsClosedResultPrecedesLaterCancellation(t *testing.T) {
 
 func TestMatchingRowsComparerRejectsNonLogicalResult(t *testing.T) {
 	comparer := FunctionValue(&NativeFunction{
-		Name: "NonLogicalComparer",
+		Name:       "NonLogicalComparer",
 		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
 		Contextual: func([]Value, *EvaluationContext) (Value, error) {
 			return TextValue("not logical"), nil
