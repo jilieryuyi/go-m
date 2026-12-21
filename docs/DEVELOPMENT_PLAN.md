@@ -1272,3 +1272,12 @@
 - [x] Add a colocated regression: Close cleanup fails, the waiting RetryCleanup wakes, retries the same entry, succeeds, and leaves no retained failed entry.
 - [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit, Vet, Race and exact-HEAD CI; fix actionable failures.
 - Status: 3/4 checkpoints complete (75%); regression committed, validation pending.
+
+
+## P10-2524 — Recheck ResourceManager.Close cancellation under lock (2026-12-22)
+
+- [x] Audit the manager Close gate-to-mutex transition for cancellation races.
+- [x] Recheck ctx.Err() while holding m.mu immediately before setting m.closed and recording manager-close.
+- [x] Add a colocated deterministic regression that cancels while Close contends for m.mu and verifies no shutdown state or audit event is committed.
+- [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, Vet, Race and exact-HEAD CI; repair actionable failures.
+- Status: 3/4 checkpoints complete (75%); implementation and regression committed, exact-HEAD validation pending.
