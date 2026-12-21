@@ -34,6 +34,48 @@ func TestResourceManagerSharesResourcesAcrossSessions(t *testing.T) {
 }
 
 // Manager shutdown must stop visiting pools when a pool cleanup cancels its context.
+func TestResourceManagerCloseChecksCancellationAfterLockWait(t *testing.T) {
+	manager := NewResourceManager()
+	manager.closeGate = make(chan struct{}, 1)
+	base, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ctx := &closeObservedContext{
+		Context: base,
+		atCheck: make(chan struct{}),
+		proceed: make(chan struct{}),
+	}
+	done := make(chan error, 1)
+	go func() { done <- manager.Close(ctx) }()
+	select {
+	case <-ctx.atCheck:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Close did not reach the gate-level cancellation check")
+	}
+
+	// Pause after the gate-level check and cancel while Close contends on mu.
+	manager.mu.Lock()
+	close(ctx.proceed)
+	cancel()
+	manager.mu.Unlock()
+
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("Close error = %v, want context.Canceled", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Close did not return after cancellation")
+	}
+	if stats := manager.Stats(); stats.Closed {
+		t.Fatalf("manager became closed after canceled Close: %+v", stats)
+	}
+	for _, event := range manager.AuditEvents(0) {
+		if event.Action == "manager-close" {
+			t.Fatal("canceled Close recorded a manager-close event")
+		}
+	}
+}
+
 func TestResourceManagerCloseStopsAfterPoolCleanupCancellation(t *testing.T) {
 	manager := NewResourceManager()
 	ctx, cancel := context.WithCancel(context.Background())
