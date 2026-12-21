@@ -365,3 +365,56 @@ func TestWALRetentionIntentV1RequiresPreparedInitialPhase(t *testing.T) {
 		})
 	}
 }
+
+
+func TestWALRetentionIntentV1RetriesPublishedPhaseAfterDirectorySyncFailure(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	prepared := validWALRetentionIntentForTestV1()
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, prepared); err != nil {
+		t.Fatal(err)
+	}
+
+	published := prepared
+	published.Phase = ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1
+	published.UpdatedAt = prepared.UpdatedAt.Add(time.Second)
+	syncErr := errors.New("injected phase directory sync failure")
+	calls := 0
+	err := saveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, published, func(string) error {
+		calls++
+		return syncErr
+	})
+	if !errors.Is(err, syncErr) {
+		t.Fatalf("phase publication error=%v, want directory sync failure", err)
+	}
+	if calls != 1 {
+		t.Fatalf("directory sync called %d times, want 1", calls)
+	}
+
+	visible, err := LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir)
+	if err != nil {
+		t.Fatalf("load atomically installed phase after uncertain sync: %v", err)
+	}
+	if visible.Phase != ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1 {
+		t.Fatalf("visible phase=%q, want manifest_published", visible.Phase)
+	}
+
+	calls = 0
+	err = saveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, published, func(string) error {
+		calls++
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("idempotent retry did not confirm directory durability: %v", err)
+	}
+	if calls != 1 {
+		t.Fatalf("retry directory sync called %d times, want 1", calls)
+	}
+	confirmed, err := LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if confirmed != published {
+		t.Fatalf("retry changed durable phase: got %+v want %+v", confirmed, published)
+	}
+}
