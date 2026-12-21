@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"sync"
 	"testing"
 )
 
@@ -155,4 +156,100 @@ func TestTransformRowsRetriesPendingSourceCloseAfterTerminalPublication(t *testi
 		t.Fatalf("third ListItem error=%v, want stable cached terminal diagnostics", thirdErr)
 	}
 	if source.closeCalls != 2 { t.Fatalf("Close calls after cached failure=%d, want 2", source.closeCalls) }
+}
+
+
+type concurrentRetryTransformRowsCloseIterator struct {
+	mu sync.Mutex
+	nextCalls int
+	closeCalls int
+	readErr error
+	closeErr error
+	closeStarted chan struct{}
+	releaseFirst chan struct{}
+}
+
+func (it *concurrentRetryTransformRowsCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.mu.Lock()
+	it.nextCalls++
+	it.mu.Unlock()
+	return Value{}, false, it.readErr
+}
+
+func (it *concurrentRetryTransformRowsCloseIterator) Close() error {
+	it.mu.Lock()
+	it.closeCalls++
+	attempt := it.closeCalls
+	it.mu.Unlock()
+	if attempt == 1 {
+		close(it.closeStarted)
+		<-it.releaseFirst
+		return it.closeErr
+	}
+	return nil
+}
+
+func (it *concurrentRetryTransformRowsCloseIterator) tableIteratorCleanupPending() bool {
+	it.mu.Lock()
+	defer it.mu.Unlock()
+	return it.closeCalls == 1
+}
+
+func TestTransformRowsSerializesConcurrentTerminalCleanupRetries(t *testing.T) {
+	readErr := errors.New("terminal source read failure")
+	closeErr := errors.New("first source close attempt failed")
+	source := &concurrentRetryTransformRowsCloseIterator{
+		readErr: readErr,
+		closeErr: closeErr,
+		closeStarted: make(chan struct{}),
+		releaseFirst: make(chan struct{}),
+	}
+	opens := 0
+	table, err := NewLazyTable([]TableColumn{{Name:"id"}}, func() (TableRowIterator, error) {
+		opens++
+		return source, nil
+	})
+	if err != nil { t.Fatal(err) }
+	identity := FunctionValue(&NativeFunction{
+		Name:"Identity",
+		Parameters:[]NativeParameter{{Name:"row"}},
+		Implementation:func(args []Value) (Value, error) { return args[0], nil },
+	})
+	result, err := tableTransformRows([]Value{TableValue(table), identity}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+
+	firstDone := make(chan error, 1)
+	go func() {
+		_, err := result.ListItem(NewEvaluationContext(), 0)
+		firstDone <- err
+	}()
+	<-source.closeStarted
+
+	secondStarted := make(chan struct{})
+	secondDone := make(chan error, 1)
+	go func() {
+		close(secondStarted)
+		_, err := result.ListItem(NewEvaluationContext(), 0)
+		secondDone <- err
+	}()
+	<-secondStarted
+	close(source.releaseFirst)
+
+	firstErr := <-firstDone
+	if !errors.Is(firstErr, readErr) || !errors.Is(firstErr, closeErr) {
+		t.Fatalf("first concurrent ListItem error=%v, want source and first-close errors", firstErr)
+	}
+	secondErr := <-secondDone
+	if !errors.Is(secondErr, readErr) {
+		t.Fatalf("second concurrent ListItem error=%v, want cached source error", secondErr)
+	}
+	if errors.Is(secondErr, closeErr) {
+		t.Fatalf("second concurrent ListItem retained recovered attempt-local close error: %v", secondErr)
+	}
+	source.mu.Lock()
+	nextCalls, closeCalls := source.nextCalls, source.closeCalls
+	source.mu.Unlock()
+	if opens != 1 || nextCalls != 1 || closeCalls != 2 {
+		t.Fatalf("opens/Next/Close=%d/%d/%d, want 1/1/2", opens, nextCalls, closeCalls)
+	}
 }
