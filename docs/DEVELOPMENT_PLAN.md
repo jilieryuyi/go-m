@@ -2092,3 +2092,13 @@
 - [x] Add a colocated regression proving a replaced lock directory survives the original owner's release attempt.
 - [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); implementation and regression authored, execution pending. Stale lock reclamation remains deliberately disabled: safe lease/owner liveness semantics are not yet defined.
+
+
+## P10-2619 — WAL Manifest initialization lock release error propagation (2026-12-22)
+
+- [x] Trace the file-store constructor's lock lifecycle and identify that its deferred release discarded errors, unlike Load and CompareAndSwap which join release failures into their return errors.
+- [x] Change initialization to propagate the lock-release failure and return no usable store when the lock cannot be released; preserve any primary initialization error with errors.Join.
+- [x] Add a colocated Runtime regression for simultaneous initialization and lock-release failures, asserting both causes remain discoverable and the store is rejected.
+- [ ] Run gofmt, the focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; fix actionable failures.
+- Status: 3/4 checkpoints complete (75%); source fix and colocated regression committed; runner-backed validation pending.
+- CI note: GitHub file API commits do not execute local Go tests. Do not mark validation complete until a runner checks the resulting exact HEAD.
