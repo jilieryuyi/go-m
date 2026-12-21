@@ -5258,3 +5258,12 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Run canonical gofmt and focused NestedJoin/Expand tests; local execution is not currently available, so formatting and behavior remain CI-gated.
 - [ ] Run focused NestedJoin/Expand tests and all exact-HEAD Unit, Vet, Race, configured Fuzz, Unicode and Runner gates; classify failures by root cause without weakening assertions.
 - Status: 4/6 checkpoints complete (67%); assertion correction is committed, formatting/focused execution and exact-HEAD validation remain open. No new test file. Whole-project estimate remains 43–53% (central 48%, low confidence).
+
+
+## P10-2409 — Correct lazy RemoveRows regression consumption boundary (2026-12-21)
+
+- [x] Inspect Race failure `TestRemoveRowsLazyOffsetBeyondEndPreservesAllRows` and confirm `RemoveRowsLazy` returns a lazy table.
+- [x] Inspect `Table.Rows()`: it intentionally exposes only already-materialized backing rows and returns an empty slice for lazy tables; it is not a lazy consumption API.
+- [x] Correct the existing regression in `runtime/table_remove_rows_lazy_test.go` to call `Materialize` before asserting output rows, preserving the intended offset-beyond-end behavior check.
+- [ ] Run gofmt and focused RemoveRows lazy tests; run exact-HEAD Unit/Race/Vet/Fuzz/Unicode/Runner gates.
+- Status: 3/4 investigation-and-correction checkpoints complete (75%); exact-HEAD execution remains pending. No new test file and no production behavior was changed for this test-contract mismatch.

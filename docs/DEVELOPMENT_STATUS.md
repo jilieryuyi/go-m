@@ -3925,3 +3925,10 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Updated existing `runtime/m_source_nested_join_expand_cancel_retry_test.go`: unmatched empty nested table now verifies primitive payload `TypeName == "text"` instead of requiring optional structural `Type != nil`. No new test file and all surrounding laziness/iteration checks retained.
 - Exact-HEAD Go #25016 (`50813285690`) was queued at inspection with no jobs yet. #25011 still had Runner smoke success only; Unicode/Fuzz/Unit/Vet+Race remained queued. No quality gate is marked passed based on queue state.
 - P10-2408 assertion correction committed; canonical gofmt, focused test execution and full exact-HEAD validation remain open. Local Go execution unavailable because GitHub DNS resolution failed in this environment.
+
+
+## 2026-12-21 checkpoint — Lazy RemoveRows test contract corrected
+
+- Race baseline #25006 exposed `TestRemoveRowsLazyOffsetBeyondEndPreservesAllRows` reporting zero rows. Inspection showed the test called `Rows()` on the lazy result; `Rows()` only copies materialized backing storage, while lazy tables must be consumed through `Materialize`/iterator APIs.
+- Updated the same existing `runtime/table_remove_rows_lazy_test.go` to materialize before checking the two expected rows. No production code changed and no new test file was added.
+- Commit: `bda43381b1d0a6ec523327cd3435304b52e2e474`. Exact-HEAD Go #25018 (`50813577399`) was pending at inspection; no job result yet.

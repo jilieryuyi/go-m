@@ -1,3 +1,8 @@
+## 2026-12-21 — P10-2409 lazy RemoveRows test contract correction
+
+- Corrected the existing RemoveRows lazy regression to consume the lazy result with `Materialize` before inspecting rows. This aligns the test with `Table.Rows()` semantics and does not mask a production bug.
+- Commit: `bda43381b1d0a6ec523327cd3435304b52e2e474`; Go #25018 pending, no exact-HEAD test evidence yet.
+
 ## 2026-12-21 — P10-2408 NestedJoin assertion correction committed
 
 - Commit `a09c3f09275a3ad5f0d7cfd72469b021d5d572aa` updates the existing NestedJoin cancellation/retry test file: unmatched primitive payload schema is checked via `TypeName == "text"`, not optional structural `Type`.
