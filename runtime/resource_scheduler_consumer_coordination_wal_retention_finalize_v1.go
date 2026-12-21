@@ -276,8 +276,18 @@ func recoverQuarantinedWALRetentionSegmentV1(
 		if err != nil { return found, fmt.Errorf("finish quarantined WAL segment %q: %w", segment.ID, err) }
 		if removed {
 			found = true
-			if err := removeWALRetentionQuarantineDirectoryIfUnchangedV1(quarantineDir, quarantineDirInfo, removeFile); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return found, fmt.Errorf("remove recovered empty WAL quarantine %q: %w", quarantineDir, err)
+			// A quarantine directory can contain more than one selected
+			// segment after a crash or a grouped recovery attempt. Retire it
+			// only after the current entry is gone and the directory is empty;
+			// otherwise preserve the remaining candidates for their own pass.
+			remaining, readErr := os.ReadDir(quarantineDir)
+			if readErr != nil {
+				return found, fmt.Errorf("inspect recovered WAL quarantine %q before cleanup: %w", quarantineDir, readErr)
+			}
+			if len(remaining) == 0 {
+				if err := removeWALRetentionQuarantineDirectoryIfUnchangedV1(quarantineDir, quarantineDirInfo, removeFile); err != nil && !errors.Is(err, os.ErrNotExist) {
+					return found, fmt.Errorf("remove recovered empty WAL quarantine %q: %w", quarantineDir, err)
+				}
 			}
 			if err := syncDirectory(directory); err != nil {
 				return found, fmt.Errorf("sync directory after recovering quarantined WAL segment: %w", err)
