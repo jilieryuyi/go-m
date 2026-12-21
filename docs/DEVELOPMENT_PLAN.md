@@ -1593,3 +1593,10 @@
 - [x] Add a colocated regression in runtime/resource_manager_test.go: cancel the context while targeted cleanup is blocked, assert context.Canceled and retained failed-entry accounting, then retry successfully and validate the manager.
 - [ ] Run gofmt, focused targeted-retry cancellation regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
+
+## P10-2563 — Targeted cleanup retry panic preserves recoverable failure (2026-12-22)
+
+- [x] Audit panic coverage: manager-wide recovery and dependency cleanup retry cover panic retention, but a direct targeted RetryCleanup callback panic lacked an isolated regression.
+- [x] Add a colocated regression in runtime/resource_manager_test.go: panic during the targeted retry, assert the panic is surfaced as an error and the failed entry remains valid, then retry successfully and verify the manager drains.
+- [ ] Run gofmt, focused targeted-retry panic regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
