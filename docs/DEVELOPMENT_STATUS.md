@@ -1,3 +1,7 @@
+## P10-2317 — Retry only the failed nested Equality cleanup child (2026-12-21)
+
+Added a regression to the existing Group nested-key Equality test file for asymmetric cleanup: the left child fails Close once while the right child succeeds. The test requires the retry to invoke only the left child, preserve LazyTable factory counts, and remain idempotent. No new test file or production code was added. Executable validation remains pending.
+
 ## P10-2316 — Retry transient nested Equality cleanup failures (2026-12-21)
 
 Added one-shot Close failures to the existing Group nested-key test fixture and a regression proving the first Group Close surfaces both child errors, a second Close completes cleanup, and later Close calls do not replay successful cleanup. Lazy factories are not recreated. No new test file or production code was added. Executable validation remains pending.
