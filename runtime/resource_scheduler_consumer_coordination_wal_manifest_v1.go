@@ -423,6 +423,10 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) loadUnlocked() (Res
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&manifest); err != nil { return manifest, fmt.Errorf("decode WAL manifest: %w", err) }
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		return ResourceRecoveryTaskConsumerWALManifestV1{}, fmt.Errorf("WAL manifest contains trailing JSON data")
+	}
 	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(manifest); err != nil { return manifest, fmt.Errorf("validate WAL manifest: %w", err) }
 	return manifest, nil
 }
