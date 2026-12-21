@@ -401,6 +401,7 @@ type validatingTableIterator struct {
 	columns         []TableColumn
 	columnIndexes   map[string]int
 	indexReservation *retainedByteReservation
+	indexReleaseErr error
 	normalizeRows   bool
 	index           int
 	closed          bool
@@ -430,7 +431,7 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 		context = NewEvaluationContext()
 	}
 	if it.closed {
-		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, nil, &it.closedResultErr)
+		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, it.indexReleaseErr, &it.closedResultErr)
 		return Value{}, false, err
 	}
 	// Cancellation takes precedence over open iterator state.
@@ -547,16 +548,16 @@ func (it *validatingTableIterator) Close() error {
 		it.columns = nil
 		it.columnIndexes = nil
 	}
-	var indexReleaseErr error
+	it.indexReleaseErr = nil
 	if it.indexReservation != nil {
 		if err := it.indexReservation.Release(); err != nil {
-			indexReleaseErr = fmt.Errorf("Table iterator schema index release: %w", err)
+			it.indexReleaseErr = fmt.Errorf("Table iterator schema index release: %w", err)
 		} else {
 			it.indexReservation = nil
 		}
 	}
 	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
-	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, indexReleaseErr)
+	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, it.indexReleaseErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
