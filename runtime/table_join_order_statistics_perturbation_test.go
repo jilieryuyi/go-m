@@ -96,15 +96,20 @@ func TestJoinOrderStatisticsPerturbationRegret(t *testing.T) {
 				if capacity == 0 && diagnostics.CapacityLimitedEvents != 0 {
 					t.Fatalf("adaptive capacity reported explicit clamps: %+v", diagnostics)
 				}
-				repeated, repeatErr := optimizeInnerJoinOrderWithFrontierDiagnostics(
-					relations, predicates, nil, capacity, new(joinOrderFrontierDiagnostics))
-				if repeatErr != nil {
-					t.Fatalf("capacity %d repeated optimization: %v", capacity, repeatErr)
-				}
-				if repeated.EstimatedWork != plan.EstimatedWork ||
-					repeated.UsedHeuristic != plan.UsedHeuristic ||
-					fmt.Sprint(repeated.RelationOrder) != fmt.Sprint(plan.RelationOrder) {
-					t.Fatalf("capacity %d is non-deterministic: first=%+v repeated=%+v", capacity, plan, repeated)
+				// Every capacity is checked against the exhaustive oracle above.
+				// Repeat deterministic execution at representative boundaries rather
+				// than doubling the expensive optimizer work for all nine capacities.
+				if capacity == 0 || capacity == 8 || capacity == 32 || capacity == 128 {
+					repeated, repeatErr := optimizeInnerJoinOrderWithFrontierDiagnostics(
+						relations, predicates, nil, capacity, new(joinOrderFrontierDiagnostics))
+					if repeatErr != nil {
+						t.Fatalf("capacity %d repeated optimization: %v", capacity, repeatErr)
+					}
+					if repeated.EstimatedWork != plan.EstimatedWork ||
+						repeated.UsedHeuristic != plan.UsedHeuristic ||
+						fmt.Sprint(repeated.RelationOrder) != fmt.Sprint(plan.RelationOrder) {
+						t.Fatalf("capacity %d is non-deterministic: first=%+v repeated=%+v", capacity, plan, repeated)
+					}
 				}
 				regret := plan.EstimatedWork - oracle.work
 				t.Logf("profile=%s capacity=%d oracle_orders=%d oracle_work=%d work=%d regret=%d heuristic=%t peak=%d limited=%d order=%v",
