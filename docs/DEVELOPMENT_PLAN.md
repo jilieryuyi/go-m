@@ -346,3 +346,11 @@
 - [x] Add an adjacent regression requiring the callback's column list to contain exactly the requested `id` key before returning the handler result.
 - [ ] Run gofmt, focused Table.View/Distinct integration tests and the full CI matrix against the exact resulting main SHA.
 - Status: 2/3 checkpoints complete (67%); regression authored in the existing integration test file, execution pending.
+
+
+## P10-2474 — Table.View OnGroup aggregation descriptor forwarding (2026-12-22)
+
+- [x] Review the existing OnGroup regression and confirm it covers only an empty aggregation list.
+- [x] Add a non-empty aggregation regression; require one aggregation descriptor and return a deliberately reduced grouped result to distinguish handler execution from local fallback.
+- [ ] Run gofmt, focused Table.View/Group integration tests and the full CI matrix against the exact resulting main SHA.
+- Status: 2/3 checkpoints complete (67%); regression authored in the existing integration test file, execution pending.

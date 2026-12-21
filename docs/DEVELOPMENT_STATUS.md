@@ -220,3 +220,10 @@
 - Added an M-source regression beside existing OnDistinct interception and fallback cases. The handler checks the normalized column list and returns its distinct-folded result only when the requested `id` key is present as the sole key.
 - No production changes and no new test file. Formatting, focused execution and exact-HEAD CI remain pending.
 - P10-2473: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2474 OnGroup aggregation descriptors
+
+- Added a non-empty aggregation M-source regression beside the existing OnGroup tests. The handler requires one aggregation descriptor and returns a one-row grouped result, making successful handler dispatch distinguishable from local grouping fallback.
+- No production changes and no new test file. Formatting, focused execution and exact-HEAD CI remain pending.
+- P10-2474: 2/3 (67%).

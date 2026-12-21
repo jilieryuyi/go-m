@@ -744,3 +744,19 @@ func TestMSourceTableViewOnDistinctReceivesNormalizedColumns(t *testing.T) {
 		t.Fatalf("OnDistinct normalized columns result=%v, want 1", value)
 	}
 }
+
+
+func TestMSourceTableViewOnGroupReceivesAggregationDescriptors(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1, amount = 10], [id = 1, amount = 20], [id = 2, amount = 5]}),
+		view = Table.View(base, [OnGroup = (keys as list, aggregates as list) =>
+			if List.Contains(keys, "id") and List.Count(aggregates) = 1
+			then Table.FirstN(Table.Group(base, {"id"}, {{"total", each List.Sum([amount]), type number}}), 1)
+			else error "unexpected OnGroup aggregation descriptors"])
+	in
+		Table.RowCount(Table.Group(view, {"id"}, {{"total", each List.Sum([amount]), type number}}))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "1" {
+		t.Fatalf("OnGroup aggregation descriptor result=%v, want 1", value)
+	}
+}

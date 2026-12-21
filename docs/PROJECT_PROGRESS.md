@@ -209,3 +209,9 @@
 
 - P10-2473 adds normalized OnDistinct column-argument coverage beside existing distinct interception and fallback tests.
 - The regression remains in the shared Table.View integration test file; exact-HEAD validation is pending.
+
+
+## 2026-12-22 — Table.View aggregation callback contract
+
+- P10-2474 extends OnGroup argument coverage from empty aggregation lists to a non-empty aggregation descriptor and verifies that the handler result is used.
+- Regression remains colocated in the existing Table.View integration test file; exact-HEAD validation is pending.
