@@ -10305,3 +10305,96 @@ func TestValidatingIteratorTransfersSchemaReservationAcrossContexts(t *testing.T
 		t.Fatalf("repeated Close: %v", err)
 	}
 }
+
+
+type p2453ValidatingCloseRetryChild struct {
+	calls int
+}
+
+func (it *p2453ValidatingCloseRetryChild) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *p2453ValidatingCloseRetryChild) Close() error {
+	it.calls++
+	if it.calls == 1 {
+		return errors.New("P10-2453 validating child cleanup pending")
+	}
+	return nil
+}
+
+func (it *p2453ValidatingCloseRetryChild) tableIteratorCleanupPending() bool {
+	return it.calls == 1
+}
+
+// P10-2453 verifies that the validating iterator retries its child, schema
+// index, and unpublished normalized-row reservations independently.
+func TestValidatingIteratorRetriesChildAndBothLocalReservationsIndependently(t *testing.T) {
+	indexOwner := NewEvaluationContext()
+	rowOwner := NewEvaluationContext()
+	indexReservation := newRetainedByteReservation(indexOwner)
+	rowReservation := newRetainedByteReservation(rowOwner)
+	if err := indexReservation.Reserve(24); err != nil {
+		t.Fatalf("reserve schema index: %v", err)
+	}
+	if err := rowReservation.Reserve(40); err != nil {
+		t.Fatalf("reserve normalized row: %v", err)
+	}
+	if !indexOwner.releaseBytes(24) || !rowOwner.releaseBytes(40) {
+		t.Fatal("failed to inject independent validating reservation refund faults")
+	}
+	child := &p2453ValidatingCloseRetryChild{}
+	iterator := &validatingTableIterator{
+		inner: child,
+		indexReservation: indexReservation,
+		pendingRowReservation: rowReservation,
+		pendingRow: TextValue("unpublished normalized row"),
+		hasPendingRow: true,
+		pendingRowNormalized: true,
+	}
+
+	firstErr := iterator.Close()
+	if firstErr == nil || !strings.Contains(firstErr.Error(), "P10-2453 validating child cleanup pending") ||
+		!errors.Is(firstErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("first Close=%v, want child and local reservation cleanup failures", firstErr)
+	}
+	if child.calls != 1 || iterator.inner != child ||
+		iterator.indexReservation != indexReservation || iterator.pendingRowReservation != rowReservation {
+		t.Fatal("first Close lost one of the three independent cleanup owners")
+	}
+
+	secondErr := iterator.Close()
+	if !errors.Is(secondErr, ErrTableRetainedResourceCleanup) ||
+		strings.Contains(secondErr.Error(), "P10-2453 validating child cleanup pending") {
+		t.Fatalf("second Close=%v, want only remaining local reservation failures", secondErr)
+	}
+	if child.calls != 2 || iterator.inner != nil {
+		t.Fatalf("child retry calls=%d inner=%p, want 2/nil", child.calls, iterator.inner)
+	}
+
+	if err := indexOwner.consumeBytes(24); err != nil {
+		t.Fatalf("repair schema index ledger: %v", err)
+	}
+	thirdErr := iterator.Close()
+	if !errors.Is(thirdErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("third Close=%v, want remaining normalized-row refund failure", thirdErr)
+	}
+	if iterator.indexReservation != nil || indexOwner.BytesConsumed() != 0 ||
+		iterator.pendingRowReservation != rowReservation {
+		t.Fatal("schema index retry did not complete independently of pending row")
+	}
+
+	if err := rowOwner.consumeBytes(40); err != nil {
+		t.Fatalf("repair normalized-row ledger: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("final Close=%v, want all three cleanup owners released", err)
+	}
+	if iterator.pendingRowReservation != nil || rowReservation.Bytes() != 0 ||
+		rowOwner.BytesConsumed() != 0 || iterator.tableIteratorCleanupPending() {
+		t.Fatal("final retry retained normalized-row cleanup ownership")
+	}
+	if child.calls != 2 {
+		t.Fatalf("completed child Close replayed %d times, want 2", child.calls)
+	}
+}
