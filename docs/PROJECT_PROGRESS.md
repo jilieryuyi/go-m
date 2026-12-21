@@ -1,3 +1,9 @@
+## 2026-12-21 — ValueEquality sticky cleanup retry correction
+
+- Corrected the follow-up implementation after examining exact Unit failure output: retryable iterator Close diagnostics must be retained just like completed-but-diagnostic Close failures. On a later successful cleanup retry, the Table Equality comparison now terminalizes with the historical cleanup error rather than reopening tables and returning success.
+- Restored the original pending-child ownership assertion for Close panic and the original row-budget boundary; the previous edits were not justified by the failure evidence. Kept the EOF right cursor as completed-but-diagnostic while the left cursor exercises retryable cleanup.
+- No new test files. Exact-HEAD validation remains outstanding.
+
 ## 2026-12-21 — ValueEquality cleanup and budget test reconciliation
 
 - Updated the Table Equality retry path to preserve a failed left-cursor cleanup diagnostic when opening the right lazy iterator fails. If the next call successfully retries cleanup and resumes comparison, the historical cleanup failure still remains visible in the comparison result.

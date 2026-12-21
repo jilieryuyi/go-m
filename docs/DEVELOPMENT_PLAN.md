@@ -1,3 +1,14 @@
+## P10-2437 — ValueEquality sticky cleanup retry correction (2026-12-21)
+
+- [x] Re-read the exact parent-SHA Unit assertions and correct the previous follow-up where retryable Close diagnostics were not retained across a successful retry.
+- [x] Preserve Close diagnostics for both completed and retryable children; when the retained left cursor finally closes, terminalize the comparison with its historical diagnostic rather than reopening tables and returning success.
+- [x] Restore the existing panic-ownership test contract (a panicking child that reports pending cleanup remains owned and is retried); do not weaken the assertion.
+- [x] Restore the original row-budget boundary pending a production-root-cause fix; the earlier fixture increase did not make the test pass and is not accepted as a fix.
+- [x] Keep the EOF right-cursor fixture as completed-but-diagnostic, so the test separately covers retryable left cleanup and completed right cleanup.
+- [ ] Run gofmt and focused ValueEquality/Table Equality tests on the exact resulting main SHA.
+- [ ] Re-run full Unit and exact-HEAD CI; compare all five original failures and inspect newly exposed regressions.
+- Status: 5/7 checkpoints complete (71%); correction is committed, runner validation remains pending.
+
 ## P10-2436 — ValueEquality cleanup diagnostics and test-contract reconciliation (2026-12-21)
 
 - [x] Parse the five failing ValueEquality/Table Equality cases in the source-equivalent parent Unit report and trace them to the grouped evaluator implementation/tests.

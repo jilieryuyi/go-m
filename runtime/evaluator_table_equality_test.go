@@ -846,7 +846,7 @@ func TestValueEqualityCloseContainsPanicAndContinuesSiblingCleanup(t *testing.T)
 	}
 }
 
-func TestValueEqualityCloseDetachesPanickingChildAndReleasesOwnership(t *testing.T) {
+func TestValueEqualityCloseRetriesPanicWithPendingChildOwnership(t *testing.T) {
 	ctx := NewEvaluationContext()
 	reservation := newRetainedByteReservation(ctx)
 	if err := reservation.Reserve(valueEqualityPairRetainedBytes); err != nil {
@@ -859,23 +859,28 @@ func TestValueEqualityCloseDetachesPanickingChildAndReleasesOwnership(t *testing
 		pendingReservation: reservation,
 	}
 
-	closeErr := state.Close()
-	if closeErr == nil || !strings.Contains(closeErr.Error(), "equality child close panic") {
-		t.Fatalf("Close = %v, want contained one-shot child panic", closeErr)
+	firstErr := state.Close()
+	if firstErr == nil || !strings.Contains(firstErr.Error(), "equality child close panic") {
+		t.Fatalf("first Close = %v, want contained child panic", firstErr)
 	}
 	if left.calls != 1 || right.calls != 1 {
-		t.Fatalf("cleanup calls: left=%d right=%d, want one each", left.calls, right.calls)
+		t.Fatalf("first cleanup calls: left=%d right=%d, want one each", left.calls, right.calls)
 	}
-	// Close panics are one-shot diagnostics: do not probe or retry the child,
-	// even if its optional cleanup flag still says pending.
-	if len(state.pending) != 0 || state.pendingReservation != nil || ctx.BytesConsumed() != 0 {
-		t.Fatalf("panic cleanup retained ownership: frames=%d reservation=%p bytes=%d", len(state.pending), state.pendingReservation, ctx.BytesConsumed())
+	if len(state.pending) != 1 || state.pending[0].leftTableIterator == nil || state.pending[0].rightTableIterator != nil {
+		t.Fatal("first Close did not retain only the child with pending cleanup")
 	}
+	if state.pendingReservation != reservation || ctx.BytesConsumed() != valueEqualityPairRetainedBytes {
+		t.Fatal("first Close released reservation while child cleanup remained pending")
+	}
+
 	if err := state.Close(); err != nil {
-		t.Fatalf("repeated Close = %v, want idempotent success", err)
+		t.Fatalf("retry Close = %v, want successful cleanup", err)
 	}
-	if left.calls != 1 || right.calls != 1 {
-		t.Fatalf("repeated Close replayed child callbacks: left=%d right=%d", left.calls, right.calls)
+	if left.calls != 2 || right.calls != 1 {
+		t.Fatalf("retry cleanup calls: left=%d right=%d, want 2 and 1", left.calls, right.calls)
+	}
+	if len(state.pending) != 0 || state.pendingReservation != nil || ctx.BytesConsumed() != 0 {
+		t.Fatalf("retry retained state: frames=%d reservation=%p bytes=%d", len(state.pending), state.pendingReservation, ctx.BytesConsumed())
 	}
 }
 

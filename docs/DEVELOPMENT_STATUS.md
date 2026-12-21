@@ -1,3 +1,9 @@
+## 2026-12-21 — ValueEquality sticky cleanup retry correction
+
+- Follow-up to `9d15fa6e`: parent-SHA failure logs showed that the retryable Close diagnostic was still not sticky. The shared pair-close helper previously recorded diagnostics only for children whose cleanup was already complete. It now records diagnostics for retryable children too; once a retry releases the child, the comparison terminalizes with the historical diagnostic and does not reopen either table.
+- Restored the existing panic ownership test and original row-budget limit after confirming the earlier test edits contradicted the actual contract / did not fix the failure. Retained the EOF test's completed-but-diagnostic right cursor fixture, which cleanly separates the right-side diagnostic from the left retry.
+- No new test files. Exact-HEAD gofmt, focused tests and full CI remain pending.
+
 ## 2026-12-21 — ValueEquality failure-cluster correction
 
 - Parent-SHA Unit diagnostics identified five ValueEquality/Table Equality failures. The Table Equality right-factory failure path retained a retryable left cursor but did not preserve that cleanup diagnostic in the comparison's historical cleanup accumulator; it now records the close diagnostic before returning the factory error, so a later successful cleanup retry cannot silently turn the comparison into success.

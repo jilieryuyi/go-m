@@ -552,11 +552,12 @@ func closeValueEqualityPairTableIterators(pair *valueEqualityPair, completedErr 
 		// one-shot diagnostics and are detached by the shared helper.
 		pending, stateErr := retainTableIteratorAfterCloseFailure(iterator, err)
 		closeErr = appendTableIteratorCloseError(closeErr, stateErr)
+		// Preserve every observed Close diagnostic, including failures that
+		// retain ownership for a later retry. A successful retry releases the
+		// child, but must not erase the historical cleanup failure.
+		*completedErr = appendTableIteratorCloseError(*completedErr, joinTableIteratorCloseErrors(err, stateErr))
 		if !pending {
 			*owner = nil
-			// Preserve diagnostics from completed siblings even when another
-			// cursor in this frame still needs a later cleanup retry.
-			*completedErr = appendTableIteratorCloseError(*completedErr, joinTableIteratorCloseErrors(err, stateErr))
 		}
 	}
 	return closeErr
@@ -921,15 +922,16 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				// overwrite the only reference to the still-owned iterator.
 				if pair.leftTableIterator != nil {
 					closeErr := closeValueEqualityPairTableIterators(pair, &state.cleanupErr)
-					if closeErr != nil && pair.leftTableIterator == nil {
-						// A diagnostic whose cleanup is already complete remains
-						// part of the comparison result. A retryable failure is
-						// returned now but must not poison a later successful retry.
-						state.cleanupErr = appendTableIteratorCloseError(state.cleanupErr,
-							fmt.Errorf("left table iterator close after right iterator open failure: %w", closeErr))
-					}
 					if pair.leftTableIterator != nil {
 						return false, closeErr
+					}
+					if state.cleanupErr != nil {
+						// Cleanup completed on this retry, but the earlier Close
+						// failure is still a terminal comparison diagnostic. Do not
+						// reopen either table and silently turn it into success.
+						state.terminalErr = appendTableIteratorCloseError(state.terminalErr, state.cleanupErr)
+						state.finish(false)
+						return false, state.terminalErr
 					}
 				}
 				leftIterator, err := leftTable.Iterate()
