@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"testing"
+
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 // FuzzIncrementalSessionsMatchFullEvaluationAcrossGraphs generates bounded
@@ -107,4 +109,37 @@ func FuzzIncrementalSessionsMatchFullEvaluationAcrossGraphs(f *testing.F) {
 			previous = incremental
 		}
 	})
+}
+
+ 
+// TestIncrementalPlanExcludesAllMembersBeforeConcurrentExecution guards the
+// cache invalidation phase that must finish before the executor launches any
+// worker. Otherwise the first worker can initialize the shared section thunk
+// while another scheduled member is still present in the inherited cache.
+func TestIncrementalPlanExcludesAllMembersBeforeConcurrentExecution(t *testing.T) {
+	first := semantic.MemberIdentity{Section: "Graph", Member: "M0"}
+	second := semantic.MemberIdentity{Section: "Graph", Member: "M1"}
+	session := &EvaluationSession{
+		memberValues: map[semantic.MemberIdentity]Value{
+			first:  NullValue(),
+			second: NullValue(),
+		},
+		memberCacheExcluded: make(map[semantic.MemberIdentity]struct{}),
+	}
+	plan := IncrementalExecutionPlan{
+		Steps: []IncrementalExecutionStep{
+			{Members: []EvaluationPlanMember{{Identity: first}}},
+			{Members: []EvaluationPlanMember{{Identity: second}}},
+		},
+	}
+
+	session.excludeIncrementalPlanMembers(plan)
+	for _, identity := range []semantic.MemberIdentity{first, second} {
+		if _, exists := session.memberValues[identity]; exists {
+			t.Fatalf("scheduled member %s retained its inherited cache value", identity)
+		}
+		if _, excluded := session.memberCacheExcluded[identity]; !excluded {
+			t.Fatalf("scheduled member %s was not marked cache-excluded", identity)
+		}
+	}
 }
