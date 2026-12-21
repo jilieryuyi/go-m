@@ -661,3 +661,89 @@ func TestGroupCloseCachesNestedEqualityClosePanicWhileSourceRetries(t *testing.T
 			thirdErr, equalityChild.closeCalls, sourceChild.closeCalls)
 	}
 }
+
+
+func TestGroupClosePreservesNestedPanicWhileSiblingCursorRetries(t *testing.T) {
+	ctx := NewEvaluationContext()
+	groupReservation := newRetainedByteReservation(ctx)
+	if err := groupReservation.Reserve(64); err != nil {
+		t.Fatalf("reserve Group bytes: %v", err)
+	}
+	equalityReservation := newRetainedByteReservation(ctx)
+	if err := equalityReservation.Reserve(valueEqualityPairRetainedBytes); err != nil {
+		t.Fatalf("reserve nested Equality frame: %v", err)
+	}
+
+	rightFailure := errors.New("nested Equality right cursor cleanup pending")
+	sourceFailure := errors.New("Group source cleanup pending beside nested cursor retry")
+	leftChild := &groupClosePanicOnceIterator{}
+	rightChild := &groupCloseRetryingIterator{failure: rightFailure}
+	sourceChild := &groupCloseRetryingIterator{failure: sourceFailure}
+	iterator := &localGroupStreamingIterator{
+		candidateEquality: &valueEqualityState{
+			pending: []valueEqualityPair{{
+				leftTableIterator: leftChild,
+				rightTableIterator: rightChild,
+			}},
+			pendingReservation: equalityReservation,
+		},
+		inner: sourceChild,
+		retainedReservation: groupReservation,
+		resourceContext: ctx,
+	}
+
+	firstErr := iterator.Close()
+	for _, want := range []error{
+		rightFailure,
+		sourceFailure,
+	} {
+		if !errors.Is(firstErr, want) {
+			t.Fatalf("first Close() = %v, want %v", firstErr, want)
+		}
+	}
+	if !strings.Contains(firstErr.Error(), "table iterator Close panicked: nested equality cursor Close exploded") {
+		t.Fatalf("first Close() = %v, want completed left-cursor panic diagnostic", firstErr)
+	}
+	if leftChild.closeCalls != 1 || rightChild.closeCalls != 1 || !rightChild.pending ||
+		sourceChild.closeCalls != 1 || !sourceChild.pending || iterator.candidateEquality == nil {
+		t.Fatalf("first cleanup ownership: left=%d right=(%d,%t) source=(%d,%t) equality=%p",
+			leftChild.closeCalls, rightChild.closeCalls, rightChild.pending,
+			sourceChild.closeCalls, sourceChild.pending, iterator.candidateEquality)
+	}
+	if iterator.candidateEquality.pendingReservation != equalityReservation ||
+		equalityReservation.Bytes() != valueEqualityPairRetainedBytes ||
+		iterator.retainedReservation != nil || groupReservation.Bytes() != 0 ||
+		ctx.BytesConsumed() != valueEqualityPairRetainedBytes {
+		t.Fatalf("first reservations: equality=%p/%d group=%p/%d consumed=%d",
+			iterator.candidateEquality.pendingReservation, equalityReservation.Bytes(),
+			iterator.retainedReservation, groupReservation.Bytes(), ctx.BytesConsumed())
+	}
+
+	secondErr := iterator.Close()
+	if secondErr == nil ||
+		!strings.Contains(secondErr.Error(), "table iterator Close panicked: nested equality cursor Close exploded") ||
+		errors.Is(secondErr, rightFailure) || errors.Is(secondErr, sourceFailure) {
+		t.Fatalf("second Close() = %v, want only preserved completed panic diagnostic", secondErr)
+	}
+	if iterator.candidateEquality != nil || iterator.inner != nil ||
+		leftChild.closeCalls != 1 || rightChild.closeCalls != 2 || rightChild.pending ||
+		sourceChild.closeCalls != 2 || sourceChild.pending {
+		t.Fatalf("retry cleanup: equality=%p inner=%p left=%d right=(%d,%t) source=(%d,%t)",
+			iterator.candidateEquality, iterator.inner, leftChild.closeCalls,
+			rightChild.closeCalls, rightChild.pending, sourceChild.closeCalls, sourceChild.pending)
+	}
+	if equalityReservation.Bytes() != 0 || equalityReservation.Context() != nil ||
+		groupReservation.Bytes() != 0 || ctx.BytesConsumed() != 0 {
+		t.Fatalf("recovered reservations: equality=%d context=%p group=%d consumed=%d",
+			equalityReservation.Bytes(), equalityReservation.Context(),
+			groupReservation.Bytes(), ctx.BytesConsumed())
+	}
+
+	thirdErr := iterator.Close()
+	if thirdErr == nil ||
+		!strings.Contains(thirdErr.Error(), "table iterator Close panicked: nested equality cursor Close exploded") ||
+		leftChild.closeCalls != 1 || rightChild.closeCalls != 2 || sourceChild.closeCalls != 2 {
+		t.Fatalf("terminal Close() = %v, calls left=%d right=%d source=%d; want cached diagnostic without replay",
+			thirdErr, leftChild.closeCalls, rightChild.closeCalls, sourceChild.closeCalls)
+	}
+}

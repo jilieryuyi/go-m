@@ -1,3 +1,12 @@
+## P10-2298 — Preserve completed Equality sibling cleanup diagnostics
+
+- [x] Trace a mixed nested Equality frame where one cursor Close panics/completes while its sibling remains retryable; identify that the completed diagnostic was attempt-local and disappeared on the next Close.
+- [x] Cache completed child diagnostics in `valueEqualityState.cleanupErr` while leaving pending sibling failures retryable; add a Group-level regression combining both Equality cursors, both independent source cleanup, and retained frame reservations.
+- [ ] Run gofmt, focused Equality/Group tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI; repair any failures.
+- Status: 2/3 checkpoints complete (67%); fix and regression committed, executable validation pending.
+
+See `docs/P10-2298.md`.
+
 ## P10-2297 — Group nested Equality Close-panic isolation
 
 - [x] Trace nested Equality Close handling: a panicking cursor Close is converted to a permanent diagnostic and detached, while sibling Group source cleanup remains independently retryable.

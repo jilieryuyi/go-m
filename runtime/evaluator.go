@@ -531,7 +531,7 @@ func (state *valueEqualityState) popPending() error {
 // closeValueEqualityPairTableIterators attempts both child cursors and
 // preserves any iterator that explicitly reports pending cleanup. A completed
 // cleanup is detached immediately so a later retry cannot replay it.
-func closeValueEqualityPairTableIterators(pair *valueEqualityPair) error {
+func closeValueEqualityPairTableIterators(pair *valueEqualityPair, completedErr *error) error {
 	if pair == nil {
 		return nil
 	}
@@ -554,6 +554,9 @@ func closeValueEqualityPairTableIterators(pair *valueEqualityPair) error {
 		closeErr = appendTableIteratorCloseError(closeErr, stateErr)
 		if !pending {
 			*owner = nil
+			// Preserve diagnostics from completed siblings even when another
+			// cursor in this frame still needs a later cleanup retry.
+			*completedErr = appendTableIteratorCloseError(*completedErr, joinTableIteratorCloseErrors(err, stateErr))
 		}
 	}
 	return closeErr
@@ -587,7 +590,7 @@ func (state *valueEqualityState) Close() error {
 	}
 	var closeErr error
 	for i := range state.pending {
-		closeErr = errors.Join(closeErr, closeValueEqualityPairTableIterators(&state.pending[i]))
+		closeErr = errors.Join(closeErr, closeValueEqualityPairTableIterators(&state.pending[i], &state.cleanupErr))
 	}
 	hasPendingIterator := false
 	for i := range state.pending {
@@ -607,7 +610,7 @@ func (state *valueEqualityState) Close() error {
 			}
 		}
 	}
-	return closeErr
+	return joinTableIteratorCloseErrors(state.cleanupErr, closeErr)
 }
 
 func (state *valueEqualityState) finish(equal bool) {

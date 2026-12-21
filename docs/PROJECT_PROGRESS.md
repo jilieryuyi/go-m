@@ -1,3 +1,7 @@
+P10-2298 — Preserve completed Equality sibling cleanup diagnostics
+
+Fixed a real lifecycle diagnostic-loss path: a completed nested Equality cursor Close panic could be lost when the sibling cursor remained pending and the Equality owner had to be retried. Completed child diagnostics are now cached in the Equality state independently from retryable sibling failures. Added one combined Group regression in the existing Group retry test file; no new test file.
+
 P10-2297 — Group nested Equality Close-panic isolation
 
 Added a Group/Equality regression covering a nested cursor Close panic alongside an independently retryable Group source. It verifies completed-panic diagnostics are cached, panicking cleanup is not replayed, and reservation release remains independent. The test is in the existing Group close retry test file; no production change or new test file was needed.

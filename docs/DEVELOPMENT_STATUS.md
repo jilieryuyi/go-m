@@ -1,3 +1,7 @@
+## P10-2298 — Preserve completed Equality sibling cleanup diagnostics (2026-12-21)
+
+Fixed a nested Equality cleanup diagnostic-loss edge case. When one cursor completed with a Close panic while its sibling still reported pending cleanup, the completed panic was returned only for the first attempt and was not retained by the Equality state. The state now caches completed child diagnostics independently while preserving retryable sibling ownership. Added a Group regression combining left-cursor panic, right-cursor retry, independent Group source retry, and nested/outer reservation accounting. Tests have not been executed; exact-HEAD validation remains pending.
+
 ## P10-2297 — Group nested Equality Close-panic isolation (2026-12-21)
 
 Added `TestGroupCloseCachesNestedEqualityClosePanicWhileSourceRetries` to the existing Group reservation retry test file. A nested Equality cursor panics during Close while the Group source independently returns a retryable cleanup failure. The test verifies the panic is converted to a stable diagnostic and the panicking child is detached rather than replayed; both nested and Group reservations are released; the Group source retries successfully; and later Close calls preserve the nested panic diagnostic without repeating either completed cleanup. The test has not been executed; exact-HEAD validation remains pending.
