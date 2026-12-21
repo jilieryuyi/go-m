@@ -1,3 +1,12 @@
+## P10-2252 implementation update (2026-12-21)
+
+- Added lazy-record normalization regressions to `runtime/table_iterator_test.go`: normalization must preserve declaration order without forcing thunks, and duplicate lazy columns must be rejected.
+- Added `BenchmarkValidatingIteratorNormalizeRows` (1,024 rows, `ReportAllocs`) to the same consolidated test file. It is a measurement harness only; no benchmark result or performance improvement is claimed.
+- Latest code/test commit before this documentation update: `3e0ab3a85734857ad4eb5bc062c47246127e5c57`.
+- Actions run `50703337221` (#24291), targeting that exact code/test commit, remains pending with zero job records at the time of this checkpoint. Earlier pending runs were superseded/cancelled before job execution; they provide no Go test evidence.
+- The execution environment cannot resolve github.com for a local clone, so no local Go test/gofmt/race/vet run is available. Validation remains explicitly pending; next check Actions runner allocation and then repair any concrete formatting, compile, or test failures.
+- Remaining P10-2252 work: injected resource-release failure tests, cross-context retry accounting review, focused and full test execution, race/vet, and benchmark comparison with the pre-optimization commit.
+
 ## P10-2252 latest checkpoint (2026-12-21)
 
 - Corrected the constructor-loop brace issue in `8c1ddcd`; the follow-up schema-index initialization path now attaches reservation ownership before validating the defensive schema, so failure cleanup is handled by the same retryable `Close` path (`78f927a`).

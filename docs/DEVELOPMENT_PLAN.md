@@ -1,17 +1,17 @@
 ## P10-2252 — Remove per-row temporary Table construction from validating iterator
 
-- [x] Trace `validatingTableIterator.Next` and confirm the eager normalization path calls `newTableWithContext(columns, []Value{row}, context)` once per source row.
-- [x] Confirm that this constructs and permanently detaches a per-row schema lookup reservation, schema snapshot reservation, one-row container reservation, and normalized record allocation; only the normalized record is needed after the call returns.
-- [x] Confirm cancellation and transient byte-budget failures must retain both the acquired source row and, after successful normalization, the normalized row until row-budget admission succeeds.
-- [x] Extract `normalizeTableRowWithIndexes` and `normalizeLazyTableRowWithIndexes`; both the eager Table constructor and validating iterator now share schema ordering, missing/unknown/invalid field checks, optional-column behavior, lazy-field ordering, and structural type conformance.
-- [x] Cache the schema name-to-index map for the lifetime of a validating iterator and charge its retained estimate once, instead of rebuilding it for each row.
-- [x] Keep normalized output allocation charged to the context that created it; transfer the row reservation on successful normalization and retain the normalized row across publication-budget retries.
-- [x] Release the cached schema-index reservation during Close and retain the owner on release failure so a later Close can retry cleanup.
-- [x] Add a consolidated regression in `runtime/table_iterator_test.go` for two-row schema-index reuse, field reordering, and schema reservation release.
-- [ ] Add/extend focused tests for structural types, lazy-row non-forcing, malformed rows, cancellation retry, transient byte-budget retry, and injected cleanup failure against the extracted helper.
-- [ ] Run gofmt and focused constructor/iterator tests; then run runtime suite, race, vet, and full CI on one exact HEAD.
-- [ ] Benchmark large eager lazy-source scans and compare allocations/bytes per row before and after.
-- Status: implementation and first regression committed; execution validation and benchmark remain pending. No performance gain is claimed until benchmark evidence is available.
+- [x] Trace the per-row temporary Table construction in `validatingTableIterator.Next`.
+- [x] Extract shared eager and lazy single-row normalization primitives; use them in the Table constructor and validating iterator.
+- [x] Cache and account for the iterator schema name-to-index map once per iterator.
+- [x] Preserve normalized output across publication-budget retries; refund temporary staging reservation before transferring output ownership.
+- [x] Release cached schema-index reservation on Close and preserve ownership for cleanup retry on release failure.
+- [x] Add consolidated tests for schema-index reuse, field ordering, and reservation release.
+- [x] Add tests for lazy-record field ordering/non-forcing and duplicate lazy field rejection.
+- [x] Add a 1,024-row allocation-reporting benchmark for validating iterator normalization.
+- [ ] Add focused injected-failure coverage for staging/index reservation release and cross-context retry ownership.
+- [ ] Run gofmt, focused runtime tests, full runtime suite, race detector, vet, and full CI on a stable exact HEAD.
+- [ ] Run the new benchmark and compare against the pre-optimization revision; do not claim improvement until measured.
+- Status: implementation and expanded regression/benchmark coverage committed; execution validation and measured comparison remain pending.
 
 
 ## P10-2251 — Repair Linux WAL recovery test imports and CI formatting gate
