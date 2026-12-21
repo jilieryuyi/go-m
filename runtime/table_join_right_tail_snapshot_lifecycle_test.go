@@ -135,3 +135,82 @@ func TestStreamJoinRetriesMatchTrackingRefundAfterFinalRightTailCommit(t *testin
 		t.Fatalf("terminal Close=%v, want idempotent success", err)
 	}
 }
+
+
+// P10-2451 exercises independent reservation ownership when the final right
+// tail row commits but both retained build owners fail their first refund.
+func TestStreamJoinRetriesIndependentFinalTailReservationsInStages(t *testing.T) {
+	buildOwner := NewEvaluationContextWithLimits(nil, 1024, 1024)
+	matchOwner := NewEvaluationContextWithLimits(nil, 1024, 1024)
+	buildReservation := newRetainedByteReservation(buildOwner)
+	matchReservation := newRetainedByteReservation(matchOwner)
+	if err := buildReservation.Reserve(32); err != nil {
+		t.Fatalf("reserve build snapshot: %v", err)
+	}
+	if err := matchReservation.Reserve(16); err != nil {
+		t.Fatalf("reserve match tracking: %v", err)
+	}
+	if !buildOwner.releaseBytes(32) || !matchOwner.releaseBytes(16) {
+		t.Fatal("failed to inject independent final-tail refund faults")
+	}
+	row := mustRecord(t,
+		RecordField{Name: "key", Value: NumberFromInt64(7)},
+		RecordField{Name: "payload", Value: TextValue("tail")},
+	)
+	iterator := &streamJoinIterator{
+		kind: JoinKindRightOuter,
+		initialized: true,
+		leftDone: true,
+		leftColumns: []TableColumn{{Name: "id"}},
+		rightRows: &Table{columns: []TableColumn{{Name: "key"}, {Name: "payload"}}, rows: []Value{row}},
+		trackRight: true,
+		rightMatched: []bool{false},
+		materializedRightReservation: buildReservation,
+		matchTrackingReservation: matchReservation,
+	}
+
+	outputOwner := NewEvaluationContext()
+	result, ok, nextErr := iterator.Next(outputOwner)
+	if nextErr != nil || !ok {
+		t.Fatalf("final tail Next=(ok=%t, err=%v), want committed tail row", ok, nextErr)
+	}
+	payload, found := result.Field("payload")
+	if !found || payload.String() != `"tail"` {
+		t.Fatalf("final tail payload=%v found=%t, want tail", payload, found)
+	}
+	if iterator.rightRows != nil || iterator.rightTailIndex != 1 ||
+		iterator.materializedRightReservation != buildReservation ||
+		iterator.matchTrackingReservation != matchReservation {
+		t.Fatal("final tail commit lost independently failed reservation owners")
+	}
+	if outputOwner.BytesConsumed() == 0 {
+		t.Fatal("committed tail output did not retain caller-owned budget")
+	}
+
+	if err := buildOwner.consumeBytes(32); err != nil {
+		t.Fatalf("repair build snapshot ledger: %v", err)
+	}
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok || nextErr == nil {
+		t.Fatalf("cleanup Next=(ok=%t, err=%v), want remaining match-tracking cleanup diagnostic", ok, nextErr)
+	}
+	if iterator.materializedRightReservation != nil || buildOwner.BytesConsumed() != 0 {
+		t.Fatal("staged retry did not release recovered build snapshot owner")
+	}
+	if iterator.matchTrackingReservation != matchReservation || matchReservation.Bytes() != 16 {
+		t.Fatal("staged retry lost still-failing match-tracking owner")
+	}
+
+	if err := matchOwner.consumeBytes(16); err != nil {
+		t.Fatalf("repair match tracking ledger: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("final Close retry=%v, want all final-tail owners released", err)
+	}
+	if iterator.matchTrackingReservation != nil || matchOwner.BytesConsumed() != 0 ||
+		matchReservation.Bytes() != 0 || iterator.tableIteratorCleanupPending() {
+		t.Fatal("final retry retained match-tracking cleanup ownership")
+	}
+	if outputOwner.BytesConsumed() == 0 {
+		t.Fatal("reservation cleanup incorrectly refunded output already transferred to caller")
+	}
+}
