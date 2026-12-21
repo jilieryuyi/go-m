@@ -6286,3 +6286,8 @@ Advanced Issue #3 from general static review to an implementation-ready ownershi
 ## P10-2230 — Iterator test gap audit (2026-12-17)
 
 Completed a targeted inventory of the shared validating iterator test file (198 test functions). Confirmed substantial existing retry/cancellation/Close coverage and narrowed new regression work to retained-byte ownership, amortized schema metadata, retryable refund, schema-index reuse, deferred staging, and context transfer. Added `docs/P10-2230.md`. Runtime implementation remains gated on runner recovery; no source or test code was changed.
+
+
+P10-2287 — Exact-HEAD runner availability and local checkout recheck (2026-12-21)
+
+Rechecked main at `35aa6e076bea7c66830955de4f7a907ab39a9c12`. Go workflow #24483 targets this exact SHA but remains pending with zero jobs; preceding attempts were cancelled with no job records. An independent shallow clone also failed before checkout because this environment cannot resolve `github.com`. P10-2286's nested terminal equality cleanup regression remains implemented but unverified. No gofmt, focused/full Go tests, race, vet, fuzz, or pinned Unicode pass is claimed. This is a validation-infrastructure checkpoint only; whole-project estimate remains 43–53% (central 48%, low confidence). Next: restore an executable runner or accessible exact-HEAD checkout, then run every mandatory quality gate without weakening the workflow.

@@ -1,3 +1,16 @@
+## P10-2287 — Exact-HEAD runner availability and local checkout recheck
+
+- [x] Recheck main HEAD `35aa6e076bea7c66830955de4f7a907ab39a9c12` and its push workflow #24483.
+- [x] Inspect the exact run and Jobs API; the run remains pending and reports zero jobs, so no runner step or test report is available.
+- [x] Recheck the preceding checkpoint attempts; cancelled runs with zero jobs are not test results.
+- [x] Attempt an independent shallow checkout of `main`; `git clone --depth=1 --branch main https://github.com/jilieryuyi/go-m.git /tmp/go-m-checkout` failed because the environment could not resolve `github.com`.
+- [x] Preserve P10-2286's nested terminal cleanup regression as implemented but unverified; do not infer gofmt, Go test, race, vet, fuzz, or Unicode success.
+- [ ] Restore an executable runner or provide an accessible exact-HEAD checkout, then run focused equality cleanup tests and every mandatory quality gate on one exact SHA.
+- [ ] Diagnose and resolve runner allocation/dispatch before treating any CI attempt as validation; keep all existing workflow gates intact.
+- Status: 5/7 checkpoints complete (71%). This is an isolated validation-infrastructure checkpoint; whole-project progress is unchanged.
+
+See `docs/P10-2287.md`, `docs/P10-2286.md`, and `docs/QUALITY_GATES.md`.
+
 ## P10-2286 — Nested terminal cleanup and reservation recovery
 
 - [x] Trace terminal `Next` unwinding across multiple pending frames with independent retryable cursor Close failures.

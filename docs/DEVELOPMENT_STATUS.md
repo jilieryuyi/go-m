@@ -1,3 +1,12 @@
+## P10-2287 — Exact-HEAD runner availability and local checkout recheck (2026-12-21)
+
+- Exact main HEAD at inspection: `35aa6e076bea7c66830955de4f7a907ab39a9c12`.
+- Go workflow #24483 targets that exact SHA and remains `pending`; its Jobs API currently returns `total_count=0`. No job steps, logs, or test reports exist.
+- Prior adjacent workflow attempts were cancelled with no jobs; these are infrastructure interruptions, not Go test failures and not passes.
+- Independent local checkout command: `git clone --depth=1 --branch main https://github.com/jilieryuyi/go-m.git /tmp/go-m-checkout`. Result: failed before checkout with `Could not resolve host: github.com`.
+- P10-2286's nested terminal equality cleanup regression is committed, but formatting, focused tests, runtime/full tests, race, vet, fuzz, and pinned Unicode validation remain unexecuted in this environment.
+- No source-level failure is inferred from missing runner execution. Do not weaken gates or advance lifecycle acceptance; restore an observable runner or accessible exact-HEAD checkout first.
+
 ## P10-2286 — Nested terminal cleanup and reservation recovery (2026-12-21)
 
 - Added `TestValueEqualityTerminalNestedCleanupPreservesDiagnosticsAndReservation` to the existing `runtime/evaluator_value_equality_staggered_cleanup_test.go`.
