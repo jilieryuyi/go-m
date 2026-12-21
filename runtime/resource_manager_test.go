@@ -828,7 +828,7 @@ func TestResourceManagerPrimaryFactoryPanicDoesNotRetainDependencyGraph(t *testi
 	}, func(context.Context) (any, func(context.Context) error, error) {
 		panic("primary factory exploded")
 	})
-	if err == nil || !strings.Contains(err.Error(), "primary factory panic: primary factory exploded") {
+	if err == nil || !strings.Contains(err.Error(), "resource factory panic: primary factory exploded") {
 		t.Fatalf("primary acquisition error = %v, want recovered factory panic", err)
 	}
 	if got := dependencyCleanupCalls.Load(); got != 1 {
