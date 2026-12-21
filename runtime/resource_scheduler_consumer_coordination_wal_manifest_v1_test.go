@@ -1,0 +1,680 @@
+package runtime
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestWALManifestV1FileStoreCASAndRestart(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "wal.manifest.json")
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+	if err != nil { t.Fatal(err) }
+	initial, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if initial.Generation != 0 || initial.Version != resourceRecoveryTaskConsumerWALManifestVersionV1 {
+		t.Fatalf("unexpected initial manifest: %+v", initial)
+	}
+
+	segmentPath := filepath.Join(filepath.Dir(path), "segment-0001.wal")
+	frame, err := MarshalResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{Sequence:1, Payload:[]byte("durable frame")})
+	if err != nil { t.Fatal(err) }
+	if err := os.WriteFile(segmentPath, frame, 0600); err != nil { t.Fatal(err) }
+	digest, size, err := ResourceRecoveryTaskConsumerWALSegmentDigestV1(segmentPath)
+	if err != nil { t.Fatal(err) }
+	next := initial
+	next.Generation = 1
+	next.Segments = []ResourceRecoveryTaskConsumerWALSegmentV1{{
+		ID:"segment-0001", FileName:filepath.Base(segmentPath), FirstSequence:1, LastSequence:1,
+		FrameCount:1, ByteSize:size, SHA256:digest, SealedAt:time.Now().UTC(),
+	}}
+	next.ActiveSegmentID = "segment-0002"
+	next.ActiveFileName = "segment-0002.active"
+	next.ActiveFirstSequence = 2
+	if err := CreateActiveResourceRecoveryTaskConsumerWALSegmentV1(filepath.Dir(path), next.ActiveSegmentID, next.ActiveFileName); err != nil { t.Fatal(err) }
+	if err := store.CompareAndSwap(ctx, 0, next); err != nil { t.Fatal(err) }
+	if err := VerifyResourceRecoveryTaskConsumerWALSegmentV1(filepath.Dir(path), next.Segments[0]); err != nil { t.Fatal(err) }
+
+	reopened, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+	if err != nil { t.Fatal(err) }
+	got, err := reopened.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if got.Generation != 1 || got.ActiveSegmentID != "segment-0002" || !EqualWALManifestBytes(got, next) {
+		t.Fatalf("manifest did not survive restart: got=%+v want=%+v", got, next)
+	}
+	if err := reopened.CompareAndSwap(ctx, 0, next); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALManifestConflict) {
+		t.Fatalf("stale generation CAS error=%v", err)
+	}
+}
+
+func TestWALManifestV1RejectsUnsafeAndOverlappingSegments(t *testing.T) {
+	base := ResourceRecoveryTaskConsumerWALManifestV1{
+		Version:resourceRecoveryTaskConsumerWALManifestVersionV1,
+		Segments:[]ResourceRecoveryTaskConsumerWALSegmentV1{{
+			ID:"segment-a", FileName:"../escape.wal", FirstSequence:1, LastSequence:3,
+			FrameCount:3, ByteSize:128, SHA256:[32]byte{1}, SealedAt:time.Now(),
+		}},
+	}
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(base); err == nil {
+		t.Fatal("path traversal segment filename was accepted")
+	}
+	base.Segments[0].FileName = "segment-a.wal"
+	base.Segments = append(base.Segments, ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID:"segment-b", FileName:"segment-b.wal", FirstSequence:3, LastSequence:4,
+		FrameCount:2, ByteSize:64, SHA256:[32]byte{2}, SealedAt:time.Now(),
+	})
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(base); err == nil {
+		t.Fatal("overlapping segment sequence ranges were accepted")
+	}
+}
+
+func TestWALManifestV1SegmentVerificationRejectsTampering(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "segment.wal")
+	if err := os.WriteFile(path, []byte("original"), 0600); err != nil { t.Fatal(err) }
+	digest, size, err := ResourceRecoveryTaskConsumerWALSegmentDigestV1(path)
+	if err != nil { t.Fatal(err) }
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID:"segment", FileName:filepath.Base(path), FirstSequence:1, LastSequence:1,
+		FrameCount:1, ByteSize:size, SHA256:digest, SealedAt:time.Now(),
+	}
+	if err := VerifyResourceRecoveryTaskConsumerWALSegmentV1(dir, segment); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(path, []byte("tampered"), 0600); err != nil { t.Fatal(err) }
+	if err := VerifyResourceRecoveryTaskConsumerWALSegmentV1(dir, segment); err == nil {
+		t.Fatal("tampered segment passed digest verification")
+	}
+}
+
+func TestWALManifestV1RejectsSymlinkSegment(t *testing.T) {
+	if os.PathSeparator == '\\' { t.Skip("symlink behavior is platform-dependent") }
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target.wal")
+	link := filepath.Join(dir, "link.wal")
+	if err := os.WriteFile(target, []byte("segment"), 0600); err != nil { t.Fatal(err) }
+	if err := os.Symlink(target, link); err != nil { t.Skipf("symlink unavailable: %v", err) }
+	digest, size, err := ResourceRecoveryTaskConsumerWALSegmentDigestV1(target)
+	if err != nil { t.Fatal(err) }
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID:"link", FileName:filepath.Base(link), FirstSequence:1, LastSequence:1,
+		FrameCount:1, ByteSize:size, SHA256:digest, SealedAt:time.Now(),
+	}
+	if err := VerifyResourceRecoveryTaskConsumerWALSegmentV1(dir, segment); err == nil {
+		t.Fatal("symlink segment was accepted")
+	}
+}
+
+func TestWALSegmentRetentionProofBindsManifestAndCoordination(t *testing.T) {
+	ctx := context.Background()
+	store, token := newV2OwnershipFixture(t)
+	coordination, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
+	if err != nil { t.Fatal(err) }
+	if err := coordination.ActivateOwnership(ctx, token); err != nil { t.Fatal(err) }
+	committer, err := NewResourceRecoveryTaskConsumerWALCommitterV1(&testWALAppenderV1{}, coordination)
+	if err != nil { t.Fatal(err) }
+	recovery := &ResourceRecoveryTaskConsumerWALRecoveryV1{
+		Committer:committer,
+		Resolver:func(frame ResourceRecoveryTaskConsumerWALFrameV1) (ResourceRecoveryTaskConsumerWALReplayTargetV1, error) {
+			return ResourceRecoveryTaskConsumerWALReplayTargetV1{Token:token, EffectID:"segment-proof-" + string(rune('0'+frame.Sequence))}, nil
+		},
+	}
+	data := encodeWALRecoveryFramesForTest(t,
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence:1, Payload:[]byte("one")},
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence:2, Payload:[]byte("two")},
+	)
+	if _, err := recovery.RecoverAndCheckpoint(ctx, "segment-stream", data); err != nil { t.Fatal(err) }
+	dir := t.TempDir()
+	segmentPath := filepath.Join(dir, "segment-0001.wal")
+	if err := os.WriteFile(segmentPath, data, 0600); err != nil { t.Fatal(err) }
+	digest, size, err := ResourceRecoveryTaskConsumerWALSegmentDigestV1(segmentPath)
+	if err != nil { t.Fatal(err) }
+	manifestPath := filepath.Join(dir, "wal.manifest.json")
+	manifestStore, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(manifestPath)
+	if err != nil { t.Fatal(err) }
+	manifest, err := manifestStore.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	manifest.Generation++
+	manifest.Segments = []ResourceRecoveryTaskConsumerWALSegmentV1{{
+		ID:"segment-0001", FileName:filepath.Base(segmentPath), FirstSequence:1, LastSequence:2,
+		FrameCount:2, ByteSize:size, SHA256:digest, SealedAt:time.Now().UTC(),
+	}}
+	if err := manifestStore.CompareAndSwap(ctx, 0, manifest); err != nil { t.Fatal(err) }
+	proof, err := recovery.BuildSegmentRetentionProof(ctx, "segment-stream", manifestStore, dir, "segment-0001")
+	if err != nil { t.Fatal(err) }
+	if proof.SegmentID != "segment-0001" || proof.ManifestGeneration != 1 || proof.FirstSequence != 1 ||
+		proof.LastSequence != 2 || proof.FrameCount != 2 || proof.ProofHash == ([32]byte{}) {
+		t.Fatalf("invalid segment retention proof: %+v", proof)
+	}
+	wrongOwner := token
+	wrongOwner.ConsumerID = "different-consumer"
+	recovery.Resolver = func(frame ResourceRecoveryTaskConsumerWALFrameV1) (ResourceRecoveryTaskConsumerWALReplayTargetV1, error) {
+		return ResourceRecoveryTaskConsumerWALReplayTargetV1{Token:wrongOwner, EffectID:"segment-proof-" + string(rune('0'+frame.Sequence))}, nil
+	}
+	if _, err := recovery.BuildSegmentRetentionProof(ctx, "segment-stream", manifestStore, dir, "segment-0001"); err == nil {
+		t.Fatal("segment retention proof accepted a mismatched owner token")
+	}
+}
+
+func TestWriteSealedWALSegmentV1ValidatesAndPersists(t *testing.T) {
+	dir := t.TempDir()
+	data := encodeWALRecoveryFramesForTest(t,
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence:4, Payload:[]byte("four")},
+		ResourceRecoveryTaskConsumerWALFrameV1{Sequence:5, Payload:[]byte("five")},
+	)
+	segment, err := WriteSealedResourceRecoveryTaskConsumerWALSegmentV1(dir, "sealed-1", "sealed-1.wal", data)
+	if err != nil { t.Fatal(err) }
+	if segment.FirstSequence != 4 || segment.LastSequence != 5 || segment.FrameCount != 2 || segment.ByteSize != uint64(len(data)) {
+		t.Fatalf("unexpected sealed metadata: %+v", segment)
+	}
+	if err := VerifyResourceRecoveryTaskConsumerWALSegmentV1(dir, segment); err != nil { t.Fatal(err) }
+	if _, err := WriteSealedResourceRecoveryTaskConsumerWALSegmentV1(dir, "sealed-1", "sealed-1.wal", data); err == nil {
+		t.Fatal("O_EXCL segment creation unexpectedly replaced existing segment")
+	}
+}
+
+func TestWriteSealedWALSegmentV1RejectsCorruptAndEmptyData(t *testing.T) {
+	dir := t.TempDir()
+	for _, data := range [][]byte{nil, []byte("torn")} {
+		if _, err := WriteSealedResourceRecoveryTaskConsumerWALSegmentV1(dir, "invalid", "invalid.wal", data); err == nil {
+			t.Fatalf("invalid segment data %q was accepted", data)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "invalid.wal")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("invalid segment left a file behind: %v", err)
+	}
+}
+
+func TestCreateActiveWALSegmentV1UsesExclusiveDurableCreation(t *testing.T) {
+	dir := t.TempDir()
+	if err := CreateActiveResourceRecoveryTaskConsumerWALSegmentV1(dir, "active-1", "active-1.wal"); err != nil { t.Fatal(err) }
+	info, err := os.Stat(filepath.Join(dir, "active-1.wal"))
+	if err != nil { t.Fatal(err) }
+	if info.Size() != 0 || !info.Mode().IsRegular() { t.Fatalf("unexpected active segment: %+v", info) }
+	if err := CreateActiveResourceRecoveryTaskConsumerWALSegmentV1(dir, "active-1", "active-1.wal"); err == nil {
+		t.Fatal("active segment creation replaced an existing file")
+	}
+}
+
+func TestWALManifestV1CASCoordinatesIndependentInstances(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "shared.manifest.json")
+	first, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+	if err != nil { t.Fatal(err) }
+	second, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+	if err != nil { t.Fatal(err) }
+	a, err := first.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	b, err := second.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	a.Generation++
+	if err := first.CompareAndSwap(ctx, 0, a); err != nil { t.Fatal(err) }
+	b.Generation++
+	if err := second.CompareAndSwap(ctx, 0, b); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALManifestConflict) {
+		t.Fatalf("independent stale writer was not fenced: %v", err)
+	}
+}
+
+
+func TestWALManifestV1CASRejectsSealedHistoryRemovalAndMutation(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "append-only.manifest.json")
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+	if err != nil { t.Fatal(err) }
+	initial, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+
+	segmentPath := filepath.Join(filepath.Dir(path), "sealed-1.wal")
+	data, err := MarshalResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{
+		Sequence: 1, Payload: []byte("immutable"),
+	})
+	if err != nil { t.Fatal(err) }
+	segment, err := WriteSealedResourceRecoveryTaskConsumerWALSegmentV1(filepath.Dir(path), "sealed-1", filepath.Base(segmentPath), data)
+	if err != nil { t.Fatal(err) }
+	initial.Generation = 1
+	initial.Segments = []ResourceRecoveryTaskConsumerWALSegmentV1{segment}
+	initial.ActiveSegmentID = "active-2"
+	initial.ActiveFileName = "active-2.wal"
+	initial.ActiveFirstSequence = 2
+	if err := CreateActiveResourceRecoveryTaskConsumerWALSegmentV1(filepath.Dir(path), initial.ActiveSegmentID, initial.ActiveFileName); err != nil { t.Fatal(err) }
+	if err := store.CompareAndSwap(ctx, 0, initial); err != nil { t.Fatal(err) }
+
+	removed := initial
+	removed.Generation = 2
+	removed.Segments = []ResourceRecoveryTaskConsumerWALSegmentV1{}
+	if err := store.CompareAndSwap(ctx, 1, removed); err == nil {
+		t.Fatal("ordinary manifest CAS removed sealed history")
+	}
+
+	mutated := initial
+	mutated.Generation = 2
+	mutated.Segments = append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), initial.Segments...)
+	mutated.Segments[0].SHA256[0] ^= 0xff
+	if err := store.CompareAndSwap(ctx, 1, mutated); err == nil {
+		t.Fatal("ordinary manifest CAS modified immutable sealed metadata")
+	}
+
+	appended := initial
+	appended.Generation = 2
+	appended.Segments = append(append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), initial.Segments...), ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "active-2", FileName: "active-2.wal", FirstSequence: 2, LastSequence: 2,
+		FrameCount: 1, ByteSize: 1, SHA256: [32]byte{1}, SealedAt: time.Now().UTC(),
+	})
+	appended.ActiveSegmentID = "active-3"
+	appended.ActiveFileName = "active-3.wal"
+	appended.ActiveFirstSequence = 3
+	if err := store.CompareAndSwap(ctx, 1, appended); err != nil {
+		t.Fatalf("append-only manifest extension was rejected: %v", err)
+	}
+}
+
+
+func TestWALManifestV1RotationMustSealPreviousActiveIdentity(t *testing.T) {
+	sealed := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "active-1", FileName: "active-1.wal", FirstSequence: 10, LastSequence: 12,
+		FrameCount: 3, ByteSize: 64, SHA256: [32]byte{1}, SealedAt: time.Now().UTC(),
+	}
+	current := ResourceRecoveryTaskConsumerWALManifestV1{
+		Version: resourceRecoveryTaskConsumerWALManifestVersionV1,
+		Generation: 4, Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{},
+		ActiveSegmentID: "active-1", ActiveFileName: "active-1.wal", ActiveFirstSequence: 10,
+	}
+	next := current
+	next.Generation++
+	next.Segments = []ResourceRecoveryTaskConsumerWALSegmentV1{sealed}
+	next.ActiveSegmentID = "active-2"
+	next.ActiveFileName = "active-2.wal"
+	next.ActiveFirstSequence = 13
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestTransitionV1(current, next); err != nil {
+		t.Fatalf("valid active-to-sealed rotation rejected: %v", err)
+	}
+
+	wrongIdentity := next
+	wrongIdentity.Segments = append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), next.Segments...)
+	wrongIdentity.Segments[0].ID = "forged-segment"
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestTransitionV1(current, wrongIdentity); err == nil {
+		t.Fatal("rotation accepted a sealed segment with a different identity")
+	}
+
+	wrongNextSequence := next
+	wrongNextSequence.ActiveFirstSequence = 14
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestTransitionV1(current, wrongNextSequence); err == nil {
+		t.Fatal("rotation accepted a gap after the sealed segment")
+	}
+
+	missingSeal := next
+	missingSeal.Segments = []ResourceRecoveryTaskConsumerWALSegmentV1{}
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestTransitionV1(current, missingSeal); err == nil {
+		t.Fatal("rotation changed active segment without sealing the previous one")
+	}
+
+	mutatedActive := current
+	mutatedActive.Generation++
+	mutatedActive.ActiveFirstSequence++
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestTransitionV1(current, mutatedActive); err == nil {
+		t.Fatal("manifest CAS changed active first sequence without rotation")
+	}
+}
+
+func TestWALManifestV1RequiresActiveFilename(t *testing.T) {
+	manifest := ResourceRecoveryTaskConsumerWALManifestV1{
+		Version:resourceRecoveryTaskConsumerWALManifestVersionV1,
+		Segments:[]ResourceRecoveryTaskConsumerWALSegmentV1{},
+		ActiveSegmentID:"active",
+		ActiveFirstSequence:1,
+	}
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(manifest); err == nil {
+		t.Fatal("active segment without filename was accepted")
+	}
+}
+
+
+func TestWALManifestV1InjectedPersistenceFailurePreservesCommittedSnapshot(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "wal.manifest.json")
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+	if err != nil { t.Fatal(err) }
+	before, err := os.ReadFile(path)
+	if err != nil { t.Fatal(err) }
+	initial, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	wantErr := errors.New("injected manifest persistence failure")
+	calls := 0
+	store.persist = func(ResourceRecoveryTaskConsumerWALManifestV1) error {
+		calls++
+		return wantErr
+	}
+	next := initial
+	next.Generation++
+	if err := store.CompareAndSwap(ctx, initial.Generation, next); !errors.Is(err, wantErr) {
+		t.Fatalf("persistence failure not propagated: %v", err)
+	}
+	if calls != 1 { t.Fatalf("persistence seam calls=%d, want 1", calls) }
+	after, err := os.ReadFile(path)
+	if err != nil { t.Fatal(err) }
+	if string(after) != string(before) { t.Fatal("failed manifest persistence changed committed bytes") }
+	reopened, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+	if err != nil { t.Fatal(err) }
+	persisted, err := reopened.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if persisted.Generation != initial.Generation || !EqualWALManifestBytes(persisted, initial) {
+		t.Fatalf("failed persistence advanced authoritative generation: got=%+v want=%+v", persisted, initial)
+	}
+}
+
+func TestWALManifestV1MissingPersistenceOperationFailsClosed(t *testing.T) {
+	ctx := context.Background()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(t.TempDir(), "wal.manifest.json"))
+	if err != nil { t.Fatal(err) }
+	initial, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	store.persist = nil
+	next := initial
+	next.Generation++
+	if err := store.CompareAndSwap(ctx, initial.Generation, next); err == nil {
+		t.Fatal("manifest CAS succeeded without a configured persistence operation")
+	}
+	persisted, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(store.path)
+	if err != nil { t.Fatal(err) }
+	got, err := persisted.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if got.Generation != initial.Generation { t.Fatalf("generation changed without persistence: %d", got.Generation) }
+}
+
+func TestWALManifestV1DirectorySyncFailureReportsUncertainCommit(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "wal.manifest.json")
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+	if err != nil { t.Fatal(err) }
+	initial, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+
+	wantErr := errors.New("injected directory sync failure")
+	store.syncDirectory = func(string) error { return wantErr }
+	next := initial
+	next.Generation++
+	if err := store.CompareAndSwap(ctx, initial.Generation, next); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain) {
+		t.Fatalf("expected durability-uncertain error, got %v", err)
+	} else if !errors.Is(err, wantErr) {
+		t.Fatalf("injected cause not preserved: %v", err)
+	}
+
+	// Rename has already installed the new manifest. The failed directory Sync
+	// means crash durability is uncertain, not that the CAS was rolled back.
+	reopened, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+	if err != nil { t.Fatal(err) }
+	persisted, err := reopened.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if persisted.Generation != next.Generation {
+		t.Fatalf("renamed manifest is not visible: got generation %d want %d", persisted.Generation, next.Generation)
+	}
+}
+
+type failingWALManifestTempFileV1 struct {
+	resourceRecoveryTaskConsumerWALManifestTempFileV1
+	stage string
+	failure error
+}
+func (f failingWALManifestTempFileV1) Chmod(mode os.FileMode) error {
+	if f.stage == "chmod" { return f.failure }; return f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Chmod(mode)
+}
+func (f failingWALManifestTempFileV1) Write(data []byte) (int, error) {
+	if f.stage == "write" { return 0, f.failure }; if f.stage == "short-write" { return len(data)-1, nil }; return f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Write(data)
+}
+func (f failingWALManifestTempFileV1) Sync() error {
+	if f.stage == "sync" { return f.failure }; return f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Sync()
+}
+func (f failingWALManifestTempFileV1) Close() error {
+	if f.stage == "close" { _ = f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Close(); return f.failure }; return f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Close()
+}
+
+func TestWALManifestV1AtomicWriterPreRenameFaultsPreserveCommittedSnapshot(t *testing.T) {
+	for _, stage := range []string{"create", "chmod", "write", "short-write", "sync", "close", "rename"} {
+		t.Run(stage, func(t *testing.T) {
+			ctx := context.Background()
+			path := filepath.Join(t.TempDir(), "wal.manifest.json")
+			store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+			if err != nil { t.Fatal(err) }
+			before, err := os.ReadFile(path); if err != nil { t.Fatal(err) }
+			initial, err := store.Load(ctx); if err != nil { t.Fatal(err) }
+			wantErr := errors.New("injected " + stage + " failure")
+			store.createTemp = func(dir, pattern string) (resourceRecoveryTaskConsumerWALManifestTempFileV1, error) {
+				if stage == "create" { return nil, wantErr }
+				file, createErr := os.CreateTemp(dir, pattern); if createErr != nil { return nil, createErr }
+				return failingWALManifestTempFileV1{resourceRecoveryTaskConsumerWALManifestTempFileV1:file, stage:stage, failure:wantErr}, nil
+			}
+			if stage == "rename" { store.renameFile = func(string, string) error { return wantErr } }
+			next := initial; next.Generation++
+			err = store.CompareAndSwap(ctx, initial.Generation, next)
+			if err == nil { t.Fatal("injected pre-rename failure was ignored") }
+			if stage == "short-write" { if !errors.Is(err, io.ErrShortWrite) { t.Fatalf("short write not classified: %v", err) } } else if !errors.Is(err, wantErr) { t.Fatalf("injected cause not preserved: %v", err) }
+			after, err := os.ReadFile(path); if err != nil { t.Fatal(err) }
+			if string(after) != string(before) { t.Fatal("pre-rename failure changed committed manifest") }
+		})
+	}
+}
+
+func TestWALManifestV1CleanupFailurePreservesPrimaryAndCleanupErrors(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "wal.manifest.json")
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+	if err != nil { t.Fatal(err) }
+	before, err := os.ReadFile(path)
+	if err != nil { t.Fatal(err) }
+	initial, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	primaryErr := errors.New("injected file sync failure")
+	cleanupErr := errors.New("injected temp cleanup failure")
+	store.createTemp = func(dir, pattern string) (resourceRecoveryTaskConsumerWALManifestTempFileV1, error) {
+		file, createErr := os.CreateTemp(dir, pattern)
+		if createErr != nil { return nil, createErr }
+		return failingWALManifestTempFileV1{resourceRecoveryTaskConsumerWALManifestTempFileV1:file, stage:"sync", failure:primaryErr}, nil
+	}
+	store.removeFile = func(string) error { return cleanupErr }
+	next := initial
+	next.Generation++
+	writeErr := store.CompareAndSwap(ctx, initial.Generation, next)
+	if !errors.Is(writeErr, primaryErr) { t.Fatalf("primary failure lost: %v", writeErr) }
+	if !errors.Is(writeErr, cleanupErr) { t.Fatalf("cleanup failure lost: %v", writeErr) }
+	after, err := os.ReadFile(path)
+	if err != nil { t.Fatal(err) }
+	if !bytes.Equal(after, before) { t.Fatal("cleanup failure changed committed manifest") }
+}
+
+type failingWALManifestDirectoryV1 struct { syncErr error; closeErr error }
+func (d failingWALManifestDirectoryV1) Sync() error { return d.syncErr }
+func (d failingWALManifestDirectoryV1) Close() error { return d.closeErr }
+
+func TestWALManifestV1DirectoryOpenSyncCloseFaultsAreDurabilityUncertain(t *testing.T) {
+	for _, stage := range []string{"open", "sync", "close", "sync-and-close"} {
+		t.Run(stage, func(t *testing.T) {
+			ctx := context.Background()
+			path := filepath.Join(t.TempDir(), "wal.manifest.json")
+			store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+			if err != nil { t.Fatal(err) }
+			initial, err := store.Load(ctx); if err != nil { t.Fatal(err) }
+			openErr := errors.New("injected directory open failure")
+			syncErr := errors.New("injected directory sync failure")
+			closeErr := errors.New("injected directory close failure")
+			switch stage {
+			case "open": store.openDirectory = func(string) (resourceRecoveryTaskConsumerWALManifestDirectoryV1, error) { return nil, openErr }
+			case "sync": store.openDirectory = func(string) (resourceRecoveryTaskConsumerWALManifestDirectoryV1, error) { return failingWALManifestDirectoryV1{syncErr:syncErr}, nil }
+			case "close": store.openDirectory = func(string) (resourceRecoveryTaskConsumerWALManifestDirectoryV1, error) { return failingWALManifestDirectoryV1{closeErr:closeErr}, nil }
+			case "sync-and-close": store.openDirectory = func(string) (resourceRecoveryTaskConsumerWALManifestDirectoryV1, error) { return failingWALManifestDirectoryV1{syncErr:syncErr, closeErr:closeErr}, nil }
+			}
+			next := initial; next.Generation++
+			writeErr := store.CompareAndSwap(ctx, initial.Generation, next)
+			if !errors.Is(writeErr, ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain) { t.Fatalf("expected uncertain durability, got %v", writeErr) }
+			switch stage {
+			case "open": if !errors.Is(writeErr, openErr) { t.Fatalf("open cause lost: %v", writeErr) }
+			case "sync": if !errors.Is(writeErr, syncErr) { t.Fatalf("sync cause lost: %v", writeErr) }
+			case "close": if !errors.Is(writeErr, closeErr) { t.Fatalf("close cause lost: %v", writeErr) }
+			case "sync-and-close": if !errors.Is(writeErr, syncErr) || !errors.Is(writeErr, closeErr) { t.Fatalf("sync/close causes lost: %v", writeErr) }
+			}
+		})
+	}
+}
+
+
+func TestWALManifestV1RejectsGapsAcrossSealedAndActiveHistory(t *testing.T) {
+	sealed := func(id, name string, first, last uint64) ResourceRecoveryTaskConsumerWALSegmentV1 {
+		return ResourceRecoveryTaskConsumerWALSegmentV1{
+			ID: id, FileName: name, FirstSequence: first, LastSequence: last,
+				FrameCount: last - first + 1, ByteSize: 64, SHA256: [32]byte{1},
+				SealedAt: time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC),
+		}
+	}
+	base := ResourceRecoveryTaskConsumerWALManifestV1{
+		Version: resourceRecoveryTaskConsumerWALManifestVersionV1,
+		Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{
+			sealed("segment-10", "segment-10.wal", 10, 12),
+			sealed("segment-14", "segment-14.wal", 14, 15),
+		},
+	}
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(base); err == nil {
+		t.Fatal("manifest accepted a sequence gap between sealed segments")
+	}
+
+	base.Segments = []ResourceRecoveryTaskConsumerWALSegmentV1{
+		sealed("segment-10", "segment-10.wal", 10, 12),
+		sealed("segment-13", "segment-13.wal", 13, 13),
+	}
+	base.ActiveSegmentID = "active-15"
+	base.ActiveFileName = "active-15.wal"
+	base.ActiveFirstSequence = 15
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(base); err == nil {
+		t.Fatal("manifest accepted a sequence gap between sealed history and active segment")
+	}
+
+	base.ActiveSegmentID = "active-14"
+	base.ActiveFileName = "active-14.wal"
+	base.ActiveFirstSequence = 14
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(base); err != nil {
+		t.Fatalf("manifest rejected contiguous sealed and active history: %v", err)
+	}
+}
+
+
+func TestWALManifestV1RejectsFrameCountRangeMismatch(t *testing.T) {
+	base := ResourceRecoveryTaskConsumerWALManifestV1{
+		Version: resourceRecoveryTaskConsumerWALManifestVersionV1,
+		Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{{
+			ID: "segment-1", FileName: "segment-1.wal",
+			FirstSequence: 10, LastSequence: 12, FrameCount: 2,
+			ByteSize: 64, SHA256: [32]byte{1}, SealedAt: time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC),
+		}},
+		ActiveSegmentID: "active-2", ActiveFileName: "active-2.wal", ActiveFirstSequence: 13,
+	}
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(base); err == nil {
+		t.Fatal("manifest accepted frame count 2 for inclusive sequence range 10-12")
+	}
+	base.Segments[0].FrameCount = 3
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(base); err != nil {
+		t.Fatalf("manifest rejected matching frame count: %v", err)
+	}
+	base.Segments[0].FirstSequence = 1
+	base.Segments[0].LastSequence = ^uint64(0)
+	base.Segments[0].FrameCount = ^uint64(0)
+	base.ActiveSegmentID = ""
+	base.ActiveFileName = ""
+	base.ActiveFirstSequence = 0
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(base); err != nil {
+		t.Fatalf("manifest rejected the largest representable inclusive sequence range: %v", err)
+	}
+}
+
+func TestWALManifestV1CASRetriesDirectorySyncAfterCommittedRename(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "wal.manifest.json")
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial, err := store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := initial
+	next.Generation++
+	syncErr := errors.New("injected post-rename directory sync failure")
+	calls := 0
+	store.syncDirectory = func(string) error {
+		calls++
+		if calls == 1 {
+			return syncErr
+		}
+		return nil
+	}
+
+	firstErr := store.CompareAndSwap(ctx, initial.Generation, next)
+	if !errors.Is(firstErr, ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain) {
+		t.Fatalf("first CAS error=%v, want uncertain durability", firstErr)
+	}
+	if !errors.Is(firstErr, syncErr) {
+		t.Fatalf("first CAS lost directory sync cause: %v", firstErr)
+	}
+
+	if err := store.CompareAndSwap(ctx, initial.Generation, next); err != nil {
+		t.Fatalf("retry of already-installed CAS did not complete durability barrier: %v", err)
+	}
+	if calls != 2 {
+		t.Fatalf("directory sync called %d times, want 2", calls)
+	}
+	persisted, err := store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if persisted.Generation != next.Generation {
+		t.Fatalf("persisted generation=%d, want %d", persisted.Generation, next.Generation)
+	}
+}
+
+func TestWALManifestV1RejectsDuplicateJSONKeysBeforeCanonicalDecode(t *testing.T) {
+	ctx := context.Background()
+	tests := []struct { name, data string }{
+		{name: "duplicate generation", data: `{"version":1,"generation":0,"generation":1,"segments":[]}`},
+		{name: "duplicate nested segment identity", data: `{"version":1,"generation":0,"segments":[{"id":"first","i\u0064":"second"}]}`},
+		{name: "escaped equivalent top-level key", data: `{"version":1,"generatio\u006e":0,"segments":[]}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "wal.manifest.json")
+			store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+			if err != nil { t.Fatalf("open manifest store: %v", err) }
+			if err := os.WriteFile(path, []byte(tt.data), 0600); err != nil { t.Fatalf("write duplicate-key manifest: %v", err) }
+			if _, err := store.Load(ctx); err == nil || !strings.Contains(err.Error(), "duplicate object key") {
+				t.Fatalf("Load() error = %v, want duplicate object key rejection", err)
+			}
+		})
+	}
+}
+
+func TestRejectDuplicateWALManifestJSONKeysV1AcceptsUniqueNestedManifest(t *testing.T) {
+	data := []byte(`{"version":1,"generation":0,"segments":[],"active_segment_id":"active-a","active_file_name":"active.wal","active_first_sequence":1}`)
+	if err := rejectDuplicateWALManifestJSONKeysV1(data); err != nil { t.Fatalf("unique manifest JSON rejected: %v", err) }
+}
+
+func TestWALManifestV1RejectsUnknownFieldsBeforeDigestUse(t *testing.T) {
+	ctx := context.Background()
+	fixtures := []string{
+		`{"version":1,"generation":0,"segments":[],"unrecognized_generation":9}`,
+		`{"version":1,"generation":0,"segments":[{"id":"s","file_name":"s.wal","first_sequence":1,"last_sequence":1,"frame_count":1,"byte_size":8,"sha256":[1],"sealed_at":"2026-12-07T00:00:00Z","unrecognized_identity":"other"}]}`,
+	}
+	for i, data := range fixtures {
+		t.Run(fmt.Sprintf("fixture-%d", i), func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "wal.manifest.json")
+			store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+			if err != nil { t.Fatal(err) }
+			if err := os.WriteFile(path, []byte(data), 0600); err != nil { t.Fatal(err) }
+			if _, err := store.Load(ctx); err == nil || !strings.Contains(err.Error(), "unknown field") {
+				t.Fatalf("Load() error = %v, want unknown field rejection", err)
+			}
+		})
+	}
+}

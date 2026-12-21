@@ -1,0 +1,545 @@
+package runtime
+
+import (
+	"errors"
+	"fmt"
+	"time"
+)
+
+// windowTableIterator applies a row offset and optional row limit without
+// materializing the source. It retains only counters and the source iterator.
+type windowTableIterator struct {
+	inner TableRowIterator
+	skip int
+	remaining int
+	limited bool
+	pendingRow Value
+	hasPendingRow bool
+	stats *TableExecutionStats
+	closed bool
+	closeErr error
+	terminalErr error
+}
+
+func (it *windowTableIterator) finish(err error) error {
+	if err != nil { it.terminalErr = err }
+	closeErr := it.Close()
+	if err != nil {
+		if closeErr != nil { return errors.Join(err, fmt.Errorf("window iterator close: %w", closeErr)) }
+		return err
+	}
+	return closeErr
+}
+
+func (it *windowTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.closed {
+		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
+		return Value{}, false, it.closeErr
+	}
+	if it.inner == nil { return Value{}, false, nil }
+	if context == nil { context = NewEvaluationContext() }
+	if it.stats != nil { started := time.Now(); defer func() { it.stats.addOperatorElapsed("Window", time.Since(started)) }() }
+	for it.skip > 0 {
+		if err := context.HostContext().Err(); err != nil {
+			if isTransientEvaluationError(err) { return Value{}, false, err }
+			return Value{}, false, it.finish(err)
+		}
+		_, ok, err := it.inner.Next(context)
+		if err != nil {
+			if isTransientEvaluationError(err) { return Value{}, false, err }
+			return Value{}, false, it.finish(err)
+		}
+		if !ok { return Value{}, false, it.finish(nil) }
+		// The source row has been consumed even if cancellation is raised
+		// immediately after Next returns. Commit skip progress before returning.
+		if it.stats != nil { it.stats.addOperator("Window", TableOperatorStats{RowsIn: 1, RowsSkipped: 1}) }
+		it.skip--
+	}
+	if it.limited && it.remaining == 0 {
+		return Value{}, false, it.finish(nil)
+	}
+	if err := context.HostContext().Err(); err != nil {
+		if isTransientEvaluationError(err) { return Value{}, false, err }
+		return Value{}, false, it.finish(err)
+	}
+	var row Value
+	if it.hasPendingRow {
+		row = it.pendingRow
+	} else {
+		var ok bool
+		var err error
+		row, ok, err = it.inner.Next(context)
+		if err != nil {
+			if isTransientEvaluationError(err) { return Value{}, false, err }
+			return Value{}, false, it.finish(err)
+		}
+		if !ok { return Value{}, false, it.finish(nil) }
+		it.pendingRow = row
+		it.hasPendingRow = true
+	}
+	// A host iterator may return a row and cancel in the same call. Retain
+	// the row until a live context can publish it to the downstream consumer.
+	if err := context.HostContext().Err(); err != nil {
+		if isTransientEvaluationError(err) { return Value{}, false, err }
+		return Value{}, false, it.finish(err)
+	}
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
+	if it.stats != nil { it.stats.addOperator("Window", TableOperatorStats{RowsIn: 1, RowsOut: 1}) }
+	if it.limited { it.remaining-- }
+	return row, true, nil
+}
+
+func (it *windowTableIterator) Close() error {
+	if it.closed { return it.closeErr }
+	it.closed = true
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
+	if it.inner != nil {
+		it.closeErr = it.inner.Close()
+		it.inner = nil
+	}
+	return it.closeErr
+}
+
+
+type lastNTableIterator struct {
+	inner TableRowIterator
+	count int
+	rows []Value
+	cursor int
+	emit int
+	loaded bool
+	closed bool
+	closeErr error
+	terminalErr error
+	context *EvaluationContext
+	retainedBytes int64
+}
+
+func (it *lastNTableIterator) load(context *EvaluationContext) error {
+	if it.loaded { return it.terminalErr }
+	if context == nil { context = NewEvaluationContext() }
+	if it.context != context {
+		// A transient budget/cancellation failure may be retried with another
+		// evaluation context. Transfer the retained ring reservation before
+		// changing ownership so the old context never leaks its reservation.
+		if it.retainedBytes > 0 {
+			if err := context.consumeBytes(it.retainedBytes); err != nil { return err }
+			it.context.releaseBytes(it.retainedBytes)
+		}
+		it.context = context
+	}
+	if it.count == 0 {
+		it.loaded = true
+		if it.inner != nil {
+			it.closeErr = it.inner.Close()
+			it.inner = nil
+		}
+		return it.closeErr
+	}
+	for rowIndex := 0; ; rowIndex++ {
+		// Do not rely on every host-provided iterator to observe cancellation.
+		// Cancellation is transient: preserve the ring and upstream iterator so
+		// the caller can retry with a live context.
+		if err := context.HostContext().Err(); err != nil {
+			if isTransientEvaluationError(err) { return err }
+			it.terminalErr = err
+			break
+		}
+		row, ok, err := it.inner.Next(context)
+		if err != nil {
+			// A transient failure must not discard the rows already retained
+			// in the ring or close the upstream iterator.
+			if isTransientEvaluationError(err) { return err }
+			it.terminalErr = err
+			break
+		}
+		if !ok { break }
+		if len(it.rows) < it.count {
+			if err := context.consumeBytes(24); err != nil {
+				if isTransientEvaluationError(err) { return err }
+				it.terminalErr = fmt.Errorf("Table.LastN row %d buffer: %w", rowIndex, err)
+				break
+			}
+			it.retainedBytes += 24
+			it.rows = append(it.rows, row)
+			continue
+		}
+		it.rows[it.cursor] = row
+		it.cursor++
+		if it.cursor == it.count { it.cursor = 0 }
+	}
+	if it.terminalErr != nil {
+		closeErr := it.Close()
+		if closeErr != nil {
+			it.terminalErr = errors.Join(it.terminalErr, fmt.Errorf("Table.LastN source close: %w", closeErr))
+		}
+		it.loaded = true
+		it.releaseRows()
+		return it.terminalErr
+	}
+	if it.inner != nil {
+		closeErr := it.inner.Close()
+		it.inner = nil
+		if closeErr != nil {
+			it.terminalErr = closeErr
+		}
+	}
+	it.loaded = true
+	if it.terminalErr != nil { it.releaseRows() }
+	return it.terminalErr
+}
+
+func (it *lastNTableIterator) releaseRows() {
+	if it.context != nil && it.retainedBytes > 0 {
+		it.context.releaseBytes(it.retainedBytes)
+	}
+	it.retainedBytes = 0
+	clear(it.rows)
+	it.rows = nil
+}
+
+func (it *lastNTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.closed {
+		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
+		return Value{}, false, it.closeErr
+	}
+	if err := it.load(context); err != nil {
+		if isTransientEvaluationError(err) { return Value{}, false, err }
+		return Value{}, false, it.finish(err)
+	}
+	if it.emit >= len(it.rows) { return Value{}, false, it.finish(nil) }
+	index := it.emit
+	if len(it.rows) == it.count && it.count > 0 {
+		// When the ring wrapped, cursor identifies its oldest element.
+		index = (it.cursor + it.emit) % len(it.rows)
+	}
+	row := it.rows[index]
+	it.rows[index] = Value{}
+	it.emit++
+	if it.emit == len(it.rows) {
+		// The backing array remains allocated until the final row is emitted,
+		// so release its reservation only when the complete buffer is dropped.
+		it.releaseRows()
+	}
+	return row, true, nil
+}
+
+func (it *lastNTableIterator) finish(err error) error {
+	if err != nil { it.terminalErr = err }
+	it.closeErr = it.Close()
+	if err != nil && it.closeErr != nil {
+		return errors.Join(err, fmt.Errorf("Table.LastN iterator close: %w", it.closeErr))
+	}
+	if err != nil { return err }
+	return it.closeErr
+}
+
+func (it *lastNTableIterator) Close() error {
+	if it.closed { return it.closeErr }
+	it.closed = true
+	it.releaseRows()
+	if it.inner != nil {
+		it.closeErr = it.inner.Close()
+		it.inner = nil
+	}
+	return it.closeErr
+}
+
+// SliceRowsLazy returns a repeatable lazy window over the table. offset rows
+// are discarded and, when limit is non-negative, at most limit rows are
+// exposed. A negative limit means no upper bound. No source rows are consumed
+// until the returned table is iterated.
+func (t *Table) SliceRowsLazy(offset, limit int) (*Table, error) {
+	if t == nil {
+		return nil, fmt.Errorf("nil table")
+	}
+	if offset < 0 {
+		return nil, fmt.Errorf("table row offset must not be negative")
+	}
+	if limit < -1 {
+		return nil, fmt.Errorf("table row limit must be -1 or non-negative")
+	}
+	source := t
+	combinedOffset := offset
+	combinedLimit := limit
+	if t.windowSource != nil {
+		source = t.windowSource
+		maxInt := int(^uint(0) >> 1)
+		if t.windowOffset > maxInt-offset {
+			return nil, fmt.Errorf("combined table row offset overflows int")
+		}
+		combinedOffset = t.windowOffset + offset
+		if t.windowLimit >= 0 {
+			remaining := t.windowLimit - offset
+			if remaining < 0 {
+				remaining = 0
+			}
+			if combinedLimit < 0 || remaining < combinedLimit {
+				combinedLimit = remaining
+			}
+		}
+	}
+
+	result, err := NewLazyTable(t.Columns(), func() (TableRowIterator, error) {
+		// Avoid opening an upstream source for an empty window.
+		if combinedLimit == 0 {
+			return &sliceTableIterator{}, nil
+		}
+		inner, err := source.Iterate()
+		if err != nil {
+			return nil, err
+		}
+		return &windowTableIterator{
+			inner:     inner,
+			skip:      combinedOffset,
+			remaining: combinedLimit,
+			limited:   combinedLimit >= 0,
+		}, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	result.windowSource = source
+	result.windowOffset = combinedOffset
+	result.windowLimit = combinedLimit
+	return result, nil
+}
+
+// TakeRowsLazy exposes at most count rows without consuming the remainder.
+func (t *Table) TakeRowsLazy(count int) (*Table, error) {
+	if count < 0 {
+		return nil, fmt.Errorf("table row count must not be negative")
+	}
+	return t.SliceRowsLazy(0, count)
+}
+
+// SkipRowsLazy discards count rows on demand and then exposes the remainder.
+func (t *Table) SkipRowsLazy(count int) (*Table, error) {
+	if count < 0 {
+		return nil, fmt.Errorf("table row count must not be negative")
+	}
+	return t.SliceRowsLazy(count, -1)
+}
+
+
+
+// ErrTablePredicateInterrupted reports that a table predicate began executing
+// but its outcome could not be observed. Retrying could repeat host side effects,
+// so the condition iterator is terminated rather than resumed ambiguously.
+var ErrTablePredicateInterrupted = errors.New("table predicate interrupted with unknown outcome")
+
+type conditionTableIterator struct {
+	inner TableRowIterator
+	predicate Value
+	takeWhile bool
+	passed bool
+	index int
+	pendingRow Value
+	hasPendingRow bool
+	pendingPredicateResult Value
+	hasPendingPredicateResult bool
+	closed bool
+	closeErr error
+	terminalErr error
+}
+
+func (it *conditionTableIterator) finish(err error) error {
+	if err != nil { it.terminalErr = err }
+	closeErr := it.Close()
+	if err != nil && closeErr != nil { return errors.Join(err, fmt.Errorf("table condition iterator close: %w", closeErr)) }
+	if err != nil { return err }
+	return closeErr
+}
+
+func (it *conditionTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.closed {
+		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
+		return Value{}, false, it.closeErr
+	}
+	if context == nil { context = NewEvaluationContext() }
+	for {
+		// Check before reading even when the upstream iterator is supplied by a
+		// host and does not observe the evaluation context itself.
+		if err := context.HostContext().Err(); err != nil {
+			if isTransientEvaluationError(err) { return Value{}, false, err }
+			return Value{}, false, it.finish(err)
+		}
+
+		var row Value
+		if it.hasPendingRow {
+			row = it.pendingRow
+		} else {
+			var ok bool
+			var err error
+			row, ok, err = it.inner.Next(context)
+			if err != nil {
+				if isTransientEvaluationError(err) { return Value{}, false, err }
+				return Value{}, false, it.finish(err)
+			}
+			if !ok { return Value{}, false, it.finish(nil) }
+			it.pendingRow = row
+			it.hasPendingRow = true
+		}
+
+		// A host iterator may return a row and cancel the context as part of
+		// the same read. Keep that row pending so a later call can resume
+		// without advancing the source or losing data.
+		if err := context.HostContext().Err(); err != nil {
+			if isTransientEvaluationError(err) { return Value{}, false, err }
+			return Value{}, false, it.finish(err)
+		}
+		if it.passed {
+			it.pendingRow = Value{}
+			it.hasPendingRow = false
+			return row, true, nil
+		}
+		var result Value
+		if it.hasPendingPredicateResult {
+			// The callback returned a result, but the host context was canceled
+			// before the iterator could publish the row. Reuse the known result
+			// rather than invoking a potentially side-effecting predicate again.
+			result = it.pendingPredicateResult
+		} else {
+			// Once invocation begins, a transient error has an ambiguous outcome:
+			// a native predicate may have performed host side effects before its
+			// post-call cancellation check. Replaying it would violate at-most-once
+			// invocation. Treat this boundary as terminal instead of retryable.
+			var invokeErr error
+			result, invokeErr = invokeHostFunction(it.predicate, []Value{row}, context)
+			if invokeErr != nil {
+				if isTransientEvaluationError(invokeErr) {
+					unknown := fmt.Errorf("%w at row %d", ErrTablePredicateInterrupted, it.index)
+					return Value{}, false, it.finish(unknown)
+				}
+				wrapped := fmt.Errorf("table condition row %d: %w", it.index, invokeErr)
+				return Value{}, false, it.finish(wrapped)
+			}
+			if err := context.HostContext().Err(); err != nil {
+				if isTransientEvaluationError(err) {
+					it.pendingPredicateResult = result
+					it.hasPendingPredicateResult = true
+					return Value{}, false, err
+				}
+				return Value{}, false, it.finish(err)
+			}
+		}
+		keep, valid := result.Logical()
+		if !valid { return Value{}, false, it.finish(fmt.Errorf("table condition row %d: %w: predicate must return logical", it.index, ErrTypeMismatch)) }
+		it.index++
+		it.pendingRow = Value{}
+		it.hasPendingRow = false
+		it.pendingPredicateResult = Value{}
+		it.hasPendingPredicateResult = false
+		if it.takeWhile {
+			if !keep { return Value{}, false, it.finish(nil) }
+			return row, true, nil
+		}
+		if !keep {
+			it.passed = true
+			return row, true, nil
+		}
+	}
+}
+
+func (it *conditionTableIterator) Close() error {
+	if it.closed { return it.closeErr }
+	it.closed = true
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
+	it.pendingPredicateResult = Value{}
+	it.hasPendingPredicateResult = false
+	if it.inner != nil {
+		it.closeErr = it.inner.Close()
+		it.inner = nil
+	}
+	return it.closeErr
+}
+
+// FirstNRowsByCondition is the eager Go API counterpart to FirstNRowsByConditionLazy.
+func (t *Table) FirstNRowsByCondition(context *EvaluationContext, predicate Value) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	lazy, err := t.FirstNRowsByConditionLazy(predicate)
+	if err != nil { return nil, err }
+	if context == nil { context = NewEvaluationContext() }
+	result, err := lazy.Materialize(context, 0)
+	if err != nil { return nil, err }
+	result.planOperation = "FirstNByCondition"
+	result.planDetails = "predicate boundary; materialized"
+	result.planSources = []*Table{t}
+	return result, nil
+}
+
+// SkipRowsByCondition is the eager Go API counterpart to SkipRowsByConditionLazy.
+func (t *Table) SkipRowsByCondition(context *EvaluationContext, predicate Value) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	lazy, err := t.SkipRowsByConditionLazy(predicate)
+	if err != nil { return nil, err }
+	if context == nil { context = NewEvaluationContext() }
+	result, err := lazy.Materialize(context, 0)
+	if err != nil { return nil, err }
+	result.planOperation = "SkipByCondition"
+	result.planDetails = "predicate boundary; materialized"
+	result.planSources = []*Table{t}
+	return result, nil
+}
+
+// FirstNRowsByConditionLazy returns the leading rows for which predicate is true.
+func (t *Table) FirstNRowsByConditionLazy(predicate Value) (*Table, error) {
+	return t.conditionRowsLazy(predicate, true, "FirstN")
+}
+
+// SkipRowsByConditionLazy discards leading rows while predicate is true.
+func (t *Table) SkipRowsByConditionLazy(predicate Value) (*Table, error) {
+	return t.conditionRowsLazy(predicate, false, "Skip")
+}
+
+func (t *Table) conditionRowsLazy(predicate Value, takeWhile bool, operation string) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	if predicate.Kind() != KindFunction { return nil, fmt.Errorf("%s condition must be a function", operation) }
+	source := t
+	result, err := NewLazyTable(t.Columns(), func() (TableRowIterator, error) {
+		inner, openErr := source.Iterate()
+		if openErr != nil { return nil, openErr }
+		return &conditionTableIterator{inner:inner, predicate:predicate, takeWhile:takeWhile}, nil
+	})
+	if err != nil { return nil, err }
+	result.planOperation = operation + "ByCondition"
+	result.planDetails = "lazy predicate boundary"
+	result.planSources = []*Table{source}
+	return result, nil
+}
+
+// LastNRows is the eager Go API counterpart to LastNRowsLazy.
+func (t *Table) LastNRows(context *EvaluationContext, count int) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	lazy, err := t.LastNRowsLazy(count)
+	if err != nil { return nil, err }
+	if context == nil { context = NewEvaluationContext() }
+	result, err := lazy.Materialize(context, 0)
+	if err != nil { return nil, err }
+	result.planOperation = "LastN"
+	result.planDetails = fmt.Sprintf("count=%d; bounded ring buffer", count)
+	result.planSources = []*Table{t}
+	return result, nil
+}
+
+// LastNRowsLazy returns the final count rows. The source is consumed only
+// when the result is first iterated; a ring buffer retains at most count rows.
+func (t *Table) LastNRowsLazy(count int) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	if count < 0 { return nil, fmt.Errorf("table row count must not be negative") }
+	source := t
+	result, err := NewLazyTable(t.Columns(), func() (TableRowIterator, error) {
+		if count == 0 { return &sliceTableIterator{}, nil }
+		inner, openErr := source.Iterate()
+		if openErr != nil { return nil, openErr }
+		return &lastNTableIterator{inner: inner, count: count}, nil
+	})
+	if err != nil { return nil, err }
+	result.planOperation = "LastN"
+	result.planDetails = fmt.Sprintf("count=%d; bounded ring buffer", count)
+	result.planSources = []*Table{source}
+	return result, nil
+}

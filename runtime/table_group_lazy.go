@@ -1,0 +1,860 @@
+package runtime
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+)
+
+// groupLazyIterator defers the blocking grouping operation until the first
+// requested output row. Group currently retains all source rows and group
+// state, so this is a deferred/materialized operator, not bounded-memory
+// streaming aggregation.
+type groupLazyIterator struct {
+	source       *Table
+	keys         []string
+	aggregations []TableAggregation
+	kind         GroupKind
+	comparer     Value
+	inner        TableRowIterator
+	initialized  bool
+	initErr      error
+	stats        *TableExecutionStats
+	nodeID       string
+	closed       bool
+	closeErr         error
+	terminalErr      error
+	pendingChildErr  error
+	closedResultErr  error
+}
+
+func (it *groupLazyIterator) initialize(context *EvaluationContext) error {
+	if it.initialized { return it.initErr }
+	it.initialized = true
+	grouped, err := it.source.groupWithStats(context, it.keys, it.aggregations, it.kind, it.stats, it.comparer)
+	if err != nil {
+		// Evaluation budgets are scoped to the supplied context. Do not turn a
+		// budget exhaustion into a permanent initialization failure: callers may
+		// retry the same lazy table with a fresh, larger context. groupWithStats
+		// closes its source iterator on failure, and Table.Iterate is repeatable.
+		if isTransientEvaluationError(err) {
+			// Depth exhaustion and host cancellation are context-scoped too.
+			// A repeatable source can be evaluated again with a fresh context;
+			// do not cache these failures as permanent plan initialization errors.
+			it.initialized = false
+			it.initErr = nil
+			return err
+		}
+		it.initErr = err
+		return err
+	}
+	// Group already validates and charges its output rows. Iterate would wrap
+	// this materialized result in another budget-charging validator.
+	it.inner = &sliceTableIterator{rows: grouped.rows}
+	return nil
+}
+
+func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	// Once closed, preserve the iterator's terminal/cleanup diagnostic.
+	// Caller cancellation must not mask the result of an earlier Close.
+	if it.closed {
+		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, nil, &it.closedResultErr)
+		return Value{}, false, err
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
+	if stats := it.stats; it.stats != nil {
+		nodeID := it.nodeID
+		started := time.Now()
+		defer func() { stats.addOperatorElapsedAtNode("Group", nodeID, time.Since(started)) }()
+	}
+	if err := it.initialize(context); err != nil {
+		// A context-scoped failure leaves the repeatable plan available for a
+		// fresh evaluation context. Permanent failures terminate this iterator:
+		// release its plan references and preserve the terminal cause for retries.
+		if isTransientEvaluationError(err) { return Value{}, false, err }
+		it.terminalErr = err
+		closeErr := it.Close()
+		return Value{}, false, errors.Join(it.terminalErr, closeErr)
+	}
+	row, ok, err := it.inner.Next(context)
+	if err != nil {
+		if isTransientEvaluationError(err) { return Value{}, false, err }
+		it.terminalErr = err
+		closeErr := it.Close()
+		return Value{}, false, errors.Join(it.terminalErr, closeErr)
+	}
+	if !ok {
+		if closeErr := it.Close(); closeErr != nil {
+			return Value{}, false, closeErr
+		}
+		return Value{}, false, nil
+	}
+	if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{RowsOut: 1, Groups: 1}) }
+	return row, true, nil
+}
+
+func (it *groupLazyIterator) Close() error {
+	it.closed = true
+	// A child may own retryable resources even after the lazy Group has
+	// released its materialized-plan references. Keep that ownership handle
+	// until cleanup completes, and allow repeated Close to retry it.
+	var childCleanupErr error
+	if it.inner != nil {
+		if err := invokeTableIteratorClose(it.inner); err != nil {
+			pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, err)
+			if pending {
+				// Keep the latest attempt diagnostic visible through Next while
+				// retaining the child so a later Close can retry cleanup.
+				childCleanupErr = joinTableIteratorCloseErrors(err, stateErr)
+				it.pendingChildErr = childCleanupErr
+			} else {
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, joinTableIteratorCloseErrors(err, stateErr))
+				it.pendingChildErr = nil
+				it.inner = nil
+			}
+		} else {
+			it.pendingChildErr = nil
+			it.inner = nil
+		}
+	}
+	// A grouped result is materialized during initialization. Drop the
+	// iterator's source and aggregation references on every terminal path.
+	it.source = nil
+	it.keys = nil
+	it.aggregations = nil
+	it.comparer = Value{}
+	it.stats = nil
+	it.nodeID = ""
+	it.kind = 0
+	return errors.Join(it.closeErr, childCleanupErr)
+}
+
+func (it *groupLazyIterator) tableIteratorCleanupPending() bool {
+	return it.inner != nil
+}
+
+func groupKindName(kind GroupKind) string {
+	switch kind {
+	case GroupKindGlobal:
+		return "global"
+	case GroupKindLocal:
+		return "local"
+	default:
+		return fmt.Sprintf("unknown(%d)", kind)
+	}
+}
+
+// GroupLazy creates a repeatable table whose grouping work is deferred until
+// consumption. It is a blocking operator: first Next consumes and groups the
+// complete source before yielding output. Existing evaluation budgets and
+// cancellation checks are reused by Group.
+func (t *Table) GroupLazy(keys []string, aggregations []TableAggregation, kind GroupKind) (*Table, error) {
+	return t.GroupLazyWithComparer(keys, aggregations, kind, Value{})
+}
+
+// GroupLazyWithContext creates a lazy grouping plan with schema allocations
+// charged to the supplied evaluation context.
+func (t *Table) GroupLazyWithContext(context *EvaluationContext, keys []string, aggregations []TableAggregation, kind GroupKind) (*Table, error) {
+	return t.GroupLazyWithComparerAndContext(context, keys, aggregations, kind, Value{})
+}
+
+// GroupLazyWithComparer defers grouping and optionally compares composite keys
+// with an M comparer. Single-column keys are passed as scalar values; multiple
+// keys are passed as a list in the declared key-column order.
+func (t *Table) GroupLazyWithComparer(keys []string, aggregations []TableAggregation, kind GroupKind, comparer Value) (*Table, error) {
+	return t.GroupLazyWithComparerAndContext(NewEvaluationContext(), keys, aggregations, kind, comparer)
+}
+
+// GroupLazyWithComparerAndContext accounts for the detached source-schema
+// snapshot and retained projected schema at lazy-plan construction time.
+func (t *Table) GroupLazyWithComparerAndContext(context *EvaluationContext, keys []string, aggregations []TableAggregation, kind GroupKind, comparer Value) (result *Table, resultErr error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	if context == nil { context = NewEvaluationContext() }
+	if err := context.HostContext().Err(); err != nil { return nil, err }
+	staging := newRetainedByteReservation(context)
+	defer func() { if cleanupErr := staging.Release(); cleanupErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("Table.Group schema staging release: %w", cleanupErr)); result = nil } }()
+	if err := reserveTableColumnsSchema(staging, t.columns, "Table.Group input schema snapshot"); err != nil { return nil, err }
+	inputColumns := t.Columns()
+	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if comparer.Kind() != KindInvalid && comparer.Kind() != KindNull && comparer.Kind() != KindFunction {
+		return nil, fmt.Errorf("Table.Group comparer must be a function or null")
+	}
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	if len(keys) == 0 { return nil, fmt.Errorf("Table.Group requires at least one key column") }
+	if kind != GroupKindGlobal && kind != GroupKindLocal { return nil, fmt.Errorf("unsupported group kind %d", kind) }
+	columns := make([]TableColumn, 0, len(keys)+len(aggregations))
+	seen := make(map[string]struct{}, len(keys)+len(aggregations))
+	for _, key := range keys {
+		index := tableColumnIndex(inputColumns, key)
+		if index < 0 { return nil, fmt.Errorf("unknown group key column %q", key) }
+		if _, exists := seen[key]; exists { return nil, fmt.Errorf("duplicate group key column %q", key) }
+		seen[key] = struct{}{}
+		columns = append(columns, inputColumns[index])
+	}
+	for _, aggregation := range aggregations {
+		if aggregation.Name == "" { return nil, fmt.Errorf("group aggregation name must not be empty") }
+		if _, exists := seen[aggregation.Name]; exists { return nil, fmt.Errorf("duplicate group output column %q", aggregation.Name) }
+		if aggregation.Function.Kind() != KindFunction { return nil, fmt.Errorf("%w: group aggregation %q must be a function", ErrTypeMismatch, aggregation.Name) }
+		if err := validateAggregationInputColumns(inputColumns, aggregation.Name, aggregation.InputColumns); err != nil { return nil, err }
+		seen[aggregation.Name] = struct{}{}
+		columns = append(columns, aggregationResultColumn(aggregation.Name, aggregation.TypeName, aggregation.Type))
+	}
+	keyCopy := append([]string(nil), keys...)
+	aggregationCopy := cloneTableAggregations(aggregations)
+	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if err := reserveLazyProjectionSchema(context, len(columns), "Table.Group"); err != nil { return nil, err }
+	grouped, err := NewLazyTable(columns, func() (TableRowIterator, error) {
+		return &groupLazyIterator{source: t, keys: keyCopy, aggregations: aggregationCopy, kind: kind, comparer: comparer}, nil
+	})
+	if err != nil { return nil, err }
+	grouped.planOperation = "Group"
+	grouped.planDetails = fmt.Sprintf("kind=%s, keys=[%s], aggregations=%d", groupKindName(kind), strings.Join(keyCopy, ","), len(aggregationCopy))
+	grouped.planSources = []*Table{t}
+	grouped.columnLineage = buildGroupColumnLineage(keyCopy, aggregationCopy)
+	return grouped, nil
+}
+
+ 
+// cloneTableAggregations snapshots aggregation descriptors and their nested
+// dependency slices. Lazy grouping plans retain these descriptors beyond the
+// call that creates them, so they must not alias caller-owned backing arrays.
+
+func buildGroupColumnLineage(keys []string, aggregations []TableAggregation) []ColumnLineage {
+	lineageCount := len(keys)
+	sourceColumnCount := 0
+	for _, aggregation := range aggregations {
+		if len(aggregation.InputColumns) == 0 {
+			continue
+		}
+		lineageCount++
+		sourceColumnCount += len(aggregation.InputColumns)
+	}
+	if lineageCount == 0 {
+		return nil
+	}
+	lineage := make([]ColumnLineage, lineageCount)
+	var sourceColumnsBacking []string
+	if sourceColumnCount > 0 {
+		sourceColumnsBacking = make([]string, sourceColumnCount)
+	}
+	for i, key := range keys {
+		lineage[i] = ColumnLineage{OutputName:key, SourceName:key, SourceOperation:"Group"}
+	}
+	lineageIndex := len(keys)
+	sourceOffset := 0
+	for _, aggregation := range aggregations {
+		if len(aggregation.InputColumns) == 0 {
+			continue
+		}
+		sourceEnd := sourceOffset + len(aggregation.InputColumns)
+		lineage[lineageIndex] = ColumnLineage{
+			OutputName:aggregation.Name,
+			SourceOperation:"Group",
+			SourceColumns:sourceColumnsBacking[sourceOffset:sourceEnd:sourceEnd],
+		}
+		copy(lineage[lineageIndex].SourceColumns, aggregation.InputColumns)
+		sourceOffset = sourceEnd
+		lineageIndex++
+	}
+	return lineage
+}
+
+func cloneTableAggregations(aggregations []TableAggregation) []TableAggregation {
+	cloned := append([]TableAggregation(nil), aggregations...)
+	for i := range cloned {
+		cloned[i].InputColumns = append([]string(nil), aggregations[i].InputColumns...)
+	}
+	return cloned
+}
+
+// GroupLocalStreaming returns a bounded-state streaming implementation of
+// contiguous grouping. It buffers only the active group and one lookahead row.
+// Unlike GroupLazy, it can emit the first group before consuming the full input.
+func (t *Table) GroupLocalStreaming(keys []string, aggregations []TableAggregation) (*Table, error) {
+	return t.GroupLocalStreamingWithContext(NewEvaluationContext(), keys, aggregations)
+}
+
+// GroupLocalStreamingWithContext snapshots the input schema before publishing
+// a streaming grouping plan, so iterator creation never performs an
+// unbudgeted schema copy after opening the source.
+func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys []string, aggregations []TableAggregation) (result *Table, resultErr error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	if context == nil { context = NewEvaluationContext() }
+	if err := context.HostContext().Err(); err != nil { return nil, err }
+	staging := newRetainedByteReservation(context)
+	defer func() { if cleanupErr := staging.Release(); cleanupErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("Table.GroupLocalStreaming schema staging release: %w", cleanupErr)); result = nil } }()
+	if err := reserveTableColumnsSchema(staging, t.columns, "Table.GroupLocalStreaming input schema snapshot"); err != nil { return nil, err }
+	inputColumns := t.Columns()
+	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if len(keys) == 0 { return nil, fmt.Errorf("Table.Group requires at least one key column") }
+	seen := make(map[string]struct{}, len(keys)+len(aggregations))
+	for _, key := range keys {
+		if tableColumnIndex(inputColumns, key) < 0 { return nil, fmt.Errorf("unknown group key column %q", key) }
+		if _, ok := seen[key]; ok { return nil, fmt.Errorf("duplicate group key column %q", key) }
+		seen[key] = struct{}{}
+	}
+	columns := make([]TableColumn, 0, len(keys)+len(aggregations))
+	for _, key := range keys { columns = append(columns, inputColumns[tableColumnIndex(inputColumns, key)]) }
+	for _, aggregation := range aggregations {
+		if aggregation.Name == "" { return nil, fmt.Errorf("group aggregation name must not be empty") }
+		if _, ok := seen[aggregation.Name]; ok { return nil, fmt.Errorf("duplicate group output column %q", aggregation.Name) }
+		if aggregation.Function.Kind() != KindFunction { return nil, fmt.Errorf("%w: group aggregation %q must be a function", ErrTypeMismatch, aggregation.Name) }
+		if err := validateAggregationInputColumns(inputColumns, aggregation.Name, aggregation.InputColumns); err != nil { return nil, err }
+		seen[aggregation.Name] = struct{}{}
+		columns = append(columns, aggregationResultColumn(aggregation.Name, aggregation.TypeName, aggregation.Type))
+	}
+	keyCopy := append([]string(nil), keys...)
+	// Plans outlive the caller's argument slices. Take ownership of nested
+	// aggregation dependency lists just as GroupLazy does, so caller mutation
+	// cannot rewrite retained plan metadata after construction.
+	aggregationCopy := cloneTableAggregations(aggregations)
+	if err := context.HostContext().Err(); err != nil { return nil, err }
+	// The staging reservation already owns the captured inputColumns slice.
+	// Detach it only after the plan is published; a second schema reservation
+	// here would charge the same retained snapshot twice.
+	if err := reserveLazyProjectionSchema(context, len(columns), "Table.GroupLocalStreaming"); err != nil { return nil, err }
+	grouped, err := NewLazyTable(columns, func() (TableRowIterator, error) {
+		source, err := t.Iterate()
+		if err != nil { return nil, err }
+		return &localGroupStreamingIterator{inner: source, inputColumns: inputColumns, keys: keyCopy, aggregations: aggregationCopy}, nil
+	})
+	if err != nil { return nil, err }
+	grouped.planOperation = "Group"
+	grouped.planDetails = fmt.Sprintf("local-streaming, keys=%s, aggregations=%d", strings.Join(keyCopy, ","), len(aggregationCopy))
+	grouped.planSources = []*Table{t}
+	grouped.columnLineage = buildGroupColumnLineage(keyCopy, aggregationCopy)
+	// The input schema snapshot is captured by the lazy iterator factory.
+	// Transfer its staging charge to the published plan only after construction succeeds.
+	staging.Detach()
+	return grouped, nil
+}
+
+type localGroupStreamingIterator struct {
+	inner TableRowIterator
+	inputColumns []TableColumn
+	keys []string
+	aggregations []TableAggregation
+
+	// The active group and the lookahead candidate are separate checkpoints.
+	// A row is never discarded until it has been charged and either appended
+	// to the active group or retained as the next group's first row.
+	active bool
+	activeKeys []Value
+	activeKeyBytes int64
+	activeRows []Value
+	candidate Value
+	hasCandidate bool
+	candidateCharged bool
+	candidateKeys []Value
+	candidateKeyBytes int64
+	candidateKeyIndex int
+	candidateKeysReady bool
+	candidateCompareIndex int
+	candidateEquality *valueEqualityState
+	sourceDone bool
+	groupBoundary bool
+	done bool
+
+	// Aggregation callbacks and output charging are also resumable. Successful
+	// callbacks are not invoked again when a later callback or output charge
+	// runs out of budget.
+	aggregationSubtable *Table
+	aggregationFields []RecordField
+	aggregationIndex int
+	pendingAggregationValue Value
+	hasPendingAggregationValue bool
+	completedResult Value
+	resultReady bool
+
+	groupIndex int
+	closed bool
+	closeErr error
+	terminalErr error
+	pendingChildErr error
+	reservationReleaseErr error
+	closedResultErr error
+	stats *TableExecutionStats
+	nodeID string
+	resourceContext *EvaluationContext
+	retainedReservation *retainedByteReservation
+}
+
+func (it *localGroupStreamingIterator) keyValues(row Value, context *EvaluationContext) ([]Value, error) {
+	values := make([]Value, len(it.keys))
+	for i, name := range it.keys {
+		value, found, err := row.FieldWithContext(name, context)
+		if err != nil { return nil, err }
+		if !found { return nil, fmt.Errorf("group row missing key %q", name) }
+		values[i] = value
+	}
+	return values, nil
+}
+
+func isGroupBudgetError(err error) bool {
+	return errors.Is(err, ErrEvaluationByteLimit) || errors.Is(err, ErrEvaluationRowLimit)
+}
+
+// prepareCandidateKeys checkpoints key extraction by column. If a later lazy
+// field fails, already evaluated key fields are retained.
+// releaseCandidateKeyReservation refunds the comparison-only key vector after
+// its candidate has been committed to the active group. A failed refund keeps
+// the exact reservation token and key checkpoint reachable; Next retries it
+// before reading another source row.
+func (it *localGroupStreamingIterator) releaseCandidateKeyReservation() error {
+	if it.candidateKeyBytes > 0 {
+		if it.retainedReservation == nil {
+			return fmt.Errorf("%w: group candidate key reservation is missing", ErrTableRetainedResourceCleanup)
+		}
+		if err := it.retainedReservation.ReleaseBytes(it.candidateKeyBytes); err != nil {
+			return fmt.Errorf("%w: group candidate key reservation release: %w", ErrTableRetainedResourceCleanup, err)
+		}
+	}
+	it.candidateKeys = nil
+	it.candidateKeyBytes = 0
+	it.candidateKeyIndex = 0
+	it.candidateKeysReady = false
+	it.candidateCompareIndex = 0
+	it.candidateEquality = nil
+	return nil
+}
+
+func (it *localGroupStreamingIterator) prepareCandidateKeys(context *EvaluationContext) error {
+	if it.candidateKeysReady { return nil }
+	if it.candidateKeys == nil {
+		bytes, sizeErr := tableRetainedRowBytes(len(it.keys))
+		if sizeErr != nil { return sizeErr }
+		if it.retainedReservation == nil { it.retainedReservation = newRetainedByteReservation(context) }
+		if err := it.retainedReservation.Reserve(bytes); err != nil { return err }
+		it.candidateKeyBytes = bytes
+		it.resourceContext = context
+		it.candidateKeys = make([]Value, len(it.keys))
+	}
+	for it.candidateKeyIndex < len(it.keys) {
+		name := it.keys[it.candidateKeyIndex]
+		value, found, err := it.candidate.FieldWithContext(name, context)
+		if err != nil { return err }
+		if err := context.HostContext().Err(); err != nil { return err }
+		if !found { return fmt.Errorf("group row missing key %q", name) }
+		it.candidateKeys[it.candidateKeyIndex] = value
+		it.candidateKeyIndex++
+	}
+	it.candidateKeysReady = true
+	return nil
+}
+
+func (it *localGroupStreamingIterator) pullCandidate(context *EvaluationContext) error {
+	if it.hasCandidate || it.sourceDone { return nil }
+	row, ok, err := it.inner.Next(context)
+	if err != nil {
+		// A streaming child can observe EOF and close itself in the same
+		// call. Its cleanup diagnostic must not discard the final group
+		// already accumulated from preceding rows.
+		var cleanupOnly joinCleanupOnlyError
+		if errors.As(err, &cleanupOnly) {
+			it.sourceDone = true
+			return nil
+		}
+		return err
+	}
+	if !ok {
+		// EOF is a source checkpoint too. A source can discover EOF and cancel
+		// the consumer in the same call; retain sourceDone, but do not proceed
+		// into aggregation or final output publication in the canceled turn.
+		it.sourceDone = true
+		if err := context.HostContext().Err(); err != nil { return err }
+		return nil
+	}
+	it.candidate = row
+	it.hasCandidate = true
+	it.candidateCharged = false
+	it.candidateKeys = nil
+	it.candidateKeyBytes = 0
+	it.candidateKeyIndex = 0
+	it.candidateKeysReady = false
+	it.candidateCompareIndex = 0
+	if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{RowsIn: 1}) }
+	// The source may return a row while canceling the consumer. Retain the
+	// candidate checkpoint before surfacing cancellation so retry never pulls
+	// the source a second time.
+	if err := context.HostContext().Err(); err != nil { return err }
+	return nil
+}
+
+func (it *localGroupStreamingIterator) chargeCandidate(context *EvaluationContext) error {
+	if it.candidateCharged {
+		if it.resourceContext != context {
+			if err := it.rechargeRetainedRows(context); err != nil { return err }
+		}
+		return nil
+	}
+	if it.retainedReservation == nil {
+		it.retainedReservation = newRetainedByteReservation(context)
+	}
+	if err := it.retainedReservation.Reserve(24); err != nil {
+		return err
+	}
+	if it.stats != nil {
+		it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{
+			GroupRetainedBytes: 24,
+			GroupRetainedRows: 1,
+		})
+	}
+	it.candidateCharged = true
+	it.resourceContext = context
+	return nil
+}
+
+// rechargeRetainedRows applies the active checkpoint's row and key-vector
+// estimates to a new evaluation context. Statistics remain cumulative for the iterator,
+// so recharging a fresh context deliberately does not add duplicate byte totals.
+func (it *localGroupStreamingIterator) rechargeRetainedRows(context *EvaluationContext) error {
+	rowCount := len(it.activeRows)
+	if it.candidateCharged {
+		if rowCount == int(^uint(0)>>1) { return fmt.Errorf("retained Group row count overflow") }
+		rowCount++
+	}
+	bytes, err := tableRetainedRowBytes(rowCount)
+	if err != nil { return err }
+	keyBytes, err := addIncrementalGroupReservationBytes(it.activeKeyBytes, it.candidateKeyBytes)
+	if err != nil { return err }
+	bytes, err = addIncrementalGroupReservationBytes(bytes, keyBytes)
+	if err != nil { return err }
+	if bytes == 0 {
+		it.resourceContext = context
+		return nil
+	}
+	if it.retainedReservation == nil {
+		// Older checkpoints may have no retained charge yet. Create a token
+		// for the complete checkpoint so subsequent retries can transfer it.
+		it.retainedReservation = newRetainedByteReservation(context)
+		if err := it.retainedReservation.Reserve(bytes); err != nil { return err }
+	} else if err := it.retainedReservation.Transfer(context); err != nil {
+		// A failed ownership handoff leaves the retained checkpoint and its
+		// original context intact. Treat it as retryable cleanup so Next's
+		// terminal-error handler does not close the iterator and discard it.
+		return fmt.Errorf("%w: group retained reservation transfer: %w", ErrTableRetainedResourceCleanup, err)
+	}
+	it.resourceContext = context
+	return nil
+}
+
+func (it *localGroupStreamingIterator) activateCandidate(context *EvaluationContext) error {
+	if err := it.prepareCandidateKeys(context); err != nil { return err }
+	if err := it.chargeCandidate(context); err != nil { return err }
+	it.active = true
+	// Transfer the candidate key vector into the active group instead of
+	// copying it; its existing reservation follows the retained slice.
+	it.activeKeys = it.candidateKeys
+	it.activeKeyBytes = it.candidateKeyBytes
+	it.candidateKeyBytes = 0
+	it.activeRows = append(it.activeRows, it.candidate)
+	if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{GroupRows: 1}) }
+	it.candidate = Value{}
+	it.hasCandidate = false
+	it.candidateCharged = false
+	it.candidateKeys = nil
+	it.candidateKeyIndex = 0
+	it.candidateKeysReady = false
+	it.candidateCompareIndex = 0
+	it.candidateEquality = nil
+	return nil
+}
+
+func (it *localGroupStreamingIterator) clearActiveGroup() {
+	// The completed group's rows are no longer retained once its result has
+	// been published. A charged lookahead candidate and its key vector belong
+	// to the next group and remain reserved; refund only this group's rows and keys.
+	if it.retainedReservation != nil && (len(it.activeRows) > 0 || it.activeKeyBytes > 0) {
+		released, cleanupErr := tableRetainedRowBytes(len(it.activeRows))
+		if cleanupErr == nil {
+			released, cleanupErr = addIncrementalGroupReservationBytes(released, it.activeKeyBytes)
+		}
+		if cleanupErr == nil {
+			cleanupErr = it.retainedReservation.ReleaseBytes(released)
+		}
+		if cleanupErr == nil && it.retainedReservation.Bytes() == 0 {
+			cleanupErr = it.retainedReservation.Release()
+			if cleanupErr == nil {
+				it.retainedReservation = nil
+			}
+		}
+		if cleanupErr != nil {
+			// The completed output row is still returned by this Next call.
+			// Surface the cleanup failure on the next call, where Close can
+			// retry the retained token without losing the already-published row.
+			it.terminalErr = errors.Join(it.terminalErr, fmt.Errorf("%w: group completed reservation release: %w", ErrTableRetainedResourceCleanup, cleanupErr))
+		}
+	}
+	it.active = false
+	it.groupBoundary = false
+	it.activeKeys = nil
+	it.activeKeyBytes = 0
+	it.activeRows = nil
+	it.aggregationSubtable = nil
+	it.aggregationFields = nil
+	it.aggregationIndex = 0
+	it.pendingAggregationValue = Value{}
+	it.hasPendingAggregationValue = false
+	it.completedResult = Value{}
+	it.resultReady = false
+}
+
+func (it *localGroupStreamingIterator) prepareGroupResult(context *EvaluationContext) error {
+	if it.aggregationSubtable == nil {
+		subtable, err := NewTable(it.inputColumns, it.activeRows)
+		if err != nil { return err }
+		it.aggregationSubtable = subtable
+		it.aggregationFields = make([]RecordField, 0, len(it.keys)+len(it.aggregations))
+		for i, name := range it.keys {
+			it.aggregationFields = append(it.aggregationFields, RecordField{Name:name, Value:it.activeKeys[i]})
+		}
+	}
+	for it.aggregationIndex < len(it.aggregations) {
+		aggregation := it.aggregations[it.aggregationIndex]
+		if !it.hasPendingAggregationValue {
+			if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{AggregationCalls: 1}) }
+			value, err := invokeHostFunctionWithBudgetedArg(aggregation.Function, TableValue(it.aggregationSubtable), context, "Table.Group aggregation")
+			if err != nil {
+				return fmt.Errorf("Table.Group group %d aggregation %q: %w", it.groupIndex, aggregation.Name, err)
+			}
+			// Keep a completed callback result before checking cancellation. A
+			// callback may have side effects; retry must publish this value rather
+			// than invoke the callback a second time.
+			it.pendingAggregationValue = value
+			it.hasPendingAggregationValue = true
+		}
+		if err := context.HostContext().Err(); err != nil { return err }
+		it.aggregationFields = append(it.aggregationFields, RecordField{Name:aggregation.Name, Value:it.pendingAggregationValue})
+		it.pendingAggregationValue = Value{}
+		it.hasPendingAggregationValue = false
+		it.aggregationIndex++
+	}
+	if !it.resultReady {
+		result, err := RecordValue(it.aggregationFields...)
+		if err != nil { return err }
+		it.completedResult = result
+		it.resultReady = true
+	}
+	return nil
+}
+
+func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value Value, ok bool, resultErr error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	// Once closed, preserve terminal and cleanup diagnostics even when the
+	// caller's context has since been canceled.
+	if it.closed {
+		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, it.reservationReleaseErr, &it.closedResultErr)
+		return Value{}, false, err
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
+	if stats := it.stats; it.stats != nil {
+		nodeID := it.nodeID
+		started := time.Now()
+		defer func() { stats.addOperatorElapsedAtNode("Group", nodeID, time.Since(started)) }()
+	}
+	defer func() {
+		// All context-scoped failures preserve the active group, lookahead row,
+		// comparison cursor, and completed aggregation checkpoints. A caller may
+		// retry with a fresh context after depth exhaustion or cancellation too.
+		if resultErr == nil || isTransientEvaluationError(resultErr) || errors.Is(resultErr, ErrTableRetainedResourceCleanup) { return }
+		operationErr := resultErr
+		closeErr := it.Close()
+		it.terminalErr = operationErr
+		if closeErr != nil {
+			resultErr = errors.Join(operationErr, fmt.Errorf("group iterator close: %w", closeErr))
+		}
+	}()
+	// A terminal failure means this iterator will never consume its retained
+	// checkpoint again. Report it before attempting to transfer that checkpoint
+	// into a caller's context; otherwise an unrelated budget/cancellation error
+	// can mask the real terminal cause and postpone deterministic cleanup.
+	if it.terminalErr != nil { return Value{}, false, it.terminalErr }
+	// A canceled consumer cannot make progress. Check it before transferring
+	// the retained checkpoint so cancellation neither moves ownership to a
+	// context that will not consume it nor gets masked by that context's budget.
+	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	if it.resourceContext != context {
+		if err := it.rechargeRetainedRows(context); err != nil { return Value{}, false, err }
+	}
+	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	// A joined candidate no longer needs its comparison keys. If the prior
+	// refund failed, retry it before advancing the source or preparing keys for
+	// the next candidate; otherwise stale keys could be compared with a new row.
+	if !it.hasCandidate && it.candidateKeysReady {
+		if err := it.releaseCandidateKeyReservation(); err != nil { return Value{}, false, err }
+	}
+	if it.done {
+		if closeErr := it.Close(); closeErr != nil {
+			return Value{}, false, closeErr
+		}
+		return Value{}, false, nil
+	}
+
+	if !it.active {
+		if err := it.pullCandidate(context); err != nil { return Value{}, false, err }
+		if !it.hasCandidate {
+			it.done = true
+			if closeErr := it.Close(); closeErr != nil {
+				return Value{}, false, closeErr
+			}
+			return Value{}, false, nil
+		}
+		if err := it.activateCandidate(context); err != nil { return Value{}, false, err }
+	}
+
+	// Continue consuming the current contiguous run. Candidate state survives
+	// errors from lazy key extraction, equality evaluation, and resource limits.
+	for !it.sourceDone && !it.groupBoundary {
+		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+		if err := it.pullCandidate(context); err != nil { return Value{}, false, err }
+		if !it.hasCandidate { break }
+		if err := it.prepareCandidateKeys(context); err != nil { return Value{}, false, err }
+		matched := true
+		for it.candidateCompareIndex < len(it.activeKeys) {
+			index := it.candidateCompareIndex
+			if it.candidateEquality == nil {
+				it.candidateEquality = newValueEqualityState(it.activeKeys[index], it.candidateKeys[index])
+			}
+			equal, err := it.candidateEquality.Next(context)
+			if err != nil {
+				// Preserve the nested comparison stack, table iterators, and
+				// retained-byte reservation across transient context failures.
+				// Re-running a one-shot equality helper here could reopen lazy
+				// values and repeat side effects after the outer row checkpoint.
+				return Value{}, false, err
+			}
+			// Next may complete the comparison immediately before the host
+			// context is canceled. Keep the completed state until this boundary
+			// check passes so retry consumes its cached result instead of
+			// reopening nested lazy iterators.
+			if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+			it.candidateEquality = nil
+			it.candidateCompareIndex++
+			if !equal { matched = false; break }
+		}
+		if !matched {
+			if err := it.chargeCandidate(context); err != nil { return Value{}, false, err }
+			it.groupBoundary = true
+			break
+		}
+		if err := it.chargeCandidate(context); err != nil { return Value{}, false, err }
+		it.activeRows = append(it.activeRows, it.candidate)
+		if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{GroupRows: 1}) }
+		it.candidate = Value{}
+		it.hasCandidate = false
+		it.candidateCharged = false
+		// This candidate joined the current group; its key vector was only
+		// needed for comparison and can now be refunded.
+		if err := it.releaseCandidateKeyReservation(); err != nil { return Value{}, false, err }
+	}
+
+	if err := it.prepareGroupResult(context); err != nil { return Value{}, false, err }
+	if err := context.consumeRows(1); err != nil { return Value{}, false, err }
+	result := it.completedResult
+	it.groupIndex++
+	if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{Groups: 1, RowsOut: 1}) }
+	it.clearActiveGroup()
+	if it.sourceDone && !it.hasCandidate {
+		it.done = true
+		// EOF is already known: release the source before returning the final
+		// group. A close failure is reported on the following Next/Close so the
+		// successfully computed final row is not lost.
+		_ = it.Close()
+	}
+	return result, true, nil
+}
+
+func (it *localGroupStreamingIterator) tableIteratorCleanupPending() bool {
+	return it.inner != nil || it.retainedReservation != nil || (it.candidateEquality != nil && it.candidateEquality.hasPendingCleanup())
+}
+
+func (it *localGroupStreamingIterator) Close() error {
+	firstAttempt := !it.closed
+	it.closed = true
+	// A prior local refund or nested Close may have failed. Keep both
+	// ownership handles reachable so repeated Close can retry the complete
+	// cleanup chain without invoking an already-closed source twice. A child
+	// cleanup failure is a historical diagnostic: it is cached once and
+	// replayed by every later Close, even after a later retry succeeds.
+	var equalityCleanupErr error
+	var childCleanupErr error
+	if it.candidateEquality != nil {
+		equalityCleanupErr = it.candidateEquality.Close()
+		if !it.candidateEquality.hasPendingCleanup() {
+			it.candidateEquality = nil
+			// Once the nested comparer confirms cleanup is complete its
+			// diagnostic becomes a permanent part of the cached close result.
+			it.closeErr = appendTableIteratorCloseError(it.closeErr, equalityCleanupErr)
+			equalityCleanupErr = nil
+		} else {
+			// Still pending: this failure belongs to this attempt only.
+			childCleanupErr = errors.Join(childCleanupErr, equalityCleanupErr)
+			equalityCleanupErr = nil
+		}
+	}
+	if firstAttempt {
+		it.candidate = Value{}
+		it.hasCandidate = false
+		it.candidateCharged = false
+		it.candidateKeys = nil
+		it.candidateKeyBytes = 0
+		it.candidateKeyIndex = 0
+		it.candidateKeysReady = false
+		it.candidateCompareIndex = 0
+		it.active = false
+		it.activeKeys = nil
+		it.activeKeyBytes = 0
+		it.activeRows = nil
+		it.groupBoundary = false
+		it.aggregationSubtable = nil
+		it.aggregationFields = nil
+		it.aggregationIndex = 0
+		it.pendingAggregationValue = Value{}
+		it.hasPendingAggregationValue = false
+		it.completedResult = Value{}
+		it.resultReady = false
+		it.resourceContext = nil
+		it.inputColumns = nil
+		it.keys = nil
+		it.aggregations = nil
+		it.stats = nil
+		it.nodeID = ""
+	}
+	if it.retainedReservation != nil {
+		if err := it.retainedReservation.Release(); err == nil {
+			it.retainedReservation = nil
+			// Keep the first failed-release diagnostic as historical evidence.
+			// A successful retry resolves ownership, but must not erase the
+			// cleanup failure already reported to the caller.
+		} else {
+			it.reservationReleaseErr = appendTableIteratorCloseError(it.reservationReleaseErr, fmt.Errorf("%w: group retained reservation release: %w", ErrTableRetainedResourceCleanup, err))
+		}
+	}
+	// A child that still owns cleanup keeps its failure attempt-local so a
+	// later retry can succeed; a completed cleanup diagnostic is permanent.
+	if it.inner != nil {
+		if err := invokeTableIteratorClose(it.inner); err == nil {
+			it.inner = nil
+		} else {
+			pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, err)
+			if pending {
+				childCleanupErr = errors.Join(childCleanupErr, err, stateErr)
+			} else {
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, joinTableIteratorCloseErrors(err, stateErr))
+				it.inner = nil
+			}
+		}
+	}
+	it.pendingChildErr = childCleanupErr
+	return errors.Join(it.closeErr, equalityCleanupErr, childCleanupErr, it.reservationReleaseErr)
+}

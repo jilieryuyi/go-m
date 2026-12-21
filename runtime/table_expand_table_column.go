@@ -1,0 +1,461 @@
+﻿package runtime
+
+import (
+	"fmt"
+
+	"github.com/jilieryuyi/go-m/semantic"
+)
+
+// expandTableColumnIterator performs a lazy one-to-many expansion. Each
+// nested row is paired with its owning outer row; empty/null nested tables
+// contribute no output rows.
+type expandTableColumnIterator struct {
+	outer TableRowIterator
+	column string
+	columnOptional bool
+	fields []string
+	outputNames []string
+	optionalFields map[string]bool
+	outerColumnCount int
+	pendingOuter Value
+	pendingSourceRow Value
+	hasPendingSourceRow bool
+	pendingNestedRow Value
+	hasPendingNestedRow bool
+	nested TableRowIterator
+	nestedClosePending bool
+	outerClosePending bool
+	closed bool
+	closeErr error
+	nestedCloseErr error
+	outerCloseErr error
+	terminalErr error
+	workingSet *tableWorkingSet
+	workingSetReleaseErr error
+}
+
+func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value, resultOK bool, resultErr error) {
+	if ctx == nil { ctx = NewEvaluationContext() }
+	// Closed cleanup diagnostics take precedence over a caller's cancelled context.
+	if it.closed { return Value{}, false, tableIteratorClosedNext(ctx, true, tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, false, err }
+	// A previous output row may have failed to refund its temporary working
+	// set. Retry that exact owner before touching the nested cursor or row.
+	if it.workingSet != nil {
+		if err := it.workingSet.Release(); err != nil {
+			return Value{}, false, fmt.Errorf("%w: Table.ExpandTableColumn working set cleanup retry: %w", ErrTableWorkingSetCleanup, err)
+		}
+		it.workingSet = nil
+		it.workingSetReleaseErr = nil
+	}
+	for {
+		if it.nested != nil {
+			if !it.hasPendingNestedRow {
+				nestedRow, ok, err := it.nested.Next(ctx)
+				if err != nil {
+					// Context-scoped failures do not consume the logical nested row.
+					// Keep the iterator open so its own retryable cursor can resume.
+					if isTransientEvaluationError(err) {
+						// A transient failure belongs to this caller, which retries the
+						// same nested cursor; surface its own sentinel unwrapped.
+						return Value{}, false, err
+					}
+					return Value{}, false, it.finish(fmt.Errorf("nested iterator: %w", err))
+				}
+				if ok {
+					it.pendingNestedRow = nestedRow
+					it.hasPendingNestedRow = true
+					// Commit the nested cursor result before surfacing cancellation.
+					// A fresh context can then resume this exact row without
+					// advancing the nested iterator a second time.
+					if err := ctx.HostContext().Err(); err != nil {
+						return Value{}, false, err
+					}
+				} else {
+					if err := it.closeNested(); err != nil { return Value{}, false, it.finishCleanup(fmt.Errorf("nested iterator close: %w", err)) }
+					it.pendingOuter = NullValue()
+					continue
+				}
+			}
+			nestedRow := it.pendingNestedRow
+			// This row's detached field vectors and replacement record are
+			// ephemeral: Materialize separately accounts the retained output row.
+			// Reserve before asking lazy records to allocate their field slices.
+			workingSet := newTableWorkingSet(ctx)
+			it.workingSet = workingSet
+			// Retain ownership if the refund fails. If the output was otherwise
+			// ready, restore its pending nested row so retry cannot skip it.
+			defer func() {
+				if releaseErr := workingSet.Release(); releaseErr != nil {
+					cleanupErr := fmt.Errorf("%w: Table.ExpandTableColumn working set cleanup: %w", ErrTableWorkingSetCleanup, releaseErr)
+					it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, cleanupErr)
+					if resultErr == nil { resultErr = cleanupErr } else { resultErr = joinTableIteratorCloseErrors(resultErr, cleanupErr) }
+					if resultOK {
+						it.pendingNestedRow = nestedRow
+						it.hasPendingNestedRow = true
+					}
+					result = Value{}
+					resultOK = false
+				} else {
+					it.workingSet = nil
+					it.workingSetReleaseErr = nil
+				}
+			}()
+			if err := workingSet.Reserve(48); err != nil {
+				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn working set: %w", err))
+			}
+			// FieldsWithContext allocates the detached outer field vector.
+			if err := workingSet.ReserveItems(it.outerColumnCount, 24); err != nil {
+				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn outer fields working set: %w", err))
+			}
+			outerFields, err := it.pendingOuter.FieldsWithContext(ctx)
+			if err != nil { return Value{}, false, it.fail(err) }
+			if len(outerFields) > it.outerColumnCount {
+				if err := workingSet.ReserveItems(len(outerFields)-it.outerColumnCount, 24); err != nil {
+					return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn dynamic outer field working set: %w", err))
+				}
+			}
+			// The selected nested fields and the final output field vector
+			// coexist. The output vector also contains every non-expanded
+			// outer field, not just the newly selected fields.
+			if err := workingSet.ReserveItems(len(it.fields), 24); err != nil {
+				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn expanded fields working set: %w", err))
+			}
+			if len(outerFields) == 0 {
+				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn source field is missing from outer row"))
+			}
+			maxInt := int(^uint(0) >> 1)
+			outerOutputCount := len(outerFields) - 1
+			if len(it.outputNames) > maxInt-outerOutputCount {
+				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn output field count overflows int"))
+			}
+			outputFieldCount := outerOutputCount + len(it.outputNames)
+			if err := workingSet.ReserveItems(outputFieldCount, 24); err != nil {
+				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn output fields working set: %w", err))
+			}
+			// An absent optional field is republished as absence rather than as
+			// an explicit null. The nested table already normalizes an omitted
+			// optional column to null, so a null read here is indistinguishable
+			// from omission. The output schema keeps the field optional, so the
+			// table boundary normalizes the omission back to null and an optional
+			// non-nullable column is never asked to accept a supplied null.
+			expanded := make([]RecordField, 0, len(it.fields))
+			for i, name := range it.fields {
+				value, found, fieldErr := nestedRow.FieldWithContext(name, ctx)
+				if fieldErr != nil { return Value{}, false, it.fail(fieldErr) }
+				if !found {
+					if !it.optionalFields[name] { return Value{}, false, it.finish(fmt.Errorf("nested row is missing field %q", name)) }
+					continue
+				}
+				if it.optionalFields[name] && value.Kind() == KindNull { continue }
+				expanded = append(expanded, RecordField{Name:it.outputNames[i], Value:value})
+			}
+			out := make([]RecordField, 0, outputFieldCount)
+			for _, field := range outerFields {
+				if field.Name == it.column { out = append(out, expanded...) } else { out = append(out, field) }
+			}
+			row, rowErr := RecordValue(out...)
+			if rowErr != nil { return Value{}, false, it.finish(rowErr) }
+			if err := ctx.HostContext().Err(); err != nil { return Value{}, false, err }
+			it.pendingNestedRow = Value{}
+			it.hasPendingNestedRow = false
+			return row, true, nil
+		}
+
+		if !it.hasPendingSourceRow {
+			outerRow, ok, err := it.outer.Next(ctx)
+			if err != nil {
+				if isTransientEvaluationError(err) { return Value{}, false, err }
+				if state, ok := it.outer.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
+					// The child may have reached EOF and reported a retryable
+					// cleanup failure from its own Next call. Treat that as a
+					// cleanup boundary, not a new terminal evaluation failure:
+					// finishCleanup keeps the diagnostic out of terminalErr.
+					return Value{}, false, it.finishCleanup(fmt.Errorf("outer iterator: %w", err))
+				}
+				return Value{}, false, it.finish(fmt.Errorf("outer iterator: %w", err))
+			}
+			if !ok {
+				if closeErr := it.Close(); closeErr != nil {
+					return Value{}, false, closeErr
+				}
+				return Value{}, false, nil
+			}
+			it.pendingSourceRow = outerRow
+			it.hasPendingSourceRow = true
+			// Retain a successfully read outer row before checking cancellation.
+			// This keeps the upstream cursor and expansion state in sync.
+			if err := ctx.HostContext().Err(); err != nil {
+				return Value{}, false, err
+			}
+		}
+		outerRow := it.pendingSourceRow
+		nestedValue, found, err := outerRow.FieldWithContext(it.column, ctx)
+		if err != nil {
+			// The outer iterator has advanced. Retain the row on transient
+			// failure; permanent evaluation failures terminate and release both
+			// owned iterators.
+			return Value{}, false, it.fail(err)
+		}
+		// Lazy field evaluation may itself cancel the consumer while still
+		// producing a value. Keep pendingSourceRow intact and do not discard
+		// null/optional rows or open a nested iterator in the canceled turn.
+		if err := ctx.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
+		if !found {
+			if it.columnOptional {
+				it.pendingSourceRow = NullValue()
+				it.hasPendingSourceRow = false
+				it.pendingOuter = NullValue()
+				continue
+			}
+			return Value{}, false, it.finish(fmt.Errorf("source row is missing required column %q", it.column))
+		}
+		if nestedValue.Kind() == KindNull {
+			it.pendingSourceRow = NullValue()
+			it.hasPendingSourceRow = false
+			it.pendingOuter = NullValue()
+			continue
+		}
+		if nestedValue.Kind() != KindTable {
+			return Value{}, false, it.finish(fmt.Errorf("column %q must contain tables or null", it.column))
+		}
+		nestedTable := nestedValue.table
+		if nestedTable == nil { return Value{}, false, it.finish(fmt.Errorf("column %q contains an invalid table value", it.column)) }
+		nestedIterator, err := nestedTable.Iterate()
+		if err != nil {
+			if isTransientEvaluationError(err) { return Value{}, false, err }
+			return Value{}, false, it.finish(fmt.Errorf("nested iterator open: %w", err))
+		}
+		// Publish ownership of the newly opened iterator before checking
+		// cancellation: a fresh context can resume it, and Close still owns it.
+		it.pendingOuter = outerRow
+		it.pendingSourceRow = Value{}
+		it.hasPendingSourceRow = false
+		it.nested = nestedIterator
+		if err := ctx.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
+	}
+}
+
+func (it *expandTableColumnIterator) fail(err error) error {
+	if isTransientEvaluationError(err) { return err }
+	return it.finish(err)
+}
+
+func (it *expandTableColumnIterator) finish(err error) error {
+	closeErr := it.Close()
+	if closeErr != nil {
+		err = joinTableIteratorCloseErrors(err, fmt.Errorf("Table.ExpandTableColumn iterator close: %w", closeErr))
+	}
+	it.terminalErr = err
+	return err
+}
+
+func (it *expandTableColumnIterator) tableIteratorCleanupPending() bool {
+	return it.workingSet != nil || it.nested != nil || it.outer != nil
+}
+
+// closeOwnedIterator preserves an iterator whose Close failed while cleanup
+// is still pending. A historical diagnostic from an already-clean child is
+// retained, but its callback is never replayed. A later successful retry
+// clears only the retryable diagnostic.
+func closeExpandOwnedIterator(owner *TableRowIterator, pending *bool, diagnostic *error) error {
+	if owner == nil || *owner == nil {
+		return nil
+	}
+	err := invokeTableIteratorClose(*owner)
+	if err != nil {
+		stillPending, stateErr := retainTableIteratorAfterCloseFailure(*owner, err)
+		if stillPending {
+			// A still-live child failure belongs only to this attempt. Do not
+			// promote it to a historical diagnostic before cleanup completes.
+			*pending = true
+			return joinTableIteratorCloseErrors(err, stateErr)
+		}
+		// The child reports cleanup complete (or Close panicked). Preserve
+		// this final diagnostic, but never replay the completed callback.
+		*owner = nil
+		*pending = false
+		*diagnostic = joinTableIteratorCloseErrors(err, stateErr)
+		return *diagnostic
+	}
+	*owner = nil
+	if *pending {
+		*diagnostic = nil
+	}
+	*pending = false
+	return nil
+}
+
+func (it *expandTableColumnIterator) finishCleanup(err error) error {
+	closeErr := it.Close()
+	// EOF-driven child Close failures are cleanup-only. Preserve their full
+	// diagnostic in closeErr, never duplicate them in terminalErr.
+	it.terminalErr = nil
+	if closeErr != nil {
+		return closeErr
+	}
+	return err
+}
+
+func (it *expandTableColumnIterator) closeNested() error {
+	return closeExpandOwnedIterator(&it.nested, &it.nestedClosePending, &it.nestedCloseErr)
+}
+
+func (it *expandTableColumnIterator) closeOuter() error {
+	return closeExpandOwnedIterator(&it.outer, &it.outerClosePending, &it.outerCloseErr)
+}
+
+func (it *expandTableColumnIterator) Close() error {
+	if !it.closed {
+		it.closed = true
+		it.pendingNestedRow = Value{}
+		it.hasPendingNestedRow = false
+		it.pendingSourceRow = Value{}
+		it.hasPendingSourceRow = false
+		it.pendingOuter = Value{}
+		it.fields = nil
+		it.outputNames = nil
+		it.optionalFields = nil
+		it.column = ""
+		it.outerColumnCount = 0
+		it.columnOptional = false
+	}
+
+	// Attempt every owner independently. One failed refund/Close must never
+	// prevent another resource or iterator from releasing its resources.
+	if it.workingSet != nil {
+		if err := it.workingSet.Release(); err != nil {
+			it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr,
+				fmt.Errorf("%w: Table.ExpandTableColumn working set close cleanup: %w", ErrTableWorkingSetCleanup, err))
+		} else {
+			it.workingSet = nil
+			it.workingSetReleaseErr = nil
+		}
+	}
+	nestedAttemptErr := it.closeNested()
+	outerAttemptErr := it.closeOuter()
+
+	var workingSetErr, nestedErr, outerErr error
+	if it.workingSetReleaseErr != nil { workingSetErr = it.workingSetReleaseErr }
+	// A pending child remains attached and its Close error is attempt-local.
+	// Completed children are detached by closeExpandOwnedIterator, whose
+	// historical diagnostic is retained in the corresponding *CloseErr field.
+	if it.nested != nil {
+		nestedErr = nestedAttemptErr
+	} else if it.nestedCloseErr != nil {
+		nestedErr = fmt.Errorf("nested iterator close: %w", it.nestedCloseErr)
+	}
+	if it.outer != nil {
+		outerErr = outerAttemptErr
+	} else if it.outerCloseErr != nil {
+		outerErr = fmt.Errorf("outer iterator close: %w", it.outerCloseErr)
+	}
+	composed := joinTableIteratorCloseErrors(workingSetErr, nestedErr, outerErr)
+	// Repeated Close calls rebuild equivalent diagnostics from the retained
+	// per-owner fields. Replay the cached aggregate while the causes match so
+	// callers comparing repeated Close results still see one identity; a retry
+	// that resolves or adds a cause replaces it.
+	if it.closeErr == nil || !sameTableIteratorCloseCauses(it.closeErr, composed) {
+		it.closeErr = composed
+	}
+	// A terminal operation failure is part of this iterator's observable
+	// result: Close replays it so a consumer that never retries Next still
+	// observes why iteration stopped, alongside any cleanup cause.
+	return tableIteratorClosedError(it.terminalErr, it.closeErr)
+}
+
+func tableExpandTableColumn(args []Value, ctx *EvaluationContext) (Value, error) {
+	if len(args) < 3 || len(args) > 4 || args[0].Kind() != KindTable {
+		return Value{}, fmt.Errorf("Table.ExpandTableColumn: %w", ErrTypeMismatch)
+	}
+	table := args[0].table
+	if table == nil { return Value{}, fmt.Errorf("Table.ExpandTableColumn: %w", ErrTypeMismatch) }
+	columnName, ok := args[1].Text()
+	if !ok || columnName == "" { return Value{}, fmt.Errorf("Table.ExpandTableColumn column must be non-empty text") }
+	fields, err := textListOrSingle(args[2], ctx)
+	if err != nil { return Value{}, fmt.Errorf("Table.ExpandTableColumn fieldNames: %w", err) }
+	if len(fields) == 0 { return Value{}, fmt.Errorf("Table.ExpandTableColumn requires at least one field") }
+	newNames := append([]string(nil), fields...)
+	if len(args) == 4 && args[3].Kind() != KindNull {
+		newNames, err = textListOrSingle(args[3], ctx)
+		if err != nil { return Value{}, fmt.Errorf("Table.ExpandTableColumn newColumnNames: %w", err) }
+		if len(newNames) != len(fields) { return Value{}, fmt.Errorf("Table.ExpandTableColumn newColumnNames length %d does not match fieldNames length %d", len(newNames), len(fields)) }
+	}
+	sourceIndex := tableColumnIndex(table.columns, columnName)
+	if sourceIndex < 0 { return Value{}, fmt.Errorf("Table.ExpandTableColumn: column %q not found", columnName) }
+	seenFields := make(map[string]struct{}, len(fields))
+	for _, name := range fields {
+		if name == "" { return Value{}, fmt.Errorf("Table.ExpandTableColumn field name must not be empty") }
+		if _, duplicate := seenFields[name]; duplicate { return Value{}, fmt.Errorf("Table.ExpandTableColumn duplicate field %q", name) }
+		seenFields[name] = struct{}{}
+	}
+	optionalFields := make(map[string]bool, len(fields))
+	declaredRowType := (*semantic.Type)(nil)
+	declared := table.columns[sourceIndex].Type
+	if declared != nil {
+		nestedType := cloneType(*declared)
+		if nestedType.Kind == semantic.TypeNullable && nestedType.Item != nil { nestedType = *nestedType.Item }
+		if nestedType.Kind == semantic.TypeTable && nestedType.Row != nil && nestedType.Row.Kind == semantic.TypeRecord {
+			declaredRowType = nestedType.Row
+			declaredFields := make(map[string]semantic.TypeField, len(declaredRowType.Fields))
+			for _, field := range declaredRowType.Fields {
+				declaredFields[field.Name] = field
+			}
+			for _, name := range fields {
+				field, exists := declaredFields[name]
+				if !exists {
+					return Value{}, fmt.Errorf("Table.ExpandTableColumn: nested field %q is not declared in column %q", name, columnName)
+				}
+				optionalFields[name] = field.Optional
+			}
+		}
+	}
+	outputColumns := make([]TableColumn, 0, len(table.columns)-1+len(newNames))
+	seenOutput := make(map[string]struct{}, cap(outputColumns))
+	appendColumn := func(column TableColumn) error {
+		if column.Name == "" { return fmt.Errorf("Table.ExpandTableColumn output name must not be empty") }
+		if _, duplicate := seenOutput[column.Name]; duplicate { return fmt.Errorf("Table.ExpandTableColumn output column %q is duplicated", column.Name) }
+		seenOutput[column.Name] = struct{}{}
+		outputColumns = append(outputColumns, column)
+		return nil
+	}
+	for i, sourceColumn := range table.columns {
+		if i != sourceIndex {
+			if err := appendColumn(sourceColumn); err != nil { return Value{}, err }
+			continue
+		}
+		nestedType := sourceColumn.Type
+		if nestedType != nil && nestedType.Kind == semantic.TypeNullable && nestedType.Item != nil { nestedType = nestedType.Item }
+		var rowType *semantic.Type
+		if nestedType != nil && nestedType.Kind == semantic.TypeTable { rowType = nestedType.Row }
+		for i, name := range newNames {
+			column := TableColumn{Name:name, TypeName:"any", Type:typePointer(semantic.AnyType())}
+			if rowType != nil && rowType.Kind == semantic.TypeRecord {
+				for _, field := range rowType.Fields {
+					if field.Name != fields[i] { continue }
+					fieldType := cloneType(field.Type)
+					column.Type = typePointer(fieldType)
+					column.TypeName = fieldType.String()
+					column.Optional = field.Optional
+					break
+				}
+			}
+			if err := appendColumn(column); err != nil { return Value{}, err }
+		}
+	}
+	result, err := NewLazyTable(outputColumns, func() (TableRowIterator, error) {
+		outer, openErr := table.Iterate()
+		if openErr != nil { return nil, openErr }
+		return &expandTableColumnIterator{outer:outer, column:columnName, fields:append([]string(nil), fields...), outputNames:append([]string(nil), newNames...), optionalFields:optionalFields, columnOptional:table.columns[sourceIndex].Optional, outerColumnCount:len(table.columns)}, nil
+	})
+	if err != nil { return Value{}, err }
+	result.planOperation = "ExpandTableColumn"
+	result.planDetails = fmt.Sprintf("column=%s fields=%v", columnName, fields)
+	result.planSources = []*Table{table}
+	result.columnLineage = buildExpandColumnLineage(table.columns, columnName, newNames, fields, result.planOperation)
+	return tableValueOwned(result), nil
+}

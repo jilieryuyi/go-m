@@ -1,0 +1,879 @@
+package runtime
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func validWALRotationCleanupRecordForTestV1() ResourceRecoveryTaskConsumerWALRotationCleanupV1 {
+	return ResourceRecoveryTaskConsumerWALRotationCleanupV1{
+		Version: walRotationCleanupRecordVersionV1,
+		RotationID: "rotation-cleanup-1",
+		Phase: ResourceRecoveryTaskConsumerWALRotationCleanupPreparedV1,
+		TargetGeneration: 9,
+		ActiveFileName: "active-9.wal",
+		ActiveCreationToken: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+		TargetManifestHash: [32]byte{1, 2, 3},
+	}
+}
+
+func TestWALRotationCleanupRecordV1RoundTripAndMonotonicPhase(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	record := validWALRotationCleanupRecordForTestV1()
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, record); err != nil { t.Fatal(err) }
+	loaded, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if loaded != record { t.Fatalf("round-trip mismatch: got=%+v want=%+v", loaded, record) }
+	record.Phase = ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, record); err != nil { t.Fatal(err) }
+	loaded, err = LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if loaded.Phase != ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1 { t.Fatalf("phase not advanced: %q", loaded.Phase) }
+}
+
+func TestWALRotationCleanupRecordV1RejectsIdentityMutationAndPhaseRegression(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	record := validWALRotationCleanupRecordForTestV1()
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, record); err != nil { t.Fatal(err) }
+	changed := record
+	changed.ActiveFileName = "other.wal"
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, changed); err == nil { t.Fatal("accepted cleanup identity mutation") }
+	advanced := record
+	advanced.Phase = ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, advanced); err != nil { t.Fatal(err) }
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, record); err == nil { t.Fatal("accepted cleanup phase regression") }
+}
+
+func TestWALRotationCleanupRecordV1RejectsUnsafeOrAmbiguousInput(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	record := validWALRotationCleanupRecordForTestV1()
+	record.ActiveFileName = "../active.wal"
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, record); err == nil { t.Fatal("accepted path traversal") }
+	record = validWALRotationCleanupRecordForTestV1()
+	record.TargetManifestHash = [32]byte{}
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, record); err == nil { t.Fatal("accepted missing target manifest digest") }
+	if err := os.WriteFile(walRotationCleanupRecordPathV1(dir), []byte("{\"version\":1,\"version\":1}"), 0600); err != nil { t.Fatal(err) }
+	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir); err == nil { t.Fatal("accepted duplicate JSON keys") }
+	if _, err := os.Stat(filepath.Join(dir, ".wal-rotation.cleanup.json")); err != nil { t.Fatal(err) }
+}
+
+func TestWALRotationCleanupRecordV1HonorsCanceledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	dir := t.TempDir()
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, validWALRotationCleanupRecordForTestV1()); err == nil {
+		t.Fatal("published cleanup record with canceled context")
+	}
+	if _, err := os.Stat(walRotationCleanupRecordPathV1(dir)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("canceled save left a published cleanup record: %v", err)
+	}
+}
+
+func committedTokenBoundRotationForCleanupTestV1(t *testing.T, dir string) (*FileResourceRecoveryTaskConsumerWALManifestStoreV1, ResourceRecoveryTaskConsumerWALRotationIntentV1, ResourceRecoveryTaskConsumerWALManifestV1) {
+	t.Helper()
+	ctx := context.Background()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "wal.manifest.json"))
+	if err != nil { t.Fatal(err) }
+	source, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	intent := testWALRotationIntentV1(t)
+	// The generic intent fixture writes its sealed segment into a private
+	// temporary directory. Recreate the exact bytes in this fixture's WAL
+	// directory so startup recovery can verify the manifest-referenced file.
+	sealedBytes := encodeWALRecoveryFramesForTest(t, ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 11, Payload: []byte("eleven")})
+	sealed, err := WriteSealedResourceRecoveryTaskConsumerWALSegmentV1(dir, intent.Sealed.ID, intent.Sealed.FileName, sealedBytes)
+	if err != nil { t.Fatal(err) }
+	intent.Sealed = sealed
+	intent.SourceGeneration = source.Generation
+	intent.TargetGeneration = source.Generation + 1
+	intent.ActiveCreationToken = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	target := source
+	target.Generation = intent.TargetGeneration
+	target.Segments = append(append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), source.Segments...), intent.Sealed)
+	target.ActiveSegmentID = intent.NextActiveSegmentID
+	target.ActiveFileName = intent.NextActiveFileName
+	target.ActiveFirstSequence = intent.Sealed.LastSequence + 1
+	intent.SourceManifestHash, err = WALManifestDigestV1(source)
+	if err != nil { t.Fatal(err) }
+	intent.TargetManifestHash, err = WALManifestDigestV1(target)
+	if err != nil { t.Fatal(err) }
+	if err := store.CompareAndSwap(ctx, source.Generation, target); err != nil { t.Fatal(err) }
+	if err := CreateActiveResourceRecoveryTaskConsumerWALSegmentV1(dir, intent.NextActiveSegmentID, intent.NextActiveFileName); err != nil { t.Fatal(err) }
+	if err := persistWALActiveCreationOwnerV1(dir, intent.NextActiveFileName, intent.ActiveCreationToken); err != nil { t.Fatal(err) }
+	intent.Phase = ResourceRecoveryTaskConsumerWALRotationPreparedV1
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	intent.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
+	intent.UpdatedAt = intent.CreatedAt.Add(time.Second)
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	intent.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
+	intent.UpdatedAt = intent.CreatedAt.Add(2*time.Second)
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	return store, intent, target
+}
+
+func TestPrepareWALRotationCleanupV1BindsCommittedIntentAndIsIdempotent(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	_, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
+	first, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if first.RotationID != intent.RotationID || first.TargetGeneration != intent.TargetGeneration ||
+		first.ActiveFileName != intent.NextActiveFileName || first.ActiveCreationToken != intent.ActiveCreationToken ||
+		first.TargetManifestHash != intent.TargetManifestHash || first.Phase != ResourceRecoveryTaskConsumerWALRotationCleanupPreparedV1 {
+		t.Fatalf("cleanup tombstone does not bind committed intent: %+v", first)
+	}
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatalf("idempotent prepare failed: %v", err) }
+	second, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if second != first { t.Fatalf("idempotent prepare changed tombstone: before=%+v after=%+v", first, second) }
+}
+
+func TestPrepareWALRotationCleanupV1RejectsWrongManifestOrOwnership(t *testing.T) {
+	ctx := context.Background()
+	t.Run("wrong manifest", func(t *testing.T) {
+		dir := t.TempDir()
+		_, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+		manifest.Generation++
+		if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err == nil { t.Fatal("accepted a different target Manifest") }
+		if _, err := os.Stat(walRotationCleanupRecordPathV1(dir)); !errors.Is(err, os.ErrNotExist) { t.Fatalf("published tombstone for wrong Manifest: %v", err) }
+	})
+	t.Run("wrong owner token", func(t *testing.T) {
+		dir := t.TempDir()
+		_, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+		ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+		if err != nil { t.Fatal(err) }
+		if err := os.WriteFile(ownerPath, []byte("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\\n"), 0600); err != nil { t.Fatal(err) }
+		if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err == nil { t.Fatal("accepted a sidecar with a different ownership token") }
+		if _, err := os.Stat(walRotationCleanupRecordPathV1(dir)); !errors.Is(err, os.ErrNotExist) { t.Fatalf("published tombstone without valid owner proof: %v", err) }
+	})
+}
+
+func TestClearCommittedRotationPersistsCleanupTombstoneBeforeIntentUnlink(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, intent, _ := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	removeErr := errors.New("injected intent unlink failure")
+	ops := defaultWALRotationIntentFileOpsV1()
+	ops.remove = func(path string) error {
+		record, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir)
+		if err != nil { t.Fatalf("cleanup tombstone was not durable before intent unlink: %v", err) }
+		if record.RotationID != intent.RotationID { t.Fatalf("wrong tombstone rotation ID: %q", record.RotationID) }
+		return removeErr
+	}
+	err := clearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, store, ops)
+	if !errors.Is(err, removeErr) { t.Fatalf("expected injected unlink error, got %v", err) }
+	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir); err != nil { t.Fatalf("intent should remain after failed unlink: %v", err) }
+	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir); err != nil { t.Fatalf("cleanup tombstone should survive failed intent unlink: %v", err) }
+}
+
+func TestPrepareWALRotationCleanupV1ReplaysAfterSidecarUnlink(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	_, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
+	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+	if err != nil { t.Fatal(err) }
+	if err := os.Remove(ownerPath); err != nil { t.Fatal(err) }
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil {
+		t.Fatalf("matching durable tombstone did not permit replay after sidecar unlink: %v", err)
+	}
+	record, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if record.Phase != ResourceRecoveryTaskConsumerWALRotationCleanupPreparedV1 {
+		t.Fatalf("unexpected cleanup phase after replay: %q", record.Phase)
+	}
+}
+
+func TestRunWALRotationCleanupV1UnlinksOnlyVerifiedSidecarAndAdvancesPhase(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
+	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+	if err != nil { t.Fatal(err) }
+	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil { t.Fatal(err) }
+	if _, err := os.Lstat(ownerPath); !errors.Is(err, os.ErrNotExist) { t.Fatalf("ownership sidecar remains after cleanup: %v", err) }
+	record, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if record.Phase != ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1 {
+		t.Fatalf("cleanup phase was not durably advanced: %q", record.Phase)
+	}
+	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
+		t.Fatalf("idempotent cleanup replay failed: %v", err)
+	}
+}
+
+func TestRunWALRotationCleanupV1ReplaysAfterUnlinkBeforePhaseAdvance(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
+	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+	if err != nil { t.Fatal(err) }
+	// Model a process crash after os.Remove and before directory sync/phase save.
+	if err := os.Remove(ownerPath); err != nil { t.Fatal(err) }
+	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
+		t.Fatalf("executor failed to replay an already-unlinked sidecar: %v", err)
+	}
+	record, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if record.Phase != ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1 {
+		t.Fatalf("replay did not advance cleanup phase: %q", record.Phase)
+	}
+}
+
+func TestRunWALRotationCleanupV1RejectsManifestMismatchWithoutMutation(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
+	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+	if err != nil { t.Fatal(err) }
+	next := manifest
+	next.Generation++
+	if err := store.CompareAndSwap(ctx, manifest.Generation, next); err != nil { t.Fatal(err) }
+	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err == nil {
+		t.Fatal("executor accepted a Manifest that differs from the cleanup tombstone")
+	}
+	if _, err := os.Lstat(ownerPath); err != nil { t.Fatalf("Manifest mismatch still mutated ownership sidecar: %v", err) }
+	record, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if record.Phase != ResourceRecoveryTaskConsumerWALRotationCleanupPreparedV1 {
+		t.Fatalf("Manifest mismatch advanced cleanup phase: %q", record.Phase)
+	}
+}
+
+func TestRunWALRotationCleanupV1HonorsLifecycleReadersAndRotationLock(t *testing.T) {
+	ctx := context.Background()
+	t.Run("active reader", func(t *testing.T) {
+		dir := t.TempDir()
+		store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+		if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
+		ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+		if err != nil { t.Fatal(err) }
+		lease, err := AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(dir)
+		if err != nil { t.Fatal(err) }
+		err = RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store)
+		if !errors.Is(err, ErrResourceRecoveryTaskConsumerWALActiveReadersV1) { t.Fatalf("cleanup ignored active reader: %v", err) }
+		if err := lease.Release(); err != nil { t.Fatal(err) }
+		if _, err := os.Lstat(ownerPath); err != nil { t.Fatalf("active reader caused sidecar mutation: %v", err) }
+	})
+	t.Run("rotation lock", func(t *testing.T) {
+		dir := t.TempDir()
+		store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+		if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
+		ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+		if err != nil { t.Fatal(err) }
+		lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(dir, ".wal-rotation.lock"))
+		if err != nil { t.Fatal(err) }
+		err = RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store)
+		if !errors.Is(err, os.ErrExist) { t.Fatalf("cleanup bypassed rotation lock: %v", err) }
+		if err := lock.release(); err != nil { t.Fatal(err) }
+		if _, err := os.Lstat(ownerPath); err != nil { t.Fatalf("rotation lock contention mutated sidecar: %v", err) }
+	})
+}
+
+func TestRunWALRotationCleanupV1RejectsSidecarReappearingAfterRemoval(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
+	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil { t.Fatal(err) }
+	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+	if err != nil { t.Fatal(err) }
+	if err := os.WriteFile(ownerPath, []byte(intent.ActiveCreationToken+"\\n"), 0600); err != nil { t.Fatal(err) }
+	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err == nil {
+		t.Fatal("executor deleted a sidecar recreated after SidecarRemoved")
+	}
+	if _, err := os.Stat(ownerPath); err != nil { t.Fatalf("reappeared sidecar was unexpectedly removed: %v", err) }
+}
+
+func TestRunWALRotationCleanupV1PreservesReplacedOrMismatchedSidecar(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
+	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+	if err != nil { t.Fatal(err) }
+	if err := os.WriteFile(ownerPath, []byte("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\\n"), 0600); err != nil { t.Fatal(err) }
+	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err == nil {
+		t.Fatal("executor deleted a sidecar whose token no longer matches the tombstone")
+	}
+	data, err := os.ReadFile(ownerPath)
+	if err != nil { t.Fatalf("mismatched sidecar was removed: %v", err) }
+	if string(data) != "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\\n" {
+		t.Fatalf("mismatched sidecar was modified: %q", data)
+	}
+	record, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir)
+	if err != nil { t.Fatal(err) }
+	if record.Phase != ResourceRecoveryTaskConsumerWALRotationCleanupPreparedV1 {
+		t.Fatalf("mismatched sidecar advanced cleanup phase: %q", record.Phase)
+	}
+}
+
+func TestRetireCompletedWALRotationCleanupV1RequiresSidecarRemovedAndExactManifest(t *testing.T) {
+	ctx := context.Background()
+	t.Run("prepared phase", func(t *testing.T) {
+		dir := t.TempDir()
+		store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+		if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
+		if err := retireCompletedWALRotationCleanupUnderLifecycleLocksV1(ctx, dir, store); err == nil {
+			t.Fatal("retired a Prepared cleanup tombstone")
+		}
+		if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir); err != nil {
+			t.Fatalf("Prepared tombstone was removed: %v", err)
+		}
+	})
+	t.Run("completed exact manifest", func(t *testing.T) {
+		dir := t.TempDir()
+		store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+		if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
+		if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil { t.Fatal(err) }
+		fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
+		if err != nil { t.Fatal(err) }
+		defer fence.release()
+		gate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+		if err != nil { t.Fatal(err) }
+		defer gate.Release()
+		if count, err := gate.ReaderCount(); err != nil || count != 0 { t.Fatalf("reader count=%d err=%v", count, err) }
+		lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(dir, ".wal-rotation.lock"))
+		if err != nil { t.Fatal(err) }
+		defer lock.release()
+		if err := retireCompletedWALRotationCleanupUnderLifecycleLocksV1(ctx, dir, store); err != nil {
+			t.Fatalf("failed to retire completed tombstone: %v", err)
+		}
+		if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("completed tombstone remains after retirement: %v", err)
+		}
+	})
+	t.Run("reappeared sidecar", func(t *testing.T) {
+		dir := t.TempDir()
+		store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+		if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
+		if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil { t.Fatal(err) }
+		ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+		if err != nil { t.Fatal(err) }
+		if err := os.WriteFile(ownerPath, []byte(intent.ActiveCreationToken+"\\n"), 0600); err != nil { t.Fatal(err) }
+		fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
+		if err != nil { t.Fatal(err) }
+		defer fence.release()
+		gate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+		if err != nil { t.Fatal(err) }
+		defer gate.Release()
+		lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(dir, ".wal-rotation.lock"))
+		if err != nil { t.Fatal(err) }
+		defer lock.release()
+		if err := retireCompletedWALRotationCleanupUnderLifecycleLocksV1(ctx, dir, store); err == nil {
+			t.Fatal("retired tombstone after ownership sidecar reappeared")
+		}
+		if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir); err != nil {
+			t.Fatalf("tombstone was removed despite reappeared sidecar: %v", err)
+		}
+	})
+}
+
+
+func TestRetireCompletedWALRotationCleanupV1IsIdempotentAfterDurableRemoval(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil {
+		t.Fatal(err)
+	}
+	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
+		t.Fatal(err)
+	}
+	beforeDigest, err := WALManifestDigestV1(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fence.release()
+	gate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gate.Release()
+	if count, err := gate.ReaderCount(); err != nil || count != 0 {
+		t.Fatalf("reader count=%d err=%v", count, err)
+	}
+	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(dir, ".wal-rotation.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.release()
+
+	if err := retireCompletedWALRotationCleanupUnderLifecycleLocksV1(ctx, dir, store); err != nil {
+		t.Fatalf("first retirement failed: %v", err)
+	}
+	if _, err := os.Stat(walRotationCleanupRecordPathV1(dir)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("tombstone remains after first retirement: %v", err)
+	}
+	if err := retireCompletedWALRotationCleanupUnderLifecycleLocksV1(ctx, dir, store); err != nil {
+		t.Fatalf("replay after durable retirement must be idempotent: %v", err)
+	}
+	after, err := store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	afterDigest, err := WALManifestDigestV1(after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterDigest != beforeDigest {
+		t.Fatalf("idempotent retirement changed authoritative Manifest: before=%x after=%x", beforeDigest, afterDigest)
+	}
+}
+
+
+func TestWALCleanupRetirementSubprocessHelperV1(t *testing.T) {
+	dir := os.Getenv("GO_M_WAL_CLEANUP_RETIRE_HELPER_DIR")
+	if dir == "" {
+		return
+	}
+	readyPath := os.Getenv("GO_M_WAL_CLEANUP_RETIRE_HELPER_READY")
+	if readyPath == "" {
+		t.Fatal("missing subprocess ready path")
+	}
+	if err := os.WriteFile(readyPath, []byte("ready"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var release [1]byte
+	if _, err := io.ReadFull(os.Stdin, release[:]); err != nil {
+		t.Fatalf("wait for parent release: %v", err)
+	}
+	ctx := context.Background()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "wal.manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if os.Getenv("GO_M_WAL_CLEANUP_RETIRE_HELPER_MODE") == "replay-prepared" {
+		if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	// Competing retirement actors serialize on the same exclusive O_EXCL
+	// fences, so a losing process must retry instead of failing outright.
+	var fence *fileResourceRecoveryTaskConsumerWALLockV1
+	for deadline := time.Now().Add(10 * time.Second); ; {
+		fence, err = AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
+		if err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("acquire retention fence: %v", err)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	defer fence.release()
+	gate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gate.Release()
+	if count, err := gate.ReaderCount(); err != nil || count != 0 {
+		t.Fatalf("reader count=%d err=%v", count, err)
+	}
+	var lock *fileResourceRecoveryTaskConsumerWALLockV1
+	for deadline := time.Now().Add(10 * time.Second); ; {
+		lock, err = acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(dir, ".wal-rotation.lock"))
+		if err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("acquire rotation lock: %v", err)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	defer lock.release()
+	if err := retireCompletedWALRotationCleanupUnderLifecycleLocksV1(ctx, dir, store); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRetireCompletedWALRotationCleanupV1ConvergesAcrossProcesses(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil {
+		t.Fatal(err)
+	}
+	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
+		t.Fatal(err)
+	}
+	beforeDigest, err := WALManifestDigestV1(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	type child struct {
+		cmd   *exec.Cmd
+		stdin interface{ Write([]byte) (int, error); Close() error }
+		ready string
+		stdout *bytes.Buffer
+		stderr *bytes.Buffer
+	}
+	children := make([]child, 2)
+	for i := range children {
+		readyPath := filepath.Join(dir, fmt.Sprintf("retire-child-%d.ready", i))
+		var stdout, stderr bytes.Buffer
+		cmd := exec.Command(os.Args[0], "-test.run=^TestWALCleanupRetirementSubprocessHelperV1$")
+		cmd.Env = append(os.Environ(),
+			"GO_M_WAL_CLEANUP_RETIRE_HELPER_DIR="+dir,
+			"GO_M_WAL_CLEANUP_RETIRE_HELPER_READY="+readyPath,
+		)
+		cmd.Stdout = &stdout
+		cmd.Stderr = &stderr
+		stdin, err := cmd.StdinPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		children[i] = child{cmd: cmd, stdin: stdin, ready: readyPath, stdout: &stdout, stderr: &stderr}
+	}
+
+	// Release both independent processes only after both have reached the
+	// barrier. The race outcome is synchronized by file markers, not sleeps.
+	ticker := time.NewTicker(5 * time.Millisecond)
+	defer ticker.Stop()
+	timeout := time.NewTimer(10 * time.Second)
+	defer timeout.Stop()
+	for ready := 0; ready < len(children); {
+		select {
+		case <-ticker.C:
+			ready = 0
+			for _, child := range children {
+				if _, err := os.Stat(child.ready); err == nil {
+					ready++
+				}
+			}
+		case <-timeout.C:
+			for _, child := range children {
+				_ = child.stdin.Close()
+				_ = child.cmd.Process.Kill()
+				_ = child.cmd.Wait()
+			}
+			t.Fatal("subprocesses did not reach the synchronized start barrier")
+		}
+	}
+	for _, child := range children {
+		if _, err := child.stdin.Write([]byte{1}); err != nil {
+			t.Fatal(err)
+		}
+		if err := child.stdin.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, child := range children {
+		if err := child.cmd.Wait(); err != nil {
+			t.Fatalf("retirement subprocess %d failed: %v; output: %s", i, err, child.stdout.String()+child.stderr.String())
+		}
+	}
+	if _, err := os.Stat(walRotationCleanupRecordPathV1(dir)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("cleanup tombstone remains after competing retirement: %v", err)
+	}
+	after, err := store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	afterDigest, err := WALManifestDigestV1(after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterDigest != beforeDigest {
+		t.Fatalf("competing retirement changed Manifest: before=%x after=%x", beforeDigest, afterDigest)
+	}
+}
+
+
+func TestWALCleanupPreparedTombstoneReplaysInFreshProcessV1(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil {
+		t.Fatal(err)
+	}
+	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Model a crash after unlink but before the directory barrier and phase
+	// update. The new process must use the durable Prepared tombstone to replay.
+	if err := os.Remove(ownerPath); err != nil {
+		t.Fatal(err)
+	}
+	readyPath := filepath.Join(dir, "restart-child.ready")
+	cmd := exec.Command(os.Args[0], "-test.run=^TestWALCleanupRetirementSubprocessHelperV1$")
+	cmd.Env = append(os.Environ(),
+		"GO_M_WAL_CLEANUP_RETIRE_HELPER_DIR="+dir,
+		"GO_M_WAL_CLEANUP_RETIRE_HELPER_READY="+readyPath,
+		"GO_M_WAL_CLEANUP_RETIRE_HELPER_MODE=replay-prepared",
+	)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	ticker := time.NewTicker(5 * time.Millisecond)
+	defer ticker.Stop()
+	timeout := time.NewTimer(10 * time.Second)
+	defer timeout.Stop()
+	for {
+		if _, err := os.Stat(readyPath); err == nil {
+			break
+		}
+		select {
+		case <-ticker.C:
+		case <-timeout.C:
+			_ = stdin.Close()
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+			t.Fatal("restart subprocess did not reach readiness barrier")
+		}
+	}
+	if _, err := stdin.Write([]byte{1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := stdin.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("fresh-process cleanup replay failed: %v; stdout=%s stderr=%s", err, stdout.String(), stderr.String())
+	}
+	if _, err := os.Lstat(ownerPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("fresh-process replay changed unexpected sidecar state: %v", err)
+	}
+	record, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if record.Phase != ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1 {
+		t.Fatalf("fresh-process replay did not durably advance phase: %q", record.Phase)
+	}
+	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
+		t.Fatalf("parent replay after subprocess completion failed: %v", err)
+	}
+}
+
+
+func TestRetireCompletedWALRotationCleanupV1ResyncsAfterUncertainUnlink(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil {
+		t.Fatal(err)
+	}
+	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
+		t.Fatal(err)
+	}
+
+	syncErr := errors.New("injected directory sync failure after tombstone unlink")
+	syncCalls := 0
+	ops := defaultWALRotationCleanupRetirementOpsV1()
+	ops.syncDir = func(path string) error {
+		syncCalls++
+		if syncCalls == 2 {
+			return syncErr
+		}
+		return syncResourceRecoveryTaskConsumerWALDirectoryV1(path)
+	}
+	err := retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, ops)
+	if !errors.Is(err, ErrResourceRecoveryTaskConsumerWALRotationCleanupRetirementDurabilityUncertainV1) {
+		t.Fatalf("expected durability-uncertain error, got %v", err)
+	}
+	if !errors.Is(err, syncErr) {
+		t.Fatalf("wrapped error does not preserve injected sync failure: %v", err)
+	}
+	if _, err := os.Stat(walRotationCleanupRecordPathV1(dir)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected tombstone unlink before injected post-unlink sync failure: %v", err)
+	}
+
+	// The next pass observes an absent tombstone. It must issue a fresh
+	// directory sync rather than treating transient absence as durable.
+	retrySyncCalls := 0
+	retryOps := defaultWALRotationCleanupRetirementOpsV1()
+	retryOps.syncDir = func(path string) error {
+		retrySyncCalls++
+		return syncResourceRecoveryTaskConsumerWALDirectoryV1(path)
+	}
+	if err := retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, retryOps); err != nil {
+		t.Fatalf("retry failed to confirm durable tombstone absence: %v", err)
+	}
+	if retrySyncCalls != 1 {
+		t.Fatalf("absent-tombstone replay performed %d directory syncs, want exactly 1", retrySyncCalls)
+	}
+}
+
+func TestRetireCompletedWALRotationCleanupV1DoesNotUnlinkWhenPreSyncFails(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil {
+		t.Fatal(err)
+	}
+	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
+		t.Fatal(err)
+	}
+
+	syncErr := errors.New("injected pre-retirement directory sync failure")
+	removed := false
+	ops := defaultWALRotationCleanupRetirementOpsV1()
+	ops.syncDir = func(string) error { return syncErr }
+	ops.remove = func(path string) error {
+		removed = true
+		return os.Remove(path)
+	}
+	err := retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, ops)
+	if !errors.Is(err, ErrResourceRecoveryTaskConsumerWALRotationCleanupRetirementDurabilityUncertainV1) || !errors.Is(err, syncErr) {
+		t.Fatalf("expected wrapped pre-sync durability error, got %v", err)
+	}
+	if removed {
+		t.Fatal("retirement unlinked tombstone after pre-retirement directory sync failed")
+	}
+	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir); err != nil {
+		t.Fatalf("tombstone disappeared despite pre-sync failure: %v", err)
+	}
+}
+
+// Cancellation after the pre-retirement directory barrier must leave the
+// tombstone in place. The cancellation check is deliberately between the
+// barrier and unlink so a caller can stop before the irreversible operation.
+func TestRetireCompletedWALRotationCleanupV1HonorsCancellationBeforeUnlink(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil {
+		t.Fatal(err)
+	}
+	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
+		t.Fatal(err)
+	}
+
+	removed := false
+	ops := defaultWALRotationCleanupRetirementOpsV1()
+	ops.syncDir = func(path string) error {
+		if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(path); err != nil {
+			return err
+		}
+		cancel()
+		return nil
+	}
+	ops.remove = func(path string) error {
+		removed = true
+		return os.Remove(path)
+	}
+	err := retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, ops)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected cancellation before tombstone unlink, got %v", err)
+	}
+	if removed {
+		t.Fatal("retirement unlinked tombstone after context cancellation")
+	}
+	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(context.Background(), dir); err != nil {
+		t.Fatalf("tombstone must remain available for a later retry: %v", err)
+	}
+}
+
+func TestRetireCompletedWALRotationCleanupV1RetriesAfterTombstoneUnlinkFailure(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil {
+		t.Fatal(err)
+	}
+	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
+		t.Fatal(err)
+	}
+
+	unlinkErr := errors.New("injected tombstone unlink failure")
+	removeCalls := 0
+	ops := defaultWALRotationCleanupRetirementOpsV1()
+	ops.remove = func(string) error {
+		removeCalls++
+		return unlinkErr
+	}
+	err := retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, ops)
+	if !errors.Is(err, unlinkErr) {
+		t.Fatalf("expected injected unlink failure, got %v", err)
+	}
+	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir); err != nil {
+		t.Fatalf("tombstone must remain after failed unlink: %v", err)
+	}
+	if removeCalls != 1 {
+		t.Fatalf("remove called %d times, want 1", removeCalls)
+	}
+
+	// A later attempt must retire the same completion record without
+	// repeating the already durable sidecar cleanup transition.
+	if err := retireCompletedWALRotationCleanupUnderLifecycleLocksV1(ctx, dir, store); err != nil {
+		t.Fatalf("retry after unlink failure did not complete: %v", err)
+	}
+	if _, err := os.Stat(walRotationCleanupRecordPathV1(dir)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("tombstone remains after successful retry: %v", err)
+	}
+	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(ownerPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("retry unexpectedly recreated or retained ownership sidecar: %v", err)
+	}
+}
+
+func TestRetireCompletedWALRotationCleanupV1SyncsWhenTombstoneAlreadyDisappeared(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil {
+		t.Fatal(err)
+	}
+	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
+		t.Fatal(err)
+	}
+
+	removeCalls, syncCalls := 0, 0
+	ops := defaultWALRotationCleanupRetirementOpsV1()
+	ops.remove = func(string) error {
+		removeCalls++
+		// Model another actor removing the tombstone between validation
+		// and unlink. The post-operation directory barrier is still required.
+		return os.ErrNotExist
+	}
+	ops.syncDir = func(path string) error {
+		syncCalls++
+		return syncResourceRecoveryTaskConsumerWALDirectoryV1(path)
+	}
+	if err := retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, ops); err != nil {
+		t.Fatalf("retirement did not converge when tombstone was already absent: %v", err)
+	}
+	if removeCalls != 1 {
+		t.Fatalf("remove called %d times, want 1", removeCalls)
+	}
+	if syncCalls != 2 {
+		t.Fatalf("directory sync called %d times, want pre- and post-unlink barriers", syncCalls)
+	}
+}

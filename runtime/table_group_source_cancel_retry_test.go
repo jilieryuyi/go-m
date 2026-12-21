@@ -1,0 +1,113 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"testing"
+)
+
+type cancelOnFirstGroupRowIterator struct {
+	row Value
+	cancel context.CancelFunc
+	calls int
+	closed int
+}
+
+func (it *cancelOnFirstGroupRowIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.calls++
+	if it.calls == 1 {
+		it.cancel()
+		return it.row, true, nil
+	}
+	return Value{}, false, nil
+}
+
+func (it *cancelOnFirstGroupRowIterator) Close() error {
+	it.closed++
+	return nil
+}
+
+func (it *cancelOnFirstGroupRowIterator) tableIteratorCleanupPending() bool { return false }
+
+func TestLocalGroupRetainsSourceRowWhenSourceCancelsDuringNext(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	row := mustRecord(t, RecordField{Name: "key", Value: TextValue("A")})
+	source := &cancelOnFirstGroupRowIterator{row: row, cancel: cancel}
+	iterator := &localGroupStreamingIterator{
+		inner: source,
+		inputColumns: []TableColumn{{Name: "key"}},
+		keys: []string{"key"},
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next = (ok=%t, err=%v), want cancellation after source row acquisition", ok, err)
+	}
+	if !iterator.hasCandidate || iterator.active || source.calls != 1 {
+		t.Fatalf("checkpoint after cancellation: hasCandidate=%t active=%t source calls=%d",
+			iterator.hasCandidate, iterator.active, source.calls)
+	}
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("healthy retry = (ok=%t, err=%v), want grouped row", ok, err)
+	}
+	key, found, err := row.FieldWithContext("key", NewEvaluationContext())
+	if err != nil || !found {
+		t.Fatalf("group key found=%t err=%v", found, err)
+	}
+	if got, _ := key.Text(); got != "A" {
+		t.Fatalf("group key=%q, want A", got)
+	}
+	if source.calls != 2 {
+		t.Fatalf("source Next calls after retry = %d, want one row pull plus EOF", source.calls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if source.closed != 1 {
+		t.Fatalf("source Close calls = %d, want exactly 1", source.closed)
+	}
+}
+
+func TestLocalGroupDoesNotCommitLazyCandidateKeyWhenEvaluationCancels(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	keyCalls := 0
+	row := lazyRecordValue([]LazyRecordField{
+		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			keyCalls++
+			cancel()
+			return TextValue("A"), nil
+		})},
+	})
+	iterator := &localGroupStreamingIterator{
+		inner: &sliceTableIterator{rows: []Value{row}},
+		inputColumns: []TableColumn{{Name: "key"}},
+		keys: []string{"key"},
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next = (ok=%t, err=%v), want cancellation during lazy key extraction", ok, err)
+	}
+	if !iterator.hasCandidate || iterator.active || iterator.candidateKeyIndex != 0 {
+		t.Fatalf("candidate key checkpoint committed on cancellation: hasCandidate=%t active=%t keyIndex=%d",
+			iterator.hasCandidate, iterator.active, iterator.candidateKeyIndex)
+	}
+	if keyCalls != 1 {
+		t.Fatalf("lazy key calls after cancellation = %d, want 1", keyCalls)
+	}
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("healthy retry = (ok=%t, err=%v), want grouped row", ok, err)
+	}
+	key, found, err := row.FieldWithContext("key", NewEvaluationContext())
+	if err != nil || !found {
+		t.Fatalf("group key found=%t err=%v", found, err)
+	}
+	if got, _ := key.Text(); got != "A" {
+		t.Fatalf("group key=%q, want A", got)
+	}
+	if keyCalls != 1 {
+		t.Fatalf("lazy key calls after retry = %d, want exactly 1", keyCalls)
+	}
+}

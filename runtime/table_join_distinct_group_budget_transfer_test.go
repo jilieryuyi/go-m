@@ -1,0 +1,427 @@
+package runtime
+
+import (
+	"errors"
+	"strings"
+	"testing"
+)
+
+// P8-178 verifies budget ownership when Join, Distinct, and streaming Group
+// retain resources across Next calls that use different EvaluationContexts.
+func TestJoinDistinctGroupTransfersRetainedBudgetTransactionally(t *testing.T) {
+	leftOpens, rightOpens, leftCloses, rightCloses := 0, 0, 0, 0
+	left, right := joinDistinctGroupPipelineTables(t, &leftOpens, &rightOpens, &leftCloses, &rightCloses)
+	joined, err := left.JoinLazy(right, []string{"dept_id"}, []string{"id"}, JoinKindInner)
+	if err != nil {
+		t.Fatalf("JoinLazy: %v", err)
+	}
+	distinct, err := joined.DistinctLazy()
+	if err != nil {
+		t.Fatalf("DistinctLazy: %v", err)
+	}
+	grouped, err := distinct.GroupLocalStreaming([]string{"region"}, []TableAggregation{joinGroupCountAggregation()})
+	if err != nil {
+		t.Fatalf("GroupLocalStreaming: %v", err)
+	}
+
+	iterator, err := grouped.Iterate()
+	if err != nil {
+		t.Fatalf("Iterate: %v", err)
+	}
+	defer iterator.Close()
+
+	firstContext := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	first, ok, err := iterator.Next(firstContext)
+	if err != nil || !ok {
+		t.Fatalf("first Next: ok=%t err=%v", ok, err)
+	}
+	region, found := first.Field("region")
+	count, foundCount := first.Field("rowCount")
+	if !found || !foundCount || region.String() != `"North"` || count.String() != "1" {
+		t.Fatalf("first group: region=%v found=%t rowCount=%v found=%t, want North/1",
+			region, found, count, foundCount)
+	}
+	firstCharge := firstContext.BytesConsumed()
+	if firstCharge == 0 {
+		t.Fatal("first EvaluationContext retained no Join/Distinct/Group budget")
+	}
+
+	// A context too small to accept any retained state must fail atomically:
+	// the original owner remains charged and the pending next group is intact.
+	tooSmall := NewEvaluationContextWithLimits(nil, 100, 1)
+	if _, ok, err := iterator.Next(tooSmall); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("undersized-context Next: ok=%t err=%v, want byte-budget error", ok, err)
+	}
+	if got := firstContext.BytesConsumed(); got != firstCharge {
+		t.Fatalf("original context charge after failed transfer=%d, want unchanged %d", got, firstCharge)
+	}
+	if got := tooSmall.BytesConsumed(); got != 0 {
+		t.Fatalf("undersized context retained %d bytes after failed transfer, want 0", got)
+	}
+
+	retryContext := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	second, ok, err := iterator.Next(retryContext)
+	if err != nil || !ok {
+		t.Fatalf("retry with sufficient context: ok=%t err=%v", ok, err)
+	}
+	region, found = second.Field("region")
+	count, foundCount = second.Field("rowCount")
+	if !found || !foundCount || region.String() != `"South"` || count.String() != "1" {
+		t.Fatalf("second group: region=%v found=%t rowCount=%v found=%t, want South/1",
+			region, found, count, foundCount)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if got := firstContext.BytesConsumed(); got != 0 {
+		t.Fatalf("first context retained %d bytes after Close, want 0", got)
+	}
+	if got := retryContext.BytesConsumed(); got != 0 {
+		t.Fatalf("retry context retained %d bytes after Close, want 0", got)
+	}
+	if got := tooSmall.BytesConsumed(); got != 0 {
+		t.Fatalf("undersized context retained %d bytes after Close, want 0", got)
+	}
+	if leftOpens != 1 || rightOpens != 1 || leftCloses != 1 || rightCloses != 1 {
+		t.Fatalf("source lifecycle: opens=(%d,%d) closes=(%d,%d), want one each",
+			leftOpens, rightOpens, leftCloses, rightCloses)
+	}
+}
+
+
+// P10-1988: after a successful cross-context handoff, a failed refund in the
+// receiving context must remain retryable. The outer Close still closes leaf
+// iterators once, and a repaired ledger allows the retained state to drain.
+func TestJoinDistinctGroupCloseRetriesRefundAfterContextHandoff(t *testing.T) {
+	leftOpens, rightOpens, leftCloses, rightCloses := 0, 0, 0, 0
+	left, right := joinDistinctGroupPipelineTables(t, &leftOpens, &rightOpens, &leftCloses, &rightCloses)
+	joined, err := left.JoinLazy(right, []string{"dept_id"}, []string{"id"}, JoinKindInner)
+	if err != nil { t.Fatalf("JoinLazy: %v", err) }
+	distinct, err := joined.DistinctLazy()
+	if err != nil { t.Fatalf("DistinctLazy: %v", err) }
+	grouped, err := distinct.GroupLocalStreaming([]string{"region"}, []TableAggregation{joinGroupCountAggregation()})
+	if err != nil { t.Fatalf("GroupLocalStreaming: %v", err) }
+	iterator, err := grouped.Iterate()
+	if err != nil { t.Fatalf("Iterate: %v", err) }
+
+	origin := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	if _, ok, nextErr := iterator.Next(origin); nextErr != nil || !ok {
+		t.Fatalf("first Next=(%t,%v), want first group", ok, nextErr)
+	}
+	originCharge := origin.BytesConsumed()
+	if originCharge <= 0 { t.Fatal("origin context retained no pipeline budget") }
+
+	receiver := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	if _, ok, nextErr := iterator.Next(receiver); nextErr != nil || !ok {
+		t.Fatalf("second Next=(%t,%v), want second group after ownership transfer", ok, nextErr)
+	}
+	receiverCharge := receiver.BytesConsumed()
+	if receiverCharge <= 0 {
+		t.Fatal("receiving context retained no budget after cross-context handoff")
+	}
+	if got := origin.BytesConsumed(); got != 0 {
+		t.Fatalf("origin context after handoff=%d, want 0", got)
+	}
+
+	// The receiving context now owns the retained reservations. Simulate a
+	// ledger deficit and ensure Close keeps the reservation tokens reachable.
+	if !receiver.releaseBytes(receiverCharge) {
+		t.Fatal("failed to inject receiver ledger deficit")
+	}
+	firstCloseErr := iterator.Close()
+	if firstCloseErr == nil {
+		t.Fatal("Close unexpectedly succeeded with receiver ledger entries missing")
+	}
+	if leftCloses != 1 || rightCloses != 1 {
+		t.Fatalf("leaf Close counts after failed refund=(%d,%d), want 1/1", leftCloses, rightCloses)
+	}
+	if err := receiver.consumeBytes(receiverCharge); err != nil {
+		t.Fatalf("restore receiver ledger: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close after receiver ledger repair: %v", err)
+	}
+	if got := receiver.BytesConsumed(); got != 0 {
+		t.Fatalf("receiver context after cleanup retry=%d, want 0", got)
+	}
+	if got := origin.BytesConsumed(); got != 0 {
+		t.Fatalf("origin context after cleanup retry=%d, want 0", got)
+	}
+	if leftCloses != 1 || rightCloses != 1 {
+		t.Fatalf("leaf Close counts after retry=(%d,%d), want still 1/1", leftCloses, rightCloses)
+	}
+	// A completed refund retry must be terminal: another Close cannot
+	// refund the same retained reservation twice or revisit leaf resources.
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("repeated Close after successful refund retry: %v", err)
+	}
+	if got := receiver.BytesConsumed(); got != 0 {
+		t.Fatalf("receiver context after repeated Close=%d, want 0", got)
+	}
+	if got := origin.BytesConsumed(); got != 0 {
+		t.Fatalf("origin context after repeated Close=%d, want 0", got)
+	}
+	if leftCloses != 1 || rightCloses != 1 {
+		t.Fatalf("leaf Close counts after repeated Close=(%d,%d), want still 1/1", leftCloses, rightCloses)
+	}
+	if leftOpens != 1 || rightOpens != 1 {
+		t.Fatalf("leaf open counts=(%d,%d), want 1/1", leftOpens, rightOpens)
+	}
+}
+
+
+// p10JoinGroupRetrySource makes the leaf Close obligation transient so the
+// composed Join -> Distinct -> Group chain must retain it across root retries.
+type p10JoinGroupRetrySource struct {
+	rows              []Value
+	index             int
+	closeCalls        int
+	failuresRemaining int
+	pending           bool
+}
+
+func (it *p10JoinGroupRetrySource) Next(*EvaluationContext) (Value, bool, error) {
+	if it.index >= len(it.rows) {
+		return Value{}, false, nil
+	}
+	row := it.rows[it.index]
+	it.index++
+	return row, true, nil
+}
+
+func (it *p10JoinGroupRetrySource) Close() error {
+	it.closeCalls++
+	if it.failuresRemaining > 0 {
+		it.failuresRemaining--
+		it.pending = true
+		return errors.New("Join-Distinct-Group leaf cleanup pending")
+	}
+	it.pending = false
+	return nil
+}
+
+func (it *p10JoinGroupRetrySource) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+// P10-2360 combines a transient leaf Close with independent retained-budget
+// refund failure after the Join -> Distinct -> streaming Group pipeline has
+// retained state. Each retry must advance only the unfinished cleanup owners.
+func TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently(t *testing.T) {
+	source := &p10JoinGroupRetrySource{
+		rows: []Value{
+			mustRecord(t, RecordField{Name: "dept_id", Value: NumberFromInt64(1)}, RecordField{Name: "amount", Value: NumberFromInt64(10)}),
+			mustRecord(t, RecordField{Name: "dept_id", Value: NumberFromInt64(2)}, RecordField{Name: "amount", Value: NumberFromInt64(20)}),
+		},
+		failuresRemaining: 1,
+		pending: true,
+	}
+	left, err := NewLazyTable([]TableColumn{{Name: "dept_id"}, {Name: "amount"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatalf("NewLazyTable left: %v", err)
+	}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "region", Value: TextValue("North")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "region", Value: TextValue("South")}),
+	})
+	if err != nil {
+		t.Fatalf("TableFromRecords right: %v", err)
+	}
+	joined, err := left.JoinLazy(right, []string{"dept_id"}, []string{"id"}, JoinKindInner)
+	if err != nil {
+		t.Fatalf("JoinLazy: %v", err)
+	}
+	distinct, err := joined.DistinctLazy()
+	if err != nil {
+		t.Fatalf("DistinctLazy: %v", err)
+	}
+	grouped, err := distinct.GroupLocalStreaming([]string{"region"}, []TableAggregation{joinGroupCountAggregation()})
+	if err != nil {
+		t.Fatalf("GroupLocalStreaming: %v", err)
+	}
+	iterator, err := grouped.Iterate()
+	if err != nil {
+		t.Fatalf("Iterate: %v", err)
+	}
+
+	owner := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	first, ok, nextErr := iterator.Next(owner)
+	if nextErr != nil || !ok {
+		t.Fatalf("first Next=(%t,%v), want first group", ok, nextErr)
+	}
+	region, found := first.Field("region")
+	if !found || region.String() != `"North"` {
+		t.Fatalf("first group region=%v found=%t, want North", region, found)
+	}
+	retained := owner.BytesConsumed()
+	if retained <= 0 {
+		t.Fatal("pipeline retained no budget before Close")
+	}
+	if source.closeCalls != 0 {
+		t.Fatalf("leaf Close calls before root Close=%d, want 0", source.closeCalls)
+	}
+
+	// Force every retained reservation refund to fail while the leaf Close
+	// independently reports a retryable error.
+	if !owner.releaseBytes(retained) {
+		t.Fatal("failed to inject aggregate ledger deficit")
+	}
+	firstCloseErr := iterator.Close()
+	if firstCloseErr == nil ||
+		!strings.Contains(firstCloseErr.Error(), "Join-Distinct-Group leaf cleanup pending") ||
+		!errors.Is(firstCloseErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("first Close=%v, want both leaf and retained-resource failures", firstCloseErr)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("leaf Close calls after first attempt=%d, want 1", source.closeCalls)
+	}
+
+	// The leaf can now finish, but the reservation owner must remain reachable
+	// until the aggregate ledger is repaired.
+	secondCloseErr := iterator.Close()
+	if secondCloseErr == nil || !errors.Is(secondCloseErr, ErrTableRetainedResourceCleanup) ||
+		strings.Contains(secondCloseErr.Error(), "Join-Distinct-Group leaf cleanup pending") {
+		t.Fatalf("second Close=%v, want only the remaining refund failure", secondCloseErr)
+	}
+	if source.closeCalls != 2 {
+		t.Fatalf("leaf Close calls after second attempt=%d, want exactly 2", source.closeCalls)
+	}
+
+	if err := owner.consumeBytes(retained); err != nil {
+		t.Fatalf("restore aggregate ledger: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("third Close after ledger repair=%v", err)
+	}
+	if owner.BytesConsumed() != 0 {
+		t.Fatalf("owner bytes after recovery=%d, want 0", owner.BytesConsumed())
+	}
+	if source.closeCalls != 2 {
+		t.Fatalf("leaf Close calls after recovery=%d, want still 2", source.closeCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("fourth Close=%v, want idempotent success", err)
+	}
+	if source.closeCalls != 2 || owner.BytesConsumed() != 0 {
+		t.Fatalf("idempotent Close replayed cleanup: leaf closes=%d bytes=%d", source.closeCalls, owner.BytesConsumed())
+	}
+}
+
+
+// p10JoinGroupProbePanicSource models a leaf whose cleanup-state probe panics
+// once after a failed Close. The panic must conservatively retain the leaf so
+// the composed pipeline can retry it and cache the final diagnostic.
+type p10JoinGroupProbePanicSource struct {
+	rows        []Value
+	index       int
+	closeCalls  int
+	probeCalls  int
+	closeError  error
+	retryError  error
+}
+
+func (it *p10JoinGroupProbePanicSource) Next(*EvaluationContext) (Value, bool, error) {
+	if it.index >= len(it.rows) {
+		return Value{}, false, nil
+	}
+	row := it.rows[it.index]
+	it.index++
+	return row, true, nil
+}
+
+func (it *p10JoinGroupProbePanicSource) Close() error {
+	it.closeCalls++
+	if it.closeCalls == 1 {
+		return it.closeError
+	}
+	return it.retryError
+}
+
+func (it *p10JoinGroupProbePanicSource) tableIteratorCleanupPending() bool {
+	it.probeCalls++
+	if it.probeCalls == 1 {
+		panic("transient cleanup-state probe panic")
+	}
+	return false
+}
+
+// P10-2361 verifies that a cleanup-state probe panic in the Join -> Distinct ->
+// streaming Group leaf is treated as pending, then resolved by a later Close.
+// The completed retry diagnostic remains stable without replaying cleanup.
+func TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic(t *testing.T) {
+	closeFailure := errors.New("Join-Distinct-Group leaf close failed")
+	retryDiagnostic := errors.New("Join-Distinct-Group leaf close completed with diagnostic")
+	source := &p10JoinGroupProbePanicSource{
+		rows: []Value{
+			mustRecord(t, RecordField{Name: "dept_id", Value: NumberFromInt64(1)}, RecordField{Name: "amount", Value: NumberFromInt64(10)}),
+			mustRecord(t, RecordField{Name: "dept_id", Value: NumberFromInt64(2)}, RecordField{Name: "amount", Value: NumberFromInt64(20)}),
+		},
+		closeError: closeFailure,
+		retryError: retryDiagnostic,
+	}
+	left, err := NewLazyTable([]TableColumn{{Name: "dept_id"}, {Name: "amount"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatalf("NewLazyTable left: %v", err)
+	}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "region", Value: TextValue("North")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "region", Value: TextValue("South")}),
+	})
+	if err != nil {
+		t.Fatalf("TableFromRecords right: %v", err)
+	}
+	joined, err := left.JoinLazy(right, []string{"dept_id"}, []string{"id"}, JoinKindInner)
+	if err != nil {
+		t.Fatalf("JoinLazy: %v", err)
+	}
+	distinct, err := joined.DistinctLazy()
+	if err != nil {
+		t.Fatalf("DistinctLazy: %v", err)
+	}
+	grouped, err := distinct.GroupLocalStreaming([]string{"region"}, []TableAggregation{joinGroupCountAggregation()})
+	if err != nil {
+		t.Fatalf("GroupLocalStreaming: %v", err)
+	}
+	iterator, err := grouped.Iterate()
+	if err != nil {
+		t.Fatalf("Iterate: %v", err)
+	}
+	owner := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	if _, ok, nextErr := iterator.Next(owner); nextErr != nil || !ok {
+		t.Fatalf("first Next=(%t,%v), want first group", ok, nextErr)
+	}
+	if owner.BytesConsumed() <= 0 {
+		t.Fatal("pipeline retained no budget before cleanup")
+	}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, closeFailure) ||
+		!strings.Contains(firstErr.Error(), "cleanup-state query panicked") {
+		t.Fatalf("first Close=%v, want leaf failure and probe panic", firstErr)
+	}
+	if source.closeCalls != 1 || source.probeCalls != 1 {
+		t.Fatalf("first cleanup calls: Close=%d probe=%d, want 1/1", source.closeCalls, source.probeCalls)
+	}
+
+	secondErr := iterator.Close()
+	if !errors.Is(secondErr, retryDiagnostic) || errors.Is(secondErr, closeFailure) ||
+		strings.Contains(secondErr.Error(), "cleanup-state query panicked") {
+		t.Fatalf("second Close=%v, want only completed retry diagnostic", secondErr)
+	}
+	if source.closeCalls != 2 || source.probeCalls != 2 {
+		t.Fatalf("recovered cleanup calls: Close=%d probe=%d, want 2/2", source.closeCalls, source.probeCalls)
+	}
+	if owner.BytesConsumed() != 0 {
+		t.Fatalf("owner bytes after recovery=%d, want 0", owner.BytesConsumed())
+	}
+	thirdErr := iterator.Close()
+	if !errors.Is(thirdErr, retryDiagnostic) || source.closeCalls != 2 || source.probeCalls != 2 {
+		t.Fatalf("terminal Close=%v calls=(%d/%d), want cached diagnostic without replay",
+			thirdErr, source.closeCalls, source.probeCalls)
+	}
+}

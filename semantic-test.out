@@ -1,0 +1,26 @@
+﻿--- FAIL: TestGenericConstraintRelationIdentityAndLocationReachDiagnostics (0.00s)
+    generic_constraint_evidence_provenance_test.go:137: expected propagated lower and upper evidence, got [{Type:number SourcePath:argument.value SourceSegments:[argument.value] PropagationPath:A PropagationSteps:[A] PropagationEdges:[] BoundKind:lower Location:<nil>} {Type:text SourcePath:declared.result SourceSegments:[declared.result] PropagationPath:B -> A PropagationSteps:[B A] PropagationEdges:[{From:B To:A RelationSub:A RelationSuper:B RelationID:grel:76fe3925c7167317f2df68454339f5ec3650e4062178b4f2be219b105a507907 RelationLocation:0x1b87bca9cb80 RelationLocations:[{File:query.m Start:12 End:24 StartLine:2 StartColumn:3 EndLine:2 EndColumn:15}] RelationOrigins:[{ID:gorig:268bb2c54efeba0c0e277b2b776e23e753d881c237868713893352c46fd400eb Location:{File:query.m Start:12 End:24 StartLine:2 StartColumn:3 EndLine:2 EndColumn:15}}] BoundKind:upper}] BoundKind:upper Location:<nil>}]
+--- FAIL: TestGenericConstraintSetMergeCopiesBoundsRelationsAndProvenance (0.00s)
+    generic_constraint_merge_test.go:26: merged relations = []semantic.GenericTypeRelation{semantic.GenericTypeRelation{Sub:"U", Super:"T", ID:"grel:a563b766cb3f5907fabb24de5cf29535ebd38ec0ababc66f3b06cc170a933c81", Location:(*semantic.SourceSpan)(nil), Locations:[]semantic.SourceSpan(nil), Origins:[]semantic.GenericRelationOrigin(nil)}}
+--- FAIL: TestGenericConstraintSetMergesProvenanceAcrossDiamondRelations (0.00s)
+    generic_constraints_graph_provenance_test.go:32: lower provenance = "argument.left", want "argument.left; argument.right"
+--- FAIL: TestGenericConstraintSetReportsPropagationRouteAcrossRelationChain (0.00s)
+    generic_constraints_propagation_route_test.go:31: lower propagation = "A", want "A -> B -> C"
+--- FAIL: TestGenericConstraintSetChoosesShortestDeterministicPropagationRoute (0.00s)
+    generic_constraints_propagation_route_test.go:61: propagation = "A", want deterministic shortest route "A -> B -> D"
+--- FAIL: TestGenericConstraintSetPropagatesBothPolaritiesAcrossRelationChainDeterministically (0.00s)
+    generic_constraints_propagation_route_test.go:94: reverse insertion: lower propagation = "A", want "A -> B -> C"
+    generic_constraints_propagation_route_test.go:94: forward insertion: lower propagation = "A", want "A -> B -> C"
+--- FAIL: TestGenericConstraintSetPreservesOriginsAfterLowerBoundMerge (0.00s)
+    generic_constraints_provenance_test.go:29: merged lower-bound origin = "argument.optional.item; argument.values.item", want "argument.values.item; argument.optional.item"
+--- FAIL: TestGenericConstraintConflictExposesEvidenceChain (0.00s)
+    generic_signature_test.go:1059: expected a concrete mismatch path
+--- FAIL: TestGenericConstraintSolvePreservesProvenanceAcrossRelationChains (0.00s)
+    infer_test.go:1023: conflicting variable = "T", want V
+--- FAIL: TestGenericConstraintMismatchPathHandlesDeepTypes (1.12s)
+    type_unify_graph_test.go:272: constraint mismatch path length = 4, want 99999
+--- FAIL: TestGenericConstraintErrorReportsNestedRecordMismatchPath (0.00s)
+    type_unify_test.go:1042: evidence paths = "argument.mapper" / "argument.values"
+FAIL
+FAIL	github.com/jilieryuyi/go-m/semantic	3.394s
+FAIL

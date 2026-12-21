@@ -1,0 +1,295 @@
+//go:build linux
+
+package runtime
+
+import (
+	"os"
+	"path/filepath"
+	"syscall"
+	"testing"
+)
+
+func TestWALDirectoryHandleOpensEntryRelativeToPinnedDirectoryV1(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "wal")
+	if err := os.Mkdir(dir, 0700); err != nil { t.Fatal(err) }
+	path := filepath.Join(dir, "evidence")
+	if err := os.WriteFile(path, []byte("evidence"), 0600); err != nil { t.Fatal(err) }
+
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer handle.close()
+	pinned, err := os.Lstat(path)
+	if err != nil { t.Fatal(err) }
+
+	// Rename and replace the directory pathname. The open directory descriptor
+	// must continue to address the original directory inode.
+	moved := filepath.Join(root, "wal-moved")
+	if err := os.Rename(dir, moved); err != nil { t.Fatal(err) }
+	if err := os.Mkdir(dir, 0700); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(filepath.Join(dir, "evidence"), []byte("replacement"), 0600); err != nil { t.Fatal(err) }
+
+	file, err := handle.openRegularFile("evidence", pinned)
+	if err != nil { t.Fatal(err) }
+	defer file.Close()
+	got, err := os.ReadFile(filepath.Join(moved, "evidence"))
+	if err != nil { t.Fatal(err) }
+	if string(got) != "evidence" { t.Fatalf("pinned directory resolved replacement: %q", got) }
+}
+
+func TestWALDirectoryHandleRejectsSymlinkAndTraversalV1(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target")
+	if err := os.WriteFile(target, []byte("target"), 0600); err != nil { t.Fatal(err) }
+	if err := os.Symlink(target, filepath.Join(dir, "link")); err != nil { t.Fatal(err) }
+
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer handle.close()
+	for _, name := range []string{"link", "../target", ".", ""} {
+		if file, err := handle.openRegularFile(name, nil); err == nil {
+			_ = file.Close()
+			t.Errorf("accepted unsafe directory entry %q", name)
+		}
+	}
+}
+
+func TestWALDirectoryHandleRejectsUnexpectedInodeV1(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "evidence")
+	if err := os.WriteFile(path, []byte("first"), 0600); err != nil { t.Fatal(err) }
+	expected, err := os.Lstat(path)
+	if err != nil { t.Fatal(err) }
+	// Keep the original inode alive so the filesystem cannot immediately
+	// recycle its inode number for the replacement created below.
+	original, err := os.Open(path)
+	if err != nil { t.Fatal(err) }
+	defer original.Close()
+	if err := os.Remove(path); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(path, []byte("second"), 0600); err != nil { t.Fatal(err) }
+
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer handle.close()
+	if file, err := handle.openRegularFile("evidence", expected); err == nil {
+		_ = file.Close()
+		t.Fatal("accepted a replacement inode")
+	}
+}
+
+func TestWALDirectoryHandleRejectsFIFOWithoutBlockingV1(t *testing.T) {
+	dir := t.TempDir()
+	fifo := filepath.Join(dir, "pipe")
+	if err := syscall.Mkfifo(fifo, 0600); err != nil { t.Fatal(err) }
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer handle.close()
+	if file, err := handle.openRegularFile("pipe", nil); err == nil {
+		_ = file.Close()
+		t.Fatal("accepted a FIFO as regular WAL evidence")
+	}
+}
+
+func TestWALDirectoryHandleSyncUsesPinnedDescriptorV1(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "wal")
+	if err := os.Mkdir(dir, 0700); err != nil { t.Fatal(err) }
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer handle.close()
+	moved := filepath.Join(root, "wal-moved")
+	if err := os.Rename(dir, moved); err != nil { t.Fatal(err) }
+	if err := os.Mkdir(dir, 0700); err != nil { t.Fatal(err) }
+	if err := handle.sync(); err != nil { t.Fatalf("sync pinned directory: %v", err) }
+}
+
+func TestWALDirectoryHandleExchangesEntriesAtomicallyV1(t *testing.T) {
+	dir := t.TempDir()
+	first := filepath.Join(dir, "first")
+	second := filepath.Join(dir, "second")
+	if err := os.WriteFile(first, []byte("one"), 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(second, []byte("two"), 0600); err != nil { t.Fatal(err) }
+	firstInfo, err := os.Lstat(first)
+	if err != nil { t.Fatal(err) }
+	secondInfo, err := os.Lstat(second)
+	if err != nil { t.Fatal(err) }
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer handle.close()
+	if err := handle.exchangeEntries("first", "second"); err != nil { t.Fatal(err) }
+	gotFirst, err := os.Lstat(first)
+	if err != nil { t.Fatal(err) }
+	gotSecond, err := os.Lstat(second)
+	if err != nil { t.Fatal(err) }
+	if !os.SameFile(firstInfo, gotSecond) || !os.SameFile(secondInfo, gotFirst) {
+		t.Fatal("directory entries were not exchanged")
+	}
+}
+
+func TestWALDirectoryHandleExchangeRejectsUnsafeNamesV1(t *testing.T) {
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	defer handle.close()
+	for _, pair := range [][2]string{{"../outside", "safe"}, {"same", "same"}, {"", "safe"}, {".", "safe"}} {
+		if err := handle.exchangeEntries(pair[0], pair[1]); err == nil {
+			t.Errorf("accepted unsafe exchange names %q and %q", pair[0], pair[1])
+		}
+	}
+}
+
+
+func TestWALDirectoryHandleVerifiedExchangeChecksBothInodesV1(t *testing.T) {
+	dir := t.TempDir()
+	first := filepath.Join(dir, "first")
+	second := filepath.Join(dir, "second")
+	if err := os.WriteFile(first, []byte("one"), 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(second, []byte("two"), 0600); err != nil { t.Fatal(err) }
+	firstInfo, err := os.Lstat(first)
+	if err != nil { t.Fatal(err) }
+	secondInfo, err := os.Lstat(second)
+	if err != nil { t.Fatal(err) }
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer handle.close()
+	if err := handle.exchangeEntriesVerified("first", "second", firstInfo, secondInfo); err != nil { t.Fatal(err) }
+	gotFirst, err := os.Lstat(first)
+	if err != nil { t.Fatal(err) }
+	gotSecond, err := os.Lstat(second)
+	if err != nil { t.Fatal(err) }
+	if !os.SameFile(secondInfo, gotFirst) || !os.SameFile(firstInfo, gotSecond) {
+		t.Fatal("verified exchange postcondition did not hold")
+	}
+}
+
+func TestWALDirectoryHandleVerifiedExchangeRejectsPreexistingReplacementV1(t *testing.T) {
+	dir := t.TempDir()
+	first := filepath.Join(dir, "first")
+	second := filepath.Join(dir, "second")
+	if err := os.WriteFile(first, []byte("expected"), 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(second, []byte("other"), 0600); err != nil { t.Fatal(err) }
+	expectedFirst, err := os.Lstat(first)
+	if err != nil { t.Fatal(err) }
+	// Retain the original inode across unlink so a replacement cannot reuse
+	// its inode number and make the identity check nondeterministic.
+	originalFirst, err := os.Open(first)
+	if err != nil { t.Fatal(err) }
+	defer originalFirst.Close()
+	expectedSecond, err := os.Lstat(second)
+	if err != nil { t.Fatal(err) }
+	if err := os.Remove(first); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(first, []byte("replacement"), 0600); err != nil { t.Fatal(err) }
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer handle.close()
+	if err := handle.exchangeEntriesVerified("first", "second", expectedFirst, expectedSecond); err == nil {
+		t.Fatal("verified exchange accepted a replaced first entry")
+	}
+	gotSecond, err := os.Lstat(second)
+	if err != nil { t.Fatal(err) }
+	if !os.SameFile(expectedSecond, gotSecond) {
+		t.Fatal("precondition failure modified the second entry")
+	}
+}
+
+
+func TestWALDirectoryHandlesSerializeCooperatingMutatorsV1(t *testing.T) {
+	dir := t.TempDir()
+	first, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer first.close()
+	second, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer second.close()
+
+	if err := first.tryLockExclusive(); err != nil { t.Fatalf("first handle lock: %v", err) }
+	if err := second.tryLockExclusive(); err == nil {
+		_ = second.unlockExclusive()
+		t.Fatal("second independent handle acquired an already-held directory lock")
+	}
+	if err := first.unlockExclusive(); err != nil { t.Fatal(err) }
+	if err := second.tryLockExclusive(); err != nil {
+		t.Fatalf("second handle could not acquire released directory lock: %v", err)
+	}
+	if err := second.unlockExclusive(); err != nil { t.Fatal(err) }
+}
+
+func TestWALVerifiedExchangeReleasesDirectoryLockAfterPreconditionFailureV1(t *testing.T) {
+	dir := t.TempDir()
+	firstPath := filepath.Join(dir, "first")
+	secondPath := filepath.Join(dir, "second")
+	if err := os.WriteFile(firstPath, []byte("first"), 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(secondPath, []byte("second"), 0600); err != nil { t.Fatal(err) }
+	expectedFirst, err := os.Lstat(firstPath)
+	if err != nil { t.Fatal(err) }
+	// Keep the original inode allocated while replacing its directory entry.
+	originalFirst, err := os.Open(firstPath)
+	if err != nil { t.Fatal(err) }
+	defer originalFirst.Close()
+	expectedSecond, err := os.Lstat(secondPath)
+	if err != nil { t.Fatal(err) }
+	if err := os.Remove(firstPath); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(firstPath, []byte("replacement"), 0600); err != nil { t.Fatal(err) }
+
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer handle.close()
+	if err := handle.exchangeEntriesVerified("first", "second", expectedFirst, expectedSecond); err == nil {
+		t.Fatal("expected precondition failure")
+	}
+	if err := handle.tryLockExclusive(); err != nil {
+		t.Fatalf("verified exchange leaked its directory lock: %v", err)
+	}
+	if err := handle.unlockExclusive(); err != nil { t.Fatal(err) }
+}
+
+
+func TestWALDirectoryHandleValidatesPinnedDirectoryOwnershipV1(t *testing.T) {
+	dir := t.TempDir()
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer handle.close()
+
+	if err := handle.validatePrivateDirectory(uint32(os.Geteuid())); err != nil {
+		t.Fatalf("current owner should be accepted: %v", err)
+	}
+	if err := handle.validatePrivateDirectory(^uint32(0)); err == nil {
+		t.Fatal("accepted a directory with an unexpected owner")
+	}
+}
+
+func TestWALDirectoryHandleRejectsGroupWritableDirectoryV1(t *testing.T) {
+	dir := t.TempDir()
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer handle.close()
+
+	if err := os.Chmod(dir, 0770); err != nil { t.Fatal(err) }
+	if err := handle.validatePrivateDirectory(uint32(os.Geteuid())); err == nil {
+		t.Fatal("accepted a group-writable WAL directory")
+	}
+}
+
+func TestWALVerifiedExchangeRejectsWritableDirectoryBeforeMutationV1(t *testing.T) {
+	dir := t.TempDir()
+	firstPath := filepath.Join(dir, "first")
+	secondPath := filepath.Join(dir, "second")
+	if err := os.WriteFile(firstPath, []byte("first"), 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(secondPath, []byte("second"), 0600); err != nil { t.Fatal(err) }
+	firstInfo, err := os.Lstat(firstPath)
+	if err != nil { t.Fatal(err) }
+	secondInfo, err := os.Lstat(secondPath)
+	if err != nil { t.Fatal(err) }
+	if err := os.Chmod(dir, 0777); err != nil { t.Fatal(err) }
+
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer handle.close()
+	if err := handle.exchangeEntriesVerified("first", "second", firstInfo, secondInfo); err == nil {
+		t.Fatal("verified exchange accepted a world-writable WAL directory")
+	}
+	gotFirst, err := os.Lstat(firstPath)
+	if err != nil { t.Fatal(err) }
+	if !os.SameFile(firstInfo, gotFirst) {
+		t.Fatal("directory policy failure modified the first entry")
+	}
+}

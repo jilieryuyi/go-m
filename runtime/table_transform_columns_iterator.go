@@ -1,0 +1,270 @@
+package runtime
+
+import (
+	"errors"
+	"fmt"
+)
+
+type transformColumnsTableIterator struct {
+	inner            TableRowIterator
+	operations       map[string]TableColumnTransform
+	defaultTransform Value
+	missingNames     []string
+
+	index            int
+	pendingRow       Value
+	hasPendingRow    bool
+	fields           []RecordField
+	fieldsReady      bool
+	fieldIndex       int
+	pendingResult    Value
+	hasPendingResult bool
+
+	closed               bool
+	closeErr             error
+	terminalErr          error
+	pendingChildErr      error
+	closedResultErr      error
+	workingSet           *tableWorkingSet
+	workingSetReleaseErr error
+}
+
+func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (result Value, resultOK bool, resultErr error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if it.closed {
+		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, it.workingSetReleaseErr, &it.closedResultErr)
+		return Value{}, false, err
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
+	// A previous call may have failed to refund its temporary working set.
+	// Retry that exact owner before admitting another row or allocating a new one.
+	if it.workingSet != nil {
+		if err := it.workingSet.Release(); err != nil {
+			return Value{}, false, fmt.Errorf("%w: Table.TransformColumns row %d working set cleanup retry: %w", ErrTableWorkingSetCleanup, it.index, err)
+		}
+		it.workingSet = nil
+		it.workingSetReleaseErr = nil
+	}
+	// A completed row can be waiting only for its temporary working-set
+	// refund. Publish that exact result after the owner is successfully
+	// released; do not rerun transforms or reconstruct the row.
+	if it.hasPendingResult {
+		result := it.pendingResult
+		it.pendingResult = Value{}
+		it.hasPendingResult = false
+		it.pendingRow = Value{}
+		it.hasPendingRow = false
+		it.fields = nil
+		it.fieldsReady = false
+		it.fieldIndex = 0
+		it.index++
+		return result, true, nil
+	}
+
+	if !it.hasPendingRow {
+		row, ok, err := invokeTableIteratorNext(it.inner, context)
+		if err != nil {
+			// Match callback error handling: cancellation that races with an
+			// ordinary source error must remain retryable, not close the pipeline.
+			if contextErr := context.HostContext().Err(); contextErr != nil {
+				return Value{}, false, contextErr
+			}
+			if isTransientEvaluationError(err) {
+				return Value{}, false, err
+			}
+			return Value{}, false, it.finish(err)
+		}
+		if !ok {
+			return Value{}, false, it.Close()
+		}
+		it.pendingRow = row
+		it.hasPendingRow = true
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
+
+	rowIndex := it.index
+	workingSet := newTableWorkingSet(context)
+	if err := workingSet.Reserve(64); err != nil {
+		if contextErr := context.HostContext().Err(); contextErr != nil {
+			return Value{}, false, contextErr
+		}
+		return Value{}, false, it.fail(context, fmt.Errorf("Table.TransformColumns row %d working set: %w", it.index, err))
+	}
+	it.workingSet = workingSet
+	defer func() {
+		// The owner may already have been released and cleared by Close during
+		// this call; only refund the reservation we still own here.
+		if it.workingSet != workingSet {
+			return
+		}
+		if releaseErr := workingSet.Release(); releaseErr != nil {
+			cleanupErr := fmt.Errorf("%w: Table.TransformColumns row %d working set cleanup: %w", ErrTableWorkingSetCleanup, rowIndex, releaseErr)
+			it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, cleanupErr)
+			if resultErr == nil {
+				resultErr = cleanupErr
+			} else {
+				resultErr = errors.Join(resultErr, cleanupErr)
+			}
+			// Do not publish a row whose temporary working-set accounting
+			// could not be reconciled. The reservation owner remains live so
+			// callers can diagnose and retry cleanup through the owner.
+			if resultOK {
+				// The row itself is complete. Keep it as the pending result and
+				// roll back the logical row index until its working-set owner is
+				// refunded, so retry publishes it without repeating callbacks.
+				it.pendingResult = result
+				it.hasPendingResult = true
+				it.index = rowIndex
+			}
+			result = Value{}
+			resultOK = false
+		} else {
+			it.workingSet = nil
+			it.workingSetReleaseErr = nil
+		}
+	}()
+
+	if !it.fieldsReady {
+		fields, err := func() ([]RecordField, error) {
+			// Field snapshot materialization is a completion boundary: retain
+			// materialized fields before observing cancellation so retry does
+			// not replay field thunks.
+			restoreCompletion := context.deferPostCancellationForCallback()
+			defer restoreCompletion()
+			return it.pendingRow.FieldsWithContext(context)
+		}()
+		if err != nil {
+			if contextErr := context.HostContext().Err(); contextErr != nil {
+				return Value{}, false, contextErr
+			}
+			wrapped := fmt.Errorf("Table.TransformColumns row %d fields: %w", it.index, err)
+			if isTransientEvaluationError(err) {
+				return Value{}, false, wrapped
+			}
+			return Value{}, false, it.finish(wrapped)
+		}
+		for _, name := range it.missingNames {
+			fields = append(fields, RecordField{Name: name, Value: NullValue()})
+		}
+		it.fields = fields
+		it.fieldsReady = true
+		if err := context.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
+	}
+
+	for it.fieldIndex < len(it.fields) {
+		field := &it.fields[it.fieldIndex]
+		operation, selected := it.operations[field.Name]
+		transform := it.defaultTransform
+		if selected {
+			transform = operation.Function
+		}
+		if transform.Kind() == KindInvalid || transform.Kind() == KindNull {
+			it.fieldIndex++
+			continue
+		}
+
+		restoreCompletion := context.deferPostCancellationForCallback()
+		value, err := invokeMFunctionWithScopedBudgetedArg(transform, field.Value, context, "Table.TransformColumns")
+		restoreCompletion()
+		if err != nil {
+			// Cancellation wins over a simultaneous ordinary callback error.
+			// Keep this cell uncommitted so a fresh-context retry can decide it.
+			if contextErr := context.HostContext().Err(); contextErr != nil {
+				return Value{}, false, contextErr
+			}
+			wrapped := fmt.Errorf("Table.TransformColumns row %d column %q: %w", it.index, field.Name, err)
+			if isTransientEvaluationError(err) {
+				return Value{}, false, wrapped
+			}
+			return Value{}, false, it.finish(wrapped)
+		}
+		field.Value = value
+		it.fieldIndex++
+		if err := context.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
+	}
+
+	if !it.hasPendingResult {
+		result, err := RecordValue(it.fields...)
+		if err != nil {
+			if contextErr := context.HostContext().Err(); contextErr != nil {
+				return Value{}, false, contextErr
+			}
+			return Value{}, false, it.finish(err)
+		}
+		it.pendingResult = result
+		it.hasPendingResult = true
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
+
+	result = it.pendingResult
+	it.pendingResult = Value{}
+	it.hasPendingResult = false
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
+	it.fields = nil
+	it.fieldsReady = false
+	it.fieldIndex = 0
+	it.index++
+	return result, true, nil
+}
+
+func (it *transformColumnsTableIterator) fail(context *EvaluationContext, err error) error {
+	if context != nil && context.HostContext().Err() != nil {
+		return context.HostContext().Err()
+	}
+	if isTransientEvaluationError(err) {
+		return err
+	}
+	return it.finish(err)
+}
+
+func (it *transformColumnsTableIterator) finish(err error) error {
+	it.terminalErr = err
+	return it.Close()
+}
+
+func (it *transformColumnsTableIterator) tableIteratorCleanupPending() bool {
+	return it.inner != nil || it.workingSet != nil
+}
+
+func (it *transformColumnsTableIterator) Close() error {
+	if !it.closed {
+		it.closed = true
+		it.pendingRow = Value{}
+		it.hasPendingRow = false
+		it.fields = nil
+		it.fieldsReady = false
+		it.fieldIndex = 0
+		it.pendingResult = Value{}
+		it.hasPendingResult = false
+		it.operations = nil
+		it.defaultTransform = Value{}
+		it.missingNames = nil
+	}
+	if it.workingSet != nil {
+		if err := it.workingSet.Release(); err != nil {
+			it.workingSetReleaseErr = appendTableIteratorCloseError(
+				it.workingSetReleaseErr,
+				fmt.Errorf("%w: Table.TransformColumns working set close cleanup: %w", ErrTableWorkingSetCleanup, err),
+			)
+		} else {
+			it.workingSet = nil
+			it.workingSetReleaseErr = nil
+		}
+	}
+	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, it.workingSetReleaseErr)
+	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
+}

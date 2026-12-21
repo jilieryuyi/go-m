@@ -1,0 +1,76 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"testing"
+)
+
+func TestContextAwareColumnOperatorsUseCallerRowBudget(t *testing.T) {
+	table, err := NewTable([]TableColumn{{Name: "key"}, {Name: "value"}}, []Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("a")}, RecordField{Name: "value", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("b")}, RecordField{Name: "value", Value: NumberFromInt64(2)}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	tests := []struct { name string; run func(*EvaluationContext) (*Table, error) }{
+		{name: "rename", run: func(ctx *EvaluationContext) (*Table, error) { return table.RenameColumnsWithContext(ctx, [][2]string{{"key", "name"}}) }},
+		{name: "remove", run: func(ctx *EvaluationContext) (*Table, error) { return table.RemoveColumnsWithContext(ctx, []string{"value"}) }},
+		{name: "select", run: func(ctx *EvaluationContext) (*Table, error) { return table.SelectColumnsWithContext(ctx, []string{"key"}) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := NewEvaluationContextWithLimits(nil, 1, 1<<20)
+			_, err := tt.run(ctx)
+			if !errors.Is(err, ErrEvaluationRowLimit) { t.Fatalf("error = %v, want row limit", err) }
+		})
+	}
+}
+
+func TestContextAwareColumnOperatorsHonorCanceledContext(t *testing.T) {
+	table, err := NewTable([]TableColumn{{Name: "key"}}, []Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("a")}),
+	})
+	if err != nil { t.Fatal(err) }
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	ctx := NewEvaluationContextWithContext(host)
+	operations := []struct { name string; run func() (*Table, error) }{
+		{name: "rename", run: func() (*Table, error) { return table.RenameColumnsWithContext(ctx, [][2]string{{"key", "name"}}) }},
+		{name: "remove", run: func() (*Table, error) { return table.RemoveColumnsWithContext(ctx, []string{"key"}) }},
+		{name: "select", run: func() (*Table, error) { return table.SelectColumnsWithContext(ctx, []string{"key"}) }},
+	}
+	for _, operation := range operations {
+		t.Run(operation.name, func(t *testing.T) {
+			_, err := operation.run()
+			if err == nil { t.Fatal("expected cancellation error") }
+		})
+	}
+}
+
+
+func TestLazyColumnAdaptersReleaseTemporaryInputSnapshot(t *testing.T) {
+	source := newBlockingOperatorLazyTable(t)
+	operations := []struct {
+		name string
+		run func(*EvaluationContext) (*Table, error)
+	}{
+		{name: "rename", run: func(ctx *EvaluationContext) (*Table, error) {
+			return source.RenameColumnsWithContext(ctx, [][2]string{{"key", "renamed"}})
+		}},
+		{name: "remove", run: func(ctx *EvaluationContext) (*Table, error) {
+			return source.RemoveColumnsWithContext(ctx, []string{"key"})
+		}},
+		{name: "select", run: func(ctx *EvaluationContext) (*Table, error) {
+			return source.SelectColumnsWithContext(ctx, []string{"key"})
+		}},
+	}
+	for _, operation := range operations {
+		t.Run(operation.name, func(t *testing.T) {
+			ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+			result, err := operation.run(ctx)
+			if err != nil { t.Fatal(err) }
+			assertOnlyOutputTableBudget(t, ctx, source, result, operation.name)
+		})
+	}
+}

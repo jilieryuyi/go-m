@@ -1,0 +1,291 @@
+package runtime
+
+import (
+	"reflect"
+	"sort"
+	"strings"
+	"testing"
+)
+
+func TestBuildInnerJoinPipelineExecutesOptimizerOrder(t *testing.T) {
+	mk := func(fields ...RecordField) Value {
+		value, err := RecordValue(fields...)
+		if err != nil { t.Fatal(err) }
+		return value
+	}
+	orders, err := NewTable([]TableColumn{{Name:"customer_fk"},{Name:"region_fk"}},
+		[]Value{mk(RecordField{Name:"customer_fk",Value:NumberFromInt64(7)}, RecordField{Name:"region_fk",Value:NumberFromInt64(3)})})
+	if err != nil { t.Fatal(err) }
+	customers, err := NewTable([]TableColumn{{Name:"customer_pk"},{Name:"customer_region_fk"}},
+		[]Value{mk(RecordField{Name:"customer_pk",Value:NumberFromInt64(7)}, RecordField{Name:"customer_region_fk",Value:NumberFromInt64(3)})})
+	if err != nil { t.Fatal(err) }
+	regions, err := NewTable([]TableColumn{{Name:"region_pk"}},
+		[]Value{mk(RecordField{Name:"region_pk",Value:NumberFromInt64(3)})})
+	if err != nil { t.Fatal(err) }
+
+	relations := []JoinOrderRelation{{Name:"orders"},{Name:"customers"},{Name:"regions"}}
+	predicates := []JoinOrderPredicate{
+		{LeftRelation:0,RightRelation:1,LeftKey:"customer_fk",RightKey:"customer_pk"},
+		{LeftRelation:1,RightRelation:2,LeftKey:"customer_region_fk",RightKey:"region_pk"},
+		{LeftRelation:0,RightRelation:2,LeftKey:"region_fk",RightKey:"region_pk"},
+	}
+	pipeline, err := BuildInnerJoinPipeline([]*Table{orders,customers,regions}, relations, predicates,
+		JoinOrderPlan{RelationOrder:[]int{2,1,0}})
+	if err != nil { t.Fatal(err) }
+	count, err := pipeline.CountRows(NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if count != 1 { t.Fatalf("pipeline rows = %d, want 1", count) }
+}
+
+func TestBuildInnerJoinPipelineRejectsUnsupportedResidualAndAmbiguousColumns(t *testing.T) {
+	row := mustRecord(t, RecordField{Name:"id",Value:NumberFromInt64(1)})
+	left, err := NewTable([]TableColumn{{Name:"id"}}, []Value{row})
+	if err != nil { t.Fatal(err) }
+	right, err := NewTable([]TableColumn{{Name:"right_id"}}, []Value{mustRecord(t,RecordField{Name:"right_id",Value:NumberFromInt64(1)})})
+	if err != nil { t.Fatal(err) }
+	relations := []JoinOrderRelation{{Name:"left"},{Name:"right"}}
+	plan := JoinOrderPlan{RelationOrder:[]int{0,1}}
+	residual := []JoinOrderPredicate{{LeftRelation:0,RightRelation:1,LeftKey:"id",RightKey:"right_id",ResidualSelectivityNumerator:1,ResidualSelectivityDenominator:2}}
+	if _, err := BuildInnerJoinPipeline([]*Table{left,right},relations,residual,plan); err == nil {
+		t.Fatal("expected unsupported residual predicate to be rejected")
+	}
+	ambiguous, err := NewTable([]TableColumn{{Name:"id"}}, []Value{row})
+	if err != nil { t.Fatal(err) }
+	equality := []JoinOrderPredicate{{LeftRelation:0,RightRelation:1,LeftKey:"id",RightKey:"id"}}
+	if _, err := BuildInnerJoinPipeline([]*Table{left,ambiguous},relations,equality,plan); err == nil {
+		t.Fatal("expected ambiguous input columns to be rejected")
+	}
+}
+
+func TestBuildInnerJoinPipelineRejectsKeysOwnedByWrongRelation(t *testing.T) {
+	left, err := NewTable([]TableColumn{{Name:"left_id"}}, []Value{mustRecord(t, RecordField{Name:"left_id",Value:NumberFromInt64(1)})})
+	if err != nil { t.Fatal(err) }
+	right, err := NewTable([]TableColumn{{Name:"right_id"}}, []Value{mustRecord(t, RecordField{Name:"right_id",Value:NumberFromInt64(1)})})
+	if err != nil { t.Fatal(err) }
+	relations := []JoinOrderRelation{{Name:"left"},{Name:"right"}}
+	// Both names exist, but the predicate metadata assigns them to the opposite
+	// relation. The builder must not silently join on swapped ownership.
+	predicates := []JoinOrderPredicate{{LeftRelation:0,RightRelation:1,LeftKey:"right_id",RightKey:"left_id"}}
+	if _, err := BuildInnerJoinPipeline([]*Table{left,right}, relations, predicates,
+		JoinOrderPlan{RelationOrder:[]int{0,1}}); err == nil {
+		t.Fatal("expected mismatched key ownership to be rejected")
+	}
+}
+
+func TestBuildInnerJoinPipelineBindsExecutionDescriptorToStats(t *testing.T) {
+	left, err := NewTable([]TableColumn{{Name:"left_id"}}, []Value{mustRecord(t, RecordField{Name:"left_id",Value:NumberFromInt64(1)})})
+	if err != nil { t.Fatal(err) }
+	right, err := NewTable([]TableColumn{{Name:"right_id"}}, []Value{mustRecord(t, RecordField{Name:"right_id",Value:NumberFromInt64(1)})})
+	if err != nil { t.Fatal(err) }
+	relations := []JoinOrderRelation{{Name:"left"},{Name:"right"}}
+	predicates := []JoinOrderPredicate{{LeftRelation:0,RightRelation:1,LeftKey:"left_id",RightKey:"right_id"}}
+	plan := JoinOrderPlan{RelationOrder:[]int{0,1}, EstimatedRowsAfterStep:[]uint64{1}}
+	pipeline, err := BuildInnerJoinPipeline([]*Table{left,right}, relations, predicates, plan)
+	if err != nil { t.Fatal(err) }
+
+	iterator, stats, err := pipeline.IterateWithBuiltJoinPlanStats(plan)
+	if err != nil { t.Fatal(err) }
+	for {
+		_, ok, nextErr := iterator.Next(NewEvaluationContext())
+		if nextErr != nil { t.Fatal(nextErr) }
+		if !ok { break }
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	snapshot := stats.Snapshot()
+	if snapshot.JoinOrderExecutionFingerprint == "" {
+		t.Fatal("expected builder-produced execution descriptor fingerprint")
+	}
+	if !equalJoinOrderRelationIndexes(snapshot.JoinOrderRelationOrder, plan.RelationOrder) {
+		t.Fatalf("snapshot relation order = %v, want %v", snapshot.JoinOrderRelationOrder, plan.RelationOrder)
+	}
+	expectedNodeIDs, err := JoinNodeIDsInExecutionOrder(pipeline.Plan())
+	if err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(snapshot.JoinOrderJoinNodeIDsInExecutionOrder, expectedNodeIDs) {
+		t.Fatalf("snapshot Join node IDs = %v, want %v", snapshot.JoinOrderJoinNodeIDsInExecutionOrder, expectedNodeIDs)
+	}
+	for _, nodeID := range expectedNodeIDs {
+		nodeStats, exists := snapshot.Nodes[nodeID]
+		if !exists || !nodeStats.RowsOutObserved {
+			t.Fatalf("Join node %q has no directly attributed output observation: %+v", nodeID, nodeStats)
+		}
+	}
+	exactPhysicalJoins := 0
+	for _, physical := range snapshot.PhysicalNodes {
+		if physical.Iterator == "StreamJoin" && physical.MappingStatus == "exact" && len(physical.LogicalNodeIDsByOperation["Join"]) == 1 {
+			exactPhysicalJoins++
+		}
+	}
+	if exactPhysicalJoins != len(expectedNodeIDs) {
+		t.Fatalf("exact physical Join mappings = %d, want %d (physical nodes: %+v)", exactPhysicalJoins, len(expectedNodeIDs), snapshot.PhysicalNodes)
+	}
+	if err := ValidateJoinOrderExecutionSnapshot(plan, snapshot); err != nil {
+		t.Fatalf("validate builder descriptor: %v", err)
+	}
+	if _, _, err := AnalyzeJoinExecutionFeedbackFromBuiltPlan("built-plan", plan, pipeline.Plan(), snapshot); err != nil {
+		t.Fatalf("strict feedback analysis: %v", err)
+	}
+	planID, _, _, err := AnalyzeJoinExecutionFeedbackForBuiltPlan(plan, pipeline.Plan(), snapshot)
+	if err != nil || planID == "" {
+		t.Fatalf("plan-identified strict feedback analysis: planID=%q err=%v", planID, err)
+	}
+	report, err := AnalyzeJoinExecutionReportForBuiltPlan(plan, pipeline.Plan(), snapshot)
+	if err != nil {
+		t.Fatalf("detailed built-plan execution report: %v", err)
+	}
+	if report.PlanID != planID || report.ExecutionID != snapshot.ExecutionID || len(report.Stages) != 1 {
+		t.Fatalf("unexpected execution report identity or stage count: %+v", report)
+	}
+	stage := report.Stages[0]
+	if stage.Ordinal != 1 || stage.RelationIndex != 1 || stage.NodeID != expectedNodeIDs[0] ||
+		stage.EstimatedRows != 1 || stage.ActualRows != 1 || !stage.Operator.RowsOutObserved {
+		t.Fatalf("unexpected stage feedback: %+v", stage)
+	}
+	report.RelationOrder[0] = 99
+	report.Stages[0].PredicateIndexes[0] = 99
+	if snapshot.JoinOrderRelationOrder[0] == 99 || snapshot.JoinOrderExecutionSteps[0].PredicateIndexes[0] == 99 {
+		t.Fatal("execution report must not alias snapshot descriptor slices")
+	}
+
+	wrongPlan := JoinOrderPlan{RelationOrder:[]int{1,0}}
+	if _, _, err := pipeline.IterateWithBuiltJoinPlanStats(wrongPlan); err == nil {
+		t.Fatal("expected mismatched optimizer order to be rejected")
+	}
+}
+
+func TestBuiltJoinStatsRejectsMissingOrTamperedDescriptor(t *testing.T) {
+	plain, err := NewTable([]TableColumn{{Name:"id"}}, []Value{mustRecord(t, RecordField{Name:"id",Value:NumberFromInt64(1)})})
+	if err != nil { t.Fatal(err) }
+	plan := JoinOrderPlan{RelationOrder:[]int{0,1}}
+	if _, _, err := plain.IterateWithBuiltJoinPlanStats(plan); err == nil {
+		t.Fatal("expected a table without a builder descriptor to be rejected")
+	}
+
+	left, err := NewTable([]TableColumn{{Name:"left_id"}}, []Value{mustRecord(t, RecordField{Name:"left_id",Value:NumberFromInt64(1)})})
+	if err != nil { t.Fatal(err) }
+	right, err := NewTable([]TableColumn{{Name:"right_id"}}, []Value{mustRecord(t, RecordField{Name:"right_id",Value:NumberFromInt64(1)})})
+	if err != nil { t.Fatal(err) }
+	relations := []JoinOrderRelation{{Name:"left"},{Name:"right"}}
+	predicates := []JoinOrderPredicate{{LeftRelation:0,RightRelation:1,LeftKey:"left_id",RightKey:"right_id"}}
+	pipeline, err := BuildInnerJoinPipeline([]*Table{left,right}, relations, predicates, plan)
+	if err != nil { t.Fatal(err) }
+	iterator, stats, err := pipeline.IterateWithBuiltJoinPlanStats(plan)
+	if err != nil { t.Fatal(err) }
+	for {
+		_, ok, nextErr := iterator.Next(NewEvaluationContext())
+		if nextErr != nil { t.Fatal(nextErr) }
+		if !ok { break }
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	snapshot := stats.Snapshot()
+	snapshot.JoinOrderExecutionFingerprint = "tampered"
+	if err := ValidateJoinOrderExecutionSnapshot(plan, snapshot); err == nil {
+		t.Fatal("expected tampered descriptor fingerprint to be rejected")
+	}
+	snapshot = stats.Snapshot()
+	if len(snapshot.JoinOrderJoinNodeIDsInExecutionOrder) == 0 {
+		t.Fatal("expected builder descriptor to carry logical Join node IDs")
+	}
+	snapshot.JoinOrderJoinNodeIDsInExecutionOrder[0] = "forged-node"
+	if _, _, err := AnalyzeJoinExecutionFeedbackFromBuiltPlan("forged", plan, pipeline.Plan(), snapshot); err == nil {
+		t.Fatal("expected forged logical Join node mapping to be rejected")
+	}
+}
+
+func TestBuildInnerJoinPipelineDifferentOrdersProduceEquivalentRows(t *testing.T) {
+	makeTable := func(columns []string, rows [][]int64) *Table {
+		t.Helper()
+		schema := make([]TableColumn, len(columns))
+		values := make([]Value, len(rows))
+		for i, name := range columns { schema[i] = TableColumn{Name:name} }
+		for rowIndex, row := range rows {
+			fields := make([]RecordField, len(columns))
+			for columnIndex, name := range columns {
+				fields[columnIndex] = RecordField{Name:name, Value:NumberFromInt64(row[columnIndex])}
+			}
+			value, err := RecordValue(fields...)
+			if err != nil { t.Fatal(err) }
+			values[rowIndex] = value
+		}
+		table, err := NewTable(schema, values)
+		if err != nil { t.Fatal(err) }
+		return table
+	}
+	tables := []*Table{
+		makeTable([]string{"a_b","a_c"}, [][]int64{{1,10},{2,20},{3,30}}),
+		makeTable([]string{"b_a","b_c"}, [][]int64{{1,10},{2,99},{3,30},{4,40}}),
+		makeTable([]string{"c_a","c_b"}, [][]int64{{10,1},{20,2},{30,3},{40,4}}),
+	}
+	relations := []JoinOrderRelation{{Name:"A"},{Name:"B"},{Name:"C"}}
+	predicates := []JoinOrderPredicate{
+		{LeftRelation:0,RightRelation:1,LeftKey:"a_b",RightKey:"b_a"},
+		{LeftRelation:0,RightRelation:2,LeftKey:"a_c",RightKey:"c_a"},
+		{LeftRelation:1,RightRelation:2,LeftKey:"b_c",RightKey:"c_b"},
+	}
+	orders := [][]int{{0,1,2},{2,1,0}}
+	var canonical [][]string
+	for orderIndex, order := range orders {
+		pipeline, err := BuildInnerJoinPipeline(tables, relations, predicates, JoinOrderPlan{RelationOrder:order})
+		if err != nil { t.Fatalf("order %v: %v", order, err) }
+		iterator, err := pipeline.Iterate()
+		if err != nil { t.Fatalf("order %v iterate: %v", order, err) }
+		var rows [][]string
+		for {
+			row, ok, nextErr := iterator.Next(NewEvaluationContext())
+			if nextErr != nil { t.Fatalf("order %v next: %v", order, nextErr) }
+			if !ok { break }
+			fields, fieldsErr := row.FieldsWithContext(NewEvaluationContext())
+			if fieldsErr != nil { t.Fatalf("order %v fields: %v", order, fieldsErr) }
+			parts := make([]string, len(fields))
+			for i, field := range fields { parts[i] = field.Name + "=" + field.Value.String() }
+			sort.Strings(parts)
+			rows = append(rows, parts)
+		}
+		if err := iterator.Close(); err != nil { t.Fatalf("order %v close: %v", order, err) }
+		sort.Slice(rows, func(i,j int) bool { return strings.Join(rows[i],"|") < strings.Join(rows[j],"|") })
+		if orderIndex == 0 { canonical = rows } else if !reflect.DeepEqual(canonical, rows) {
+			t.Fatalf("different optimizer orders produced different rows:\nfirst=%v\nsecond=%v", canonical, rows)
+		}
+	}
+	if len(canonical) != 2 { t.Fatalf("result rows = %d, want 2: %v", len(canonical), canonical) }
+}
+
+func TestBuiltJoinStatsObserveZeroRowsAtEveryStage(t *testing.T) {
+	left, err := NewTable([]TableColumn{{Name:"a_key"}}, []Value{mustRecord(t, RecordField{Name:"a_key",Value:NumberFromInt64(1)})})
+	if err != nil { t.Fatal(err) }
+	middle, err := NewTable([]TableColumn{{Name:"b_a_key"},{Name:"b_c_key"}}, []Value{mustRecord(t,
+		RecordField{Name:"b_a_key",Value:NumberFromInt64(99)},
+		RecordField{Name:"b_c_key",Value:NumberFromInt64(7)},
+	)})
+	if err != nil { t.Fatal(err) }
+	right, err := NewTable([]TableColumn{{Name:"c_key"}}, []Value{mustRecord(t, RecordField{Name:"c_key",Value:NumberFromInt64(7)})})
+	if err != nil { t.Fatal(err) }
+	relations := []JoinOrderRelation{{Name:"A"},{Name:"B"},{Name:"C"}}
+	predicates := []JoinOrderPredicate{
+		{LeftRelation:0,RightRelation:1,LeftKey:"a_key",RightKey:"b_a_key"},
+		{LeftRelation:1,RightRelation:2,LeftKey:"b_c_key",RightKey:"c_key"},
+	}
+	plan := JoinOrderPlan{RelationOrder:[]int{0,1,2}, EstimatedRowsAfterStep:[]uint64{0,0}}
+	pipeline, err := BuildInnerJoinPipeline([]*Table{left,middle,right}, relations, predicates, plan)
+	if err != nil { t.Fatal(err) }
+	iterator, stats, err := pipeline.IterateWithBuiltJoinPlanStats(plan)
+	if err != nil { t.Fatal(err) }
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); nextErr != nil || ok {
+		t.Fatalf("expected empty pipeline result, ok=%v err=%v", ok, nextErr)
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	snapshot := stats.Snapshot()
+	for _, nodeID := range snapshot.JoinOrderJoinNodeIDsInExecutionOrder {
+		nodeStats, exists := snapshot.Nodes[nodeID]
+		if !exists || !nodeStats.RowsOutObserved || nodeStats.RowsOut != 0 {
+			t.Fatalf("Join node %q must report an observed zero output, exists=%v stats=%+v", nodeID, exists, nodeStats)
+		}
+	}
+	if _, _, err := AnalyzeJoinExecutionFeedbackFromBuiltPlan("empty-result", plan, pipeline.Plan(), snapshot); err != nil {
+		t.Fatalf("strict feedback must accept completed zero-row stages: %v", err)
+	}
+	report, err := AnalyzeJoinExecutionReportForBuiltPlan(plan, pipeline.Plan(), snapshot)
+	if err != nil { t.Fatalf("zero-row execution report: %v", err) }
+	if len(report.Stages) != 2 || report.Stages[0].ActualRows != 0 || report.Stages[1].ActualRows != 0 {
+		t.Fatalf("zero-row stage report lost observed cardinalities: %+v", report.Stages)
+	}
+}

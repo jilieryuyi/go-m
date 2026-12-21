@@ -1,0 +1,803 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"sync"
+	"testing"
+	"time"
+)
+
+func TestTableOperatorElapsedTimeIsAccumulatedAndSnapshotIsDetached(t *testing.T) {
+	stats := newTableExecutionStats()
+	stats.addOperatorElapsed("Filter", 17*time.Millisecond)
+	snapshot := stats.Snapshot()
+	if got := snapshot.Operators["Filter"].ElapsedNanoseconds; got != uint64(17*time.Millisecond) {
+		t.Fatalf("filter elapsed nanos = %d", got)
+	}
+	snapshot.Operators["Filter"] = TableOperatorStats{}
+	if got := stats.Snapshot().Operators["Filter"].ElapsedNanoseconds; got != uint64(17*time.Millisecond) {
+		t.Fatalf("snapshot mutation changed live elapsed time: %d", got)
+	}
+}
+
+func TestTableIterateWithStatsMeasuresDeliveredRows(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+	}
+	opens := 0
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		opens++
+		return &sliceTableIterator{rows: rows}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, stats, err := table.IterateWithStats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opens != 1 {
+		t.Fatalf("source opens = %d, want 1", opens)
+	}
+	before := stats.Snapshot()
+	if before.NextCalls != 0 || before.RowsReturned != 0 || before.Closed {
+		t.Fatalf("initial stats = %#v", before)
+	}
+	for i := 0; i < 2; i++ {
+		if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || !ok {
+			t.Fatalf("Next %d: ok=%v err=%v", i+1, ok, err)
+		}
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("EOF: ok=%v err=%v", ok, err)
+	}
+	got := stats.Snapshot()
+	if got.NextCalls != 3 || got.RowsReturned != 2 || got.NextErrors != 0 || !got.Closed {
+		t.Fatalf("final stats = %#v", got)
+	}
+	if got.Elapsed < 0 || got.Elapsed > time.Minute {
+		t.Fatalf("elapsed = %s", got.Elapsed)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if again := stats.Snapshot(); again.NextCalls != 3 || again.RowsReturned != 2 {
+		t.Fatalf("stats changed after idempotent close: %#v", again)
+	}
+}
+
+func TestTableIterateWithStatsCapturesErrorsAndClose(t *testing.T) {
+	sourceErr := errors.New("stats source failure")
+	closeErr := errors.New("stats close failure")
+	inner := &lifecycleTestIterator{nextErr: sourceErr, closeErr: closeErr}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return inner, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, stats, err := table.IterateWithStats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, ok, gotErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(gotErr, sourceErr) || !errors.Is(gotErr, closeErr) {
+		t.Fatalf("Next: ok=%v err=%v", ok, gotErr)
+	}
+	snapshot := stats.Snapshot()
+	if snapshot.NextCalls != 1 || snapshot.RowsReturned != 0 || snapshot.NextErrors != 1 || !snapshot.Closed {
+		t.Fatalf("error stats = %#v", snapshot)
+	}
+	if snapshot.CloseError != closeErr.Error() {
+		t.Fatalf("close error = %q, want %q", snapshot.CloseError, closeErr)
+	}
+	if snapshot.LastError == "" {
+		t.Fatal("LastError is empty")
+	}
+	if inner.closeCalls != 1 {
+		t.Fatalf("source close calls = %d, want 1", inner.closeCalls)
+	}
+}
+
+func TestTableIterateWithStatsCapturesEarlyClose(t *testing.T) {
+	inner := &lifecycleTestIterator{}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return inner, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, stats, err := table.IterateWithStats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got := stats.Snapshot()
+	if !got.Closed || got.NextCalls != 0 || got.RowsReturned != 0 {
+		t.Fatalf("early-close stats = %#v", got)
+	}
+	if inner.closeCalls != 1 {
+		t.Fatalf("source close calls = %d, want 1", inner.closeCalls)
+	}
+}
+
+func TestTableIterateWithStatsCapturesOperatorCounters(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "secret", Value: TextValue("a")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "secret", Value: TextValue("b")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}, RecordField{Name: "secret", Value: TextValue("c")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(4)}, RecordField{Name: "secret", Value: TextValue("d")}),
+	}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "secret"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: rows}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	projected, err := source.SelectColumnsLazy([]string{"id"})
+	if err != nil { t.Fatal(err) }
+	filtered, err := projected.SelectRowsLazy(FunctionValue(&NativeFunction{
+		Name: "GreaterThanTwo", Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) {
+			id, _ := args[0].Field("id")
+			return LogicalValue(id.String() == "3" || id.String() == "4"), nil
+		},
+	}))
+	if err != nil { t.Fatal(err) }
+	windowed, err := filtered.SliceRowsLazy(1, 1)
+	if err != nil { t.Fatal(err) }
+	iterator, stats, err := windowed.IterateWithStats()
+	if err != nil { t.Fatal(err) }
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("Next: ok=%v err=%v", ok, err) }
+	id, _ := row.Field("id")
+	if id.String() != "4" { t.Fatalf("row id = %s, want 4", id) }
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("EOF: ok=%v err=%v", ok, err)
+	}
+	got := stats.Snapshot()
+	project := got.Operators["Project"]
+	if project.RowsIn != 4 || project.RowsOut != 4 {
+		t.Fatalf("project stats = %#v", project)
+	}
+	filter := got.Operators["Filter"]
+	if filter.RowsIn != 4 || filter.RowsOut != 2 || filter.RowsRejected != 2 || filter.PredicateEvaluations != 4 {
+		t.Fatalf("filter stats = %#v", filter)
+	}
+	window := got.Operators["Window"]
+	if window.RowsIn != 2 || window.RowsSkipped != 1 || window.RowsOut != 1 {
+		t.Fatalf("window stats = %#v", window)
+	}
+	if got.RowsReturned != 1 { t.Fatalf("public rows returned = %d, want 1", got.RowsReturned) }
+	// Each unique operator kind is attributed to its stable logical plan node.
+	if got.Nodes["n0"].RowsIn != 2 || got.Nodes["n0"].RowsOut != 1 {
+		t.Fatalf("window node stats = %#v", got.Nodes["n0"])
+	}
+	if got.Nodes["n0.0"].RowsIn != 4 || got.Nodes["n0.0"].RowsOut != 2 {
+		t.Fatalf("filter node stats = %#v", got.Nodes["n0.0"])
+	}
+	if got.Nodes["n0.0.0"].RowsIn != 4 || got.Nodes["n0.0.0"].RowsOut != 4 {
+		t.Fatalf("project node stats = %#v", got.Nodes["n0.0.0"])
+	}
+	// Snapshot maps are detached: caller mutation must not affect live stats.
+	project.RowsIn = 999
+	if stats.Snapshot().Operators["Project"].RowsIn != 4 {
+		t.Fatal("operator snapshot aliases internal statistics")
+	}
+}
+
+func TestTableIterateWithStatsCapturesJoinBuildProbeAndMatchCounters(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}, RecordField{Name: "label", Value: TextValue("hit")}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(3)}, RecordField{Name: "label", Value: TextValue("unmatched")}),
+	})
+	if err != nil { t.Fatal(err) }
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindRightOuter)
+	if err != nil { t.Fatal(err) }
+	iterator, stats, err := joined.IterateWithStats()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	count := 0
+	for {
+		_, ok, nextErr := iterator.Next(NewEvaluationContext())
+		if nextErr != nil { t.Fatal(nextErr) }
+		if !ok { break }
+		count++
+	}
+	if count != 2 { t.Fatalf("joined rows = %d, want 2", count) }
+	got := stats.Snapshot().Operators["Join"]
+	if got.BuildRows != 2 || got.ProbeRows != 2 || got.CandidatePairs != 1 ||
+		got.Matches != 1 || got.UnmatchedLeft != 1 || got.UnmatchedRight != 1 {
+		t.Fatalf("join counters = %#v", got)
+	}
+	// Two distinct numeric keys encode to four bytes each: 64-byte map base,
+	// two (4+88)-byte key entries, two 8-byte row slots, and 66 bytes for
+	// right-side match tracking. These are deterministic budget estimates.
+	if got.JoinHashDistinctKeys != 2 {
+		t.Fatalf("join distinct hash keys = %d, want 2", got.JoinHashDistinctKeys)
+	}
+	if got.JoinHashIndexBytes != 264 || got.JoinMatchTrackingBytes != 66 {
+		t.Fatalf("join memory counters = %#v, want hash=264 match=66", got)
+	}
+	if node := stats.Snapshot().Nodes["n0"]; node.BuildRows != 2 || node.ProbeRows != 2 || node.Matches != 1 || node.JoinHashIndexBytes != got.JoinHashIndexBytes || node.JoinHashDistinctKeys != got.JoinHashDistinctKeys || node.JoinMatchTrackingBytes != got.JoinMatchTrackingBytes {
+		t.Fatalf("join logical node stats = %#v, aggregate = %#v", node, got)
+	}
+}
+
+func TestTableIterateWithStatsCapturesLocalStreamingGroupCounters(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "category", Value: TextValue("a")}, RecordField{Name: "value", Value: NumberFromInt64(10)}),
+		mustRecord(t, RecordField{Name: "category", Value: TextValue("a")}, RecordField{Name: "value", Value: NumberFromInt64(20)}),
+		mustRecord(t, RecordField{Name: "category", Value: TextValue("b")}, RecordField{Name: "value", Value: NumberFromInt64(30)}),
+	})
+	if err != nil { t.Fatal(err) }
+	countGroupRows := FunctionValue(&NativeFunction{
+		Name: "CountGroupRows", Parameters: []NativeParameter{{Name: "group"}},
+		Implementation: func(args []Value) (Value, error) {
+			group, ok := args[0].Table()
+			if !ok { return Value{}, ErrTypeMismatch }
+			count, countErr := group.CountRows(NewEvaluationContext())
+			if countErr != nil { return Value{}, countErr }
+			return NumberFromInt64(count), nil
+		},
+	})
+	grouped, err := source.GroupLocalStreaming([]string{"category"}, []TableAggregation{{Name: "count", Function: countGroupRows, TypeName: "number"}})
+	if err != nil { t.Fatal(err) }
+	iterator, stats, err := grouped.IterateWithStats()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	count := 0
+	for {
+		_, ok, nextErr := iterator.Next(NewEvaluationContext())
+		if nextErr != nil { t.Fatal(nextErr) }
+		if !ok { break }
+		count++
+	}
+	if count != 2 { t.Fatalf("groups returned = %d, want 2", count) }
+	got := stats.Snapshot().Operators["Group"]
+	if got.RowsIn != 3 || got.GroupRows != 3 || got.Groups != 2 || got.RowsOut != 2 || got.AggregationCalls != 2 {
+		t.Fatalf("group counters = %#v", got)
+	}
+	if node := stats.Snapshot().Nodes["n0"]; node.RowsIn != 3 || node.GroupRows != 3 || node.Groups != 2 || node.RowsOut != 2 {
+		t.Fatalf("group logical node stats = %#v", node)
+	}
+}
+
+func TestTableIterateWithStatsCapturesDistinctCountersAndIndexBudget(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"id",Value:NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name:"id",Value:NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name:"id",Value:NumberFromInt64(2)}),
+	}); if err != nil { t.Fatal(err) }
+	distinct, err := source.DistinctLazy(); if err != nil { t.Fatal(err) }
+	iterator, stats, err := distinct.IterateWithStats(); if err != nil { t.Fatal(err) }
+	for { _, ok, nextErr := iterator.Next(NewEvaluationContext()); if nextErr != nil { t.Fatal(nextErr) }; if !ok { break } }
+	got := stats.Snapshot().Operators["Distinct"]
+	if got.RowsIn != 3 || got.RowsOut != 2 || got.RowsRejected != 1 { t.Fatalf("distinct counters = %#v",got) }
+	node := stats.Snapshot().Nodes["n0"]
+	if node.RowsIn != got.RowsIn || node.RowsOut != got.RowsOut || node.RowsRejected != got.RowsRejected || node.DistinctHashIndexBytes != got.DistinctHashIndexBytes { t.Fatalf("distinct node stats=%#v aggregate=%#v", node, got) }
+	if got.DistinctHashIndexBytes <= 64 { t.Fatalf("distinct hash estimate=%d",got.DistinctHashIndexBytes) }
+}
+
+func TestDistinctLazyEmitsIncrementallyAndTracksStats(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name:"id",Value:NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name:"id",Value:NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name:"id",Value:NumberFromInt64(2)}),
+	}
+	consumed := 0
+	source, err := NewLazyTable([]TableColumn{{Name:"id"}}, func() (TableRowIterator,error) {
+		return &countingDistinctRows{rows:rows, consumed:&consumed}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	distinct, err := source.DistinctLazy(); if err != nil { t.Fatal(err) }
+	iterator, stats, err := distinct.IterateWithStats(); if err != nil { t.Fatal(err) }
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("first Next ok=%v err=%v",ok,err) }
+	id,_ := row.Field("id"); if id.String()!="1" { t.Fatalf("first id=%s",id) }
+	if consumed != 1 { t.Fatalf("consumed=%d want 1",consumed) }
+	_, ok, err = iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("second Next ok=%v err=%v",ok,err) }
+	if consumed != 3 { t.Fatalf("consumed=%d want 3",consumed) }
+	for { _, ok, err = iterator.Next(NewEvaluationContext()); if err != nil { t.Fatal(err) }; if !ok { break } }
+	got := stats.Snapshot().Operators["Distinct"]
+	if got.RowsIn != 3 || got.RowsOut != 2 || got.RowsRejected != 1 { t.Fatalf("stats=%#v",got) }
+	if got.DistinctHashIndexBytes <= 64 { t.Fatalf("hash index estimate=%d",got.DistinctHashIndexBytes) }
+}
+
+type countingDistinctRows struct { rows []Value; index int; consumed *int }
+func (it *countingDistinctRows) Next(ctx *EvaluationContext) (Value,bool,error) {
+	if it.index>=len(it.rows) { return Value{},false,nil }
+	row:=it.rows[it.index]; it.index++; *it.consumed=it.index; return row,true,nil
+}
+func (it *countingDistinctRows) Close() error { return nil }
+
+func (it *countingDistinctRows) tableIteratorCleanupPending() bool { return false }
+
+func TestTableIterateWithStatsCapturesLocalGroupRetainedState(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"key",Value:TextValue("a")}),
+		mustRecord(t, RecordField{Name:"key",Value:TextValue("a")}),
+		mustRecord(t, RecordField{Name:"key",Value:TextValue("b")}),
+	})
+	if err != nil { t.Fatal(err) }
+	count := FunctionValue(&NativeFunction{Name:"Count",Parameters:[]NativeParameter{{Name:"t"}},Implementation:func(args []Value)(Value,error){
+		group,ok:=args[0].Table(); if !ok { return Value{},ErrTypeMismatch }
+		n,err:=group.CountRows(NewEvaluationContext()); if err!=nil{return Value{},err}; return NumberFromInt64(n),nil
+	}})
+	grouped,err:=source.GroupLocalStreaming([]string{"key"},[]TableAggregation{{Name:"count",Function:count}}); if err!=nil{t.Fatal(err)}
+	iterator,stats,err:=grouped.IterateWithStats(); if err!=nil{t.Fatal(err)}
+	for { _,ok,nextErr:=iterator.Next(NewEvaluationContext()); if nextErr!=nil{t.Fatal(nextErr)}; if !ok{break} }
+	got:=stats.Snapshot().Operators["Group"]
+	if got.GroupRetainedRows!=3 || got.GroupRetainedBytes!=72 { t.Fatalf("local retained state=%#v, want rows=3 bytes=72",got) }
+	if got.RowsIn!=3 || got.GroupRows!=3 || got.RowsOut!=2 { t.Fatalf("local group counters=%#v",got) }
+	node:=stats.Snapshot().Nodes["n0"]
+	if node.GroupRetainedRows!=got.GroupRetainedRows || node.GroupRetainedBytes!=got.GroupRetainedBytes || node.RowsIn!=got.RowsIn || node.RowsOut!=got.RowsOut || node.ElapsedNanoseconds==0 { t.Fatalf("local Group node stats=%#v aggregate=%#v",node,got) }
+}
+
+func TestTableExplainAnalyzeReturnsPlanAndTraversalStats(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"id",Value:NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name:"id",Value:NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name:"id",Value:NumberFromInt64(2)}),
+	})
+	if err != nil { t.Fatal(err) }
+	distinct, err := source.DistinctLazy()
+	if err != nil { t.Fatal(err) }
+	report, err := distinct.ExecuteExplainAnalyze(NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if report.Plan.Operation!="Distinct" { t.Fatalf("plan operation=%q",report.Plan.Operation) }
+	if report.Stats.RowsReturned!=2 || !report.Stats.Closed { t.Fatalf("execution stats=%#v",report.Stats) }
+	got:=report.Stats.Operators["Distinct"]
+	if got.RowsIn!=3 || got.RowsOut!=2 || got.RowsRejected!=1 { t.Fatalf("distinct stats=%#v",got) }
+	if node := report.Stats.Nodes["n0"]; node.RowsIn != 3 || node.RowsOut != 2 || node.RowsRejected != 1 {
+		t.Fatalf("distinct plan node stats=%#v", node)
+	}
+}
+
+func TestTableExplainAnalyzeReturnsPartialStatsOnCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	eval:=NewEvaluationContextWithContext(ctx)
+	source,err:=TableFromRecords([]Value{mustRecord(t,RecordField{Name:"id",Value:NumberFromInt64(1)})})
+	if err!=nil { t.Fatal(err) }
+	report,err:=source.ExecuteExplainAnalyze(eval)
+	if !errors.Is(err,context.Canceled) { t.Fatalf("error=%v, want canceled",err) }
+	if !report.Stats.Closed || report.Stats.NextErrors!=0 { t.Fatalf("partial stats=%#v; cancellation is checked before iterator Next",report.Stats) }
+}
+
+
+func TestTableExecutionStatsMarksRepeatedOperatorKindsUnattributed(t *testing.T) {
+	plan := TablePlanNode{
+		ID: "n0", Operation: "Filter",
+		Children: []TablePlanNode{
+			{ID: "n0.0", Operation: "Filter"},
+		},
+	}
+	stats := newTableExecutionStats(plan)
+	stats.addOperator("Filter", TableOperatorStats{RowsIn: 7, RowsOut: 5})
+	snapshot := stats.Snapshot()
+	if snapshot.Operators["Filter"].RowsIn != 7 {
+		t.Fatalf("aggregate filter stats = %#v", snapshot.Operators["Filter"])
+	}
+	if len(snapshot.Nodes) != 0 {
+		t.Fatalf("ambiguous filter nodes were attributed: %#v", snapshot.Nodes)
+	}
+	if len(snapshot.UnattributedOperators) != 1 || snapshot.UnattributedOperators[0] != "Filter" {
+		t.Fatalf("unattributed operators = %#v", snapshot.UnattributedOperators)
+	}
+}
+
+func TestTablePhysicalIteratorMapsFusedLogicalOperations(t *testing.T) {
+	plan := TablePlanNode{
+		ID: "n0", Operation: "Filter",
+		Children: []TablePlanNode{
+			{ID: "n0.0", Operation: "Project",
+				Children: []TablePlanNode{{ID: "n0.0.0", Operation: "LazySource"}}},
+		},
+	}
+	iterator := &projectFilterTableIterator{inner: &sliceTableIterator{}}
+	nodes := describePhysicalTableIterators(iterator, plan, nil)
+	if len(nodes) != 1 {
+		t.Fatalf("physical nodes = %#v", nodes)
+	}
+	node := nodes[0]
+	if node.ID != "p0" || node.Iterator != "FusedProjectFilter" || node.MappingStatus != "candidate" {
+		t.Fatalf("physical node = %#v", node)
+	}
+	if len(node.LogicalOperations) != 2 || node.LogicalOperations[0] != "Project" || node.LogicalOperations[1] != "Filter" {
+		t.Fatalf("logical operations = %#v", node.LogicalOperations)
+	}
+	if len(node.LogicalNodeIDs) != 2 || node.LogicalNodeIDs[0] != "n0" || node.LogicalNodeIDs[1] != "n0.0" {
+		t.Fatalf("logical node candidates = %#v", node.LogicalNodeIDs)
+	}
+}
+
+func TestTablePhysicalIteratorMarksRepeatedLogicalCandidatesAmbiguous(t *testing.T) {
+	plan := TablePlanNode{
+		ID: "n0", Operation: "Filter",
+		Children: []TablePlanNode{{ID: "n0.0", Operation: "Filter"}},
+	}
+	nodes := describePhysicalTableIterators(&fusedFilterTableIterator{inner: &sliceTableIterator{}}, plan, nil)
+	if len(nodes) != 1 || nodes[0].MappingStatus != "ambiguous" {
+		t.Fatalf("physical mapping = %#v", nodes)
+	}
+	if len(nodes[0].LogicalNodeIDs) != 2 {
+		t.Fatalf("logical candidates = %#v", nodes[0].LogicalNodeIDs)
+	}
+	filterIDs := nodes[0].LogicalNodeIDsByOperation["Filter"]
+	if len(filterIDs) != 2 || filterIDs[0] != "n0" || filterIDs[1] != "n0.0" {
+		t.Fatalf("per-operation Filter candidates = %#v", filterIDs)
+	}
+}
+
+func TestTableExecutionStatsSnapshotDetachesPhysicalMappings(t *testing.T) {
+	stats := newTableExecutionStats()
+	stats.physicalNodes = []TablePhysicalNode{{
+		ID: "p0", Iterator: "FusedProjectFilter",
+		LogicalOperations: []string{"Project", "Filter"},
+		LogicalNodeIDsByOperation: map[string][]string{"Project": {"n0"}, "Filter": {"n0.0"}},
+		LogicalNodeIDs: []string{"n0", "n0.0"}, MappingStatus: "candidate",
+	}}
+	snapshot := stats.Snapshot()
+	snapshot.PhysicalNodes[0].LogicalNodeIDs[0] = "changed"
+	snapshot.PhysicalNodes[0].LogicalOperations[0] = "changed"
+	snapshot.PhysicalNodes[0].LogicalNodeIDsByOperation["Project"][0] = "changed"
+	if got := stats.Snapshot().PhysicalNodes[0]; got.LogicalNodeIDs[0] != "n0" || got.LogicalOperations[0] != "Project" || got.LogicalNodeIDsByOperation["Project"][0] != "n0" {
+		t.Fatalf("snapshot mutation changed live physical mappings: %#v", got)
+	}
+}
+
+func TestFusedProjectFilterAttributesCountersToEachLogicalNode(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "secret", Value: TextValue("a")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "secret", Value: TextValue("b")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}, RecordField{Name: "secret", Value: TextValue("c")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(4)}, RecordField{Name: "secret", Value: TextValue("d")}),
+	}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "secret"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: rows}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	projected, err := source.SelectColumnsLazy([]string{"id"})
+	if err != nil { t.Fatal(err) }
+	filtered, err := projected.SelectRowsLazy(FunctionValue(&NativeFunction{
+		Name: "GreaterThanTwo", Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) {
+			id, _ := args[0].Field("id")
+			return LogicalValue(id.String() == "3" || id.String() == "4"), nil
+		},
+	}))
+	if err != nil { t.Fatal(err) }
+	iterator, stats, err := filtered.IterateWithStats()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	count := 0
+	for {
+		_, ok, nextErr := iterator.Next(NewEvaluationContext())
+		if nextErr != nil { t.Fatal(nextErr) }
+		if !ok { break }
+		count++
+	}
+	if count != 2 { t.Fatalf("rows returned = %d, want 2", count) }
+	got := stats.Snapshot()
+	filter := got.Nodes["n0"]
+	if filter.RowsIn != 4 || filter.RowsOut != 2 || filter.RowsRejected != 2 || filter.PredicateEvaluations != 4 {
+		t.Fatalf("filter logical node stats = %#v", filter)
+	}
+	project := got.Nodes["n0.0"]
+	if project.RowsIn != 4 || project.RowsOut != 4 {
+		t.Fatalf("project logical node stats = %#v", project)
+	}
+	if got.Operators["Filter"] != filter || got.Operators["Project"] != project {
+		t.Fatalf("aggregate/node counters diverged: operators=%#v nodes=%#v", got.Operators, got.Nodes)
+	}
+}
+
+
+func TestTablePhysicalIteratorUsesExactOnlyForOneToOneMapping(t *testing.T) {
+	plan := TablePlanNode{ID: "n0", Operation: "Filter"}
+	nodes := describePhysicalTableIterators(&filterTableIterator{inner: &sliceTableIterator{}}, plan, nil)
+	if len(nodes) != 1 {
+		t.Fatalf("physical nodes = %#v", nodes)
+	}
+	if nodes[0].MappingStatus != "exact" || len(nodes[0].LogicalNodeIDs) != 1 || nodes[0].LogicalNodeIDs[0] != "n0" {
+		t.Fatalf("one-to-one physical mapping = %#v", nodes[0])
+	}
+}
+
+func TestMergeTableOperatorStatsSaturatesInsteadOfWrapping(t *testing.T) {
+	max := ^uint64(0)
+	current := TableOperatorStats{
+		RowsIn: max - 2,
+		GroupRetainedBytes: max - 10,
+		JoinHashIndexBytes: max - 1,
+		ElapsedNanoseconds: max,
+	}
+	delta := TableOperatorStats{
+		RowsIn:             3,
+		GroupRetainedBytes: 11,
+		JoinHashIndexBytes: 2,
+		ElapsedNanoseconds: 1,
+	}
+	got := mergeTableOperatorStats(current, delta)
+	if got.RowsIn != max || got.GroupRetainedBytes != max || got.JoinHashIndexBytes != max || got.ElapsedNanoseconds != max {
+		t.Fatalf("statistics wrapped instead of saturating: %#v", got)
+	}
+	got = mergeTableOperatorStats(TableOperatorStats{RowsOut: 4}, TableOperatorStats{RowsOut: 7})
+	if got.RowsOut != 11 { t.Fatalf("non-overflowing counter=%d, want 11", got.RowsOut) }
+}
+
+func TestTableExecutionStatsLifecycleCountersSaturate(t *testing.T) {
+	max := ^uint64(0)
+	stats := &TableExecutionStats{
+		started: time.Now(),
+		nextCalls: max,
+		rowsReturned: max - 1,
+		nextErrors: max,
+	}
+	stats.beginNext()
+	stats.recordNext(true, nil)
+	stats.recordNext(false, errors.New("next failed"))
+	got := stats.Snapshot()
+	if got.NextCalls != max || got.RowsReturned != max || got.NextErrors != max {
+		t.Fatalf("lifecycle counters wrapped: %#v", got)
+	}
+}
+
+
+func TestTableExecutionStatsConcurrentSnapshotsAreMonotonic(t *testing.T) {
+	const workers = 8
+	const iterations = 1000
+	stats := newTableExecutionStats()
+	var wg sync.WaitGroup
+	done := make(chan struct{})
+	wg.Add(workers)
+	for worker := 0; worker < workers; worker++ {
+		go func() {
+			defer wg.Done()
+			for i := 0; i < iterations; i++ {
+				stats.beginNext()
+				stats.recordNext(true, nil)
+			}
+		}()
+	}
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+	var previous TableExecutionStatsSnapshot
+	for {
+		select {
+		case <-done:
+			goto finished
+		default:
+		}
+		current := stats.Snapshot()
+		if current.NextCalls < previous.NextCalls || current.RowsReturned < previous.RowsReturned || current.NextErrors < previous.NextErrors {
+			t.Fatalf("snapshot counters moved backwards: previous=%#v current=%#v", previous, current)
+		}
+		previous = current
+	}
+finished:
+	got := stats.Snapshot()
+	want := uint64(workers * iterations)
+	if got.NextCalls != want || got.RowsReturned != want || got.NextErrors != 0 {
+		t.Fatalf("final concurrent counters = calls:%d rows:%d errors:%d, want calls/rows=%d and errors=0",
+			got.NextCalls, got.RowsReturned, got.NextErrors, want)
+	}
+}
+
+
+func TestMergeTableOperatorStatsSaturatesEveryCounter(t *testing.T) {
+	max := ^uint64(0)
+	nearMax := max - 1
+	current := TableOperatorStats{
+		RowsIn: nearMax, RowsOut: nearMax, RowsRejected: nearMax, RowsSkipped: nearMax,
+		PredicateEvaluations: nearMax, BuildRows: nearMax, ProbeRows: nearMax,
+		CandidatePairs: nearMax, Matches: nearMax, UnmatchedLeft: nearMax,
+		UnmatchedRight: nearMax, Groups: nearMax, GroupRows: nearMax,
+		AggregationCalls: nearMax, AccumulatorAdds: nearMax,
+		GroupAccumulatorBytes: nearMax, GroupRetainedRows: nearMax,
+		GroupRetainedBytes: nearMax, GroupHashIndexBytes: nearMax,
+		DistinctHashIndexBytes: nearMax, DistinctFallbackBytes: nearMax,
+		DistinctFallbackComparisons: nearMax, JoinHashIndexBytes: nearMax,
+		JoinMatchTrackingBytes: nearMax, JoinFallbackIndexBytes: nearMax,
+		ElapsedNanoseconds: nearMax,
+	}
+	delta := current
+	got := mergeTableOperatorStats(current, delta)
+	want := TableOperatorStats{
+		RowsIn: max, RowsOut: max, RowsRejected: max, RowsSkipped: max,
+		PredicateEvaluations: max, BuildRows: max, ProbeRows: max,
+		CandidatePairs: max, Matches: max, UnmatchedLeft: max,
+		UnmatchedRight: max, Groups: max, GroupRows: max,
+		AggregationCalls: max, AccumulatorAdds: max,
+		GroupAccumulatorBytes: max, GroupRetainedRows: max,
+		GroupRetainedBytes: max, GroupHashIndexBytes: max,
+		DistinctHashIndexBytes: max, DistinctFallbackBytes: max,
+		DistinctFallbackComparisons: max, JoinHashIndexBytes: max,
+		JoinMatchTrackingBytes: max, JoinFallbackIndexBytes: max,
+		ElapsedNanoseconds: max,
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("not every operator counter saturated: got=%#v want=%#v", got, want)
+	}
+}
+
+
+func TestSummarizeTablePhysicalMappingsReportsConfidenceAndSortedOperations(t *testing.T) {
+	snapshot := TableExecutionStatsSnapshot{PhysicalNodes: []TablePhysicalNode{
+		{ID: "p0", MappingStatus: "exact", LogicalOperations: []string{"Distinct"}, LogicalNodeIDsByOperation: map[string][]string{"Distinct": {"n0"}}},
+		{ID: "p1", MappingStatus: "candidate", LogicalOperations: []string{"Project", "Filter"}, LogicalNodeIDsByOperation: map[string][]string{"Project": {"n1"}, "Filter": {"n2"}}},
+		{ID: "p2", MappingStatus: "ambiguous", LogicalOperations: []string{"Filter", "Join"}, LogicalNodeIDsByOperation: map[string][]string{"Filter": {"n3", "n4"}, "Join": {"n5"}}},
+		{ID: "p3", MappingStatus: "unmapped", LogicalOperations: []string{"Window", "Group"}, LogicalNodeIDsByOperation: map[string][]string{"Window": {}, "Group": {}}},
+	}}
+	got := SummarizeTablePhysicalMappings(snapshot)
+	if got.PhysicalNodes != 4 || got.Exact != 1 || got.Candidate != 1 || got.Ambiguous != 1 || got.Unmapped != 1 {
+		t.Fatalf("mapping summary counts = %#v", got)
+	}
+	if !reflect.DeepEqual(got.AmbiguousOperations, []string{"Filter"}) {
+		t.Fatalf("ambiguous operations = %#v", got.AmbiguousOperations)
+	}
+	if !reflect.DeepEqual(got.UnmappedOperations, []string{"Group", "Window"}) {
+		t.Fatalf("unmapped operations = %#v", got.UnmappedOperations)
+	}
+	// Summary owns its slices and remains stable if the source snapshot changes.
+	snapshot.PhysicalNodes[2].LogicalNodeIDsByOperation["Filter"][0] = "changed"
+	if !reflect.DeepEqual(got.AmbiguousOperations, []string{"Filter"}) {
+		t.Fatalf("summary changed with source snapshot: %#v", got)
+	}
+}
+
+
+// P7-909: a Window → Filter → Project pipeline must retain the full source
+// record for predicate evaluation even though the final projection drops the
+// predicate-only column. Operator counters must describe the same row flow.
+func TestTableIterateWithStatsCapturesWindowFilterProjectCounters(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "keep", Value: LogicalValue(false)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "keep", Value: LogicalValue(true)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}, RecordField{Name: "keep", Value: LogicalValue(false)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(4)}, RecordField{Name: "keep", Value: LogicalValue(true)}),
+	}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "keep"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: rows}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	windowed, err := source.SliceRowsLazy(1, 2)
+	if err != nil { t.Fatal(err) }
+	filtered, err := windowed.SelectRowsLazy(FunctionValue(&NativeFunction{
+		Name: "KeepSourceField",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) {
+			flag, found := args[0].Field("keep")
+			if !found { return Value{}, ErrTypeMismatch }
+			keep, valid := flag.Logical()
+			if !valid { return Value{}, ErrTypeMismatch }
+			return LogicalValue(keep), nil
+		},
+	}))
+	if err != nil { t.Fatal(err) }
+	projected, err := filtered.SelectColumnsLazy([]string{"id"})
+	if err != nil { t.Fatal(err) }
+
+	iterator, stats, err := projected.IterateWithStats()
+	if err != nil { t.Fatal(err) }
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("first Next: ok=%t err=%v", ok, err) }
+	fields, fieldsOK := row.Fields()
+	if !fieldsOK || len(fields) != 1 { t.Fatalf("projected fields=%d valid=%t, want only id", len(fields), fieldsOK) }
+	id, found := row.Field("id")
+	if !found || id.String() != "2" { t.Fatalf("projected id=%v found=%t, want 2", id, found) }
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("EOF: ok=%t err=%v", ok, err)
+	}
+
+	got := stats.Snapshot()
+	window := got.Operators["Window"]
+	if window.RowsIn != 3 || window.RowsSkipped != 1 || window.RowsOut != 2 {
+		t.Fatalf("Window counters=%#v, want in=3 skipped=1 out=2", window)
+	}
+	filter := got.Operators["Filter"]
+	if filter.RowsIn != 2 || filter.RowsOut != 1 || filter.RowsRejected != 1 || filter.PredicateEvaluations != 2 {
+		t.Fatalf("Filter counters=%#v, want in=2 out=1 rejected=1 predicates=2", filter)
+	}
+	project := got.Operators["Project"]
+	if project.RowsIn != 1 || project.RowsOut != 1 {
+		t.Fatalf("Project counters=%#v, want in=1 out=1", project)
+	}
+	if got.RowsReturned != 1 || !got.Closed {
+		t.Fatalf("public traversal stats=%#v, want one row and closed", got)
+	}
+}
+
+
+func TestJoinShortCircuitStatsMergeWithSaturatingSumAndObservation(t *testing.T) {
+	current := TableOperatorStats{
+		ShortCircuitProbeRows: ^uint64(0) - 1,
+	}
+	delta := TableOperatorStats{
+		ShortCircuitProbeRows: 2,
+		CandidatePairsObserved: true,
+		ShortCircuitProbeRowsObserved: true,
+	}
+	got := mergeTableOperatorStats(current, delta)
+	if got.ShortCircuitProbeRows != ^uint64(0) {
+		t.Fatalf("short-circuit probe rows=%d, want saturated uint64 max", got.ShortCircuitProbeRows)
+	}
+	if !got.CandidatePairsObserved {
+		t.Fatal("candidate-scan observation was lost while merging short-circuit telemetry")
+	}
+	if !got.ShortCircuitProbeRowsObserved {
+		t.Fatal("short-circuit observation was lost while merging telemetry")
+	}
+
+	// A later snapshot with no observations must not erase an earlier one,
+	// and an observed zero remains distinguishable from missing telemetry.
+	got = mergeTableOperatorStats(got, TableOperatorStats{})
+	if got.ShortCircuitProbeRows != ^uint64(0) || !got.CandidatePairsObserved || !got.ShortCircuitProbeRowsObserved {
+		t.Fatalf("subsequent empty delta changed merged telemetry: %#v", got)
+	}
+}
+
+func TestJoinKeySkewStatsMergeWithSumAndMaximumSemantics(t *testing.T) {
+	current := TableOperatorStats{
+		JoinHashDuplicateRows: 12,
+		JoinMaxHashBucketRows: 7,
+	}
+	delta := TableOperatorStats{
+		JoinHashDuplicateRows: 9,
+		JoinMaxHashBucketRows: 11,
+	}
+	got := mergeTableOperatorStats(current, delta)
+	if got.JoinHashDuplicateRows != 21 {
+		t.Fatalf("duplicate rows=%d, want 21", got.JoinHashDuplicateRows)
+	}
+	if got.JoinMaxHashBucketRows != 11 {
+		t.Fatalf("max bucket rows=%d, want 11", got.JoinMaxHashBucketRows)
+	}
+	got = mergeTableOperatorStats(got, TableOperatorStats{JoinMaxHashBucketRows: 3})
+	if got.JoinMaxHashBucketRows != 11 {
+		t.Fatalf("max bucket regressed to %d, want 11", got.JoinMaxHashBucketRows)
+	}
+}
+
+
+func TestIterateWithJoinPlanStatsBindsBothPlanFingerprints(t *testing.T) {
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	joinPlan := JoinOrderPlan{EstimatedRowsAfterStep: []uint64{0}}
+	iterator, stats, err := table.IterateWithJoinPlanStats(joinPlan)
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	snapshot := stats.Snapshot()
+	tableFingerprint, err := TablePlanFingerprint(table.Plan())
+	if err != nil { t.Fatal(err) }
+	joinFingerprint, err := JoinExecutionPlanFingerprint(table.Plan(), joinPlan)
+	if err != nil { t.Fatal(err) }
+	if snapshot.PlanFingerprint != tableFingerprint || snapshot.JoinOrderPlanFingerprint != joinFingerprint {
+		t.Fatalf("snapshot did not bind both plan identities: %+v", snapshot)
+	}
+	if snapshot.ExecutionID == "" {
+		t.Fatal("snapshot has no execution ID")
+	}
+}
+
+func TestTableExecutionStatsNilReceiverOperatorUpdatesAreNoops(t *testing.T) {
+	var stats *TableExecutionStats
+	stats.addOperator("Filter", TableOperatorStats{RowsIn: 1})
+	stats.addOperatorElapsed("Filter", time.Second)
+	stats.addOperatorAtNode("Filter", "node-1", TableOperatorStats{RowsOut: 1})
+	stats.addOperatorElapsedAtNode("Filter", "node-1", time.Second)
+}
