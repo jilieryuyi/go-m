@@ -397,18 +397,18 @@ func tableIteratorClosedError(terminalErr, closeErr error) error {
 }
 
 type validatingTableIterator struct {
-	inner           TableRowIterator
-	columns         []TableColumn
-	columnIndexes   map[string]int
+	inner            TableRowIterator
+	columns          []TableColumn
+	columnIndexes    map[string]int
 	indexReservation *retainedByteReservation
-	indexReleaseErr error
-	normalizeRows   bool
-	index           int
-	closed          bool
-	closeErr        error
-	terminalErr     error
-	pendingChildErr error
-	closedResultErr error
+	indexReleaseErr  error
+	normalizeRows    bool
+	index            int
+	closed           bool
+	closeErr         error
+	terminalErr      error
+	pendingChildErr  error
+	closedResultErr  error
 
 	// Keep a source row when a downstream validation/budget step fails
 	// transiently. The inner iterator has already advanced, so dropping this
