@@ -820,3 +820,10 @@
 - Added TestResourceManagerRetryFailedCleanupsPreservesFailureAndCancellation in the existing runtime/resource_manager_test.go.
 - Verifies the retry result and aggregate error preserve both the concrete cleanup failure and context.Canceled, later sorted keys are skipped, and both failed entries remain valid and retryable.
 - No production changes or new test files. Exact-HEAD validation pending; P10-2548: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2549 primary factory panic rollback
+
+- Added TestResourceManagerPrimaryFactoryPanicDoesNotRetainDependencyGraph to the existing runtime/resource_manager_test.go.
+- Verifies recovered panic error, exactly-once dependency cleanup, empty resource and dependency state, manager invariants, and successful retry with a replacement dependency.
+- No production changes or new test files. Exact-HEAD formatting, tests and CI validation pending; P10-2549: 2/3 (67%).

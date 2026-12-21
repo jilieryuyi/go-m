@@ -812,6 +812,57 @@ func TestResourceManagerPrimaryFactoryFailureDoesNotRetainGraphDeclaration(t *te
 	}
 }
 
+
+func TestResourceManagerPrimaryFactoryPanicDoesNotRetainDependencyGraph(t *testing.T) {
+	manager := NewResourceManager()
+	var dependencyCleanupCalls atomic.Int32
+	dependencyFactory := func(context.Context) (any, func(context.Context) error, error) {
+		return "dependency", func(context.Context) error {
+			dependencyCleanupCalls.Add(1)
+			return nil
+		}, nil
+	}
+
+	_, _, err := manager.AcquireWithDependencies(context.Background(), "app", "service", "owner", []ResourceDependency{
+		{PoolName: "infra", Key: "temporary", Factory: dependencyFactory},
+	}, func(context.Context) (any, func(context.Context) error, error) {
+		panic("primary factory exploded")
+	})
+	if err == nil || !strings.Contains(err.Error(), "primary factory panic: primary factory exploded") {
+		t.Fatalf("primary acquisition error = %v, want recovered factory panic", err)
+	}
+	if got := dependencyCleanupCalls.Load(); got != 1 {
+		t.Fatalf("dependency cleanup calls after primary factory panic = %d, want 1", got)
+	}
+	if graph := manager.DependencyGraph(); len(graph.Nodes) != 0 || len(graph.Edges) != 0 {
+		t.Fatalf("panicked primary acquisition retained dependency graph: %+v", graph)
+	}
+	if stats := manager.Stats(); stats.Entries != 0 || stats.ActiveLeases != 0 {
+		t.Fatalf("manager stats after primary factory panic = %+v, want no retained resources", stats)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation after primary factory panic: %v", err)
+	}
+
+	lease, _, err := manager.AcquireWithDependencies(context.Background(), "app", "service", "owner", []ResourceDependency{
+		{PoolName: "infra", Key: "replacement", Factory: dependencyFactory},
+	}, func(context.Context) (any, func(context.Context) error, error) {
+		return "primary", func(context.Context) error { return nil }, nil
+	})
+	if err != nil {
+		t.Fatalf("retry after primary factory panic: %v", err)
+	}
+	graph := manager.DependencyGraph()
+	if len(graph.Edges) != 1 || graph.Edges[0].To.Key != "replacement" {
+		t.Fatalf("successful retry graph = %+v, want replacement dependency", graph)
+	}
+	if err := lease.Release(context.Background()); err != nil {
+		t.Fatalf("release retried primary: %v", err)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation after successful retry: %v", err)
+	}
+}
 func TestResourceManagerDependencyAcquisitionFailureRollsBackEarlierDependencies(t *testing.T) {
 	manager := NewResourceManager()
 	var cleanup atomic.Int32

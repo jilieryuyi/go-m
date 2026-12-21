@@ -580,3 +580,10 @@
 - Added colocated regression for a cleanup callback that returns a real failure while canceling the manager-wide recovery context.
 - Asserts both causes are retained in aggregate/per-resource errors and subsequent same-pool snapshot entries remain untouched.
 - No production changes or new test files. Validation pending; P10-2548: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2549 primary factory panic rollback
+
+- Added colocated regression for a panic from the primary factory after dependency acquisition.
+- Asserts dependency cleanup, provisional graph rollback, empty resource state, valid invariants and successful retry with a different dependency.
+- No production changes or new test files. Validation pending; P10-2549: 2/3 (67%).

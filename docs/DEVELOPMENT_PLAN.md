@@ -1482,3 +1482,11 @@
 - [x] Add a deterministic same-pool regression with two sorted failed keys. The first retry returns a sentinel cleanup failure and cancels the context; assert both errors survive, the later key is not retried, and both entries remain recoverable.
 - [ ] Run gofmt, focused combined-failure/cancellation regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
+
+
+## P10-2549 — Primary factory panic rolls back dependency ownership (2026-12-22)
+
+- [x] Audit panic recovery at the primary factory boundary and verify that dependency leases acquired before primary creation are released when the factory panics.
+- [x] Add a colocated regression in runtime/resource_manager_test.go: recover the primary factory panic, assert dependency cleanup exactly once, no retained entries or graph declaration, valid manager invariants, and successful reacquisition with a replacement dependency.
+- [ ] Run gofmt, focused primary-factory-panic regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
