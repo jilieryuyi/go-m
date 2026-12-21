@@ -5343,3 +5343,11 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Run focused delayed Table.Buffer tests and canonical gofmt on exact main HEAD.
 - [ ] Complete exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner gates; fix actionable failures without weakening assertions.
 - Status: 2/4 checkpoints complete (50%); concurrency regression remains CI-gated.
+
+## P10-2419 — Verify delayed Table.Buffer canceled gate waiters preserve availability (2026-12-21)
+
+- [x] Trace cancellation handling before and immediately after delayed materialization gate acquisition.
+- [x] Add an integration regression that holds the shared gate, cancels a waiting reader, restores the owner's token, and verifies the same reader can subsequently materialize and read the snapshot exactly once.
+- [ ] Run focused delayed Table.Buffer cancellation/publication tests and canonical gofmt on exact main HEAD.
+- [ ] Complete exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner gates; fix actionable failures without weakening assertions.
+- Status: 2/4 checkpoints complete (50%); regression remains CI-gated.

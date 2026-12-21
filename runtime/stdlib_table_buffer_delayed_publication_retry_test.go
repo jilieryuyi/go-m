@@ -108,3 +108,49 @@ func TestTableBufferDelayedPublishedSnapshotSurvivesRepeatedConsumerCancellation
 		t.Fatalf("independent reader rows=%d opens=%d, want %d rows with one source open", independentCount, opens, len(rows))
 	}
 }
+
+
+// A canceled reader waiting behind an active materializer must not consume
+// the gate token or prevent a later reader from publishing the shared snapshot.
+func TestTableBufferDelayedCanceledGateWaiterLeavesGateAvailable(t *testing.T) {
+	rows := []Value{retryTestRow(801), retryTestRow(802)}
+	opens := 0
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		opens++
+		return &trackedBufferTableIterator{rows: rows}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := tableBuffer([]Value{TableValue(source), delayedBufferOptions(t, 1)}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	buffered, _ := value.Table()
+	iterator, err := buffered.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+	delayed, ok := iterator.(*delayedBufferIterator)
+	if !ok || delayed.state == nil {
+		t.Fatalf("iterator type/state = %T/%v, want delayed buffer iterator with state", iterator, delayed)
+	}
+
+	// Simulate another reader currently owning the shared materialization gate.
+	<-delayed.state.gate
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, rowOK, nextErr := iterator.Next(NewEvaluationContextWithContext(cancelled)); rowOK || !errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("canceled gate waiter Next=(ok=%t, err=%v), want context.Canceled", rowOK, nextErr)
+	}
+	// Restore the simulated owner's token and prove the canceled waiter did
+	// not leave the gate unavailable or corrupt the shared publication state.
+	delayed.state.gate <- struct{}{}
+	if _, rowOK, nextErr := iterator.Next(NewEvaluationContext()); nextErr != nil || !rowOK {
+		t.Fatalf("reader after canceled wait Next=(ok=%t, err=%v), want first row", rowOK, nextErr)
+	}
+	if opens != 1 || delayed.state.snapshot == nil {
+		t.Fatalf("source opens=%d snapshot=%v, want one open and published snapshot", opens, delayed.state.snapshot != nil)
+	}
+}

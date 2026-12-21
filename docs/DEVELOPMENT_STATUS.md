@@ -3992,3 +3992,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Added a concurrent two-reader first-Next regression to existing runtime/stdlib_table_buffer_delayed_test.go. Both independent iterators start together, each must receive the same first row, and the source iterator factory must be called exactly once.
 - No production code changed and no test file was added. P10-2418 is 2/4 (50%); gofmt, focused execution and exact-HEAD CI remain unverified.
 - Go workflow #50818189235 on prior HEAD 265df5f remains Pending without job records at inspection; no test result is inferred.
+
+
+## 2026-12-21 checkpoint — Delayed Table.Buffer canceled gate waiter
+
+- Main HEAD before this change: e377b5329d51737b69159bbd1b180005fa4dbd91.
+- Added a same-module integration test in runtime/stdlib_table_buffer_delayed_publication_retry_test.go. It holds the shared gate, issues a pre-canceled Next, restores the gate token, then verifies a subsequent Next succeeds and publishes exactly one source snapshot.
+- No production behavior changed and no new test file was added. P10-2419 is 2/4 (50%); gofmt, focused execution and exact-HEAD CI remain unverified.
+- Go workflow #50818456704 on prior HEAD e377b53 was Pending with no jobs; no test result is inferred.
