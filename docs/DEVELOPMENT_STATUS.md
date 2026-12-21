@@ -3877,3 +3877,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Current branch baseline before this test extension: 3438eb3b598908666e36faff879324cf6daed6b7. The Go workflow #25005 / run 50807454348 is still Pending with no allocated Jobs; it targets the preceding docs-only HEAD and does not validate the new test.
 - Local execution is unavailable because this environment cannot resolve github.com for cloning. Gofmt, focused tests and all CI gates remain unverified on the resulting HEAD.
 - P10-2405: 2/4 (50%). Overall capability estimate unchanged at 43-53% (central 48%, low confidence).
+
+
+## P10-2405 CI follow-up - gofmt repair (2026-12-21)
+
+- Go run #25006 / run 50807779152 checked out exact HEAD b79352154ca947d2327343e6adbe8d849f37295f. Pinned Unicode table validation passed.
+- Unit job failed at the changed-file gofmt gate before executing go test. The exact diagnostic named runtime/m_source_nested_join_expand_cancel_retry_test.go; no compiler or test assertion result was produced.
+- Reproduced gofmt formatting for the appended P10-2403/P10-2405 NestedJoin regression with Go 1.23.2 and applied the canonical formatted function to the same existing test file. No assertions changed and no new file added.
+- The current workflow's Lexer/Parser fuzz, Vet/Race and Runner smoke jobs had not yet produced completed results when the formatting failure was inspected. Re-run all gates on the new exact HEAD; do not infer results from skipped jobs.

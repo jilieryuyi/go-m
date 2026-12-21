@@ -6734,3 +6734,10 @@ P10-2373 dispatch follow-up (2026-12-21): After the three planning/status commit
 - Current branch baseline before this test extension: 3438eb3b598908666e36faff879324cf6daed6b7. The Go workflow #25005 / run 50807454348 is still Pending with no allocated Jobs; it targets the preceding docs-only HEAD and does not validate the new test.
 - Local execution is unavailable because this environment cannot resolve github.com for cloning. Gofmt, focused tests and all CI gates remain unverified on the resulting HEAD.
 - P10-2405: 2/4 (50%). Overall capability estimate unchanged at 43-53% (central 48%, low confidence).
+
+
+## P10-2405 CI formatting repair (2026-12-21)
+
+- Exact HEAD b79352154ca947d2327343e6adbe8d849f37295f passed pinned Unicode validation, but Unit failed the changed-Go-file gofmt gate on runtime/m_source_nested_join_expand_cancel_retry_test.go. Unit tests were skipped as a result.
+- Formatted the appended NestedJoin lazy-payload and unmatched-empty-schema regression with gofmt; assertions and test grouping are unchanged.
+- Re-run all exact-HEAD gates after this formatting-only correction. Overall project estimate remains 43-53% (central 48%, low confidence).

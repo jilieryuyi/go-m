@@ -5217,3 +5217,11 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Run gofmt and focused NestedJoin/Expand tests on the exact resulting HEAD.
 - [ ] Complete Unit, Vet, Race, configured Fuzz, pinned Unicode and runner-smoke gates on one exact HEAD; fix any actual failures.
 - Status: 2/4 checkpoints complete (50%); regression is grouped in the existing runtime test file. Exact-HEAD execution remains pending.
+
+
+### P10-2405 CI formatting repair
+
+- [x] Inspect Go #25006 Unit job log and identify the exact changed Go file rejected by the workflow gofmt gate.
+- [x] Apply gofmt to the P10-2403/P10-2405 NestedJoin regression in the existing test file; retain all assertions and avoid adding a test file.
+- [ ] Re-run exact-HEAD formatting, Unit, Vet, Race and fuzz jobs; investigate any subsequent failures.
+- Status: formatting source corrected; execution confirmation awaits the new main push.
