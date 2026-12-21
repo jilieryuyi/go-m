@@ -2982,7 +2982,7 @@ Re-inspected the current `main` version of `runtime/table_group_numeric_accumula
 - Validation status: infrastructure-blocked; no Go test, gofmt, Vet, Race, Fuzz, or pinned Unicode pass is claimed.
 
 
-## Latest exact-HEAD Actions recheck — 2026-12-21 13:0x +08:00
+## Latest exact-HEAD Actions recheck — 2026-12-21
 
 - Current `main` HEAD remains `1baf74397ec4edeb44bcb76dcec7b72a88831516` (`docs: record latest main CI recheck`). Its push workflow #24715 (run `50730276819`) is Pending with a null conclusion; Jobs API returns zero jobs and Artifacts API returns zero artifacts.
 - No runner step or Go validation has started. The preceding code-bearing commit `f8602e34fef1c6e89c170f50fbdf1235ca856ee9` remains unverified; its run #24713 was Cancelled with zero jobs/artifacts.
