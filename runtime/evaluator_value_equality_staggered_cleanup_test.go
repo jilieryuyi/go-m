@@ -734,9 +734,15 @@ func TestValueEqualityClosePreservesDiagnosticAcrossFrameRetry(t *testing.T) {
 		t.Fatalf("bytes after first Close = %d, want retained %d", got, valueEqualityPairRetainedBytes*retainedFrames)
 	}
 
+	// Simulate an independent aggregate refund failure after the pending
+	// child has recovered. The completed diagnostic and reservation ownership
+	// must survive this second cleanup phase without replaying either child.
+	if !ctx.releaseBytes(valueEqualityPairRetainedBytes * retainedFrames) {
+		t.Fatal("failed to prepare aggregate reservation mismatch")
+	}
 	retryErr := state.Close()
-	if retryErr != nil {
-		t.Fatalf("retry Close = %v, want only diagnostics from this successful attempt", retryErr)
+	if retryErr == nil || !strings.Contains(retryErr.Error(), "smaller than retained reservation release") {
+		t.Fatalf("retry Close = %v, want reservation refund diagnostic", retryErr)
 	}
 	if !errors.Is(state.cleanupErr, completedErr) || errors.Is(state.cleanupErr, pendingErr) {
 		t.Fatalf("historical cleanup diagnostic = %v, want only the completed child diagnostic", state.cleanupErr)
@@ -745,21 +751,24 @@ func TestValueEqualityClosePreservesDiagnosticAcrossFrameRetry(t *testing.T) {
 		t.Fatalf("retry cleanup replayed completed work or missed pending child: completed=%d pending=(%d,%t)",
 			completed.calls, pending.calls, pending.pending)
 	}
-	if len(state.pending) != 0 || state.pendingReservation != nil || reservation.Bytes() != 0 {
-		t.Fatalf("recovered state: frames=%d token=%p bytes=%d", len(state.pending), state.pendingReservation, reservation.Bytes())
-	}
-	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("bytes after recovery = %d, want 0", got)
+	if len(state.pending) != 0 || state.pendingReservation != reservation ||
+		reservation.Bytes() != valueEqualityPairRetainedBytes*retainedFrames {
+		t.Fatalf("refund failure lost reservation: frames=%d token=%p bytes=%d",
+			len(state.pending), state.pendingReservation, reservation.Bytes())
 	}
 
+	if err := ctx.consumeBytes(valueEqualityPairRetainedBytes * retainedFrames); err != nil {
+		t.Fatalf("restore aggregate reservation balance: %v", err)
+	}
 	thirdErr := state.Close()
-	if thirdErr != nil || completed.calls != 1 || pending.calls != 2 {
-		t.Fatalf("terminal Close = %v calls=(%d,%d), want no replay after completed cleanup",
-			thirdErr, completed.calls, pending.calls)
+	if thirdErr != nil || state.pendingReservation != nil || reservation.Bytes() != 0 ||
+		ctx.BytesConsumed() != 0 || completed.calls != 1 || pending.calls != 2 {
+		t.Fatalf("reservation recovery = %v owner=%p bytes=%d context=%d calls=(%d,%d)",
+			thirdErr, state.pendingReservation, reservation.Bytes(), ctx.BytesConsumed(), completed.calls, pending.calls)
 	}
 
 	// The completed diagnostic is not replayed by Close, but it must remain
-	// available to the terminal comparison result.
+	// available to the terminal comparison result after child and refund retries.
 	state.finish(true)
 	if !errors.Is(state.terminalErr, completedErr) || state.cleanupErr != nil || state.equal {
 		t.Fatalf("terminal state: err=%v cleanupErr=%v equal=%t, want historical diagnostic retained and equality rejected",
