@@ -2322,3 +2322,12 @@
 - [x] Add a colocated regression proving empty-directory reads fail closed.
 - [ ] Run gofmt, focused WAL Manifest and Reader Lease tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; fix actionable failures.
 - Status: 2/3 checkpoints complete (67%); implementation `e3488fa7cb732a8a2435bd2e2c1ccc71a907049b`, regression `803268899152c3293069328baa2e124583f890bc`, runner-backed validation pending.
+
+
+## P10-2644 — Reject symlinked WAL reader lease directories (2026-12-22)
+
+- [x] Validate the reader lease directory with `Lstat` and require a real directory before creating lease files.
+- [x] Apply the same validation before retention counts reader entries, avoiding traversal into an external symlink target.
+- [x] Add colocated regressions for lease admission and reader counting against symlinked directories.
+- [ ] Run gofmt, focused WAL Reader Lease/Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; fix actionable failures.
+- Status: 3/4 checkpoints complete (75%); implementation `3c027d17ded964cbaebd2b63a95574b38bf0321a`, regressions `c6b7d4e2bd3a5473cb5386069c1a322cff0d1505`, runner-backed validation pending.
