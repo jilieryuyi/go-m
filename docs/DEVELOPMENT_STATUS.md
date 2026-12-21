@@ -1509,3 +1509,11 @@
 - Anchor temp-file failure cleanup now quarantines the pathname before deletion and revalidates the moved inode.
 - Added a deterministic rename-boundary replacement regression in the existing Anchor test file; no new test file.
 - Exact-HEAD formatting and runner validation remain pending.
+
+
+## 2026-12-22 continuation — P10-2680 WAL Retention Anchor bounded reads
+
+- Main-branch implementation now rejects an opened Anchor descriptor larger than 16 MiB and caps actual reads at 16 MiB plus one byte to detect concurrent growth after Stat.
+- Added table-driven-style focused helper coverage for oversized declared size and post-Stat growth in the existing Anchor test file; no new test file.
+- Source commit: `158300c76696cc7de228dc12287906669386037d`; regression commit: `f6be753d6bf48c6e400ef2f50b04f1b68adb6541`.
+- P10-2680: 4/5 (80%). Formatting, Go tests, race, vet, fuzz, Unicode, runner-smoke, and exact-HEAD CI are not yet evidenced; no test pass is claimed.
