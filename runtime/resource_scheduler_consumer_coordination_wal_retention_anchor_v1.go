@@ -278,7 +278,7 @@ func saveFileResourceRecoveryTaskConsumerWALRetentionAnchorWithOwnershipOpsV1(
 				retErr = errors.Join(retErr, fmt.Errorf("WAL retention anchor temp file ownership changed before cleanup"))
 				return
 			}
-			if cleanupErr := os.Remove(tempPath); cleanupErr != nil {
+			if cleanupErr := removeWALRetentionAnchorTempIfOwnedWithOpsV1(tempPath, tempInfo, renameFile, lstatFile); cleanupErr != nil {
 				retErr = errors.Join(retErr, fmt.Errorf("remove WAL retention anchor temp file: %w", cleanupErr))
 			}
 		}
@@ -302,4 +302,44 @@ func saveFileResourceRecoveryTaskConsumerWALRetentionAnchorWithOwnershipOpsV1(
 		return fmt.Errorf("WAL retention anchor installed but directory durability is uncertain: %w", err)
 	}
 	return nil
+}
+
+
+// Cleanup moves a candidate into a private quarantine before unlinking it.
+// This closes the Lstat-to-Remove replacement window: the moved inode is
+// checked again, and an unexpected replacement is retained for recovery.
+func removeWALRetentionAnchorTempIfOwnedWithOpsV1(
+ path string, expected os.FileInfo,
+ renameFile func(string, string) error,
+ lstatFile func(string) (os.FileInfo, error),
+) error {
+ if expected == nil || renameFile == nil || lstatFile == nil {
+  return fmt.Errorf("WAL retention anchor cleanup operations and identity are required")
+ }
+ current, err := lstatFile(path)
+ if errors.Is(err, os.ErrNotExist) { return nil }
+ if err != nil { return err }
+ if !os.SameFile(expected, current) {
+  return fmt.Errorf("WAL retention anchor temp file ownership changed before cleanup")
+ }
+ quarantineDir, err := os.MkdirTemp(filepath.Dir(path), ".wal-retention-anchor-quarantine-")
+ if err != nil { return fmt.Errorf("create WAL retention anchor cleanup quarantine: %w", err) }
+ quarantinedPath := filepath.Join(quarantineDir, filepath.Base(path))
+ if err := renameFile(path, quarantinedPath); err != nil {
+  _ = os.Remove(quarantineDir)
+  if errors.Is(err, os.ErrNotExist) { return nil }
+  return fmt.Errorf("quarantine WAL retention anchor temp file: %w", err)
+ }
+ moved, err := lstatFile(quarantinedPath)
+ if err != nil { return fmt.Errorf("inspect quarantined WAL retention anchor temp file: %w", err) }
+ if !os.SameFile(expected, moved) {
+  return fmt.Errorf("WAL retention anchor temp path was replaced; unexpected file preserved at %s", quarantinedPath)
+ }
+ if err := os.Remove(quarantinedPath); err != nil {
+  return fmt.Errorf("remove quarantined WAL retention anchor temp file: %w", err)
+ }
+ if err := os.Remove(quarantineDir); err != nil {
+  return fmt.Errorf("remove WAL retention anchor quarantine directory: %w", err)
+ }
+ return nil
 }
