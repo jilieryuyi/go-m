@@ -111,8 +111,9 @@
 
 ## P10-2446 — TransformRows source cleanup ownership retry (2026-12-22)
 
-- [x] Trace `Table.TransformRows` generator EOF and terminal-error cleanup paths; confirm its local `closeIterator` drops the source reference before inspecting whether cleanup remains pending.
-- [ ] Define a retry-safe handoff for pending source cleanup that remains compatible with list-generator terminal-error publication and memoized prefix semantics.
-- [ ] Add regression coverage in the existing `runtime/table_transform_rows_terminal_followup_test.go` and lifecycle test file; verify pending child Close is retried without replaying source reads or transform callbacks, while completed cleanup diagnostics remain stable.
+- [x] Trace `Table.TransformRows` generator EOF and terminal-error cleanup paths; confirm its local `closeIterator` dropped the source reference before inspecting whether cleanup remained pending.
+- [x] Add a generator-owned retry-cleanup callback, invoked on memoized terminal reads after releasing the generator mutex; serialize callback execution with the TransformRows cleanup mutex.
+- [x] Retain the source iterator through `closeTableIteratorOnceAttempt` only while its cleanup state remains pending. Completed cleanup diagnostics remain cached; retry success does not alter the published terminal result or rerun source reads/transforms.
+- [x] Add regression coverage to the existing `runtime/table_transform_rows_terminal_followup_test.go`; assert one source open/read, zero transforms after terminal read failure, one pending Close retry, and stable cached terminal diagnostics.
 - [ ] Run gofmt, focused TransformRows lifecycle tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the resulting exact SHA.
-- Status: 1/4 checkpoints complete (25%); ownership gap identified, implementation deferred until generator retry semantics are reconciled.
+- Status: 4/5 checkpoints complete (80%); implementation and regression authored on main, exact-HEAD runner-backed validation pending.
