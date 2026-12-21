@@ -1299,3 +1299,12 @@
 - [x] Add a colocated regression where dependency cleanup fails twice, succeeds during dependency-pool close, and the dependent pool is recovered in the same manager Close call.
 - [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, Vet, Race and exact-HEAD CI; repair actionable failures.
 - Status: 3/4 checkpoints complete (75%); implementation and regression committed, validation pending.
+
+
+## P10-2527 — Record factory rollback transitions during pool-close races (2026-12-22)
+
+- [x] Trace the AcquireOwned factory-completion path when ResourcePool.Close wins the race.
+- [x] Record Creating-to-Invalid on successful rollback and Creating-to-CleanupFailed on failed rollback.
+- [x] Extend the existing colocated close-race tests to assert both lifecycle transitions; no new test file.
+- [ ] Run gofmt, focused ResourcePool tests, Runtime Unit, Vet, Race and exact-HEAD CI; repair actionable failures.
+- Status: 3/4 checkpoints complete (75%); implementation and regression assertions committed, validation pending.
