@@ -1569,3 +1569,13 @@
 - Regression appended to existing runtime/resource_scheduler_consumer_coordination_wal_retention_intent_v1_test.go; no new test file.
 - Commits: source a6b475b07553bfd6eb9311158fab07c316a159d1; test 9142e20fefa09a3c4c73ff9573f57520f46da8ce.
 - P10-2686: 3/4 (75%). gofmt, focused Go tests, Runtime Unit/Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain unverified.
+
+
+## 2026-12-22 continuation — P10-2687 Anchor prefix digest binding
+
+- Audited BuildRetentionProof/BuildRetentionProofFromAnchor, the Retention Executor, Intent validation, and Anchor persistence. New executor-created intents previously persisted ProofHash and an embedded Anchor but did not explicitly compare the Anchor WALPrefixHash against the proof identity at the Intent boundary.
+- Added WALPrefixHash to the Intent, populated it from the verified proof, compare it with the embedded Anchor when the field is present, and include it in immutable identity plus WALRetentionIntentProofDigestV1.
+- Compatibility: a zero WALPrefixHash remains accepted for older V1 intents with an embedded self-validating Anchor; a nonzero field without an Anchor is rejected. New executor-created intents always populate the field.
+- Added regressions for mismatch rejection, matching acceptance, and legacy anchored-intent acceptance in the existing Intent test file. No new test file.
+- Commits: Intent validation/identity/digest `e58ac90c61993165234ddd3f4a88893764a4a87d` and `9eed454eda04b233424237dfcc3da57de144cc76`; executor `1a9a9b881cc3a25cf677066eb2b6cfe7cadf081c`; tests `7b4496a700535a60b5370403b8f7f5c757aa7ccb` and `4386b70c8a814a8cc1fdcc40e82129c7a6a5f7ae`.
+- P10-2687: 4/5 (80%). gofmt, focused Go tests, Runtime Unit/Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain unverified.
