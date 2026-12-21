@@ -756,24 +756,24 @@ func normalizeTableRowWithIndexes(columns []TableColumn, indexes map[string]int,
 
 func normalizeLazyTableRowWithIndexes(columns []TableColumn, indexes map[string]int, row Value, rowIndex int) (Value, error) {
 	slots := make([]LazyRecordField, len(columns))
-	present := make([]bool, len(columns))
 	for _, field := range row.lazyFields {
 		index, exists := indexes[field.Name]
 		if !exists {
 			return Value{}, fmt.Errorf("table row %d has unknown column %q", rowIndex, field.Name)
 		}
-		if present[index] {
+		if slots[index].Thunk != nil {
 			return Value{}, fmt.Errorf("table row %d has duplicate column %q", rowIndex, field.Name)
 		}
 		if field.Thunk == nil {
 			return Value{}, fmt.Errorf("table row %d column %q has no deferred value", rowIndex, field.Name)
 		}
 		slots[index] = LazyRecordField{Name: field.Name, Thunk: field.Thunk}
-		present[index] = true
 	}
-	ordered := make([]LazyRecordField, 0, len(columns))
+	// A nil thunk is invalid above, so the slot itself is the presence marker;
+	// avoid allocating a second schema-sized bool slice for every lazy row.
+	ordered := make([]LazyRecordField, 0, len(row.lazyFields))
 	for index, column := range columns {
-		if !present[index] {
+		if slots[index].Thunk == nil {
 			if !column.Optional {
 				return Value{}, fmt.Errorf("table row %d is missing required column %q", rowIndex, column.Name)
 			}
