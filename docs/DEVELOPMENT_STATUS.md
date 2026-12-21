@@ -3036,3 +3036,13 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Updated Issue #3 with the concrete failure inventory and the next source-review target: `valueEqualityState.Close`, nested frame ownership, reservation transfer, and separation of completed historical diagnostics from pending cleanup. Updated Issue #2 with the current Actions runner evidence.
 - Latest main at time of triage: `694a76e2cee6fd58a9263cb7b0e3f4b81aa5e900`; workflow #24726 / run `50734297548` remains Pending, with Jobs=0 and Artifacts=0. No exact-HEAD executable test is available.
 - Progress: diagnostic reproduction inventory complete (1/3); source-level correction pending an identifiable implementation path and executable checkout; focused/full/Race/Vet/Fuzz/Unicode validation pending. No runtime source was changed based only on stale test output.
+
+
+### P10-2351 implementation increment — equality cleanup diagnostic replay
+
+- Source review identified a direct cause matching the staggered/mixed cleanup regression failures: `valueEqualityState.Close` returned `join(state.cleanupErr, closeErr)` on every invocation. `cleanupErr` intentionally preserves completed-child diagnostics for the eventual comparison result, but replaying it from every subsequent Close made a successful retry return an old diagnostic again.
+- Changed `Close` to return only `closeErr` from the current attempt. Completed diagnostics remain attached to `state.cleanupErr` and are still folded into the terminal comparison result by `finish`; pending resources and reservation-release failures remain retryable and are still returned on the attempt that encounters them.
+- This is a targeted source correction; no regression tests were weakened or added as duplicate files. Existing staggered-child, nested-frame, mixed-cleanup, panic, and terminal-retry tests cover the affected contract.
+- Commit: `e6ef93c0b44904f20b278a04a021e3d0bebb4120`.
+- Validation: pending. The prior run #24727 on the docs-only parent commit was Pending with no jobs; the new source commit must receive its own runnable workflow before this correction can be considered verified.
+- Progress: failure inventory and source-level correction complete (2/3); focused/full/Race/Vet/Fuzz/Unicode validation pending.
