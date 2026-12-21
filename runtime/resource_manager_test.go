@@ -3804,17 +3804,42 @@ func TestResourceManagerRetryFailedCleanupsSkipsNilPoolAndContinues(t *testing.T
 
 func TestResourceManagerNilPoolDiagnosticsAndClose(t *testing.T) {
 	manager := NewResourceManager()
-	if _, err := manager.Pool("b-valid"); err != nil { t.Fatal(err) }
+	pool, err := manager.Pool("b-valid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cleanupCalls atomic.Int32
+	if _, _, err := pool.Acquire(context.Background(), "resource", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error {
+			cleanupCalls.Add(1)
+			return nil
+		}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	manager.mu.Lock()
 	manager.pools["a-nil"] = nil
 	manager.mu.Unlock()
 	stats := manager.Stats()
-	if stats.Pools != 2 || stats.Entries != 0 || stats.Closed { t.Fatalf("Stats with nil pool = %+v, want two registered pools and no entries", stats) }
-	if leaks := manager.Leaks(0); len(leaks) != 0 { t.Fatalf("Leaks with nil pool = %+v, want no leaks", leaks) }
-	err := manager.Close(context.Background())
-	if err == nil || !strings.Contains(err.Error(), "resource pool \"a-nil\" is nil") { t.Fatalf("Close error = %v, want nil-pool diagnostic", err) }
-	if !manager.Stats().Closed { t.Fatal("manager should remain closed after Close reports invalid registered pool") }
-	if err := manager.Validate(); err == nil || !strings.Contains(err.Error(), `managed pool "a-nil" is nil`) { t.Fatalf("Validate error = %v, want nil-pool invariant diagnostic", err) }
+	if stats.Pools != 2 || stats.Entries != 1 || stats.Closed {
+		t.Fatalf("Stats with nil pool = %+v, want two registered pools, one entry and open manager", stats)
+	}
+	if leaks := manager.Leaks(0); len(leaks) != 1 {
+		t.Fatalf("Leaks with nil pool = %+v, want the valid pool resource", leaks)
+	}
+	err = manager.Close(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "resource pool \"a-nil\" is nil") {
+		t.Fatalf("Close error = %v, want nil-pool diagnostic", err)
+	}
+	if got := cleanupCalls.Load(); got != 1 {
+		t.Fatalf("valid pool cleanup calls = %d, want 1 despite another nil pool", got)
+	}
+	if stats := manager.Stats(); !stats.Closed || stats.Entries != 0 || stats.FailedCleanup != 0 {
+		t.Fatalf("manager stats after partial-corruption Close = %+v, want closed and valid pool drained", stats)
+	}
+	if err := manager.Validate(); err == nil || !strings.Contains(err.Error(), `managed pool "a-nil" is nil`) {
+		t.Fatalf("Validate error = %v, want nil-pool invariant diagnostic", err)
+	}
 }
 
 
