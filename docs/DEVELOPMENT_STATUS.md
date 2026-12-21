@@ -1413,3 +1413,8 @@
 ## 2026-12-22 continuation — P10-2666
 
 - Strengthened the partial identity residue regression to invoke the actual WAL open path. The test now checks fail-closed rejection and byte-for-byte preservation, rather than only checking that a manually-created file exists.
+
+
+## 2026-12-22 continuation — P10-2667
+
+- Extended the malformed identity open regression to verify failed startup cleans up its owned writer lock and a subsequent retry still rejects without modifying the partial identity file.

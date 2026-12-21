@@ -1172,3 +1172,8 @@ The identity sidecar parser now enforces one exact byte representation: 64 lower
 ## 2026-12-22 continuation — partial identity recovery
 
 The partial-sidecar regression now exercises normal WAL reopen: malformed residue blocks startup and remains untouched for explicit operator recovery.
+
+
+## 2026-12-22 continuation — lock cleanup on identity failure
+
+WAL startup failure due to malformed identity is now covered for both ownership cleanup (writer lock removal) and fail-closed retry behavior.

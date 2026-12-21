@@ -2526,3 +2526,12 @@
 - [x] Keep the regression colocated in the existing WAL file test suite.
 - [ ] Run gofmt, focused WAL file tests, Runtime Unit/Race, Vet and exact-HEAD CI.
 - Status: regression committed; runner-backed validation pending.
+
+
+## P10-2667 — Verify writer-lock cleanup after identity rejection (2026-12-22)
+
+- [x] Assert malformed sidecar rejection releases and removes the writer lock.
+- [x] Retry open and assert the fail-closed residue remains byte-for-byte unchanged.
+- [x] Keep all assertions in the existing WAL file test suite.
+- [ ] Run gofmt, focused WAL file tests, Runtime Unit/Race, Vet and exact-HEAD CI.
+- Status: regression committed; runner-backed validation pending.

@@ -371,6 +371,16 @@ func TestWALIdentityFailedCreatePreservesPartialSidecar(t *testing.T) {
 	got, err := os.ReadFile(identityPath)
 	if err != nil { t.Fatalf("partial sidecar was unexpectedly removed: %v", err) }
 	if !bytes.Equal(got, partial) { t.Fatalf("partial sidecar changed: %q", got) }
+	if _, err := os.Lstat(path + ".lock"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("writer lock remained after failed open: err=%v", err)
+	}
+	if _, err := OpenFileResourceRecoveryTaskConsumerWALV1(path); err == nil || !strings.Contains(err.Error(), "malformed") {
+		t.Fatalf("retry with partial identity error=%v, want fail-closed malformed rejection", err)
+	}
+	got, err = os.ReadFile(identityPath)
+	if err != nil || !bytes.Equal(got, partial) {
+		t.Fatalf("retry modified partial identity: data=%q err=%v", got, err)
+	}
 }
 func TestFileResourceRecoveryTaskConsumerWALV1RejectsNonCanonicalIdentitySidecars(t *testing.T) {
 	for _, tc := range []struct { name string; prefix string; suffix string }{
