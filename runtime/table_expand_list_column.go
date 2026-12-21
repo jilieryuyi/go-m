@@ -21,6 +21,7 @@ type expandListColumnIterator struct {
 	nullPending           bool
 	closed                bool
 	closeErr              error
+	closeRetryErr         error
 	terminalErr           error
 	workingSet            *tableWorkingSet
 	workingSetReleaseErr  error
@@ -35,7 +36,7 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (result Value, 
 	}
 	// Closed cleanup diagnostics take precedence over a caller's cancelled context.
 	if it.closed {
-		return Value{}, false, tableIteratorClosedNext(ctx, true, tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr)
+		return Value{}, false, tableIteratorClosedNext(ctx, true, tableIteratorClosedError(it.terminalErr, joinTableIteratorCloseErrors(it.closeErr, it.closeRetryErr)), it.workingSetReleaseErr)
 	}
 	if err := ctx.HostContext().Err(); err != nil {
 		return Value{}, false, err
@@ -281,12 +282,14 @@ func (it *expandListColumnIterator) Close() error {
 	// Closing the wrapper is terminal, but a failed child cleanup remains
 	// owned and must be retried by a later Close call.
 	var childCleanupErr error
+	it.closeRetryErr = nil
 	if it.inner != nil {
 		if err := invokeTableIteratorClose(it.inner); err != nil {
 			if state, ok := it.inner.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
 				// This is an attempt-local failure: keep the child reachable, but
 				// do not cache the diagnostic after a later successful retry.
 				childCleanupErr = err
+				it.closeRetryErr = err
 			} else {
 				// The child reports cleanup complete. Preserve its diagnostic,
 				// but never invoke that child's Close callback again.
@@ -298,7 +301,7 @@ func (it *expandListColumnIterator) Close() error {
 		}
 	}
 	_ = it.releaseWorkingSet("close cleanup")
-	return joinTableIteratorCloseErrors(it.closeErr, childCleanupErr, it.workingSetReleaseErr)
+	return joinTableIteratorCloseErrors(it.closeErr, it.closeRetryErr, childCleanupErr, it.workingSetReleaseErr)
 }
 
 func tableExpandListColumn(args []Value, ctx *EvaluationContext) (Value, error) {
