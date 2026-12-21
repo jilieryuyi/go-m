@@ -6698,3 +6698,11 @@ P10-2373 dispatch follow-up (2026-12-21): After the three planning/status commit
 - [x] Repaired only the backtick raw-string JSON fixtures, removing unnecessary structural quote escapes while retaining the literal JSON `\\u0061` escape.
 - [ ] Verify gofmt and execute focused strict-journal tests, then all exact-HEAD CI gates.
 - Status: source quoting corrected and committed; executable validation pending.
+
+
+## P10-2403 - NestedJoin deferred payload validation regression (2026-12-21)
+
+- Added one focused regression in the existing runtime NestedJoin/Expand cancellation test file. It checks that NestedJoin does not force a lazy payload, retains the nested table structural type, and evaluates the payload exactly once when consumed.
+- No new test file and no production source change in this follow-up; the implementation change is the preceding main commit a9ed21de7570e5a379d42f7ce7c425b3be546130.
+- Exact resulting-HEAD formatting and test execution remain pending. The preceding exact-source Go run #25001 was Pending with zero job records; no test result is inferred.
+- Whole-project completion remains 43-53% (central 48%, low confidence). This is a focused runtime laziness regression checkpoint, not a broad conformance milestone.

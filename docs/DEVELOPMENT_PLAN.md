@@ -5189,3 +5189,12 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Obtain formatter execution and exact-HEAD gofmt confirmation; then run focused WAL recovery/journal/temp-cleanup tests, Unit, Vet, Race and Fuzz campaigns; fix all observed failures.
 - [ ] Remove the temporary formatter workflow after it has completed and confirm the normal Go workflow on the formatted source HEAD.
 - Status: code and regression updates committed; exact-HEAD executable validation remains open. Do not count queued jobs or partial runs as complete.
+
+
+## P10-2403 - Defer NestedJoin nested-payload validation to consumption (2026-12-21)
+
+- [x] Reconcile the current remote main HEAD and inspect the latest NestedJoin implementation and existing M-source cancellation/expansion regression suite.
+- [x] Add a focused regression to the existing runtime/m_source_nested_join_expand_cancel_retry_test.go; assert NestedJoin does not force an unrelated lazy payload, preserves the nested column structural type, and evaluates the payload exactly once when the nested table is consumed.
+- [ ] Confirm gofmt and execute the focused NestedJoin/Expand regressions on the resulting exact HEAD.
+- [ ] Complete go test ./..., go test -race ./..., go vet ./..., configured lexer/parser/runtime fuzz campaigns, pinned Unicode validation, and runner smoke on one exact HEAD; repair actual failures without weakening assertions.
+- Status: 2/4 implementation checkpoints complete (50%); regression authored in the existing module test file, exact-HEAD executable validation remains open. Whole-project estimate remains 43-53% (central 48%, low confidence); this is a runtime laziness/validation refinement, not evidence of broad M-language conformance completion.

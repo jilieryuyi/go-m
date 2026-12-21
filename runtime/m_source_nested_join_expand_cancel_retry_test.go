@@ -307,3 +307,79 @@ func TestMSourceNestedJoinExpandFilterGroupResumesAcrossThreeContexts(t *testing
 		t.Fatalf("EOF=(ok=%t, err=%v), want clean exhaustion", ok, err)
 	}
 }
+
+
+// P10-2403 verifies that NestedJoin publishes the nested table schema without
+// eagerly revalidating every nested payload field. The right input has already
+// been materialized for key matching; unrelated payload evaluation belongs to
+// the later nested-table consumption boundary.
+func TestNestedJoinDefersNestedPayloadValidationUntilConsumption(t *testing.T) {
+	leftRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)})
+	left, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, []Value{leftRow})
+	if err != nil {
+		t.Fatalf("NewTable left: %v", err)
+	}
+
+	payloadCalls := 0
+	rightRow := lazyRecordValue([]LazyRecordField{
+		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(7), nil
+		})},
+		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			payloadCalls++
+			return TextValue("deferred"), nil
+		})},
+	})
+	right, err := NewTable([]TableColumn{
+		{Name: "key", TypeName: "number"},
+		{Name: "payload", TypeName: "text"},
+	}, []Value{rightRow})
+	if err != nil {
+		t.Fatalf("NewTable right: %v", err)
+	}
+
+	joined, err := left.NestedJoin(NewEvaluationContext(), right, []string{"id"}, []string{"key"}, "matches", JoinKindLeftOuter)
+	if err != nil {
+		t.Fatalf("NestedJoin: %v", err)
+	}
+	if payloadCalls != 0 {
+		t.Fatalf("nested payload evaluated during NestedJoin: calls=%d, want 0", payloadCalls)
+	}
+
+	columns := joined.Columns()
+	if len(columns) != 2 || columns[1].Name != "matches" || columns[1].Type == nil {
+		t.Fatalf("NestedJoin output schema=%+v, want typed matches column", columns)
+	}
+	rows := joined.Rows()
+	if len(rows) != 1 {
+		t.Fatalf("NestedJoin rows=%d, want 1", len(rows))
+	}
+	nestedValue, found, err := rows[0].FieldWithContext("matches", NewEvaluationContext())
+	if err != nil || !found {
+		t.Fatalf("matches field found=%t err=%v", found, err)
+	}
+	nested, ok := nestedValue.Table()
+	if !ok {
+		t.Fatalf("matches kind=%v, want table", nestedValue.Kind())
+	}
+
+	iterator, err := nested.Iterate()
+	if err != nil {
+		t.Fatalf("nested Iterate: %v", err)
+	}
+	defer iterator.Close()
+	nestedRow, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("nested Next: ok=%t err=%v, want one row", ok, err)
+	}
+	payload, found, err := nestedRow.FieldWithContext("payload", NewEvaluationContext())
+	if err != nil || !found {
+		t.Fatalf("payload field found=%t err=%v", found, err)
+	}
+	if got, _ := payload.Text(); got != "deferred" {
+		t.Fatalf("payload=%q, want deferred", got)
+	}
+	if payloadCalls != 1 {
+		t.Fatalf("nested payload evaluations=%d, want exactly 1", payloadCalls)
+	}
+}

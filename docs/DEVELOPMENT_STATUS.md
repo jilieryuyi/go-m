@@ -3838,3 +3838,14 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Confirmed current `main` journal writer (`3aebf95d`) contains `var err error` before the `Lstat`/`Open` checks, so the compile defect is fixed in the current tree; #24962 checked out an earlier `main` snapshot (`9d77d714`) and cannot validate that fix.
 - Exact-head formatter run #10 (`50795376437`) remains queued; Go run #24980 (`50795376396`) has been queued with no completed jobs. Older Go runs were cancelled by subsequent pushes. No current-HEAD gofmt, Unit, Vet, Race, or runtime fuzz success is claimed.
 - The formatter is still temporary and must be removed only after a successful formatter execution and commit. Continue tracking the runner queue and then validate the formatted current `main` without weakening gates.
+
+
+## P10-2403 - NestedJoin deferred payload validation regression (2026-12-21)
+
+- Current branch: main; source baseline: a9ed21de7570e5a379d42f7ce7c425b3be546130 (runtime: defer nested join payload validation).
+- Reviewed the implementation in runtime/table.go: NestedJoin temporarily omits the nested table recursive value type during outer-table construction, then restores the structural type on the published result. This avoids forcing nested payload fields while preserving downstream schema metadata.
+- Added one regression to the existing runtime/m_source_nested_join_expand_cancel_retry_test.go; it verifies zero payload-thunk calls during NestedJoin, a typed nested output column, and exactly one payload evaluation at nested-table consumption. No new test file and no production-code change in this follow-up.
+- Latest pre-follow-up Go run #25001 / run 50806368527 targeted source HEAD a9ed21de7570e5a379d42f7ce7c425b3be546130, but was Pending with no job records at inspection. Earlier Go run #24995 was Cancelled; neither result is a test pass or a source failure.
+- Local Go commands were not run in this turn. Exact resulting-HEAD gofmt, focused regression, Unit, Vet, Race, all configured Fuzz campaigns, pinned Unicode and runner-smoke gates remain unverified until Actions executes.
+- P10-2403: 2/4 (50%). Next: inspect the new exact-HEAD workflow, repair any real failure, then complete the full quality gate on one SHA. Do not count queued or cancelled runs as passes.
+- Whole-project estimate remains 43-53% (central 48%, low confidence); no overall capability percentage increase is claimed from this focused regression.
