@@ -2669,3 +2669,13 @@
 - [x] Add colocated regressions for oversized declared size and post-Stat growth in the existing Anchor test file; no new test file.
 - [ ] Run gofmt, focused Anchor/Intent tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
 - Status: 4/5 checkpoints complete (80%); source and regression committed, validation pending.
+
+
+## P10-2681 — Enforce WAL metadata write-size limits (2026-12-22)
+
+- [x] Audit read/write size symmetry and identify that Retention Intent and Manifest readers reject files above 16 MiB while their writers previously published larger JSON payloads.
+- [x] Reject oversized serialized Retention Intent before creating or publishing a temp file.
+- [x] Reject oversized serialized Manifest before creating or publishing a temp file.
+- [x] Add exact-limit and limit-plus-one helper regressions to the existing Intent and Manifest test files; no new test files.
+- [ ] Run gofmt, focused Intent/Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
+- Status: 4/5 checkpoints complete (80%); implementation and colocated tests committed, runner-backed validation pending.
