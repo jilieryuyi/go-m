@@ -76,6 +76,68 @@ func TestResourceManagerCloseChecksCancellationAfterLockWait(t *testing.T) {
 	}
 }
 
+// A successful cleanup can cancel the manager shutdown after the pool has
+// snapshotted multiple failed entries. The untouched entry must remain visible
+// as pending cleanup and be drained by a later manager Close.
+func TestResourceManagerCloseRetriesUntouchedPendingCleanupAfterCancellation(t *testing.T) {
+	manager := NewResourceManager()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var firstCalls, pendingCalls atomic.Int32
+
+	firstLease, _, err := manager.Acquire(context.Background(), "pool", "alpha", func(context.Context) (any, func(context.Context) error, error) {
+		return "alpha", func(context.Context) error {
+			switch firstCalls.Add(1) {
+			case 1:
+				return errors.New("initial alpha cleanup failure")
+			case 2:
+				cancel()
+				return nil
+			default:
+				return nil
+			}
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	pendingLease, _, err := manager.Acquire(context.Background(), "pool", "zeta", func(context.Context) (any, func(context.Context) error, error) {
+		return "zeta", func(context.Context) error {
+			if pendingCalls.Add(1) == 1 {
+				return errors.New("initial zeta cleanup failure")
+			}
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := firstLease.Release(context.Background()); err == nil { t.Fatal("expected initial alpha cleanup failure") }
+	if err := pendingLease.Release(context.Background()); err == nil { t.Fatal("expected initial zeta cleanup failure") }
+
+	if err := manager.Close(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("manager Close error = %v, want context.Canceled", err)
+	}
+	pool, err := manager.Pool("pool")
+	if err != nil { t.Fatal(err) }
+	statuses := pool.ResourceStatuses()
+	if len(statuses) != 1 || statuses[0].Key != "zeta" || statuses[0].State != ResourcePoolEntryCleanupPending || !statuses[0].HasCleanup {
+		t.Fatalf("pool statuses after canceled manager Close = %+v, want zeta pending cleanup", statuses)
+	}
+	if err := pool.Validate(); err != nil {
+		t.Fatalf("pool invariants after canceled manager Close: %v", err)
+	}
+	if got := firstCalls.Load(); got != 2 { t.Fatalf("alpha cleanup calls = %d, want 2", got) }
+	if got := pendingCalls.Load(); got != 1 { t.Fatalf("zeta cleanup calls = %d, want only initial failed attempt", got) }
+	if stats := manager.Stats(); stats.Entries != 1 || stats.FailedCleanup != 0 {
+		t.Fatalf("manager stats after canceled Close = %+v, want one pending non-failed entry", stats)
+	}
+
+	if err := manager.Close(context.Background()); err != nil {
+		t.Fatalf("manager Close retry: %v", err)
+	}
+	if got := pendingCalls.Load(); got != 2 { t.Fatalf("zeta cleanup calls after retry = %d, want 2", got) }
+	if stats := manager.Stats(); stats.Entries != 0 || stats.FailedCleanup != 0 {
+		t.Fatalf("manager stats after retry = %+v, want drained resources", stats)
+	}
+}
+
 func TestResourceManagerCloseStopsAfterPoolCleanupCancellation(t *testing.T) {
 	manager := NewResourceManager()
 	ctx, cancel := context.WithCancel(context.Background())
