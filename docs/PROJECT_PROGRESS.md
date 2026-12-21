@@ -601,3 +601,10 @@
 - Added colocated three-level dependency regression for leaf cleanup failure and subsequent recovery.
 - Verifies successful root/middle cleanup callbacks are not repeated, only the failed leaf cleanup is retried, callback order remains deterministic, graph invariants hold, and all resources are drained.
 - No production changes or new test files. Validation pending; P10-2551: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2552 shared dependency cleanup retry
+
+- Added colocated regression for two primary resources sharing one dependency when the final dependency cleanup attempt fails.
+- Verifies first-parent release preserves the shared dependency, successful primary cleanup callbacks are not repeated, dependency cleanup alone is retried, and manager invariants recover.
+- No new test file or production changes. Validation pending; P10-2552: 2/3 (67%).
