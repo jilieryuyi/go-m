@@ -1348,3 +1348,35 @@ func TestWALRetentionQuarantineRecoveryRejectsSymlinkCandidateV1(t *testing.T) {
 		t.Fatalf("symlink target was modified: data=%q err=%v", got, readErr)
 	}
 }
+
+func TestWALRetentionQuarantineRecoveryDoesNotFollowDirectorySymlinkV1(t *testing.T) {
+	dir := t.TempDir()
+	outsideDir := t.TempDir()
+	targetData := []byte("external quarantined data must remain untouched")
+	target := filepath.Join(outsideDir, "selected.wal")
+	if err := os.WriteFile(target, targetData, 0600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, ".wal-retention-quarantine-external")
+	if err := os.Symlink(outsideDir, link); err != nil {
+		t.Skipf("symlink creation unavailable: %v", err)
+	}
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "external-symlink-directory", FileName: "selected.wal",
+		ByteSize: uint64(len(targetData)), SHA256: sha256.Sum256(targetData),
+	}
+	found, err := recoverQuarantinedWALRetentionSegmentV1(
+		dir, segment, os.Rename, os.Remove,
+		syncResourceRecoveryTaskConsumerWALDirectoryV1,
+	)
+	if err != nil || found {
+		t.Fatalf("recovery must ignore symlinked quarantine directories: found=%v err=%v", found, err)
+	}
+	got, readErr := os.ReadFile(target)
+	if readErr != nil || !bytes.Equal(got, targetData) {
+		t.Fatalf("external target was modified through symlink: data=%q err=%v", got, readErr)
+	}
+	if info, statErr := os.Lstat(link); statErr != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("quarantine symlink was unexpectedly changed: info=%v err=%v", info, statErr)
+	}
+}
