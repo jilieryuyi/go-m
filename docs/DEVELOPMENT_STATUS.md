@@ -615,3 +615,10 @@
 ## 2026-12-22 continuation — P10-2523 Close/RetryCleanup handoff
 
 - Added TestResourcePoolRetryCleanupWaitsForCloseFailure to cover a waiter resuming after Close's cleanup callback fails. The retry must target the original entry, invoke cleanup exactly once more, and remove the entry on success. P10-2523: 3/4 (75%); validation pending.
+
+
+## 2026-12-22 continuation — P10-2524 ResourceManager.Close cancellation boundary
+
+- Found that ResourceManager.Close rechecked cancellation after acquiring closeGate but not after acquiring m.mu. Cancellation during mutex contention could therefore set m.closed and record manager-close despite the caller's canceled context.
+- Added an under-lock ctx.Err() guard before the shutdown state transition, matching the ResourcePool.Close cancellation boundary.
+- Added TestResourceManagerCloseChecksCancellationAfterLockWait in the existing resource_manager_test.go, reusing the package-level observed context helper; it verifies cancellation prevents both manager closure and the manager-close audit event. No new test file. P10-2524: 3/4 (75%); exact-HEAD validation pending.
