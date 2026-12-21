@@ -1590,3 +1590,12 @@
 - Commits: finalizer crash recovery `a4d304cf1ac01b74c8ae84f844db3b52419a5e24`; preserve unrelated quarantines `8174fb88ec3bbd0aff43042f8e5fa406ebac7f4c`; moved-inode revalidation `f82f7207a66c9d6423a61cb613b88aa6041f2eef`; regressions `3427866d117430b4efeb262344824568804b9e1b` and `1331422438b31490056f5fe9218d03201f91b8cc`; quarantine durability follow-up `b477c096529f49a6156df7aa67805dc010c237c9`.
 - P10-2688: 5/6 (83%). gofmt, focused Go tests, Runtime Unit/Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain unverified.
 - Durability follow-up: synchronize both the quarantine directory and WAL parent immediately after the cross-directory rename and before unlink; when retry finds an empty crash-left quarantine, synchronize that directory before removing it. Latest finalizer commit `ab6f7b49ec2e519436562abcceb7c389aa49ce89`.
+
+
+## 2026-12-22 continuation — P10-2689 Committed-phase durability retry
+
+- Audited Finalizer phase transitions. The ManifestPublished → FilesRemoved path re-syncs the WAL directory on retry before persisting the next phase. However, when writing Committed atomically succeeded but its parent-directory sync failed, a retry observed Committed and returned immediately without retrying the directory sync.
+- Fixed the Committed fast path to call the injected directory-sync operation on the WAL directory before returning success. A failed sync now remains a failed finalization; a subsequent retry must successfully sync before acknowledging commit.
+- Added TestWALRetentionFinalizeV1CommittedRetryResyncsIntentDirectory to the existing Finalizer test file. Also corrected an existing direct helper invocation to pass the immutable Segment descriptor after the quarantine verifier signature change. No new test file.
+- Repository search found no separate Retention Intent retirement/removal API. The Committed Intent is retained as durable transaction provenance; this change does not introduce automatic deletion of that evidence.
+- P10-2689: 3/4 (75%). gofmt, focused Go tests, Runtime Unit/Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain unverified.
