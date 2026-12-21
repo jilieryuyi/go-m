@@ -304,3 +304,40 @@ func TestTableCombineClosedNextPreservesPendingChildCleanupDiagnostic(t *testing
 		t.Fatalf("child Close calls after retry=%d, want 2", source.calls)
 	}
 }
+
+
+// P10-2447 verifies that Combine releases each consumed input table as soon
+// as its row iterator reaches EOF, rather than retaining every prior input
+// until the combined iterator itself is closed.
+func TestTableCombineReleasesConsumedInputBeforeOpeningNext(t *testing.T) {
+	firstSource := &combineLifecycleIterator{}
+	firstTable := combineLifecycleTable(t, firstSource)
+	secondRow := mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(22)})
+	secondTable, err := NewTable([]TableColumn{{Name:"id"}}, []Value{secondRow})
+	if err != nil { t.Fatal(err) }
+
+	iterator := &tableCombineIterator{
+		tables: []*Table{firstTable, secondTable},
+		columns: []TableColumn{{Name:"id"}},
+		current: firstSource,
+	}
+	got, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("Next=(ok=%t, err=%v), want second input row", ok, err)
+	}
+	if got.String() != secondRow.String() {
+		t.Fatalf("Next row=%v, want %v", got, secondRow)
+	}
+	if firstSource.closeCalls != 1 {
+		t.Fatalf("first input Close calls=%d, want 1 before second input publication", firstSource.closeCalls)
+	}
+	if iterator.tables[0] != nil {
+		t.Fatal("Combine retained consumed first input table after successful EOF cleanup")
+	}
+	if iterator.tables[1] != secondTable {
+		t.Fatal("Combine unexpectedly released the active second input table")
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close=%v", err)
+	}
+}
