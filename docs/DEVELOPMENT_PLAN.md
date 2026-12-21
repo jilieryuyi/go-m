@@ -4788,3 +4788,15 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - Tests remain consolidated in runtime/table_nested_join_initialization_retry_test.go. The temporary extra row added to the unrelated invocation-local-index test fixture was reverted; its original single-row setup is preserved.
 - Test commits: 23027437e23710481c10837cfc82d527551defe8, e4e8aa1b9e1b5ecbc9ae7dee55b02c42a06857f8, and corrective fixture commit f2fc37b78230c252d772fb7b9ec2d38bca822a99.
 - Exact HEAD f2fc37b78230c252d772fb7b9ec2d38bca822a99: Go run #24858 (50774206959) is Pending with zero jobs. No focused or full test execution is evidenced. P10-2375 is 4/5 (80%) implementation/coverage; verification remains open.
+
+
+## P10-2378 — Reconcile latest WAL fixture commit and inspect exact-main CI (2026-12-21)
+
+- [x] Confirm current branch and HEAD: `main` at `8c243fabe6de775cf5c405bcd5f320754974289c`; latest commit corrects WAL lock-owner metadata fixtures and Go formatting.
+- [x] Inspect exact-HEAD Go run #24864 (`50778039924`): Pending with zero jobs; record as unverified and do not infer test success.
+- [x] Inspect dispatched predecessor #24860 (`50774718072`, SHA `e6d1903be66568f5ca0f3fd20fd27114bd8329d1`): Runner Smoke, pinned Unicode, and Vet passed; Unit and Race failed in Runtime; Fuzz was still running at inspection. These results are stale relative to current main.
+- [ ] Poll #24864 until jobs execute; capture exact-HEAD job conclusions and logs.
+- [ ] Reproduce and repair only failures present on the current exact HEAD. Group fixes and regression cases by module in existing test files; do not weaken or skip tests.
+- [ ] Complete all required gates on one exact resulting SHA: full tracked-Go gofmt, `go test -count=1 ./...`, `go vet ./...`, `go test -race -count=1 ./...`, maintained fuzz campaigns, pinned Unicode validation, and focused WAL/lazy-table/runtime regressions.
+- [ ] Close dependent tasks and Issue #3 only after exact-HEAD evidence satisfies `docs/QUALITY_GATES.md`.
+- Status: 3/5 checkpoints complete (60%); current-HEAD execution and any resulting source repairs remain open. No test pass is inferred from a Pending or zero-job run.

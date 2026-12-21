@@ -3406,3 +3406,15 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - main HEAD: f2fc37b78230c252d772fb7b9ec2d38bca822a99. Anti-join budget tests now cover both LeftAnti and RightAnti with two matching right rows per left row; all cases are in the existing runtime/table_nested_join_initialization_retry_test.go.
 - Go run #24858 (50774206959) targets this exact HEAD and is Pending; Jobs API reports total_count=0 and jobs=[]. No runner, executed steps, test results, or artifacts are available. This is not a source-test pass and does not establish the root cause of dispatch delay.
 - P10-2375 implementation/regression coverage: 4/5 (80%). Focused tests and all mandatory exact-HEAD gates remain unverified. Continue development without weakening gates; investigate runner allocation under Issue #2.
+
+
+## P10-2378 — Reconcile latest WAL fixture commit and inspect exact-main CI (2026-12-21)
+
+- Branch: `main`; inspected HEAD: `8c243fabe6de775cf5c405bcd5f320754974289c` (`test: fix WAL lock metadata fixtures and formatting`).
+- The latest Go Actions run is #24864 (run `50778039924`), targeting this exact HEAD. It is Pending and the Jobs API returns an empty list. No current-HEAD formatting, Unit, Vet, Race, Fuzz, or Unicode execution is evidenced; this is unverified, not a pass or source failure.
+- The prior fully dispatched run #24860 (run `50774718072`) targets older SHA `e6d1903be66568f5ca0f3fd20fd27114bd8329d1`, not current main. Runner Smoke and pinned Unicode passed; Vet passed. Unit failed with broad Runtime assertion failures; Race also failed in Runtime. Fuzz was still in progress at inspection, with lexer/parser and several runtime campaigns already successful. The Race log has no `WARNING: DATA RACE` / `race detected` marker; do not label it a detected data race.
+- The older Unit/Race failures span Equality cleanup/retry, M-source and NestedJoin cancellation, WAL process/recovery fixtures, list/record/table retained-byte accounting, table conversion/metadata, and related iterator lifecycle cases. Because they belong to an older commit, use them as triage evidence only; reproduce against current main before changing production behavior. The latest WAL metadata fixture/formatting correction is committed in `8c243fa`.
+- Issue #3 remains open and unverified. Its lazy-row normalization and sparse-row accounting implementation is present, with regressions consolidated in `runtime/table_iterator_test.go`; do not mark complete until focused tests and all gates pass on one exact HEAD.
+- No test files were added in this checkpoint. Keep module tests grouped and preserve every mandatory gate in `docs/QUALITY_GATES.md`.
+- P10-2378: 3/5 checkpoints complete (60%): current HEAD reconciled, prior run failures inspected, and stale-vs-current evidence separated; exact-HEAD runner execution and follow-up repairs remain open.
+- Next: poll #24864; once jobs start, inspect each failure/log, fix only reproducible current-HEAD defects, and continue Unit/Vet/Race/Fuzz/Unicode gates without stopping development for a failed run.
