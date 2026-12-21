@@ -498,3 +498,11 @@
 - [x] Add an M-source integration regression beside existing OnGroup tests. It asserts the exact two-key order and aggregation descriptor before returning the locally grouped table.
 - [ ] Run gofmt, focused Table.View M-source tests and exact-HEAD Runtime Unit/full Unit/Vet/Race/configured Fuzz/Unicode/Runner-smoke; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (67%); grouped regression and tracking committed, exact-HEAD validation pending.
+
+
+## P10-2494 — Table.View close-before-demand laziness (2026-12-22)
+
+- [x] Review composed iterator initialization and cleanup: source acquisition is lazy, but existing explicit-close coverage only exercised a source after it had been opened.
+- [x] Add a lifecycle regression in the existing runtime/table_view_composed_cleanup_test.go. Closing an iterator before its first Next (including repeated Close) must not invoke the lazy source opener.
+- [ ] Run gofmt, focused Table.View composition/cleanup tests and exact-HEAD Runtime Unit/full Unit/Vet/Race/configured Fuzz/Unicode/Runner-smoke; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, exact-HEAD validation pending.

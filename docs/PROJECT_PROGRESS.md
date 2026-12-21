@@ -276,3 +276,9 @@
 
 - P10-2493 closes an integration-test gap: OnGroup now has explicit coverage that two requested grouping keys retain their original order, alongside aggregation descriptors.
 - The test is added to the existing M-source Table.View integration file. No extra test file; CI validation remains pending.
+
+
+## 2026-12-22 — Table.View close-before-demand lifecycle
+
+- P10-2494 adds coverage that explicit Close before the first row demand does not eagerly open the lazy source, including repeated Close.
+- Regression is colocated with existing composed cleanup tests; no new file. Exact-HEAD CI validation remains pending.

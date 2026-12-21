@@ -356,3 +356,11 @@
 - Test is colocated with existing Table.View OnGroup/ordering integration tests; no new test file or production code change.
 - Previous exact HEAD 050523e34d937457e4b3ace56896d6bcaa81630f had Go #25223 pending with no jobs available; validation for this new HEAD is pending.
 - P10-2493: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2494 close before demand
+
+- Added a Table.View composed-iterator cleanup regression: closing before the first Next must not initialize/open its lazy source; repeated Close remains harmless.
+- Test is grouped in runtime/table_view_composed_cleanup_test.go, reusing existing lifecycle helpers; no new test file and no production change.
+- At inspection, Go #25224 for 79c7c9e8 was Pending with no jobs; this new commit's exact-HEAD CI is pending.
+- P10-2494: 2/3 (67%).

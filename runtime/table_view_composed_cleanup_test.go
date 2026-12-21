@@ -6,6 +6,33 @@ import (
 	"testing"
 )
 
+
+func TestTableViewCompositionCloseBeforeFirstNextDoesNotOpenSource(t *testing.T) {
+	source := tableViewTestSource(t)
+	openCalls := 0
+	rows, err := NewLazyTable(source.Columns(), func() (TableRowIterator, error) {
+		openCalls++
+		return &tableViewSingleRowCloseIterator{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := tableViewForComposition(t, source, rows)
+	iterator, err := view.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("close before first Next: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("repeated close before first Next: %v", err)
+	}
+	if openCalls != 0 {
+		t.Fatalf("lazy source open calls=%d, want 0", openCalls)
+	}
+}
+
 func TestTableViewCompositionExplicitCloseReleasesOpenedSourceOnce(t *testing.T) {
 	source := tableViewTestSource(t)
 	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(81)})
