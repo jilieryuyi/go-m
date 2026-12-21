@@ -6487,4 +6487,4 @@ P10-2347 test review corrected the repeated-cleanup test to use the existing pac
 
 P10-2348: Extended the existing Group lifecycle regression to assert LocalGroup releases schema, active-row, lookahead, aggregation, stats and node references on first Close even while nested Equality and source cleanup remain pending. Reused the existing test file; no production code or extra test file. Validation remains pending.
 
-P10-2348 follow-up: the existing LocalGroup nested cleanup regression now also checks that its retained-byte reservation is independently refunded on first Close while nested Equality/source cleanup remains pending. No new test file or production change; executable validation remains pending.
+P10-2348 follow-up: the existing LocalGroup lifecycle test now injects a reservation-ledger deficit while Equality/source cleanup is pending, verifies ownership survives, restores the ledger, and checks successful refund on retry with historical diagnostics retained. No new test file or production change; validation remains pending.
