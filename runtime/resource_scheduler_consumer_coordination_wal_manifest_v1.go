@@ -581,6 +581,9 @@ func joinWALSegmentReadCloseErrorV1(primaryErr, closeErr error) error {
 }
 
 func ReadVerifiedResourceRecoveryTaskConsumerWALSegmentV1(directory string, segment ResourceRecoveryTaskConsumerWALSegmentV1) ([]byte, error) {
+	if directory == "" {
+		return nil, fmt.Errorf("WAL segment directory must not be empty")
+	}
 	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(ResourceRecoveryTaskConsumerWALManifestV1{
 		Version:resourceRecoveryTaskConsumerWALManifestVersionV1,
 		Segments:[]ResourceRecoveryTaskConsumerWALSegmentV1{segment},
