@@ -431,17 +431,15 @@ func TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF(t 
 		t.Fatalf("source Close calls at EOF failure=%d, want 1", source.closeCalls)
 	}
 
-	for attempt := 2; attempt <= 2; attempt++ {
-		err := iterator.Close()
-		if err == nil || !strings.Contains(err.Error(), "P10-2326 EOF pipeline cleanup remains pending") {
-			t.Fatalf("Close attempt %d=%v, want second pending cleanup failure", attempt, err)
-		}
-		if source.closeCalls != attempt {
-			t.Fatalf("source Close calls after attempt %d=%d, want %d", attempt, source.closeCalls, attempt)
-		}
-		if source.nextCalls != nextCallsAtFailure {
-			t.Fatalf("cleanup retry replayed reads: before=%d after=%d", nextCallsAtFailure, source.nextCalls)
-		}
+	err = iterator.Close()
+	if err == nil || !strings.Contains(err.Error(), "P10-2326 EOF pipeline cleanup remains pending") {
+		t.Fatalf("second Close=%v, want second pending cleanup failure", err)
+	}
+	if source.closeCalls != 2 {
+		t.Fatalf("source Close calls after second attempt=%d, want 2", source.closeCalls)
+	}
+	if source.nextCalls != nextCallsAtFailure {
+		t.Fatalf("cleanup retry replayed reads: before=%d after=%d", nextCallsAtFailure, source.nextCalls)
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("final Close retry=%v, want successful cleanup", err)
