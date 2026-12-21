@@ -2947,4 +2947,4 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - gofmt and executable validation remain pending; no test pass is claimed.
 - Progress: 2/4 checkpoints (50%); executable validation pending.
 
-- P10-2348 extended to verify the retained-byte reservation is refunded independently on first Close while nested Equality and source cleanup owners remain retryable. No production change or new test file; execution remains unverified.
+- P10-2348 follow-up now injects a retained-byte refund failure concurrently with pending Equality/source cleanup. It checks token retention, ledger restoration, successful refund on retry, and stable historical diagnostics. No production change or new test file; execution remains unverified.
