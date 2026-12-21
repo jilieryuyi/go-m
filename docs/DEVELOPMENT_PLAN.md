@@ -5377,3 +5377,13 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Run canonical gofmt and focused delayed Table.Buffer lifecycle tests on exact main HEAD.
 - [ ] Complete exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner gates; fix actionable failures without weakening assertions.
 - Status: 2/4 checkpoints complete (50%); tests are grouped with the same module, reducing one test file. Formatting and behavior remain CI-gated.
+
+
+## P10-2423 — Consolidate custom Distinct comparer retry regressions (2026-12-21)
+
+- [x] Confirm the standalone comparer-cancellation test exercises the same Table.Distinct custom-comparer lifecycle as the existing comparer budget/retry test group.
+- [x] Move the complete cancellation-before-commit regression into `runtime/table_distinct_comparer_budget_retry_test.go`, retaining its callback-count, cached-decision, retry and EOF assertions.
+- [x] Remove the one-off `runtime/table_distinct_comparer_retry_test.go` file; keep all comparer retry/budget cases together without adding a test file.
+- [ ] Run canonical gofmt and the focused Table.Distinct comparer test group on exact main HEAD.
+- [ ] Complete exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner-smoke gates; fix actionable failures without weakening assertions.
+- Status: 3/5 checkpoints complete (60%); test consolidation is committed, formatting and execution remain CI-gated.

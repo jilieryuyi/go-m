@@ -4021,3 +4021,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Moved the two published-snapshot cancellation/gate-waiter regressions from `runtime/stdlib_table_buffer_delayed_publication_retry_test.go` into the existing `runtime/stdlib_table_buffer_delayed_test.go`; removed the extra test file. The concurrent-reader and first-read cancellation tests remain in that same module file.
 - No production behavior changed. P10-2420 is 2/4 (50%); gofmt, focused execution and exact-HEAD quality gates remain open.
 - CI runs are frequently superseded while pending; continue implementation independently and validate the newest exact main SHA when jobs become available.
+
+
+## 2026-12-21 checkpoint — Table.Distinct comparer test consolidation
+
+- Main HEAD before consolidation: 85a1d208b334693b888cb10c4cff48d3fdc4a02d.
+- Moved the full cancellation-before-commit comparer regression from `runtime/table_distinct_comparer_retry_test.go` into the existing `runtime/table_distinct_comparer_budget_retry_test.go`. Added only the required `context` import; preserved callback invocation counts, cached duplicate decision, retry result and EOF assertions.
+- Removed the standalone test file. No production code changed and no new test file was added. P10-2423 is 3/5 (60%); gofmt, focused execution and exact-HEAD CI remain pending.
+- Latest prior Go workflow 50819891688 targets 85a1d208b334693b888cb10c4cff48d3fdc4a02d and remains Pending without exposed jobs; no test result is inferred.
