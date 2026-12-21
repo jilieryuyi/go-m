@@ -700,3 +700,7 @@
 - P10-2533 design hardening: replaced the initial non-mutating preflight approach with provisional per-primary graph reservations. Reservations publish edges before lease acquisition to prevent concurrent opposite dependency declarations from bypassing cycle detection; successful acquisition commits the declaration, while failures remove it only after all concurrent reservations fail.
 - Added TestResourceManagerDependencyGraphReservationSurvivesConcurrentFailure to verify one failed concurrent reservation cannot erase another in-flight declaration, successful commit preserves it, and an entirely failed declaration is removed.
 - P10-2533 remains implementation-committed / verification-pending.
+
+- P10-2533 follow-up: fixed the case where the primary factory returns an error and its rollback cleanup also fails. ResourcePool retains the primary as cleanup_failed, and its wrapped cleanup still owns dependency leases; ResourceManager now detects that retained primary entry and commits the graph reservation instead of deleting the relationship.
+- Added TestResourceManagerPrimaryRollbackFailureRetainsDependencyGraph. It verifies the retained graph edge, Validate, primary-before-dependency Close ordering, successful cleanup retry, and zero remaining entries/leases.
+- Implementation and regression are committed; formatting, Go test suites and exact-HEAD CI verification remain pending.
