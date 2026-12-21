@@ -1771,3 +1771,6 @@
 - Tightened committed-intent retry validation: when the on-disk Anchor is later than the committed intent Anchor, it must be exactly the next Manifest generation and its PreviousAnchorHash must equal the committed AnchorHash. A generation gap is now rejected because the single persisted chain head cannot prove the missing intermediate ancestry.
 - Added a colocated regression constructing a valid generation-2 committed intent and a self-consistent generation-4 Anchor whose generation-3 predecessor is unavailable; retry must fail closed rather than accepting a merely non-zero predecessor hash.
 - No new test file. P10-2706: 2/4 (50%). Direct-predecessor and generation-gap checks are implemented; adjacent-link positive coverage review and executable validation remain pending.
+
+- Added the positive counterpart for committed-intent retry: a Generation 3 Anchor whose PreviousAnchorHash exactly equals the committed Generation 2 AnchorHash is accepted. This guards against over-rejecting the normal immediate-successor case while generation gaps remain fail-closed.
+- P10-2706: 3/4 (75%). Immediate-successor acceptance and generation-gap rejection are both covered; broader chain mutation review and executable validation remain pending.
