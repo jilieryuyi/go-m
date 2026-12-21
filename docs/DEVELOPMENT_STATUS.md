@@ -1,3 +1,12 @@
+## P10-2266 Table.Combine retryable child cleanup ownership (2026-12-21)
+
+- Extended the existing `runtime/table_multi_source_iterator_lifecycle_test.go` lifecycle fake to model a child whose first Close fails with cleanup still pending and whose second Close succeeds.
+- Added `TestTableCombineRetainsRetryableChildCleanupAcrossClosedNext`: verifies Combine retains the child after failed cleanup, closed Next repeatedly returns the stable pending-cleanup diagnostic without invoking child Close again (including when the caller context is cancelled), a later explicit Close retry releases child ownership, and a clean closed Next then observes caller cancellation.
+- Kept coverage in the existing multi-source lifecycle test file; no new test file.
+- Commits: `8d3b2292a2c8d33948957b574d14cbc366d31b2c` (test scenario); `63c6aaeb4ba7c120fb7558b4fca31c45a1d78f0f` (retryable child behavior); `ec027616483d419fc37b4d5278766ef6314c95bd` (post-retry cancellation assertion).
+- Source audit found `tableCombineIterator.Close` already preserves retryable child ownership through `closeTableIteratorOnceAttempt`; this increment adds a missing cross-layer regression, not a production-code change.
+- CI lookup for the current test commit has not returned a Push workflow or combined status checks. Validation remains pending; no Go test result is claimed.
+
 ## P10-2265 stable closed-Next diagnostic identity (2026-12-21)
 
 - Strengthened the same Join regression to call closed `Next` repeatedly with a cancelled caller context and assert the exact cached error identity is stable, while cleanup is not retried from `Next`.
