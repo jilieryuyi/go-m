@@ -9464,10 +9464,14 @@ func BenchmarkValidatingIteratorNormalizeRows(b *testing.B) {
 	const rowCount = 1024
 	rows := make([]Value, rowCount)
 	for index := range rows {
-		rows[index] = MustRecord(
+		row, err := RecordValue(
 			RecordField{Name: "label", Value: TextValue("benchmark-row")},
 			RecordField{Name: "id", Value: NumberFromInt64(int64(index))},
 		)
+		if err != nil {
+			b.Fatal(err)
+		}
+		rows[index] = row
 	}
 	columns := []TableColumn{{Name: "id"}, {Name: "label"}}
 	b.ReportAllocs()
