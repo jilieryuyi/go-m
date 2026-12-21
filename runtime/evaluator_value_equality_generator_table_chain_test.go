@@ -782,7 +782,7 @@ func TestValueEqualityTableParentIndexAdvancesOnceAcrossBudgetPause(t *testing.T
 	}
 
 	state := newValueEqualityState(TableValue(leftTable), TableValue(rightTable))
-	limited := NewEvaluationContextWithLimits(nil, 1, 4096)
+	limited := NewEvaluationContextWithLimits(nil, 2, 4096)
 	if equal, err := state.Next(limited); equal || !errors.Is(err, ErrEvaluationRowLimit) {
 		t.Fatalf("limited equality = (%t, %v), want row-budget pause", equal, err)
 	}
