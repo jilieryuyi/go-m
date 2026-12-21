@@ -666,3 +666,11 @@
 - Added regression coverage in the existing runtime/resource_manager_test.go; no test-file proliferation.
 - Commits: cb3a1bedf78716f56bcfcd9eea1008ca854f224a and b754a8826a9ec964706a6e6d24b6f056e554dda2.
 - Exact-HEAD tests and CI validation pending; P10-2568: 3/4 (75%).
+
+
+## 2026-12-22 — P10-2569 nil-pool diagnostics and shutdown consistency
+
+- ResourceManager Stats/Leaks now safely handle nil registered pools; Close reports invalid pool state instead of silently succeeding.
+- Added regression coverage in the existing runtime/resource_manager_test.go; no test-file proliferation.
+- Commits: 74cc93c3bd04e0baf1d8e1acb86b6b8f10edb39e, cc69a8beb41d9a9f7bf5175326bc0108d77bcb62, c28b4326d4ce18df991e0e2739aa925ccb3727a7.
+- Exact-HEAD tests and CI validation pending; P10-2569: 4/5 (80%).
