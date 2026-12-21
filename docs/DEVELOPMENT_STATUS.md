@@ -1645,3 +1645,9 @@
 - The v2 file store previously called os.ReadFile and os.Chmod directly on its configured snapshot path. If that path was a symlink, opening the store could read an external file and change the target file's permissions before rejecting its contents (or potentially accept it if it contained a valid envelope).
 - Added an Lstat regular-file check before reading, then revalidated that the path still names the same regular file after the read. Permission hardening now occurs only after those checks. Added a colocated regression proving a symlink target's contents and permissions remain unchanged.
 - P10-2695: 3/4 (75%). gofmt, focused tests, Runtime Unit/Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain pending.
+
+
+## 2026-12-22 continuation — P10-2696 descriptor-bound snapshot I/O
+
+- Strengthened P10-2695: after the initial regular-file check, the store now opens the snapshot once, compares the opened descriptor's identity with both pre-open and post-open path metadata, reads through that descriptor, and applies mode 0600 through the same descriptor. A later path replacement therefore cannot redirect the read or chmod operation.
+- P10-2696: 3/4 (75%). Validation remains pending.

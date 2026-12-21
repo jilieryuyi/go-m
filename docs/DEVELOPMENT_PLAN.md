@@ -2806,3 +2806,12 @@
 - [x] Revalidate file identity after reading and add a colocated symlink-target preservation regression.
 - [ ] Run gofmt, focused file-store tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair actionable failures.
 - Status: 3/4 checkpoints complete (75%); source and colocated regression committed, runner validation pending.
+
+
+## P10-2696 — Bind snapshot reads and permission changes to one file descriptor (2026-12-22)
+
+- [x] Replace path-based snapshot reads with an opened-file-descriptor read.
+- [x] Verify the opened file identity against pre-open and post-open path metadata.
+- [x] Apply restrictive permissions through the verified descriptor, avoiding a second path lookup.
+- [ ] Run gofmt, focused file-store tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair actionable failures.
+- Status: 3/4 checkpoints complete (75%); implementation committed, runner validation pending.

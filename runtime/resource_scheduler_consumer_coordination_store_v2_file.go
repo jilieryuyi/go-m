@@ -133,14 +133,24 @@ func (s *FileResourceRecoveryTaskConsumerCoordinationStoreV2) refreshLocked() er
 	if !before.Mode().IsRegular() {
 		return fmt.Errorf("coordination snapshot v2 path is not a regular file")
 	}
-	data, err := os.ReadFile(s.path)
-	if err != nil { return fmt.Errorf("read coordination snapshot v2: %w", err) }
+	file, err := os.Open(s.path)
+	if err != nil { return fmt.Errorf("open coordination snapshot v2: %w", err) }
+	defer file.Close()
+	opened, err := file.Stat()
+	if err != nil { return fmt.Errorf("inspect opened coordination snapshot v2: %w", err) }
+	if !opened.Mode().IsRegular() || !os.SameFile(before, opened) {
+		return fmt.Errorf("coordination snapshot v2 path identity changed while opening")
+	}
 	after, err := os.Lstat(s.path)
 	if err != nil { return fmt.Errorf("revalidate coordination snapshot v2 path: %w", err) }
-	if !after.Mode().IsRegular() || !os.SameFile(before, after) {
-		return fmt.Errorf("coordination snapshot v2 path identity changed while reading")
+	if !after.Mode().IsRegular() || !os.SameFile(opened, after) {
+		return fmt.Errorf("coordination snapshot v2 path identity changed while opening")
 	}
-	if err := os.Chmod(s.path, 0600); err != nil { return fmt.Errorf("secure coordination snapshot v2: %w", err) }
+	data, err := io.ReadAll(file)
+	if err != nil { return fmt.Errorf("read coordination snapshot v2: %w", err) }
+	// Apply permissions through the verified descriptor, never by resolving the
+	// path again after validation (which could have been replaced meanwhile).
+	if err := file.Chmod(0600); err != nil { return fmt.Errorf("secure coordination snapshot v2: %w", err) }
 	var envelope resourceRecoveryTaskConsumerCoordinationFileV1Envelope
 	if err := json.Unmarshal(data, &envelope); err != nil { return fmt.Errorf("decode coordination snapshot envelope: %w", err) }
 	switch envelope.Version {
