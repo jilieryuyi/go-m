@@ -353,7 +353,9 @@ func removeWALRetentionAnchorTempIfOwnedWithOpsV1(
  if err != nil { return fmt.Errorf("create WAL retention anchor cleanup quarantine: %w", err) }
  quarantinedPath := filepath.Join(quarantineDir, filepath.Base(path))
  if err := renameFile(path, quarantinedPath); err != nil {
-  _ = os.Remove(quarantineDir)
+  // Keep the private quarantine directory rather than unlinking its
+  // pathname: that pathname could have been substituted after creation.
+  // Empty quarantine directories are harmless recovery artifacts.
   if errors.Is(err, os.ErrNotExist) { return nil }
   return fmt.Errorf("quarantine WAL retention anchor temp file: %w", err)
  }
@@ -365,8 +367,8 @@ func removeWALRetentionAnchorTempIfOwnedWithOpsV1(
  if err := os.Remove(quarantinedPath); err != nil {
   return fmt.Errorf("remove quarantined WAL retention anchor temp file: %w", err)
  }
- if err := os.Remove(quarantineDir); err != nil {
-  return fmt.Errorf("remove WAL retention anchor quarantine directory: %w", err)
- }
+ // Intentionally retain the now-empty private quarantine directory.
+ // Removing it by pathname would reintroduce a directory replacement race;
+ // a future directory-handle-relative reaper can reclaim these safely.
  return nil
 }
