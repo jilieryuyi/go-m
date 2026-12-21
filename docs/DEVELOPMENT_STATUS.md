@@ -4201,3 +4201,12 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - P10-2415 now records 4/6 checkpoints complete (67%); focused execution and full exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner gates remain pending.
 - The preceding exact-main Go workflow #25080 / run `50827732659` remained pending with an empty Jobs list and no completed combined-status contexts. This is queue state, not test evidence.
 - Local Go test execution remains unavailable because this environment cannot resolve github.com; no focused test or full-suite pass is claimed.
+
+
+## 2026-12-21 continuation — Runtime test spacing consolidation
+
+- Removed redundant consecutive blank lines in the existing `runtime/stdlib_table_buffer_delayed_test.go` and `runtime/evaluator_value_equality_staggered_cleanup_test.go`; all test bodies, assertions, imports and file grouping were preserved. No new test file or production code was added.
+- Updated P10-2421 and P10-2422 to record the spacing cleanup as a completed checkpoint (each 4/6, 67%). Canonical full-file gofmt, focused execution, and full exact-HEAD quality gates remain pending; spacing normalization alone is not reported as a full gofmt pass.
+- P10-2415's List.Buffer boundary regression and full-file gofmt repair remain committed in the existing test file (4/6, 67%).
+- The exact-main Go run #25083 / `50828220490` was pending with an empty Jobs list at the last check. The subsequent test and plan commits have not yet been validated by a workflow; no test result is claimed.
+- Local repository tests remain unavailable because github.com DNS resolution fails in this environment.
