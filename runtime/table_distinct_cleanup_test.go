@@ -456,3 +456,96 @@ func TestDistinctCleanupRetryPreservesIndependentSourceCloseFailure(t *testing.T
 		})
 	}
 }
+
+
+// P10-2355: nested Equality, source iterator, and retained reservation are
+// three independent Distinct cleanup owners. A failure in each must survive
+// the same Close attempt and recover independently without callback replay.
+func TestDistinctCloseRetriesEqualitySourceAndReservationFailures(t *testing.T) {
+	childErr := errors.New("Distinct nested equality cleanup remains pending")
+	sourceErr := errors.New("Distinct source cleanup remains pending")
+	ctx := NewEvaluationContext()
+	reservation := newRetainedByteReservation(ctx)
+	const retainedBytes = int64(128)
+	if err := reservation.Reserve(retainedBytes); err != nil {
+		t.Fatalf("reserve Distinct resources: %v", err)
+	}
+	child := &repeatedFailureEqualityCloseIterator{
+		failuresRemaining: 1,
+		failure: childErr,
+	}
+	source := &groupCloseRetryingIterator{failure: sourceErr}
+	iterator := &distinctTableIterator{
+		inner: source,
+		pendingEquality: &valueEqualityState{
+			pending: []valueEqualityPair{{leftTableIterator: child}},
+		},
+		resourceReservation: reservation,
+	}
+
+	// Leave the reservation token intact while making its aggregate refund
+	// fail independently from both iterator cleanup operations.
+	if !ctx.releaseBytes(1) {
+		t.Fatal("failed to prepare aggregate reservation mismatch")
+	}
+	firstErr := iterator.Close()
+	for _, want := range []error{childErr, sourceErr, ErrTableRetainedResourceCleanup} {
+		if !errors.Is(firstErr, want) {
+			t.Fatalf("first Close=%v, want diagnostic %v", firstErr, want)
+		}
+	}
+	if !strings.Contains(firstErr.Error(), "Distinct retained resource release") {
+		t.Fatalf("first Close=%v, want Distinct reservation diagnostic", firstErr)
+	}
+	if iterator.pendingEquality == nil || iterator.inner != source ||
+		iterator.resourceReservation != reservation || reservation.Bytes() != retainedBytes ||
+		!child.pending || child.calls != 1 || !source.pending || source.closeCalls != 1 {
+		t.Fatalf("first cleanup lost ownership: equality=%p source=(%d,%t) reservation=%p/%d child=(%d,%t)",
+			iterator.pendingEquality, source.closeCalls, source.pending,
+			iterator.resourceReservation, reservation.Bytes(), child.calls, child.pending)
+	}
+	if ctx.BytesConsumed() != retainedBytes-1 {
+		t.Fatalf("aggregate bytes after failed refund=%d, want %d", ctx.BytesConsumed(), retainedBytes-1)
+	}
+
+	// Both iterators complete on retry, while the deliberately damaged ledger
+	// leaves only the reservation token pending.
+	secondErr := iterator.Close()
+	if !errors.Is(secondErr, ErrTableRetainedResourceCleanup) ||
+		!strings.Contains(secondErr.Error(), "Distinct retained resource release") ||
+		errors.Is(secondErr, childErr) || errors.Is(secondErr, sourceErr) {
+		t.Fatalf("second Close=%v, want only the reservation refund diagnostic", secondErr)
+	}
+	if iterator.pendingEquality != nil || iterator.inner != nil ||
+		iterator.resourceReservation != reservation || reservation.Bytes() != retainedBytes ||
+		child.calls != 2 || child.pending || source.closeCalls != 2 || source.pending {
+		t.Fatalf("second cleanup state: equality=%p source=(%d,%t) reservation=%p/%d child=(%d,%t)",
+			iterator.pendingEquality, source.closeCalls, source.pending,
+			iterator.resourceReservation, reservation.Bytes(), child.calls, child.pending)
+	}
+
+	if err := ctx.consumeBytes(1); err != nil {
+		t.Fatalf("repair aggregate reservation balance: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("third Close after ledger repair=%v, want successful refund", err)
+	}
+	if iterator.pendingEquality != nil || iterator.inner != nil ||
+		iterator.resourceReservation != nil || reservation.Bytes() != 0 ||
+		reservation.Context() != nil || ctx.BytesConsumed() != 0 {
+		t.Fatalf("recovered cleanup: equality=%p source=%p reservation=%p/%d context=%p consumed=%d",
+			iterator.pendingEquality, iterator.inner, iterator.resourceReservation,
+			reservation.Bytes(), reservation.Context(), ctx.BytesConsumed())
+	}
+	if child.calls != 2 || source.closeCalls != 2 {
+		t.Fatalf("completed cleanup replayed: equality closes=%d source closes=%d, want 2/2",
+			child.calls, source.closeCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("fourth Close=%v, want idempotent success", err)
+	}
+	if child.calls != 2 || source.closeCalls != 2 {
+		t.Fatalf("idempotent Close replayed cleanup: equality closes=%d source closes=%d",
+			child.calls, source.closeCalls)
+	}
+}
