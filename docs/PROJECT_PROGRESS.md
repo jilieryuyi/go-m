@@ -1,3 +1,13 @@
+## Main checkpoint — WAL formatting repair committed, exact-HEAD CI queued (2026-12-21)
+
+- Current main: 82de9f2ad0cbe6d8a5f86614c0f17dc35203e949. The WAL journal source formatting correction is in 5d5f564cf1afdb10df07564eb68a3f333d4623; the consolidated Linux regression formatting correction is in 82de9f2ad0cbe6d8a5f86614c0f17dc35203e949.
+- The earlier #24798 Unit job failed only at changed-file gofmt and skipped the unit test command; this must not be represented as a Go test failure. Runner Smoke, pinned Unicode and Vet passed in that run; Fuzz and Race were still running at last inspection.
+- Exact-HEAD run #24803 is Queued. Older #24802 remained Pending with zero jobs. Neither provides validation evidence yet.
+- The two WAL files reported by the formatter have received formatting-only corrections, with the regression retained in the existing Linux recovery test file. Exact-HEAD formatting and executable test results are pending.
+- Local shallow clone and local Go validation remain unavailable because this environment cannot resolve github.com. No local test result is claimed.
+- P10-2367 remains 3/4 (75%); P10-2368 is 3/6 (50%). Whole-project estimate remains 43–53% (central estimate 48%, low confidence); this formatting repair does not materially change language conformance.
+- Next evidence: exact-HEAD gofmt, focused WAL recovery tests, full Unit, Vet, Race, maintained Fuzz and pinned Unicode gates. Continue adjacent Runtime work after verifying the current run; do not lower quality gates or add redundant test files.
+
 
 
 P10-2345 — Added a two-frame Equality cleanup regression covering completed diagnostic retention across a later frame's retry. Verifies no callback replay, retained reservation ownership/accounting, diagnostic persistence after recovery, and repeated Close idempotence. Existing test file reused; no production code or new test files. Validation pending; whole-project estimate unchanged at 43–53% (central 48%, low confidence).

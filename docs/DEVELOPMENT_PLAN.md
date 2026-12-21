@@ -1,3 +1,15 @@
+## P10-2368 — Complete WAL recovery gofmt gate repair and revalidate (2026-12-21)
+
+- [x] Trace Run #24798 Unit failure to the changed WAL recovery journal source and its existing Linux recovery test; confirm unit execution was skipped.
+- [x] Format the journal timestamp-inheritance source changes (commit 5d5f564cf1afdb10df07564eb68a3f333d4623).
+- [x] Finish gofmt layout for the timestamp-inheritance regression in the existing Linux recovery test file (commit 82de9f2ad0cbe6d8a5f86614c0f17dc35203e949).
+- [ ] Verify changed-file gofmt on the exact current HEAD through CI.
+- [ ] Run focused WAL recovery tests and all required Unit, Vet, Race, maintained Fuzz and pinned Unicode gates; repair additional failures.
+- [ ] Record final exact-HEAD evidence and close P10-2367/P10-2368 only after required gates pass.
+- Status: 3/6 checkpoints complete (formatting edits committed; executable validation and full CI remain pending).
+
+Do not count the historical #24798 failure as a Go test result, and do not count queued/pending runs as passes.
+
 ## P10-2367 — Preserve persisted WAL recovery phase timestamps across retries (2026-12-21)
 
 - [x] Trace broad WAL recovery failures to the journal writer filling phase timestamps in a by-value local copy, while the recovery caller advances the original in-memory value.

@@ -1,3 +1,14 @@
+## P10-2368 — WAL recovery formatting repair and CI follow-up (2026-12-21)
+
+- Current main: 82de9f2ad0cbe6d8a5f86614c0f17dc35203e949. The WAL journal source formatting correction is in 5d5f564cf1afdb10df07564eb68a3f333d4623; the consolidated Linux regression formatting correction is in 82de9f2ad0cbe6d8a5f86614c0f17dc35203e949.
+- Run #24798 (50757664819), targeting bba6d131beb52fba20df07564eb68a3f333d4623, failed the changed-file Verify Go formatting step for the WAL journal source and Linux recovery test. Unit tests were skipped; this is not a test assertion failure.
+- The #24798 run separately passed Runner Smoke, pinned Unicode and Vet. Fuzz and Race remained in progress at the last inspection; no final outcome is asserted.
+- Run #24802 (50758678600) targeted 4ec8698177d50285a1221a30ae3165b67a27a62b but remained Pending with zero job records. Run #24803 (50759016372) targets the current HEAD 82de9f2ad0cbe6d8a5f86614c0f17dc35203e949 and is Queued; neither is a pass.
+- Both WAL files have now received formatting-only corrections in the affected code regions; the test remains consolidated in the existing Linux recovery test file. Exact-HEAD gofmt has not yet been confirmed by CI.
+- Local clone/test execution is unavailable because the execution environment cannot resolve github.com. No local gofmt or Go test result is claimed.
+- P10-2367 remains 3/4 (75%) pending focused and full validation. P10-2368 is 3/6 (50%) with the diagnosed formatting edits committed and exact-HEAD validation pending.
+- Next: monitor #24803, inspect every job and log, run focused WAL tests once a runner is available, then continue the broader Runtime cleanup/concurrency plan without weakening gates.
+
 ## P10-2354 — Retry Distinct nested Equality cleanup and resource refunds independently (2026-12-21)
 
 Extended the existing runtime/table_distinct_cleanup_test.go suite with a combined failure regression. The nested Equality child Close fails once while the Distinct retained-resource reservation refund independently fails due to an inconsistent aggregate ledger. The test verifies both owners remain reachable, the nested child is retried exactly once, its successful cleanup is not replayed while the reservation refund remains blocked, and repairing the ledger releases the exact retained balance. Repeated Close remains idempotent and the upstream source closes exactly once. Test-only change; no production code or new test file. Exact-HEAD executable validation pending CI runner availability.
