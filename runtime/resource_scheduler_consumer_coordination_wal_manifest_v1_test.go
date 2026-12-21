@@ -1382,6 +1382,7 @@ func TestWALManifestWriteAtomicJoinsPrimaryCloseAndCleanupErrors(t *testing.T) {
 			closeErr: closeErr,
 		}, nil
 	}
+	store.renameFile = os.Rename
 	store.removeFile = func(string) error { return cleanupErr }
 
 	got := store.writeAtomic(NewResourceRecoveryTaskConsumerWALManifestV1())
