@@ -1679,3 +1679,9 @@
 - Found that when the injected unlink operation failed, the helper restored the verified segment to its original path but did not synchronize either side of the reverse rename. It also retired the empty quarantine directory without a parent-directory durability barrier.
 - The rollback now syncs the quarantine directory and WAL parent after restoration, then removes the empty quarantine directory and syncs the WAL parent again. Sync/cleanup errors are joined with the original unlink error so the caller cannot mistake an unconfirmed rollback for a durable one.
 - P10-2700: 2/4 (50%); code and plan committed, rollback tests and CI pending.
+
+
+## 2026-12-22 continuation — P10-2700 rollback regression coverage
+
+- Added a focused test in the existing WAL retention finalizer test file. It injects an unlink failure, verifies the original bytes return to the source pathname, checks that no quarantine directory remains, and counts the expected sync barriers (WAL parent three times, quarantine directory twice).
+- P10-2700: 3/4 (75%); implementation and regression test committed, gofmt and CI validation pending.

@@ -842,3 +842,57 @@ func TestWALRetentionFinalizeV1CommittedRetryRequiresMatchingAnchor(t *testing.T
 		})
 	}
 }
+
+
+func TestWALRetentionQuarantineRollbackSyncsBothDirectoriesV1(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "segment.wal")
+	data := []byte("verified segment retained after unlink failure")
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID:       "rollback",
+		FileName: filepath.Base(path),
+		ByteSize: uint64(len(data)),
+		SHA256:   sha256.Sum256(data),
+	}
+	expected, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	injectedUnlinkErr := errors.New("injected unlink failure")
+	var quarantineDir string
+	var walSyncCalls, quarantineSyncCalls int
+	syncDirectory := func(syncPath string) error {
+		if filepath.Clean(syncPath) == filepath.Clean(dir) {
+			walSyncCalls++
+		} else {
+			quarantineDir = syncPath
+			quarantineSyncCalls++
+		}
+		return syncResourceRecoveryTaskConsumerWALDirectoryV1(syncPath)
+	}
+	removed, err := quarantineAndRemoveVerifiedWALSegmentV1(
+		path, segment, expected, os.Rename,
+		func(string) error { return injectedUnlinkErr },
+		syncDirectory,
+	)
+	if removed || !errors.Is(err, injectedUnlinkErr) {
+		t.Fatalf("rollback result removed=%v err=%v, want injected unlink failure", removed, err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(got, data) {
+		t.Fatalf("verified segment was not restored: data=%q err=%v", got, err)
+	}
+	if walSyncCalls != 3 || quarantineSyncCalls != 2 {
+		t.Fatalf("rollback directory syncs WAL=%d quarantine=%d, want 3 and 2 (quarantine=%q)", walSyncCalls, quarantineSyncCalls, quarantineDir)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != filepath.Base(path) {
+		t.Fatalf("rollback left unexpected quarantine artifacts: %v", entries)
+	}
+}
