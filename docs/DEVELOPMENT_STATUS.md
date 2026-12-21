@@ -4149,3 +4149,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Reviewed the existing validating-iterator test inventory in `runtime/table_iterator_test.go`. It already groups coverage for cancellation retry, normalized-row publication retry, reservation transfer across contexts, schema-index release, sparse/lazy records, panic containment, EOF and idempotent cleanup in the same module file. No duplicate test file or obvious untested lifecycle branch was identified in this source-only pass.
 - P10-2431 remains 2/4 (50%), P10-2422 and P10-2421 remain 3/5 (60%), P10-2415 remains 2/4 (50%). Do not mark formatting, focused tests or any CI gate complete until an executable result is available for the exact SHA.
 - No source or assertion changes were justified by this review. Continue development independently of runner queue delay and inspect logs immediately when jobs appear.
+
+
+## 2026-12-21 CI execution update — Unicode gate passed
+
+- Exact tested SHA: `53eba75e55c7b0fa53401ef3869a4ddfd33d637a`, Go workflow #25073 / run `50825914520`.
+- Pinned Unicode table validation completed successfully. Job `156860557670` obtained a real GitHub-hosted runner, checked out the repository, installed Go 1.22.12, downloaded the pinned UnicodeData source, ran `go run ./tools/genunicode`, and `cmp /tmp/unicode_3_0.go lexer/unicode_3_0.go` passed (job conclusion: success). Diagnostics artifact `17448463334` uploaded.
+- At the latest poll, the other four jobs (Unit, Static analysis + Race, Fuzz, Runner/artifact smoke) remain queued. No result is claimed for them; no source-level failure log is available yet.
+- This is the first confirmed successful gate on this exact SHA, not a full CI pass. Keep P10-2431 and the other runtime work items unverified until the relevant jobs complete.
