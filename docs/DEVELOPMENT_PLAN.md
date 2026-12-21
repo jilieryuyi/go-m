@@ -4868,3 +4868,13 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Commit the workflow correction directly to `main`.
 - [ ] Inspect the workflow triggered by the resulting exact HEAD; verify formatter behavior and all Unit/Vet/Race/Fuzz/Unicode/Smoke gates once a runner is assigned.
 - Status: 5/6 checkpoints complete (83%); workflow edge cases corrected and recorded, exact-HEAD execution remains pending runner allocation. A queued or step-less run is not a pass.
+
+
+## P10-2384 — Reject overflow when transferring Distinct retained-resource ownership
+
+- [x] Review the context-switch path in `distinctTableIterator.reserveResource` and identify unchecked addition of the old reservation balance plus newly requested bytes.
+- [x] Add a checked `int64` addition before allocating or charging the destination reservation; fail closed while preserving the original owner token when the combined size is unrepresentable.
+- [x] Add a regression to the existing `runtime/table_distinct_cleanup_test.go` covering overflow, unchanged source ownership, and zero destination charge. Keep the test in the existing Distinct cleanup suite.
+- [x] Commit the implementation and regression directly to `main`.
+- [ ] Verify changed-file gofmt, focused Distinct cleanup tests, full Unit, Vet, Race, Fuzz, Unicode, and runner smoke gates on one exact HEAD; repair any reproduced failures.
+- Status: 4/5 implementation checkpoints complete (80%); executable validation remains pending. Do not count queued/step-less CI as a pass.
