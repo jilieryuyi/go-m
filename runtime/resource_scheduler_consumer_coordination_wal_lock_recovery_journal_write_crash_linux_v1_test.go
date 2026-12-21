@@ -84,7 +84,7 @@ func TestWALRecoveryJournalRenameFailureRemovesUnpublishedTempV1(t *testing.T) {
 		t.Fatalf("write error=%v, want rename failure", err)
 	}
 	if tempPath == "" { t.Fatal("CreateTemp was not called") }
-	if _, err := os.Lstat(tempPath); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(filepath.Join(dir, filepath.Base(tempPath))); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("unpublished temp was not cleaned up: %v", err)
 	}
 	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
@@ -113,7 +113,7 @@ func TestWALRecoveryJournalReportsUnpublishedTempCleanupFailureV1(t *testing.T) 
 	if !errors.Is(err, renameFailure) { t.Fatalf("write error=%v, want rename failure", err) }
 	if !errors.Is(err, removeFailure) { t.Fatalf("write error=%v, want cleanup failure to be joined", err) }
 	if tempPath == "" { t.Fatal("CreateTemp was not called") }
-	if _, statErr := os.Lstat(tempPath); statErr != nil {
+	if _, statErr := os.Lstat(filepath.Join(dir, filepath.Base(tempPath))); statErr != nil {
 		t.Fatalf("injected cleanup failure should leave temp available for recovery: %v", statErr)
 	}
 	if _, statErr := os.Lstat(path); !errors.Is(statErr, os.ErrNotExist) {
