@@ -1095,3 +1095,11 @@
 - [x] Add a colocated regression where the first sorted cleanup retry cancels the recovery context; assert the current item is recorded, the pass returns context.Canceled, and the later pool is not retried.
 - [ ] Run gofmt, focused ResourceManager tests, Runtime Unit/full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (67%); regression and tracking committed, exact-HEAD validation pending.
+
+
+## P10-2504 — ResourcePool concurrent retry takes over after failure (2026-12-22)
+
+- [x] Compare concurrent retry waiter coverage: successful in-flight retry and canceled waiter are already covered.
+- [x] Add the complementary case where the in-flight retry fails and a waiting retry takes ownership, succeeds, and removes the failed entry.
+- [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit/full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, exact-HEAD validation pending.

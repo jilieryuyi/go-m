@@ -465,3 +465,10 @@
 - Added a regression for context cancellation triggered during a manager-wide cleanup retry, verifying that subsequent pools are not retried and the completed item remains reported.
 - Kept the test in the existing ResourceManager test file; no production code or additional test file.
 - Exact-HEAD validation pending.
+
+
+## 2026-12-22 follow-up — P10-2504 concurrent ResourcePool retry takeover
+
+- Added a colocated regression for a second RetryCleanup caller waiting behind a failed in-flight retry. The waiter must wake, perform the next cleanup attempt, and remove the entry after successful recovery.
+- Existing successful-retry and canceled-waiter cases remain unchanged; no production code or additional test file.
+- Exact-HEAD validation pending.

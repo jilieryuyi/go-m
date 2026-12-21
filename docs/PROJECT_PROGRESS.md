@@ -355,3 +355,9 @@
 - Added mid-pass cancellation coverage for RetryFailedCleanups: first retry succeeds while canceling the context; the recovery pass must stop before attempting the next pool and return context.Canceled.
 - Test is colocated in runtime/resource_manager_test.go. No production change or new test file.
 - P10-2503: 2/3 (67%); exact-HEAD CI validation pending.
+
+
+## 2026-12-22 — P10-2504 concurrent ResourcePool retry takeover
+
+- Added the complementary concurrency path: first retry blocks then fails; a waiting retry takes over, succeeds, and leaves no retained status.
+- Kept coverage in runtime/resource_pool_test.go. P10-2504: 2/3 (67%); exact-HEAD CI validation pending.

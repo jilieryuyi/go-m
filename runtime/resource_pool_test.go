@@ -348,6 +348,64 @@ func TestResourcePoolConcurrentRetryWaitsForSuccessfulCleanup(t *testing.T) {
 	if calls.Load() != 2 { t.Fatalf("cleanup calls = %d, want 2", calls.Load()) }
 }
 
+// A retry waiter should take over when the in-flight cleanup attempt fails.
+func TestResourcePoolConcurrentRetryTakesOverAfterFailure(t *testing.T) {
+	pool := NewResourcePool()
+	var calls atomic.Int32
+	entered := make(chan struct{})
+	unblock := make(chan struct{})
+	lease, _, err := pool.Acquire(context.Background(), "retry-takeover", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error {
+			switch calls.Add(1) {
+			case 1:
+				return errors.New("initial cleanup failure")
+			case 2:
+				close(entered)
+				<-unblock
+				return errors.New("concurrent retry failed")
+			default:
+				return nil
+			}
+		}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lease.Release(context.Background()); err == nil {
+		t.Fatal("expected initial cleanup failure")
+	}
+
+	firstDone := make(chan error, 1)
+	go func() { firstDone <- pool.RetryCleanup(context.Background(), "retry-takeover") }()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("first retry did not enter cleanup")
+	}
+
+	secondDone := make(chan error, 1)
+	go func() { secondDone <- pool.RetryCleanup(context.Background(), "retry-takeover") }()
+	select {
+	case err := <-secondDone:
+		t.Fatalf("waiting retry returned before first attempt completed: %v", err)
+	case <-time.After(30 * time.Millisecond):
+	}
+
+	close(unblock)
+	if err := <-firstDone; err == nil || !strings.Contains(err.Error(), "concurrent retry failed") {
+		t.Fatalf("first retry error = %v, want concurrent retry failure", err)
+	}
+	if err := <-secondDone; err != nil {
+		t.Fatalf("waiting retry should take over and recover: %v", err)
+	}
+	if got := calls.Load(); got != 3 {
+		t.Fatalf("cleanup calls = %d, want initial + failed retry + takeover retry", got)
+	}
+	if statuses := pool.ResourceStatuses(); len(statuses) != 0 {
+		t.Fatalf("statuses after takeover recovery = %+v, want empty", statuses)
+	}
+}
+
 func TestResourcePoolRetryWaitHonorsContextCancellation(t *testing.T) {
 	pool := NewResourcePool()
 	var calls atomic.Int32
