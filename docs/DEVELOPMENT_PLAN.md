@@ -2885,5 +2885,6 @@
 
 - [x] Preflight quarantine directories before mutation and reject more than one candidate for the same selected segment filename.
 - [x] Add a colocated regression proving duplicate candidates remain byte-for-byte intact when recovery rejects the ambiguous state.
-- [ ] Review preflight behavior for non-regular candidates, concurrent external mutation, and stale empty quarantine directories; then run gofmt, focused tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
-- Status: 2/3 checkpoints complete (67%); fail-closed implementation and regression committed, review and executable validation pending.
+- [x] Verify non-regular candidates fail closed and remain untouched; preserve stale empty directories whenever duplicate-candidate ambiguity aborts preflight. The retention fence serializes cooperating finalizers; arbitrary external filesystem mutation remains outside the process-level guarantee.
+- [ ] Run gofmt, focused tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); duplicate and non-regular candidate regressions committed, executable validation pending.
