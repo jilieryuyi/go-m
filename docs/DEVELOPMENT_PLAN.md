@@ -5,8 +5,9 @@
 - [x] Identify a coverage gap: the previous gate checked only `HEAD^1..HEAD`, so it could miss earlier Go edits in a multi-commit push or a superseded run.
 - [x] Change the Unit formatting gate to run `gofmt -l` across every tracked Go file. Keep the existing test files and all quality gates intact; no test is weakened or removed.
 - [ ] Obtain a completed workflow on the new exact main HEAD; inspect the full-repository gofmt result and run Unit, Vet, Race, Fuzz, and pinned Unicode gates. Fix any actual source failures and continue the remaining gates.
-- [ ] Resolve the stale #24827 Race/concurrency lock if it exceeds its configured timeout; then verify the queued main run starts with real jobs. Do not count Pending/zero-job as a pass.
-- Status: 4/6 checkpoints complete (67%). This is workflow/validation hardening, not a whole-project capability increase.
+- [x] The old #24827 Race run has now terminated (Failure, not timeout): `go test -race -count=1 ./...` failed in `runtime` after 499.514s with 532 failed tests/subtests. The log contains no `WARNING: DATA RACE` marker; this is a large set of behavior/assertion failures under race instrumentation, not an identified data-race report. The run targets stale SHA `fda8eca0c18bdcf685b1ec6b0003ecfff84ca9b1` (35 commits behind the formatting-gate checkpoint), so do not treat its failures as current-main regressions without exact-HEAD reproduction.
+- [ ] Verify that current-main #24860 (run `50774718072`, SHA `e6d1903be66568f5ca0f3fd20fd27114bd8329d1`) receives runners and completes all jobs; at latest inspection it is Queued with five queued jobs and no executed steps. The formatting-gate commit run #24861 (run `50775330174`, SHA `548de801b3bb3086f88fdf531448c5cdcf196429`) remains Pending with no Jobs API entries.
+- Status: 5/6 checkpoints complete (83%). Formatting-gate hardening and stale-run diagnosis are complete; exact-current-HEAD validation remains blocked. This is workflow/validation progress, not a whole-project capability increase.
 
 ## P10-2376 — Reconcile exact-main Actions dispatch and accumulated validation debt (2026-12-21)
 
