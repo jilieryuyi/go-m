@@ -5414,6 +5414,7 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Verify the permanent key-extraction failure and comparer terminal-error cases share Distinct terminal-result caching and upstream cleanup semantics.
 - [x] Move the complete key-error/source-close regression into the existing `runtime/table_distinct_terminal_error_handoff_test.go` lifecycle test group, retaining joined-error, cached retry and exactly-once source-call assertions.
 - [x] Remove `runtime/table_distinct_terminal_error_test.go`; no new test file or production change.
-- [ ] Run canonical gofmt and focused Distinct terminal-error/cleanup tests on exact main HEAD.
+- [x] Apply canonical gofmt layout to the newly consolidated fixture and terminal-error regression; formatting repair committed as `fa6653e57f00ccc68c51b39adf7fd84b55166d62`.
+- [ ] Run focused Distinct terminal-error/cleanup tests on exact main HEAD.
 - [ ] Complete exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner-smoke gates; fix actionable failures without weakening assertions.
-- Status: 3/5 checkpoints complete (60%); consolidation committed, formatting and execution remain CI-gated.
+- Status: 4/6 checkpoints complete (67%); source/test consolidation and formatting repair are committed, executable validation remains CI-gated.
