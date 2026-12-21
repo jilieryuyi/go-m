@@ -203,7 +203,10 @@ func saveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(
 		}
 		if walRetentionPhaseRankV1(next.Phase) < walRetentionPhaseRankV1(current.Phase) { return fmt.Errorf("WAL retention intent phase cannot move backwards") }
 		if walRetentionPhaseRankV1(next.Phase) > walRetentionPhaseRankV1(current.Phase)+1 { return fmt.Errorf("WAL retention intent phase cannot skip a durable stage") }
-	} else if !errors.Is(err, os.ErrNotExist) { return err }
+	} else if !errors.Is(err, os.ErrNotExist) { return err
+	} else if next.Phase != ResourceRecoveryTaskConsumerWALRetentionPreparedV1 {
+		return fmt.Errorf("initial WAL retention intent phase must be prepared, got %q", next.Phase)
+	}
 	if err := ctx.Err(); err != nil { return err }
 	data, err := json.Marshal(next)
 	if err != nil { return fmt.Errorf("encode WAL retention intent: %w", err) }
