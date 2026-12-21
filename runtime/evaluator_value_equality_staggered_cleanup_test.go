@@ -720,7 +720,8 @@ func TestValueEqualityClosePreservesDiagnosticAcrossFrameRetry(t *testing.T) {
 			completed.calls, pending.calls, pending.pending)
 	}
 	if len(state.pending) != 1 || state.pending[0].rightTableIterator != pending ||
-		state.pendingReservation != reservation {
+		state.pendingReservation != reservation || reservation.Context() != ctx ||
+		reservation.Bytes() != valueEqualityPairRetainedBytes*retainedFrames {
 		t.Fatalf("first cleanup ownership: frames=%d pending=%p reservation=%p; want one retryable frame and retained token",
 			len(state.pending), state.pending[0].rightTableIterator, state.pendingReservation)
 	}
