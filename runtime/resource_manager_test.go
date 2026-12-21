@@ -3141,6 +3141,57 @@ func TestResourceManagerBulkRecoveryReportsBusyDuringTargetedRetry(t *testing.T)
 }
 
 // Canceling a targeted cleanup retry must preserve the failed entry for a later pass.
+// A panic in a targeted cleanup retry must be converted to a failure and remain retryable.
+func TestResourceManagerTargetedRetryPanicPreservesFailure(t *testing.T) {
+	manager := NewResourceManager()
+	var cleanupCalls atomic.Int32
+	lease, _, err := manager.Acquire(context.Background(), "workers", "panic-targeted", func(context.Context) (any, func(context.Context) error, error) {
+		return "worker", func(context.Context) error {
+			switch cleanupCalls.Add(1) {
+			case 1:
+				return errors.New("initial cleanup failure")
+			case 2:
+				panic("targeted cleanup retry panic")
+			default:
+				return nil
+			}
+		}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lease.Release(context.Background()); err == nil {
+		t.Fatal("expected initial cleanup failure")
+	}
+
+	err = manager.RetryCleanup(context.Background(), "workers", "panic-targeted")
+	if err == nil || !strings.Contains(err.Error(), "targeted cleanup retry panic") {
+		t.Fatalf("targeted retry error = %v, want recovered cleanup panic", err)
+	}
+	if got := cleanupCalls.Load(); got != 2 {
+		t.Fatalf("cleanup calls after panic = %d, want 2", got)
+	}
+	if stats := manager.Stats(); stats.Entries != 1 || stats.FailedCleanup != 1 || stats.ActiveLeases != 0 {
+		t.Fatalf("manager stats after panic = %+v, want failed entry retained", stats)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation after targeted retry panic: %v", err)
+	}
+
+	if err := manager.RetryCleanup(context.Background(), "workers", "panic-targeted"); err != nil {
+		t.Fatalf("retry after recovered panic: %v", err)
+	}
+	if got := cleanupCalls.Load(); got != 3 {
+		t.Fatalf("cleanup calls after recovery = %d, want 3", got)
+	}
+	if stats := manager.Stats(); stats.Entries != 0 || stats.FailedCleanup != 0 || stats.ActiveLeases != 0 {
+		t.Fatalf("manager stats after recovery = %+v, want fully drained", stats)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation after recovery: %v", err)
+	}
+}
+
 func TestResourceManagerTargetedRetryCancellationPreservesFailure(t *testing.T) {
 	manager := NewResourceManager()
 	var cleanupCalls atomic.Int32
