@@ -3885,3 +3885,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Unit job failed at the changed-file gofmt gate before executing go test. The exact diagnostic named runtime/m_source_nested_join_expand_cancel_retry_test.go; no compiler or test assertion result was produced.
 - Reproduced gofmt formatting for the appended P10-2403/P10-2405 NestedJoin regression with Go 1.23.2 and applied the canonical formatted function to the same existing test file. No assertions changed and no new file added.
 - The current workflow's Lexer/Parser fuzz, Vet/Race and Runner smoke jobs had not yet produced completed results when the formatting failure was inspected. Re-run all gates on the new exact HEAD; do not infer results from skipped jobs.
+
+
+## P10-2406 — NestedJoin comparer cancellation regression (2026-12-21)
+
+- Reviewed `tableRowsMatchWithComparers`: it checks the host context after invoking user comparer code, guarding against callbacks that cancel and still return a valid equality result.
+- Added a regression in the existing `runtime/table_join_test.go`. The comparer cancels the host context and returns integer zero; the join must surface `context.Canceled`, return no partially published table, and call the comparer exactly once.
+- No production code changed; no new test file created. Exact-HEAD gofmt and test execution await the current Actions run/runner availability.
+- P10-2406: 2/4 (50%). Overall project estimate remains 43-53% (central 48%, low confidence).

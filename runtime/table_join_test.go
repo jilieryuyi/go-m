@@ -698,3 +698,51 @@ func TestTableJoinCompositeKeysMatchDeterministicNestedLoopOracle(t *testing.T) 
 	}
 }
 
+
+
+func TestNestedJoinComparerCancellationStopsBeforePublishingMatch(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("same")}),
+	})
+	if err != nil {
+		t.Fatalf("left table: %v", err)
+	}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "other", Value: TextValue("same")}),
+	})
+	if err != nil {
+		t.Fatalf("right table: %v", err)
+	}
+
+	hostContext, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	comparerCalls := 0
+	comparer := FunctionValue(&NativeFunction{
+		Name:       "cancelAfterNestedJoinCompare",
+		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			comparerCalls++
+			cancel()
+			return NumberFromInt64(0), nil
+		},
+	})
+
+	joined, err := left.NestedJoin(
+		NewEvaluationContextWithContext(hostContext),
+		right,
+		[]string{"key"},
+		[]string{"other"},
+		"matches",
+		JoinKindLeftOuter,
+		[]Value{comparer},
+	)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("NestedJoin error = %v, want context cancellation", err)
+	}
+	if joined != nil {
+		t.Fatalf("NestedJoin returned a partially published result: %v", joined)
+	}
+	if comparerCalls != 1 {
+		t.Fatalf("comparer calls = %d, want exactly 1", comparerCalls)
+	}
+}

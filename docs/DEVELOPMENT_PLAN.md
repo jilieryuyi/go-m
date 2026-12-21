@@ -5225,3 +5225,12 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Apply gofmt to the P10-2403/P10-2405 NestedJoin regression in the existing test file; retain all assertions and avoid adding a test file.
 - [ ] Re-run exact-HEAD formatting, Unit, Vet, Race and fuzz jobs; investigate any subsequent failures.
 - Status: formatting source corrected; execution confirmation awaits the new main push.
+
+
+## P10-2406 — Verify NestedJoin comparer cancellation boundary (2026-12-21)
+
+- [x] Inspect the per-key comparer path and confirm it checks host cancellation immediately after user comparer execution, before accepting a match.
+- [x] Add a focused regression to the existing runtime/table_join_test.go: a comparer cancels its host context while returning equality; NestedJoin must return context.Canceled, publish no partial table, and invoke the comparer once.
+- [ ] Confirm gofmt and execute the focused test plus the existing NestedJoin join-kind/comparer suite on exact main HEAD.
+- [ ] Complete the full exact-HEAD Unit, Vet, Race, Fuzz, Unicode and Runner gates; investigate failures without weakening assertions.
+- Status: 2/4 checkpoints complete (50%); test is grouped in the existing table join test file. Exact-HEAD execution is pending.

@@ -6741,3 +6741,10 @@ P10-2373 dispatch follow-up (2026-12-21): After the three planning/status commit
 - Exact HEAD b79352154ca947d2327343e6adbe8d849f37295f passed pinned Unicode validation, but Unit failed the changed-Go-file gofmt gate on runtime/m_source_nested_join_expand_cancel_retry_test.go. Unit tests were skipped as a result.
 - Formatted the appended NestedJoin lazy-payload and unmatched-empty-schema regression with gofmt; assertions and test grouping are unchanged.
 - Re-run all exact-HEAD gates after this formatting-only correction. Overall project estimate remains 43-53% (central 48%, low confidence).
+
+
+## P10-2406 NestedJoin comparer cancellation coverage (2026-12-21)
+
+- Added a targeted test to the existing runtime/table_join_test.go for cancellation initiated inside a user-supplied NestedJoin comparer. It asserts context.Canceled, no partial result, and exactly one comparer invocation.
+- This locks down the cancellation check already present in the comparer invocation path; no production change or new test file.
+- Exact-HEAD execution remains pending. Whole-project estimate unchanged at 43-53% (central 48%, low confidence).
