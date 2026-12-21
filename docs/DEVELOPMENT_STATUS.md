@@ -3066,3 +3066,12 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Commits: `a692cf48adea3fc8ea16df8623f688ccb32b2988` and `c9a7c5a931ef393dd56cae8074319257883e0d80`.
 - Validation remains pending; no local Go runner is available, and recent Actions runs have remained Pending/been canceled without executing jobs. Do not mark P10-2351 complete until the focused equality suite and full quality gates execute on the same HEAD.
 - Progress: source correction and conflicting test-contract reconciliation complete (2/3); executable verification pending (3/3).
+
+### P10-2351 follow-up — retain pending child cleanup diagnostics after factory failure (2026-12-21)
+
+- Revisited `TestTableEqualityRetainsLeftCursorWhenRightFactoryCleanupNeedsRetry` against `valueEqualityState.Next`. When the right iterator factory failed, the left iterator's first Close returned a retryable cleanup error and correctly retained ownership, but that diagnostic was not copied into `cleanupErr`. A later successful Close therefore erased the only record of the failed cleanup attempt and the comparison could return a row instead of its sticky terminal diagnostic.
+- Corrected the right-factory failure path: when the left cursor still advertises pending cleanup, preserve that first diagnostic in `cleanupErr`. The shared helper continues to record completed-child diagnostics itself, avoiding duplicate causes. A later successful cleanup retry can now detach the cursor and continue unwinding, while `finish` retains the historical diagnostic in the stable terminal result.
+- Reused the existing focused regression in `runtime/evaluator_table_equality_test.go`; it checks both factory attempts, one cleanup retry, sticky terminal `Next`, and no retained resources. No new test file and no weakened assertion.
+- Commits: `19591a3`, `575bc23`, `6c95c9d` (final source logic is in `6c95c9d`; intermediate source iterations are superseded).
+- Source-level correction and existing regression alignment: 3/4 checkpoints. Exact-HEAD focused/full/Race/Vet/Fuzz/Unicode execution still pending; no test pass is claimed.
+
