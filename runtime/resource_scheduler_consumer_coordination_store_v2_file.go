@@ -118,7 +118,7 @@ func (s *FileResourceRecoveryTaskConsumerCoordinationStoreV2) refreshLocked() er
 	// refreshLocked is called only while the store's cross-instance file lock is held.
 	// Temporary-file cleanup is a constructor-time recovery step; repeating a
 	// directory scan for every read and compare-and-swap adds avoidable I/O.
-	data, err := os.ReadFile(s.path)
+	before, err := os.Lstat(s.path)
 	if errors.Is(err, os.ErrNotExist) {
 		s.snapshot = ResourceRecoveryTaskConsumerCoordinationSnapshotV2{
 			Groups: map[string]ResourceRecoveryTaskConsumerGroupState{},
@@ -129,7 +129,17 @@ func (s *FileResourceRecoveryTaskConsumerCoordinationStoreV2) refreshLocked() er
 		}
 		return nil
 	}
+	if err != nil { return fmt.Errorf("inspect coordination snapshot v2 path: %w", err) }
+	if !before.Mode().IsRegular() {
+		return fmt.Errorf("coordination snapshot v2 path is not a regular file")
+	}
+	data, err := os.ReadFile(s.path)
 	if err != nil { return fmt.Errorf("read coordination snapshot v2: %w", err) }
+	after, err := os.Lstat(s.path)
+	if err != nil { return fmt.Errorf("revalidate coordination snapshot v2 path: %w", err) }
+	if !after.Mode().IsRegular() || !os.SameFile(before, after) {
+		return fmt.Errorf("coordination snapshot v2 path identity changed while reading")
+	}
 	if err := os.Chmod(s.path, 0600); err != nil { return fmt.Errorf("secure coordination snapshot v2: %w", err) }
 	var envelope resourceRecoveryTaskConsumerCoordinationFileV1Envelope
 	if err := json.Unmarshal(data, &envelope); err != nil { return fmt.Errorf("decode coordination snapshot envelope: %w", err) }

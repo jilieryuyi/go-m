@@ -551,3 +551,34 @@ func TestFileCoordinationStoreV2SnapshotOwnershipRemainsDetached(t *testing.T) {
 		t.Fatal("Load returned a map shared with the store-owned snapshot")
 	}
 }
+
+func TestFileCoordinationStoreV2RejectsSymlinkSnapshotWithoutTouchingTarget(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(t.TempDir(), "external.json")
+	payload := []byte("{\"version\":99,\"snapshot\":{}}")
+	if err := os.WriteFile(target, payload, 0644); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "coordination.json")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	if _, err := NewFileResourceRecoveryTaskConsumerCoordinationStoreV2(link); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+		t.Fatalf("symlink snapshot error = %v, want regular-file refusal", err)
+	}
+	got, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(payload) {
+		t.Fatalf("symlink target content changed: %q", got)
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hostEnforcesPosixFileModes() && info.Mode().Perm() != 0644 {
+		t.Fatalf("symlink target permissions changed to %o, want 644", info.Mode().Perm())
+	}
+}
+

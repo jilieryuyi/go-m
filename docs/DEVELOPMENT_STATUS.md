@@ -1638,3 +1638,10 @@
 - Snapshot validation already enforced the shared canonical StreamID contract for versioned chain checkpoints and WAL stream registry entries, but legacy full-prefix checkpoints only required a nonempty map key and matching embedded StreamID. This left a persisted compatibility path that accepted whitespace, control characters, invalid UTF-8 and oversized IDs.
 - Applied validateResourceRecoveryTaskConsumerWALStreamIDV1 to each legacy checkpoint key and added regressions in the existing coordination snapshot test file.
 - P10-2694: 3/4 (75%). gofmt, focused tests, Runtime Unit/Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain pending.
+
+
+## 2026-12-22 continuation — P10-2695 coordination snapshot path hardening
+
+- The v2 file store previously called os.ReadFile and os.Chmod directly on its configured snapshot path. If that path was a symlink, opening the store could read an external file and change the target file's permissions before rejecting its contents (or potentially accept it if it contained a valid envelope).
+- Added an Lstat regular-file check before reading, then revalidated that the path still names the same regular file after the read. Permission hardening now occurs only after those checks. Added a colocated regression proving a symlink target's contents and permissions remain unchanged.
+- P10-2695: 3/4 (75%). gofmt, focused tests, Runtime Unit/Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain pending.

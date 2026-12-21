@@ -2797,3 +2797,12 @@
 - [x] Add colocated snapshot-validation regressions for whitespace, control characters, invalid UTF-8 and overlong stream IDs.
 - [ ] Run gofmt, focused coordination/checkpoint tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair actionable failures.
 - Status: 3/4 checkpoints complete (75%); implementation and colocated regressions committed, runner validation pending.
+
+
+## P10-2695 — Reject symlinked coordination snapshot files (2026-12-22)
+
+- [x] Audit file-store snapshot reads for path-type and replacement handling.
+- [x] Reject non-regular snapshot paths before reading or changing permissions.
+- [x] Revalidate file identity after reading and add a colocated symlink-target preservation regression.
+- [ ] Run gofmt, focused file-store tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair actionable failures.
+- Status: 3/4 checkpoints complete (75%); source and colocated regression committed, runner validation pending.
