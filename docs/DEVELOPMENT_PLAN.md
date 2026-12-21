@@ -2296,3 +2296,12 @@
 - [x] Add colocated regressions for invalid UTF-8 in JSON string values and object keys.
 - [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; fix actionable failures.
 - Status: 3/4 checkpoints complete (75%); implementation `8787216ce31b50f79b28db1cdace93e7c49c06fa`, regression `b697681cac27e467eee5fdbdf9592f81b91b53f4`, runner-backed validation pending.
+
+
+## P10-2641 — Reject NUL bytes in WAL segment identities and filenames (2026-12-22)
+
+- [x] Reject NUL in sealed segment IDs and filenames before filesystem operations.
+- [x] Apply the same validation to the active segment ID and filename.
+- [x] Add colocated validation regressions for all four identity fields, with otherwise-valid active-segment metadata.
+- [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; fix actionable failures.
+- Status: 3/4 checkpoints complete (75%); validation `95adf78fc9de0e3c653014e92bc651c53036576a`, tests `5cd46f8ba03570a17304d9690bad889abc9c127c` and `a4c4c6a35feb6b336358f34e1b7f4ff27f77ae81`, runner-backed validation pending.
