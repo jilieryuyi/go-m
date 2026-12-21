@@ -531,3 +531,10 @@
 - Found the same gate/cancellation select race in ResourcePool.Close after fixing the manager-level equivalent.
 - Recheck the context after gate acquisition and before changing pool state. Extended the existing canceled-waiter test to verify no additional lifecycle events are emitted by the canceled waiter.
 - Reused runtime/resource_pool_test.go; exact-HEAD validation pending.
+
+
+## 2026-12-22 follow-up — P10-2512 canceled-close state restoration
+
+- Corrected ResourcePool.Close cancellation rollback: an entry whose cleanup has not started returns from releasing to its prior logical state. Entries with an earlier cleanup failure remain cleanup_failed; untouched non-failed entries return to invalid rather than being falsely recorded as cleanup_failed.
+- Added an existing-file regression that cancels from the first sorted cleanup, checks the untouched second entry's status/event, and verifies a subsequent Close cleans it.
+- Exact-HEAD validation pending.
