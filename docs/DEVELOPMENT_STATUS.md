@@ -1234,5 +1234,6 @@
 ## 2026-12-22 continuation — P10-2615 WAL rotation cleanup temp close errors
 - Found that chmod, write, short-write, and sync failure branches closed the temporary tombstone file but discarded a simultaneous Close error.
 - Added a shared failure-close helper that joins the primary persistence error with the close failure. The existing cleanup test file now verifies both errors remain discoverable and Close runs once.
+- Expanded P10-2615 coverage to exercise chmod, write, short-write, and sync failures, each paired with a Close failure; every case checks errors.Is and exactly-once close.
 - No new test file. Test has not executed; runner-backed validation remains pending.
 - P10-2615: 3/4 (75%).
