@@ -861,3 +861,24 @@ func TestWALManifestV1LockReleaseJoinsRemovalAndHandleCloseErrors(t *testing.T) 
 		t.Fatalf("lock directory unexpectedly removed: info=%v err=%v", info, err)
 	}
 }
+
+
+func TestWALSegmentReadCloseErrorsAreJoined(t *testing.T) {
+	primaryErr := errors.New("injected WAL segment read failure")
+	closeErr := errors.New("injected WAL segment close failure")
+	got := joinWALSegmentReadCloseErrorV1(fmt.Errorf("read WAL segment: %w", primaryErr), closeErr)
+	if !errors.Is(got, primaryErr) || !errors.Is(got, closeErr) {
+		t.Fatalf("read and close failures were not both preserved: %v", got)
+	}
+}
+
+func TestWALSegmentReadCloseErrorsPreservePrimaryWithoutCloseFailure(t *testing.T) {
+	primaryErr := errors.New("injected WAL segment stat failure")
+	got := joinWALSegmentReadCloseErrorV1(primaryErr, nil)
+	if !errors.Is(got, primaryErr) {
+		t.Fatalf("primary read failure was lost: %v", got)
+	}
+	if got != primaryErr {
+		t.Fatalf("unexpected wrapped error without close failure: %v", got)
+	}
+}
