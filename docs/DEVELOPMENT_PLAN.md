@@ -1,3 +1,10 @@
+## P10-2286 — Nested terminal cleanup and reservation recovery
+
+- [x] Trace terminal `Next` unwinding across multiple pending frames with independent retryable cursor Close failures.
+- [x] Add a regression proving all cleanup causes remain discoverable, retained bytes stay charged until every cursor recovers, and later terminal calls do not replay completed cleanup.
+- [ ] Run focused equality tests, runtime/full tests, race, vet, fuzz, pinned Unicode checks, and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (67%). Regression committed; executable validation remains pending.
+
 ## P10-2285 — Preserve independent Table EOF cursor diagnostics
 
 - [x] Trace both-cursor EOF finalization when both Close calls independently report retryable cleanup diagnostics.
