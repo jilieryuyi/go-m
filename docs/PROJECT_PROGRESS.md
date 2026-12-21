@@ -761,3 +761,9 @@
 
 - Corrected InvalidEntries so it reflects the full set of per-entry invariants checked by ResourcePool.Validate, rather than only nil/identity/basic state classification.
 - Added a colocated regression for reference/lease mismatch. Exact-HEAD tests and CI pending.
+
+
+## 2026-12-22 — P10-2582 validation-aligned status snapshots
+
+- Unified per-entry validation diagnostics between Validate and ResourceStatuses so invalid states are not hidden behind an otherwise plausible lifecycle classification.
+- Added colocated tests for mismatched references and invalid lease IDs. Exact-HEAD tests and CI pending.
