@@ -1681,3 +1681,64 @@ func TestResourceLeaseEntryIdentityRejectsReusedKey(t *testing.T) {
 	}
 }
 
+
+
+func TestResourceManagerValidateChecksDependencyReservationState(t *testing.T) {
+	node := resourceNode{pool: "app", key: "service"}
+
+	t.Run("in-flight reservation is valid", func(t *testing.T) {
+		manager := NewResourceManager()
+		manager.dependencies[node] = make(map[resourceNode]struct{})
+		manager.dependencyDeclared[node] = true
+		manager.dependencyReservations[node] = 1
+		if err := manager.Validate(); err != nil {
+			t.Fatalf("Validate rejected an in-flight declaration: %v", err)
+		}
+	})
+
+	for _, tc := range []struct {
+		name string
+		setup func(*ResourceManager)
+		want string
+	}{
+		{
+			name: "orphan reservation",
+			setup: func(manager *ResourceManager) {
+				manager.dependencyReservations[node] = 1
+			},
+			want: "has no declaration",
+		},
+		{
+			name: "non-positive reservation",
+			setup: func(manager *ResourceManager) {
+				manager.dependencyDeclared[node] = true
+				manager.dependencyReservations[node] = 0
+			},
+			want: "invalid count",
+		},
+		{
+			name: "committed declaration missing",
+			setup: func(manager *ResourceManager) {
+				manager.dependencyCommitted[node] = true
+			},
+			want: "is missing",
+		},
+		{
+			name: "unowned provisional declaration",
+			setup: func(manager *ResourceManager) {
+				manager.dependencies[node] = make(map[resourceNode]struct{})
+				manager.dependencyDeclared[node] = true
+			},
+			want: "neither a committed owner nor an in-flight reservation",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			manager := NewResourceManager()
+			tc.setup(manager)
+			err := manager.Validate()
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("Validate error = %v, want diagnostic containing %q", err, tc.want)
+			}
+		})
+	}
+}
