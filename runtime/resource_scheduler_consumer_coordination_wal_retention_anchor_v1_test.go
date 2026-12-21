@@ -547,3 +547,13 @@ func TestWALRetentionAnchorReadEnforcesDeclaredAndActualSizeLimitsV1(t *testing.
 		t.Fatal("anchor growth beyond the read limit was accepted")
 	}
 }
+
+func TestWALRetentionAnchorEncodedSizeLimitV1(t *testing.T) {
+	limit := int(resourceRecoveryTaskConsumerWALRetentionAnchorMaxBytesV1)
+	if err := validateWALRetentionAnchorEncodedSizeV1(make([]byte, limit)); err != nil {
+		t.Fatalf("payload at exact limit rejected: %v", err)
+	}
+	if err := validateWALRetentionAnchorEncodedSizeV1(make([]byte, limit+1)); err == nil {
+		t.Fatal("payload above read limit accepted for persistence")
+	}
+}
