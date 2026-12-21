@@ -1,3 +1,12 @@
+## P10-2256 Group closed-diagnostic precedence under cancellation (2026-12-21)
+
+- Source audit found that both `groupLazyIterator.Next` and `localGroupStreamingIterator.Next` checked the caller's canceled HostContext before checking whether the iterator was already closed. This could mask the stable terminal/cleanup diagnostic from an earlier Close and differed from iterator families that prioritize closed-state results.
+- Reordered the checks in both Group iterator implementations: closed-state diagnostics now take precedence, while cancellation continues to block progress for open iterators.
+- Added `TestGroupIteratorsPreserveClosedDiagnosticsBeforeCancellation` to the existing consolidated `runtime/table_group_iterator_close_ownership_test.go`, covering both Group implementations without creating another test file.
+- Commits: runtime fix `f4c04a789ae7a23533b388798cd1b6e6a309f6d2`; regression `6820fa5948c81c2de4106c496e90fc31f067e8df`.
+- Validation: pending. No local checkout is available; the exact-HEAD Actions run must execute real jobs before any Go test, gofmt, race, vet, fuzz, Unicode, or benchmark pass is claimed.
+- Remaining: inspect the new push workflow and its Jobs result; run focused Group tests and all repository quality gates when a runner is available. Keep the gates intact and continue source-level work if Actions remains blocked.
+
 ## P10-2254 Distinct pending equality cleanup ownership (2026-12-21)
 
 - Source audit found that `distinctTableIterator.releaseState` dropped `pendingEquality` without closing its retained traversal state. A structural fallback comparison can be interrupted or fail while that state still owns resources.
