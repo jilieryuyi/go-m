@@ -59,3 +59,13 @@
 - [x] Avoid further rapid documentation-only pushes that would continually replace the single pending concurrency slot; batch plan updates with substantive work.
 - [ ] Recheck #25125 job allocation and capture Unit, Static analysis/Race, Unicode, Fuzz and Runner-smoke outcomes when jobs appear. If it remains unallocated, report the external runner queue limitation without marking validation complete.
 - Status: 3/4 checkpoints complete (75%); workflow configuration checked, exact-HEAD CI execution remains outstanding.
+
+
+## P10-2440 — Historical CI failure attribution and exact-HEAD gate (2026-12-22)
+
+- [x] Retrieve workflow #25114 job metadata and logs. It checked out `f4c86226fd2f9c9620489e488e30a15a1600e1c1`, not current main.
+- [x] Confirm historical Unit failed with broad Runtime failures, including Equality cleanup assertions that were subsequently addressed by `afc5a4afc7853e1e4f93e952ed6b9c21fd924a14`; the old Equality test expected retryable cleanup diagnostics to become sticky.
+- [x] Confirm historical Static analysis/Race job also failed with broad cross-module runtime failures on the same old checkout. Unicode and Runner-smoke jobs passed; Fuzz was still in progress when inspected, so no Fuzz conclusion is claimed.
+- [x] Compare the Equality fix: `closeValueEqualityPairTableIterators` now records historical diagnostics only after child cleanup is complete, while retryable child errors remain attempt-local. Existing regressions exercise this ownership distinction.
+- [ ] Re-run all required gates against the current main SHA before attributing any remaining failures or declaring P10-2434–P10-2438 complete.
+- Status: 4/5 checkpoints complete (80%); stale CI evidence is classified, current-HEAD CI remains Pending with no allocated jobs.
