@@ -187,6 +187,24 @@ func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName,
 			m.recordAudit("dependency-release-start", dep.PoolName, dep.Key, dep.Owner, nil)
 			if err := leases[i].Release(cleanupCtx); err != nil {
 				m.recordAudit("dependency-release-failed", dep.PoolName, dep.Key, dep.Owner, err)
+				// Release may report cancellation after its callback completed and
+				// removed the dependency. ResourceLease caches that first result,
+				// so a later parent-cleanup retry must recognize the absent entry
+				// instead of retrying a resource that no longer exists.
+				pool, poolErr := m.Pool(dep.PoolName)
+				dependencyPresent := false
+				if poolErr == nil {
+					for _, status := range pool.ResourceStatuses() {
+						if status.Key == dep.Key {
+							dependencyPresent = true
+							break
+						}
+					}
+				}
+				if !dependencyPresent {
+					m.recordAudit("dependency-release-recovered", dep.PoolName, dep.Key, dep.Owner, nil)
+					continue
+				}
 				retryErr := m.RetryCleanup(cleanupCtx, dep.PoolName, dep.Key)
 				if retryErr != nil {
 					failures = append(failures, fmt.Errorf("dependency %s/%s: %w", dep.PoolName, dep.Key, errors.Join(err, retryErr)))

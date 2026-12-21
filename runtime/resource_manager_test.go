@@ -332,6 +332,46 @@ func TestResourceManagerDependencyCycleRejected(t *testing.T) {
 	if stats := manager.Stats(); stats.ActiveLeases != 0 { t.Fatalf("cycle rejection leaked leases: %+v", stats) }
 }
 
+func TestResourceManagerDependencyCleanupCancellationCanBeRetried(t *testing.T) {
+	manager := NewResourceManager()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var dependencyCalls, primaryCalls atomic.Int32
+	lease, _, err := manager.AcquireWithDependencies(context.Background(), "app", "primary", "owner", []ResourceDependency{
+		{PoolName: "infra", Key: "dependency", Factory: func(context.Context) (any, func(context.Context) error, error) {
+			return "dependency", func(context.Context) error {
+				dependencyCalls.Add(1)
+				cancel()
+				return nil
+			}, nil
+		}},
+	}, func(context.Context) (any, func(context.Context) error, error) {
+		return "primary", func(context.Context) error {
+			primaryCalls.Add(1)
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("primary Release error = %v, want context.Canceled", err)
+	}
+	if stats := manager.Stats(); stats.Entries != 1 || stats.FailedCleanup != 1 {
+		t.Fatalf("stats after canceled dependency cleanup = %+v, want only retryable primary retained", stats)
+	}
+	if err := manager.RetryCleanup(context.Background(), "app", "primary"); err != nil {
+		t.Fatalf("retry primary cleanup after dependency already completed: %v", err)
+	}
+	if got := dependencyCalls.Load(); got != 1 {
+		t.Fatalf("dependency cleanup calls = %d, want 1", got)
+	}
+	if got := primaryCalls.Load(); got != 1 {
+		t.Fatalf("primary cleanup calls = %d, want 1", got)
+	}
+	if stats := manager.Stats(); stats.Entries != 0 || stats.ActiveLeases != 0 || stats.FailedCleanup != 0 {
+		t.Fatalf("stats after recovery = %+v, want all resources drained", stats)
+	}
+}
+
 func TestResourceManagerDependencyAcquisitionFailureRollsBackEarlierDependencies(t *testing.T) {
 	manager := NewResourceManager()
 	var cleanup atomic.Int32

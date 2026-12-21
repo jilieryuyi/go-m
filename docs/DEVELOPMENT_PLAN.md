@@ -1201,3 +1201,12 @@
 - [x] Add colocated Release and RetryCleanup regressions where callbacks cancel their context and then return success.
 - [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit, Vet, Race and configured CI validation on exact HEAD; inspect jobs/logs and repair actionable failures.
 - Status: 3/4 checkpoints complete (75%); implementation and regression committed, exact-HEAD validation pending.
+
+
+## P10-2516 — Recover dependency cleanup completed before cancellation was reported (2026-12-22)
+
+- [x] Trace ResourceManager dependency cleanup retries after ResourceLease.Release begins propagating post-callback context cancellation.
+- [x] Detect when a dependency's Release returned an error but its resource entry has already been removed; treat that dependency as completed instead of attempting a retry against a nonexistent entry.
+- [x] Add a colocated regression: dependency cleanup cancels its context and succeeds, primary cleanup remains retryable, and a later manager retry completes without invoking dependency cleanup twice.
+- [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, Vet, Race and configured CI validation on exact HEAD; inspect jobs/logs and fix actionable failures.
+- Status: 3/4 checkpoints complete (75%); implementation and regression committed, exact-HEAD validation pending.

@@ -561,3 +561,11 @@
 - Both paths now snapshot ctx.Err() immediately after callback completion, finalize the actual cleanup result (remove on success; retain cleanup failure on error), and return errors.Join(cleanupErr, ctxErr). A completed cleanup is not incorrectly marked failed or invoked twice.
 - Added one colocated test with Release and RetryCleanup subtests that cancel from inside a successful cleanup callback and verify context.Canceled is reported while the resource is removed.
 - No new test file. Exact-HEAD formatting and CI validation pending. P10-2515: 3/4 (75%).
+
+
+## 2026-12-22 continuation — P10-2516 dependency cleanup cancellation retry
+
+- Found an interaction introduced by P10-2515: ResourceLease.Release caches its cancellation result with sync.Once even when cleanup completed and removed the entry. AcquireWithDependencies previously interpreted that cached error as an incomplete dependency and retried cleanup by key; the retry then failed because the dependency no longer existed, potentially keeping the primary resource failed indefinitely.
+- Dependency cleanup now checks the owning pool's resource statuses after a failed Release. If the dependency entry is absent, it records the dependency as recovered and avoids retrying a nonexistent resource. Existing retry behavior remains for entries still present.
+- Added TestResourceManagerDependencyCleanupCancellationCanBeRetried in runtime/resource_manager_test.go. It verifies cancellation is surfaced, the primary remains retryable, a later retry drains the primary, and dependency cleanup is not invoked twice.
+- No new test file. Exact-HEAD gofmt and CI validation pending. P10-2516: 3/4 (75%).

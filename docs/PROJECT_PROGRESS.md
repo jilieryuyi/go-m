@@ -450,3 +450,11 @@
 - Cleanup state still follows the callback result: successful cleanup removes the entry; a genuine cleanup error remains retryable. The context error is reported separately via errors.Join.
 - Added both regressions to runtime/resource_pool_test.go; no additional test file. Exact-HEAD CI remains pending.
 - P10-2515: 3/4 (75%).
+
+
+## 2026-12-22 — P10-2516 dependency cleanup cancellation retry
+
+- Fixed the dependency-cleanup retry path for the new post-callback cancellation reporting behavior: a cached Release cancellation may describe an already-removed dependency, not a failed cleanup.
+- ResourceManager now checks the dependency pool's live statuses before attempting RetryCleanup; an absent dependency is considered completed, while present failed resources continue through the established retry path.
+- Added a regression beside existing AcquireWithDependencies tests. No new test file. Exact-HEAD validation pending.
+- P10-2516: 3/4 (75%).
