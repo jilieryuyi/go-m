@@ -1014,3 +1014,68 @@ func TestWALRetentionQuarantineSetupReportsCleanupFailureV1(t *testing.T) {
 		}
 	}
 }
+
+
+func TestWALRetentionQuarantineDirectoryCleanupRetryV1(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "retry-cleanup.wal")
+	data := []byte("verified segment whose empty quarantine needs retry")
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "retry-cleanup", FileName: filepath.Base(path),
+		ByteSize: uint64(len(data)), SHA256: sha256.Sum256(data),
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cleanupErr := errors.New("injected empty quarantine removal failure")
+	failedCleanup := false
+	remove := func(removePath string) error {
+		if filepath.Base(filepath.Dir(removePath)) == filepath.Base(dir) &&
+			strings.HasPrefix(filepath.Base(removePath), ".wal-retention-quarantine-") &&
+			!failedCleanup {
+			failedCleanup = true
+			return cleanupErr
+		}
+		return os.Remove(removePath)
+	}
+	removed, err := quarantineAndRemoveVerifiedWALSegmentV1(
+		path, segment, info, os.Rename, remove,
+		syncResourceRecoveryTaskConsumerWALDirectoryV1,
+	)
+	if removed || !errors.Is(err, cleanupErr) {
+		t.Fatalf("finalization result removed=%v err=%v, want quarantine cleanup failure", removed, err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("segment should remain unlinked while empty quarantine awaits cleanup: %v", err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || !entries[0].IsDir() ||
+		!strings.HasPrefix(entries[0].Name(), ".wal-retention-quarantine-") {
+		t.Fatalf("expected one recoverable empty quarantine directory, got %v", entries)
+	}
+
+	found, err := recoverQuarantinedWALRetentionSegmentV1(
+		dir, segment, os.Rename, remove,
+		syncResourceRecoveryTaskConsumerWALDirectoryV1,
+	)
+	if err != nil {
+		t.Fatalf("retry did not retire empty quarantine directory: %v", err)
+	}
+	if found {
+		t.Fatal("empty quarantine cleanup reported a recovered segment")
+	}
+	entries, err = os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("empty quarantine directory survived successful retry: %v", entries)
+	}
+}
