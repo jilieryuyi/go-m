@@ -2331,3 +2331,12 @@
 - [x] Add colocated regressions for lease admission and reader counting against symlinked directories.
 - [ ] Run gofmt, focused WAL Reader Lease/Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; fix actionable failures.
 - Status: 3/4 checkpoints complete (75%); implementation `3c027d17ded964cbaebd2b63a95574b38bf0321a`, regressions `c6b7d4e2bd3a5473cb5386069c1a322cff0d1505`, runner-backed validation pending.
+
+
+## P10-2645 — Reject unsafe WAL retention fence directories (2026-12-22)
+
+- [x] Validate the retention root with `Lstat` after directory creation and require a real directory, rejecting symlink and regular-file roots.
+- [x] Fail before creating `.wal-retention.lock` when the configured root is unsafe.
+- [x] Add colocated regressions for symlinked and non-directory retention roots.
+- [ ] Run gofmt, focused WAL Retention Intent/Executor/Reader Lease tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; fix actionable failures.
+- Status: 3/4 checkpoints complete (75%); implementation `e50d3f7f9e83fcd7aae51f8fbae6917b440d99e0`, regressions `b7c758a1b60791284e1d5ab2ba038d329cd29877`, runner-backed validation pending.
