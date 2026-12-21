@@ -3010,3 +3010,13 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - The constructor now reuses the precomputed schema index, reserves the temporary copied/sorted lazy-field staging slice before validation, and releases that temporary charge after validation.
 - The consolidated regression in `runtime/table_iterator_test.go` covers insufficient staging budget, constructor rollback, staging refund, and thunk laziness.
 - Formatting was corrected in P10-2350. Focused and full executable test results remain pending; do not mark this item complete until Unit Tests, Vet, Race, Fuzz, pinned Unicode, and exact-HEAD CI have inspectable results.
+
+
+## P10-2350 follow-up — Restore valid workflow and verify corrected fuzz selector (2026-12-21)
+
+- A first workflow edit accidentally truncated the shell command because the replacement string contained JavaScript's special `$'` replacement token. The resulting workflow commits #24721–#24723 were invalid and failed before creating jobs; they are not source-test results.
+- Restored the complete workflow from the known-good pre-edit revision and applied the exact fuzz selector using a callback replacement, preserving the full command and the other fuzz campaigns.
+- Added two more assertions to the existing deferred-row constructor regression: rejected staging-budget validation must not force either thunk, and a deferred row with an unknown field must fail with complete byte-accounting rollback while keeping its thunk pending. No new test file.
+- The corrected workflow is present on main. Push run #24725 (run ID `50734225346`, code commit `542e88826dd54c605f25d435dd08fb2c3cf6b3f9`) is Pending with no job records at the latest check. Exact-HEAD gofmt/tests/Race/Fuzz/Unicode remain unverified.
+- Earlier Race job in #24718 did execute on pre-format-fix commit `f944476` and failed many Runtime assertions before the package's 10-minute test timeout; the log contained no `WARNING: DATA RACE` marker. Failures clustered around Equality cleanup diagnostics/ownership and Group/Join retained-budget cleanup. This is real failing test evidence, not a pass; triage it against the corrected current HEAD after normal Unit Tests start.
+- Progress for P10-2349: source change plus consolidated tests now cover insufficient staging budget, successful staging refund, constructor rollback on invalid deferred fields, and thunk laziness. Executable validation remains pending.
