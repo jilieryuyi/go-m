@@ -479,9 +479,10 @@ func TestValueEqualityTableEOFReportsCloseDiagnosticAfterCleanupRecovery(t *test
 }
 
 
-// When both Table cursors report independent retryable Close diagnostics at
-// EOF, terminalization must preserve both causes while retrying each cursor
-// exactly once and releasing the shared retained-frame reservation.
+// When the left Table cursor reports a retryable Close diagnostic while
+// surfacing EOF, terminalization must preserve both cursor diagnostics. The
+// left cursor gets one cleanup retry; the unread right cursor is closed once
+// during unwind. Both owners must be released with the shared frame reservation.
 func TestValueEqualityTableEOFPreservesBothCursorCloseDiagnostics(t *testing.T) {
 	leftFailure := errors.New("left table EOF Close diagnostic")
 	rightFailure := errors.New("right table EOF Close diagnostic")
@@ -511,8 +512,8 @@ func TestValueEqualityTableEOFPreservesBothCursorCloseDiagnostics(t *testing.T) 
 	if equal || !errors.Is(err, leftFailure) || !errors.Is(err, rightFailure) {
 		t.Fatalf("EOF equality = (%t, %v), want both independent Close diagnostics", equal, err)
 	}
-	if leftIterator.calls != 2 || rightIterator.calls != 2 {
-		t.Fatalf("Close retry counts = (%d,%d), want exactly two each", leftIterator.calls, rightIterator.calls)
+	if leftIterator.calls != 2 || rightIterator.calls != 1 {
+		t.Fatalf("Close attempt counts = (%d,%d), want left EOF close plus retry and one right unwind close", leftIterator.calls, rightIterator.calls)
 	}
 	if leftIterator.pending || rightIterator.pending {
 		t.Fatalf("cursor cleanup still pending: left=%t right=%t", leftIterator.pending, rightIterator.pending)
@@ -525,7 +526,7 @@ func TestValueEqualityTableEOFPreservesBothCursorCloseDiagnostics(t *testing.T) 
 	if !errors.Is(retryErr, leftFailure) || !errors.Is(retryErr, rightFailure) {
 		t.Fatalf("terminal retry = %v, want both historical diagnostics", retryErr)
 	}
-	if leftIterator.calls != 2 || rightIterator.calls != 2 {
+	if leftIterator.calls != 2 || rightIterator.calls != 1 {
 		t.Fatalf("terminal retry replayed Close: calls=(%d,%d)", leftIterator.calls, rightIterator.calls)
 	}
 }
