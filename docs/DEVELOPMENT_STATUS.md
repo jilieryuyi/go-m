@@ -622,3 +622,10 @@
 - Found that ResourceManager.Close rechecked cancellation after acquiring closeGate but not after acquiring m.mu. Cancellation during mutex contention could therefore set m.closed and record manager-close despite the caller's canceled context.
 - Added an under-lock ctx.Err() guard before the shutdown state transition, matching the ResourcePool.Close cancellation boundary.
 - Added TestResourceManagerCloseChecksCancellationAfterLockWait in the existing resource_manager_test.go, reusing the package-level observed context helper; it verifies cancellation prevents both manager closure and the manager-close audit event. No new test file. P10-2524: 3/4 (75%); exact-HEAD validation pending.
+
+
+## 2026-12-22 continuation — P10-2525 dependency cleanup lookup after manager shutdown
+
+- Found a shutdown-only lookup flaw in AcquireWithDependencies cleanup: ResourceManager.Close marks the manager closed before closing pools, while the dependency error path called Pool(), which rejects all access once closed. That hid an existing dependency entry and could incorrectly emit dependency-release-recovered.
+- Changed the recovery path to read only the existing pool pointer from m.pools under m.mu, then inspect its resource statuses. This does not create pools and remains safe after shutdown begins.
+- Added TestResourceManagerCloseDoesNotHideFailedDependencyPool in the existing resource_manager_test.go. It exercises a persistent dependency cleanup failure, checks the expected retry attempts, rejects a false recovered audit, and verifies retained failed entries. No new test file. P10-2525: 3/4 (75%); exact-HEAD validation pending.
