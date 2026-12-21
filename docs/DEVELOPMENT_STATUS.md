@@ -1579,3 +1579,13 @@
 - Added regressions for mismatch rejection, matching acceptance, and legacy anchored-intent acceptance in the existing Intent test file. No new test file.
 - Commits: Intent validation/identity/digest `e58ac90c61993165234ddd3f4a88893764a4a87d` and `9eed454eda04b233424237dfcc3da57de144cc76`; executor `1a9a9b881cc3a25cf677066eb2b6cfe7cadf081c`; tests `7b4496a700535a60b5370403b8f7f5c757aa7ccb` and `4386b70c8a814a8cc1fdcc40e82129c7a6a5f7ae`.
 - P10-2687: 4/5 (80%). gofmt, focused Go tests, Runtime Unit/Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain unverified.
+
+## 2026-12-22 continuation — P10-2688 Finalizer quarantine recovery
+
+- Audit confirmed the Finalizer already fenced retention and readers, checked the exact target Manifest digest when present, refused Manifest-referenced selected IDs/names, checked regular-file status and segment size/SHA-256, and atomically moved candidates into a private quarantine before unlink.
+- Found two crash/TOCTOU gaps: a process crash after rename but before unlink left a selected segment stranded in `.wal-retention-quarantine-*`, while a retry saw the original pathname missing and could advance the intent; and content could be modified in-place on the same inode after the pre-move hash read but before unlink.
+- The quarantine path now reopens and revalidates the moved inode's regular-file identity, byte size and SHA-256 immediately before unlink. It synchronizes the quarantine directory after unlink and synchronizes parent namespace changes before removing quarantine directories.
+- Finalizer retry now scans quarantine directories for the exact selected filename, verifies the candidate against immutable size/SHA-256 using a stable file descriptor and rechecked inode, then safely completes removal. Empty crash leftovers are retired; unrelated nonempty quarantine directories are preserved.
+- Added tests in the existing `runtime/resource_scheduler_consumer_coordination_wal_retention_finalize_v1_test.go` for crash-stranded file recovery, mismatch preservation, and same-inode post-move mutation. No new test file.
+- Commits: finalizer crash recovery `a4d304cf1ac01b74c8ae84f844db3b52419a5e24`; preserve unrelated quarantines `8174fb88ec3bbd0aff43042f8e5fa406ebac7f4c`; moved-inode revalidation `f82f7207a66c9d6423a61cb613b88aa6041f2eef`; regressions `3427866d117430b4efeb262344824568804b9e1b` and `1331422438b31490056f5fe9218d03201f91b8cc`; quarantine durability follow-up `b477c096529f49a6156df7aa67805dc010c237c9`.
+- P10-2688: 5/6 (83%). gofmt, focused Go tests, Runtime Unit/Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain unverified.
