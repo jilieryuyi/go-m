@@ -430,7 +430,7 @@ func TestStreamJoinCloseDoesNotCacheRetryableChildCleanupError(t *testing.T) {
 // A closed Join must keep reporting a pending nested equality cleanup even
 // when the caller context is cancelled. Once cleanup is retried successfully,
 // the clean closed iterator must still observe caller cancellation.
-func func TestStreamJoinClosedNextPrioritizesPendingEqualityCleanupBeforeCancellation(t *testing.T) {
+func TestStreamJoinClosedNextPrioritizesPendingEqualityCleanupBeforeCancellation(t *testing.T) {
 	cleanupErr := errors.New("nested join equality cleanup pending before cancellation")
 	ctx := NewEvaluationContext()
 	reservation := newRetainedByteReservation(ctx)
