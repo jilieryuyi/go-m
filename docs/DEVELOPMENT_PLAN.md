@@ -5072,3 +5072,11 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Update the existing directory-replacement regression test to assert the replacement directory remains untouched.
 - [ ] Run gofmt, focused lifecycle-gate tests, race tests, and all exact-HEAD CI gates.
 - Status: code and regression test committed; hosted execution is pending.
+
+
+## P10-2396 lifecycle-gate CI allocation follow-up (2026-12-21)
+
+- [x] Query the Push workflow for the pinned-directory lifecycle-gate implementation and regression checkpoint (`45a94af330be8e6d9c66cc61a4d2fa974b081edc`).
+- [x] Record Go workflow #24939 / run `50792590315` as Pending at inspection.
+- [ ] Recheck job allocation; inspect and repair gofmt, compile, focused test, Unit, Vet, Race, Fuzz, Unicode and runner-smoke failures once jobs are available.
+- Status: no job records are currently exposed for the pending run; execution remains unverified.
