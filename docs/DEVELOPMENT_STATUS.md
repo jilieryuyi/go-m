@@ -4234,3 +4234,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Rechecked the iterator compile correction in `runtime/table_iterator_test.go`: `rowBytes` now uses an explicit `int64(...)` conversion, preserving the intended 202-byte accounting expectation. The existing iterator test file contains the regression among its other lifecycle tests; no new file or production edit is justified by this source review.
 - Recounted the consolidated groups: delayed Table.Buffer has 31 top-level tests in its existing file; ValueEquality staggered cleanup has 14 in its existing file. These are inventory counts only, not test-pass claims.
 - No new exact-HEAD job logs are available. Focused tests, full Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner-smoke acceptance remain open on the current main SHA. No CI gate or assertion was weakened.
+
+
+## 2026-12-21 continuation — Distinct comparer regression formatting cleanup
+
+- Updated the existing `runtime/table_distinct_comparer_budget_retry_test.go` in place, expanding compact one-line `if` blocks into standard multi-line control blocks. The three comparer budget, cancellation-retry and panic-terminal regressions remain together; assertions, callback counts, resource accounting and test behavior were not changed. No test file was added or removed.
+- This is a narrow source-formatting cleanup, not a claim that canonical `gofmt` has been run. P10-2423 and P10-2425 now each record 4/6 checkpoints (67%); canonical gofmt, focused comparer execution and all exact-HEAD CI gates remain open.
+- Formatting cleanup commit: `55b424e52f31c183228cbc76e156baf6dd3872a0`. Development-plan reconciliation commit: `841e0b022e8f9243c85eacc1b3249eda712735b6`.
+- No production code or test assertions changed. Do not infer test success from this edit; inspect the new exact-main workflow and obtain real Unit, Vet, Race, Fuzz, pinned Unicode and Runner-smoke evidence before closing the work items.
