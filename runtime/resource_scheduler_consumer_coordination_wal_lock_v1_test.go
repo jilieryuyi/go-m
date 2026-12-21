@@ -354,6 +354,36 @@ func TestWALCoordinationLockV1RequiresLifecycleGateForRelease(t *testing.T) {
 	if err := os.Remove(path); err != nil { t.Fatal(err) }
 }
 
+func TestWALCoordinationLockV1ReleaseReportsLifecycleGateReleaseFailure(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".wal-rotation.lock")
+	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantErr := errors.New("injected lifecycle gate release failure")
+	lock.ops.acquireGate = func(string) (func() error, error) {
+		return func() error { return wantErr }, nil
+	}
+	directorySyncs := 0
+	lock.ops.syncDirectory = func(string) error {
+		directorySyncs++
+		return nil
+	}
+
+	if err := lock.release(); !errors.Is(err, wantErr) {
+		t.Fatalf("release did not preserve lifecycle gate release error: %v", err)
+	}
+	if lock.file != nil {
+		t.Fatal("lock descriptor remained open after release")
+	}
+	if directorySyncs != 1 {
+		t.Fatalf("directory sync calls = %d, want 1", directorySyncs)
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("lock path remains after successful unlink: %v", err)
+	}
+}
+
 func TestWALCoordinationLockV1UsesLifecycleGateForCreateAndRelease(t *testing.T) {
 	path := filepath.Join(t.TempDir(), ".wal.lock")
 	ops := defaultFileResourceRecoveryTaskConsumerWALLockOpsV1()

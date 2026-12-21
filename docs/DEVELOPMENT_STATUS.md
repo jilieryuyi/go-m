@@ -1181,3 +1181,9 @@
 
 - Removed the 20ms scheduling assumption from P10-2606. Each of the 12 waiters now has an observed context; the initial factory is released only after every caller evaluates Done while waiting on the in-flight entry.
 - Updated the existing ResourcePool test only; no new files or production changes. Runner-backed validation remains pending.
+
+
+## P10-2609 — WAL lock lifecycle-gate release error propagation
+
+- Added a focused regression for the final release-gate callback returning an error after the lock has been safely unlinked. The test verifies that the error remains visible while descriptor closure, directory sync, and unlink have still occurred.
+- Added to the existing WAL lock test file; no production changes or new test files. Runner-backed validation remains pending.

@@ -2008,3 +2008,11 @@
 - [x] Hold the initial factory until all 12 waiters have entered the in-flight wait branch.
 - [ ] Run gofmt, focused ResourcePool tests, Runtime Unit/Race and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); synchronization hardening authored, execution pending.
+
+
+## P10-2609 — WAL lock lifecycle-gate release error propagation (2026-12-22)
+
+- [x] Cover failure returned while releasing the lifecycle gate after WAL lock unlink.
+- [x] Assert lock descriptor closure, directory durability sync, path removal, and preservation of the gate-release error.
+- [ ] Run gofmt, focused WAL lock tests, Runtime Unit/Race and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); regression authored, execution pending.

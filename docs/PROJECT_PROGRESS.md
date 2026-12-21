@@ -976,3 +976,8 @@
 ## 2026-12-22 — Deterministic multi-waiter synchronization
 
 - Hardened the 12-waiter ResourcePool factory-panic regression by synchronizing on every caller entering the in-flight wait branch instead of sleeping for an arbitrary duration. Authored, not executed.
+
+
+## 2026-12-22 — WAL lock gate-release failure coverage
+
+- Added coverage for an error returned by the lifecycle gate release callback after WAL lock removal. It checks the reported error and confirms the lock is closed, directory sync is attempted, and the path is absent. Authored, not executed.
