@@ -940,12 +940,13 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				if err != nil {
 					pair.leftTableIterator = leftIterator
 					closeErr := closeValueEqualityPairTableIterators(pair, &state.cleanupErr)
-					if closeErr != nil {
+					if closeErr != nil && pair.leftTableIterator != nil {
 						// Preserve the first cleanup diagnostic even when the child
 						// explicitly retains ownership for a later Close retry. A
 						// successful retry may release the resource, but it must not
 						// erase the fact that this comparison encountered cleanup
 						// failure; finish() folds this into its stable terminal result.
+						// Completed children are already recorded by the shared helper.
 						state.cleanupErr = appendTableIteratorCloseError(state.cleanupErr,
 							fmt.Errorf("left table iterator close after right iterator open failure: %w", closeErr))
 					}
