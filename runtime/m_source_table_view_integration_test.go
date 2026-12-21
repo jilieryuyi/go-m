@@ -442,6 +442,19 @@ func TestMSourceTableViewOnDistinctInterceptsDistinct(t *testing.T) {
 	}
 }
 
+func TestMSourceTableViewOnDistinctRejectsIncompatibleSchemaAndFallsBack(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1, name = "a"], [id = 1, name = "b"], [id = 2, name = "c"]}),
+		wrong = Table.FromRecords({[other = 9]}),
+		view = Table.View(base, [OnDistinct = (columns as list) => wrong])
+	in
+		Table.RowCount(Table.Distinct(view, {"id"}))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "2" {
+		t.Fatalf("OnDistinct incompatible-schema fallback result=%v, want 2", value)
+	}
+}
+
 func TestMSourceTableViewOnDistinctFailureFallsBack(t *testing.T) {
 	source := `let
 		base = Table.FromRecords({[id = 1, name = "a"], [id = 1, name = "b"], [id = 2, name = "c"]}),

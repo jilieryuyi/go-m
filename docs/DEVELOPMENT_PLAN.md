@@ -266,3 +266,11 @@
 - [x] Add an M-source regression beside existing OnSelectColumns cases: a handler returns a table with the wrong column; the projection must reject it and run the local SelectColumns fallback.
 - [ ] Run gofmt, focused Table.View/SelectColumns tests and the full CI matrix on the exact resulting main SHA.
 - Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.
+
+
+## P10-2464 — Table.View OnDistinct incompatible-schema fallback (2026-12-22)
+
+- [x] Confirm OnDistinct uses the shared operation adapter with the source view schema as the expected output schema.
+- [x] Add an M-source regression alongside existing OnDistinct cases: a handler returning an unrelated schema must be rejected and local distinct must preserve the two unique rows.
+- [ ] Run gofmt, focused Table.View/Distinct tests and the complete CI matrix against the exact main SHA.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.

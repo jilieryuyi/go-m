@@ -140,3 +140,11 @@
 - Test remains colocated with existing Table.View M-source integration cases.
 - Exact-HEAD CI remains pending; no test pass is claimed.
 - P10-2463: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2464 OnDistinct incompatible-schema fallback
+
+- Added M-source coverage for rejecting an OnDistinct handler result with an incompatible schema and falling back to the local Table.Distinct operation.
+- Kept the regression with existing Table.View cases; no additional test file or production change.
+- GitHub Actions #25185 for the preceding SHA was Pending with zero Jobs when checked; this commit's exact-HEAD CI remains pending.
+- P10-2464: 2/3 (67%).

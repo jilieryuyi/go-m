@@ -145,3 +145,10 @@
 - Added an M-source regression in the existing Table.View integration file. The OnSelectColumns handler returns an incompatible table schema; the operation must reject it and produce the requested local projection.
 - No production code or new test file; exact-HEAD test execution remains pending.
 - P10-2463: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2464 OnDistinct schema fallback
+
+- Added a regression to the existing Table.View M-source integration test file. An OnDistinct callback returns a table with a different column; the adapter must reject it and execute local distinct, retaining the two unique rows.
+- No production change or new test file. Exact-HEAD validation remains pending.
+- P10-2464: 2/3 (67%).
