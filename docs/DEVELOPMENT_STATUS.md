@@ -1,3 +1,13 @@
+## P10-2282 — Nested equality context-transfer and buffered-child recovery audit (2026-12-21)
+
+- Reviewed `valueEqualityState.Next` cancellation-before-transfer ordering and `pendingReservation.Transfer(context)`.
+- Traced reservation acquisition before child-frame publication, frame refund before stack mutation, and reservation retention while nested Table iterators remain owned.
+- Reviewed List one-sided item buffering, Table one-sided row buffering, Record field lookup retry boundaries, and Table EOF cleanup.
+- No new production defect was confirmed in this audit; no speculative runtime changes were made. A mixed List/Record/Table context-switch regression remains planned pending coverage-gap confirmation.
+- Plan commit: `230f105a43b76ece77a51ced5aea41b9598fe15a`.
+- Latest pre-audit Go workflow #24450 for HEAD `ebc90506` remains pending and the Jobs API returns an empty list; combined status has no checks. This is a scheduling/visibility state, not a test pass or code failure.
+- No local gofmt or executable Go test/race/vet/fuzz/Unicode validation has been run in this environment.
+
 ## P10-2281 validation and formatting follow-up (2026-12-21)
 
 - Reviewed the repository Go workflow: it gates on `gofmt -l $(git ls-files '*.go')`, `go test -count=1 ./...`, `go vet ./...`, `go test -race -count=1 ./...`, pinned Unicode table generation, and multiple fuzz campaigns.
