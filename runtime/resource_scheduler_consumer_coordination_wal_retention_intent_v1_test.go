@@ -297,6 +297,7 @@ func TestWALRetentionIntentV1AnchorIsPartOfImmutableIdentity(t *testing.T) {
 		CreatedAt: intent.CreatedAt,
 	}
 	anchor.AnchorHash = canonicalWALRetentionAnchorHashV1(anchor)
+	intent.WALPrefixHash = anchor.WALPrefixHash
 	intent.Anchor = anchor
 	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil {
 		t.Fatalf("save anchored intent: %v", err)
@@ -420,5 +421,29 @@ func TestWALRetentionIntentV1RetriesPublishedPhaseAfterDirectorySyncFailure(t *t
 	}
 	if confirmed != published {
 		t.Fatalf("retry changed durable phase: got %+v want %+v", confirmed, published)
+	}
+}
+
+
+func TestWALRetentionIntentV1RejectsAnchorPrefixDigestMismatch(t *testing.T) {
+	intent := validWALRetentionIntentForTestV1()
+	anchor := ResourceRecoveryTaskConsumerWALRetentionAnchorV1{
+		Version: resourceRecoveryTaskConsumerWALRetentionAnchorVersionV1,
+		StreamID: intent.StreamID,
+		ThroughSequence: intent.CheckpointThroughSequence,
+		WALPrefixHash: [32]byte{8},
+		CheckpointRevision: intent.CheckpointRevision,
+		SnapshotRevision: intent.SnapshotRevision,
+		ManifestGeneration: intent.TargetManifestGeneration,
+		CreatedAt: intent.CreatedAt,
+	}
+	anchor.AnchorHash = canonicalWALRetentionAnchorHashV1(anchor)
+	intent.Anchor = anchor
+	if err := ValidateResourceRecoveryTaskConsumerWALRetentionIntentV1(intent); err == nil || !strings.Contains(err.Error(), "prefix digest") {
+		t.Fatalf("intent with unbound Anchor prefix digest error=%v, want prefix digest mismatch", err)
+	}
+	intent.WALPrefixHash = anchor.WALPrefixHash
+	if err := ValidateResourceRecoveryTaskConsumerWALRetentionIntentV1(intent); err != nil {
+		t.Fatalf("intent with matching Anchor prefix digest rejected: %v", err)
 	}
 }
