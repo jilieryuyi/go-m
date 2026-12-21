@@ -1,3 +1,12 @@
+## P10-2317 — Retry only the failed nested Equality cleanup child
+
+- [x] Reuse the existing Group/Equality iterator fixture with one transient left-child Close error and a successful right-child Close.
+- [x] Verify retry invokes only the failed child, preserves factory counts, and remains idempotent.
+- [ ] Run gofmt, focused Group/Equality tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (67%); executable validation pending.
+
+See `docs/P10-2317.md`.
+
 ## P10-2316 — Retry transient nested Equality cleanup failures
 
 - [x] Extend the existing Group/Equality test iterator fixture with a one-shot Close failure.
