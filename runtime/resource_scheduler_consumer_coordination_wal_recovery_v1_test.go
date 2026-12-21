@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"os"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -413,5 +414,51 @@ func TestWALSegmentRetentionProofRejectsMismatchedCommitterStream(t *testing.T) 
 	const want = "WAL committer stream ID \"stream-b\" does not match segment proof stream \"stream-a\""
 	if err == nil || err.Error() != want {
 		t.Fatalf("BuildSegmentRetentionProof error = %v, want %q", err, want)
+	}
+}
+
+func TestWALSegmentRetentionProofV1VerifiesSealedStreamAgainstCheckpoint(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	manifestStore, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
+	if err != nil { t.Fatal(err) }
+	frames := []ResourceRecoveryTaskConsumerWALFrameV1{
+		{Sequence: 1, Payload: []byte("segment-one")},
+		{Sequence: 2, Payload: []byte("segment-two")},
+	}
+	data := encodeWALRecoveryFramesForTest(t, frames...)
+	segment, err := WriteSealedResourceRecoveryTaskConsumerWALSegmentV1(dir, "sealed-1", "sealed-1.wal", data)
+	if err != nil { t.Fatal(err) }
+	if err := os.WriteFile(filepath.Join(dir, "active-3.wal"), nil, 0600); err != nil { t.Fatal(err) }
+	manifest, err := manifestStore.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	manifest.Generation++
+	manifest.Segments = []ResourceRecoveryTaskConsumerWALSegmentV1{segment}
+	manifest.ActiveSegmentID = "active-3"
+	manifest.ActiveFileName = "active-3.wal"
+	manifest.ActiveFirstSequence = 3
+	if err := manifestStore.CompareAndSwap(ctx, 0, manifest); err != nil { t.Fatal(err) }
+
+	coordinationStore, token := newV2OwnershipFixture(t)
+	coordination, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(coordinationStore)
+	if err != nil { t.Fatal(err) }
+	if err := coordination.ActivateOwnership(ctx, token); err != nil { t.Fatal(err) }
+	committer, err := NewResourceRecoveryTaskConsumerWALCommitterV1(&testWALAppenderV1{}, coordination)
+	if err != nil { t.Fatal(err) }
+	committer.StreamID = "proof-stream"
+	recovery := &ResourceRecoveryTaskConsumerWALRecoveryV1{
+		Committer: committer,
+		Resolver: func(frame ResourceRecoveryTaskConsumerWALFrameV1) (ResourceRecoveryTaskConsumerWALReplayTargetV1, error) {
+			return ResourceRecoveryTaskConsumerWALReplayTargetV1{Token: token, EffectID: "proof-" + string(rune('0'+frame.Sequence))}, nil
+		},
+	}
+	if _, err := recovery.RecoverAndCheckpoint(ctx, "proof-stream", data); err != nil { t.Fatal(err) }
+	proof, err := recovery.BuildSegmentRetentionProof(ctx, "proof-stream", manifestStore, dir, segment.ID)
+	if err != nil { t.Fatalf("BuildSegmentRetentionProof: %v", err) }
+	if proof.StreamID != "proof-stream" || proof.SegmentID != segment.ID ||
+		proof.ManifestGeneration != manifest.Generation || proof.FirstSequence != 1 || proof.LastSequence != 2 ||
+		proof.FrameCount != 2 || proof.SegmentSHA256 != segment.SHA256 ||
+		proof.CheckpointRevision == 0 || proof.SnapshotRevision < proof.CheckpointRevision || proof.ProofHash == ([32]byte{}) {
+		t.Fatalf("invalid segment retention proof: %+v", proof)
 	}
 }

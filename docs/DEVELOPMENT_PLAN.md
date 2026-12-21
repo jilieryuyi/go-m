@@ -1935,3 +1935,12 @@
 - [x] Keep the regression with the existing WAL recovery integration tests; no new test file.
 - [ ] Run gofmt, the focused WAL recovery test, Runtime Unit/Race, and exact-HEAD CI; record runner results without inferring success from queued jobs.
 - Status: 3/4 checkpoints complete (75%); stream-binding regression authored, execution remains pending.
+
+
+## P10-2601 — WAL segment retention proof integration acceptance (2026-12-22)
+
+- [x] Add a positive end-to-end test in the existing WAL recovery test file: write a sealed two-frame segment, publish its manifest inventory, commit the same stream's fenced effects, and checkpoint the stream.
+- [x] Assert the segment proof binds stream/segment identity, manifest generation, sequence range, frame count, file digest, checkpoint/snapshot revisions, and a non-zero proof hash.
+- [x] Reuse existing WAL recovery and segment test files; no new test file.
+- [ ] Run gofmt, focused WAL recovery tests, Runtime Unit/Race and exact-HEAD CI; do not mark acceptance complete before execution.
+- Status: 3/4 checkpoints complete (75%); positive integration coverage authored, runner-backed execution pending.

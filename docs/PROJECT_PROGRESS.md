@@ -925,3 +925,10 @@
 - Added a regression in the existing WAL recovery integration test file to ensure a stream-bound committer cannot construct a segment proof for another stream.
 - The test asserts the precise mismatch diagnostic and exercises the guard before manifest/file access. No production code or new test file was added.
 - The current base workflow #25509 is Pending with zero jobs; the new commit will require its own exact-HEAD validation. No test pass is claimed and the whole-project estimate is unchanged because this is acceptance coverage, not a newly delivered capability.
+
+
+## 2026-12-22 — WAL segment retention proof integration acceptance
+
+- Added an end-to-end positive proof test to the existing WAL recovery test file, exercising the real sealed-segment file, manifest inventory, stream-scoped fenced effects, checkpoint, and segment-proof path.
+- The test verifies all externally meaningful proof fields and digest binding; it is paired with the prior negative stream-binding regression. No production source or extra test file was added.
+- Runner-backed execution remains pending; the test has not been reported as passing.

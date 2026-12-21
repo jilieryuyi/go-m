@@ -1123,3 +1123,11 @@
 - No production behavior changed and no new test file was created. The test is authored but not executed in this environment.
 - Base HEAD: 8630886485933702b4320c0259c7c48f099e7f49; Go Workflow #25509 / run 50897479034 targets that SHA and is Pending with zero allocated jobs. No test pass is claimed.
 - P10-2600: 3/4 (75%); exact-HEAD focused, Unit and Race verification remains open.
+
+
+## 2026-12-22 continuation — P10-2601 segment retention proof integration
+
+- Added a positive integration regression to the existing WAL recovery test file. It writes a sealed segment containing two frames, publishes the segment in a file-backed manifest with a successor active segment, commits stream-scoped coordination effects, checkpoints the same stream, and builds the segment retention proof.
+- Assertions cover stream and segment identity, manifest generation, sequence boundaries, frame count, segment SHA-256, checkpoint/snapshot revisions, and non-zero proof hash. This complements the mismatch-stream rejection case from P10-2600.
+- No production code or new test file added. Test is authored but not executed; current CI has been Pending/Queued without allocated jobs. No pass is claimed.
+- P10-2601: 3/4 (75%); exact-HEAD focused and full Unit/Race validation remains open.
