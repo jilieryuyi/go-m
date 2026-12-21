@@ -233,3 +233,42 @@ func TestCleanupStaleWALJournalTempsV1SkipsUnixSocketCandidates(t *testing.T) {
 		t.Fatalf("socket candidate changed type: %v", info.Mode())
 	}
 }
+
+func TestCleanupStaleWALJournalTempsV1ReportsDirectorySyncFailureAfterRemoval(t *testing.T) {
+	dir := t.TempDir()
+	acquireWALCleanupTestGate(t, dir)
+	now := time.Now().UTC()
+	stale := filepath.Join(dir, resourceRecoveryTaskConsumerWALJournalTempPrefixV1+"sync-failure"+resourceRecoveryTaskConsumerWALJournalTempSuffixV1)
+	if err := os.WriteFile(stale, []byte("orphan"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	old := now.Add(-resourceRecoveryTaskConsumerWALJournalTempMinAgeV1 - time.Minute)
+	if err := os.Chtimes(stale, old, old); err != nil {
+		t.Fatal(err)
+	}
+
+	syncFailure := errors.New("injected pinned directory sync failure")
+	syncCalls := 0
+	removed, err := cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithDirectorySyncV1(
+		dir,
+		now,
+		func(*os.File) error {
+			syncCalls++
+			return syncFailure
+		},
+		nil,
+	)
+	if !errors.Is(err, syncFailure) {
+		t.Fatalf("cleanup error=%v, want pinned directory sync failure", err)
+	}
+	if removed != 1 {
+		t.Fatalf("removed=%d want=1 after unlink before sync failure", removed)
+	}
+	if syncCalls != 1 {
+		t.Fatalf("directory sync calls=%d want=1", syncCalls)
+	}
+	if _, err := os.Lstat(stale); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stale temp should remain unlinked despite sync failure: %v", err)
+	}
+}
+
