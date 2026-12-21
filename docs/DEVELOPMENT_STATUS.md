@@ -1,3 +1,9 @@
+## P10-2261 CI dispatch recheck (2026-12-21)
+
+- Test commit `054fbd62ad36d474da640a0c9bb188e899a145fb` triggered run #24353 (ID `50706968851`), currently `pending`; Jobs API returned an empty list.
+- Documentation HEAD `99ec29fece5ea263f1bf645729a3b946ed0c9e9c` has no push run returned by the commit-run lookup.
+- No Go test result is available; validation remains pending.
+
 ## P10-2261 Validating iterator cleanup retry diagnostics (2026-12-21)
 
 - Audited `validatingTableIterator`: failed pending-row/schema reservation refunds remain owned, are retried independently, and are included in closed `Next()` diagnostics alongside child cleanup and terminal errors.
