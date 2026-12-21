@@ -3707,3 +3707,12 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Commits: `59d1dde5` journal writer proc-fd support; `ebfa170b` recovery transaction pinning; `f112d58e` stable result path and final pathname revalidation; `6821d6a1` regression test.
 - Important boundary: stale temporary cleanup runs immediately before the recovery transaction directory is pinned and uses its own descriptor-relative cleanup implementation. A follow-up should unify that cleanup with the already-pinned transaction handle to remove the remaining interval between cleanup and transaction pinning.
 - Validation remains pending: no local Go toolchain; hosted CI for the exact HEAD must be inspected before marking gofmt, focused tests, Unit, Vet, Race, Fuzz, Unicode and runner smoke complete.
+
+
+## P10-2396 shared pinned directory for cleanup and recovery (2026-12-21)
+
+- Refactored stale Journal-temp cleanup into a descriptor-taking helper. Existing path-based cleanup APIs still open/own/close their descriptor as before; recovery can now call the helper with its already-open directory handle without closing or reopening it.
+- Recovery now pins and inode-validates the parent before stale-temp cleanup, then passes the same descriptor to cleanup and keeps using it for Journal reads/publication, lock inspection/removal, quarantine enumeration/linking, resume and directory sync. This closes the prior cleanup-to-pin race window.
+- Added a private `AfterDirectoryPin` hook to the existing recovery test seam and a regression in the existing WAL recovery test file. It replaces the directory immediately after pinning, plants a same-named temp in the replacement, and verifies the stale temp is removed only from the pinned original directory while replacement content remains untouched; recovery evidence remains in the original directory.
+- Commits: `7c79097c` descriptor-based cleanup helper; `21c42652` shared recovery descriptor; `781dbcf9` regression test.
+- Validation: local Go 1.23.2 and gofmt are available, but no local repository checkout could be obtained because outbound GitHub DNS/network access is unavailable. No local gofmt/test execution is claimed. Exact-HEAD hosted CI must validate formatting, compile, focused tests, Unit, Vet, Race, Fuzz, pinned Unicode and runner smoke.
