@@ -364,6 +364,38 @@ func TestWALCoordinationLockV1RequiresLifecycleGateForRelease(t *testing.T) {
 	if err := os.Remove(path); err != nil { t.Fatal(err) }
 }
 
+func TestWALCoordinationLockV1ReleaseJoinsDirectorySyncAndGateReleaseFailures(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".wal-rotation.lock")
+	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	syncErr := errors.New("injected lock removal directory sync failure")
+	gateErr := errors.New("injected lifecycle gate release failure")
+	gateReleaseCalls := 0
+	lock.ops.syncDirectory = func(string) error { return syncErr }
+	lock.ops.acquireGate = func(string) (func() error, error) {
+		return func() error {
+			gateReleaseCalls++
+			return gateErr
+		}, nil
+	}
+
+	err = lock.release()
+	if !errors.Is(err, syncErr) || !errors.Is(err, gateErr) {
+		t.Fatalf("release error = %v, want directory sync and gate release failures", err)
+	}
+	if gateReleaseCalls != 1 {
+		t.Fatalf("gate release calls = %d, want 1 even after directory sync failure", gateReleaseCalls)
+	}
+	if lock.file != nil {
+		t.Fatal("lock descriptor retained after release")
+	}
+	if _, statErr := os.Lstat(path); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("lock path should be unlinked despite durability uncertainty: %v", statErr)
+	}
+}
+
 func TestWALCoordinationLockV1AcquireDoesNotRemoveReplacedPathDuringCleanup(t *testing.T) {
 	path := filepath.Join(t.TempDir(), ".wal-rotation.lock")
 	replacement := filepath.Join(t.TempDir(), "replacement.lock")
