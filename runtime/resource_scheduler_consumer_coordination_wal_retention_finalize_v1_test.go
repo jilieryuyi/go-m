@@ -1079,3 +1079,45 @@ func TestWALRetentionQuarantineDirectoryCleanupRetryV1(t *testing.T) {
 		t.Fatalf("empty quarantine directory survived successful retry: %v", entries)
 	}
 }
+
+
+func TestWALRetentionQuarantineRecoveryPreservesUnrelatedEntriesV1(t *testing.T) {
+	dir := t.TempDir()
+	emptyDir := filepath.Join(dir, ".wal-retention-quarantine-empty")
+	unrelatedDir := filepath.Join(dir, ".wal-retention-quarantine-unrelated")
+	if err := os.Mkdir(emptyDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(unrelatedDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	unrelatedPath := filepath.Join(unrelatedDir, "another-segment.wal")
+	unrelatedData := []byte("belongs to a different retention intent")
+	if err := os.WriteFile(unrelatedPath, unrelatedData, 0600); err != nil {
+		t.Fatal(err)
+	}
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "not-present", FileName: "not-present.wal",
+		ByteSize: 1, SHA256: sha256.Sum256([]byte("x")),
+	}
+	found, err := recoverQuarantinedWALRetentionSegmentV1(
+		dir, segment, os.Rename, os.Remove,
+		syncResourceRecoveryTaskConsumerWALDirectoryV1,
+	)
+	if err != nil {
+		t.Fatalf("recovery of unrelated quarantine entries failed: %v", err)
+	}
+	if found {
+		t.Fatal("recovery reported a segment that was not present")
+	}
+	if _, err := os.Stat(emptyDir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("empty quarantine directory was not retired: %v", err)
+	}
+	got, err := os.ReadFile(unrelatedPath)
+	if err != nil {
+		t.Fatalf("unrelated quarantine entry was removed: %v", err)
+	}
+	if !bytes.Equal(got, unrelatedData) {
+		t.Fatalf("unrelated quarantine entry changed: %q", got)
+	}
+}
