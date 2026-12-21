@@ -2267,5 +2267,6 @@
 
 - [x] Add a two-store regression: first store's post-rename directory sync fails, second store commits a newer generation, then first store recovers and commits again.
 - [x] Resolve stale pending durability by syncing the currently installed manifest directory entry under the inter-process lock, rather than permanently rejecting a superseded local pending record.
+- [x] Represent the pending durability marker as a boolean; the previous serialized bytes were no longer consulted after cross-store recovery was made safe under the file lock.
 - [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
-- Status: 2/3 checkpoints complete (67%); implementation and cross-store regression committed, runner-backed validation pending.
+- Status: 3/4 checkpoints complete (75%); implementation and cross-store regression committed, runner-backed validation pending.
