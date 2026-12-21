@@ -4029,3 +4029,10 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Moved the full cancellation-before-commit comparer regression from `runtime/table_distinct_comparer_retry_test.go` into the existing `runtime/table_distinct_comparer_budget_retry_test.go`. Added only the required `context` import; preserved callback invocation counts, cached duplicate decision, retry result and EOF assertions.
 - Removed the standalone test file. No production code changed and no new test file was added. P10-2423 is 3/5 (60%); gofmt, focused execution and exact-HEAD CI remain pending.
 - Latest prior Go workflow 50819891688 targets 85a1d208b334693b888cb10c4cff48d3fdc4a02d and remains Pending without exposed jobs; no test result is inferred.
+
+
+## 2026-12-21 checkpoint — Distinct fallback lifecycle test consolidation
+
+- Consolidated `TestDistinctFallbackGrowthFailureCloseRefundsLatestContext` and its three iterator-builder variants into the existing `runtime/table_distinct_fallback_budget_retry_test.go`. Preserved budget sizing, failed-growth retry boundary, latest EvaluationContext reservation handoff, callback accounting, repeated Close and retained-state cleanup assertions.
+- Removed `runtime/table_distinct_fallback_close_handoff_test.go`; no production code changed and no test file was added. P10-2424 is 3/5 (60%); gofmt, focused execution and exact-HEAD CI remain unverified.
+- The prior Go workflow #25053 (run 50820390120) for 3051281125f4137012e082a740577f9fc0882b3f was Pending with no exposed jobs at inspection; this is not a test result.

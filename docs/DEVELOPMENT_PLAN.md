@@ -5387,3 +5387,13 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Run canonical gofmt and the focused Table.Distinct comparer test group on exact main HEAD.
 - [ ] Complete exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner-smoke gates; fix actionable failures without weakening assertions.
 - Status: 3/5 checkpoints complete (60%); test consolidation is committed, formatting and execution remain CI-gated.
+
+
+## P10-2424 — Consolidate Distinct fallback reservation lifecycle tests (2026-12-21)
+
+- [x] Verify fallback budget/retry and failed-growth Close handoff tests exercise the same Distinct composite-key fallback reservation lifecycle.
+- [x] Move the complete three-builder Close/refund regression into the existing `runtime/table_distinct_fallback_budget_retry_test.go`, preserving growth accounting, latest-owner handoff, callback charges and repeated-Close assertions.
+- [x] Remove the standalone `runtime/table_distinct_fallback_close_handoff_test.go` file; retain the ordinary, project-filter and filter-project variants together.
+- [ ] Run canonical gofmt and focused Distinct fallback budget/lifecycle tests on exact main HEAD.
+- [ ] Complete exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner-smoke gates; fix actionable failures without weakening assertions.
+- Status: 3/5 checkpoints complete (60%); test consolidation is committed, formatting and execution remain CI-gated.
