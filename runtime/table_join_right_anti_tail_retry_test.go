@@ -72,3 +72,68 @@ func TestStreamRightAntiRetriesTailAfterCanceledProbeEOF(t *testing.T) {
 		t.Fatalf("Close: %v", err)
 	}
 }
+
+
+// P10-2334: RightAnti returns the retained build row directly rather than
+// constructing a null-extended record. Its detached output charge must survive
+// a failed final match-bitmap refund and the subsequent cleanup retry.
+func TestStreamRightAntiRetriesFinalMatchBitmapRefundWithoutReemitting(t *testing.T) {
+	matchOwner := NewEvaluationContextWithLimits(nil, 1024, 1024)
+	matchReservation := newRetainedByteReservation(matchOwner)
+	if err := matchReservation.Reserve(16); err != nil {
+		t.Fatalf("reserve match bitmap: %v", err)
+	}
+	if !matchOwner.releaseBytes(16) {
+		t.Fatal("failed to inject match bitmap refund accounting inconsistency")
+	}
+	rightRow := mustRecord(t,
+		RecordField{Name: "key", Value: NumberFromInt64(11)},
+		RecordField{Name: "tag", Value: TextValue("anti-tail")},
+	)
+	iterator := &streamJoinIterator{
+		kind: JoinKindRightAnti,
+		initialized: true,
+		leftDone: true,
+		rightRows: &Table{columns: []TableColumn{{Name: "key"}, {Name: "tag"}}, rows: []Value{rightRow}},
+		trackRight: true,
+		rightMatched: []bool{false},
+		matchTrackingReservation: matchReservation,
+	}
+	outputOwner := NewEvaluationContext()
+	row, ok, err := iterator.Next(outputOwner)
+	if err != nil || !ok {
+		t.Fatalf("RightAnti final tail Next=(ok=%t, err=%v), want emitted row", ok, err)
+	}
+	tag, found, err := row.FieldWithContext("tag", NewEvaluationContext())
+	if err != nil || !found || tag.String() != `"anti-tail"` {
+		t.Fatalf("emitted tag=(%v, found=%t, err=%v), want anti-tail", tag, found, err)
+	}
+	if iterator.rightTailIndex != 1 || iterator.rightRows != nil {
+		t.Fatalf("final tail state: index=%d rows=%p, want 1/nil", iterator.rightTailIndex, iterator.rightRows)
+	}
+	if iterator.matchTrackingReservation != matchReservation || iterator.resourceCleanupErr == nil ||
+		matchReservation.Bytes() != 16 {
+		t.Fatalf("failed refund ownership: owner=%p bytes=%d cleanupErr=%v",
+			iterator.matchTrackingReservation, matchReservation.Bytes(), iterator.resourceCleanupErr)
+	}
+	if outputOwner.BytesConsumed() == 0 {
+		t.Fatal("RightAnti output charge was not detached to caller")
+	}
+
+	if err := matchOwner.consumeBytes(16); err != nil {
+		t.Fatalf("repair match bitmap accounting: %v", err)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err == nil {
+		t.Fatalf("cleanup retry Next=(ok=%t, err=%v), want cleanup diagnostic and no duplicate row", ok, err)
+	}
+	if iterator.matchTrackingReservation != nil || matchReservation.Bytes() != 0 || matchOwner.BytesConsumed() != 0 {
+		t.Fatalf("retry left match bitmap charged: owner=%p reservationBytes=%d contextBytes=%d",
+			iterator.matchTrackingReservation, matchReservation.Bytes(), matchOwner.BytesConsumed())
+	}
+	if outputOwner.BytesConsumed() == 0 {
+		t.Fatal("cleanup retry refunded the RightAnti row already transferred to caller")
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("terminal Close=%v, want idempotent success", err)
+	}
+}
