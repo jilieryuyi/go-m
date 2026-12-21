@@ -4968,3 +4968,11 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Reformat the existing cleanup test file, retain all prior cleanup regressions, and keep the Unix socket case in that same file.
 - [ ] Confirm gofmt passes and focused cleanup tests execute on the next exact HEAD; then obtain Unit, Vet, Race, Fuzz, Unicode and smoke results.
 - Status: formatting correction prepared; CI validation remains open. No unit-test pass is inferred from the failed gate.
+
+
+## P10-2390 fixture validity correction (2026-12-21)
+
+- [x] Confirmed Go raw-string JSON cases incorrectly escaped structural quotes, so duplicate-key assertions were receiving malformed JSON rather than exercising the scanner.
+- [x] Corrected all raw-string structural quotes while preserving a single literal `\\u0061` JSON escape in the escaped-equivalent-key case.
+- [ ] Run focused strict-journal tests and all exact-HEAD CI gates; do not mark validation complete until parser cases execute and pass.
+- Status: fixture correction committed; executable validation pending.

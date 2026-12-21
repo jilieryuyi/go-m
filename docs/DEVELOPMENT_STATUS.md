@@ -3575,3 +3575,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Unit job #24910 (50787004000) checked out exact HEAD 8df8305c983615cde4f8a558f910f21b5c7932b2 and failed step Verify changed Go formatting on the existing WAL temp-cleanup test file. The unit-test step was skipped; this is a formatting failure, not a test failure.
 - Reformatted that existing test file, retained the five previous cleanup scenarios and the new Unix socket regression, and consolidated repeated lifecycle-gate setup in a local test helper. No new test file.
 - The formatting correction is committed in the next main checkpoint. Exact-HEAD gofmt and executable test results remain pending; no pass is claimed.
+
+
+## P10-2390 fixture validity correction (2026-12-21)
+
+- [x] Confirmed Go raw-string JSON cases incorrectly escaped structural quotes, so duplicate-key assertions were receiving malformed JSON rather than exercising the scanner.
+- [x] Corrected all raw-string structural quotes while preserving a single literal `\\u0061` JSON escape in the escaped-equivalent-key case.
+- [ ] Run focused strict-journal tests and all exact-HEAD CI gates; do not mark validation complete until parser cases execute and pass.
+- Status: fixture correction committed; executable validation pending.

@@ -6627,3 +6627,11 @@ P10-2373 dispatch follow-up (2026-12-21): After the three planning/status commit
 
 - CI #24910 on HEAD 8df8305c983615cde4f8a558f910f21b5c7932b2 failed the changed-file gofmt gate on runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_temp_cleanup_linux_v1_test.go; Unit tests were skipped. Other jobs remained queued.
 - Reworked formatting in the existing test file and kept all cleanup regressions together, including Unix socket handling. No new test file. The next exact-HEAD workflow must confirm formatting and execute tests before this task can be considered validated.
+
+
+## P10-2390 fixture validity correction (2026-12-21)
+
+- [x] Confirmed Go raw-string JSON cases incorrectly escaped structural quotes, so duplicate-key assertions were receiving malformed JSON rather than exercising the scanner.
+- [x] Corrected all raw-string structural quotes while preserving a single literal `\\u0061` JSON escape in the escaped-equivalent-key case.
+- [ ] Run focused strict-journal tests and all exact-HEAD CI gates; do not mark validation complete until parser cases execute and pass.
+- Status: fixture correction committed; executable validation pending.
