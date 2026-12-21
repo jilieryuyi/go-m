@@ -285,7 +285,7 @@ func TestTableCombineRetainsRetryableChildCleanupAcrossClosedNext(t *testing.T) 
 		t.Fatalf("child Close calls after retry=%d, want 2", source.closeCalls)
 	}
 	_, ok, err := iterator.Next(cancelled)
-	if ok || err != nil {
-		t.Fatalf("clean closed Next() = (ok=%t, err=%v), want clean EOF despite cancelled caller", ok, err)
+	if ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("clean closed Next() = (ok=%t, err=%v), want caller cancellation after cleanup completes", ok, err)
 	}
 }
