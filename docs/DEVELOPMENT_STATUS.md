@@ -1,3 +1,10 @@
+## P10-2265 regression declaration correction and CI recheck (2026-12-21)
+
+- Follow-up source review caught a malformed duplicated `func` token in the newly appended test declaration before validation; corrected it in commit `8746e30acb3ea4259be93c1e3731b4fdd6211d47`.
+- Re-fetched the complete test declaration and confirmed the retryable equality-child helper exists in the existing `runtime/evaluator_value_equality_test.go`; the regression remains consolidated in `runtime/table_join_reservation_close_retry_test.go`.
+- Exact-commit push-run lookup and combined status currently return no workflow run/checks. Validation remains pending; no Go test result is claimed.
+- Next: continue auditing closed-result aggregation and cleanup ownership in iterator wrappers; recheck CI on subsequent main commits.
+
 ## P10-2265 CI dispatch recheck (2026-12-21)
 
 - Regression-test commit `060d0d61f6f8e6d7a065f5faec03b475c040aea7` currently has no push workflow run returned by the commit-run lookup and no combined status checks.
