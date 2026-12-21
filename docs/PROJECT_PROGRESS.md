@@ -706,3 +706,11 @@
 - Added regression coverage in the existing runtime/resource_pool_test.go.
 - Commits: bea189084f0590b7f78dde697f199e6bb4ea951b and ddf849931e0994e418071890d6b870274459c6bc.
 - Exact-HEAD tests and CI validation pending; P10-2573: 4/5 (80%).
+
+
+## 2026-12-22 — P10-2574 lease-release integrity
+
+- ResourceLease.Release now diagnoses an entry relocated under a different map key instead of silently treating it as a stale lease.
+- Added regression coverage in existing runtime/resource_pool_test.go.
+- Commits: f6e5634cb000c2f7bb8d0ba616c4fd102b739018 and 73823e8bb1f9f63b911f80be4cb6c76d8401287a.
+- Exact-HEAD tests and CI validation pending; P10-2574: 4/5 (80%).
