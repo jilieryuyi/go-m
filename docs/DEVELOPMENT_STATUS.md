@@ -726,3 +726,12 @@
 - No new test file. Implementation commit: 5555612c58ae77bbb8f327f0ab6c3ad19db870d6; regression commit: 05375ba2729ca86d4482a5b14d99b53011d7a589.
 - gofmt, focused/full tests, Vet, Race, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain pending; no pass is claimed.
 - P10-2536: 3/4 (75%).
+
+
+## 2026-12-22 continuation — P10-2537 manager recovery panic containment
+
+- Audited the cleanup panic boundary: ResourcePool.callResourceCleanup converts callback panics into retryable errors, and ResourceManager.RetryFailedCleanups is expected to continue processing subsequent resources while preserving per-resource results and audit outcomes.
+- Added TestResourceManagerRetryFailedCleanupsRecoversPanicAndContinues to the existing runtime/resource_manager_test.go. It verifies a panic remains a retryable failure, a later pool is still recovered exactly once, both outcomes are represented in manager audit events, and aggregate stats retain only the failed entry.
+- No production change was needed; existing panic containment is now covered at the manager-wide recovery boundary. No new test file.
+- Regression commit: e35c5b14f222c3c0f25cd2cc7944bba7c0c64d7f. Exact-HEAD formatting, test and CI validation remain pending.
+- P10-2537: 3/4 (75%).
