@@ -2340,3 +2340,13 @@
 - [x] Add colocated regressions for symlinked and non-directory retention roots.
 - [ ] Run gofmt, focused WAL Retention Intent/Executor/Reader Lease tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; fix actionable failures.
 - Status: 3/4 checkpoints complete (75%); implementation `e50d3f7f9e83fcd7aae51f8fbae6917b440d99e0`, regressions `b7c758a1b60791284e1d5ab2ba038d329cd29877`, runner-backed validation pending.
+
+
+## P10-2646 — Bound and validate WAL Retention Intent file reads (2026-12-22)
+
+- [x] Validate the Retention Intent directory as a real directory before loading or saving.
+- [x] Reject symlink/non-regular Intent files and verify the opened descriptor still matches the `Lstat` identity.
+- [x] Bound Intent JSON reads to 16 MiB and detect oversized files without unbounded allocation.
+- [x] Add colocated regressions for symlinked Intent files and oversized payloads; ensure save does not modify a symlink target.
+- [ ] Run gofmt, focused WAL Retention Intent/Executor/Reader Lease tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; fix actionable failures.
+- Status: 4/5 checkpoints complete (80%); implementation `4a5524b78a934af01f1b7a3a7e825e1f6ebd273e`, regressions `bfb3f850738372a6eb72a80da8df55206c18bd7e` plus fixture correction `4dee004d7149fe6b470e2adbdea28388def3567a`, runner-backed validation pending.
