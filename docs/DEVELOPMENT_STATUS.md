@@ -1723,3 +1723,5 @@
 - Added an end-to-end finalizer restart fault point: inject failure removing the empty quarantine directory after the first selected segment is unlinked; verify the first attempt leaves the intent uncommitted and the next normal finalizer invocation cleans the stale directory, removes the remaining segment, and commits.
 - This extends the existing recovery/fault-injection test rather than creating another test file.
 - P10-2702 remains 3/4 (75%); only formatting and executable validation remain.
+
+- P10-2702 checkpoint count corrected to 4/5 (80%): four implementation/review items are complete; only executable validation remains.
