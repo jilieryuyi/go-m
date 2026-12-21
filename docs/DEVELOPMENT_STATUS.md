@@ -509,3 +509,11 @@
 - Fixed Close to check its context between cleanup callbacks. If cancellation occurs during a callback, remaining entries are restored from releasing to retryable cleanup-failed state and their waiters are signaled; no further callback is started.
 - Added a colocated regression that cancels from the first sorted cleanup callback, verifies later callbacks are skipped and entries remain retryable, then verifies a later Close drains them.
 - No new test file. Exact-HEAD formatting, focused tests and CI validation pending.
+
+
+## 2026-12-22 follow-up — P10-2509 ResourceManager shutdown cancellation propagation
+
+- ResourcePool.Close now checks the context after its cleanup loop as well, so cancellation during the final successful callback is not silently reported as success.
+- ResourceManager.Close now stops visiting later pools once the active pool reports context cancellation, returning the cancellation with pool context.
+- Added a colocated ResourceManager test: first pool cancels during its final cleanup, later pool is not retried, and a subsequent uncanceled Close resumes cleanup.
+- Reused runtime/resource_manager_test.go; no new test file. Exact-HEAD validation pending.
