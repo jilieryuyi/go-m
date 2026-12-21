@@ -957,3 +957,71 @@ func TestWALManifestV1FailedAcquisitionCleanupRemovesOwnedDirectory(t *testing.T
 		t.Fatalf("owned lock directory remains after cleanup: %v", err)
 	}
 }
+
+
+type fakeWALManifestReaderV1 struct {
+	reader *bytes.Reader
+	info os.FileInfo
+	statErr error
+	chmodErr error
+	readErr error
+	closeErr error
+	closeCalls int
+	chmodCalls int
+}
+
+func (f *fakeWALManifestReaderV1) Read(p []byte) (int, error) {
+	if f.readErr != nil { return 0, f.readErr }
+	return f.reader.Read(p)
+}
+func (f *fakeWALManifestReaderV1) Stat() (os.FileInfo, error) { return f.info, f.statErr }
+func (f *fakeWALManifestReaderV1) Chmod(os.FileMode) error { f.chmodCalls++; return f.chmodErr }
+func (f *fakeWALManifestReaderV1) Close() error { f.closeCalls++; return f.closeErr }
+
+func TestReadWALManifestFileV1AggregatesReadAndCloseErrors(t *testing.T) {
+	info, err := os.Stat(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	readErr := errors.New("injected manifest read error")
+	closeErr := errors.New("injected manifest close error")
+	file := &fakeWALManifestReaderV1{reader: bytes.NewReader(nil), info: info, readErr: readErr, closeErr: closeErr}
+	_, got := readWALManifestFileV1(file)
+	if !errors.Is(got, readErr) || !errors.Is(got, closeErr) {
+		t.Fatalf("read and close errors were not both preserved: %v", got)
+	}
+	if file.closeCalls != 1 { t.Fatalf("close called %d times, want 1", file.closeCalls) }
+}
+
+func TestReadWALManifestFileV1ClosesAfterStatOrChmodFailure(t *testing.T) {
+	info, err := os.Stat(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	statErr := errors.New("injected manifest stat error")
+	chmodErr := errors.New("injected manifest chmod error")
+	for _, tt := range []struct {
+		name string
+		statErr error
+		chmodErr error
+		want error
+	}{
+		{name: "stat", statErr: statErr, want: statErr},
+		{name: "chmod", chmodErr: chmodErr, want: chmodErr},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			file := &fakeWALManifestReaderV1{reader: bytes.NewReader([]byte("manifest")), info: info, statErr: tt.statErr, chmodErr: tt.chmodErr}
+			_, got := readWALManifestFileV1(file)
+			if !errors.Is(got, tt.want) { t.Fatalf("error=%v, want %v", got, tt.want) }
+			if file.closeCalls != 1 { t.Fatalf("close called %d times, want 1", file.closeCalls) }
+		})
+	}
+}
+
+func TestReadWALManifestFileV1RejectsNonRegularFile(t *testing.T) {
+	info, err := os.Stat(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	file := &fakeWALManifestReaderV1{reader: bytes.NewReader(nil), info: info}
+	_, got := readWALManifestFileV1(file)
+	if got == nil || !strings.Contains(got.Error(), "not a regular file") {
+		t.Fatalf("error=%v, want non-regular file rejection", got)
+	}
+	if file.chmodCalls != 0 { t.Fatalf("Chmod called %d times for directory, want 0", file.chmodCalls) }
+	if file.closeCalls != 1 { t.Fatalf("close called %d times, want 1", file.closeCalls) }
+}
