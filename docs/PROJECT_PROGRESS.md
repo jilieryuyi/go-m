@@ -837,3 +837,10 @@
 
 
 - Additional verification note: the synthetic entry now initializes its lifecycle notification channel because Close signals state transitions before invoking cleanup. This was corrected in commit f21e82e0 and recorded in the plan at fdc67b57. The current workflow run remains pending with no jobs allocated; validation is not yet complete.
+
+
+## 2026-12-22 — Resource dependency graph and rollback audit
+
+- Reviewed dependency-edge reservation, cycle detection, rollback/commit accounting, deterministic topological snapshots, manager validation, and AcquireWithDependencies failure/panic cleanup ownership.
+- Cross-checked the existing colocated regressions for concurrent reservation rollback, cycle rejection, primary factory panic, dependency factory panic, dependency cleanup panic recovery, and cross-pool close ordering. No additional production defect was established, so no speculative code change or duplicate test was introduced.
+- Exact-HEAD workflow Run #25498 (SHA 725fd37c) is still pending with no jobs allocated; validation remains outstanding and no test pass is claimed.
