@@ -41,7 +41,7 @@ type TableOperatorStats struct {
 	GroupAccumulatorBytes uint64 `json:"groupAccumulatorBytes,omitempty"`
 	// GroupRetainedRows counts source-row values retained in blocking group buckets.
 	GroupRetainedRows uint64 `json:"groupRetainedRows,omitempty"`
-	// GroupRetainedBytes is a deterministic accounting estimate for group bucket state, not heap profiling.
+	// GroupRetainedBytes estimates retained source-row slots in group buckets; temporary key vectors are excluded.
 	GroupRetainedBytes uint64 `json:"groupRetainedBytes,omitempty"`
 	// GroupHashIndexBytes accounts for hash-key entries and group-index slots.
 	JoinHashIndexBytes uint64 `json:"joinHashIndexBytes,omitempty"`

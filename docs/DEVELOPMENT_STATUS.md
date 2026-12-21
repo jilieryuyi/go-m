@@ -3899,3 +3899,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 
 - Expanded the existing NestedJoin cancellation regression to two key columns. The first comparer cancels while returning equality; the test asserts context.Canceled, no partial output, exactly one first-comparer call, and zero calls to the second comparer.
 - Kept the regression in runtime/table_join_test.go; no production code or new test file. Exact-HEAD gofmt and execution remain pending.
+
+
+## P10-2407 — Local Group retained-byte telemetry correction (2026-12-21)
+
+- Go workflow #25006 Race detector completed with failure. Its log contained Runtime assertion failures but no `WARNING: DATA RACE` marker. One actionable stats regression was `TestTableIterateWithStatsCapturesLocalGroupRetainedState`: three retained rows reported 144 bytes instead of 72.
+- Traced the extra 72 bytes to `prepareCandidateKeys` accumulating comparison-only key-vector workspace into `GroupRetainedBytes` for every candidate. The metric contract/test counts retained source-row slots, not temporary key vectors; removed that incorrect telemetry increment and clarified the field comment. Budget reservation behavior is unchanged.
+- Reused the existing `runtime/table_stats_test.go` regression; no new test file. Exact-HEAD Unit/Race and focused Group stats validation remain pending.
+- P10-2407: 2/4 (50%). Whole-project estimate remains 43-53% (central 48%, low confidence).

@@ -5237,3 +5237,12 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 
 
 - P10-2406 coverage refinement: expanded the same test to two key columns and two comparer callbacks. It now proves cancellation at the first callback prevents invocation of the subsequent comparer; no additional test file or production change.
+
+
+## P10-2407 — Correct Local Group retained-byte telemetry (2026-12-21)
+
+- [x] Inspect the #25006 Race detector log and isolate the LocalGroupStreaming retained-state assertion (observed 144 bytes, expected 72 for three retained row slots).
+- [x] Trace the excess 72 bytes to per-candidate comparison-key vectors being added to GroupRetainedBytes even though the metric represents retained source-row slots; remove that transient-workspace contribution and clarify the metric contract.
+- [ ] Run the focused LocalGroupStreaming stats test and related Group stats tests on exact main HEAD.
+- [ ] Complete Unit, Vet, Race, Fuzz, Unicode and Runner gates on one exact HEAD; investigate remaining Runtime failures without weakening assertions.
+- Status: 2/4 checkpoints complete (50%); production telemetry correction is committed with the existing stats regression, no new test file. Exact-HEAD validation pending.

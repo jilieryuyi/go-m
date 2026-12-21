@@ -6754,3 +6754,10 @@ P10-2373 dispatch follow-up (2026-12-21): After the three planning/status commit
 
 - Strengthened the existing NestedJoin cancellation test with two key columns and distinct comparer callbacks. Cancellation in the first callback must prevent the second callback from running, in addition to preventing publication of a partial result.
 - Test remains grouped in runtime/table_join_test.go; no new file or production change. Exact-HEAD validation remains pending.
+
+
+## P10-2407 Local Group stats follow-up (2026-12-21)
+
+- Race log for ancestor #25006 exposed `TestTableIterateWithStatsCapturesLocalGroupRetainedState`: GroupRetainedBytes included temporary candidate comparison-key vectors and reported 144 instead of the expected 72 bytes for three retained row slots.
+- Removed the transient key-vector contribution from the retained-row metric and documented its scope. Resource-budget reservations and candidate-key lifetime are unchanged.
+- Existing coverage remains in `runtime/table_stats_test.go`; no new test file. Exact-HEAD test and full CI confirmation are pending; project estimate remains 43-53% (central 48%, low confidence).
