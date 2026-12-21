@@ -1017,3 +1017,9 @@
 - Fixed early WAL retention exits that discarded errors from releasing the already-acquired reader gate and retention fence.
 - Added table-driven regression coverage for gate acquisition failure, reader-count failure, and active-reader refusal cleanup combinations. Primary and cleanup errors remain discoverable, and callbacks are attempted exactly once.
 - Reused the existing retention executor test file. No Go test execution is claimed; exact-HEAD CI remains pending.
+
+
+## 2026-12-22 — WAL rotation cleanup temp-file close error propagation
+- Fixed four temporary tombstone persistence failure branches to preserve both the initiating chmod/write/short-write/sync error and any Close error.
+- Added a regression in the existing WAL rotation cleanup test file for combined write and Close failure, including exactly-once close.
+- Test execution remains pending; no pass is claimed.
