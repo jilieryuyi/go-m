@@ -1190,7 +1190,6 @@ func TestLazyAndMaterializedTableIteratorsHaveDistinctStorageOwnership(t *testin
 	}
 }
 
-
 // Terminal completion must release the source list and schema retained by the
 // iterator. Published rows own their detached record storage independently.
 func TestRecordsTableIteratorReleasesSourceOnEOFAndClose(t *testing.T) {
@@ -1239,4 +1238,47 @@ func TestRecordsTableIteratorReleasesSourceOnEOFAndClose(t *testing.T) {
 			t.Fatal("terminal row error retained source records or schema")
 		}
 	})
+}
+
+
+// Closing a partially consumed iterator must release the remaining source
+// without invalidating rows that have already been published.
+func TestRecordsTableIteratorCloseStopsSourceAndPreservesPublishedRows(t *testing.T) {
+	generated := 0
+	source := Value{kind: KindList, listGenerator: &listGeneratorData{}}
+	source.listGenerator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		generated++
+		if index > 0 {
+			return Value{}, false, nil
+		}
+		row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(73)})
+		return row, true, err
+	}
+	iterator := &recordsTableIterator{
+		records: source,
+		columns: []TableColumn{{Name: "id"}},
+	}
+	published, more, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !more {
+		t.Fatalf("first Next = (more=%t, err=%v), want row", more, err)
+	}
+	if generated != 1 {
+		t.Fatalf("source generated %d rows before Close, want 1", generated)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, more, err := iterator.Next(NewEvaluationContext()); err != nil || more {
+		t.Fatalf("Next after Close = (more=%t, err=%v), want EOF", more, err)
+	}
+	if generated != 1 {
+		t.Fatalf("source generated %d rows after Close, want no additional generation", generated)
+	}
+	value, found := published.Field("id")
+	if !found || value.String() != "73" {
+		t.Fatalf("published row id=%v found=%t after Close, want 73", value, found)
+	}
+	if iterator.records.IsValid() || iterator.columns != nil {
+		t.Fatal("Close retained source records or schema")
+	}
 }
