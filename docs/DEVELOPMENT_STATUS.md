@@ -1214,3 +1214,10 @@
 - P10-2612: 3/4 (75%).
 
 - CI reconciliation: the Go workflow defines `cancel-in-progress: false`; nevertheless, GitHub has been cancelling superseded pending runs while only retaining the newest pending run in the concurrency group. Run #25544 (`50901484822`) was Pending with zero Jobs at inspection, on the pre-reconciliation HEAD. This is queue state, not a test result. The current code has not been validated by a runner.
+
+
+## 2026-12-22 continuation — P10-2613 WAL release combined failures
+- Added a WAL lock release regression for simultaneous post-unlink directory-sync and lifecycle-gate release failures.
+- The test asserts both errors are returned, gate release is attempted exactly once even when directory sync fails, the descriptor is closed, and the path is absent while durability remains uncertain.
+- Test is colocated in the existing WAL coordination lock test file; no new test file or production change.
+- Test has not executed; runner-backed validation remains pending.

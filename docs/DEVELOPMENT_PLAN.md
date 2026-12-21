@@ -2043,3 +2043,11 @@
 - Status: 3/4 checkpoints complete (75%); regression authored, execution pending.
 
 - Latest validation check: Go Run #25544 (`50901484822`) targets the current main HEAD before this documentation-only reconciliation; it is Pending with zero Jobs. Earlier runs #25541–#25543 were Cancelled before job allocation. No test result is inferred.
+
+
+## P10-2613 — WAL release joins directory durability and lifecycle-gate errors (2026-12-22)
+- [x] Acquire a real WAL coordination lock and inject a directory-sync failure after successful unlink.
+- [x] Inject a simultaneous lifecycle-gate release failure and assert both causes remain discoverable through errors.Is.
+- [x] Assert gate release is attempted exactly once, the descriptor is closed, and the lock path is absent despite uncertain directory durability; keep coverage in the existing WAL lock test file.
+- [ ] Run gofmt, focused WAL lock tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); regression authored, execution pending.

@@ -1005,3 +1005,9 @@
 - P10-2612: 3/4 (75%).
 
 - CI remains the main validation bottleneck: Go Run #25544 (`50901484822`) was Pending with zero Jobs at inspection; prior superseded pending runs were Cancelled before job allocation. Workflow configuration already sets `cancel-in-progress: false`; no test pass or failure is claimed.
+
+
+## 2026-12-22 — WAL release combined durability/gate failure
+- Added combined-failure coverage for WAL lock release when unlink succeeds but directory sync and lifecycle-gate release both fail.
+- Verified both errors remain discoverable, gate release still runs, the descriptor closes, and the path is absent with durability uncertainty reported.
+- Existing WAL lock test file reused; no new test file. Execution remains pending; no test pass is claimed.
