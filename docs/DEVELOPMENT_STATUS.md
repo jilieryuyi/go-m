@@ -2661,3 +2661,9 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - Verifies the transient child failure and state-query panic do not leak into the completed result, and terminal Close does not replay child cleanup or the state query.
 - Reuses the existing Join reservation/cleanup retry test file; no production-code changes or new test files.
 - Test commit: `a8fc741e158b63ace294639b5869801e5a7ea64d`. gofmt and focused/exact-HEAD execution remain pending.
+
+### P10-2304 progress / CI status
+
+- Progress: 2/3 checkpoints (cleanup-state panic regression committed and plan recorded; gofmt plus focused/exact-HEAD execution remain pending).
+- Go workflow #24530 (run ID `50716794980`) for test commit `a8fc741e158b63ace294639b5869801e5a7ea64d` completed as `cancelled`; its Jobs response is empty and the commit has no combined status checks.
+- No runner-side formatting or test result is available. Empty-job cancellation is CI scheduling/runner uncertainty, not test success or code failure.
