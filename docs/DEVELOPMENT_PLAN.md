@@ -2902,3 +2902,14 @@
 - Status: 2/3 checkpoints complete (67%); implementation and colocated regression committed, executable validation pending.
 
 - [x] Extend directory-discovery regression to reject both dangling symlinks and regular files whose names share the quarantine prefix.
+
+
+## P10-2708 — Preserve substituted WAL quarantine directory during cleanup (2026-12-22)
+
+- [x] Trace the recovery failure path: when the injected rename fails after the quarantine parent pathname is replaced, unconditional cleanup through `removeFile(quarantineDir)` can unlink the replacement symlink rather than the directory created by this attempt.
+- [x] Capture the newly created quarantine directory's `Lstat` identity and add a shared cleanup guard that requires the current path to remain a real directory with the same filesystem identity before invoking the remover.
+- [x] Apply the identity guard to initial rename-failure cleanup and both normal/rollback quarantine-directory retirement paths. Preserve and report a substituted path rather than deleting it.
+- [x] Reuse the existing colocated `TestWALRetentionRecoveryPreservesCandidatesWhenDirectoryBecomesSymlinkV1` regression in `runtime/resource_scheduler_consumer_coordination_wal_retention_finalize_v1_test.go`; keep WAL tests consolidated and add no new test file.
+- [ ] Run gofmt, the focused quarantine substitution/retention tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI. GitHub Actions currently has no allocated jobs; do not claim executable validation.
+- [ ] Review the remaining path-based Lstat-to-remove race and determine whether directory-handle-relative removal is needed for the supported platforms.
+- Status: 4/6 checkpoints complete (67%); identity-checked cleanup is committed, executable validation and portable race-hardening review remain open.
