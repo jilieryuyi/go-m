@@ -88,3 +88,51 @@ func TestTransformColumnsCloseRecoversIndependentOwnersInPhases(t *testing.T) {
 		t.Fatalf("context bytes after cleanup=%d, want 0", got)
 	}
 }
+
+
+// P10-2448 verifies that an EOF-triggered child Close failure remains an
+// attempt-local cleanup obligation. Repeated Next reports the pending cleanup
+// without retrying it; explicit Close can then finish cleanup and restore EOF.
+func TestTransformColumnsEOFPreservesRetryableChildCleanup(t *testing.T) {
+	cleanupErr := errors.New("TransformColumns EOF child cleanup pending")
+	child := &p2010PhasedCloseChild{
+		pending: true,
+		failuresRemaining: 1,
+		firstErr: cleanupErr,
+	}
+	iterator := &transformColumnsTableIterator{inner: child}
+
+	_, ok, firstErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(firstErr, cleanupErr) {
+		t.Fatalf("first EOF Next=(ok=%t, err=%v), want pending child cleanup", ok, firstErr)
+	}
+	if !iterator.closed || iterator.inner != child || !iterator.tableIteratorCleanupPending() {
+		t.Fatal("EOF cleanup failure lost the closed iterator's child ownership")
+	}
+	if child.calls != 1 {
+		t.Fatalf("child Close calls after EOF=%d, want 1", child.calls)
+	}
+
+	_, ok, repeatedErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(repeatedErr, cleanupErr) {
+		t.Fatalf("repeated Next=(ok=%t, err=%v), want stable pending cleanup diagnostic", ok, repeatedErr)
+	}
+	if child.calls != 1 {
+		t.Fatalf("repeated Next retried child cleanup: calls=%d, want 1", child.calls)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close retry=%v, want successful cleanup", err)
+	}
+	if iterator.inner != nil || iterator.tableIteratorCleanupPending() || child.pending {
+		t.Fatal("successful EOF cleanup retry retained child ownership")
+	}
+	if child.calls != 2 {
+		t.Fatalf("child Close calls after retry=%d, want 2", child.calls)
+	}
+
+	_, ok, finalErr := iterator.Next(NewEvaluationContext())
+	if ok || finalErr != nil {
+		t.Fatalf("Next after successful cleanup=(ok=%t, err=%v), want clean EOF", ok, finalErr)
+	}
+}
