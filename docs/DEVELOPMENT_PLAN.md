@@ -1,3 +1,12 @@
+## P10-2321 — Keep Distinct→Group cleanup detached after refund recovery
+
+- [x] Extend the existing Distinct-wrapped Group retained-reservation handoff regression.
+- [x] Verify a repeated root Close after successful refund recovery does not resurrect the child, replay historical errors, close the leaf twice, or change the zero byte balance.
+- [ ] Run gofmt, focused Distinct/Group cleanup tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (67%); executable validation pending.
+
+See `docs/P10-2321.md`.
+
 ## P10-2320 — Keep Join→Distinct→Group budget refunds idempotent after repair
 
 - [x] Extend the existing cross-context refund-retry regression to call Close again after the failed refund is repaired.
