@@ -367,3 +367,11 @@
 
 - Added a mixed-state shutdown regression: cleanup recovery proceeds for an idle failed entry despite another key retaining an active lease; Close reports busy until the lease is released.
 - Kept the test colocated in runtime/resource_pool_test.go. P10-2505: 2/3 (67%); exact-HEAD validation pending.
+
+
+
+## 2026-12-22 — P10-2506 deterministic ResourcePool Close order
+
+- Sorted independently closable ResourcePool entries by key before invoking cleanup callbacks, removing nondeterminism caused by Go map iteration.
+- Added a colocated regression proving failed-cleanup retries occur in alpha, middle, zeta order when entries were created in reverse/mixed order.
+- No additional test file. P10-2506: 3/4 (75%); exact-HEAD formatting, tests and CI validation pending.
