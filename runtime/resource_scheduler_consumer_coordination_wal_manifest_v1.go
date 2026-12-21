@@ -129,6 +129,7 @@ type FileResourceRecoveryTaskConsumerWALManifestStoreV1 struct {
 	path string
 	persist func(ResourceRecoveryTaskConsumerWALManifestV1) error
 	syncDirectory func(string) error
+	lockDirectorySync func(string) error
 	openDirectory func(string) (resourceRecoveryTaskConsumerWALManifestDirectoryV1, error)
 	createTemp func(string, string) (resourceRecoveryTaskConsumerWALManifestTempFileV1, error)
 	renameFile func(string, string) error
@@ -162,6 +163,7 @@ func OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path string) (result
 	store := &FileResourceRecoveryTaskConsumerWALManifestStoreV1{path:absolute}
 	store.persist = store.writeAtomic
 	store.syncDirectory = store.syncDirectoryDurably
+	store.lockDirectorySync = syncResourceRecoveryTaskConsumerWALDirectoryV1
 	store.openDirectory = func(dir string) (resourceRecoveryTaskConsumerWALManifestDirectoryV1, error) { return os.Open(dir) }
 	store.createTemp = func(dir, pattern string) (resourceRecoveryTaskConsumerWALManifestTempFileV1, error) { return os.CreateTemp(dir, pattern) }
 	store.renameFile = os.Rename
@@ -287,8 +289,24 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) acquireLock(ctx con
 					cleanupErr,
 				)
 			}
+			if s.lockDirectorySync == nil {
+				closeErr := ownedDir.Close()
+				cleanupErr := removeOwnedWALManifestLockDirectoryV1(lockPath, ownedInfo, s.removeLock)
+				return nil, errors.Join(fmt.Errorf("WAL manifest lock directory sync operation is not configured"), wrapWALManifestLockCloseErrorV1(closeErr), cleanupErr)
+			}
+			if syncErr := s.lockDirectorySync(filepath.Dir(lockPath)); syncErr != nil {
+				closeErr := ownedDir.Close()
+				cleanupErr := removeOwnedWALManifestLockDirectoryV1(lockPath, ownedInfo, s.removeLock)
+				cleanupSyncErr := s.lockDirectorySync(filepath.Dir(lockPath))
+				return nil, errors.Join(fmt.Errorf("persist WAL manifest lock directory: %w", syncErr), wrapWALManifestLockCloseErrorV1(closeErr), cleanupErr, cleanupSyncErr)
+			}
 			return func() error {
-				return releaseWALManifestLockV1(lockPath, ownedInfo, ownedDir.Close, s.removeLock)
+				removeAndSync := func(path string) error {
+					if err := s.removeLock(path); err != nil { return err }
+					if s.lockDirectorySync == nil { return fmt.Errorf("WAL manifest lock directory sync operation is not configured") }
+					return s.lockDirectorySync(filepath.Dir(path))
+				}
+				return releaseWALManifestLockV1(lockPath, ownedInfo, ownedDir.Close, removeAndSync)
 			}, nil
 		}
 		if !errors.Is(err, os.ErrExist) && !isLockDirectoryContention(err) { return nil, fmt.Errorf("acquire WAL manifest lock: %w", err) }

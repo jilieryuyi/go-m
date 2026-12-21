@@ -2442,3 +2442,13 @@
 - [x] Add regression coverage proving close precedes removal and a replacement installed during Close is preserved, in the existing Manifest test file. No new test file.
 - [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
 - Status: 3/4 checkpoints complete (75%); implementation and colocated regression committed, runner-backed validation pending.
+
+
+## P10-2657 — WAL Manifest lock directory-entry durability (2026-12-22)
+
+- [x] Audit lock-directory lifecycle and identify missing parent-directory fsync after lock mkdir and after lock removal; crash/power loss could otherwise lose acquisition or resurrect a released lock entry.
+- [x] Persist the lock directory entry before entering the manifest critical section; on sync failure close and remove only the owned directory, then attempt to persist cleanup.
+- [x] Persist lock removal before reporting successful release; propagate directory sync failures.
+- [x] Add acquisition- and release-sync failure regressions in the existing Manifest test file. No new test file.
+- [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
+- Status: 4/5 checkpoints complete (80%); implementation and colocated regressions committed, runner-backed validation pending.

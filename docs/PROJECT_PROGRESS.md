@@ -1106,3 +1106,10 @@
 - Changed Manifest lock release to close the owned directory handle before removal, then revalidate inode identity after the close boundary.
 - Added a colocated regression for replacement during Close, asserting the replacement directory remains intact and no removal is attempted.
 - Exact-HEAD Go Unit/Race/Vet/Fuzz/Unicode/Runner-smoke evidence remains pending; no test pass is claimed. P10-2656: 3/4 (75%).
+
+
+## 2026-12-22 — WAL Manifest lock directory-entry durability
+
+- Added parent-directory sync after Manifest lock-directory creation and after lock-directory removal, preventing an unpersisted acquisition or successful release from being treated as durable.
+- Added regressions for acquisition sync failure cleanup and release sync failure propagation in the existing Manifest test file.
+- Exact-HEAD Go Unit/Race/Vet/Fuzz/Unicode/Runner-smoke evidence remains pending; no test pass is claimed. P10-2657: 4/5 (80%).

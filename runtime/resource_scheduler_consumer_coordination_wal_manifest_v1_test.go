@@ -1842,3 +1842,32 @@ func TestWALManifestV1LockReleaseClosesBeforeRemovalAndPreservesCloseReplacement
 		t.Fatalf("original lock directory backup missing: info=%v err=%v", info, err)
 	}
 }
+
+
+func TestWALManifestV1LockDirectorySyncFailureCleansAcquiredLock(t *testing.T) {
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(t.TempDir(), "wal.manifest.json"))
+	if err != nil { t.Fatal(err) }
+	wantErr := errors.New("injected lock directory sync failure")
+	store.lockDirectorySync = func(string) error { return wantErr }
+	if _, err := store.acquireLock(context.Background()); !errors.Is(err, wantErr) {
+		t.Fatalf("acquireLock error=%v, want directory sync failure", err)
+	}
+	if _, err := os.Lstat(store.path + ".lock"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("failed durable lock acquisition left lock directory: %v", err)
+	}
+}
+
+func TestWALManifestV1LockReleaseDirectorySyncFailureIsReported(t *testing.T) {
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(t.TempDir(), "wal.manifest.json"))
+	if err != nil { t.Fatal(err) }
+	release, err := store.acquireLock(context.Background())
+	if err != nil { t.Fatal(err) }
+	wantErr := errors.New("injected lock release directory sync failure")
+	store.lockDirectorySync = func(string) error { return wantErr }
+	if err := release(); !errors.Is(err, wantErr) {
+		t.Fatalf("release error=%v, want directory sync failure", err)
+	}
+	if _, err := os.Lstat(store.path + ".lock"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("lock directory should be removed before failed directory sync: %v", err)
+	}
+}

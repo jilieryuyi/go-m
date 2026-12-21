@@ -1328,3 +1328,11 @@
 - Audit found Manifest lock release removed its directory before closing the owned directory handle. This can fail on platforms that disallow removing open directories.
 - Release now closes first, then revalidates the directory inode before removal; a replacement during Close is refused and preserved. Regression is colocated in the existing Manifest test file.
 - P10-2656: 3/4 (75%). Exact-HEAD Go validation pending; no test pass claimed.
+
+
+## 2026-12-22 continuation — P10-2657 WAL Manifest lock directory durability
+
+- Exact main HEAD before this increment: `62fa7d9a77d1749e196257b438085b21b53ce426`. Workflow #25684 was Pending when inspected.
+- Manifest lock acquisition and release previously mutated the `.lock` directory entry without syncing its parent directory. Added a dedicated lock-directory sync hook: acquisition is persisted before protected work; release removal is persisted before success is reported.
+- If acquisition sync fails, the owned lock handle is closed, only the matching owned directory is removed, and cleanup persistence is attempted. Both acquisition and release sync failures have colocated regressions.
+- P10-2657: 4/5 (80%). Exact-HEAD Go validation pending; no test pass claimed.
