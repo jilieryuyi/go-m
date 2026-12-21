@@ -312,3 +312,9 @@
 - Added a runtime unit regression for the shared non-Join operation path: an OnTake handler returning `ErrEvaluationByteLimit` must propagate the transient limit, return no table, and skip local fallback.
 - Reused `runtime/stdlib_table_view_test.go`; no new test file or production change. The previous run 50864487873 remained pending with no jobs when inspected.
 - P10-2487: 2/3 (67%).
+
+## 2026-12-22 continuation — P10-2488 non-Join cancellation precedence
+
+- Added a regression for OnTake canceling the host context while returning an ordinary connector error. The test requires context cancellation to take precedence over fallback and verifies no result/fallback.
+- Reused `runtime/stdlib_table_view_test.go`; no production change or new test file. Latest main CI run 50864713937 was still pending with no jobs at inspection; no validation result is claimed.
+- P10-2488: 2/3 (67%).

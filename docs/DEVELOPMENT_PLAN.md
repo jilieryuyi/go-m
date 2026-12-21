@@ -451,3 +451,10 @@
 - [x] Add a focused OnTake regression proving `ErrEvaluationByteLimit` propagates and the local fallback is not invoked.
 - [ ] Run gofmt, focused Table.View tests and exact-HEAD Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke; inspect CI jobs and logs.
 - Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.
+
+## P10-2488 — Table.View non-Join cancellation precedence (2026-12-22)
+
+- [x] Inspect shared operation dispatch: handler errors classified as permanent normally fall back, but a host context canceled during callback must override that fallback.
+- [x] Add an OnTake regression where the callback cancels the consumer and returns an ordinary connector error; cancellation must propagate and local fallback must not run.
+- [ ] Run gofmt, focused Table.View tests and exact-HEAD Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke; inspect CI jobs and logs.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.
