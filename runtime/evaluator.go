@@ -663,6 +663,12 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 	if state.done {
 		return state.equal, nil
 	}
+	// Cancellation takes precedence over budget transfer: a canceled
+	// evaluation must not move retained ownership or report a destination
+	// budget error before honoring its canceled host context.
+	if err := context.HostContext().Err(); err != nil {
+		return false, err
+	}
 	if state.pendingReservation != nil {
 		if err := state.pendingReservation.Transfer(context); err != nil {
 			return false, err
