@@ -1560,5 +1560,6 @@
 
 - [x] Audit existing ResourceManager Close/retry coverage; identify missing combined case with independent failures in multiple pools, a successful sibling resource, aggregate error identity, and a later recovery pass.
 - [x] Add a colocated regression in runtime/resource_manager_test.go: make cleanup fail independently in two pools while a third pool cleans successfully; verify Close reports both errors, retains only failed entries, preserves manager invariants, then recovers each failed entry exactly once on a later Close without repeating successful cleanup.
+- [x] Tighten the cross-pool regression to require exactly one initial cleanup failure plus exactly one Close retry for each failed entry; reject duplicate retries rather than accepting any count of two or more.
 - [ ] Run gofmt, focused cross-pool aggregation/recovery regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
-- Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
+- Status: 3/4 checkpoints complete (audit, regression and exact retry-count assertions authored; gofmt, test execution and CI validation pending).
