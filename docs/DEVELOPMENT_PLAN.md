@@ -1514,3 +1514,11 @@
 - [x] Add a colocated regression in runtime/resource_manager_test.go: release one of two parents while the shared dependency remains leased; fail cleanup on final-parent release; retry and assert neither primary cleanup repeats, dependency cleanup retries once, and manager invariants recover.
 - [ ] Run gofmt, focused shared-dependency-retry regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
+
+
+## P10-2553 — Close recovers a shared dependency after all parent pools drain (2026-12-22)
+
+- [x] Audit Close coverage for single-parent dependency recovery and shared dependency lease behavior; identify missing cross-pool shared-parent shutdown recovery.
+- [x] Add a colocated regression in runtime/resource_manager_test.go: acquire two primary resources in separate pools sharing one dependency, make the dependency cleanup fail once during Close, and assert both primary cleanups run once, dependency cleanup recovers exactly once, and the manager closes fully with valid invariants.
+- [ ] Run gofmt, focused shared-dependency-close regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
