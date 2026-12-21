@@ -2935,3 +2935,12 @@
 - [x] Add colocated regressions for parent substitution both when the temp-file rename fails and after the quarantined temp file is removed; keep tests in the existing Anchor test file.
 - [ ] Run gofmt, focused Anchor/WAL retention tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: 4/5 checkpoints complete (80%); unsafe parent deletion is removed and both substitution cases are covered; executable validation remains open.
+
+
+## P10-2711 — Close ownership races in WAL intent-temp quarantine cleanup (2026-12-22)
+
+- [x] Audit Intent temp-file cleanup and identify unsafe pathname removal of its private quarantine parent on rename failure and after successful temp-file removal.
+- [x] Stop deleting the unverified quarantine parent; retain empty private directories pending a safe directory-handle-relative reaper.
+- [x] Add colocated regressions for quarantine-parent substitution on rename failure and after removal, in the existing Intent test file.
+- [ ] Run gofmt, focused Intent/WAL retention tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); code and both regressions are committed, executable validation remains open.
