@@ -1,3 +1,13 @@
+## P10-2282 — Nested equality context-transfer and buffered-child recovery
+
+- [x] Review cancellation precedence before retained-reservation transfer in `valueEqualityState.Next`.
+- [x] Trace retained frame reservation transfer and refund paths across List, Record, and Table child expansion.
+- [x] Review one-sided List/Table read buffers and parent index mutation around retryable row-budget/read failures.
+- [x] Review nested Table cursor ownership and terminal cleanup after both iterators reach EOF.
+- [ ] Add focused mixed List/Record/Table regression coverage for context switching after one-sided child buffering, where existing tests do not already cover the case.
+- [ ] Run gofmt, focused equality tests, runtime/full tests, race, vet, fuzz, pinned Unicode checks, and exact-HEAD CI.
+- Status: audit 4/6 checkpoints complete (67%). No new production defect confirmed in this pass; avoid speculative changes. Existing exact-HEAD workflow remains pending without allocated jobs.
+
 ## P10-2281 — Clear recovered Table equality cursor cleanup failures
 
 - [x] Audit the Table equality iterator-open failure path and ownership transition after a failed left-cursor Close.
