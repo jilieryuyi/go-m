@@ -1,3 +1,9 @@
+## P10-2258 CI dispatch recheck (2026-12-21)
+
+- Regression commit `3a849c53b542c995136f90c9232e6edd67258c42` triggered Go Workflow run [50706649543](https://github.com/jilieryuyi/go-m/actions/runs/50706649543) (#24344).
+- The run is currently `pending`; the Jobs API currently returns an empty list. No test process has been observed.
+- This is dispatch/runner availability, not a test failure or success. P10-2258 remains implemented but unverified; continue with the remaining lifecycle audit without weakening CI gates.
+
 ## P10-2258 Combine pending child-cleanup diagnostics (2026-12-21)
 
 - Source audit found `tableCombineIterator` retained a child iterator after retryable `Close` failure, but closed `Next` returned only `terminalErr` or completed `closeErr`. The current attempt's pending child diagnostic was therefore hidden from callers after explicit close.
