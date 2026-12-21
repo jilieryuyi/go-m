@@ -234,13 +234,17 @@ func writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(
 		journal.UpdatedAt = now
 	}
 	phaseRank := resourceRecoveryTaskConsumerWALLockRecoveryJournalPhaseRankV1(journal.Phase)
-	if phaseRank >= resourceRecoveryTaskConsumerWALLockRecoveryJournalPhaseRankV1("quarantined") && journal.QuarantinedAt.IsZero() {
+	// Stamp only the phase being published. Earlier phase timestamps are
+	// evidence that those transitions were durably recorded; synthesizing them
+	// while jumping directly to a later phase would create a false recovery
+	// history. Existing timestamps are inherited from the prior journal above.
+	if journal.Phase == "quarantined" && journal.QuarantinedAt.IsZero() {
 		journal.QuarantinedAt = now
 	}
-	if phaseRank >= resourceRecoveryTaskConsumerWALLockRecoveryJournalPhaseRankV1("original-removed") && journal.OriginalRemovedAt.IsZero() {
+	if journal.Phase == "original-removed" && journal.OriginalRemovedAt.IsZero() {
 		journal.OriginalRemovedAt = now
 	}
-	if phaseRank >= resourceRecoveryTaskConsumerWALLockRecoveryJournalPhaseRankV1("complete") && journal.CompletedAt.IsZero() {
+	if journal.Phase == "complete" && journal.CompletedAt.IsZero() {
 		journal.CompletedAt = now
 	}
 	if journal.Version != resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1 || !validResourceRecoveryTaskConsumerWALLockRecoveryOperationIDV1(journal.OperationID) || journal.CreatedAt.IsZero() || journal.PreparedAt.IsZero() || journal.UpdatedAt.Before(journal.CreatedAt) || !validResourceRecoveryTaskConsumerWALLockMetadataDigestV1(journal.MetadataSHA256) || journal.PID <= 0 || journal.RecordedStartTicks == 0 || !validResourceRecoveryTaskConsumerWALBootIDV1(journal.RecordedBootID) {

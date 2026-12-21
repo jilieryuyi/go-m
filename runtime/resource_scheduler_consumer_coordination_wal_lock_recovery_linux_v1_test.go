@@ -839,10 +839,19 @@ func TestWALRecoveryJournalAtomicWriteFailuresPreserveOldRecordV1(t *testing.T) 
 		t.Run(failAt, func(t *testing.T) {
 			dir := t.TempDir()
 			path := filepath.Join(dir, "journal.json")
-			old := []byte("previous durable journal")
-			if err := os.WriteFile(path, old, 0600); err != nil {
+			previous := validPreparedWALRecoveryJournalFixtureV1()
+			if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, previous); err != nil {
 				t.Fatal(err)
 			}
+			old, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			next := previous
+			next.Phase = "quarantined"
+			next.QuarantineName = "events.wal.lock.quarantine.test"
+			next.QuarantinedAt = time.Now().UTC()
+			next.UpdatedAt = next.QuarantinedAt
 			ops := defaultResourceRecoveryTaskConsumerWALJournalWriteOpsV1()
 			ops.CreateTemp = func(dir, pattern string) (resourceRecoveryTaskConsumerWALJournalFileV1, error) {
 				if failAt == "create" {
@@ -859,7 +868,7 @@ func TestWALRecoveryJournalAtomicWriteFailuresPreserveOldRecordV1(t *testing.T) 
 					return errors.New("injected rename failure")
 				}
 			}
-			if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(path, validPreparedWALRecoveryJournalFixtureV1(), ops); err == nil {
+			if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(path, next, ops); err == nil {
 				t.Fatal("injected failure was not returned")
 			}
 			got, err := os.ReadFile(path)
@@ -883,14 +892,23 @@ func TestWALRecoveryJournalAtomicWriteFailuresPreserveOldRecordV1(t *testing.T) 
 func TestWALRecoveryJournalDirectorySyncFailureLeavesNewRecordVisibleV1(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "journal.json")
-	old := []byte("previous durable journal")
-	if err := os.WriteFile(path, old, 0600); err != nil {
+	previous := validPreparedWALRecoveryJournalFixtureV1()
+	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, previous); err != nil {
 		t.Fatal(err)
 	}
+	old, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := previous
+	next.Phase = "quarantined"
+	next.QuarantineName = "events.wal.lock.quarantine.test"
+	next.QuarantinedAt = time.Now().UTC()
+	next.UpdatedAt = next.QuarantinedAt
 	ops := defaultResourceRecoveryTaskConsumerWALJournalWriteOpsV1()
 	syncErr := errors.New("injected directory sync failure")
 	ops.SyncDirectory = func(string) error { return syncErr }
-	err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(path, validPreparedWALRecoveryJournalFixtureV1(), ops)
+	err = writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(path, next, ops)
 	if !errors.Is(err, syncErr) {
 		t.Fatalf("directory sync error=%v", err)
 	}

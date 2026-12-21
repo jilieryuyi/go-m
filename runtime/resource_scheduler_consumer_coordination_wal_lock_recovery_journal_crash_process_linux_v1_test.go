@@ -135,8 +135,15 @@ func TestWALRecoveryJournalResumesAfterSubprocessCrashAtAtomicPublicationBoundar
 			// crash point. The stable operation ID must survive the retry.
 			visible.Phase = "quarantined"
 			visible.QuarantineName = "events.wal.lock.quarantine.crash"
-			visible.QuarantinedAt = time.Now().UTC()
-			visible.UpdatedAt = visible.QuarantinedAt
+			// A crash after rename may already have durably published this
+			// phase timestamp. Preserve it on retry instead of inventing a new
+			// value that violates the journal's immutable phase history.
+			if visible.QuarantinedAt.IsZero() {
+				visible.QuarantinedAt = time.Now().UTC()
+			}
+			if now := time.Now().UTC(); now.After(visible.UpdatedAt) {
+				visible.UpdatedAt = now
+			}
 			if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, visible); err != nil {
 				t.Fatalf("retry journal publication after %s crash: %v", stage, err)
 			}
