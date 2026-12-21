@@ -1693,3 +1693,12 @@
 - Both cases assert that the original unlink error and the injected durability error remain discoverable with `errors.Is`, the source segment bytes are restored, and the empty quarantine directory remains available for retry/recovery when durability cannot be confirmed.
 - Kept all cases in `runtime/resource_scheduler_consumer_coordination_wal_retention_finalize_v1_test.go`; no new test file.
 - P10-2700: 4/5 (80%). gofmt, focused tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI remain pending; no pass is claimed.
+
+
+## 2026-12-22 continuation — P10-2701 quarantine cleanup operation seam
+
+- Audited the finalizer after P10-2700 and found quarantine-directory retirement still bypassed the injected `removeFile` operation in crash recovery and normal cleanup paths. Routed those removals through the same operation seam used for segment unlink, making directory-cleanup failures deterministic in tests.
+- The quarantine-rename failure path previously discarded errors while removing its newly created empty quarantine directory. It now joins the original rename failure with any cleanup failure; a missing source remains an idempotent no-op only when cleanup also succeeds.
+- Corrected an existing direct recovery-helper test invocation to pass the required directory-sync callback (the helper signature had changed in P10-2698).
+- Added a colocated test that injects both rename and cleanup failures, checks both with `errors.Is`, and verifies original segment bytes remain intact while the empty quarantine directory remains observable for recovery.
+- P10-2701: 4/5 (80%). Formatting and executable validation remain pending; no test pass is claimed.
