@@ -785,7 +785,10 @@ func (p *ResourcePool) Close(ctx context.Context) error {
 	p.mu.Lock()
 	busy := false
 	for _, entry := range p.entries {
-		if entry.refs != 0 || entry.creating || entry.releasing {
+		// A concurrent final lease release may fail after this Close pass
+		// skipped the still-leased or already-releasing entry. Treat the
+		// resulting failed cleanup as unfinished shutdown work, not success.
+		if entry.refs != 0 || entry.creating || entry.releasing || entry.failed != nil {
 			busy = true
 			break
 		}
