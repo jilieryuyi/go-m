@@ -354,6 +354,48 @@ func TestWALCoordinationLockV1RequiresLifecycleGateForRelease(t *testing.T) {
 	if err := os.Remove(path); err != nil { t.Fatal(err) }
 }
 
+func TestWALCoordinationLockV1AcquireCleansOwnedPathWhenLifecycleGateReleaseFails(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".wal-rotation.lock")
+	wantErr := errors.New("injected create lifecycle gate release failure")
+	var gateCalls, directorySyncs int
+	var opened *os.File
+	ops := defaultFileResourceRecoveryTaskConsumerWALLockOpsV1()
+	ops.openFile = func(path string, flag int, mode os.FileMode) (fileResourceRecoveryTaskConsumerWALLockFileV1, error) {
+		file, err := os.OpenFile(path, flag, mode)
+		if err == nil {
+			opened = file
+		}
+		return file, err
+	}
+	ops.acquireGate = func(string) (func() error, error) {
+		gateCalls++
+		if gateCalls == 1 {
+			return func() error { return nil }, nil
+		}
+		return func() error { return wantErr }, nil
+	}
+	ops.syncDirectory = func(string) error {
+		directorySyncs++
+		return nil
+	}
+
+	if _, err := acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(path, ops); !errors.Is(err, wantErr) {
+		t.Fatalf("acquire error = %v, want lifecycle gate release failure", err)
+	}
+	if opened == nil {
+		t.Fatal("lock file was not opened")
+	}
+	if _, err := opened.Stat(); err == nil {
+		t.Fatal("lock descriptor remained open after failed acquisition")
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("failed acquisition left its owned lock path behind: %v", err)
+	}
+	if directorySyncs != 2 {
+		t.Fatalf("directory sync calls = %d, want initial publication and cleanup", directorySyncs)
+	}
+}
+
 func TestWALCoordinationLockV1ReleaseReportsLifecycleGateReleaseFailure(t *testing.T) {
 	path := filepath.Join(t.TempDir(), ".wal-rotation.lock")
 	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(path)
