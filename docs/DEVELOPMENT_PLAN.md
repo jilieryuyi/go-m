@@ -1466,3 +1466,11 @@
 - [x] Add a deterministic manager API regression: block recovery of the first sorted key, recover and replace the second key concurrently, then verify the bulk pass does not invoke the replacement cleanup.
 - [ ] Run gofmt, focused bulk stale-snapshot regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
+
+
+## P10-2547 — Same-pool bulk recovery cancellation boundary (2026-12-22)
+
+- [x] Audit the inner snapshot loop in RetryFailedCleanups: cancellation after one callback must stop before later sorted keys in that same pool are retried.
+- [x] Add a deterministic colocated regression with two failed keys in one pool; the first retry cancels the context and succeeds, while the later key must remain failed and untouched by the recovery pass.
+- [ ] Run gofmt, focused same-pool cancellation regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).

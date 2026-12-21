@@ -2323,3 +2323,66 @@ func TestResourceManagerBulkRecoveryDoesNotRetryReusedKeySnapshot(t *testing.T) 
 		t.Fatalf("manager validation after stale-snapshot recovery: %v", err)
 	}
 }
+
+
+func TestResourceManagerRetryFailedCleanupsStopsWithinPoolAfterCancellation(t *testing.T) {
+	manager := NewResourceManager()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var firstCalls, laterCalls atomic.Int32
+	for _, item := range []struct {
+		key string
+		cleanup func(context.Context) error
+	}{
+		{key: "a-first", cleanup: func(context.Context) error {
+			if firstCalls.Add(1) == 1 {
+				return errors.New("initial first cleanup failure")
+			}
+			cancel()
+			return nil
+		}},
+		{key: "b-later", cleanup: func(context.Context) error {
+			laterCalls.Add(1)
+			return errors.New("persistent later cleanup failure")
+		}},
+	} {
+		lease, _, err := manager.Acquire(context.Background(), "shared-pool", item.key, func(context.Context) (any, func(context.Context) error, error) {
+			return item.key, item.cleanup, nil
+		})
+		if err != nil {
+			t.Fatalf("Acquire %s: %v", item.key, err)
+		}
+		if err := lease.Release(context.Background()); err == nil {
+			t.Fatalf("Release %s: expected initial cleanup failure", item.key)
+		}
+	}
+
+	results, err := manager.RetryFailedCleanups(ctx)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("RetryFailedCleanups error = %v, want context.Canceled", err)
+	}
+	if len(results) != 1 || results[0].Pool != "shared-pool" || results[0].Key != "a-first" || results[0].Error != "" {
+		t.Fatalf("recovery results = %+v, want only successful first-key retry", results)
+	}
+	if got := firstCalls.Load(); got != 2 {
+		t.Fatalf("first cleanup calls = %d, want initial failure plus one recovery", got)
+	}
+	if got := laterCalls.Load(); got != 1 {
+		t.Fatalf("later cleanup calls = %d, want only initial failure and no recovery attempt", got)
+	}
+	pool, err := manager.Pool("shared-pool")
+	if err != nil {
+		t.Fatal(err)
+	}
+	statuses := pool.ResourceStatuses()
+	if len(statuses) != 1 || statuses[0].Key != "b-later" || statuses[0].State != ResourcePoolEntryCleanupFailed {
+		t.Fatalf("remaining resource statuses = %+v, want only b-later cleanup_failed", statuses)
+	}
+	if stats := manager.Stats(); stats.Entries != 1 || stats.FailedCleanup != 1 {
+		t.Fatalf("manager stats after canceled same-pool recovery = %+v, want one failed entry", stats)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation after canceled same-pool recovery: %v", err)
+	}
+}

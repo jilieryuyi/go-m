@@ -804,3 +804,9 @@
 - Added TestResourceManagerBulkRecoveryDoesNotRetryReusedKeySnapshot, exercising the public RetryFailedCleanups path while a later key is independently recovered and reused.
 - Confirms the bulk snapshot cannot redirect cleanup to a replacement entry, and the replacement remains explicitly retryable. Existing runtime/resource_manager_test.go reused; no production changes or new files.
 - Exact-HEAD validation pending; P10-2546: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2547 same-pool recovery cancellation
+
+- Added TestResourceManagerRetryFailedCleanupsStopsWithinPoolAfterCancellation, covering cancellation after the first sorted key in a pool and asserting later keys are not retried.
+- Existing runtime/resource_manager_test.go reused; no production changes or new test files. Exact-HEAD validation pending; P10-2547: 2/3 (67%).

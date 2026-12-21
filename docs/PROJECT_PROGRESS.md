@@ -564,3 +564,9 @@
 
 - Added manager-level concurrent stale-snapshot regression for a resource key recovered and reused while an earlier sorted cleanup is blocked.
 - Existing runtime/resource_manager_test.go reused; no production changes/new test files. Validation pending; P10-2546: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2547 same-pool recovery cancellation
+
+- Added colocated manager regression proving cancellation within a pool's sorted snapshot stops subsequent retries and preserves the remaining failed entry.
+- No production changes or new test files. Validation pending; P10-2547: 2/3 (67%).
