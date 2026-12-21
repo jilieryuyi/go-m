@@ -284,14 +284,15 @@ func (it *expandListColumnIterator) Close() error {
 	it.closeRetryErr = nil
 	if it.inner != nil {
 		if err := invokeTableIteratorClose(it.inner); err != nil {
-			if state, ok := it.inner.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
+			stillPending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, err)
+			if stillPending {
 				// This is an attempt-local failure: keep the child reachable, but
 				// do not cache the diagnostic after a later successful retry.
-				it.closeRetryErr = err
+				it.closeRetryErr = joinTableIteratorCloseErrors(err, stateErr)
 			} else {
-				// The child reports cleanup complete. Preserve its diagnostic,
-				// but never invoke that child's Close callback again.
-				it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
+				// The child reports cleanup complete (or Close panicked).
+				// Preserve its diagnostic, but never replay that callback.
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, joinTableIteratorCloseErrors(err, stateErr))
 				it.inner = nil
 			}
 		} else {
