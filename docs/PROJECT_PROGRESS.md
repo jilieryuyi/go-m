@@ -1300,3 +1300,9 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 
 - Added coverage for the post-rename directory-sync failure boundary during phase advancement and confirmed the intended recovery contract: retry the identical phase and re-sync without changing immutable intent identity.
 - Test is colocated in the existing Intent test file; no new test file. Exact-HEAD runner validation remains pending. P10-2684: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2685 WAL Manifest trailing JSON rejection
+
+- Hardened the durable Manifest decoder to reject trailing JSON values instead of accepting a valid first object and ignoring appended content.
+- Added colocated regression coverage for second object/scalar rejection and whitespace acceptance; no new test file. Exact-HEAD formatting and test execution remain pending. P10-2685: 3/4 (75%).
