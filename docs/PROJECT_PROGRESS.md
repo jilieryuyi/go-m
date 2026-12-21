@@ -1,3 +1,5 @@
+P10-2322 — Added multi-attempt leaf cleanup coverage to the existing ExpandList→Group→Distinct chain, requiring ownership retention across two consecutive Close failures before final release. Validation pending; overall estimate unchanged at 43–53% (central 48%, low confidence).
+
 P10-2321 — Added repeated-root-Close assertions to the Distinct→Group reservation refund-recovery chain, checking detached ownership, one-time leaf cleanup, and zero residual budget. Validation pending; overall estimate unchanged at 43–53% (central 48%, low confidence).
 
 P10-2320 — Extended cross-context Join→Distinct→Group refund-retry coverage to assert repeated Close after successful repair is idempotent and cannot refund twice or revisit leaf sources. Validation pending; overall estimate unchanged at 43–53% (central 48%, low confidence).
