@@ -1,3 +1,10 @@
+## 2026-12-21 — ValueEquality formatting repair checkpoint
+
+- Corrected the changed-Go formatting failure reported by Go #25107 in the existing `runtime/evaluator_value_equality_generator_table_chain_test.go`; no test files were added.
+- Commit: `e627620d334e901e31b544c17b9d37d777a1307d`.
+- Exact-HEAD formatting, focused test execution, and full CI validation remain pending because no workflow run/status contexts are currently attached to the new SHA.
+- Previous run #25107: Vet, Runner smoke and Unicode passed; Unit stopped before tests on formatting; Race and Fuzz were still running at last poll.
+
 ## 2026-12-21 — ValueEquality row-budget boundary
 
 - Traced the row accounting: the root equality pair consumes one row, then each validating table cursor consumes one row on publication. The focused table parent/child pause therefore needs a limit of 3 to let both cursors publish exactly one row and pause on the child frame's next row charge.
