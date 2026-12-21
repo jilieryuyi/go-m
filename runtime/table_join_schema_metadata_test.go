@@ -162,7 +162,13 @@ func TestNestedJoinMarksSynthesizedLeftColumnsNullable(t *testing.T) {
 			if columns[index].Optional {
 				t.Fatalf("synthesized left key must be Required + Nullable: %#v", columns[index])
 			}
-			if joined.RowCount() != 1 { t.Fatalf("rows = %d, want 1", joined.RowCount()) }
+			wantRows := 1
+			if kind == JoinKindFullOuter {
+				wantRows = 2 // one unmatched left row and one unmatched right row
+			}
+			if joined.RowCount() != wantRows {
+				t.Fatalf("rows = %d, want %d", joined.RowCount(), wantRows)
+			}
 			value, found, fieldErr := joined.rows[0].FieldWithContext("id", NewEvaluationContext())
 			if fieldErr != nil || !found || value.Kind() != KindNull {
 				t.Fatalf("right-only left key = %v, found=%t, err=%v", value, found, fieldErr)
