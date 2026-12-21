@@ -1,3 +1,10 @@
+## P10-2261 Validating iterator cleanup retry diagnostics (2026-12-21)
+
+- Audited `validatingTableIterator`: failed pending-row/schema reservation refunds remain owned, are retried independently, and are included in closed `Next()` diagnostics alongside child cleanup and terminal errors.
+- Strengthened the existing `TestValidatingIteratorCloseReportsAndRetriesPendingRowRelease` in `runtime/table_iterator_test.go`: closed `Next()` must preserve the exact pending cleanup cause; after ledger repair and successful `Close()` retry, closed `Next()` must return clean EOF.
+- No new test file created. Commit: `054fbd62ad36d474da640a0c9bb188e899a145fb`.
+- Validation pending; no local Go test execution is available in this session.
+
 ## P10-2260 CI dispatch recheck (2026-12-21)
 
 - Test commit `364d37d4a201f3e8004c1d02288ccedefce58bf8` triggered run #24350 (ID `50706858500`), currently `pending`; Jobs API returned an empty list.
