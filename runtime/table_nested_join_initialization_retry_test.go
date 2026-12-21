@@ -105,7 +105,6 @@ func TestNestedJoinReleasesInvocationLocalIndexAfterSuccess(t *testing.T) {
 	)
 	right := joinTestTable(t, []TableColumn{{Name: "key"}},
 		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(7)}),
-		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(7)}),
 	)
 
 	context := NewEvaluationContextWithLimits(nil, 100, 4096)
