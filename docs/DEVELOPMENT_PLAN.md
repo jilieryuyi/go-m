@@ -2025,3 +2025,11 @@
 - [ ] Run gofmt, focused WAL lock tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; repair actionable failures.
 - Status: 4/5 checkpoints complete (80%); source fix and colocated regression authored, runner-backed validation pending.
 - Latest CI evidence: Go Run #25528 (`50900784831`) targeted ancestor `1ea992f4e38f3ead39174a87ca255f34124ef3b6`, was Cancelled with zero Jobs, and therefore did not validate the subsequent source commit `6b8c1b482c0cc369bc21c6d4e7413ff79533968e`.
+
+
+## P10-2611 — WAL lock acquisition close-error cleanup aggregation (2026-12-22)
+- [x] Audit the post-publication lifecycle-gate failure branch when descriptor Close reports an error.
+- [x] Add a regression with a descriptor wrapper that closes the underlying file but reports an injected close error; force owned-path removal to fail and verify both errors remain discoverable.
+- [x] Assert cleanup is attempted despite the reported close error, the descriptor is closed, and the failed removal leaves the lock path for explicit recovery; keep the case in the existing WAL lock test file.
+- [ ] Run gofmt, focused WAL lock tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; repair actionable failures.
+- Status: 3/4 checkpoints complete (75%); regression authored, runner-backed validation pending.
