@@ -634,3 +634,87 @@ func TestDistinctClosePreservesCompletedSourceDiagnosticAcrossOtherRetries(t *te
 			source.closeCalls, child.calls, ctx.BytesConsumed())
 	}
 }
+
+
+// P10-2357: fused Distinct wrappers must release their own configuration
+// immediately while retaining only the nested Equality cleanup owner.
+func TestFusedDistinctCloseRetriesEqualityWithoutRetainingConfiguration(t *testing.T) {
+	childErr := errors.New("fused Distinct nested Equality cleanup pending")
+	builders := []struct {
+		name string
+		build func(TableRowIterator, *valueEqualityState) (func() error, func() *distinctTableIterator, func() bool)
+	}{
+		{
+			name: "project-distinct",
+			build: func(inner TableRowIterator, equality *valueEqualityState) (func() error, func() *distinctTableIterator, func() bool) {
+				it := &projectDistinctTableIterator{inner: inner, names: []string{"complex"}, distinct: distinctTableIterator{pendingEquality: equality}}
+				return it.Close, func() *distinctTableIterator { return &it.distinct }, func() bool { return it.names == nil }
+			},
+		},
+		{
+			name: "project-filter-distinct",
+			build: func(inner TableRowIterator, equality *valueEqualityState) (func() error, func() *distinctTableIterator, func() bool) {
+				it := &filterProjectDistinctTableIterator{
+					inner: inner, names: []string{"complex"}, predicates: []Value{TextValue("callback")}, indexes: []int{0},
+					distinct: distinctTableIterator{pendingEquality: equality},
+				}
+				return it.Close, func() *distinctTableIterator { return &it.distinct }, func() bool {
+					return it.names == nil && it.predicates == nil && it.indexes == nil
+				}
+			},
+		},
+		{
+			name: "filter-project-distinct",
+			build: func(inner TableRowIterator, equality *valueEqualityState) (func() error, func() *distinctTableIterator, func() bool) {
+				it := &filterThenProjectDistinctTableIterator{
+					inner: inner, names: []string{"complex"}, predicates: []Value{TextValue("callback")}, indexes: []int{0},
+					distinct: distinctTableIterator{pendingEquality: equality},
+				}
+				return it.Close, func() *distinctTableIterator { return &it.distinct }, func() bool {
+					return it.names == nil && it.predicates == nil && it.indexes == nil
+				}
+			},
+		},
+	}
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			child := &repeatedFailureEqualityCloseIterator{failuresRemaining: 1, failure: childErr}
+			equality := &valueEqualityState{pending: []valueEqualityPair{{leftTableIterator: child}}}
+			source := &lifecycleTestIterator{}
+			closeIterator, distinct, configReleased := builder.build(source, equality)
+
+			firstErr := closeIterator()
+			if !errors.Is(firstErr, childErr) {
+				t.Fatalf("first Close=%v, want nested Equality error", firstErr)
+			}
+			state := distinct()
+			if state.pendingEquality == nil || !child.pending || child.calls != 1 {
+				t.Fatalf("first Close lost Equality owner: state=%p child=(%d,%t)",
+					state.pendingEquality, child.calls, child.pending)
+			}
+			if !configReleased() {
+				t.Fatal("first Close retained fused wrapper configuration")
+			}
+			if state.inner != source || source.closeCalls != 1 {
+				t.Fatalf("first Close source ownership: inner=%p closes=%d, want source/1", state.inner, source.closeCalls)
+			}
+
+			if err := closeIterator(); err != nil {
+				t.Fatalf("second Close=%v, want Equality cleanup recovery", err)
+			}
+			state = distinct()
+			if state.pendingEquality != nil || state.inner != nil || child.pending ||
+				child.calls != 2 || source.closeCalls != 1 || !configReleased() {
+				t.Fatalf("recovered state: equality=%p inner=%p child=(%d,%t) source closes=%d configReleased=%t",
+					state.pendingEquality, state.inner, child.calls, child.pending, source.closeCalls, configReleased())
+			}
+			if err := closeIterator(); err != nil {
+				t.Fatalf("third Close=%v, want idempotent success", err)
+			}
+			if child.calls != 2 || source.closeCalls != 1 {
+				t.Fatalf("idempotent Close replayed cleanup: Equality closes=%d source closes=%d",
+					child.calls, source.closeCalls)
+			}
+		})
+	}
+}
