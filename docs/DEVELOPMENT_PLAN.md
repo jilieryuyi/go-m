@@ -50,7 +50,7 @@ See `docs/P10-2357.md`.
 - [ ] Run gofmt, focused Distinct cleanup tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI; repair failures.
 - Status: 2/3 checkpoints complete (67%); executable validation pending.
 
-See `docs/P10-2356.md`.
+CI follow-up: use a bounded evaluation context when injecting a retained-reservation ledger deficit; see `docs/P10-2356.md`.
 
 ## P10-2355 — Retry all independent Distinct cleanup owners (2026-12-21)
 
@@ -59,7 +59,7 @@ See `docs/P10-2356.md`.
 - [ ] Run gofmt, focused Distinct cleanup tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI; fix failures.
 - Status: 2/3 checkpoints complete (67%); executable validation pending.
 
-See `docs/P10-2355.md`.
+CI follow-up: use a bounded evaluation context when injecting a retained-reservation ledger deficit; see `docs/P10-2355.md`.
 
 ## P10-2346 — Repair runtime test compilation failures reported by CI
 

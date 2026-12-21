@@ -464,7 +464,7 @@ func TestDistinctCleanupRetryPreservesIndependentSourceCloseFailure(t *testing.T
 func TestDistinctCloseRetriesEqualitySourceAndReservationFailures(t *testing.T) {
 	childErr := errors.New("Distinct nested equality cleanup remains pending")
 	sourceErr := errors.New("Distinct source cleanup remains pending")
-	ctx := NewEvaluationContext()
+	ctx := NewEvaluationContextWithLimits(nil, 10, 256)
 	reservation := newRetainedByteReservation(ctx)
 	const retainedBytes = int64(128)
 	if err := reservation.Reserve(retainedBytes); err != nil {
@@ -556,7 +556,7 @@ func TestDistinctCloseRetriesEqualitySourceAndReservationFailures(t *testing.T) 
 // retained-reservation owners independently recover.
 func TestDistinctClosePreservesCompletedSourceDiagnosticAcrossOtherRetries(t *testing.T) {
 	childErr := errors.New("Distinct Equality child still requires retry")
-	ctx := NewEvaluationContext()
+	ctx := NewEvaluationContextWithLimits(nil, 10, 192)
 	reservation := newRetainedByteReservation(ctx)
 	const retainedBytes = int64(96)
 	if err := reservation.Reserve(retainedBytes); err != nil {
