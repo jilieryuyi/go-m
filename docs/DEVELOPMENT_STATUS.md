@@ -1,3 +1,10 @@
+## P10-2252 / Actions dispatch recheck (2026-12-21, follow-up)
+
+- Re-polled implementation/test workflow run [50704914056](https://github.com/jilieryuyi/go-m/actions/runs/50704914056) for HEAD `70e4fe289e91c7f6b5f96edc7b0242198c0e9ed1`: it is now `cancelled`; the latest-attempt Jobs API returns an empty list. This run yielded no executable test evidence.
+- The documentation checkpoint commit `51f5bed5f6b91d16086a3bd71685d1786ae922c0` triggered workflow [50705093808](https://github.com/jilieryuyi/go-m/actions/runs/50705093808); it is pending and currently has no jobs. It does not validate the earlier implementation HEAD.
+- The repeated zero-job state means this is still an Actions dispatch/runner availability blocker. No Go test, formatting, race, vet, fuzz, Unicode, or benchmark result is claimed. Workflow gates remain unchanged.
+- P10-2252 implementation is committed but validation and measured baseline comparison remain incomplete. Do not close it or mark quality gates green until a stable exact-HEAD run produces actual job steps and results.
+
 ## P10-2252 execution-path recheck (2026-12-21)
 
 - Rechecked exact implementation/test HEAD `70e4fe289e91c7f6b5f96edc7b0242198c0e9ed1`: its push workflow run [50704914056](https://github.com/jilieryuyi/go-m/actions/runs/50704914056) remains pending and the Jobs API currently returns no jobs. No CI step or test result is evidenced.
