@@ -106,6 +106,25 @@ func (s *EvaluationSession) evaluateIncrementalStep(plan IncrementalExecutionPla
 	return results, nil
 }
 
+// excludeIncrementalPlanMembers invalidates every scheduled member before the
+// first worker can initialize the section document. Section initialization
+// creates thunks only for members absent from the inherited-value cache; doing
+// this once for the whole plan prevents one worker from initializing a sibling
+// member before another worker has removed that member's stale cached value.
+func (s *EvaluationSession) excludeIncrementalPlanMembers(plan IncrementalExecutionPlan) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, step := range plan.Steps {
+		for _, member := range step.Members {
+			delete(s.memberValues, member.Identity)
+			s.memberCacheExcluded[member.Identity] = struct{}{}
+		}
+	}
+}
+
 // commitIncrementalStepResults publishes reusable values only after every
 // member in the SCC has evaluated and the caller has accepted the step.
 func (s *EvaluationSession) commitIncrementalStepResults(results []IncrementalMemberResult) {
