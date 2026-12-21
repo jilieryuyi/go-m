@@ -1,0 +1,20 @@
+name: Temporary MatchingRows formatter
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.x'
+      - run: gofmt -w runtime/table_matching_rows.go
+      - uses: actions/upload-artifact@v4
+        with:
+          name: matching-rows-gofmt
+          path: runtime/table_matching_rows.go
+          retention-days: 1
