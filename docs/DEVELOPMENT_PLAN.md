@@ -2029,7 +2029,7 @@
 
 ## P10-2611 — WAL lock acquisition close-error cleanup aggregation (2026-12-22)
 - [x] Audit the post-publication lifecycle-gate failure branch when descriptor Close reports an error.
-- [x] Add a regression with a descriptor wrapper that closes the underlying file but reports an injected close error; force owned-path removal to fail and verify both errors remain discoverable.
+- [x] Add a regression with a descriptor wrapper that closes the underlying file but reports an injected close error; force owned-path removal to fail and verify gate-release, close, and owned-path removal errors remain discoverable.
 - [x] Assert cleanup is attempted despite the reported close error, the descriptor is closed, and the failed removal leaves the lock path for explicit recovery; keep the case in the existing WAL lock test file.
 - [ ] Run gofmt, focused WAL lock tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; repair actionable failures.
 - Status: 3/4 checkpoints complete (75%); regression authored, runner-backed validation pending.
