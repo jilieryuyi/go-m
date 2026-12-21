@@ -4655,4 +4655,4 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Triage Table lineage cancellation/error wrapping and zero-row schema nullability separately from runtime iterator lifecycle.
 - [ ] Add regressions to existing module test files; avoid one-test-per-file growth.
 - [ ] Run focused package tests and exact-HEAD Unit/Vet/Race/Fuzz/Unicode CI; update status with run IDs and outcomes.
-- Status: 2/7 checkpoints complete (29%); focused and exact-HEAD validation pending.
+- Status: 3/7 checkpoints complete (43%); focused and exact-HEAD validation pending.
