@@ -659,3 +659,9 @@
 - P10-2528: implementation and regression assertion complete; formatting, focused/full tests, vet, race and exact-HEAD CI pending.
 
 - P10-2528 follow-up audit: Stats intentionally does not count CleanupPending as FailedCleanup; ResourceStatuses fixture now separately covers Invalid with no callback and CleanupPending with a callback. No further production changes were needed in Stats, RetryCleanup, or successful Close retry paths. Exact-HEAD validation still pending.
+
+## 2026-12-22 continuation — P10-2529 manager pending-cleanup recovery
+
+- Added TestResourceManagerCloseRetriesUntouchedPendingCleanupAfterCancellation in the existing runtime/resource_manager_test.go.
+- The regression covers a successful first cleanup that cancels the shared manager shutdown context, preservation of a later unattempted entry as CleanupPending, Validate consistency, and successful recovery through a subsequent ResourceManager.Close.
+- P10-2529: regression committed; formatting, focused/full tests, vet, race and exact-HEAD CI validation remain pending.
