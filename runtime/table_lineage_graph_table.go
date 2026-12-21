@@ -149,7 +149,7 @@ func (t *Table) TraceTableLineageGraphWithOptions(options LineageTraceOptions) (
 			return nil
 		}
 		if mapping != nil && len(mapping.Sources) == 0 && !lineageMappingResolvesInChildren(node, *mapping) {
- 			// Identity operators copy legacy single-source provenance verbatim,
+			// Identity operators copy legacy single-source provenance verbatim,
 			// so a mapping can name a source its input no longer exposes. Multi-
 			// source mappings are handled branch by branch below.
 			// Follow the input column that carries the same provenance.
