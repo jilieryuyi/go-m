@@ -1560,3 +1560,12 @@
 - Added tests in the existing Manifest test file for an appended Manifest object, appended scalar, and valid trailing whitespace. No new test file.
 - Commits: source `c5665b91ff9aef12eb4c2a5d0662871e9dea0e5c`; tests `3b3132033feb072675c0b1da033b035016f2a51c`.
 - P10-2685: 3/4 (75%). gofmt, focused Go tests, Runtime Unit/Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain unverified.
+
+
+## 2026-12-22 continuation — P10-2686 retention Manifest digest inequality
+
+- Audit confirmed WALManifestDigestV1 hashes the canonical complete Manifest, including its generation. A valid retention intent requires target generation = source generation + 1, so the two canonical Manifest digests cannot be equal.
+- Validation now rejects identical nonzero source/target digests. It continues to accept the legacy both-zero digest pair and rejects a one-sided pair.
+- Regression appended to existing runtime/resource_scheduler_consumer_coordination_wal_retention_intent_v1_test.go; no new test file.
+- Commits: source a6b475b07553bfd6eb9311158fab07c316a159d1; test 9142e20fefa09a3c4c73ff9573f57520f46da8ce.
+- P10-2686: 3/4 (75%). gofmt, focused Go tests, Runtime Unit/Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain unverified.
