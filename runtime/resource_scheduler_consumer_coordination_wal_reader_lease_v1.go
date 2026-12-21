@@ -20,6 +20,17 @@ var (
  ErrResourceRecoveryTaskConsumerWALReaderLeaseLostV1 = errors.New("WAL reader lease ownership was lost")
  errResourceRecoveryTaskConsumerWALProcessIdentityUnsupportedV1 = errors.New("process-instance identity is unsupported on this platform")
 )
+func validateResourceRecoveryTaskConsumerWALReaderDirectoryV1(directory string) error {
+	info, err := os.Lstat(directory)
+	if err != nil {
+		return err
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		return fmt.Errorf("WAL reader lease path is not a real directory: %s", directory)
+	}
+	return nil
+}
+
 type FileResourceRecoveryTaskConsumerWALReaderGateV1 struct { directory string; lock *fileResourceRecoveryTaskConsumerWALLockV1 }
 func AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(directory string)(*FileResourceRecoveryTaskConsumerWALReaderGateV1,error){
  if directory==""{return nil,fmt.Errorf("empty WAL reader gate directory")}
@@ -30,8 +41,14 @@ func AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(directory string)(*F
 }
 func(g *FileResourceRecoveryTaskConsumerWALReaderGateV1)ReaderCount()(int,error){
  if g==nil||g.lock==nil{return 0,fmt.Errorf("WAL reader gate is not held")}
- entries,err:=os.ReadDir(filepath.Join(g.directory,resourceRecoveryTaskConsumerWALReaderDirectoryV1))
- if errors.Is(err,os.ErrNotExist){return 0,nil};if err!=nil{return 0,err};return len(entries),nil
+ readerDir := filepath.Join(g.directory, resourceRecoveryTaskConsumerWALReaderDirectoryV1)
+ if err := validateResourceRecoveryTaskConsumerWALReaderDirectoryV1(readerDir); err != nil {
+  if errors.Is(err, os.ErrNotExist) { return 0, nil }
+  return 0, err
+ }
+ entries, err := os.ReadDir(readerDir)
+ if err != nil { return 0, err }
+ return len(entries), nil
 }
 func(g *FileResourceRecoveryTaskConsumerWALReaderGateV1)Release()error{if g==nil||g.lock==nil{return nil};l:=g.lock;g.lock=nil;return l.release()}
 type FileResourceRecoveryTaskConsumerWALReaderLeaseV1 struct {
@@ -53,6 +70,7 @@ func AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(directory string)(r
  if _,err=os.Lstat(filepath.Join(absolute,resourceRecoveryTaskConsumerWALRetentionFenceNameV1));err==nil{return nil,ErrResourceRecoveryTaskConsumerWALRetentionInProgressV1}else if !errors.Is(err,os.ErrNotExist){return nil,err}
  dir:=filepath.Join(absolute,resourceRecoveryTaskConsumerWALReaderDirectoryV1)
  if err=os.MkdirAll(dir,0700);err!=nil{return nil,err}
+ if err=validateResourceRecoveryTaskConsumerWALReaderDirectoryV1(dir);err!=nil{return nil,err}
  if err=syncResourceRecoveryTaskConsumerWALDirectoryV1(absolute);err!=nil{return nil,err}
  f,err:=os.CreateTemp(dir,"reader-*.lease");if err!=nil{return nil,err}
  l:=&FileResourceRecoveryTaskConsumerWALReaderLeaseV1{
