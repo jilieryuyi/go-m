@@ -1,3 +1,7 @@
+## P10-2316 — Retry transient nested Equality cleanup failures (2026-12-21)
+
+Added one-shot Close failures to the existing Group nested-key test fixture and a regression proving the first Group Close surfaces both child errors, a second Close completes cleanup, and later Close calls do not replay successful cleanup. Lazy factories are not recreated. No new test file or production code was added. Executable validation remains pending.
+
 ## P10-2315 — Resume nested Equality after right-cursor cancellation (2026-12-21)
 
 Added a symmetric cancellation-boundary regression to the existing Group nested-key Equality retry test file. The right nested cursor cancels the host context from Next after the left side has advanced. The test requires a fresh-context retry to return the grouped row without recreating lazy factories or replaying completed cleanup. No production code or new test file was added. Executable validation remains pending.
