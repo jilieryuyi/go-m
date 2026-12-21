@@ -5,7 +5,7 @@
 - [x] Verify failed Release preserves the exact reservation token and byte balance after clearing completed frames.
 - [x] Verify repairing the aggregate balance allows a later Close to refund the reservation exactly once and remain idempotent.
 - [ ] Run gofmt, focused equality cleanup tests, runtime/full tests, race, vet, fuzz, pinned Unicode checks, and exact-HEAD CI.
-- Status: 4/5 checkpoints complete (80%); regression committed (2e20aeb1). Executable validation pending.
+- Status: 4/5 checkpoints complete (80%); regression committed (2e20aeb1). Exact-HEAD Push run `50710223538` is pending with zero jobs; the source commit run `50710213591` was cancelled before jobs completed, so executable validation remains unverified.
 
 ## P10-2276 — Preserve equality cursor ownership without cleanup proof
 
