@@ -4140,3 +4140,12 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Re-read `.github/workflows/go.yml`: acceptance gates are changed-Go gofmt + `go test -json -count=1 ./...`, `go vet ./...`, `go test -race -count=1 ./...`, pinned Unicode regeneration/cmp, ten configured fuzz campaigns, and runner/artifact smoke.
 - Reviewed the current validating iterator reservation-transfer implementation and existing regression `TestValidatingIteratorTransfersSchemaReservationAcrossContexts`; the code transfers schema and pending-row reservations before publication, preserves pending rows across transient failures, and releases ownership on EOF/Close. This is a source review only, not executable test evidence.
 - No new test file or production modification was made without a runnable validation environment. P10-2431 and grouped P10-2422/P10-2421/P10-2415 remain open pending exact-HEAD execution. Continue with CI diagnosis and focused validation when jobs become available; do not infer a pass from queue state.
+
+
+## 2026-12-21 follow-up — CI dispatch rechecked; iterator regression inventory
+
+- Current main before this checkpoint: `224f73291e7b39f63247c34592c80a6bd0847e46`. Go push workflow #25072 / run `50825776943` is `pending`; latest Jobs API response is empty and the commit combined-status endpoint has no completed status records. No gate result can be inferred.
+- Rechecked workflow #25071 / run `50825597305`: Jobs API and artifacts endpoints also return empty lists. This is consistent with hosted runner/job dispatch not yet starting, not a test failure.
+- Reviewed the existing validating-iterator test inventory in `runtime/table_iterator_test.go`. It already groups coverage for cancellation retry, normalized-row publication retry, reservation transfer across contexts, schema-index release, sparse/lazy records, panic containment, EOF and idempotent cleanup in the same module file. No duplicate test file or obvious untested lifecycle branch was identified in this source-only pass.
+- P10-2431 remains 2/4 (50%), P10-2422 and P10-2421 remain 3/5 (60%), P10-2415 remains 2/4 (50%). Do not mark formatting, focused tests or any CI gate complete until an executable result is available for the exact SHA.
+- No source or assertion changes were justified by this review. Continue development independently of runner queue delay and inspect logs immediately when jobs appear.
