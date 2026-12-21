@@ -472,7 +472,7 @@ func TestGroupLazyCloseReleasesPlanWhileRetainingRetryableChild(t *testing.T) {
 
 func TestGroupLazyReleasesPlanAcrossRepeatedChildCleanupFailures(t *testing.T) {
 	cleanupErr := errors.New("GroupLazy child cleanup still pending")
-	child := &wrapperRetryCloseIterator{failures: 2, cause: cleanupErr}
+	child := &p1985RetryingCloseIterator{failures: 2, cause: cleanupErr}
 	iterator := &groupLazyIterator{
 		source:       &Table{columns: []TableColumn{{Name: "key"}}},
 		keys:         []string{"key"},
