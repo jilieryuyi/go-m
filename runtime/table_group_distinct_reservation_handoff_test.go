@@ -22,13 +22,13 @@ func TestDistinctRetainsGroupUntilRetainedReservationRefundCompletes(t *testing.
 
 	source := &p1978CleanupChainLeaf{}
 	group := &localGroupStreamingIterator{
-		inner: source,
+		inner:               source,
 		retainedReservation: reservation,
-		resourceContext: ctx,
+		resourceContext:     ctx,
 	}
 	distinct := &distinctTableIterator{
 		inner: group,
-		seen: make(map[string]struct{}),
+		seen:  make(map[string]struct{}),
 	}
 
 	firstErr := distinct.Close()
@@ -105,13 +105,13 @@ func TestDistinctAndGroupReservationsRecoverInSeparatePhases(t *testing.T) {
 
 	source := &p1978CleanupChainLeaf{}
 	group := &localGroupStreamingIterator{
-		inner: source,
+		inner:               source,
 		retainedReservation: groupReservation,
-		resourceContext: groupContext,
+		resourceContext:     groupContext,
 	}
 	distinct := &distinctTableIterator{
-		inner: group,
-		seen: make(map[string]struct{}),
+		inner:               group,
+		seen:                make(map[string]struct{}),
 		resourceReservation: distinctReservation,
 	}
 
