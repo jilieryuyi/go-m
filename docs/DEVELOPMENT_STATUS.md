@@ -1714,3 +1714,7 @@
 - The test verifies the first attempt reports the injected cleanup error, the segment remains absent, the empty quarantine directory remains visible, and a later recovery pass removes only that empty directory without claiming a segment was recovered.
 - Kept the case in the existing WAL retention finalizer test file; no additional test file.
 - P10-2702: 2/4 (50%). Multi-directory/non-empty preservation review and executable validation remain pending.
+
+
+- Extended P10-2702 coverage to multiple quarantine directories: an empty stale directory is retired, while a non-empty directory containing another segment is preserved byte-for-byte. Recovery reports no segment recovered when it only cleans an empty directory.
+- P10-2702: 3/4 (75%). Executable validation remains pending.
