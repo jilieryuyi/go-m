@@ -877,9 +877,8 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 	pending := pools
 	latestFailures := make(map[string]error)
 	for _, name := range nilPoolNames {
-			latestFailures[name] = fmt.Errorf("resource pool %q is nil", name)
-			m.recordAudit("pool-close-failed", name, "", "", latestFailures[name])
-		}
+		latestFailures[name] = fmt.Errorf("resource pool %q is nil", name)
+		m.recordAudit("pool-close-failed", name, "", "", latestFailures[name])
 	}
 	for len(pending) > 0 {
 		// A cleanup callback may release a lease owned by a pool that was
