@@ -2910,3 +2910,12 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - Normalized those formatting-only differences. No behavior changes and no new files.
 - The current main's exact-HEAD CI must still validate formatting and tests; local Go test execution is not claimed.
 - Progress: 2/3 checkpoints (format correction committed; executable validation pending).
+
+
+## P10-2346 — Repair runtime test compilation failures reported by CI (2026-12-21)
+
+- CI Run #24654 exposed four compile diagnostics in existing runtime test files: a missing Linux-only `errors` import, an unused Group retry row binding, and two calls to a nonexistent adaptive-decision encoder.
+- Repaired all four in place; the path-identity fixture now uses its existing file-local JSONL encoder. No production code or new test files.
+- Run #24654's changed-file gofmt step passed, but Unit Tests failed during package compilation before runtime tests executed.
+- Follow-up push workflow #24662 targets exact main HEAD `4a50e433c1b508d1dc9919afb964a8c26395341d`; at the latest inspection it is Pending with no job records. This is not a validation pass.
+- Post-fix gofmt, Unit Tests, Vet, Race, Fuzz, pinned Unicode, and runner smoke remain unverified. Progress: 3/4 checkpoints; exact-HEAD validation pending.
