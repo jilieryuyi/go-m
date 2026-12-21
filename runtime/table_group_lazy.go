@@ -100,12 +100,14 @@ func (it *groupLazyIterator) Close() error {
 	var childCleanupErr error
 	if it.inner != nil {
 		if err := invokeTableIteratorClose(it.inner); err != nil {
-			if state, ok := it.inner.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
+			pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, err)
+			if pending {
 				// This failure belongs to this attempt only. Do not poison later
-				// Close retries with a stale child error.
-				childCleanupErr = err
+				// Close retries with a stale child error. A broken cleanup-state
+				// probe is contained and conservatively retains child ownership.
+				childCleanupErr = joinTableIteratorCloseErrors(err, stateErr)
 			} else {
-				it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, joinTableIteratorCloseErrors(err, stateErr))
 				it.inner = nil
 			}
 		} else {
@@ -815,11 +817,14 @@ func (it *localGroupStreamingIterator) Close() error {
 	if it.inner != nil {
 		if err := invokeTableIteratorClose(it.inner); err == nil {
 			it.inner = nil
-		} else if state, ok := it.inner.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
-			childCleanupErr = errors.Join(childCleanupErr, err)
 		} else {
-			it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
-			it.inner = nil
+			pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, err)
+			if pending {
+				childCleanupErr = errors.Join(childCleanupErr, err, stateErr)
+			} else {
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, joinTableIteratorCloseErrors(err, stateErr))
+				it.inner = nil
+			}
 		}
 	}
 	return errors.Join(it.closeErr, equalityCleanupErr, childCleanupErr, it.reservationReleaseErr)
