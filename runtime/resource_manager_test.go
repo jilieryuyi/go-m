@@ -579,6 +579,61 @@ func TestResourceManagerDependencyAcquisitionFailureRollsBackEarlierDependencies
 	if stats := manager.Stats(); stats.ActiveLeases != 0 || stats.Entries != 0 { t.Fatalf("rollback stats = %+v", stats) }
 }
 
+func TestResourceManagerDistinctPrimariesShareDependencyLease(t *testing.T) {
+	manager := NewResourceManager()
+	var dependencyFactoryCalls, dependencyCleanupCalls atomic.Int32
+	dependency := ResourceDependency{
+		PoolName: "infra",
+		Key: "shared",
+		Owner: "shared-owner",
+		Factory: func(context.Context) (any, func(context.Context) error, error) {
+			dependencyFactoryCalls.Add(1)
+			return "shared", func(context.Context) error {
+				dependencyCleanupCalls.Add(1)
+				return nil
+			}, nil
+		},
+	}
+	primaryFactory := func(context.Context) (any, func(context.Context) error, error) {
+		return "primary", func(context.Context) error { return nil }, nil
+	}
+	first, _, err := manager.AcquireWithDependencies(context.Background(), "apps", "first", "first-owner", []ResourceDependency{dependency}, primaryFactory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, _, err := manager.AcquireWithDependencies(context.Background(), "apps", "second", "second-owner", []ResourceDependency{dependency}, primaryFactory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := dependencyFactoryCalls.Load(); got != 1 {
+		t.Fatalf("shared dependency factory calls = %d, want 1", got)
+	}
+	if stats := manager.Stats(); stats.ActiveLeases != 3 || stats.Entries != 3 {
+		t.Fatalf("stats with two primaries = %+v, want 3 leases across 3 entries", stats)
+	}
+	if err := first.Release(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := dependencyCleanupCalls.Load(); got != 0 {
+		t.Fatalf("shared dependency cleaned while second primary still holds it: calls=%d", got)
+	}
+	if stats := manager.Stats(); stats.ActiveLeases != 2 || stats.Entries != 2 {
+		t.Fatalf("stats after first primary release = %+v, want second primary and shared dependency", stats)
+	}
+	if err := second.Release(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := dependencyCleanupCalls.Load(); got != 1 {
+		t.Fatalf("shared dependency cleanup calls = %d, want 1", got)
+	}
+	if stats := manager.Stats(); stats.ActiveLeases != 0 || stats.Entries != 0 {
+		t.Fatalf("stats after final release = %+v, want no remaining resources", stats)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation after shared dependency release: %v", err)
+	}
+}
+
 func TestResourceManagerExistingPrimaryDoesNotRetainExtraDependencyLeases(t *testing.T) {
 	manager := NewResourceManager()
 	factory := func(context.Context) (any, func(context.Context) error, error) {
