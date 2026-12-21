@@ -376,9 +376,9 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) CompareAndSwap(
 	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(next); err != nil { return err }
 	if current.Generation != expectedGeneration {
 		// A previous attempt on this instance may have renamed next successfully
-		// but failed the directory sync. Recognize only the exact pending value
-		// and retry the durability barrier; never treat a merely newer
-		// generation, or a value installed by another instance, as success.
+		// but failed the directory sync. The pending barrier above has now
+		// completed; recognize only that exact replay as success, never a
+		// merely newer generation or a value installed by another instance.
 		if pendingDurabilityRecovered && current.Generation == next.Generation {
 			currentData, currentErr := json.Marshal(current)
 			nextData, nextErr := json.Marshal(next)
