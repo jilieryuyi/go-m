@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/semantic"
@@ -1366,5 +1367,61 @@ func TestTableToRecordsListRetriesCleanupAfterCachedGeneratorFailure(t *testing.
 	}
 	if child.closeCalls != 2 {
 		t.Fatalf("source Close called %d times after cleanup completed, want 2", child.closeCalls)
+	}
+}
+
+
+// tableRecordsBlockingCloseIterator lets concurrent cleanup attempts overlap
+// at the adapter boundary while recording how many times the child is closed.
+type tableRecordsBlockingCloseIterator struct {
+	mu         sync.Mutex
+	closeCalls int
+	started    chan struct{}
+	release    chan struct{}
+	once       sync.Once
+}
+
+func (it *tableRecordsBlockingCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *tableRecordsBlockingCloseIterator) Close() error {
+	it.mu.Lock()
+	it.closeCalls++
+	it.mu.Unlock()
+	it.once.Do(func() { close(it.started) })
+	<-it.release
+	return nil
+}
+
+func TestTableRecordsListConcurrentCleanupRetryClosesChildOnce(t *testing.T) {
+	child := &tableRecordsBlockingCloseIterator{
+		started: make(chan struct{}),
+		release: make(chan struct{}),
+	}
+	state := &tableRecordsListState{iterator: child, closed: true}
+
+	results := make(chan error, 2)
+	go func() { results <- state.retryPendingClose() }()
+	<-child.started
+
+	// A second reader reaches the same retained child while the first Close
+	// is blocked. The state mutex must serialize both cleanup attempts.
+	go func() { results <- state.retryPendingClose() }()
+	close(child.release)
+
+	for i := 0; i < 2; i++ {
+		if err := <-results; err != nil {
+			t.Fatalf("cleanup retry %d: %v", i+1, err)
+		}
+	}
+	child.mu.Lock()
+	closeCalls := child.closeCalls
+	child.mu.Unlock()
+	if closeCalls != 1 {
+		t.Fatalf("child Close called %d times, want exactly once", closeCalls)
+	}
+	if state.iterator != nil {
+		t.Fatal("successful concurrent cleanup retained the child iterator")
 	}
 }
