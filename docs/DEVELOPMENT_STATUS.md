@@ -2994,3 +2994,19 @@ Re-inspected the current `main` version of `runtime/table_group_numeric_accumula
 ## P10-2349 — Deferred-row constructor staging accounting (2026-12-21)
 
 Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now reuses the constructor's existing schema index, reserves the temporary copied/sorted lazy-field slice before allocation, and refunds the staging charge after validation. Added a regression to the existing runtime/table_iterator_test.go covering insufficient staging budget, constructor rollback to zero retained bytes, successful staging refund, and thunk laziness. No new test file. Exact-HEAD validation pending.
+
+
+## P10-2350 — Repair exact-HEAD formatting and runtime fuzz selection gates (2026-12-21)
+
+- Inspected CI Run #24718 on commit `f944476f1ccb4dea4716f4954ad3d951fa6c6215`. Unit Tests stopped at the changed-file gofmt gate and identified `runtime/table.go` and `runtime/table_iterator_test.go`; the test suite did not start.
+- Corrected the standard-library import grouping in `runtime/table.go` and normalized the extra blank line before the new deferred-row staging regression in the existing `runtime/table_iterator_test.go`. No new test files.
+- Fuzz logs showed Lexer and Parser campaigns passed, but the runtime campaign failed because the unanchored `-fuzz=FuzzIncrementalSessionsMatchFullEvaluation` matched both that target and `FuzzIncrementalSessionsMatchFullEvaluationAcrossGraphs`. Anchored the target with `^...$` in the existing `.github/workflows/go.yml`; no gate was removed or shortened.
+- Run #24718's pinned Unicode and runner smoke jobs passed. Vet passed; Race was still running at the time of inspection. The workflow run as a whole is not considered passed.
+- Push runs #24719 and #24720 were observed; #24719 was cancelled by a subsequent push, and #24720 was Pending with no jobs at the latest check. The workflow-file-only commit may not trigger a new run because it was created through the GitHub token; a subsequent ordinary main-branch commit is used to verify the updated workflow.
+- Progress: 3/4 checkpoints (CI diagnostics, source formatting corrections, and exact fuzz target correction committed; exact-HEAD validation pending).
+
+## P10-2349 — Deferred-row constructor staging accounting (2026-12-21) — validation follow-up
+
+- The constructor now reuses the precomputed schema index, reserves the temporary copied/sorted lazy-field staging slice before validation, and releases that temporary charge after validation.
+- The consolidated regression in `runtime/table_iterator_test.go` covers insufficient staging budget, constructor rollback, staging refund, and thunk laziness.
+- Formatting was corrected in P10-2350. Focused and full executable test results remain pending; do not mark this item complete until Unit Tests, Vet, Race, Fuzz, pinned Unicode, and exact-HEAD CI have inspectable results.
