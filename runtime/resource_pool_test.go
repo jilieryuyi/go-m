@@ -1159,6 +1159,50 @@ func TestResourcePoolCloseDuringFactoryRollsBackWithoutPublishingLease(t *testin
 	}
 }
 
+
+func TestResourcePoolCloseDuringFactoryPanicRemovesCreatingEntry(t *testing.T) {
+	pool := NewResourcePool()
+	factoryEntered := make(chan struct{})
+	finishFactory := make(chan struct{})
+	acquireDone := make(chan error, 1)
+	go func() {
+		_, _, err := pool.Acquire(context.Background(), "close-factory-panic", func(context.Context) (any, func(context.Context) error, error) {
+			close(factoryEntered)
+			<-finishFactory
+			panic("factory panicked during close")
+		})
+		acquireDone <- err
+	}()
+	select {
+	case <-factoryEntered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("factory did not start")
+	}
+	if err := pool.Close(context.Background()); !errors.Is(err, ErrResourcePoolBusy) {
+		t.Fatalf("Close during factory = %v, want ErrResourcePoolBusy", err)
+	}
+	close(finishFactory)
+	select {
+	case err := <-acquireDone:
+		if err == nil || !strings.Contains(err.Error(), "resource factory panic: factory panicked during close") {
+			t.Fatalf("Acquire error = %v, want recovered factory panic", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Acquire did not finish after factory panic")
+	}
+	if stats := pool.Stats(); stats.Entries != 0 || stats.Creating != 0 || stats.ActiveLeases != 0 {
+		t.Fatalf("pool retained creating entry after factory panic: %+v", stats)
+	}
+	if err := pool.Validate(); err != nil { t.Fatalf("pool Validate after factory panic: %v", err) }
+	if err := pool.Close(context.Background()); err != nil {
+		t.Fatalf("Close retry after factory panic: %v", err)
+	}
+	events := pool.LifecycleEvents()
+	if got := events[len(events)-1].To; got != ResourcePoolEntryInvalid {
+		t.Fatalf("final lifecycle state = %q, want invalid", got)
+	}
+}
+
 func TestResourcePoolCloseRaceRollbackFailureRemainsRetryable(t *testing.T) {
 	pool := NewResourcePool()
 	factoryEntered := make(chan struct{})

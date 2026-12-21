@@ -956,3 +956,8 @@
 
 - Added same-key waiter recovery coverage for a panicking ResourceFactory, including exactly-once fallback creation/cleanup and a valid empty final pool.
 - Existing ResourcePool tests were reused; no production behavior changed. Test execution remains pending.
+
+
+## 2026-12-22 — ResourcePool Close/factory panic race
+
+- Added a deterministic Close-vs-factory-panic regression to the existing ResourcePool tests; verified by source review only, not executed in this environment.

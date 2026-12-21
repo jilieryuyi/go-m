@@ -1976,3 +1976,11 @@
 - [x] Assert panic conversion, waiter wake/retry, exactly one fallback factory and cleanup, and empty/valid final pool state.
 - [ ] Run gofmt, focused ResourcePool tests, Runtime Unit/Race and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); regression authored, execution pending.
+
+
+## P10-2605 — ResourcePool Close/factory panic race (2026-12-22)
+
+- [x] Add a deterministic regression that blocks a factory, closes the pool, then releases the factory into a panic.
+- [x] Assert Close reports in-flight work, panic recovery removes the creating entry, pool invariants hold, and a subsequent Close succeeds.
+- [ ] Run gofmt, focused ResourcePool tests, Runtime Unit/Race and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); regression authored, execution pending.

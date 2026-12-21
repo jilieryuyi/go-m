@@ -1157,3 +1157,9 @@
 
 - Added a regression in the existing `runtime/resource_pool_test.go`: a first same-key factory panics while a concurrent caller is waiting for the in-flight entry; the waiter must wake, create the resource once, and clean it up. The test also checks the original panic diagnostic and final pool invariants.
 - No production code or new test file added. Runner-backed execution remains pending.
+
+
+## P10-2605 — ResourcePool Close/factory panic race
+
+- Added coverage in the existing ResourcePool test file for a factory panic after Close has marked the pool closed. The test checks the in-flight Close result, panic conversion, removal of the creating entry, invariant validation and successful Close retry.
+- No production changes or new test files. Runner-backed validation remains pending.
