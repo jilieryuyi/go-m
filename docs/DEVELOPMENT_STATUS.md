@@ -1,3 +1,12 @@
+## P10-2282 — Nested equality context-transfer regression (2026-12-21)
+
+- Added coverage to the existing `runtime/evaluator_value_equality_generator_table_chain_test.go`; no new test file.
+- Extended `TestValueEqualityResumesAcrossGeneratedListAndLazyTableChain`: after the left Table row is buffered and cancellation pauses the nested comparison, an undersized destination Context must fail reservation transfer atomically.
+- The regression asserts the original reservation token, owner Context, and byte balance remain unchanged; the destination consumes zero bytes; and the live Table cursors are not advanced or closed by the failed transfer. A subsequent healthy Context must still complete equality.
+- Test commit: `5b47477866f6188ebcd81e52e8f58a104b3b8f0d`.
+- No production defect was confirmed in this pass. Local gofmt and executable Go tests have not been run; do not interpret the added regression as passing.
+- CI for the latest test commit is being checked separately; any pending/cancelled result will be recorded without treating it as success.
+
 ## P10-2282 — Nested equality context-transfer and buffered-child recovery audit (2026-12-21)
 
 - Reviewed `valueEqualityState.Next` cancellation-before-transfer ordering and `pendingReservation.Transfer(context)`.
