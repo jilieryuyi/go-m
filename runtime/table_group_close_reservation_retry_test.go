@@ -836,3 +836,57 @@ func TestGroupClosePreservesPanicAcrossEqualityFrames(t *testing.T) {
 			thirdErr, firstFrameChild.closeCalls, secondFrameChild.closeCalls, sourceChild.closeCalls)
 	}
 }
+
+
+func TestGroupClearActiveGroupRetainsReservationAfterRefundFailure(t *testing.T) {
+	context := NewEvaluationContextWithLimits(nil, 10, 256)
+	reservation := newRetainedByteReservation(context)
+	if err := reservation.Reserve(64); err != nil {
+		t.Fatalf("Reserve: %v", err)
+	}
+	if !context.releaseBytes(64) {
+		t.Fatal("failed to create aggregate/token mismatch")
+	}
+	source := &groupCloseCountingIterator{}
+	iterator := &localGroupStreamingIterator{
+		inner: source,
+		retainedReservation: reservation,
+		resourceContext: context,
+		activeKeyBytes: 64,
+		active: true,
+	}
+
+	iterator.clearActiveGroup()
+	if !errors.Is(iterator.terminalErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("terminal error = %v, want retained-resource cleanup diagnostic", iterator.terminalErr)
+	}
+	if iterator.retainedReservation != reservation || reservation.Bytes() != 64 {
+		t.Fatalf("failed partial refund lost ownership: reservation=%p bytes=%d",
+			iterator.retainedReservation, reservation.Bytes())
+	}
+	if iterator.activeKeyBytes != 0 || iterator.active {
+		t.Fatalf("active checkpoint not cleared: key bytes=%d active=%t", iterator.activeKeyBytes, iterator.active)
+	}
+
+	firstCloseErr := iterator.Close()
+	if firstCloseErr == nil || !strings.Contains(firstCloseErr.Error(), "group retained reservation release") {
+		t.Fatalf("first Close() = %v, want retryable full-token refund diagnostic", firstCloseErr)
+	}
+	if iterator.retainedReservation != reservation || source.closeCalls != 1 {
+		t.Fatalf("first Close lost ownership or skipped source cleanup: reservation=%p source calls=%d",
+			iterator.retainedReservation, source.closeCalls)
+	}
+
+	if err := context.consumeBytes(64); err != nil {
+		t.Fatalf("restore aggregate balance: %v", err)
+	}
+	secondCloseErr := iterator.Close()
+	if secondCloseErr == nil || !strings.Contains(secondCloseErr.Error(), "group retained reservation release") {
+		t.Fatalf("second Close() = %v, want cached historical refund diagnostic", secondCloseErr)
+	}
+	if iterator.retainedReservation != nil || reservation.Bytes() != 0 ||
+		source.closeCalls != 1 || context.BytesConsumed() != 0 {
+		t.Fatalf("retry state: reservation=%p bytes=%d source calls=%d consumed=%d",
+			iterator.retainedReservation, reservation.Bytes(), source.closeCalls, context.BytesConsumed())
+	}
+}

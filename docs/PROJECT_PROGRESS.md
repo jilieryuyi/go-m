@@ -1,3 +1,7 @@
+P10-2301 — Cover completed-group partial reservation refund failure
+
+Added focused coverage for clearActiveGroup's failed partial refund and subsequent Close recovery. The test checks exact token ownership, stable cleanup diagnostics, and one-time source Close.
+
 P10-2300 — Preserve Group reservation refund diagnostics after retry
 
 Group Close now retains the first failed reservation refund diagnostic after a later successful release, while dropping the released reservation handle. The existing retry test also checks repeated Close stability and source idempotency.

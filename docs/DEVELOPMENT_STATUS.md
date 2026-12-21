@@ -1,3 +1,7 @@
+## P10-2301 — Cover completed-group partial reservation refund failure (2026-12-21)
+
+Added a regression for clearActiveGroup when ReleaseBytes fails due to a retained-token/aggregate accounting mismatch. It verifies the terminal cleanup diagnostic is recorded, the reservation token retains the exact charge after the active checkpoint is cleared, Close retries the full-token refund without replaying source cleanup, and the historical diagnostic remains observable after recovery. Test execution remains pending.
+
 ## P10-2300 — Preserve Group reservation refund diagnostics after retry (2026-12-21)
 
 Group Close previously cleared reservationReleaseErr when a later Release retry succeeded. This erased the historical diagnostic even though the existing retry test expects the failure to remain observable. The successful retry still detaches the reservation handle; only the cached diagnostic is retained. Extended the existing test with a third Close to verify stable reporting and no repeated source cleanup. Runtime test execution remains pending.

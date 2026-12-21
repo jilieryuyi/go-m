@@ -1,3 +1,12 @@
+## P10-2301 — Cover completed-group partial reservation refund failure
+
+- [x] Trace `clearActiveGroup` partial refund failure: the active checkpoint is cleared after recording a terminal cleanup diagnostic, while the retained token must remain the sole owner until Close can refund it.
+- [x] Add a focused regression to the existing Group close retry test file, covering failed partial refund, retained token ownership, full-token Close retry, historical diagnostic stability, and source idempotency.
+- [ ] Run gofmt, focused Group tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI; repair any failures.
+- Status: 2/3 checkpoints complete (67%); regression committed, executable validation pending.
+
+See `docs/P10-2301.md`.
+
 ## P10-2300 — Preserve Group reservation refund diagnostics after retry
 
 - [x] Trace Group Close reservation release: a failed refund is cached, but a successful retry cleared the historical diagnostic despite the existing retry test contract requiring stable reporting.
