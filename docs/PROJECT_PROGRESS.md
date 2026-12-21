@@ -1035,3 +1035,8 @@
 - Fixed Manifest filesystem lock release to surface lock-directory removal failures rather than silently ignoring them.
 - Load and CompareAndSwap now join lock-release errors with any primary operation error. Added colocated tests for success-path and combined-error behavior; no new test file.
 - Test execution remains pending; no pass is claimed. P10-2617: 3/4 (75%).
+
+
+## 2026-12-22 — WAL Manifest lock ownership-safe release
+- Lock release now verifies the lock path still identifies the directory acquired by this owner; a replacement directory is not removed.
+- Added a colocated replacement-directory regression. Stale-lock auto-reclamation remains disabled pending a robust cross-process lease/ownership protocol. Test execution remains pending; no pass is claimed. P10-2618: 3/4 (75%).
