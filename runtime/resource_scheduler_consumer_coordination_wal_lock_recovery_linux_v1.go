@@ -64,12 +64,9 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderSyncHooksV1(
 	if err != nil { return "", fmt.Errorf("resolve WAL lock path: %w", err) }
 	directory := filepath.Dir(absolute)
 	originalDirectory := directory
-	releaseGate, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(directory)
-	if err != nil { return "", fmt.Errorf("acquire WAL writer lifecycle gate for recovery: %w", err) }
-	defer func() { retErr = errors.Join(retErr, releaseGate()) }()
-	// Pin the recovery parent before any cleanup or destructive work. The
-	// same descriptor is shared by stale-temp cleanup and every later recovery
-	// phase, eliminating the cleanup-to-pin pathname replacement window.
+	// Pin the recovery parent before acquiring the lifecycle gate. Once the
+	// gate is held, verify that its path still names this exact inode so the
+	// gate and all descriptor-relative recovery work protect the same directory.
 	initialDirectory, err := os.Lstat(directory)
 	if err != nil {
 		return "", fmt.Errorf("stat WAL recovery directory before pinning: %w", err)
@@ -81,6 +78,14 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderSyncHooksV1(
 	defer func() { retErr = errors.Join(retErr, directoryHandle.close()) }()
 	if !os.SameFile(initialDirectory, directoryHandle.info) {
 		return "", fmt.Errorf("WAL recovery directory changed while pinning")
+	}
+	releaseGate, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(directory)
+	if err != nil { return "", fmt.Errorf("acquire WAL writer lifecycle gate for recovery: %w", err) }
+	defer func() { retErr = errors.Join(retErr, releaseGate()) }()
+	gatedDirectory, err := os.Lstat(directory)
+	if err != nil || !os.SameFile(directoryHandle.info, gatedDirectory) {
+		if err != nil { return "", fmt.Errorf("verify pinned WAL recovery directory after lifecycle gate acquisition: %w", err) }
+		return "", fmt.Errorf("WAL recovery directory changed between pinning and lifecycle gate acquisition")
 	}
 	if hooks.AfterDirectoryPin != nil {
 		if err := hooks.AfterDirectoryPin(); err != nil {
