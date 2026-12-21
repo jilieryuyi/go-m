@@ -479,3 +479,12 @@
 - Added coverage for a pool containing an active lease and a separate idle failed-cleanup entry. Close must retry the idle entry while returning ErrResourcePoolBusy for the active lease.
 - The test also verifies the active lease can be released after Close and a subsequent Close completes cleanly.
 - Test remains in runtime/resource_pool_test.go; no production change or new file. Exact-HEAD CI validation pending.
+
+
+
+## 2026-12-22 follow-up — P10-2506 deterministic ResourcePool Close order
+
+- ResourcePool.Close previously gathered eligible entries from a Go map and invoked cleanup callbacks in unspecified order.
+- Eligible idle entries are now sorted by resource key before cleanup, keeping cleanup side effects deterministic while retaining partial-drain semantics for active/in-flight entries.
+- Added a regression in runtime/resource_pool_test.go using deliberately unsorted keys and retained cleanup failures; it asserts retry order is alpha, middle, zeta.
+- No new test file. Exact-HEAD gofmt, focused tests and CI validation pending.
