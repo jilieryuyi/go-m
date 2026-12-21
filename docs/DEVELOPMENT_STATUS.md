@@ -19,7 +19,7 @@
 - Go #24980 / run `50795376396` targets ancestor `45793e8c752e7d17021b9ca032a9f1fad83f69c0`, not current main.
 - Unit job failed with 530 unique Runtime tests; changed-Go formatting passed.
 - Static analysis job: `go vet ./...` passed; Race detector failed after 479.455s with 529 failed Runtime test/subtest lines. The retrieved log has no `WARNING: DATA RACE` or `race detected` marker. This is a failing race-instrumented test run, not evidence of a detected data race.
-- Pinned Unicode and Runner/artifact smoke passed. Fuzz remained in progress: eight campaign steps had passed, with later semantic corruption/runtime cache validation steps unfinished at inspection.
+- Pinned Unicode and Runner/artifact smoke passed. Rechecked the final Jobs API for Fuzz job `156756174782`: all ten configured campaigns completed and the job conclusion is `success`, including semantic corruption and Runtime cache-report validation. This is ancestor-SHA evidence only.
 - Exact current main is `9093f0d2b4c75273fb59773bf6160bbb5ea6b78d`; its Go run `50800120489` is Pending with zero Jobs API records. No current-head gate is verified by that run.
 - Next: reproduce representative Runtime failures on exact main, group by shared implementation paths, fix without weakening assertions, and rerun every mandatory gate on one exact SHA.
 
@@ -27,7 +27,7 @@
 - Changed-Go formatting check passed; `go test -json -count=1 ./...` failed in `runtime` with 530 unique failing tests. Non-Runtime packages shown in the report completed successfully.
 - Representative failure groups: EvaluationContext budget/reservation ownership; Lazy List/Table cancellation and retry; nested M-source pipelines; table/schema/plan/conversion; WAL directory/journal/crash/process tests; other runtime semantics.
 - Retrieved log confirms representative assertions include pending-child cleanup ownership, nested Join/Expand cancellation retry, ListBuffer output-byte charging, and WAL replacement-inode identity. The breadth indicates multiple failure families; a common root cause has not been established.
-- `go vet ./...`, pinned Unicode validation, and Runner/artifact smoke passed on that ancestor SHA. Fuzz campaigns were still executing at the latest captured job snapshot; no final Race result is claimed.
+- `go vet ./...`, pinned Unicode validation, Runner/artifact smoke, and all ten configured Fuzz campaigns passed on that ancestor SHA. The final Fuzz job conclusion is `success`; no final Race pass is claimed.
 - Current main at this checkpoint is `2ffc735196fc989a2109b0892175ff28a35743f0`. Exact-HEAD Go run `50799457610` is pending with zero Jobs API records; no current-HEAD quality gate is evidenced as executed.
 - Two test-only environment/determinism defects are fixed in existing WAL tests: (1) a 110-byte Unix socket path exceeded Linux's 108-byte AF_UNIX limit; the test now uses a short unique temp directory. (2) three replacement-inode tests could observe inode-number reuse; they now retain the original file descriptor across replacement. Both fixes still require exact-HEAD CI execution.
 - Tracking: [Issue #12](https://github.com/jilieryuyi/go-m/issues/12). Issue #3 Lazy Table optimization remains gated until the baseline failures are understood and mandatory gates can be executed.
