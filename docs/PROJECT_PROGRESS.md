@@ -1265,3 +1265,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Closed the cleanup Lstat-to-Remove race by quarantining and checking the moved inode before unlink.
 - Unexpected replacement files are preserved in quarantine; regression remains colocated with existing Anchor tests.
 - Exact-HEAD CI validation remains pending.
+
+
+## 2026-12-22 — P10-2680 WAL Retention Anchor bounded reads
+
+- Closed the remaining unbounded-read gap in WAL Retention Anchor loading. The loader checks descriptor size against a 16 MiB maximum and limits actual consumption to 16 MiB plus one byte to detect concurrent growth.
+- Added regression coverage for both an oversized declared size and growth after Stat in the existing Anchor test file; no additional test file.
+- This is a storage-integrity hardening increment and does not change the whole-project completion estimate; broader Power Query M conformance remains the dominant unfinished work.
+- Exact-HEAD gofmt/unit/race/vet/fuzz/Unicode/runner-smoke validation remains pending; no test pass is claimed. P10-2680: 4/5 (80%).
