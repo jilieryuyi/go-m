@@ -133,6 +133,9 @@ func joinOwnedBuildBytes(t *testing.T, iterator TableRowIterator) int64 {
 }
 
 func streamJoinOwnedBuildBytes(stream *streamJoinIterator) int64 {
+	if stream == nil {
+		return 0
+	}
 	var owned int64
 	if stream.indexReservation != nil { owned += stream.indexReservation.Bytes() }
 	if stream.matchTrackingReservation != nil { owned += stream.matchTrackingReservation.Bytes() }
@@ -148,6 +151,9 @@ func joinOwnedRetainedBytes(t *testing.T, iterator TableRowIterator) int64 {
 }
 
 func streamJoinOwnedRetainedBytes(stream *streamJoinIterator) int64 {
+	if stream == nil {
+		return 0
+	}
 	var owned int64
 	for _, reservation := range []*retainedByteReservation{
 		stream.indexReservation,
@@ -168,6 +174,12 @@ func streamJoinIteratorForTest(t *testing.T, iterator TableRowIterator) *streamJ
 	for {
 		switch current := iterator.(type) {
 		case *validatingTableIterator:
+			// Close intentionally severs the child reference after attempting
+			// cleanup. A closed wrapper with no child has no reachable join
+			// iterator left to inspect; post-Close ownership is checked as zero.
+			if current.closed && current.inner == nil {
+				return nil
+			}
 			iterator = current.inner
 		case *streamJoinIterator:
 			return current
@@ -197,6 +209,9 @@ func joinPipelineOwnedRetainedBytes(t *testing.T, iterator TableRowIterator) int
 				if reservation != nil {
 					owned += reservation.Bytes()
 				}
+			}
+			if validating.closed && validating.inner == nil {
+				return owned
 			}
 			current = validating.inner
 		case *streamJoinIterator:

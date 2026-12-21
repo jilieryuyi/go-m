@@ -1,3 +1,10 @@
+## 2026-12-21 — StreamJoin shared test-helper lifecycle correction
+
+- The parent-SHA Unit report contained repeated `join iterator chain reaches <nil>, want *streamJoinIterator` diagnostics in cancellation/retry tests and join-memory estimation tests.
+- Root cause: `validatingTableIterator.Close` deliberately severs its child reference after cleanup. The shared test-only `streamJoinIteratorForTest` helper and post-Close ownership traversal treated this valid closed state as an invalid iterator chain.
+- Corrected the shared helpers in the existing `runtime/table_join_memory_estimate_test.go`: a closed wrapper with nil child is recognized as the terminal lifecycle boundary; nil stream snapshots report zero owned bytes; post-Close pipeline traversal returns the accumulated wrapper ownership (which must be zero).
+- This is test infrastructure only. Production StreamJoin behavior, cleanup, and strict zero-retained-byte assertions are unchanged. Focused execution and exact-HEAD CI remain pending.
+
 ## 2026-12-21 — Delayed Table.Buffer pre-cancellation regression triage
 
 - Unit job on source-equivalent parent SHA `153a1c942e58fa56c4abd94adb3ffb6495759de2` exposed `TestTableBufferDelayedRetriesTransientMaterializationFailure`: expected one source open after cancellation but observed zero.

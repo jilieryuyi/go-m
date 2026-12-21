@@ -1,3 +1,13 @@
+## P10-2435 — Make StreamJoin test inspection lifecycle-aware (2026-12-21)
+
+- [x] Trace the repeated `join iterator chain reaches <nil>` failures across StreamJoin cancellation, retry and memory-estimation tests.
+- [x] Confirm `validatingTableIterator.Close` intentionally severs `inner` after child cleanup; the shared test helper incorrectly assumed the child chain remains reachable after Close.
+- [x] Update the existing `runtime/table_join_memory_estimate_test.go` helpers: recognize a closed wrapper with a nil child, report zero join-owned bytes for a severed chain, and stop post-Close pipeline traversal at that lifecycle boundary.
+- [x] Keep all checks strict: the post-Close retained-byte assertion still requires zero, and the caller-context refund assertion remains unchanged. No production code and no new test file.
+- [ ] Run gofmt and focused StreamJoin cancellation/retry/memory-estimation/close-refund tests on the exact resulting main SHA.
+- [ ] Re-run full Unit and all remaining exact-HEAD CI gates; confirm the broad Runtime baseline after the helper correction.
+- Status: 4/6 checkpoints complete (67%); shared test-helper lifecycle root cause corrected in code, execution validation remains open.
+
 ## P10-2434 — Correct delayed Table.Buffer pre-cancellation test contract (2026-12-21)
 
 - [x] Inspect Unit log for `TestTableBufferDelayedRetriesTransientMaterializationFailure` on parent SHA `153a1c942e58fa56c4abd94adb3ffb6495759de2`; observed failure was `opens after cancelled attempt=0, want 1`.

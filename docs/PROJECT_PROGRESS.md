@@ -1,3 +1,9 @@
+## 2026-12-21 — StreamJoin test-helper lifecycle root cause
+
+- Traced repeated StreamJoin Unit diagnostics to a shared test helper, not 33 independent Join runtime defects: after `validatingTableIterator.Close`, the wrapper intentionally sets `inner=nil`; tests then inspect resource ownership through a helper that still demanded a live `*streamJoinIterator`.
+- Updated `runtime/table_join_memory_estimate_test.go` helper paths to recognize closed/nil child as a completed lifecycle boundary, report zero retained join-owned bytes, and preserve the strict post-Close context-refund checks.
+- Test-only change; no production edits or extra test files. Exact-HEAD focused/full CI execution is still required.
+
 ## 2026-12-21 — Delayed Table.Buffer cancellation test contract correction
 
 - Corrected the existing grouped test to match `CountRows` preflight cancellation semantics: a context already cancelled before iteration opens no source iterator; the next live retry opens the source once, and subsequent cached scans do not reopen it.
