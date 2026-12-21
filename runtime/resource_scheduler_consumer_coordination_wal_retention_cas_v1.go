@@ -20,7 +20,7 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) CompareAndSwapReten
 	next ResourceRecoveryTaskConsumerWALManifestV1,
 	intent ResourceRecoveryTaskConsumerWALRetentionIntentV1,
 	proof ResourceRecoveryTaskConsumerWALRetentionProofV1,
-) error {
+) (retErr error) {
 	if s == nil {
 		return fmt.Errorf("nil WAL manifest store")
 	}
@@ -73,7 +73,11 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) CompareAndSwapReten
 	if err != nil {
 		return err
 	}
-	defer lock()
+	defer func() {
+		if releaseErr := lock(); releaseErr != nil {
+			retErr = errors.Join(retErr, releaseErr)
+		}
+	}()
 	current, err := s.loadUnlocked()
 	if err != nil {
 		return err
