@@ -444,6 +444,17 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 	if err := context.HostContext().Err(); err != nil {
 		return Value{}, false, err
 	}
+	// A failed normalization may leave a partially charged staging token.
+	// Retry its rollback before attempting normalization again; never discard
+	// the token when Release reports an accounting inconsistency.
+	if it.pendingRowReservation != nil && !it.pendingRowNormalized {
+		if err := it.pendingRowReservation.Release(); err != nil {
+			it.pendingRowReleaseErr = fmt.Errorf("Table iterator normalization rollback: %w", err)
+			return Value{}, false, it.pendingRowReleaseErr
+		}
+		it.pendingRowReservation = nil
+		it.pendingRowReleaseErr = nil
+	}
 
 	var row Value
 	if it.hasPendingRow {
@@ -505,7 +516,9 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 		normalized, err := normalizeTableRowWithIndexes(it.columns, it.columnIndexes, row, it.index, context, rowReservation)
 		if err != nil {
 			if releaseErr := rowReservation.Release(); releaseErr != nil {
-				err = errors.Join(err, fmt.Errorf("table row %d normalization rollback: %w", it.index, releaseErr))
+				it.pendingRowReservation = rowReservation
+				it.pendingRowReleaseErr = fmt.Errorf("table row %d normalization rollback: %w", it.index, releaseErr)
+				err = errors.Join(err, it.pendingRowReleaseErr)
 			}
 			wrapped := fmt.Errorf("table row %d: %w", it.index, err)
 			if isTransientEvaluationError(err) {
