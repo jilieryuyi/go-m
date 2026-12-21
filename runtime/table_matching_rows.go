@@ -7,10 +7,10 @@ import (
 )
 
 type matchingRowRule struct {
-	old Value
-	new Value
-	columns []string
-	comparer Value
+	old     	Value
+	new     	Value
+	columns 	[]string
+	comparer	Value
 }
 
 func matchingCriteria(value Value, fallback []string, context *EvaluationContext, operation string) ([]string, error) {
@@ -261,29 +261,29 @@ func prepareMatchingRowRulesFromList(columns []TableColumn, entries Value, crite
 }
 
 type matchingRowsIterator struct {
-	inner TableRowIterator
-	closed bool
-	closeErr error
-	terminalErr error
-	rules []matchingRowRule
-	replace bool
-	rowIndex int
-	pending Value
-	hasPending bool
-	ruleIndex int
-	pendingMatched bool
-	pendingEquality *valueEqualityState
-	pendingRuleDone bool
-	pendingRuleMatched bool
-	pendingColumnIndex int
-	pendingLeftField Value
-	hasPendingLeftField bool
-	pendingRightField Value
-	hasPendingRightField bool
-	pendingLeftKey Value
-	hasPendingLeftKey bool
-	pendingRightKey Value
-	hasPendingRightKey bool
+	inner               	TableRowIterator
+	closed              	bool
+	closeErr            	error
+	terminalErr         	error
+	rules               	[]matchingRowRule
+	replace             	bool
+	rowIndex            	int
+	pending             	Value
+	hasPending          	bool
+	ruleIndex           	int
+	pendingMatched      	bool
+	pendingEquality     	*valueEqualityState
+	pendingRuleDone     	bool
+	pendingRuleMatched  	bool
+	pendingColumnIndex  	int
+	pendingLeftField    	Value
+	hasPendingLeftField 	bool
+	pendingRightField   	Value
+	hasPendingRightField	bool
+	pendingLeftKey      	Value
+	hasPendingLeftKey   	bool
+	pendingRightKey     	Value
+	hasPendingRightKey  	bool
 }
 
 

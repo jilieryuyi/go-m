@@ -439,9 +439,9 @@ func TestMatchingRowsIteratorsKeepIndependentProgress(t *testing.T) {
 
 
 type closeTrackingMatchingRowsIterator struct {
-	rows []Value
-	index int
-	closed bool
+	rows  	[]Value
+	index 	int
+	closed	bool
 }
 
 func (it *closeTrackingMatchingRowsIterator) Next(*EvaluationContext) (Value, bool, error) {
