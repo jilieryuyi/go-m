@@ -1320,3 +1320,11 @@
 - Audit found lock release checked inode identity before closing the owned descriptor, then unlinked by pathname without a second check. A pathname replacement during the Close boundary could therefore be deleted.
 - Added a post-close Lstat/SameFile check immediately before unlink and a deterministic replacement-during-Close regression in the existing WAL lock test file. No new test file.
 - P10-2655: 3/4 (75%). Exact-HEAD Go validation pending; no test pass claimed.
+
+
+## 2026-12-22 continuation — P10-2656 WAL Manifest lock release ordering
+
+- Exact main HEAD before this increment: `3529270f9e171195b2ce8413fce84a96b23909c9`. Workflow #25683 was Pending at inspection.
+- Audit found Manifest lock release removed its directory before closing the owned directory handle. This can fail on platforms that disallow removing open directories.
+- Release now closes first, then revalidates the directory inode before removal; a replacement during Close is refused and preserved. Regression is colocated in the existing Manifest test file.
+- P10-2656: 3/4 (75%). Exact-HEAD Go validation pending; no test pass claimed.

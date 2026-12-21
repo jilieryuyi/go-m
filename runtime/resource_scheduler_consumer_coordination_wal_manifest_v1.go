@@ -192,15 +192,38 @@ func releaseWALManifestLockV1(
 	closeOwned func() error,
 	removeLock func(string) error,
 ) (retErr error) {
+	closed := false
+	closeHandle := func() error {
+		if closed {
+			return nil
+		}
+		closed = true
+		return wrapWALManifestLockCloseErrorV1(closeOwned())
+	}
 	defer func() {
-		retErr = errors.Join(retErr, wrapWALManifestLockCloseErrorV1(closeOwned()))
+		retErr = errors.Join(retErr, closeHandle())
 	}()
+
 	currentInfo, err := os.Lstat(lockPath)
 	if err != nil {
 		return fmt.Errorf("inspect WAL manifest lock before release: %w", err)
 	}
 	if !os.SameFile(ownedInfo, currentInfo) {
 		return fmt.Errorf("refuse to release WAL manifest lock: directory ownership changed")
+	}
+	// Close the owned directory handle before removing the lock directory.
+	// This is required on platforms that reject removing an open directory.
+	if err := closeHandle(); err != nil {
+		return err
+	}
+	// Close is an external filesystem boundary: revalidate ownership before
+	// unlinking so a replacement installed during Close is never removed.
+	currentInfo, err = os.Lstat(lockPath)
+	if err != nil {
+		return fmt.Errorf("revalidate WAL manifest lock after close: %w", err)
+	}
+	if !os.SameFile(ownedInfo, currentInfo) {
+		return fmt.Errorf("refuse to release WAL manifest lock: directory ownership changed after close")
 	}
 	if removeLock == nil {
 		return fmt.Errorf("WAL manifest lock removal operation is not configured")

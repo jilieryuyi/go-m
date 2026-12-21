@@ -1809,3 +1809,36 @@ func TestWALManifestWriteAtomicDoesNotPublishOrRemoveReplacedTempAfterSync(t *te
 	if !bytes.Equal(after, original) { t.Fatalf("authoritative manifest changed: %q", after) }
 }
 
+
+
+func TestWALManifestV1LockReleaseClosesBeforeRemovalAndPreservesCloseReplacement(t *testing.T) {
+	dir := t.TempDir()
+	lockPath := filepath.Join(dir, "manifest.lock")
+	ownedPath := lockPath + ".owned"
+	if err := os.Mkdir(lockPath, 0700); err != nil { t.Fatal(err) }
+	ownedInfo, err := os.Lstat(lockPath)
+	if err != nil { t.Fatal(err) }
+
+	closeCalls, removeCalls := 0, 0
+	replacement := []byte("replacement lock directory owner")
+	got := releaseWALManifestLockV1(lockPath, ownedInfo, func() error {
+		closeCalls++
+		if err := os.Rename(lockPath, ownedPath); err != nil { return err }
+		if err := os.Mkdir(lockPath, 0700); err != nil { return err }
+		return os.WriteFile(filepath.Join(lockPath, "owner"), replacement, 0600)
+	}, func(path string) error {
+		removeCalls++
+		return os.Remove(path)
+	})
+	if got == nil || !strings.Contains(got.Error(), "ownership changed after close") {
+		t.Fatalf("error=%v, want post-close ownership refusal", got)
+	}
+	if closeCalls != 1 { t.Fatalf("close called %d times, want exactly once", closeCalls) }
+	if removeCalls != 0 { t.Fatalf("replacement removal called %d times, want 0", removeCalls) }
+	data, err := os.ReadFile(filepath.Join(lockPath, "owner"))
+	if err != nil { t.Fatalf("replacement lock directory was removed: %v", err) }
+	if !bytes.Equal(data, replacement) { t.Fatalf("replacement owner data changed: %q", data) }
+	if info, err := os.Stat(ownedPath); err != nil || !info.IsDir() {
+		t.Fatalf("original lock directory backup missing: info=%v err=%v", info, err)
+	}
+}

@@ -2433,3 +2433,12 @@
 - [x] Add a deterministic replacement-during-Close regression in the existing WAL lock test file. No new test file.
 - [ ] Run gofmt, focused WAL lock tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
 - Status: 3/4 checkpoints complete (75%); implementation and colocated regression committed, runner-backed validation pending.
+
+
+## P10-2656 — WAL Manifest lock release close-before-remove ordering (2026-12-22)
+
+- [x] Audit Manifest lock release and identify that it attempted to remove the lock directory while its owned directory handle was still open; this is not portable to platforms that prohibit removing open directories.
+- [x] Close the owned handle before removal, then revalidate the lock pathname against the pinned directory identity after Close.
+- [x] Add regression coverage proving close precedes removal and a replacement installed during Close is preserved, in the existing Manifest test file. No new test file.
+- [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
+- Status: 3/4 checkpoints complete (75%); implementation and colocated regression committed, runner-backed validation pending.

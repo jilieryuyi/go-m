@@ -1099,3 +1099,10 @@
 - Hardened lock release with a second pathname-to-inode identity check after descriptor Close and immediately before unlink.
 - Added colocated regression coverage for a replacement installed during Close; the replacement must remain untouched.
 - Exact-HEAD Go Unit/Race/Vet/Fuzz/Unicode/Runner-smoke evidence remains pending; no test pass is claimed. P10-2655: 3/4 (75%).
+
+
+## 2026-12-22 — WAL Manifest lock release ordering
+
+- Changed Manifest lock release to close the owned directory handle before removal, then revalidate inode identity after the close boundary.
+- Added a colocated regression for replacement during Close, asserting the replacement directory remains intact and no removal is attempted.
+- Exact-HEAD Go Unit/Race/Vet/Fuzz/Unicode/Runner-smoke evidence remains pending; no test pass is claimed. P10-2656: 3/4 (75%).
