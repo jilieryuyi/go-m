@@ -1,3 +1,12 @@
+## P10-2252 implementation checkpoint (2026-12-21)
+
+- Shared single-row normalization was extracted in `runtime/table.go`; `newTableWithContext` and `validatingTableIterator` now call the same eager/lazy row normalization primitives. The constructor no longer pre-materializes a lazy row and then repeats the same work inside the shared helper.
+- `validatingTableIterator` now builds its schema index once, reserves its estimated retained size once, and reuses it across rows. Per-row normalization reserves the output row and staging scratch only; staging scratch is refunded before the output reservation is detached.
+- Close releases the schema-index reservation and retains it if release fails so a later Close can retry. A consolidated two-row regression covers reordered input fields, stable index reuse, and reservation release.
+- Commits on `main`: `08132fa`, `ea50178`, `b7134ae`, `cdd2736`, `57b0c58`, `46d2338`, `60a1797`, `8909d1f`.
+- Exact latest HEAD: `8909d1fedfc71aa3158f635bfc11d4f113ec3eba`. Push workflow `50702911611` (#24281) is pending and has no job records yet. No Go test, race, vet, gofmt, or benchmark result is claimed for this candidate; the local container cannot reach GitHub to clone the repository, so validation must come from the Actions runner or another available checkout.
+- Next: inspect workflow #24281; fix any compiler/format/test failures without stopping development. Add focused regressions for lazy rows, structural type conformance, cancellation and budget retry, and release-failure retry; then benchmark before marking P10-2252 complete.
+
 ## P10-2251 follow-up — exact workflow state (2026-12-21)
 
 - Follow-up run `50702415603` for source commit `1ac3e1f95a2bdbb75a3db3cc6ba02e84e6e235f2` ended `cancelled`; no job records or test results were exposed.
