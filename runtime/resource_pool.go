@@ -400,6 +400,12 @@ func callResourceCleanup(ctx context.Context, cleanup func(context.Context) erro
 // RetryCleanup retries a failed final cleanup for key. It never retries an
 // entry that still has active leases or is already being released.
 func (p *ResourcePool) RetryCleanup(ctx context.Context, key string) error {
+	return p.retryCleanup(ctx, key, nil)
+}
+
+// retryCleanup optionally pins recovery to the exact entry observed by the
+// caller. This prevents a stale lease from retrying a replacement at the same key.
+func (p *ResourcePool) retryCleanup(ctx context.Context, key string, expected *resourcePoolEntry) error {
 	if p == nil {
 		return fmt.Errorf("nil M resource pool")
 	}
@@ -426,6 +432,10 @@ func (p *ResourcePool) RetryCleanup(ctx context.Context, key string) error {
 			return err
 		}
 		entry := p.entries[key]
+		if expected != nil && entry != expected {
+			p.mu.Unlock()
+			return nil
+		}
 		if entry == nil {
 			p.mu.Unlock()
 			if retryTargetWasReleasing {
