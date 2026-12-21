@@ -1674,6 +1674,54 @@ func TestTableViewGetRowsCancellationOverridesPermanentErrorAndRetries(t *testin
 	}
 }
 
+
+func TestTableViewOnJoinRightSideTransientLimitPropagatesAfterLeftFallback(t *testing.T) {
+	leftSource := tableViewTestSource(t)
+	rightSource, err := NewTable([]TableColumn{{Name: "key", TypeName: "number"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected, err := NewTable(append(leftSource.Columns(), rightSource.Columns()...), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leftCalls, rightCalls, fallbackCalls := 0, 0, 0
+	leftHandler := FunctionValue(&NativeFunction{Name: "test.LeftOnJoinPermanentFailure", Parameters: tableViewOnJoinParameters(), Contextual: func([]Value, *EvaluationContext) (Value, error) {
+		leftCalls++
+		return Value{}, fmt.Errorf("left connector unavailable")
+	}})
+	rightHandler := FunctionValue(&NativeFunction{Name: "test.RightOnJoinTransientLimit", Parameters: tableViewOnJoinParameters(), Contextual: func([]Value, *EvaluationContext) (Value, error) {
+		rightCalls++
+		return Value{}, ErrEvaluationByteLimit
+	}})
+	leftHandlers := tableViewHandlersValue(t, RecordField{Name: "OnJoin", Value: leftHandler})
+	rightHandlers := tableViewHandlersValue(t, RecordField{Name: "OnJoin", Value: rightHandler})
+	leftValue, err := tableView([]Value{TableValue(leftSource), leftHandlers}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rightValue, err := tableView([]Value{TableValue(rightSource), rightHandlers}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	leftView, _ := leftValue.Table()
+	rightView, _ := rightValue.Table()
+	fallback := func() (*Table, error) { fallbackCalls++; return expected, nil }
+	result, got := tableViewApplyJoin(leftView, rightView, []string{"id"}, []string{"key"}, JoinKindInner, NumberFromInt64(0), NewEvaluationContext(), fallback)
+	if !errors.Is(got, ErrEvaluationByteLimit) {
+		t.Fatalf("join error=%v, want ErrEvaluationByteLimit", got)
+	}
+	if result != nil {
+		t.Fatal("transient right-side handler failure unexpectedly returned a table")
+	}
+	if leftCalls != 1 || rightCalls != 1 {
+		t.Fatalf("left/right callback calls=%d/%d, want 1/1", leftCalls, rightCalls)
+	}
+	if fallbackCalls != 1 {
+		t.Fatalf("fallback calls=%d, want 1", fallbackCalls)
+	}
+}
+
 func TestTableViewOnJoinCancellationOverridesPermanentHandlerError(t *testing.T) {
 	leftSource := tableViewTestSource(t)
 	right, err := NewTable([]TableColumn{{Name: "key", TypeName: "number"}}, nil)

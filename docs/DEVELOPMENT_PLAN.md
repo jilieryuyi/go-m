@@ -437,3 +437,10 @@
 - [x] Add an M-source regression where both handlers decline folding via ordinary errors and the local inner join returns the matching row.
 - [ ] Run gofmt, focused Table.View/Join tests and exact-HEAD Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke; inspect CI jobs and logs.
 - Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.
+
+## P10-2486 — Table.View OnJoin right-side transient error propagation (2026-12-22)
+
+- [x] Inspect existing coverage: left-side transient limits and cancellation are covered; the right-side handler after a left-side ordinary fallback lacked a direct transient-limit assertion.
+- [x] Add a focused runtime unit regression: left handler declines with an ordinary error, right handler returns `ErrEvaluationByteLimit`; the limit must propagate without local fallback being returned.
+- [ ] Run gofmt, focused Table.View/Join tests and exact-HEAD Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke; inspect CI jobs and logs.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.

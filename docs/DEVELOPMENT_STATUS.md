@@ -300,3 +300,9 @@
 - Added a shared M-source integration regression where the left and right OnJoin callbacks both report ordinary folding failures; the normal local inner join must still return the matching row.
 - Reused `runtime/m_source_table_view_integration_test.go`; no extra test file or production change. Latest prior exact-HEAD CI run 50864081470 remained Pending with zero jobs when inspected.
 - P10-2485: 2/3 (67%).
+
+## 2026-12-22 continuation — P10-2486 right-side transient OnJoin errors
+
+- Added a runtime unit regression for the right-side OnJoin callback returning `ErrEvaluationByteLimit` after the left callback declines via an ordinary connector error. The test asserts both handlers run once, the transient limit propagates, and no local result is returned.
+- Reused `runtime/stdlib_table_view_test.go`; no additional test file or production change. Run 50864258034 for the prior HEAD is queued with all five jobs queued; no validation result is claimed.
+- P10-2486: 2/3 (67%).
