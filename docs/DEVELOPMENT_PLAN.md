@@ -1,3 +1,12 @@
+## P10-2319 — Preserve Join source ownership on Group close after cancellation
+
+- [x] Reuse the existing Join→Filter→Group cancellation handoff test file and source fixture.
+- [x] Verify explicit Group Close after an accepted Join row is cancelled closes the original Join source exactly once, including repeated Close.
+- [ ] Run gofmt, focused Join/Group tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (67%); executable validation pending.
+
+See `docs/P10-2319.md`.
+
 ## P10-2318 — Resume Group Equality through deeper nested tables
 
 - [x] Extend the existing Group/Equality retry suite with a three-level table-key comparison where cancellation occurs in the deepest child iterator.
