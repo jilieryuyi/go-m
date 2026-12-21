@@ -4916,3 +4916,13 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Commit implementation and regression directly to `main`.
 - [ ] Verify changed-file gofmt, focused lifecycle-gate tests, full Unit, Vet, Race, Fuzz, Unicode and runner smoke gates on the exact resulting HEAD.
 - Status: 4/5 checkpoints complete (80%); executable validation remains pending hosted-runner allocation.
+
+
+## P10-2389 — Execute WAL lifecycle-gate directory substitution test seam (2026-12-21)
+
+- [x] Trace the P10-2388 deterministic directory-replacement regression against the production helper.
+- [x] Find and fix the missing invocation of `afterDirectoryStat`: the test seam was accepted as a parameter but never executed, so the intended replacement scenario was not exercised.
+- [x] Invoke the hook immediately after validating the original directory and before opening the lifecycle gate; propagate hook failures with context.
+- [x] Reuse the existing `runtime/resource_scheduler_consumer_coordination_wal_writer_lifecycle_gate_linux_v1_test.go`; no new test file.
+- [ ] Run gofmt, the focused Linux lifecycle-gate tests, full Unit, Vet, Race, Fuzz, pinned Unicode and runner smoke gates on the exact resulting HEAD.
+- Status: 4/5 implementation checkpoints complete (80%); executable validation remains pending hosted-runner allocation. This closes the test-seam omission, not the broader validation debt.

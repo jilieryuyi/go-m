@@ -27,6 +27,11 @@ func acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateWithHookV1(directo
 	if !dirInfo.IsDir() || dirInfo.Mode()&os.ModeSymlink != 0 {
 		return nil, fmt.Errorf("WAL directory is not a real directory")
 	}
+	if afterDirectoryStat != nil {
+		if err := afterDirectoryStat(); err != nil {
+			return nil, fmt.Errorf("run WAL directory validation hook: %w", err)
+		}
+	}
 	if dirInfo.Mode().Perm()&0022 != 0 {
 		return nil, fmt.Errorf("WAL directory must not be group- or world-writable")
 	}

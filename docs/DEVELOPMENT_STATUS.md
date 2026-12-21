@@ -3532,3 +3532,13 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Implementation and regression committed directly to `main`. P10-2388: 4/5 (80%); changed-file formatting and executable tests remain pending.
 - The check closes the validation-to-open replacement window; it does not claim to pin every later pathname operation against a same-UID concurrent directory rename.
 - No local checkout is available in this environment, so no local gofmt or Go test execution is claimed.
+
+
+## P10-2389 — Execute WAL lifecycle-gate directory substitution test seam (2026-12-21)
+
+- Current branch: `main`; base HEAD: `600ad771aec957dd78525946746b99b8731026e7`.
+- Source review found that P10-2388's `afterDirectoryStat` callback was accepted but never invoked. Consequently, the existing deterministic directory-replacement test could not execute its intended rename-and-recreate operation.
+- The helper now invokes the callback after validating the original directory and before opening the gate, returning a contextual error if the test hook fails. The existing Linux lifecycle-gate test remains the sole regression location; no new test file.
+- P10-2389: 4/5 (80%); source correction and plan/status recording complete; formatting and executable tests remain pending.
+- No local checkout or Go toolchain execution is available in this environment. No gofmt, focused test, Unit, Vet, Race, Fuzz, Unicode or smoke result is claimed.
+- Run #24900 (`50785224506`) targets base HEAD `600ad771aec957dd78525946746b99b8731026e7`; at inspection all five jobs were queued with no runner execution. Its results cannot validate this new commit.
