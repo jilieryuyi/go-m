@@ -103,6 +103,16 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderSyncHooksV1(
 		if path == "" { return "" }
 		return filepath.Join(originalDirectory, filepath.Base(path))
 	}
+	validateOriginalDirectoryPath := func() error {
+		currentDirectory, statErr := os.Lstat(originalDirectory)
+		if statErr != nil {
+			return fmt.Errorf("WAL recovery directory pathname changed during transaction: %w; pinned recovery evidence remains in the original directory", statErr)
+		}
+		if !os.SameFile(directoryHandle.info, currentDirectory) {
+			return fmt.Errorf("WAL recovery directory pathname changed during transaction; pinned recovery evidence remains in the original directory")
+		}
+		return nil
+	}
 	journalPath := resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(absolute, expected.MetadataSHA256)
 	journal, journalFound, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
 	if err != nil { return "", fmt.Errorf("read WAL recovery journal: %w", err) }
@@ -150,7 +160,8 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderSyncHooksV1(
 			journal.QuarantineName = filepath.Base(quarantine)
 			if journal.OriginalRemovedAt.IsZero() { journal.OriginalRemovedAt = time.Now().UTC() }
 			if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath, journal); err != nil { return resultPath(quarantine), fmt.Errorf("persist completed WAL recovery journal: %w", err) }
-			return quarantine, nil
+			if err := validateOriginalDirectoryPath(); err != nil { return resultPath(quarantine), err }
+			return resultPath(quarantine), nil
 		}
 		return "", fmt.Errorf("reinspect WAL lock under lifecycle gate: %w", err)
 	}
@@ -252,12 +263,8 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderSyncHooksV1(
 	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath, journal); err != nil {
 		return resultPath(quarantinePath), fmt.Errorf("persist completed WAL recovery journal: %w", err)
 	}
-		currentDirectory, directoryErr := os.Lstat(originalDirectory)
-	if directoryErr != nil || !os.SameFile(directoryHandle.info, currentDirectory) {
-		if directoryErr != nil {
-			return resultPath(quarantinePath), fmt.Errorf("WAL recovery directory pathname changed during transaction: %w; pinned recovery evidence remains in the original directory", directoryErr)
-		}
-		return resultPath(quarantinePath), fmt.Errorf("WAL recovery directory pathname changed during transaction; pinned recovery evidence remains in the original directory")
+	if err := validateOriginalDirectoryPath(); err != nil {
+		return resultPath(quarantinePath), err
 	}
 	return resultPath(quarantinePath), nil
 }
