@@ -430,3 +430,24 @@ func TestExpandTableColumnIndependentCursorsDoNotInterfere(t *testing.T) {
 	}
 }
 
+
+func TestExpandTableColumnClosedNextPrioritizesCloseFailuresOverCancellation(t *testing.T) {
+	closeErr := errors.New("expand-table explicit close failure")
+	nested := &expandTableErrorIterator{closeErr: closeErr}
+	outer := &expandTableErrorIterator{}
+	it := &expandTableColumnIterator{nested: nested, outer: outer}
+	if err := it.Close(); !errors.Is(err, closeErr) { t.Fatalf("Close() = %v, want close failure", err) }
+
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	ctx := NewEvaluationContextWithContext(host)
+	for attempt := 1; attempt <= 2; attempt++ {
+		_, ok, err := it.Next(ctx)
+		if ok || !errors.Is(err, closeErr) || errors.Is(err, context.Canceled) {
+			t.Fatalf("closed Next #%d = (ok=%v, err=%v), want close failure before cancellation", attempt, ok, err)
+		}
+	}
+	if nested.closed != 1 || outer.closed != 1 {
+		t.Fatalf("Close calls nested=%d outer=%d, want exactly once each", nested.closed, outer.closed)
+	}
+}
