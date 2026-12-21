@@ -1291,3 +1291,24 @@ func TestWALRetentionQuarantineDirectoryDetectionUsesLstatV1(t *testing.T) {
 		t.Fatal("regular file with quarantine prefix must not be recognized as a directory")
 	}
 }
+
+func TestWALRetentionQuarantineDirectoryDetectionIgnoresNilAndUnrelatedEntriesV1(t *testing.T) {
+	dir := t.TempDir()
+	if isDirectory, err := isWALRetentionQuarantineDirectoryV1(dir, nil); err != nil || isDirectory {
+		t.Fatalf("nil directory entry should be ignored: isDirectory=%v err=%v", isDirectory, err)
+	}
+	path := filepath.Join(dir, "ordinary-directory")
+	if err := os.Mkdir(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		isDirectory, detectErr := isWALRetentionQuarantineDirectoryV1(dir, entry)
+		if detectErr != nil || isDirectory {
+			t.Fatalf("unrelated directory entry %q should be ignored: isDirectory=%v err=%v", entry.Name(), isDirectory, detectErr)
+		}
+	}
+}
