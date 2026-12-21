@@ -1367,3 +1367,10 @@
 - [x] Add a deterministic regression where RetryCleanup owns a blocked cleanup callback while Close runs; assert Close reports busy without invoking a duplicate callback, then succeeds after retry completion.
 - [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (regression committed; execution/CI verification pending).
+
+## P10-2535 — Manager.Close 与 RetryCleanup 并发恢复审计（2026-12-22）
+
+- [x] 审计 Manager.RetryCleanup 在 Close 前后取得 pool 引用、pool entry 状态交接及审计事件写入。
+- [x] 在现有 runtime/resource_manager_test.go 增加阻塞式回归，验证 Close 在 RetryCleanup 持有 entry 时返回 busy、不重复清理；恢复完成后 Close 可成功收尾。
+- [ ] 对精确 HEAD 执行 gofmt、ResourceManager/ResourcePool focused tests、Runtime Unit、全量 Unit、Vet、Race、配置的 Fuzz、Unicode、Runner-smoke；检查 CI 日志并修复失败。
+- Status: 2/3 checkpoints complete (concurrency regression committed; execution/CI verification pending).
