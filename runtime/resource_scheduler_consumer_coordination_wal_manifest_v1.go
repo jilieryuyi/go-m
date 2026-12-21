@@ -211,22 +211,55 @@ func releaseWALManifestLockV1(
 	return nil
 }
 
+func removeOwnedWALManifestLockDirectoryV1(lockPath string, ownedInfo os.FileInfo, removeLock func(string) error) error {
+	currentInfo, err := os.Lstat(lockPath)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return fmt.Errorf("inspect WAL manifest lock before failed-acquisition cleanup: %w", err)
+	}
+	if !os.SameFile(ownedInfo, currentInfo) {
+		return fmt.Errorf("refuse to clean up replaced WAL manifest lock directory")
+	}
+	if removeLock == nil {
+		return fmt.Errorf("WAL manifest lock removal operation is not configured")
+	}
+	if err := removeLock(lockPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("clean up owned WAL manifest lock directory: %w", err)
+	}
+	return nil
+}
+
 func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) acquireLock(ctx context.Context) (func() error, error) {
 	lockPath := s.path + ".lock"
 	for {
 		err := os.Mkdir(lockPath, 0700)
 		if err == nil {
+			createdInfo, lstatErr := os.Lstat(lockPath)
+			if lstatErr != nil {
+				return nil, fmt.Errorf("identify newly created WAL manifest lock directory: %w", lstatErr)
+			}
 			ownedDir, openErr := os.Open(lockPath)
 			if openErr != nil {
-				cleanupErr := os.Remove(lockPath)
+				cleanupErr := removeOwnedWALManifestLockDirectoryV1(lockPath, createdInfo, s.removeLock)
 				return nil, errors.Join(fmt.Errorf("open owned WAL manifest lock directory: %w", openErr), cleanupErr)
 			}
 			ownedInfo, statErr := ownedDir.Stat()
 			if statErr != nil {
 				closeErr := ownedDir.Close()
-				cleanupErr := os.Remove(lockPath)
+				cleanupErr := removeOwnedWALManifestLockDirectoryV1(lockPath, createdInfo, s.removeLock)
 				return nil, errors.Join(
 					fmt.Errorf("inspect owned WAL manifest lock directory: %w", statErr),
+					wrapWALManifestLockCloseErrorV1(closeErr),
+					cleanupErr,
+				)
+			}
+			if !os.SameFile(createdInfo, ownedInfo) {
+				closeErr := ownedDir.Close()
+				cleanupErr := removeOwnedWALManifestLockDirectoryV1(lockPath, createdInfo, s.removeLock)
+				return nil, errors.Join(
+					fmt.Errorf("WAL manifest lock directory changed identity while opening"),
 					wrapWALManifestLockCloseErrorV1(closeErr),
 					cleanupErr,
 				)
