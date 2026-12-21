@@ -549,3 +549,88 @@ func TestDistinctCloseRetriesEqualitySourceAndReservationFailures(t *testing.T) 
 			child.calls, source.closeCalls)
 	}
 }
+
+
+// P10-2356: a source Close diagnostic may be historical even after its
+// cleanup handle is detached. It must remain observable while Equality and
+// retained-reservation owners independently recover.
+func TestDistinctClosePreservesCompletedSourceDiagnosticAcrossOtherRetries(t *testing.T) {
+	childErr := errors.New("Distinct Equality child still requires retry")
+	ctx := NewEvaluationContext()
+	reservation := newRetainedByteReservation(ctx)
+	const retainedBytes = int64(96)
+	if err := reservation.Reserve(retainedBytes); err != nil {
+		t.Fatalf("reserve Distinct resources: %v", err)
+	}
+	child := &repeatedFailureEqualityCloseIterator{
+		failuresRemaining: 1,
+		failure: childErr,
+	}
+	source := &groupCloseCompletedDiagnosticIterator{}
+	iterator := &distinctTableIterator{
+		inner: source,
+		pendingEquality: &valueEqualityState{
+			pending: []valueEqualityPair{{leftTableIterator: child}},
+		},
+		resourceReservation: reservation,
+	}
+	if !ctx.releaseBytes(1) {
+		t.Fatal("failed to prepare aggregate reservation mismatch")
+	}
+
+	firstErr := iterator.Close()
+	for _, want := range []string{
+		childErr.Error(),
+		"historical child close diagnostic",
+		"Distinct retained resource release",
+	} {
+		if !strings.Contains(firstErr.Error(), want) {
+			t.Fatalf("first Close=%v, want diagnostic %q", firstErr, want)
+		}
+	}
+	if iterator.inner != nil || source.closeCalls != 1 ||
+		iterator.pendingEquality == nil || !child.pending ||
+		iterator.resourceReservation != reservation || reservation.Bytes() != retainedBytes {
+		t.Fatalf("first Close lost independent ownership: source=%p/%d equality=%p child=%t reservation=%p/%d",
+			iterator.inner, source.closeCalls, iterator.pendingEquality, child.pending,
+			iterator.resourceReservation, reservation.Bytes())
+	}
+
+	secondErr := iterator.Close()
+	if !strings.Contains(secondErr.Error(), "historical child close diagnostic") ||
+		!strings.Contains(secondErr.Error(), "Distinct retained resource release") ||
+		strings.Contains(secondErr.Error(), childErr.Error()) {
+		t.Fatalf("second Close=%v, want historical source and reservation diagnostics only", secondErr)
+	}
+	if iterator.pendingEquality != nil || iterator.inner != nil ||
+		iterator.resourceReservation != reservation || child.calls != 2 || child.pending ||
+		source.closeCalls != 1 || reservation.Bytes() != retainedBytes {
+		t.Fatalf("second Close state: source=%p/%d equality=%p child=(%d,%t) reservation=%p/%d",
+			iterator.inner, source.closeCalls, iterator.pendingEquality, child.calls, child.pending,
+			iterator.resourceReservation, reservation.Bytes())
+	}
+
+	if err := ctx.consumeBytes(1); err != nil {
+		t.Fatalf("repair aggregate reservation balance: %v", err)
+	}
+	thirdErr := iterator.Close()
+	if !strings.Contains(thirdErr.Error(), "historical child close diagnostic") ||
+		strings.Contains(thirdErr.Error(), "Distinct retained resource release") {
+		t.Fatalf("third Close=%v, want only the historical source diagnostic", thirdErr)
+	}
+	if iterator.resourceReservation != nil || reservation.Bytes() != 0 ||
+		reservation.Context() != nil || ctx.BytesConsumed() != 0 ||
+		source.closeCalls != 1 || child.calls != 2 {
+		t.Fatalf("recovered state: reservation=%p/%d context=%p consumed=%d source closes=%d child closes=%d",
+			iterator.resourceReservation, reservation.Bytes(), reservation.Context(),
+			ctx.BytesConsumed(), source.closeCalls, child.calls)
+	}
+	fourthErr := iterator.Close()
+	if fourthErr == nil || !strings.Contains(fourthErr.Error(), "historical child close diagnostic") {
+		t.Fatalf("fourth Close=%v, want stable historical source diagnostic", fourthErr)
+	}
+	if source.closeCalls != 1 || child.calls != 2 || ctx.BytesConsumed() != 0 {
+		t.Fatalf("idempotent Close replayed completed cleanup: source closes=%d child closes=%d bytes=%d",
+			source.closeCalls, child.calls, ctx.BytesConsumed())
+	}
+}
