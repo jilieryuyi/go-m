@@ -1,3 +1,12 @@
+## P10-2309 — Account both Group key vectors in the partial Equality handoff regression
+
+- [x] Strengthen P10-2308's existing test fixture to include the independently retained candidate key vector in the Group reservation total.
+- [x] Keep the first destination sized to the full Group checkpoint while remaining too small for the nested Equality frame, and assert both ownership transfers and final refunds.
+- [ ] Run gofmt, focused Group/Equality tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (67%); fixture corrected, executable validation pending.
+
+See `docs/P10-2309.md`.
+
 ## P10-2308 — Retry partial Group-to-Equality reservation handoff
 
 - [x] Add a regression to the existing Group nested-key Equality retry file where the Group reservation transfers but the independent Equality frame reservation cannot fit in the same destination.

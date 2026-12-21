@@ -211,7 +211,7 @@ func TestGroupClosePreservesCompletedEqualityDiagnosticAlongsideReservationRetry
 func TestGroupLocalStreamingRetriesPartialTransferAcrossNestedEqualityReservation(t *testing.T) {
 	origin := NewEvaluationContextWithLimits(nil, 100, 256)
 	outerReservation := newRetainedByteReservation(origin)
-	const outerBytes int64 = 72 // two row slots plus the active key vector
+	const outerBytes int64 = 96 // two row slots plus active and candidate key vectors
 	if err := outerReservation.Reserve(outerBytes); err != nil {
 		t.Fatalf("reserve Group checkpoint: %v", err)
 	}
@@ -235,6 +235,7 @@ func TestGroupLocalStreamingRetriesPartialTransferAcrossNestedEqualityReservatio
 		candidateCharged: true,
 		candidateKeys: []Value{NumberFromInt64(1)},
 		candidateKeysReady: true,
+		candidateKeyBytes: 24,
 		candidateEquality: &valueEqualityState{
 			pending: []valueEqualityPair{{left: NumberFromInt64(1), right: NumberFromInt64(1)}},
 			pendingReservation: equalityReservation,
