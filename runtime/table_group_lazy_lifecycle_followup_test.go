@@ -562,3 +562,62 @@ func TestGroupLazyReleasesPlanAcrossRepeatedChildCleanupFailures(t *testing.T) {
 		t.Fatalf("terminal Close replayed completed child cleanup: calls=%d", child.calls)
 	}
 }
+
+func TestLocalGroupClosedNextPreservesReservationAndPendingChildDiagnostics(t *testing.T) {
+	childFailure := errors.New("LocalGroup child cleanup still pending after close")
+	reservationContext := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	reservation := newRetainedByteReservation(reservationContext)
+	if err := reservation.Reserve(32); err != nil {
+		t.Fatalf("reserve retained checkpoint: %v", err)
+	}
+	if !reservationContext.releaseBytes(32) {
+		t.Fatal("failed to inject retained reservation ledger deficit")
+	}
+	child := &groupSiblingRetryCloseIterator{cause: childFailure}
+	iterator := &localGroupStreamingIterator{
+		inner: child,
+		resourceContext: reservationContext,
+		retainedReservation: reservation,
+	}
+
+	firstCloseErr := iterator.Close()
+	if !errors.Is(firstCloseErr, childFailure) || !errors.Is(firstCloseErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("first Close() = %v, want child and reservation diagnostics", firstCloseErr)
+	}
+	if iterator.inner != child || iterator.retainedReservation != reservation {
+		t.Fatal("failed Close lost pending child or reservation ownership")
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	closedContext := NewEvaluationContextWithContext(host)
+	_, ok, closedNextErr := iterator.Next(closedContext)
+	if ok || !errors.Is(closedNextErr, childFailure) ||
+		!errors.Is(closedNextErr, ErrTableRetainedResourceCleanup) ||
+		errors.Is(closedNextErr, context.Canceled) {
+		t.Fatalf("closed Next() = (ok=%t, err=%v), want both cleanup diagnostics before cancellation", ok, closedNextErr)
+	}
+	_, ok, repeatedNextErr := iterator.Next(closedContext)
+	if ok || repeatedNextErr != closedNextErr {
+		t.Fatalf("repeated closed Next() = (ok=%t, err=%v), want stable cached error identity %v", ok, repeatedNextErr, closedNextErr)
+	}
+	if child.calls != 1 {
+		t.Fatalf("closed Next retried child cleanup: calls=%d, want 1", child.calls)
+	}
+
+	if err := reservationContext.consumeBytes(32); err != nil {
+		t.Fatalf("restore reservation ledger: %v", err)
+	}
+	retryCloseErr := iterator.Close()
+	if !errors.Is(retryCloseErr, ErrTableRetainedResourceCleanup) || errors.Is(retryCloseErr, childFailure) {
+		t.Fatalf("retry Close() = %v, want historical refund diagnostic without resolved child failure", retryCloseErr)
+	}
+	if iterator.inner != nil || iterator.retainedReservation != nil ||
+		reservation.Bytes() != 0 || reservationContext.BytesConsumed() != 0 {
+		t.Fatal("retry Close did not release both child and retained reservation")
+	}
+	if child.calls != 2 {
+		t.Fatalf("child Close calls after retry=%d, want 2", child.calls)
+	}
+}
+
