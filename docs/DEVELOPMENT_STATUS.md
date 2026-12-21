@@ -3154,3 +3154,14 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Updated the existing differential test to require both fused and composed sources to have been closed exactly once at EOF; retained the later explicit-Close assertion that neither source receives a duplicate Close.
 - This corrects a contradictory test expectation; it does not relax production lifecycle guarantees or suppress cleanup failures.
 - Source/test corrections: 3/7 checkpoints (43%); exact-HEAD focused and full CI validation pending.
+
+
+### P10-2369 checkpoint — queued validation and commit inventory (2026-12-21)
+
+- Main commits for this increment:
+  - `20d50374ecc744a619a42d5c293836b3ec0570ba`: Distinct zero-byte reservation rebind now transfers the existing token in place.
+  - `d2588995833ca7a002b1df45528d7057a8b99d29`: empty-result differential test compares length and values, not nil-vs-empty slice identity.
+  - `a6b5d445189ecd705a8195e59ae154bb745fac29`: fused/composed EOF differential test now requires both chains to close upstream once at EOF, matching `distinctTableIterator.Next` and preserving exactly-once explicit cleanup.
+- CI run #24806 / `50760183625` is executing against older HEAD `f9da9bd3ef3e858c09296d7df403d3f6c60c04cb`: Unit Tests, Race and Fuzz are active; Unicode and Runner Smoke passed. These results do not validate the three later commits.
+- Run #24810 / `50761311198` targets current `a6b5d44` HEAD and is Pending with zero jobs at the latest inspection. It is not a pass.
+- No local Go test or gofmt execution is claimed; the prior environment could not resolve github.com for clone. Keep P10-2369 open until focused and exact-HEAD CI results are available.

@@ -4640,5 +4640,5 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Correct the empty-result differential assertion to compare slice length and elements rather than `reflect.DeepEqual`; nil and empty slices represent the same zero-row output for this contract.
 - [ ] Run gofmt and focused fused-pipeline tests on the exact commit.
 - [ ] Run Runtime/full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and inspect exact-HEAD CI results; repair failures and keep the task open until evidence is complete.
-- Status: 3/7 implementation and validation checkpoints complete (43%); executable validation pending.
+- Status: 3/8 implementation and validation checkpoints complete (38%); executable validation pending.
 - Dependency: P10-2368 CI triage identified these as concrete Runtime Race-suite failures; no claim is made that they are caused by a data race.
