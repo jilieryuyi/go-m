@@ -364,6 +364,14 @@ func TestValueEqualityCloseContainsCleanupStateProbePanic(t *testing.T) {
 	}
 }
 
+type emptyEqualityTableIterator struct{}
+
+func (emptyEqualityTableIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (emptyEqualityTableIterator) Close() error { return nil }
+
 func TestValueEqualityTableOpenCleanupFailureDoesNotPoisonSuccessfulRetry(t *testing.T) {
 	openFailure := errors.New("right equality table iterator open failed")
 	cleanupFailure := errors.New("left equality table iterator cleanup failed")
@@ -375,7 +383,7 @@ func TestValueEqualityTableOpenCleanupFailureDoesNotPoisonSuccessfulRetry(t *tes
 		if leftOpens == 1 {
 			return &retryableEqualityCloseIterator{closeErr: cleanupFailure}, nil
 		}
-		return &sliceTableIterator{}, nil
+		return &emptyEqualityTableIterator{}, nil
 	})
 	if err != nil {
 		t.Fatalf("create left lazy table: %v", err)
@@ -387,7 +395,7 @@ func TestValueEqualityTableOpenCleanupFailureDoesNotPoisonSuccessfulRetry(t *tes
 		if rightOpens == 1 {
 			return nil, openFailure
 		}
-		return &sliceTableIterator{}, nil
+		return &emptyEqualityTableIterator{}, nil
 	})
 	if err != nil {
 		t.Fatalf("create right lazy table: %v", err)
