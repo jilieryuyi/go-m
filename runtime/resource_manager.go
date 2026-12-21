@@ -659,7 +659,7 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 				failures = append(failures, fmt.Errorf("pool %q: %w", item.name, errors.Join(err, ctx.Err())))
 				return errors.Join(failures...)
 			}
-			if err == ErrResourcePoolBusy {
+			if errors.Is(err, ErrResourcePoolBusy) {
 				next = append(next, item)
 				continue
 			}
