@@ -288,3 +288,9 @@
 
 - P10-2495 adds coverage that closing a newly-created Table.View iterator without demanding a row leaves both OnAccess and GetRows uninvoked.
 - The regression is colocated with existing Table.View callback tests; no new file. CI validation remains pending.
+
+
+## 2026-12-22 — Table.View source factory failure replay
+
+- P10-2496 verifies that a permanent source iterator factory failure is cached by the Table.View iterator: repeated Next returns the same cause without reopening the source.
+- Regression is colocated with existing Table.View runtime tests; no additional test file or production behavior change. Exact-HEAD CI validation remains pending.

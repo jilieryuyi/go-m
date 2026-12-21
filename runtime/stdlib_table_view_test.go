@@ -57,28 +57,18 @@ func tableViewHandlersValue(t *testing.T, fields ...RecordField) Value {
 	return value
 }
 
-func TestTableViewCloseBeforeFirstNextDoesNotInvokeHandlers(t *testing.T) {
-	source := tableViewTestSource(t)
-	accessCalls, getRowsCalls := 0, 0
-	onAccess := FunctionValue(&NativeFunction{
-		Name: "test.closeBeforeDemandOnAccess",
-		Contextual: func([]Value, *EvaluationContext) (Value, error) {
-			accessCalls++
-			return NullValue(), nil
-		},
+
+func TestTableViewSourceIteratorFactoryFailureIsTerminal(t *testing.T) {
+	openFailure := errors.New("view source iterator factory failed")
+	openCalls := 0
+	source, err := NewLazyTable([]TableColumn{{Name: "id", TypeName: "number"}}, func() (TableRowIterator, error) {
+		openCalls++
+		return nil, openFailure
 	})
-	getRows := FunctionValue(&NativeFunction{
-		Name: "test.closeBeforeDemandGetRows",
-		Contextual: func([]Value, *EvaluationContext) (Value, error) {
-			getRowsCalls++
-			return TableValue(source), nil
-		},
-	})
-	handlers := tableViewHandlersValue(t,
-		RecordField{Name: "OnAccess", Value: onAccess},
-		RecordField{Name: "GetRows", Value: getRows},
-	)
-	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("NewLazyTable: %v", err)
+	}
+	result, err := tableView([]Value{TableValue(source), tableViewHandlersValue(t)}, NewEvaluationContext())
 	if err != nil {
 		t.Fatalf("Table.View: %v", err)
 	}
@@ -88,13 +78,16 @@ func TestTableViewCloseBeforeFirstNextDoesNotInvokeHandlers(t *testing.T) {
 	}
 	iterator, err := view.Iterate()
 	if err != nil {
-		t.Fatalf("iterate: %v", err)
+		t.Fatalf("view Iterate: %v", err)
 	}
-	if err := iterator.Close(); err != nil {
-		t.Fatalf("close before first Next: %v", err)
+	for attempt := 0; attempt < 2; attempt++ {
+		_, rowOK, nextErr := iterator.Next(NewEvaluationContext())
+		if rowOK || !errors.Is(nextErr, openFailure) {
+			t.Fatalf("Next attempt %d = (ok=%t, err=%v), want cached source factory failure", attempt+1, rowOK, nextErr)
+		}
 	}
-	if accessCalls != 0 || getRowsCalls != 0 {
-		t.Fatalf("closing unopened view invoked handlers: OnAccess=%d GetRows=%d, want 0/0", accessCalls, getRowsCalls)
+	if openCalls != 1 {
+		t.Fatalf("source iterator factory calls=%d, want exactly one terminal attempt", openCalls)
 	}
 }
 

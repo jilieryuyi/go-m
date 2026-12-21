@@ -372,3 +372,16 @@
 - Reused runtime/stdlib_table_view_test.go and existing Table.View helpers; no new test file and no production behavior change.
 - Go run #25225 for the previous exact HEAD remained Pending with zero jobs at inspection; this commit's exact-HEAD validation is pending.
 - P10-2495: 2/3 (67%).
+
+
+## 2026-12-22 review correction — P10-2495 duplicate coverage
+
+- Review found the P10-2495 test duplicated the already-existing TestTableViewCloseBeforeFirstNextDoesNotInitializeHandlers, which also checks repeated Close and post-close Next. The redundant new test was removed; no distinct behavior claim is retained for P10-2495.
+- The prior P10-2495 commit remains in history, but current main removes its duplicate test. No test execution or CI success is inferred from this cleanup.
+
+## 2026-12-22 continuation — P10-2496 source iterator factory failure
+
+- Added coverage that a permanent source iterator factory error during Table.View initialization is terminal and replayed on repeated Next without invoking the factory again.
+- Test is colocated with existing runtime/stdlib_table_view_test.go cases; no new test file and no production change.
+- Go #25226 for d88d8b1007605b443c9a628b6bcef02812f9663b was Pending with zero jobs at inspection; exact-HEAD validation remains pending.
+- P10-2496: 2/3 (67%).

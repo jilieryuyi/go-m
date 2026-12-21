@@ -511,6 +511,530 @@
 ## P10-2495 — Table.View close-before-demand callback laziness (2026-12-22)
 
 - [x] Extend the unopened-iterator lifecycle review from source acquisition to deferred Table.View callbacks.
+- [ ] (Superseded) An initially-added close-before-demand test duplicated the pre-existing TestTableViewCloseBeforeFirstNextDoesNotInitializeHandlers and was removed during review.
+- [ ] Run gofmt, focused Table.View tests and exact-HEAD Runtime Unit/full Unit/Vet/Race/configured Fuzz/Unicode/Runner-smoke; inspect CI jobs/logs and repair actionable failures.
+- Status: superseded; no distinct coverage retained. The existing test already covers both deferred callbacks, repeated Close, and post-close Next.
+[object Object]
+
+## P10-2434 — Group aggregation and cleanup contract cross-check (2026-12-21)
+
+- [x] Recheck Go #25115 / run `50840228339` on exact SHA `eb07465ff8dc98577cd16561fd49b7e360030f66`; it remains Pending with zero jobs. Prior exact-main run #25114 is Queued. The Actions queue still provides no current-head test logs.
+- [x] Inspect the existing same-module regression `TestLocalGroupRetainsCompletedAggregationWhenCallbackCancels`: it asserts the callback result is checkpointed before cancellation and invoked exactly once after a healthy retry. The M-source integration regression independently checks the same contract across two groups and source close count.
+- [x] Cross-check Group's historical cleanup diagnostic policy against the local close retry matrix and the outer Join close boundary. The outer Join may detach a child after it reports cleanup ownership complete; the Group itself deliberately retains its historical refund diagnostic. These are different API boundaries, not sufficient evidence of a conflicting contract.
+- [x] Confirm existing tests already cover Group reservation refund retry, completed-child diagnostic persistence, independent child/reservation retries, nested Equality cleanup, and Group-Filter-Distinct cleanup. No duplicate test file is warranted.
+- [ ] Revisit the exact-main Race failure families once a runner starts. Prioritize any failing assertion with its complete test/log context; avoid speculative edits to lifecycle code that already has extensive ownership invariants.
+- [ ] Obtain exact-SHA Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke results; fix actionable failures and rerun on the resulting SHA.
+- Status: 4/6 checkpoints complete (67%); contract/test coverage review complete, runner-backed validation remains blocked by unallocated queued workflows.
+
+
+## P10-2435 — Join-order perturbation Race cost reduction (2026-12-22)
+
+- [x] Trace historical Race timeout `TestJoinOrderStatisticsPerturbationRegret/skew_underestimated_8x` to the test's repeated optimizer work: 14 dense eight-relation profiles, nine frontier capacities per profile, and a second optimizer invocation at every capacity (252 optimizer calls, in addition to each profile's exhaustive oracle).
+- [x] Keep all 14 perturbation profiles, exhaustive oracle comparisons, all nine capacity checks, regret assertions, and deterministic-repeat checks at representative capacity boundaries (0, 8, 32, 128).
+- [x] Reduce redundant optimizer calls from 252 to 182 (27.8% fewer) without reducing profile count, capacity coverage, or oracle coverage. Change is confined to the existing Runtime test file; no new test file.
+- [x] Inspect `.github/workflows/go.yml`: Go workflow concurrency uses `cancel-in-progress: false`, so the repeated canceled runs are not explained by this workflow's same-ref supersession policy.
+- [ ] Run gofmt, focused perturbation test, Unit and Race on the changed exact HEAD; inspect CI runner allocation and logs. No local execution evidence is available from GitHub file editing alone.
+- [ ] If Race still exceeds its timeout, profile the exhaustive oracle itself before reducing test topology or coverage.
+- Status: 4/6 checkpoints complete (67%); targeted test-work reduction committed, exact-HEAD execution remains open.
+
+
+## P10-2436 — Join probe-cache rollback ownership retry (2026-12-22)
+
+- [x] Trace both probe-cache allocation paths in `prepareLeftKey` (nested-loop and composite fallback) and the cancellation rollback branch that intentionally retains a reservation owner when refund fails.
+- [x] Fix retry ordering: before allocating/replacing a probe-key cache, retry release of any retained rollback reservation. A failed retry leaves the original owner attached; a successful retry clears it before a new reservation is published.
+- [x] Add a regression to the existing `runtime/table_join_stream_test.go` covering damaged old-context accounting, failed refund, ledger repair, replacement-context allocation, and final exact refund. No new test file.
+- [ ] Run focused test, gofmt, Runtime Unit, Race and full workflow on exact current HEAD; verify no owner leak and no regression in cancellation handoff.
+- [x] Review neighboring retained-cache paths: `compareFallbackCandidate` transfers cache ownership before reuse; `loadLeft` and `releaseProbeIndexState` retry cache refunds before advancing or dropping the owner; `initialize` retries retained index/match-tracking rollback owners before replacement allocation. No additional overwrite-before-refund path was found.
+- [ ] Run focused Join probe-cache regression, Runtime Unit and Race on exact current HEAD; verify the cancellation handoff and exact refunds.
+- Status: 4/5 checkpoints complete (80%); ownership-path review complete, runner-backed validation pending.
+
+
+## P10-2437 — CI evidence reconciliation after stale run (2026-12-22)
+
+- [x] Recheck current main and workflow #25120: current HEAD is `bb9bc142042c6c711a320bfe5f3523c3b4eb512a`; run `50841382956` is Pending with no allocated Jobs.
+- [x] Inspect the only recently active ancestor run #25114 (`f4c86226fd2f9c9620489e488e30a15a1600e1c1`). Unit job failed after 173.754s with many Runtime test failures, including Equality cleanup retry call-count expectations, Join cleanup/retained reservation assumptions, right-tail behavior, lazy operator budget tests, and graph impact tests. This run predates current Join probe-cache change and does not validate current HEAD.
+- [x] Verify the ancestor run checkout log: checkout was pinned to `f4c86226` even though the fetched remote main changed during the run; it is not evidence against the current commit.
+- [ ] Obtain current-HEAD Unit/Race/Fuzz jobs and classify exact failures before making broad runtime changes. Old job log blobs are no longer retrievable for Race/Fuzz; do not infer their outcome.
+- [ ] Once exact-head CI starts, fix root causes in focused batches, keep module tests together, and preserve assertions.
+- Status: 3/5 checkpoints complete (60%); CI evidence reconciled, exact-head validation remains blocked by Pending/no Jobs.
+
+
+## P10-2438 — Equality cursor cleanup diagnostic lifetime and mixed-frame ownership (2026-12-22)
+
+- [x] Review the current-main fix in `runtime/evaluator.go`: only cleanup failures whose child reports cleanup complete are retained in the historical `cleanupErr`; retryable children remain attached and their attempt-local errors are returned without becoming sticky after successful recovery.
+- [x] Cross-check existing regressions in `runtime/evaluator_value_equality_staggered_cleanup_test.go`: completed sibling diagnostics survive pending-child retries, retryable diagnostics do not become historical, terminal comparison errors remain stable, reservation refunds remain independently retryable, and all 62 mixed three-frame cleanup layouts are covered.
+- [x] Confirm the existing tests already cover the change; no duplicate test file or new test file is needed. The implementation is committed as `afc5a4afc7853e1e4f93e952ed6b9c21fd924a14`.
+- [ ] Obtain exact-HEAD Unit, Race, Vet, Fuzz, Unicode and Runner-smoke evidence; inspect job logs and correct any actionable failures without weakening assertions.
+- Status: 3/4 checkpoints complete (75%); implementation and regression-contract review complete. Subsequent plan-maintenance commits are not independently validated; latest main at this review is `3297a10b311e12851be85b2865b6c64c8f8a9a48`. Its run #25125 is Pending with zero allocated jobs.
+
+
+## P10-2439 — GitHub Actions pending-run and runner-allocation follow-up (2026-12-22)
+
+- [x] Inspect the workflow concurrency block: `cancel-in-progress: false` is already configured, so active runs are not intentionally canceled by new pushes.
+- [x] Reconcile the recent run sequence: #25122–#25124 were superseded/canceled while pending; #25125 targets current main `3297a10b311e12851be85b2865b6c64c8f8a9a48` and remains Pending with zero jobs. This is not evidence of a test failure.
+- [x] Avoid further rapid documentation-only pushes that would continually replace the single pending concurrency slot; batch plan updates with substantive work.
+- [ ] Recheck #25125 job allocation and capture Unit, Static analysis/Race, Unicode, Fuzz and Runner-smoke outcomes when jobs appear. If it remains unallocated, report the external runner queue limitation without marking validation complete.
+- Status: 3/4 checkpoints complete (75%); workflow configuration checked, exact-HEAD CI execution remains outstanding.
+
+
+## P10-2440 — Historical CI failure attribution and exact-HEAD gate (2026-12-22)
+
+- [x] Retrieve workflow #25114 job metadata and logs. It checked out `f4c86226fd2f9c9620489e488e30a15a1600e1c1`, not current main.
+- [x] Confirm historical Unit failed with broad Runtime failures, including Equality cleanup assertions that were subsequently addressed by `afc5a4afc7853e1e4f93e952ed6b9c21fd924a14`; the old Equality test expected retryable cleanup diagnostics to become sticky.
+- [x] Confirm historical Static analysis/Race job also failed with broad cross-module runtime failures on the same old checkout. Unicode and Runner-smoke jobs passed; Fuzz was still in progress when inspected, so no Fuzz conclusion is claimed.
+- [x] Compare the Equality fix: `closeValueEqualityPairTableIterators` now records historical diagnostics only after child cleanup is complete, while retryable child errors remain attempt-local. Existing regressions exercise this ownership distinction.
+- [ ] Re-run all required gates against the current main SHA before attributing any remaining failures or declaring P10-2434–P10-2438 complete.
+- Status: 4/5 checkpoints complete (80%); stale CI evidence is classified, current-HEAD CI remains Pending with no allocated jobs.
+
+
+## P10-2441 — Join probe-cache Close refund retry regression (2026-12-22)
+
+- [x] Review the Join Close path for failed retained-byte refunds: the reservation token must remain reachable and report pending cleanup until a later Close retry succeeds.
+- [x] Add a regression to the existing `runtime/table_join_stream_test.go` that injects an inconsistent owner ledger, verifies the first Close retains the exact reservation, repairs the ledger, and verifies the second Close refunds exactly once without re-closing the probe source.
+- [ ] Obtain focused Runtime test and exact-HEAD Unit/Race/Vet/Fuzz/Unicode/Runner-smoke results; CI must not be marked complete while its jobs remain unallocated.
+- Status: 2/3 checkpoints complete (67%); regression added, runner-backed validation pending.
+
+## P10-2442 — Join Close independent reservation refund retries (2026-12-22)
+
+- [x] Trace all retained reservation owners released by `streamJoinIterator.Close`: build snapshot, composite probe cache, pending output, hash index, and match tracking.
+- [x] Add one regression to the existing `runtime/table_join_stream_test.go` that damages all five independent owner ledgers, verifies the first Close retains every token while attempting every refund, repairs the ledgers, and verifies one retry releases all owners without re-closing the probe source.
+- [ ] Run gofmt, focused Join Close regression, Runtime Unit, full Unit, Vet, Race, Fuzz, Unicode and Runner-smoke on the exact resulting SHA. Keep all CI outcomes tied to their checked-out SHA.
+- Status: 2/3 checkpoints complete (67%); regression authored, exact-HEAD execution pending.
+
+## P10-2443 — ToRecords list adapter retains retryable source cleanup (2026-12-22)
+
+- [x] Trace the lazy Table.ToRecordsWithContext list adapter's EOF and terminal-error cleanup paths.
+- [x] Preserve the source iterator when its Close reports pending cleanup; retry it on subsequent list requests rather than discarding the only owner reference.
+- [x] Fix the generator's cached-failure path to retry independently-owned ToRecords cleanup under a dedicated mutex, without rerunning the producer or changing its terminal result.
+- [x] Add state-level and end-to-end ToRecords list regressions to the existing runtime/table_from_records_lazy_test.go; keep the module tests consolidated.
+- [ ] Run gofmt, focused regression, Runtime Unit, full Unit, Vet, Race, Fuzz, Unicode and Runner-smoke on the exact resulting SHA.
+- Status: 4/5 checkpoints complete (80%); end-to-end retry path is covered in source, exact-HEAD execution pending.
+
+
+## P10-2444 — ToRecords concurrent cleanup retry serialization (2026-12-22)
+
+- [x] Trace the cached-generator failure cleanup retry into `tableRecordsListState.retryPendingClose`; confirm it shares `cleanupMu` with ordinary adapter Close paths and clears the retained iterator only after cleanup completes.
+- [x] Add a concurrent retry regression to the existing `runtime/table_from_records_lazy_test.go`: hold the child Close open, inspect goroutine stacks to confirm the ordinary adapter cleanup path is actually blocked on the shared mutex, then assert both requests complete and the child is closed exactly once.
+- [ ] Run gofmt, the focused concurrent cleanup regression, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the resulting exact SHA.
+- Status: 2/3 checkpoints complete (67%); focused concurrency regression authored, execution awaits an allocated CI runner.
+
+## P10-2445 — ExpandListColumn partially consumed list cursor cleanup (2026-12-22)
+
+- [x] Trace the adapter's pending-row lifecycle and confirm clearPending explicitly closes a partially consumed ListIterator before dropping its reference.
+- [x] Add a regression to the existing `runtime/table_expand_list_column_test.go`: consume one item from a multi-item list, explicitly close the adapter, and assert the retained cursor is closed and pending row/item state is cleared.
+- [ ] Run gofmt, the focused ExpandListColumn lifecycle regression, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the resulting exact SHA.
+- Status: 2/3 checkpoints complete (67%); lifecycle regression authored, execution awaits an allocated CI runner.
+
+## P10-2446 — TransformRows source cleanup ownership retry (2026-12-22)
+
+- [x] Trace `Table.TransformRows` generator EOF and terminal-error cleanup paths; confirm its local `closeIterator` dropped the source reference before inspecting whether cleanup remained pending.
+- [x] Add a generator-owned retry-cleanup callback, invoked on memoized terminal reads after releasing the generator mutex; serialize callback execution with the TransformRows cleanup mutex.
+- [x] Retain the source iterator through `closeTableIteratorOnceAttempt` only while its cleanup state remains pending. Completed cleanup diagnostics remain cached; retry success does not alter the published terminal result or rerun source reads/transforms.
+- [x] Add regression coverage to the existing `runtime/table_transform_rows_terminal_followup_test.go`; assert one source open/read, zero transforms after terminal read failure, one pending Close retry, and stable cached terminal diagnostics.
+- [x] Add a concurrent terminal-read regression in the same test file; block the first Close attempt, issue a second memoized read, and verify cleanup attempts serialize, the recovered attempt-local Close error is not sticky, and source reads are not replayed.
+- [ ] Run gofmt, focused TransformRows lifecycle tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the resulting exact SHA.
+- Status: 5/6 checkpoints complete (83%); sequential and concurrent regressions authored on main, exact-HEAD runner-backed validation pending.
+
+
+## P10-2447 — Table.Combine releases consumed input ownership eagerly (2026-12-22)
+
+- [x] Trace the sequential input transition and confirm successfully exhausted inputs are detached from `tables` immediately after their iterator cleanup completes.
+- [x] Add a focused lifecycle regression to the existing `runtime/table_combine_lifecycle_test.go`; assert the first table reference is cleared before the second input row is published, while the active input remains retained.
+- [ ] Run gofmt, focused Table.Combine lifecycle tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA.
+- Status: 2/3 checkpoints complete (67%); ownership-release regression authored on main, exact-HEAD execution pending.
+
+
+## P10-2448 — TransformColumns EOF child cleanup retry (2026-12-22)
+
+- [x] Trace the EOF path: TransformColumns closes its child immediately, preserves a child that reports pending cleanup, and exposes the pending diagnostic through closed Next.
+- [x] Add a regression to the existing `runtime/table_transform_columns_multi_owner_phased_close_test.go`; assert repeated Next does not retry cleanup, explicit Close retries exactly once, and successful cleanup restores clean EOF.
+- [ ] Run gofmt, focused TransformColumns EOF/lifecycle tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA.
+- Status: 2/3 checkpoints complete (67%); EOF cleanup retry regression authored on main, exact-HEAD execution pending.
+
+
+## P10-2449 — LocalGroup EOF source cleanup retry (2026-12-22)
+
+- [x] Trace the already-done LocalGroup Next path: it closes the source before reporting EOF and preserves a child that advertises pending cleanup.
+- [x] Add a regression to the existing `runtime/table_group_lazy_lifecycle_followup_test.go`; assert EOF reports the pending source cleanup, repeated Next does not retry it, explicit Close completes it, and later Next returns clean EOF.
+- [ ] Run gofmt, focused LocalGroup lifecycle tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA.
+- Status: 2/3 checkpoints complete (67%); EOF source cleanup retry regression authored on main, exact-HEAD execution pending.
+
+
+## P10-2450 — Preserve final LocalGroup row across reservation cleanup retry (2026-12-22)
+
+- [x] Trace final-group publication: the completed result is returned before deferred retained-checkpoint cleanup diagnostics are surfaced on the closed iterator.
+- [x] Add a regression to the existing `runtime/table_group_lazy_lifecycle_followup_test.go`; inject a retained-byte refund failure, assert the final row is still published once, then restore accounting and retry Close to release ownership.
+- [ ] Run gofmt, focused LocalGroup lifecycle tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA.
+- Status: 2/3 checkpoints complete (67%); final-row preservation and reservation retry regression authored on main, exact-HEAD execution pending.
+
+
+## P10-2451 — Staged Join right-tail reservation cleanup (2026-12-22)
+
+- [x] Trace final right-tail commit: build snapshot and match-tracking reservations are released independently after the output row has transferred to the caller.
+- [x] Add a regression to the existing `runtime/table_join_right_tail_snapshot_lifecycle_test.go`; inject failures in both ledgers, verify the final row is published once, recover one owner at a time, and preserve caller-owned output budget.
+- [ ] Run gofmt, focused Join right-tail lifecycle tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA.
+- Status: 2/3 checkpoints complete (67%); staged final-tail reservation retry regression authored on main, exact-HEAD execution pending.
+
+
+## P10-2452 — LocalGroup final row with concurrent cleanup failures (2026-12-22)
+
+- [x] Trace final-row publication when source EOF is known: the completed result is returned after Close is attempted, while retained reservation and retryable child ownership remain attached independently.
+- [x] Add a regression to the existing `runtime/table_group_lazy_lifecycle_followup_test.go`; combine a failed retained-checkpoint refund with a retryable source Close failure, verify the final row is not lost, both diagnostics remain observable, and explicit Close recovers both owners.
+- [ ] Run gofmt, focused LocalGroup lifecycle tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA.
+- Status: 2/3 checkpoints complete (67%); concurrent final-row cleanup regression authored on main, exact-HEAD execution pending.
+
+
+## P10-2453 — Validating iterator staged local cleanup (2026-12-22)
+
+- [x] Trace validating iterator Close ownership: child cleanup, schema-index reservation and unpublished normalized-row reservation are three independent obligations with separate retry state.
+- [x] Add a regression to the existing `runtime/table_iterator_test.go`; fail all three obligations, recover the child and each reservation in separate phases, and assert resolved diagnostics do not remain in later attempts.
+- [ ] Run gofmt, focused validating iterator lifecycle tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA.
+- Status: 2/3 checkpoints complete (67%); three-owner staged cleanup regression authored on main, exact-HEAD execution pending.
+
+
+## P10-2454 — CI failure evidence and queue semantics reconciliation (2026-12-22)
+
+- [x] Inspect the active Go workflow concurrency policy and confirm `cancel-in-progress: false` does not preserve every pending run: GitHub retains one pending run per concurrency group, and a newer pending run replaces the older pending run.
+- [x] Retrieve completed run #25129 (`50844123335`) job logs and classify its Unit and Race failures. The run validates ancestor SHA `b72757ff4f6aff968eb0d9530f6c76a4e830e3d6`, not current main; failures span Join/right-tail ownership, fused pipeline lifecycle, projection/sort budgets, graph impact, and other Runtime contracts.
+- [x] Confirm #25129 Unicode, Runner smoke and configured Fuzz jobs passed; Unit and Static analysis/Race failed. Do not attribute those outcomes to current main.
+- [ ] Obtain runner-backed results for the exact current `main` HEAD at validation time (never substitute an ancestor run), then fix reproducible failures in small module-scoped batches and rerun.
+- Status: 3/4 checkpoints complete (75%); CI evidence reconciled, exact-current-head validation still pending.
+
+
+## P10-2455 — Correct stable-sort comparer test text assertion (2026-12-22)
+
+- [x] Trace the failed `TestTableSortComparerReturningZeroPreservesInputOrder` assertion against `Value.String` and `Value.Text`: String is a diagnostic formatter that quotes text values, while Text returns the underlying text.
+- [x] Correct the existing `runtime/table_sort_comparer_boundary_test.go` assertion to use `Text()` and validate both values are text; retain the stable-sort behavior assertion and do not change production sorting logic.
+- [ ] Run gofmt and the focused sort comparer tests, then Runtime Unit/full Unit/Vet/Race/Fuzz/Unicode/Runner smoke on the exact resulting main SHA.
+- Status: 2/3 checkpoints complete (67%); deterministic test assertion defect corrected, execution remains pending.
+
+
+## P10-2456 — Table.Sort caller row-budget enforcement (2026-12-22)
+
+- [x] Trace the historical Unit failures for `TestTableSortUsesCallerRowBudgetForOutput` and `TestTableSortChargesCallerByteBudget` against the current implementation and reservation semantics.
+- [x] Charge one caller row-budget unit before resolving each source row's sort keys; stop at the first rejected row and retain the existing temporary-working-set rollback.
+- [x] Correct the byte-budget regression assertion: a failed atomic reservation and deferred working-set cleanup must leave zero temporary bytes retained.
+- [ ] Run focused Table.Sort tests and the complete CI matrix on the exact resulting main SHA.
+- Status: 3/4 checkpoints complete (75%); code and regression assertions updated, execution remains pending.
+
+
+### P10-2456 follow-up — Avoid double-charging lazy-source rows
+
+- [x] Keep the new per-row sort budget charge for eager source rows.
+- [x] Avoid charging again after `materializeWithReservation`, whose validating iterator already consumes the same evaluation context's row budget.
+- [x] Add a same-module regression proving a lazy sort succeeds with exactly the source row count available.
+- [ ] Run focused and full CI validation on the final main SHA.
+- Status: 3/4 checkpoints complete (75%); eager/lazy accounting paths now distinguished, execution pending.
+
+
+## P10-2457 — Align table equality cleanup retry tests with terminal semantics (2026-12-22)
+
+- [x] Trace the historical failures in `TestTableEqualityRetainsLeftCursorWhenRightFactoryCleanupNeedsRetry` and `TestTableEqualityRetainsLeftCursorAcrossRepeatedFactoryCleanupFailures` to their exact assertion mismatches.
+- [x] Update the existing tests to assert that retrying pending cleanup releases the retained cursor but does not reopen either iterator factory after the original factory/cleanup failure has made the comparison terminal.
+- [ ] Run the focused equality tests and full CI matrix on the exact resulting main SHA.
+- Status: 2/3 checkpoints complete (67%); assertions aligned with current terminal-state contract, execution pending.
+
+
+## P10-2458 — Preserve lazy Table.ExpandTableColumn and dispatch Table.Sort view handlers (2026-12-22)
+
+- [x] Trace the old M-source regressions to the standard-library registrations: Table.ExpandTableColumn called the eager materializing API, and Table.Sort bypassed the Table.View OnSort dispatch path.
+- [x] Route Table.ExpandTableColumn through the existing lazy iterator implementation and route Table.Sort through the Table.View-aware adapter while preserving its optional default comparer.
+- [x] Extend focused Table.Sort coverage for the optional comparer and keep existing M-source expansion/OnSort regressions in their existing test files.
+- [ ] Run focused tests and full CI on the exact main SHA.
+- Status: 3/4 checkpoints complete (75%); static call-path correction and regression coverage committed, CI pending.
+
+
+## P10-2459 — Table.View OnSort normalized criteria contract (2026-12-22)
+
+- [x] Review the M-source OnSort interception and fallback tests added around P10-2458; existing coverage proves interception but does not inspect the criteria payload.
+- [x] Add an M-source regression to the existing `runtime/m_source_table_view_integration_test.go` asserting the callback receives a list of records with `Name` and `Order` fields and the requested ascending order.
+- [ ] Run gofmt, the focused Table.View OnSort tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA.
+- Status: 2/3 checkpoints complete (67%); criteria-shape regression and plan tracking committed, execution remains pending.
+
+
+## P10-2460 — Table.View OnSort fallback preserves default comparer (2026-12-22)
+
+- [x] Trace Table.Sort's Table.View dispatch and confirm the local fallback closure captures the optional default comparer.
+- [x] Add an M-source regression in the existing Table.View integration test file: make OnSort fail to fold, supply a case-sensitive text comparer, and assert local fallback ordering uses that comparer.
+- [ ] Run gofmt, focused Table.View/Sort tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting SHA.
+- Status: 2/3 checkpoints complete (67%); regression and plan tracking committed, execution pending.
+
+
+## P10-2461 — Table.View OnSort rejects incompatible handler schema (2026-12-22)
+
+- [x] Review the shared Table.View operation adapter: handler errors and incompatible result schemas must both decline folding and invoke the local operation.
+- [x] Add an M-source OnSort regression in the existing Table.View integration file where the handler returns a table with the right column name but the wrong column type; assert local sorting determines the result.
+- [ ] Run gofmt, focused Table.View/Sort tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA.
+- Status: 2/3 checkpoints complete (67%); schema-rejection fallback regression and plan tracking committed, execution pending.
+
+
+## P10-2462 — Correct Table.View M-source sort regression result extraction (2026-12-22)
+
+- [x] Verify the standard-library contract: Table.First returns the first row record; Table.FirstValue returns the first cell value.
+- [x] Correct the new OnSort criteria, comparer-fallback, incompatible-schema-fallback and ordinary-fallback M regressions to extract row fields with Table.First(...)[column], avoiding record indexing on a scalar.
+- [ ] Run gofmt and focused Table.View/Sort integration tests, then the full CI matrix on the exact main SHA.
+- Status: 2/3 checkpoints complete (67%); test expressions corrected, execution pending.
+
+
+## P10-2463 — Table.View OnSelectColumns incompatible-schema fallback (2026-12-22)
+
+- [x] Review the shared Table.View operation adapter's expected-schema validation for projection handlers.
+- [x] Add an M-source regression beside existing OnSelectColumns cases: a handler returns a table with the wrong column; the projection must reject it and run the local SelectColumns fallback.
+- [ ] Run gofmt, focused Table.View/SelectColumns tests and the full CI matrix on the exact resulting main SHA.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.
+
+
+## P10-2464 — Table.View OnDistinct incompatible-schema fallback (2026-12-22)
+
+- [x] Confirm OnDistinct uses the shared operation adapter with the source view schema as the expected output schema.
+- [x] Add an M-source regression alongside existing OnDistinct cases: a handler returning an unrelated schema must be rejected and local distinct must preserve the two unique rows.
+- [ ] Run gofmt, focused Table.View/Distinct tests and the complete CI matrix against the exact main SHA.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.
+
+
+## P10-2465 — Table.View OnGroup incompatible-schema fallback (2026-12-22)
+
+- [x] Review the OnGroup dispatch against the local grouping result schema contract.
+- [x] Add an M-source regression beside existing OnGroup cases: a handler returns an unrelated schema; local grouping must run and produce the two groups.
+- [ ] Run gofmt, focused Table.View/Group tests and the full CI matrix against the exact main SHA.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.
+
+
+## P10-2466 — Table.View OnJoin right-side schema fallback (2026-12-22)
+
+- [x] Review the shared operation adapter: OnJoin validates handler output against the participating view's declared schema and falls back on non-transient handler/schema failures.
+- [x] Add a right-side M-source regression for a handler returning an incompatible schema; verify local Table.Join fallback.
+- [ ] Run gofmt, focused Table.View/Join tests and the full CI matrix against the exact main SHA.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.
+
+
+## P10-2467 — Table.View OnJoin tries the opposite side after schema mismatch (2026-12-22)
+
+- [x] Trace left-to-right OnJoin dispatch and confirm an incompatible left-handler result must not prevent trying a valid right-handler result.
+- [x] Add a combined M-source regression with both inputs as views: left handler returns an incompatible schema, right handler returns the joined table.
+- [ ] Run gofmt, focused Table.View/Join tests and full CI on the exact main SHA.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.
+
+
+## P10-2468 — Table.View OnTake/OnSkip incompatible-schema fallback (2026-12-22)
+
+- [x] Confirm OnTake and OnSkip use the shared operation adapter with the source view schema as the expected output schema.
+- [x] Add adjacent M-source regressions for both handlers returning an unrelated schema; verify local FirstN/Skip fallback row counts.
+- [ ] Run gofmt, focused Table.View take/skip tests and full CI on the exact main SHA.
+- Status: 2/3 checkpoints complete (67%); regression coverage and tracking committed, execution pending.
+
+
+## P10-2469 — Table.View OnTake/OnSkip callback count arguments (2026-12-22)
+
+- [x] Review OnTake/OnSkip dispatch and confirm each callback receives the requested row count.
+- [x] Add adjacent M-source regressions that branch on the exact requested count, so incorrect/missing arguments cannot silently fall back and pass.
+- [ ] Run gofmt, focused Table.View take/skip tests and full CI on the exact main SHA.
+- Status: 2/3 checkpoints complete (67%); argument-contract regressions and tracking committed, execution pending.
+
+
+## P10-2470 — Table.View OnGroup normalized callback arguments (2026-12-22)
+
+- [x] Review the existing OnGroup integration coverage and identify that it verifies interception/fallback but not the normalized keys and aggregation payload.
+- [x] Add an M-source regression to the existing `runtime/m_source_table_view_integration_test.go`; assert the callback receives the requested grouping key and an empty aggregation list, and make the handler result conditional on both.
+- [ ] Run gofmt, the focused Table.View/Group integration tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting main SHA.
+- Status: 2/3 checkpoints complete (67%); regression authored in the existing module test file, execution pending.
+
+
+## P10-2471 — Table.View OnSelectColumns normalized callback arguments (2026-12-22)
+
+- [x] Review existing projection-handler coverage and identify that it tests interception and fallback but not the requested column-list contents.
+- [x] Add a regression beside existing Table.View M-source tests; require the callback's list to contain exactly the requested `id` column before returning the handler result.
+- [ ] Run gofmt, focused Table.View/SelectColumns tests and the complete CI matrix against the exact resulting main SHA.
+- Status: 2/3 checkpoints complete (67%); regression authored in the existing integration test file, execution pending.
+
+
+## P10-2472 — Table.View OnSelectRows predicate callback contract (2026-12-22)
+
+- [x] Review existing OnSelectRows interception and fallback cases; identify missing verification that the actual predicate function is forwarded to the callback.
+- [x] Add a regression beside existing OnSelectRows cases; invoke the received predicate against representative row records and branch on the expected true/false results.
+- [ ] Run gofmt, focused Table.View/SelectRows integration tests and the full CI matrix against the exact resulting main SHA.
+- Status: 2/3 checkpoints complete (67%); regression authored in the existing integration test file, execution pending.
+
+
+## P10-2473 — Table.View OnDistinct normalized column arguments (2026-12-22)
+
+- [x] Review existing OnDistinct interception, incompatible-schema and handler-failure fallback tests.
+- [x] Add an adjacent regression requiring the callback's column list to contain exactly the requested `id` key before returning the handler result.
+- [ ] Run gofmt, focused Table.View/Distinct integration tests and the full CI matrix against the exact resulting main SHA.
+- Status: 2/3 checkpoints complete (67%); regression authored in the existing integration test file, execution pending.
+
+
+## P10-2474 — Table.View OnGroup aggregation descriptor forwarding (2026-12-22)
+
+- [x] Review the existing OnGroup regression and confirm it covers only an empty aggregation list.
+- [x] Add a non-empty aggregation regression; require one aggregation descriptor and return a deliberately reduced grouped result to distinguish handler execution from local fallback.
+- [ ] Run gofmt, focused Table.View/Group integration tests and the full CI matrix against the exact resulting main SHA.
+- Status: 2/3 checkpoints complete (67%); regression authored in the existing integration test file, execution pending.
+
+
+## P10-2475 — Table.View OnGroup aggregation descriptor shape (2026-12-22)
+
+- [x] Inspect the aggregation contract represented by the Table.Group input descriptors.
+- [x] Strengthen the existing non-empty OnGroup regression to assert the descriptor's first field is the requested output column name (`total`), not merely that the list has one element.
+- [ ] Run gofmt, focused Table.View/Group integration tests and the full CI matrix against the exact resulting main SHA.
+- Status: 2/3 checkpoints complete (67%); descriptor-shape assertion committed, execution pending.
+
+
+## P10-2476 — Table.View OnDistinct multi-column key ordering (2026-12-22)
+
+- [x] Review existing OnDistinct coverage and identify that normalized arguments were asserted only with a single key.
+- [x] Add a regression requiring a two-column distinct key list to arrive in the requested order (`name`, then `id`).
+- [ ] Run gofmt, focused Table.View/Distinct integration tests and the full CI matrix against the exact resulting main SHA.
+- Status: 2/3 checkpoints complete (67%); regression authored in the shared integration test file, execution pending.
+
+
+## P10-2477 — Table.View OnSort multi-criteria ordering (2026-12-22)
+
+- [x] Review existing OnSort coverage and confirm it asserts only the first normalized criterion.
+- [x] Add a regression checking both criterion records, including positional column names and ascending/descending directions.
+- [ ] Run gofmt, focused Table.View/Sort integration tests and the full CI matrix against the exact resulting main SHA.
+- Status: 2/3 checkpoints complete (67%); regression authored in the shared integration test file, execution pending.
+
+
+## P10-2478 — Table.View OnSelectColumns multi-column ordering (2026-12-22)
+
+- [x] Review existing OnSelectColumns coverage and confirm it asserts only a single requested column.
+- [x] Add a regression requiring two requested columns to arrive in their original positional order.
+- [ ] Run gofmt, focused Table.View/projection integration tests and the full CI matrix against the exact resulting main SHA.
+- Status: 2/3 checkpoints complete (67%); regression authored in the shared integration test file, execution pending.
+
+
+## P10-2479 — Table.View OnJoin multi-key ordering (2026-12-22)
+
+- [x] Review existing OnJoin tests and confirm they validate side-specific single keys but not ordered composite keys.
+- [x] Add a regression checking both key-list length and positional order for a two-column left-side join.
+- [ ] Run gofmt, focused Table.View/Join integration tests and the full CI matrix against the exact resulting main SHA.
+- Status: 2/3 checkpoints complete (67%); regression authored in the shared integration test file, execution pending.
+
+
+## P10-2480 — Table.View OnJoin right-side composite key ordering (2026-12-22)
+
+- [x] Review right-side OnJoin coverage and confirm it checks only one key.
+- [x] Add a regression requiring the right-side callback to receive both composite keys in their original order.
+- [ ] Run gofmt, focused Table.View/Join integration tests and the full CI matrix against the exact resulting main SHA.
+- Status: 2/3 checkpoints complete (67%); regression authored in the shared integration test file, execution pending.
+
+## P10-2481 — Table.View OnJoin right-side three-key ordering (2026-12-22)
+
+- [x] Extend the existing right-side composite-key regression to a three-column key contract; keep the test in the shared Table.View M-source integration file.
+- [x] Assert the callback receives exactly three right-side key names in positional order (`key`, `zone`, `channel`) and the expected left-outer join kind.
+- [ ] Run gofmt, focused Table.View/Join integration tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting main SHA; then inspect all CI jobs/logs.
+- Status: 2/3 checkpoints complete (67%); regression and tracking are ready, validation pending.
+
+## P10-2482 — Table.View OnJoin left-handler precedence (2026-12-22)
+
+- [x] Inspect the left/right handler dispatch order in `tableViewApplyJoin` and confirm the left handler is attempted first.
+- [x] Add an M-source regression with both sides defining OnJoin: the left handler validates its side/key/join-kind contract and returns a schema-compatible result; the right handler fails if invoked.
+- [ ] Run gofmt, focused Table.View/Join integration tests and exact-HEAD Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke; inspect all CI job logs.
+- Status: 2/3 checkpoints complete (67%); precedence regression and tracking are committed, execution pending.
+
+## P10-2483 — Table.View OnJoin schema-mismatch fallback (2026-12-22)
+
+- [x] Inspect handler dispatch and schema validation path: the left handler is attempted first and a handled result is schema-checked before returning.
+- [x] Add an M-source regression where the left handler returns an incompatible schema and verify dispatch falls through to a valid right-side handler.
+- [ ] Run gofmt and focused Table.View/Join tests plus exact-HEAD CI suites (Unit, Vet, Race, configured Fuzz, Unicode, Runner-smoke); inspect jobs and logs.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.
+
+## P10-2484 — Table.View OnJoin handler-error fallback (2026-12-22)
+
+- [x] Inspect the shared OnJoin dispatch path and confirm non-transient handler errors are treated as an unhandled optimization, while transient cancellation/resource errors propagate.
+- [x] Add an M-source integration regression where the left OnJoin raises an ordinary error and the right OnJoin successfully handles the join with side-specific keys.
+- [ ] Run gofmt, focused Table.View/Join tests and exact-HEAD Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke; inspect CI jobs and logs.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.
+
+## P10-2485 — Table.View OnJoin local fallback after both handlers fail (2026-12-22)
+
+- [x] Inspect the join dispatch path: left and right handlers are attempted in order; if neither returns a compatible result, the precomputed local join is retained.
+- [x] Add an M-source regression where both handlers decline folding via ordinary errors and the local inner join returns the matching row.
+- [ ] Run gofmt, focused Table.View/Join tests and exact-HEAD Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke; inspect CI jobs and logs.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.
+
+## P10-2486 — Table.View OnJoin right-side transient error propagation (2026-12-22)
+
+- [x] Inspect existing coverage: left-side transient limits and cancellation are covered; the right-side handler after a left-side ordinary fallback lacked a direct transient-limit assertion.
+- [x] Add a focused runtime unit regression: left handler declines with an ordinary error, right handler returns `ErrEvaluationByteLimit`; the limit must propagate without local fallback being returned.
+- [ ] Run gofmt, focused Table.View/Join tests and exact-HEAD Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke; inspect CI jobs and logs.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.
+
+## P10-2487 — Table.View non-Join operation transient error propagation (2026-12-22)
+
+- [x] Inspect the shared `tableViewApplyOperation` path used by OnTake, OnSkip, OnSelectRows, OnSort, OnSelectColumns, OnDistinct and OnGroup.
+- [x] Add a focused OnTake regression proving `ErrEvaluationByteLimit` propagates and the local fallback is not invoked.
+- [ ] Run gofmt, focused Table.View tests and exact-HEAD Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke; inspect CI jobs and logs.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.
+
+## P10-2488 — Table.View non-Join cancellation precedence (2026-12-22)
+
+- [x] Inspect shared operation dispatch: handler errors classified as permanent normally fall back, but a host context canceled during callback must override that fallback.
+- [x] Add an OnTake regression where the callback cancels the consumer and returns an ordinary connector error; cancellation must propagate and local fallback must not run.
+- [ ] Run gofmt, focused Table.View tests and exact-HEAD Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke; inspect CI jobs and logs.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.
+
+## P10-2489 — Table.View non-Join invalid handler result fallback (2026-12-22)
+
+- [x] Review shared operation result validation: non-table values and schema mismatches are treated as unhandled; permanent handler errors also permit local fallback.
+- [x] Add one grouped regression covering non-table result, mismatched table schema and permanent handler error for OnTake; assert the local fallback is called exactly once and supplies the returned table.
+- [ ] Run gofmt, focused Table.View tests and exact-HEAD Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke; inspect CI jobs and logs.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.
+
+
+## P10-2490 — Table.View non-Join pre-canceled consumer guard (2026-12-22)
+
+- [x] Compare non-Join operation dispatch with the existing OnJoin cancellation guard; identify that the shared operation helper could invoke a connector handler before checking an already-canceled consumer context.
+- [x] Reject an already-canceled context before handler dispatch, preventing unnecessary connector work and ensuring the operation cannot enter local fallback for a canceled consumer.
+- [x] Add a regression to the existing runtime/stdlib_table_view_test.go asserting zero handler calls, zero fallback calls, no returned table, and context.Canceled.
+- [ ] Run gofmt, focused Table.View tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA; inspect every CI job/log and repair actionable failures.
+- Status: 3/4 checkpoints complete (75%); implementation and regression committed together, exact-HEAD validation pending.
+
+
+## P10-2491 — Table.View successful handler cancellation precedence (2026-12-22)
+
+- [x] Review the post-handler context check and identify a missing explicit regression for a handler that cancels the consumer but returns a schema-compatible table with no error.
+- [x] Add the success-result cancellation regression beside the existing grouped Table.View operation cancellation tests; assert cancellation wins, the handler runs once, no result escapes, and local fallback is not invoked.
+- [ ] Run gofmt, focused Table.View tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and fix actionable failures.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, exact-HEAD validation pending.
+
+
+## P10-2492 — Table.View OnGroup empty-key argument contract (2026-12-22)
+
+- [x] Compare existing OnGroup M-source tests and identify that normalized non-empty key lists and aggregation descriptors were covered, but the global-group (empty key list) callback contract was not pinned.
+- [x] Add an M-source integration regression in the existing runtime/m_source_table_view_integration_test.go. It verifies OnGroup receives an empty key list, preserves the aggregation descriptor, and returns the single global aggregate result.
+- [ ] Run gofmt, focused Table.View M-source tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (67%); grouped regression and tracking committed, exact-HEAD validation pending.
+
+
+## P10-2493 — Table.View OnGroup multiple-key ordering (2026-12-22)
+
+- [x] Compare existing ordering regressions for OnDistinct, OnSort, OnSelectColumns and OnJoin with OnGroup coverage; identify that OnGroup key normalization was tested for membership but not preservation of caller-specified order.
+- [x] Add an M-source integration regression beside existing OnGroup tests. It asserts the exact two-key order and aggregation descriptor before returning the locally grouped table.
+- [ ] Run gofmt, focused Table.View M-source tests and exact-HEAD Runtime Unit/full Unit/Vet/Race/configured Fuzz/Unicode/Runner-smoke; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (67%); grouped regression and tracking committed, exact-HEAD validation pending.
+
+
+## P10-2494 — Table.View close-before-demand laziness (2026-12-22)
+
+- [x] Review composed iterator initialization and cleanup: source acquisition is lazy, but existing explicit-close coverage only exercised a source after it had been opened.
+- [x] Add a lifecycle regression in the existing runtime/table_view_composed_cleanup_test.go. Closing an iterator before its first Next (including repeated Close) must not invoke the lazy source opener.
+- [ ] Run gofmt, focused Table.View composition/cleanup tests and exact-HEAD Runtime Unit/full Unit/Vet/Race/configured Fuzz/Unicode/Runner-smoke; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, exact-HEAD validation pending.
+
+
+## P10-2495 — Table.View close-before-demand callback laziness (2026-12-22)
+
+- [x] Extend the unopened-iterator lifecycle review from source acquisition to deferred Table.View callbacks.
 - [x] Add a regression in the existing runtime/stdlib_table_view_test.go asserting Close before first Next invokes neither OnAccess nor GetRows.
+- [ ] Run gofmt, focused Table.View tests and exact-HEAD Runtime Unit/full Unit/Vet/Race/configured Fuzz/Unicode/Runner-smoke; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, exact-HEAD validation pending.
+
+
+## P10-2496 — Table.View source iterator factory failure is terminal (2026-12-22)
+
+- [x] Review Table.View initialization against generic lazy-table factory failure handling; identify missing wrapper-level assertion that a permanent source factory failure is cached rather than reopening on repeated Next.
+- [x] Add a focused regression to runtime/stdlib_table_view_test.go: the source factory error is returned on repeated demand and the factory is invoked exactly once.
 - [ ] Run gofmt, focused Table.View tests and exact-HEAD Runtime Unit/full Unit/Vet/Race/configured Fuzz/Unicode/Runner-smoke; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (67%); regression and tracking committed, exact-HEAD validation pending.
