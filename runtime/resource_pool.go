@@ -663,6 +663,11 @@ func (p *ResourcePool) Close(ctx context.Context) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+	// Gate acquisition and cancellation may become ready together. Recheck
+	// before changing pool state so a canceled waiter cannot start shutdown.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 
 	p.mu.Lock()
 	p.closed = true
