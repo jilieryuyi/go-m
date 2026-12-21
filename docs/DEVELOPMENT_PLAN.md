@@ -1,4 +1,3 @@
-[object Object]
 
 ## P10-2434 — Group aggregation and cleanup contract cross-check (2026-12-21)
 
@@ -2016,3 +2015,12 @@
 - [x] Assert lock descriptor closure, directory durability sync, path removal, and preservation of the gate-release error.
 - [ ] Run gofmt, focused WAL lock tests, Runtime Unit/Race and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); regression authored, execution pending.
+
+
+## P10-2610 — WAL lock acquisition cleanup after lifecycle-gate release failure (2026-12-22)
+
+- [x] Trace the durable lock creation path through file sync, directory sync, and lifecycle-gate release.
+- [x] Fix the failed-acquisition path to close the descriptor, verify inode ownership, remove only the lock inode created by this attempt, and sync the directory; preserve gate, close, ownership, removal, and durability errors.
+- [x] Add a regression to the existing WAL lock test file for a gate-release error after successful lock publication; assert descriptor closure, owned-path removal, and both directory durability syncs.
+- [ ] Run gofmt, focused WAL lock tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; repair actionable failures.
+- Status: 4/5 checkpoints complete (80%); source fix and colocated regression authored, runner-backed validation pending.
