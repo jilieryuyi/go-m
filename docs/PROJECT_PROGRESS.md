@@ -1,3 +1,5 @@
+P10-2321 — Added repeated-root-Close assertions to the Distinct→Group reservation refund-recovery chain, checking detached ownership, one-time leaf cleanup, and zero residual budget. Validation pending; overall estimate unchanged at 43–53% (central 48%, low confidence).
+
 P10-2320 — Extended cross-context Join→Distinct→Group refund-retry coverage to assert repeated Close after successful repair is idempotent and cannot refund twice or revisit leaf sources. Validation pending; overall estimate unchanged at 43–53% (central 48%, low confidence).
 
 P10-2319 — Added Join→Filter→Group explicit-close coverage after cancellation, asserting original Join source cleanup occurs exactly once across repeated Group Close. Validation pending; overall estimate unchanged at 43–53% (central 48%, low confidence).
