@@ -3207,3 +3207,13 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - P10-2370 now has 3/7 checkpoints complete (43%): two fused-pipeline test corrections and one MatchingRows production/test correction.
 - The preceding CI run #24814 / `50762079626` was canceled after later commits changed main. No run result currently available for the latest HEAD; do not treat the older #24806 logs as validation of these changes.
 - No local Go test or gofmt execution is claimed.
+
+
+### Latest development checkpoint — MatchingRows comparer cancellation (2026-12-21)
+
+- Current base HEAD: `86d6617af31bdce60ba15861e213cc6944560862`.
+- CI #24806 (`50760183625`) on older `f9da9bd` specifically confirmed the MatchingRows two-argument comparer retry defect: comparer call count became 2 after cancellation although the first callback had returned a successful result. This is a real state-publication issue, not merely a fixture mismatch.
+- Added a completion-boundary invocation path for native MatchingRows comparers. It preserves the existing argument-byte reservation and allows the iterator to commit the returned decision before surfacing cancellation; non-native callables retain the existing invocation path.
+- Regression coverage is consolidated in the existing `runtime/table_matching_rows_cancel_boundary_test.go` test file.
+- No local Go test/gofmt execution is claimed. Current-HEAD CI and focused test evidence are pending.
+- P10-2370 progress: 4/7 checkpoints (57%). NestedJoin's separate 768-byte cleanup failure remains open and is not claimed fixed.

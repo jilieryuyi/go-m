@@ -46,6 +46,24 @@ func matchingRowEqual(left, right Value, columns []string, context *EvaluationCo
 	return true, nil
 }
 
+// invokeMatchingRowsComparer preserves successful native callback results at
+// the completion boundary. A comparer may cancel the caller context after
+// computing its answer; the iterator must retain that answer before returning
+// cancellation so a later retry does not repeat user code.
+func invokeMatchingRowsComparer(comparer, left, right Value, context *EvaluationContext) (Value, error) {
+	if native, ok := comparer.function.(*NativeFunction); ok && native != nil {
+		if context == nil {
+			context = NewEvaluationContext()
+		}
+		arguments := [2]Value{left, right}
+		if err := reserveCallbackArgumentBytes(context, int64(len(arguments)), "equationCriteria comparer"); err != nil {
+			return Value{}, err
+		}
+		return native.invokeForCompletionBoundary(arguments[:], context)
+	}
+	return invokeHostFunctionWithBudgetedArgs2(comparer, left, right, context, "equationCriteria comparer")
+}
+
 func matchingRowEqualWithComparer(left, right Value, columns []string, criteria Value, context *EvaluationContext) (bool, error) {
 	if criteria.Kind() != KindFunction { return matchingRowEqual(left, right, columns, context) }
 	arity, err := matchingFunctionArity(criteria)
@@ -362,7 +380,11 @@ func (it *matchingRowsIterator) Next(context *EvaluationContext) (Value, bool, e
 					equal, err = it.pendingEquality.Next(context)
 					if err == nil { it.pendingEquality = nil }
 				} else {
-					equal, err = matchingRowEqualWithComparer(it.pending, rule.old, rule.columns, rule.comparer, context)
+					// Native comparers must publish a successful callback result even
+					// when the callback cancels its context. The iterator commits the
+					// decision below before observing cancellation, so a retry never
+					// invokes the same comparer twice.
+					equal, err = invokeMatchingRowsComparer(rule.comparer, it.pending, rule.old, context)
 				}
 			} else {
 				equal, err = it.comparePendingRuleColumns(rule, context)

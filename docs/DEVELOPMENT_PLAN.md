@@ -4656,3 +4656,11 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Add regressions to existing module test files; avoid one-test-per-file growth.
 - [ ] Run focused package tests and exact-HEAD Unit/Vet/Race/Fuzz/Unicode CI; update status with run IDs and outcomes.
 - Status: 3/7 checkpoints complete (43%); focused and exact-HEAD validation pending.
+
+
+### P10-2370 checkpoint — MatchingRows comparer completion boundary
+
+- CI #24806 / run `50760183625` (older HEAD `f9da9bd`) exposed `TestMatchingRowsRetainsComparerDecisionWhenCallbackCancels`: a native two-argument comparer successfully returned a match while canceling its context, but the generic host invocation completion check discarded that result; retry called the comparer a second time.
+- Updated `runtime/table_matching_rows.go` to invoke native comparer callbacks through the existing native completion-boundary path, while retaining the existing callback-argument byte reservation and generic fallback for non-native callables. This lets the iterator commit the successful decision before returning the caller's cancellation.
+- The regression remains in the existing `runtime/table_matching_rows_cancel_boundary_test.go`; no test file was added. Focused and exact-HEAD CI execution are still pending.
+- P10-2370: 4/7 checkpoints complete (57%); remaining NestedJoin cancellation cleanup, lineage/schema, broader Race triage, and exact-HEAD validation are open.
