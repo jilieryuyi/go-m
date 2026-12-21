@@ -130,10 +130,8 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 	if ctx == nil { ctx = NewEvaluationContext() }
 	table, _ := args[0].Table()
 	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
-	staging := newRetainedByteReservation(ctx)
 	var reservation *retainedByteReservation
 	defer func() {
-		releaseReservationAndJoin(staging, "Table.ToColumns schema staging release", &resultErr)
 		if resultErr != nil {
 			if reservation != nil { releaseReservationAndJoin(reservation, "Table.ToColumns output reservation release", &resultErr) }
 			result = Value{}
@@ -141,8 +139,10 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 			reservation.Detach()
 		}
 	}()
-	if err := reserveTableColumnsSchema(staging, table.columns, "Table.ToColumns input schema snapshot"); err != nil { return Value{}, err }
-	columns := table.Columns()
+	// Table snapshots are immutable by convention. This internal read-only
+	// conversion can use the owned schema directly instead of cloning it via
+	// Columns(), avoiding a redundant schema allocation and staging charge.
+	columns := table.columns
 	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
 
 	reservation = newRetainedByteReservation(ctx)
