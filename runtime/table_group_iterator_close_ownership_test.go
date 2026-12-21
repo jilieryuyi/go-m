@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -239,6 +240,44 @@ func TestGroupIteratorsContainChildCleanupStateProbePanics(t *testing.T) {
 			}
 			if child.closeCalls != 2 {
 				t.Fatalf("child Close calls after retry = %d, want 2", child.closeCalls)
+			}
+		})
+	}
+}
+
+
+// A canceled caller must not mask diagnostics from an iterator that is
+// already closed. This matches the closed-result precedence used by the
+// other table iterator families.
+func TestGroupIteratorsPreserveClosedDiagnosticsBeforeCancellation(t *testing.T) {
+	closeFailure := errors.New("group close diagnostic")
+	for _, tc := range []struct {
+		name string
+		build func(error) TableRowIterator
+	}{
+		{
+			name: "materialized lazy group",
+			build: func(err error) TableRowIterator {
+				return &groupLazyIterator{closed: true, closeErr: err}
+			},
+		},
+		{
+			name: "local streaming group",
+			build: func(err error) TableRowIterator {
+				return &localGroupStreamingIterator{closed: true, closeErr: err}
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			host, cancel := context.WithCancel(context.Background())
+			cancel()
+			iterator := tc.build(closeFailure)
+			_, ok, err := iterator.Next(NewEvaluationContextWithContext(host))
+			if ok || !errors.Is(err, closeFailure) {
+				t.Fatalf("Next on closed iterator with canceled context = (ok=%t, err=%v), want cached close diagnostic", ok, err)
+			}
+			if errors.Is(err, context.Canceled) {
+				t.Fatalf("Next returned caller cancellation instead of the closed diagnostic: %v", err)
 			}
 		})
 	}
