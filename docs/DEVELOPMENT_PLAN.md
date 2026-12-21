@@ -226,3 +226,11 @@
 - [x] Extend focused Table.Sort coverage for the optional comparer and keep existing M-source expansion/OnSort regressions in their existing test files.
 - [ ] Run focused tests and full CI on the exact main SHA.
 - Status: 3/4 checkpoints complete (75%); static call-path correction and regression coverage committed, CI pending.
+
+
+## P10-2459 — Table.View OnSort normalized criteria contract (2026-12-22)
+
+- [x] Review the M-source OnSort interception and fallback tests added around P10-2458; existing coverage proves interception but does not inspect the criteria payload.
+- [x] Add an M-source regression to the existing `runtime/m_source_table_view_integration_test.go` asserting the callback receives a list of records with `Name` and `Order` fields and the requested ascending order.
+- [ ] Run gofmt, the focused Table.View OnSort tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA.
+- Status: 2/3 checkpoints complete (67%); criteria-shape regression and plan tracking committed, execution remains pending.

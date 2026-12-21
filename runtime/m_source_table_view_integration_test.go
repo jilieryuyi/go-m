@@ -336,6 +336,23 @@ func TestMSourceTableViewOnSortInterceptsSort(t *testing.T) {
 	}
 }
 
+func TestMSourceTableViewOnSortReceivesNormalizedCriteria(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1], [id = 2], [id = 3]}),
+		view = Table.View(base, [
+			OnSort = (criteria as list) =>
+				if criteria{0}[Name] = "id" and criteria{0}[Order] = Order.Ascending
+				then Table.Sort(base, {{"id", Order.Descending}})
+				else error "unexpected OnSort criteria"
+		])
+	in
+		Table.FirstValue(Table.Sort(view, {{"id", Order.Ascending}}))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "3" {
+		t.Fatalf("OnSort normalized criteria result=%v, want 3", value)
+	}
+}
+
 func TestMSourceTableViewOnSortFailureFallsBackToLocalOperation(t *testing.T) {
 	source := `let
 		base = Table.FromRecords({[id = 3], [id = 1], [id = 2]}),

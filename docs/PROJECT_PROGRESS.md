@@ -100,3 +100,11 @@
 - Fixed Table.Sort registration to use the Table.View-aware dispatch path, so OnSort callbacks can intercept sorting; optional defaultComparer is preserved and passed to fallback sorting.
 - Added optional defaultComparer regression coverage to the existing sort test file. Existing M-source tests cover lazy nested expansion and OnSort interception.
 - Focused and exact-HEAD CI validation pending. P10-2458: 3/4 (75%).
+
+
+## 2026-12-22 — P10-2459 Table.View OnSort criteria contract
+
+- Added an M-source regression beside existing Table.View integration cases to verify OnSort receives normalized criterion records with the expected column name and ascending order.
+- This strengthens the standard-library dispatch acceptance criteria without changing production behavior or adding a test file.
+- Current validation remains blocked by GitHub Actions runner allocation; the new test is authored but not reported as executed.
+- P10-2459: 2/3 (67%).

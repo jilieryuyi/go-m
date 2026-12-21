@@ -105,3 +105,12 @@
 - Added optional comparer coverage in `runtime/stdlib_table_sort_test.go`; existing M-source nested expansion and OnSort regressions remain in their current module test file.
 - No local Go test execution is available in this environment; exact-HEAD CI pending.
 - P10-2458: 3/4 (75%).
+
+
+## 2026-12-22 continuation — P10-2459 Table.View OnSort criteria contract
+
+- Extended the existing M-source Table.View integration test file with a regression that inspects the OnSort callback payload: the first criterion must expose `Name = "id"` and `Order = Order.Ascending`.
+- The handler returns a deliberately descending local result only when the normalized criteria match, so the test distinguishes correct callback argument normalization from fallback sorting.
+- No new test file and no production change; this is focused contract coverage for the P10-2458 dispatch path.
+- Formatting, focused execution and exact-HEAD CI remain pending; no pass is claimed.
+- P10-2459: 2/3 (67%).
