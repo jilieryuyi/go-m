@@ -306,3 +306,9 @@
 - Added a runtime unit regression for the right-side OnJoin callback returning `ErrEvaluationByteLimit` after the left callback declines via an ordinary connector error. The test asserts both handlers run once, the transient limit propagates, and no local result is returned.
 - Reused `runtime/stdlib_table_view_test.go`; no additional test file or production change. Run 50864258034 for the prior HEAD is queued with all five jobs queued; no validation result is claimed.
 - P10-2486: 2/3 (67%).
+
+## 2026-12-22 continuation — P10-2487 non-Join operation transient errors
+
+- Added a runtime unit regression for the shared non-Join operation path: an OnTake handler returning `ErrEvaluationByteLimit` must propagate the transient limit, return no table, and skip local fallback.
+- Reused `runtime/stdlib_table_view_test.go`; no new test file or production change. The previous run 50864487873 remained pending with no jobs when inspected.
+- P10-2487: 2/3 (67%).

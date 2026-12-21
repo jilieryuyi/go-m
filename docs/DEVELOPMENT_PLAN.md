@@ -444,3 +444,10 @@
 - [x] Add a focused runtime unit regression: left handler declines with an ordinary error, right handler returns `ErrEvaluationByteLimit`; the limit must propagate without local fallback being returned.
 - [ ] Run gofmt, focused Table.View/Join tests and exact-HEAD Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke; inspect CI jobs and logs.
 - Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.
+
+## P10-2487 — Table.View non-Join operation transient error propagation (2026-12-22)
+
+- [x] Inspect the shared `tableViewApplyOperation` path used by OnTake, OnSkip, OnSelectRows, OnSort, OnSelectColumns, OnDistinct and OnGroup.
+- [x] Add a focused OnTake regression proving `ErrEvaluationByteLimit` propagates and the local fallback is not invoked.
+- [ ] Run gofmt, focused Table.View tests and exact-HEAD Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke; inspect CI jobs and logs.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.
