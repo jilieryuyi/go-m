@@ -800,3 +800,21 @@ func TestMSourceTableViewOnSortPreservesMultipleCriteriaOrder(t *testing.T) {
 		t.Fatalf("OnSort multi-criteria order result=%v, want 2", value)
 	}
 }
+
+
+func TestMSourceTableViewOnSelectColumnsPreservesMultipleColumnOrder(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1, name = "a"], [id = 2, name = "b"]}),
+		view = Table.View(base, [OnSelectColumns = (columns as list) =>
+			if List.Count(columns) = 2
+				and columns{0} = "name"
+				and columns{1} = "id"
+			then Table.SelectColumns(base, {"name", "id"})
+			else error "unexpected OnSelectColumns column order"])
+	in
+		Table.ColumnCount(Table.SelectColumns(view, {"name", "id"}))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "2" {
+		t.Fatalf("OnSelectColumns multi-column order result=%v, want 2", value)
+	}
+}

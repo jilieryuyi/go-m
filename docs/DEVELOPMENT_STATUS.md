@@ -248,3 +248,10 @@
 - Added an OnSort regression for two criteria: `id` ascending followed by `name` descending. The callback checks list length, positional names and each direction before returning its result.
 - Reused the shared Table.View integration test file; no production changes or extra test files. Formatting, focused execution and exact-HEAD CI remain pending.
 - P10-2477: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2478 OnSelectColumns multi-column ordering
+
+- Added a two-column OnSelectColumns regression. The callback verifies list length and positional order (`name`, then `id`) before returning the matching projection.
+- Reused the shared Table.View integration test file; no production changes or additional test files. Formatting, focused execution and exact-HEAD CI remain pending.
+- P10-2478: 2/3 (67%).

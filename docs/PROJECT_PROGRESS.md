@@ -233,3 +233,9 @@
 
 - P10-2477 extends OnSort argument coverage to multiple criteria and checks the exact order and direction of each criterion.
 - The regression remains alongside the existing Table.View integration tests; validation is pending.
+
+
+## 2026-12-22 — Table.View projection-column ordering
+
+- P10-2478 extends OnSelectColumns coverage from one column to two ordered columns and checks the callback's positional argument contract.
+- The regression remains in the existing Table.View integration test file; execution validation is pending.

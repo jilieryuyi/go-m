@@ -378,3 +378,11 @@
 - [x] Add a regression checking both criterion records, including positional column names and ascending/descending directions.
 - [ ] Run gofmt, focused Table.View/Sort integration tests and the full CI matrix against the exact resulting main SHA.
 - Status: 2/3 checkpoints complete (67%); regression authored in the shared integration test file, execution pending.
+
+
+## P10-2478 — Table.View OnSelectColumns multi-column ordering (2026-12-22)
+
+- [x] Review existing OnSelectColumns coverage and confirm it asserts only a single requested column.
+- [x] Add a regression requiring two requested columns to arrive in their original positional order.
+- [ ] Run gofmt, focused Table.View/projection integration tests and the full CI matrix against the exact resulting main SHA.
+- Status: 2/3 checkpoints complete (67%); regression authored in the shared integration test file, execution pending.
