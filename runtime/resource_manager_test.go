@@ -594,6 +594,64 @@ func TestResourceManagerDependencyGraphReservationSurvivesConcurrentFailure(t *t
 	}
 }
 
+func TestResourceManagerPrimaryRollbackFailureRetainsDependencyGraph(t *testing.T) {
+	manager := NewResourceManager()
+	var primaryCleanupCalls, dependencyCleanupCalls atomic.Int32
+	_, _, err := manager.AcquireWithDependencies(context.Background(), "z-app", "service", "owner", []ResourceDependency{
+		{PoolName: "a-infra", Key: "database", Factory: func(context.Context) (any, func(context.Context) error, error) {
+			return "database", func(context.Context) error {
+				dependencyCleanupCalls.Add(1)
+				return nil
+			}, nil
+		}},
+	}, func(context.Context) (any, func(context.Context) error, error) {
+		return "service", func(context.Context) error {
+			if primaryCleanupCalls.Add(1) == 1 {
+				return errors.New("primary rollback cleanup failed")
+			}
+			return nil
+		}, errors.New("primary factory failed")
+	})
+	if err == nil {
+		t.Fatal("expected primary factory failure")
+	}
+	if got := primaryCleanupCalls.Load(); got != 1 {
+		t.Fatalf("primary rollback cleanup calls = %d, want 1", got)
+	}
+	if got := dependencyCleanupCalls.Load(); got != 0 {
+		t.Fatalf("dependency cleanup ran while retained primary still owns its lease: %d", got)
+	}
+	graph := manager.DependencyGraph()
+	if len(graph.Edges) != 1 || graph.Edges[0].From.Pool != "z-app" || graph.Edges[0].To.Pool != "a-infra" {
+		t.Fatalf("dependency graph lost retained primary relationship: %+v", graph)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation with retained primary rollback: %v", err)
+	}
+
+	if err := manager.Close(context.Background()); err != nil {
+		t.Fatalf("manager close should retry retained primary cleanup and release dependency: %v", err)
+	}
+	if got := primaryCleanupCalls.Load(); got != 2 {
+		t.Fatalf("primary cleanup calls after close = %d, want 2", got)
+	}
+	if got := dependencyCleanupCalls.Load(); got != 1 {
+		t.Fatalf("dependency cleanup calls after close = %d, want 1", got)
+	}
+	var closeOrder []string
+	for _, event := range manager.AuditEvents(0) {
+		if event.Action == "pool-close-start" {
+			closeOrder = append(closeOrder, event.Pool)
+		}
+	}
+	if len(closeOrder) < 2 || closeOrder[0] != "z-app" || closeOrder[1] != "a-infra" {
+		t.Fatalf("pool close order = %v, want retained primary pool before dependency pool", closeOrder)
+	}
+	if stats := manager.Stats(); stats.Entries != 0 || stats.ActiveLeases != 0 || stats.FailedCleanup != 0 {
+		t.Fatalf("resources remain after recovery: %+v", stats)
+	}
+}
+
 func TestResourceManagerFailedDependencyAcquisitionDoesNotRetainGraphDeclaration(t *testing.T) {
 	manager := NewResourceManager()
 	cleanupCalls := atomic.Int32{}
