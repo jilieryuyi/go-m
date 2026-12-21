@@ -13,6 +13,25 @@ import (
 	"time"
 )
 
+func TestWALRotationCleanupTempCloseFailureIsJoined(t *testing.T) {
+	writeErr := errors.New("injected temp write failure")
+	closeErr := errors.New("injected temp close failure")
+	calls := 0
+	err := closeWALRotationCleanupTempAfterFailureV1(
+		fmt.Errorf("write WAL rotation cleanup record: %w", writeErr),
+		func() error {
+			calls++
+			return closeErr
+		},
+	)
+	if !errors.Is(err, writeErr) || !errors.Is(err, closeErr) {
+		t.Fatalf("combined failure lost write or close cause: %v", err)
+	}
+	if calls != 1 {
+		t.Fatalf("temp close called %d times, want 1", calls)
+	}
+}
+
 func validWALRotationCleanupRecordForTestV1() ResourceRecoveryTaskConsumerWALRotationCleanupV1 {
 	return ResourceRecoveryTaskConsumerWALRotationCleanupV1{
 		Version: walRotationCleanupRecordVersionV1,
