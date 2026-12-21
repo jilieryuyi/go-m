@@ -441,12 +441,16 @@ func (p *ResourcePool) retryCleanup(ctx context.Context, key string, expected *r
 			p.mu.Unlock()
 			return err
 		}
-		entry := p.entries[key]
+		entry, exists := p.entries[key]
 		if expected != nil && entry != expected {
 			p.mu.Unlock()
 			return nil
 		}
-		if entry == nil {
+		if exists && entry == nil {
+			p.mu.Unlock()
+			return fmt.Errorf("resource %q has a nil entry", key)
+		}
+		if !exists {
 			p.mu.Unlock()
 			if retryTargetWasReleasing {
 				// The entry being released was removed while this caller waited.
