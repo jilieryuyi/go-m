@@ -1126,3 +1126,54 @@ func TestRecoverWALLockV1AbortsBeforeJournalMutationWhenTempCleanupSyncFails(t *
 		t.Fatalf("recovery journal was published despite cleanup sync failure: %v", statErr)
 	}
 }
+
+
+func TestRecoverWALLockV1KeepsDestructiveOperationsInPinnedDirectoryAfterReplacementV1(t *testing.T) {
+	root := t.TempDir()
+	directory := filepath.Join(root, "wal")
+	moved := filepath.Join(root, "wal-original")
+	if err := os.Mkdir(directory, 0700); err != nil { t.Fatal(err) }
+	path := filepath.Join(directory, "events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+	reader := func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+		return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, errResourceRecoveryTaskConsumerWALProcessNotFoundV1
+	}
+	report, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, reader)
+	if err != nil { t.Fatal(err) }
+	replaced := false
+	syncPinned := func(p string) error {
+		f, err := os.Open(p)
+		if err != nil { return err }
+		return errors.Join(f.Sync(), f.Close())
+	}
+	hooks := resourceRecoveryTaskConsumerWALRecoveryHooksV1{
+		AfterQuarantineLink: func(string) error {
+			if replaced { return nil }
+			if err := os.Rename(directory, moved); err != nil { return err }
+			if err := os.Mkdir(directory, 0700); err != nil { return err }
+			replaced = true
+			return nil
+		},
+	}
+	_, err = recoverFileResourceRecoveryTaskConsumerWALLockWithReaderSyncHooksV1(path, report, reader, syncPinned, hooks)
+	if err == nil || !strings.Contains(err.Error(), "directory pathname changed during transaction") {
+		t.Fatalf("recovery error=%v, want pinned-directory replacement report", err)
+	}
+	if _, err := os.Lstat(filepath.Join(moved, filepath.Base(path))); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("original lock should be removed from pinned directory: %v", err)
+	}
+	entries, err := os.ReadDir(moved)
+	if err != nil { t.Fatal(err) }
+	var quarantineName string
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), filepath.Base(path)+".quarantine.") { quarantineName = entry.Name() }
+	}
+	if quarantineName == "" { t.Fatal("quarantine evidence missing from pinned original directory") }
+	if _, err := os.Stat(filepath.Join(directory, quarantineName)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("replacement directory unexpectedly received quarantine evidence: %v", err)
+	}
+	journalPath := filepath.Join(moved, filepath.Base(resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path, report.MetadataSHA256)))
+	journal, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
+	if err != nil || !found { t.Fatalf("read journal in pinned original directory: found=%v err=%v", found, err) }
+	if journal.Phase != "complete" { t.Fatalf("journal phase=%q want complete", journal.Phase) }
+}
