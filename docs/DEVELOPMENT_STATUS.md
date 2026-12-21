@@ -4057,3 +4057,12 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Re-formatted the newly consolidated `distinctTerminalSource` fixture and permanent-key terminal-error regression in the existing `runtime/table_distinct_terminal_error_handoff_test.go` file; no new test file or production change.
 - Commit: `fa6653e57f00ccc68c51b39adf7fd84b55166d62`. P10-2426 now records 4/6 checkpoints (67%): formatting repair is committed; focused Distinct tests and exact-HEAD Unit/Vet/Race/Fuzz/Unicode/Runner gates remain pending.
 - The previous Go push run `50821036111` for HEAD `7d96234e77ad133e627f1b65da5754afc5807142` was Pending with no jobs exposed. It provides no test evidence; inspect the new exact-HEAD run and continue despite queue delay.
+
+
+## 2026-12-21 checkpoint — Exact-HEAD dispatch and Runtime validation gate
+
+- Rechecked `main`: HEAD remains `4f794910137e65d4e8c90915d5e24a9bc6c98675`. The exact SHA has no push workflow run and no combined commit status checks. This is missing dispatch evidence, not a test pass or source failure.
+- Reviewed Issue #2's latest owner-side history: hosted runners previously did recover intermittently, and an ancestor run exposed real Runtime Unit/Race failures. The remaining blocker is to dispatch a complete Go workflow against the exact current SHA; the available GitHub actions in this session expose run/job reads and reruns but no workflow-dispatch operation.
+- Reviewed Issue #12: 530 Runtime failures on ancestor `45793e8` span budget ownership, lazy adapters, NestedJoin pipelines, table semantics, WAL recovery and other families. Issue #3 explicitly defers speculative lazy-table accounting changes until those failures are understood and mandatory gates can execute. No speculative production change was made in this checkpoint.
+- Local clone/test execution was attempted but blocked by DNS resolution for github.com. No local Go test, gofmt, vet or race result is claimed.
+- P10-2423 through P10-2426 remain implemented/consolidated but unverified; P10-2426 is 4/6 (67%). Next action is owner-initiated Actions -> Go -> Run workflow on exact `main` SHA `4f794910137e65d4e8c90915d5e24a9bc6c98675`, then inspect job-level steps/logs and repair concrete failures without weakening gates.
