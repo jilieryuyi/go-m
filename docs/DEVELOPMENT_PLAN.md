@@ -4906,3 +4906,13 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Commit implementation, regression and plan directly to main.
 - [ ] Verify gofmt, focused WAL journal tests, full Unit, Vet, Race, Fuzz, Unicode and runner smoke gates on the exact resulting HEAD.
 - Status: 4/5 checkpoints complete (80%); executable validation pending hosted CI completion.
+
+
+## P10-2388 — Reject WAL lifecycle-gate acquisition across directory replacement
+
+- [x] Trace the lifecycle gate's directory validation and lock acquisition ordering.
+- [x] Revalidate that the directory pathname still identifies the originally inspected inode after acquiring the persistent flock; reject replacement before treating the gate as held.
+- [x] Add a deterministic directory-substitution regression to the existing WAL lifecycle-gate test file; do not create a separate test file.
+- [x] Commit implementation and regression directly to `main`.
+- [ ] Verify changed-file gofmt, focused lifecycle-gate tests, full Unit, Vet, Race, Fuzz, Unicode and runner smoke gates on the exact resulting HEAD.
+- Status: 4/5 checkpoints complete (80%); executable validation remains pending hosted-runner allocation.
