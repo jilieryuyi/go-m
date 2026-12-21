@@ -1273,3 +1273,11 @@
 - Cross-module audit found `SaveFileResourceRecoveryTaskConsumerWALRotationCleanupV1` still unconditionally removed its temp pathname on failure and renamed without checking that it referenced the created file. This was inconsistent with the now-hardened Retention Intent and Anchor writers.
 - Added descriptor identity capture, regular-file validation, pre-rename identity verification, and identity-guarded cleanup. Added deterministic path-replacement coverage to the existing `runtime/resource_scheduler_consumer_coordination_wal_rotation_cleanup_v1_test.go`; no new test file.
 - P10-2649: 3/4 (75%). Exact-HEAD runner validation remains pending; no test pass is claimed.
+
+
+## 2026-12-22 continuation — P10-2650 WAL active-owner sidecar failed-install cleanup
+
+- Current main before this change: `531256635fafa00e54d5979d7947aa3fcbaee9d1`. The newest visible Go run (#25674, run `50908693307`) was cancelled before allocating jobs; this is queue cancellation, not a test failure.
+- Found that exclusive active-owner sidecar creation left partial files behind on write/short-write/Sync failures. Since creation uses O_EXCL, a partial artifact blocks retry and cannot be overwritten safely.
+- Added opened-inode identity checks, ownership-safe cleanup for failed installs, and joined cleanup/close/directory-sync errors. Added colocated failure and replacement-path regressions in the existing active-owner test file.
+- P10-2650: 4/5 (80%). Exact-HEAD validation pending; no test pass claimed.

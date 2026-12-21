@@ -1056,3 +1056,11 @@
 - Added a deterministic regression to the existing WAL rotation cleanup test file; no new test file.
 - Go #25674 for the prior HEAD was Pending with zero Jobs at inspection; this commit requires exact-SHA validation. No test pass is claimed.
 - P10-2649: 3/4 (75%); overall project estimate unchanged because this is WAL durability/lifecycle hardening rather than a new top-level capability.
+
+
+## 2026-12-22 — WAL active-owner sidecar failed-install cleanup
+
+- Fixed partial sidecar leakage after exclusive-create write/Sync failures. Failed installs now remove only the inode created by the current attempt and report cleanup/directory-sync errors.
+- Added colocated tests for write/Sync failure cleanup and preservation of a replacement sidecar path; no new test file.
+- Exact-HEAD Go Unit/Race/Vet/Fuzz/Unicode/Runner-smoke evidence remains pending; no test pass is claimed.
+- P10-2650: 4/5 (80%); overall project estimate unchanged because this is WAL ownership/lifecycle hardening rather than a new top-level capability.

@@ -19,28 +19,93 @@ func walActiveCreationOwnerPathV1(directory, activeFileName string) (string, err
 	return filepath.Join(directory, activeFileName+".rotation-owner"), nil
 }
 
+type walActiveCreationOwnerFileV1 interface {
+	Write([]byte) (int, error)
+	Sync() error
+	Close() error
+	Stat() (os.FileInfo, error)
+}
+
 // persistWALActiveCreationOwnerV1 installs the token sidecar exclusively and
 // makes both file contents and the directory entry durable before returning.
+// Any failed attempt removes only the inode created by this invocation.
 func persistWALActiveCreationOwnerV1(directory, activeFileName, token string) error {
+	return persistWALActiveCreationOwnerWithOpsV1(
+		directory, activeFileName, token,
+		func(path string) (walActiveCreationOwnerFileV1, error) {
+			return os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		},
+		os.Lstat, os.Remove, syncResourceRecoveryTaskConsumerWALDirectoryV1,
+	)
+}
+
+func persistWALActiveCreationOwnerWithOpsV1(
+	directory, activeFileName, token string,
+	openFile func(string) (walActiveCreationOwnerFileV1, error),
+	lstatFile func(string) (os.FileInfo, error),
+	removeFile func(string) error,
+	syncDirectory func(string) error,
+) (retErr error) {
 	if len(token) != 64 {
 		return fmt.Errorf("invalid WAL active creation token length")
 	}
+	if openFile == nil || lstatFile == nil || removeFile == nil || syncDirectory == nil {
+		return fmt.Errorf("WAL active ownership file operations are required")
+	}
 	path, err := walActiveCreationOwnerPathV1(directory, activeFileName)
 	if err != nil { return err }
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	file, err := openFile(path)
 	if err != nil { return fmt.Errorf("create WAL active ownership sidecar: %w", err) }
-	data := []byte(token+"\n")
-	n, writeErr := file.Write(data)
-	if writeErr == nil && n != len(data) { writeErr = io.ErrShortWrite }
-	if writeErr != nil {
-		_ = file.Close()
-		return fmt.Errorf("write WAL active ownership sidecar: %w", writeErr)
+	openedInfo, statErr := file.Stat()
+	if statErr != nil {
+		return errors.Join(fmt.Errorf("identify WAL active ownership sidecar: %w", statErr), file.Close())
 	}
-	if err := file.Sync(); err != nil { _ = file.Close(); return fmt.Errorf("sync WAL active ownership sidecar: %w", err) }
-	if err := file.Close(); err != nil { return fmt.Errorf("close WAL active ownership sidecar: %w", err) }
-	if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(directory); err != nil {
+	if !openedInfo.Mode().IsRegular() {
+		return errors.Join(fmt.Errorf("WAL active ownership sidecar is not a regular file"), file.Close())
+	}
+	closed, installed := false, false
+	defer func() {
+		if !closed {
+			retErr = errors.Join(retErr, file.Close())
+		}
+		if installed { return }
+		currentInfo, inspectErr := lstatFile(path)
+		if errors.Is(inspectErr, os.ErrNotExist) { return }
+		if inspectErr != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("inspect WAL active ownership sidecar during failed-install cleanup: %w", inspectErr))
+			return
+		}
+		if !currentInfo.Mode().IsRegular() || !os.SameFile(openedInfo, currentInfo) {
+			retErr = errors.Join(retErr, fmt.Errorf("WAL active ownership sidecar identity changed; refusing failed-install cleanup"))
+			return
+		}
+		if removeErr := removeFile(path); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+			retErr = errors.Join(retErr, fmt.Errorf("remove incomplete WAL active ownership sidecar: %w", removeErr))
+			return
+		}
+		if syncErr := syncDirectory(directory); syncErr != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("sync WAL active ownership cleanup: %w", syncErr))
+		}
+	}()
+	currentInfo, err := lstatFile(path)
+	if err != nil { return fmt.Errorf("inspect newly created WAL active ownership sidecar: %w", err) }
+	if !currentInfo.Mode().IsRegular() || !os.SameFile(openedInfo, currentInfo) {
+		return fmt.Errorf("new WAL active ownership sidecar changed identity before write")
+	}
+	data := []byte(token+"\\n")
+	n, writeErr := file.Write(data)
+	if writeErr != nil { return fmt.Errorf("write WAL active ownership sidecar: %w", writeErr) }
+	if n != len(data) { return fmt.Errorf("write WAL active ownership sidecar: %w", io.ErrShortWrite) }
+	if err := file.Sync(); err != nil { return fmt.Errorf("sync WAL active ownership sidecar: %w", err) }
+	if err := file.Close(); err != nil {
+		closed = true
+		return fmt.Errorf("close WAL active ownership sidecar: %w", err)
+	}
+	closed = true
+	if err := syncDirectory(directory); err != nil {
 		return fmt.Errorf("sync WAL active ownership directory: %w", err)
 	}
+	installed = true
 	return nil
 }
 

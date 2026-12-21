@@ -2378,3 +2378,13 @@
 - [x] Add a deterministic path-replacement regression to the existing WAL rotation cleanup test file; verify replacement bytes survive and no tombstone is published. No new test file.
 - [ ] Run gofmt, focused WAL rotation cleanup tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
 - Status: 3/4 checkpoints complete (75%); implementation and regression committed, runner-backed validation pending.
+
+
+## P10-2650 — WAL active-creation sidecar failed-install cleanup (2026-12-22)
+
+- [x] Audit exclusive sidecar persistence and find that write/short-write/Sync failures closed the descriptor but left a partial sidecar at the exclusive path, preventing a safe retry.
+- [x] Capture the opened inode identity and verify the path still names that regular file before writing and before failed-install cleanup.
+- [x] Remove only the incomplete sidecar owned by this attempt; join close, unlink, and cleanup directory-sync errors with the initiating failure.
+- [x] Add colocated regressions for write/Sync failure cleanup and path replacement preservation. No new test file.
+- [ ] Run gofmt, focused WAL active-owner tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
+- Status: 4/5 checkpoints complete (80%); implementation and regressions committed, runner-backed validation pending.
