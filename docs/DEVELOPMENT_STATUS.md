@@ -3917,3 +3917,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Identified a test expectation defect in the unmatched NestedJoin regression: primitive payload schema is represented by `TypeName:text`; optional `Type` is nil. Update the existing test assertion to check `TypeName`, not a nested structural descriptor. This same existing file was the changed-Go gofmt blocker in #25006, so the assertion fix must be combined with canonical formatting.
 - P10-2407 remains 2/4 (50%) pending focused Group stats and full CI. P10-2408 investigation is 3/5 (60%). No exact-current-HEAD Unit/Vet/Race/Fuzz/Unicode result is claimed.
 - Local clone/test remains unavailable in this environment due to github.com DNS resolution failure; no local Go command was executed.
+
+
+## 2026-12-21 checkpoint — NestedJoin unmatched payload assertion committed
+
+- Commit on main: `a09c3f09275a3ad5f0d7cfd72469b021d5d572aa`.
+- Updated existing `runtime/m_source_nested_join_expand_cancel_retry_test.go`: unmatched empty nested table now verifies primitive payload `TypeName == "text"` instead of requiring optional structural `Type != nil`. No new test file and all surrounding laziness/iteration checks retained.
+- Exact-HEAD Go #25016 (`50813285690`) was queued at inspection with no jobs yet. #25011 still had Runner smoke success only; Unicode/Fuzz/Unit/Vet+Race remained queued. No quality gate is marked passed based on queue state.
+- P10-2408 assertion correction committed; canonical gofmt, focused test execution and full exact-HEAD validation remain open. Local Go execution unavailable because GitHub DNS resolution failed in this environment.

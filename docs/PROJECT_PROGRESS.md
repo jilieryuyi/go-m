@@ -1,3 +1,9 @@
+## 2026-12-21 — P10-2408 NestedJoin assertion correction committed
+
+- Commit `a09c3f09275a3ad5f0d7cfd72469b021d5d572aa` updates the existing NestedJoin cancellation/retry test file: unmatched primitive payload schema is checked via `TypeName == "text"`, not optional structural `Type`.
+- No additional test file created. Laziness and iterator checks remain intact.
+- Exact-HEAD Go #25016 was queued with zero jobs at inspection. #25011 had Runner smoke success; Unicode, Fuzz, Unit and Vet/Race were still queued. Formatting/focused execution/full CI remain unverified.
+
 ## P10-2408 — Race baseline classification and NestedJoin schema assertion review (2026-12-21)
 
 - Go #25006 Race log contains 523 failed test/subtest records across Equality cleanup, M-source nested pipelines, WAL recovery/process coordination, List/Record/Table resource accounting and other Runtime paths. No `WARNING: DATA RACE` marker was found; failures are behavioral under race instrumentation, not confirmed data races.
