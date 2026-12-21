@@ -439,8 +439,15 @@ func TestWALRetentionIntentV1RejectsAnchorPrefixDigestMismatch(t *testing.T) {
 	}
 	anchor.AnchorHash = canonicalWALRetentionAnchorHashV1(anchor)
 	intent.Anchor = anchor
+	intent.WALPrefixHash = [32]byte{9}
 	if err := ValidateResourceRecoveryTaskConsumerWALRetentionIntentV1(intent); err == nil || !strings.Contains(err.Error(), "prefix digest") {
-		t.Fatalf("intent with unbound Anchor prefix digest error=%v, want prefix digest mismatch", err)
+		t.Fatalf("intent with mismatched Anchor prefix digest error=%v, want prefix digest mismatch", err)
+	}
+	// Old V1 intents did not persist the explicit field; their embedded,
+	// self-validating Anchor remains readable for compatibility.
+	intent.WALPrefixHash = [32]byte{}
+	if err := ValidateResourceRecoveryTaskConsumerWALRetentionIntentV1(intent); err != nil {
+		t.Fatalf("legacy anchored intent rejected: %v", err)
 	}
 	intent.WALPrefixHash = anchor.WALPrefixHash
 	if err := ValidateResourceRecoveryTaskConsumerWALRetentionIntentV1(intent); err != nil {
