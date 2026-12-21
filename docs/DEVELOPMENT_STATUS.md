@@ -3496,3 +3496,12 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - P10-2384 plan/status checkpoint is recorded in `docs/DEVELOPMENT_PLAN.md`. Implementation checkpoints: 4/5 (80%); exact-HEAD validation remains open.
 - CI evidence before this source fix: Go run #24880 (`50783120527`) targeted the prior HEAD `0c36aad1`; all five jobs existed but were queued with `runner_id=0` and empty steps. That is infrastructure/dispatch evidence only, not a test failure or pass.
 - No local repository checkout is available in this execution environment, so no local gofmt or Go test result is claimed. The final documentation push will trigger a new exact-HEAD workflow; inspect every job and repair only failures reproduced on its checked-out SHA.
+
+
+## P10-2385 — Negative table slice estimate saturation (2026-12-21)
+
+- Implementation commit: `9724bf37fe393b64731c9bfaa05b7d3f0158ef9a`; regression commit: `e25b7be13e4c18f3b3e3fbf7f1aea40ae323cfc5`; plan commit: `0a553f1f95c78ae9cb7016aead2a579a677c4a0e`.
+- Found a helper-contract edge case in `tableSliceGrowthSlack`: the no-growth early return ran before checking `elementBytes < 0`, so invalid negative estimates could be reported as zero slack. The append-reservation wrapper currently rejects negative sizes, but the helper itself did not consistently fail closed.
+- Negative element estimates now saturate to `MaxInt64` before the no-growth path. Extended the existing `runtime/table_resource_test.go` case to cover a negative estimate with `requiredLength <= currentCapacity`; no new test file.
+- P10-2385 implementation checkpoints: 4/5 (80%). Exact-HEAD gofmt and executable CI gates remain unverified because hosted runners are still not assigned.
+- Latest pre-change workflow #24884 targeted `66d772f62436a7286c4a5f1056c8c0ad0fdab4e9` and remained queued with five jobs, zero steps, and no runner IDs. It is not validation evidence for these commits.
