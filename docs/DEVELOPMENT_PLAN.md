@@ -5397,7 +5397,7 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Move the complete cancellation-before-commit regression into `runtime/table_distinct_comparer_budget_retry_test.go`, retaining its callback-count, cached-decision, retry and EOF assertions.
 - [x] Remove the one-off `runtime/table_distinct_comparer_retry_test.go` file; keep all comparer retry/budget cases together without adding a test file.
 - [x] Expand compact one-line control blocks in the existing grouped comparer regression file in place; no assertions or test behavior changed.
-- [ ] Run canonical gofmt and the focused comparer tests on exact main HEAD Table.Distinct comparer test group on exact main HEAD.
+- [ ] Run canonical gofmt and the focused Table.Distinct comparer test group on exact main HEAD.
 - [ ] Complete exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner-smoke gates; fix actionable failures without weakening assertions.
 - Status: 4/6 checkpoints complete (67%); consolidation and narrow formatting cleanup are committed, canonical gofmt, focused execution and full exact-HEAD CI acceptance remain pending.
 
@@ -5418,9 +5418,10 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Confirm comparer panic containment is part of the same custom-comparer lifecycle as callback budget admission and cancellation retry.
 - [x] Move the complete panic-to-terminal-error regression into the existing `runtime/table_distinct_comparer_budget_retry_test.go`, preserving cached terminal Next and repeated Close assertions.
 - [x] Remove the standalone `runtime/table_distinct_comparer_panic_test.go`; add only the required `strings` import.
+- [x] Expand compact one-line control blocks in the existing grouped comparer regression file in place; no assertions or test behavior changed.
 - [ ] Run canonical gofmt and focused Distinct comparer budget/cancellation/panic tests on exact main HEAD.
 - [ ] Complete exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner-smoke gates; fix actionable failures without weakening assertions.
-- Status: 3/5 checkpoints complete (60%); consolidation is committed, formatting and execution remain CI-gated.
+- Status: 4/6 checkpoints complete (67%); consolidation and narrow formatting cleanup are committed, canonical gofmt, focused execution and full exact-HEAD CI acceptance remain pending.
 
 
 ## P10-2426 — Consolidate Distinct permanent-key terminal error regression (2026-12-21)
