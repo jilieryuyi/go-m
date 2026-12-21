@@ -2705,3 +2705,12 @@
 - [x] Add a regression that injects directory-sync failure after publishing ManifestPublished, verifies the new phase is visible, then retries the identical phase and confirms directory durability.
 - [ ] Run gofmt, focused Intent/Anchor/Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: 2/3 checkpoints complete (67%); regression committed, runner validation pending.
+
+
+## P10-2685 — Reject trailing JSON in WAL Manifest (2026-12-22)
+
+- [x] Audit Manifest decoding against the stricter Retention Intent decoder.
+- [x] Require the second JSON decode to return EOF; reject a second value or trailing non-whitespace data while preserving valid trailing whitespace.
+- [x] Add colocated regression cases for a second Manifest object, a trailing JSON scalar, and valid whitespace.
+- [ ] Run gofmt, focused Manifest/Intent/Anchor tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); source and regressions committed, runner validation pending.
