@@ -2636,3 +2636,12 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - Go workflow #24522 (run ID `50716532983`) for test commit `2048b674034292ea58b756e6b03c0b9065a8955d` has since completed as `cancelled`; its Jobs response was empty and the commit has no combined status checks.
 - The immediately preceding workflow #24521 (run ID `50716456143`) was also cancelled with an empty Jobs response. No formatting or test execution result is available for this regression.
 - Empty-job cancellation/pending is tracked as CI scheduling/runner uncertainty, not as test success or a code failure.
+
+## P10-2303 — Staggered Join source, Equality, and output cleanup retries (2026-12-21)
+
+- Added `TestStreamJoinPreservesCompletedSourceDiagnosticAcrossStaggeredEqualityAndOutputRetries` to the existing `runtime/table_join_reservation_close_retry_test.go`.
+- Uses staged child cleanup completion: the source finishes on the second Close attempt, nested Equality finishes on the third, while output reservation refund remains blocked until the fourth.
+- Verifies the source's completed diagnostic remains cached while other owners are pending, the completed source is never closed again, Equality ownership remains until its child and retained-byte reservation are released, and the output owner remains until its refund succeeds.
+- Verifies the final result contains both completed diagnostics but neither transient child failure nor the recovered output-refund failure; repeated terminal Close does not replay either child.
+- Reuses the same Join reservation lifecycle test file; no production-code changes or new test files.
+- Test commits: `0a5347e9b0d1f0a62562a0518d8c80ec60f3167b`, `ea5f48b29081d920964ec8d6789286f7acf0f19d`. gofmt and focused/exact-HEAD execution remain pending.
