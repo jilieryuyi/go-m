@@ -1121,3 +1121,11 @@
 - [x] Add colocated regressions that create failed-cleanup entries in non-sorted order and assert both callback order and aggregated error order are sorted by key.
 - [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit/full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 3/4 checkpoints complete (75%); implementation, callback/error-order regressions and tracking committed, exact-HEAD validation pending.
+
+
+## P10-2507 — ResourcePool cleanup panic recovery remains retryable (2026-12-22)
+
+- [x] Review cleanup panic recovery in the shared cleanup invocation helper and existing ResourcePool retry/Close coverage.
+- [x] Add a colocated regression proving a cleanup panic is converted to an error, retained across a failed Close attempt, and successfully retried by a later Close.
+- [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit/full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, exact-HEAD validation pending.
