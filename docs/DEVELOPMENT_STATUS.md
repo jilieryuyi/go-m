@@ -601,3 +601,6 @@
 ## 2026-12-22 continuation — P10-2521 mutex-boundary cancellation check
 
 - Tightened ResourcePool.RetryCleanup cancellation handling by rechecking ctx.Err() immediately after acquiring p.mu, closing the gap between the loop-level check and lock acquisition. P10-2521: 2/3 (67%); deterministic lock-contention regression and validation remain pending.
+
+
+- P10-2521 follow-up: added TestResourcePoolRetryCleanupChecksCancellationAfterLockWait using an observed Context and a held pool mutex. The test deterministically cancels after the loop-level check but before the retry caller acquires the mutex, then asserts cleanup is not invoked. P10-2521: 3/4 (75%).

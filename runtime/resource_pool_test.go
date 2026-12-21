@@ -1071,6 +1071,63 @@ func TestResourcePoolRetryCleanupDoesNotRetryReusedKeyAfterConcurrentRecovery(t 
 	if pool.entries["reused"] != newEntry { t.Fatal("concurrent retry changed the new resource entry") }
 }
 
+type retryObservedContext struct {
+	context.Context
+	errCalls  atomic.Int32
+	secondErr chan struct{}
+}
+
+func (c *retryObservedContext) Err() error {
+	if c.errCalls.Add(1) == 2 {
+		close(c.secondErr)
+	}
+	return c.Context.Err()
+}
+
+func TestResourcePoolRetryCleanupChecksCancellationAfterLockWait(t *testing.T) {
+	pool := NewResourcePool()
+	entry := &resourcePoolEntry{
+		key: "cancel-lock-wait", refs: 0,
+		failed: errors.New("previous cleanup failed"),
+		changed: make(chan struct{}),
+	}
+	var cleanupCalls atomic.Int32
+	entry.cleanup = func(context.Context) error {
+		cleanupCalls.Add(1)
+		return nil
+	}
+	pool.entries[entry.key] = entry
+
+	base, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ctx := &retryObservedContext{Context: base, secondErr: make(chan struct{})}
+	done := make(chan error, 1)
+	pool.mu.Lock()
+	go func() { done <- pool.RetryCleanup(ctx, entry.key) }()
+	// The second Err call is the loop-level check. Holding mu ensures the
+	// caller is blocked before its under-lock cancellation check.
+	select {
+	case <-ctx.secondErr:
+	case <-time.After(5 * time.Second):
+		pool.mu.Unlock()
+		t.Fatal("RetryCleanup did not reach the mutex acquisition")
+	}
+	cancel()
+	pool.mu.Unlock()
+
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("RetryCleanup error = %v, want context.Canceled", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("RetryCleanup did not return after cancellation")
+	}
+	if got := cleanupCalls.Load(); got != 0 {
+		t.Fatalf("cleanup calls after lock-wait cancellation = %d, want 0", got)
+	}
+}
+
 func TestResourcePoolRetryCleanupCancellationWinsOverCreationNotification(t *testing.T) {
 	pool := NewResourcePool()
 	creating := &resourcePoolEntry{

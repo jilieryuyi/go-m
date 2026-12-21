@@ -490,3 +490,6 @@
 ## 2026-12-22 — P10-2521 cleanup retry cancellation boundary
 
 - RetryCleanup now checks cancellation again under p.mu before observing or changing the entry, narrowing the cancellation-to-lock race. P10-2521: 2/3 (67%); regression and validation pending.
+
+
+- P10-2521 regression strengthened: deterministic mutex-contention cancellation test now covers the cancellation-to-lock window without relying on scheduler sleeps. Validation remains pending; 3/4 (75%).

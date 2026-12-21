@@ -1252,5 +1252,6 @@
 
 - [x] Re-audit RetryCleanup cancellation linearization around mutex acquisition.
 - [x] Recheck ctx.Err() immediately after acquiring the pool mutex and before inspecting or transitioning the target entry.
-- [ ] Add/verify a regression for cancellation while the retry caller is blocked on the pool mutex; run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit, Vet, Race and exact-HEAD CI, repairing actionable failures.
-- Status: 2/3 checkpoints complete (67%); lock-window guard committed, deterministic regression and validation pending.
+- [x] Add a deterministic regression that holds p.mu until the retry caller passes its loop-level context check, then cancels before lock acquisition completes.
+- [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit, Vet, Race and exact-HEAD CI, repairing actionable failures.
+- Status: 3/4 checkpoints complete (75%); lock-window guard and deterministic regression committed, validation pending.
