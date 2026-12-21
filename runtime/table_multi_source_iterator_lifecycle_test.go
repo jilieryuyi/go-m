@@ -8,6 +8,8 @@ import (
 )
 
 type multiSourceLifecycleIterator struct {
+	cleanupPending bool
+	closeFailures int
 	rows []Value
 	nextErr error
 	closeErr error
@@ -25,10 +27,15 @@ func (it *multiSourceLifecycleIterator) Next(*EvaluationContext) (Value, bool, e
 }
 func (it *multiSourceLifecycleIterator) Close() error {
 	it.closeCalls++
+	if it.closeFailures > 0 && it.closeCalls <= it.closeFailures {
+		it.cleanupPending = true
+		return it.closeErr
+	}
+	it.cleanupPending = false
 	return it.closeErr
 }
 
-func (it *multiSourceLifecycleIterator) tableIteratorCleanupPending() bool { return false }
+func (it *multiSourceLifecycleIterator) tableIteratorCleanupPending() bool { return it.cleanupPending }
 
 func TestExpandTableColumnClosesNestedAndOuterExactlyOnce(t *testing.T) {
 	nestedClose:=errors.New("nested close")
@@ -226,5 +233,55 @@ func TestExpandTableColumnDoesNotDuplicateNestedCloseFailure(t *testing.T) {
 	// nil; the stable observable is the cached closeErr composition.
 	if ok || repeatedErr == nil || repeatedErr.Error() != err.Error() {
 		t.Fatalf("repeated Next() = (ok=%v, err=%v), want stable cached terminal error %v", ok, repeatedErr, err)
+	}
+}
+
+
+func TestTableCombineRetainsRetryableChildCleanupAcrossClosedNext(t *testing.T) {
+	cleanupErr := errors.New("combine child cleanup remains pending")
+	source := &multiSourceLifecycleIterator{
+		closeErr: cleanupErr,
+		closeFailures: 1,
+	}
+	iterator := &tableCombineIterator{
+		tables: []*Table{{}},
+		columns: []TableColumn{{Name: "id"}},
+		current: source,
+	}
+
+	if err := iterator.Close(); !errors.Is(err, cleanupErr) {
+		t.Fatalf("first Close() = %v, want pending child cleanup", err)
+	}
+	if iterator.current != source || !source.cleanupPending {
+		t.Fatal("Combine detached child while its cleanup remained pending")
+	}
+
+	hostContext, cancel := context.WithCancel(context.Background())
+	cancel()
+	cancelled := NewEvaluationContextWithContext(hostContext)
+	_, ok, firstNextErr := iterator.Next(cancelled)
+	if ok || !errors.Is(firstNextErr, cleanupErr) {
+		t.Fatalf("closed Next() = (ok=%t, err=%v), want pending cleanup diagnostic", ok, firstNextErr)
+	}
+	_, ok, repeatedNextErr := iterator.Next(cancelled)
+	if ok || repeatedNextErr != firstNextErr {
+		t.Fatalf("repeated closed Next() error = %v, want stable cached identity %v", repeatedNextErr, firstNextErr)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("closed Next retried child cleanup: Close calls=%d", source.closeCalls)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close retry = %v, want successful child cleanup", err)
+	}
+	if iterator.current != nil || source.cleanupPending {
+		t.Fatal("Combine retained child ownership after successful cleanup retry")
+	}
+	if source.closeCalls != 2 {
+		t.Fatalf("child Close calls after retry=%d, want 2", source.closeCalls)
+	}
+	_, ok, err := iterator.Next(cancelled)
+	if ok || err != nil {
+		t.Fatalf("clean closed Next() = (ok=%t, err=%v), want clean EOF despite cancelled caller", ok, err)
 	}
 }
