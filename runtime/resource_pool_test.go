@@ -1720,3 +1720,19 @@ func TestResourcePoolAcquireRejectsNilEntryWithoutReplacingIt(t *testing.T) {
 	pool.mu.Unlock()
 	if !exists || entry != nil { t.Fatalf("corrupt entry after Acquire = (%v, %v), want preserved nil entry", entry, exists) }
 }
+
+
+func TestResourcePoolRetryCleanupRejectsNilEntry(t *testing.T) {
+	pool := NewResourcePool()
+	pool.mu.Lock()
+	pool.entries["corrupt"] = nil
+	pool.mu.Unlock()
+	var cleanups atomic.Int32
+	err := pool.RetryCleanup(context.Background(), "corrupt")
+	if err == nil || !strings.Contains(err.Error(), `resource "corrupt" has a nil entry`) { t.Fatalf("RetryCleanup error = %v, want nil-entry diagnostic", err) }
+	if got := cleanups.Load(); got != 0 { t.Fatalf("cleanup calls = %d, want 0", got) }
+	pool.mu.Lock()
+	entry, exists := pool.entries["corrupt"]
+	pool.mu.Unlock()
+	if !exists || entry != nil { t.Fatalf("corrupt entry after RetryCleanup = (%v, %v), want preserved nil entry", entry, exists) }
+}
