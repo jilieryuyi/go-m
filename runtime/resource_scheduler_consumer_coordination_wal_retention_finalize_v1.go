@@ -270,6 +270,30 @@ func finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1(
 		return fmt.Errorf("load WAL retention intent: %w", err)
 	}
 	if intent.Phase == ResourceRecoveryTaskConsumerWALRetentionCommittedV1 {
+		// A committed intent with an embedded anchor is also the recovery
+		// evidence for the trust-boundary record. Never acknowledge it when
+		// the on-disk anchor is missing, corrupt, or behind this transaction.
+		if intent.Anchor.Version != 0 {
+			current, anchorErr := LoadFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, absolute)
+			if anchorErr != nil {
+				return fmt.Errorf("verify committed WAL retention anchor: %w", anchorErr)
+			}
+			if current.StreamID != intent.Anchor.StreamID ||
+				current.WALInstanceID != intent.Anchor.WALInstanceID || current.WALPath != intent.Anchor.WALPath ||
+				current.ManifestGeneration < intent.Anchor.ManifestGeneration ||
+				current.ThroughSequence < intent.Anchor.ThroughSequence ||
+				current.CheckpointRevision < intent.Anchor.CheckpointRevision ||
+				current.SnapshotRevision < intent.Anchor.SnapshotRevision {
+				return fmt.Errorf("on-disk WAL retention anchor does not cover committed intent")
+			}
+			if current.ManifestGeneration == intent.Anchor.ManifestGeneration && current != intent.Anchor {
+				return fmt.Errorf("on-disk WAL retention anchor differs from committed intent")
+			}
+			if current.ManifestGeneration > intent.Anchor.ManifestGeneration &&
+				(!current.CreatedAt.After(intent.Anchor.CreatedAt) || current.ThroughSequence <= intent.Anchor.ThroughSequence) {
+				return fmt.Errorf("on-disk WAL retention anchor is not a later epoch than committed intent")
+			}
+		}
 		// The prior attempt may have atomically replaced the intent with the
 		// Committed phase but failed to sync the parent directory. A visible
 		// Committed record is not a durable commit acknowledgement until this
