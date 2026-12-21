@@ -576,64 +576,74 @@ func (p *ResourcePool) Leaks(minAge time.Duration) []ResourcePoolLeak {
 
 // Validate checks internal reference and lifecycle invariants without changing
 // the pool. It is intended for diagnostics, tests, and shutdown verification.
+// resourcePoolEntryValidationFailures returns deterministic per-entry invariant
+// failures. The caller must hold p.mu.
+func resourcePoolEntryValidationFailures(key string, entry *resourcePoolEntry, nextLeaseID uint64) []error {
+	if entry == nil {
+		return []error{fmt.Errorf("resource %q has a nil entry", key)}
+	}
+	var failures []error
+	if key == "" || entry.key != key {
+		failures = append(failures, fmt.Errorf("resource map key %q does not match entry key %q", key, entry.key))
+	}
+	if entry.refs < 0 {
+		failures = append(failures, fmt.Errorf("resource %q has negative reference count %d", key, entry.refs))
+	}
+	if entry.creating && entry.releasing {
+		failures = append(failures, fmt.Errorf("resource %q is both creating and releasing", key))
+	}
+	if entry.creating {
+		if entry.refs != 1 || len(entry.leases) != 0 {
+			failures = append(failures, fmt.Errorf("resource %q has invalid in-flight acquisition state: refs=%d leases=%d", key, entry.refs, len(entry.leases)))
+		}
+	} else if entry.refs != len(entry.leases) {
+		failures = append(failures, fmt.Errorf("resource %q reference count %d does not match lease records %d", key, entry.refs, len(entry.leases)))
+	}
+	if entry.failed != nil && entry.refs != 0 {
+		failures = append(failures, fmt.Errorf("resource %q has failed cleanup with %d active references", key, entry.refs))
+	}
+	if entry.releasing {
+		if entry.refs != 0 || len(entry.leases) != 0 {
+			failures = append(failures, fmt.Errorf("resource %q is releasing with active references: refs=%d leases=%d", key, entry.refs, len(entry.leases)))
+		}
+		if entry.cleanup == nil {
+			failures = append(failures, fmt.Errorf("resource %q is releasing without a cleanup callback", key))
+		}
+	}
+	if entry.failed != nil && entry.creating {
+		failures = append(failures, fmt.Errorf("resource %q has failed cleanup while still creating", key))
+	}
+	if !entry.creating && !entry.releasing && entry.failed == nil && entry.refs == 0 && entry.cleanup == nil {
+		failures = append(failures, fmt.Errorf("resource %q is retained without leases, cleanup, or an in-flight transition", key))
+	}
+	if entry.failed != nil && entry.cleanup == nil {
+		failures = append(failures, fmt.Errorf("resource %q has failed cleanup but no cleanup callback", key))
+	}
+	if !entry.creating && entry.refs > 0 && entry.cleanup == nil {
+		failures = append(failures, fmt.Errorf("resource %q has active leases but no cleanup callback", key))
+	}
+	for id := range entry.leases {
+		if id == 0 || id > nextLeaseID {
+			failures = append(failures, fmt.Errorf("resource %q has invalid lease id %d", key, id))
+		}
+	}
+	return failures
+}
+
 func (p *ResourcePool) Validate() error {
-	if p == nil { return fmt.Errorf("nil M resource pool") }
+	if p == nil {
+		return fmt.Errorf("nil M resource pool")
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	keys := make([]string, 0, len(p.entries))
-	for key := range p.entries { keys = append(keys, key) }
+	for key := range p.entries {
+		keys = append(keys, key)
+	}
 	sort.Strings(keys)
 	var failures []error
 	for _, key := range keys {
-		entry := p.entries[key]
-		if entry == nil {
-			failures = append(failures, fmt.Errorf("resource %q has a nil entry", key))
-			continue
-		}
-		if key == "" || entry.key != key {
-			failures = append(failures, fmt.Errorf("resource map key %q does not match entry key %q", key, entry.key))
-		}
-		if entry.refs < 0 {
-			failures = append(failures, fmt.Errorf("resource %q has negative reference count %d", key, entry.refs))
-		}
-		if entry.creating && entry.releasing {
-			failures = append(failures, fmt.Errorf("resource %q is both creating and releasing", key))
-		}
-		if entry.creating {
-			if entry.refs != 1 || len(entry.leases) != 0 {
-				failures = append(failures, fmt.Errorf("resource %q has invalid in-flight acquisition state: refs=%d leases=%d", key, entry.refs, len(entry.leases)))
-			}
-		} else if entry.refs != len(entry.leases) {
-			failures = append(failures, fmt.Errorf("resource %q reference count %d does not match lease records %d", key, entry.refs, len(entry.leases)))
-		}
-		if entry.failed != nil && entry.refs != 0 {
-			failures = append(failures, fmt.Errorf("resource %q has failed cleanup with %d active references", key, entry.refs))
-		}
-		if entry.releasing {
-			if entry.refs != 0 || len(entry.leases) != 0 {
-				failures = append(failures, fmt.Errorf("resource %q is releasing with active references: refs=%d leases=%d", key, entry.refs, len(entry.leases)))
-			}
-			if entry.cleanup == nil {
-				failures = append(failures, fmt.Errorf("resource %q is releasing without a cleanup callback", key))
-			}
-		}
-		if entry.failed != nil && entry.creating {
-			failures = append(failures, fmt.Errorf("resource %q has failed cleanup while still creating", key))
-		}
-		if !entry.creating && !entry.releasing && entry.failed == nil && entry.refs == 0 && entry.cleanup == nil {
-			failures = append(failures, fmt.Errorf("resource %q is retained without leases, cleanup, or an in-flight transition", key))
-		}
-		if entry.failed != nil && entry.cleanup == nil {
-			failures = append(failures, fmt.Errorf("resource %q has failed cleanup but no cleanup callback", key))
-		}
-		if !entry.creating && entry.refs > 0 && entry.cleanup == nil {
-			failures = append(failures, fmt.Errorf("resource %q has active leases but no cleanup callback", key))
-		}
-		for id := range entry.leases {
-			if id == 0 || id > p.nextLeaseID {
-				failures = append(failures, fmt.Errorf("resource %q has invalid lease id %d", key, id))
-			}
-		}
+		failures = append(failures, resourcePoolEntryValidationFailures(key, p.entries[key], p.nextLeaseID)...)
 	}
 	return errors.Join(failures...)
 }

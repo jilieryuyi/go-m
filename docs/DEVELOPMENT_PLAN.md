@@ -1761,3 +1761,12 @@
 - [x] Add a colocated regression proving a reference/lease mismatch rejected by Validate is also counted by Stats.
 - [ ] Run gofmt, focused regression, ResourcePool/ResourceManager tests and exact-HEAD CI; repair actionable failures.
 - Status: 3/4 checkpoints complete (implementation and colocated regression committed; execution and CI validation pending).
+
+
+## P10-2583 — Restore shared resource-entry validator (2026-12-22)
+
+- [x] Restore the missing resourcePoolEntryValidationFailures implementation referenced by Stats and ResourceStatuses.
+- [x] Route Validate through the same helper to prevent diagnostic/statistical invariant drift.
+- [x] Preserve deterministic key ordering and existing diagnostic messages; reuse current colocated regression coverage.
+- [ ] Run gofmt, focused ResourcePool/ResourceManager tests and exact-HEAD CI; repair any actionable failures.
+- Status: 3/4 checkpoints complete (compile-blocking implementation defect corrected; execution and CI validation pending).

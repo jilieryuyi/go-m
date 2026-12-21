@@ -761,3 +761,9 @@
 
 - Corrected InvalidEntries so it reflects the full set of per-entry invariants checked by ResourcePool.Validate, rather than only nil/identity/basic state classification.
 - Added a colocated regression for reference/lease mismatch. Exact-HEAD tests and CI pending.
+
+
+## 2026-12-22 — P10-2583 shared validator compile fix
+
+- Restored the shared per-entry validation helper referenced by resource status snapshots and aggregate stats; Validate now delegates to the same implementation.
+- Exact-HEAD test and CI verification pending.

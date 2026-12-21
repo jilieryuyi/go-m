@@ -1011,3 +1011,10 @@
 - Tightened InvalidEntries to mirror all per-entry ResourcePool.Validate invariants, including reference/lease mismatch, invalid lease IDs, and cleanup/lifecycle constraints.
 - Added colocated coverage proving Stats counts an entry rejected by Validate. Exact-HEAD execution and CI pending.
 - P10-2581: 3/4 (75%).
+
+
+## 2026-12-22 continuation — P10-2583 shared validator compile fix
+
+- Restored the missing resourcePoolEntryValidationFailures helper and made Validate, ResourceStatuses and Stats share it. This resolves an undefined-function compile failure in the preceding commit.
+- Existing tests remain colocated; exact-HEAD tests and CI pending.
+- P10-2583: 3/4 (75%).
