@@ -1,3 +1,10 @@
+## P10-2260 TransformColumns closed cleanup diagnostics (2026-12-21)
+
+- Audited `transformColumnsTableIterator`: its Close path retains both the working-set reservation and child iterator when cleanup remains pending; retries independently release each owner, and completed child diagnostics are retained separately from attempt-local pending errors.
+- Added `TestTransformColumnsClosedNextPreservesPendingChildCleanupDiagnostic` to the existing `runtime/table_transform_columns_working_set_test.go` (no new test file). It verifies closed `Next()` exposes a pending child cleanup error without re-invoking Close, then reports clean EOF after a successful Close retry.
+- Commit: `364d37d4a201f3e8004c1d02288ccedefce58bf8`.
+- Validation pending: this session cannot run Go tests locally; CI result will be recorded separately. Do not interpret missing/cancelled CI jobs as a test pass or code failure.
+
 ## P10-2259 CI dispatch recheck (2026-12-21)
 
 - Implementation commit `051d4afa53b4ff5c12591b763f9d7a5a4ed45643` triggered run [50706750094](https://github.com/jilieryuyi/go-m/actions/runs/50706750094) (#24347), completed as `cancelled`; Jobs API returned an empty list.
