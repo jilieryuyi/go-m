@@ -2220,3 +2220,11 @@
 - [x] Verify cleanup does not issue a redundant remove for an already-missing path.
 - [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); regression committed, runner-backed validation pending.
+
+
+## P10-2632 — Preserve all WAL temp write failure layers (2026-12-22)
+
+- [x] Add a colocated regression for a primary temp-file Chmod failure combined with Close and cleanup failures.
+- [x] Assert errors.Is can independently discover the primary, Close, and cleanup errors from the returned joined error.
+- [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (67%); regression committed, runner-backed validation pending.
