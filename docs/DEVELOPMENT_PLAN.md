@@ -1794,3 +1794,13 @@
 - [x] Add a colocated regression covering a failed cleanup with an inconsistent active reference count.
 - [ ] Run gofmt, focused ResourcePool/ResourceManager tests and exact-HEAD CI.
 - Status: 2/3 checkpoints complete (implementation and regression committed; execution/CI pending).
+
+
+## P10-2587 — Reject structurally corrupt entries during cleanup (2026-12-22)
+
+- [x] Audit ResourcePool.RetryCleanup and Close against the shared entry validator; both could invoke a nil cleanup callback for a failed entry whose ownership metadata was corrupted.
+- [x] Make RetryCleanup return the shared deterministic invariant diagnostics before transitioning the entry into releasing state or invoking cleanup.
+- [x] Make Close skip every structurally invalid entry, report its invariant failures, and continue cleaning independent valid entries.
+- [x] Add colocated regressions in runtime/resource_pool_test.go for rejected retry, retained corruption diagnostics, and successful cleanup of a neighboring valid entry.
+- [ ] Run gofmt, focused ResourcePool tests, all ResourcePool/ResourceManager tests, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA; inspect CI logs and fix actionable failures.
+- Status: 4/5 checkpoints complete (production guard and colocated regressions committed; exact-HEAD execution/CI validation pending).
