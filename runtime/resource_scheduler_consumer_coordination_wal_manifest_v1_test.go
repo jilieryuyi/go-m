@@ -919,3 +919,41 @@ func TestWALSegmentDigestPropagatesCloseErrorAfterSuccessfulRead(t *testing.T) {
 type failingWALSegmentReaderV1 struct { err error }
 
 func (r *failingWALSegmentReaderV1) Read([]byte) (int, error) { return 0, r.err }
+
+
+func TestWALManifestV1FailedAcquisitionCleanupPreservesReplacementDirectory(t *testing.T) {
+	parent := t.TempDir()
+	lockPath := filepath.Join(parent, "manifest.lock")
+	if err := os.Mkdir(lockPath, 0700); err != nil { t.Fatal(err) }
+	ownedInfo, err := os.Lstat(lockPath)
+	if err != nil { t.Fatal(err) }
+	if err := os.Remove(lockPath); err != nil { t.Fatal(err) }
+	if err := os.Mkdir(lockPath, 0700); err != nil { t.Fatal(err) }
+	removeCalls := 0
+	got := removeOwnedWALManifestLockDirectoryV1(lockPath, ownedInfo, func(path string) error {
+		removeCalls++
+		return os.Remove(path)
+	})
+	if got == nil || !strings.Contains(got.Error(), "replaced") {
+		t.Fatalf("cleanup error = %v, want replacement ownership refusal", got)
+	}
+	if removeCalls != 0 {
+		t.Fatalf("remove called %d times for a replacement directory, want 0", removeCalls)
+	}
+	if info, err := os.Stat(lockPath); err != nil || !info.IsDir() {
+		t.Fatalf("replacement lock directory was removed: info=%v err=%v", info, err)
+	}
+}
+
+func TestWALManifestV1FailedAcquisitionCleanupRemovesOwnedDirectory(t *testing.T) {
+	lockPath := filepath.Join(t.TempDir(), "manifest.lock")
+	if err := os.Mkdir(lockPath, 0700); err != nil { t.Fatal(err) }
+	ownedInfo, err := os.Lstat(lockPath)
+	if err != nil { t.Fatal(err) }
+	if err := removeOwnedWALManifestLockDirectoryV1(lockPath, ownedInfo, os.Remove); err != nil {
+		t.Fatalf("cleanup of owned lock directory failed: %v", err)
+	}
+	if _, err := os.Stat(lockPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("owned lock directory remains after cleanup: %v", err)
+	}
+}
