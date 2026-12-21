@@ -87,6 +87,11 @@ func TestStreamJoinRetriesMatchTrackingRefundAfterFinalRightTailCommit(t *testin
 		rightMatched: []bool{false},
 		matchTrackingReservation: matchReservation,
 	}
+	// Simulate an inconsistent ledger before the final-tail commit attempts
+	// to refund the match bitmap. The reservation must remain owned on failure.
+	if !matchOwner.releaseBytes(16) {
+		t.Fatal("failed to inject match bitmap refund accounting inconsistency")
+	}
 	outputOwner := NewEvaluationContext()
 	row, ok, err := iterator.Next(outputOwner)
 	if err != nil || !ok {
@@ -101,12 +106,8 @@ func TestStreamJoinRetriesMatchTrackingRefundAfterFinalRightTailCommit(t *testin
 			iterator.rightTailIndex, iterator.rightRows, iterator.hasPendingOutput)
 	}
 
-	// Simulate an inconsistent ledger so the final-tail refund cannot complete.
-	if !matchOwner.releaseBytes(16) {
-		t.Fatal("failed to inject match bitmap refund accounting inconsistency")
-	}
-	// The commit path has already attempted the refund; restore the accounting
-	// only after confirming that ownership remains attached to the iterator.
+	// The commit path has attempted the refund; restore the accounting only
+	// after confirming that ownership remains attached to the iterator.
 	if iterator.matchTrackingReservation != matchReservation || iterator.resourceCleanupErr == nil ||
 		!strings.Contains(iterator.resourceCleanupErr.Error(), "join match tracking tail release") ||
 		matchReservation.Bytes() != 16 {
