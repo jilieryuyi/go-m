@@ -23,7 +23,9 @@ func acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(directory strin
 // initial validation but before the gate is opened.
 func acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateWithHookV1(directory string, afterDirectoryStat func() error) (func() error, error) {
 	dirInfo, err := os.Lstat(directory)
-	if err != nil { return nil, fmt.Errorf("stat WAL directory: %w", err) }
+	if err != nil {
+		return nil, fmt.Errorf("stat WAL directory: %w", err)
+	}
 	if !dirInfo.IsDir() || dirInfo.Mode()&os.ModeSymlink != 0 {
 		return nil, fmt.Errorf("WAL directory is not a real directory")
 	}
@@ -41,34 +43,48 @@ func acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateWithHookV1(directo
 	}
 	path := filepath.Join(directory, resourceRecoveryTaskConsumerWALWriterLifecycleGateNameV1)
 	fd, err := syscall.Open(path, syscall.O_CREAT|syscall.O_RDWR|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0600)
-	if err != nil { return nil, fmt.Errorf("open WAL writer lifecycle gate: %w", err) }
+	if err != nil {
+		return nil, fmt.Errorf("open WAL writer lifecycle gate: %w", err)
+	}
 	file := os.NewFile(uintptr(fd), path)
 	fail := func(cause error) (func() error, error) {
 		return nil, errors.Join(cause, file.Close())
 	}
 	info, err := file.Stat()
-	if err != nil { return fail(fmt.Errorf("stat WAL writer lifecycle gate: %w", err)) }
-	if !info.Mode().IsRegular() { return fail(fmt.Errorf("WAL writer lifecycle gate is not a regular file")) }
+	if err != nil {
+		return fail(fmt.Errorf("stat WAL writer lifecycle gate: %w", err))
+	}
+	if !info.Mode().IsRegular() {
+		return fail(fmt.Errorf("WAL writer lifecycle gate is not a regular file"))
+	}
 	gateStat, ok := info.Sys().(*syscall.Stat_t)
 	if !ok || gateStat.Uid != uint32(os.Geteuid()) || gateStat.Nlink != 1 {
 		return fail(fmt.Errorf("WAL writer lifecycle gate must be owned by the effective user and have one link"))
 	}
-	if err := file.Chmod(0600); err != nil { return fail(fmt.Errorf("secure WAL writer lifecycle gate: %w", err)) }
+	if err := file.Chmod(0600); err != nil {
+		return fail(fmt.Errorf("secure WAL writer lifecycle gate: %w", err))
+	}
 	for {
 		err = syscall.Flock(fd, syscall.LOCK_EX)
 		if !errors.Is(err, syscall.EINTR) { break }
 	}
-	if err != nil { return fail(fmt.Errorf("lock WAL writer lifecycle gate: %w", err)) }
+	if err != nil {
+		return fail(fmt.Errorf("lock WAL writer lifecycle gate: %w", err))
+	}
 	currentDir, err := os.Lstat(directory)
 	if err != nil || !os.SameFile(dirInfo, currentDir) {
 		_ = syscall.Flock(fd, syscall.LOCK_UN)
-		if err != nil { return fail(fmt.Errorf("verify WAL directory after acquiring lifecycle gate: %w", err)) }
+		if err != nil {
+			return fail(fmt.Errorf("verify WAL directory after acquiring lifecycle gate: %w", err))
+		}
 		return fail(fmt.Errorf("WAL directory changed while acquiring lifecycle gate"))
 	}
 	current, err := os.Lstat(path)
 	if err != nil || !os.SameFile(info, current) {
 		_ = syscall.Flock(fd, syscall.LOCK_UN)
-		if err != nil { return fail(fmt.Errorf("verify WAL writer lifecycle gate path: %w", err)) }
+		if err != nil {
+			return fail(fmt.Errorf("verify WAL writer lifecycle gate path: %w", err))
+		}
 		return fail(fmt.Errorf("WAL writer lifecycle gate path changed while opening"))
 	}
 	if err := file.Sync(); err != nil {

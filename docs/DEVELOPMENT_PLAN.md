@@ -4926,3 +4926,13 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Reuse the existing `runtime/resource_scheduler_consumer_coordination_wal_writer_lifecycle_gate_linux_v1_test.go`; no new test file.
 - [ ] Run gofmt, the focused Linux lifecycle-gate tests, full Unit, Vet, Race, Fuzz, pinned Unicode and runner smoke gates on the exact resulting HEAD.
 - Status: 4/5 implementation checkpoints complete (80%); executable validation remains pending hosted-runner allocation. This closes the test-seam omission, not the broader validation debt.
+
+
+## P10-2389 validation follow-up — CI formatting repair (2026-12-21)
+
+- [x] Inspect the first real hosted-runner execution for the directory-substitution hook fix.
+- [x] Diagnose Unit job #24902: changed-file gofmt gate failed on `runtime/resource_scheduler_consumer_coordination_wal_writer_lifecycle_gate_linux_v1.go`; unit tests were skipped and no test result is inferred.
+- [x] Expand compact one-line conditionals in the changed Linux source to canonical gofmt layout; keep the behavior unchanged.
+- [ ] Confirm the formatting-only correction passes gofmt and that focused WAL lifecycle-gate tests execute and pass on the new exact HEAD.
+- [ ] Obtain exact-HEAD Unit, Vet, Race, Fuzz, pinned Unicode and runner smoke results; repair any real source/test failures without weakening gates.
+- Status: 3/5 follow-up checkpoints complete (60%); CI validation remains open.

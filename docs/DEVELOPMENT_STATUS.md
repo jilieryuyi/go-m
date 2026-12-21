@@ -3542,3 +3542,10 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - P10-2389: 4/5 (80%); source correction and plan/status recording complete; formatting and executable tests remain pending.
 - No local checkout or Go toolchain execution is available in this environment. No gofmt, focused test, Unit, Vet, Race, Fuzz, Unicode or smoke result is claimed.
 - Run #24900 (`50785224506`) targets base HEAD `600ad771aec957dd78525946746b99b8731026e7`; at inspection all five jobs were queued with no runner execution. Its results cannot validate this new commit.
+
+
+## P10-2389 CI formatting follow-up (2026-12-21)
+
+- Workflow #24902 (run `50785465883`) targeted `e3a9c59fc7e1d83781ce5be98c87b757ce027b4b`. Unit job #156722369325 ran on Go 1.22.12 and failed at changed-file gofmt; it named only `runtime/resource_scheduler_consumer_coordination_wal_writer_lifecycle_gate_linux_v1.go`. Unit tests were skipped. Other jobs remained queued at inspection.
+- Repaired compact one-line conditionals in that source file without changing behavior. Formatting correction is committed separately so the next CI run checks the exact changed source.
+- No unit, race, vet, fuzz or Unicode pass is claimed from #24902.

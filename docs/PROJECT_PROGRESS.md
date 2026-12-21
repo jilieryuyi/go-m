@@ -6599,3 +6599,10 @@ P10-2373 dispatch follow-up (2026-12-21): After the three planning/status commit
 - runtime/table.go: account temporary per-left-row NestedJoin match slice capacity before growth, guard aggregate staging-byte overflow, and release the temporary reservation immediately after the nested Table constructor copies/adopts its own row storage.
 - Commits: 5da33ac14e70da77efdcf4e9ba2708e2e113eafb, 577ac70f4502cb6056fa29e87b5ce1c948dfbadd.
 - Existing join-kind, cancellation/retry, and output-only retained-byte tests remain the regression baseline. Exact-head tests have not yet run; validation remains open.
+
+
+## Current main checkpoint — WAL lifecycle-gate hook and formatting repair (2026-12-21)
+
+- Base HEAD: `e3a9c59fc7e1d83781ce5be98c87b757ce027b4b`. CI #24902 (run `50785465883`) obtained a hosted runner; Unit job failed the changed-file gofmt gate on `runtime/resource_scheduler_consumer_coordination_wal_writer_lifecycle_gate_linux_v1.go`, and unit tests were skipped. This is a real formatting failure, not a test failure.
+- Corrected compact one-line conditionals in the changed Linux source to canonical multiline Go formatting. The behavioral directory-validation hook remains after directory type, permissions, and ownership checks and before opening the gate.
+- P10-2389 is implemented but unverified. Exact-HEAD focused tests, Unit, Vet, Race, Fuzz, pinned Unicode and runner smoke are still required. Do not infer a pass from the formatting repair or earlier cancelled runs.
