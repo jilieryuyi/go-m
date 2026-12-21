@@ -552,11 +552,12 @@ func closeValueEqualityPairTableIterators(pair *valueEqualityPair, completedErr 
 		// one-shot diagnostics and are detached by the shared helper.
 		pending, stateErr := retainTableIteratorAfterCloseFailure(iterator, err)
 		closeErr = appendTableIteratorCloseError(closeErr, stateErr)
-		// Preserve every observed Close diagnostic, including failures that
-		// retain ownership for a later retry. A successful retry releases the
-		// child, but must not erase the historical cleanup failure.
-		*completedErr = appendTableIteratorCloseError(*completedErr, joinTableIteratorCloseErrors(err, stateErr))
+		// Only a child that has completed cleanup contributes a historical
+		// diagnostic. A retryable child remains attached to its owner; its
+		// current Close error is returned for this attempt but must not become
+		// sticky after a later successful retry.
 		if !pending {
+			*completedErr = appendTableIteratorCloseError(*completedErr, joinTableIteratorCloseErrors(err, stateErr))
 			*owner = nil
 		}
 	}
