@@ -531,3 +531,19 @@ func TestWALRetentionAnchorTempCleanupQuarantinesReplacementV1(t *testing.T) {
  }
  if !found{t.Fatal("replacement was not preserved in private quarantine")}
 }
+
+
+func TestWALRetentionAnchorReadEnforcesDeclaredAndActualSizeLimitsV1(t *testing.T) {
+	limit := resourceRecoveryTaskConsumerWALRetentionAnchorMaxBytesV1
+
+	if _, err := readWALRetentionAnchorBytesV1(strings.NewReader("small"), limit+1); err == nil {
+		t.Fatal("oversized declared anchor was accepted")
+	}
+
+	// Simulate a file that grows after Stat: the declared size is valid, but
+	// the reader exposes one byte beyond the configured bound.
+	growing := strings.NewReader(strings.Repeat("x", int(limit+1)))
+	if _, err := readWALRetentionAnchorBytesV1(growing, 0); err == nil {
+		t.Fatal("anchor growth beyond the read limit was accepted")
+	}
+}
