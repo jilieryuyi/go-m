@@ -1,3 +1,10 @@
+## P10-2264 Stream Join nested equality cleanup ownership (2026-12-21)
+
+- Audited `streamJoinIterator` ownership aggregation and its independent reservation/equality/left-child cleanup retries. No production implementation gap was confirmed in this pass.
+- Extended existing `runtime/table_join_reservation_close_retry_test.go` with `TestStreamJoinRetainsPendingNestedEqualityCleanupOwnership`: injects a retryable nested equality child cleanup failure, verifies Join retains the equality frame and reservation, closed Next reports the pending diagnostic, and successful Close retry releases the frame and clears ownership.
+- Reuses the existing `retryableEqualityCloseIterator` helper and does not add a test file.
+- Commit: `a0ac82acbdb7b4d46a20594089348707668e5c3d`. Validation pending; local Go tests are unavailable in this session.
+
 ## P10-2263 CI dispatch status (2026-12-21)
 
 - Regression-test commit `917627d6455daec830f2705a32a2fa9926584a1f` triggered Go run #24360 (ID `50707290306`), currently `pending`; Jobs API returned an empty list.
