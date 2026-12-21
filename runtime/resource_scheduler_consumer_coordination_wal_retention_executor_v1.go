@@ -271,7 +271,7 @@ func RunFileResourceRecoveryTaskConsumerWALRetentionV1(
 		SourceManifestHash:sourceManifestHash, TargetManifestHash:targetManifestHash,
 		CheckpointThroughSequence:proof.ThroughSequence,
 		CheckpointRevision:proof.CheckpointRevision, SnapshotRevision:proof.SnapshotRevision,
-		ProofHash:proof.ProofHash, Anchor:anchor, Segments:selected, CreatedAt:now, UpdatedAt:now,
+		ProofHash:proof.ProofHash, WALPrefixHash:proof.WALPrefixHash, Anchor:anchor, Segments:selected, CreatedAt:now, UpdatedAt:now,
 	}
 	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, absolute, intent); err != nil {
 		return fmt.Errorf("persist Prepared WAL retention intent: %w", err)
