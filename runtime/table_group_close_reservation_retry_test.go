@@ -889,4 +889,14 @@ func TestGroupClearActiveGroupRetainsReservationAfterRefundFailure(t *testing.T)
 		t.Fatalf("retry state: reservation=%p bytes=%d source calls=%d consumed=%d",
 			iterator.retainedReservation, reservation.Bytes(), source.closeCalls, context.BytesConsumed())
 	}
+	// The deferred terminal refund failure is independent from the Close
+	// retry diagnostic and must remain visible through the post-close Next API.
+	_, nextOK, nextErr := iterator.Next(context)
+	if nextOK || nextErr == nil || !errors.Is(nextErr, ErrTableRetainedResourceCleanup) ||
+		!strings.Contains(nextErr.Error(), "group completed reservation release") {
+		t.Fatalf("Next after recovered Close = (ok=%t, err=%v), want cached terminal refund diagnostic", nextOK, nextErr)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("post-close Next replayed source Close %d times", source.closeCalls)
+	}
 }

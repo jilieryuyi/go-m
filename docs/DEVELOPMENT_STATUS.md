@@ -1,3 +1,7 @@
+## P10-2302 — Preserve terminal diagnostics across Close-to-Next retries (2026-12-21)
+
+Extended the completed-group partial-refund regression: after the retained reservation is successfully released by Close, a subsequent Next must still report the deferred terminal completed-group refund diagnostic. The test also asserts source Close is not replayed. Test execution remains pending.
+
 ## P10-2301 — Cover completed-group partial reservation refund failure (2026-12-21)
 
 Added a regression for clearActiveGroup when ReleaseBytes fails due to a retained-token/aggregate accounting mismatch. It verifies the terminal cleanup diagnostic is recorded, the reservation token retains the exact charge after the active checkpoint is cleared, Close retries the full-token refund without replaying source cleanup, and the historical diagnostic remains observable after recovery. Test execution remains pending.

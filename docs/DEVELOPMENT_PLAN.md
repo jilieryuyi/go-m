@@ -1,3 +1,12 @@
+## P10-2302 — Preserve terminal diagnostics across Close-to-Next retries
+
+- [x] Trace the completed-group refund lifecycle across `clearActiveGroup`, `Close`, and post-close `Next`; terminal and reservation-release diagnostics are cached independently.
+- [x] Extend the existing completed-group refund retry regression to assert post-recovery `Next` still reports the deferred terminal refund diagnostic without replaying source cleanup.
+- [ ] Run gofmt, focused Group tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI; repair any failures.
+- Status: 2/3 checkpoints complete (67%); regression committed, executable validation pending.
+
+See `docs/P10-2302.md`.
+
 ## P10-2301 — Cover completed-group partial reservation refund failure
 
 - [x] Trace `clearActiveGroup` partial refund failure: the active checkpoint is cleared after recording a terminal cleanup diagnostic, while the retained token must remain the sole owner until Close can refund it.

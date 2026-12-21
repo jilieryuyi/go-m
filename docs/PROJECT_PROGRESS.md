@@ -1,3 +1,7 @@
+P10-2302 — Preserve terminal diagnostics across Close-to-Next retries
+
+Extended the existing completed-group refund retry test to cover diagnostic stability through Close recovery followed by Next, and source cleanup idempotency.
+
 P10-2301 — Cover completed-group partial reservation refund failure
 
 Added focused coverage for clearActiveGroup's failed partial refund and subsequent Close recovery. The test checks exact token ownership, stable cleanup diagnostics, and one-time source Close.
