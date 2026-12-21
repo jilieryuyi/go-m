@@ -1075,15 +1075,15 @@
 
 ## P10-2501 — Table.View OnJoin invalid-result side fallback (2026-12-22)
 
-- [x] Trace the two-sided OnJoin dispatch: local fallback prepares the expected output schema, then left and right handlers are attempted in order.
-- [x] Add a colocated regression where the left handler returns a table with the wrong schema and the right handler returns a valid result; assert both callbacks run once and fallback is used only for the schema probe.
-- [ ] Run gofmt, focused Table.View tests, Runtime Unit/full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and repair actionable failures.
-- Status: 2/3 checkpoints complete (67%); regression and tracking committed, validation pending.
+- [x] Compare the proposed unit-level regression with existing M-source integration coverage.
+- [x] Confirm `TestMSourceTableViewOnJoinFallsBackToRightHandlerForLeftSchemaMismatch` already exercises left schema rejection followed by right-handler success; remove the redundant unit-level duplicate.
+- [x] Keep the existing integration regression as the canonical end-to-end coverage; no additional test file or duplicate unit test.
+- Status: superseded by existing integration coverage; no outstanding implementation work.
 
 
 ## P10-2502 — Table.View OnJoin dual-handler rejection fallback (2026-12-22)
 
-- [x] Review the existing OnJoin coverage for permanent errors, invalid schemas, and two-sided dispatch; identify the missing combined case where neither side can handle the operation.
-- [x] Add a colocated regression: left handler returns a permanent error, right handler returns a wrong-schema table, and the local join result is returned after both handlers are attempted.
-- [ ] Run gofmt, focused Table.View tests, Runtime Unit/full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and repair actionable failures.
-- Status: 2/3 checkpoints complete (67%); regression and tracking committed, validation pending.
+- [x] Compare the proposed combined rejection case with existing M-source integration coverage.
+- [x] Confirm `TestMSourceTableViewOnJoinFallsBackLocallyWhenBothHandlersFail` already verifies local fallback when both sides reject handler execution; remove the redundant unit-level duplicate.
+- [x] Retain the existing integration regression as the canonical coverage instead of duplicating it in the helper-level test file.
+- Status: superseded by existing integration coverage; no outstanding implementation work.

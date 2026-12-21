@@ -451,3 +451,10 @@
 - Assertions verify both handlers are attempted exactly once and local fallback is called exactly once for schema preparation.
 - No production code change or new test file. Exact-HEAD formatting/test/CI validation remains pending.
 - P10-2502: 2/3 (67%).
+
+
+## 2026-12-22 follow-up — P10-2501/P10-2502 duplicate coverage review
+
+- Re-audited the two recent helper-level OnJoin tests against the existing M-source integration suite.
+- Found established end-to-end tests for right-handler fallback after left schema mismatch and local fallback when both handlers fail. Removed the redundant helper-level tests to keep same-module coverage focused and avoid growing the test file with overlapping cases.
+- Updated P10-2501 and P10-2502 as superseded by the existing integration regressions; no production change or new test file.

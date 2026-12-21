@@ -341,3 +341,10 @@
 - Added regression for the combined case of left-side permanent handler failure followed by right-side schema rejection, requiring the local join result.
 - Verified by assertions in the test that both callbacks run once and local fallback is used once for output-schema preparation.
 - No production code change or new test file. Validation remains pending.
+
+
+## 2026-12-22 — OnJoin coverage deduplication
+
+- Removed the two recent helper-level OnJoin regressions after confirming existing M-source integration tests already cover the same externally observable fallback cases.
+- Kept the existing integration tests as canonical end-to-end coverage and marked P10-2501/P10-2502 superseded in the development plan.
+- No production code change or new test file.
