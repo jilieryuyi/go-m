@@ -900,3 +900,96 @@ func TestGroupClearActiveGroupRetainsReservationAfterRefundFailure(t *testing.T)
 		t.Fatalf("post-close Next replayed source Close %d times", source.closeCalls)
 	}
 }
+
+
+func TestGroupCloseRetriesNestedEqualityAndGroupReservationIndependently(t *testing.T) {
+	groupContext := NewEvaluationContextWithLimits(nil, 10, 256)
+	groupReservation := newRetainedByteReservation(groupContext)
+	if err := groupReservation.Reserve(64); err != nil {
+		t.Fatalf("reserve Group bytes: %v", err)
+	}
+	// Keep Equality's token on a separate ledger so its successful refund is
+	// independent from the deliberately damaged Group aggregate balance.
+	equalityContext := NewEvaluationContextWithLimits(nil, 10, 256)
+	equalityReservation := newRetainedByteReservation(equalityContext)
+	if err := equalityReservation.Reserve(valueEqualityPairRetainedBytes); err != nil {
+		t.Fatalf("reserve nested Equality frame: %v", err)
+	}
+	if !groupContext.releaseBytes(64) {
+		t.Fatal("failed to inject Group aggregate/token mismatch")
+	}
+
+	childFailure := errors.New("Group nested Equality child cleanup pending")
+	equalityChild := &groupCloseRetryingIterator{failure: childFailure}
+	source := &groupCloseCountingIterator{}
+	iterator := &localGroupStreamingIterator{
+		candidateEquality: &valueEqualityState{
+			pending: []valueEqualityPair{{leftTableIterator: equalityChild}},
+			pendingReservation: equalityReservation,
+		},
+		inner: source,
+		retainedReservation: groupReservation,
+		resourceContext: groupContext,
+	}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, childFailure) ||
+		!strings.Contains(firstErr.Error(), "group retained reservation release") {
+		t.Fatalf("first Close=%v, want nested Equality and Group refund failures", firstErr)
+	}
+	if iterator.candidateEquality == nil || equalityChild.closeCalls != 1 || !equalityChild.pending ||
+		iterator.candidateEquality.pendingReservation != equalityReservation ||
+		equalityReservation.Bytes() != valueEqualityPairRetainedBytes ||
+		iterator.inner != nil || source.closeCalls != 1 {
+		t.Fatalf("first cleanup ownership: equality=%p child=(%d,%t) token=%p/%d source=%p/%d",
+			iterator.candidateEquality, equalityChild.closeCalls, equalityChild.pending,
+			iterator.candidateEquality.pendingReservation, equalityReservation.Bytes(),
+			iterator.inner, source.closeCalls)
+	}
+	if iterator.retainedReservation != groupReservation || groupReservation.Bytes() != 64 ||
+		groupContext.BytesConsumed() != 0 || equalityContext.BytesConsumed() != valueEqualityPairRetainedBytes {
+		t.Fatalf("first ledgers: group token=%p/%d consumed=%d equality consumed=%d",
+			iterator.retainedReservation, groupReservation.Bytes(), groupContext.BytesConsumed(),
+			equalityContext.BytesConsumed())
+	}
+
+	secondErr := iterator.Close()
+	if secondErr == nil || !strings.Contains(secondErr.Error(), "group retained reservation release") ||
+		errors.Is(secondErr, childFailure) {
+		t.Fatalf("second Close=%v, want only Group reservation retry diagnostic", secondErr)
+	}
+	if iterator.candidateEquality != nil || equalityChild.pending || equalityChild.closeCalls != 2 ||
+		equalityReservation.Bytes() != 0 || equalityReservation.Context() != nil ||
+		equalityContext.BytesConsumed() != 0 || source.closeCalls != 1 || iterator.inner != nil {
+		t.Fatalf("second cleanup: equality=%p child=(%d,%t) equality token=%d context=%p consumed=%d source=%d",
+			iterator.candidateEquality, equalityChild.closeCalls, equalityChild.pending,
+			equalityReservation.Bytes(), equalityReservation.Context(), equalityContext.BytesConsumed(),
+			source.closeCalls)
+	}
+	if iterator.retainedReservation != groupReservation || groupReservation.Bytes() != 64 {
+		t.Fatalf("second Close lost Group reservation: owner=%p bytes=%d",
+			iterator.retainedReservation, groupReservation.Bytes())
+	}
+
+	if err := groupContext.consumeBytes(64); err != nil {
+		t.Fatalf("repair Group aggregate balance: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("third Close after Group ledger repair=%v", err)
+	}
+	if iterator.retainedReservation != nil || groupReservation.Bytes() != 0 ||
+		groupReservation.Context() != nil || groupContext.BytesConsumed() != 0 ||
+		iterator.candidateEquality != nil || equalityChild.closeCalls != 2 || source.closeCalls != 1 {
+		t.Fatalf("recovered cleanup: group token=%p/%d context=%p consumed=%d equality=%p child=%d source=%d",
+			iterator.retainedReservation, groupReservation.Bytes(), groupReservation.Context(),
+			groupContext.BytesConsumed(), iterator.candidateEquality, equalityChild.closeCalls, source.closeCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("fourth Close=%v, want idempotent success", err)
+	}
+	if equalityChild.closeCalls != 2 || source.closeCalls != 1 ||
+		groupContext.BytesConsumed() != 0 || equalityContext.BytesConsumed() != 0 {
+		t.Fatalf("idempotent Close replayed cleanup: equality=%d source=%d group=%d equality bytes=%d",
+			equalityChild.closeCalls, source.closeCalls, groupContext.BytesConsumed(), equalityContext.BytesConsumed())
+	}
+}

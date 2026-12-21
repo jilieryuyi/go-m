@@ -1,3 +1,12 @@
+## P10-2358 — Recover nested Group Equality and Group reservation independently (2026-12-21)
+
+- [x] Add a regression in the existing Group close/reservation retry suite with separate Group and Equality accounting ledgers.
+- [x] Verify failed nested Equality cleanup retains its own token while the independent Group refund fails; retry each owner without replaying completed source cleanup.
+- [ ] Run gofmt, focused Group cleanup tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI; fix failures.
+- Status: 2/3 checkpoints complete (67%); executable validation pending.
+
+See `docs/P10-2358.md`.
+
 ## P10-2357 — Retry fused Distinct Equality cleanup without retaining wrapper configuration (2026-12-21)
 
 - [x] Cover ProjectDistinct, FilterProjectDistinct, and FilterThenProjectDistinct in the existing Distinct cleanup suite.
