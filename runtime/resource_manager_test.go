@@ -688,6 +688,13 @@ func TestResourceManagerCloseWaitCanBeCanceled(t *testing.T) {
 	}
 	close(allowCleanup)
 	if err := <-firstDone; err != nil { t.Fatalf("first Close: %v", err) }
+	closeEvents := 0
+	for _, event := range manager.AuditEvents(0) {
+		if event.Action == "manager-close" { closeEvents++ }
+	}
+	if closeEvents != 1 {
+		t.Fatalf("manager-close audit events = %d, want only the first active shutdown", closeEvents)
+	}
 }
 
 // Resource-pool aggregation can turn an acyclic resource graph into a
