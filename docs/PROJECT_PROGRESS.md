@@ -918,3 +918,10 @@
 - Fixed `BuildSegmentRetentionProof` to resolve fenced effects using the shared stream-scoped index, preventing cross-stream sequence collisions from being accepted as the wrong effect or falsely treated as duplicates.
 - Added an explicit mismatch guard when the committer is bound to a different stream. Reused the existing effect-index tests; no new test file.
 - Exact-HEAD CI is still Pending with zero jobs; runner-backed verification is outstanding.
+
+
+## 2026-12-22 — WAL segment proof stream-binding regression
+
+- Added a regression in the existing WAL recovery integration test file to ensure a stream-bound committer cannot construct a segment proof for another stream.
+- The test asserts the precise mismatch diagnostic and exercises the guard before manifest/file access. No production code or new test file was added.
+- The current base workflow #25509 is Pending with zero jobs; the new commit will require its own exact-HEAD validation. No test pass is claimed and the whole-project estimate is unchanged because this is acceptance coverage, not a newly delivered capability.

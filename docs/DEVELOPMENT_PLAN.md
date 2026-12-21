@@ -1926,3 +1926,12 @@
 - [x] Reuse the existing effect-index tests for cross-stream sequence reuse and duplicate detection; keep tests consolidated in the existing retention effect-index test file.
 - [ ] Obtain exact-HEAD unit/race CI evidence and verify the segment-proof integration on the runner.
 - Status: 3/4 checkpoints complete (75%); deterministic source defect fixed, runner-backed validation pending.
+
+
+## P10-2600 — WAL segment proof stream-binding regression (2026-12-22)
+
+- [x] Review the new committer/requested-stream guard in BuildSegmentRetentionProof and confirm it runs before manifest access or segment reads.
+- [x] Add a focused regression to the existing runtime/resource_scheduler_consumer_coordination_wal_recovery_v1_test.go for a committer bound to stream-b asked to prove stream-a.
+- [x] Keep the regression with the existing WAL recovery integration tests; no new test file.
+- [ ] Run gofmt, the focused WAL recovery test, Runtime Unit/Race, and exact-HEAD CI; record runner results without inferring success from queued jobs.
+- Status: 3/4 checkpoints complete (75%); stream-binding regression authored, execution remains pending.

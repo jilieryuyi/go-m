@@ -1115,3 +1115,11 @@
 - Existing `runtime/resource_scheduler_consumer_coordination_wal_retention_effect_index_v1_test.go` already tests stream namespace separation and duplicate detection; reused it rather than adding another test file.
 - This is a source-level deterministic fix; no local Go test execution is available in this environment. Latest exact-HEAD Go Workflow #25508 remains Pending with zero jobs.
 - P10-2599: 3/4 (75%); runner-backed unit/race verification remains open.
+
+
+## 2026-12-22 continuation — P10-2600 WAL segment proof stream binding
+
+- Added a focused integration-level guard regression to the existing WAL recovery test file. It binds the committer to stream-b, requests a proof for stream-a, and asserts the exact mismatch diagnostic is returned before manifest/segment lookup.
+- No production behavior changed and no new test file was created. The test is authored but not executed in this environment.
+- Base HEAD: 8630886485933702b4320c0259c7c48f099e7f49; Go Workflow #25509 / run 50897479034 targets that SHA and is Pending with zero allocated jobs. No test pass is claimed.
+- P10-2600: 3/4 (75%); exact-HEAD focused, Unit and Race verification remains open.

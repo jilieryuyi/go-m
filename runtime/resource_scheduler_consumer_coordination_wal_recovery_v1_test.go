@@ -383,3 +383,35 @@ func TestWALRecoveryV1BuildsRetentionProofFromPersistedAnchorSuffix(t *testing.T
 		t.Fatalf("anchored proof is not deterministic: %x != %x", again.ProofHash, proof.ProofHash)
 	}
 }
+
+// TestWALSegmentRetentionProofRejectsMismatchedCommitterStream protects the
+// stream binding before a segment manifest or file is consulted.
+func TestWALSegmentRetentionProofRejectsMismatchedCommitterStream(t *testing.T) {
+	ctx := context.Background()
+	store, token := newV2OwnershipFixture(t)
+	coordination, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	committer, err := NewResourceRecoveryTaskConsumerWALCommitterV1(&testWALAppenderV1{}, coordination)
+	if err != nil {
+		t.Fatal(err)
+	}
+	committer.StreamID = "stream-b"
+	manifestStore, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(t.TempDir(), "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	recovery := &ResourceRecoveryTaskConsumerWALRecoveryV1{
+		Committer: committer,
+		Resolver: func(ResourceRecoveryTaskConsumerWALFrameV1) (ResourceRecoveryTaskConsumerWALReplayTargetV1, error) {
+			return ResourceRecoveryTaskConsumerWALReplayTargetV1{Token: token, EffectID: "effect"}, nil
+		},
+	}
+
+	_, err = recovery.BuildSegmentRetentionProof(ctx, "stream-a", manifestStore, t.TempDir(), "segment-a")
+	const want = "WAL committer stream ID \"stream-b\" does not match segment proof stream \"stream-a\""
+	if err == nil || err.Error() != want {
+		t.Fatalf("BuildSegmentRetentionProof error = %v, want %q", err, want)
+	}
+}
