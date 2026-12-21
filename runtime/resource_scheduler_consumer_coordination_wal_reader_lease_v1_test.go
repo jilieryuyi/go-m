@@ -575,3 +575,25 @@ func TestWALReaderLeaseV1ConcurrentReleaseRecoversSyncFailure(t *testing.T) {
 		t.Fatalf("lease path after concurrent retry = %v, want not-exist", err)
 	}
 }
+
+
+func TestWALReaderLeaseV1ReleaseQuarantinePreservesReplacement(t *testing.T) {
+ dir:=t.TempDir()
+ lease,err:=AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(dir)
+ if err!=nil{t.Fatal(err)}
+ replacementPath:=filepath.Join(dir,"replacement.lease")
+ replacement:=[]byte("replacement lease must not be unlinked")
+ if err:=os.WriteFile(replacementPath,replacement,0600);err!=nil{t.Fatal(err)}
+ lease.renameFile=func(oldPath,newPath string)error{
+  if err:=os.Remove(oldPath);err!=nil{return err}
+  if err:=os.Rename(replacementPath,oldPath);err!=nil{return err}
+  return os.Rename(oldPath,newPath)
+ }
+ if err:=lease.Release();!errors.Is(err,ErrResourceRecoveryTaskConsumerWALReaderLeaseLostV1) && err==nil {
+  t.Fatal("release unexpectedly succeeded after lease pathname replacement")
+ }
+ matches,err:=filepath.Glob(filepath.Join(dir,".wal-reader-lease-reap-*","reader-*.lease"))
+ if err!=nil||len(matches)!=1{t.Fatalf("replacement quarantine missing: %v err=%v",matches,err)}
+ got,err:=os.ReadFile(matches[0])
+ if err!=nil||!bytes.Equal(got,replacement){t.Fatalf("replacement bytes changed: %q err=%v",got,err)}
+}
