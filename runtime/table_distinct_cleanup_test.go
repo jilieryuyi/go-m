@@ -2,8 +2,8 @@ package runtime
 
 import (
 	"errors"
-	"testing"
 	"strings"
+	"testing"
 )
 
 func TestDistinctCloseReleasesPendingRowAndAllIndexes(t *testing.T) {
