@@ -1451,3 +1451,12 @@
 - Sealed-segment failure cleanup no longer calls os.Remove(path); it preserves partial/orphan files to avoid deleting a replacement entry and retains close errors.
 - Regression coverage was added to the existing Manifest/segment test file; no new test file.
 - Exact-HEAD gofmt/unit/race/vet/fuzz/Unicode/runner-smoke validation remains pending; no pass is claimed.
+
+
+
+## 2026-12-22 continuation — P10-2673 WAL Retention unlink hardening
+
+- WAL retention finalization now atomically moves a candidate into a private quarantine directory, verifies the moved inode against the pre-verified inode, and only then unlinks it.
+- Unexpected replacement inodes are preserved in quarantine and reported rather than deleted.
+- Added regression coverage in the existing finalizer test file; no new test file.
+- Exact-HEAD formatting and test/CI validation remains pending.

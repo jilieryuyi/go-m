@@ -2584,3 +2584,14 @@
 - [x] Add colocated regression coverage for preservation diagnostics and installed-path byte integrity.
 - [ ] Run gofmt, focused WAL segment/Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: 4/5 checkpoints complete (80%); fail-closed implementation and regression committed, runner-backed validation pending.
+
+
+
+## P10-2673 — Quarantine WAL Retention files before unlink (2026-12-22)
+
+- [x] Identify the TOCTOU gap between final Lstat/SameFile and pathname-based unlink in retention finalization.
+- [x] Atomically rename each candidate into a private same-filesystem quarantine directory before unlink.
+- [x] Verify the quarantined inode matches the originally verified segment; preserve unexpected replacements and report their quarantine path.
+- [x] Add a colocated regression for replacement at the quarantine boundary; reuse the existing finalizer test file.
+- [ ] Run gofmt, focused retention/finalizer tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: 4/5 checkpoints complete (80%); runner-backed validation pending.

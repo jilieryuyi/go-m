@@ -1209,3 +1209,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Removed unsafe pathname-based cleanup from sealed-segment creation failures; partial/orphan files are preserved for explicit recovery rather than risking deletion of another inode.
 - Added colocated path-replacement and preservation regressions without adding test files.
 - This storage-integrity increment does not change the whole-project completion estimate. Exact-HEAD validation remains pending.
+
+
+
+## 2026-12-22 — P10-2673 WAL Retention unlink hardening
+
+- Reduced the pathname replacement window in retention cleanup by atomically quarantining each segment before deletion and verifying the moved inode.
+- Unexpected replacement files are retained for operator recovery; they are not unlinked.
+- No new test file was added. Exact-HEAD CI validation is pending.

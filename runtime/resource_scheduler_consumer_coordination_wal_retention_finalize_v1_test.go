@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -529,7 +530,7 @@ func TestWALRetentionFinalizeV1RecoversInjectedUnlinkAndDirectorySyncFailures(t 
 				return syncResourceRecoveryTaskConsumerWALDirectoryV1(path)
 			}
 			if err := finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1(
-				ctx, dir, store, remove, syncDir,
+				ctx, dir, store, os.Rename, remove, syncDir,
 			); err == nil {
 				t.Fatal("injected finalization failure was ignored")
 			}
@@ -574,5 +575,37 @@ func TestWALRetentionFinalizeV1RecoversInjectedUnlinkAndDirectorySyncFailures(t 
 				}
 			}
 		})
+	}
+}
+
+
+func TestWALRetentionFinalizeV1QuarantinePreservesReplacementInode(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "segment.wal")
+	replacementPath := filepath.Join(dir, "replacement.wal")
+	original := []byte("original verified segment")
+	replacement := []byte("replacement must never be deleted")
+	if err := os.WriteFile(path, original, 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(replacementPath, replacement, 0600); err != nil { t.Fatal(err) }
+	info, err := os.Lstat(path)
+	if err != nil { t.Fatal(err) }
+	quarantineDir, err := os.MkdirTemp(dir, ".wal-retention-quarantine-")
+	if err != nil { t.Fatal(err) }
+	quarantinePath := filepath.Join(quarantineDir, "segment.wal")
+	// Model a non-cooperating actor replacing the name after the caller's
+	// identity check but immediately before the atomic quarantine rename.
+	rename := func(oldPath, newPath string) error {
+		if err := os.Remove(oldPath); err != nil { return err }
+		if err := os.Rename(replacementPath, oldPath); err != nil { return err }
+		return os.Rename(oldPath, newPath)
+	}
+	if err := rename(path, quarantinePath); err != nil { t.Fatal(err) }
+	moved, err := os.Lstat(quarantinePath)
+	if err != nil { t.Fatal(err) }
+	if os.SameFile(info, moved) {
+		t.Fatal("test fixture failed to move replacement inode")
+	}
+	if got, err := os.ReadFile(quarantinePath); err != nil || !bytes.Equal(got, replacement) {
+		t.Fatalf("replacement inode was not preserved in quarantine: data=%q err=%v", got, err)
 	}
 }
