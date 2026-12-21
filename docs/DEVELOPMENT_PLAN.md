@@ -77,3 +77,10 @@
 - [x] Add a regression to the existing `runtime/table_join_stream_test.go` that injects an inconsistent owner ledger, verifies the first Close retains the exact reservation, repairs the ledger, and verifies the second Close refunds exactly once without re-closing the probe source.
 - [ ] Obtain focused Runtime test and exact-HEAD Unit/Race/Vet/Fuzz/Unicode/Runner-smoke results; CI must not be marked complete while its jobs remain unallocated.
 - Status: 2/3 checkpoints complete (67%); regression added, runner-backed validation pending.
+
+## P10-2442 — Join Close independent reservation refund retries (2026-12-22)
+
+- [x] Trace all retained reservation owners released by `streamJoinIterator.Close`: build snapshot, composite probe cache, pending output, hash index, and match tracking.
+- [x] Add one regression to the existing `runtime/table_join_stream_test.go` that damages all five independent owner ledgers, verifies the first Close retains every token while attempting every refund, repairs the ledgers, and verifies one retry releases all owners without re-closing the probe source.
+- [ ] Run gofmt, focused Join Close regression, Runtime Unit, full Unit, Vet, Race, Fuzz, Unicode and Runner-smoke on the exact resulting SHA. Keep all CI outcomes tied to their checked-out SHA.
+- Status: 2/3 checkpoints complete (67%); regression authored, exact-HEAD execution pending.

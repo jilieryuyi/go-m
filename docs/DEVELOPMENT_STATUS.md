@@ -32,3 +32,10 @@
 - Ancestor Go #25114 (`f4c86226`) has Unit failure. Its log shows checkout pinned to that ancestor SHA and the Unit job failed after 173.754s with multiple Runtime failures: Equality cleanup retry counts/state, Join retained build/index reservations and source/equality cleanup, right-tail behavior, lazy operator resource budgets, graph impact, and other areas. These failures span multiple modules and are not evidence for a single root cause; they must be reproduced on exact current HEAD before changing code.
 - Unicode validation and Runner/artifact smoke passed on #25114, but Unit failed. Race and Fuzz remained in progress at last readable status; their log blobs subsequently became unavailable, so their outcome is unknown.
 - No test result from #25114 is attributed to `bb9bc142042c6c711a320bfe5f3523c3b4eb512a`; no exact-head pass is claimed. P10-2437 is 3/5 (60%).
+
+## 2026-12-22 continuation — P10-2442 Join Close independent reservation retries
+
+- Added a single regression to the existing `runtime/table_join_stream_test.go` covering independent refunds for all five Join-retained reservation owners. The first Close must preserve each failed token; after repairing the ledgers, the second Close must release all tokens and must not close the probe source twice.
+- No production lifecycle behavior was changed; no new test file was created. Test is authored but has not yet been executed locally or by CI.
+- Current base before this change: `b72757ff4f6aff968eb0d9530f6c76a4e830e3d6`. Go #25129 (`50844123335`) still has Unicode passed, Fuzz in progress, and Runner/Static+Race/Unit queued without allocated jobs. These are not completed exact-head results for the new regression.
+- P10-2442: 2/3 (67%).

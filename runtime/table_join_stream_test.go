@@ -825,3 +825,63 @@ func TestStreamJoinCloseRetriesProbeCacheReservationRefund(t *testing.T) {
 		t.Fatalf("probe source Close calls after retry = %d, want exactly 1", source.closeCalls)
 	}
 }
+
+
+func TestStreamJoinCloseRetriesIndependentReservationRefunds(t *testing.T) {
+	contexts := []*EvaluationContext{
+		NewEvaluationContext(), NewEvaluationContext(), NewEvaluationContext(),
+		NewEvaluationContext(), NewEvaluationContext(),
+	}
+	reservations := make([]*retainedByteReservation, len(contexts))
+	for i, owner := range contexts {
+		reservations[i] = newRetainedByteReservation(owner)
+		if err := reservations[i].Reserve(1); err != nil {
+			t.Fatalf("reserve owner %d: %v", i, err)
+		}
+		if !owner.releaseBytes(1) {
+			t.Fatalf("damage owner %d byte ledger", i)
+		}
+	}
+
+	source := &closeTrackingJoinIterator{}
+	iterator := &streamJoinIterator{
+		left: source,
+		materializedRightReservation: reservations[0],
+		fallbackLeftKeyValuesReservation: reservations[1],
+		outputReservation: reservations[2],
+		indexReservation: reservations[3],
+		matchTrackingReservation: reservations[4],
+	}
+	if err := iterator.Close(); err == nil {
+		t.Fatal("first Close succeeded with five damaged reservation ledgers")
+	}
+	owners := []*retainedByteReservation{
+		iterator.materializedRightReservation, iterator.fallbackLeftKeyValuesReservation,
+		iterator.outputReservation, iterator.indexReservation, iterator.matchTrackingReservation,
+	}
+	for i, owner := range owners {
+		if owner != reservations[i] || owner.Bytes() != 1 {
+			t.Fatalf("first Close lost reservation owner %d: owner=%p bytes=%d", i, owner, owner.Bytes())
+		}
+		if err := contexts[i].consumeBytes(1); err != nil {
+			t.Fatalf("repair owner %d ledger: %v", i, err)
+		}
+	}
+	if !iterator.tableIteratorCleanupPending() { t.Fatal("first Close did not retain pending cleanup") }
+	if source.closeCalls != 1 { t.Fatalf("probe source Close calls = %d, want 1", source.closeCalls) }
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("second Close = %v, want all independent refunds to succeed", err)
+	}
+	owners = []*retainedByteReservation{
+		iterator.materializedRightReservation, iterator.fallbackLeftKeyValuesReservation,
+		iterator.outputReservation, iterator.indexReservation, iterator.matchTrackingReservation,
+	}
+	for i, owner := range owners {
+		if owner != nil || reservations[i].Bytes() != 0 || contexts[i].BytesConsumed() != 0 {
+			t.Fatalf("retry did not release reservation %d: owner=%p token bytes=%d context bytes=%d", i, owner, reservations[i].Bytes(), contexts[i].BytesConsumed())
+		}
+	}
+	if iterator.tableIteratorCleanupPending() { t.Fatal("successful Close retry still reports pending cleanup") }
+	if source.closeCalls != 1 { t.Fatalf("probe source Close calls after retry = %d, want 1", source.closeCalls) }
+}

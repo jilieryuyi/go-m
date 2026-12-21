@@ -30,3 +30,9 @@
 - Unicode and Runner/artifact smoke passed on that ancestor run. Unit failed; Race/Fuzz remained in progress when last queried, and their logs later became unavailable.
 - Current HEAD `bb9bc142042c6c711a320bfe5f3523c3b4eb512a` has Go #25120 Pending with zero Jobs. Exact-head validation remains outstanding; no pass claimed.
 - P10-2437: 3/5 (60%).
+
+## 2026-12-22 — P10-2442 Join Close independent reservation retries
+
+- Added a consolidated Runtime Join regression for five independent reservation refunds during Close, including failed first attempts, owner-ledger repair, successful retry, and exactly-once child closure. Existing test file reused; no test-file proliferation.
+- No production code changed. Exact-head test execution is still required; the preceding workflow #25129 has not allocated Unit or Race jobs and its Fuzz job remains active.
+- P10-2442: 2/3 (67%).
