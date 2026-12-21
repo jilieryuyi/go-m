@@ -9889,7 +9889,6 @@ func TestValidatingIteratorCloseReportsAndRetriesPendingRowRelease(t *testing.T)
 	}
 }
 
-
 func TestNormalizedRowConstructorChargesDeferredValidationStaging(t *testing.T) {
 	columns := []TableColumn{{Name: "id"}, {Name: "label"}}
 	baseline := NewEvaluationContext()
