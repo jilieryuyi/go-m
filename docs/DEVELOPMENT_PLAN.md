@@ -1,3 +1,14 @@
+## P10-2363 — Diagnose incremental graph execution missing member thunk (2026-12-21)
+
+- [x] Reproduce from the maintained incremental-session equivalence fuzz seed on a real GitHub Actions runner.
+- [x] Capture the failing revision, worker count, and execution report; preserve the seed and do not weaken or skip the fuzz campaign.
+- [ ] Trace incremental plan construction, member thunk initialization, and concurrent scheduling for the failing graph.
+- [ ] Add a deterministic regression to the existing incremental graph fuzz/regression test file and fix the underlying runtime defect.
+- [ ] Run focused incremental-session tests, gofmt, Unit Tests, Vet, Race, all maintained Fuzz campaigns, pinned Unicode validation, and exact-HEAD CI.
+- Status: 2/5 checkpoints complete (40%); runtime diagnosis and repair pending.
+
+See `docs/P10-2363.md`.
+
 ## P10-2362 — Bound the unified Join Explain integration fixture (2026-12-21)
 
 - [x] Trace the old Race job's 10-minute timeout to the six-relation, fully connected unified Explain fixture invoking the optimizer with an unlimited frontier.
