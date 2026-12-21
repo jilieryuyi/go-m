@@ -990,3 +990,10 @@
 - A removed or replaced entry is treated as a stale snapshot, preventing false corruption reports after concurrent repair; still-corrupt entries retain deterministic diagnostics.
 - Added colocated regression coverage in runtime/resource_manager_test.go; no new test file. Exact-HEAD tests and CI pending; no pass claimed.
 - P10-2578: 3/4 (75%).
+
+
+## 2026-12-22 continuation — P10-2579 nil-entry diagnostics
+
+- ResourcePool.ResourceStatuses now fills Failure for nil map entries with the same deterministic key-specific diagnostic used by Validate and manager-wide cleanup recovery.
+- Added TestResourcePoolDiagnosticsReportNilEntryFailure in the existing runtime/resource_pool_test.go. No new test file; exact-HEAD execution and CI remain pending.
+- P10-2579: 3/4 (75%).

@@ -680,7 +680,10 @@ func (p *ResourcePool) ResourceStatuses() []ResourcePoolEntryStatus {
 	for _, key := range keys {
 		entry := p.entries[key]
 		if entry == nil {
-			statuses = append(statuses, ResourcePoolEntryStatus{Key: key, State: ResourcePoolEntryInvalid})
+			statuses = append(statuses, ResourcePoolEntryStatus{
+				Key: key, State: ResourcePoolEntryInvalid,
+				Failure: fmt.Sprintf("resource %q has a nil entry", key),
+			})
 			continue
 		}
 		if entry.key != key {

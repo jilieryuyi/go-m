@@ -1734,3 +1734,12 @@
 - [x] Add TestResourceManagerRecoveryCorruptionSnapshotIgnoresConcurrentRepair beside the existing ResourceManager tests, covering both nil and mismatched-entry snapshots and their repaired/removed forms.
 - [ ] Run gofmt, focused regression, ResourceManager/ResourcePool tests, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI logs and repair actionable failures.
 - Status: 3/4 checkpoints complete (implementation and colocated regression committed; exact-HEAD execution and CI validation pending).
+
+
+## P10-2579 — Nil-entry status diagnostics (2026-12-22)
+
+- [x] Align ResourcePool.ResourceStatuses nil-entry output with its invalid state and the deterministic error already returned by Validate and manager-wide cleanup recovery.
+- [x] Populate the status Failure field with the actual map key in the nil-entry diagnostic.
+- [x] Add TestResourcePoolDiagnosticsReportNilEntryFailure beside existing ResourcePool diagnostics tests; no new test file.
+- [ ] Run gofmt, focused regression, ResourcePool/ResourceManager tests and exact-HEAD CI; repair actionable failures.
+- Status: 3/4 checkpoints complete (implementation and colocated regression committed; execution and CI validation pending).

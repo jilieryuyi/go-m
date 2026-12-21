@@ -743,3 +743,9 @@
 - Prevented manager-wide cleanup recovery from reporting stale nil/mismatched-entry diagnostics after another goroutine has repaired or replaced the affected pool slot.
 - Revalidation is performed under the pool mutex against the exact captured entry identity. Regression tests reuse runtime/resource_manager_test.go.
 - Exact-HEAD tests and CI validation pending; no test pass claimed.
+
+
+## 2026-12-22 — P10-2579 nil-entry status diagnostics
+
+- Aligned nil-entry ResourcePool status snapshots with validation and manager recovery diagnostics by populating the Failure field rather than returning an unexplained Invalid state.
+- Added a colocated ResourcePool regression test; no new test file. Exact-HEAD tests and CI pending.

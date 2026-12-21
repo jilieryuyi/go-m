@@ -1855,3 +1855,21 @@ func TestResourcePoolDiagnosticsRejectMismatchedEntryKeys(t *testing.T) {
 		t.Fatalf("Release error = %v, want mismatched-key diagnostic", err)
 	}
 }
+
+
+func TestResourcePoolDiagnosticsReportNilEntryFailure(t *testing.T) {
+	pool := NewResourcePool()
+	pool.mu.Lock()
+	pool.entries["broken"] = nil
+	pool.mu.Unlock()
+
+	statuses := pool.ResourceStatuses()
+	if len(statuses) != 1 || statuses[0].Key != "broken" ||
+		statuses[0].State != ResourcePoolEntryInvalid ||
+		statuses[0].Failure != `resource "broken" has a nil entry` {
+		t.Fatalf("resource statuses = %+v, want invalid nil-entry status with diagnostic", statuses)
+	}
+	if err := pool.Validate(); err == nil || !strings.Contains(err.Error(), `resource "broken" has a nil entry`) {
+		t.Fatalf("Validate error = %v, want matching nil-entry diagnostic", err)
+	}
+}
