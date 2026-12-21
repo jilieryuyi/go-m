@@ -1179,14 +1179,33 @@ func TestWALRetentionQuarantineRecoveryRejectsDuplicateCandidatesV1(t *testing.T
 	if err == nil || found {
 		t.Fatalf("ambiguous duplicate candidates should fail closed: found=%v err=%v", found, err)
 	}
+	// A non-regular path with the same basename is also an ambiguous
+	// candidate and must be counted during the read-only preflight.
+	nonRegularDir := filepath.Join(dir, ".wal-retention-quarantine-three")
+	if err := os.Mkdir(nonRegularDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	nonRegularCandidate := filepath.Join(nonRegularDir, segment.FileName)
+	if err := os.Mkdir(nonRegularCandidate, 0700); err != nil {
+		t.Fatal(err)
+	}
+	// Re-run with the third candidate present: no regular candidate, directory
+	// candidate, or unrelated empty directory may be changed.
+	found, err = recoverQuarantinedWALRetentionSegmentV1(
+		dir, segment, os.Rename, os.Remove,
+		syncResourceRecoveryTaskConsumerWALDirectoryV1,
+	)
+	if err == nil || found {
+		t.Fatalf("regular plus non-regular duplicate candidates should fail closed: found=%v err=%v", found, err)
+	}
 	for _, path := range paths {
 		got, readErr := os.ReadFile(path)
-		if readErr != nil {
-			t.Fatalf("ambiguous candidate %q was removed: %v", path, readErr)
+		if readErr != nil || !bytes.Equal(got, data) {
+			t.Fatalf("ambiguous regular candidate %q was changed: data=%q err=%v", path, got, readErr)
 		}
-		if !bytes.Equal(got, data) {
-			t.Fatalf("ambiguous candidate %q changed: %q", path, got)
-		}
+	}
+	if info, statErr := os.Lstat(nonRegularCandidate); statErr != nil || !info.IsDir() {
+		t.Fatalf("ambiguous non-regular candidate was changed: info=%v err=%v", info, statErr)
 	}
 	if info, statErr := os.Lstat(emptyDir); statErr != nil || !info.IsDir() {
 		t.Fatalf("ambiguous preflight should preserve even stale empty quarantine directories: info=%v err=%v", info, statErr)
