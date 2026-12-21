@@ -104,7 +104,6 @@ func TestMSourceNestedJoinExpandRetriesTransientNestedPayload(t *testing.T) {
 	}
 }
 
-
 // P10-1867 exercises two independent cancellation boundaries in one
 // NestedJoin -> ExpandTableColumn iterator. The first row must be delivered
 // exactly once before the second row is allowed to suspend and resume.
@@ -196,7 +195,6 @@ func TestMSourceNestedJoinExpandResumesAcrossRepeatedContextCancellations(t *tes
 		t.Fatalf("final Next=(ok=%t, err=%v), want EOF", ok, err)
 	}
 }
-
 
 // P10-1869 composes three distinct suspension points across the complete
 // M NestedJoin -> Expand -> Filter -> Group execution chain.
@@ -307,7 +305,6 @@ func TestMSourceNestedJoinExpandFilterGroupResumesAcrossThreeContexts(t *testing
 		t.Fatalf("EOF=(ok=%t, err=%v), want clean exhaustion", ok, err)
 	}
 }
-
 
 // P10-2403 verifies that NestedJoin publishes the nested table schema without
 // eagerly revalidating every nested payload field. The right input has already
