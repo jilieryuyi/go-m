@@ -2,21 +2,29 @@ name: Temporary MatchingRows formatter
 on:
   push:
     branches: [main]
+    paths:
+      - .github/workflows/temp-matching-rows-gofmt.yml
 permissions:
-  contents: read
+  contents: write
 jobs:
   format:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: true
       - uses: actions/setup-go@v5
         with:
           go-version: '1.22.x'
-      - run: gofmt -w runtime/table_matching_rows.go runtime/table_matching_rows_cancel_boundary_test.go
-      - uses: actions/upload-artifact@v4
-        with:
-          name: matching-rows-gofmt
-          path: |
-            runtime/table_matching_rows.go
-            runtime/table_matching_rows_cancel_boundary_test.go
-          retention-days: 1
+      - name: Format MatchingRows sources
+        run: |
+          set -eu
+          gofmt -w runtime/table_matching_rows.go runtime/table_matching_rows_cancel_boundary_test.go
+          if ! git diff --quiet -- runtime/table_matching_rows.go runtime/table_matching_rows_cancel_boundary_test.go; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add runtime/table_matching_rows.go runtime/table_matching_rows_cancel_boundary_test.go
+            git commit -m "Format MatchingRows sources"
+            git push origin HEAD:main
+          fi
