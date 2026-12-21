@@ -1,3 +1,10 @@
+## P10-2283 — Combined Table read and reservation retry (2026-12-21)
+
+- Added `TestValueEqualityTableBufferedRowsSurviveReadAndReservationRetries` to the existing generated-List/Table equality chain test file.
+- The test first buffers the left row while the right iterator returns a transient error, then retries with an undersized byte budget so the right row is buffered but child-frame reservation fails. It asserts the parent index remains unchanged, neither row is discarded, and a healthy Context completes equality without replaying either successful row read.
+- Test commits: `adbbeb0d2f0c869e3a94a64a756731811e48df30`, `8c810afafd33a8e96beea748600077ff08257859`.
+- P10-2283 is now 5/6 checkpoints (83%); executable validation remains pending. No new test file was added.
+
 ## P10-2283 — Table child-frame reservation retry (2026-12-21)
 
 - Added `TestValueEqualityTableChildReservationFailurePreservesBufferedRows` to the existing `runtime/evaluator_value_equality_generator_table_chain_test.go`.
