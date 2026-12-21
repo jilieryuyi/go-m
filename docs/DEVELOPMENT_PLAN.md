@@ -1103,3 +1103,11 @@
 - [x] Add the complementary case where the in-flight retry fails and a waiting retry takes ownership, succeeds, and removes the failed entry.
 - [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit/full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (67%); regression and tracking committed, exact-HEAD validation pending.
+
+
+## P10-2505 — ResourcePool Close cleans idle entries beside active leases (2026-12-22)
+
+- [x] Review Close behavior when one pool contains both leased and independently retryable failed-cleanup entries.
+- [x] Add a colocated regression proving Close retries the idle failed entry, reports ErrResourcePoolBusy for the active lease, and permits final release/Close.
+- [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit/full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, exact-HEAD validation pending.

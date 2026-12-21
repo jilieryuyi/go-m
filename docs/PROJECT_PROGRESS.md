@@ -361,3 +361,9 @@
 
 - Added the complementary concurrency path: first retry blocks then fails; a waiting retry takes over, succeeds, and leaves no retained status.
 - Kept coverage in runtime/resource_pool_test.go. P10-2504: 2/3 (67%); exact-HEAD CI validation pending.
+
+
+## 2026-12-22 — P10-2505 partial ResourcePool Close
+
+- Added a mixed-state shutdown regression: cleanup recovery proceeds for an idle failed entry despite another key retaining an active lease; Close reports busy until the lease is released.
+- Kept the test colocated in runtime/resource_pool_test.go. P10-2505: 2/3 (67%); exact-HEAD validation pending.

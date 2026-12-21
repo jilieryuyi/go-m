@@ -76,6 +76,62 @@ func TestResourcePoolCloseRejectsActiveLeasesAndClosesPool(t *testing.T) {
 	if cleaned.Load() != 1 { t.Fatalf("cleanup calls = %d, want 1", cleaned.Load()) }
 }
 
+// Closing a pool must clean independent idle entries even when another key is leased.
+func TestResourcePoolCloseCleansIdleEntriesWhileOtherLeaseIsActive(t *testing.T) {
+	pool := NewResourcePool()
+	var activeCleanupCalls, failedCleanupCalls atomic.Int32
+
+	activeLease, _, err := pool.Acquire(context.Background(), "active", func(context.Context) (any, func(context.Context) error, error) {
+		return "active-value", func(context.Context) error {
+			activeCleanupCalls.Add(1)
+			return nil
+		}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	failedLease, _, err := pool.Acquire(context.Background(), "idle-failed", func(context.Context) (any, func(context.Context) error, error) {
+		return "failed-value", func(context.Context) error {
+			if failedCleanupCalls.Add(1) == 1 {
+				return errors.New("initial cleanup failure")
+			}
+			return nil
+		}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := failedLease.Release(context.Background()); err == nil {
+		t.Fatal("expected initial cleanup failure")
+	}
+
+	if err := pool.Close(context.Background()); !errors.Is(err, ErrResourcePoolBusy) {
+		t.Fatalf("Close error = %v, want ErrResourcePoolBusy", err)
+	}
+	if got := failedCleanupCalls.Load(); got != 2 {
+		t.Fatalf("idle failed cleanup calls = %d, want retry during Close", got)
+	}
+	if got := activeCleanupCalls.Load(); got != 0 {
+		t.Fatalf("active resource cleanup calls = %d, want 0 before lease release", got)
+	}
+	stats := pool.Stats()
+	if !stats.Closed || stats.Entries != 1 || stats.ActiveLeases != 1 || stats.FailedCleanup != 0 {
+		t.Fatalf("stats after partial Close = %+v, want only the active lease retained", stats)
+	}
+	if err := activeLease.Release(context.Background()); err != nil {
+		t.Fatalf("release active lease after Close: %v", err)
+	}
+	if got := activeCleanupCalls.Load(); got != 1 {
+		t.Fatalf("active cleanup calls = %d, want 1", got)
+	}
+	if err := pool.Close(context.Background()); err != nil {
+		t.Fatalf("final Close: %v", err)
+	}
+	if stats := pool.Stats(); stats.Entries != 0 || !stats.Closed {
+		t.Fatalf("final stats = %+v, want closed empty pool", stats)
+	}
+}
+
 func TestResourcePoolCanceledWaiterDoesNotCreateDuplicate(t *testing.T) {
 	pool := NewResourcePool()
 	entered := make(chan struct{})

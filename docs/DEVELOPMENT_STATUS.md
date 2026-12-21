@@ -472,3 +472,10 @@
 - Added a colocated regression for a second RetryCleanup caller waiting behind a failed in-flight retry. The waiter must wake, perform the next cleanup attempt, and remove the entry after successful recovery.
 - Existing successful-retry and canceled-waiter cases remain unchanged; no production code or additional test file.
 - Exact-HEAD validation pending.
+
+
+## 2026-12-22 follow-up — P10-2505 partial ResourcePool Close
+
+- Added coverage for a pool containing an active lease and a separate idle failed-cleanup entry. Close must retry the idle entry while returning ErrResourcePoolBusy for the active lease.
+- The test also verifies the active lease can be released after Close and a subsequent Close completes cleanly.
+- Test remains in runtime/resource_pool_test.go; no production change or new file. Exact-HEAD CI validation pending.
