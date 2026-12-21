@@ -1970,3 +1970,52 @@ func TestWALRetentionRecoveryProcessesMultipleSegmentsInOneQuarantineDirectoryV1
 		t.Fatalf("empty quarantine directory remains after all candidates recovered: %v", err)
 	}
 }
+
+func TestWALRetentionRecoveryStopsAtCorruptGroupedCandidateV1(t *testing.T) {
+	dir := t.TempDir()
+	quarantineDir := filepath.Join(dir, ".wal-retention-quarantine-mixed")
+	if err := os.Mkdir(quarantineDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	firstData := []byte("first valid grouped segment")
+	secondExpected := []byte("second immutable expected bytes")
+	secondCorrupt := []byte("second candidate has been corrupted")
+	segments := []ResourceRecoveryTaskConsumerWALSegmentV1{
+		{
+			ID: "grouped-valid-first", FileName: "first.wal",
+			ByteSize: uint64(len(firstData)), SHA256: sha256.Sum256(firstData),
+		},
+		{
+			ID: "grouped-corrupt-second", FileName: "second.wal",
+			ByteSize: uint64(len(secondExpected)), SHA256: sha256.Sum256(secondExpected),
+		},
+	}
+	if err := os.WriteFile(filepath.Join(quarantineDir, segments[0].FileName), firstData, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(quarantineDir, segments[1].FileName), secondCorrupt, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	removed, err := recoverQuarantinedWALRetentionSegmentV1(
+		dir, segments[0], os.Rename, os.Remove, syncResourceRecoveryTaskConsumerWALDirectoryV1,
+	)
+	if err != nil || !removed {
+		t.Fatalf("first valid candidate was not recovered: removed=%v err=%v", removed, err)
+	}
+
+	removed, err = recoverQuarantinedWALRetentionSegmentV1(
+		dir, segments[1], os.Rename, os.Remove, syncResourceRecoveryTaskConsumerWALDirectoryV1,
+	)
+	if err == nil || removed {
+		t.Fatalf("corrupt later candidate must fail closed: removed=%v err=%v", removed, err)
+	}
+	if _, err := os.Lstat(filepath.Join(quarantineDir, segments[0].FileName)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("already recovered first candidate reappeared: %v", err)
+	}
+	got, readErr := os.ReadFile(filepath.Join(quarantineDir, segments[1].FileName))
+	if readErr != nil || !bytes.Equal(got, secondCorrupt) {
+		t.Fatalf("corrupt second candidate was not preserved: data=%q err=%v", got, readErr)
+	}
+}
