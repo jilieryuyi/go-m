@@ -119,18 +119,26 @@ func TestResourcePoolFactoryPanicWakesAllWaitersAndSharesRetry(t *testing.T) {
 		t.Fatal("initial factory did not start")
 	}
 
+	waiterObserved := make([]chan struct{}, waiters)
 	for i := 0; i < waiters; i++ {
-		go func() {
-			lease, value, err := pool.Acquire(context.Background(), "panic-many-waiters", func(context.Context) (any, func(context.Context) error, error) {
+		waiterObserved[i] = make(chan struct{})
+		ctx := resourcePoolWaitObservedContext{Context: context.Background(), observed: waiterObserved[i]}
+		go func(ctx context.Context) {
+			lease, value, err := pool.Acquire(ctx, "panic-many-waiters", func(context.Context) (any, func(context.Context) error, error) {
 				fallbackFactories.Add(1)
 				return "shared-after-panic", func(context.Context) error { cleanups.Add(1); return nil }, nil
 			})
 			results <- acquireResult{lease: lease, value: value, err: err}
-		}()
+		}(ctx)
 	}
-	// Allow all same-key callers to observe the in-flight creation before it
-	// fails and broadcasts the state change.
-	time.Sleep(20 * time.Millisecond)
+	// Release the initial factory only after every waiter has entered the wait branch.
+	for i, observed := range waiterObserved {
+		select {
+		case <-observed:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("waiter %d did not enter the in-flight wait", i)
+		}
+	}
 	close(finishFactory)
 	if err := <-firstDone; err == nil || !strings.Contains(err.Error(), "resource factory panic: initial factory panic") {
 		t.Fatalf("initial Acquire error = %v, want recovered panic", err)

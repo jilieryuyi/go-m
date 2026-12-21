@@ -1175,3 +1175,9 @@
 
 - Added a deterministic regression using a context wrapper that signals when Acquire evaluates Done while waiting on an in-flight factory. The waiter is canceled and observed to return before the factory panics; its fallback factory must never run and the pool must return to a valid empty state.
 - Added the case to the existing ResourcePool test file; no production changes or new test files. Runner-backed validation remains pending.
+
+
+## P10-2608 — Deterministic ResourcePool multi-waiter panic synchronization
+
+- Removed the 20ms scheduling assumption from P10-2606. Each of the 12 waiters now has an observed context; the initial factory is released only after every caller evaluates Done while waiting on the in-flight entry.
+- Updated the existing ResourcePool test only; no new files or production changes. Runner-backed validation remains pending.

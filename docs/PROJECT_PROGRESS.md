@@ -971,3 +971,8 @@
 ## 2026-12-22 — ResourcePool canceled waiter during factory panic
 
 - Added deterministic coverage for cancellation of a caller already waiting on a panicking factory. The test checks cancellation precedence, no fallback creation, panic recovery cleanup of the creating entry and final invariants. Authored, not executed.
+
+
+## 2026-12-22 — Deterministic multi-waiter synchronization
+
+- Hardened the 12-waiter ResourcePool factory-panic regression by synchronizing on every caller entering the in-flight wait branch instead of sleeping for an arbitrary duration. Authored, not executed.

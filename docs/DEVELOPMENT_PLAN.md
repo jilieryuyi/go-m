@@ -2000,3 +2000,11 @@
 - [x] Verify the canceled waiter returns before the factory panics, does not invoke its fallback factory, and panic recovery removes the creating entry.
 - [ ] Run gofmt, focused ResourcePool tests, Runtime Unit/Race and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); regression authored, execution pending.
+
+
+## P10-2608 — Deterministic ResourcePool multi-waiter panic synchronization (2026-12-22)
+
+- [x] Replace timing-based waiter readiness with per-waiter context observation channels.
+- [x] Hold the initial factory until all 12 waiters have entered the in-flight wait branch.
+- [ ] Run gofmt, focused ResourcePool tests, Runtime Unit/Race and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); synchronization hardening authored, execution pending.
