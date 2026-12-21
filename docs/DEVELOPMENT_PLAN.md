@@ -181,5 +181,5 @@
 - [x] Inspect the active Go workflow concurrency policy and confirm `cancel-in-progress: false` does not preserve every pending run: GitHub retains one pending run per concurrency group, and a newer pending run replaces the older pending run.
 - [x] Retrieve completed run #25129 (`50844123335`) job logs and classify its Unit and Race failures. The run validates ancestor SHA `b72757ff4f6aff968eb0d9530f6c76a4e830e3d6`, not current main; failures span Join/right-tail ownership, fused pipeline lifecycle, projection/sort budgets, graph impact, and other Runtime contracts.
 - [x] Confirm #25129 Unicode, Runner smoke and configured Fuzz jobs passed; Unit and Static analysis/Race failed. Do not attribute those outcomes to current main.
-- [ ] Obtain runner-backed results for exact current HEAD `346bb2b8330dd06e9de8f13686883a26217e1095`, then fix reproducible failures in small module-scoped batches and rerun.
+- [ ] Obtain runner-backed results for the exact current `main` HEAD at validation time (never substitute an ancestor run), then fix reproducible failures in small module-scoped batches and rerun.
 - Status: 3/4 checkpoints complete (75%); CI evidence reconciled, exact-current-head validation still pending.
