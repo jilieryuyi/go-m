@@ -114,3 +114,11 @@
 - No new test file and no production change; this is focused contract coverage for the P10-2458 dispatch path.
 - Formatting, focused execution and exact-HEAD CI remain pending; no pass is claimed.
 - P10-2459: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2460 Table.View OnSort comparer fallback
+
+- Added an M-source regression beside existing OnSort interception/fallback cases. The handler deliberately fails; Table.Sort must fall back locally while retaining its optional custom comparer.
+- The test uses mixed-case text whose order differs under the default ordinal comparison, making comparer forwarding observable.
+- No production code change and no new test file. Focused execution and exact-HEAD CI remain pending.
+- P10-2460: 2/3 (67%).

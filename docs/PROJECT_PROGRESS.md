@@ -108,3 +108,11 @@
 - This strengthens the standard-library dispatch acceptance criteria without changing production behavior or adding a test file.
 - Current validation remains blocked by GitHub Actions runner allocation; the new test is authored but not reported as executed.
 - P10-2459: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2460 Table.View OnSort comparer fallback
+
+- Added coverage that an OnSort folding failure falls back to local sorting without dropping Table.Sort's optional defaultComparer.
+- Kept the regression in the existing M-source Table.View integration file; no production change or extra test file.
+- CI run #25176 for the previous HEAD was still Pending with zero Jobs at review time. New commit validation remains pending; no pass is claimed.
+- P10-2460: 2/3 (67%).

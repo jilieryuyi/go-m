@@ -353,6 +353,21 @@ func TestMSourceTableViewOnSortReceivesNormalizedCriteria(t *testing.T) {
 	}
 }
 
+func TestMSourceTableViewOnSortFailurePreservesDefaultComparer(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[key = "b"], [key = "A"]}),
+		view = Table.View(base, [OnSort = (criteria as list) => error "folding unavailable"]),
+		sorted = Table.Sort(view, {{"key", Order.Ascending}},
+			(left as text, right as text) =>
+				if left < right then -1 else if left > right then 1 else 0)
+	in
+		Table.FirstValue(Table.SelectColumns(sorted, {"key"}))[key]`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if got, ok := value.Text(); !ok || got != "A" {
+		t.Fatalf("OnSort fallback with default comparer=%v, want A", value)
+	}
+}
+
 func TestMSourceTableViewOnSortFailureFallsBackToLocalOperation(t *testing.T) {
 	source := `let
 		base = Table.FromRecords({[id = 3], [id = 1], [id = 2]}),

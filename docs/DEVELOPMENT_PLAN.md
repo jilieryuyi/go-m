@@ -234,3 +234,11 @@
 - [x] Add an M-source regression to the existing `runtime/m_source_table_view_integration_test.go` asserting the callback receives a list of records with `Name` and `Order` fields and the requested ascending order.
 - [ ] Run gofmt, the focused Table.View OnSort tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA.
 - Status: 2/3 checkpoints complete (67%); criteria-shape regression and plan tracking committed, execution remains pending.
+
+
+## P10-2460 — Table.View OnSort fallback preserves default comparer (2026-12-22)
+
+- [x] Trace Table.Sort's Table.View dispatch and confirm the local fallback closure captures the optional default comparer.
+- [x] Add an M-source regression in the existing Table.View integration test file: make OnSort fail to fold, supply a case-sensitive text comparer, and assert local fallback ordering uses that comparer.
+- [ ] Run gofmt, focused Table.View/Sort tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting SHA.
+- Status: 2/3 checkpoints complete (67%); regression and plan tracking committed, execution pending.
