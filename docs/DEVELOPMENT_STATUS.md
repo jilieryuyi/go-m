@@ -3671,3 +3671,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - The fixture is a valid Go interpreted string containing a literal JSON `\\u212A` escape. The test remains in the existing strict-journal test file.
 - Commits: `5c314071813fd0dd7f8ebbe724be6a0a8f816069` added the case; `b20185a7887934d2ba0a5356e81eeb6ee13c6f6b` corrected its Go string quoting before recording it here.
 - Latest test commit has no associated Push workflow run record at inspection. Focused test, gofmt and all CI gates remain unverified; no pass is claimed.
+
+
+## P10-2396 pinned lifecycle-gate directory (2026-12-21)
+
+- Fixed a path-replacement side effect in lifecycle-gate acquisition. The implementation now opens and pins the validated directory (`O_DIRECTORY|O_NOFOLLOW`), verifies the opened inode, opens `.wal-writer-lifecycle.gate` with `openat` relative to the pinned descriptor, and syncs that pinned directory descriptor.
+- The existing directory-replacement test now verifies the gate is created only in the originally pinned directory and that the replacement directory remains untouched. No new test file was added.
+- Commits: `b6b40fe24af66caeb1a81209a048281ff217816e` (implementation), `e1f162c84b92569d20efa2d21fc16ea47d4e959f` (regression test).
+- `gofmt`, focused tests, race tests and full CI have not been executed in this environment; do not treat this change as validated until hosted CI reports completion.
