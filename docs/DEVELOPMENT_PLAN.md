@@ -5,7 +5,7 @@
 - [x] Verify a cancelled closed-Next caller still receives the pending leaf cleanup diagnostic, repeated Next preserves error identity, and Next does not retry Close.
 - [x] Verify a later explicit Close completes cleanup, detaches every layer, and does not replay the completed leaf callback.
 - [ ] Run gofmt, focused cleanup-chain tests, runtime/full tests, race, vet, fuzz, pinned Unicode checks, and exact-HEAD CI.
-- Status: regression committed; executable validation pending.
+- Status: 4/5 checkpoints complete (80%); regression committed in `8b6da390`, exact-HEAD Push run `50709746958` is pending with zero jobs, so executable validation remains unverified.
 
 ## P10-2273 — Contain Expand cleanup-state probe panics
 
