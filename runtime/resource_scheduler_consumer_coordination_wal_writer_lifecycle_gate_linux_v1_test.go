@@ -125,3 +125,25 @@ func TestWALWriterLifecycleGateV1RejectsHardLinkedGate(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if string(data) != "preserve" { t.Fatalf("hard-link target was modified: %q", data) }
 }
+
+
+func TestWALWriterLifecycleGateV1RejectsDirectoryReplacementDuringAcquire(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "wal")
+	moved := filepath.Join(root, "wal-original")
+	if err := os.Mkdir(dir, 0700); err != nil { t.Fatal(err) }
+
+	_, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateWithHookV1(dir, func() error {
+		if err := os.Rename(dir, moved); err != nil { return err }
+		return os.Mkdir(dir, 0700)
+	})
+	if err == nil {
+		t.Fatal("directory replacement between validation and gate open was accepted")
+	}
+	if _, err := os.Lstat(filepath.Join(moved, resourceRecoveryTaskConsumerWALWriterLifecycleGateNameV1)); !os.IsNotExist(err) {
+		t.Fatalf("gate was unexpectedly created in the originally validated directory: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, resourceRecoveryTaskConsumerWALWriterLifecycleGateNameV1)); err != nil {
+		t.Fatalf("replacement directory gate should be left untouched after rejection: %v", err)
+	}
+}
