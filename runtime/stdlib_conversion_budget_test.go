@@ -18,10 +18,18 @@ func evalBudgetedM(t *testing.T, source string, ctx *EvaluationContext) (Value, 
 }
 
 func TestListBufferChargesOutputStorage(t *testing.T) {
+    // Construct the source outside the measured evaluation so this assertion
+    // covers only List.Buffer's independent output allocation.
+    program, diagnostics := parser.Parse("List.Buffer(input)")
+    if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+    environment := NewEnvironment(nil)
+    if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
+    if err := environment.Define("input", ListValue(NumberFromInt64(1), NumberFromInt64(2))); err != nil { t.Fatal(err) }
+
     ctx := NewEvaluationContextWithLimits(nil, 10, 47)
-    _, err := evalBudgetedM(t, "List.Buffer({1, 2})", ctx)
+    _, err := NewEvaluator().EvaluateWithContext(program.Expression, environment, ctx)
     if !errors.Is(err, ErrEvaluationByteLimit) { t.Fatalf("error = %v, want byte budget error", err) }
-    if got := ctx.BytesConsumed(); got != 24 { t.Fatalf("bytes consumed = %d, want 24 (first buffered item only)", got) }
+    if got := ctx.BytesConsumed(); got != 24 { t.Fatalf("bytes consumed = %d, want 24 (first backing allocation only)", got) }
 }
 
 func TestTableFromRowsChargesOutputStorage(t *testing.T) {

@@ -360,7 +360,7 @@ func TestListBufferResumesAfterOutputBudgetFailure(t *testing.T) {
 	}
 	list := Value{kind: KindList, listGenerator: source}
 
-	limited := NewEvaluationContextWithLimits(nil, 10, 24)
+	limited := NewEvaluationContextWithLimits(nil, 10, 48)
 	if _, err := listBufferValue(list, limited); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("limited buffer error = %v, want byte limit", err)
 	}
@@ -368,7 +368,7 @@ func TestListBufferResumesAfterOutputBudgetFailure(t *testing.T) {
 		t.Fatalf("source generated %d items before budget failure, want 2 (including pending item)", generated)
 	}
 
-	retry := NewEvaluationContextWithLimits(nil, 10, 128)
+	retry := NewEvaluationContextWithLimits(nil, 10, 240)
 	buffered, err := listBufferValue(list, retry)
 	if err != nil {
 		t.Fatalf("retry List.Buffer: %v", err)

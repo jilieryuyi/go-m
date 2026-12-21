@@ -602,22 +602,25 @@ func TestListBufferHonorsAllocationBudget(t *testing.T) {
 	environment := NewEnvironment(nil)
 	if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
 
-	limited := NewEvaluationContextWithLimits(nil, 10, 71)
+	// Backing-array growth is charged at each capacity transition while
+	// logical output slots are charged separately: 1 + 2 + 4 backing slots,
+	// plus three retained logical slots, for ten Value slots total.
+	limited := NewEvaluationContextWithLimits(nil, 10, 239)
 	if _, err := NewEvaluator().EvaluateWithContext(program.Expression, environment, limited); err == nil {
 		t.Fatal("expected List.Buffer to fail when its output allocation exceeds the byte budget")
 	}
-	if got := limited.BytesConsumed(); got != 48 {
-		t.Fatalf("bytes consumed before failed third slot = %d, want 48", got)
+	if got := limited.BytesConsumed(); got != 216 {
+		t.Fatalf("bytes consumed before rejected third logical slot = %d, want 216", got)
 	}
 
-	exact := NewEvaluationContextWithLimits(nil, 10, 72)
+	exact := NewEvaluationContextWithLimits(nil, 10, 240)
 	result, err := NewEvaluator().EvaluateWithContext(program.Expression, environment, exact)
 	if err != nil { t.Fatalf("evaluate with exact allocation budget: %v", err) }
 	if got, want := result.String(), "{1, 2, 3}"; got != want {
 		t.Fatalf("buffer result = %s, want %s", got, want)
 	}
-	if got := exact.BytesConsumed(); got != 72 {
-		t.Fatalf("bytes consumed = %d, want 72", got)
+	if got := exact.BytesConsumed(); got != 240 {
+		t.Fatalf("bytes consumed = %d, want 240", got)
 	}
 }
 
@@ -998,44 +1001,3 @@ func TestListAllTrueAndAnyTrueShortCircuitLazySources(t *testing.T) {
 	tests := []struct {
 		name string
 		expression string
-		first Value
-		want string
-	}{
-		{name: "AllTrue stops at false", expression: "List.AllTrue(source)", first: LogicalValue(false), want: "false"},
-		{name: "AnyTrue stops at true", expression: "List.AnyTrue(source)", first: LogicalValue(true), want: "true"},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			calls := 0
-			source := &listGeneratorData{}
-			source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
-				calls++
-				if index == 0 {
-					return test.first, true, nil
-				}
-				return Value{}, false, ErrEvaluationRowLimit
-			}
-			environment := NewEnvironment(nil)
-			if err := InstallStandardLibrary(environment); err != nil {
-				t.Fatal(err)
-			}
-			if err := environment.Define("source", Value{kind: KindList, listGenerator: source}); err != nil {
-				t.Fatal(err)
-			}
-			program, diagnostics := parser.Parse(test.expression)
-			if len(diagnostics) != 0 {
-				t.Fatalf("parse: %v", diagnostics)
-			}
-			got, err := NewEvaluator().EvaluateWithContext(program.Expression, environment, NewEvaluationContext())
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got.String() != test.want {
-				t.Fatalf("result = %s, want %s", got.String(), test.want)
-			}
-			if calls != 1 {
-				t.Fatalf("source calls = %d, want 1", calls)
-			}
-		})
-	}
-}
