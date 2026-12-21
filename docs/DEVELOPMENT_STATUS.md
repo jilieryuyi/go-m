@@ -2541,3 +2541,10 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - Verifies ownership is detached only after completion, the completed diagnostic remains observable through repeated Close and terminal Next, and the child Close callback is not replayed.
 - Reuses the existing Group iterator ownership test file; no production-code change and no additional test file.
 - Test commit: `f8f0093178b199537deecbd2ebeb576d31857e1d`. Formatting and exact-HEAD test/CI validation remain pending.
+
+### P10-2296 progress / CI status
+
+- Progress: 2/3 checkpoints (consolidated regression committed and plan updated; gofmt plus focused/exact-HEAD execution validation pending).
+- The latest visible Go run remains #24500 (run ID `50715666780`) on the preceding source commit, status `pending`; its Jobs API currently returns an empty list.
+- The subsequent test commit #24501 and current plan-only commit have no workflow run/status result visible through the commit lookup at this check. No successful execution is claimed.
+- Keep implementation moving; do not treat absent/cancelled runner allocation as a code failure or weaken CI gates.
