@@ -197,15 +197,7 @@ func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName,
 				m.mu.Lock()
 				pool := m.pools[dep.PoolName]
 				m.mu.Unlock()
-				dependencyPresent := false
-				if pool != nil {
-					for _, status := range pool.ResourceStatuses() {
-						if status.Key == dep.Key {
-							dependencyPresent = true
-							break
-						}
-					}
-				}
+				dependencyPresent := resourceLeaseEntryIsCurrent(pool, leases[i])
 				if !dependencyPresent {
 					m.recordAudit("dependency-release-recovered", dep.PoolName, dep.Key, dep.Owner, nil)
 					continue
@@ -582,6 +574,18 @@ func (m *ResourceManager) RetryCleanup(ctx context.Context, poolName, key string
 	err := pool.RetryCleanup(ctx, key)
 	m.recordAudit("cleanup-retry", poolName, key, "", err)
 	return err
+}
+
+
+// resourceLeaseEntryIsCurrent reports whether a lease's original entry still
+// occupies its key. A different entry may have reused the key after cleanup.
+func resourceLeaseEntryIsCurrent(pool *ResourcePool, lease *ResourceLease) bool {
+	if pool == nil || lease == nil || lease.entry == nil {
+		return false
+	}
+	pool.mu.Lock()
+	defer pool.mu.Unlock()
+	return pool.entries[lease.entry.key] == lease.entry
 }
 
 // Stats returns aggregate pool and lease counts.
