@@ -20,3 +20,13 @@
 - [ ] Run gofmt, focused perturbation test, Unit and Race on the changed exact HEAD; inspect CI runner allocation and logs. No local execution evidence is available from GitHub file editing alone.
 - [ ] If Race still exceeds its timeout, profile the exhaustive oracle itself before reducing test topology or coverage.
 - Status: 4/6 checkpoints complete (67%); targeted test-work reduction committed, exact-HEAD execution remains open.
+
+
+## P10-2436 — Join probe-cache rollback ownership retry (2026-12-22)
+
+- [x] Trace both probe-cache allocation paths in `prepareLeftKey` (nested-loop and composite fallback) and the cancellation rollback branch that intentionally retains a reservation owner when refund fails.
+- [x] Fix retry ordering: before allocating/replacing a probe-key cache, retry release of any retained rollback reservation. A failed retry leaves the original owner attached; a successful retry clears it before a new reservation is published.
+- [x] Add a regression to the existing `runtime/table_join_stream_test.go` covering damaged old-context accounting, failed refund, ledger repair, replacement-context allocation, and final exact refund. No new test file.
+- [ ] Run focused test, gofmt, Runtime Unit, Race and full workflow on exact current HEAD; verify no owner leak and no regression in cancellation handoff.
+- [ ] Review neighboring retained-cache paths for the same retry-before-overwrite invariant.
+- Status: 3/5 checkpoints complete (60%); implementation and regression committed, runner-backed validation pending.

@@ -15,3 +15,12 @@
 - The change preserves the exhaustive oracle, all 14 perturbation profiles, all nine capacity values, regret checks, and representative deterministic checks. No new test file and no weakened correctness assertions.
 - Inspected `.github/workflows/go.yml`: its concurrency policy is `cancel-in-progress: false`; the canceled runs are not caused by same-ref cancellation configured in this workflow. Exact-head gofmt, focused test, Unit and Race evidence remain pending.
 - P10-2435 is 4/6 (67%).
+
+
+## 2026-12-22 continuation — P10-2436 Join probe-cache rollback
+
+- Current main: `6aeaf72b102122c2a531882ace70144ba02ca567`. Go #25119 / run `50841267255` is Pending with no Jobs yet. Older run #25114 (SHA `f4c86226fd2f9c9620489e488e30a15a1600e1c1`) has now started: Unicode and Runner/artifact smoke jobs succeeded; Unit, Static analysis/Race and Fuzz were still in progress at the last poll. This is an ancestor SHA, not validation of current main.
+- Found a retry-ordering gap in `streamJoinIterator.prepareLeftKey`: cancellation rollback intentionally retains a failed reservation owner, but the next key-preparation attempt could reserve replacement cache storage without first retrying that retained refund, overwriting the only owner reference.
+- Added a pre-allocation retry of the retained probe-cache reservation and a regression in the existing `runtime/table_join_stream_test.go`. The regression injects a stale byte ledger, verifies failed refund preserves ownership, repairs the ledger, then verifies the retry releases the old token before charging the new context and that final cleanup refunds exactly.
+- Source and regression are committed in `6aeaf72b102122c2a531882ace70144ba02ca567`. No new test file. Exact-head test execution remains pending; no test pass is claimed.
+- P10-2436 is 3/5 (60%).

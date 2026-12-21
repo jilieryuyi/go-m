@@ -14,3 +14,11 @@
 - Inspected Go workflow concurrency: `cancel-in-progress: false`; canceled runs are not explained by same-ref concurrency cancellation.
 - Exact-head validation is not yet available: run #25116 was Cancelled before allocating jobs; run #25114 remains Queued. No pass is claimed.
 - P10-2435: 4/6 (67%).
+
+
+## 2026-12-22 — P10-2436 Join probe-cache rollback ownership
+
+- Fixed `prepareLeftKey` to retry release of a previously retained probe-cache rollback reservation before allocating replacement cache storage.
+- Added a same-module regression in `runtime/table_join_stream_test.go` covering failed refund, accounting repair, replacement-context ownership, and exact cleanup. No new test file.
+- Current main `6aeaf72b`; Go run #25119 (`50841267255`) is Pending with zero Jobs. Older run #25114 is now executing Unit, Race/static analysis and Fuzz; its results are for an ancestor SHA and do not validate this commit.
+- P10-2436: 3/5 (60%); exact-head CI validation remains open.
