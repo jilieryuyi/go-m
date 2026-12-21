@@ -1755,3 +1755,9 @@
 
 - Follow-up defensive coverage: added a colocated regression proving nil DirEntry values and unrelated directory names are ignored without being mistaken for quarantine directories. Kept coverage in the existing WAL retention finalizer test file.
 - P10-2704: 3/4 (75%). Implementation, symlink/non-directory cases, and defensive-input coverage are complete; gofmt, focused/runtime tests, Vet, and exact-HEAD CI validation remain pending.
+
+## 2026-12-22 continuation — P10-2705 quarantine recovery trust-boundary hardening
+
+- Added a colocated recovery regression for a selected filename that is a symlink inside a recognized quarantine directory. Recovery must reject the non-regular candidate, preserve the symlink itself, and leave its external target byte-for-byte unchanged.
+- Kept the regression in the existing WAL retention finalizer test file; no new test file.
+- P10-2705: 1/3 (33%). Symlink-candidate preservation is covered; sync-failure/retry ordering review and executable validation remain pending.
