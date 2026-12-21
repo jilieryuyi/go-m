@@ -3960,3 +3960,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - The regression checks that the schema/index reservation transfers from the first EvaluationContext to the second, that the first context retains only its published row, and that EOF releases iterator metadata while preserving both published rows' retained charges.
 - P10-2414: 2/4 (50%). Focused execution, gofmt and exact-HEAD CI validation remain pending; no pass is claimed.
 - Latest Go workflow #50816347198 targets ca36b133b7b55c73f047d05e3e816966147a8e06; all five jobs are queued with runner_id=0 and no steps, so no quality gate has started. Do not interpret this as a test failure or success.
+
+
+## 2026-12-21 checkpoint — List.Buffer multi-step growth accounting
+
+- Main HEAD before this change: a934ab1bbbb70f904d10faf8ddebbe5fde2d97e6.
+- Extended the existing `runtime/stdlib_list_buffer_budget_test.go` test to cover three buffered items, verify final capacity four after backing growth 1→2→4, and assert budget accounting includes all intermediate backing allocations plus three logical slots.
+- No production behavior changed and no new test file was created. P10-2415 is 2/4 (50%); focused test, gofmt and exact-HEAD quality gates remain unverified.
+- Go workflow #50816826481 targets a934ab1 and remains Pending with no job records; prior run #50816347198 is Queued. Neither provides execution evidence.

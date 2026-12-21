@@ -53,4 +53,24 @@ func TestListBufferBudgetsBackingGrowthAndLogicalSlots(t *testing.T) {
 			t.Fatalf("bytes consumed = %d, want %d", consumed, valueSize*5)
 		}
 	})
+
+	t.Run("multiple backing growth steps", func(t *testing.T) {
+		context := NewEvaluationContextWithLimits(nil, 10, valueSize*10)
+		got, err := listBufferValue(ListValue(NumberFromInt64(7), NumberFromInt64(8), NumberFromInt64(9)), context)
+		if err != nil {
+			t.Fatalf("List.Buffer: %v", err)
+		}
+		items, ok := got.List()
+		if !ok || len(items) != 3 || items[0].String() != "7" || items[1].String() != "8" || items[2].String() != "9" {
+			t.Fatalf("buffered list = %v, want [7, 8, 9]", got)
+		}
+		if gotCapacity := cap(items); gotCapacity != 4 {
+			t.Fatalf("buffered list capacity = %d, want geometric capacity 4", gotCapacity)
+		}
+		// Growth allocates capacities 1 + 2 + 4 while each of the three
+		// published logical slots is charged separately.
+		if consumed, want := context.BytesConsumed(), valueSize*10; consumed != want {
+			t.Fatalf("bytes consumed = %d, want %d (1+2+4 backing slots plus 3 logical slots)", consumed, want)
+		}
+	})
 }
