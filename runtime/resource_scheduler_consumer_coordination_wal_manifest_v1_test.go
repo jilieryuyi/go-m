@@ -84,8 +84,8 @@ func TestWALManifestV1RejectsUnsafeAndOverlappingSegments(t *testing.T) {
 	}{
 		{name: "sealed segment ID", mutate: func(m *ResourceRecoveryTaskConsumerWALManifestV1) { m.Segments[0].ID = "segment\x00hidden" }},
 		{name: "sealed segment filename", mutate: func(m *ResourceRecoveryTaskConsumerWALManifestV1) { m.Segments[0].FileName = "segment\x00.wal" }},
-		{name: "active segment ID", mutate: func(m *ResourceRecoveryTaskConsumerWALManifestV1) { m.ActiveSegmentID = "active\x00hidden" }},
-		{name: "active segment filename", mutate: func(m *ResourceRecoveryTaskConsumerWALManifestV1) { m.ActiveFileName = "active\x00.wal" }},
+		{name: "active segment ID", mutate: func(m *ResourceRecoveryTaskConsumerWALManifestV1) { m.ActiveSegmentID = "active\x00hidden"; m.ActiveFileName = "active.wal"; m.ActiveFirstSequence = 2 }},
+		{name: "active segment filename", mutate: func(m *ResourceRecoveryTaskConsumerWALManifestV1) { m.ActiveSegmentID = "active"; m.ActiveFileName = "active\x00.wal"; m.ActiveFirstSequence = 2 }},
 	} {
 		t.Run("NUL in "+fixture.name, func(t *testing.T) {
 			manifest := ResourceRecoveryTaskConsumerWALManifestV1{
