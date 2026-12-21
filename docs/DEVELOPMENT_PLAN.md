@@ -1,7 +1,7 @@
 ## P10-2295 — Join cleanup-state probe panic recovery
 
 - [x] Trace Join child-close handling through `closeTableIteratorOnceAttempt` and `tableIteratorCleanupPendingSafely`; confirm a panic in the optional cleanup-state probe is conservatively treated as pending and reported without dropping the child owner.
-- [x] Add `TestStreamJoinRetainsChildWhenCleanupStateProbePanics` to the existing `runtime/table_join_reservation_close_retry_test.go`; verify the first probe panic preserves ownership, the next Close retries exactly once, the transient panic is cleared, and the completed diagnostic remains cached without replay.
+- [x] Add `TestStreamJoinRetainsChildWhenCleanupStateProbePanics` and `TestStreamJoinRetainsChildWhenCleanupStateProbePanicsAlongsideReservationRetry` to the existing `runtime/table_join_reservation_close_retry_test.go`; verify panic recovery, independent reservation ownership/retry, transient-error clearing, and idempotent terminal Close.
 - [ ] Run gofmt, focused Join cleanup tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI; repair any failures.
 - Status: 2/3 checkpoints complete (67%); regression committed, executable validation pending.
 

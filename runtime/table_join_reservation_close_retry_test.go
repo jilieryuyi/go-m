@@ -918,3 +918,68 @@ func TestStreamJoinRetainsChildWhenCleanupStateProbePanics(t *testing.T) {
 			err, child.closeCalls, child.stateCalls)
 	}
 }
+
+
+// A panic in the optional child cleanup-state probe and a separate failed
+// reservation refund must retain independent owners until each can recover.
+func TestStreamJoinRetainsChildWhenCleanupStateProbePanicsAlongsideReservationRetry(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 10, 256)
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(64); err != nil {
+		t.Fatalf("reserve pending output: %v", err)
+	}
+	if !ctx.releaseBytes(64) {
+		t.Fatal("failed to prepare output reservation refund fault")
+	}
+
+	firstFailure := errors.New("Join child cleanup pending during state probe panic")
+	retryDiagnostic := errors.New("Join child cleanup completed after state probe panic")
+	child := &joinCleanupStatePanicOnceIterator{
+		firstErr: firstFailure,
+		retryErr: retryDiagnostic,
+	}
+	iterator := &streamJoinIterator{
+		left:              child,
+		outputReservation: reservation,
+	}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, firstFailure) ||
+		!strings.Contains(firstErr.Error(), "cleanup-state query panicked") ||
+		!strings.Contains(firstErr.Error(), "join pending output reservation release") {
+		t.Fatalf("first Close() = %v, want child, probe-panic, and reservation diagnostics", firstErr)
+	}
+	if iterator.left != child || child.closeCalls != 1 || child.stateCalls != 1 ||
+		iterator.outputReservation != reservation || reservation.Bytes() != 64 {
+		t.Fatalf("first cleanup owners: child=%p calls=%d probes=%d reservation=%p bytes=%d",
+			iterator.left, child.closeCalls, child.stateCalls,
+			iterator.outputReservation, reservation.Bytes())
+	}
+
+	if err := ctx.consumeBytes(64); err != nil {
+		t.Fatalf("restore output accounting: %v", err)
+	}
+	secondErr := iterator.Close()
+	if !errors.Is(secondErr, retryDiagnostic) {
+		t.Fatalf("retry Close() = %v, want completed child diagnostic", secondErr)
+	}
+	if errors.Is(secondErr, firstFailure) ||
+		strings.Contains(secondErr.Error(), "cleanup-state query panicked") ||
+		strings.Contains(secondErr.Error(), "join pending output reservation release") {
+		t.Fatalf("retry Close() retained transient cleanup failures: %v", secondErr)
+	}
+	if iterator.left != nil || child.closeCalls != 2 || child.stateCalls != 2 ||
+		iterator.outputReservation != nil || reservation.Bytes() != 0 ||
+		reservation.Context() != nil || ctx.BytesConsumed() != 0 {
+		t.Fatalf("recovered cleanup owners: child=%p calls=%d probes=%d reservation=%p bytes=%d context=%p consumed=%d",
+			iterator.left, child.closeCalls, child.stateCalls,
+			iterator.outputReservation, reservation.Bytes(), reservation.Context(), ctx.BytesConsumed())
+	}
+
+	thirdErr := iterator.Close()
+	if !errors.Is(thirdErr, retryDiagnostic) ||
+		child.closeCalls != 2 || child.stateCalls != 2 {
+		t.Fatalf("terminal Close() = %v, calls=%d probes=%d; want cached diagnostic without replay",
+			thirdErr, child.closeCalls, child.stateCalls)
+	}
+}

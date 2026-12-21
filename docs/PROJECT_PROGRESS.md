@@ -1,6 +1,6 @@
 P10-2295 — Join cleanup-state probe panic recovery
 
-Added a targeted Join lifecycle regression for a panic in an optional child cleanup-state probe. This strengthens resource-ownership and retry diagnostics coverage without adding a new test file or changing production behavior. It does not justify increasing the whole-project compatibility estimate: retain 43–53% (central 48%, low confidence) until broad conformance evidence and the complete exact-HEAD validation matrix are available.
+Added targeted Join lifecycle regressions for a panic in an optional child cleanup-state probe, including composition with an independent output-reservation refund failure. This strengthens resource-ownership and retry diagnostics coverage without adding a new test file or changing production behavior. It does not justify increasing the whole-project compatibility estimate: retain 43–53% (central 48%, low confidence) until broad conformance evidence and the complete exact-HEAD validation matrix are available.
 
 P10-2204 — Generic unification shape walker cycle guard
 
