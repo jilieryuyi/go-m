@@ -1,3 +1,10 @@
+## 2026-12-21 checkpoint — Delayed Table.Buffer test consolidation
+
+- Main HEAD before this checkpoint: `29d0cd0f8ec476fef6bcf554b952c013f3df91bf`.
+- Consolidated `runtime/stdlib_table_buffer_delayed_reservation_owner_test.go` and `runtime/stdlib_table_buffer_delayed_source_release_test.go` into the existing `runtime/stdlib_table_buffer_delayed_test.go`. Retained reservation ownership across reader close, independent-reader reuse, source-graph detachment, cancellation retry, and immutable explain-plan snapshot assertions.
+- Deleted the two redundant test files. Imports were already covered by the existing module test file; no new test file and no production code changes.
+- P10-2421 is 3/5 (60%); gofmt, focused execution and exact-HEAD CI remain unverified.
+- Prior exact-head Go run `50818871725` for `29d0cd0` was Pending with zero job records at inspection. Subsequent pushes may supersede it; do not infer a pass/failure from a pending or canceled run.
 ## P10-2401 — Runtime Unit baseline failure triage (2026-12-21)
 
 ## P10-2402 — Race and Fuzz status update (2026-12-21)
