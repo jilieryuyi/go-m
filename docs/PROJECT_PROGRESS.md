@@ -116,3 +116,11 @@
 - Kept the regression in the existing M-source Table.View integration file; no production change or extra test file.
 - CI run #25176 for the previous HEAD was still Pending with zero Jobs at review time. New commit validation remains pending; no pass is claimed.
 - P10-2460: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2461 OnSort incompatible-schema fallback
+
+- Added coverage that a Table.View OnSort handler cannot replace a sort with a result table whose schema differs from the view's declared schema, and that local sorting is used instead.
+- The case is colocated with existing OnSort integration tests; no additional test file or production change.
+- GitHub Actions #25177 for P10-2460 remained Pending with zero Jobs at review time. P10-2461 exact-HEAD validation remains pending.
+- P10-2461: 2/3 (67%).

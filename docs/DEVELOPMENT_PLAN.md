@@ -242,3 +242,11 @@
 - [x] Add an M-source regression in the existing Table.View integration test file: make OnSort fail to fold, supply a case-sensitive text comparer, and assert local fallback ordering uses that comparer.
 - [ ] Run gofmt, focused Table.View/Sort tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting SHA.
 - Status: 2/3 checkpoints complete (67%); regression and plan tracking committed, execution pending.
+
+
+## P10-2461 — Table.View OnSort rejects incompatible handler schema (2026-12-22)
+
+- [x] Review the shared Table.View operation adapter: handler errors and incompatible result schemas must both decline folding and invoke the local operation.
+- [x] Add an M-source OnSort regression in the existing Table.View integration file where the handler returns a table with the right column name but the wrong column type; assert local sorting determines the result.
+- [ ] Run gofmt, focused Table.View/Sort tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA.
+- Status: 2/3 checkpoints complete (67%); schema-rejection fallback regression and plan tracking committed, execution pending.

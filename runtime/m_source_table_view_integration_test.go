@@ -368,6 +368,19 @@ func TestMSourceTableViewOnSortFailurePreservesDefaultComparer(t *testing.T) {
 	}
 }
 
+func TestMSourceTableViewOnSortRejectsIncompatibleSchemaAndFallsBack(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 2], [id = 1]}),
+		wrong = Table.FromRecords({[id = "wrong schema"]}),
+		view = Table.View(base, [OnSort = (criteria as list) => wrong])
+	in
+		Table.FirstValue(Table.ToRows(Table.Sort(view, {{"id", Order.Ascending}}))){0}`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "1" {
+		t.Fatalf("OnSort incompatible-schema fallback result=%v, want 1", value)
+	}
+}
+
 func TestMSourceTableViewOnSortFailureFallsBackToLocalOperation(t *testing.T) {
 	source := `let
 		base = Table.FromRecords({[id = 3], [id = 1], [id = 2]}),

@@ -122,3 +122,11 @@
 - The test uses mixed-case text whose order differs under the default ordinal comparison, making comparer forwarding observable.
 - No production code change and no new test file. Focused execution and exact-HEAD CI remain pending.
 - P10-2460: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2461 OnSort incompatible-schema fallback
+
+- Added an M-source integration regression for an OnSort handler that returns a table with a matching column name but an incompatible column type. The operation must reject that handler result and execute the local Table.Sort fallback.
+- Kept coverage in the existing Table.View integration test file; no production change or new test file.
+- Test execution and exact-HEAD CI are pending; no validation pass is claimed.
+- P10-2461: 2/3 (67%).
