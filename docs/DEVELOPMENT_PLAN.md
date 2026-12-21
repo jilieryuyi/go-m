@@ -2751,3 +2751,12 @@
 - [x] Add a colocated regression that injects committed-phase directory-sync failure and verifies a later retry re-attempts the sync.
 - [ ] Run gofmt, focused Finalizer/Intent tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); implementation and regression committed, runner validation pending. No separate Intent retirement API was found; Committed Intent remains durable transaction evidence and is not automatically deleted.
+
+
+## P10-2690 — WAL Retention committed Anchor integrity (2026-12-22)
+
+- [x] Audit Anchor persistence, embedded Intent recovery evidence, and the Committed retry fast path.
+- [x] Require a valid on-disk Anchor for committed intents that embed one; verify stream/file identity, monotonic coverage, and exact value equality at the same Manifest generation before acknowledging success.
+- [x] Add colocated regressions for missing, corrupt, and replaced Anchor files on Committed retry.
+- [ ] Run gofmt, focused Finalizer/Anchor/Intent tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); implementation and regressions committed, runner validation pending. Legacy committed intents without an embedded Anchor retain their prior compatibility path.
