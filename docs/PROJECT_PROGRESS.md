@@ -773,3 +773,8 @@
 
 - Sorted lease IDs in shared entry validation to keep ResourceStatuses and Validate diagnostics deterministic.
 - Added a colocated regression for repeated snapshots and stable ordered lease errors. Exact-HEAD verification pending.
+
+
+## 2026-12-22 — P10-2585 regression fixture correction
+
+- Corrected the lease/reference mismatch fixture and formatted the colocated deterministic diagnostic regression. Execution and CI validation pending.

@@ -1778,3 +1778,11 @@
 - [x] Add a colocated regression checking repeated status snapshots and ascending lease-ID diagnostics.
 - [ ] Run gofmt, focused ResourcePool/ResourceManager tests and exact-HEAD CI; repair actionable failures.
 - Status: 2/3 checkpoints complete (implementation and regression committed; execution and CI validation pending).
+
+
+## P10-2585 — Correct deterministic validation regression (2026-12-22)
+
+- [x] Correct the regression fixture so reference count actually differs from lease-record count.
+- [x] Format the new test in standard Go style and retain ascending invalid lease ID assertions.
+- [ ] Run gofmt, focused ResourcePool/ResourceManager tests and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (fixture corrected and colocated regression updated; execution/CI pending).
