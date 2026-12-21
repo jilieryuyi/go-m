@@ -77,6 +77,31 @@ func TestWALManifestV1RejectsUnsafeAndOverlappingSegments(t *testing.T) {
 	}
 }
 
+
+	for _, fixture := range []struct {
+		name string
+		mutate func(*ResourceRecoveryTaskConsumerWALManifestV1)
+	}{
+		{name: "sealed segment ID", mutate: func(m *ResourceRecoveryTaskConsumerWALManifestV1) { m.Segments[0].ID = "segment\x00hidden" }},
+		{name: "sealed segment filename", mutate: func(m *ResourceRecoveryTaskConsumerWALManifestV1) { m.Segments[0].FileName = "segment\x00.wal" }},
+		{name: "active segment ID", mutate: func(m *ResourceRecoveryTaskConsumerWALManifestV1) { m.ActiveSegmentID = "active\x00hidden" }},
+		{name: "active segment filename", mutate: func(m *ResourceRecoveryTaskConsumerWALManifestV1) { m.ActiveFileName = "active\x00.wal" }},
+	} {
+		t.Run("NUL in "+fixture.name, func(t *testing.T) {
+			manifest := ResourceRecoveryTaskConsumerWALManifestV1{
+				Version: resourceRecoveryTaskConsumerWALManifestVersionV1,
+				Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{{
+					ID: "segment-a", FileName: "segment-a.wal", FirstSequence: 1, LastSequence: 1,
+					FrameCount: 1, ByteSize: 1, SHA256: [32]byte{1}, SealedAt: time.Now(),
+				}},
+			}
+			fixture.mutate(&manifest)
+			if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(manifest); err == nil {
+				t.Fatal("manifest containing NUL was accepted")
+			}
+		})
+	}
+
 func TestWALManifestV1SegmentVerificationRejectsTampering(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "segment.wal")
