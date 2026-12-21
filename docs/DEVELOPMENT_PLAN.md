@@ -5418,3 +5418,12 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Run focused Distinct terminal-error/cleanup tests on exact main HEAD.
 - [ ] Complete exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner-smoke gates; fix actionable failures without weakening assertions.
 - Status: 4/6 checkpoints complete (67%); source/test consolidation and formatting repair are committed, executable validation remains CI-gated.
+
+
+## P10-2427 — Correct NestedJoin full-outer synthesized-column regression expectation (2026-12-21)
+
+- [x] Trace the Race failure in `TestNestedJoinMarksSynthesizedLeftColumnsNullable` to its join-kind fixture: FullOuter has one unmatched left row and one unmatched right row, so its correct output count is two; RightOuter and RightAnti remain one for this fixture.
+- [x] Update the existing schema metadata test to assert the per-kind row count while retaining the synthesized nullable left-key assertions.
+- [ ] Run canonical gofmt and the focused NestedJoin schema metadata test group on exact main HEAD.
+- [ ] Complete exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner-smoke gates; fix actionable failures without weakening assertions.
+- Status: 2/4 checkpoints complete (50%); this is a test-contract correction only, not a production behavior change, and remains CI-gated.
