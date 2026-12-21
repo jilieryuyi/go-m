@@ -6717,3 +6717,11 @@ P10-2373 dispatch follow-up (2026-12-21): After the three planning/status commit
 - Fix commit is being recorded against prior HEAD 62f267816ee7ead598fdbf9138f95c336fa0f2a4. The exact-HEAD Go run #25002 / run 50806905057 was Pending with zero job records at inspection; a new push should dispatch validation for the fixes.
 - Local Go commands were not run. Confirm gofmt, Unit, Vet and incremental Runtime Fuzz on the new exact HEAD, then complete Race, remaining Fuzz, Unicode and smoke.
 - P10-2404: 3/5 (60%); whole-project estimate remains 43-53% (central 48%, low confidence). This repairs validation blockers and adds no M-language capability estimate.
+
+
+## P10-2404 exact-HEAD checkpoint update (2026-12-21)
+
+- Latest main HEAD is 21682123936bf755af70cbe974d55683b33ee9f6; the short-circuit test table field alignment was corrected after source review.
+- Go run #25003 targets the immediately preceding commit f449cb021544c1522146abc477c0104759d0adac and remains Pending with zero jobs; it is not exact-HEAD validation. The latest commit has no completed workflow evidence yet.
+- Go #25000 still runs on ancestor 847cdc7dc4bf1ce9875b44ea4d89420514c5ec2c; Unit and Vet fail at compile blockers now fixed in main, Race is skipped, and its fuzz job is still running at the last observation.
+- Whole-project estimate remains 43-53% (central 48%, low confidence); exact-current-head validation remains the next gate.

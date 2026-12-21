@@ -3857,6 +3857,14 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Exact Unit/Fuzz diagnostics: runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_linux_v1.go:236 declared unused local phaseRank; runtime/stdlib_list_test.go:1011-1041 used first and want fields absent from the test-case struct. Incremental Runtime Fuzz failed to build for the same seven compiler diagnostics. This is a compile failure, not a fuzz-discovered input or behavioral assertion failure.
 - Lexer and Parser fuzz campaigns passed; pinned Unicode and Runner/artifact smoke passed on that ancestor. Race was skipped after Vet failed. These results do not validate the current HEAD.
 - Fixed both source blockers on main: removed only the unused local (the phase-rank helper remains used for monotonic phase validation at the later transition check); added the missing Value and string fields to the existing List short-circuit test table. No test assertion was removed or weakened and no new test file was created. A follow-up source-format review also aligned the expanded struct fields before exact-HEAD formatting validation.
-- Fix commit is being recorded against prior HEAD 62f267816ee7ead598fdbf9138f95c336fa0f2a4. The exact-HEAD Go run #25002 / run 50806905057 was Pending with zero job records at inspection; a new push should dispatch validation for the fixes.
+- The two source corrections were committed as f449cb021544c1522146abc477c0104759d0adac; a formatting follow-up aligned the expanded test-case struct in commit 21682123936bf755af70cbe974d55683b33ee9f6. Go run #25003 / run 50807122547 targets the pre-formatting commit f449cb and remains Pending with zero job records; earlier runs #25001 and #25002 were Cancelled by later pushes. No exact-current-HEAD test result is available yet.
 - Local Go commands were not run. Confirm gofmt, Unit, Vet and incremental Runtime Fuzz on the new exact HEAD, then complete Race, remaining Fuzz, Unicode and smoke.
 - P10-2404: 3/5 (60%); whole-project estimate remains 43-53% (central 48%, low confidence). This repairs validation blockers and adds no M-language capability estimate.
+
+
+## P10-2404 exact-HEAD checkpoint update (2026-12-21)
+
+- Latest main HEAD: 21682123936bf755af70cbe974d55683b33ee9f6 (style(runtime): format list short-circuit regression).
+- The short-circuit test table declaration now has gofmt-aligned fields. The plan's formatting action is included in the existing test-structure repair checkpoint; P10-2404 remains 3/5 (60%) until exact-HEAD Unit/Vet/Fuzz execution begins.
+- The latest Go run visible at inspection is #25003 on parent SHA f449cb021544c1522146abc477c0104759d0adac, Pending with zero Jobs. It does not validate the latest style commit. Run #25000 remains in progress on older SHA 847cdc7dc4bf1ce9875b44ea4d89420514c5ec2c, with Unit and Vet failed and Race skipped. Do not treat this as current-HEAD evidence.
+- Local clone/test remains unavailable because github.com DNS resolution fails; exact command and error are recorded in the user-facing report.
