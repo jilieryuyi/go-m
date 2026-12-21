@@ -2033,3 +2033,11 @@
 - [x] Assert cleanup is attempted despite the reported close error, the descriptor is closed, and the failed removal leaves the lock path for explicit recovery; keep the case in the existing WAL lock test file.
 - [ ] Run gofmt, focused WAL lock tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; repair actionable failures.
 - Status: 3/4 checkpoints complete (75%); regression authored, runner-backed validation pending.
+
+
+## P10-2612 — WAL acquisition cleanup refuses a replaced lock path (2026-12-22)
+- [x] Inject an acquisition-time chmod failure after the lock file is created.
+- [x] Simulate the lock path resolving to a different inode before cleanup and assert cleanup refuses to unlink it.
+- [x] Assert the original failure and lock-ownership-lost sentinel are both preserved, the replacement content remains intact, and no remove operation is attempted; colocate with existing WAL lock tests.
+- [ ] Run gofmt, focused WAL lock tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); regression authored, execution pending.
