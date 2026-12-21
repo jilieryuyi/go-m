@@ -156,6 +156,9 @@ func TestLazyGroupCloseRetainsPendingChildForRetry(t *testing.T) {
 	if iterator.inner != child || !iterator.closed {
 		t.Fatal("first Close discarded a child that still owns pending cleanup")
 	}
+	if !iterator.tableIteratorCleanupPending() {
+		t.Fatal("lazy Group did not expose retained child cleanup ownership")
+	}
 	if child.closeCalls != 1 {
 		t.Fatalf("child Close calls=%d after first attempt, want 1", child.closeCalls)
 	}
@@ -165,6 +168,9 @@ func TestLazyGroupCloseRetainsPendingChildForRetry(t *testing.T) {
 	}
 	if iterator.inner != nil || child.pending {
 		t.Fatal("successful child cleanup retry did not detach child")
+	}
+	if iterator.tableIteratorCleanupPending() {
+		t.Fatal("lazy Group still reports cleanup ownership after successful retry")
 	}
 	if child.closeCalls != 2 {
 		t.Fatalf("child Close calls=%d after retry, want 2", child.closeCalls)
@@ -191,6 +197,24 @@ func (it *groupCleanupStatePanicIterator) Close() error {
 
 func (*groupCleanupStatePanicIterator) tableIteratorCleanupPending() bool {
 	panic("group cleanup-state probe failed")
+}
+
+func TestLocalGroupReportsRetainedReservationCleanupOwnership(t *testing.T) {
+	context := NewEvaluationContext()
+	reservation := newRetainedByteReservation(context)
+	if err := reservation.Reserve(16); err != nil {
+		t.Fatalf("reserve retained bytes: %v", err)
+	}
+	iterator := &localGroupStreamingIterator{retainedReservation: reservation}
+	if !iterator.tableIteratorCleanupPending() {
+		t.Fatal("local Group did not expose retained reservation ownership")
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if iterator.tableIteratorCleanupPending() {
+		t.Fatal("local Group still reports cleanup ownership after reservation release")
+	}
 }
 
 func TestGroupIteratorsContainChildCleanupStateProbePanics(t *testing.T) {
