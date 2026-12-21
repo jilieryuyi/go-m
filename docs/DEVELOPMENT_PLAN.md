@@ -5396,9 +5396,10 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Confirm the standalone comparer-cancellation test exercises the same Table.Distinct custom-comparer lifecycle as the existing comparer budget/retry test group.
 - [x] Move the complete cancellation-before-commit regression into `runtime/table_distinct_comparer_budget_retry_test.go`, retaining its callback-count, cached-decision, retry and EOF assertions.
 - [x] Remove the one-off `runtime/table_distinct_comparer_retry_test.go` file; keep all comparer retry/budget cases together without adding a test file.
-- [ ] Run canonical gofmt and the focused Table.Distinct comparer test group on exact main HEAD.
+- [x] Apply standard Go formatting to the existing grouped comparer regression file in place; compact one-line control blocks were expanded without changing assertions.
+- [ ] Run focused comparer tests Table.Distinct comparer test group on exact main HEAD.
 - [ ] Complete exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner-smoke gates; fix actionable failures without weakening assertions.
-- Status: 3/5 checkpoints complete (60%); test consolidation is committed, formatting and execution remain CI-gated.
+- Status: 4/5 checkpoints complete (80%); consolidation and source formatting are committed, focused execution and full exact-HEAD CI acceptance remain pending.
 
 
 ## P10-2424 — Consolidate Distinct fallback reservation lifecycle tests (2026-12-21)
