@@ -411,3 +411,11 @@
 - Kept the assertion in `runtime/stdlib_table_view_test.go`; no new test file and no production code change. This protects the completed GetRows source-selection checkpoint from accidental replay.
 - Latest inspected main before this change was `9af25fd99f0cef9b5c6babdcccf6863551b7e21c`; its Go workflow run `50867159551` was Pending with zero jobs at inspection. The immediately preceding run was Cancelled, not failed. Exact-HEAD validation remains pending; no pass is claimed.
 - P10-2498: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2499 OnAccess completion across transient GetRows retry
+
+- Added a Table.View initialization lifecycle regression in the existing `runtime/stdlib_table_view_test.go`: OnAccess succeeds once, GetRows fails transiently on its first attempt, and the retry succeeds.
+- The assertions require OnAccess=1 and GetRows=2, proving completed access notification is not replayed while the failed GetRows stage is retried.
+- No production code changed and no new test file was added. Go run #25230 for the prior HEAD remains Pending with zero Jobs; exact-HEAD validation is still outstanding.
+- P10-2499: 2/3 (67%).

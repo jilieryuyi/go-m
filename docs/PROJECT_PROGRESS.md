@@ -306,3 +306,10 @@
 
 - Corrected the transient factory retry test to use the existing stdcontext import alias; updated P10-2496 plan status to accurately reflect duplicate coverage removal.
 - No CI or local test success is claimed.
+
+
+## 2026-12-22 — P10-2499 Table.View OnAccess/GetRows retry checkpoint
+
+- Added one consolidated regression beside existing Table.View callback lifecycle tests. After OnAccess succeeds and GetRows returns a transient cancellation, retry must not replay OnAccess but must call GetRows again (expected counts 1 and 2).
+- No production code change or new test file. Prior exact-HEAD Go run #25230 remains Pending with zero Jobs; no CI pass is claimed.
+- P10-2499: 2/3 (67%); formatting, focused tests and full validation remain pending.

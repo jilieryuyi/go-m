@@ -1054,3 +1054,11 @@
 - [x] Strengthen the existing regression in `runtime/stdlib_table_view_test.go` to count GetRows invocations and require exactly one call across a transient factory failure and successful retry. This prevents accidentally replaying a completed connector callback while retrying only iterator acquisition.
 - [ ] Run gofmt, focused Table.View tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against exact HEAD; inspect all CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (67%); regression and tracking updated in the existing module test file, validation pending.
+
+
+## P10-2499 — Table.View does not replay completed OnAccess when GetRows retries (2026-12-22)
+
+- [x] Trace the initialization checkpoints: OnAccess completion is committed before GetRows begins, while transient GetRows errors leave the iterator retryable.
+- [x] Add one regression beside existing Table.View callback lifecycle tests: first GetRows attempt returns context.Canceled, the next succeeds; assert OnAccess runs exactly once and GetRows exactly twice.
+- [ ] Run gofmt, focused Table.View tests, Runtime Unit/full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (67%); regression and tracking prepared, validation pending.
