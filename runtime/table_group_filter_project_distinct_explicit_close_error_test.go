@@ -237,6 +237,17 @@ func TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures(t *t
 		if source.nextCalls != 1 {
 			t.Fatalf("source Next calls after attempt %d=%d, want 1", attempt, source.nextCalls)
 		}
+		// A read attempted after explicit Close must surface the retained
+		// cleanup failure without resuming the child chain or consuming rows.
+		if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok || nextErr == nil ||
+			!strings.Contains(nextErr.Error(), "P10-2324 pipeline source cleanup remains pending") {
+			t.Fatalf("Next after failed Close attempt %d=(ok=%t, err=%v), want retained cleanup error",
+				attempt, ok, nextErr)
+		}
+		if source.nextCalls != 1 || source.closeCalls != attempt {
+			t.Fatalf("Next after failed Close attempt %d replayed source work: Next=%d Close=%d",
+				attempt, source.nextCalls, source.closeCalls)
+		}
 	}
 
 	if err := iterator.Close(); err != nil {
