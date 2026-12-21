@@ -1,3 +1,11 @@
+## 2026-12-21 — ValueEquality generator test formatting / CI follow-up
+
+- Go #25107 / run `50835307362` targeted `2730c78b91d03ed6080421695ccdc165a47725d1`.
+- Unit failed only at `Verify changed Go formatting`, reporting `runtime/evaluator_value_equality_generator_table_chain_test.go`; the Unit test step was skipped, so this run supplies no unit-test result.
+- Vet passed. Runner/artifact smoke and pinned Unicode validation passed. Race detector and the ten-campaign Fuzz job were still in progress at the last poll; neither is promoted to a pass.
+- Corrected the reported formatting in the existing test file in commit `e627620d334e901e31b544c17b9d37d777a1307d`; no new test file, production edit, or assertion change.
+- The new commit currently has no push-triggered workflow run and no status contexts (the commit was created through the GitHub Contents API). Do not claim exact-HEAD gofmt, focused tests, Unit, Race, or full CI acceptance. Trigger/obtain a new workflow for this SHA and continue NestedJoin/Expand failure-cluster work.
+
 ## 2026-12-21 — ValueEquality row-budget boundary
 
 - The row-budget pause test now uses a limit of 3, not 2. Source inspection shows the root equality frame consumes one row, and each validating table cursor consumes one row when publishing its row. A limit of 3 therefore permits both cursor reads and pauses at the next child-frame row charge, which is the intended boundary under test.
