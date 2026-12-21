@@ -130,8 +130,35 @@ func LoadFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx context.Contex
 	if ctx == nil { return zero, fmt.Errorf("nil WAL retention anchor context") }
 	if err := ctx.Err(); err != nil { return zero, err }
 	if directory == "" { return zero, fmt.Errorf("empty WAL retention anchor directory") }
-	data, err := os.ReadFile(filepath.Join(directory, ".wal-retention.anchor.json"))
+	path := filepath.Join(directory, ".wal-retention.anchor.json")
+	file, err := os.Open(path)
 	if err != nil { return zero, err }
+	opened, statErr := file.Stat()
+	if statErr != nil {
+		return zero, errors.Join(fmt.Errorf("stat WAL retention anchor: %w", statErr), file.Close())
+	}
+	if !opened.Mode().IsRegular() {
+		return zero, errors.Join(fmt.Errorf("WAL retention anchor is not a regular file"), file.Close())
+	}
+	before, statErr := os.Lstat(path)
+	if statErr != nil {
+		return zero, errors.Join(fmt.Errorf("inspect WAL retention anchor path: %w", statErr), file.Close())
+	}
+	if !before.Mode().IsRegular() || !os.SameFile(opened, before) {
+		return zero, errors.Join(fmt.Errorf("WAL retention anchor path identity changed before read"), file.Close())
+	}
+	data, readErr := io.ReadAll(file)
+	closeErr := file.Close()
+	if readErr != nil || closeErr != nil {
+		return zero, errors.Join(fmt.Errorf("read WAL retention anchor: %w", readErr), closeErr)
+	}
+	after, statErr := os.Lstat(path)
+	if statErr != nil {
+		return zero, fmt.Errorf("revalidate WAL retention anchor path after read: %w", statErr)
+	}
+	if !after.Mode().IsRegular() || !os.SameFile(opened, after) {
+		return zero, fmt.Errorf("WAL retention anchor path identity changed during read")
+	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	var anchor ResourceRecoveryTaskConsumerWALRetentionAnchorV1
