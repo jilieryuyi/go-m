@@ -1530,11 +1530,14 @@ func TestRecoverWALLockV1AbortsBeforeJournalMutationWhenTempCleanupSyncFails(t *
 
 	journalPath := resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path, owner.MetadataSHA256)
 	syncFailure := errors.New("injected cleanup directory sync failure")
-	_, err = recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(
+	_, err = recoverFileResourceRecoveryTaskConsumerWALLockWithReaderSyncHooksV1(
 		path,
 		owner,
 		reader,
-		func(string) error { return syncFailure },
+		func(string) error { return nil },
+		resourceRecoveryTaskConsumerWALRecoveryHooksV1{
+			SyncPinnedDirectory: func(*os.File) error { return syncFailure },
+		},
 	)
 	if !errors.Is(err, syncFailure) {
 		t.Fatalf("recovery error=%v; want injected cleanup sync failure", err)
