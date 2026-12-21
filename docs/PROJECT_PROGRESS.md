@@ -1,3 +1,5 @@
+P10-2338 — Repaired three stale Equality helper calls in tests, added a missing errors import to the Linux WAL journal-temp cleanup test, and corrected two process-crash mutation callback parameter types. Existing test files reused; no new files. Validation pending; whole-project estimate unchanged at 43–53% (central 48%, low confidence).
+
 P10-2337 — Fixed a runtime build error found by CI: three nested Equality cleanup call sites omitted the required completed-diagnostic accumulator argument. All now pass the owning `state.cleanupErr`. Existing Equality cleanup tests reused; validation pending; whole-project estimate unchanged at 43–53% (central 48%, low confidence).
 
 P10-2336 — Fixed the flaky semantic member-cache expiration regression: replaced a one-nanosecond wall-clock TTL/sleep race with deterministic aging of the existing partition under its mutex, keeping the fresh partition valid for the immediate lookup. Existing semantic expiration test file reused; no production change. Validation pending; whole-project estimate unchanged at 43–53% (central 48%, low confidence).

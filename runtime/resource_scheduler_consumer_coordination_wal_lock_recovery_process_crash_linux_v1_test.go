@@ -210,13 +210,13 @@ func TestWALRecoveryRejectsTamperedQuarantineEvidenceV1(t *testing.T) {
 		},
 		{
 			name: "extra-hard-link",
-			mutate: func(t *testing.T, quarantine, _, _ string) {
+			mutate: func(t *testing.T, quarantine, _ string, _ resourceRecoveryTaskConsumerWALLockRecoveryJournalV1) {
 				if err := os.Link(quarantine, quarantine+".extra"); err != nil { t.Fatal(err) }
 			},
 		},
 		{
 			name: "unsafe-mode",
-			mutate: func(t *testing.T, quarantine, _, _ string) {
+			mutate: func(t *testing.T, quarantine, _ string, _ resourceRecoveryTaskConsumerWALLockRecoveryJournalV1) {
 				if err := os.Chmod(quarantine, 0644); err != nil { t.Fatal(err) }
 			},
 		},

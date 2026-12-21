@@ -237,7 +237,7 @@ func TestValueEqualityPairCompletionRetainsRetryableTableCursors(t *testing.T) {
 		rightTableIterator: right,
 	}
 
-	firstErr := closeValueEqualityPairTableIterators(pair)
+	firstErr := closeValueEqualityPairTableIterators(pair, &completedErr)
 	if !errors.Is(firstErr, leftFailure) || !errors.Is(firstErr, rightFailure) {
 		t.Fatalf("first completion close error = %v, want both child failures", firstErr)
 	}
@@ -248,7 +248,7 @@ func TestValueEqualityPairCompletionRetainsRetryableTableCursors(t *testing.T) {
 		t.Fatalf("first close calls = (%d,%d), want (1,1)", left.calls, right.calls)
 	}
 
-	if err := closeValueEqualityPairTableIterators(pair); err != nil {
+	if err := closeValueEqualityPairTableIterators(pair, &completedErr); err != nil {
 		t.Fatalf("completion cleanup retry = %v", err)
 	}
 	if pair.leftTableIterator != nil || pair.rightTableIterator != nil {
@@ -257,7 +257,7 @@ func TestValueEqualityPairCompletionRetainsRetryableTableCursors(t *testing.T) {
 	if left.calls != 2 || right.calls != 2 {
 		t.Fatalf("retry close calls = (%d,%d), want (2,2)", left.calls, right.calls)
 	}
-	if err := closeValueEqualityPairTableIterators(pair); err != nil {
+	if err := closeValueEqualityPairTableIterators(pair, &completedErr); err != nil {
 		t.Fatalf("idempotent completion close = %v", err)
 	}
 	if left.calls != 2 || right.calls != 2 {

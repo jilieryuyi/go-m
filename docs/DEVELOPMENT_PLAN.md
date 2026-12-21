@@ -4342,3 +4342,13 @@ See `docs/P10-2294.md`.
 - [ ] Run full tests, race, vet, configured fuzz/Unicode checks, and exact-HEAD CI.
 - Status: 3/5 checkpoints complete (compile repair and plan committed; executable validation pending).
 
+## P10-2338 — Repair follow-on CI compile errors in Equality and WAL recovery tests (2026-12-21)
+
+- [x] Inspect Unit Tests compile output from Run #24634 and separate stale-head diagnostics from current source issues.
+- [x] Update all three direct Equality helper test calls to provide the completed-diagnostic accumulator.
+- [x] Add the missing `errors` import in the Linux stale-WAL-temp cleanup test.
+- [x] Correct the two quarantine mutation callbacks to accept the journal struct required by their test table.
+- [ ] Run gofmt and focused Equality/WAL recovery tests.
+- [ ] Run runtime/full tests, race, vet, fuzz, Unicode and exact-HEAD CI; repair any remaining failures.
+- Status: 4/6 checkpoints complete (compile-level fixes and plan committed; executable validation pending).
+

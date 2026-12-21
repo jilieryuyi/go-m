@@ -2847,3 +2847,12 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - No new test file; existing nested Equality cleanup tests remain the regression suite.
 - Progress: 3/5 checkpoints (compile repair and plan/status committed; formatting and runtime/full executable validation pending).
 
+## P10-2338 — Repair follow-on Equality and Linux WAL recovery test compile failures (2026-12-21)
+
+- Run #24634 (run ID `50724115123`, HEAD `618c5fd`) completed Unit Tests with compile errors. Three direct calls in `runtime/evaluator_value_equality_test.go` still used the old one-argument `closeValueEqualityPairTableIterators` signature; updated them to pass a local completed-diagnostic accumulator.
+- The same compile output reported missing `errors` imports in `resource_scheduler_consumer_coordination_wal_lock_recovery_journal_temp_cleanup_linux_v1_test.go`; added the import for its `errors.Is` assertions.
+- Two mutation callbacks in `resource_scheduler_consumer_coordination_wal_lock_recovery_process_crash_linux_v1_test.go` declared the fourth argument as string although the test table requires `resourceRecoveryTaskConsumerWALLockRecoveryJournalV1`; corrected both signatures.
+- The evaluator production call-site error in the same older run was repaired in P10-2337. #24634 is an older HEAD and cannot validate that repair.
+- No new test files. Local formatting and executable tests remain pending; exact-HEAD CI for current main is pending.
+- Progress: 4/6 checkpoints (all compile diagnostics observed in #24634 addressed; formatting and full validation pending).
+
