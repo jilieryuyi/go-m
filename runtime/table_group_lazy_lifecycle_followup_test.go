@@ -417,3 +417,54 @@ func TestLocalGroupCleanClosedNextObservesCancellation(t *testing.T) {
 		t.Fatalf("clean closed Next() = (ok=%v, err=%v), want caller cancellation", ok, err)
 	}
 }
+
+
+// GroupLazy releases its materialized-plan references on the first Close,
+// even when its output iterator still owns retryable cleanup. The child remains
+// reachable for Close retry, while closed Next keeps the original diagnostic.
+func TestGroupLazyCloseReleasesPlanWhileRetainingRetryableChild(t *testing.T) {
+	cleanupErr := errors.New("GroupLazy output cleanup pending")
+	child := &groupSiblingRetryCloseIterator{cause: cleanupErr}
+	iterator := &groupLazyIterator{
+		source:       &Table{columns: []TableColumn{{Name: "key"}}},
+		keys:         []string{"key"},
+		aggregations: []TableAggregation{{Name: "count"}},
+		kind:         GroupKindGlobal,
+		comparer:     TextValue("retained comparer"),
+		stats:        &TableExecutionStats{},
+		nodeID:       "group-lazy-retry-close",
+		inner:        child,
+	}
+
+	if err := iterator.Close(); !errors.Is(err, cleanupErr) {
+		t.Fatalf("first Close() = %v, want child cleanup diagnostic", err)
+	}
+	if iterator.inner != child || !iterator.tableIteratorCleanupPending() {
+		t.Fatal("GroupLazy dropped child ownership after retryable cleanup failure")
+	}
+	if iterator.source != nil || iterator.keys != nil || iterator.aggregations != nil ||
+		iterator.comparer.Kind() != KindInvalid || iterator.stats != nil ||
+		iterator.nodeID != "" || iterator.kind != 0 {
+		t.Fatal("GroupLazy retained plan references while child cleanup was pending")
+	}
+
+	_, ok, nextErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(nextErr, cleanupErr) {
+		t.Fatalf("closed Next() = (ok=%t, err=%v), want original cleanup diagnostic", ok, nextErr)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close retry = %v, want successful child cleanup", err)
+	}
+	if iterator.inner != nil || iterator.tableIteratorCleanupPending() {
+		t.Fatal("GroupLazy retained child ownership after successful retry")
+	}
+	if child.calls != 2 {
+		t.Fatalf("child Close calls = %d, want initial attempt and one retry", child.calls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("terminal Close() = %v, want idempotent success", err)
+	}
+	if child.calls != 2 {
+		t.Fatalf("terminal Close replayed child cleanup: calls=%d", child.calls)
+	}
+}
