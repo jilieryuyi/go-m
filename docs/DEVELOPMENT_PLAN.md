@@ -2866,5 +2866,6 @@
 - [x] Repair the stale direct recovery-helper test call to provide the required directory-sync operation.
 - [x] Preserve both quarantine-rename and quarantine-directory cleanup errors when setup cleanup fails.
 - [x] Add colocated regression coverage proving cleanup failure is reported and the original WAL segment remains unchanged.
+- [x] Keep the existing second-segment unlink fault injection scoped to WAL files so injected quarantine-directory removal does not change the intended fault point.
 - [ ] Run gofmt, focused retention tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair actionable failures.
-- Status: 4/5 checkpoints complete (80%); implementation and colocated regression committed, executable validation pending.
+- Status: 5/6 checkpoints complete (83%); implementation and colocated regressions committed, executable validation pending.
