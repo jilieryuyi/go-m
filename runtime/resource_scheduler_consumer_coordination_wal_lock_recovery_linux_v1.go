@@ -62,6 +62,7 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderSyncHooksV1(
 	absolute, err := filepath.Abs(path)
 	if err != nil { return "", fmt.Errorf("resolve WAL lock path: %w", err) }
 	directory := filepath.Dir(absolute)
+	originalDirectory := directory
 	releaseGate, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(directory)
 	if err != nil { return "", fmt.Errorf("acquire WAL writer lifecycle gate for recovery: %w", err) }
 	defer func() { retErr = errors.Join(retErr, releaseGate()) }()
@@ -92,6 +93,10 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderSyncHooksV1(
 	directory = filepath.Join("/proc/self/fd", fmt.Sprint(directoryHandle.file.Fd()))
 	absolute = filepath.Join(directory, filepath.Base(absolute))
 
+	resultPath := func(path string) string {
+		if path == "" { return "" }
+		return filepath.Join(originalDirectory, filepath.Base(path))
+	}
 	journalPath := resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(absolute, expected.MetadataSHA256)
 	journal, journalFound, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
 	if err != nil { return "", fmt.Errorf("read WAL recovery journal: %w", err) }
@@ -133,12 +138,12 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderSyncHooksV1(
 		if errors.Is(err, os.ErrNotExist) {
 			if journal.Phase == "prepared" { return "", fmt.Errorf("WAL recovery journal says prepared but original lock and quarantine evidence are inconsistent") }
 			quarantine, resumeErr := resumeResourceRecoveryTaskConsumerWALLockQuarantineV1(absolute, expected, readIdentity, syncDirectory)
-			if resumeErr != nil { return quarantine, resumeErr }
-			if journal.QuarantineName != "" && journal.QuarantineName != filepath.Base(quarantine) { return quarantine, fmt.Errorf("resumed quarantine path does not match recovery journal") }
+			if resumeErr != nil { return resultPath(quarantine), resumeErr }
+			if journal.QuarantineName != "" && journal.QuarantineName != filepath.Base(quarantine) { return resultPath(quarantine), fmt.Errorf("resumed quarantine path does not match recovery journal") }
 			journal.Phase = "complete"
 			journal.QuarantineName = filepath.Base(quarantine)
 			if journal.OriginalRemovedAt.IsZero() { journal.OriginalRemovedAt = time.Now().UTC() }
-			if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath, journal); err != nil { return quarantine, fmt.Errorf("persist completed WAL recovery journal: %w", err) }
+			if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath, journal); err != nil { return resultPath(quarantine), fmt.Errorf("persist completed WAL recovery journal: %w", err) }
 			return quarantine, nil
 		}
 		return "", fmt.Errorf("reinspect WAL lock under lifecycle gate: %w", err)
@@ -192,7 +197,7 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderSyncHooksV1(
 	quarantinePath, err = findResourceRecoveryTaskConsumerWALLockQuarantineLinkV1(absolute, info, lockStat.Nlink)
 	if err != nil { return "", err }
 	if quarantinePath != "" && journal.QuarantineName != "" && journal.QuarantineName != filepath.Base(quarantinePath) {
-		return quarantinePath, fmt.Errorf("existing quarantine link does not match recovery journal")
+		return resultPath(quarantinePath), fmt.Errorf("existing quarantine link does not match recovery journal")
 	}
 	if quarantinePath == "" {
 		if journal.QuarantineName != "" {
@@ -206,42 +211,49 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderSyncHooksV1(
 			}
 		}
 		quarantinePath, err = createResourceRecoveryTaskConsumerWALLockQuarantineLinkV1(absolute, info)
-		if err != nil { return quarantinePath, err }
+		if err != nil { return resultPath(quarantinePath), err }
 		if hooks.AfterQuarantineLink != nil {
-			if err := hooks.AfterQuarantineLink(quarantinePath); err != nil { return quarantinePath, fmt.Errorf("after quarantine link hook: %w", err) }
+			if err := hooks.AfterQuarantineLink(quarantinePath); err != nil { return resultPath(quarantinePath), fmt.Errorf("after quarantine link hook: %w", err) }
 		}
 	}
 	journal.Phase = "quarantined"
 	journal.QuarantineName = filepath.Base(quarantinePath)
 	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath, journal); err != nil {
-		return quarantinePath, fmt.Errorf("persist WAL quarantine phase: %w", err)
+		return resultPath(quarantinePath), fmt.Errorf("persist WAL quarantine phase: %w", err)
 	}
 	if err := syncDirectory(directory); err != nil {
-		return quarantinePath, fmt.Errorf("sync WAL quarantine link; original lock retained: %w", err)
+		return resultPath(quarantinePath), fmt.Errorf("sync WAL quarantine link; original lock retained: %w", err)
 	}
 	current, err = os.Lstat(absolute)
 	if err != nil || !os.SameFile(info, current) {
-		if err != nil { return quarantinePath, fmt.Errorf("verify original WAL lock before unlink: %w", err) }
-		return quarantinePath, fmt.Errorf("original WAL lock changed after quarantine link; both names retained")
+		if err != nil { return resultPath(quarantinePath), fmt.Errorf("verify original WAL lock before unlink: %w", err) }
+		return resultPath(quarantinePath), fmt.Errorf("original WAL lock changed after quarantine link; both names retained")
 	}
 	if err := os.Remove(absolute); err != nil {
-		return quarantinePath, fmt.Errorf("remove original WAL lock after quarantine: %w", err)
+		return resultPath(quarantinePath), fmt.Errorf("remove original WAL lock after quarantine: %w", err)
 	}
 	if hooks.AfterOriginalUnlink != nil {
-		if err := hooks.AfterOriginalUnlink(quarantinePath); err != nil { return quarantinePath, fmt.Errorf("after original WAL lock unlink hook: %w", err) }
+		if err := hooks.AfterOriginalUnlink(quarantinePath); err != nil { return resultPath(quarantinePath), fmt.Errorf("after original WAL lock unlink hook: %w", err) }
 	}
 	journal.Phase = "original-removed"
 	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath, journal); err != nil {
-		return quarantinePath, fmt.Errorf("persist original-lock removal phase: %w", err)
+		return resultPath(quarantinePath), fmt.Errorf("persist original-lock removal phase: %w", err)
 	}
 	if err := syncDirectory(directory); err != nil {
-		return quarantinePath, fmt.Errorf("sync WAL directory after quarantine: %w", err)
+		return resultPath(quarantinePath), fmt.Errorf("sync WAL directory after quarantine: %w", err)
 	}
 	journal.Phase = "complete"
 	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath, journal); err != nil {
-		return quarantinePath, fmt.Errorf("persist completed WAL recovery journal: %w", err)
+		return resultPath(quarantinePath), fmt.Errorf("persist completed WAL recovery journal: %w", err)
 	}
-	return quarantinePath, nil
+		currentDirectory, directoryErr := os.Lstat(originalDirectory)
+	if directoryErr != nil || !os.SameFile(directoryHandle.info, currentDirectory) {
+		if directoryErr != nil {
+			return resultPath(quarantinePath), fmt.Errorf("WAL recovery directory pathname changed during transaction: %w; pinned recovery evidence remains in the original directory", directoryErr)
+		}
+		return resultPath(quarantinePath), fmt.Errorf("WAL recovery directory pathname changed during transaction; pinned recovery evidence remains in the original directory")
+	}
+	return resultPath(quarantinePath), nil
 }
 
 func sameResourceRecoveryTaskConsumerWALLockOwnerReportV1(
