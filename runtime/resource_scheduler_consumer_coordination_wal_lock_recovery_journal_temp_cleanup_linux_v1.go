@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"syscall"
 	"time"
 )
@@ -93,6 +94,9 @@ func cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithOpenatV1(
 	if err != nil {
 		return 0, fmt.Errorf("read pinned WAL directory for journal temp cleanup: %w", err)
 	}
+	// File.ReadDir does not guarantee ordering. Stable ordering makes partial
+	// progress and its durability behavior deterministic across filesystems.
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
 	removed := 0
 	syncAfterPartialRemoval := func(cause error) (int, error) {
 		if removed > 0 {
