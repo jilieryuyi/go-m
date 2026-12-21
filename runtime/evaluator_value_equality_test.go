@@ -391,7 +391,6 @@ func TestValueEqualityTerminalCleanupRetryErrorsRemainObservable(t *testing.T) {
 	}
 }
 
-
 type panickingEqualityCleanupStateIterator struct {
 	closeCalls int
 	closeErr   error

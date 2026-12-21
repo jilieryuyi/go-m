@@ -6463,3 +6463,6 @@ P10-2343 — Fixed the package-level duplicate test helper reported by CI #24638
 
 
 P10-2344 — Fixed the Unit tests gofmt gate reported by Run #24638. Aligned fields in the completed Equality diagnostic fixture and removed redundant blank spacing in `runtime/evaluator_value_equality_test.go`. Formatting-only source change; no production behavior or new test files. Exact-HEAD CI validation remains pending; project estimate unchanged at 43–53% (central 48%, low confidence).
+
+
+P10-2344 follow-up — normalized the remaining repeated blank line in `runtime/evaluator_value_equality_test.go` as part of the same formatting-only cleanup. Exact-HEAD CI remains the validation gate.
