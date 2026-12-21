@@ -346,7 +346,7 @@ func TestMSourceTableViewOnSortReceivesNormalizedCriteria(t *testing.T) {
 				else error "unexpected OnSort criteria"
 		])
 	in
-		Table.FirstValue(Table.Sort(view, {{"id", Order.Ascending}}))`
+		Table.First(Table.Sort(view, {{"id", Order.Ascending}}))[id]`
 	value := evaluateMSourceWithStandardLibrary(t, source)
 	if value.String() != "3" {
 		t.Fatalf("OnSort normalized criteria result=%v, want 3", value)
@@ -386,7 +386,7 @@ func TestMSourceTableViewOnSortFailureFallsBackToLocalOperation(t *testing.T) {
 		base = Table.FromRecords({[id = 3], [id = 1], [id = 2]}),
 		view = Table.View(base, [OnSort = (criteria as list) => error "folding unavailable"])
 	in
-		Table.FirstValue(Table.Sort(view, {{"id", Order.Ascending}}))`
+		Table.First(Table.Sort(view, {{"id", Order.Ascending}}))[id]`
 	value := evaluateMSourceWithStandardLibrary(t, source)
 	if value.String() != "1" {
 		t.Fatalf("OnSort fallback result=%v, want 1", value)
