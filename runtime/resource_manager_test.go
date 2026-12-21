@@ -33,6 +33,54 @@ func TestResourceManagerSharesResourcesAcrossSessions(t *testing.T) {
 	if err := lease2.Release(context.Background()); err != nil { t.Fatal(err) }
 }
 
+// Manager shutdown must stop visiting pools when a pool cleanup cancels its context.
+func TestResourceManagerCloseStopsAfterPoolCleanupCancellation(t *testing.T) {
+	manager := NewResourceManager()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var firstCalls, laterCalls atomic.Int32
+
+	firstLease, _, err := manager.Acquire(context.Background(), "a-pool", "first", func(context.Context) (any, func(context.Context) error, error) {
+		return "first", func(context.Context) error {
+			if firstCalls.Add(1) == 1 {
+				return errors.New("initial failure")
+			}
+			cancel()
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	laterLease, _, err := manager.Acquire(context.Background(), "b-pool", "later", func(context.Context) (any, func(context.Context) error, error) {
+		return "later", func(context.Context) error {
+			laterCalls.Add(1)
+			return errors.New("retain later pool")
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := firstLease.Release(context.Background()); err == nil { t.Fatal("expected first initial cleanup failure") }
+	if err := laterLease.Release(context.Background()); err == nil { t.Fatal("expected later initial cleanup failure") }
+
+	if err := manager.Close(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("manager Close error = %v, want context.Canceled", err)
+	}
+	if got := firstCalls.Load(); got != 2 {
+		t.Fatalf("first cleanup calls = %d, want 2", got)
+	}
+	if got := laterCalls.Load(); got != 1 {
+		t.Fatalf("later pool cleanup calls = %d, want only initial failed attempt", got)
+	}
+	stats := manager.Stats()
+	if !stats.Closed || stats.Entries != 1 || stats.FailedCleanup != 1 {
+		t.Fatalf("manager stats after canceled Close = %+v, want only later failed entry retained", stats)
+	}
+	if err := manager.Close(context.Background()); err == nil {
+		t.Fatal("expected later pool cleanup failure on retry")
+	}
+	if got := laterCalls.Load(); got != 2 {
+		t.Fatalf("later cleanup calls after retry = %d, want 2", got)
+	}
+}
+
 func TestResourceManagerCloseRetriesBusyAndFailedPools(t *testing.T) {
 	manager := NewResourceManager()
 	lease, _, err := manager.Acquire(context.Background(), "files", "document", func(context.Context) (any, func(context.Context) error, error) {
