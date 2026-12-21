@@ -631,4 +631,4 @@
 - Added TestResourceManagerCloseDoesNotHideFailedDependencyPool in the existing resource_manager_test.go. It exercises a persistent dependency cleanup failure, checks the expected retry attempts, rejects a false recovered audit, and verifies retained failed entries. No new test file. P10-2525: 3/4 (75%); exact-HEAD validation pending.
 
 
-- Test review correction: the shutdown regression accounts for four cleanup callback attempts across the original dependency release, its immediate retry, the parent pool's retry during manager close, and the dependency pool's own close. The assertion was corrected accordingly before validation.
+- Test review correction: the shutdown regression accounts for three cleanup callback attempts: the original dependency release, its immediate RetryCleanup attempt, and the dependency pool's own close during manager shutdown. There is no separate fourth parent-pool retry. The assertion was corrected accordingly before validation.
