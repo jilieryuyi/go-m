@@ -33,6 +33,14 @@ func CreateActiveResourceRecoveryTaskConsumerWALSegmentV1(directory, id, fileNam
 	return nil
 }
 
+// preserveFailedWALSegmentPathV1 deliberately avoids pathname-based unlinking:
+// after O_EXCL creation another actor could replace the entry, and Remove(path)
+// would then delete data that this writer does not own.
+func preserveFailedWALSegmentPathV1(path string, cause error) (ResourceRecoveryTaskConsumerWALSegmentV1, error) {
+	preserveErr := fmt.Errorf("preserving sealed WAL segment residue at %q; automatic path cleanup is intentionally disabled", path)
+	return ResourceRecoveryTaskConsumerWALSegmentV1{}, errors.Join(cause, preserveErr)
+}
+
 // WriteSealedResourceRecoveryTaskConsumerWALSegmentV1 installs an immutable
 // segment file with O_EXCL, validates the complete frame stream, syncs the file
 // and directory, and returns metadata suitable for a later manifest CAS.
@@ -61,12 +69,7 @@ func WriteSealedResourceRecoveryTaskConsumerWALSegmentV1(
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil { return segment, fmt.Errorf("create sealed WAL segment: %w", err) }
 	cleanup := func(cause error) (ResourceRecoveryTaskConsumerWALSegmentV1, error) {
-		// Never unlink by pathname here: after O_EXCL creation another actor
-		// could replace the directory entry, and Remove(path) would delete
-		// that replacement. Preserve any partial/orphan file for explicit
-		// recovery rather than risk deleting data we no longer own.
-		preserveErr := fmt.Errorf("preserving sealed WAL segment residue at %q; automatic path cleanup is intentionally disabled", path)
-		return ResourceRecoveryTaskConsumerWALSegmentV1{}, errors.Join(cause, preserveErr)
+		return preserveFailedWALSegmentPathV1(path, cause)
 	}
 	if err := file.Chmod(0600); err != nil {
 		closeErr := file.Close()

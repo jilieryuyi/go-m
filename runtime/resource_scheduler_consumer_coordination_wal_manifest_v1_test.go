@@ -2112,13 +2112,7 @@ func TestWALSealedSegmentFailureCleanupPreservesInstalledPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	cause := errors.New("injected post-install failure")
-	_, gotErr := func() (ResourceRecoveryTaskConsumerWALSegmentV1, error) {
-		preserve := func(cause error) (ResourceRecoveryTaskConsumerWALSegmentV1, error) {
-			preserveErr := fmt.Errorf("preserving sealed WAL segment residue at %q; automatic path cleanup is intentionally disabled", path)
-			return ResourceRecoveryTaskConsumerWALSegmentV1{}, errors.Join(cause, preserveErr)
-		}
-		return preserve(cause)
-	}()
+	_, gotErr := preserveFailedWALSegmentPathV1(path, cause)
 	if !errors.Is(gotErr, cause) || !strings.Contains(gotErr.Error(), "automatic path cleanup is intentionally disabled") {
 		t.Fatalf("cleanup error=%v, want cause and explicit preservation diagnostic", gotErr)
 	}
