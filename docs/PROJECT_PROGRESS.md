@@ -382,3 +382,10 @@
 - Extended the existing ResourcePool.Close regression coverage to assert deterministic ordering of aggregated cleanup errors as well as callback execution order.
 - Verified in the test that failed entries remain retained for later cleanup retry. Kept coverage in runtime/resource_pool_test.go.
 - P10-2506 remains 3/4 (75%); exact-HEAD formatting, test and CI validation pending.
+
+
+## 2026-12-22 — P10-2507 ResourcePool cleanup panic recovery
+
+- Added regression coverage for cleanup callbacks that panic repeatedly: panic recovery must preserve a retryable failed entry, and a later Close must be able to complete cleanup.
+- Kept the test in runtime/resource_pool_test.go; no production code or additional test file.
+- P10-2507: 2/3 (67%); exact-HEAD formatting, test and CI validation pending.
