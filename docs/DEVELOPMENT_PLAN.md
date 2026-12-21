@@ -1579,3 +1579,10 @@
 - [x] Add a colocated regression in runtime/resource_manager_test.go: block RetryFailedCleanups inside a failed entry's retry callback, invoke RetryCleanup for that same entry, assert ErrResourcePoolBusy and no duplicate callback, then release the bulk pass and validate the drained manager.
 - [ ] Run gofmt, focused targeted-vs-bulk recovery regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
+
+## P10-2561 — Bulk cleanup recovery does not overlap targeted retry (2026-12-22)
+
+- [x] Audit retry ownership coverage: targeted RetryCleanup racing an active bulk pass was covered, but the inverse ordering (targeted retry owns the entry before bulk recovery snapshots it) was not.
+- [x] Add a colocated regression in runtime/resource_manager_test.go: block a targeted RetryCleanup inside the callback, invoke RetryFailedCleanups for the same entry, assert ErrResourcePoolBusy is reported without duplicate cleanup, then release the targeted retry and validate the drained manager.
+- [ ] Run gofmt, focused bulk-vs-targeted recovery regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
