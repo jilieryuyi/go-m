@@ -3663,3 +3663,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Commit: 12a0e066d9cb11721e10e129cefcad1f482c7f06. An immediately preceding correction attempt (12bac72bbf9e071ebe6af0c6cb11c937212d874e) introduced doubled raw delimiters; it was superseded by the valid interpreted-string correction.
 - No local Go toolchain execution is available. Latest test commit has no associated push run record at inspection; therefore syntax, gofmt and focused parser behavior remain unverified pending hosted runner.
 - Continue by checking the exact latest HEAD workflow allocation and repair any real formatting/compile/test failures without weakening gates.
+
+
+## P10-2390 Unicode key-fold regression (2026-12-21)
+
+- Added a case to the existing `TestRejectDuplicateWALRecoveryJournalJSONKeysV1` table that presents `K` and the JSON-escaped Kelvin sign U+212A as separate object keys. Go's Unicode simple-fold matching treats them as equivalent for case-insensitive field matching; the scanner must reject the collision.
+- The fixture is a valid Go interpreted string containing a literal JSON `\\u212A` escape. The test remains in the existing strict-journal test file.
+- Commits: `5c314071813fd0dd7f8ebbe724be6a0a8f816069` added the case; `b20185a7887934d2ba0a5356e81eeb6ee13c6f6b` corrected its Go string quoting before recording it here.
+- Latest test commit has no associated Push workflow run record at inspection. Focused test, gofmt and all CI gates remain unverified; no pass is claimed.
