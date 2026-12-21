@@ -1,3 +1,11 @@
+## Main checkpoint — cached-lineage scheduling fix committed; exact-HEAD CI still pending (2026-12-21)
+
+- Current `main`: `071bcaa65875985623798cd8870d8ab2bc855b25`.
+- Fixed execution-schedule traversal at reusable cached lineage nodes; a cached intermediate now satisfies that output dependency without scheduling descendants that no other output needs. Shared descendants remain scheduled when independently reachable from another output.
+- Focused multi-output regression and cached-only descendant fixture are consolidated in the existing schedule test file. Commits: `b3d3512`, `f15d83a`, `dfaa625`, `071bcaa`; plan/status documentation checkpoint: `edac734`.
+- Exact-HEAD Go run #24842 (`50769900341`) is Pending with zero Jobs and no check-run/status records. No workflow step or quality gate has executed; this is an infrastructure/dispatch blocker, not a source-level failure and not a pass.
+- P10-2373: 3/6 checkpoints (50%). All mandatory exact-HEAD gates remain open. Continue dispatch diagnosis and source development that is independent of unverified validation; do not claim verification or weaken quality gates.
+
 ## Main checkpoint — exact-HEAD Actions dispatch still blocked (2026-12-21)
 
 - Current main before this documentation checkpoint: `ed56fde9d5b80615e8989e9aedd6c54c6d73e828`.
