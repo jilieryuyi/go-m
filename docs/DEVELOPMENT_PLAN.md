@@ -1383,3 +1383,12 @@
 - [x] Add a colocated regression covering a valid in-flight reservation and four malformed reservation/declaration states in runtime/resource_manager_test.go.
 - [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 3/4 checkpoints complete (implementation and regression committed; exact-HEAD execution and CI validation pending).
+
+
+## P10-2537 — Verify manager-wide cleanup recovery contains panics and continues (2026-12-22)
+
+- [x] Audit the panic boundary shared by ResourcePool cleanup callbacks and manager-wide RetryFailedCleanups.
+- [x] Add a colocated regression where one cleanup callback panics during manager recovery while a later pool still recovers successfully.
+- [x] Verify returned per-resource results, aggregate error, retained failed entry, and manager audit outcomes for both panic and success.
+- [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 3/4 checkpoints complete (regression committed; exact-HEAD execution and CI validation pending).
