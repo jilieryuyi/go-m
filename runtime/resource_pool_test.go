@@ -727,6 +727,7 @@ func TestResourcePoolCloseWaitHonorsContextCancellation(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("first Close did not enter cleanup")
 	}
+	eventsBeforeWaiter := len(pool.LifecycleEvents())
 	ctx, cancel := context.WithCancel(context.Background())
 	secondDone := make(chan error, 1)
 	go func() { secondDone <- pool.Close(ctx) }()
@@ -737,6 +738,9 @@ func TestResourcePoolCloseWaitHonorsContextCancellation(t *testing.T) {
 		if !errors.Is(err, context.Canceled) { t.Fatalf("waiting Close error = %v, want context.Canceled", err) }
 	case <-time.After(2 * time.Second):
 		t.Fatal("waiting Close did not honor context cancellation")
+	}
+	if got := len(pool.LifecycleEvents()); got != eventsBeforeWaiter {
+		t.Fatalf("canceled waiting Close added lifecycle events: before=%d after=%d", eventsBeforeWaiter, got)
 	}
 	close(unblock)
 	if err := <-firstDone; err != nil { t.Fatalf("first Close: %v", err) }
