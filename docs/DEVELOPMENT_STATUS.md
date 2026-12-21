@@ -3310,3 +3310,13 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Posted the exact-HEAD evidence and owner-side follow-up checklist to Issue #2: inspect Actions billing/included minutes/spending budget, repository or organization Actions policies, run annotations, and GitHub Support diagnosis. The observed queue state alone does not prove the root cause.
 - Issue #3 (lazy table-constructor accounting) remains gated by the repository's required quality checks; no speculative runtime accounting changes were made while current-main validation is unavailable.
 - No exact-HEAD Unit, Vet, Race, Runtime Fuzz, or Unicode pass is claimed. P10-2371 remains 2/3 (67%); final exact-HEAD validation is open.
+
+
+## P10-2210 / Issue #3 — implementation state correction and exact-HEAD verification blocker (2026-12-21)
+
+- Current main at review: `7952872e6a5c1232b3689f379abe2c8c09d0ef6b`.
+- Corrected the plan state: Issue #3's lazy-row normalization implementation is already present on main. Source review confirms iterator-lifetime schema/index reuse, per-retained-row accounting, pending-row retry after budget/cancellation failures, schema reservation transfer across evaluation contexts, and retryable Close cleanup.
+- Existing coverage is consolidated in `runtime/table_iterator_test.go`, including wide sparse-schema accounting, budget/cancellation retry, and context-transfer cases. No new test file was added.
+- This is an implementation/source-review completion, not a test pass. Issue #3 remains open until focused tests and all configured exact-HEAD Unit, Vet, Race, Fuzz, formatting, and pinned Unicode gates complete.
+- Go #24835 (`50767468997`) still targets this exact HEAD but is Pending with zero jobs. Older Go #24827 (`50765623086`) is Queued on `fda8eca0` with five queued jobs; formatter #4 is also obsolete/queued. Formatter #3 completed successfully but only against stale `fda8eca0`, so its artifact was not applied.
+- Updated Issue #2 with this queue evidence and the owner-side cleanup request. Root cause remains unconfirmed; do not claim a runner outage or any exact-HEAD gate pass.

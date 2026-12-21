@@ -6545,3 +6545,12 @@ CI repair checkpoint (2026-12-21): corrected MatchingRows comparer helper's Valu
 MatchingRows CI repair follow-up (2026-12-21): added a non-logical comparer-result contract regression in the existing cancellation-boundary test file; expanded the temporary formatter to gofmt both changed MatchingRows Go files. Formatter/Go runs #1/#2/#24825/#24826 were queued or pending with no Jobs at inspection; old #24818 fuzz job remains in progress. Formatting and exact-HEAD Unit/Vet/Race/Fuzz validation remain unconfirmed.
 
 CI evidence update (2026-12-21): #24818 completed with Unit blocked at gofmt, Vet failed on the now-fixed old MatchingRows Value/bool mismatch, and Race skipped. Lexer (5m) and parser (1m) fuzz campaigns passed on old HEAD 91dfccd0; runtime fuzz failed to build on the same compile error. Added non-logical comparer result regression in the existing MatchingRows cancellation-boundary test file. Temporary formatter workflow formats both changed files and commits canonical output to main; it is queued and must be removed immediately after its formatter commit. P10-2370 remains 6/7 implementation checkpoints (86%); exact-HEAD quality gates remain open.
+
+
+## Main checkpoint — Issue #3 implementation audited; exact-HEAD Actions queue still blocked (2026-12-21)
+
+- Current main: `7952872e6a5c1232b3689f379abe2c8c09d0ef6b`.
+- Corrected P2 in `docs/DEVELOPMENT_PLAN.md`: Issue #3 lazy table row normalization is implementation-complete by source review. Schema/index reuse, retained-row accounting, pending-row retry/cancellation, context-transfer ownership, and retryable cleanup are present; related tests stay in `runtime/table_iterator_test.go`. Issue #3 remains open pending executable validation.
+- Go #24835 (`50767468997`) targets this exact HEAD but is Pending with zero jobs. Older Go #24827 (`50765623086`) is Queued with five jobs on stale `fda8eca0`; obsolete formatter #4 is also Queued. Formatter #3 completed on stale `fda8eca0`, and its artifact was deliberately not applied.
+- Issue #2 has been updated with queue evidence and an owner-side request to clear obsolete queued runs. The suspected concurrency blockage is not confirmed. No exact-HEAD formatting, Unit, Vet, Race, Fuzz, or Unicode pass is claimed.
+- No runtime code was changed in this checkpoint; no test files were added. Next: recheck Actions dispatch, execute exact-HEAD gates once jobs start, and continue P10-2370 semantic triage without weakening gates.
