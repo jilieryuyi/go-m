@@ -1,3 +1,14 @@
+## P10-2399 — Repair formatter shell arguments and pin checkout SHA (2026-12-21)
+
+- [x] Inspect failed formatter run #4 (run ID 50794871673) and retrieve executed job log (job ID 156754054697).
+- [x] Confirm hosted runner allocation, successful checkout and Go setup; failure occurred inside the formatting step.
+- [x] Identify `gofmt` failing with `stat \\: no such file or directory`; confirm old `git add` list omitted the final WAL temp-cleanup test.
+- [x] Replace fragile multi-line backslash continuations with one Bash array shared by `gofmt` and `git add --`, ensuring both operations use the same seven paths.
+- [x] Pin checkout to `${{ github.sha }}` rather than moving `main`, so delayed queued jobs operate on their triggering commit.
+- [ ] Validate corrected workflow on an actual formatter dispatch; inspect formatted diff/bot commit and no-change follow-up.
+- [ ] Run focused WAL tests and all quality gates on one exact final HEAD.
+- Status: diagnosis and correction implemented (5/7, 71%); executable acceptance pending. No runtime semantics or test cases changed.
+
 ## P10-2398 — Stop unrelated pushes from enqueueing the temporary WAL formatter (2026-12-21)
 
 - [x] Inspect current exact-main Actions runs and confirm Go #24982 remains Pending with no jobs while formatter #12 remains Queued; older Go runs were cancelled as newer main pushes superseded them.

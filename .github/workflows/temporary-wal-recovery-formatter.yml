@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.sha }}
           fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
@@ -34,26 +34,22 @@ jobs:
       - name: Format touched WAL recovery Go files
         run: |
           set -euo pipefail
-          gofmt -w \
-            runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_linux_v1.go \
-            runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_linux_v1_test.go \
-            runtime/resource_scheduler_consumer_coordination_wal_writer_lifecycle_gate_linux_v1.go \
-            runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_temp_cleanup_linux_v1.go \
-            runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_linux_v1.go \
-            runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_write_crash_linux_v1_test.go \
+          files=(
+            runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_linux_v1.go
+            runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_linux_v1_test.go
+            runtime/resource_scheduler_consumer_coordination_wal_writer_lifecycle_gate_linux_v1.go
+            runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_temp_cleanup_linux_v1.go
+            runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_linux_v1.go
+            runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_write_crash_linux_v1_test.go
             runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_temp_cleanup_linux_v1_test.go
+          )
+          gofmt -w "${files[@]}"
           if git diff --quiet; then
             echo "All selected WAL recovery Go files are gofmt-clean."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_linux_v1.go \
-            runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_linux_v1_test.go \
-            runtime/resource_scheduler_consumer_coordination_wal_writer_lifecycle_gate_linux_v1.go \
-            runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_temp_cleanup_linux_v1.go \
-            runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_linux_v1.go \
-            runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_write_crash_linux_v1_test.go \
-            runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_temp_cleanup_linux_v1_test.go
+          git add -- "${files[@]}"
           git commit -m "style(runtime): format WAL recovery Go sources"
           git push

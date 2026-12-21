@@ -1,3 +1,11 @@
+## P10-2399 — WAL formatter failure correction (2026-12-21)
+
+- Inspected formatter #4 job log (run 50794871673 / job 156754054697): hosted runner was allocated, checkout and Go setup succeeded, then `gofmt` failed with `stat \\: no such file or directory`.
+- Found the staging list also omitted the final WAL temp-cleanup test.
+- Formatter now uses one Bash array for all seven target files in both gofmt and git add, eliminating fragile continuations and keeping the staged set aligned.
+- Checkout is pinned to the triggering `${{ github.sha }}`, preventing queued jobs from operating on a later moving main HEAD.
+- CI-only correction; no Runtime source or test change. Actual formatter execution and full quality gates remain pending. Whole-project estimate unchanged at 43–53% (central 48%, low confidence).
+
 ## Main checkpoint — P10-2398 temporary formatter dispatch correction (2026-12-21)
 
 - Base main HEAD: `95958c2e8623f1c5519c996a3f6182aebbbcbbe1`.

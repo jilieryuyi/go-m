@@ -1,3 +1,13 @@
+## P10-2399 — Formatter failure diagnosis and correction (2026-12-21)
+
+- Failed historical run: formatter #4, run ID `50794871673`, triggered at `68a59f1e78a9bd92c12b6beb61e154808eea3760`; job `156754054697`.
+- Retrieved job log confirms a real hosted runner was allocated; checkout and Go 1.22.12 setup succeeded. The formatting step failed at `gofmt` with `stat \\: no such file or directory`. This is a workflow shell-argument/continuation defect, not a Go compilation or test failure.
+- The old staging list also omitted the final WAL journal temp-cleanup test file.
+- Reworked the formatter to declare the seven exact target paths once in a Bash array and reuse it for both `gofmt -w` and `git add --`, removing fragile continuation handling and preventing staging-list drift.
+- Changed checkout from moving `main` to the triggering `${{ github.sha }}` so delayed jobs cannot silently format a different commit.
+- No runtime code/tests changed. Corrected workflow still requires a real formatter dispatch and exact-SHA acceptance; Go #24983 was pending with no jobs at last check.
+- Plan P10-2399: 5/7 (71%), implementation done; execution validation pending.
+
 ## P10-2398 — Temporary WAL formatter trigger and queue correction (2026-12-21)
 
 - Base exact `main` HEAD: `95958c2e8623f1c5519c996a3f6182aebbbcbbe1`.
