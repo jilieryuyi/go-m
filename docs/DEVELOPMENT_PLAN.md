@@ -1621,3 +1621,13 @@
 - [x] Add a colocated regression in runtime/resource_manager_test.go: cancel the active Close context from a blocked cleanup callback, assert context.Canceled and retained failed-entry accounting, then invoke Close again and validate successful drain.
 - [ ] Run gofmt, focused active-Close cancellation regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
+
+
+## P10-2567 — Repository tree integrity and ResourceManager validation handoff (2026-12-22)
+
+- [x] Audit the current main tree after detecting that the prior commit chain had reduced the repository to six tree entries; compare against the complete known-good tree from `e6c2fb045dd96c8886451a908c80e06edb44030f`.
+- [x] Restore the complete project tree (5,294 entries) while preserving the latest ResourceManager test file and all three development tracking documents; publish as a fast-forward commit on main.
+- [x] Verify that core implementation and workflow files are present again, including `runtime/resource_manager.go`, `runtime/resource_pool.go`, and `.github/workflows/go.yml`.
+- [ ] Validate the restored exact HEAD with focused ResourcePool/ResourceManager tests, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke; inspect job logs and repair actionable failures. Local execution is unavailable in this environment because outbound GitHub access is blocked; rely on the repository's CI runners.
+- [ ] Reconcile any queued/superseded workflow runs and record final exact-SHA conclusions before closing the outstanding P10-2548 through P10-2566 validation checkpoints.
+- Status: 3/5 checkpoints complete (60%); repository tree restored and verified; CI execution and exact-HEAD validation pending.
