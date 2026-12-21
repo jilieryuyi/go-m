@@ -702,3 +702,73 @@ func TestStreamJoinCloseRetriesPendingNestedEqualityCursor(t *testing.T) {
 		t.Fatal("Join still reports pending cleanup after nested equality cursor closed")
 	}
 }
+
+
+// A failed cancellation rollback must keep the old cache reservation owned.
+// Once its byte ledger is repaired, the next key-preparation attempt releases
+// that token before reserving storage for the retry context.
+func TestStreamJoinProbeCacheRollbackRefundRetriesBeforeReplacement(t *testing.T) {
+	oldContext := NewEvaluationContext()
+	oldReservation := newRetainedByteReservation(oldContext)
+	cacheBytes, err := tableJoinProbeKeyCacheBytes(2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := oldReservation.Reserve(cacheBytes); err != nil {
+		t.Fatal(err)
+	}
+	if !oldContext.releaseBytes(cacheBytes) {
+		t.Fatal("failed to inject old-context byte-accounting inconsistency")
+	}
+
+	iterator := &streamJoinIterator{
+		leftKeys:      []string{"a", "b"},
+		rightKeys:     []string{"x", "y"},
+		leftKeyPending: true,
+		fallbackRows: []int{0},
+		fallbackLeftKeyValuesReservation: oldReservation,
+	}
+	firstContext := NewEvaluationContext()
+	if err := iterator.prepareLeftKey(firstContext); err == nil ||
+		!strings.Contains(err.Error(), "join probe key cache rollback retry") {
+		t.Fatalf("first prepareLeftKey = %v, want retained rollback refund failure", err)
+	}
+	if iterator.fallbackLeftKeyValuesReservation != oldReservation ||
+		oldReservation.Bytes() != cacheBytes ||
+		firstContext.BytesConsumed() != 0 {
+		t.Fatal("failed refund did not preserve the original reservation owner")
+	}
+
+	if err := oldContext.consumeBytes(cacheBytes); err != nil {
+		t.Fatalf("repair old-context ledger: %v", err)
+	}
+	retryContext := NewEvaluationContext()
+	if err := iterator.prepareLeftKey(retryContext); err != nil {
+		t.Fatalf("retry prepareLeftKey = %v", err)
+	}
+	if iterator.fallbackLeftKeyValuesReservation == nil ||
+		iterator.fallbackLeftKeyValuesReservation == oldReservation {
+		t.Fatal("retry did not replace the refunded cache reservation")
+	}
+	if oldReservation.Bytes() != 0 || oldContext.BytesConsumed() != 0 {
+		t.Fatalf("old reservation bytes=%d old context bytes=%d; want both zero",
+			oldReservation.Bytes(), oldContext.BytesConsumed())
+	}
+	if iterator.fallbackLeftKeyValuesReservation.Context() != retryContext ||
+		retryContext.BytesConsumed() != cacheBytes {
+		t.Fatalf("new reservation owner=%p context=%p bytes=%d; want retry context and %d bytes",
+			iterator.fallbackLeftKeyValuesReservation.Context(), retryContext,
+			retryContext.BytesConsumed(), cacheBytes)
+	}
+	if len(iterator.fallbackLeftKeyValues) != 2 ||
+		len(iterator.fallbackLeftKeyValueReady) != 2 ||
+		iterator.leftKeyPending {
+		t.Fatal("retry did not publish the complete probe-key cache")
+	}
+	if err := iterator.clearFallbackLeftKeyValues(); err != nil {
+		t.Fatalf("release retry cache: %v", err)
+	}
+	if retryContext.BytesConsumed() != 0 {
+		t.Fatalf("retry context retains %d bytes after cleanup", retryContext.BytesConsumed())
+	}
+}

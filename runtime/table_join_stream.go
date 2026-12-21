@@ -591,6 +591,12 @@ func (it *streamJoinIterator) prepareLeftKey(ctx *EvaluationContext) error {
 	if !it.leftKeyPending {
 		return nil
 	}
+	// A prior cancellation rollback may have failed to refund the cache
+	// reservation. Keep that owner reachable and finish its refund before
+	// allocating a replacement; otherwise the new owner would overwrite it.
+	if err := releaseJoinReservation(&it.fallbackLeftKeyValuesReservation, "join probe key cache rollback retry"); err != nil {
+		return err
+	}
 	if it.strategy == JoinStrategyNestedLoop {
 		cacheBytes, sizeErr := tableJoinProbeKeyCacheBytes(len(it.leftKeys))
 		if sizeErr != nil {
