@@ -9911,6 +9911,11 @@ func TestNormalizedRowConstructorChargesDeferredValidationStaging(t *testing.T) 
 	if got := limited.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes after rejected deferred validation = %d, want 0 after constructor rollback", got)
 	}
+	for _, field := range row.lazyFields {
+		if field.Thunk.Status() != ThunkPending {
+			t.Fatalf("deferred field %q was forced by rejected validation: %v", field.Name, field.Thunk.Status())
+		}
+	}
 
 	context := NewEvaluationContext()
 	if _, err := newTableFromNormalizedRowsWithContext(columns, []Value{row}, context); err != nil {
