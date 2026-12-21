@@ -898,9 +898,12 @@ func TestValueEqualityTableBufferedRowsSurviveReadAndReservationRetries(t *testi
 	if equal, err := state.Next(NewEvaluationContext()); equal || !errors.Is(err, transientErr) {
 		t.Fatalf("first equality attempt = (%t, %v), want transient peer-read error", equal, err)
 	}
-	if len(state.pending) != 1 || !state.pending[0].leftTableReady || state.pending[0].rightTableReady {
-		t.Fatalf("buffer state after peer-read error = pending:%d ready:%t/%t, want 1/true/false",
-			len(state.pending), state.pending[0].leftTableReady, state.pending[0].rightTableReady)
+	if len(state.pending) != 1 {
+		t.Fatalf("pending frames after peer-read error = %d, want 1", len(state.pending))
+	}
+	if !state.pending[0].leftTableReady || state.pending[0].rightTableReady {
+		t.Fatalf("buffer state after peer-read error = ready:%t/%t, want true/false",
+			state.pending[0].leftTableReady, state.pending[0].rightTableReady)
 	}
 	if leftIterator.nextCalls != 1 || rightIterator.nextCalls != 1 {
 		t.Fatalf("iterator calls after peer-read error = (%d,%d), want 1/1",
@@ -911,9 +914,12 @@ func TestValueEqualityTableBufferedRowsSurviveReadAndReservationRetries(t *testi
 	if equal, err := state.Next(tooSmall); equal || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("second equality attempt = (%t, %v), want child reservation byte-limit error", equal, err)
 	}
-	if len(state.pending) != 1 || !state.pending[0].leftTableReady || !state.pending[0].rightTableReady {
-		t.Fatalf("buffer state after reservation error = pending:%d ready:%t/%t, want 1/true/true",
-			len(state.pending), state.pending[0].leftTableReady, state.pending[0].rightTableReady)
+	if len(state.pending) != 1 {
+		t.Fatalf("pending frames after reservation error = %d, want 1", len(state.pending))
+	}
+	if !state.pending[0].leftTableReady || !state.pending[0].rightTableReady {
+		t.Fatalf("buffer state after reservation error = ready:%t/%t, want true/true",
+			state.pending[0].leftTableReady, state.pending[0].rightTableReady)
 	}
 	if state.pending[0].index != 0 {
 		t.Fatalf("Table parent index after failed reservation = %d, want 0", state.pending[0].index)
