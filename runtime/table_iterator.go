@@ -437,7 +437,7 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 		context = NewEvaluationContext()
 	}
 	if it.closed {
-		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, it.indexReleaseErr, &it.closedResultErr)
+		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, errors.Join(it.indexReleaseErr, it.pendingRowReleaseErr), &it.closedResultErr)
 		return Value{}, false, err
 	}
 	// Cancellation takes precedence over open iterator state.
