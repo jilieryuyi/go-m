@@ -719,11 +719,15 @@ func TestValueEqualityClosePreservesDiagnosticAcrossFrameRetry(t *testing.T) {
 		t.Fatalf("first cleanup calls/states: completed=%d pending=(%d,%t), want 1/(1,true)",
 			completed.calls, pending.calls, pending.pending)
 	}
-	if len(state.pending) != 1 || state.pending[0].rightTableIterator != pending ||
+	if len(state.pending) != 2 {
+		t.Fatalf("first cleanup retained %d frames, want both original frames while one child remains pending", len(state.pending))
+	}
+	if state.pending[0].leftTableIterator != nil || state.pending[1].rightTableIterator != pending ||
 		state.pendingReservation != reservation || reservation.Context() != ctx ||
 		reservation.Bytes() != valueEqualityPairRetainedBytes*retainedFrames {
-		t.Fatalf("first cleanup ownership: frames=%d pending=%p reservation=%p; want one retryable frame and retained token",
-			len(state.pending), state.pending[0].rightTableIterator, state.pendingReservation)
+		t.Fatalf("first cleanup ownership: earlier child=%p later child=%p reservation=%p/%d; want only later child pending and full token retained",
+			state.pending[0].leftTableIterator, state.pending[1].rightTableIterator,
+			state.pendingReservation, reservation.Bytes())
 	}
 	if got := ctx.BytesConsumed(); got != valueEqualityPairRetainedBytes*retainedFrames {
 		t.Fatalf("bytes after first Close = %d, want retained %d", got, valueEqualityPairRetainedBytes*retainedFrames)
