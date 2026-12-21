@@ -9474,11 +9474,39 @@ func TestValidatingIteratorRejectsDuplicateLazyRecordColumns(t *testing.T) {
 	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err == nil || !strings.Contains(err.Error(), "duplicate column") {
 		t.Fatalf("Next = (ok=%t, err=%v), want duplicate lazy column error", ok, err)
 	}
-	if err := iterator.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
+	if err := iterator.Close(); err == nil || !strings.Contains(err.Error(), "duplicate column") {
+		t.Fatalf("Close = %v, want preserved duplicate-column terminal error", err)
 	}
 }
 
+func TestValidatingIteratorMaterializesLazyRecordForTypedColumns(t *testing.T) {
+	forced := 0
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	row := lazyRecordValue([]LazyRecordField{{
+		Name: "id",
+		Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			forced++
+			return TextValue("not-a-number"), nil
+		}),
+	}})
+	iterator := &validatingTableIterator{
+		inner: &sliceTableIterator{rows: []Value{row}},
+		columns: []TableColumn{{
+			Name: "id",
+			Type: &numberType,
+		}},
+		normalizeRows: true,
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, ErrTypeMismatch) {
+		t.Fatalf("Next = (ok=%t, err=%v), want typed lazy value mismatch", ok, err)
+	}
+	if forced != 1 {
+		t.Fatalf("typed lazy field forced %d times, want exactly once", forced)
+	}
+	if err := iterator.Close(); !errors.Is(err, ErrTypeMismatch) {
+		t.Fatalf("Close = %v, want preserved typed validation error", err)
+	}
+}
 
 func BenchmarkValidatingIteratorNormalizeRows(b *testing.B) {
 	const rowCount = 1024
