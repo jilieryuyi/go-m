@@ -1342,8 +1342,10 @@ func TestResourceLeaseEntryIdentityRejectsReusedKey(t *testing.T) {
 	}
 	replacement, value, err := pool.Acquire(context.Background(), "dependency", func(context.Context) (any, func(context.Context) error, error) {
 		return "replacement", func(context.Context) error {
-			replacementCleanupCalls.Add(1)
-			return errors.New("replacement cleanup failure")
+			if replacementCleanupCalls.Add(1) == 1 {
+				return errors.New("replacement cleanup failure")
+			}
+			return nil
 		}, nil
 	})
 	if err != nil {
@@ -1364,8 +1366,8 @@ func TestResourceLeaseEntryIdentityRejectsReusedKey(t *testing.T) {
 	if stats := pool.Stats(); stats.Entries != 1 || stats.FailedCleanup != 1 {
 		t.Fatalf("replacement state after stale retry = %+v, want failed replacement retained", stats)
 	}
-	if err := pool.RetryCleanup(context.Background(), "dependency"); err == nil {
-		t.Fatal("retrying current replacement should still report its cleanup failure")
+	if err := pool.RetryCleanup(context.Background(), "dependency"); err != nil {
+		t.Fatalf("retrying current replacement: %v", err)
 	}
 	if got := replacementCleanupCalls.Load(); got != 2 {
 		t.Fatalf("replacement cleanup calls after explicit retry = %d, want 2", got)
