@@ -8,7 +8,7 @@ import (
 	"fmt"
 )
 
-type resourceRecoveryTaskConsumerWALManifestReaderV1 interface {
+type resourceRecoveryTaskConsumerWALManifestLoaderV1 interface {
 	Load(context.Context) (ResourceRecoveryTaskConsumerWALManifestV1, error)
 }
 
