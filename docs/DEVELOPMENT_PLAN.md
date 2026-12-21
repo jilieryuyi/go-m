@@ -5022,3 +5022,12 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Add one regression to the existing WAL temp-cleanup test file: delete an earlier stale file, force EACCES on a later unreadable candidate, and assert exactly one directory sync. The permission-dependent test skips when run as root.
 - [ ] Verify gofmt and focused cleanup tests, then run all exact-HEAD Unit, Vet, Race, Fuzz, Unicode and runner-smoke gates.
 - Status: 4/5 implementation checkpoints complete (80%); source and regression committed, execution pending hosted CI.
+
+
+## P10-2396 CI validation follow-up (2026-12-21)
+
+- [x] Inspect the exact-HEAD Go workflow associated with commit a6fc6416ef953755877c07a4aa3a3d62e3570f53.
+- [x] Confirm the workflow definition retains changed-file gofmt, Unit, Vet, Race, all configured Fuzz campaigns, pinned Unicode validation, and runner smoke; no gate was removed or weakened.
+- [x] Confirm concurrency uses cancel-in-progress: false so a newer push does not interrupt an active validation run.
+- [ ] Obtain actual job allocation and inspect every step on the exact resulting HEAD; repair any reproduced formatting, compile, test, race, vet, fuzz, Unicode, or runner failure.
+- Status: implementation 4/5 (80%); exact-HEAD workflow #24918 (run 50791342860) is Pending with zero job records at inspection. No test or quality-gate pass is claimed.
