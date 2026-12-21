@@ -6460,3 +6460,6 @@ P10-2294 — Extended the existing Group cleanup retry test file with a compleme
 
 
 P10-2343 — Fixed the package-level duplicate test helper reported by CI #24638. `go vet ./...` had failed because `completedDiagnosticEqualityCloseIterator` was declared in both `evaluator_value_equality_test.go` and `evaluator_value_equality_staggered_cleanup_test.go`. Removed the redundant declaration and reused the existing fixture; no production behavior or test-file count changed. Exact-HEAD formatting, tests, and CI validation remain pending. Whole-project estimate unchanged at 43–53% (central 48%, low confidence).
+
+
+P10-2344 — Fixed the Unit tests gofmt gate reported by Run #24638. Aligned fields in the completed Equality diagnostic fixture and removed redundant blank spacing in `runtime/evaluator_value_equality_test.go`. Formatting-only source change; no production behavior or new test files. Exact-HEAD CI validation remains pending; project estimate unchanged at 43–53% (central 48%, low confidence).

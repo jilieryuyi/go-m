@@ -2894,3 +2894,11 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - The failure was observed on an older queued commit, but the duplicate declaration was confirmed to remain on current main and is fixed here.
 - gofmt and executable tests have not been run locally; exact-HEAD CI validation is pending.
 - Progress: 3/4 checkpoints (CI failure diagnosed and source fix committed; validation pending).
+
+## P10-2344 — Repair Equality test gofmt gate (2026-12-21)
+
+- Unit tests in Run #24638 (commit `4531715`) failed before test execution because the changed Go file `runtime/evaluator_value_equality_test.go` was not gofmt-clean.
+- Source review found the `completedDiagnosticEqualityCloseIterator` fields were not column-aligned and an extra blank line preceded `panickingEqualityCleanupStateIterator`.
+- Normalized those formatting-only differences. No behavior changes and no new files.
+- The current main's exact-HEAD CI must still validate formatting and tests; local Go test execution is not claimed.
+- Progress: 2/3 checkpoints (format correction committed; executable validation pending).

@@ -228,7 +228,7 @@ func TestValueEqualityNestedErrorReasonsRespectDepthLimit(t *testing.T) {
 }
 
 type completedDiagnosticEqualityCloseIterator struct {
-	calls int
+	calls    int
 	closeErr error
 }
 

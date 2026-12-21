@@ -4391,3 +4391,10 @@ See `docs/P10-2294.md`.
 - [x] Remove the redundant helper declaration without changing test behavior or adding files.
 - [ ] Run gofmt, focused Equality tests, runtime/full tests, Vet, Race, Fuzz, Unicode, and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (CI-confirmed compile/vet issue corrected in source; executable validation pending).
+
+## P10-2344 — Normalize Equality cleanup regression test formatting (2026-12-21)
+
+- [x] Inspect Unit tests formatting gate output for the prior queued commit and locate the unformatted Equality test file.
+- [x] Align the completed-diagnostic fixture fields and remove redundant blank lines using gofmt-equivalent formatting.
+- [ ] Run gofmt and focused Equality tests, then runtime/full tests, Vet, Race, Fuzz, Unicode, and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (formatting source correction committed; executable validation pending).
