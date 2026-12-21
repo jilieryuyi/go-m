@@ -4464,4 +4464,4 @@ See `docs/P10-2347.md`.
 
 See `docs/P10-2348.md`.
 
-- [x] Assert LocalGroup independently releases its retained-byte reservation on first Close even when nested Equality and source cleanup remain pending.
+- [x] Assert a failed retained-byte refund preserves the reservation token for retry alongside pending Equality/source ownership; after restoring the ledger, verify the retry releases the token without replaying resolved child cleanup.
