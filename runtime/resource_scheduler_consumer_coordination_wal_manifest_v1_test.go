@@ -1688,3 +1688,16 @@ func TestRejectDuplicateWALManifestJSONKeysV1RequiresSingleCompleteDocument(t *t
 		})
 	}
 }
+
+
+func TestRejectDuplicateWALManifestJSONKeysV1RejectsInvalidUTF8(t *testing.T) {
+	tests := [][]byte{
+		[]byte{'{', '"', 'x', '"', ':', '"', 0xff, '"', '}'},
+		[]byte{'{', '"', 'x', 0xc3, 0x28, '"', ':', '1', '}'},
+	}
+	for i, data := range tests {
+		if err := rejectDuplicateWALManifestJSONKeysV1(data); err == nil || !strings.Contains(err.Error(), "valid UTF-8") {
+			t.Errorf("fixture %d error=%v, want invalid UTF-8 rejection", i, err)
+		}
+	}
+}
