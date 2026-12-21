@@ -669,6 +669,7 @@ func TestMatchingRowsRetainsSuccessfulKeySelectorWhenLookupSelectorErrors(t *tes
 }
 
 
+// A completed Close owns the iterator's stable result; a later caller cancellation must not mask it.
 func TestMatchingRowsClosedResultPrecedesLaterCancellation(t *testing.T) {
 	sourceRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
 	table, err := NewTable([]TableColumn{{Name: "id"}}, []Value{sourceRow})
