@@ -1669,3 +1669,13 @@
 - [x] Add TestResourcePoolAcquireRejectsNilEntryWithoutReplacingIt to the existing runtime/resource_pool_test.go.
 - [ ] Run gofmt, focused regression, all ResourcePool/ResourceManager tests, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI logs and repair actionable failures.
 - Status: 3/4 checkpoints complete (75%); code and regression committed, execution/CI validation pending.
+
+
+## P10-2572 — Explicit nil-entry diagnostics during cleanup retry (2026-12-22)
+
+- [x] Audit ResourcePool.RetryCleanup after the Acquire nil-entry guard: a present nil map value was still reported as an ordinary missing/non-retryable resource.
+- [x] Distinguish an absent key from a present nil entry while preserving stale expected-entry semantics for manager-driven retries.
+- [x] Return a deterministic nil-entry invariant error without invoking cleanup or mutating the corrupted map entry.
+- [x] Add TestResourcePoolRetryCleanupRejectsNilEntry to runtime/resource_pool_test.go.
+- [ ] Run gofmt, focused regression, all ResourcePool/ResourceManager tests, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI logs and repair actionable failures.
+- Status: 4/5 checkpoints complete (80%); code and regression committed, execution/CI validation pending.
