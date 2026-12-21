@@ -375,3 +375,10 @@
 - Sorted independently closable ResourcePool entries by key before invoking cleanup callbacks, removing nondeterminism caused by Go map iteration.
 - Added a colocated regression proving failed-cleanup retries occur in alpha, middle, zeta order when entries were created in reverse/mixed order.
 - No additional test file. P10-2506: 3/4 (75%); exact-HEAD formatting, tests and CI validation pending.
+
+
+## 2026-12-22 — P10-2506 deterministic Close error aggregation
+
+- Extended the existing ResourcePool.Close regression coverage to assert deterministic ordering of aggregated cleanup errors as well as callback execution order.
+- Verified in the test that failed entries remain retained for later cleanup retry. Kept coverage in runtime/resource_pool_test.go.
+- P10-2506 remains 3/4 (75%); exact-HEAD formatting, test and CI validation pending.
