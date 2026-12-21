@@ -1763,3 +1763,31 @@ func TestResourcePoolRejectsMismatchedEntryKeys(t *testing.T) {
 	if !acquireExists || acquireEntry == nil || acquireEntry.key != "different" { t.Fatalf("Acquire corrupted entry was changed: (%+v, %v)", acquireEntry, acquireExists) }
 	if !retryExists || retryEntry == nil || retryEntry.key != "different-retry" { t.Fatalf("RetryCleanup corrupted entry was changed: (%+v, %v)", retryEntry, retryExists) }
 }
+
+
+func TestResourceLeaseReleaseRejectsMismatchedEntryKey(t *testing.T) {
+	pool := NewResourcePool()
+	lease, _, err := pool.Acquire(context.Background(), "original", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error { return nil }, nil
+	})
+	if err != nil { t.Fatalf("Acquire: %v", err) }
+
+	pool.mu.Lock()
+	entry := pool.entries["original"]
+	delete(pool.entries, "original")
+	pool.entries["relocated"] = entry
+	pool.mu.Unlock()
+
+	err = lease.Release(context.Background())
+	if err == nil || !strings.Contains(err.Error(), `resource map key "relocated" does not match entry key "original"`) {
+		t.Fatalf("Release error = %v, want mismatched-key diagnostic", err)
+	}
+	pool.mu.Lock()
+	got := pool.entries["relocated"]
+	refs := entry.refs
+	_, leaseExists := entry.leases[lease.leaseID]
+	pool.mu.Unlock()
+	if got != entry || refs != 1 || !leaseExists {
+		t.Fatalf("corrupt entry changed after rejected release: entry=%p refs=%d leaseExists=%v", got, refs, leaseExists)
+	}
+}
