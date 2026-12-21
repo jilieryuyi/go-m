@@ -115,11 +115,12 @@ func recoverQuarantinedWALRetentionSegmentV1(
 			if statErr != nil { return found, errors.Join(fmt.Errorf("stat quarantined WAL segment %q: %w", segment.ID, statErr), closeErr) }
 			return found, errors.Join(fmt.Errorf("quarantined WAL segment %q changed identity before verification", segment.ID), closeErr)
 		}
-		data, readErr := io.ReadAll(io.LimitReader(file, int64(segment.ByteSize)+1))
+		readLimit := int64(^uint64(0) >> 1)
+		if segment.ByteSize < uint64(readLimit) { readLimit = int64(segment.ByteSize) + 1 }
+		data, readErr := io.ReadAll(io.LimitReader(file, readLimit))
 		closeErr := file.Close()
-		if readErr != nil || closeErr != nil {
-			return found, errors.Join(fmt.Errorf("read quarantined WAL segment %q: %w", segment.ID, readErr), closeErr)
-		}
+		if readErr != nil { return found, errors.Join(fmt.Errorf("read quarantined WAL segment %q: %w", segment.ID, readErr), closeErr) }
+		if closeErr != nil { return found, fmt.Errorf("close quarantined WAL segment %q: %w", segment.ID, closeErr) }
 		after, statErr := os.Lstat(path)
 		if statErr != nil || !after.Mode().IsRegular() || !os.SameFile(opened, after) {
 			if statErr != nil { return found, fmt.Errorf("recheck quarantined WAL segment %q: %w", segment.ID, statErr) }
@@ -130,7 +131,15 @@ func recoverQuarantinedWALRetentionSegmentV1(
 		}
 		removed, err := quarantineAndRemoveVerifiedWALSegmentV1(path, info, renameFile, removeFile)
 		if err != nil { return found, fmt.Errorf("finish quarantined WAL segment %q: %w", segment.ID, err) }
-		if removed { found = true }
+		if removed {
+			found = true
+			if err := os.Remove(quarantineDir); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return found, fmt.Errorf("remove recovered empty WAL quarantine %q: %w", quarantineDir, err)
+			}
+			if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(directory); err != nil {
+				return found, fmt.Errorf("sync directory after recovering quarantined WAL segment: %w", err)
+			}
+		}
 	}
 	return found, nil
 }
