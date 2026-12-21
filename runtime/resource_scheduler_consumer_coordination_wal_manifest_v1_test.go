@@ -79,6 +79,8 @@ func TestWALManifestV1RejectsUnsafeAndOverlappingSegments(t *testing.T) {
 }
 
 
+func TestWALManifestV1RejectsNULInSegmentIdentities(t *testing.T) {
+
 	for _, fixture := range []struct {
 		name string
 		mutate func(*ResourceRecoveryTaskConsumerWALManifestV1)
@@ -102,6 +104,7 @@ func TestWALManifestV1RejectsUnsafeAndOverlappingSegments(t *testing.T) {
 			}
 		})
 	}
+}
 
 func TestWALManifestV1SegmentVerificationRejectsTampering(t *testing.T) {
 	dir := t.TempDir()

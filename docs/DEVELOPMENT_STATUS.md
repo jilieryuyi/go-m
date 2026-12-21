@@ -1651,3 +1651,10 @@
 
 - Strengthened P10-2695: after the initial regular-file check, the store now opens the snapshot once, compares the opened descriptor's identity with both pre-open and post-open path metadata, reads through that descriptor, and applies mode 0600 through the same descriptor. A later path replacement therefore cannot redirect the read or chmod operation.
 - P10-2696: 3/4 (75%). Validation remains pending.
+
+
+## 2026-12-22 CI investigation — WAL manifest test parse failure
+
+- Inspected workflow #25795 job logs. The incremental runtime fuzz campaign and `go vet ./...` both stopped during package setup because `runtime/resource_scheduler_consumer_coordination_wal_manifest_v1_test.go:82` contained a fixture loop at package scope (`expected declaration, found 'for'`). The loop was missing its enclosing test function declaration. Lexer/parser fuzz and pinned Unicode validation passed; runner smoke passed. Unit tests were skipped after package setup failed.
+- Added the missing `TestWALManifestV1RejectsNULInSegmentIdentities` wrapper around the existing fixture loop. Workflow #25795 also reported gofmt failure in `resource_scheduler_consumer_coordination_wal_retention_finalize_v1_test.go`; formatting cleanup remains an explicit follow-up and must be verified by CI.
+- P10-2697: 2/4 (50%); parser defect corrected, formatting and validation pending.

@@ -2815,3 +2815,11 @@
 - [x] Apply restrictive permissions through the verified descriptor, avoiding a second path lookup.
 - [ ] Run gofmt, focused file-store tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair actionable failures.
 - Status: 3/4 checkpoints complete (75%); implementation committed, runner validation pending.
+
+
+## P10-2697 — Repair WAL manifest regression test declaration and CI blockers (2026-12-22)
+
+- [x] Inspect the failed Runtime Unit, Vet and incremental-runtime fuzz jobs from workflow #25795.
+- [x] Restore the missing test-function declaration around the NUL-identity fixture loop so the runtime package parses.
+- [ ] Format all Go files changed by the recent WAL retention and coordination commits; rerun gofmt gate, focused tests, Vet, Runtime Unit/Race, Fuzz and exact-HEAD CI.
+- Status: 2/4 checkpoints complete (50%); syntax defect fixed, formatting and validation remain pending.
