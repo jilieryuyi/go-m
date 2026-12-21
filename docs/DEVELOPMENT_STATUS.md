@@ -1,3 +1,11 @@
+## P10-2252 sparse lazy-row allocation follow-up (2026-12-21)
+
+- Reworked lazy normalization to copy only present Lazy Record fields, sort that compact slice by cached schema index, detect adjacent duplicate columns, and validate required columns without allocating a schema-width slot array.
+- Added BenchmarkNormalizeLazyTableRowSparseSchema: 4,096 schema columns with only two present lazy fields; reports allocations for the sparse projection case.
+- Commit: d50230f; latest code/test HEAD: d50230fcc64d431501c414c827c47579abe242b4.
+- No local Go toolchain validation is available because the repository cannot be cloned in this environment. The workflow for the previous HEAD was pending without job records; the current commit's workflow status must be checked before claiming CI validation.
+- Remaining: run gofmt, focused/full runtime tests, race, vet, CI, and benchmark/baseline comparison on one stable exact HEAD.
+
 ## P10-2252 lazy normalization accounting follow-up (2026-12-21)
 
 - Added retained-byte and staging reservations around the lazy validating-iterator normalization path; the normalized row remains covered by its pending reservation until publication or Close.

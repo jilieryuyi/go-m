@@ -14,6 +14,7 @@
 - [x] Add a 1,024-row allocation-reporting benchmark for validating iterator normalization.
 - [x] Account for retained Lazy Record output and temporary staging allocations during validating-iterator normalization; add a Close/budget regression.
 - [x] Reduce lazy-row normalization allocations by using the slot thunk as the presence marker and sizing the ordered slice to the actual input field count.
+- [x] Make sparse Lazy Record normalization allocate by present-field count rather than full schema width; add a 4,096-column/two-field allocation benchmark.
 - [ ] Run gofmt, focused runtime tests, full runtime suite, race detector, vet, and full CI on a stable exact HEAD.
 - [ ] Run the new benchmark and compare against the pre-optimization revision; do not claim improvement until measured.
 - Status: implementation, lazy/eager normalization accounting, allocation reduction, and targeted ownership/transfer/cleanup regressions committed; execution validation and measured comparison remain pending.
