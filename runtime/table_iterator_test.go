@@ -9625,6 +9625,71 @@ func TestValidatingIteratorSparseLazyRowsChargeOnlyRetainedFields(t *testing.T) 
 	if _, ok, err := iterator.Next(context); err != nil || ok {
 		t.Fatalf("EOF Next = (ok=%t, err=%v), want clean EOF", ok, err)
 	}
+	// EOF closes the iterator and releases its shared schema index. Only the
+	// eight published sparse rows remain charged to this context.
+	if got, want := context.BytesConsumed(), int64(rowCount)*(64+2*24); got != want {
+		t.Fatalf("bytes after EOF=%d, want %d retained row bytes without schema/index metadata", got, want)
+	}
+}
+
+
+
+func TestValidatingIteratorSparseLazyRowBudgetFailureRetriesWithoutDoubleCharge(t *testing.T) {
+	row := lazyRecordValue([]LazyRecordField{
+		{Name: "column_03", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(3), nil
+		})},
+		{Name: "column_01", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(1), nil
+		})},
+	})
+	source := &validatingRetryIterator{row: row}
+	columns := []TableColumn{
+		{Name: "column_00", Optional: true},
+		{Name: "column_01", Optional: true},
+		{Name: "column_02", Optional: true},
+		{Name: "column_03", Optional: true},
+	}
+	iterator := &validatingTableIterator{inner: source, columns: columns, normalizeRows: true}
+
+	// Four schema entries consume 256 bytes. Leave no room for the 112-byte
+	// retained sparse row, so normalization must fail without publishing it.
+	limited := NewEvaluationContextWithLimits(nil, 1, 4*64)
+	if _, ok, err := iterator.Next(limited); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("limited Next = (ok=%t, err=%v), want sparse-row byte-budget failure", ok, err)
+	}
+	if source.nextCalls != 1 {
+		t.Fatalf("source Next calls after budget failure=%d, want 1", source.nextCalls)
+	}
+	if got := limited.BytesConsumed(); got != 4*64 {
+		t.Fatalf("limited context retained %d bytes, want only its cached schema index", got)
+	}
+
+	// The retry context must accommodate the transferred schema, retained row,
+	// and temporary two-field staging buffer (released before publication).
+	retry := NewEvaluationContextWithLimits(nil, 1, 4*64+112+2*24)
+	published, ok, err := iterator.Next(retry)
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%t, err=%v), want sparse row publication", ok, err)
+	}
+	if source.nextCalls != 1 {
+		t.Fatalf("source Next calls after retry=%d, want 1 (pending row must not be reread)", source.nextCalls)
+	}
+	if got, want := len(published.lazyFields), 2; got != want {
+		t.Fatalf("published sparse field count=%d, want %d", got, want)
+	}
+	if got := limited.BytesConsumed(); got != 0 {
+		t.Fatalf("limited context retained %d bytes after schema transfer, want 0", got)
+	}
+	if got, want := retry.BytesConsumed(), int64(4*64+112); got != want {
+		t.Fatalf("retry bytes=%d, want %d schema plus one retained sparse row", got, want)
+	}
+	if _, ok, err := iterator.Next(retry); err != nil || ok {
+		t.Fatalf("EOF Next = (ok=%t, err=%v), want clean EOF", ok, err)
+	}
+	if got := retry.BytesConsumed(); got != 112 {
+		t.Fatalf("retry bytes after EOF=%d, want only the published sparse row charge", got)
+	}
 }
 
 
