@@ -665,3 +665,5 @@
 - Added TestResourceManagerCloseRetriesUntouchedPendingCleanupAfterCancellation in the existing runtime/resource_manager_test.go.
 - The regression covers a successful first cleanup that cancels the shared manager shutdown context, preservation of a later unattempted entry as CleanupPending, Validate consistency, and successful recovery through a subsequent ResourceManager.Close.
 - P10-2529: regression committed; formatting, focused/full tests, vet, race and exact-HEAD CI validation remain pending.
+
+- P10-2529 test-strengthening follow-up: assert ResourceManager.Validate in addition to ResourcePool.Validate after canceled shutdown, so dependency graph and all managed-pool invariants are checked at the manager boundary.
