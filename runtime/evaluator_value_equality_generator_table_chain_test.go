@@ -872,3 +872,70 @@ func TestValueEqualityTableChildReservationFailurePreservesBufferedRows(t *testi
 		t.Fatal("retained reservation remained after successful resume")
 	}
 }
+
+
+// P10-2283: combine a transient peer-read failure with a subsequent child
+// reservation failure; neither retry may discard or reread the buffered row.
+func TestValueEqualityTableBufferedRowsSurviveReadAndReservationRetries(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(22832)})
+	transientErr := fmt.Errorf("transient peer table read: %w", ErrEvaluationWorkLimit)
+	leftIterator := &retryOnceEqualityIterator{row: row}
+	rightIterator := &retryOnceEqualityIterator{row: row, firstErr: transientErr}
+	leftTable, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
+		return leftIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rightTable, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
+		return rightIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	state := newValueEqualityState(TableValue(leftTable), TableValue(rightTable))
+	if equal, err := state.Next(NewEvaluationContext()); equal || !errors.Is(err, transientErr) {
+		t.Fatalf("first equality attempt = (%t, %v), want transient peer-read error", equal, err)
+	}
+	if len(state.pending) != 1 || !state.pending[0].leftTableReady || state.pending[0].rightTableReady {
+		t.Fatalf("buffer state after peer-read error = pending:%d ready:%t/%t, want 1/true/false",
+			len(state.pending), state.pending[0].leftTableReady, state.pending[0].rightTableReady)
+	}
+	if leftIterator.nextCalls != 1 || rightIterator.nextCalls != 1 {
+		t.Fatalf("iterator calls after peer-read error = (%d,%d), want 1/1",
+			leftIterator.nextCalls, rightIterator.nextCalls)
+	}
+
+	tooSmall := NewEvaluationContextWithLimits(nil, 100, valueEqualityPairRetainedBytes-1)
+	if equal, err := state.Next(tooSmall); equal || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("second equality attempt = (%t, %v), want child reservation byte-limit error", equal, err)
+	}
+	if len(state.pending) != 1 || !state.pending[0].leftTableReady || !state.pending[0].rightTableReady {
+		t.Fatalf("buffer state after reservation error = pending:%d ready:%t/%t, want 1/true/true",
+			len(state.pending), state.pending[0].leftTableReady, state.pending[0].rightTableReady)
+	}
+	if state.pending[0].index != 0 {
+		t.Fatalf("Table parent index after failed reservation = %d, want 0", state.pending[0].index)
+	}
+	if leftIterator.nextCalls != 1 || rightIterator.nextCalls != 2 {
+		t.Fatalf("iterator calls after reservation error = (%d,%d), want 1/2",
+			leftIterator.nextCalls, rightIterator.nextCalls)
+	}
+
+	equal, err := state.Next(NewEvaluationContext())
+	if err != nil || !equal {
+		t.Fatalf("healthy retry = (%t, %v), want (true, nil)", equal, err)
+	}
+	if leftIterator.nextCalls != 2 || rightIterator.nextCalls != 3 {
+		t.Fatalf("iterator calls after healthy retry = (%d,%d), want 2/3",
+			leftIterator.nextCalls, rightIterator.nextCalls)
+	}
+	if leftIterator.closeCalls != 1 || rightIterator.closeCalls != 1 {
+		t.Fatalf("iterator Close calls = (%d,%d), want exactly one each",
+			leftIterator.closeCalls, rightIterator.closeCalls)
+	}
+	if state.pendingReservation != nil {
+		t.Fatal("retained reservation remained after successful equality")
+	}
+}
