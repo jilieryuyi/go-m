@@ -1129,3 +1129,12 @@
 - [x] Add a colocated regression proving a cleanup panic is converted to an error, retained across a failed Close attempt, and successfully retried by a later Close.
 - [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit/full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (67%); regression and tracking committed, exact-HEAD validation pending.
+
+
+## P10-2508 — ResourcePool Close cancellation boundary (2026-12-22)
+
+- [x] Review Close's snapshot-and-mark-releasing flow and identify that cancellation during one callback previously did not prevent subsequent callbacks from starting.
+- [x] Stop before the next callback when the context is canceled; restore all not-yet-attempted entries to retryable failed state, signal waiters, and return the context error.
+- [x] Add a colocated regression verifying deterministic first callback, no later callback after cancellation, restored state, and successful subsequent Close.
+- [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit/full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 3/4 checkpoints complete (75%); implementation, regression and tracking committed, exact-HEAD validation pending.
