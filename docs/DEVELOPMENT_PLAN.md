@@ -1,3 +1,12 @@
+## P10-2361 — Retain composed Join-Distinct-Group leaf after cleanup-state probe panic (2026-12-21)
+
+- [x] Add a regression to the existing Join-Distinct-Group budget-transfer suite for a leaf Close failure followed by a one-time cleanup-state probe panic.
+- [x] Verify conservative retention, successful retry, stable completed diagnostic, and no cleanup replay.
+- [ ] Run gofmt, focused Join-Distinct-Group tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI; fix failures.
+- Status: 2/3 checkpoints complete (67%); executable validation pending.
+
+See `docs/P10-2361.md`.
+
 ## P10-2360 — Retry Join-Distinct-Group leaf cleanup and refunds independently (2026-12-21)
 
 - [x] Add a transient leaf Close fixture and composed-pipeline regression in the existing budget-transfer suite.

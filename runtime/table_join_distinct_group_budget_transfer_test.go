@@ -309,3 +309,119 @@ func TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently(t *testin
 		t.Fatalf("idempotent Close replayed cleanup: leaf closes=%d bytes=%d", source.closeCalls, owner.BytesConsumed())
 	}
 }
+
+
+// p10JoinGroupProbePanicSource models a leaf whose cleanup-state probe panics
+// once after a failed Close. The panic must conservatively retain the leaf so
+// the composed pipeline can retry it and cache the final diagnostic.
+type p10JoinGroupProbePanicSource struct {
+	rows        []Value
+	index       int
+	closeCalls  int
+	probeCalls  int
+	closeError  error
+	retryError  error
+}
+
+func (it *p10JoinGroupProbePanicSource) Next(*EvaluationContext) (Value, bool, error) {
+	if it.index >= len(it.rows) {
+		return Value{}, false, nil
+	}
+	row := it.rows[it.index]
+	it.index++
+	return row, true, nil
+}
+
+func (it *p10JoinGroupProbePanicSource) Close() error {
+	it.closeCalls++
+	if it.closeCalls == 1 {
+		return it.closeError
+	}
+	return it.retryError
+}
+
+func (it *p10JoinGroupProbePanicSource) tableIteratorCleanupPending() bool {
+	it.probeCalls++
+	if it.probeCalls == 1 {
+		panic("transient cleanup-state probe panic")
+	}
+	return false
+}
+
+// P10-2361 verifies that a cleanup-state probe panic in the Join -> Distinct ->
+// streaming Group leaf is treated as pending, then resolved by a later Close.
+// The completed retry diagnostic remains stable without replaying cleanup.
+func TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic(t *testing.T) {
+	closeFailure := errors.New("Join-Distinct-Group leaf close failed")
+	retryDiagnostic := errors.New("Join-Distinct-Group leaf close completed with diagnostic")
+	source := &p10JoinGroupProbePanicSource{
+		rows: []Value{
+			mustRecord(t, RecordField{Name: "dept_id", Value: NumberFromInt64(1)}, RecordField{Name: "amount", Value: NumberFromInt64(10)}),
+			mustRecord(t, RecordField{Name: "dept_id", Value: NumberFromInt64(2)}, RecordField{Name: "amount", Value: NumberFromInt64(20)}),
+		},
+		closeError: closeFailure,
+		retryError: retryDiagnostic,
+	}
+	left, err := NewLazyTable([]TableColumn{{Name: "dept_id"}, {Name: "amount"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatalf("NewLazyTable left: %v", err)
+	}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "region", Value: TextValue("North")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "region", Value: TextValue("South")}),
+	})
+	if err != nil {
+		t.Fatalf("TableFromRecords right: %v", err)
+	}
+	joined, err := left.JoinLazy(right, []string{"dept_id"}, []string{"id"}, JoinKindInner)
+	if err != nil {
+		t.Fatalf("JoinLazy: %v", err)
+	}
+	distinct, err := joined.DistinctLazy()
+	if err != nil {
+		t.Fatalf("DistinctLazy: %v", err)
+	}
+	grouped, err := distinct.GroupLocalStreaming([]string{"region"}, []TableAggregation{joinGroupCountAggregation()})
+	if err != nil {
+		t.Fatalf("GroupLocalStreaming: %v", err)
+	}
+	iterator, err := grouped.Iterate()
+	if err != nil {
+		t.Fatalf("Iterate: %v", err)
+	}
+	owner := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	if _, ok, nextErr := iterator.Next(owner); nextErr != nil || !ok {
+		t.Fatalf("first Next=(%t,%v), want first group", ok, nextErr)
+	}
+	if owner.BytesConsumed() <= 0 {
+		t.Fatal("pipeline retained no budget before cleanup")
+	}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, closeFailure) ||
+		!strings.Contains(firstErr.Error(), "cleanup-state query panicked") {
+		t.Fatalf("first Close=%v, want leaf failure and probe panic", firstErr)
+	}
+	if source.closeCalls != 1 || source.probeCalls != 1 {
+		t.Fatalf("first cleanup calls: Close=%d probe=%d, want 1/1", source.closeCalls, source.probeCalls)
+	}
+
+	secondErr := iterator.Close()
+	if !errors.Is(secondErr, retryDiagnostic) || errors.Is(secondErr, closeFailure) ||
+		strings.Contains(secondErr.Error(), "cleanup-state query panicked") {
+		t.Fatalf("second Close=%v, want only completed retry diagnostic", secondErr)
+	}
+	if source.closeCalls != 2 || source.probeCalls != 2 {
+		t.Fatalf("recovered cleanup calls: Close=%d probe=%d, want 2/2", source.closeCalls, source.probeCalls)
+	}
+	if owner.BytesConsumed() != 0 {
+		t.Fatalf("owner bytes after recovery=%d, want 0", owner.BytesConsumed())
+	}
+	thirdErr := iterator.Close()
+	if !errors.Is(thirdErr, retryDiagnostic) || source.closeCalls != 2 || source.probeCalls != 2 {
+		t.Fatalf("terminal Close=%v calls=(%d/%d), want cached diagnostic without replay",
+			thirdErr, source.closeCalls, source.probeCalls)
+	}
+}
