@@ -640,3 +640,11 @@
 - Updated the close loop to retry every failed pool when any pool in the pass makes measurable progress. It tracks the latest error per pool, clears it when a retry succeeds, and stops when no pool state progresses to avoid unbounded retries. Final errors are emitted in deterministic pool order.
 - Added TestResourceManagerCloseRetriesDependentPoolAfterDependencyProgress to the existing resource_manager_test.go. It verifies that a dependency failing its first two cleanup attempts is cleaned by its own pool close, after which the dependent pool is retried and fully released in the same manager Close call. No new test file.
 - P10-2526: 3/4 (75%); formatting, focused/full tests, vet, race and exact-HEAD CI validation remain pending.
+
+
+## 2026-12-22 continuation — P10-2527 factory rollback lifecycle events
+
+- Found that AcquireOwned correctly rolled back a factory result when pool Close won the race, but neither rollback outcome emitted a lifecycle transition. Successful rollback removed the creating entry silently; failed rollback retained a cleanup-failed entry silently.
+- Added Creating-to-Invalid and Creating-to-CleanupFailed lifecycle events in the close-race completion path.
+- Extended TestResourcePoolCloseDuringFactoryRollsBackWithoutPublishingLease and TestResourcePoolCloseRaceRollbackFailureRemainsRetryable in the existing resource_pool_test.go to assert the terminal lifecycle state. No new test file.
+- P10-2527: 3/4 (75%); formatting, focused/full tests, vet, race and exact-HEAD CI validation remain pending.
