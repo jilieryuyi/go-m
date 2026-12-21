@@ -132,3 +132,37 @@ func TestWALManifestRetentionCASV1RejectsManifestDigestMismatch(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if !EqualWALManifestBytes(got, current) { t.Fatal("digest mismatch rejection mutated current Manifest") }
 }
+
+
+func TestWALManifestRetentionCASV1PropagatesLockReleaseDirectorySyncFailure(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
+	if err != nil { t.Fatal(err) }
+	current, intent := retentionManifestForTransitionTestV1()
+	if err := store.persist(current); err != nil { t.Fatal(err) }
+	next := current
+	next.Generation++
+	next.Segments = append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), current.Segments[1:]...)
+	fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer fence.release()
+
+	releaseErr := errors.New("injected retention lock release directory sync failure")
+	syncCalls := 0
+	store.lockDirectorySync = func(string) error {
+		syncCalls++
+		if syncCalls == 2 { return releaseErr }
+		return nil
+	}
+	err = store.CompareAndSwapRetention(ctx, current.Generation, next, intent, retentionProofForTransitionTestV1(intent))
+	if !errors.Is(err, releaseErr) {
+		t.Fatalf("retention CAS error=%v, want lock release sync failure", err)
+	}
+	if syncCalls != 2 { t.Fatalf("lock directory sync calls=%d, want acquisition and release", syncCalls) }
+	got, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if !EqualWALManifestBytes(got, next) {
+		t.Fatalf("retention manifest was not installed despite reported release error: got=%+v want=%+v", got, next)
+	}
+}
