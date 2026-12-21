@@ -2314,3 +2314,11 @@
 - [x] Add colocated regressions for oversized on-disk content and unrepresentable declared sizes.
 - [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; fix actionable failures.
 - Status: 3/4 checkpoints complete (75%); implementation `48fbb98ad5ea8de2376529c34670de009d57be7d`, regression `8a8b93a39bcaca042d7543d150a0fa1c81475ee8` and import fix `1aaff3df10f10ce9edbfbbacec5fd023a282ca2f`, runner-backed validation pending.
+
+
+## P10-2643 — Reject empty WAL segment read directories (2026-12-22)
+
+- [x] Reject an empty directory argument before constructing a relative segment path; this prevents accidental reads from the process working directory.
+- [x] Add a colocated regression proving empty-directory reads fail closed.
+- [ ] Run gofmt, focused WAL Manifest and Reader Lease tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; fix actionable failures.
+- Status: 2/3 checkpoints complete (67%); implementation `e3488fa7cb732a8a2435bd2e2c1ccc71a907049b`, regression `803268899152c3293069328baa2e124583f890bc`, runner-backed validation pending.
