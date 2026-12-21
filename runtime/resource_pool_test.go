@@ -41,6 +41,45 @@ func TestResourcePoolConcurrentAcquireSharesOneValue(t *testing.T) {
 	if got := pool.Stats().Entries; got != 0 { t.Fatalf("entries = %d, want 0", got) }
 }
 
+func TestResourcePoolCanceledFinalReleaseDefersCleanupUntilRetry(t *testing.T) {
+	pool := NewResourcePool()
+	var calls atomic.Int32
+	lease, _, err := pool.Acquire(context.Background(), "canceled-release", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error {
+			calls.Add(1)
+			return nil
+		}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := lease.Release(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Release error = %v, want context.Canceled", err)
+	}
+	if got := calls.Load(); got != 0 {
+		t.Fatalf("cleanup calls after canceled Release = %d, want 0", got)
+	}
+	if stats := pool.Stats(); stats.Entries != 1 || stats.ActiveLeases != 0 || stats.FailedCleanup != 1 {
+		t.Fatalf("pool stats after canceled Release = %+v, want one retryable failed entry", stats)
+	}
+	if err := pool.Validate(); err != nil {
+		t.Fatalf("pool Validate after canceled Release: %v", err)
+	}
+
+	if err := pool.RetryCleanup(context.Background(), "canceled-release"); err != nil {
+		t.Fatalf("RetryCleanup: %v", err)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("cleanup calls after retry = %d, want 1", got)
+	}
+	if stats := pool.Stats(); stats.Entries != 0 || stats.FailedCleanup != 0 {
+		t.Fatalf("pool stats after retry = %+v, want empty pool", stats)
+	}
+}
+ 
 func TestResourcePoolCleanupPropagatesCancellationAfterSuccessfulCallback(t *testing.T) {
 	t.Run("release", func(t *testing.T) {
 		pool := NewResourcePool()
