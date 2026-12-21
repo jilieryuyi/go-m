@@ -4210,3 +4210,10 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - P10-2415's List.Buffer boundary regression and full-file gofmt repair remain committed in the existing test file (4/6, 67%).
 - The exact-main Go run #25083 / `50828220490` was pending with an empty Jobs list at the last check. The subsequent test and plan commits have not yet been validated by a workflow; no test result is claimed.
 - Local repository tests remain unavailable because github.com DNS resolution fails in this environment.
+
+
+## 2026-12-21 continuation — List.Buffer plan deduplication and CI recheck
+
+- Reconciled P10-2416 with P10-2415: both described the same third backing-array growth followed by failed third logical-slot reservation, already covered by the single boundary case in `runtime/stdlib_list_buffer_budget_test.go`. P10-2416 now references the shared coverage instead of implying a second test is needed; no duplicate test or file was added.
+- Rechecked main at `1ce8d556a858d043ef8a91474388a08adb8c06f9`: Go push run #25087 / `50828448276` is Pending and the Jobs API returns an empty list. Earlier runs #25083 and #25080 also still expose no jobs. Combined commit status has no contexts.
+- A documentation-only plan commit now records the deduplication. No test execution or exact-HEAD CI pass is claimed; canonical gofmt and focused test execution remain open for the consolidated Runtime test groups.
