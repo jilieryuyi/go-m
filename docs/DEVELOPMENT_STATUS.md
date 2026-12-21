@@ -1599,3 +1599,11 @@
 - Added TestWALRetentionFinalizeV1CommittedRetryResyncsIntentDirectory to the existing Finalizer test file. Also corrected an existing direct helper invocation to pass the immutable Segment descriptor after the quarantine verifier signature change. No new test file.
 - Repository search found no separate Retention Intent retirement/removal API. The Committed Intent is retained as durable transaction provenance; this change does not introduce automatic deletion of that evidence.
 - P10-2689: 3/4 (75%). gofmt, focused Go tests, Runtime Unit/Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain unverified.
+
+
+## 2026-12-22 continuation — P10-2690 Committed Anchor integrity
+
+- Audit found that the Committed retry fast path synchronized the WAL directory but did not validate the on-disk Anchor corresponding to the embedded Intent Anchor. A missing, corrupt, or replaced Anchor could therefore coexist with a successful Committed retry.
+- Fixed the fast path to load and validate the Anchor before acknowledging a committed transaction. It enforces stream and WAL file identity, monotonic checkpoint/sequence/Manifest-generation coverage, and exact Anchor equality when generations match. A later valid epoch is accepted only when it advances the same stream/file identity and monotonic evidence.
+- Added TestWALRetentionFinalizeV1CommittedRetryRequiresMatchingAnchor with missing, corrupt, and validly rehashed replacement fixtures in the existing Finalizer test file. No new test file. Legacy intents without an embedded Anchor remain compatible.
+- P10-2690: 3/4 (75%). gofmt, focused Go tests, Runtime Unit/Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain unverified.
