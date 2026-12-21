@@ -79,14 +79,9 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderSyncHooksV1(
 	if !os.SameFile(initialDirectory, directoryHandle.info) {
 		return "", fmt.Errorf("WAL recovery directory changed while pinning")
 	}
-	releaseGate, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(directory)
-	if err != nil { return "", fmt.Errorf("acquire WAL writer lifecycle gate for recovery: %w", err) }
+	releaseGate, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateWithDirectoryHandleV1(directoryHandle)
+	if err != nil { return "", fmt.Errorf("acquire WAL writer lifecycle gate for pinned recovery directory: %w", err) }
 	defer func() { retErr = errors.Join(retErr, releaseGate()) }()
-	gatedDirectory, err := os.Lstat(directory)
-	if err != nil || !os.SameFile(directoryHandle.info, gatedDirectory) {
-		if err != nil { return "", fmt.Errorf("verify pinned WAL recovery directory after lifecycle gate acquisition: %w", err) }
-		return "", fmt.Errorf("WAL recovery directory changed between pinning and lifecycle gate acquisition")
-	}
 	if hooks.AfterDirectoryPin != nil {
 		if err := hooks.AfterDirectoryPin(); err != nil {
 			return "", fmt.Errorf("after pin WAL recovery directory hook: %w", err)
