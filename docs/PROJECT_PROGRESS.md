@@ -821,3 +821,13 @@
 - Commits: 91463493 (runtime control-flow fix), 10cf2e79 (plan).
 - Exact-HEAD gofmt/tests/CI are pending; no test execution success is claimed.
 - P10-2590: 3/4 (75%).
+
+
+## 2026-12-22 — P10-2590 nil-pool shutdown regression coverage
+
+- Expanded the existing TestResourceManagerNilPoolDiagnosticsAndClose in runtime/resource_manager_test.go.
+- The test now creates a real resource in a valid pool, injects a separate nil pool, calls manager Close, and verifies the valid resource cleanup executes exactly once while the manager reports the nil-pool diagnostic. It also checks the valid pool is drained and no failed cleanup remains.
+- No new test file was added.
+- Commit: ab589df0.
+- Exact-HEAD formatting, tests, and CI remain pending; no test pass is claimed.
+- P10-2590: 4/5 (80%).
