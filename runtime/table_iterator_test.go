@@ -9929,4 +9929,19 @@ func TestNormalizedRowConstructorChargesDeferredValidationStaging(t *testing.T) 
 			t.Fatalf("deferred field %q was forced during validation: %v", field.Name, field.Thunk.Status())
 		}
 	}
+
+	invalidThunk := NewThunk(func(*EvaluationContext) (Value, error) {
+		return TextValue("must stay deferred"), nil
+	})
+	invalidRow := lazyRecordValue([]LazyRecordField{{Name: "unknown", Thunk: invalidThunk}})
+	invalidContext := NewEvaluationContext()
+	if _, err := newTableFromNormalizedRowsWithContext(columns, []Value{invalidRow}, invalidContext); err == nil {
+		t.Fatal("constructor accepted a deferred row with an unknown field")
+	}
+	if got := invalidContext.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after rejected deferred row normalization = %d, want 0", got)
+	}
+	if invalidThunk.Status() != ThunkPending {
+		t.Fatalf("invalid deferred field thunk was forced: %v", invalidThunk.Status())
+	}
 }
