@@ -1003,7 +1003,7 @@ func TestGroupLocalStreamingResumesDeepNestedKeyEqualityAfterCancellation(t *tes
 	if ok || !errors.Is(firstErr, context.Canceled) {
 		t.Fatalf("first Next=(ok=%t, err=%v), want cancellation in deeper nested Equality", ok, firstErr)
 	}
-	row, ok, err := iterator.Next(NewEvaluationContext())
+	_, ok, err := iterator.Next(NewEvaluationContext())
 	if err != nil || !ok {
 		t.Fatalf("retry Next=(ok=%t, err=%v), want grouped row", ok, err)
 	}
