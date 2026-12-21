@@ -178,6 +178,7 @@ type p10JoinGroupRetrySource struct {
 	index             int
 	closeCalls        int
 	failuresRemaining int
+	pending           bool
 }
 
 func (it *p10JoinGroupRetrySource) Next(*EvaluationContext) (Value, bool, error) {
@@ -193,13 +194,15 @@ func (it *p10JoinGroupRetrySource) Close() error {
 	it.closeCalls++
 	if it.failuresRemaining > 0 {
 		it.failuresRemaining--
+		it.pending = true
 		return errors.New("Join-Distinct-Group leaf cleanup pending")
 	}
+	it.pending = false
 	return nil
 }
 
 func (it *p10JoinGroupRetrySource) tableIteratorCleanupPending() bool {
-	return it.failuresRemaining > 0
+	return it.pending
 }
 
 // P10-2360 combines a transient leaf Close with independent retained-budget
@@ -212,6 +215,7 @@ func TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently(t *testin
 			mustRecord(t, RecordField{Name: "dept_id", Value: NumberFromInt64(2)}, RecordField{Name: "amount", Value: NumberFromInt64(20)}),
 		},
 		failuresRemaining: 1,
+		pending: true,
 	}
 	left, err := NewLazyTable([]TableColumn{{Name: "dept_id"}, {Name: "amount"}}, func() (TableRowIterator, error) {
 		return source, nil
