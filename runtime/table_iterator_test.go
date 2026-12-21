@@ -9575,3 +9575,40 @@ func TestValidatingIteratorRetriesPendingNormalizationReservationRelease(t *test
 		t.Fatalf("Close: %v", err)
 	}
 }
+
+
+func TestValidatingIteratorCloseReportsAndRetriesPendingRowRelease(t *testing.T) {
+	context := NewEvaluationContextWithLimits(nil, 10, 1024)
+	reservation := newRetainedByteReservation(context)
+	if err := reservation.Reserve(64); err != nil {
+		t.Fatal(err)
+	}
+	iterator := &validatingTableIterator{
+		inner:                 &sliceTableIterator{},
+		pendingRow:            mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(94)}),
+		hasPendingRow:         true,
+		pendingRowNormalized:  true,
+		pendingRowReservation: reservation,
+	}
+	if !context.releaseBytes(64) {
+		t.Fatal("test setup could not invalidate aggregate byte balance")
+	}
+	if err := iterator.Close(); err == nil {
+		t.Fatal("Close unexpectedly succeeded with an inconsistent retained-byte balance")
+	}
+	if _, ok, err := iterator.Next(context); ok || err == nil {
+		t.Fatalf("Next after failed Close = (ok=%t, err=%v), want retained cleanup diagnostic", ok, err)
+	}
+	if reservation.Bytes() != 64 || iterator.pendingRowReservation != reservation {
+		t.Fatal("failed Close discarded pending row reservation ownership")
+	}
+	if err := context.consumeBytes(64); err != nil {
+		t.Fatalf("restore aggregate byte balance: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close retry after restoring balance: %v", err)
+	}
+	if iterator.pendingRowReservation != nil || reservation.Bytes() != 0 {
+		t.Fatal("successful Close retry retained pending row reservation")
+	}
+}
