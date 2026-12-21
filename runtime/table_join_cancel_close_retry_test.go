@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -383,4 +384,84 @@ func TestStreamRightOuterJoinRetriesUnmatchedTailAfterCancellation(t *testing.T)
 			payloadCalls, iterator.rightTailIndex, iterator.hasPendingOutput)
 	}
 	_ = iterator.Close()
+}
+
+
+// P10-2332: cancellation while constructing a right-tail output leaves the
+// match bitmap reservation owned by Join. A failed refund must remain
+// retryable independently from the provisional output reservation.
+func TestStreamJoinRetriesMatchTrackingRefundAfterRightTailCancellation(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	payloadCalls := 0
+	rightRow := lazyRecordValue([]LazyRecordField{
+		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(9), nil
+		})},
+		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			payloadCalls++
+			cancel()
+			return TextValue("right-tail"), nil
+		})},
+	})
+	matchOwner := NewEvaluationContextWithLimits(nil, 1024, 1024)
+	matchReservation := newRetainedByteReservation(matchOwner)
+	if err := matchReservation.Reserve(16); err != nil {
+		t.Fatalf("reserve match bitmap: %v", err)
+	}
+	iterator := &streamJoinIterator{
+		kind: JoinKindRightOuter,
+		initialized: true,
+		leftDone: true,
+		leftColumns: []TableColumn{{Name: "id"}},
+		rightRows: &Table{columns: []TableColumn{{Name: "key"}, {Name: "payload"}}, rows: []Value{rightRow}},
+		trackRight: true,
+		rightMatched: []bool{false},
+		matchTrackingReservation: matchReservation,
+	}
+	outputOwner := NewEvaluationContextWithContext(host)
+	if _, ok, err := iterator.Next(outputOwner); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("right-tail Next=(ok=%t, err=%v), want context cancellation", ok, err)
+	}
+	if !iterator.hasPendingOutput || iterator.rightTailIndex != 0 || payloadCalls != 1 {
+		t.Fatalf("cancel checkpoint: pending=%t tail=%d payloadCalls=%d, want true/0/1",
+			iterator.hasPendingOutput, iterator.rightTailIndex, payloadCalls)
+	}
+	if iterator.outputReservation == nil || iterator.matchTrackingReservation != matchReservation {
+		t.Fatal("canceled tail lost its provisional output or match-tracking reservation")
+	}
+
+	if !matchOwner.releaseBytes(16) {
+		t.Fatal("failed to inject match bitmap refund accounting inconsistency")
+	}
+	firstCloseErr := iterator.Close()
+	if firstCloseErr == nil || !strings.Contains(firstCloseErr.Error(), "join match tracking reservation release") {
+		t.Fatalf("first Close=%v, want match-tracking refund error", firstCloseErr)
+	}
+	if iterator.matchTrackingReservation != matchReservation || matchReservation.Bytes() != 16 {
+		t.Fatal("failed Close lost the match-tracking reservation owner")
+	}
+	if iterator.outputReservation != nil || outputOwner.BytesConsumed() != 0 {
+		t.Fatalf("independent output reservation was not released: owner=%p bytes=%d",
+			iterator.outputReservation, outputOwner.BytesConsumed())
+	}
+	if payloadCalls != 1 {
+		t.Fatalf("Close retry path replayed tail payload thunk %d times, want 1", payloadCalls)
+	}
+
+	if err := matchOwner.consumeBytes(16); err != nil {
+		t.Fatalf("repair match bitmap accounting: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close retry=%v, want successful match-tracking refund", err)
+	}
+	if iterator.matchTrackingReservation != nil || matchReservation.Bytes() != 0 || matchOwner.BytesConsumed() != 0 {
+		t.Fatal("successful retry left match-tracking reservation charged or attached")
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("terminal Close=%v, want idempotent success", err)
+	}
+	if payloadCalls != 1 {
+		t.Fatalf("terminal Close replayed tail payload thunk %d times, want 1", payloadCalls)
+	}
 }
