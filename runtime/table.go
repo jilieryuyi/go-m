@@ -1180,6 +1180,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	for li, leftRow := range left.rows {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
 		matches := make([]Value, 0)
+		var matchesBytes int64
 		var candidates []int
 		if len(comparers) > 0 {
 			candidates = allRightRows
@@ -1195,6 +1196,15 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 			if compareErr != nil { return nil, fmt.Errorf("Table.NestedJoin left row %d right row %d: %w", li, ri, compareErr) }
 			if equal {
 				if err := context.consumeRows(1); err != nil { return nil, err }
+				nextCapacity, chargeBytes, estimateErr := tableIndexAppendReservation(len(matches), cap(matches), tableHashIndexRowSlotBytes)
+				if estimateErr != nil { return nil, estimateErr }
+				if err := reserveIndexBytes(chargeBytes); err != nil { return nil, err }
+				matchesBytes += chargeBytes
+				if len(matches) == cap(matches) {
+					grown := make([]Value, len(matches), nextCapacity)
+					copy(grown, matches)
+					matches = grown
+				}
 				matches = append(matches, rightRow)
 				if rightMatched != nil { rightMatched[ri] = true }
 			}
@@ -1217,6 +1227,14 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		if kind == JoinKindLeftAnti { nestedRows = nil }
 		nested, nestedErr := newTableWithContext(rightMaterialized.columns, nestedRows, context)
 		if nestedErr != nil { return nil, nestedErr }
+		// The per-left-row match slice is temporary staging. Account for its
+		// capacity while it is live, then release that charge once the nested
+		// Table has adopted its own detached row storage.
+		if matchesBytes > 0 {
+			if releaseErr := indexWorkingSet.reservation.ReleaseBytes(matchesBytes); releaseErr != nil {
+				return nil, fmt.Errorf("Table.NestedJoin match staging release: %w", releaseErr)
+			}
+		}
 		fields, fieldErr := leftRow.FieldsWithContext(context)
 		if fieldErr != nil {
 			return nil, fmt.Errorf("Table.NestedJoin left row %d output fields: %w", li, fieldErr)
