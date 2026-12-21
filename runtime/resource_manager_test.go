@@ -683,8 +683,8 @@ func TestResourceManagerCloseDoesNotHideFailedDependencyPool(t *testing.T) {
 	if !failed {
 		t.Fatal("manager did not record the failed dependency release")
 	}
-	if stats := manager.Stats(); stats.FailedCleanup != 1 || stats.Entries != 1 {
-		t.Fatalf("manager stats after failed dependency shutdown = %+v, want one retained failed dependency", stats)
+	if stats := manager.Stats(); stats.FailedCleanup != 2 || stats.Entries != 2 {
+		t.Fatalf("manager stats after failed dependency shutdown = %+v, want retained primary and dependency entries", stats)
 	}
 }
 
