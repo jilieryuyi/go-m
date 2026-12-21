@@ -2576,3 +2576,11 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - Progress: 2/3 checkpoints (consolidated regression committed and plan recorded; gofmt and focused/exact-HEAD execution validation pending).
 - Go workflow #24507 (run ID `50715992066`) targets test commit `a7c6de6cecb501c719a8e6524bf98e2a496dea12` and is `pending`; no jobs are currently exposed.
 - Earlier workflow #24504 (run ID `50715824685`) also remains pending with an empty Jobs response. No test execution or pass result is available; continue implementation without weakening validation gates.
+
+## P10-2299 — Join probe and output reservation cleanup composition (2026-12-21)
+
+- Added `TestStreamJoinCachesProbeRetryDiagnosticAcrossOutputReservationRecovery` to the existing `runtime/table_join_eof_probe_close_retry_test.go`.
+- Composes a retryable EOF probe child with a provisional output reservation whose first refund fails. After accounting recovery, child cleanup completes with a diagnostic and the reservation is refunded.
+- Verifies Join retains both owners across the first failure, drops both after successful retry, replaces transient failures with the completed child diagnostic, and does not replay child cleanup.
+- Reuses the existing Join EOF probe test file; no production-code changes or new test files.
+- Test commits: `f7b9258fd74e87971b0bdca77e1f4622dc6549d8` and `2ccfcb8ddb9dd20c7d808b1d701410af372b766f` (added the missing strings import in a follow-up commit). gofmt and exact-HEAD execution remain pending.
