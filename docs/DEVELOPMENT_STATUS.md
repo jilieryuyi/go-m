@@ -3724,3 +3724,12 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - The resume-success branch now also performs the final original-directory inode/path revalidation before reporting success, matching the normal completion branch.
 - Commit: `11e8adde`.
 - Exact-HEAD validation remains pending; latest hosted run allocation must be checked and no unexecuted gate may be marked successful.
+
+
+## P10-2396 lifecycle gate bound to the recovery directory descriptor (2026-12-21)
+
+- Further race review found that pinning the recovery directory and then acquiring the lifecycle gate by its pathname could still lock a replacement directory if the path changed between those operations. The recovery transaction now opens the persistent lifecycle gate with `openat` relative to its already-pinned directory handle.
+- Added `acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateWithDirectoryHandleV1`, which validates the pinned directory, opens and validates the persistent single-link gate inode with `O_NOFOLLOW`, takes `flock`, and syncs both gate file and pinned directory. The caller retains ownership of the directory descriptor; release closes only the gate descriptor.
+- Recovery now holds the lifecycle gate and performs stale-temp cleanup, journal publication, quarantine and unlink against the same directory inode. This removes the pathname gap between gate acquisition and recovery pinning.
+- Commits: `279ef21b` pinned-directory gate helper; `9d77d714` recovery integration.
+- Hosted CI and formatting/tests remain unverified pending exact-HEAD runner execution.
