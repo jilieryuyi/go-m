@@ -1,3 +1,12 @@
+## P10-2254 — Preserve Distinct pending equality cleanup ownership
+
+- [x] Audit structural fallback comparison state ownership in ordinary and fused Project-Distinct iterators.
+- [x] Close pending equality traversal state during Distinct cleanup; retain it when cleanup fails so a later Close can retry.
+- [x] Include pending equality state in cleanup-pending reporting for both Distinct iterator shapes.
+- [x] Add a consolidated regression for cleanup ownership reporting and successful state release in `runtime/table_iterator_test.go`.
+- [ ] Run gofmt, focused regression, runtime/full tests, race, vet, fuzz, pinned Unicode validation, and exact-HEAD CI.
+- Status: implementation and regression committed; execution validation pending because recent Actions runs still have no jobs or are cancelled.
+
 ## P10-2253 — Preserve nested validating-iterator cleanup ownership
 
 - [x] Audit cleanup-state reporting for `validatingTableIterator` against its local reservation ownership.
