@@ -1,3 +1,7 @@
+## P10-2312 — Recover concurrent Group refund and nested Equality cleanup failures (2026-12-21)
+
+Added a combined cleanup regression to the existing Group nested-key Equality retry test file. After the Group reservation partially transfers to a destination, the test independently corrupts that destination's aggregate byte balance and makes nested Equality child cleanup retryable. The first Close must report both errors and retain both ownership handles. After repairing the destination balance, the next Close must release both reservations, clear pending child state, and preserve only the historical Group refund diagnostic. Source cleanup must not replay. No production code or new test file was added. Executable validation remains pending.
+
 ## P10-2311 — Retry nested Equality cleanup after partial Group reservation handoff (2026-12-21)
 
 Added a consolidated regression to the existing Group nested-key Equality retry test file. It combines a partial Group/Equality Reservation handoff with a nested Equality child whose cleanup remains pending on the first Close. The Group reservation must release from the destination immediately, while the Equality state and its reservation remain owned by the origin until a later Close retry. The retry must release the Equality budget without replaying source cleanup. No production code or new test file was added. Executable validation remains pending.

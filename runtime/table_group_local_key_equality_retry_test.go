@@ -457,3 +457,114 @@ func TestGroupCloseRetriesNestedEqualityAfterPartialReservationHandoff(t *testin
 		t.Fatalf("terminal Close replayed cleanup: Equality child=%d source=%d", child.calls, source.closeCalls)
 	}
 }
+
+
+// P10-2312 combines independent Group refund failure with retryable nested
+// Equality cleanup after a partial reservation handoff.
+func TestGroupCloseRetriesNestedEqualityAndReservationAfterPartialHandoff(t *testing.T) {
+	origin := NewEvaluationContextWithLimits(nil, 100, 256)
+	outerReservation := newRetainedByteReservation(origin)
+	const outerBytes int64 = 96
+	if err := outerReservation.Reserve(outerBytes); err != nil {
+		t.Fatalf("reserve Group checkpoint: %v", err)
+	}
+	equalityReservation := newRetainedByteReservation(origin)
+	if err := equalityReservation.Reserve(valueEqualityPairRetainedBytes); err != nil {
+		t.Fatalf("reserve nested Equality frame: %v", err)
+	}
+
+	childErr := errors.New("nested Equality cleanup pending alongside Group refund failure")
+	child := &matrixEqualityCleanupIterator{pending: true, firstErr: childErr}
+	equality := &valueEqualityState{
+		pending: []valueEqualityPair{{leftTableIterator: child}},
+		pendingReservation: equalityReservation,
+	}
+	source := &p2004GroupCandidateSource{}
+	iterator := &localGroupStreamingIterator{
+		inner: source,
+		inputColumns: []TableColumn{{Name: "key"}},
+		keys: []string{"key"},
+		active: true,
+		activeKeys: []Value{NumberFromInt64(1)},
+		activeKeyBytes: 24,
+		activeRows: []Value{mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)})},
+		candidate: mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+		hasCandidate: true,
+		candidateCharged: true,
+		candidateKeys: []Value{NumberFromInt64(1)},
+		candidateKeysReady: true,
+		candidateKeyBytes: 24,
+		candidateEquality: equality,
+		retainedReservation: outerReservation,
+		resourceContext: origin,
+	}
+
+	partial := NewEvaluationContextWithLimits(nil, 100, outerBytes)
+	if _, ok, err := iterator.Next(partial); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("partial transfer Next=(ok=%t, err=%v), want nested Equality byte-limit error", ok, err)
+	}
+	if outerReservation.Context() != partial || equalityReservation.Context() != origin {
+		t.Fatalf("partial owners: Group=%p Equality=%p, want partial/origin",
+			outerReservation.Context(), equalityReservation.Context())
+	}
+	// Corrupt only the destination aggregate balance after transfer so Group
+	// refund fails independently of the nested Equality child's Close.
+	if !partial.releaseBytes(outerBytes) {
+		t.Fatal("failed to inject Group destination accounting mismatch")
+	}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, childErr) || !errors.Is(firstErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("first Close=%v, want nested Equality and Group refund failures", firstErr)
+	}
+	if iterator.retainedReservation != outerReservation || outerReservation.Context() != partial ||
+		outerReservation.Bytes() != outerBytes {
+		t.Fatalf("Group ownership lost after failed refund: handle=%p owner=%p bytes=%d",
+			iterator.retainedReservation, outerReservation.Context(), outerReservation.Bytes())
+	}
+	if iterator.candidateEquality != equality || equalityReservation.Context() != origin ||
+		equalityReservation.Bytes() != valueEqualityPairRetainedBytes {
+		t.Fatalf("Equality ownership lost after child failure: state=%p owner=%p bytes=%d",
+			iterator.candidateEquality, equalityReservation.Context(), equalityReservation.Bytes())
+	}
+	if child.calls != 1 || !child.pending || source.closeCalls != 1 {
+		t.Fatalf("first cleanup: child calls=%d pending=%t source calls=%d, want 1/true/1",
+			child.calls, child.pending, source.closeCalls)
+	}
+	if partial.BytesConsumed() != 0 || origin.BytesConsumed() != valueEqualityPairRetainedBytes {
+		t.Fatalf("balances after failed cleanup: partial=%d origin=%d, want 0/Equality bytes",
+			partial.BytesConsumed(), origin.BytesConsumed())
+	}
+
+	// Restore the destination aggregate balance. The next Close must finish
+	// both independent owners while preserving the historical Group refund
+	// diagnostic and dropping the retryable child error.
+	if err := partial.consumeBytes(outerBytes); err != nil {
+		t.Fatalf("restore destination aggregate balance: %v", err)
+	}
+	secondErr := iterator.Close()
+	if !errors.Is(secondErr, ErrTableRetainedResourceCleanup) || errors.Is(secondErr, childErr) {
+		t.Fatalf("second Close=%v, want historical Group refund diagnostic only", secondErr)
+	}
+	if iterator.pendingChildErr != nil || iterator.candidateEquality != nil ||
+		iterator.retainedReservation != nil || outerReservation.Context() != nil ||
+		equalityReservation.Context() != nil || outerReservation.Bytes() != 0 ||
+		equalityReservation.Bytes() != 0 {
+		t.Fatalf("retry retained ownership: pending=%v Equality=%p Group=%p tokens=%p/%p",
+			iterator.pendingChildErr, iterator.candidateEquality, iterator.retainedReservation,
+			equalityReservation.Context(), outerReservation.Context())
+	}
+	if partial.BytesConsumed() != 0 || origin.BytesConsumed() != 0 {
+		t.Fatalf("balances after recovered cleanup: partial=%d origin=%d, want zero",
+			partial.BytesConsumed(), origin.BytesConsumed())
+	}
+	if child.calls != 2 || source.closeCalls != 1 {
+		t.Fatalf("retry cleanup calls: child=%d source=%d, want 2/1", child.calls, source.closeCalls)
+	}
+	if thirdErr := iterator.Close(); !errors.Is(thirdErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("terminal Close=%v, want stable historical Group refund diagnostic", thirdErr)
+	}
+	if child.calls != 2 || source.closeCalls != 1 {
+		t.Fatalf("terminal Close replayed cleanup: child=%d source=%d", child.calls, source.closeCalls)
+	}
+}
