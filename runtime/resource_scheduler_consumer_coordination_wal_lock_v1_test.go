@@ -595,7 +595,7 @@ func TestWALCoordinationLockV1ReleasePreservesReplacementInstalledDuringClose(t 
 	// Replace the pathname from the descriptor-close boundary. The owned
 	// inode is moved aside and a foreign lock file takes its former name.
 	lock.file = walLockCloseReplacePathFileV1{
-		File: lock.file,
+		fileResourceRecoveryTaskConsumerWALLockFileV1: lock.file,
 		replace: func() error {
 			if err := os.Rename(path, ownedPath); err != nil { return err }
 			return os.WriteFile(path, replacement, 0600)
