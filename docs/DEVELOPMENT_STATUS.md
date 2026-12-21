@@ -2584,3 +2584,9 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - Verifies Join retains both owners across the first failure, drops both after successful retry, replaces transient failures with the completed child diagnostic, and does not replay child cleanup.
 - Reuses the existing Join EOF probe test file; no production-code changes or new test files.
 - Test commits: `f7b9258fd74e87971b0bdca77e1f4622dc6549d8` and `2ccfcb8ddb9dd20c7d808b1d701410af372b766f` (added the missing strings import in a follow-up commit). gofmt and exact-HEAD execution remain pending.
+
+### P10-2299 progress / CI status
+
+- Progress: 2/3 checkpoints (regression and plan committed; formatting and focused/exact-HEAD execution pending).
+- Go workflow #24512 (run ID `50716113937`) targets the corrected test commit `2ccfcb8ddb9dd20c7d808b1d701410af372b766f` and completed as `cancelled`; Jobs API returned an empty list.
+- The prior run #24510 (run ID `50716092029`) for the initial test commit was also cancelled with no jobs. These runs provide no test result and do not indicate a code test failure or success.
