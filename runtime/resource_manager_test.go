@@ -3800,3 +3800,19 @@ func TestResourceManagerRetryFailedCleanupsSkipsNilPoolAndContinues(t *testing.T
 	manager.mu.Unlock()
 	if err := manager.Validate(); err != nil { t.Fatalf("manager validation after removing injected corruption: %v", err) }
 }
+
+
+func TestResourceManagerNilPoolDiagnosticsAndClose(t *testing.T) {
+	manager := NewResourceManager()
+	if _, err := manager.Pool("b-valid"); err != nil { t.Fatal(err) }
+	manager.mu.Lock()
+	manager.pools["a-nil"] = nil
+	manager.mu.Unlock()
+	stats := manager.Stats()
+	if stats.Pools != 2 || stats.Entries != 0 || stats.Closed { t.Fatalf("Stats with nil pool = %+v, want two registered pools and no entries", stats) }
+	if leaks := manager.Leaks(0); len(leaks) != 0 { t.Fatalf("Leaks with nil pool = %+v, want no leaks", leaks) }
+	err := manager.Close(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "resource pool \"a-nil\" is nil") { t.Fatalf("Close error = %v, want nil-pool diagnostic", err) }
+	if !manager.Stats().Closed { t.Fatal("manager should remain closed after Close reports invalid registered pool") }
+	if err := manager.Validate(); err == nil || !strings.Contains(err.Error(), `managed pool "a-nil" is nil`) { t.Fatalf("Validate error = %v, want nil-pool invariant diagnostic", err) }
+}
