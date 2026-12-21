@@ -354,3 +354,11 @@
 - [x] Add a non-empty aggregation regression; require one aggregation descriptor and return a deliberately reduced grouped result to distinguish handler execution from local fallback.
 - [ ] Run gofmt, focused Table.View/Group integration tests and the full CI matrix against the exact resulting main SHA.
 - Status: 2/3 checkpoints complete (67%); regression authored in the existing integration test file, execution pending.
+
+
+## P10-2475 — Table.View OnGroup aggregation descriptor shape (2026-12-22)
+
+- [x] Inspect the aggregation contract represented by the Table.Group input descriptors.
+- [x] Strengthen the existing non-empty OnGroup regression to assert the descriptor's first field is the requested output column name (`total`), not merely that the list has one element.
+- [ ] Run gofmt, focused Table.View/Group integration tests and the full CI matrix against the exact resulting main SHA.
+- Status: 2/3 checkpoints complete (67%); descriptor-shape assertion committed, execution pending.

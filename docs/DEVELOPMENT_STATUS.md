@@ -227,3 +227,10 @@
 - Added a non-empty aggregation M-source regression beside the existing OnGroup tests. The handler requires one aggregation descriptor and returns a one-row grouped result, making successful handler dispatch distinguishable from local grouping fallback.
 - No production changes and no new test file. Formatting, focused execution and exact-HEAD CI remain pending.
 - P10-2474: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2475 OnGroup descriptor shape
+
+- Strengthened the existing non-empty aggregation regression: in addition to requiring one descriptor, the handler now checks the descriptor's output-column name is exactly `total`.
+- Reused the existing Table.View integration test; no new test file or production change. Formatting, focused execution and exact-HEAD CI remain pending.
+- P10-2475: 2/3 (67%).

@@ -215,3 +215,9 @@
 
 - P10-2474 extends OnGroup argument coverage from empty aggregation lists to a non-empty aggregation descriptor and verifies that the handler result is used.
 - Regression remains colocated in the existing Table.View integration test file; exact-HEAD validation is pending.
+
+
+## 2026-12-22 — Table.View aggregation descriptor shape
+
+- P10-2475 tightens OnGroup coverage from descriptor count to the requested aggregation output-column name, catching malformed or reordered descriptor payloads.
+- Exact-HEAD validation remains pending; the test stays in the shared Table.View integration file.

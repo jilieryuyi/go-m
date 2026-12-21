@@ -750,7 +750,9 @@ func TestMSourceTableViewOnGroupReceivesAggregationDescriptors(t *testing.T) {
 	source := `let
 		base = Table.FromRecords({[id = 1, amount = 10], [id = 1, amount = 20], [id = 2, amount = 5]}),
 		view = Table.View(base, [OnGroup = (keys as list, aggregates as list) =>
-			if List.Contains(keys, "id") and List.Count(aggregates) = 1
+			if List.Contains(keys, "id")
+				and List.Count(aggregates) = 1
+				and aggregates{0}{0} = "total"
 			then Table.FirstN(Table.Group(base, {"id"}, {{"total", each List.Sum([amount]), type number}}), 1)
 			else error "unexpected OnGroup aggregation descriptors"])
 	in
