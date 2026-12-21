@@ -1631,3 +1631,12 @@
 - [ ] Validate the restored exact HEAD with focused ResourcePool/ResourceManager tests, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke; inspect job logs and repair actionable failures. Local execution is unavailable in this environment because outbound GitHub access is blocked; rely on the repository's CI runners.
 - [ ] Reconcile any queued/superseded workflow runs and record final exact-SHA conclusions before closing the outstanding P10-2548 through P10-2566 validation checkpoints.
 - Status: 3/5 checkpoints complete (60%); repository tree restored and verified; CI execution and exact-HEAD validation pending.
+
+
+## P10-2568 — Nil-pool isolation during manager-wide cleanup recovery (2026-12-22)
+
+- [x] Audit recovery against manager invariant corruption: Validate reports nil registered pools, but RetryFailedCleanups previously dereferenced a nil pool and panicked, preventing later pools from recovering.
+- [x] Guard each snapshotted pool before locking it; emit a deterministic per-pool result and joined diagnostic, record the audit event, and continue recovering subsequent pools.
+- [x] Add colocated regression coverage in runtime/resource_manager_test.go for sorted nil-pool reporting, continued valid-pool recovery, cleanup call counts, and post-repair Validate.
+- [ ] Verify gofmt, focused regression, all ResourceManager/ResourcePool tests, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI logs and repair actionable failures.
+- Status: 3/4 checkpoints complete (75%); code and regression committed, execution/CI validation pending.
