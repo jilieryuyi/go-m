@@ -443,3 +443,11 @@
 - The test asserts left/right handler counts 1/1 and exactly one local fallback call for output-schema preparation.
 - No production code change or new test file. Exact-HEAD formatting/test/CI validation remains pending.
 - P10-2501: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2502 OnJoin dual-handler rejection
+
+- Added `TestTableViewOnJoinFallsBackWhenBothHandlersRejectResults` to the existing Table.View test file. The left OnJoin handler fails permanently and the right returns a table with the wrong schema; local fallback must supply the result.
+- Assertions verify both handlers are attempted exactly once and local fallback is called exactly once for schema preparation.
+- No production code change or new test file. Exact-HEAD formatting/test/CI validation remains pending.
+- P10-2502: 2/3 (67%).

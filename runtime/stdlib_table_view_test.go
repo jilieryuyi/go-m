@@ -1626,6 +1626,67 @@ func TestTableViewOnJoinFallsThroughInvalidLeftResultToRightHandler(t *testing.T
 	}
 }
 
+func TestTableViewOnJoinFallsBackWhenBothHandlersRejectResults(t *testing.T) {
+	leftSource := tableViewTestSource(t)
+	rightSource, err := NewTable([]TableColumn{{Name: "key", TypeName: "number"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected, err := NewTable(append(leftSource.Columns(), rightSource.Columns()...), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrongSchema, err := NewTable([]TableColumn{{Name: "unexpected", TypeName: "number"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leftCalls, rightCalls, fallbackCalls := 0, 0, 0
+	leftHandler := FunctionValue(&NativeFunction{
+		Name:       "test.LeftOnJoinPermanentFailure",
+		Parameters: tableViewOnJoinParameters(),
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			leftCalls++
+			return Value{}, fmt.Errorf("left connector unavailable")
+		},
+	})
+	rightHandler := FunctionValue(&NativeFunction{
+		Name:       "test.RightOnJoinWrongSchema",
+		Parameters: tableViewOnJoinParameters(),
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			rightCalls++
+			return TableValue(wrongSchema), nil
+		},
+	})
+	leftHandlers := tableViewHandlersValue(t, RecordField{Name: "OnJoin", Value: leftHandler})
+	rightHandlers := tableViewHandlersValue(t, RecordField{Name: "OnJoin", Value: rightHandler})
+	leftValue, err := tableView([]Value{TableValue(leftSource), leftHandlers}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rightValue, err := tableView([]Value{TableValue(rightSource), rightHandlers}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	leftView, _ := leftValue.Table()
+	rightView, _ := rightValue.Table()
+	result, err := tableViewApplyJoin(leftView, rightView, []string{"id"}, []string{"key"}, JoinKindInner, NumberFromInt64(0), NewEvaluationContext(), func() (*Table, error) {
+		fallbackCalls++
+		return expected, nil
+	})
+	if err != nil {
+		t.Fatalf("join with both handlers rejecting results: %v", err)
+	}
+	if result != expected {
+		t.Fatal("local join result was not returned after both handlers rejected their results")
+	}
+	if leftCalls != 1 || rightCalls != 1 {
+		t.Fatalf("left/right handler calls=%d/%d, want 1/1", leftCalls, rightCalls)
+	}
+	if fallbackCalls != 1 {
+		t.Fatalf("fallback calls=%d, want 1 schema probe", fallbackCalls)
+	}
+}
+
 func TestTableViewOnJoinPermanentErrorsFallbackAndTransientLimitsPropagate(t *testing.T) {
 	for _, testCase := range []struct {
 		name       string

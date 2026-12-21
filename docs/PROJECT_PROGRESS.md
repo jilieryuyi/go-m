@@ -334,3 +334,10 @@
 - Added a two-sided OnJoin regression for wrong-schema output from the left handler followed by a valid right-handler result.
 - Asserts ordered fallback behavior, one call per handler, and one local schema-probe fallback invocation.
 - No production code change or new test file. Validation remains pending.
+
+
+## 2026-12-22 — P10-2502 OnJoin dual-handler rejection
+
+- Added regression for the combined case of left-side permanent handler failure followed by right-side schema rejection, requiring the local join result.
+- Verified by assertions in the test that both callbacks run once and local fallback is used once for output-schema preparation.
+- No production code change or new test file. Validation remains pending.
