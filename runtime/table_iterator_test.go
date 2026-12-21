@@ -9528,7 +9528,10 @@ func TestValidatingIteratorTransfersSchemaOnNormalizedRowRetry(t *testing.T) {
 		columns:       []TableColumn{{Name: "id"}},
 		normalizeRows: true,
 	}
-	origin := NewEvaluationContextWithLimits(nil, 0, 4096)
+	origin := NewEvaluationContextWithLimits(nil, 1, 4096)
+	if err := origin.consumeRows(1); err != nil {
+		t.Fatalf("consume row budget before normalization: %v", err)
+	}
 	if _, ok, err := iterator.Next(origin); ok || !errors.Is(err, ErrEvaluationRowLimit) {
 		t.Fatalf("first Next = (ok=%t, err=%v), want row-budget pause after normalization", ok, err)
 	}
