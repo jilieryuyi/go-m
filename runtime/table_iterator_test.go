@@ -9736,6 +9736,37 @@ func TestValidatingIteratorRetriesPendingNormalizationReservationRelease(t *test
 }
 
 
+func TestDistinctIteratorReportsPendingEqualityCleanupOwnership(t *testing.T) {
+	equality := newValueEqualityState(NumberFromInt64(1), NumberFromInt64(1))
+	iterator := &distinctTableIterator{pendingEquality: equality}
+	if !iterator.tableIteratorCleanupPending() {
+		t.Fatal("Distinct iterator did not report pending equality cleanup ownership")
+	}
+	if err := iterator.releaseState(); err != nil {
+		t.Fatalf("releaseState: %v", err)
+	}
+	if iterator.pendingEquality != nil {
+		t.Fatal("Distinct iterator retained equality state after successful cleanup")
+	}
+	if iterator.tableIteratorCleanupPending() {
+		t.Fatal("Distinct iterator still reports cleanup pending after successful cleanup")
+	}
+
+	projectedEquality := newValueEqualityState(NumberFromInt64(2), NumberFromInt64(2))
+	projected := &projectDistinctTableIterator{
+		distinct: distinctTableIterator{pendingEquality: projectedEquality},
+	}
+	if !projected.tableIteratorCleanupPending() {
+		t.Fatal("Project-Distinct iterator did not report pending equality cleanup ownership")
+	}
+	if err := projected.distinct.releaseState(); err != nil {
+		t.Fatalf("projected releaseState: %v", err)
+	}
+	if projected.tableIteratorCleanupPending() {
+		t.Fatal("Project-Distinct iterator still reports cleanup pending after successful cleanup")
+	}
+}
+
 func TestFilterIteratorRetainsValidatingChildWithPendingReservationCleanup(t *testing.T) {
 	context := NewEvaluationContextWithLimits(nil, 10, 1024)
 	reservation := newRetainedByteReservation(context)
