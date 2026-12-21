@@ -3568,3 +3568,10 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Source review found that a filename matching the journal-temp prefix/suffix but referring to a Unix-domain socket makes Linux openat return ENXIO. The cleanup routine previously returned this as a fatal error, preventing cleanup of other eligible stale journal temps.
 - Cleanup now skips ENXIO candidates, consistent with its policy of ignoring symlinks, disappeared entries and non-regular files. Added a regression using a live Unix socket plus an eligible stale regular temp in the existing cleanup test file; no new test file.
 - Implementation committed; exact-HEAD gofmt and executable tests remain pending hosted CI. No test pass is claimed.
+
+
+## P10-2391 CI formatting follow-up (2026-12-21)
+
+- Unit job #24910 (50787004000) checked out exact HEAD 8df8305c983615cde4f8a558f910f21b5c7932b2 and failed step Verify changed Go formatting on the existing WAL temp-cleanup test file. The unit-test step was skipped; this is a formatting failure, not a test failure.
+- Reformatted that existing test file, retained the five previous cleanup scenarios and the new Unix socket regression, and consolidated repeated lifecycle-gate setup in a local test helper. No new test file.
+- The formatting correction is committed in the next main checkpoint. Exact-HEAD gofmt and executable test results remain pending; no pass is claimed.

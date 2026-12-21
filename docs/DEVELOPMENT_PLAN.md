@@ -4959,3 +4959,12 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Add a Unix socket regression in the existing WAL temp-cleanup test file; no new test file.
 - [ ] Verify gofmt, focused cleanup tests, full Unit, Vet, Race, Fuzz, Unicode and smoke gates on exact HEAD.
 - Status: 4/5 implementation checkpoints complete (80%); exact-HEAD CI pending.
+
+
+## P10-2391 CI formatting follow-up (2026-12-21)
+
+- [x] Inspect exact-HEAD Unit job #24910 (50787004000) and capture its changed-file formatting failure.
+- [x] Identify the sole reported file: runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_temp_cleanup_linux_v1_test.go; unit tests were skipped because the formatting gate failed.
+- [x] Reformat the existing cleanup test file, retain all prior cleanup regressions, and keep the Unix socket case in that same file.
+- [ ] Confirm gofmt passes and focused cleanup tests execute on the next exact HEAD; then obtain Unit, Vet, Race, Fuzz, Unicode and smoke results.
+- Status: formatting correction prepared; CI validation remains open. No unit-test pass is inferred from the failed gate.

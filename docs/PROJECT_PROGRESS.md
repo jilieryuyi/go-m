@@ -6621,3 +6621,9 @@ P10-2373 dispatch follow-up (2026-12-21): After the three planning/status commit
 
 - P10-2391 handles Unix-domain socket candidates whose openat returns ENXIO. Such non-regular entries are now skipped rather than aborting the cleanup pass; eligible stale regular temps continue to be removed.
 - Regression is colocated in the existing WAL temp-cleanup test file. Exact-HEAD Unit, Vet, Race, Fuzz, Unicode and smoke checks remain pending; no local execution is claimed.
+
+
+## Current main checkpoint — P10-2391 formatting gate repair (2026-12-21)
+
+- CI #24910 on HEAD 8df8305c983615cde4f8a558f910f21b5c7932b2 failed the changed-file gofmt gate on runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_temp_cleanup_linux_v1_test.go; Unit tests were skipped. Other jobs remained queued.
+- Reworked formatting in the existing test file and kept all cleanup regressions together, including Unix socket handling. No new test file. The next exact-HEAD workflow must confirm formatting and execute tests before this task can be considered validated.
