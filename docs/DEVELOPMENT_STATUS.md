@@ -1,3 +1,12 @@
+## P10-2252 ownership retry correction (2026-12-21)
+
+- Review found a lifecycle/accounting gap in the first implementation: a normalized pending row was detached in the first caller's EvaluationContext before publication. If a later call published it with a different context, the retained bytes remained charged to the original context; closing before publication could also strand the detached charge.
+- Fixed by retaining the normalized row's reservation until publication commits. A retry transfers the reservation to its current EvaluationContext; successful publication detaches it to the returned row. Close releases an unpublished row reservation and its schema index. Failed staging rollback retains its token and retries cleanup before normalization resumes.
+- Added tests for cross-context transfer, preserving the published row charge after iterator Close, releasing an unpublished normalized row on Close, and retrying failed staging rollback after repairing aggregate accounting.
+- Relevant commits: `a3e9076`, `83c3997`, `a0b3d49`, `840e85d`, `549c416`.
+- CI history: earlier runs #24292–#24295 were cancelled/pending before usable job records. Run #24296 (`840e85d`) was queued at the last check; subsequent commits have newer runs. No test, gofmt, race, vet, or benchmark result is claimed yet.
+- The repository workflow's formatting gate still checks all tracked Go files, including the previously recorded repository-wide formatting debt. Keep this gate intact and use runner output to identify exact remaining failures.
+
 ## P10-2252 implementation update (2026-12-21)
 
 - Added lazy-record normalization regressions to `runtime/table_iterator_test.go`: normalization must preserve declaration order without forcing thunks, and duplicate lazy columns must be rejected.
