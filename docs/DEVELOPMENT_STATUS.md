@@ -1733,3 +1733,7 @@
 - Added a read-only preflight that counts exact selected-filename candidates across all quarantine directories and refuses recovery when more than one exists, before any candidate is modified.
 - Added a colocated regression with two matching candidates and verified by assertions that recovery returns an error and preserves both files byte-for-byte.
 - No new test file. P10-2703: 2/3 (67%); broader preflight review and executable validation remain pending.
+
+
+- Follow-up review: a single non-regular path at the selected quarantine filename is counted during preflight and rejected by the existing regular-file check without removal. Added a colocated regression using a directory at the candidate path and verified it remains intact. Duplicate-candidate preflight aborts before stale empty-directory cleanup, preserving the whole ambiguous state. The retention fence coordinates cooperating finalizers; arbitrary external filesystem mutation is not claimed to be serialized.
+- P10-2703: 3/4 (75%). Only executable validation remains.
