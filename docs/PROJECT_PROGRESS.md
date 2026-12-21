@@ -1,3 +1,10 @@
+## P10-2400 — WAL formatting gate made non-mutating (2026-12-21)
+
+- Replaced temporary formatter bot rewrite/commit/push with strict `gofmt -l` verification over seven WAL recovery files.
+- Avoids detached-HEAD push failures and unvalidated follow-up commits. Permissions are read-only and checkout is pinned to triggering SHA.
+- Aligns with `docs/QUALITY_GATES.md`: CI verifies formatting; CI does not silently rewrite source.
+- Runtime implementation/tests unchanged. Matching-path dispatch and full exact-HEAD gates remain pending.
+
 ## P10-2398 rationale correction (2026-12-21)
 
 Earlier notes attributed a possible second formatter run to the formatter bot's own push. This is not established: GitHub generally suppresses workflow runs for pushes authenticated with `GITHUB_TOKEN` (except supported dispatch events). The verified benefit of the path filter is avoiding formatter dispatches on docs-only and unrelated main pushes. The actual formatter script failure is tracked separately under P10-2399.

@@ -1,3 +1,11 @@
+## P10-2400 — WAL formatter changed to a non-mutating check (2026-12-21)
+
+- Follow-up review found that P10-2399's pinned `${{ github.sha }}` checkout leaves the workflow in detached HEAD; the prior bare `git push` would not reliably update main.
+- The repository's mandatory quality policy requires formatting verification, not silent CI rewrites. A bot commit authenticated with `GITHUB_TOKEN` would also not reliably trigger the main Go workflow, leaving the resulting commit without its own full quality run.
+- Replaced auto-format/commit/push with a check-only workflow: one Bash array defines all seven WAL files; `gofmt -l` reports unformatted paths and fails. No write permission, bot identity, commit, or push remains.
+- Checkout remains pinned to the triggering SHA. Workflow is now named "WAL recovery formatting check".
+- P10-2400 is 4/6 (67%); actual dispatch and full quality-gate acceptance remain pending. No Runtime source or test files changed.
+
 ## Correction — formatter bot-push behavior (2026-12-21)
 
 The earlier P10-2398 note suggested the formatter's own bot commit would trigger another push workflow. That was an unverified assumption: GitHub generally suppresses workflow runs caused by pushes authenticated with `GITHUB_TOKEN`, except for supported dispatch events. Do not count a bot-generated follow-up run as an established duplicate-run cause. The seven-file path filter is still useful to avoid dispatching this temporary formatter for docs-only or unrelated pushes.

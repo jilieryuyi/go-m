@@ -1,3 +1,13 @@
+## P10-2400 — Make WAL formatting workflow a non-mutating exact-SHA check (2026-12-21)
+
+- [x] Review the P10-2399 exact-SHA checkout change and identify detached-HEAD incompatibility with the prior bare `git push`.
+- [x] Check repository quality policy: formatting is a verification gate, not a CI auto-rewrite operation.
+- [x] Remove bot commits and pushes; use `gofmt -l` over one shared seven-file Bash array and fail with exact unformatted paths.
+- [x] Reduce token permission to `contents: read`, retain triggering SHA checkout, and rename workflow to make check-only behavior explicit.
+- [ ] Validate revised workflow on a matching WAL source push and inspect exact-SHA result.
+- [ ] Complete all required quality gates on one exact HEAD.
+- Status: workflow redesign implemented (4/6, 67%); execution acceptance pending. This supersedes P10-2399's auto-format/auto-commit behavior; no runtime source/test changes.
+
 ## P10-2398 correction — formatter bot push trigger assumption (2026-12-21)
 
 - Correction to the earlier P10-2398 rationale: GitHub Actions pushes made with the repository's `GITHUB_TOKEN` generally do not trigger additional workflow runs (except explicitly supported dispatch events). Therefore, the claim that the formatter's own bot commit necessarily caused a second formatter run was not established and should not be treated as a root cause.
