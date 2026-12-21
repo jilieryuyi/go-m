@@ -28,8 +28,9 @@
 - [x] Fix retry ordering: before allocating/replacing a probe-key cache, retry release of any retained rollback reservation. A failed retry leaves the original owner attached; a successful retry clears it before a new reservation is published.
 - [x] Add a regression to the existing `runtime/table_join_stream_test.go` covering damaged old-context accounting, failed refund, ledger repair, replacement-context allocation, and final exact refund. No new test file.
 - [ ] Run focused test, gofmt, Runtime Unit, Race and full workflow on exact current HEAD; verify no owner leak and no regression in cancellation handoff.
-- [ ] Review neighboring retained-cache paths for the same retry-before-overwrite invariant.
-- Status: 3/5 checkpoints complete (60%); implementation and regression committed, runner-backed validation pending.
+- [x] Review neighboring retained-cache paths: `compareFallbackCandidate` transfers cache ownership before reuse; `loadLeft` and `releaseProbeIndexState` retry cache refunds before advancing or dropping the owner; `initialize` retries retained index/match-tracking rollback owners before replacement allocation. No additional overwrite-before-refund path was found.
+- [ ] Run focused Join probe-cache regression, Runtime Unit and Race on exact current HEAD; verify the cancellation handoff and exact refunds.
+- Status: 4/5 checkpoints complete (80%); ownership-path review complete, runner-backed validation pending.
 
 
 ## P10-2437 — CI evidence reconciliation after stale run (2026-12-22)
