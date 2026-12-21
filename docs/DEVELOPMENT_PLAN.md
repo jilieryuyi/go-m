@@ -1563,3 +1563,11 @@
 - [x] Tighten the cross-pool regression to require exactly one initial cleanup failure plus exactly one Close retry for each failed entry; reject duplicate retries rather than accepting any count of two or more.
 - [ ] Run gofmt, focused cross-pool aggregation/recovery regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 3/4 checkpoints complete (audit, regression and exact retry-count assertions authored; gofmt, test execution and CI validation pending).
+
+
+## P10-2559 — Concurrent bulk cleanup recovery requests do not overlap (2026-12-22)
+
+- [x] Audit existing manager recovery coverage: Close-during-recovery is covered, but simultaneous RetryFailedCleanups calls were not directly exercised.
+- [x] Add a colocated regression in runtime/resource_manager_test.go: block the first bulk recovery inside a cleanup callback, invoke a second bulk recovery, assert it reports ErrResourcePoolBusy without overlapping or repeating cleanup, then verify the first recovery drains the manager and Validate succeeds.
+- [ ] Run gofmt, focused concurrent-bulk-recovery regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
