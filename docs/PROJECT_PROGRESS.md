@@ -473,3 +473,9 @@
 - Bound a waiting ResourcePool.RetryCleanup call to the original resource entry it observed during an in-progress release, preventing it from retrying against a new resource that reused the same key.
 - Added a concurrent regression in the existing ResourcePool test file. Exact-HEAD validation pending.
 - P10-2518: 3/4 (75%).
+
+
+## 2026-12-22 — P10-2519 creation-wait key reuse
+
+- Extended RetryCleanup's entry-identity tracking to in-flight creation waits, preventing a stale waiter from acting on a different failed resource that later reuses the same key.
+- Preserved distinct outcomes for a replaced creating entry (error) and a concurrently completed releasing entry (success). Added a colocated regression. Exact-HEAD validation pending; P10-2519: 3/4 (75%).

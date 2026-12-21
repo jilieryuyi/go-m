@@ -583,3 +583,10 @@
 - Found a key-reuse race in ResourcePool.RetryCleanup: a caller waiting for an in-progress retry re-read the map by key after wakeup. If the old entry had been removed and the key reused, the waiter could inspect or act on the new resource rather than the entry it originally observed.
 - RetryCleanup now remembers the entry identity when waiting on a release and returns once that original entry has been replaced or removed. It does not alter the semantics for a first-time retry against a creating entry.
 - Added TestResourcePoolRetryCleanupDoesNotRetryReusedKeyAfterConcurrentRecovery in the existing ResourcePool test file. No new test file. Exact-HEAD validation pending. P10-2518: 3/4 (75%).
+
+
+## 2026-12-22 continuation — P10-2519 creation-wait entry identity
+
+- Extended the RetryCleanup identity guard to callers that first encounter an in-flight creation. If that creating entry disappears or is replaced, the waiter now returns an error rather than accidentally retrying a different failed resource that reused the same key.
+- Kept the releasing-entry case distinct: disappearance/replacement after a release still means the original cleanup was completed concurrently and returns success.
+- Added TestResourcePoolRetryCleanupDoesNotFollowReusedKeyAfterCreationWait to the existing ResourcePool test file. Exact-HEAD validation pending. P10-2519: 3/4 (75%).

@@ -1071,6 +1071,45 @@ func TestResourcePoolRetryCleanupDoesNotRetryReusedKeyAfterConcurrentRecovery(t 
 	if pool.entries["reused"] != newEntry { t.Fatal("concurrent retry changed the new resource entry") }
 }
 
+func TestResourcePoolRetryCleanupDoesNotFollowReusedKeyAfterCreationWait(t *testing.T) {
+	pool := NewResourcePool()
+	creating := &resourcePoolEntry{
+		key: "creating-reused", refs: 1, creating: true,
+		changed: make(chan struct{}),
+	}
+	pool.entries[creating.key] = creating
+	done := make(chan error, 1)
+	go func() { done <- pool.RetryCleanup(context.Background(), creating.key) }()
+	// Give RetryCleanup an opportunity to capture the creating entry and wait.
+	time.Sleep(20 * time.Millisecond)
+
+	var cleanupCalls atomic.Int32
+	replacement := &resourcePoolEntry{
+		key: creating.key, failed: errors.New("replacement cleanup failed"),
+		cleanup: func(context.Context) error { cleanupCalls.Add(1); return nil },
+		changed: make(chan struct{}),
+	}
+	pool.mu.Lock()
+	pool.entries[creating.key] = replacement
+	signalResourcePoolEntry(creating)
+	pool.mu.Unlock()
+
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "changed while waiting for creation") {
+			t.Fatalf("RetryCleanup error = %v, want replaced-creation error", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("RetryCleanup did not wake after creation entry was replaced")
+	}
+	if got := cleanupCalls.Load(); got != 0 {
+		t.Fatalf("replacement cleanup calls = %d, want 0", got)
+	}
+	if pool.entries[creating.key] != replacement {
+		t.Fatal("RetryCleanup modified the replacement entry")
+	}
+}
+
 func TestResourcePoolResourceStatusesFollowCleanupRetryTransitions(t *testing.T) {
 	pool := NewResourcePool()
 	var calls atomic.Int32

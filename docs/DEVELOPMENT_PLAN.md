@@ -1228,3 +1228,12 @@
 - [x] Add a colocated concurrent regression proving a waiter cannot retry cleanup against a newly created resource that reused the key.
 - [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit, Vet, Race and configured CI validation on exact HEAD; inspect jobs/logs and repair actionable failures.
 - Status: 3/4 checkpoints complete (75%); implementation and regression committed, exact-HEAD validation pending.
+
+
+## P10-2519 — Bind cleanup retries across in-flight creation (2026-12-22)
+
+- [x] Audit RetryCleanup calls that encounter an entry still being created and wait for its state transition.
+- [x] Retain the identity of the creating entry as well as a releasing entry, distinguishing creation disappearance from successful concurrent cleanup.
+- [x] Add a colocated regression proving a waiter cannot retry cleanup on a different resource that reused the key after creation.
+- [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit, Vet, Race and configured CI validation on exact HEAD; inspect jobs/logs and fix actionable failures.
+- Status: 3/4 checkpoints complete (75%); implementation and regression committed, exact-HEAD validation pending.
