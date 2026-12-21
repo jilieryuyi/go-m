@@ -349,3 +349,110 @@ func TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF(t *testing.T) {
 		t.Fatalf("terminal Close replayed work: Next=%d Close=%d", source.nextCalls, source.closeCalls)
 	}
 }
+
+
+type p2326RepeatedEOFCleanupFailureSource struct {
+	row                    Value
+	nextCalls              int
+	closeCalls             int
+	closeFailuresRemaining int
+}
+
+func (it *p2326RepeatedEOFCleanupFailureSource) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if it.nextCalls == 1 {
+		return it.row, true, nil
+	}
+	return Value{}, false, nil
+}
+
+func (it *p2326RepeatedEOFCleanupFailureSource) Close() error {
+	it.closeCalls++
+	if it.closeFailuresRemaining > 0 {
+		it.closeFailuresRemaining--
+		return errors.New("P10-2326 EOF pipeline cleanup remains pending")
+	}
+	return nil
+}
+
+// P10-2326 verifies repeated EOF-triggered cleanup failures keep the composed
+// pipeline's source reachable until a later explicit Close succeeds.
+func TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF(t *testing.T) {
+	source := &p2326RepeatedEOFCleanupFailureSource{
+		row:                    mustRecord(t, RecordField{Name: "region", Value: TextValue("North")}),
+		closeFailuresRemaining: 2,
+	}
+	table, err := NewLazyTable([]TableColumn{{Name: "region", TypeName: "text"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	grouped, err := table.GroupLocalStreaming([]string{"region"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	predicate := FunctionValue(&NativeFunction{
+		Name: "P2326KeepGroup",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) { return LogicalValue(true), nil },
+	})
+	filtered, err := grouped.SelectRowsLazy(predicate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projected, err := filtered.SelectColumnsLazy([]string{"region"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	distinct, err := projected.DistinctLazy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := distinct.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for {
+		_, ok, nextErr := iterator.Next(NewEvaluationContext())
+		if nextErr != nil {
+			if !strings.Contains(nextErr.Error(), "P10-2326 EOF pipeline cleanup remains pending") {
+				t.Fatalf("Next error=%v, want EOF cleanup failure", nextErr)
+			}
+			break
+		}
+		if !ok {
+			t.Fatal("Next reached EOF without surfacing the source cleanup failure")
+		}
+	}
+	nextCallsAtFailure := source.nextCalls
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls at EOF failure=%d, want 1", source.closeCalls)
+	}
+
+	for attempt := 2; attempt <= 2; attempt++ {
+		err := iterator.Close()
+		if err == nil || !strings.Contains(err.Error(), "P10-2326 EOF pipeline cleanup remains pending") {
+			t.Fatalf("Close attempt %d=%v, want second pending cleanup failure", attempt, err)
+		}
+		if source.closeCalls != attempt {
+			t.Fatalf("source Close calls after attempt %d=%d, want %d", attempt, source.closeCalls, attempt)
+		}
+		if source.nextCalls != nextCallsAtFailure {
+			t.Fatalf("cleanup retry replayed reads: before=%d after=%d", nextCallsAtFailure, source.nextCalls)
+		}
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("final Close retry=%v, want successful cleanup", err)
+	}
+	if source.closeCalls != 3 || source.nextCalls != nextCallsAtFailure {
+		t.Fatalf("source calls after recovery: Next=%d Close=%d, want unchanged reads and 3 closes", source.nextCalls, source.closeCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("terminal Close=%v, want idempotent success", err)
+	}
+	if source.closeCalls != 3 || source.nextCalls != nextCallsAtFailure {
+		t.Fatalf("terminal Close replayed work: Next=%d Close=%d", source.nextCalls, source.closeCalls)
+	}
+}
