@@ -1937,7 +1937,7 @@ func TestResourcePoolStatusValidationFailuresAreDeterministic(t *testing.T) {
 			t.Fatalf("status failure changed between snapshots: first=%q got=%+v", first[0].Failure, got)
 		}
 	}
-	want := "resource \\\"bad-leases\\\" reference count 2 does not match lease records 2\\nresource \\\"bad-leases\\\" has invalid lease id 42\\nresource \\\"bad-leases\\\" has invalid lease id 99"
+	want := "resource \\"bad-leases\\" reference count 2 does not match lease records 2\nresource \\"bad-leases\\" has invalid lease id 42\nresource \\"bad-leases\\" has invalid lease id 99"
 	if first[0].Failure != want {
 		t.Fatalf("Failure = %q, want deterministic ordered diagnostics %q", first[0].Failure, want)
 	}
