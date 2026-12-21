@@ -2,10 +2,10 @@
 
 - [x] Reproduce from the maintained incremental-session equivalence fuzz seed on a real GitHub Actions runner.
 - [x] Capture the failing revision, worker count, and execution report; preserve the seed and do not weaken or skip the fuzz campaign.
-- [ ] Trace incremental plan construction, member thunk initialization, and concurrent scheduling for the failing graph.
-- [ ] Add a deterministic regression to the existing incremental graph fuzz/regression test file and fix the underlying runtime defect.
+- [x] Trace the race: concurrent SCC workers could initialize the shared section thunk before sibling workers removed their inherited cache entries; cached members therefore received no member thunk.
+- [x] Add a deterministic regression to the existing `runtime/session_incremental_graph_fuzz_test.go` and invalidate all scheduled members under one session lock before launching workers.
 - [ ] Run focused incremental-session tests, gofmt, Unit Tests, Vet, Race, all maintained Fuzz campaigns, pinned Unicode validation, and exact-HEAD CI.
-- Status: 2/5 checkpoints complete (40%); runtime diagnosis and repair pending.
+- Status: 4/5 checkpoints complete (80%); implementation and regression committed, executable validation pending.
 
 See `docs/P10-2363.md`.
 
