@@ -1,3 +1,13 @@
+## P10-2377 — Harden Go formatting gate and unblock serialized main validation (2026-12-21)
+
+- [x] Inspect the current Go workflow concurrency configuration and exact run states: all `main` pushes share `go-${{ github.ref }}` with `cancel-in-progress: false`; stale Run #24827 remains active in Race, while #24860 waits Pending with zero jobs. This makes concurrency serialization the likely queue explanation, not a confirmed dispatch rejection.
+- [x] Inspect the Unit failure on old SHA `fda8eca0c18bdcf685b1ec6b0003ecfff84ca9b1`: changed-file gofmt failed on `runtime/table_matching_rows_cancel_boundary_test.go`; Unit tests were skipped. The later MatchingRows format correction is committed, but current-main validation remains outstanding.
+- [x] Identify a coverage gap: the previous gate checked only `HEAD^1..HEAD`, so it could miss earlier Go edits in a multi-commit push or a superseded run.
+- [x] Change the Unit formatting gate to run `gofmt -l` across every tracked Go file. Keep the existing test files and all quality gates intact; no test is weakened or removed.
+- [ ] Obtain a completed workflow on the new exact main HEAD; inspect the full-repository gofmt result and run Unit, Vet, Race, Fuzz, and pinned Unicode gates. Fix any actual source failures and continue the remaining gates.
+- [ ] Resolve the stale #24827 Race/concurrency lock if it exceeds its configured timeout; then verify the queued main run starts with real jobs. Do not count Pending/zero-job as a pass.
+- Status: 4/6 checkpoints complete (67%). This is workflow/validation hardening, not a whole-project capability increase.
+
 ## P10-2376 — Reconcile exact-main Actions dispatch and accumulated validation debt (2026-12-21)
 
 - [x] Read repository instructions and mandatory quality-gate policy; preserve direct-main workflow and same-module test consolidation.

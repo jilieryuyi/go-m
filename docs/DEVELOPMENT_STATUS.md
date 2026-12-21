@@ -1,3 +1,13 @@
+## P10-2377 — Formatting gate coverage and serialized CI queue (2026-12-21)
+
+- Branch: `main`; base HEAD before this checkpoint: `e6d1903be66568f5ca0f3fd20fd27114bd8329d1`.
+- The Go workflow uses concurrency group `go-${{ github.ref }}` and `cancel-in-progress: false`. Old Run #24827 (`50765623086`, SHA `fda8eca0c18bdcf685b1ec6b0003ecfff84ca9b1`) remains In Progress with its Race detector step active; current-main Run #24860 (`50774718072`, SHA `e6d1903be66568f5ca0f3fd20fd27114bd8329d1`) remains Pending with zero jobs. Queue serialization behind the old run is the likely explanation; GitHub has not supplied a definitive dispatch rejection reason.
+- Run #24827: Runner Smoke, pinned Unicode and all configured Fuzz campaigns passed; Vet passed. Unit failed at changed-file gofmt for `runtime/table_matching_rows_cancel_boundary_test.go`, so Unit tests were skipped. Race is still running; no final Race result is claimed.
+- The old formatting gate used only `git diff HEAD^1 HEAD`, which did not guarantee all changed Go files across a multi-commit/superseded push were checked. The workflow is now hardened to run `gofmt -l` over every tracked Go file on each run.
+- No runtime source or tests were changed in this checkpoint; no test was weakened. Exact-main Unit/Vet/Race/Fuzz/Unicode acceptance remains open until a completed run on the new exact HEAD.
+- P10-2377 is 4/6 (67%) for workflow hardening and queue diagnosis. Whole-project capability estimate remains 43–53% (central 48%, low confidence); no capability increase is inferred from workflow changes.
+- Next: allow or owner-cancel the stale Race run; inspect the new main run once it starts, fix actual source-level failures, and complete all gates on one exact SHA.
+
 ## P10-2376 — Exact-main dispatch checkpoint (2026-12-21)
 
 - Current branch: `main`; exact HEAD before this documentation checkpoint: `115728b0ca96d0a3dee2a6edf35386ccb6739cc7`.

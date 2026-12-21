@@ -50,9 +50,12 @@ jobs:
       - name: Verify Go formatting
         run: |
           set -eu
-          changed_go_files="$(git diff --name-only -z HEAD^1 HEAD -- '*.go' | xargs -0 -r gofmt -l)"
+          # Check every tracked Go file, not only the tip commit's diff.
+          # This also covers multi-commit pushes and commits whose earlier
+          # workflow runs were superseded while waiting for the concurrency slot.
+          changed_go_files="$(git ls-files -z -- '*.go' | xargs -0 -r gofmt -l)"
           if [ -n "$changed_go_files" ]; then
-            echo "The following changed Go files are not gofmt-clean:"
+            echo "The following tracked Go files are not gofmt-clean:"
             printf '%s\n' "$changed_go_files"
             exit 1
           fi
