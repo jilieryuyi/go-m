@@ -1434,3 +1434,11 @@
 - [x] Add a colocated ResourceManager regression: dependency cleanup panics on both the initial release and its immediate retry; parent cleanup is not repeated, both failed entries and the graph edge remain visible, and explicit parent retry drains the dependency.
 - [ ] Run gofmt, focused dependency cleanup regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
+
+
+## P10-2543 — Concurrent identical dependency acquisition ownership (2026-12-22)
+
+- [x] Audit the shared-primary acquisition path: each caller temporarily acquires dependency leases, while only the caller creating the primary entry transfers its dependency lease into the wrapped cleanup.
+- [x] Add a deterministic colocated concurrency regression: hold the primary factory until both callers hold the same dependency entry, then verify one dependency factory and one primary factory, no leaked extra dependency lease, and cleanup only after the final primary lease is released.
+- [ ] Run gofmt, focused concurrent dependency regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).

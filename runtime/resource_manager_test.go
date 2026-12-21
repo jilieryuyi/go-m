@@ -1936,3 +1936,124 @@ func TestResourceManagerDependencyCleanupPanicRetainsParentForRecovery(t *testin
 		t.Fatalf("manager validation after dependency recovery: %v", err)
 	}
 }
+
+
+func TestResourceManagerConcurrentIdenticalDependencyAcquisitionsShareOwnership(t *testing.T) {
+	manager := NewResourceManager()
+	var dependencyFactories, dependencyCleanups atomic.Int32
+	var primaryFactories, primaryCleanups atomic.Int32
+	dependencyFactory := func(context.Context) (any, func(context.Context) error, error) {
+		dependencyFactories.Add(1)
+		return "database", func(context.Context) error {
+			dependencyCleanups.Add(1)
+			return nil
+		}, nil
+	}
+	primaryEntered := make(chan struct{})
+	allowPrimary := make(chan struct{})
+	primaryFactory := func(context.Context) (any, func(context.Context) error, error) {
+		primaryFactories.Add(1)
+		close(primaryEntered)
+		<-allowPrimary
+		return "service", func(context.Context) error {
+			primaryCleanups.Add(1)
+			return nil
+		}, nil
+	}
+	deps := []ResourceDependency{{PoolName: "infra", Key: "database", Factory: dependencyFactory}}
+	type acquisition struct {
+		lease *ResourceLease
+		value any
+		err error
+	}
+	results := make(chan acquisition, 2)
+	for i := 0; i < 2; i++ {
+		go func() {
+			lease, value, err := manager.AcquireWithDependencies(context.Background(), "app", "service", "concurrent-owner", deps, primaryFactory)
+			results <- acquisition{lease: lease, value: value, err: err}
+		}()
+	}
+	select {
+	case <-primaryEntered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("primary factory did not start")
+	}
+
+	dependencyPool, err := manager.Pool("infra")
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.After(5 * time.Second)
+	for {
+		dependencyPool.mu.Lock()
+		entry := dependencyPool.entries["database"]
+		refs := 0
+		if entry != nil {
+			refs = entry.refs
+		}
+		dependencyPool.mu.Unlock()
+		if refs == 2 {
+			break
+		}
+		select {
+		case <-deadline:
+			t.Fatalf("concurrent callers did not both acquire the shared dependency; refs=%d", refs)
+		case <-time.After(time.Millisecond):
+		}
+	}
+	close(allowPrimary)
+
+	acquired := make([]acquisition, 0, 2)
+	for i := 0; i < 2; i++ {
+		select {
+		case result := <-results:
+			if result.err != nil {
+				t.Fatalf("concurrent AcquireWithDependencies: %v", result.err)
+			}
+			if result.value != "service" || result.lease == nil {
+				t.Fatalf("concurrent acquisition = value %v lease %v, want service lease", result.value, result.lease)
+			}
+			acquired = append(acquired, result)
+		case <-time.After(5 * time.Second):
+			t.Fatal("concurrent dependency acquisition did not finish")
+		}
+	}
+	if got := dependencyFactories.Load(); got != 1 {
+		t.Fatalf("dependency factory calls = %d, want 1", got)
+	}
+	if got := primaryFactories.Load(); got != 1 {
+		t.Fatalf("primary factory calls = %d, want 1", got)
+	}
+	if stats := manager.Stats(); stats.Entries != 2 || stats.ActiveLeases != 3 {
+		t.Fatalf("manager stats with two shared primary leases = %+v, want two entries and three leases", stats)
+	}
+
+	if err := acquired[0].lease.Release(context.Background()); err != nil {
+		t.Fatalf("first primary release: %v", err)
+	}
+	if got := primaryCleanups.Load(); got != 0 {
+		t.Fatalf("primary cleanup after first shared release = %d, want 0", got)
+	}
+	if got := dependencyCleanups.Load(); got != 0 {
+		t.Fatalf("dependency cleanup after first shared release = %d, want 0", got)
+	}
+	if stats := manager.Stats(); stats.Entries != 2 || stats.ActiveLeases != 2 {
+		t.Fatalf("manager stats after first primary release = %+v, want two remaining leases", stats)
+	}
+
+	if err := acquired[1].lease.Release(context.Background()); err != nil {
+		t.Fatalf("final primary release: %v", err)
+	}
+	if got := primaryCleanups.Load(); got != 1 {
+		t.Fatalf("primary cleanup calls = %d, want 1", got)
+	}
+	if got := dependencyCleanups.Load(); got != 1 {
+		t.Fatalf("dependency cleanup calls = %d, want 1", got)
+	}
+	if stats := manager.Stats(); stats.Entries != 0 || stats.ActiveLeases != 0 || stats.FailedCleanup != 0 {
+		t.Fatalf("manager stats after final release = %+v, want all resources drained", stats)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation after concurrent releases: %v", err)
+	}
+}

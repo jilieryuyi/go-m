@@ -540,3 +540,9 @@
 
 - Added a colocated regression for dependency cleanup panics that exhaust the immediate retry. It verifies retained parent ownership/graph state, no duplicate primary cleanup, and complete recovery through explicit parent retry.
 - Existing runtime/resource_manager_test.go reused; no production change or new test file. Exact-HEAD validation pending; P10-2542: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2543 concurrent dependency ownership
+
+- Added a deterministic concurrency regression for two identical AcquireWithDependencies calls targeting one primary key. It checks shared factory execution, temporary dependency lease rollback on cache hit, final-owner cleanup and manager validation.
+- Existing runtime/resource_manager_test.go reused; no production change or new test file. Exact-HEAD validation pending; P10-2543: 2/3 (67%).

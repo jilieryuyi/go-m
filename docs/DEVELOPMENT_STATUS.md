@@ -776,3 +776,10 @@
 - Audited the wrapped primary cleanup path: if a dependency's release and immediate recovery both fail, the primary entry must remain retryable because it still owns that dependency lease; the dependency graph must remain declared.
 - Added TestResourceManagerDependencyCleanupPanicRetainsParentForRecovery to the existing runtime/resource_manager_test.go. The dependency cleanup panics twice, both parent and dependency remain failed, manager validation succeeds, and retrying the parent does not rerun already-successful primary cleanup while it recovers the dependency.
 - No production change or new test file. Exact-HEAD formatting, tests and CI validation remain pending; P10-2542: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2543 concurrent identical dependency ownership
+
+- Audited concurrent same-primary acquisition: only the caller that creates the primary entry transfers dependency ownership; a cache-hit caller must release its temporary dependency lease.
+- Added TestResourceManagerConcurrentIdenticalDependencyAcquisitionsShareOwnership in the existing runtime/resource_manager_test.go. It deterministically waits for both callers to hold the shared dependency before allowing the single primary factory to finish, then checks factory counts, lease counts, final cleanup order and manager invariants.
+- No production change or new test file. Exact-HEAD formatting, tests and CI validation remain pending; P10-2543: 2/3 (67%).
