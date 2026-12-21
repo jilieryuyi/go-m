@@ -12,6 +12,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -139,14 +141,32 @@ func writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(
 	// or directory fsync into a different directory.
 	dir := filepath.Dir(path)
 	base := filepath.Base(path)
-	dirInfo, err := os.Lstat(dir)
-	if err != nil {
-		return fmt.Errorf("stat WAL recovery journal directory: %w", err)
+	openFlags := syscall.O_RDONLY | syscall.O_DIRECTORY | syscall.O_CLOEXEC | syscall.O_NOFOLLOW
+	var dirInfo os.FileInfo
+	if strings.HasPrefix(dir, "/proc/self/fd/") {
+		// Internal recovery callers may already have pinned the parent
+		// directory. Follow only the exact numeric proc-fd reference; the
+		// resulting descriptor is immediately fstat-validated below.
+		fdText := strings.TrimPrefix(dir, "/proc/self/fd/")
+		fdNumber, parseErr := strconv.Atoi(fdText)
+		if parseErr != nil || fdNumber < 0 || filepath.Clean(dir) != dir {
+			return fmt.Errorf("invalid pinned WAL recovery journal directory reference")
+		}
+		dirInfo, err = os.Stat(dir)
+		if err != nil {
+			return fmt.Errorf("stat pinned WAL recovery journal directory: %w", err)
+		}
+		openFlags &^= syscall.O_NOFOLLOW
+	} else {
+		dirInfo, err = os.Lstat(dir)
+		if err != nil {
+			return fmt.Errorf("stat WAL recovery journal directory: %w", err)
+		}
+		if !dirInfo.IsDir() || dirInfo.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("WAL recovery journal parent is not a real directory")
+		}
 	}
-	if !dirInfo.IsDir() || dirInfo.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("WAL recovery journal parent is not a real directory")
-	}
-	dirFD, err := syscall.Open(dir, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0)
+	dirFD, err := syscall.Open(dir, openFlags, 0)
 	if err != nil {
 		return fmt.Errorf("open pinned WAL recovery journal directory: %w", err)
 	}
