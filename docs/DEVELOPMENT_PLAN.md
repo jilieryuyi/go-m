@@ -1034,10 +1034,10 @@
 
 ## P10-2496 — Table.View source iterator factory failure is terminal (2026-12-22)
 
-- [x] Review Table.View initialization against generic lazy-table factory failure handling; identify missing wrapper-level assertion that a permanent source factory failure is cached rather than reopening on repeated Next.
-- [x] Add a focused regression to runtime/stdlib_table_view_test.go: the source factory error is returned on repeated demand and the factory is invoked exactly once.
-- [ ] Run gofmt, focused Table.View tests and exact-HEAD Runtime Unit/full Unit/Vet/Race/configured Fuzz/Unicode/Runner-smoke; inspect CI jobs/logs and repair actionable failures.
-- Status: 2/3 checkpoints complete (67%); regression and tracking committed, exact-HEAD validation pending.
+- [x] Review existing permanent iterator factory failure coverage; confirmed TestTableViewIteratorFactoryPermanentErrorIsTerminal already covers terminal replay and exactly-once factory invocation.
+- [x] Remove the redundant duplicate regression; retain no additional test or distinct coverage claim.
+- [ ] Run focused Table.View tests and exact-HEAD CI validation as part of the surrounding Table.View test batch.
+- Status: duplicate proposal superseded; existing coverage retained.
 
 
 ## P10-2497 — Table.View retries transient source iterator factory failure (2026-12-22)

@@ -397,3 +397,9 @@
 - Reused runtime/stdlib_table_view_test.go and existing Table.View helpers; no new test file and no production change.
 - Go #25227 for bb6879701151d7686c82cba5c5aaafa3d930c0a1 remained Pending with zero jobs at inspection; exact-HEAD validation remains pending.
 - P10-2497: 2/3 (67%).
+
+
+## 2026-12-22 follow-up — P10-2497 test compile correction
+
+- Static review caught that the test file aliases the context package as stdcontext; corrected the new regression to use stdcontext.Canceled consistently before relying on CI.
+- The workflow for the preceding HEAD had not started any jobs when checked, so no test result is available yet.

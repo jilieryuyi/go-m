@@ -300,3 +300,9 @@
 
 - P10-2497 verifies retry after transient cancellation during source iterator factory acquisition; the next demand successfully opens the source and returns its row.
 - Regression is colocated with existing Table.View tests. Exact-HEAD CI validation remains pending.
+
+
+## 2026-12-22 — P10-2497 validation correction
+
+- Corrected the transient factory retry test to use the existing stdcontext import alias; updated P10-2496 plan status to accurately reflect duplicate coverage removal.
+- No CI or local test success is claimed.

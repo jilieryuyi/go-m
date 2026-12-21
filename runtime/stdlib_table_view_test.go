@@ -64,7 +64,7 @@ func TestTableViewSourceIteratorFactoryRetriesTransientFailure(t *testing.T) {
 	rows, err := NewLazyTable(source.Columns(), func() (TableRowIterator, error) {
 		factoryCalls++
 		if factoryCalls == 1 {
-			return nil, context.Canceled
+			return nil, stdcontext.Canceled
 		}
 		row, rowErr := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(7)})
 		if rowErr != nil {
@@ -90,7 +90,7 @@ func TestTableViewSourceIteratorFactoryRetriesTransientFailure(t *testing.T) {
 	if err != nil {
 		t.Fatalf("view Iterate: %v", err)
 	}
-	if _, rowOK, nextErr := iterator.Next(NewEvaluationContext()); rowOK || !errors.Is(nextErr, context.Canceled) {
+	if _, rowOK, nextErr := iterator.Next(NewEvaluationContext()); rowOK || !errors.Is(nextErr, stdcontext.Canceled) {
 		t.Fatalf("first Next = (ok=%t, err=%v), want transient factory cancellation", rowOK, nextErr)
 	}
 	row, rowOK, nextErr := iterator.Next(NewEvaluationContext())
