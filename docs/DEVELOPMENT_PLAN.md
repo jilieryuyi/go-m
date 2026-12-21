@@ -1,3 +1,13 @@
+## P10-2432 — Reconcile latest main CI queue and preserve exact-HEAD acceptance gates (2026-12-21)
+
+- [x] Reconcile branch `main` at base HEAD `153a1c942e58fa56c4abd94adb3ffb6495759de2`; the previous commit is the Distinct comparer plan reconciliation.
+- [x] Inspect Go workflow #25099 / run `50830774534`: it targets this exact SHA and has five jobs (Unit, Static analysis/Race, Fuzz, pinned Unicode, Runner smoke), all currently `queued`; no runner has been assigned and no step has executed.
+- [x] Confirm the run is not a failure and not a pass. No test, formatting, Vet, Race, Fuzz, Unicode or smoke result is inferred from queue state.
+- [x] Preserve outstanding acceptance work: P10-2431 iterator compile correction; P10-2422 ValueEquality cleanup matrix; P10-2421 Table.Buffer lifecycle; P10-2415 List.Buffer growth accounting; plus the grouped Distinct/NestedJoin regressions.
+- [ ] Recheck the same run without adding redundant commits; once jobs start, inspect actual logs and repair reproducible failures.
+- [ ] Complete changed-file gofmt, focused tests, Unit, Vet, Race, all configured Fuzz campaigns, pinned Unicode and Runner smoke on one exact resulting HEAD.
+- Status: 4/6 checkpoints complete (67%); repository/CI evidence reconciled, executable acceptance remains open because all five jobs are queued. No code or test assertions changed in this checkpoint.
+
 ## P10-2431 — Fix Runtime test compile error in iterator reservation regression (2026-12-21)
 
 - [x] Inspect the Unit job log from Go #25057 / run `50821552702`: changed-Go gofmt passed; Runtime package failed to build because `runtime/table_iterator_test.go:10276` assigned an untyped arithmetic constant (including `len("id")`) directly to an `int64` constant declaration.

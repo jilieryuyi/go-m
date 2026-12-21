@@ -1,3 +1,11 @@
+## 2026-12-21 continuation — Go #25099 exact-HEAD queue reconciliation
+
+- Main base SHA: `153a1c942e58fa56c4abd94adb3ffb6495759de2`; Go workflow #25099 / run `50830774534` targets that exact commit.
+- Jobs API exposes five jobs: Unit tests, Static analysis and race detector, Lexer/parser fuzz campaigns, Pinned Unicode table validation, and Runner/artifact smoke. All five are queued; none has a runner ID or executed steps.
+- This is not a failed Go build/test and is not a pass. Formatting, focused tests, Unit, Vet, Race, Fuzz, Unicode and smoke remain unverified on this SHA.
+- The latest source/plan state preserves the iterator compile correction and consolidated same-module ValueEquality, Table.Buffer, List.Buffer, Distinct and NestedJoin regression files. No additional test file or production change is justified by queue-only evidence.
+- Next: recheck the same run without creating redundant pushes; inspect exact logs as jobs start, fix actual failures, and complete every required gate on one exact HEAD.
+
 ## 2026-12-21 checkpoint — Value-equality cleanup test consolidation
 
 - Consolidated `runtime/evaluator_value_equality_matrix_cleanup_test.go` into the existing `runtime/evaluator_value_equality_staggered_cleanup_test.go`.
