@@ -2649,3 +2649,13 @@
 - [x] Add deterministic replacement-race regression in the existing retention intent test file.
 - [ ] Run gofmt, focused retention intent/anchor tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: 4/5 checkpoints complete (80%); runner-backed validation pending.
+
+
+
+## P10-2679 — Quarantine WAL Retention Anchor temp cleanup (2026-12-22)
+
+- [x] Replace direct temp pathname unlink with same-directory private quarantine.
+- [x] Revalidate the moved inode before unlink; preserve unexpected replacements in quarantine.
+- [x] Add deterministic replacement-race regression to the existing Anchor test file.
+- [ ] Run gofmt, focused Anchor/Intent tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: 4/5 checkpoints complete (80%); runner-backed validation pending.

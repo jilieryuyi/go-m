@@ -1501,3 +1501,11 @@
 - Temp cleanup now moves the candidate into a private same-directory quarantine, verifies the moved inode, and only then unlinks it.
 - A deterministic rename-boundary replacement test verifies unexpected bytes remain preserved in quarantine.
 - Formatting and exact-HEAD runner validation remain pending.
+
+
+
+## 2026-12-22 continuation — P10-2679 WAL Retention Anchor cleanup
+
+- Anchor temp-file failure cleanup now quarantines the pathname before deletion and revalidates the moved inode.
+- Added a deterministic rename-boundary replacement regression in the existing Anchor test file; no new test file.
+- Exact-HEAD formatting and runner validation remain pending.

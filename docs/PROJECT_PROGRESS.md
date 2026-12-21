@@ -1257,3 +1257,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Closed the cleanup pathname TOCTOU window by quarantining before deletion and validating the moved inode.
 - Added replacement-race regression to the existing intent test file; no new test file.
 - Exact-HEAD CI validation remains pending.
+
+
+
+## 2026-12-22 — P10-2679 WAL Retention Anchor temp cleanup
+
+- Closed the cleanup Lstat-to-Remove race by quarantining and checking the moved inode before unlink.
+- Unexpected replacement files are preserved in quarantine; regression remains colocated with existing Anchor tests.
+- Exact-HEAD CI validation remains pending.
