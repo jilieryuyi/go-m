@@ -159,7 +159,7 @@ func TestFileResourceRecoveryTaskConsumerWALV1EnforcesSingleWriter(t *testing.T)
 func TestFileResourceRecoveryTaskConsumerWALV1LeavesCrashLockFailClosed(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "events.wal")
 	lockPath := path + ".lock"
-	if err := os.WriteFile(lockPath, []byte("pid=999999\\n"), 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(lockPath, []byte("pid=999999\n"), 0600); err != nil { t.Fatal(err) }
 	if _, err := OpenFileResourceRecoveryTaskConsumerWALV1(path); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALLocked) {
 		t.Fatalf("open with pre-existing lock error=%v want ErrResourceRecoveryTaskConsumerWALLocked", err)
 	}
@@ -385,13 +385,13 @@ func TestWALIdentityFailedCreatePreservesPartialSidecar(t *testing.T) {
 func TestFileResourceRecoveryTaskConsumerWALV1RejectsNonCanonicalIdentitySidecars(t *testing.T) {
 	for _, tc := range []struct { name string; value string }{
 		{name: "missing newline", value: strings.Repeat("a", 64)},
-		{name: "carriage return line ending", value: strings.Repeat("a", 64) + "\\r\\n"},
-		{name: "trailing whitespace", value: strings.Repeat("a", 64) + " \\n"},
-		{name: "leading whitespace", value: " " + strings.Repeat("a", 64) + "\\n"},
-		{name: "uppercase hexadecimal", value: strings.Repeat("A", 64) + "\\n"},
-		{name: "non-hexadecimal character", value: strings.Repeat("a", 63) + "z\\n"},
-		{name: "truncated identity", value: strings.Repeat("a", 63) + "\\n"},
-		{name: "extra identity byte", value: strings.Repeat("a", 65) + "\\n"},
+		{name: "carriage return line ending", value: strings.Repeat("a", 64) + "\r\n"},
+		{name: "trailing whitespace", value: strings.Repeat("a", 64) + " \n"},
+		{name: "leading whitespace", value: " " + strings.Repeat("a", 64) + "\n"},
+		{name: "uppercase hexadecimal", value: strings.Repeat("A", 64) + "\n"},
+		{name: "non-hexadecimal character", value: strings.Repeat("a", 63) + "z\n"},
+		{name: "truncated identity", value: strings.Repeat("a", 63) + "\n"},
+		{name: "extra identity byte", value: strings.Repeat("a", 65) + "\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "events.wal")
