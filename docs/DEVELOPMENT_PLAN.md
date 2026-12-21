@@ -1409,3 +1409,12 @@
 - [x] Add a colocated regression in runtime/resource_pool_test.go: a failed entry's retry releases another active lease, that concurrent cleanup fails, and Close must report busy while retaining the failed entry for a subsequent successful retry.
 - [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 3/4 checkpoints complete (fix and regression committed; exact-HEAD execution and CI validation pending).
+
+
+## P10-2540 — Defer final-lease cleanup when Release starts canceled (2026-12-22)
+
+- [x] Audit final lease release against Close/RetryCleanup cancellation semantics; identify that releaseEntry invoked user cleanup even when its supplied context was already canceled.
+- [x] Change final Release to relinquish the lease but retain a retryable cleanup failure without invoking the callback when cancellation is already observable.
+- [x] Add TestResourcePoolCanceledFinalReleaseDefersCleanupUntilRetry to the existing runtime/resource_pool_test.go; verify no callback runs, pool invariants remain valid, and explicit retry completes cleanup.
+- [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 3/4 checkpoints complete (implementation and colocated regression committed; exact-HEAD execution and CI validation pending).
