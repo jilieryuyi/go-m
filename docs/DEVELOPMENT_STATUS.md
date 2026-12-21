@@ -1257,3 +1257,11 @@
 - Hardened Manifest lock release by retaining an open handle and filesystem identity for the directory created by the acquisition. Release now checks os.SameFile against the current path and refuses to remove a replacement directory.
 - Added a colocated regression that renames the owned directory, installs a replacement at the lock path, and verifies release refuses to remove the replacement.
 - Automatic stale-lock reclamation remains intentionally unsupported: PID/mtime-only reclamation can incorrectly steal a live lock across hosts, PID reuse, or slow operations. Tests remain unexecuted pending runner availability. P10-2618: 3/4 (75%).
+
+
+## 2026-12-22 continuation — P10-2648 WAL retention Anchor temp ownership
+
+- Current base HEAD: `667cecd3f26d1a8d1e59f777e6a80a6c84887771`; Go #25673 (run `50908445667`) is Pending with zero Jobs. Earlier rapid-push runs #25662–#25672 were cancelled before runner-backed results and are not test failures.
+- Source review found the Anchor writer used unconditional `os.Remove(tempPath)` on failed publication and did not verify that the pathname still referenced the created temporary inode before rename. This left a path-replacement cleanup hazard despite the neighboring Retention Intent writer's ownership hardening.
+- Added inode-identity capture and regular-file validation, revalidation before rename, and identity-guarded deferred cleanup. Added a deterministic regression to the existing `runtime/resource_scheduler_consumer_coordination_wal_retention_anchor_v1_test.go`; it replaces the temp pathname after identity capture and verifies neither rename nor cleanup touches the replacement.
+- No new test file. The regression and implementation are authored in this batch; execution remains pending until an exact-HEAD runner or local environment is available. P10-2648: 3/4 (75%).

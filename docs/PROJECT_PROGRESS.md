@@ -1040,3 +1040,11 @@
 ## 2026-12-22 — WAL Manifest lock ownership-safe release
 - Lock release now verifies the lock path still identifies the directory acquired by this owner; a replacement directory is not removed.
 - Added a colocated replacement-directory regression. Stale-lock auto-reclamation remains disabled pending a robust cross-process lease/ownership protocol. Test execution remains pending; no pass is claimed. P10-2618: 3/4 (75%).
+
+
+## 2026-12-22 — WAL retention Anchor temp ownership
+
+- Hardened the existing WAL retention Anchor atomic writer to capture the created temporary file identity and refuse both publication and cleanup after the pathname is replaced.
+- Added one deterministic regression in the existing Anchor test file; no new test file.
+- Exact-HEAD Go workflow #25673 on base SHA `667cecd3` is Pending with zero Jobs; this new commit still needs exact-SHA Unit/Race/Vet/Fuzz/Unicode/Runner-smoke evidence. No test pass is claimed.
+- P10-2648: 3/4 (75%); overall project estimate unchanged because this is a WAL durability/lifecycle hardening increment rather than a new top-level capability.

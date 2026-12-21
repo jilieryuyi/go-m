@@ -417,3 +417,68 @@ func TestWALRetentionAnchorV1BindsFileIdentityAcrossEpochs(t *testing.T) {
 		t.Fatal("retention anchor chain accepted a changed WAL file identity")
 	}
 }
+
+
+func TestWALRetentionAnchorV1DoesNotPublishOrRemoveReplacedTempFile(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	anchor, err := NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(
+		retentionProofForAnchorTestV1(), 4, nil, time.Now().UTC(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var tempPath string
+	lstatCalls := 0
+	renameCalls := 0
+	replacement := []byte("replacement owned by another process")
+	createTemp := func(directory, pattern string) (walRetentionAnchorTempFileV1, error) {
+		file, createErr := os.CreateTemp(directory, pattern)
+		if createErr != nil {
+			return nil, createErr
+		}
+		tempPath = file.Name()
+		return file, nil
+	}
+	lstatFile := func(path string) (os.FileInfo, error) {
+		lstatCalls++
+		if lstatCalls == 2 {
+			// Replace the pathname after the original identity was captured,
+			// but before the atomic rename ownership check.
+			original := tempPath + ".owned"
+			if renameErr := os.Rename(tempPath, original); renameErr != nil {
+				return nil, renameErr
+			}
+			if writeErr := os.WriteFile(tempPath, replacement, 0600); writeErr != nil {
+				return nil, writeErr
+			}
+		}
+		return os.Lstat(path)
+	}
+	renameFile := func(oldPath, newPath string) error {
+		renameCalls++
+		return os.Rename(oldPath, newPath)
+	}
+
+	err = saveFileResourceRecoveryTaskConsumerWALRetentionAnchorWithOwnershipOpsV1(
+		ctx, dir, anchor, createTemp, renameFile,
+		syncResourceRecoveryTaskConsumerWALDirectoryV1, lstatFile,
+	)
+	if err == nil || !strings.Contains(err.Error(), "ownership changed") {
+		t.Fatalf("expected temp ownership refusal, got %v", err)
+	}
+	if renameCalls != 0 {
+		t.Fatalf("rename called %d times after ownership changed, want 0", renameCalls)
+	}
+	got, readErr := os.ReadFile(tempPath)
+	if readErr != nil {
+		t.Fatalf("replacement temp path was removed: %v", readErr)
+	}
+	if string(got) != string(replacement) {
+		t.Fatalf("replacement temp contents changed: %q", got)
+	}
+	if _, statErr := os.Stat(filepath.Join(dir, ".wal-retention.anchor.json")); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("anchor was published after temp ownership changed: %v", statErr)
+	}
+}

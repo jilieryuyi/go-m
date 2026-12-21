@@ -2360,3 +2360,12 @@
 - [x] Add a colocated regression proving cleanup refuses to delete a replacement file.
 - [ ] Run gofmt, focused WAL Retention Intent/Executor/Reader Lease tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; fix actionable failures.
 - Status: 4/5 checkpoints complete (80%); implementation `b6c561963c026972c0e760cf6a75fcf9fc16e792`, regression `8f32f886ee5f898b1f6712c16f56e11ccce4d2c4`, runner-backed validation pending.
+
+
+## P10-2648 — WAL retention Anchor temporary-file ownership (2026-12-22)
+
+- [x] Audit the atomic Anchor writer against the already-hardened Retention Intent writer; identify that Anchor cleanup unconditionally removed the temporary pathname and publication did not revalidate its inode identity.
+- [x] Capture the created temp file identity, require a regular file, and verify the same inode before rename and before deferred cleanup.
+- [x] Add a deterministic path-replacement regression to the existing WAL retention Anchor test file; assert the replacement file is neither published nor removed. No new test file.
+- [ ] Run gofmt, focused WAL retention Anchor tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures without interrupting development.
+- Status: 3/4 checkpoints complete (75%); ownership guard and regression committed, exact-HEAD execution pending.
