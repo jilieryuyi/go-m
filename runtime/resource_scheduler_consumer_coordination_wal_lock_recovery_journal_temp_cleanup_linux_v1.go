@@ -58,6 +58,40 @@ func cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithOpenatV1(
 	afterOpen func() error,
 	openat func(int, string, int, uint32) (int, error),
 ) (int, error) {
+	if openat == nil {
+		return 0, fmt.Errorf("WAL journal temp cleanup requires an openat function")
+	}
+	fd, err := syscall.Open(directory, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return 0, fmt.Errorf("open WAL directory without following symlinks: %w", err)
+	}
+	dir := os.NewFile(uintptr(fd), directory)
+	defer dir.Close()
+	return cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithHandleOpenatV1(dir, now, syncDirectory, afterOpen, openat)
+}
+
+// cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithHandleV1 runs
+// cleanup against a directory descriptor already pinned by its caller. The
+// caller retains ownership of the descriptor for the rest of its transaction.
+func cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithHandleV1(
+	dir *os.File,
+	now time.Time,
+	syncDirectory func(*os.File) error,
+	afterOpen func() error,
+) (int, error) {
+	return cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithHandleOpenatV1(dir, now, syncDirectory, afterOpen, syscall.Openat)
+}
+
+func cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithHandleOpenatV1(
+	dir *os.File,
+	now time.Time,
+	syncDirectory func(*os.File) error,
+	afterOpen func() error,
+	openat func(int, string, int, uint32) (int, error),
+) (int, error) {
+	if dir == nil {
+		return 0, fmt.Errorf("WAL journal temp cleanup requires an open directory handle")
+	}
 	if syncDirectory == nil {
 		return 0, fmt.Errorf("WAL journal temp cleanup requires a directory sync function")
 	}
@@ -67,12 +101,7 @@ func cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithOpenatV1(
 	if now.IsZero() {
 		return 0, fmt.Errorf("WAL journal temp cleanup requires a non-zero reference time")
 	}
-	fd, err := syscall.Open(directory, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0)
-	if err != nil {
-		return 0, fmt.Errorf("open WAL directory without following symlinks: %w", err)
-	}
-	dir := os.NewFile(uintptr(fd), directory)
-	defer dir.Close()
+	fd := int(dir.Fd())
 	dirInfo, err := dir.Stat()
 	if err != nil {
 		return 0, fmt.Errorf("stat pinned WAL directory: %w", err)
@@ -94,8 +123,6 @@ func cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithOpenatV1(
 	if err != nil {
 		return 0, fmt.Errorf("read pinned WAL directory for journal temp cleanup: %w", err)
 	}
-	// File.ReadDir does not guarantee ordering. Stable ordering makes partial
-	// progress and its durability behavior deterministic across filesystems.
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
 	removed := 0
 	syncAfterPartialRemoval := func(cause error) (int, error) {
@@ -113,11 +140,8 @@ func cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithOpenatV1(
 			filepath.Ext(name) != resourceRecoveryTaskConsumerWALJournalTempSuffixV1 {
 			continue
 		}
-
 		fileFD, err := openat(fd, name, syscall.O_RDONLY|syscall.O_CLOEXEC|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 		if err != nil {
-			// A socket pathname cannot be opened as a regular file on Linux
-			// (ENXIO). It is not a journal temp and must not abort cleanup.
 			if err == syscall.ENOENT || err == syscall.ELOOP || err == syscall.ENXIO {
 				continue
 			}
@@ -140,9 +164,6 @@ func cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithOpenatV1(
 		if !ok || stat.Uid != uint32(os.Geteuid()) || stat.Nlink != 1 {
 			continue
 		}
-
-		// Unlink relative to the pinned directory, never by re-resolving the
-		// caller-controlled directory pathname.
 		if err := syscall.Unlinkat(fd, name); err != nil {
 			if err == syscall.ENOENT {
 				continue
