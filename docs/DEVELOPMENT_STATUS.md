@@ -545,3 +545,11 @@
 - Fixed ResourceManager.Close to identify ErrResourcePoolBusy through errors.Is rather than direct equality. ResourcePool.Close may join ErrResourcePoolBusy with independent cleanup failures, and direct equality incorrectly prevented retry after later pools released outstanding leases.
 - Added regression coverage in runtime/resource_manager_test.go: pool a returns joined cleanup-failure/busy, pool b releases its outstanding lease, and manager shutdown must revisit pool a and finish cleanup.
 - Exact-HEAD CI validation pending.
+
+
+## 2026-12-22 continuation — P10-2514 cross-pool shutdown progress
+
+- Found a retry-loop blind spot: a later pool's cleanup can release a lease in an already-visited pool and still fail its own cleanup. Per-item before/after snapshots miss that cross-pool progress, causing the manager to stop before retrying the now-unblocked pool.
+- ResourceManager.Close now snapshots all pools pending at the start of each pass and evaluates progress across the full snapshot after callbacks finish. The no-progress guard remains in place.
+- Added TestResourceManagerCloseDetectsCrossPoolLeaseReleaseWithCleanupFailure beside the existing manager Close cases. It verifies the earlier pool is drained during the same call while the trigger pool's independent cleanup error remains retryable, then verifies a later Close drains the trigger.
+- No new test file; exact-HEAD gofmt and CI execution pending. P10-2514: 3/4 (75%).

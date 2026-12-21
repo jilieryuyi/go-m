@@ -1183,3 +1183,12 @@
 - [x] Add a regression where one pool has both a failed cleanup and an active lease, and a later pool releases that lease; verify the manager revisits and drains the first pool.
 - [ ] Run gofmt and focused/full CI validation on exact HEAD; inspect jobs/logs and fix actionable failures.
 - Status: 3/4 checkpoints complete (75%); exact-HEAD validation pending.
+
+
+## P10-2514 — Detect cross-pool shutdown progress when cleanup also fails (2026-12-22)
+
+- [x] Trace the manager shutdown retry loop and identify that progress was measured only on the pool whose Close callback was running.
+- [x] Cover the cross-pool case where a later pool's cleanup releases a lease in an already-visited pool but then returns its own cleanup error; verify the earlier pool is retried in the same shutdown call.
+- [x] Change progress detection to compare snapshots for every pool pending at the start of each pass, preserving the existing no-progress termination guard.
+- [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and fix actionable failures.
+- Status: 3/4 checkpoints complete (75%); fix and colocated regression committed, exact-HEAD execution pending.

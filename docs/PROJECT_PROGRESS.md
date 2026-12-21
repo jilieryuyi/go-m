@@ -434,3 +434,11 @@
 - ResourceManager.Close now recognizes wrapped/joined ErrResourcePoolBusy and retries that pool after other pools make progress.
 - Added a regression in the existing runtime/resource_manager_test.go; no extra test file.
 - P10-2513: 3/4 (75%), pending exact-HEAD formatting and CI verification.
+
+
+## 2026-12-22 — P10-2514 cross-pool shutdown progress
+
+- ResourceManager.Close previously detected progress only by comparing the pool currently being closed. This missed a later cleanup callback releasing a lease in an already-visited pool if the callback itself then returned a cleanup error.
+- Switched to pass-wide snapshots of all pending pools, so cross-pool lease release triggers a retry of newly unblocked pools while preserving the no-progress guard.
+- Added the regression to runtime/resource_manager_test.go; no new test file. The test keeps the trigger pool's own cleanup failure visible and verifies a subsequent Close recovers it.
+- Exact-HEAD tests and CI remain pending. P10-2514: 3/4 (75%).

@@ -636,20 +636,20 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 	pending := pools
 	var failures []error
 	for len(pending) > 0 {
+		// A cleanup callback may release a lease owned by a pool that was
+		// already visited in this pass. Snapshot every pending pool so that
+		// cross-pool progress is visible before deciding whether to retry.
+		passStats := make(map[*ResourcePool]ResourcePoolStats, len(pending))
+		for _, item := range pending {
+			passStats[item.pool] = item.pool.Stats()
+		}
 		var next []struct {
 			name string
 			pool *ResourcePool
 		}
-		progress := false
 		for _, item := range pending {
-			before := item.pool.Stats()
 			m.recordAudit("pool-close-start", item.name, "", "", nil)
 			err := item.pool.Close(ctx)
-			after := item.pool.Stats()
-			if after.Entries < before.Entries || after.ActiveLeases < before.ActiveLeases ||
-				after.Creating < before.Creating || after.Releasing < before.Releasing {
-				progress = true
-			}
 			if err == nil {
 				m.recordAudit("pool-close-finished", item.name, "", "", nil)
 				continue
@@ -664,6 +664,15 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 				continue
 			}
 			failures = append(failures, fmt.Errorf("pool %q: %w", item.name, err))
+		}
+		progress := false
+		for pool, before := range passStats {
+			after := pool.Stats()
+			if after.Entries < before.Entries || after.ActiveLeases < before.ActiveLeases ||
+				after.Creating < before.Creating || after.Releasing < before.Releasing {
+				progress = true
+				break
+			}
 		}
 		if len(next) == 0 {
 			break

@@ -122,6 +122,65 @@ func TestResourceManagerCloseRetriesPoolWithJoinedBusyAndCleanupFailure(t *testi
 	}
 }
 
+func TestResourceManagerCloseDetectsCrossPoolLeaseReleaseWithCleanupFailure(t *testing.T) {
+	manager := NewResourceManager()
+	var failedCleanupCalls atomic.Int32
+	failedLease, _, err := manager.Acquire(context.Background(), "a-pool", "failed", func(context.Context) (any, func(context.Context) error, error) {
+		return "failed", func(context.Context) error {
+			if failedCleanupCalls.Add(1) <= 2 {
+				return errors.New("temporary cleanup failure")
+			}
+			return nil
+		}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := failedLease.Release(context.Background()); err == nil {
+		t.Fatal("initial cleanup should fail")
+	}
+
+	activeLease, _, err := manager.Acquire(context.Background(), "a-pool", "active", func(context.Context) (any, func(context.Context) error, error) {
+		return "active", func(context.Context) error { return nil }, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	triggerErr := errors.New("trigger cleanup failure")
+	var triggerCalls atomic.Int32
+	_, _, err = manager.Acquire(context.Background(), "b-pool", "release-trigger", func(context.Context) (any, func(context.Context) error, error) {
+		return "trigger", func(context.Context) error {
+			if triggerCalls.Add(1) == 1 {
+				if err := activeLease.Release(context.Background()); err != nil {
+					return err
+				}
+				return triggerErr
+			}
+			return nil
+		}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	closeErr := manager.Close(context.Background())
+	if !errors.Is(closeErr, triggerErr) {
+		t.Fatalf("manager Close error = %v, want trigger cleanup failure", closeErr)
+	}
+	if got := failedCleanupCalls.Load(); got != 3 {
+		t.Fatalf("failed resource cleanup calls = %d, want 3 after cross-pool lease release", got)
+	}
+	if stats := manager.Stats(); stats.ActiveLeases != 0 || stats.Entries != 1 || stats.FailedCleanup != 1 {
+		t.Fatalf("manager stats after first Close = %+v, want only trigger cleanup retained", stats)
+	}
+	if err := manager.Close(context.Background()); err != nil {
+		t.Fatalf("manager Close retry: %v", err)
+	}
+	if stats := manager.Stats(); stats.Entries != 0 || stats.ActiveLeases != 0 || stats.FailedCleanup != 0 {
+		t.Fatalf("manager stats after retry = %+v, want all resources drained", stats)
+	}
+}
+
 func TestResourceManagerCloseRetriesBusyAndFailedPools(t *testing.T) {
 	manager := NewResourceManager()
 	lease, _, err := manager.Acquire(context.Background(), "files", "document", func(context.Context) (any, func(context.Context) error, error) {
