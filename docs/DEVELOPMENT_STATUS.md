@@ -159,3 +159,11 @@
 - Added a regression to the existing Table.View M-source integration test file for rejecting an OnGroup result with an unrelated schema and falling back to local grouping (two groups).
 - No new test file or production-code change. Exact-HEAD test execution remains pending.
 - P10-2465: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2466 OnJoin right-side schema fallback
+
+- Reviewed `tableViewTryOperationWithArgs` and the OnJoin dispatch: successful handler results are checked with `sameTableSchema`; incompatible results are treated as unhandled so the ordinary local operation runs.
+- Added a right-view M-source regression beside existing OnJoin tests, complementing left-view schema fallback coverage.
+- No production change or new test file. Exact-HEAD execution remains pending.
+- P10-2466: 2/3 (67%).

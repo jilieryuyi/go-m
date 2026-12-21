@@ -282,3 +282,11 @@
 - [x] Add an M-source regression beside existing OnGroup cases: a handler returns an unrelated schema; local grouping must run and produce the two groups.
 - [ ] Run gofmt, focused Table.View/Group tests and the full CI matrix against the exact main SHA.
 - Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.
+
+
+## P10-2466 — Table.View OnJoin right-side schema fallback (2026-12-22)
+
+- [x] Review the shared operation adapter: OnJoin validates handler output against the participating view's declared schema and falls back on non-transient handler/schema failures.
+- [x] Add a right-side M-source regression for a handler returning an incompatible schema; verify local Table.Join fallback.
+- [ ] Run gofmt, focused Table.View/Join tests and the full CI matrix against the exact main SHA.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.

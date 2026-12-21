@@ -156,3 +156,11 @@
 - Kept coverage beside existing OnGroup cases; no additional test file.
 - Actions #25186 for the previous exact SHA was Pending when checked; validation for this commit remains pending.
 - P10-2465: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2466 OnJoin right-side schema fallback
+
+- Verified shared Table.View operation adapter schema validation and local fallback semantics.
+- Added right-side OnJoin incompatible-schema regression; retained tests in the existing integration file.
+- Actions #25187 for the preceding SHA was Pending; this commit's validation remains pending.
+- P10-2466: 2/3 (67%).
