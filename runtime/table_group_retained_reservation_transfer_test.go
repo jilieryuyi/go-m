@@ -129,7 +129,7 @@ func TestGroupLocalStreamingTransferRetriesAfterSourceLedgerMismatch(t *testing.
 		t.Fatal("failed to inject source-context ledger mismatch")
 	}
 
-	source := &groupCloseCountingIterator{}
+	source := &p2004GroupCandidateSource{}
 	iterator := &localGroupStreamingIterator{
 		inner: source,
 		activeRows: []Value{NullValue()},
