@@ -1,3 +1,12 @@
+## P10-2280 — Deduplicate repeated terminal equality cleanup diagnostics
+
+- [x] Audit terminal equality retry behavior when a nested cursor repeatedly fails cleanup.
+- [x] Extend the existing `runtime/evaluator_value_equality_staggered_cleanup_test.go` with a multi-failure cursor regression; no new test file.
+- [x] Verify the terminal comparison cause and one copy of the cleanup cause remain stable across two failed cleanup attempts and a successful retry.
+- [x] Verify cleanup ownership is released after recovery and later terminal calls do not replay the cursor callback.
+- [ ] Run gofmt, focused equality cleanup tests, runtime/full tests, race, vet, fuzz, pinned Unicode checks, and exact-HEAD CI.
+- Status: 4/5 checkpoints complete (80%); regression committed (`616fee85`). No production change was needed; executable validation remains pending.
+
 ## P10-2279 — Preserve terminal equality diagnostics across cleanup retries
 
 - [x] Audit terminalErr handling in valueEqualityState.Next and its interaction with retryable nested cursor cleanup.
