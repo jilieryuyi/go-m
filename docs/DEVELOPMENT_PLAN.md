@@ -4417,3 +4417,25 @@ See `docs/P10-2294.md`.
 - [x] Align the completed-diagnostic fixture fields and remove redundant blank lines using gofmt-equivalent formatting.
 - [ ] Run gofmt and focused Equality tests, then runtime/full tests, Vet, Race, Fuzz, Unicode, and exact-HEAD CI.
 - Status: 2/3 checkpoints complete (formatting source correction committed; executable validation pending).
+
+
+## P10-2346 — Repair runtime test compilation failures reported by CI
+
+- [x] Add the missing standard-library errors import to the Linux WAL writer lifecycle test.
+- [x] Remove the unused Group nested-key retry row binding.
+- [x] Replace stale adaptive-decision encoder references with the file-local JSONL fixture encoder.
+- [ ] Run gofmt, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI; fix any follow-up failures.
+- Status: 3/4 checkpoints complete (75%); executable validation pending.
+
+See `docs/P10-2346.md`.
+
+## P10-2347 — GroupLazy plan release while output cleanup retries
+
+- [x] Add a regression to the existing Group lifecycle test file; do not create another test file.
+- [x] Verify GroupLazy releases plan references even while its output child remains retryable.
+- [x] Verify closed Next preserves the first cleanup diagnostic, Close retry releases the child, and terminal Close does not replay it.
+- [ ] Run gofmt and focused Group lifecycle tests.
+- [ ] Run runtime/full Unit Tests, Vet, Race, Fuzz, pinned Unicode, and exact-HEAD CI; repair any failures.
+- Status: 3/5 checkpoints complete (60%); executable validation pending.
+
+See `docs/P10-2347.md`.
