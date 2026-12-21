@@ -6,7 +6,7 @@
 - [ ] Add only missing regressions to `runtime/table_multi_source_iterator_lifecycle_test.go`; do not create per-case test files.
 - [ ] Fix confirmed lifecycle defects, preserving parent-owned resources until transitive cleanup completes and retaining independent cleanup diagnostics.
 - [ ] Run gofmt, focused iterator tests, runtime/full tests, race, vet, fuzz, pinned Unicode checks, and exact-HEAD CI when a runner executes real steps.
-- Status: 2/6 planning and evidence checkpoints complete (33%); source audit and implementation are in progress. CI runner execution remains unverified; do not claim test success.
+- Status: 2/6 planning/evidence checkpoints complete (33%); source audit, regression additions, and fixes remain pending. CI runner execution remains unverified; do not claim test success.
 
 ## P10-2254 — Preserve Distinct pending equality cleanup ownership
 
