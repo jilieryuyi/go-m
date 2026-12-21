@@ -1,3 +1,11 @@
+## P10-2257 CI dispatch recheck (2026-12-21)
+
+- Implementation commit `e497b1259159137adfad94c966271b9705d43847` triggered run [50706406749](https://github.com/jilieryuyi/go-m/actions/runs/50706406749) (#24336), cancelled with no job records.
+- Follow-up implementation commit `0d6f804c2de83a4936890e15e04e4850e4428ab4` triggered run [50706421268](https://github.com/jilieryuyi/go-m/actions/runs/50706421268) (#24337), also cancelled with no job records.
+- Regression commit `50ed2e5ecd9c648ee8f87ce163e07bca1c34983a` triggered run [50706438645](https://github.com/jilieryuyi/go-m/actions/runs/50706438645) (#24338), likewise cancelled with no job records.
+- Latest documentation HEAD triggered run #24339 (ID `50706457584`), still pending; its Jobs API currently returns an empty list.
+- This is repeated dispatch/runner unavailability, not evidence of a failing test or a passing test. P10-2257 remains implemented but unverified; all repository quality gates remain unchanged.
+
 ## P10-2257 Pending Group child-cleanup diagnostics (2026-12-21)
 
 - Follow-up audit found that a Group iterator could retain a child whose cleanup was still pending after `Close`, while subsequent `Next` calls omitted the current pending child-cleanup diagnostic. This made the closed iterator's reported error chain incomplete even though retry ownership was retained.
