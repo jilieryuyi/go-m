@@ -2270,3 +2270,12 @@
 - [x] Represent the pending durability marker as a boolean; the previous serialized bytes were no longer consulted after cross-store recovery was made safe under the file lock.
 - [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); implementation and cross-store regression committed, runner-backed validation pending.
+
+
+## P10-2638 — Preserve pending WAL durability across repeated recovery failures (2026-12-22)
+
+- [x] Add a colocated WAL Manifest regression that injects an initial post-rename directory-sync failure followed by a second failure while recovering the pending durability barrier.
+- [x] Assert a failed recovery retains the pending marker and prevents the next-generation CAS from persisting.
+- [x] Assert a later successful recovery permits the CAS, clears the marker, and leaves the expected generation on disk.
+- [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; repair any actionable failures.
+- Status: 3/4 checkpoints complete (75%); regression committed in `674f867c2b9d305f7a7733b32e395eff1d736163`, runner-backed validation pending.
