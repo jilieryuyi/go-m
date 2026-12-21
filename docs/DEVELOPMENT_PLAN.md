@@ -4452,3 +4452,14 @@ See `docs/P10-2347.md`.
 
 - [x] Reuse the existing `p1985RetryingCloseIterator` package fixture for the repeated-failure regression rather than introducing a second helper dependency.
 - [ ] Verify gofmt, focused tests, full validation and exact-HEAD CI.
+
+
+## P10-2348 — LocalGroup releases checkpoints during nested cleanup retry
+
+- [x] Extend the existing LocalGroup nested Equality/source retry regression in `runtime/table_group_lazy_lifecycle_followup_test.go`.
+- [x] Assert first Close drops schema, keys, aggregations, active-row and lookahead checkpoints, stats and node references while retaining only pending cleanup owners.
+- [ ] Run gofmt and focused Group lifecycle tests.
+- [ ] Run runtime/full Unit Tests, Vet, Race, Fuzz, pinned Unicode and exact-HEAD CI; fix failures.
+- Status: 2/4 checkpoints complete (50%); executable validation pending.
+
+See `docs/P10-2348.md`.
