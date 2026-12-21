@@ -3,7 +3,7 @@
 - Added `TestValueEqualityTableBufferedRowsSurviveReadAndReservationRetries` to the existing generated-List/Table equality chain test file.
 - The test first buffers the left row while the right iterator returns a transient error, then retries with an undersized byte budget so the right row is buffered but child-frame reservation fails. It asserts the parent index remains unchanged, neither row is discarded, and a healthy Context completes equality without replaying either successful row read.
 - Test commits: `adbbeb0d2f0c869e3a94a64a756731811e48df30`, `8c810afafd33a8e96beea748600077ff08257859`.
-- P10-2283 is now 5/6 checkpoints (83%); executable validation remains pending. No new test file was added.
+- P10-2283 is now 5/6 checkpoints (83%); executable validation remains pending. No new test file was added. Go workflow #24467 for the previous HEAD `85cb40ec` has completed as `cancelled` and its Jobs API returned no jobs. Current HEAD `d673f81f` has no push workflow record or combined-status checks; no CI pass is established.
 
 ## P10-2283 — Table child-frame reservation retry (2026-12-21)
 
