@@ -1,3 +1,5 @@
+P10-2317 — Added asymmetric nested Equality cleanup retry coverage: a successful sibling must not be closed again when its peer needs a retry. This complements P10-2316's dual-failure case. Validation pending; overall estimate unchanged at 43–53% (central 48%, low confidence).
+
 P10-2316 — Added transient dual-child nested Equality cleanup failure/retry coverage using the existing Group test fixture. The regression checks error aggregation, successful cleanup retry, factory stability, and final Close idempotence. Validation pending; overall estimate unchanged at 43–53% (central 48%, low confidence).
 
 P10-2315 — Added right-side nested Equality cancellation coverage to complement the left-side and post-Close cancellation boundaries. Retry must preserve the asymmetric cursor frontier and avoid factory/cleanup replay. Existing module test file reused; no production changes. Validation pending; overall estimate unchanged at 43–53% (central 48%, low confidence).
