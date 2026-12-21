@@ -6491,3 +6491,5 @@ P10-2348 follow-up: the existing LocalGroup lifecycle test now injects a reserva
 
 
 P10-2348 follow-up: added closed-Next coverage for the combined pending-child plus reservation-refund failure state. The test asserts stable cached diagnostics, cancellation precedence, no cleanup retry from Next, and successful ownership recovery through a later Close. Existing test file reused; no production change or new test file. P10-2348 is 4/6 checkpoints (67%); gofmt and executable validation remain pending. No test pass is claimed.
+
+P10-2348 follow-up: added closed-Next coverage for simultaneous nested Equality and LocalGroup source cleanup failures, including completed historical diagnostics, retryable ownership, cancellation precedence, stable cached errors, and no cleanup replay from Next. The test remains in `runtime/table_group_lazy_lifecycle_followup_test.go`; no new test file or production change. Progress: 5/6 checkpoints (83%); gofmt, focused/full tests and exact-HEAD CI validation remain pending. No test pass is claimed.
