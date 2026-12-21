@@ -81,6 +81,47 @@ func TestResourceManagerCloseStopsAfterPoolCleanupCancellation(t *testing.T) {
 	}
 }
 
+// A pool can report both a cleanup failure and ErrResourcePoolBusy.
+ // The manager must retain it for another pass when a later pool releases
+ // the lease that made it busy.
+func TestResourceManagerCloseRetriesPoolWithJoinedBusyAndCleanupFailure(t *testing.T) {
+	manager := NewResourceManager()
+	var failedCleanupCalls atomic.Int32
+	failedLease, _, err := manager.Acquire(context.Background(), "a-pool", "failed", func(context.Context) (any, func(context.Context) error, error) {
+		return "failed", func(context.Context) error {
+			if failedCleanupCalls.Add(1) <= 2 {
+				return errors.New("temporary cleanup failure")
+			}
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := failedLease.Release(context.Background()); err == nil {
+		t.Fatal("initial cleanup should fail")
+	}
+
+	activeLease, _, err := manager.Acquire(context.Background(), "a-pool", "active", func(context.Context) (any, func(context.Context) error, error) {
+		return "active", func(context.Context) error { return nil }, nil
+	})
+	if err != nil { t.Fatal(err) }
+	_, _, err = manager.Acquire(context.Background(), "b-pool", "release-trigger", func(context.Context) (any, func(context.Context) error, error) {
+		return "trigger", func(context.Context) error {
+			return activeLease.Release(context.Background())
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+
+	if err := manager.Close(context.Background()); err != nil {
+		t.Fatalf("manager Close should retry the partially busy pool: %v", err)
+	}
+	if got := failedCleanupCalls.Load(); got != 3 {
+		t.Fatalf("failed resource cleanup calls = %d, want 3", got)
+	}
+	if stats := manager.Stats(); stats.Entries != 0 || stats.ActiveLeases != 0 || stats.FailedCleanup != 0 {
+		t.Fatalf("manager stats after Close = %+v, want all resources drained", stats)
+	}
+}
+
 func TestResourceManagerCloseRetriesBusyAndFailedPools(t *testing.T) {
 	manager := NewResourceManager()
 	lease, _, err := manager.Acquire(context.Background(), "files", "document", func(context.Context) (any, func(context.Context) error, error) {
