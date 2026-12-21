@@ -744,3 +744,11 @@
 - Strengthened TestResourceManagerRetryFailedCleanupIgnoresStaleSnapshot: the replacement is deliberately put into cleanup_failed, stale retry must not invoke its cleanup again, and explicit retry must still recover it. Existing runtime/resource_manager_test.go reused.
 - Implementation commit: 3a206ca0c9ead3828ac9fa403cd062cc1a5fd6d2; regression commit: de8872aa2bea78856a0629eed0b6934d25510e29. Formatting, focused/full tests and exact-HEAD CI remain pending.
 - P10-2538: 3/4 (75%).
+
+## 2026-12-22 continuation — P10-2539 pool-close concurrent cleanup failure
+
+- Found a shutdown correctness gap: ResourcePool.Close skipped an entry while it still had a lease or was already releasing, but its final busy scan ignored cleanup_failed. A concurrent final lease release could therefore fail after the snapshot and leave a failed resource behind while Close returned nil.
+- Updated the final scan to count failed entries as unfinished shutdown work. The close call now reports ErrResourcePoolBusy and leaves the failed entry available for a later Close retry instead of silently succeeding.
+- Added TestResourcePoolCloseDetectsCleanupFailureFromConcurrentLeaseRelease to the existing runtime/resource_pool_test.go. The trigger entry's retry releases another active lease; that cleanup fails, and the first Close must report unfinished work. A second Close retries and drains it. No new test file.
+- Implementation commit: 9622c15f5f31ed662792da1db9213cf51596e395; regression commit: d4a29668105f6f5ea023d4d1cb65666bbde15021.
+- Exact-HEAD test execution and CI validation remain pending; P10-2539: 3/4 (75%).
