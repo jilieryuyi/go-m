@@ -1,3 +1,12 @@
+## P10-2359 — Recover nested Distinct and Group reservations in separate phases (2026-12-21)
+
+- [x] Add a nested Group → Distinct reservation recovery regression in the existing handoff suite.
+- [x] Verify independent reservation ownership, staged refunds, source non-replay, and zero final accounting.
+- [ ] Run gofmt, focused reservation handoff tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI; fix failures.
+- Status: 2/3 checkpoints complete (67%); executable validation pending.
+
+See `docs/P10-2359.md`.
+
 ## P10-2358 — Recover nested Group Equality and Group reservation independently (2026-12-21)
 
 - [x] Add a regression in the existing Group close/reservation retry suite with separate Group and Equality accounting ledgers.
