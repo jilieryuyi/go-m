@@ -2620,3 +2620,12 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - Go workflow #24518 (run ID `50716385694`) for test commit `5831250311c295ec34c8d7e7299ebd775dfcd6d6` has since completed as `cancelled`; its Jobs response was empty.
 - The follow-up documentation push triggered workflow #24519 (run ID `50716399585`), which remains pending with no jobs exposed. The earlier #24517 run (ID `50716292893`) also has no jobs.
 - No runner has executed formatting or tests for this change. These empty-job cancellations/pending runs are infrastructure/queue uncertainty, not test success or a code failure.
+
+## P10-2302 — Join source, nested Equality, and output reservation cleanup composition (2026-12-21)
+
+- Added `TestStreamJoinCachesSourceAndEqualityRetryDiagnosticsAcrossOutputReservationRecovery` to the existing `runtime/table_join_reservation_close_retry_test.go`.
+- Exercises three independent cleanup owners in one Close lifecycle: the left/probe source, a nested Equality table cursor and its retained-byte reservation, and the pending output reservation.
+- Verifies all three owners remain reachable after their first cleanup/refund attempt fails; after accounting recovery, both child retries complete with diagnostics and both reservations refund to zero.
+- Verifies transient first-attempt failures disappear, both completed diagnostics remain observable on repeated Close, and neither child cleanup is replayed.
+- Reuses existing retry fixtures from Join EOF probe and reservation tests; no production-code changes or new test files.
+- Test commit: `2048b674034292ea58b756e6b03c0b9065a8955d`. gofmt and focused/exact-HEAD execution remain pending.
