@@ -2960,3 +2960,12 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 ## Gofmt source-review finding — runtime Group accumulators (2026-12-21)
 
 Re-inspected the current `main` version of `runtime/table_group_numeric_accumulators.go` after revisiting Issue #2. The file contains visibly non-gofmt-formatted declarations and control-flow blocks (including compact struct fields and one-line `if` statements). This is a source inspection finding only: the latest workflow #24710 has zero Jobs and zero Artifacts, so no CI formatter step has run and this is not an executed CI failure. The current workflow already includes a separate `runner-smoke` job; do not add another probe or weaken runner labels/gates. Once a reproducible checkout is available, run repository-wide `gofmt -l` first, format every reported tracked Go file in a dedicated change, then run the full exact-HEAD gates. No Go source was modified in this checkpoint because the repository cannot be checked out locally (outbound DNS unavailable), and a partial/manual formatting edit would not establish canonical gofmt output.
+
+
+## Latest exact-HEAD validation recheck — 2026-12-21 12:48 +08:00
+
+- Current main HEAD inspected: `f8602e34fef1c6e89c170f50fbdf1235ca856ee9` (single-line test variable redeclaration fix in the existing Group Equality retry test).
+- Exact-HEAD push workflow #24713 (run `50729803734`) remains Pending with a null conclusion; Jobs API returns zero jobs and Artifacts API returns zero artifacts. No runner step or test result is available.
+- Attempted a shallow checkout of the public repository to obtain a local exact-HEAD Go validation path; the environment cannot resolve `github.com` (DNS/network unavailable). No local Go test, gofmt, Vet, Race, Fuzz, or Unicode pass is claimed.
+- No identical workflow rerun was triggered. Existing Issue #2/P10-2241 owner-side Actions dispatch investigation and Issue #3 Runtime implementation gate remain in force. Continue source-level Runtime work only after an executable exact-HEAD validation path is restored; keep the existing consolidated test files and mandatory gates.
+- Validation status: blocked by infrastructure; current HEAD remains unverified.
