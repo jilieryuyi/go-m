@@ -3003,3 +3003,14 @@
 - [x] Inject a second failure at the recovery-time empty-directory sync barrier; assert the empty quarantine remains available and a subsequent retry retires it.
 - [ ] Run focused WAL retention tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair actionable failures.
 - Status: 3/4 checkpoints complete (75%); regression committed, executable validation pending CI runner allocation.
+
+
+## P10-2719 — Descriptor-relative WAL quarantine recovery and retirement (2026-12-22)
+
+- [x] Audit recovery-time quarantine operations after P10-2708/P10-2709: the generic finalizer still resolves quarantine paths repeatedly for ReadDir, Lstat, Open, rename, sync and directory retirement, leaving parent-path replacement windows even though final removal performs an identity check.
+- [x] Inspect the existing Linux directory-handle abstraction: it pins a directory inode and supports no-follow descriptor-relative open, sync, and rename-exchange, but exposes no descriptor-relative unlink/empty-directory retirement operation; the generic path implementation must remain portable.
+- [ ] Define a minimal platform boundary for pinned quarantine-directory operations, including no-follow open, identity-checked candidate access, namespace mutation, durability sync, and safe close/error propagation. Do not assume unlinkat alone proves the expected inode is the one removed.
+- [ ] Implement the Linux descriptor-relative path and a conservative portable fallback; preserve unexpected replacement entries and never delete an unverified path target.
+- [ ] Add deterministic substitution regressions to the existing WAL retention finalizer test file for replacement between directory discovery, candidate verification, and cleanup. Avoid a new test file.
+- [ ] Run gofmt, focused WAL recovery tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; resolve actionable failures.
+- Status: 2/6 checkpoints complete (33%); race windows and current platform abstraction are mapped, implementation and executable validation remain open.
