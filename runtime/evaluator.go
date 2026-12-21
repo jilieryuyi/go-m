@@ -542,27 +542,19 @@ func closeValueEqualityPairTableIterators(pair *valueEqualityPair) error {
 		}
 		iterator := *owner
 		err := invokeTableIteratorClose(iterator)
-		if err != nil {
-			closeErr = appendTableIteratorCloseError(closeErr, err)
-			// A panicking Close has already aborted. Treat it as a completed
-			// one-shot callback: do not query its optional cleanup state or
-			// retain it for a retry that would only replay the panic.
-			if isTableIteratorClosePanic(err) {
-				*owner = nil
-				continue
-			}
-			// These nested comparison cursors are internal and normally do not
-			// implement the cleanup-state contract. A third-party probe may be
-			// present but broken, so contain the query before deciding ownership.
-			if _, ok := iterator.(tableIteratorCleanupState); ok {
-				pending, probeErr := tableIteratorCleanupPendingSafely(iterator)
-				closeErr = appendTableIteratorCloseError(closeErr, probeErr)
-				if pending {
-					continue
-				}
-			}
+		if err == nil {
+			*owner = nil
+			continue
 		}
-		*owner = nil
+		closeErr = appendTableIteratorCloseError(closeErr, err)
+		// Match the shared iterator ownership contract: a child remains owned
+		// unless it explicitly proves cleanup is complete. Close panics are
+		// one-shot diagnostics and are detached by the shared helper.
+		pending, stateErr := retainTableIteratorAfterCloseFailure(iterator, err)
+		closeErr = appendTableIteratorCloseError(closeErr, stateErr)
+		if !pending {
+			*owner = nil
+		}
 	}
 	return closeErr
 }
