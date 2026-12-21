@@ -2862,6 +2862,72 @@ func TestResourceManagerCloseRacingDependencyAcquisitionRollsBackInFlightResourc
 }
 
 
+// Concurrent bulk recovery passes must not run the same failed cleanup twice.
+func TestResourceManagerConcurrentBulkRecoveryDoesNotOverlap(t *testing.T) {
+	manager := NewResourceManager()
+	var cleanupCalls atomic.Int32
+	retryEntered := make(chan struct{})
+	allowRetry := make(chan struct{})
+	lease, _, err := manager.Acquire(context.Background(), "workers", "shared", func(context.Context) (any, func(context.Context) error, error) {
+		return "worker", func(context.Context) error {
+			switch cleanupCalls.Add(1) {
+			case 1:
+				return errors.New("initial cleanup failure")
+			case 2:
+				close(retryEntered)
+				<-allowRetry
+				return nil
+			default:
+				return nil
+			}
+		}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lease.Release(context.Background()); err == nil {
+		t.Fatal("expected initial cleanup failure")
+	}
+
+	firstDone := make(chan error, 1)
+	go func() {
+		_, err := manager.RetryFailedCleanups(context.Background())
+		firstDone <- err
+	}()
+	select {
+	case <-retryEntered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("first bulk recovery did not enter cleanup")
+	}
+
+	_, secondErr := manager.RetryFailedCleanups(context.Background())
+	if !errors.Is(secondErr, ErrResourcePoolBusy) {
+		t.Fatalf("second bulk recovery error = %v, want ErrResourcePoolBusy", secondErr)
+	}
+	if got := cleanupCalls.Load(); got != 2 {
+		t.Fatalf("cleanup calls while first recovery is blocked = %d, want 2 without overlap", got)
+	}
+
+	close(allowRetry)
+	select {
+	case err := <-firstDone:
+		if err != nil {
+			t.Fatalf("first bulk recovery: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("first bulk recovery did not finish")
+	}
+	if got := cleanupCalls.Load(); got != 2 {
+		t.Fatalf("cleanup calls after both recovery requests = %d, want 2", got)
+	}
+	if stats := manager.Stats(); stats.Entries != 0 || stats.FailedCleanup != 0 || stats.ActiveLeases != 0 {
+		t.Fatalf("manager stats after concurrent recovery = %+v, want fully drained", stats)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation after concurrent recovery: %v", err)
+	}
+}
+
 func TestResourceManagerCloseReportsBusyDuringManagerRecovery(t *testing.T) {
 	manager := NewResourceManager()
 	var cleanupCalls atomic.Int32
