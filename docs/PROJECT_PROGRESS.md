@@ -413,3 +413,10 @@
 - ResourceManager.Close now rechecks cancellation after acquiring the serialization gate and before changing manager state, closing the race where both gate availability and context cancellation are ready.
 - Extended the existing cancelable-waiter regression to verify the canceled waiter adds no shutdown audit event. No new test file.
 - P10-2510: 3/4 (75%); exact-HEAD formatting, tests and CI validation pending.
+
+
+## 2026-12-22 — P10-2511 ResourcePool close-gate cancellation race
+
+- ResourcePool.Close now rechecks context cancellation after acquiring its serialization gate and before setting closed or transitioning entries.
+- Existing cancellation-waiter regression now verifies the canceled waiter produces no lifecycle-event side effects. No new test file.
+- P10-2511: 3/4 (75%); exact-HEAD formatting, tests and CI validation pending.
