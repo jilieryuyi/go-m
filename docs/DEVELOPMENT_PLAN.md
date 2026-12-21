@@ -4594,3 +4594,15 @@ See `docs/P10-2348.md`.
 - [x] Add a regression to the existing runtime/table_iterator_test.go proving schema-only budget is insufficient for deferred staging, failed construction rolls back all bytes, successful validation releases staging, and thunks remain unforced.
 - [ ] Run gofmt, focused deferred-normalization test, full Unit Tests, Vet, Race, Fuzz, pinned Unicode, and exact-HEAD CI; repair any failures.
 - Status: 3/4 checkpoints complete (source correction, regression, and plan committed; executable validation pending).
+
+## P10-2368 — Repair WAL recovery formatting gate and revalidate exact main (2026-12-21)
+
+- [x] Inspect Run #24798 / 50757664819 against exact commit bba6d131beb52fba20df07564eb68a3f333d4623.
+- [x] Identify the Unit tests blocker precisely: changed-file gofmt gate rejected runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_linux_v1.go and runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_linux_v1_test.go; Unit tests were skipped, so this run provides no test result.
+- [x] Confirm the same run's Runner smoke, pinned Unicode and Vet jobs passed; fuzz and Race were still running at inspection time and are not counted as passed.
+- [ ] Complete formatting for the affected WAL recovery source and consolidated test file; run gofmt and focused WAL recovery tests on an executable checkout.
+- [ ] Run full Unit, Vet, Race, maintained Fuzz, pinned Unicode and exact-HEAD CI; repair any additional failures.
+- [ ] Update this item with final evidence and mark complete only when all mandatory gates pass on one SHA.
+- Status: 3/6 checkpoints complete (diagnosis and independent gate evidence recorded; formatting repair and executable validation remain pending).
+
+See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run evidence. Do not treat the newer #24799 Pending run as a pass; its Jobs API currently reports zero jobs.
