@@ -688,7 +688,20 @@ func (p *ResourcePool) Close(ctx context.Context) error {
 	p.mu.Unlock()
 
 	var failures []error
-	for _, entry := range entries {
+	for i, entry := range entries {
+		if err := ctx.Err(); err != nil {
+			// Entries not yet attempted must leave the releasing state so a
+			// later Close can retry them. Their previous failure is retained.
+			p.mu.Lock()
+			for _, pending := range entries[i:] {
+				pending.releasing = false
+				p.recordLifecycleEventLocked(pending.key, ResourcePoolEntryCleanupRetrying, ResourcePoolEntryCleanupFailed, err)
+				signalResourcePoolEntry(pending)
+			}
+			p.mu.Unlock()
+			failures = append(failures, err)
+			break
+		}
 		retrying := entry.failed != nil
 		err := callResourceCleanup(ctx, entry.cleanup)
 		p.mu.Lock()
