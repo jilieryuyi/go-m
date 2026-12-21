@@ -3000,5 +3000,6 @@
 - [x] Add a colocated regression that injects a directory-sync failure specifically after a verified quarantined segment has been unlinked.
 - [x] Assert the interrupted pass reports failure, leaves the empty quarantine directory as durable-recovery evidence, and does not recreate the removed segment.
 - [x] Retry recovery and verify it synchronizes and retires the empty quarantine directory without falsely reporting another segment removal.
+- [x] Inject a second failure at the recovery-time empty-directory sync barrier; assert the empty quarantine remains available and a subsequent retry retires it.
 - [ ] Run focused WAL retention tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair actionable failures.
 - Status: 3/4 checkpoints complete (75%); regression committed, executable validation pending CI runner allocation.
