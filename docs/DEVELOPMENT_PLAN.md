@@ -2068,3 +2068,11 @@
 - [x] Extend the regression matrix to chmod, write, short-write, and sync failures paired with Close failure.
 - [ ] Run gofmt, focused WAL rotation cleanup tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); source and regression authored, execution pending.
+
+
+## P10-2616 — WAL Manifest atomic-writer temp close error aggregation (2026-12-22)
+- [x] Audit pre-rename chmod, write, short-write, and file-sync failure exits in the Manifest atomic writer.
+- [x] Preserve the initiating persistence error together with a simultaneous temporary-file Close failure.
+- [x] Add colocated table-driven coverage for all four failure classes, both error identities, and exactly-once Close.
+- [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); implementation and regression authored, execution pending.
