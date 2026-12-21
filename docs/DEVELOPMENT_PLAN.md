@@ -1310,3 +1310,12 @@
 - Status: 3/4 checkpoints complete (75%); implementation and regression assertions committed, validation pending.
 
 - Additional regression coverage: assert lifecycle transitions for ordinary factory-error rollback and canceled-factory rollback, including the subsequent retry-to-Invalid transition. Kept all cases in the existing resource_pool_test.go.
+
+## P10-2528 — Model deferred cleanup after canceled pool Close (2026-12-22)
+
+- [x] Identify retained zero-reference cleanup entries restored as Invalid after Close cancellation.
+- [x] Add CleanupPending lifecycle state for retained entries with cleanup callbacks and no active references.
+- [x] Restore unattempted entries to CleanupPending (or CleanupFailed when a prior failure exists) and keep Validate consistent with retained cleanup work.
+- [x] Extend the existing Close cancellation regression test to assert state, callback retention, lifecycle event, and Validate invariants.
+- [ ] Run gofmt, focused ResourcePool tests, Runtime Unit, Vet, Race and exact-HEAD CI; repair actionable failures.
+- Status: 4/5 checkpoints complete (80%); validation pending.
