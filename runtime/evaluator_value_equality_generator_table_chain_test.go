@@ -491,7 +491,7 @@ func TestValueEqualityReservationTransferFailurePreservesBufferedGeneratedRows(t
 // P10-2061: a reservation may transfer successfully to a context that is
 // already canceled. Cancellation must pause the state without losing ownership,
 // buffered values, or the ability to transfer again to a healthy context.
-func TestValueEqualityCanceledContextAfterReservationTransferCanResume(t *testing.T) {
+func TestValueEqualityCanceledContextBeforeReservationTransferCanResume(t *testing.T) {
 	var leftCalls, rightCalls int
 	leftChild := generatedEqualityList(func(_ *EvaluationContext, index int64) (Value, bool, error) {
 		if index > 0 { return Value{}, false, nil }
@@ -528,16 +528,16 @@ func TestValueEqualityCanceledContextAfterReservationTransferCanResume(t *testin
 	if equal, err := state.Next(canceled); equal || !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled destination = (%t, %v), want context cancellation", equal, err)
 	}
-	if state.pendingReservation != reservation || reservation.Context() != canceled || reservation.Bytes() != valueEqualityPairRetainedBytes {
-		t.Fatal("successful transfer to canceled context did not preserve reservation ownership")
+	if state.pendingReservation != reservation || reservation.Context() != origin || reservation.Bytes() != valueEqualityPairRetainedBytes {
+		t.Fatal("canceled destination changed retained reservation ownership")
 	}
-	// Transferred charges that later refunds target the new owner, but the
-	// one-slot item cache each outer generator grew stays on the origin
-	// because those caches belong to the input Values, not to the comparison.
+	// Cancellation is checked before ownership transfer. The retained frame
+	// therefore stays charged to the origin until a healthy retry can accept it.
+	// The one-slot caches grown by the outer generators also remain on origin.
 	outerCacheBytes := 2 * equalityGeneratorCacheSlotBytes
-	if origin.BytesConsumed() != outerCacheBytes || canceled.BytesConsumed() != valueEqualityPairRetainedBytes {
-		t.Fatalf("charges after canceled transfer: origin=%d canceled=%d, want %d/%d",
-			origin.BytesConsumed(), canceled.BytesConsumed(), outerCacheBytes, valueEqualityPairRetainedBytes)
+	if origin.BytesConsumed() != outerCacheBytes+valueEqualityPairRetainedBytes || canceled.BytesConsumed() != 0 {
+		t.Fatalf("charges after canceled attempt: origin=%d canceled=%d, want %d/0",
+			origin.BytesConsumed(), canceled.BytesConsumed(), outerCacheBytes+valueEqualityPairRetainedBytes)
 	}
 	if leftCalls != 1 || rightCalls != 1 {
 		t.Fatalf("canceled attempt replayed outer generators: (%d,%d), want one each", leftCalls, rightCalls)
