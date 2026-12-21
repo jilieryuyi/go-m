@@ -1781,3 +1781,6 @@
 
 - Added a deterministic rename-boundary race regression for the existing quarantine-and-remove helper. The injected rename operation replaces the selected pathname after the original inode was verified but before rename; the helper must detect the moved inode mismatch and preserve both the original inode and the unverified replacement in quarantine.
 - No new test file; coverage remains in the existing WAL retention finalizer test file. P10-2707: 1/3 (33%); source-path replacement at quarantine rename is covered; directory-entry replacement and executable validation remain pending.
+
+- Added a second deterministic filesystem-boundary regression: the injected quarantine-directory sync mutates the moved inode in place after the initial rename but before the final hash pass. Final verification must detect the byte change, refuse deletion, and preserve the changed quarantined file for explicit recovery.
+- This validates the rationale for hashing the moved inode again after the rename rather than relying on the pre-rename read. P10-2707: 2/3 (67%); pathname replacement at rename and in-place mutation after rename are covered; directory-entry substitution during recovery and executable validation remain pending.
