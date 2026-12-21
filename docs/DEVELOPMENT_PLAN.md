@@ -1,3 +1,10 @@
+## P10-2285 — Preserve independent Table EOF cursor diagnostics
+
+- [x] Trace both-cursor EOF finalization when both Close calls independently report retryable cleanup diagnostics.
+- [x] Add a regression asserting both causes remain discoverable after automatic cleanup retries, both cursors are closed exactly once per attempt, and terminal retries do not replay completed cleanup.
+- [ ] Run focused equality tests, runtime/full tests, race, vet, fuzz, pinned Unicode checks, and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (67%). Regression committed; executable validation remains pending.
+
 ## P10-2284 — Table EOF cleanup diagnostic recovery
 
 - [x] Trace the Table equality both-EOF path through cursor Close, terminal error capture, and retained-frame release.
