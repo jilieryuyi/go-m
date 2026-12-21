@@ -171,3 +171,74 @@ func TestLazyGroupCloseRetainsPendingChildForRetry(t *testing.T) {
 		t.Fatal("Close retained materialized Group plan references")
 	}
 }
+
+
+type groupCleanupStatePanicIterator struct {
+	closeCalls int
+	closeErr error
+}
+
+func (it *groupCleanupStatePanicIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *groupCleanupStatePanicIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func (*groupCleanupStatePanicIterator) tableIteratorCleanupPending() bool {
+	panic("group cleanup-state probe failed")
+}
+
+func TestGroupIteratorsContainChildCleanupStateProbePanics(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		wrap func(TableRowIterator) TableRowIterator
+	}{
+		{
+			name: "materialized lazy group",
+			wrap: func(inner TableRowIterator) TableRowIterator {
+				return &groupLazyIterator{inner: inner}
+			},
+		},
+		{
+			name: "local streaming group",
+			wrap: func(inner TableRowIterator) TableRowIterator {
+				return &localGroupStreamingIterator{inner: inner}
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			closeErr := errors.New("group child close failed")
+			child := &groupCleanupStatePanicIterator{closeErr: closeErr}
+			iterator := tc.wrap(child)
+			state := iterator.(tableIteratorCleanupState)
+
+			firstErr := iterator.Close()
+			if !errors.Is(firstErr, closeErr) {
+				t.Fatalf("first Close() = %v, want child close error", firstErr)
+			}
+			if firstErr == nil || !strings.Contains(firstErr.Error(), "cleanup-state query panicked") {
+				t.Fatalf("first Close() = %v, want contained cleanup-state panic diagnostic", firstErr)
+			}
+			if !state.tableIteratorCleanupPending() {
+				t.Fatal("Group detached child after cleanup-state probe panic")
+			}
+			if child.closeCalls != 1 {
+				t.Fatalf("child Close calls = %d, want 1", child.closeCalls)
+			}
+
+			retryErr := iterator.Close()
+			if retryErr == nil || !strings.Contains(retryErr.Error(), "cleanup-state query panicked") {
+				t.Fatalf("retry Close() = %v, want contained cleanup-state panic diagnostic", retryErr)
+			}
+			if !state.tableIteratorCleanupPending() {
+				t.Fatal("Group lost child ownership after repeated cleanup-state probe panic")
+			}
+			if child.closeCalls != 2 {
+				t.Fatalf("child Close calls after retry = %d, want 2", child.closeCalls)
+			}
+		})
+	}
+}
