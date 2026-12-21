@@ -1784,3 +1784,6 @@
 
 - Added a second deterministic filesystem-boundary regression: the injected quarantine-directory sync mutates the moved inode in place after the initial rename but before the final hash pass. Final verification must detect the byte change, refuse deletion, and preserve the changed quarantined file for explicit recovery.
 - This validates the rationale for hashing the moved inode again after the rename rather than relying on the pre-rename read. P10-2707: 2/3 (67%); pathname replacement at rename and in-place mutation after rename are covered; directory-entry substitution during recovery and executable validation remain pending.
+
+- Added a deterministic recovery-path directory substitution regression. After the quarantine candidate is discovered and verified, the injected rename operation moves its parent directory aside and replaces the original directory name with a symlink to an unrelated external directory. Recovery must fail closed, preserve the original candidate and external target, and retire only the temporary symlink.
+- P10-2707: 3/4 (75%); source pathname replacement, post-rename in-place mutation, and quarantine-directory substitution are covered. Remaining work: review recovery directory-entry identity/portability and obtain executable test/CI validation.
