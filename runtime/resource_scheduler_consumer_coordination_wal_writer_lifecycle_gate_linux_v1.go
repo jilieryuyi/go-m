@@ -27,17 +27,17 @@ func acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateWithHookV1(directo
 	if !dirInfo.IsDir() || dirInfo.Mode()&os.ModeSymlink != 0 {
 		return nil, fmt.Errorf("WAL directory is not a real directory")
 	}
-	if afterDirectoryStat != nil {
-		if err := afterDirectoryStat(); err != nil {
-			return nil, fmt.Errorf("run WAL directory validation hook: %w", err)
-		}
-	}
 	if dirInfo.Mode().Perm()&0022 != 0 {
 		return nil, fmt.Errorf("WAL directory must not be group- or world-writable")
 	}
 	dirStat, ok := dirInfo.Sys().(*syscall.Stat_t)
 	if !ok || dirStat.Uid != uint32(os.Geteuid()) {
 		return nil, fmt.Errorf("WAL directory must be owned by the effective user")
+	}
+	if afterDirectoryStat != nil {
+		if err := afterDirectoryStat(); err != nil {
+			return nil, fmt.Errorf("run WAL directory validation hook: %w", err)
+		}
 	}
 	path := filepath.Join(directory, resourceRecoveryTaskConsumerWALWriterLifecycleGateNameV1)
 	fd, err := syscall.Open(path, syscall.O_CREAT|syscall.O_RDWR|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0600)
