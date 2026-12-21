@@ -185,3 +185,9 @@
 - Added callback argument contract regressions for the requested row count on both OnTake and OnSkip.
 - No production changes or new test files; validation pending.
 - P10-2469: 2/3 (67%).
+
+
+## 2026-12-22 — Table.View OnGroup callback contract
+
+- P10-2470 extends the Table.View M-source integration matrix to validate OnGroup callback argument contents (grouping keys and aggregation list), not only handler interception and fallback.
+- Coverage is colocated in the existing Table.View integration test file. Execution and exact-HEAD CI remain pending.
