@@ -1202,6 +1202,10 @@ func TestRecoverWALLockV1CleansTempsThroughSamePinnedDirectoryV1(t *testing.T) {
 		AfterDirectoryPin: func() error {
 			if err := os.Rename(directory, moved); err != nil { return err }
 			if err := os.Mkdir(directory, 0700); err != nil { return err }
+			if _, err := os.Lstat(filepath.Join(moved, resourceRecoveryTaskConsumerWALWriterLifecycleGateNameV1)); err != nil { return err }
+			if _, err := os.Lstat(filepath.Join(directory, resourceRecoveryTaskConsumerWALWriterLifecycleGateNameV1)); !errors.Is(err, os.ErrNotExist) {
+				return errors.New("replacement directory unexpectedly contains lifecycle gate")
+			}
 			if err := os.WriteFile(filepath.Join(directory, tempName), []byte("replacement-must-survive"), 0600); err != nil { return err }
 			replaced = true
 			return nil
