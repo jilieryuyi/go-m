@@ -2165,3 +2165,42 @@ func TestWALManifestLoadRejectsTrailingJSONValue(t *testing.T) {
 		t.Fatalf("loaded generation=%d, want 9", loaded.Generation)
 	}
 }
+
+
+func TestWALManifestTempCleanupPreservesReplacementMovedIntoQuarantineV1(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "manifest.tmp")
+	if err := os.WriteFile(path, []byte("owned"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	owned, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replacement := []byte("replacement installed at quarantine path")
+	var quarantinedPath string
+	renameFile := func(source, destination string) error {
+		if err := os.Rename(source, destination); err != nil {
+			return err
+		}
+		quarantinedPath = destination
+		if err := os.Remove(destination); err != nil {
+			return err
+		}
+		return os.WriteFile(destination, replacement, 0600)
+	}
+	err = removeOwnedWALManifestTempFileV1(path, owned, renameFile, os.Remove)
+	if err == nil || !strings.Contains(err.Error(), "unexpected file preserved") {
+		t.Fatalf("cleanup error=%v, want ownership refusal", err)
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("original temp path still exists after quarantine move: %v", err)
+	}
+	data, err := os.ReadFile(quarantinedPath)
+	if err != nil {
+		t.Fatalf("replacement quarantine entry was removed: %v", err)
+	}
+	if !bytes.Equal(data, replacement) {
+		t.Fatalf("replacement quarantine entry changed: %q", data)
+	}
+}
