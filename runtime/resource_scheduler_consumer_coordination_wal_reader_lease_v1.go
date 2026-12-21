@@ -59,6 +59,7 @@ type FileResourceRecoveryTaskConsumerWALReaderLeaseV1 struct {
 	removed bool
 	directorySynced bool
 	removeFile func(string) error
+	renameFile func(string,string) error
 	syncDirectory func(string) error
 }
 func AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(directory string)(retLease *FileResourceRecoveryTaskConsumerWALReaderLeaseV1,retErr error){
@@ -76,6 +77,7 @@ func AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(directory string)(r
  l:=&FileResourceRecoveryTaskConsumerWALReaderLeaseV1{
 		path:f.Name(), file:f,
 		removeFile:os.Remove,
+		renameFile:os.Rename,
 		syncDirectory:syncResourceRecoveryTaskConsumerWALDirectoryV1,
 	}
  cleanup:=func(cause error)(*FileResourceRecoveryTaskConsumerWALReaderLeaseV1,error){
@@ -103,23 +105,24 @@ func(l *FileResourceRecoveryTaskConsumerWALReaderLeaseV1)Release()error{
 	defer l.mu.Unlock()
 	if l.released(){return nil}
 	if !l.removed {
-		if l.file!=nil {
-			cur,err:=os.Lstat(l.path)
-			if errors.Is(err,os.ErrNotExist) {
-				return errors.Join(ErrResourceRecoveryTaskConsumerWALReaderLeaseLostV1,l.closeHandle())
-			}
-			if err!=nil{return err}
-			if !os.SameFile(l.info,cur) {
-				return errors.Join(ErrResourceRecoveryTaskConsumerWALReaderLeaseLostV1,l.closeHandle())
-			}
+		cur,err:=os.Lstat(l.path)
+		if errors.Is(err,os.ErrNotExist) {
+			return errors.Join(ErrResourceRecoveryTaskConsumerWALReaderLeaseLostV1,l.closeHandle())
 		}
-		// Hosts that refuse to unlink a path with an open descriptor close the
-		// handle first; the path alone is enough to retry a failed removal.
-		var closeErr error
-		if l.file!=nil && !hostsUnlinkOpenFiles() { closeErr=l.closeHandle() }
+		if err!=nil{return err}
+		if l.info==nil || !os.SameFile(l.info,cur) {
+			return errors.Join(ErrResourceRecoveryTaskConsumerWALReaderLeaseLostV1,l.closeHandle())
+		}
+		// Detach the name before unlinking. Revalidate even after the descriptor
+		// is closed so a failed attempt can never turn a retry into blind unlink.
+		if err:=l.closeHandle();err!=nil{return err}
 		remove:=l.removeFile
 		if remove==nil { remove=os.Remove }
-		if err:=remove(l.path);err!=nil{return errors.Join(err,closeErr)}
+		rename:=l.renameFile
+		if rename==nil { rename=os.Rename }
+		removed,err:=quarantineAndRemoveVerifiedWALReaderLeaseV1(l.path,l.info,rename,remove)
+		if err!=nil{return err}
+		if !removed{return ErrResourceRecoveryTaskConsumerWALReaderLeaseLostV1}
 		l.removed=true
 	}
 	if !l.directorySynced {
