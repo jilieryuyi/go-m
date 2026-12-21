@@ -5407,9 +5407,10 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Verify fallback budget/retry and failed-growth Close handoff tests exercise the same Distinct composite-key fallback reservation lifecycle.
 - [x] Move the complete three-builder Close/refund regression into the existing `runtime/table_distinct_fallback_budget_retry_test.go`, preserving growth accounting, latest-owner handoff, callback charges and repeated-Close assertions.
 - [x] Remove the standalone `runtime/table_distinct_fallback_close_handoff_test.go` file; retain the ordinary, project-filter and filter-project variants together.
+- [x] Remove redundant consecutive blank lines in the existing fallback lifecycle test file; test bodies and assertions are unchanged.
 - [ ] Run canonical gofmt and focused Distinct fallback budget/lifecycle tests on exact main HEAD.
 - [ ] Complete exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner-smoke gates; fix actionable failures without weakening assertions.
-- Status: 3/5 checkpoints complete (60%); test consolidation is committed, formatting and execution remain CI-gated.
+- Status: 4/6 checkpoints complete (67%); consolidation and narrow spacing cleanup are committed, canonical gofmt, focused execution and full exact-HEAD CI acceptance remain pending.
 
 
 ## P10-2425 — Consolidate Distinct comparer panic regression (2026-12-21)
