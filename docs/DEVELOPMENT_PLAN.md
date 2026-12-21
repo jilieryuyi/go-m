@@ -2236,3 +2236,11 @@
 - [x] Add a colocated regression using an existing lock directory and an already-canceled context.
 - [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
 - Status: 2/3 checkpoints complete (67%); implementation and regression committed, runner-backed validation pending.
+
+
+## P10-2634 — Preserve WAL lock ownership refusal and handle close errors (2026-12-22)
+
+- [x] Add a colocated regression for lock-directory replacement during release combined with an owned-handle Close failure.
+- [x] Verify release refuses to remove the replacement directory, still closes the owned handle exactly once, and preserves the Close error.
+- [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (67%); regression committed, runner-backed validation pending.
