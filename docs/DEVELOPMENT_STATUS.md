@@ -3266,3 +3266,9 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Changed the helper to return a validated `bool`, preserving the native completion-boundary invocation and rejecting non-logical comparer results with the same contract error as the non-iterator path.
 - The existing MatchingRows cancellation-boundary test file remains the home for regression coverage; no new test file. The changed Go file still requires gofmt before the Unit gate can pass; a temporary formatter workflow is being used to produce the canonical formatted file, then it will be removed.
 - No Unit/Vet/Race pass is claimed until CI runs against the final formatted HEAD.
+
+### CI repair follow-up — comparer result contract regression (2026-12-21)
+
+- Added a non-logical comparer-result regression to the existing `runtime/table_matching_rows_cancel_boundary_test.go`; no new test file. It exercises the shared callback helper and verifies that a text result is rejected rather than treated as a match.
+- Expanded the temporary gofmt artifact workflow to format both changed MatchingRows Go files, so the Unit workflow's changed-file formatting gate can be satisfied in one canonical artifact.
+- Formatter runs #1/#2 and Go #24825/#24826 have remained queued/pending with no Jobs while the older #24818 Fuzz job remains in progress. No formatting or test pass is claimed. The formatter artifact must be applied to main and the temporary workflow removed after a runner completes.

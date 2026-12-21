@@ -12,9 +12,11 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.22.x'
-      - run: gofmt -w runtime/table_matching_rows.go
+      - run: gofmt -w runtime/table_matching_rows.go runtime/table_matching_rows_cancel_boundary_test.go
       - uses: actions/upload-artifact@v4
         with:
           name: matching-rows-gofmt
-          path: runtime/table_matching_rows.go
+          path: |
+            runtime/table_matching_rows.go
+            runtime/table_matching_rows_cancel_boundary_test.go
           retention-days: 1

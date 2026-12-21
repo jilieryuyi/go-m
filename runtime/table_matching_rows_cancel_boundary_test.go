@@ -694,3 +694,17 @@ func TestMatchingRowsClosedResultPrecedesLaterCancellation(t *testing.T) {
 		t.Fatalf("Next after Close with canceled context = (rowValid=%t, ok=%t, err=%v), want clean closed result", row.IsValid(), ok, nextErr)
 	}
 }
+
+func TestMatchingRowsComparerRejectsNonLogicalResult(t *testing.T) {
+	comparer := FunctionValue(&NativeFunction{
+		Name: "NonLogicalComparer",
+		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			return TextValue("not logical"), nil
+		},
+	})
+	_, err := invokeMatchingRowsComparer(comparer, NullValue(), NullValue(), NewEvaluationContext())
+	if err == nil || err.Error() != "equationCriteria comparer must return a logical value" {
+		t.Fatalf("comparer error = %v, want non-logical result validation", err)
+	}
+}
