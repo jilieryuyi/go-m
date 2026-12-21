@@ -1685,3 +1685,11 @@
 
 - Added a focused test in the existing WAL retention finalizer test file. It injects an unlink failure, verifies the original bytes return to the source pathname, checks that no quarantine directory remains, and counts the expected sync barriers (WAL parent three times, quarantine directory twice).
 - P10-2700: 3/4 (75%); implementation and regression test committed, gofmt and CI validation pending.
+
+
+## 2026-12-22 continuation — P10-2700 rollback sync failure coverage
+
+- Added two subtests to the existing WAL retention finalizer test file for failures syncing the quarantine directory and WAL parent after the verified inode has been restored.
+- Both cases assert that the original unlink error and the injected durability error remain discoverable with `errors.Is`, the source segment bytes are restored, and the empty quarantine directory remains available for retry/recovery when durability cannot be confirmed.
+- Kept all cases in `runtime/resource_scheduler_consumer_coordination_wal_retention_finalize_v1_test.go`; no new test file.
+- P10-2700: 4/5 (80%). gofmt, focused tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI remain pending; no pass is claimed.
