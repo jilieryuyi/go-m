@@ -2697,3 +2697,11 @@
 - [x] Add colocated regressions for all three skipped initial phases and verify no durable Intent file is created.
 - [ ] Run gofmt, focused Intent/Anchor tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); implementation and regression committed, runner validation pending.
+
+
+## P10-2684 — Verify WAL Retention Intent phase durability retry (2026-12-22)
+
+- [x] Audit the atomic rename plus directory-sync uncertainty boundary for phase advancement.
+- [x] Add a regression that injects directory-sync failure after publishing ManifestPublished, verifies the new phase is visible, then retries the identical phase and confirms directory durability.
+- [ ] Run gofmt, focused Intent/Anchor/Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (67%); regression committed, runner validation pending.
