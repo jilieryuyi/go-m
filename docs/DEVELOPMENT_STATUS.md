@@ -3849,3 +3849,14 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Local Go commands were not run in this turn. Exact resulting-HEAD gofmt, focused regression, Unit, Vet, Race, all configured Fuzz campaigns, pinned Unicode and runner-smoke gates remain unverified until Actions executes.
 - P10-2403: 2/4 (50%). Next: inspect the new exact-HEAD workflow, repair any real failure, then complete the full quality gate on one SHA. Do not count queued or cancelled runs as passes.
 - Whole-project estimate remains 43-53% (central 48%, low confidence); no overall capability percentage increase is claimed from this focused regression.
+
+
+## P10-2404 - CI compile blocker repairs (2026-12-21)
+
+- Inspected Go #25000 / run 50805136445, which checked out ancestor SHA 847cdc7dc4bf1ce9875b44ea4d89420514c5ec2c. Unit formatting passed, but Unit failed to compile runtime; Vet failed before Race could start.
+- Exact Unit/Fuzz diagnostics: runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_linux_v1.go:236 declared unused local phaseRank; runtime/stdlib_list_test.go:1011-1041 used first and want fields absent from the test-case struct. Incremental Runtime Fuzz failed to build for the same seven compiler diagnostics. This is a compile failure, not a fuzz-discovered input or behavioral assertion failure.
+- Lexer and Parser fuzz campaigns passed; pinned Unicode and Runner/artifact smoke passed on that ancestor. Race was skipped after Vet failed. These results do not validate the current HEAD.
+- Fixed both source blockers on main: removed only the unused local (the phase-rank helper remains used for monotonic phase validation at the later transition check); added the missing Value and string fields to the existing List short-circuit test table. No test assertion was removed or weakened and no new test file was created.
+- Fix commit is being recorded against prior HEAD 62f267816ee7ead598fdbf9138f95c336fa0f2a4. The exact-HEAD Go run #25002 / run 50806905057 was Pending with zero job records at inspection; a new push should dispatch validation for the fixes.
+- Local Go commands were not run. Confirm gofmt, Unit, Vet and incremental Runtime Fuzz on the new exact HEAD, then complete Race, remaining Fuzz, Unicode and smoke.
+- P10-2404: 3/5 (60%); whole-project estimate remains 43-53% (central 48%, low confidence). This repairs validation blockers and adds no M-language capability estimate.

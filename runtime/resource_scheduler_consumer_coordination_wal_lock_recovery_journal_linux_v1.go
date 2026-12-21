@@ -233,7 +233,6 @@ func writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(
 	if journal.UpdatedAt.IsZero() || now.After(journal.UpdatedAt) {
 		journal.UpdatedAt = now
 	}
-	phaseRank := resourceRecoveryTaskConsumerWALLockRecoveryJournalPhaseRankV1(journal.Phase)
 	// Stamp only the phase being published. Earlier phase timestamps are
 	// evidence that those transitions were durably recorded; synthesizing them
 	// while jumping directly to a later phase would create a false recovery

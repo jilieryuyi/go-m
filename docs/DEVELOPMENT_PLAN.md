@@ -5198,3 +5198,13 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Confirm gofmt and execute the focused NestedJoin/Expand regressions on the resulting exact HEAD.
 - [ ] Complete go test ./..., go test -race ./..., go vet ./..., configured lexer/parser/runtime fuzz campaigns, pinned Unicode validation, and runner smoke on one exact HEAD; repair actual failures without weakening assertions.
 - Status: 2/4 implementation checkpoints complete (50%); regression authored in the existing module test file, exact-HEAD executable validation remains open. Whole-project estimate remains 43-53% (central 48%, low confidence); this is a runtime laziness/validation refinement, not evidence of broad M-language conformance completion.
+
+
+## P10-2404 - Repair CI compile blockers in WAL journal and List short-circuit tests (2026-12-21)
+
+- [x] Retrieve exact Unit, Vet and Fuzz logs from Go run #25000 (ancestor 847cdc7dc4bf1ce9875b44ea4d89420514c5ec2c); distinguish compile errors from runtime assertion failures.
+- [x] Remove the unused phaseRank local from the WAL journal writer while retaining the phase-rank comparison used for monotonic transition validation.
+- [x] Add the missing first Value and want string fields to the existing List.AllTrue/List.AnyTrue test-case struct; preserve the short-circuit assertions and keep the tests in runtime/stdlib_list_test.go.
+- [ ] Confirm gofmt, go vet ./..., Unit tests and incremental runtime fuzz compile on the resulting exact main HEAD.
+- [ ] Continue the full exact-HEAD Race, all configured Fuzz campaigns, pinned Unicode and runner-smoke gates; fix any further real failures.
+- Status: 3/5 checkpoints complete (60%); two deterministic compile blockers corrected without weakening tests. Exact-HEAD execution remains pending. Whole-project estimate unchanged at 43-53% (central 48%, low confidence).
