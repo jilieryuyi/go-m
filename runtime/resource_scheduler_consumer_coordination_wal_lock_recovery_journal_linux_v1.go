@@ -386,62 +386,62 @@ func writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(
 	return nil
 }
 
- // resourceRecoveryTaskConsumerWALJournalAllowsQuarantineRebuildV1 permits the
- // one safe exception to the immutable quarantine name: a journal says the
- // quarantine phase was reached, its recorded hard link is now absent, and a
- // replacement hard link has been recreated from the still-present original
- // lock inode with the exact recorded metadata digest.
- func resourceRecoveryTaskConsumerWALJournalAllowsQuarantineRebuildV1(
-  directory, journalBase, previousName, nextName, digest string,
- ) bool {
-  if previousName == "" || nextName == "" || previousName == nextName ||
-   !validResourceRecoveryTaskConsumerWALLockMetadataDigestV1(digest) {
-   return false
-  }
-  suffix := ".recovery." + digest + ".json"
-  if !strings.HasSuffix(journalBase, suffix) {
-   return false
-  }
-  lockName := strings.TrimSuffix(journalBase, suffix)
-  if lockName == "" || filepath.Base(lockName) != lockName {
-   return false
-  }
-  previousPath := filepath.Join(directory, previousName)
-  if _, err := os.Lstat(previousPath); !errors.Is(err, os.ErrNotExist) {
-   return false
-  }
-  originalPath := filepath.Join(directory, lockName)
-  nextPath := filepath.Join(directory, nextName)
-  originalInfo, err := os.Lstat(originalPath)
-  if err != nil || !originalInfo.Mode().IsRegular() || originalInfo.Mode().Perm() != 0600 {
-   return false
-  }
-  fd, err := syscall.Open(nextPath, syscall.O_RDONLY|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0)
-  if err != nil {
-   return false
-  }
-  file := os.NewFile(uintptr(fd), nextPath)
-  defer file.Close()
-  nextInfo, err := file.Stat()
-  if err != nil || !nextInfo.Mode().IsRegular() || nextInfo.Mode().Perm() != 0600 ||
-   !os.SameFile(originalInfo, nextInfo) {
-   return false
-  }
-  stat, ok := nextInfo.Sys().(*syscall.Stat_t)
-  if !ok || stat.Nlink != 2 || stat.Uid != uint32(os.Geteuid()) {
-   return false
-  }
-  raw, err := io.ReadAll(io.LimitReader(file, 4097))
-  if err != nil || len(raw) > 4096 || resourceRecoveryTaskConsumerWALLockMetadataDigestV1(raw) != digest {
-   return false
-  }
-  currentOriginal, err := os.Lstat(originalPath)
-  if err != nil || !os.SameFile(originalInfo, currentOriginal) {
-   return false
-  }
-  currentNext, err := os.Lstat(nextPath)
-  return err == nil && os.SameFile(nextInfo, currentNext)
- }
+// resourceRecoveryTaskConsumerWALJournalAllowsQuarantineRebuildV1 permits the
+// one safe exception to the immutable quarantine name: a journal says the
+// quarantine phase was reached, its recorded hard link is now absent, and a
+// replacement hard link has been recreated from the still-present original
+// lock inode with the exact recorded metadata digest.
+func resourceRecoveryTaskConsumerWALJournalAllowsQuarantineRebuildV1(
+	directory, journalBase, previousName, nextName, digest string,
+) bool {
+	if previousName == "" || nextName == "" || previousName == nextName ||
+		!validResourceRecoveryTaskConsumerWALLockMetadataDigestV1(digest) {
+		return false
+	}
+	suffix := ".recovery." + digest + ".json"
+	if !strings.HasSuffix(journalBase, suffix) {
+		return false
+	}
+	lockName := strings.TrimSuffix(journalBase, suffix)
+	if lockName == "" || filepath.Base(lockName) != lockName {
+		return false
+	}
+	previousPath := filepath.Join(directory, previousName)
+	if _, err := os.Lstat(previousPath); !errors.Is(err, os.ErrNotExist) {
+		return false
+	}
+	originalPath := filepath.Join(directory, lockName)
+	nextPath := filepath.Join(directory, nextName)
+	originalInfo, err := os.Lstat(originalPath)
+	if err != nil || !originalInfo.Mode().IsRegular() || originalInfo.Mode().Perm() != 0600 {
+		return false
+	}
+	fd, err := syscall.Open(nextPath, syscall.O_RDONLY|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return false
+	}
+	file := os.NewFile(uintptr(fd), nextPath)
+	defer file.Close()
+	nextInfo, err := file.Stat()
+	if err != nil || !nextInfo.Mode().IsRegular() || nextInfo.Mode().Perm() != 0600 ||
+		!os.SameFile(originalInfo, nextInfo) {
+		return false
+	}
+	stat, ok := nextInfo.Sys().(*syscall.Stat_t)
+	if !ok || stat.Nlink != 2 || stat.Uid != uint32(os.Geteuid()) {
+		return false
+	}
+	raw, err := io.ReadAll(io.LimitReader(file, 4097))
+	if err != nil || len(raw) > 4096 || resourceRecoveryTaskConsumerWALLockMetadataDigestV1(raw) != digest {
+		return false
+	}
+	currentOriginal, err := os.Lstat(originalPath)
+	if err != nil || !os.SameFile(originalInfo, currentOriginal) {
+		return false
+	}
+	currentNext, err := os.Lstat(nextPath)
+	return err == nil && os.SameFile(nextInfo, currentNext)
+}
 
 func readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path string) (resourceRecoveryTaskConsumerWALLockRecoveryJournalV1, bool, error) {
 	var journal resourceRecoveryTaskConsumerWALLockRecoveryJournalV1
