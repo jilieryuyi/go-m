@@ -629,3 +629,6 @@
 - Found a shutdown-only lookup flaw in AcquireWithDependencies cleanup: ResourceManager.Close marks the manager closed before closing pools, while the dependency error path called Pool(), which rejects all access once closed. That hid an existing dependency entry and could incorrectly emit dependency-release-recovered.
 - Changed the recovery path to read only the existing pool pointer from m.pools under m.mu, then inspect its resource statuses. This does not create pools and remains safe after shutdown begins.
 - Added TestResourceManagerCloseDoesNotHideFailedDependencyPool in the existing resource_manager_test.go. It exercises a persistent dependency cleanup failure, checks the expected retry attempts, rejects a false recovered audit, and verifies retained failed entries. No new test file. P10-2525: 3/4 (75%); exact-HEAD validation pending.
+
+
+- Test review correction: the shutdown regression accounts for four cleanup callback attempts across the original dependency release, its immediate retry, the parent pool's retry during manager close, and the dependency pool's own close. The assertion was corrected accordingly before validation.
