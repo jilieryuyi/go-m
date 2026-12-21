@@ -5553,3 +5553,13 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Run canonical `gofmt -l` on the changed file and focused ValueEquality cleanup/retry tests on exact main HEAD.
 - [ ] Complete Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner-smoke gates on one exact SHA; fix any actionable failures.
 - Status: 2/4 checkpoints complete (50%); import formatting repair committed, executable validation remains pending.
+
+
+## P10-2431 — Exact-HEAD Runtime validation and CI dispatch reconciliation (2026-12-21)
+
+- [x] Reconcile the current main ref to `883290d9b0ecfc6de86519655f99401b7c342f57` and confirm the latest commit only adds a grouping comment to the existing ValueEquality chain regression test file.
+- [x] Inspect Go push workflow #25112 / run `50837748101` for this exact SHA; it is Pending and the Jobs API currently returns an empty list. No Unit, Vet, Race, Fuzz, Unicode, Runner-smoke, or focused-test execution is evidenced.
+- [x] Preserve the existing same-module regression grouping; no additional test file or speculative production edit is justified by an unallocated runner and absent failure logs.
+- [ ] Recheck #25112 and inspect job steps/logs immediately when jobs are allocated; repair concrete formatting/build/test failures without weakening assertions.
+- [ ] Run focused tests and canonical gofmt for P10-2415, P10-2421 through P10-2427, and P10-2430 on one exact SHA; then complete Unit, Vet, Race, configured Fuzz, pinned Unicode, and Runner-smoke gates on that same SHA.
+- Status: 3/5 checkpoints complete (60%); exact-SHA and queue state are reconciled, while executable validation remains pending. A pending run with zero jobs is neither a pass nor a source failure.

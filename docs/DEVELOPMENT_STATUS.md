@@ -4309,3 +4309,12 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - P10-2424 now records 4/6 checkpoints complete (67%). This spacing cleanup is not canonical gofmt or test execution; both remain pending along with exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner-smoke acceptance.
 - Source cleanup commit: `8d6979195f1620ae3d50d1755d379ff6f1ea1ca6`; plan reconciliation commit: `1014a17e1b6cb169775f1a8bad43e30317265745`.
 - The previously observed Go run #25095 / `50830260053` for the prior HEAD was Pending with zero jobs and no completed combined-status contexts. The new commits require their own exact-SHA workflow evidence; no result is inferred.
+
+
+## 2026-12-21 continuation — main #25112 exact-HEAD queue checkpoint
+
+- Current `main` HEAD: `883290d9b0ecfc6de86519655f99401b7c342f57` (`test(runtime): document grouped equality chain regressions`). The latest commit changes only a comment in the existing `runtime/evaluator_value_equality_generator_table_chain_test.go`; no new test file was introduced.
+- Exact-HEAD Go push workflow #25112 / run `50837748101` targets this SHA and is `pending`. The Jobs API returns an empty array at this checkpoint. No Unit, changed-file gofmt, Vet, Race, configured Fuzz, pinned Unicode, Runner-smoke, or focused test result is available for this SHA.
+- The current blocker is runner/job allocation, not a reported code failure. Do not mark any validation checkpoint complete from the pending state. Keep implementation moving when a concrete code path or actionable failure is available; inspect job logs as soon as they appear.
+- Plan P10-2430 remains 2/4 (50%) and P10-2431 is recorded at 3/5 (60%). Existing Distinct, NestedJoin, Table.Buffer, List.Buffer, ValueEquality and iterator lifecycle tests remain grouped by module; no test-file proliferation or weakened assertions.
+- The whole-project completion estimate is unchanged: the current batch is validation/queue reconciliation rather than a newly accepted capability milestone. Continue to require exact-HEAD evidence before closing any runtime lifecycle item.
