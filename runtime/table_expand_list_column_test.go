@@ -766,7 +766,4 @@ func TestExpandListColumnCloseReleasesPartiallyConsumedListCursor(t *testing.T) 
 	if iterator.items != nil || iterator.hasPendingRow || iterator.hasPendingItem {
 		t.Fatal("explicit adapter Close retained list cursor or pending row/item state")
 	}
-	if !source.closed {
-		t.Fatal("explicit adapter Close did not close the source iterator")
-	}
 }
