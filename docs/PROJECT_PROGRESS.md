@@ -1287,3 +1287,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Anchor persistence now rejects serialized JSON larger than the 16 MiB loader limit before creating a temporary file.
 - Added exact-limit and limit-plus-one regression coverage in the existing Anchor test file; no new test file.
 - Formatting and exact-HEAD validation remain pending; no pass claimed. P10-2682: 3/4 (75%).
+
+
+## 2026-12-22 — P10-2683 WAL Retention Intent phase creation guard
+
+- WAL Retention Intent can now be initially persisted only in `prepared`; this closes a state-machine gap where later phases could be created without their durable predecessor records.
+- Added colocated regression coverage for all three later phases and verified rejected saves do not create the Intent path. No new test file.
+- Exact-HEAD formatting and test validation remain pending; no pass claimed. P10-2683: 3/4 (75%).
