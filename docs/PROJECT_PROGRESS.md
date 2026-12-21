@@ -203,3 +203,9 @@
 
 - P10-2472 adds executable predicate-forwarding coverage for OnSelectRows alongside the existing interception, handler-failure and incompatible-schema fallback cases.
 - Coverage remains colocated in the existing Table.View integration test file; exact-HEAD validation is pending.
+
+
+## 2026-12-22 — Table.View distinct-key callback contract
+
+- P10-2473 adds normalized OnDistinct column-argument coverage beside existing distinct interception and fallback tests.
+- The regression remains in the shared Table.View integration test file; exact-HEAD validation is pending.

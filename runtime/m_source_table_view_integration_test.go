@@ -728,3 +728,19 @@ func TestMSourceTableViewOnSelectRowsReceivesPredicateFunction(t *testing.T) {
 		t.Fatalf("OnSelectRows predicate argument result=%v, want 1", value)
 	}
 }
+
+
+func TestMSourceTableViewOnDistinctReceivesNormalizedColumns(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1, name = "a"], [id = 1, name = "b"], [id = 2, name = "c"]}),
+		view = Table.View(base, [OnDistinct = (columns as list) =>
+			if List.Count(columns) = 1 and List.Contains(columns, "id")
+			then Table.FirstN(base, 1)
+			else error "unexpected OnDistinct columns"])
+	in
+		Table.RowCount(Table.Distinct(view, {"id"}))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "1" {
+		t.Fatalf("OnDistinct normalized columns result=%v, want 1", value)
+	}
+}

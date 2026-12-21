@@ -213,3 +213,10 @@
 - Added a regression in the existing Table.View M-source integration test file. The OnSelectRows callback evaluates the received predicate against two representative records, proving the function argument is forwarded and callable rather than merely accepting a function-typed placeholder.
 - No production change and no new test file. Formatting, focused execution and exact-HEAD CI remain pending.
 - P10-2472: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2473 OnDistinct normalized columns
+
+- Added an M-source regression beside existing OnDistinct interception and fallback cases. The handler checks the normalized column list and returns its distinct-folded result only when the requested `id` key is present as the sole key.
+- No production changes and no new test file. Formatting, focused execution and exact-HEAD CI remain pending.
+- P10-2473: 2/3 (67%).
