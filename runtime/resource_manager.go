@@ -650,6 +650,10 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 				continue
 			}
 			m.recordAudit("pool-close-failed", item.name, "", "", err)
+			if ctx.Err() != nil {
+				failures = append(failures, fmt.Errorf("pool %q: %w", item.name, errors.Join(err, ctx.Err())))
+				return errors.Join(failures...)
+			}
 			if err == ErrResourcePoolBusy {
 				next = append(next, item)
 				continue
