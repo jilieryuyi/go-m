@@ -4919,8 +4919,11 @@ func TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry(t *t
 	if err != nil || !ok {
 		t.Fatalf("retry Next = (ok=%t, err=%v), want published row", ok, err)
 	}
-	if got := retry.BytesConsumed(); got != 0 {
-		t.Fatalf("retry re-normalized pending row and charged %d bytes, want 0", got)
+	if got := retry.BytesConsumed(); got == 0 {
+		t.Fatal("retry did not receive the pending normalized row's retained-byte charge")
+	}
+	if got := short.BytesConsumed(); got != 64 {
+		t.Fatalf("original context retained %d bytes after ownership transfer, want only 64-byte schema index", got)
 	}
 	if got := retry.RowsConsumed(); got != 1 {
 		t.Fatalf("retry consumed %d rows, want exactly one", got)
@@ -9495,5 +9498,34 @@ func BenchmarkValidatingIteratorNormalizeRows(b *testing.B) {
 		if err := iterator.Close(); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+
+func TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(92)})
+	iterator := &validatingTableIterator{
+		inner:         &validatingRetryIterator{row: row},
+		columns:       []TableColumn{{Name: "id"}},
+		normalizeRows: true,
+	}
+	context := NewEvaluationContextWithLimits(nil, 0, 10_000)
+	if _, ok, err := iterator.Next(context); ok || !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("Next = (ok=%t, err=%v), want publication row-budget failure", ok, err)
+	}
+	if got := context.BytesConsumed(); got <= 64 {
+		t.Fatalf("bytes before Close=%d, want schema index plus retained normalized row", got)
+	}
+	if iterator.pendingRowReservation == nil || iterator.pendingRowReservation.Bytes() == 0 {
+		t.Fatal("unpublished normalized row has no retained reservation")
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if iterator.pendingRowReservation != nil || iterator.indexReservation != nil {
+		t.Fatal("Close retained pending row or schema reservation")
+	}
+	if got := context.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after Close=%d, want 0 after releasing unpublished output and schema", got)
 	}
 }
