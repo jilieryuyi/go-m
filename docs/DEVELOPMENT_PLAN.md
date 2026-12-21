@@ -2141,3 +2141,13 @@
 - [ ] Run gofmt, focused WAL Manifest lock tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
 - Status: 4/5 checkpoints complete (80%); implementation and colocated regressions committed, runner-backed validation pending.
 - Safety note: path identity is checked immediately before removal, but portable path-based removal cannot make the check-and-remove pair atomic against a hostile concurrent rename; stronger guarantees require platform-specific directory-relative APIs.
+
+
+## P10-2624 — WAL Manifest single-handle read and permission hardening (2026-12-22)
+
+- [x] Identify the path-based ReadFile-then-Chmod race, where bytes and permission changes could target different inodes.
+- [x] Open the manifest once; validate regular-file identity, chmod through that opened handle, and read from the same handle.
+- [x] Propagate file close failures and join them with stat, chmod, or read failures.
+- [x] Add colocated tests for read/close aggregation, stat/chmod cleanup, and non-regular-file rejection.
+- [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
+- Status: 4/5 checkpoints complete (80%); implementation and colocated regressions committed, runner-backed validation pending.
