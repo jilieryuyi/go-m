@@ -119,6 +119,30 @@ func TestWALManifestV1SegmentVerificationRejectsTampering(t *testing.T) {
 	}
 }
 
+
+func TestWALManifestV1SegmentReadIsBoundedByDeclaredSize(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "segment.wal")
+	data := []byte("expected-prefix-with-unexpected-growth")
+	if err := os.WriteFile(path, data, 0600); err != nil { t.Fatal(err) }
+	prefix := data[:len("expected")]
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "segment", FileName: filepath.Base(path), FirstSequence: 1, LastSequence: 1,
+		FrameCount: 1, ByteSize: uint64(len(prefix)), SHA256: sha256.Sum256(prefix), SealedAt: time.Now().UTC(),
+	}
+	if _, err := ReadVerifiedResourceRecoveryTaskConsumerWALSegmentV1(dir, segment); err == nil {
+		t.Fatal("segment larger than its declared size was accepted")
+	}
+
+	segment.ByteSize = ^uint64(0)
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(ResourceRecoveryTaskConsumerWALManifestV1{
+		Version: resourceRecoveryTaskConsumerWALManifestVersionV1,
+		Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{segment},
+	}); err == nil {
+		t.Fatal("segment size that cannot be safely bounded was accepted")
+	}
+}
+
 func TestWALManifestV1RejectsSymlinkSegment(t *testing.T) {
 	if os.PathSeparator == '\\' { t.Skip("symlink behavior is platform-dependent") }
 	dir := t.TempDir()
