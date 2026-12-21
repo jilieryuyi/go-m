@@ -11,6 +11,57 @@ import (
 	"time"
 )
 
+func TestWALRetentionEarlyLockReleaseErrorsAreJoined(t *testing.T) {
+	primaryErr := errors.New("injected retention refusal")
+	readerReleaseErr := errors.New("injected reader-gate release failure")
+	fenceReleaseErr := errors.New("injected retention-fence release failure")
+
+	tests := []struct {
+		name string
+		readerRelease bool
+		fenceRelease bool
+	}{
+		{name: "reader gate acquisition failed", fenceRelease: true},
+		{name: "reader count failed", readerRelease: true, fenceRelease: true},
+		{name: "active readers refused", readerRelease: true, fenceRelease: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var readerCalls, fenceCalls int
+			var readerRelease func() error
+			if tt.readerRelease {
+				readerRelease = func() error {
+					readerCalls++
+					return readerReleaseErr
+				}
+			}
+			var fenceRelease func() error
+			if tt.fenceRelease {
+				fenceRelease = func() error {
+					fenceCalls++
+					return fenceReleaseErr
+				}
+			}
+			err := joinWALRetentionEarlyLockReleaseErrorsV1(primaryErr, readerRelease, fenceRelease, tt.name)
+			if !errors.Is(err, primaryErr) {
+				t.Fatalf("joined error lost primary cause: %v", err)
+			}
+			if tt.readerRelease && !errors.Is(err, readerReleaseErr) {
+				t.Fatalf("joined error lost reader-gate release failure: %v", err)
+			}
+			if tt.fenceRelease && !errors.Is(err, fenceReleaseErr) {
+				t.Fatalf("joined error lost retention-fence release failure: %v", err)
+			}
+			wantReaderCalls, wantFenceCalls := 0, 0
+			if tt.readerRelease { wantReaderCalls = 1 }
+			if tt.fenceRelease { wantFenceCalls = 1 }
+			if readerCalls != wantReaderCalls || fenceCalls != wantFenceCalls {
+				t.Fatalf("release calls reader=%d fence=%d, want reader=%d fence=%d", readerCalls, fenceCalls, wantReaderCalls, wantFenceCalls)
+			}
+		})
+	}
+}
+
 func TestWALRetentionExecutorV1RejectsMissingConfiguration(t *testing.T) {
 	ctx := context.Background()
 	if err := RunFileResourceRecoveryTaskConsumerWALRetentionV1(ctx, t.TempDir(), "stream", nil, nil); err == nil {
