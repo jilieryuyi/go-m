@@ -683,3 +683,70 @@ func TestValueEqualityTerminalNestedCleanupAndReservationReleaseRetry(t *testing
 		t.Fatalf("terminal retry replayed cursor cleanup: calls=(%d,%d)", left.calls, right.calls)
 	}
 }
+
+
+// A completed diagnostic in an earlier frame must survive while a later
+// frame's child cleanup is retried. The earlier callback must not be replayed,
+// and the shared reservation must remain owned until every frame is detached.
+func TestValueEqualityClosePreservesDiagnosticAcrossFrameRetry(t *testing.T) {
+	completedErr := errors.New("earlier equality frame completed with diagnostic")
+	pendingErr := errors.New("later equality frame cleanup pending")
+	ctx := NewEvaluationContext()
+	reservation := newRetainedByteReservation(ctx)
+	const retainedFrames = int64(2)
+	if err := reservation.Reserve(valueEqualityPairRetainedBytes * retainedFrames); err != nil {
+		t.Fatalf("reserve equality frames: %v", err)
+	}
+
+	completed := &completedDiagnosticEqualityCloseIterator{closeErr: completedErr}
+	pending := &retryableEqualityCloseIterator{closeErr: pendingErr}
+	state := &valueEqualityState{
+		pending: []valueEqualityPair{
+			{leftTableIterator: completed},
+			{rightTableIterator: pending},
+		},
+		pendingReservation: reservation,
+	}
+
+	firstErr := state.Close()
+	if !errors.Is(firstErr, completedErr) || !errors.Is(firstErr, pendingErr) {
+		t.Fatalf("first Close = %v, want both completed and retryable diagnostics", firstErr)
+	}
+	if !errors.Is(state.cleanupErr, completedErr) || errors.Is(state.cleanupErr, pendingErr) {
+		t.Fatalf("cached cleanup diagnostic = %v, want only completed-frame diagnostic", state.cleanupErr)
+	}
+	if completed.calls != 1 || pending.calls != 1 || !pending.pending {
+		t.Fatalf("first cleanup calls/states: completed=%d pending=(%d,%t), want 1/(1,true)",
+			completed.calls, pending.calls, pending.pending)
+	}
+	if len(state.pending) != 1 || state.pending[0].rightTableIterator != pending ||
+		state.pendingReservation != reservation {
+		t.Fatalf("first cleanup ownership: frames=%d pending=%p reservation=%p; want one retryable frame and retained token",
+			len(state.pending), state.pending[0].rightTableIterator, state.pendingReservation)
+	}
+	if got := ctx.BytesConsumed(); got != valueEqualityPairRetainedBytes*retainedFrames {
+		t.Fatalf("bytes after first Close = %d, want retained %d", got, valueEqualityPairRetainedBytes*retainedFrames)
+	}
+
+	retryErr := state.Close()
+	if !errors.Is(retryErr, completedErr) || errors.Is(retryErr, pendingErr) {
+		t.Fatalf("retry Close = %v, want preserved completed diagnostic only", retryErr)
+	}
+	if completed.calls != 1 || pending.calls != 2 || pending.pending {
+		t.Fatalf("retry cleanup replayed completed work or missed pending child: completed=%d pending=(%d,%t)",
+			completed.calls, pending.calls, pending.pending)
+	}
+	if len(state.pending) != 0 || state.pendingReservation != nil || reservation.Bytes() != 0 {
+		t.Fatalf("recovered state: frames=%d token=%p bytes=%d", len(state.pending), state.pendingReservation, reservation.Bytes())
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after recovery = %d, want 0", got)
+	}
+
+	thirdErr := state.Close()
+	if !errors.Is(thirdErr, completedErr) || errors.Is(thirdErr, pendingErr) ||
+		completed.calls != 1 || pending.calls != 2 {
+		t.Fatalf("terminal Close = %v calls=(%d,%d), want stable diagnostic without replay",
+			thirdErr, completed.calls, pending.calls)
+	}
+}
