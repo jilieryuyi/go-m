@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+ "strings"
 	"testing"
 	"time"
 )
@@ -307,4 +308,30 @@ func TestWALRetentionIntentV1AnchorIsPartOfImmutableIdentity(t *testing.T) {
 	if got.Anchor != anchor {
 		t.Fatalf("persisted immutable anchor changed: got %+v want %+v", got.Anchor, anchor)
 	}
+}
+
+
+func TestWALRetentionIntentTempCleanupQuarantinesReplacementV1(t *testing.T) {
+ dir:=t.TempDir()
+ path:=filepath.Join(dir,"intent.tmp")
+ if err:=os.WriteFile(path,[]byte("owned"),0600);err!=nil{t.Fatal(err)}
+ owned,err:=os.Lstat(path);if err!=nil{t.Fatal(err)}
+ replacement:=[]byte("replacement")
+ injected:=errors.New("injected rename boundary")
+ err=removeWALRetentionIntentTempIfOwnedWithRenameV1(path,owned,func(source,destination string)error{
+  backup:=source+".owned"
+  if err:=os.Rename(source,backup);err!=nil{return err}
+  if err:=os.WriteFile(source,replacement,0600);err!=nil{return err}
+  return os.Rename(source,destination)
+ })
+ if err==nil || errors.Is(err,injected){t.Fatalf("replacement race was not rejected: %v",err)}
+ if _,err:=os.Lstat(path);!errors.Is(err,os.ErrNotExist){t.Fatalf("replacement remained at original path, want quarantined: %v",err)}
+ entries,err:=os.ReadDir(dir);if err!=nil{t.Fatal(err)}
+ found:=false
+ for _,entry:=range entries{
+  if !entry.IsDir() || !strings.HasPrefix(entry.Name(),".wal-retention-intent-quarantine-"){continue}
+  data,readErr:=os.ReadFile(filepath.Join(dir,entry.Name(),"intent.tmp"))
+  if readErr==nil && string(data)==string(replacement){found=true}
+ }
+ if !found{t.Fatal("replacement was not preserved in private quarantine")}
 }
