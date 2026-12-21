@@ -33,7 +33,7 @@ type ResourceRecoveryTaskConsumerWALSegmentRetentionProofV1 struct {
 func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildSegmentRetentionProof(
 	ctx context.Context,
 	streamID string,
-	manifestStore resourceRecoveryTaskConsumerWALManifestReaderV1,
+	manifestStore resourceRecoveryTaskConsumerWALManifestLoaderV1,
 	directory string,
 	segmentID string,
 ) (ResourceRecoveryTaskConsumerWALSegmentRetentionProofV1, error) {
