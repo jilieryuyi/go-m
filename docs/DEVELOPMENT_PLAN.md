@@ -2714,3 +2714,12 @@
 - [x] Add colocated regression cases for a second Manifest object, a trailing JSON scalar, and valid whitespace.
 - [ ] Run gofmt, focused Manifest/Intent/Anchor tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); source and regressions committed, runner validation pending.
+
+
+## P10-2686 — Reject identical source/target WAL Retention Manifest digests (2026-12-22)
+
+- [x] Confirm canonical Manifest digest covers the full validated Manifest, including generation; source and target generations are required to be consecutive.
+- [x] Reject equal nonzero source/target hashes while retaining the legacy both-zero V1 compatibility path and the existing one-sided-hash rejection.
+- [x] Add the regression to the existing Retention Intent test file; no new test file.
+- [ ] Run gofmt, focused Intent/Manifest/Anchor tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); guard and regression committed, runner validation pending.
