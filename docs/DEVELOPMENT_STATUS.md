@@ -735,3 +735,12 @@
 - No production change was needed; existing panic containment is now covered at the manager-wide recovery boundary. No new test file.
 - Regression commit: e35c5b14f222c3c0f25cd2cc7944bba7c0c64d7f. Exact-HEAD formatting, test and CI validation remain pending.
 - P10-2537: 3/4 (75%).
+
+
+## 2026-12-22 continuation — P10-2538 manager cleanup snapshot identity
+
+- Found a stale-key race in ResourceManager.RetryFailedCleanups: it captured only ResourcePoolEntryStatus.Key, then retried by key. If a concurrent recovery removed the old failed entry and a replacement at the same key entered cleanup_failed before the retry call, the old snapshot could clean the replacement.
+- Changed manager recovery to capture each failed *resourcePoolEntry pointer* while holding the pool mutex, sort snapshots by key, and invoke the pool's identity-pinned retry path. Replacement entries are ignored by stale snapshots.
+- Strengthened TestResourceManagerRetryFailedCleanupIgnoresStaleSnapshot: the replacement is deliberately put into cleanup_failed, stale retry must not invoke its cleanup again, and explicit retry must still recover it. Existing runtime/resource_manager_test.go reused.
+- Implementation commit: 3a206ca0c9ead3828ac9fa403cd062cc1a5fd6d2; regression commit: de8872aa2bea78856a0629eed0b6934d25510e29. Formatting, focused/full tests and exact-HEAD CI remain pending.
+- P10-2538: 3/4 (75%).
