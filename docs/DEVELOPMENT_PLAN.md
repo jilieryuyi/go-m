@@ -11,18 +11,20 @@
 - [x] Move the deterministic 62-layout mixed cleanup ownership matrix into the existing `runtime/evaluator_value_equality_staggered_cleanup_test.go` module test file.
 - [x] Preserve every mask case, diagnostic-retention assertion, pending-resource ownership check, reservation accounting check, successful retry and idempotent-close assertion.
 - [x] Delete the standalone `runtime/evaluator_value_equality_matrix_cleanup_test.go` file; add only the required `fmt` import to the existing test file.
-- [ ] Run gofmt and focused equality cleanup tests on exact main HEAD.
+- [x] Normalize redundant consecutive blank lines in the existing module test file; preserve all test logic and keep the regression group consolidated.
+- [ ] Run canonical gofmt and focused equality cleanup tests on exact main HEAD.
 - [ ] Complete Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner gates on one exact HEAD; fix actionable failures without weakening assertions.
-- Status: 3/5 checkpoints complete (60%); one same-module test file removed without changing test logic. Formatting, execution and CI acceptance remain open.
+- Status: 4/6 checkpoints complete (67%); one same-module test file removed without changing test logic. Spacing cleanup is committed; canonical formatting, execution and CI acceptance remain open.
 
 ## P10-2421 — Consolidate delayed Table.Buffer lifecycle regressions (2026-12-21)
 
 - [x] Move the retained snapshot-reservation ownership regression into the existing `runtime/stdlib_table_buffer_delayed_test.go`.
 - [x] Move the source-graph detachment and immutable plan snapshot regressions into that same module test file.
 - [x] Delete the two one-off test files after preserving their complete test bodies and assertions.
-- [ ] Run gofmt and focused delayed Table.Buffer lifecycle tests on exact main HEAD.
+- [x] Normalize redundant consecutive blank lines in the existing module test file; preserve all test logic and keep the regression group consolidated.
+- [ ] Run canonical gofmt and focused delayed Table.Buffer lifecycle tests on exact main HEAD.
 - [ ] Complete Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner gates on one exact HEAD; fix actionable failures without weakening assertions.
-- Status: 3/5 checkpoints complete (60%); two same-module test files removed, with no production behavior change. Formatting, execution and CI acceptance remain open.
+- Status: 4/6 checkpoints complete (67%); two same-module test files removed, with no production behavior change. Spacing cleanup is committed; canonical formatting, execution and CI acceptance remain open.
 
 ## P10-2415 — Verify List.Buffer multi-step backing growth accounting (2026-12-21)
 
