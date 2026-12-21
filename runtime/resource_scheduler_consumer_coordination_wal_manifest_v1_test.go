@@ -1103,3 +1103,31 @@ func TestWALManifestWriteAtomicRejectsTempPathIdentityMismatch(t *testing.T) {
 	if err := os.Remove(createdTemp); err != nil { t.Fatal(err) }
 	if err := os.Remove(aliasPath); err != nil { t.Fatal(err) }
 }
+
+
+func TestWALManifestWriteAtomicCleanupPreservesReplacedTempPath(t *testing.T) {
+	dir := t.TempDir()
+	destination := filepath.Join(dir, "manifest.json")
+	store := &FileResourceRecoveryTaskConsumerWALManifestStoreV1{path: destination}
+	var tempPath string
+	replacement := []byte("replacement owned by another actor")
+	store.createTemp = func(dir, pattern string) (resourceRecoveryTaskConsumerWALManifestTempFileV1, error) {
+		file, err := os.CreateTemp(dir, pattern)
+		if err != nil { return nil, err }
+		tempPath = file.Name()
+		return file, nil
+	}
+	primaryErr := errors.New("injected rename failure")
+	store.renameFile = func(_, _ string) error {
+		if err := os.Remove(tempPath); err != nil { return err }
+		if err := os.WriteFile(tempPath, replacement, 0600); err != nil { return err }
+		return primaryErr
+	}
+	store.removeFile = os.Remove
+	got := store.writeAtomic(NewResourceRecoveryTaskConsumerWALManifestV1())
+	if !errors.Is(got, primaryErr) { t.Fatalf("error=%v, want primary rename error", got) }
+	if !strings.Contains(got.Error(), "file identity changed") { t.Fatalf("error=%v, want ownership cleanup refusal", got) }
+	data, err := os.ReadFile(tempPath)
+	if err != nil { t.Fatal(err) }
+	if !bytes.Equal(data, replacement) { t.Fatalf("replacement temp path was removed or changed: %q", data) }
+}
