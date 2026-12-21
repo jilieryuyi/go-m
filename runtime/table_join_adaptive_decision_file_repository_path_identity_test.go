@@ -70,7 +70,7 @@ func TestFileJoinAdaptiveDecisionRepositorySnapshotRejectsReplacedSymlink(t *tes
 		t.Fatal(err)
 	}
 	records := makeAppendCloneFixture(t, "snapshot-symlink", 1)
-	encoded, err := encodeJoinAdaptiveDecisionRecords(records)
+	encoded, err := marshalJoinAdaptiveDecisionRecordsForPathIdentityTest(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestFileJoinAdaptiveDecisionRepositoryRecoveryAndCompactionRejectReplacedSy
 			if err := repository.Append(records[0]); err != nil {
 				t.Fatal(err)
 			}
-			encoded, err := encodeJoinAdaptiveDecisionRecords(records[:1])
+			encoded, err := marshalJoinAdaptiveDecisionRecordsForPathIdentityTest(records[:1])
 			if err != nil {
 				t.Fatal(err)
 			}
