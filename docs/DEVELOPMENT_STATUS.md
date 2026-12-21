@@ -632,3 +632,11 @@
 
 
 - Test review correction: the shutdown regression accounts for three cleanup callback attempts: the original dependency release, its immediate RetryCleanup attempt, and the dependency pool's own close during manager shutdown. There is no separate fourth parent-pool retry. The assertion was corrected accordingly before validation.
+
+
+## 2026-12-22 continuation — P10-2526 retry dependent-pool cleanup after cross-pool progress
+
+- Found that ResourceManager.Close retried ErrResourcePoolBusy pools after cross-pool progress, but permanently recorded ordinary cleanup errors and never revisited those pools in the same close pass. A dependent resource could therefore remain failed even after its dependency pool successfully cleaned the dependency later in that pass.
+- Updated the close loop to retry every failed pool when any pool in the pass makes measurable progress. It tracks the latest error per pool, clears it when a retry succeeds, and stops when no pool state progresses to avoid unbounded retries. Final errors are emitted in deterministic pool order.
+- Added TestResourceManagerCloseRetriesDependentPoolAfterDependencyProgress to the existing resource_manager_test.go. It verifies that a dependency failing its first two cleanup attempts is cleaned by its own pool close, after which the dependent pool is retried and fully released in the same manager Close call. No new test file.
+- P10-2526: 3/4 (75%); formatting, focused/full tests, vet, race and exact-HEAD CI validation remain pending.
