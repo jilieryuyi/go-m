@@ -1,3 +1,12 @@
+## P10-2356 — Preserve completed source diagnostics during Distinct retries (2026-12-21)
+
+- [x] Combine a completed-but-diagnostic source Close with retryable nested Equality cleanup and a failed retained-reservation refund.
+- [x] Verify historical source diagnostics remain observable while the other owners recover independently, without replaying completed cleanup.
+- [ ] Run gofmt, focused Distinct cleanup tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI; repair failures.
+- Status: 2/3 checkpoints complete (67%); executable validation pending.
+
+See `docs/P10-2356.md`.
+
 ## P10-2355 — Retry all independent Distinct cleanup owners (2026-12-21)
 
 - [x] Combine nested Equality Close, upstream source Close, and retained-reservation refund failures in the existing Distinct cleanup test suite.
