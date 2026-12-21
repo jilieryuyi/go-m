@@ -9520,6 +9520,51 @@ func TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts(t *tes
 }
 
 
+
+func TestValidatingIteratorTransfersSchemaOnNormalizedRowRetry(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)})
+	iterator := &validatingTableIterator{
+		inner:         &sliceTableIterator{rows: []Value{row}},
+		columns:       []TableColumn{{Name: "id"}},
+		normalizeRows: true,
+	}
+	origin := NewEvaluationContextWithLimits(nil, 0, 4096)
+	if _, ok, err := iterator.Next(origin); ok || !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("first Next = (ok=%t, err=%v), want row-budget pause after normalization", ok, err)
+	}
+	if !iterator.pendingRowNormalized || iterator.indexReservation == nil || iterator.pendingRowReservation == nil {
+		t.Fatal("row-budget pause did not retain normalized row and both reservation owners")
+	}
+	destination := NewEvaluationContext()
+	published, ok, err := iterator.Next(destination)
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%t, err=%v), want successful publication", ok, err)
+	}
+	id, found := published.Field("id")
+	if !found || id.String() != "7" {
+		t.Fatalf("published row id=%v found=%t, want 7", id, found)
+	}
+	if iterator.indexReservation.Context() != destination {
+		t.Fatal("schema reservation did not follow normalized pending row to destination")
+	}
+	if iterator.pendingRowReservation != nil {
+		t.Fatal("published row retained iterator ownership of its row reservation")
+	}
+	if got := origin.BytesConsumed(); got != 0 {
+		t.Fatalf("origin bytes after transfer=%d, want 0", got)
+	}
+	if got := destination.BytesConsumed(); got <= iterator.indexReservation.Bytes() {
+		t.Fatalf("destination bytes=%d, want schema plus published row charge", got)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if iterator.indexReservation != nil {
+		t.Fatal("Close retained schema reservation after normalized-row retry")
+	}
+}
+
+
 func TestValidatingIteratorNormalizesLazyRecordWithoutForcingFields(t *testing.T) {
 	forced := 0
 	idThunk := NewThunk(func(*EvaluationContext) (Value, error) {
