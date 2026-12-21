@@ -492,6 +492,71 @@ func TestTableEqualityRetainsLeftCursorWhenRightFactoryCleanupNeedsRetry(t *test
 	}
 }
 
+
+func TestTableEqualityRetainsLeftCursorAcrossRepeatedFactoryCleanupFailures(t *testing.T) {
+	factoryErr := errors.New("right iterator factory failed after repeated cleanup retries")
+	closeErr := errors.New("left iterator cleanup remains pending across retries")
+	leftCalls, rightCalls := 0, 0
+	leftIterator := &retryableEqualityCloseIterator{
+		closeErr: closeErr, closeFailuresRemaining: 2,
+	}
+	left, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		leftCalls++
+		if leftCalls == 1 {
+			return leftIterator, nil
+		}
+		return &sliceTableIterator{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		rightCalls++
+		if rightCalls == 1 {
+			return nil, factoryErr
+		}
+		return &sliceTableIterator{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	state := newValueEqualityState(TableValue(left), TableValue(right))
+	ctx := NewEvaluationContext()
+	if equal, err := state.Next(ctx); equal || !errors.Is(err, factoryErr) || !errors.Is(err, closeErr) {
+		t.Fatalf("first Next = (%t, %v), want factory and cleanup errors", equal, err)
+	}
+	if leftIterator.calls != 1 || !leftIterator.pending {
+		t.Fatalf("first cleanup state = (%d,%t), want one pending close", leftIterator.calls, leftIterator.pending)
+	}
+
+	if equal, err := state.Next(ctx); equal || !errors.Is(err, closeErr) {
+		t.Fatalf("second Next = (%t, %v), want second pending cleanup error", equal, err)
+	}
+	if leftIterator.calls != 2 || !leftIterator.pending || leftCalls != 1 || rightCalls != 1 {
+		t.Fatalf("second attempt state: cleanup=(%d,%t), factories=(%d,%d), want pending and no reopen",
+			leftIterator.calls, leftIterator.pending, leftCalls, rightCalls)
+	}
+
+	if equal, err := state.Next(ctx); equal || !errors.Is(err, closeErr) {
+		t.Fatalf("recovered Next = (%t, %v), want sticky cleanup diagnostic", equal, err)
+	}
+	if leftIterator.calls != 3 || leftIterator.pending || leftCalls != 2 || rightCalls != 2 {
+		t.Fatalf("recovered state: cleanup=(%d,%t), factories=(%d,%d), want completed cleanup and one reopen",
+			leftIterator.calls, leftIterator.pending, leftCalls, rightCalls)
+	}
+	if state.hasPendingCleanup() {
+		t.Fatal("completed cleanup retained equality-owned resources")
+	}
+
+	if equal, err := state.Next(ctx); equal || !errors.Is(err, closeErr) {
+		t.Fatalf("terminal Next = (%t, %v), want stable cleanup diagnostic", equal, err)
+	}
+	if leftCalls != 2 || rightCalls != 2 || leftIterator.calls != 3 {
+		t.Fatalf("terminal Next replayed work: factories=(%d,%d), cleanup=%d", leftCalls, rightCalls, leftIterator.calls)
+	}
+}
+
 // P10-2048: cancellation may leave a resumable equality state owning nested
 // table cursors. If the caller abandons the comparison instead of retrying,
 // Close must release every cursor and the retained frame budget exactly once.
