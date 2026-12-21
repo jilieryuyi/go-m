@@ -1,3 +1,10 @@
+## P10-2263 Group cleanup ownership regression coverage (2026-12-21)
+
+- Audited the materialized `groupLazyIterator`, `localGroupStreamingIterator`, and streaming Join cleanup ownership predicates and close/retry paths. Their retained child/equality/reservation owners remain reachable while cleanup is pending; no production-code defect was confirmed in this pass.
+- Strengthened the existing `runtime/table_group_iterator_close_ownership_test.go`: lazy Group now explicitly asserts `tableIteratorCleanupPending()` stays true after a failed child cleanup and becomes false after successful retry. Added a local Group retained-reservation ownership transition test.
+- No new test file created. Commit: `917627d6455daec830f2705a32a2fa9926584a1f`.
+- Validation pending; local Go test execution is unavailable in this session.
+
 ## P10-2262 CI dispatch recheck (2026-12-21)
 
 - Fix commit `60c37d0d65a315ded5176b223aacd3b62abf606a` run #24356 (ID `50707075090`) was cancelled with an empty Jobs API result.
