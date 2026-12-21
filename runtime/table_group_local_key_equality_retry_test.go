@@ -722,3 +722,73 @@ func TestGroupLocalStreamingResumesCompletedEqualityAfterCleanupCancellation(t *
 		t.Fatalf("group Close: %v", err)
 	}
 }
+
+
+// P10-2315 cancels from the right nested cursor's Next after the left
+// cursor has already advanced. Equality must retain that asymmetric frontier.
+func TestGroupLocalStreamingResumesNestedEqualityAfterRightCursorCancellation(t *testing.T) {
+	nestedRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	leftIterator := &groupRetryKeyIterator{row: nestedRow}
+	rightIterator := &groupRetryKeyIterator{row: nestedRow, cancel: cancel}
+	leftFactoryCalls, rightFactoryCalls := 0, 0
+	leftKey, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		leftFactoryCalls++
+		return leftIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rightKey, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		rightFactoryCalls++
+		return rightIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	first := mustRecord(t, RecordField{Name: "key", Value: TableValue(leftKey)})
+	second := mustRecord(t, RecordField{Name: "key", Value: TableValue(rightKey)})
+	source, err := NewTable([]TableColumn{{Name: "key"}}, []Value{first, second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	grouped, err := source.GroupLocalStreaming([]string{"key"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := grouped.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, ok, firstErr := iterator.Next(NewEvaluationContextWithContext(host))
+	if ok || !errors.Is(firstErr, context.Canceled) {
+		t.Fatalf("first Next=(ok=%t, err=%v), want cancellation during right cursor Next", ok, firstErr)
+	}
+	if leftIterator.nextCalls == 0 || rightIterator.nextCalls == 0 {
+		t.Fatalf("comparison did not advance both cursors before cancellation: Next=%d/%d",
+			leftIterator.nextCalls, rightIterator.nextCalls)
+	}
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next=(ok=%t, err=%v), want grouped row", ok, err)
+	}
+	if key, found := row.Field("key"); !found || key.Kind() != KindTable {
+		t.Fatalf("group key=%v found=%t, want nested table", key, found)
+	}
+	if leftFactoryCalls != 1 || rightFactoryCalls != 1 ||
+		leftIterator.closeCalls != 1 || rightIterator.closeCalls != 1 {
+		t.Fatalf("nested comparison replayed: factories=%d/%d Close=%d/%d",
+			leftFactoryCalls, rightFactoryCalls, leftIterator.closeCalls, rightIterator.closeCalls)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("final Next=(ok=%t, err=%v), want EOF", ok, err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("group Close: %v", err)
+	}
+}
