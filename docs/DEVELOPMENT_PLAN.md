@@ -258,3 +258,11 @@
 - [x] Correct the new OnSort criteria, comparer-fallback, incompatible-schema-fallback and ordinary-fallback M regressions to extract row fields with Table.First(...)[column], avoiding record indexing on a scalar.
 - [ ] Run gofmt and focused Table.View/Sort integration tests, then the full CI matrix on the exact main SHA.
 - Status: 2/3 checkpoints complete (67%); test expressions corrected, execution pending.
+
+
+## P10-2463 — Table.View OnSelectColumns incompatible-schema fallback (2026-12-22)
+
+- [x] Review the shared Table.View operation adapter's expected-schema validation for projection handlers.
+- [x] Add an M-source regression beside existing OnSelectColumns cases: a handler returns a table with the wrong column; the projection must reject it and run the local SelectColumns fallback.
+- [ ] Run gofmt, focused Table.View/SelectColumns tests and the full CI matrix on the exact resulting main SHA.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.

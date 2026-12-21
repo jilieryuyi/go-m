@@ -132,3 +132,11 @@
 - This is a test-harness correctness fix, not a production behavior change.
 - Earlier runs #25178–#25181 were superseded/cancelled while commits were being prepared; latest exact-HEAD validation remains pending.
 - P10-2462: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2463 OnSelectColumns incompatible-schema fallback
+
+- Added coverage for rejecting an OnSelectColumns handler result with a different column schema and falling back to the requested local projection.
+- Test remains colocated with existing Table.View M-source integration cases.
+- Exact-HEAD CI remains pending; no test pass is claimed.
+- P10-2463: 2/3 (67%).

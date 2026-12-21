@@ -138,3 +138,10 @@
 - Kept changes within the existing Table.View integration file and the three progress documents; no new test file or production change.
 - Exact-HEAD execution remains pending.
 - P10-2462: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2463 OnSelectColumns schema fallback
+
+- Added an M-source regression in the existing Table.View integration file. The OnSelectColumns handler returns an incompatible table schema; the operation must reject it and produce the requested local projection.
+- No production code or new test file; exact-HEAD test execution remains pending.
+- P10-2463: 2/3 (67%).

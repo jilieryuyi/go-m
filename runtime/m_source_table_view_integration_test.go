@@ -417,6 +417,19 @@ func TestMSourceTableViewOnSelectColumnsFailureFallsBack(t *testing.T) {
 	}
 }
 
+func TestMSourceTableViewOnSelectColumnsRejectsIncompatibleSchemaAndFallsBack(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1, name = "a"]}),
+		wrong = Table.FromRecords({[other = 9]}),
+		view = Table.View(base, [OnSelectColumns = (columns as list) => wrong])
+	in
+		Table.First(Table.SelectColumns(view, {"id"}))[id]`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "1" {
+		t.Fatalf("OnSelectColumns incompatible-schema fallback result=%v, want 1", value)
+	}
+}
+
 func TestMSourceTableViewOnDistinctInterceptsDistinct(t *testing.T) {
 	source := `let
 		base = Table.FromRecords({[id = 1, name = "a"], [id = 1, name = "b"], [id = 2, name = "c"]}),
