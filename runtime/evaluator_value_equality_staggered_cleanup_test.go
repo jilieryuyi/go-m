@@ -339,3 +339,41 @@ func TestValueEqualityCanceledRetryDoesNotTransferReservation(t *testing.T) {
 			reservation.Bytes(), ownerContext.BytesConsumed())
 	}
 }
+
+
+// Terminal comparison errors remain stable while retryable cursor cleanup progresses.
+func TestValueEqualityTerminalErrorSurvivesCleanupRetry(t *testing.T) {
+	terminalFailure := errors.New("terminal equality comparison failure")
+	cleanupFailure := errors.New("terminal equality cursor cleanup failure")
+	cursor := &retryableEqualityCloseIterator{closeErr: cleanupFailure}
+	state := &valueEqualityState{
+		pending: []valueEqualityPair{{leftTableIterator: cursor}},
+		done: true,
+		terminalErr: terminalFailure,
+	}
+
+	_, firstErr := state.Next(NewEvaluationContext())
+	if !errors.Is(firstErr, terminalFailure) || !errors.Is(firstErr, cleanupFailure) {
+		t.Fatalf("first terminal Next=%v, want comparison and cleanup failures", firstErr)
+	}
+	firstMessage := firstErr.Error()
+	if cursor.calls != 1 || !cursor.pending {
+		t.Fatalf("first cleanup state: calls=%d pending=%t, want 1/true", cursor.calls, cursor.pending)
+	}
+
+	_, secondErr := state.Next(NewEvaluationContext())
+	if !errors.Is(secondErr, terminalFailure) || !errors.Is(secondErr, cleanupFailure) {
+		t.Fatalf("second terminal Next=%v, want both original failures", secondErr)
+	}
+	if secondErr.Error() != firstMessage {
+		t.Fatalf("terminal error changed after successful cleanup retry: first=%q second=%q", firstMessage, secondErr)
+	}
+	if cursor.calls != 2 || cursor.pending || len(state.pending) != 0 {
+		t.Fatalf("recovered cleanup state: calls=%d pending=%t frames=%d, want 2/false/0", cursor.calls, cursor.pending, len(state.pending))
+	}
+
+	_, thirdErr := state.Next(NewEvaluationContext())
+	if thirdErr == nil || thirdErr.Error() != firstMessage || cursor.calls != 2 {
+		t.Fatalf("terminal replay: err=%v calls=%d, want stable error and no callback replay", thirdErr, cursor.calls)
+	}
+}
