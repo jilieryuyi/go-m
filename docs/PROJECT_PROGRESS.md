@@ -6475,3 +6475,6 @@ P10-2346 — CI #24654 exposed four runtime test compile errors: a missing Linux
 
 
 P10-2346 validation checkpoint (2026-12-21): all four test-compilation diagnostics from Run #24654 were repaired in existing test files. Exact-main workflow #24662 targets `4a50e433c1b508d1dc9919afb964a8c26395341d` and remains Pending with zero job records at inspection time. No post-fix Go tests, Vet, Race, Fuzz, or pinned Unicode pass is claimed. Overall capability estimate remains 43–53% (central 48%, low confidence); the repair closes a CI compile blocker but does not materially expand M-language capability.
+
+
+P10-2347 (2026-12-21): Added a focused GroupLazy cleanup ownership regression to the existing Group lifecycle test file. It asserts that materialized plan references are released on first Close while a retryable output child remains owned; closed Next preserves the initial diagnostic, retry releases the child, and terminal Close does not replay it. No production change or new test file. Executable validation is pending; no gofmt/test/CI pass is claimed. Overall M-language capability estimate remains 43–53% (central 48%, low confidence).
