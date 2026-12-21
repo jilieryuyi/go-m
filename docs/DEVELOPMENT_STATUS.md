@@ -3755,3 +3755,14 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Added the missing local `var err error` for the journal parent-directory validation branches. Commit: `2ced5f1a`.
 - The temporary formatter workflow was adjusted to check out the latest `main` and include the WAL journal-temp cleanup test, because earlier workflow runs for the intermediate Go-source commits were cancelled before formatting checks could run. It will be removed after formatting is complete.
 - No unit, vet, race or fuzz pass is claimed from #24962; exact-HEAD CI remains pending.
+
+
+## P10-2396 follow-up: pinned cleanup durability and CI queue (2026-12-21)
+
+- Further review found the default cleanup sync callback still resolved the caller's directory pathname, despite cleanup using the pinned descriptor. If the path was replaced after pinning, cleanup could unlink in the original directory but fsync the replacement directory. Changed the default to `dir.Sync()` and adjusted the existing directory-replacement regression to leave the sync hook unset, exercising the production default. Commits: `eeac8410`, `92217ee0`.
+- Checked the directory-handle implementation and confirmed the lifecycle gate helper uses `Openat` on the caller-owned descriptor, validates the private directory and gate inode, and syncs the gate and pinned directory.
+- The temporary formatter workflow had an invalid double-backslash continuation and omitted the temp-cleanup test from the staged paths. Corrected both. Commits: `08d3a44b`, `a2bd8738`.
+- Go run #24962 (`50794047226`) remains active only in Fuzz: Lexer campaign passed, Parser campaign is running. Its Unit job failed gofmt and skipped tests; Vet failed on the missing `err` declaration and Race was skipped. Pinned Unicode and Runner smoke passed. The source fix for Vet is `2ced5f1a`; no later exact-HEAD result yet.
+- Latest Go run #24978 (`50795240326`, SHA `a2bd8738`) is queued with no jobs allocated. Latest formatter run #7 (`50795221406`) is queued with one queued job. This is not validation; runner/concurrency backlog is still preventing exact-HEAD gates from executing.
+- Local Go/gofmt binaries are installed, but a shallow clone attempt failed because the container cannot resolve `github.com`; no local formatting or test execution is claimed.
+- Next: allow the active fuzz campaign to finish, inspect the formatter result and resulting commit, remove the temporary workflow, and run all normal gates on the final formatted HEAD.
