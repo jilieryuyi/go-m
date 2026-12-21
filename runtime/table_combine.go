@@ -172,6 +172,8 @@ type tableCombineIterator struct {
 	closed bool
 	closeErr error
 	terminalErr error
+	pendingChildErr error
+	closedResultErr error
 	pendingRow Value
 	hasPendingRow bool
 }
@@ -198,8 +200,8 @@ func (it *tableCombineIterator) fail(err error) error {
 
 func (it *tableCombineIterator) Next(context *EvaluationContext) (value Value, ok bool, resultErr error) {
 	if it.closed {
-		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
-		return Value{}, false, it.closeErr
+		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, nil, &it.closedResultErr)
+		return Value{}, false, err
 	}
 	workingSet := newTableWorkingSet(context)
 	defer func() {
@@ -333,10 +335,11 @@ func (it *tableCombineIterator) Close() error {
 	// closeTableIteratorOnce preserves a child with retryable cleanup state
 	// and detaches children whose cleanup is complete, even when they return
 	// a historical diagnostic.
-	closeErr := closeTableIteratorOnce(&it.current, &it.closed, &it.closeErr)
+	it.closed = true
+	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.current, &it.closeErr)
 	it.tables = nil
 	it.columns = nil
-	return closeErr
+	return tableIteratorClosedNextResult(nil, true, it.terminalErr, it.closeErr, it.pendingChildErr, nil, &it.closedResultErr)
 }
 
 func (it *tableCombineIterator) tableIteratorCleanupPending() bool {
