@@ -538,3 +538,10 @@
 - Corrected ResourcePool.Close cancellation rollback: an entry whose cleanup has not started returns from releasing to its prior logical state. Entries with an earlier cleanup failure remain cleanup_failed; untouched non-failed entries return to invalid rather than being falsely recorded as cleanup_failed.
 - Added an existing-file regression that cancels from the first sorted cleanup, checks the untouched second entry's status/event, and verifies a subsequent Close cleans it.
 - Exact-HEAD validation pending.
+
+
+## 2026-12-22 follow-up — P10-2513 joined busy shutdown errors
+
+- Fixed ResourceManager.Close to identify ErrResourcePoolBusy through errors.Is rather than direct equality. ResourcePool.Close may join ErrResourcePoolBusy with independent cleanup failures, and direct equality incorrectly prevented retry after later pools released outstanding leases.
+- Added regression coverage in runtime/resource_manager_test.go: pool a returns joined cleanup-failure/busy, pool b releases its outstanding lease, and manager shutdown must revisit pool a and finish cleanup.
+- Exact-HEAD CI validation pending.
