@@ -2182,3 +2182,13 @@
 - [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
 - Status: 4/5 checkpoints complete (80%); implementation and colocated regression committed, runner-backed validation pending.
 - Safety note: identity verification and path-based removal are not atomic against hostile concurrent renames; portable Go path APIs cannot eliminate that final check/remove race.
+
+
+## P10-2628 — Early WAL Manifest temp identity-failure cleanup (2026-12-22)
+
+- [x] Move ownership-aware deferred cleanup immediately after obtaining the opened temp handle identity, before path Lstat validation.
+- [x] Ensure early Lstat and identity-mismatch failures attempt cleanup only through the same-file ownership guard.
+- [x] Add colocated regression that replaces the temp path during handle Stat and verifies cleanup preserves the replacement.
+- [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); implementation and regression committed, runner-backed validation pending.
+- Safety note: the cleanup guard is a best-effort portable path check; check/remove is not atomic against hostile concurrent renames.
