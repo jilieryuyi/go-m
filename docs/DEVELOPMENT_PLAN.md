@@ -2628,3 +2628,14 @@
 - [x] Add a colocated symlink regression proving the target remains unchanged.
 - [ ] Run gofmt, focused anchor/intent tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: 4/5 checkpoints complete (80%); runner-backed validation pending.
+
+
+
+## P10-2677 — Revalidate WAL Retention Intent after read (2026-12-22)
+
+- [x] Capture the opened intent inode and reject a mismatch with the initial pathname identity.
+- [x] Revalidate the pathname after reading; reject symlink, non-regular replacement, or inode replacement.
+- [x] Preserve both read and close failures rather than silently discarding close errors.
+- [x] Reuse the existing intent symlink regression coverage; keep tests colocated in the existing intent test file.
+- [ ] Run gofmt, focused retention intent/anchor tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: 4/5 checkpoints complete (80%); runner-backed validation pending.

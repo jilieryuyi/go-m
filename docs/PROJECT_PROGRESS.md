@@ -1241,3 +1241,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Closed the symlink-following and read-time pathname replacement gaps in retention anchor loading using descriptor/path inode identity checks.
 - Added regression coverage to the existing anchor test file; no new test file.
 - Exact-HEAD CI validation remains pending.
+
+
+
+## 2026-12-22 — P10-2677 WAL Retention Intent read hardening
+
+- WAL retention intent reads now validate that the pathname still identifies the opened regular file after reading.
+- Close errors are no longer ignored; no new test file was added.
+- Exact-HEAD runner validation remains pending.

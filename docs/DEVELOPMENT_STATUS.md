@@ -1485,3 +1485,11 @@
 - Anchor loading now opens the file explicitly, rejects non-regular/symlink paths, and checks pathname/inode identity both before and after reading.
 - Read and close errors are preserved separately. Added a colocated symlink regression that verifies the target bytes remain unchanged.
 - Exact-HEAD formatting and test/CI validation remains pending.
+
+
+
+## 2026-12-22 continuation — P10-2677 WAL Retention Intent read hardening
+
+- Added post-read pathname/inode validation to complement the existing pre-read open identity check.
+- Close errors are now surfaced; read and close failures are joined when both occur.
+- Existing symlink intent regression remains colocated in the intent test file. Formatting and runner validation are pending.
