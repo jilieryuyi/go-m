@@ -1543,3 +1543,11 @@
 - Added table-driven subtests for ManifestPublished, FilesRemoved, and Committed; each verifies rejection and confirms no Intent file was published. Tests remain in the existing Intent test file.
 - Commits: source `5e8f03e6fdd6f6ce2acade41941afa2dfa6fb851`; tests `dc2d759fb72311db2751b3f3a399f1a238827a54`.
 - P10-2683: 3/4 (75%). Formatting, Go tests, race, vet, fuzz, Unicode, runner-smoke and exact-HEAD CI remain unverified.
+
+
+## 2026-12-22 continuation — P10-2684 Intent phase durability retry
+
+- Audited the critical case where an Intent phase rename succeeds but the parent-directory sync fails. The save call correctly reports uncertain durability while leaving the atomically installed phase visible; an identical retry follows the idempotent path and re-syncs the directory.
+- Added a colocated regression for the ManifestPublished transition: inject sync failure, read back the installed phase, retry the exact immutable identity/phase/timestamp, and verify successful sync and unchanged contents.
+- Test commit: `eaae6ab7e039b75ff70654d7487864b887e5c8c7`.
+- P10-2684: 2/3 (67%). Formatting, Go tests, race, vet, fuzz, Unicode, runner-smoke and exact-HEAD CI remain unverified; no pass claimed.
