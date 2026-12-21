@@ -5448,3 +5448,12 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Once the runner allocates jobs, inspect every failed job's steps and logs; repair concrete code, test, formatting, or workflow defects and keep unrelated development moving.
 - [ ] Obtain successful exact-HEAD evidence for all configured jobs; rerun only transient/failed jobs where appropriate.
 - Status: 3/5 checkpoints complete (60%); workflow requirements and queue state are reconciled, execution and acceptance remain pending.
+
+
+## P10-2430 — ValueEquality regression test formatting repair (2026-12-21)
+
+- [x] Inspect the consolidated `runtime/evaluator_value_equality_staggered_cleanup_test.go` import block and identify non-canonical standard-library ordering (`fmt` preceding `errors`).
+- [x] Apply the gofmt-equivalent import ordering in the existing module test file; no test logic, assertions, production code, or file count changed.
+- [ ] Run canonical `gofmt -l` on the changed file and focused ValueEquality cleanup/retry tests on exact main HEAD.
+- [ ] Complete Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner-smoke gates on one exact SHA; fix any actionable failures.
+- Status: 2/4 checkpoints complete (50%); import formatting repair committed, executable validation remains pending.
