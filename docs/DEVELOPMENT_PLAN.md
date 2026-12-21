@@ -5,7 +5,7 @@
 - [x] Preserve the one-shot Close-panic behavior from P10-2275 through the shared helper.
 - [x] Add regression coverage in runtime/evaluator_value_equality_staggered_cleanup_test.go for a cursor that fails Close without implementing cleanup-state and later succeeds on retry.
 - [ ] Run gofmt, focused equality cleanup tests, runtime/full tests, race, vet, fuzz, pinned Unicode checks, and exact-HEAD CI.
-- Status: implementation and regression committed (ba274f79, 2b008eb7); executable validation pending.
+- Status: 4/5 checkpoints complete (80%); implementation and regression committed (ba274f79, 2b008eb7). Exact-HEAD push lookup currently returns no run; the source/test commit runs 50710056560 and 50710059944 were cancelled before jobs completed, so executable validation remains unverified.
 
 ## P10-2275 — Do not retry nested equality cursors after Close panic
 
