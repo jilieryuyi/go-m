@@ -16,7 +16,10 @@ import (
 	"time"
 )
 
-const resourceRecoveryTaskConsumerWALRetentionAnchorVersionV1 = 1
+const (
+	resourceRecoveryTaskConsumerWALRetentionAnchorVersionV1 = 1
+	resourceRecoveryTaskConsumerWALRetentionAnchorMaxBytesV1 int64 = 16 << 20
+)
 
 // ResourceRecoveryTaskConsumerWALRetentionAnchorV1 is the durable trust
 // boundary left behind when a verified WAL prefix is physically removed.
@@ -125,6 +128,22 @@ func ValidateResourceRecoveryTaskConsumerWALRetentionAnchorV1(anchor ResourceRec
 	return nil
 }
 
+// readWALRetentionAnchorBytesV1 bounds both the declared file size and the
+// bytes actually consumed. The extra byte detects growth after Stat.
+func readWALRetentionAnchorBytesV1(reader io.Reader, declaredSize int64) ([]byte, error) {
+	if declaredSize > resourceRecoveryTaskConsumerWALRetentionAnchorMaxBytesV1 {
+		return nil, fmt.Errorf("WAL retention anchor exceeds %d-byte limit", resourceRecoveryTaskConsumerWALRetentionAnchorMaxBytesV1)
+	}
+	data, err := io.ReadAll(io.LimitReader(reader, resourceRecoveryTaskConsumerWALRetentionAnchorMaxBytesV1+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > resourceRecoveryTaskConsumerWALRetentionAnchorMaxBytesV1 {
+		return nil, fmt.Errorf("WAL retention anchor exceeds %d-byte limit while reading", resourceRecoveryTaskConsumerWALRetentionAnchorMaxBytesV1)
+	}
+	return data, nil
+}
+
 func LoadFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx context.Context, directory string) (ResourceRecoveryTaskConsumerWALRetentionAnchorV1, error) {
 	var zero ResourceRecoveryTaskConsumerWALRetentionAnchorV1
 	if ctx == nil { return zero, fmt.Errorf("nil WAL retention anchor context") }
@@ -147,7 +166,7 @@ func LoadFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx context.Contex
 	if !before.Mode().IsRegular() || !os.SameFile(opened, before) {
 		return zero, errors.Join(fmt.Errorf("WAL retention anchor path identity changed before read"), file.Close())
 	}
-	data, readErr := io.ReadAll(file)
+	data, readErr := readWALRetentionAnchorBytesV1(file, opened.Size())
 	closeErr := file.Close()
 	if readErr != nil {
 		return zero, errors.Join(fmt.Errorf("read WAL retention anchor: %w", readErr), closeErr)
