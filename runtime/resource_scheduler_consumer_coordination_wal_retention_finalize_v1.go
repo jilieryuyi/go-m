@@ -44,6 +44,14 @@ func quarantineAndRemoveVerifiedWALSegmentV1(
  if !quarantined.Mode().IsRegular() || !os.SameFile(expected,quarantined) {
   return false,fmt.Errorf("segment changed identity during quarantine; unexpected inode preserved at %q",quarantinePath)
  }
+ // Make the move durable before unlinking. Both directories participate in
+ // the cross-directory rename and must be synchronized independently.
+ if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(quarantineDir); err != nil {
+  return false,fmt.Errorf("sync quarantine directory after segment move: %w",err)
+ }
+ if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(filepath.Dir(path)); err != nil {
+  return false,fmt.Errorf("sync WAL directory after segment move: %w",err)
+ }
  // Re-hash the moved inode itself. The earlier path-based read can race with
  // an in-place writer even when the inode remains unchanged.
  file, err := os.Open(quarantinePath)
@@ -121,6 +129,11 @@ func recoverQuarantinedWALRetentionSegmentV1(
 			quarantinedEntries, readErr := os.ReadDir(quarantineDir)
 			if readErr != nil { return found, fmt.Errorf("read WAL quarantine %q: %w", quarantineDir, readErr) }
 			if len(quarantinedEntries) == 0 {
+				// A previous process may have unlinked the file but crashed
+				// before syncing this directory. Sync it before retiring it.
+				if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(quarantineDir); err != nil {
+					return found, fmt.Errorf("sync empty WAL quarantine before retirement: %w", err)
+				}
 				if err := os.Remove(quarantineDir); err != nil && !errors.Is(err, os.ErrNotExist) {
 					return found, fmt.Errorf("retire empty WAL quarantine %q: %w", quarantineDir, err)
 				}
