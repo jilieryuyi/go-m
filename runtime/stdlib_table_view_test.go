@@ -1713,6 +1713,51 @@ func TestTableViewOperationTransientLimitDoesNotFallBack(t *testing.T) {
 }
 
 
+func TestTableViewOperationAlreadyCanceledDoesNotInvokeHandlerOrFallback(t *testing.T) {
+	source := tableViewTestSource(t)
+	host, cancel := stdcontext.WithCancel(stdcontext.Background())
+	cancel()
+	calls, fallbackCalls := 0, 0
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	onTake := FunctionValue(&NativeFunction{
+		Name:       "test.OnTakeAlreadyCanceled",
+		Parameters: []NativeParameter{{Name: "count", Type: &number}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			calls++
+			return TableValue(source), nil
+		},
+	})
+	handlers := tableViewHandlersValue(t, RecordField{Name: "OnTake", Value: onTake})
+	viewValue, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, _ := viewValue.Table()
+	result, got := tableViewApplyOperation(
+		view,
+		tableViewHandlerValue(view, "OnTake"),
+		NumberFromInt64(1),
+		NewEvaluationContextWithContext(host),
+		func() (*Table, error) {
+			fallbackCalls++
+			return source, nil
+		},
+	)
+	if !errors.Is(got, stdcontext.Canceled) {
+		t.Fatalf("OnTake error=%v, want context.Canceled", got)
+	}
+	if result != nil {
+		t.Fatal("canceled OnTake unexpectedly returned a table")
+	}
+	if calls != 0 {
+		t.Fatalf("OnTake calls=%d, want 0 for an already-canceled consumer", calls)
+	}
+	if fallbackCalls != 0 {
+		t.Fatalf("local fallback calls=%d, want 0 for an already-canceled consumer", fallbackCalls)
+	}
+}
+
+
 
 func TestTableViewOperationInvalidHandlerResultsFallBack(t *testing.T) {
 	source := tableViewTestSource(t)

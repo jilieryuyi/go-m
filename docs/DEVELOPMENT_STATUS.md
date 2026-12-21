@@ -324,3 +324,11 @@
 - Added grouped OnTake fallback coverage for non-table handler output, table schema mismatch and permanent callback error. Each case asserts one handler call and exactly one local fallback returning the source table.
 - Reused `runtime/stdlib_table_view_test.go`; no new test file or production change. CI Run 50864989125 was pending without assigned jobs when inspected.
 - P10-2489: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2490 pre-canceled Table.View operation
+
+- Added an early consumer-context check to the shared non-Join Table.View handler dispatcher. A request canceled before dispatch now returns context.Canceled without invoking the connector handler or local fallback.
+- Added one regression beside the existing operation transient/cancellation tests in runtime/stdlib_table_view_test.go; no new test file. The test checks zero callback/fallback calls and a nil result.
+- Exact-HEAD local formatting/test commands are not available through the GitHub editing path; CI must provide the authoritative result. Current base was cc46df5e9b1b743cf466810f03b5e995edfa477d; its Go run #25220 was Pending with no Jobs.
+- P10-2490: 3/4 (75%); full workflow validation remains open.

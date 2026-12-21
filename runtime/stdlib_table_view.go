@@ -273,6 +273,11 @@ func tableViewTryOperationWithArgs(source *Table, handler Value, args []Value, e
 	if context == nil {
 		context = NewEvaluationContext()
 	}
+	// A canceled consumer must not start connector work or enter a local
+	// fallback merely because the operation has a view handler.
+	if err := context.HostContext().Err(); err != nil {
+		return nil, false, err
+	}
 	if source == nil || source.viewHandlers == nil || handler.Kind() != KindFunction {
 		return nil, false, nil
 	}

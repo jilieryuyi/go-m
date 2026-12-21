@@ -251,3 +251,10 @@
 
 - P10-2480 adds right-side OnJoin composite-key ordering coverage, complementing P10-2479's left-side case.
 - Regression remains grouped in the existing Table.View integration test file; execution validation is pending.
+
+
+## 2026-12-22 — Table.View pre-canceled operation dispatch
+
+- P10-2490 closes a cancellation boundary gap shared by non-Join Table.View operations: reject an already-canceled consumer before invoking the folding handler, so no connector work or local fallback starts.
+- The regression is grouped with existing Table.View runtime tests; no new file. This is a correctness hardening step, not evidence of a broad capability milestone, so the whole-project estimate is unchanged.
+- Exact-HEAD CI is required; no local test result is claimed.
