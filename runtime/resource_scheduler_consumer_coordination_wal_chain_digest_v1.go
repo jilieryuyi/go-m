@@ -21,7 +21,9 @@ type ResourceRecoveryTaskConsumerWALChainStateV1 struct {
 // New...State creates a stream-specific genesis state. It is not a checkpoint
 // and grants no retention authority.
 func NewResourceRecoveryTaskConsumerWALChainStateV1(streamID string) (ResourceRecoveryTaskConsumerWALChainStateV1, error) {
-	if streamID == "" { return ResourceRecoveryTaskConsumerWALChainStateV1{}, fmt.Errorf("empty WAL chain stream ID") }
+	if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(streamID, false); err != nil {
+		return ResourceRecoveryTaskConsumerWALChainStateV1{}, fmt.Errorf("invalid WAL chain stream ID: %w", err)
+	}
 	var canonical bytes.Buffer
 	canonical.Write(resourceRecoveryTaskConsumerWALChainDomainV1)
 	_ = binary.Write(&canonical, binary.BigEndian, uint64(len(streamID)))
@@ -36,7 +38,10 @@ func AdvanceResourceRecoveryTaskConsumerWALChainStateV1(
 	state ResourceRecoveryTaskConsumerWALChainStateV1,
 	frame ResourceRecoveryTaskConsumerWALFrameV1,
 ) (ResourceRecoveryTaskConsumerWALChainStateV1,error) {
-	if state.StreamID == "" || state.Digest == ([32]byte{}) { return state,fmt.Errorf("invalid WAL chain state") }
+	if err := validateResourceRecoveryTaskConsumerWALStreamIDV1(state.StreamID, false); err != nil {
+		return state, fmt.Errorf("invalid WAL chain state stream ID: %w", err)
+	}
+	if state.Digest == ([32]byte{}) { return state,fmt.Errorf("invalid WAL chain state digest") }
 	if state.ThroughSequence == ^uint64(0) || frame.Sequence != state.ThroughSequence+1 {
 		return state,fmt.Errorf("WAL chain sequence discontinuity: expected %d, got %d",state.ThroughSequence+1,frame.Sequence)
 	}

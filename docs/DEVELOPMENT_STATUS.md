@@ -1615,3 +1615,11 @@
 - Later Anchors must now carry a nonzero predecessor digest. For the immediate next Manifest generation, that digest must exactly match the committed intent's embedded Anchor hash.
 - Extended the existing runtime/resource_scheduler_consumer_coordination_wal_retention_finalize_v1_test.go regression with disconnected and missing-predecessor later-epoch fixtures. No new test file.
 - P10-2691: 4/5 (80%). Exact-head gofmt, focused tests, Unit/Race, Vet, Fuzz, Unicode, Runner-smoke and CI are pending; no pass is claimed. Full ancestry across multiple later epochs is not reconstructible from the single current Anchor record and remains an explicit limitation.
+
+
+## 2026-12-22 continuation — P10-2692 canonical WAL chain stream identities
+
+- The composable chain-digest API previously accepted any nonempty genesis StreamID and only checked nonempty state IDs during advancement. This bypassed the shared WAL identity contract (UTF-8 validity, byte limit, and whitespace/control-character restrictions).
+- Reused validateResourceRecoveryTaskConsumerWALStreamIDV1 in both genesis construction and state advancement. This prevents callers from creating digest states under identities that other WAL APIs reject.
+- Added focused cases to the existing WAL chain digest test file; no additional test file.
+- P10-2692: 3/4 (75%). gofmt, focused tests, Runtime Unit/Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain pending.

@@ -2,6 +2,8 @@ package runtime
 
 import (
 	"bytes"
+	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -28,6 +30,32 @@ func TestWALChainStateV1IsComposableAcrossBatches(t *testing.T) {
 	if err!=nil{t.Fatal(err)}
 	if whole!=batched{t.Fatalf("batch extension differs: whole=%+v batched=%+v",whole,batched)}
 	if whole.ThroughSequence!=3{t.Fatalf("through sequence=%d",whole.ThroughSequence)}
+}
+
+
+
+func TestWALChainStateV1RejectsNonCanonicalStreamIDs(t *testing.T) {
+	for _, streamID := range []string{
+		" leading", "trailing ", "control\x00byte", string([]byte{0xff}),
+		strings.Repeat("x", resourceRecoveryTaskConsumerWALStreamIDMaxBytesV1+1),
+	} {
+		t.Run(fmt.Sprintf("%q", streamID), func(t *testing.T) {
+			if _, err := NewResourceRecoveryTaskConsumerWALChainStateV1(streamID); err == nil {
+				t.Fatalf("non-canonical stream ID %q accepted", streamID)
+			}
+		})
+	}
+}
+
+func TestWALChainStateV1RejectsMalformedStateStreamID(t *testing.T) {
+	state := ResourceRecoveryTaskConsumerWALChainStateV1{
+		StreamID: " invalid", Digest: [32]byte{1},
+	}
+	if _, err := AdvanceResourceRecoveryTaskConsumerWALChainStateV1(
+		state, ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 1, Payload: []byte("frame")},
+	); err == nil {
+		t.Fatal("chain extension accepted a non-canonical state stream ID")
+	}
 }
 
 func TestWALChainStateV1RejectsGapAndTampering(t *testing.T) {

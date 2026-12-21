@@ -2770,3 +2770,12 @@
 - [x] Extend the existing Finalizer committed-retry test with individually valid but disconnected and predecessor-less later Anchor fixtures; no new test file.
 - [ ] Run gofmt, focused Finalizer/Anchor/Intent tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair actionable failures.
 - Status: 4/5 checkpoints complete (80%); source and colocated regressions committed, runner-backed validation pending. Multi-generation ancestry cannot be fully reconstructed from the single retained Anchor file; this guard verifies immediate linkage and rejects missing links for all later epochs.
+
+
+## P10-2692 — Enforce canonical WAL chain stream identities (2026-12-22)
+
+- [x] Audit the chain digest genesis and extension entry points against the shared WAL stream-ID contract.
+- [x] Reuse the canonical validator for genesis IDs and every externally supplied chain state before digest advancement.
+- [x] Add colocated regressions for leading/trailing whitespace, control characters, invalid UTF-8, overlong IDs, and malformed state IDs.
+- [ ] Run gofmt, focused chain-digest/checkpoint/recovery tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair actionable failures.
+- Status: 3/4 checkpoints complete (75%); source and colocated tests committed, runner validation pending.
