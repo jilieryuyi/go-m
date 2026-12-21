@@ -1,3 +1,13 @@
+## P10-2373 — Exact-HEAD validation after cached-lineage scheduling correction (2026-12-21)
+
+- [x] Reconcile the current `main` HEAD and recent commit chain; current HEAD is `071bcaa65875985623798cd8870d8ab2bc855b25`.
+- [x] Review the lineage scheduling correction: reusable cached nodes now terminate dependency traversal for that output, while descendants remain schedulable when another output independently requires them. Regression coverage stays in the existing `runtime/table_lineage_graph_revision_execution_schedule_multi_output_test.go`; no new test file was added.
+- [x] Inspect exact-HEAD Go workflow #24842 (run `50769900341`, push event). It targets the current HEAD but remains Pending; Jobs API returns an empty list, check-runs and combined statuses are empty, and annotations are unavailable (404). This is no execution evidence, not a source failure and not a pass.
+- [ ] Obtain an actual Actions runner; inspect dispatch annotations/rejection and resolve owner-side billing, policy, or GitHub Support causes if needed.
+- [ ] On one exact HEAD, complete gofmt, Unit, Vet, Race, every maintained Fuzz campaign, pinned Unicode validation, and focused lineage/runtime regressions; fix source failures without weakening tests.
+- [ ] Update P10-2370 and close dependent validation debt only after exact-HEAD evidence satisfies `docs/QUALITY_GATES.md`.
+- Status: 3/6 checkpoints complete (50%). The lineage implementation and focused tests are committed; executable validation remains blocked by pending runner dispatch. No gate is claimed as passed.
+
 
 
 ## P10-2372 — Restore exact-HEAD Actions execution and close accumulated validation debt (2026-12-21)
