@@ -1,3 +1,9 @@
+## P10-2265 CI dispatch recheck (2026-12-21)
+
+- Regression-test commit `060d0d61f6f8e6d7a065f5faec03b475c040aea7` currently has no push workflow run returned by the commit-run lookup and no combined status checks.
+- No Actions job or Go test process is available to inspect. Keep validation pending; this is missing dispatch evidence, not a code failure or pass.
+- Continue the iterator lifecycle audit and recheck CI on subsequent main commits; do not pause development or weaken gates.
+
 ## P10-2265 Stream Join closed cleanup diagnostics under cancellation (2026-12-21)
 
 - Extended the existing `runtime/table_join_reservation_close_retry_test.go` with `TestStreamJoinClosedNextPrioritizesPendingEqualityCleanupBeforeCancellation`.
