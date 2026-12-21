@@ -524,3 +524,10 @@
 - Closed a cancellation race after the manager Close gate is acquired: context is rechecked before setting closed and recording manager-close, preventing a canceled waiter that wins the select race from starting a shutdown pass.
 - Extended the existing canceled-waiter test to assert exactly one manager-close audit event (the active caller only). Reused runtime/resource_manager_test.go.
 - Exact-HEAD validation pending.
+
+
+## 2026-12-22 follow-up — P10-2511 ResourcePool close-gate cancellation race
+
+- Found the same gate/cancellation select race in ResourcePool.Close after fixing the manager-level equivalent.
+- Recheck the context after gate acquisition and before changing pool state. Extended the existing canceled-waiter test to verify no additional lifecycle events are emitted by the canceled waiter.
+- Reused runtime/resource_pool_test.go; exact-HEAD validation pending.
