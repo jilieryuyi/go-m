@@ -3,12 +3,15 @@
 - [x] Inspect Go #24980 Unit job and retrieve its complete job log.
 - [x] Confirm the changed-Go formatting gate passed and isolate the failure to the Runtime package; non-Runtime packages reported successful results.
 - [x] Count 530 unique failing Runtime tests and group representative failures into budget/reservation ownership, lazy adapter retry/cancellation, nested M-source pipelines, table/schema conversion, WAL recovery/process behavior, and miscellaneous runtime semantics.
-- [x] Verify failed-run SHA `45793e8` is an ancestor of current main `734b15e`; the seven intervening commits contain docs/workflow changes plus gofmt-only WAL source normalization, not intended runtime semantic changes.
+- [x] Verify failed-run SHA `45793e8` is an ancestor of main; no claim is made that its test failures have been reproduced on later commits.
 - [x] Create Issue #12 to track systematic failure triage; link it from Issue #2 and Issue #3.
+- [x] Reconcile current main at `2ffc735196fc989a2109b0892175ff28a35743f0`; review the two WAL test-only determinism/environment fixes now present in the existing Linux test file.
+- [x] Inspect exact-HEAD Go run `50799457610`: push event for `2ffc735196fc989a2109b0892175ff28a35743f0`; workflow is pending and Jobs API reports zero jobs. This is no execution evidence.
+- [x] Extract representative assertion details from the ancestor Unit log: pending-child cleanup ownership, canceled nested Join/Expand retry, ListBuffer byte accounting, and WAL inode identity. These remain separate failure families, not one proven root cause.
 - [ ] Reproduce representative deterministic failures on exact current main and capture Go/OS/kernel details; separate environment-sensitive WAL/process tests.
-- [ ] Group failures by shared implementation paths, repair root causes without weakening assertions, and keep tests consolidated in existing module test files.
+- [ ] Group failures by shared implementation paths, repair root causes without weakening assertions, and keep tests consolidated in existing same-module test files.
 - [ ] Obtain full Unit, Vet, Race, configured Fuzz, Unicode and runner-smoke results on one exact HEAD.
-- Status: evidence collection and tracking complete (5/8, 63%); runtime repair and exact-HEAD acceptance remain open. No runtime behavior changed in this checkpoint.
+- Status: evidence collection and exact-HEAD reconciliation complete (8/11, 73%); runtime repair and exact-HEAD acceptance remain open. No runtime behavior changed in this documentation checkpoint.
 
 ## P10-2400 — Make WAL formatting workflow a non-mutating exact-SHA check (2026-12-21)
 

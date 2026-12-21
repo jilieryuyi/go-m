@@ -1,11 +1,11 @@
 ## P10-2401 — Runtime Unit baseline triage (2026-12-21)
 
-- Go #24980 now provides real runner execution evidence: smoke, pinned Unicode, changed-Go formatting and Vet passed on ancestor `45793e8`.
-- The Unit job failed with 530 unique Runtime test failures spanning budget/reservation ownership, lazy iterator retry/cancellation, nested M pipelines, table conversion/planning, WAL recovery/process behavior and other runtime semantics.
+- Go #24980 provides real runner evidence on ancestor `45793e8`: changed-Go formatting, Vet, pinned Unicode and Runner/artifact smoke passed; Unit failed with 530 unique Runtime tests.
+- Failure families span budget/reservation ownership, lazy iterator retry/cancellation, nested M pipelines, table conversion/planning, WAL recovery/process behavior and other runtime semantics. The retrieved log confirms concrete failures in pending-child cleanup ownership, Join/Expand retry, ListBuffer byte accounting and inode replacement checks.
 - Added [Issue #12](https://github.com/jilieryuyi/go-m/issues/12) for root-cause grouping and repair.
-- Fixed two confirmed test-only defects: shortened an over-limit Unix socket path, and made three inode-replacement tests deterministic by holding the original inode open across unlink/replacement. Both fixes stay in existing WAL test files; exact-HEAD CI verification is pending. No assertion was weakened and no production runtime code changed.
-- Current main `734b15e` is seven commits ahead; the intervening changes do not intentionally alter Runtime semantics. Exact-HEAD validation is still required.
-- Runner allocation has recovered for some jobs, but complete quality-gate acceptance is blocked by the Unit failures and still-running Race/Fuzz jobs.
+- Fixed two confirmed test-only defects in existing WAL test files: shortened an over-limit Unix socket path, and made three inode-replacement tests deterministic by holding the original inode open across unlink/replacement. No assertion was weakened and no production runtime code changed.
+- Current main is `2ffc735196fc989a2109b0892175ff28a35743f0`; exact-HEAD Go run `50799457610` is Pending with zero jobs. The two WAL test fixes and all other current-head gates remain unverified.
+- Whole-project completion remains **43–53% (central estimate 48%, low confidence)**. This is a diagnostic/validation checkpoint, not a new M-language capability milestone.
 
 ## P10-2400 — WAL formatting gate made non-mutating (2026-12-21)
 

@@ -3,11 +3,12 @@
 - Go #24980 / run `50795376396`, Unit job `156756174956`, targets ancestor `45793e8c752e7d17021b9ca032a9f1fad83f69c0`.
 - Changed-Go formatting check passed; `go test -json -count=1 ./...` failed in `runtime` with 530 unique failing tests. Non-Runtime packages shown in the report completed successfully.
 - Representative failure groups: EvaluationContext budget/reservation ownership; Lazy List/Table cancellation and retry; nested M-source pipelines; table/schema/plan/conversion; WAL directory/journal/crash/process tests; other runtime semantics.
-- `go vet ./...`, pinned Unicode validation, and Runner/artifact smoke passed on that ancestor SHA. Race and fuzz jobs remained in progress at the latest poll.
-- Current main is `734b15e2fa8a50c90250b788b6572248257c8118`, seven commits ahead of the tested ancestor. Those commits are docs/workflow changes plus gofmt-only WAL formatting; no intended Runtime semantic changes. Exact-current-HEAD confirmation is still required.
-- Two test-only environment/determinism defects are isolated: (1) a 110-byte Unix socket path exceeded Linux's 108-byte AF_UNIX limit; fixed using a short unique temp directory in the existing test. (2) three replacement-inode tests unlinked and immediately recreated files, allowing inode-number reuse; they now hold the original file descriptor open across replacement. Both changes are in existing WAL test files; exact-head execution is pending.
+- Retrieved log confirms representative assertions include pending-child cleanup ownership, nested Join/Expand cancellation retry, ListBuffer output-byte charging, and WAL replacement-inode identity. The breadth indicates multiple failure families; a common root cause has not been established.
+- `go vet ./...`, pinned Unicode validation, and Runner/artifact smoke passed on that ancestor SHA. Fuzz campaigns were still executing at the latest captured job snapshot; no final Race result is claimed.
+- Current main at this checkpoint is `2ffc735196fc989a2109b0892175ff28a35743f0`. Exact-HEAD Go run `50799457610` is pending with zero Jobs API records; no current-HEAD quality gate is evidenced as executed.
+- Two test-only environment/determinism defects are fixed in existing WAL tests: (1) a 110-byte Unix socket path exceeded Linux's 108-byte AF_UNIX limit; the test now uses a short unique temp directory. (2) three replacement-inode tests could observe inode-number reuse; they now retain the original file descriptor across replacement. Both fixes still require exact-HEAD CI execution.
 - Tracking: [Issue #12](https://github.com/jilieryuyi/go-m/issues/12). Issue #3 Lazy Table optimization remains gated until the baseline failures are understood and mandatory gates can be executed.
-- This is a real test failure, not a runner-allocation failure. Do not mark the full CI gate as passed.
+- Do not mark the full CI gate as passed; pending/zero-job runs are not validation.
 
 ## P10-2400 — WAL formatter changed to a non-mutating check (2026-12-21)
 
