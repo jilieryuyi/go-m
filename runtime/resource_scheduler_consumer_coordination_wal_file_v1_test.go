@@ -358,17 +358,20 @@ func TestFileResourceRecoveryTaskConsumerWALV1RejectsOversizedIdentitySidecar(t 
 
 
 func TestWALIdentityFailedCreatePreservesPartialSidecar(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "events.wal.identity")
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	path := filepath.Join(t.TempDir(), "events.wal")
+	identityPath := path + ".identity"
+	file, err := os.OpenFile(identityPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil { t.Fatal(err) }
 	partial := []byte("partial identity")
 	if _, err := file.Write(partial); err != nil { t.Fatal(err) }
 	if err := file.Close(); err != nil { t.Fatal(err) }
-	got, err := os.ReadFile(path)
+	if _, err := OpenFileResourceRecoveryTaskConsumerWALV1(path); err == nil || !strings.Contains(err.Error(), "malformed") {
+		t.Fatalf("open with partial identity error=%v, want fail-closed malformed rejection", err)
+	}
+	got, err := os.ReadFile(identityPath)
 	if err != nil { t.Fatalf("partial sidecar was unexpectedly removed: %v", err) }
 	if !bytes.Equal(got, partial) { t.Fatalf("partial sidecar changed: %q", got) }
 }
-
 func TestFileResourceRecoveryTaskConsumerWALV1RejectsNonCanonicalIdentitySidecars(t *testing.T) {
 	for _, tc := range []struct { name string; prefix string; suffix string }{
 		{name: "missing newline", suffix: ""},

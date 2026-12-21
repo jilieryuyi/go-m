@@ -2517,3 +2517,12 @@
 - [x] Add table-driven regression cases to the existing WAL file test file.
 - [ ] Run gofmt, focused WAL file tests, Runtime Unit/Race, Vet and exact-HEAD CI.
 - Status: strict parser and colocated regression committed; runner-backed validation pending.
+
+
+## P10-2666 — Verify fail-closed recovery of partial identity sidecars (2026-12-22)
+
+- [x] Exercise the actual WAL open path with a pre-existing partial identity sidecar.
+- [x] Assert reopen fails as malformed and preserves the exact residue bytes.
+- [x] Keep the regression colocated in the existing WAL file test suite.
+- [ ] Run gofmt, focused WAL file tests, Runtime Unit/Race, Vet and exact-HEAD CI.
+- Status: regression committed; runner-backed validation pending.

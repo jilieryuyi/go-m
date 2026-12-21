@@ -1167,3 +1167,8 @@ A second review found that inode-check-then-remove still allowed a replacement b
 ## 2026-12-22 continuation — canonical WAL identity encoding
 
 The identity sidecar parser now enforces one exact byte representation: 64 lowercase hexadecimal characters followed by LF. Non-canonical whitespace and line-ending variants are rejected to keep identity serialization unambiguous.
+
+
+## 2026-12-22 continuation — partial identity recovery
+
+The partial-sidecar regression now exercises normal WAL reopen: malformed residue blocks startup and remains untouched for explicit operator recovery.

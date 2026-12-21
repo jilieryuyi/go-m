@@ -1408,3 +1408,8 @@
 - WAL identity loading now accepts only the canonical 65-byte representation (64 lowercase hex bytes plus LF), rather than trimming arbitrary surrounding whitespace.
 - Added colocated rejection cases for missing newline, CRLF, and leading/trailing whitespace. No new test file.
 - Local Go validation remains unavailable; exact-HEAD CI status will be checked after push.
+
+
+## 2026-12-22 continuation — P10-2666
+
+- Strengthened the partial identity residue regression to invoke the actual WAL open path. The test now checks fail-closed rejection and byte-for-byte preservation, rather than only checking that a manually-created file exists.
