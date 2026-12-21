@@ -657,3 +657,5 @@
 - Added ResourcePoolEntryCleanupPending; ResourceStatuses now classifies retained zero-reference entries with cleanup callbacks accordingly. Close cancellation restores unattempted entries to CleanupPending, or CleanupFailed if a previous cleanup failure exists. Validate accepts retained pending cleanup only when a cleanup callback exists.
 - Extended TestResourcePoolCloseCancellationRestoresUntouchedIdleEntry to assert CleanupPending, HasCleanup, the Releasing-to-CleanupPending event, and successful Validate before retrying Close.
 - P10-2528: implementation and regression assertion complete; formatting, focused/full tests, vet, race and exact-HEAD CI pending.
+
+- P10-2528 follow-up audit: Stats intentionally does not count CleanupPending as FailedCleanup; ResourceStatuses fixture now separately covers Invalid with no callback and CleanupPending with a callback. No further production changes were needed in Stats, RetryCleanup, or successful Close retry paths. Exact-HEAD validation still pending.
