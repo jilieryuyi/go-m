@@ -158,3 +158,11 @@
 - [x] Add a regression to the existing `runtime/table_join_right_tail_snapshot_lifecycle_test.go`; inject failures in both ledgers, verify the final row is published once, recover one owner at a time, and preserve caller-owned output budget.
 - [ ] Run gofmt, focused Join right-tail lifecycle tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA.
 - Status: 2/3 checkpoints complete (67%); staged final-tail reservation retry regression authored on main, exact-HEAD execution pending.
+
+
+## P10-2452 — LocalGroup final row with concurrent cleanup failures (2026-12-22)
+
+- [x] Trace final-row publication when source EOF is known: the completed result is returned after Close is attempted, while retained reservation and retryable child ownership remain attached independently.
+- [x] Add a regression to the existing `runtime/table_group_lazy_lifecycle_followup_test.go`; combine a failed retained-checkpoint refund with a retryable source Close failure, verify the final row is not lost, both diagnostics remain observable, and explicit Close recovers both owners.
+- [ ] Run gofmt, focused LocalGroup lifecycle tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA.
+- Status: 2/3 checkpoints complete (67%); concurrent final-row cleanup regression authored on main, exact-HEAD execution pending.
