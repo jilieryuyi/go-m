@@ -4157,3 +4157,12 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Pinned Unicode table validation completed successfully. Job `156860557670` obtained a real GitHub-hosted runner, checked out the repository, installed Go 1.22.12, downloaded the pinned UnicodeData source, ran `go run ./tools/genunicode`, and `cmp /tmp/unicode_3_0.go lexer/unicode_3_0.go` passed (job conclusion: success). Diagnostics artifact `17448463334` uploaded.
 - At the latest poll, the other four jobs (Unit, Static analysis + Race, Fuzz, Runner/artifact smoke) remain queued. No result is claimed for them; no source-level failure log is available yet.
 - This is the first confirmed successful gate on this exact SHA, not a full CI pass. Keep P10-2431 and the other runtime work items unverified until the relevant jobs complete.
+
+## 2026-12-21 checkpoint — Runtime validation queue and plan reconciliation
+
+- Reconciled the live `main` ref to `d165ecae0a33a1d5a415a1ebb36f74776d230c34` (status-only commit recording the prior Unicode gate result).
+- Inspected exact-HEAD Go push workflow #25074 / run `50826291928`: status is `pending`; Jobs API returns an empty list and combined commit status has no completed contexts. No Unit, Vet, Race, Fuzz, Unicode, or Runner-smoke result is claimed for this SHA.
+- Confirmed the prior Unicode success belongs only to SHA `53eba75e55c7b0fa53401ef3869a4ddfd33d637a` (run #25073, job `156860557670`). It does not validate the later iterator compile correction or current main.
+- Re-read `.github/workflows/go.yml`: required gates remain Unit (including changed-Go gofmt), Vet + Race, all ten configured fuzz campaigns, pinned Unicode generation/comparison, and Runner/artifact smoke. No gate was weakened or removed.
+- Reconciled outstanding plan items without inflating completion: P10-2431 remains 2/4 (50%); P10-2422 and P10-2421 remain 3/5 (60%); P10-2415 remains 2/4 (50%). Their formatting/focused execution and full exact-HEAD acceptance are still open. Same-module tests remain consolidated in existing files.
+- The current evidence is runner/job scheduling delay, not a source failure. Keep implementation moving, inspect logs when jobs appear, and only repair failures reproduced on the relevant SHA. No speculative Runtime production change is justified by the ancestor-only failure inventory.
