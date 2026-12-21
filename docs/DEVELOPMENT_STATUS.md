@@ -3654,3 +3654,12 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Commit: a540213e0bb77a0b9cac81df5045929d433bf367.
 - Validation remains unverified: latest implementation commit has no associated push run record. Earlier workflow #24924 (50791833389) is still pending with no Jobs API records at inspection and targets an earlier docs checkpoint, not this exact implementation SHA.
 - Next: obtain a runner on the exact HEAD, inspect gofmt and focused cleanup regression first, then all Unit, Vet, Race, Fuzz, Unicode and runner-smoke gates. Do not claim unexecuted tests.
+
+
+## P10-2390 strict JSON fixture re-review (2026-12-21)
+
+- Re-inspected the actual committed test source and found the earlier fixture-correction notes did not match the file: backtick raw strings still escaped structural quotes, so every intended JSON example was malformed before duplicate-key assertions could run.
+- Replaced the cases with valid interpreted Go string literals. The escaped-equivalent-key case contains a literal JSON `\\u0061` escape, so the decoder sees key `a` twice after JSON unescaping. Unique nested JSON is valid; duplicate, case-folded, trailing-value, and truncated-object cases retain their intended inputs.
+- Commit: 12a0e066d9cb11721e10e129cefcad1f482c7f06. An immediately preceding correction attempt (12bac72bbf9e071ebe6af0c6cb11c937212d874e) introduced doubled raw delimiters; it was superseded by the valid interpreted-string correction.
+- No local Go toolchain execution is available. Latest test commit has no associated push run record at inspection; therefore syntax, gofmt and focused parser behavior remain unverified pending hosted runner.
+- Continue by checking the exact latest HEAD workflow allocation and repair any real formatting/compile/test failures without weakening gates.
