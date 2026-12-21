@@ -1,3 +1,13 @@
+## P10-2346 — Repair runtime test compilation failures reported by CI
+
+- [x] Add the missing standard-library errors import to the Linux WAL writer lifecycle test.
+- [x] Remove the unused Group nested-key retry row binding.
+- [x] Replace stale adaptive-decision encoder references with the file-local JSONL fixture encoder.
+- [ ] Run gofmt, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI; fix any follow-up failures.
+- Status: 3/4 checkpoints complete (75%); exact-HEAD validation pending.
+
+See `docs/P10-2346.md`.
+
 ## P10-2345 — Preserve Equality cleanup diagnostics across frame retries
 
 - [x] Reuse the existing staggered Equality cleanup test suite; add a two-frame case with a completed diagnostic in the earlier frame and a retryable child in the later frame.
