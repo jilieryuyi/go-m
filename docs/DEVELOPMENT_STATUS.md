@@ -855,3 +855,10 @@
 - Added TestResourceManagerCloseRecoversSharedDependencyAfterAllParentsDrain to runtime/resource_manager_test.go.
 - Uses primary resources in separate pools sharing one dependency; the dependency cleanup fails once during manager Close and succeeds on recovery. Asserts each primary cleanup runs once, dependency cleanup runs exactly twice, manager closes fully, and Validate succeeds.
 - No production changes or new test files. Exact-HEAD formatting, tests and CI validation pending; P10-2553: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2554 concurrent shared-parent release
+
+- Added TestResourceManagerConcurrentSharedParentReleasesCleanupDependencyOnce to runtime/resource_manager_test.go.
+- Starts two parent lease releases concurrently while they share one dependency, blocks the dependency cleanup callback to detect overlap, and asserts it runs exactly once. Verifies both parent cleanups run once, all releases finish, resource/releasing counts drain, and Validate succeeds.
+- No production changes or new test files. Exact-HEAD formatting, tests and CI validation pending; P10-2554: 2/3 (67%).
