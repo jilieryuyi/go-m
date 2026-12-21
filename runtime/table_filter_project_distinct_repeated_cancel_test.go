@@ -164,3 +164,102 @@ func TestFilterProjectDistinctClosesSourceAfterConsumerCancellation(t *testing.T
 		t.Fatalf("repeated Close replayed work: Next=%d Close=%d, want 1/1", source.nextCalls, source.closeCalls)
 	}
 }
+
+type p2329CancelCloseRetrySource struct {
+	row                    Value
+	nextCalls              int
+	closeCalls             int
+	closeFailuresRemaining int
+}
+
+func (it *p2329CancelCloseRetrySource) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if it.nextCalls == 1 {
+		return it.row, true, nil
+	}
+	return Value{}, false, nil
+}
+
+func (it *p2329CancelCloseRetrySource) Close() error {
+	it.closeCalls++
+	if it.closeFailuresRemaining > 0 {
+		it.closeFailuresRemaining--
+		return errors.New("P10-2329 source cleanup temporarily unavailable")
+	}
+	return nil
+}
+
+// P10-2329 verifies that cancellation followed by a failed explicit Close
+// retains ownership so a second Close can finish upstream cleanup.
+func TestFilterProjectDistinctRetriesCloseAfterCancellationCleanupFailure(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var source *p2329CancelCloseRetrySource
+	row := lazyRecordValue([]LazyRecordField{
+		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(2329), nil
+		})},
+		{Name: "tag", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			cancel()
+			return TextValue("cancelled"), nil
+		})},
+		{Name: "keep", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return LogicalValue(true), nil
+		})},
+	})
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "tag"}, {Name: "keep"}}, func() (TableRowIterator, error) {
+		source = &p2329CancelCloseRetrySource{row: row, closeFailuresRemaining: 1}
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	predicate := FunctionValue(&NativeFunction{
+		Name: "P2329KeepRow",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) { return LogicalValue(true), nil },
+	})
+	filtered, err := table.SelectRowsLazy(predicate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projected, err := filtered.SelectColumnsLazy([]string{"id", "tag"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	distinct, err := projected.DistinctLazy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := distinct.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("Next=(ok=%t, err=%v), want consumer cancellation", ok, nextErr)
+	}
+	if source == nil || source.nextCalls != 1 || source.closeCalls != 0 {
+		t.Fatalf("source after cancellation=%+v, want one read and no close attempt", source)
+	}
+
+	firstCloseErr := iterator.Close()
+	if firstCloseErr == nil || !strings.Contains(firstCloseErr.Error(), "P10-2329 source cleanup temporarily unavailable") {
+		t.Fatalf("first Close=%v, want transient source cleanup error", firstCloseErr)
+	}
+	if source.closeCalls != 1 || source.nextCalls != 1 {
+		t.Fatalf("after first Close: Next=%d Close=%d, want 1/1", source.nextCalls, source.closeCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close retry=%v, want successful cleanup", err)
+	}
+	if source.closeCalls != 2 || source.nextCalls != 1 {
+		t.Fatalf("after cleanup retry: Next=%d Close=%d, want 1/2", source.nextCalls, source.closeCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("terminal Close=%v, want idempotent success", err)
+	}
+	if source.closeCalls != 2 || source.nextCalls != 1 {
+		t.Fatalf("terminal Close replayed source work: Next=%d Close=%d", source.nextCalls, source.closeCalls)
+	}
+}
