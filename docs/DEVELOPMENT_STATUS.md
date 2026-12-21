@@ -3583,3 +3583,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - [x] Corrected all raw-string structural quotes while preserving a single literal `\\u0061` JSON escape in the escaped-equivalent-key case.
 - [ ] Run focused strict-journal tests and all exact-HEAD CI gates; do not mark validation complete until parser cases execute and pass.
 - Status: fixture correction committed; executable validation pending.
+
+
+## P10-2390 Go source quoting correction (2026-12-21)
+
+- [x] Repaired the `fmt.Sprintf` interpreted Go string with escaped structural quotes.
+- [x] Repaired only the backtick raw-string JSON fixtures, removing unnecessary structural quote escapes while retaining the literal JSON `\\u0061` escape.
+- [ ] Verify gofmt and execute focused strict-journal tests, then all exact-HEAD CI gates.
+- Status: source quoting corrected and committed; executable validation pending.
