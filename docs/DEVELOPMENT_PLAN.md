@@ -2892,3 +2892,11 @@
 - Status: 4/5 checkpoints complete (80%); duplicate, non-regular, and mixed-candidate preservation regressions committed, executable validation pending.
 
 - [x] Extend ambiguity coverage to a mixed regular/non-regular duplicate set; confirm every candidate and unrelated empty directory remains untouched.
+
+
+## P10-2704 — Portable quarantine directory discovery (2026-12-22)
+
+- [x] Replace DirEntry.IsDir() checks in both quarantine recovery passes with Lstat-based type detection so filesystems reporting unknown directory-entry types do not hide real quarantine directories.
+- [x] Ensure symlinked quarantine directory entries are not followed; add a colocated regression for real-directory recognition and symlink rejection.
+- [ ] Review filesystem error/race handling and run focused tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (67%); implementation and colocated regression committed, executable validation pending.
