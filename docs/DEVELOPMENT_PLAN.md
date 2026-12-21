@@ -1,3 +1,12 @@
+## P10-2422 — Consolidate value-equality cleanup matrix regressions (2026-12-21)
+
+- [x] Move the deterministic 62-layout mixed cleanup ownership matrix into the existing `runtime/evaluator_value_equality_staggered_cleanup_test.go` module test file.
+- [x] Preserve every mask case, diagnostic-retention assertion, pending-resource ownership check, reservation accounting check, successful retry and idempotent-close assertion.
+- [x] Delete the standalone `runtime/evaluator_value_equality_matrix_cleanup_test.go` file; add only the required `fmt` import to the existing test file.
+- [ ] Run gofmt and focused equality cleanup tests on exact main HEAD.
+- [ ] Complete Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner gates on one exact HEAD; fix actionable failures without weakening assertions.
+- Status: 3/5 checkpoints complete (60%); one same-module test file removed without changing test logic. Formatting, execution and CI acceptance remain open.
+
 ## P10-2421 — Consolidate delayed Table.Buffer lifecycle regressions (2026-12-21)
 
 - [x] Move the retained snapshot-reservation ownership regression into the existing `runtime/stdlib_table_buffer_delayed_test.go`.
