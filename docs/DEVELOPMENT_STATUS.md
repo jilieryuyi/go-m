@@ -1,3 +1,7 @@
+## P10-2319 — Preserve Join source ownership on Group close after cancellation (2026-12-21)
+
+Added a regression to the existing Join→Filter→Group cancellation handoff test file. After the predicate accepts a joined row and cancels the host context, explicit Group Close must close the original Join input source exactly once; repeated Group Close must not replay cleanup. No new test file or production code was added. Executable validation remains pending.
+
 ## P10-2318 — Resume Group Equality through deeper nested tables (2026-12-21)
 
 Added a three-level nested-table Group key regression to the existing Group/Equality retry test file. Cancellation is injected by the deepest left child iterator; retry must finish equality while preserving all four lazy factory instances. No new test file or production code was added. Executable validation remains pending.
