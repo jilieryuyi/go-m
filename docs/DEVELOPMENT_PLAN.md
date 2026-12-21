@@ -1325,6 +1325,6 @@
 ## P10-2529 — ResourceManager retries untouched pending cleanup after cancellation (2026-12-22)
 
 - [x] Trace the manager-to-pool shutdown boundary when a successful cleanup callback cancels the shared context after the pool has snapshotted multiple failed entries.
-- [x] Add a colocated ResourceManager regression: the first sorted cleanup succeeds while canceling shutdown; the untouched entry remains CleanupPending with its callback retained, Validate succeeds, and a later manager Close drains it.
+- [x] Add a colocated ResourceManager regression: the first sorted cleanup succeeds while canceling shutdown; the untouched entry remains CleanupPending with its callback retained, both pool-level and manager-wide Validate succeed, and a later manager Close drains it.
 - [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (67%); cross-layer recovery regression committed, exact-HEAD validation pending.
