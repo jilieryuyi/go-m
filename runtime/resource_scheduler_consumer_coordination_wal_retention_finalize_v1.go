@@ -30,7 +30,9 @@ import (
 func quarantineAndRemoveVerifiedWALSegmentV1(
  path string, segment ResourceRecoveryTaskConsumerWALSegmentV1, expected os.FileInfo,
  renameFile func(string,string) error, removeFile func(string) error,
+ syncDirectory func(string) error,
 ) (bool,error) {
+ if syncDirectory == nil { return false, fmt.Errorf("WAL retention directory sync operation is required") }
  quarantineDir, err := os.MkdirTemp(filepath.Dir(path), ".wal-retention-quarantine-")
  if err != nil { return false, fmt.Errorf("create quarantine directory: %w",err) }
  quarantinePath := filepath.Join(quarantineDir, filepath.Base(path))
@@ -46,10 +48,10 @@ func quarantineAndRemoveVerifiedWALSegmentV1(
  }
  // Make the move durable before unlinking. Both directories participate in
  // the cross-directory rename and must be synchronized independently.
- if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(quarantineDir); err != nil {
+ if err := syncDirectory(quarantineDir); err != nil {
   return false,fmt.Errorf("sync quarantine directory after segment move: %w",err)
  }
- if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(filepath.Dir(path)); err != nil {
+ if err := syncDirectory(filepath.Dir(path)); err != nil {
   return false,fmt.Errorf("sync WAL directory after segment move: %w",err)
  }
  // Re-hash the moved inode itself. The earlier path-based read can race with
@@ -91,13 +93,13 @@ func quarantineAndRemoveVerifiedWALSegmentV1(
  }
  // The unlink changes the quarantine directory, not the WAL root. Persist
  // that namespace update before removing the quarantine directory itself.
- if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(quarantineDir); err != nil {
+ if err := syncDirectory(quarantineDir); err != nil {
   return false,fmt.Errorf("sync quarantine directory after segment unlink: %w",err)
  }
  if err := os.Remove(quarantineDir); err != nil && !errors.Is(err,os.ErrNotExist) {
   return false,fmt.Errorf("remove empty quarantine directory %q: %w",quarantineDir,err)
  }
- if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(filepath.Dir(path)); err != nil {
+ if err := syncDirectory(filepath.Dir(path)); err != nil {
   return false,fmt.Errorf("sync WAL directory after quarantine removal: %w",err)
  }
  return true,nil
@@ -113,7 +115,9 @@ func recoverQuarantinedWALRetentionSegmentV1(
  segment ResourceRecoveryTaskConsumerWALSegmentV1,
  renameFile func(string, string) error,
  removeFile func(string) error,
+ syncDirectory func(string) error,
 ) (bool, error) {
+ if syncDirectory == nil { return false, fmt.Errorf("WAL retention directory sync operation is required") }
  entries, err := os.ReadDir(directory)
  if err != nil { return false, fmt.Errorf("read WAL directory for quarantined segment recovery: %w", err) }
  found := false
@@ -131,13 +135,13 @@ func recoverQuarantinedWALRetentionSegmentV1(
 			if len(quarantinedEntries) == 0 {
 				// A previous process may have unlinked the file but crashed
 				// before syncing this directory. Sync it before retiring it.
-				if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(quarantineDir); err != nil {
+				if err := syncDirectory(quarantineDir); err != nil {
 					return found, fmt.Errorf("sync empty WAL quarantine before retirement: %w", err)
 				}
 				if err := os.Remove(quarantineDir); err != nil && !errors.Is(err, os.ErrNotExist) {
 					return found, fmt.Errorf("retire empty WAL quarantine %q: %w", quarantineDir, err)
 				}
-				if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(directory); err != nil {
+				if err := syncDirectory(directory); err != nil {
 					return found, fmt.Errorf("sync directory after retiring empty WAL quarantine: %w", err)
 				}
 			}
@@ -167,14 +171,14 @@ func recoverQuarantinedWALRetentionSegmentV1(
 		if uint64(len(data)) != segment.ByteSize || sha256.Sum256(data) != segment.SHA256 {
 			return found, fmt.Errorf("quarantined WAL segment %q does not match immutable size and SHA-256", segment.ID)
 		}
-		removed, err := quarantineAndRemoveVerifiedWALSegmentV1(path, segment, info, renameFile, removeFile)
+		removed, err := quarantineAndRemoveVerifiedWALSegmentV1(path, segment, info, renameFile, removeFile, syncDirectory)
 		if err != nil { return found, fmt.Errorf("finish quarantined WAL segment %q: %w", segment.ID, err) }
 		if removed {
 			found = true
 			if err := os.Remove(quarantineDir); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return found, fmt.Errorf("remove recovered empty WAL quarantine %q: %w", quarantineDir, err)
 			}
-			if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(directory); err != nil {
+			if err := syncDirectory(directory); err != nil {
 				return found, fmt.Errorf("sync directory after recovering quarantined WAL segment: %w", err)
 			}
 		}
@@ -376,7 +380,7 @@ func finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1(
 			// The previous process may have crashed after moving this file
 			// into quarantine but before unlinking it. Recover that exact
 			// selected file before treating the original name as removed.
-			if _, recoveryErr := recoverQuarantinedWALRetentionSegmentV1(absolute, segment, renameFile, removeFile); recoveryErr != nil {
+			if _, recoveryErr := recoverQuarantinedWALRetentionSegmentV1(absolute, segment, renameFile, removeFile, syncDirectory); recoveryErr != nil {
 				return fmt.Errorf("recover quarantined retained WAL segment %q: %w", segment.ID, recoveryErr)
 			}
 			continue // absent at both original and verified quarantine paths.
@@ -402,7 +406,7 @@ func finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1(
 		if !os.SameFile(info, current) || !current.Mode().IsRegular() {
 			return fmt.Errorf("retained WAL segment %q changed identity before quarantine", segment.ID)
 		}
-		removed, quarantineErr := quarantineAndRemoveVerifiedWALSegmentV1(path, segment, info, renameFile, removeFile)
+		removed, quarantineErr := quarantineAndRemoveVerifiedWALSegmentV1(path, segment, info, renameFile, removeFile, syncDirectory)
 		if quarantineErr != nil { return fmt.Errorf("finalize retained WAL segment %q: %w", segment.ID, quarantineErr) }
 		if !removed { continue }
 		removedAny = true

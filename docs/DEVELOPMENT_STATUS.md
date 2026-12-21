@@ -1658,3 +1658,10 @@
 - Inspected workflow #25795 job logs. The incremental runtime fuzz campaign and `go vet ./...` both stopped during package setup because `runtime/resource_scheduler_consumer_coordination_wal_manifest_v1_test.go:82` contained a fixture loop at package scope (`expected declaration, found 'for'`). The loop was missing its enclosing test function declaration. Lexer/parser fuzz and pinned Unicode validation passed; runner smoke passed. Unit tests were skipped after package setup failed.
 - Added the missing `TestWALManifestV1RejectsNULInSegmentIdentities` wrapper around the existing fixture loop. Workflow #25795 also reported gofmt failure in `resource_scheduler_consumer_coordination_wal_retention_finalize_v1_test.go`; formatting cleanup remains an explicit follow-up and must be verified by CI.
 - P10-2697: 2/4 (50%); parser defect corrected, formatting and validation pending.
+
+
+## 2026-12-22 continuation — P10-2698 retention durability seam
+
+- Found that `finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1` accepted an injected `syncDirectory`, but its quarantine and crash-recovery helpers called the package-global directory-sync function directly. This bypassed deterministic fault injection exactly at the rename-before-unlink and quarantine-cleanup durability boundaries.
+- Threaded the operation-scoped sync callback through quarantine and recovery helpers; their directory barriers now use the same injected operation as the finalizer. This also means an injected pre-unlink sync failure leaves the moved segment in quarantine for the existing recovery path rather than silently bypassing the fault.
+- P10-2698: 2/4 (50%); implementation committed, tests and CI pending.
