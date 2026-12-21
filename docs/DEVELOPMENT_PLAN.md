@@ -1,6 +1,6 @@
 ## P10-2373 — Exact-HEAD validation after cached-lineage scheduling correction (2026-12-21)
 
-- [x] Reconcile the current `main` HEAD and recent commit chain; current HEAD is `071bcaa65875985623798cd8870d8ab2bc855b25`.
+- [x] Reconcile the current `main` HEAD and recent commit chain; The lineage-fix source checkpoint HEAD was `071bcaa65875985623798cd8870d8ab2bc855b25`; subsequent planning commits and dispatch follow-ups are recorded below.
 - [x] Review the lineage scheduling correction: reusable cached nodes now terminate dependency traversal for that output, while descendants remain schedulable when another output independently requires them. Regression coverage stays in the existing `runtime/table_lineage_graph_revision_execution_schedule_multi_output_test.go`; no new test file was added.
 - [x] Inspect exact-HEAD Go workflow #24842 (run `50769900341`, push event). It targets the current HEAD but remains Pending; Jobs API returns an empty list, check-runs and combined statuses are empty, and annotations are unavailable (404). This is no execution evidence, not a source failure and not a pass.
 - [ ] Obtain an actual Actions runner; inspect dispatch annotations/rejection and resolve owner-side billing, policy, or GitHub Support causes if needed.

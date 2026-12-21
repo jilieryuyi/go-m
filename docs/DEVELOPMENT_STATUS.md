@@ -1,6 +1,6 @@
 ## P10-2373 — Exact-HEAD lineage schedule and Actions checkpoint (2026-12-21)
 
-- Current `main`: `071bcaa65875985623798cd8870d8ab2bc855b25`.
+- Lineage-fix source checkpoint HEAD: `071bcaa65875985623798cd8870d8ab2bc855b25`; subsequent planning commits and dispatch follow-ups are recorded below.
 - The source fix is in `b3d351288833504a4360b98f13f5b20fc0061a25`; stage-order and cached-only-descendant regressions are consolidated in `runtime/table_lineage_graph_revision_execution_schedule_multi_output_test.go` (commits `f15d83a`, `dfaa625`, and fixture completion `071bcaa`). The documentation checkpoint is `edac734e`.
 - Go workflow #24842 (`50769900341`) targets this exact HEAD and is still Pending. Jobs API: empty list. Check-runs: empty. Combined status: pending with no statuses. Run annotations endpoint is unavailable (404). Therefore no job step or quality gate is evidenced as executed.
 - Runs #24838–#24841 are cancelled; they are not test failures or passes. The earlier runner-dispatch issue remains unresolved; no cause is inferred from this pending run.
