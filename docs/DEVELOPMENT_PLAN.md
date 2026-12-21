@@ -1,3 +1,12 @@
+## P10-2281 — Clear recovered Table equality cursor cleanup failures
+
+- [x] Audit the Table equality iterator-open failure path and ownership transition after a failed left-cursor Close.
+- [x] Confirm a retryable Close failure was incorrectly copied into sticky `cleanupErr`, so a later successful cleanup and equal comparison still returned the stale error.
+- [x] Change both initial and subsequent cleanup paths to retain diagnostics only when the cursor reports cleanup complete; retryable failures remain observable on the current call but do not poison a successful retry.
+- [x] Add regression coverage to the existing `runtime/evaluator_value_equality_test.go` using lazy tables whose right iterator factory fails once and whose left cursor cleanup recovers.
+- [ ] Run gofmt, focused equality tests, runtime/full tests, race, vet, fuzz, pinned Unicode checks, and exact-HEAD CI.
+- Status: 4/5 checkpoints complete (80%); production fix committed (`478ffbb7`) and regression committed (`17cf47c1`). Executable validation remains pending.
+
 ## P10-2280 — Deduplicate repeated terminal equality cleanup diagnostics
 
 - [x] Audit terminal equality retry behavior when a nested cursor repeatedly fails cleanup.
