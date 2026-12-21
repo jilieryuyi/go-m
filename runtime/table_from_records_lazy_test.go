@@ -1282,3 +1282,51 @@ func TestRecordsTableIteratorCloseStopsSourceAndPreservesPublishedRows(t *testin
 		t.Fatal("Close retained source records or schema")
 	}
 }
+
+
+// tableRecordsRetryCloseIterator models a source whose first Close fails
+// while retaining resources and whose next Close completes cleanup.
+type tableRecordsRetryCloseIterator struct {
+	closeCalls int
+	failFirst  bool
+	pending    bool
+}
+
+func (it *tableRecordsRetryCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *tableRecordsRetryCloseIterator) Close() error {
+	it.closeCalls++
+	if it.failFirst {
+		it.failFirst = false
+		return errors.New("records source cleanup pending")
+	}
+	it.pending = false
+	return nil
+}
+
+func (it *tableRecordsRetryCloseIterator) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+func TestTableRecordsListStateRetriesPendingSourceClose(t *testing.T) {
+	child := &tableRecordsRetryCloseIterator{failFirst: true, pending: true}
+	state := &tableRecordsListState{iterator: child, closed: true}
+
+	if _, more, err := state.next(NewEvaluationContext(), 0); more || err == nil {
+		t.Fatalf("first closed Next = (more=%t, err=%v), want pending cleanup error", more, err)
+	}
+	if state.iterator != child || child.closeCalls != 1 || !child.pending {
+		t.Fatalf("first cleanup lost child: iterator=%p calls=%d pending=%t", state.iterator, child.closeCalls, child.pending)
+	}
+	// Simulate the source's underlying cleanup condition becoming retryable.
+	child.pending = false
+
+	if _, more, err := state.next(NewEvaluationContext(), 0); err != nil || more {
+		t.Fatalf("retry closed Next = (more=%t, err=%v), want clean EOF", more, err)
+	}
+	if state.iterator != nil || child.closeCalls != 2 {
+		t.Fatalf("successful retry retained child: iterator=%p calls=%d", state.iterator, child.closeCalls)
+	}
+}

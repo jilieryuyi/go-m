@@ -84,3 +84,11 @@
 - [x] Add one regression to the existing `runtime/table_join_stream_test.go` that damages all five independent owner ledgers, verifies the first Close retains every token while attempting every refund, repairs the ledgers, and verifies one retry releases all owners without re-closing the probe source.
 - [ ] Run gofmt, focused Join Close regression, Runtime Unit, full Unit, Vet, Race, Fuzz, Unicode and Runner-smoke on the exact resulting SHA. Keep all CI outcomes tied to their checked-out SHA.
 - Status: 2/3 checkpoints complete (67%); regression authored, exact-HEAD execution pending.
+
+## P10-2443 — ToRecords list adapter retains retryable source cleanup (2026-12-22)
+
+- [x] Trace the lazy Table.ToRecordsWithContext list adapter's EOF and terminal-error cleanup paths.
+- [x] Preserve the source iterator when its Close reports pending cleanup; retry it on subsequent list requests rather than discarding the only owner reference.
+- [x] Add a focused regression to the existing runtime/table_from_records_lazy_test.go; keep the test in the existing records/list adapter suite.
+- [ ] Run gofmt, focused regression, Runtime Unit, full Unit, Vet, Race, Fuzz, Unicode and Runner-smoke on the exact resulting SHA.
+- Status: 3/4 checkpoints complete (75%); regression authored, exact-HEAD execution pending.

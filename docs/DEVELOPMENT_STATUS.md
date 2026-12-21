@@ -39,3 +39,10 @@
 - No production lifecycle behavior was changed; no new test file was created. Test is authored but has not yet been executed locally or by CI.
 - Current base before this change: `b72757ff4f6aff968eb0d9530f6c76a4e830e3d6`. Go #25129 (`50844123335`) still has Unicode passed, Fuzz in progress, and Runner/Static+Race/Unit queued without allocated jobs. These are not completed exact-head results for the new regression.
 - P10-2442: 2/3 (67%).
+
+## 2026-12-22 continuation — P10-2443 ToRecords source cleanup retry
+
+- Fixed tableRecordsListState.closeIterator to use the shared retry-aware child-close helper. A child reporting pending cleanup remains owned instead of being unconditionally detached.
+- Closed list-state requests now retry retained source cleanup before returning EOF. Completed close failures remain cached; transient pending failures remain attempt-local.
+- Added TestTableRecordsListStateRetriesPendingSourceClose to the existing runtime/table_from_records_lazy_test.go; no new test file.
+- Test authored but not executed locally or by CI. P10-2443: 3/4 (75%).

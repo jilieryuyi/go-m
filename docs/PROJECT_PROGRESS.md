@@ -36,3 +36,10 @@
 - Added a consolidated Runtime Join regression for five independent reservation refunds during Close, including failed first attempts, owner-ledger repair, successful retry, and exactly-once child closure. Existing test file reused; no test-file proliferation.
 - No production code changed. Exact-head test execution is still required; the preceding workflow #25129 has not allocated Unit or Race jobs and its Fuzz job remains active.
 - P10-2442: 2/3 (67%).
+
+## 2026-12-22 — P10-2443 ToRecords list adapter cleanup ownership
+
+- Fixed a lost-owner path in tableRecordsListState: source Close errors previously caused unconditional iterator=nil, even when the child explicitly reported pending cleanup.
+- The adapter now retains retryable children and retries cleanup on later list requests after terminal EOF/error. Added one focused regression in the existing records/lazy-table test file.
+- No exact-HEAD test execution is claimed; CI runner allocation remains outstanding.
+- P10-2443: 3/4 (75%).

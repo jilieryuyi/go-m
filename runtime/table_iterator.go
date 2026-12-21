@@ -2045,6 +2045,7 @@ type tableRecordsListState struct {
 	iterator TableRowIterator
 	index    int64
 	closed   bool
+	closeErr error
 }
 
 // diagnosticSnapshot renders at most limit rows through an independent
@@ -2076,12 +2077,11 @@ func (s *tableRecordsListState) diagnosticSnapshot(limit int) ([]Value, bool) {
 }
 
 func (s *tableRecordsListState) closeIterator() error {
-	if s.iterator == nil {
-		return nil
-	}
-	err := invokeTableIteratorClose(s.iterator)
-	s.iterator = nil
-	return err
+	// Retain a child whose cleanup is still pending so a later list request
+	// can retry Close. Completed failures are detached and cached by the
+	// shared helper, while retryable failures remain attempt-local.
+	attemptErr := closeTableIteratorOnceAttempt(&s.iterator, &s.closeErr)
+	return joinTableIteratorCloseErrors(s.closeErr, attemptErr)
 }
 
 // fail closes the active traversal before classifying the failure. A
@@ -2110,6 +2110,11 @@ func (s *tableRecordsListState) next(context *EvaluationContext, requested int64
 		return Value{}, false, fmt.Errorf("Table.ToRecords list cursor mismatch: requested %d, current %d", requested, s.index)
 	}
 	if s.closed {
+		// A prior EOF/terminal path may have failed while the source still
+		// owned retryable resources. Retry that cleanup before reporting EOF.
+		if closeErr := s.closeIterator(); closeErr != nil {
+			return Value{}, false, fmt.Errorf("Table.ToRecords iterator close: %w", closeErr)
+		}
 		return Value{}, false, nil
 	}
 	if s.iterator == nil {
