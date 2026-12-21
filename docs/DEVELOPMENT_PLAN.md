@@ -166,3 +166,11 @@
 - [x] Add a regression to the existing `runtime/table_group_lazy_lifecycle_followup_test.go`; combine a failed retained-checkpoint refund with a retryable source Close failure, verify the final row is not lost, both diagnostics remain observable, and explicit Close recovers both owners.
 - [ ] Run gofmt, focused LocalGroup lifecycle tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA.
 - Status: 2/3 checkpoints complete (67%); concurrent final-row cleanup regression authored on main, exact-HEAD execution pending.
+
+
+## P10-2453 — Validating iterator staged local cleanup (2026-12-22)
+
+- [x] Trace validating iterator Close ownership: child cleanup, schema-index reservation and unpublished normalized-row reservation are three independent obligations with separate retry state.
+- [x] Add a regression to the existing `runtime/table_iterator_test.go`; fail all three obligations, recover the child and each reservation in separate phases, and assert resolved diagnostics do not remain in later attempts.
+- [ ] Run gofmt, focused validating iterator lifecycle tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA.
+- Status: 2/3 checkpoints complete (67%); three-owner staged cleanup regression authored on main, exact-HEAD execution pending.
