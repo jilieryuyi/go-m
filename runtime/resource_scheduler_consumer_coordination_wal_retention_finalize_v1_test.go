@@ -958,3 +958,57 @@ func TestWALRetentionQuarantineRollbackReportsDirectorySyncFailuresV1(t *testing
 		})
 	}
 }
+
+
+func TestWALRetentionQuarantineSetupReportsCleanupFailureV1(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "segment.wal")
+	data := []byte("segment whose quarantine rename fails")
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	renameErr := errors.New("injected quarantine rename failure")
+	cleanupErr := errors.New("injected quarantine directory cleanup failure")
+	removed, err := quarantineAndRemoveVerifiedWALSegmentV1(
+		path,
+		ResourceRecoveryTaskConsumerWALSegmentV1{
+			ID: "setup-cleanup", FileName: filepath.Base(path),
+			ByteSize: uint64(len(data)), SHA256: sha256.Sum256(data),
+		},
+		info,
+		func(string, string) error { return renameErr },
+		func(removePath string) error {
+			if removePath != path && strings.HasPrefix(filepath.Base(removePath), ".wal-retention-quarantine-") {
+				return cleanupErr
+			}
+			return os.Remove(removePath)
+		},
+		syncResourceRecoveryTaskConsumerWALDirectoryV1,
+	)
+	if removed || !errors.Is(err, renameErr) || !errors.Is(err, cleanupErr) {
+		t.Fatalf("setup result removed=%v err=%v, want both rename and cleanup failures", removed, err)
+	}
+	got, readErr := os.ReadFile(path)
+	if readErr != nil || !bytes.Equal(got, data) {
+		t.Fatalf("source segment changed after failed quarantine setup: data=%q err=%v", got, readErr)
+	}
+	entries, readErr := os.ReadDir(dir)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if len(entries) != 2 {
+		t.Fatalf("failed cleanup should leave source plus recoverable empty quarantine directory, got %v", entries)
+	}
+	for _, entry := range entries {
+		if entry.IsDir() && strings.HasPrefix(entry.Name(), ".wal-retention-quarantine-") {
+			quarantined, err := os.ReadDir(filepath.Join(dir, entry.Name()))
+			if err != nil || len(quarantined) != 0 {
+				t.Fatalf("unexpected quarantine contents after failed rename: entries=%v err=%v", quarantined, err)
+			}
+		}
+	}
+}
