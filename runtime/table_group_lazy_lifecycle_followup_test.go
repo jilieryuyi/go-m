@@ -685,3 +685,49 @@ func TestLocalGroupClosedNextPreservesNestedEqualityAndSourceDiagnostics(t *test
 	}
 }
 
+
+
+// P10-2449 verifies that LocalGroup EOF keeps a retryable source cleanup
+// owner attached until an explicit Close retry completes it.
+func TestLocalGroupEOFPreservesRetryableSourceCleanup(t *testing.T) {
+	cleanupErr := errors.New("LocalGroup EOF source cleanup pending")
+	source := &groupSiblingRetryCloseIterator{cause: cleanupErr}
+	iterator := &localGroupStreamingIterator{
+		inner: source,
+		done: true,
+	}
+
+	_, ok, firstErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(firstErr, cleanupErr) {
+		t.Fatalf("first EOF Next=(ok=%t, err=%v), want pending source cleanup", ok, firstErr)
+	}
+	if !iterator.closed || iterator.inner != source || !iterator.tableIteratorCleanupPending() {
+		t.Fatal("LocalGroup EOF lost its pending source cleanup owner")
+	}
+	if source.calls != 1 {
+		t.Fatalf("source Close calls after EOF=%d, want 1", source.calls)
+	}
+
+	_, ok, repeatedErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(repeatedErr, cleanupErr) {
+		t.Fatalf("repeated EOF Next=(ok=%t, err=%v), want pending cleanup diagnostic", ok, repeatedErr)
+	}
+	if source.calls != 1 {
+		t.Fatalf("repeated Next retried source cleanup: calls=%d, want 1", source.calls)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close retry=%v, want successful source cleanup", err)
+	}
+	if iterator.inner != nil || iterator.tableIteratorCleanupPending() {
+		t.Fatal("successful source cleanup retry retained ownership")
+	}
+	if source.calls != 2 {
+		t.Fatalf("source Close calls after retry=%d, want 2", source.calls)
+	}
+
+	_, ok, finalErr := iterator.Next(NewEvaluationContext())
+	if ok || finalErr != nil {
+		t.Fatalf("Next after cleanup retry=(ok=%t, err=%v), want clean EOF", ok, finalErr)
+	}
+}
