@@ -703,13 +703,19 @@ func TestTableJoinCompositeKeysMatchDeterministicNestedLoopOracle(t *testing.T) 
 
 func TestNestedJoinComparerCancellationStopsBeforePublishingMatch(t *testing.T) {
 	left, err := TableFromRecords([]Value{
-		mustRecord(t, RecordField{Name: "key", Value: TextValue("same")}),
+		mustRecord(t,
+			RecordField{Name: "key", Value: TextValue("same")},
+			RecordField{Name: "key2", Value: TextValue("also-same")},
+		),
 	})
 	if err != nil {
 		t.Fatalf("left table: %v", err)
 	}
 	right, err := TableFromRecords([]Value{
-		mustRecord(t, RecordField{Name: "other", Value: TextValue("same")}),
+		mustRecord(t,
+			RecordField{Name: "other", Value: TextValue("same")},
+			RecordField{Name: "other2", Value: TextValue("also-same")},
+		),
 	})
 	if err != nil {
 		t.Fatalf("right table: %v", err)
@@ -727,15 +733,24 @@ func TestNestedJoinComparerCancellationStopsBeforePublishingMatch(t *testing.T) 
 			return NumberFromInt64(0), nil
 		},
 	})
+	subsequentComparerCalls := 0
+	subsequentComparer := FunctionValue(&NativeFunction{
+		Name:       "mustNotRunAfterNestedJoinCancellation",
+		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			subsequentComparerCalls++
+			return NumberFromInt64(0), nil
+		},
+	})
 
 	joined, err := left.NestedJoin(
 		NewEvaluationContextWithContext(hostContext),
 		right,
-		[]string{"key"},
-		[]string{"other"},
+		[]string{"key", "key2"},
+		[]string{"other", "other2"},
 		"matches",
 		JoinKindLeftOuter,
-		[]Value{comparer},
+		[]Value{comparer, subsequentComparer},
 	)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("NestedJoin error = %v, want context cancellation", err)
@@ -744,6 +759,9 @@ func TestNestedJoinComparerCancellationStopsBeforePublishingMatch(t *testing.T) 
 		t.Fatalf("NestedJoin returned a partially published result: %v", joined)
 	}
 	if comparerCalls != 1 {
-		t.Fatalf("comparer calls = %d, want exactly 1", comparerCalls)
+		t.Fatalf("first comparer calls = %d, want exactly 1", comparerCalls)
+	}
+	if subsequentComparerCalls != 0 {
+		t.Fatalf("subsequent comparer calls = %d, want 0 after cancellation", subsequentComparerCalls)
 	}
 }

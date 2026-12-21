@@ -3893,3 +3893,9 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Added a regression in the existing `runtime/table_join_test.go`. The comparer cancels the host context and returns integer zero; the join must surface `context.Canceled`, return no partially published table, and call the comparer exactly once.
 - No production code changed; no new test file created. Exact-HEAD gofmt and test execution await the current Actions run/runner availability.
 - P10-2406: 2/4 (50%). Overall project estimate remains 43-53% (central 48%, low confidence).
+
+
+## P10-2406 coverage refinement (2026-12-21)
+
+- Expanded the existing NestedJoin cancellation regression to two key columns. The first comparer cancels while returning equality; the test asserts context.Canceled, no partial output, exactly one first-comparer call, and zero calls to the second comparer.
+- Kept the regression in runtime/table_join_test.go; no production code or new test file. Exact-HEAD gofmt and execution remain pending.

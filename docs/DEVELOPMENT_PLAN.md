@@ -5230,7 +5230,10 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 ## P10-2406 — Verify NestedJoin comparer cancellation boundary (2026-12-21)
 
 - [x] Inspect the per-key comparer path and confirm it checks host cancellation immediately after user comparer execution, before accepting a match.
-- [x] Add a focused regression to the existing runtime/table_join_test.go: a comparer cancels its host context while returning equality; NestedJoin must return context.Canceled, publish no partial table, and invoke the comparer once.
+- [x] Add a focused regression to the existing runtime/table_join_test.go: the first comparer cancels its host context while returning equality; NestedJoin must return context.Canceled, publish no partial table, invoke the first comparer once, and never invoke the second key comparer.
 - [ ] Confirm gofmt and execute the focused test plus the existing NestedJoin join-kind/comparer suite on exact main HEAD.
 - [ ] Complete the full exact-HEAD Unit, Vet, Race, Fuzz, Unicode and Runner gates; investigate failures without weakening assertions.
 - Status: 2/4 checkpoints complete (50%); test is grouped in the existing table join test file. Exact-HEAD execution is pending.
+
+
+- P10-2406 coverage refinement: expanded the same test to two key columns and two comparer callbacks. It now proves cancellation at the first callback prevents invocation of the subsequent comparer; no additional test file or production change.

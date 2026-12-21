@@ -6748,3 +6748,9 @@ P10-2373 dispatch follow-up (2026-12-21): After the three planning/status commit
 - Added a targeted test to the existing runtime/table_join_test.go for cancellation initiated inside a user-supplied NestedJoin comparer. It asserts context.Canceled, no partial result, and exactly one comparer invocation.
 - This locks down the cancellation check already present in the comparer invocation path; no production change or new test file.
 - Exact-HEAD execution remains pending. Whole-project estimate unchanged at 43-53% (central 48%, low confidence).
+
+
+## P10-2406 comparer cancellation follow-up (2026-12-21)
+
+- Strengthened the existing NestedJoin cancellation test with two key columns and distinct comparer callbacks. Cancellation in the first callback must prevent the second callback from running, in addition to preventing publication of a partial result.
+- Test remains grouped in runtime/table_join_test.go; no new file or production change. Exact-HEAD validation remains pending.
