@@ -5102,3 +5102,15 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Add a regression that replaces the directory immediately after pinning and proves stale-temp cleanup affects only the original directory while replacement content survives.
 - [ ] Run gofmt, focused WAL recovery/journal crash tests and exact-HEAD CI gates; inspect and fix any failures.
 - Status: implementation and regressions committed; execution validation pending.
+
+
+## P10-2396 — Shared pinned-directory WAL recovery and CI follow-through (2026-12-21)
+
+- [x] Pin the recovery parent before acquiring the lifecycle gate; acquire the gate itself with `openat` relative to the same pinned descriptor.
+- [x] Run stale Journal-temp cleanup through that same descriptor and preserve ownership of the handle for subsequent recovery phases.
+- [x] Ensure cleanup directory fsync uses `dir.Sync()` on the pinned descriptor by default, including when the caller's pathname has been replaced.
+- [x] Add regression coverage proving the lifecycle gate and cleanup remain in the original directory and replacement-directory temp files are untouched; exercise the default pinned-directory sync path.
+- [x] Fix the Vet compile error in the Journal writer (`var err error`) identified by workflow #24962.
+- [ ] Obtain formatter execution and exact-HEAD gofmt confirmation; then run focused WAL recovery/journal/temp-cleanup tests, Unit, Vet, Race and Fuzz campaigns; fix all observed failures.
+- [ ] Remove the temporary formatter workflow after it has completed and confirm the normal Go workflow on the formatted source HEAD.
+- Status: code and regression updates committed; exact-HEAD executable validation remains open. Do not count queued jobs or partial runs as complete.
