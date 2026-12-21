@@ -373,6 +373,24 @@ func (p *ResourcePool) releaseEntry(ctx context.Context, entry *resourcePoolEntr
 		p.mu.Unlock()
 		return nil
 	}
+	if entry.cleanup == nil && !entry.creating && !entry.releasing && entry.refs > 0 {
+		// A missing callback is an invariant failure, not a cleanup panic.
+		// Relinquish this lease without invoking user code; once the final
+		// lease is gone, retain the entry as failed so an operator can repair
+		// the callback and use RetryCleanup.
+		failures := resourcePoolEntryValidationFailures(entry.key, entry, p.nextLeaseID)
+		if _, exists := entry.leases[leaseID]; exists && entry.refs == len(entry.leases) {
+			delete(entry.leases, leaseID)
+			entry.refs--
+			if entry.refs == 0 {
+				entry.failed = errors.Join(failures...)
+				p.recordLifecycleEventLocked(entry.key, ResourcePoolEntryActive, ResourcePoolEntryCleanupFailed, entry.failed)
+			}
+			signalResourcePoolEntry(entry)
+		}
+		p.mu.Unlock()
+		return errors.Join(failures...)
+	}
 	if entry.refs <= 0 {
 		p.mu.Unlock()
 		return nil
