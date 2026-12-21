@@ -3766,3 +3766,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Latest Go run #24978 (`50795240326`, SHA `a2bd8738`) is queued with no jobs allocated. Latest formatter run #7 (`50795221406`) is queued with one queued job. This is not validation; runner/concurrency backlog is still preventing exact-HEAD gates from executing.
 - Local Go/gofmt binaries are installed, but a shallow clone attempt failed because the container cannot resolve `github.com`; no local formatting or test execution is claimed.
 - Next: allow the active fuzz campaign to finish, inspect the formatter result and resulting commit, remove the temporary workflow, and run all normal gates on the final formatted HEAD.
+
+
+## P10-2396 CI diagnostic refinement (2026-12-21)
+
+- Re-read the completed logs for Go run #24962 (`50794047226`). Unit formatting gate explicitly reported only `runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_linux_v1.go`; its unit tests were skipped. Vet reported `undefined: err` in the journal writer. The incremental runtime-equivalence fuzz step also failed to build because it compiled the same journal writer and reported the same six `undefined: err` references. This is a compile failure, not a discovered fuzz counterexample. Lexer fuzz (5 minutes) and parser fuzz (1 minute) both completed with PASS before the runtime fuzz build failure.
+- Confirmed current `main` journal writer (`3aebf95d`) contains `var err error` before the `Lstat`/`Open` checks, so the compile defect is fixed in the current tree; #24962 checked out an earlier `main` snapshot (`9d77d714`) and cannot validate that fix.
+- Exact-head formatter run #10 (`50795376437`) remains queued; Go run #24980 (`50795376396`) has been queued with no completed jobs. Older Go runs were cancelled by subsequent pushes. No current-HEAD gofmt, Unit, Vet, Race, or runtime fuzz success is claimed.
+- The formatter is still temporary and must be removed only after a successful formatter execution and commit. Continue tracking the runner queue and then validate the formatted current `main` without weakening gates.
