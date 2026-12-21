@@ -118,8 +118,8 @@ func TestValueEqualityDoesNotTreatTypedNilCallablesAsIdentical(t *testing.T) {
 }
 
 type retryableEqualityCloseIterator struct {
-	calls int
-	pending bool
+	calls    int
+	pending  bool
 	closeErr error
 }
 
@@ -307,7 +307,7 @@ func TestValueEqualityTerminalCleanupRetryErrorsRemainObservable(t *testing.T) {
 
 type panickingEqualityCleanupStateIterator struct {
 	closeCalls int
-	closeErr error
+	closeErr   error
 }
 
 func (it *panickingEqualityCleanupStateIterator) Next(*EvaluationContext) (Value, bool, error) {
