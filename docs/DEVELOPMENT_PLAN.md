@@ -2954,3 +2954,12 @@
 - [x] Add a colocated regression that substitutes the quarantined entry after the move.
 - [ ] Run gofmt, focused Manifest Store tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: 4/5 checkpoints complete (80%); source and regression are committed, executable validation remains open.
+
+
+## P10-2713 — Propagate WAL retention Manifest lock-release failures (2026-12-22)
+
+- [x] Audit retention-specific Manifest CAS against ordinary CAS and read paths; identify the discarded lock-release error.
+- [x] Join lock release and directory-sync failures into the retention CAS return value while preserving any primary persistence error.
+- [x] Add a colocated regression proving the manifest may be installed while a release durability error is still returned.
+- [ ] Run gofmt, focused retention CAS/Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); implementation and regression are committed, executable validation remains open.
