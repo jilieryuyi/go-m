@@ -916,3 +916,12 @@
 - Added TestResourceManagerNilPoolDiagnosticsAndClose to the existing runtime/resource_manager_test.go. No new test file.
 - Commits: 74cc93c3bd04e0baf1d8e1acb86b6b8f10edb39e, cc69a8beb41d9a9f7bf5175326bc0108d77bcb62, c28b4326d4ce18df991e0e2739aa925ccb3727a7.
 - Exact-HEAD formatting/tests and CI validation pending; P10-2569: 4/5 (80%).
+
+
+## 2026-12-22 continuation — P10-2570 ResourcePool nil-entry hardening
+
+- ResourcePool.Stats and Leaks now tolerate nil entries without panic; Stats retains the map entry count.
+- ResourcePool.Close now snapshots nil-entry keys under lock, reports deterministic invariant errors, remains closed, and does not mistake the corrupt entry for successful shutdown.
+- Added TestResourcePoolNilEntryDiagnosticsAndClose to the existing runtime/resource_pool_test.go; no new test file.
+- Commits: 45938c532308b7a2a2a96d1c76c451c066ec06bf and b18f53666c8ec3297362171c9b5496882c077c1d.
+- Exact-HEAD formatting/tests and CI validation pending; P10-2570: 4/5 (80%).
