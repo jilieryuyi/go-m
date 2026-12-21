@@ -31,12 +31,18 @@ type recordsTableIterator struct {
 // but can avoid rebuilding each row through a one-row Table constructor.
 func (*recordsTableIterator) tableRowsAlreadyNormalized() {}
 
+func (it *recordsTableIterator) releaseSource() {
+	it.records = Value{}
+	it.columns = nil
+}
+
 func (it *recordsTableIterator) fail(err error) (Value, bool, error) {
 	if isTransientEvaluationError(err) {
 		return Value{}, false, err
 	}
 	it.closed = true
 	it.terminalErr = err
+	it.releaseSource()
 	return Value{}, false, err
 }
 
@@ -56,6 +62,7 @@ func (it *recordsTableIterator) Next(context *EvaluationContext) (Value, bool, e
 	record, err := it.records.ListItem(context, it.index)
 	if err == ErrListIndexOutOfRange {
 		it.closed = true
+		it.releaseSource()
 		return Value{}, false, nil
 	}
 	if err != nil {
@@ -126,7 +133,11 @@ func (it *recordsTableIterator) Next(context *EvaluationContext) (Value, bool, e
 	return row, true, nil
 }
 
-func (it *recordsTableIterator) Close() error { it.closed = true; return nil }
+func (it *recordsTableIterator) Close() error {
+	it.closed = true
+	it.releaseSource()
+	return nil
+}
 
 // TableFromRecordsValue preserves the original one-argument API and uses the
 // M default MissingField.Error behavior.

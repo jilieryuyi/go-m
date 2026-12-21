@@ -1189,3 +1189,54 @@ func TestLazyAndMaterializedTableIteratorsHaveDistinctStorageOwnership(t *testin
 		t.Fatalf("materialized EOF = (more=%t, err=%v)", more, err)
 	}
 }
+
+
+// Terminal completion must release the source list and schema retained by the
+// iterator. Published rows own their detached record storage independently.
+func TestRecordsTableIteratorReleasesSourceOnEOFAndClose(t *testing.T) {
+	newIterator := func(t *testing.T) *recordsTableIterator {
+		t.Helper()
+		row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+		return &recordsTableIterator{
+			records: ListValue(row),
+			columns: []TableColumn{{Name: "id"}},
+		}
+	}
+
+	t.Run("eof", func(t *testing.T) {
+		iterator := newIterator(t)
+		if _, more, err := iterator.Next(NewEvaluationContext()); err != nil || !more {
+			t.Fatalf("first Next = (more=%t, err=%v), want row", more, err)
+		}
+		if _, more, err := iterator.Next(NewEvaluationContext()); err != nil || more {
+			t.Fatalf("EOF Next = (more=%t, err=%v)", more, err)
+		}
+		if iterator.records.IsValid() || iterator.columns != nil {
+			t.Fatal("EOF retained source records or schema")
+		}
+	})
+
+	t.Run("explicit close", func(t *testing.T) {
+		iterator := newIterator(t)
+		if err := iterator.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if iterator.records.IsValid() || iterator.columns != nil {
+			t.Fatal("Close retained source records or schema")
+		}
+		if err := iterator.Close(); err != nil {
+			t.Fatalf("repeated Close: %v", err)
+		}
+	})
+
+	t.Run("terminal row error", func(t *testing.T) {
+		iterator := newIterator(t)
+		iterator.records = ListValue(NumberFromInt64(1))
+		if _, more, err := iterator.Next(NewEvaluationContext()); more || !errors.Is(err, ErrTypeMismatch) {
+			t.Fatalf("invalid row Next = (more=%t, err=%v), want type mismatch", more, err)
+		}
+		if iterator.records.IsValid() || iterator.columns != nil {
+			t.Fatal("terminal row error retained source records or schema")
+		}
+	})
+}
