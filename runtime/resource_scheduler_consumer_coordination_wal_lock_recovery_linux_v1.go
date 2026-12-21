@@ -151,16 +151,16 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderSyncHooksV1(
 		}
 		now := time.Now().UTC()
 		journal = resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
-			Version            : resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
-			OperationID        : operationID,
-			CreatedAt          : now,
-			UpdatedAt          : now,
-			PreparedAt         : now,
-			MetadataSHA256     : expected.MetadataSHA256,
-			PID                : expected.PID,
-			RecordedStartTicks : expected.RecordedStartTicks,
-			RecordedBootID     : expected.RecordedBootID,
-			Phase              : "prepared",
+			Version:            resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+			OperationID:        operationID,
+			CreatedAt:          now,
+			UpdatedAt:          now,
+			PreparedAt:         now,
+			MetadataSHA256:     expected.MetadataSHA256,
+			PID:                expected.PID,
+			RecordedStartTicks: expected.RecordedStartTicks,
+			RecordedBootID:     expected.RecordedBootID,
+			Phase:              "prepared",
 		}
 		if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath, journal); err != nil {
 			return "", fmt.Errorf("persist WAL recovery intent: %w", err)

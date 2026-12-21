@@ -272,7 +272,6 @@ func TestCleanupStaleWALJournalTempsV1ReportsDirectorySyncFailureAfterRemoval(t 
 	}
 }
 
-
 func TestCleanupStaleWALJournalTempsV1SyncsPartialRemovalBeforeCandidateError(t *testing.T) {
 	dir := t.TempDir()
 	acquireWALCleanupTestGate(t, dir)

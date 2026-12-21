@@ -84,156 +84,315 @@ func TestRecoverWALLockV1QuarantinesProvenExitedOwner(t *testing.T) {
 }
 
 func TestRecoverWALLockV1RejectsLiveAndUnknownOwners(t *testing.T) {
-	for _, tc := range []struct{name string; reader resourceRecoveryTaskConsumerWALProcessIdentityReaderV1}{
-		{name:"live",reader:func(pid int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){return resourceRecoveryTaskConsumerWALProcessIdentityV1{PID:pid,StartTicks:100,BootID:testResourceRecoveryTaskConsumerWALBootIDV1,State:'S'},nil}},
-		{name:"unknown",reader:func(int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){return resourceRecoveryTaskConsumerWALProcessIdentityV1{},os.ErrPermission}},
+	for _, tc := range []struct {
+		name   string
+		reader resourceRecoveryTaskConsumerWALProcessIdentityReaderV1
+	}{
+		{name: "live", reader: func(pid int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+			return resourceRecoveryTaskConsumerWALProcessIdentityV1{PID: pid, StartTicks: 100, BootID: testResourceRecoveryTaskConsumerWALBootIDV1, State: 'S'}, nil
+		}},
+		{name: "unknown", reader: func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+			return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, os.ErrPermission
+		}},
 	} {
-		t.Run(tc.name,func(t *testing.T){
-			path:=filepath.Join(t.TempDir(),"events.wal.lock")
-			writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4242,100)
-			report,err:=inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path,tc.reader)
-			if err!=nil{t.Fatal(err)}
-			if _,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path,report,tc.reader);!errors.Is(err,ErrResourceRecoveryTaskConsumerWALLockRecoveryNotStaleV1){
-				t.Fatalf("recovery error=%v",err)
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "events.wal.lock")
+			writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+			report, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, tc.reader)
+			if err != nil {
+				t.Fatal(err)
 			}
-			if _,err:=os.Stat(path);err!=nil{t.Fatalf("lock changed for %s owner: %v",tc.name,err)}
+			if _, err := recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path, report, tc.reader); !errors.Is(err, ErrResourceRecoveryTaskConsumerWALLockRecoveryNotStaleV1) {
+				t.Fatalf("recovery error=%v", err)
+			}
+			if _, err := os.Stat(path); err != nil {
+				t.Fatalf("lock changed for %s owner: %v", tc.name, err)
+			}
 		})
 	}
 }
 
 func TestRecoverWALLockV1RejectsChangedMetadataAndHardLinks(t *testing.T) {
-	t.Run("changed metadata",func(t *testing.T){
-		path:=filepath.Join(t.TempDir(),"events.wal.lock")
-		writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4242,100)
-		reader:=func(int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){return resourceRecoveryTaskConsumerWALProcessIdentityV1{},errResourceRecoveryTaskConsumerWALProcessNotFoundV1}
-		report,err:=inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path,reader);if err!=nil{t.Fatal(err)}
-		writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4243,101)
-		if _,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path,report,reader);err==nil{t.Fatal("changed lock metadata was accepted")}
+	t.Run("changed metadata", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "events.wal.lock")
+		writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+		reader := func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+			return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, errResourceRecoveryTaskConsumerWALProcessNotFoundV1
+		}
+		report, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4243, 101)
+		if _, err := recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path, report, reader); err == nil {
+			t.Fatal("changed lock metadata was accepted")
+		}
 	})
-	t.Run("hard link",func(t *testing.T){
-		dir:=t.TempDir();path:=filepath.Join(dir,"events.wal.lock")
-		writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4242,100)
-		alias:=filepath.Join(dir,"alias")
-		if err:=os.Link(path,alias);err!=nil{t.Skipf("hard links unavailable: %v",err)}
-		reader:=func(int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){return resourceRecoveryTaskConsumerWALProcessIdentityV1{},errResourceRecoveryTaskConsumerWALProcessNotFoundV1}
-		report,err:=inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path,reader);if err!=nil{t.Fatal(err)}
-		if _,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path,report,reader);err==nil{t.Fatal("hard-linked lock was accepted")}
-		if _,err:=os.Stat(path);err!=nil{t.Fatalf("original lock missing: %v",err)}
-		if _,err:=os.Stat(alias);err!=nil{t.Fatalf("alias missing: %v",err)}
+	t.Run("hard link", func(t *testing.T) {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "events.wal.lock")
+		writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+		alias := filepath.Join(dir, "alias")
+		if err := os.Link(path, alias); err != nil {
+			t.Skipf("hard links unavailable: %v", err)
+		}
+		reader := func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+			return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, errResourceRecoveryTaskConsumerWALProcessNotFoundV1
+		}
+		report, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path, report, reader); err == nil {
+			t.Fatal("hard-linked lock was accepted")
+		}
+		if _, err := os.Stat(path); err != nil {
+			t.Fatalf("original lock missing: %v", err)
+		}
+		if _, err := os.Stat(alias); err != nil {
+			t.Fatalf("alias missing: %v", err)
+		}
 	})
 }
 
 func TestRecoverWALLockV1PreservesBothNamesWhenQuarantineSyncFails(t *testing.T) {
-	dir:=t.TempDir();path:=filepath.Join(dir,"events.wal.lock")
-	writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4242,100)
-	reader:=func(int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){return resourceRecoveryTaskConsumerWALProcessIdentityV1{},errResourceRecoveryTaskConsumerWALProcessNotFoundV1}
-	report,err:=inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path,reader);if err!=nil{t.Fatal(err)}
-	syncErr:=errors.New("injected directory sync failure")
-	quarantine,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(path,report,reader,func(string)error{return syncErr})
-	if !errors.Is(err,syncErr){t.Fatalf("recovery error=%v",err)}
-	if quarantine==""{t.Fatal("quarantine evidence path was not returned")}
-	originalInfo,err:=os.Lstat(path);if err!=nil{t.Fatalf("original lock not retained: %v",err)}
-	quarantineInfo,err:=os.Lstat(quarantine);if err!=nil{t.Fatalf("quarantine link missing: %v",err)}
-	if !os.SameFile(originalInfo,quarantineInfo){t.Fatal("original and quarantine names do not reference same inode")}
-	journalPath:=resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path,report.MetadataSHA256)
-	journal,found,journalErr:=readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
-	if journalErr!=nil{t.Fatal(journalErr)}
-	if !found || journal.Phase!="quarantined"{t.Fatalf("journal after first sync failure: %+v found=%v",journal,found)}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+	reader := func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+		return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, errResourceRecoveryTaskConsumerWALProcessNotFoundV1
+	}
+	report, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	syncErr := errors.New("injected directory sync failure")
+	quarantine, err := recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(path, report, reader, func(string) error { return syncErr })
+	if !errors.Is(err, syncErr) {
+		t.Fatalf("recovery error=%v", err)
+	}
+	if quarantine == "" {
+		t.Fatal("quarantine evidence path was not returned")
+	}
+	originalInfo, err := os.Lstat(path)
+	if err != nil {
+		t.Fatalf("original lock not retained: %v", err)
+	}
+	quarantineInfo, err := os.Lstat(quarantine)
+	if err != nil {
+		t.Fatalf("quarantine link missing: %v", err)
+	}
+	if !os.SameFile(originalInfo, quarantineInfo) {
+		t.Fatal("original and quarantine names do not reference same inode")
+	}
+	journalPath := resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path, report.MetadataSHA256)
+	journal, found, journalErr := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
+	if journalErr != nil {
+		t.Fatal(journalErr)
+	}
+	if !found || journal.Phase != "quarantined" {
+		t.Fatalf("journal after first sync failure: %+v found=%v", journal, found)
+	}
 }
 
 func TestRecoverWALLockV1ReportsFinalDirectorySyncFailure(t *testing.T) {
-	dir:=t.TempDir();path:=filepath.Join(dir,"events.wal.lock")
-	writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4242,100)
-	reader:=func(int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){return resourceRecoveryTaskConsumerWALProcessIdentityV1{},errResourceRecoveryTaskConsumerWALProcessNotFoundV1}
-	report,err:=inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path,reader);if err!=nil{t.Fatal(err)}
-	syncErr:=errors.New("injected final directory sync failure")
-	calls:=0
-	quarantine,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(path,report,reader,func(string)error{calls++;if calls==2{return syncErr};return nil})
-	if !errors.Is(err,syncErr){t.Fatalf("recovery error=%v",err)}
-	if calls!=2{t.Fatalf("directory sync calls=%d want=2",calls)}
-	if _,err:=os.Lstat(path);!errors.Is(err,os.ErrNotExist){t.Fatalf("original lock remains after removal: %v",err)}
-	if _,err:=os.Stat(quarantine);err!=nil{t.Fatalf("quarantine evidence missing: %v",err)}
-	journalPath:=resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path,report.MetadataSHA256)
-	journal,found,journalErr:=readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
-	if journalErr!=nil{t.Fatal(journalErr)}
-	if !found || journal.Phase!="original-removed"{t.Fatalf("journal after final sync failure: %+v found=%v",journal,found)}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+	reader := func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+		return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, errResourceRecoveryTaskConsumerWALProcessNotFoundV1
+	}
+	report, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	syncErr := errors.New("injected final directory sync failure")
+	calls := 0
+	quarantine, err := recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(path, report, reader, func(string) error {
+		calls++
+		if calls == 2 {
+			return syncErr
+		}
+		return nil
+	})
+	if !errors.Is(err, syncErr) {
+		t.Fatalf("recovery error=%v", err)
+	}
+	if calls != 2 {
+		t.Fatalf("directory sync calls=%d want=2", calls)
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("original lock remains after removal: %v", err)
+	}
+	if _, err := os.Stat(quarantine); err != nil {
+		t.Fatalf("quarantine evidence missing: %v", err)
+	}
+	journalPath := resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path, report.MetadataSHA256)
+	journal, found, journalErr := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
+	if journalErr != nil {
+		t.Fatal(journalErr)
+	}
+	if !found || journal.Phase != "original-removed" {
+		t.Fatalf("journal after final sync failure: %+v found=%v", journal, found)
+	}
 }
 
 func TestRecoverWALLockV1QuarantinesPIDReuseAndBootMismatch(t *testing.T) {
-	for _,tc:=range []struct{name string; identity resourceRecoveryTaskConsumerWALProcessIdentityV1; want ResourceRecoveryTaskConsumerWALLockOwnerStateV1}{
-		{name:"pid reused",identity:resourceRecoveryTaskConsumerWALProcessIdentityV1{PID:4242,StartTicks:200,BootID:testResourceRecoveryTaskConsumerWALBootIDV1,State:'S'},want:ResourceRecoveryTaskConsumerWALLockOwnerPIDReusedV1},
-		{name:"boot mismatch",identity:resourceRecoveryTaskConsumerWALProcessIdentityV1{PID:4242,StartTicks:100,BootID:"fedcba98-7654-3210-fedc-ba9876543210",State:'S'},want:ResourceRecoveryTaskConsumerWALLockOwnerBootMismatchV1},
+	for _, tc := range []struct {
+		name     string
+		identity resourceRecoveryTaskConsumerWALProcessIdentityV1
+		want     ResourceRecoveryTaskConsumerWALLockOwnerStateV1
 	}{
-		t.Run(tc.name,func(t *testing.T){
-			dir:=t.TempDir();path:=filepath.Join(dir,"events.wal.lock")
-			writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4242,100)
-			reader:=func(int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){return tc.identity,nil}
-			report,err:=inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path,reader);if err!=nil{t.Fatal(err)}
-			if report.State!=tc.want{t.Fatalf("state=%q want=%q",report.State,tc.want)}
-			quarantine,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path,report,reader);if err!=nil{t.Fatal(err)}
-			if _,err:=os.Stat(quarantine);err!=nil{t.Fatalf("quarantine missing: %v",err)}
-			if _,err:=os.Lstat(path);!errors.Is(err,os.ErrNotExist){t.Fatalf("original lock remains: %v",err)}
+		{name: "pid reused", identity: resourceRecoveryTaskConsumerWALProcessIdentityV1{PID: 4242, StartTicks: 200, BootID: testResourceRecoveryTaskConsumerWALBootIDV1, State: 'S'}, want: ResourceRecoveryTaskConsumerWALLockOwnerPIDReusedV1},
+		{name: "boot mismatch", identity: resourceRecoveryTaskConsumerWALProcessIdentityV1{PID: 4242, StartTicks: 100, BootID: "fedcba98-7654-3210-fedc-ba9876543210", State: 'S'}, want: ResourceRecoveryTaskConsumerWALLockOwnerBootMismatchV1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "events.wal.lock")
+			writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+			reader := func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) { return tc.identity, nil }
+			report, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, reader)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if report.State != tc.want {
+				t.Fatalf("state=%q want=%q", report.State, tc.want)
+			}
+			quarantine, err := recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path, report, reader)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(quarantine); err != nil {
+				t.Fatalf("quarantine missing: %v", err)
+			}
+			if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("original lock remains: %v", err)
+			}
 		})
 	}
 }
 
 func TestRecoverWALLockV1WaitsForWriterLifecycleGate(t *testing.T) {
-	dir:=t.TempDir();path:=filepath.Join(dir,"events.wal.lock")
-	writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4242,100)
-	reader:=func(int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){return resourceRecoveryTaskConsumerWALProcessIdentityV1{},errResourceRecoveryTaskConsumerWALProcessNotFoundV1}
-	report,err:=inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path,reader);if err!=nil{t.Fatal(err)}
-	release,err:=acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(dir);if err!=nil{t.Fatal(err)}
-	result:=make(chan error,1)
-	go func(){_,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path,report,reader);result<-err}()
-	select{
-	case err:=<-result:
-		_ = release()
-		t.Fatalf("recovery entered while writer lifecycle gate was held: %v",err)
-	case <-time.After(75*time.Millisecond):
+	dir := t.TempDir()
+	path := filepath.Join(dir, "events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+	reader := func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+		return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, errResourceRecoveryTaskConsumerWALProcessNotFoundV1
 	}
-	if err:=release();err!=nil{t.Fatal(err)}
-	select{
-	case err:=<-result:if err!=nil{t.Fatalf("recovery after gate release: %v",err)}
-	case <-time.After(2*time.Second):t.Fatal("recovery did not proceed after lifecycle gate release")
+	report, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan error, 1)
+	go func() {
+		_, err := recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path, report, reader)
+		result <- err
+	}()
+	select {
+	case err := <-result:
+		_ = release()
+		t.Fatalf("recovery entered while writer lifecycle gate was held: %v", err)
+	case <-time.After(75 * time.Millisecond):
+	}
+	if err := release(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-result:
+		if err != nil {
+			t.Fatalf("recovery after gate release: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("recovery did not proceed after lifecycle gate release")
 	}
 }
 
 func TestRecoverWALLockV1ResumesAfterFirstDirectorySyncFailure(t *testing.T) {
-	dir:=t.TempDir();path:=filepath.Join(dir,"events.wal.lock")
-	writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4242,100)
-	reader:=func(int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){return resourceRecoveryTaskConsumerWALProcessIdentityV1{},errResourceRecoveryTaskConsumerWALProcessNotFoundV1}
-	report,err:=inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path,reader);if err!=nil{t.Fatal(err)}
-	syncErr:=errors.New("crash-window sync failure")
-	first,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(path,report,reader,func(string)error{return syncErr})
-	if !errors.Is(err,syncErr){t.Fatalf("first recovery error=%v",err)}
-	if first==""{t.Fatal("first recovery did not return quarantine path")}
-	journalPath:=resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path,report.MetadataSHA256)
-	before,found,err:=readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
-	if err!=nil{t.Fatal(err)}
-	if !found || before.Phase!="quarantined" || !validResourceRecoveryTaskConsumerWALLockRecoveryOperationIDV1(before.OperationID){t.Fatalf("invalid pre-retry journal: %+v found=%v",before,found)}
-	retried,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path,report,reader)
-	if err!=nil{t.Fatalf("retry after quarantine creation: %v",err)}
-	if retried!=first{t.Fatalf("retry quarantine=%q first=%q",retried,first)}
-	if _,err:=os.Lstat(path);!errors.Is(err,os.ErrNotExist){t.Fatalf("original lock remains after retry: %v",err)}
-	if _,err:=os.Stat(retried);err!=nil{t.Fatalf("quarantine evidence missing after retry: %v",err)}
-	after,found,err:=readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
-	if err!=nil{t.Fatal(err)}
-	if !found || after.Phase!="complete" || after.OperationID!=before.OperationID{t.Fatalf("operation identity changed across retry: before=%+v after=%+v",before,after)}
-	if after.CreatedAt.IsZero() || after.PreparedAt.IsZero() || after.QuarantinedAt.IsZero() || after.OriginalRemovedAt.IsZero() || after.CompletedAt.IsZero() || after.UpdatedAt.Before(after.CompletedAt){t.Fatalf("incomplete phase timestamps: %+v",after)}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+	reader := func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+		return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, errResourceRecoveryTaskConsumerWALProcessNotFoundV1
+	}
+	report, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	syncErr := errors.New("crash-window sync failure")
+	first, err := recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(path, report, reader, func(string) error { return syncErr })
+	if !errors.Is(err, syncErr) {
+		t.Fatalf("first recovery error=%v", err)
+	}
+	if first == "" {
+		t.Fatal("first recovery did not return quarantine path")
+	}
+	journalPath := resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path, report.MetadataSHA256)
+	before, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !found || before.Phase != "quarantined" || !validResourceRecoveryTaskConsumerWALLockRecoveryOperationIDV1(before.OperationID) {
+		t.Fatalf("invalid pre-retry journal: %+v found=%v", before, found)
+	}
+	retried, err := recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path, report, reader)
+	if err != nil {
+		t.Fatalf("retry after quarantine creation: %v", err)
+	}
+	if retried != first {
+		t.Fatalf("retry quarantine=%q first=%q", retried, first)
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("original lock remains after retry: %v", err)
+	}
+	if _, err := os.Stat(retried); err != nil {
+		t.Fatalf("quarantine evidence missing after retry: %v", err)
+	}
+	after, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !found || after.Phase != "complete" || after.OperationID != before.OperationID {
+		t.Fatalf("operation identity changed across retry: before=%+v after=%+v", before, after)
+	}
+	if after.CreatedAt.IsZero() || after.PreparedAt.IsZero() || after.QuarantinedAt.IsZero() || after.OriginalRemovedAt.IsZero() || after.CompletedAt.IsZero() || after.UpdatedAt.Before(after.CompletedAt) {
+		t.Fatalf("incomplete phase timestamps: %+v", after)
+	}
 }
 
 func TestRecoverWALLockV1ResumesAfterFinalDirectorySyncFailure(t *testing.T) {
-	dir:=t.TempDir();path:=filepath.Join(dir,"events.wal.lock")
-	writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4242,100)
-	reader:=func(int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){return resourceRecoveryTaskConsumerWALProcessIdentityV1{},errResourceRecoveryTaskConsumerWALProcessNotFoundV1}
-	report,err:=inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path,reader);if err!=nil{t.Fatal(err)}
-	syncErr:=errors.New("final sync failure")
-	calls:=0
-	quarantine,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(path,report,reader,func(string)error{calls++;if calls==2{return syncErr};return nil})
-	if !errors.Is(err,syncErr){t.Fatalf("first recovery error=%v",err)}
-	retried,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path,report,reader)
-	if err!=nil{t.Fatalf("retry after original unlink: %v",err)}
-	if retried!=quarantine{t.Fatalf("retry quarantine=%q original=%q",retried,quarantine)}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+	reader := func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+		return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, errResourceRecoveryTaskConsumerWALProcessNotFoundV1
+	}
+	report, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	syncErr := errors.New("final sync failure")
+	calls := 0
+	quarantine, err := recoverFileResourceRecoveryTaskConsumerWALLockWithReaderAndSyncV1(path, report, reader, func(string) error {
+		calls++
+		if calls == 2 {
+			return syncErr
+		}
+		return nil
+	})
+	if !errors.Is(err, syncErr) {
+		t.Fatalf("first recovery error=%v", err)
+	}
+	retried, err := recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path, report, reader)
+	if err != nil {
+		t.Fatalf("retry after original unlink: %v", err)
+	}
+	if retried != quarantine {
+		t.Fatalf("retry quarantine=%q original=%q", retried, quarantine)
+	}
 }
 
 func TestWALRecoveryJournalPhaseUpdatesInheritPersistedTimestampsV1(t *testing.T) {
@@ -297,169 +456,262 @@ func TestWALRecoveryJournalPhaseUpdatesInheritPersistedTimestampsV1(t *testing.T
 }
 
 func TestRecoverWALLockV1WritesDurablePhaseJournal(t *testing.T) {
-	dir:=t.TempDir()
-	path:=filepath.Join(dir,"events.wal.lock")
-	writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4242,100)
-	reader:=func(int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){return resourceRecoveryTaskConsumerWALProcessIdentityV1{},errResourceRecoveryTaskConsumerWALProcessNotFoundV1}
-	report,err:=inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path,reader)
-	if err!=nil{t.Fatal(err)}
-	quarantine,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path,report,reader)
-	if err!=nil{t.Fatal(err)}
-	journalPath:=resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path,report.MetadataSHA256)
-	journal,found,err:=readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
-	if err!=nil{t.Fatal(err)}
-	if !found{t.Fatal("recovery journal not found")}
-	if journal.Phase!="complete"{t.Fatalf("journal phase=%q want complete",journal.Phase)}
-	if journal.QuarantineName!=filepath.Base(quarantine){t.Fatalf("journal quarantine=%q want %q",journal.QuarantineName,filepath.Base(quarantine))}
-	if journal.MetadataSHA256!=report.MetadataSHA256 || journal.PID!=report.PID || journal.RecordedStartTicks!=report.RecordedStartTicks || journal.RecordedBootID!=report.RecordedBootID {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+	reader := func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+		return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, errResourceRecoveryTaskConsumerWALProcessNotFoundV1
+	}
+	report, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quarantine, err := recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path, report, reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	journalPath := resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path, report.MetadataSHA256)
+	journal, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !found {
+		t.Fatal("recovery journal not found")
+	}
+	if journal.Phase != "complete" {
+		t.Fatalf("journal phase=%q want complete", journal.Phase)
+	}
+	if journal.QuarantineName != filepath.Base(quarantine) {
+		t.Fatalf("journal quarantine=%q want %q", journal.QuarantineName, filepath.Base(quarantine))
+	}
+	if journal.MetadataSHA256 != report.MetadataSHA256 || journal.PID != report.PID || journal.RecordedStartTicks != report.RecordedStartTicks || journal.RecordedBootID != report.RecordedBootID {
 		t.Fatal("journal identity differs from inspected lock identity")
 	}
 }
 
 func TestWALRecoveryJournalRejectsSymlinkAndMalformedContent(t *testing.T) {
-	dir:=t.TempDir()
-	target:=filepath.Join(dir,"target")
-	if err:=os.WriteFile(target,[]byte("not a journal"),0600);err!=nil{t.Fatal(err)}
-	link:=filepath.Join(dir,"journal-link")
-	if err:=os.Symlink(target,link);err==nil{
-		if _,_,err:=readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(link);err==nil{t.Fatal("symlink journal was accepted")}
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target")
+	if err := os.WriteFile(target, []byte("not a journal"), 0600); err != nil {
+		t.Fatal(err)
 	}
-	bad:=filepath.Join(dir,"bad-journal")
-	if err:=os.WriteFile(bad,[]byte("{\"version\":1,\"unexpected\":true}"),0600);err!=nil{t.Fatal(err)}
-	if _,_,err:=readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(bad);err==nil{t.Fatal("journal with unknown fields was accepted")}
-	unsafe:=filepath.Join(dir,"unsafe-prepared-journal")
-	payload:=`{"version":1,"metadata_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","pid":4242,"recorded_start_ticks":100,"recorded_boot_id":"01234567-89ab-cdef-0123-456789abcdef","phase":"prepared","quarantine_name":"../outside"}`
-	if err:=os.WriteFile(unsafe,[]byte(payload),0600);err!=nil{t.Fatal(err)}
-	if _,_,err:=readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(unsafe);err==nil{t.Fatal("prepared journal with path traversal name was accepted")}
+	link := filepath.Join(dir, "journal-link")
+	if err := os.Symlink(target, link); err == nil {
+		if _, _, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(link); err == nil {
+			t.Fatal("symlink journal was accepted")
+		}
+	}
+	bad := filepath.Join(dir, "bad-journal")
+	if err := os.WriteFile(bad, []byte("{\"version\":1,\"unexpected\":true}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(bad); err == nil {
+		t.Fatal("journal with unknown fields was accepted")
+	}
+	unsafe := filepath.Join(dir, "unsafe-prepared-journal")
+	payload := `{"version":1,"metadata_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","pid":4242,"recorded_start_ticks":100,"recorded_boot_id":"01234567-89ab-cdef-0123-456789abcdef","phase":"prepared","quarantine_name":"../outside"}`
+	if err := os.WriteFile(unsafe, []byte(payload), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(unsafe); err == nil {
+		t.Fatal("prepared journal with path traversal name was accepted")
+	}
 }
 
 func TestWALRecoveryJournalPreparedPhaseAllowsNoQuarantine(t *testing.T) {
-	path:=filepath.Join(t.TempDir(),"journal")
-	journal:=resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
-		Version:resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
-		MetadataSHA256:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-		PID:4242,
-		RecordedStartTicks:100,
-		RecordedBootID:testResourceRecoveryTaskConsumerWALBootIDV1,
-		Phase:"prepared",
+	path := filepath.Join(t.TempDir(), "journal")
+	journal := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
+		Version:            resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+		MetadataSHA256:     "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		PID:                4242,
+		RecordedStartTicks: 100,
+		RecordedBootID:     testResourceRecoveryTaskConsumerWALBootIDV1,
+		Phase:              "prepared",
 	}
-	if err:=writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path,journal);err!=nil{t.Fatal(err)}
-	got,found,err:=readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path)
-	if err!=nil{t.Fatal(err)}
-	if !found || got.Phase!="prepared" || got.QuarantineName!=""{t.Fatalf("unexpected prepared journal: %+v found=%v",got,found)}
+	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, journal); err != nil {
+		t.Fatal(err)
+	}
+	got, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !found || got.Phase != "prepared" || got.QuarantineName != "" {
+		t.Fatalf("unexpected prepared journal: %+v found=%v", got, found)
+	}
 }
 
 func TestWALRecoveryJournalRejectsMalformedDigest(t *testing.T) {
-	path:=filepath.Join(t.TempDir(),"journal")
-	journal:=resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
-		Version:resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
-		MetadataSHA256:"../../outside",
-		PID:4242,
-		RecordedStartTicks:100,
-		RecordedBootID:testResourceRecoveryTaskConsumerWALBootIDV1,
-		Phase:"prepared",
+	path := filepath.Join(t.TempDir(), "journal")
+	journal := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
+		Version:            resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+		MetadataSHA256:     "../../outside",
+		PID:                4242,
+		RecordedStartTicks: 100,
+		RecordedBootID:     testResourceRecoveryTaskConsumerWALBootIDV1,
+		Phase:              "prepared",
 	}
-	if err:=writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path,journal);err==nil{t.Fatal("malformed digest was accepted")}
-	if _,err:=os.Lstat(path);!errors.Is(err,os.ErrNotExist){t.Fatalf("journal created for invalid digest: %v",err)}
+	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, journal); err == nil {
+		t.Fatal("malformed digest was accepted")
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("journal created for invalid digest: %v", err)
+	}
 }
 
 func TestWALRecoveryRejectsMultipleQuarantineAliases(t *testing.T) {
-	dir:=t.TempDir()
-	path:=filepath.Join(dir,"events.wal.lock")
-	writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4242,100)
-	first:=path+".quarantine.first"
-	second:=path+".quarantine.second"
-	if err:=os.Link(path,first);err!=nil{t.Fatal(err)}
-	if err:=os.Link(path,second);err!=nil{t.Fatal(err)}
-	info,err:=os.Stat(path);if err!=nil{t.Fatal(err)}
-	if _,err:=findResourceRecoveryTaskConsumerWALLockQuarantineLinkV1(path,info,3);err==nil{t.Fatal("multiple quarantine aliases were accepted")}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+	first := path + ".quarantine.first"
+	second := path + ".quarantine.second"
+	if err := os.Link(path, first); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(path, second); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := findResourceRecoveryTaskConsumerWALLockQuarantineLinkV1(path, info, 3); err == nil {
+		t.Fatal("multiple quarantine aliases were accepted")
+	}
 }
 
 func TestRecoverWALLockV1RebuildsMissingQuarantineAfterUncertainJournalSync(t *testing.T) {
-	dir:=t.TempDir()
-	path:=filepath.Join(dir,"events.wal.lock")
-	writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4242,100)
-	reader:=func(int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){return resourceRecoveryTaskConsumerWALProcessIdentityV1{},errResourceRecoveryTaskConsumerWALProcessNotFoundV1}
-	report,err:=inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path,reader)
-	if err!=nil{t.Fatal(err)}
-	journalPath:=resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path,report.MetadataSHA256)
-	journal:=resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
-		Version:resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
-		MetadataSHA256:report.MetadataSHA256,
-		PID:report.PID,
-		RecordedStartTicks:report.RecordedStartTicks,
-		RecordedBootID:report.RecordedBootID,
-		Phase:"quarantined",
-		QuarantineName:filepath.Base(path)+".quarantine.lost",
+	dir := t.TempDir()
+	path := filepath.Join(dir, "events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+	reader := func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+		return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, errResourceRecoveryTaskConsumerWALProcessNotFoundV1
 	}
-	if err:=writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath,journal);err!=nil{t.Fatal(err)}
-	quarantine,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path,report,reader)
-	if err!=nil{t.Fatal(err)}
-	if filepath.Base(quarantine)==journal.QuarantineName{t.Fatal("recovery reused missing quarantine name")}
-	got,found,err:=readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
-	if err!=nil{t.Fatal(err)}
-	if !found || got.Phase!="complete" || got.QuarantineName!=filepath.Base(quarantine){t.Fatalf("journal not reconciled: %+v found=%v",got,found)}
+	report, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	journalPath := resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path, report.MetadataSHA256)
+	journal := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
+		Version:            resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+		MetadataSHA256:     report.MetadataSHA256,
+		PID:                report.PID,
+		RecordedStartTicks: report.RecordedStartTicks,
+		RecordedBootID:     report.RecordedBootID,
+		Phase:              "quarantined",
+		QuarantineName:     filepath.Base(path) + ".quarantine.lost",
+	}
+	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath, journal); err != nil {
+		t.Fatal(err)
+	}
+	quarantine, err := recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path, report, reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(quarantine) == journal.QuarantineName {
+		t.Fatal("recovery reused missing quarantine name")
+	}
+	got, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !found || got.Phase != "complete" || got.QuarantineName != filepath.Base(quarantine) {
+		t.Fatalf("journal not reconciled: %+v found=%v", got, found)
+	}
 }
 
 func TestInspectWALRecoveryJournalV1ReturnsReadOnlyAuditReport(t *testing.T) {
-	dir:=t.TempDir()
-	path:=filepath.Join(dir,"events.wal.lock")
-	writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4242,100)
-	reader:=func(int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){return resourceRecoveryTaskConsumerWALProcessIdentityV1{},errResourceRecoveryTaskConsumerWALProcessNotFoundV1}
-	owner,err:=inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path,reader)
-	if err!=nil{t.Fatal(err)}
-	if _,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path,owner,reader);err!=nil{t.Fatal(err)}
-	report,found,err:=InspectFileResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path,owner.MetadataSHA256)
-	if err!=nil{t.Fatal(err)}
-	if !found{t.Fatal("journal query returned not found")}
-	if report.OperationID=="" || report.Phase!="complete" || report.QuarantineName=="" || report.PID!=owner.PID || report.MetadataSHA256!=owner.MetadataSHA256 {
-		t.Fatalf("unexpected audit report: %+v",report)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+	reader := func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+		return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, errResourceRecoveryTaskConsumerWALProcessNotFoundV1
+	}
+	owner, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path, owner, reader); err != nil {
+		t.Fatal(err)
+	}
+	report, found, err := InspectFileResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, owner.MetadataSHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !found {
+		t.Fatal("journal query returned not found")
+	}
+	if report.OperationID == "" || report.Phase != "complete" || report.QuarantineName == "" || report.PID != owner.PID || report.MetadataSHA256 != owner.MetadataSHA256 {
+		t.Fatalf("unexpected audit report: %+v", report)
 	}
 	if report.CreatedAt.IsZero() || report.PreparedAt.IsZero() || report.QuarantinedAt.IsZero() || report.OriginalRemovedAt.IsZero() || report.CompletedAt.IsZero() {
-		t.Fatalf("audit report is missing phase timestamps: %+v",report)
+		t.Fatalf("audit report is missing phase timestamps: %+v", report)
 	}
-	missing,found,err:=InspectFileResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path,"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
-	if err!=nil{t.Fatal(err)}
-	if found || missing.OperationID!=""{t.Fatalf("unexpected missing journal result: %+v found=%v",missing,found)}
-	if _,_,err:=InspectFileResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path,"../../bad");err==nil{t.Fatal("invalid fingerprint was accepted")}
+	missing, found, err := InspectFileResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if found || missing.OperationID != "" {
+		t.Fatalf("unexpected missing journal result: %+v found=%v", missing, found)
+	}
+	if _, _, err := InspectFileResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, "../../bad"); err == nil {
+		t.Fatal("invalid fingerprint was accepted")
+	}
 }
 
 func TestWALRecoveryJournalRejectsIncompleteCompletedPhase(t *testing.T) {
-	path:=filepath.Join(t.TempDir(),"invalid-complete-journal")
-	journal:=resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
-		Version:resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
-		MetadataSHA256:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-		PID:4242,
-		RecordedStartTicks:100,
-		RecordedBootID:testResourceRecoveryTaskConsumerWALBootIDV1,
-		Phase:"complete",
-		QuarantineName:"events.wal.lock.quarantine.test",
+	path := filepath.Join(t.TempDir(), "invalid-complete-journal")
+	journal := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
+		Version:            resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+		MetadataSHA256:     "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		PID:                4242,
+		RecordedStartTicks: 100,
+		RecordedBootID:     testResourceRecoveryTaskConsumerWALBootIDV1,
+		Phase:              "complete",
+		QuarantineName:     "events.wal.lock.quarantine.test",
 	}
-	if err:=writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path,journal);err==nil{t.Fatal("completed journal without prior phase timestamps was persisted")}
-	if _,err:=os.Lstat(path);!errors.Is(err,os.ErrNotExist){t.Fatalf("invalid completed journal exists: %v",err)}
+	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, journal); err == nil {
+		t.Fatal("completed journal without prior phase timestamps was persisted")
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("invalid completed journal exists: %v", err)
+	}
 }
 
 func TestRecoverWALLockV1MigratesLegacyJournalWithoutLosingRecoveryState(t *testing.T) {
-	dir:=t.TempDir()
-	path:=filepath.Join(dir,"events.wal.lock")
-	writeTestResourceRecoveryTaskConsumerWALLockV1(t,path,4242,100)
-	reader:=func(int)(resourceRecoveryTaskConsumerWALProcessIdentityV1,error){return resourceRecoveryTaskConsumerWALProcessIdentityV1{},errResourceRecoveryTaskConsumerWALProcessNotFoundV1}
-	owner,err:=inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path,reader)
-	if err!=nil{t.Fatal(err)}
-	journalPath:=resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path,owner.MetadataSHA256)
-	legacy:=`{"version":1,"metadata_sha256":"`+owner.MetadataSHA256+`","pid":4242,"recorded_start_ticks":100,"recorded_boot_id":"`+testResourceRecoveryTaskConsumerWALBootIDV1+`","phase":"prepared"}`
-	if err:=os.WriteFile(journalPath,[]byte(legacy),0600);err!=nil{t.Fatal(err)}
-	before,found,err:=InspectFileResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path,owner.MetadataSHA256)
-	if err!=nil{t.Fatal(err)}
-	if !found || before.OperationID!="" || !before.CreatedAt.IsZero(){t.Fatalf("legacy query should not mutate or invent audit fields: %+v",before)}
-	if _,err:=recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path,owner,reader);err!=nil{t.Fatal(err)}
-	after,found,err:=readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
-	if err!=nil{t.Fatal(err)}
-	if !found || after.Version!=resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1 || after.OperationID=="" || !after.TimestampsEstimated || after.Phase!="complete" {
-		t.Fatalf("legacy journal was not migrated and completed: %+v found=%v",after,found)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "events.wal.lock")
+	writeTestResourceRecoveryTaskConsumerWALLockV1(t, path, 4242, 100)
+	reader := func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
+		return resourceRecoveryTaskConsumerWALProcessIdentityV1{}, errResourceRecoveryTaskConsumerWALProcessNotFoundV1
 	}
-	if after.MetadataSHA256!=owner.MetadataSHA256 || after.PID!=owner.PID || after.RecordedStartTicks!=owner.RecordedStartTicks || after.RecordedBootID!=owner.RecordedBootID {
-		t.Fatalf("legacy identity changed during migration: %+v",after)
+	owner, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(path, reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	journalPath := resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path, owner.MetadataSHA256)
+	legacy := `{"version":1,"metadata_sha256":"` + owner.MetadataSHA256 + `","pid":4242,"recorded_start_ticks":100,"recorded_boot_id":"` + testResourceRecoveryTaskConsumerWALBootIDV1 + `","phase":"prepared"}`
+	if err := os.WriteFile(journalPath, []byte(legacy), 0600); err != nil {
+		t.Fatal(err)
+	}
+	before, found, err := InspectFileResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, owner.MetadataSHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !found || before.OperationID != "" || !before.CreatedAt.IsZero() {
+		t.Fatalf("legacy query should not mutate or invent audit fields: %+v", before)
+	}
+	if _, err := recoverFileResourceRecoveryTaskConsumerWALLockWithReaderV1(path, owner, reader); err != nil {
+		t.Fatal(err)
+	}
+	after, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !found || after.Version != resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1 || after.OperationID == "" || !after.TimestampsEstimated || after.Phase != "complete" {
+		t.Fatalf("legacy journal was not migrated and completed: %+v found=%v", after, found)
+	}
+	if after.MetadataSHA256 != owner.MetadataSHA256 || after.PID != owner.PID || after.RecordedStartTicks != owner.RecordedStartTicks || after.RecordedBootID != owner.RecordedBootID {
+		t.Fatalf("legacy identity changed during migration: %+v", after)
 	}
 }
 
@@ -468,10 +720,10 @@ func TestRecoverWALLockV1MigratesLegacyJournalWithoutLosingRecoveryState(t *test
 // not persist timestamps, so all estimates share one migration instant.
 func TestMigrateWALRecoveryJournalV1PreservesEveryLegacyPhase(t *testing.T) {
 	for _, tc := range []struct {
-		phase string
+		phase           string
 		wantQuarantined bool
-		wantRemoved bool
-		wantCompleted bool
+		wantRemoved     bool
+		wantCompleted   bool
 	}{
 		{phase: "prepared"},
 		{phase: "quarantined", wantQuarantined: true},
@@ -480,12 +732,12 @@ func TestMigrateWALRecoveryJournalV1PreservesEveryLegacyPhase(t *testing.T) {
 	} {
 		t.Run(tc.phase, func(t *testing.T) {
 			legacy := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
-				Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalLegacyVersionV1,
-				MetadataSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-				PID: 4242,
+				Version:            resourceRecoveryTaskConsumerWALLockRecoveryJournalLegacyVersionV1,
+				MetadataSHA256:     "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				PID:                4242,
 				RecordedStartTicks: 100,
-				RecordedBootID: testResourceRecoveryTaskConsumerWALBootIDV1,
-				Phase: tc.phase,
+				RecordedBootID:     testResourceRecoveryTaskConsumerWALBootIDV1,
+				Phase:              tc.phase,
 			}
 			if tc.phase != "prepared" {
 				legacy.QuarantineName = "events.wal.lock.quarantine.legacy"
@@ -523,12 +775,12 @@ func TestMigrateWALRecoveryJournalV1PreservesEveryLegacyPhase(t *testing.T) {
 
 func TestMigrateWALRecoveryJournalV1RejectsUnknownPhase(t *testing.T) {
 	legacy := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
-		Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalLegacyVersionV1,
-		MetadataSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-		PID: 4242,
+		Version:            resourceRecoveryTaskConsumerWALLockRecoveryJournalLegacyVersionV1,
+		MetadataSHA256:     "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		PID:                4242,
 		RecordedStartTicks: 100,
-		RecordedBootID: testResourceRecoveryTaskConsumerWALBootIDV1,
-		Phase: "unknown",
+		RecordedBootID:     testResourceRecoveryTaskConsumerWALBootIDV1,
+		Phase:              "unknown",
 	}
 	if _, err := migrateResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(legacy); err == nil {
 		t.Fatal("unknown legacy phase was migrated")
@@ -551,7 +803,7 @@ func (f failingWALRecoveryJournalFileV1) Write(data []byte) (int, error) {
 		return 0, errors.New("injected write failure")
 	}
 	if f.failAt == "short-write" {
-		return len(data)-1, nil
+		return len(data) - 1, nil
 	}
 	return f.resourceRecoveryTaskConsumerWALJournalFileV1.Write(data)
 }
@@ -572,13 +824,13 @@ func (f failingWALRecoveryJournalFileV1) Close() error {
 func validPreparedWALRecoveryJournalFixtureV1() resourceRecoveryTaskConsumerWALLockRecoveryJournalV1 {
 	now := time.Now().UTC()
 	return resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
-		Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+		Version:     resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
 		OperationID: "0123456789abcdef0123456789abcdef",
-		CreatedAt: now, PreparedAt: now, UpdatedAt: now,
+		CreatedAt:   now, PreparedAt: now, UpdatedAt: now,
 		MetadataSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-		PID: 4242, RecordedStartTicks: 100,
+		PID:            4242, RecordedStartTicks: 100,
 		RecordedBootID: testResourceRecoveryTaskConsumerWALBootIDV1,
-		Phase: "prepared",
+		Phase:          "prepared",
 	}
 }
 
@@ -600,10 +852,12 @@ func TestWALRecoveryJournalAtomicWriteFailuresPreserveOldRecordV1(t *testing.T) 
 				if err != nil {
 					return nil, err
 				}
-				return failingWALRecoveryJournalFileV1{resourceRecoveryTaskConsumerWALJournalFileV1:f, failAt:failAt}, nil
+				return failingWALRecoveryJournalFileV1{resourceRecoveryTaskConsumerWALJournalFileV1: f, failAt: failAt}, nil
 			}
-			if failAt == "rename" { ops.Rename = func(string,string) error {
-				return errors.New("injected rename failure") }
+			if failAt == "rename" {
+				ops.Rename = func(string, string) error {
+					return errors.New("injected rename failure")
+				}
 			}
 			if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(path, validPreparedWALRecoveryJournalFixtureV1(), ops); err == nil {
 				t.Fatal("injected failure was not returned")
@@ -676,12 +930,12 @@ func TestRecoverWALLockV1ResumesVisibleV2AfterMigrationDirectorySyncUncertainty(
 	}
 	journalPath := resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(path, owner.MetadataSHA256)
 	legacy := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
-		Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalLegacyVersionV1,
-		MetadataSHA256: owner.MetadataSHA256,
-		PID: owner.PID,
+		Version:            resourceRecoveryTaskConsumerWALLockRecoveryJournalLegacyVersionV1,
+		MetadataSHA256:     owner.MetadataSHA256,
+		PID:                owner.PID,
 		RecordedStartTicks: owner.RecordedStartTicks,
-		RecordedBootID: owner.RecordedBootID,
-		Phase: "prepared",
+		RecordedBootID:     owner.RecordedBootID,
+		Phase:              "prepared",
 	}
 	legacyBytes, err := json.Marshal(legacy)
 	if err != nil {
@@ -727,12 +981,12 @@ func TestWALRecoveryJournalMigrationPreRenameFailurePreservesLegacyAndCanRetryV1
 	dir := t.TempDir()
 	path := filepath.Join(dir, "journal.json")
 	legacy := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
-		Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalLegacyVersionV1,
-		MetadataSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-		PID: 4242,
+		Version:            resourceRecoveryTaskConsumerWALLockRecoveryJournalLegacyVersionV1,
+		MetadataSHA256:     "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		PID:                4242,
 		RecordedStartTicks: 100,
-		RecordedBootID: testResourceRecoveryTaskConsumerWALBootIDV1,
-		Phase: "prepared",
+		RecordedBootID:     testResourceRecoveryTaskConsumerWALBootIDV1,
+		Phase:              "prepared",
 	}
 	legacyBytes, err := json.Marshal(legacy)
 	if err != nil {
@@ -811,7 +1065,7 @@ func TestRecoverWALLockV1ConcurrentCallsAreSerializedAndIdempotent(t *testing.T)
 	start := make(chan struct{})
 	type result struct {
 		path string
-		err error
+		err  error
 	}
 	results := make(chan result, workers)
 	var ready sync.WaitGroup
@@ -831,12 +1085,16 @@ func TestRecoverWALLockV1ConcurrentCallsAreSerializedAndIdempotent(t *testing.T)
 	for i := 0; i < workers; i++ {
 		got := <-results
 		if got.err != nil {
-			t.Errorf("concurrent recovery failed: %v", got.err); continue
+			t.Errorf("concurrent recovery failed: %v", got.err)
+			continue
 		}
 		if got.path == "" {
-			t.Error("successful recovery returned an empty quarantine path"); continue
+			t.Error("successful recovery returned an empty quarantine path")
+			continue
 		}
-		if canonical == "" { canonical = got.path } else if got.path != canonical {
+		if canonical == "" {
+			canonical = got.path
+		} else if got.path != canonical {
 			t.Errorf("concurrent recovery produced multiple quarantine paths: %q and %q", canonical, got.path)
 		}
 	}
@@ -896,9 +1154,9 @@ func TestRecoverWALLockV1RejectsRecordedQuarantineNameOccupiedByOtherInode(t *te
 	}
 	now := time.Now().UTC()
 	journal := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
-		Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+		Version:     resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
 		OperationID: "0123456789abcdef0123456789abcdef",
-		CreatedAt: now, PreparedAt: now, UpdatedAt: now, QuarantinedAt: now,
+		CreatedAt:   now, PreparedAt: now, UpdatedAt: now, QuarantinedAt: now,
 		MetadataSHA256: owner.MetadataSHA256, PID: owner.PID,
 		RecordedStartTicks: owner.RecordedStartTicks, RecordedBootID: owner.RecordedBootID,
 		Phase: "quarantined", QuarantineName: occupiedName,
@@ -965,9 +1223,9 @@ func TestRecoverWALLockV1DoesNotCompleteWhenQuarantineEvidenceIsMissing(t *testi
 	now := time.Now().UTC()
 	quarantineName := filepath.Base(path) + ".quarantine.missing"
 	journal := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
-		Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+		Version:     resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
 		OperationID: "0123456789abcdef0123456789abcdef",
-		CreatedAt: now, PreparedAt: now, UpdatedAt: now, QuarantinedAt: now,
+		CreatedAt:   now, PreparedAt: now, UpdatedAt: now, QuarantinedAt: now,
 		MetadataSHA256: owner.MetadataSHA256, PID: owner.PID,
 		RecordedStartTicks: owner.RecordedStartTicks, RecordedBootID: owner.RecordedBootID,
 		Phase: "quarantined", QuarantineName: quarantineName,
@@ -1013,9 +1271,9 @@ func TestRecoverWALLockV1RejectsOriginalLockReappearingAfterCompleteJournal(t *t
 	}
 	now := time.Now().UTC()
 	journal := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
-		Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+		Version:     resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
 		OperationID: "0123456789abcdef0123456789abcdef",
-		CreatedAt: now, PreparedAt: now, UpdatedAt: now,
+		CreatedAt:   now, PreparedAt: now, UpdatedAt: now,
 		QuarantinedAt: now, OriginalRemovedAt: now, CompletedAt: now,
 		MetadataSHA256: owner.MetadataSHA256, PID: owner.PID,
 		RecordedStartTicks: owner.RecordedStartTicks, RecordedBootID: owner.RecordedBootID,
@@ -1053,13 +1311,13 @@ func TestWALRecoveryJournalRejectsPhaseRegressionV1(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "lock.recovery.json")
 	now := time.Now().UTC()
 	journal := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
-		Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+		Version:     resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
 		OperationID: strings.Repeat("a", 32),
-		CreatedAt: now, UpdatedAt: now, PreparedAt: now,
+		CreatedAt:   now, UpdatedAt: now, PreparedAt: now,
 		MetadataSHA256: strings.Repeat("b", 64),
-		PID: 4242, RecordedStartTicks: 100,
+		PID:            4242, RecordedStartTicks: 100,
 		RecordedBootID: testResourceRecoveryTaskConsumerWALBootIDV1,
-		Phase: "prepared",
+		Phase:          "prepared",
 	}
 	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, journal); err != nil {
 		t.Fatal(err)
@@ -1086,13 +1344,13 @@ func TestWALRecoveryJournalRejectsIdentityAndQuarantineMutationV1(t *testing.T) 
 	path := filepath.Join(t.TempDir(), "lock.recovery.json")
 	now := time.Now().UTC()
 	journal := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
-		Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+		Version:     resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
 		OperationID: strings.Repeat("d", 32),
-		CreatedAt: now, UpdatedAt: now, PreparedAt: now,
+		CreatedAt:   now, UpdatedAt: now, PreparedAt: now,
 		MetadataSHA256: strings.Repeat("e", 64),
-		PID: 4242, RecordedStartTicks: 100,
+		PID:            4242, RecordedStartTicks: 100,
 		RecordedBootID: testResourceRecoveryTaskConsumerWALBootIDV1,
-		Phase: "prepared",
+		Phase:          "prepared",
 	}
 	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, journal); err != nil {
 		t.Fatal(err)
@@ -1126,13 +1384,13 @@ func TestWALRecoveryJournalRejectsUpdatedAtRegressionV1(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "lock.recovery.json")
 	now := time.Now().UTC()
 	journal := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
-		Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+		Version:     resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
 		OperationID: strings.Repeat("9", 32),
-		CreatedAt: now, PreparedAt: now, UpdatedAt: now.Add(time.Hour),
+		CreatedAt:   now, PreparedAt: now, UpdatedAt: now.Add(time.Hour),
 		MetadataSHA256: strings.Repeat("8", 64),
-		PID: 4242, RecordedStartTicks: 100,
+		PID:            4242, RecordedStartTicks: 100,
 		RecordedBootID: testResourceRecoveryTaskConsumerWALBootIDV1,
-		Phase: "prepared",
+		Phase:          "prepared",
 	}
 	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, journal); err != nil {
 		t.Fatal(err)
@@ -1147,13 +1405,13 @@ func TestWALRecoveryJournalRejectsRecordedPhaseTimestampMutationV1(t *testing.T)
 	path := filepath.Join(t.TempDir(), "lock.recovery.json")
 	now := time.Now().UTC()
 	journal := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
-		Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+		Version:     resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
 		OperationID: strings.Repeat("7", 32),
-		CreatedAt: now, PreparedAt: now, UpdatedAt: now,
+		CreatedAt:   now, PreparedAt: now, UpdatedAt: now,
 		MetadataSHA256: strings.Repeat("6", 64),
-		PID: 4242, RecordedStartTicks: 100,
+		PID:            4242, RecordedStartTicks: 100,
 		RecordedBootID: testResourceRecoveryTaskConsumerWALBootIDV1,
-		Phase: "prepared",
+		Phase:          "prepared",
 	}
 	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, journal); err != nil {
 		t.Fatal(err)
@@ -1175,9 +1433,9 @@ func TestWALRecoveryJournalRejectsRecordedPhaseTimestampMutationV1(t *testing.T)
 func TestWALRecoveryJournalRejectsUpdatedAtBeforeRecordedPhaseV1(t *testing.T) {
 	now := time.Now().UTC()
 	cases := []struct {
-		name string
-		phase string
-		quarantined time.Time
+		name            string
+		phase           string
+		quarantined     time.Time
 		originalRemoved time.Time
 	}{
 		{name: "quarantined", phase: "quarantined", quarantined: now.Add(2 * time.Hour)},
@@ -1186,15 +1444,15 @@ func TestWALRecoveryJournalRejectsUpdatedAtBeforeRecordedPhaseV1(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			journal := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
-				Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+				Version:     resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
 				OperationID: strings.Repeat("a", 32),
-				CreatedAt: now, PreparedAt: now, UpdatedAt: now.Add(time.Hour),
+				CreatedAt:   now, PreparedAt: now, UpdatedAt: now.Add(time.Hour),
 				MetadataSHA256: strings.Repeat("b", 64),
-				PID: 4242, RecordedStartTicks: 100,
-				RecordedBootID: testResourceRecoveryTaskConsumerWALBootIDV1,
-				Phase: tc.phase,
-				QuarantineName: "events.wal.lock.quarantine." + strings.Repeat("c", 32),
-				QuarantinedAt: tc.quarantined,
+				PID:            4242, RecordedStartTicks: 100,
+				RecordedBootID:    testResourceRecoveryTaskConsumerWALBootIDV1,
+				Phase:             tc.phase,
+				QuarantineName:    "events.wal.lock.quarantine." + strings.Repeat("c", 32),
+				QuarantinedAt:     tc.quarantined,
 				OriginalRemovedAt: tc.originalRemoved,
 			}
 			path := filepath.Join(t.TempDir(), "lock.recovery.json")
@@ -1208,15 +1466,15 @@ func TestWALRecoveryJournalRejectsUpdatedAtBeforeRecordedPhaseV1(t *testing.T) {
 func TestReadWALRecoveryJournalRejectsUpdatedAtBeforeRecordedPhaseV1(t *testing.T) {
 	now := time.Now().UTC()
 	journal := resourceRecoveryTaskConsumerWALLockRecoveryJournalV1{
-		Version: resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
+		Version:     resourceRecoveryTaskConsumerWALLockRecoveryJournalVersionV1,
 		OperationID: strings.Repeat("d", 32),
-		CreatedAt: now, PreparedAt: now, UpdatedAt: now.Add(time.Hour),
+		CreatedAt:   now, PreparedAt: now, UpdatedAt: now.Add(time.Hour),
 		MetadataSHA256: strings.Repeat("e", 64),
-		PID: 4242, RecordedStartTicks: 100,
+		PID:            4242, RecordedStartTicks: 100,
 		RecordedBootID: testResourceRecoveryTaskConsumerWALBootIDV1,
-		Phase: "quarantined",
+		Phase:          "quarantined",
 		QuarantineName: "events.wal.lock.quarantine." + strings.Repeat("f", 32),
-		QuarantinedAt: now.Add(2 * time.Hour),
+		QuarantinedAt:  now.Add(2 * time.Hour),
 	}
 	data, err := json.Marshal(journal)
 	if err != nil {
