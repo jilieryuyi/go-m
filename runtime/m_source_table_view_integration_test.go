@@ -374,7 +374,7 @@ func TestMSourceTableViewOnSortRejectsIncompatibleSchemaAndFallsBack(t *testing.
 		wrong = Table.FromRecords({[id = "wrong schema"]}),
 		view = Table.View(base, [OnSort = (criteria as list) => wrong])
 	in
-		Table.FirstValue(Table.ToRows(Table.Sort(view, {{"id", Order.Ascending}}))){0}`
+		Table.FirstValue(Table.Sort(view, {{"id", Order.Ascending}}))[id]`
 	value := evaluateMSourceWithStandardLibrary(t, source)
 	if value.String() != "1" {
 		t.Fatalf("OnSort incompatible-schema fallback result=%v, want 1", value)
