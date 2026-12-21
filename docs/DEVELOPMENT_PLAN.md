@@ -2989,6 +2989,7 @@
 ## P10-2717 — Repair WAL runtime package build regressions found by CI (2026-12-22)
 
 - [x] Inspect the failed Unit tests job and identify independent compile-time regressions: duplicate manifest-reader interface declarations, mismatched rename callback signature, stale retention-fence validator symbol, and an invalid embedded-field test fixture.
-- [x] Rename the segment-retention loader interface to avoid colliding with the manifest file-reader interface; correct the manifest temp quarantine rename callback type; call the existing retention-directory validator; and fix the lock test's embedded-field initializer.
+- [x] Rename both the segment-retention loader interface declaration and its BuildSegmentRetentionProof parameter to avoid colliding with the manifest file-reader interface; correct the manifest temp quarantine rename callback type; call the existing retention-directory validator; and fix the lock test's embedded-field initializer.
+- [x] Re-audit all affected declarations and call sites after the first repair pass; catch and fix the remaining duplicate interface declaration that the initial parameter-only rename had left behind.
 - [ ] Verify the runtime package compiles and run focused WAL retention tests, full Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix any additional compiler or test failures.
 - Status: 2/3 checkpoints complete (67%); CI-identified build errors patched on main, verification pending a fresh runner result.
