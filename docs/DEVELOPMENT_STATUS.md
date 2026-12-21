@@ -1702,3 +1702,7 @@
 - Corrected an existing direct recovery-helper test invocation to pass the required directory-sync callback (the helper signature had changed in P10-2698).
 - Added a colocated test that injects both rename and cleanup failures, checks both with `errors.Is`, and verifies original segment bytes remain intact while the empty quarantine directory remains observable for recovery.
 - P10-2701: 4/5 (80%). Formatting and executable validation remain pending; no test pass is claimed.
+
+
+- Follow-up test audit: after directory removals joined the same injected remover, narrowed the existing “second unlink” fault callback to count only `.wal` paths. This preserves the original test's intent (failure on the second segment unlink) rather than accidentally failing quarantine-directory retirement.
+- P10-2701: 5/6 (83%); executable validation remains pending.
