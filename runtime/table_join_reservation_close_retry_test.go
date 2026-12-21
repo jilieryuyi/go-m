@@ -577,3 +577,64 @@ func TestStreamJoinCachesEqualityRetryDiagnosticAcrossOutputReservationRecovery(
 		t.Fatalf("terminal Close() replayed equality cleanup: calls=%d, want 2", child.calls)
 	}
 }
+
+// Closed Next must replay a pending nested equality cleanup diagnostic without
+// attempting cleanup itself. After explicit Close completes the retry, both
+// Close and Next must expose the completed diagnostic consistently.
+func TestStreamJoinClosedNextReplaysEqualityCleanupDiagnosticAcrossRetry(t *testing.T) {
+	cleanupFailure := errors.New("nested equality cleanup still pending")
+	retryDiagnostic := errors.New("nested equality cleanup completed with diagnostic")
+	ctx := NewEvaluationContext()
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(valueEqualityPairRetainedBytes); err != nil {
+		t.Fatalf("reserve equality frame: %v", err)
+	}
+	child := &joinEqualityDiagnosticRetryIterator{
+		pending:  true,
+		firstErr: cleanupFailure,
+		retryErr: retryDiagnostic,
+	}
+	equality := &valueEqualityState{
+		pending:            []valueEqualityPair{{leftTableIterator: child}},
+		pendingReservation: reservation,
+	}
+	iterator := &streamJoinIterator{pendingEquality: equality}
+
+	if err := iterator.Close(); !errors.Is(err, cleanupFailure) {
+		t.Fatalf("first Close() = %v, want pending equality cleanup failure", err)
+	}
+	_, ok, firstNextErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(firstNextErr, cleanupFailure) {
+		t.Fatalf("first closed Next() = (ok=%t, err=%v), want pending cleanup diagnostic", ok, firstNextErr)
+	}
+	_, ok, repeatedNextErr := iterator.Next(NewEvaluationContext())
+	if ok || repeatedNextErr != firstNextErr {
+		t.Fatalf("repeated closed Next() error = %v, want stable error identity %v", repeatedNextErr, firstNextErr)
+	}
+	if child.calls != 1 || iterator.pendingEquality != equality ||
+		reservation.Bytes() != valueEqualityPairRetainedBytes {
+		t.Fatalf("closed Next retried or lost cleanup ownership: calls=%d equality=%p bytes=%d",
+			child.calls, iterator.pendingEquality, reservation.Bytes())
+	}
+
+	if err := iterator.Close(); !errors.Is(err, retryDiagnostic) {
+		t.Fatalf("retry Close() = %v, want completed equality diagnostic", err)
+	}
+	if errors.Is(iterator.closedResultErr, cleanupFailure) ||
+		iterator.pendingEquality != nil || child.calls != 2 ||
+		reservation.Bytes() != 0 || ctx.BytesConsumed() != 0 {
+		t.Fatalf("completed cleanup state: cached=%v equality=%p calls=%d reservation=%d context=%d",
+			iterator.closedResultErr, iterator.pendingEquality, child.calls,
+			reservation.Bytes(), ctx.BytesConsumed())
+	}
+	_, ok, finalNextErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(finalNextErr, retryDiagnostic) {
+		t.Fatalf("closed Next after retry = (ok=%t, err=%v), want completed diagnostic", ok, finalNextErr)
+	}
+	if finalNextErr != iterator.closedResultErr {
+		t.Fatalf("closed Next error identity = %p, cached result = %p", finalNextErr, iterator.closedResultErr)
+	}
+	if child.calls != 2 {
+		t.Fatalf("closed Next replayed child cleanup: calls=%d, want 2", child.calls)
+	}
+}
