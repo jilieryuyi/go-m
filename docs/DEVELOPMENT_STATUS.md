@@ -3175,3 +3175,10 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Remaining distinct Race failures include MatchingRows callback/key-selector resumability, NestedJoin cancellation cleanup, Table lineage cancellation, zero-row Join schema, window iterator cleanup, and other resource-accounting assertions. These are tracked under P10-2370 rather than being conflated with P10-2369.
 - Current main before this correction: `3693a48ae841c383d88a6a3fda6414d02a0b8c05`. The latest run #24811 / `50761425182` targets that old HEAD and is Pending with zero jobs; run #24806 / `50760183625` is still executing on older `f9da9bd3ef3e858c09296d7df403d3f6c60c04cb`. Neither validates this correction.
 - No local Go test/gofmt execution is claimed. The corrected test awaits exact-HEAD CI.
+
+
+### P10-2370 follow-up — repair transient-read test fixture
+
+- The Race log also showed `TestFusedDistinctIteratorsKeepSourceOpenForTransientReadError` returning an invalid row identity after retry. Inspection found the shared lifecycle builders intentionally omit projection metadata; the test then asserted the `id` of a projected row without configuring any projected columns.
+- Updated the existing test setup to set `names = []string{"id"}` on each of the three projected Distinct iterator variants before running the transient-read/retry assertion. This keeps the source retry contract and identity assertion intact; it does not change production code or weaken assertions.
+- P10-2370 now has two test-fixture/sequence corrections committed across the existing consolidated predicate-order and lifecycle test files. Focused tests and current-HEAD CI remain pending.

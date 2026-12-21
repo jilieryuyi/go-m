@@ -4647,7 +4647,8 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 ## P10-2370 — Runtime Race-suite semantic regression triage
 
 - [ ] Reproduce the remaining Runtime Race-suite failures on one exact HEAD and group them by operator/module rather than patching unrelated tests together.
-- [ ] Correct the fused/nested Filter predicate-error test to consume the first accepted row before asserting the later row's callback error.
+- [x] Correct the fused/nested Filter predicate-error test to consume the first accepted row before asserting the later row's callback error.
+- [x] Configure the existing transient source-read retry test with the projected `id` column before asserting the returned row identity.
 - [ ] Investigate transient source-read retry and cancellation state in Distinct/fused iterator variants; preserve pending rows and exactly-once source cleanup.
 - [ ] Triage MatchingRows comparer/key-selector retry state and NestedJoin cancellation/resource ownership.
 - [ ] Triage Table lineage cancellation/error wrapping and zero-row schema nullability separately from runtime iterator lifecycle.

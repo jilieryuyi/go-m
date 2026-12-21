@@ -267,6 +267,17 @@ func TestFusedDistinctIteratorsKeepSourceOpenForTransientReadError(t *testing.T)
 				rows: []Value{row},
 			}
 			iterator := builder.build(source)
+			// These lifecycle builders intentionally omit projection metadata for
+			// their close-only cases. This test asserts the emitted row's identity,
+			// so configure the projected id column explicitly.
+			switch it := iterator.(type) {
+			case *projectDistinctTableIterator:
+				it.names = []string{"id"}
+			case *filterProjectDistinctTableIterator:
+				it.names = []string{"id"}
+			case *filterThenProjectDistinctTableIterator:
+				it.names = []string{"id"}
+			}
 
 			if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, context.Canceled) {
 				t.Fatalf("first Next = (ok=%t, err=%v), want transient cancellation", ok, err)
