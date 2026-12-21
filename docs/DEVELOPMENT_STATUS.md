@@ -3,7 +3,7 @@
 - Added `TestValueEqualityTableChildReservationFailurePreservesBufferedRows` to the existing `runtime/evaluator_value_equality_generator_table_chain_test.go`.
 - The regression exhausts the byte budget only at the child-frame reservation boundary after both Table iterators have produced a row. It asserts both rows remain buffered, the parent index remains zero, and the failed reservation has no retained byte balance; a healthy Context must resume without rereading either row and finish with exactly one EOF probe and Close per cursor.
 - Test commit: `7073e12ff0ce340980299c69e59fe38c73320f5c`.
-- P10-2283 is now 4/5 checkpoints (80%); execution/CI validation remains pending. No new test file was added.
+- P10-2283 is now 4/5 checkpoints (80%); execution/CI validation remains pending. No new test file was added. The previous Go workflow #24463 (triggered by earlier HEAD `f293633c`) has since completed as `cancelled`, with no jobs available; the current HEAD has no associated push run or combined-status checks.
 
 ## P10-2283 — Table equality parent cursor accounting (2026-12-21)
 
