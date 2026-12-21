@@ -62,10 +62,10 @@ func ValidateResourceRecoveryTaskConsumerWALManifestV1(manifest ResourceRecovery
 	ids, names := make(map[string]struct{}, len(manifest.Segments)), make(map[string]struct{}, len(manifest.Segments))
 	var previousLast uint64
 	for i, segment := range manifest.Segments {
-		if segment.ID == "" || strings.ContainsAny(segment.ID, "/\\\\") || segment.ID == "." || segment.ID == ".." {
+		if segment.ID == "" || strings.ContainsAny(segment.ID, "/\\\\") || strings.ContainsRune(segment.ID, 0) || segment.ID == "." || segment.ID == ".." {
 			return fmt.Errorf("invalid WAL segment ID at index %d", i)
 		}
-		if segment.FileName == "" || filepath.Base(segment.FileName) != segment.FileName || strings.ContainsAny(segment.FileName, "/\\\\") || segment.FileName == "." || segment.FileName == ".." {
+		if segment.FileName == "" || filepath.Base(segment.FileName) != segment.FileName || strings.ContainsAny(segment.FileName, "/\\\\") || strings.ContainsRune(segment.FileName, 0) || segment.FileName == "." || segment.FileName == ".." {
 			return fmt.Errorf("invalid WAL segment file name at index %d", i)
 		}
 		if _, exists := ids[segment.ID]; exists { return fmt.Errorf("duplicate WAL segment ID %q", segment.ID) }
@@ -92,12 +92,12 @@ func ValidateResourceRecoveryTaskConsumerWALManifestV1(manifest ResourceRecovery
 	if manifest.ActiveSegmentID == "" {
 		if manifest.ActiveFirstSequence != 0 || manifest.ActiveFileName != "" { return fmt.Errorf("active WAL filename and first sequence require an active segment ID") }
 	} else {
-		if strings.ContainsAny(manifest.ActiveSegmentID, "/\\\\") || manifest.ActiveSegmentID == "." || manifest.ActiveSegmentID == ".." {
+		if strings.ContainsAny(manifest.ActiveSegmentID, "/\\\\") || strings.ContainsRune(manifest.ActiveSegmentID, 0) || manifest.ActiveSegmentID == "." || manifest.ActiveSegmentID == ".." {
 			return fmt.Errorf("invalid active WAL segment ID")
 		}
 		if _, exists := ids[manifest.ActiveSegmentID]; exists { return fmt.Errorf("active WAL segment ID is already sealed") }
 		if manifest.ActiveFirstSequence == 0 { return fmt.Errorf("active WAL segment first sequence must be non-zero") }
-		if manifest.ActiveFileName == "" || filepath.Base(manifest.ActiveFileName) != manifest.ActiveFileName || strings.ContainsAny(manifest.ActiveFileName, "/\\\\") || manifest.ActiveFileName == "." || manifest.ActiveFileName == ".." {
+		if manifest.ActiveFileName == "" || filepath.Base(manifest.ActiveFileName) != manifest.ActiveFileName || strings.ContainsAny(manifest.ActiveFileName, "/\\\\") || strings.ContainsRune(manifest.ActiveFileName, 0) || manifest.ActiveFileName == "." || manifest.ActiveFileName == ".." {
 			return fmt.Errorf("invalid active WAL segment filename")
 		}
 		if _, exists := names[manifest.ActiveFileName]; exists { return fmt.Errorf("active WAL filename is already sealed") }
