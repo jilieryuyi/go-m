@@ -34,14 +34,14 @@ func TestRejectDuplicateWALRecoveryJournalJSONKeysV1(t *testing.T) {
 		data    string
 		wantErr bool
 	}{
-		{name: "unique nested keys", data: ``{"identity":{"digest":"abc"},"items":[{"phase":"prepared"}]}``},
-		{name: "top-level duplicate", data: ``{"phase":"prepared","phase":"complete"}``, wantErr: true},
-		{name: "nested duplicate", data: ``{"identity":{"digest":"a","digest":"b"}}``, wantErr: true},
-		{name: "duplicate inside array object", data: ``{"items":[{"phase":"prepared","phase":"complete"}]}``, wantErr: true},
-		{name: "escaped equivalent key", data: ``{"a":1,"\u0061":2}``, wantErr: true},
-		{name: "case-insensitive field alias", data: ``{"version":1,"Version":2}``, wantErr: true},
-		{name: "trailing JSON value", data: ``{"phase":"prepared"} {"phase":"complete"}``, wantErr: true},
-		{name: "truncated object", data: ``{"identity":{"digest":"abc"}``, wantErr: true},
+		{name: "unique nested keys", data: "{\"identity\":{\"digest\":\"abc\"},\"items\":[{\"phase\":\"prepared\"}]}"},
+		{name: "top-level duplicate", data: "{\"phase\":\"prepared\",\"phase\":\"complete\"}", wantErr: true},
+		{name: "nested duplicate", data: "{\"identity\":{\"digest\":\"a\",\"digest\":\"b\"}}", wantErr: true},
+		{name: "duplicate inside array object", data: "{\"items\":[{\"phase\":\"prepared\",\"phase\":\"complete\"}]}", wantErr: true},
+		{name: "escaped equivalent key", data: "{\"a\":1,\"\\u0061\":2}", wantErr: true},
+		{name: "case-insensitive field alias", data: "{\"version\":1,\"Version\":2}", wantErr: true},
+		{name: "trailing JSON value", data: "{\"phase\":\"prepared\"} {\"phase\":\"complete\"}", wantErr: true},
+		{name: "truncated object", data: "{\"identity\":{\"digest\":\"abc\"}", wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
