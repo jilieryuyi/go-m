@@ -2946,3 +2946,5 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - Added assertions that first Close releases those references while retaining pending Equality and source cleanup ownership. No production change and no new test file.
 - gofmt and executable validation remain pending; no test pass is claimed.
 - Progress: 2/4 checkpoints (50%); executable validation pending.
+
+- P10-2348 extended to verify the retained-byte reservation is refunded independently on first Close while nested Equality and source cleanup owners remain retryable. No production change or new test file; execution remains unverified.
