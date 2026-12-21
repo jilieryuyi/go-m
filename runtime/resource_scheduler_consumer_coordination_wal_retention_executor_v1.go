@@ -18,6 +18,28 @@ import (
 //
 // The operation removes only whole sealed segments ending at or before the
 // committed checkpoint. It never truncates the active segment.
+func joinWALRetentionEarlyLockReleaseErrorsV1(
+	primary error,
+	readerGateRelease func() error,
+	fenceRelease func() error,
+	phase string,
+) error {
+	if primary == nil {
+		primary = fmt.Errorf("WAL retention %s failed", phase)
+	}
+	if readerGateRelease != nil {
+		if err := readerGateRelease(); err != nil {
+			primary = errors.Join(primary, fmt.Errorf("release WAL reader gate after %s: %w", phase, err))
+		}
+	}
+	if fenceRelease != nil {
+		if err := fenceRelease(); err != nil {
+			primary = errors.Join(primary, fmt.Errorf("release WAL retention fence after %s: %w", phase, err))
+		}
+	}
+	return primary
+}
+
 func RunFileResourceRecoveryTaskConsumerWALRetentionV1(
 	ctx context.Context,
 	directory, streamID string,
@@ -39,11 +61,9 @@ func RunFileResourceRecoveryTaskConsumerWALRetentionV1(
 	if err != nil { return fmt.Errorf("acquire WAL retention transaction fence: %w", err) }
 	readerGate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(absolute)
 	if err != nil {
-		acquireErr := fmt.Errorf("acquire WAL reader gate: %w", err)
-		if releaseErr := fence.release(); releaseErr != nil {
-			return errors.Join(acquireErr, fmt.Errorf("release WAL retention fence after reader-gate acquisition failure: %w", releaseErr))
-		}
-		return acquireErr
+		return joinWALRetentionEarlyLockReleaseErrorsV1(
+			fmt.Errorf("acquire WAL reader gate: %w", err), nil, fence.release, "reader-gate acquisition failure",
+		)
 	}
 	readerGateHeld := true
 	releaseReaderGate := func() error {
@@ -60,24 +80,15 @@ func RunFileResourceRecoveryTaskConsumerWALRetentionV1(
 	}()
 	readerCount, err := readerGate.ReaderCount()
 	if err != nil {
-		resultErr := fmt.Errorf("read WAL reader count: %w", err)
-		if releaseErr := releaseReaderGate(); releaseErr != nil {
-			resultErr = errors.Join(resultErr, fmt.Errorf("release WAL reader gate after reader-count failure: %w", releaseErr))
-		}
-		if releaseErr := fence.release(); releaseErr != nil {
-			resultErr = errors.Join(resultErr, fmt.Errorf("release WAL retention fence after reader-count failure: %w", releaseErr))
-		}
-		return resultErr
+		return joinWALRetentionEarlyLockReleaseErrorsV1(
+			fmt.Errorf("read WAL reader count: %w", err), releaseReaderGate, fence.release, "reader-count failure",
+		)
 	}
 	if readerCount > 0 {
-		resultErr := fmt.Errorf("%w: %d", ErrResourceRecoveryTaskConsumerWALActiveReadersV1, readerCount)
-		if releaseErr := releaseReaderGate(); releaseErr != nil {
-			resultErr = errors.Join(resultErr, fmt.Errorf("release WAL reader gate after active-reader refusal: %w", releaseErr))
-		}
-		if releaseErr := fence.release(); releaseErr != nil {
-			resultErr = errors.Join(resultErr, fmt.Errorf("release WAL retention fence after active-reader refusal: %w", releaseErr))
-		}
-		return resultErr
+		return joinWALRetentionEarlyLockReleaseErrorsV1(
+			fmt.Errorf("%w: %d", ErrResourceRecoveryTaskConsumerWALActiveReadersV1, readerCount),
+			releaseReaderGate, fence.release, "active-reader refusal",
+		)
 	}
 	fenceHeld := true
 	releaseFence := func() error {
