@@ -1,3 +1,8 @@
+## P10-2264 CI dispatch status (2026-12-21)
+
+- Regression-test commit `a0ac82acbdb7b4d46a20594089348707668e5c3d` triggered Go run #24363 (ID `50707465289`), currently `pending`; Jobs API returned an empty list.
+- No test result is available yet; validation remains pending.
+
 ## P10-2264 Stream Join nested equality cleanup ownership (2026-12-21)
 
 - Audited `streamJoinIterator` ownership aggregation and its independent reservation/equality/left-child cleanup retries. No production implementation gap was confirmed in this pass.
