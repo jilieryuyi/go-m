@@ -1,3 +1,9 @@
+## P10-2252 latest checkpoint (2026-12-21)
+
+- Corrected the constructor-loop brace issue in `8c1ddcd`; the follow-up schema-index initialization path now attaches reservation ownership before validating the defensive schema, so failure cleanup is handled by the same retryable `Close` path (`78f927a`).
+- Workflow `50702911611` (#24281) and `50703053993` (#24285) both ended `cancelled` without job records. Neither produced source-level test evidence. The current code commit `78f927a2a4477be6c1fdd75f45c18b600438291d` has no associated push run returned at this checkpoint.
+- Validation remains unverified: no gofmt, focused test, runtime suite, race, vet, or benchmark result is claimed. Continue with targeted test coverage and inspect the next executable Actions run; do not treat cancellation as a passing result or a code test failure.
+
 ## P10-2252 validation update (2026-12-21)
 
 - Follow-up code review caught and removed an extra closing brace introduced while extracting the constructor loop; correction is commit `8c1ddcd1aa7ff38d56653c379f8bf86c9371bebc`.
