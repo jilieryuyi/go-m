@@ -200,7 +200,7 @@ func (it *filterProjectDistinctTableIterator) closedNextResult(context *Evaluati
 }
 
 func (it *filterProjectDistinctTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.distinct.resourceReservation != nil
+	return it.inner != nil || it.distinct.resourceReservation != nil || it.distinct.pendingEquality != nil
 }
 
 func (it *filterProjectDistinctTableIterator) Close() error {
@@ -421,7 +421,7 @@ func (it *filterThenProjectDistinctTableIterator) closedNextResult(context *Eval
 }
 
 func (it *filterThenProjectDistinctTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.distinct.resourceReservation != nil
+	return it.inner != nil || it.distinct.resourceReservation != nil || it.distinct.pendingEquality != nil
 }
 
 func (it *filterThenProjectDistinctTableIterator) Close() error {
