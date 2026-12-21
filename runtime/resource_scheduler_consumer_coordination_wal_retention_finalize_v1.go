@@ -289,9 +289,22 @@ func finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1(
 			if current.ManifestGeneration == intent.Anchor.ManifestGeneration && current != intent.Anchor {
 				return fmt.Errorf("on-disk WAL retention anchor differs from committed intent")
 			}
-			if current.ManifestGeneration > intent.Anchor.ManifestGeneration &&
-				(!current.CreatedAt.After(intent.Anchor.CreatedAt) || current.ThroughSequence <= intent.Anchor.ThroughSequence) {
-				return fmt.Errorf("on-disk WAL retention anchor is not a later epoch than committed intent")
+			if current.ManifestGeneration > intent.Anchor.ManifestGeneration {
+				if !current.CreatedAt.After(intent.Anchor.CreatedAt) || current.ThroughSequence <= intent.Anchor.ThroughSequence {
+					return fmt.Errorf("on-disk WAL retention anchor is not a later epoch than committed intent")
+				}
+				// Every later anchor must retain evidence that it extends an
+				// existing chain. When it is the immediate next Manifest
+				// generation, its predecessor is knowable and must be this
+				// committed transaction's exact anchor.
+				if current.PreviousAnchorHash == ([32]byte{}) {
+					return fmt.Errorf("later WAL retention anchor is missing its predecessor link")
+				}
+				if intent.Anchor.ManifestGeneration < ^uint64(0) &&
+					current.ManifestGeneration == intent.Anchor.ManifestGeneration+1 &&
+					current.PreviousAnchorHash != intent.Anchor.AnchorHash {
+					return fmt.Errorf("later WAL retention anchor does not extend committed intent anchor")
+				}
 			}
 		}
 		// The prior attempt may have atomically replaced the intent with the

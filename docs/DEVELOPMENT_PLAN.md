@@ -2760,3 +2760,13 @@
 - [x] Add colocated regressions for missing, corrupt, and replaced Anchor files on Committed retry.
 - [ ] Run gofmt, focused Finalizer/Anchor/Intent tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); implementation and regressions committed, runner validation pending. Legacy committed intents without an embedded Anchor retain their prior compatibility path.
+
+
+## P10-2691 — Verify committed WAL Anchor predecessor linkage (2026-12-22)
+
+- [x] Audit the Committed retry path for later on-disk Anchor epochs.
+- [x] Require later Anchors to retain a nonzero predecessor digest.
+- [x] When the on-disk Anchor is the immediate next Manifest generation, require its predecessor digest to equal the committed intent's embedded Anchor hash.
+- [x] Extend the existing Finalizer committed-retry test with individually valid but disconnected and predecessor-less later Anchor fixtures; no new test file.
+- [ ] Run gofmt, focused Finalizer/Anchor/Intent tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair actionable failures.
+- Status: 4/5 checkpoints complete (80%); source and colocated regressions committed, runner-backed validation pending. Multi-generation ancestry cannot be fully reconstructed from the single retained Anchor file; this guard verifies immediate linkage and rejects missing links for all later epochs.

@@ -1607,3 +1607,11 @@
 - Fixed the fast path to load and validate the Anchor before acknowledging a committed transaction. It enforces stream and WAL file identity, monotonic checkpoint/sequence/Manifest-generation coverage, and exact Anchor equality when generations match. A later valid epoch is accepted only when it advances the same stream/file identity and monotonic evidence.
 - Added TestWALRetentionFinalizeV1CommittedRetryRequiresMatchingAnchor with missing, corrupt, and validly rehashed replacement fixtures in the existing Finalizer test file. No new test file. Legacy intents without an embedded Anchor remain compatible.
 - P10-2690: 3/4 (75%). gofmt, focused Go tests, Runtime Unit/Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain unverified.
+
+
+## 2026-12-22 continuation — P10-2691 committed Anchor predecessor linkage
+
+- The Committed retry path previously accepted a later self-validating Anchor based only on matching stream/file identity and increasing generation, sequence and timestamp. A replacement with an unrelated predecessor hash could pass those checks.
+- Later Anchors must now carry a nonzero predecessor digest. For the immediate next Manifest generation, that digest must exactly match the committed intent's embedded Anchor hash.
+- Extended the existing runtime/resource_scheduler_consumer_coordination_wal_retention_finalize_v1_test.go regression with disconnected and missing-predecessor later-epoch fixtures. No new test file.
+- P10-2691: 4/5 (80%). Exact-head gofmt, focused tests, Unit/Race, Vet, Fuzz, Unicode, Runner-smoke and CI are pending; no pass is claimed. Full ancestry across multiple later epochs is not reconstructible from the single current Anchor record and remains an explicit limitation.

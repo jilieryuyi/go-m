@@ -761,7 +761,7 @@ func TestWALRetentionFinalizeV1CommittedRetryResyncsIntentDirectory(t *testing.T
 
  
 func TestWALRetentionFinalizeV1CommittedRetryRequiresMatchingAnchor(t *testing.T) {
-	for _, mode := range []string{"missing", "corrupt", "replaced"} {
+	for _, mode := range []string{"missing", "corrupt", "replaced", "later-unlinked", "later-missing-predecessor"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := context.Background()
 			dir := t.TempDir()
@@ -802,6 +802,24 @@ func TestWALRetentionFinalizeV1CommittedRetryRequiresMatchingAnchor(t *testing.T
 				replacement := anchor
 				replacement.WALPrefixHash = [32]byte{99}
 				replacement.AnchorHash = canonicalWALRetentionAnchorHashV1(replacement)
+				data, err := json.Marshal(replacement)
+				if err != nil { t.Fatal(err) }
+				if err := os.WriteFile(anchorPath, data, 0600); err != nil { t.Fatal(err) }
+			case "later-unlinked", "later-missing-predecessor":
+				replacement := anchor
+				replacement.ManifestGeneration = anchor.ManifestGeneration + 1
+				replacement.ThroughSequence = anchor.ThroughSequence + 1
+				replacement.CreatedAt = anchor.CreatedAt.Add(time.Second)
+				if mode == "later-unlinked" {
+					replacement.PreviousAnchorHash = [32]byte{0x7f}
+				} else {
+					replacement.ManifestGeneration++
+					replacement.PreviousAnchorHash = [32]byte{}
+				}
+				replacement.AnchorHash = canonicalWALRetentionAnchorHashV1(replacement)
+				if err := ValidateResourceRecoveryTaskConsumerWALRetentionAnchorV1(replacement); err != nil {
+					t.Fatalf("replacement fixture is not individually valid: %v", err)
+				}
 				data, err := json.Marshal(replacement)
 				if err != nil { t.Fatal(err) }
 				if err := os.WriteFile(anchorPath, data, 0600); err != nil { t.Fatal(err) }
