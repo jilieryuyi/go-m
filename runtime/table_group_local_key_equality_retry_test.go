@@ -14,6 +14,7 @@ type groupRetryKeyIterator struct {
 	nextCalls int
 	closeCalls int
 	closeErr error
+	closeErrOnce bool
 }
 
 func (it *groupRetryKeyIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
@@ -36,7 +37,11 @@ func (it *groupRetryKeyIterator) Close() error {
 	if it.closeCancel != nil {
 		it.closeCancel()
 	}
-	return it.closeErr
+	err := it.closeErr
+	if it.closeErrOnce {
+		it.closeErr = nil
+	}
+	return err
 }
 
 func (it *groupRetryKeyIterator) tableIteratorCleanupPending() bool { return false }
@@ -790,5 +795,75 @@ func TestGroupLocalStreamingResumesNestedEqualityAfterRightCursorCancellation(t 
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("group Close: %v", err)
+	}
+}
+
+
+// P10-2316 verifies nested Equality cleanup can be retried independently
+// after both child iterators report a transient Close failure.
+func TestGroupLocalStreamingRetriesNestedEqualityCloseFailures(t *testing.T) {
+	nestedRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	leftCloseErr := errors.New("transient left nested close failure")
+	rightCloseErr := errors.New("transient right nested close failure")
+	leftIterator := &groupRetryKeyIterator{row: nestedRow, cancel: cancel, closeErr: leftCloseErr, closeErrOnce: true}
+	rightIterator := &groupRetryKeyIterator{row: nestedRow, closeErr: rightCloseErr, closeErrOnce: true}
+	leftFactoryCalls, rightFactoryCalls := 0, 0
+	leftKey, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		leftFactoryCalls++
+		return leftIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rightKey, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		rightFactoryCalls++
+		return rightIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := mustRecord(t, RecordField{Name: "key", Value: TableValue(leftKey)})
+	second := mustRecord(t, RecordField{Name: "key", Value: TableValue(rightKey)})
+	source, err := NewTable([]TableColumn{{Name: "key"}}, []Value{first, second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	grouped, err := source.GroupLocalStreaming([]string{"key"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := grouped.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(host))
+	if ok || !errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("Next=(ok=%t, err=%v), want cancellation after left nested row", ok, nextErr)
+	}
+	firstCloseErr := iterator.Close()
+	if !errors.Is(firstCloseErr, leftCloseErr) || !errors.Is(firstCloseErr, rightCloseErr) {
+		t.Fatalf("first Close error=%v, want both transient nested failures", firstCloseErr)
+	}
+	if leftIterator.closeCalls != 1 || rightIterator.closeCalls != 1 {
+		t.Fatalf("first cleanup calls left/right=%d/%d, want 1/1", leftIterator.closeCalls, rightIterator.closeCalls)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("retry Close after transient nested failures: %v", err)
+	}
+	if leftIterator.closeCalls != 2 || rightIterator.closeCalls != 2 {
+		t.Fatalf("retry cleanup calls left/right=%d/%d, want 2/2", leftIterator.closeCalls, rightIterator.closeCalls)
+	}
+	if leftFactoryCalls != 1 || rightFactoryCalls != 1 {
+		t.Fatalf("retry recreated nested iterators: factories left/right=%d/%d", leftFactoryCalls, rightFactoryCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("idempotent final Close: %v", err)
+	}
+	if leftIterator.closeCalls != 2 || rightIterator.closeCalls != 2 {
+		t.Fatalf("final Close replayed completed cleanup: left/right=%d/%d", leftIterator.closeCalls, rightIterator.closeCalls)
 	}
 }
