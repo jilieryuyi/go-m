@@ -658,3 +658,11 @@
 - Verified 5,294 tree entries and confirmed core ResourceManager/ResourcePool sources and the Go workflow are present.
 - CI for the restored SHA remains pending; no test result is inferred from queued jobs. Local network restrictions prevent fetching the repository for local Go execution.
 - P10-2567: 3/5 (60%); exact-SHA validation pending.
+
+
+## 2026-12-22 — P10-2568 nil-pool recovery isolation
+
+- Hardened manager-wide cleanup recovery against a nil registered pool: report the invalid pool and continue with remaining pools.
+- Added regression coverage in the existing runtime/resource_manager_test.go; no test-file proliferation.
+- Commits: cb3a1bedf78716f56bcfcd9eea1008ca854f224a and b754a8826a9ec964706a6e6d24b6f056e554dda2.
+- Exact-HEAD tests and CI validation pending; P10-2568: 3/4 (75%).
