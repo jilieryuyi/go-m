@@ -869,3 +869,10 @@
 - Added TestResourceManagerConcurrentSharedParentReleaseFailureRetainsDependencyOwnership to runtime/resource_manager_test.go.
 - Concurrently releases two parents sharing one dependency while one primary cleanup fails once. Asserts the successful sibling cleans once, the failed parent remains recoverable, the shared dependency is retained until recovery, and recovery does not repeat successful cleanup or leak entries/leases.
 - No production changes or new test files. Exact-HEAD formatting, tests and CI validation pending; P10-2555: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2556 shared-parent Close recovery
+
+- Added TestResourceManagerCloseRetriesFailedSharedParentWithoutRepeatingSiblingCleanup to runtime/resource_manager_test.go.
+- Exercises manager Close with two parents sharing one dependency where one primary cleanup fails once and its sibling succeeds. Verifies the shared dependency remains retained, successful sibling cleanup is not repeated, a subsequent Close recovers the failed parent and dependency, and manager state closes cleanly.
+- No production changes or new test files. Exact-HEAD formatting, tests and CI validation pending; P10-2556: 2/3 (67%).
