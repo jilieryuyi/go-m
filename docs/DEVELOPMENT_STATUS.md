@@ -3235,3 +3235,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Extended the existing NestedJoin zero-row schema test file with left-empty and right-empty matrices across all six join kinds. The regression checks row counts, right-only NULL synthesis, nullable left metadata, and nested row schema preservation.
 - No new test file was created. CI #24819 for the preceding NestedJoin budget cleanup remains Pending without Jobs; this new commit will receive its own run. No local Go tests or gofmt are claimed.
 - P10-2370 remains at 5/7 implementation checkpoints (71%); full lineage/schema triage and exact-HEAD CI remain open.
+
+
+### Latest development checkpoint — bounded lineage graph tests (2026-12-21)
+
+- Base HEAD: `0d0ec327b5f6f618097fb0cec585bf4b45910704`.
+- Added depth/node limit boundary tests and non-positive option validation to the existing `runtime/table_lineage_graph_test.go`. The multi-input fixture checks both rejection beyond limits and successful traversal exactly at the configured boundary.
+- No new test file created. CI #24820 for the previous HEAD remains Pending with no Jobs; this commit will trigger a new run. No local Go tests or gofmt are claimed.
+- P10-2370 remains 5/7 implementation checkpoints (71%); remaining work includes lineage cancellation/error propagation, other Race regressions, and exact-HEAD Unit/Vet/Race/Fuzz/Unicode validation.

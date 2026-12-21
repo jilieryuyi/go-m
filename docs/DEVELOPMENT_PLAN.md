@@ -4679,3 +4679,10 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - Extended the existing `runtime/table_nested_join_zero_row_schema_test.go` rather than adding a new file. The matrix now covers both one-sided-empty directions across Inner, LeftOuter, RightOuter, FullOuter, LeftAnti, and RightAnti.
 - Assertions cover output cardinality, synthesized NULL left keys, nullable left-side schema for right-side synthesis, and preservation of the nested table's declared field order/type/Optional metadata even when one input has no rows.
 - P10-2370 implementation checkpoints remain 5/7 (71%); this adds regression coverage but does not close broader lineage/schema triage or exact-HEAD validation.
+
+
+### P10-2370 checkpoint — bounded lineage graph regression coverage
+
+- Extended the existing `runtime/table_lineage_graph_test.go` with multi-input trace cases at and beyond the configured depth/node limits, plus zero/negative limit validation.
+- The test verifies that traces fail closed when a limit is exceeded and still produce a valid complete graph when exactly enough capacity is provided. No additional test file was created.
+- This closes a focused coverage gap in lineage resource-bound handling; broader cancellation/error propagation and exact-HEAD CI remain open. P10-2370 stays at 5/7 implementation checkpoints (71%) pending remaining semantic fixes and CI confirmation.

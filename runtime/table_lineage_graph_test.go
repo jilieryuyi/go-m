@@ -224,3 +224,48 @@ func TestTraceColumnLineageGraphDoesNotCollapseDistinctNestedSelectors(t *testin
 	}
 }
 
+
+
+func TestTraceColumnLineageGraphEnforcesDepthAndNodeLimits(t *testing.T) {
+	left, err := NewTable([]TableColumn{{Name: "left_value"}}, nil)
+	if err != nil { t.Fatal(err) }
+	right, err := NewTable([]TableColumn{{Name: "right_value"}}, nil)
+	if err != nil { t.Fatal(err) }
+	output, err := NewTable([]TableColumn{{Name: "out"}}, nil)
+	if err != nil { t.Fatal(err) }
+	output.planOperation = "BoundedMultiInputProjection"
+	output.planSources = []*Table{left, right}
+	output.columnLineage = []ColumnLineage{{OutputName: "out", Sources: []ColumnLineageSource{
+		{InputIndex: 0, ColumnName: "left_value"},
+		{InputIndex: 1, ColumnName: "right_value"},
+	}}}
+
+	if _, err := output.TraceColumnLineageGraphWithOptions("out", LineageTraceOptions{MaxDepth: 1, MaxNodes: 3}); err == nil || !strings.Contains(err.Error(), "maximum depth") {
+		t.Fatalf("depth-limited trace error = %v; want maximum depth error", err)
+	}
+	if _, err := output.TraceColumnLineageGraphWithOptions("out", LineageTraceOptions{MaxDepth: 2, MaxNodes: 2}); err == nil || !strings.Contains(err.Error(), "maximum node count") {
+		t.Fatalf("node-limited trace error = %v; want maximum node count error", err)
+	}
+	graph, err := output.TraceColumnLineageGraphWithOptions("out", LineageTraceOptions{MaxDepth: 2, MaxNodes: 3})
+	if err != nil { t.Fatalf("trace at exact limits: %v", err) }
+	if len(graph.Nodes) != 3 || len(graph.Edges) != 2 {
+		t.Fatalf("exact-limit graph nodes=%d edges=%d; want 3 and 2", len(graph.Nodes), len(graph.Edges))
+	}
+	if err := graph.Validate(); err != nil { t.Fatalf("exact-limit graph invalid: %v", err) }
+}
+
+func TestTraceColumnLineageGraphRejectsNonPositiveLimits(t *testing.T) {
+	table, err := NewTable([]TableColumn{{Name: "id"}}, nil)
+	if err != nil { t.Fatal(err) }
+	for _, limits := range []LineageTraceOptions{
+		{},
+		{MaxDepth: 1},
+		{MaxNodes: 1},
+		{MaxDepth: -1, MaxNodes: 1},
+		{MaxDepth: 1, MaxNodes: -1},
+	} {
+		if _, err := table.TraceColumnLineageGraphWithOptions("id", limits); err == nil || !strings.Contains(err.Error(), "limits must be positive") {
+			t.Fatalf("limits %#v error = %v; want positive-limits error", limits, err)
+		}
+	}
+}
