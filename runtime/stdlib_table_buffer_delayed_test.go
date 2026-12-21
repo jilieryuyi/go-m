@@ -1426,7 +1426,6 @@ func TestTableBufferDelayedSnapshotSurvivesCancellationAtFirstRead(t *testing.T)
 	}
 }
 
-
 func TestTableBufferDelayedConcurrentReadersShareSingleMaterialization(t *testing.T) {
 	rows := []Value{retryTestRow(701), retryTestRow(702), retryTestRow(703)}
 	var opensMu sync.Mutex
@@ -1598,7 +1597,6 @@ func TestTableBufferDelayedPublishedSnapshotSurvivesRepeatedConsumerCancellation
 		t.Fatalf("independent reader rows=%d opens=%d, want %d rows with one source open", independentCount, opens, len(rows))
 	}
 }
-
 
 // A canceled reader waiting behind an active materializer must not consume
 // the gate token or prevent a later reader from publishing the shared snapshot.
