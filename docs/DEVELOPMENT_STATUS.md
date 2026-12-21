@@ -680,3 +680,6 @@
 - Fixed dependency cleanup recovery to compare the exact ResourcePool entry held by the original lease, rather than treating any later entry with the same key as the original dependency.
 - Added TestResourceLeaseEntryIdentityRejectsReusedKey to the existing runtime/resource_manager_test.go. It verifies the released lease no longer matches a replacement entry while the replacement lease does.
 - P10-2531: implementation and regression committed; gofmt, focused/full tests, vet, race, fuzz, Unicode, Runner-smoke and exact-HEAD CI remain pending.
+
+- P10-2531 follow-up: closed the check-then-retry race by moving expected-entry validation into ResourcePool.retryCleanup under the pool mutex. Dependency cleanup recovery now retries only the exact entry held by its lease; a replacement under the same key is a no-op for the stale lease. Strengthened the colocated regression to prove stale retry leaves the replacement's failed cleanup untouched and the replacement's own retry can subsequently succeed.
+- P10-2531 remains implementation-committed / verification-pending; no new test file was added.
