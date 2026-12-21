@@ -1,3 +1,7 @@
+## P10-2346 — Repair runtime test compilation failures reported by CI (2026-12-21)
+
+Run #24654 reached Go 1.22.12 setup and passed the changed-file gofmt step, but `go test -json -count=1 ./...` failed to compile package runtime. The uploaded unit-test report and job logs identified four compile diagnostics across three existing Linux/runtime test files: missing `errors` import, unused Group retry row binding, and two stale references to a nonexistent adaptive-decision encoder. Fixed all four in place, reusing the path-identity test's existing JSONL encoder. No production code or new test files. Exact-HEAD validation pending.
+
 ## P10-2345 — Preserve Equality cleanup diagnostics across frame retries (2026-12-21)
 
 Added a two-frame Equality cleanup regression to the existing staggered-cleanup test file. It verifies an earlier completed diagnostic remains visible while a later frame retries, the completed callback is not replayed, and the shared reservation remains owned until all frames are released. No production code or new test file. Executable validation pending.
