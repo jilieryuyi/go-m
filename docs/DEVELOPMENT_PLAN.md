@@ -2121,3 +2121,12 @@
 - [x] Add colocated regression coverage for combined read/close failures and the no-close-error primary-error path.
 - [ ] Run gofmt, focused WAL segment/Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); implementation and colocated regression committed, runner-backed validation pending.
+
+
+## P10-2622 — WAL segment digest close error propagation (2026-12-22)
+
+- [x] Audit the sealed-segment digest helper and identify its deferred file Close error was discarded.
+- [x] Ensure hashing returns a close failure after successful reads and joins close failures with a simultaneous read/hash failure.
+- [x] Add colocated regressions for read-plus-close failures, successful-read-plus-close failure, and exactly-once close.
+- [ ] Run gofmt, focused WAL segment/Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); implementation and colocated regressions committed, runner-backed validation pending.
