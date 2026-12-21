@@ -1374,3 +1374,12 @@
 - [x] 在现有 runtime/resource_manager_test.go 增加阻塞式回归，验证 Close 在 RetryCleanup 持有 entry 时返回 busy、不重复清理；恢复完成后 Close 可成功收尾。
 - [ ] 对精确 HEAD 执行 gofmt、ResourceManager/ResourcePool focused tests、Runtime Unit、全量 Unit、Vet、Race、配置的 Fuzz、Unicode、Runner-smoke；检查 CI 日志并修复失败。
 - Status: 2/3 checkpoints complete (concurrency regression committed; execution/CI verification pending).
+
+
+## P10-2536 — Validate dependency declaration reservation ownership (2026-12-22)
+
+- [x] Audit the dependency declaration lifecycle across provisional reservation, successful commit, concurrent reservation, and rollback.
+- [x] Extend ResourceManager.Validate to reject non-positive/orphan reservation counts, committed declarations without declaration records, and provisional declarations with neither a committed owner nor an in-flight reservation.
+- [x] Add a colocated regression covering a valid in-flight reservation and four malformed reservation/declaration states in runtime/resource_manager_test.go.
+- [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 3/4 checkpoints complete (implementation and regression committed; exact-HEAD execution and CI validation pending).
