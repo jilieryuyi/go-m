@@ -2076,3 +2076,11 @@
 - [x] Add colocated table-driven coverage for all four failure classes, both error identities, and exactly-once Close.
 - [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); implementation and regression authored, execution pending.
+
+
+## P10-2617 — WAL Manifest lock release error propagation (2026-12-22)
+- [x] Audit Manifest Load and CompareAndSwap lock acquisition/release paths.
+- [x] Return lock-directory removal failures instead of silently discarding them; join release failures with an operation's primary error.
+- [x] Add colocated regressions for successful Load plus release failure and CAS conflict plus release failure, including exactly-once release attempts.
+- [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); implementation and regression authored, execution pending.
