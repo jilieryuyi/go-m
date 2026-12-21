@@ -82,10 +82,30 @@ func quarantineAndRemoveVerifiedWALSegmentV1(
   // Restore the verified inode to its original name when that name is still
   // vacant, preserving retry semantics after a transient unlink failure.
   if _, statErr := os.Lstat(path); errors.Is(statErr,os.ErrNotExist) {
-   if restoreErr := renameFile(quarantinePath,path); restoreErr == nil {
-    _ = os.Remove(quarantineDir)
-    return false,fmt.Errorf("remove verified segment: %w",err)
-   } else {
+   if restoreErr := renameFile(quarantinePath, path); restoreErr == nil {
+				quarantineSyncErr := syncDirectory(quarantineDir)
+				walSyncErr := syncDirectory(filepath.Dir(path))
+				if quarantineSyncErr != nil || walSyncErr != nil {
+					return false, errors.Join(
+						fmt.Errorf("remove verified segment: %w", err),
+						quarantineSyncErr,
+						walSyncErr,
+					)
+				}
+				if removeDirErr := os.Remove(quarantineDir); removeDirErr != nil && !errors.Is(removeDirErr, os.ErrNotExist) {
+					return false, errors.Join(
+						fmt.Errorf("remove verified segment: %w", err),
+						fmt.Errorf("remove empty quarantine directory %q: %w", quarantineDir, removeDirErr),
+					)
+				}
+				if syncErr := syncDirectory(filepath.Dir(path)); syncErr != nil {
+					return false, errors.Join(
+						fmt.Errorf("remove verified segment: %w", err),
+						fmt.Errorf("sync WAL directory after quarantine cleanup: %w", syncErr),
+					)
+				}
+				return false, fmt.Errorf("remove verified segment: %w", err)
+			} else {
     return false,errors.Join(fmt.Errorf("remove verified segment (preserved at %q): %w",quarantinePath,err),fmt.Errorf("restore retained segment path: %w",restoreErr))
    }
   }

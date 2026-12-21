@@ -2840,3 +2840,11 @@
 - [x] Update direct helper tests to pass the required directory-sync operation.
 - [ ] Run gofmt, focused retention tests, Runtime Unit/Race, Vet, Fuzz and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); test expectations updated, validation pending.
+
+
+## P10-2700 — Preserve durability when restoring after quarantine unlink failure (2026-12-22)
+
+- [x] Audit the unlink-error rollback path after quarantine rename.
+- [x] Synchronize both namespace directories after restoring the segment, and synchronize the WAL parent again after retiring the empty quarantine directory.
+- [ ] Add/verify rollback fault coverage, run gofmt, focused retention tests, Runtime Unit/Race, Vet, Fuzz and exact-HEAD CI.
+- Status: 2/4 checkpoints complete (50%); rollback durability hardened, validation pending.

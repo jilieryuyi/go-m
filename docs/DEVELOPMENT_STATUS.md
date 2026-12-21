@@ -1672,3 +1672,10 @@
 - The P10-2698 seam change moves the first selected segment into quarantine and requires both affected directories to sync before unlink. The previous directory-sync fault assertion expected all selected files to have been unlinked before the injected failure, which no longer describes the safer ordering.
 - Updated the test to require failure on the first pre-unlink sync, zero unlink calls, first segment preserved in quarantine, and the next segment untouched. Updated direct quarantine-helper tests for the new required sync callback.
 - P10-2699: 3/4 (75%); test logic updated, gofmt and test/CI validation pending.
+
+
+## 2026-12-22 continuation — P10-2700 quarantine rollback durability
+
+- Found that when the injected unlink operation failed, the helper restored the verified segment to its original path but did not synchronize either side of the reverse rename. It also retired the empty quarantine directory without a parent-directory durability barrier.
+- The rollback now syncs the quarantine directory and WAL parent after restoration, then removes the empty quarantine directory and syncs the WAL parent again. Sync/cleanup errors are joined with the original unlink error so the caller cannot mistake an unconfirmed rollback for a durable one.
+- P10-2700: 2/4 (50%); code and plan committed, rollback tests and CI pending.
