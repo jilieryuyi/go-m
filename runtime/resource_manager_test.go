@@ -560,6 +560,96 @@ func TestResourceManagerDependencyCleanupCancellationCanBeRetried(t *testing.T) 
 	}
 }
 
+func TestResourceManagerFailedDependencyAcquisitionDoesNotRetainGraphDeclaration(t *testing.T) {
+	manager := NewResourceManager()
+	cleanupCalls := atomic.Int32{}
+	cleanupFactory := func(context.Context) (any, func(context.Context) error, error) {
+		return "dependency", func(context.Context) error {
+			cleanupCalls.Add(1)
+			return nil
+		}, nil
+	}
+	primaryFactory := func(context.Context) (any, func(context.Context) error, error) {
+		return "primary", func(context.Context) error { return nil }, nil
+	}
+	_, _, err := manager.AcquireWithDependencies(context.Background(), "app", "service", "owner", []ResourceDependency{
+		{PoolName: "infra", Key: "temporary", Factory: cleanupFactory},
+		{PoolName: "infra", Key: "unavailable", Factory: func(context.Context) (any, func(context.Context) error, error) {
+			return nil, nil, errors.New("dependency unavailable")
+		}},
+	}, primaryFactory)
+	if err == nil {
+		t.Fatal("expected dependency acquisition failure")
+	}
+	if got := cleanupCalls.Load(); got != 1 {
+		t.Fatalf("rolled-back dependency cleanup calls = %d, want 1", got)
+	}
+	if graph := manager.DependencyGraph(); len(graph.Nodes) != 0 || len(graph.Edges) != 0 {
+		t.Fatalf("failed dependency acquisition retained graph declaration: %+v", graph)
+	}
+
+	lease, _, err := manager.AcquireWithDependencies(context.Background(), "app", "service", "owner", []ResourceDependency{
+		{PoolName: "infra", Key: "healthy", Factory: cleanupFactory},
+	}, primaryFactory)
+	if err != nil {
+		t.Fatalf("retry with a different dependency set: %v", err)
+	}
+	graph := manager.DependencyGraph()
+	if len(graph.Edges) != 1 || graph.Edges[0].To.Key != "healthy" {
+		t.Fatalf("successful retry graph = %+v, want only healthy dependency", graph)
+	}
+	if err := lease.Release(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation after retry: %v", err)
+	}
+}
+
+func TestResourceManagerPrimaryFactoryFailureDoesNotRetainGraphDeclaration(t *testing.T) {
+	manager := NewResourceManager()
+	var dependencyCleanupCalls atomic.Int32
+	dependencyFactory := func(context.Context) (any, func(context.Context) error, error) {
+		return "dependency", func(context.Context) error {
+			dependencyCleanupCalls.Add(1)
+			return nil
+		}, nil
+	}
+	_, _, err := manager.AcquireWithDependencies(context.Background(), "app", "service", "owner", []ResourceDependency{
+		{PoolName: "infra", Key: "temporary", Factory: dependencyFactory},
+	}, func(context.Context) (any, func(context.Context) error, error) {
+		return nil, nil, errors.New("primary unavailable")
+	})
+	if err == nil {
+		t.Fatal("expected primary factory failure")
+	}
+	if got := dependencyCleanupCalls.Load(); got != 1 {
+		t.Fatalf("dependency cleanup calls after primary failure = %d, want 1", got)
+	}
+	if graph := manager.DependencyGraph(); len(graph.Nodes) != 0 || len(graph.Edges) != 0 {
+		t.Fatalf("failed primary acquisition retained graph declaration: %+v", graph)
+	}
+
+	lease, _, err := manager.AcquireWithDependencies(context.Background(), "app", "service", "owner", []ResourceDependency{
+		{PoolName: "infra", Key: "replacement", Factory: dependencyFactory},
+	}, func(context.Context) (any, func(context.Context) error, error) {
+		return "primary", func(context.Context) error { return nil }, nil
+	})
+	if err != nil {
+		t.Fatalf("retry after primary factory failure: %v", err)
+	}
+	graph := manager.DependencyGraph()
+	if len(graph.Edges) != 1 || graph.Edges[0].To.Key != "replacement" {
+		t.Fatalf("successful retry graph = %+v, want replacement dependency", graph)
+	}
+	if err := lease.Release(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation after retry: %v", err)
+	}
+}
+
 func TestResourceManagerDependencyAcquisitionFailureRollsBackEarlierDependencies(t *testing.T) {
 	manager := NewResourceManager()
 	var cleanup atomic.Int32
