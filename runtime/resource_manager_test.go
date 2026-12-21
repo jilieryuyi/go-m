@@ -3258,6 +3258,73 @@ func TestResourceManagerTargetedRetryCancellationPreservesFailure(t *testing.T) 
 	}
 }
 
+// Manager Close must not overlap a targeted retry that already owns a failed entry.
+func TestResourceManagerCloseReportsBusyDuringTargetedRetry(t *testing.T) {
+	manager := NewResourceManager()
+	var cleanupCalls atomic.Int32
+	retryEntered := make(chan struct{})
+	allowRetry := make(chan struct{})
+	lease, _, err := manager.Acquire(context.Background(), "workers", "targeted-close", func(context.Context) (any, func(context.Context) error, error) {
+		return "worker", func(context.Context) error {
+			switch cleanupCalls.Add(1) {
+			case 1:
+				return errors.New("initial cleanup failure")
+			case 2:
+				close(retryEntered)
+				<-allowRetry
+				return nil
+			default:
+				return nil
+			}
+		}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lease.Release(context.Background()); err == nil {
+		t.Fatal("expected initial cleanup failure")
+	}
+
+	retryDone := make(chan error, 1)
+	go func() {
+		retryDone <- manager.RetryCleanup(context.Background(), "workers", "targeted-close")
+	}()
+	select {
+	case <-retryEntered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("targeted retry did not enter cleanup")
+	}
+
+	if err := manager.Close(context.Background()); !errors.Is(err, ErrResourcePoolBusy) {
+		t.Fatalf("manager Close during targeted retry = %v, want ErrResourcePoolBusy", err)
+	}
+	if got := cleanupCalls.Load(); got != 2 {
+		t.Fatalf("cleanup calls while targeted retry is blocked = %d, want 2 without overlap", got)
+	}
+
+	close(allowRetry)
+	select {
+	case err := <-retryDone:
+		if err != nil {
+			t.Fatalf("targeted retry: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("targeted retry did not finish")
+	}
+	if err := manager.Close(context.Background()); err != nil {
+		t.Fatalf("manager Close after targeted retry: %v", err)
+	}
+	if got := cleanupCalls.Load(); got != 2 {
+		t.Fatalf("cleanup calls after Close = %d, want exactly 2", got)
+	}
+	if stats := manager.Stats(); stats.Entries != 0 || stats.FailedCleanup != 0 || stats.ActiveLeases != 0 || !stats.Closed {
+		t.Fatalf("manager stats after targeted retry/Close = %+v, want closed and fully drained", stats)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation after targeted retry/Close: %v", err)
+	}
+}
+
 func TestResourceManagerCloseReportsBusyDuringManagerRecovery(t *testing.T) {
 	manager := NewResourceManager()
 	var cleanupCalls atomic.Int32
