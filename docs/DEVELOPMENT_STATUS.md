@@ -1047,3 +1047,12 @@
 - Reconciled open Issue #12: its historical 530 unique Runtime Unit failures came from an ancestor SHA and cover several independent failure families. Existing current-main source/test reviews already found coverage for List.Buffer accounting, Table.ToColumns capacity, NestedJoin/Expand consumer byte-budget isolation and WAL publication/cleanup crash boundaries. These are coverage inventories only; they do not establish that tests passed.
 - The current exact-HEAD blocker is runner/job allocation, not a newly observed Go test failure. No source patch is justified without exact failing test/log evidence. Continue with the first allocated Unit/Race logs, group failures by shared code path, and repair real defects in existing module test files.
 - P10-2592: 3/6 (50%); CI evidence reconciliation is complete, exact-HEAD execution and failure reproduction remain outstanding.
+
+
+## 2026-12-22 continuation — P10-2593 exact-main runner and Runtime sequencing
+
+- Main HEAD checked: `1cd5e6238d7fdf6a7d6734471c147579dee7e0c1`. Go workflow #25502 / run `50894611006` remains Pending and Jobs API returns zero jobs; no Unit, Vet, Race, Fuzz, Unicode, Runner-smoke or test execution result exists for this SHA.
+- Updated Issue #2 with exact run/HEAD and the remaining owner-side checks: Actions allowance/usage/spending budget, payment, repository/organization policies, annotations and Support escalation. Those account/organization settings are not accessible through the repository integration, so no root cause is asserted.
+- Updated Issue #12 with current-main inventory: existing tests cover List.Buffer backing-array accounting, Table.ToColumns retained capacity, NestedJoin/Expand per-consumer byte-budget isolation, and WAL publication/cleanup crash boundaries. These are source/test presence checks only.
+- Issue #3 remains deferred as required by Issue #12; no speculative lazy-table accounting change is stacked on an unverified Runtime baseline. No source tests are claimed to pass.
+- P10-2593: 4/6 (66%); exact-HEAD runner execution and reproduced-root repairs remain open.

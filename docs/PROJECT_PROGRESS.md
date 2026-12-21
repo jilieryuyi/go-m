@@ -860,3 +860,12 @@
 - Reconciled Issue #12's historical Runtime failure inventory against current-main source/tests. Several budget, nested-consumer and WAL invariants already have colocated coverage, but this is not execution evidence and the issue remains open.
 - No speculative production edit or duplicate test was added without exact-HEAD failure evidence. Next: obtain exact-HEAD runner logs, reproduce representative failures, and fix shared root causes while preserving assertions.
 - P10-2592: 3/6 (50%); overall project estimate unchanged pending a complete capability/conformance inventory.
+
+
+## 2026-12-22 — P10-2593 exact-main runner and Runtime sequencing
+
+- Rechecked main `1cd5e6238d7fdf6a7d6734471c147579dee7e0c1`: Go #25502 / run `50894611006` is Pending with no Jobs. No quality gate ran; main remains unverified.
+- Posted exact-head dispatch evidence and owner-side recovery checklist to Issue #2; billing/usage/policy/annotation visibility remains outside the available repository connection.
+- Posted current-main source/test inventory to Issue #12. Existing representative List.Buffer, Table.ToColumns, NestedJoin/Expand and WAL coverage was located, but no execution success is inferred.
+- Kept Issue #3 deferred per Issue #12's dependency rule. No speculative Runtime source change or duplicate test file was added.
+- P10-2593: 4/6 (66%); runner-backed verification and failure-root repairs remain outstanding.

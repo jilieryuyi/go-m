@@ -1854,3 +1854,14 @@
 - [ ] Reproduce representative Runtime failures on the exact checked-out SHA, cluster by shared production path, and fix actionable roots in cohesive batches without weakening assertions or adding redundant test files.
 - [ ] After each coherent fix batch, rerun focused tests and the required exact-HEAD gates; keep unrelated work moving while CI is unavailable, but do not stack dependent runtime changes on a known failing change.
 - Status: 3/6 checkpoints complete (50%); evidence reconciliation complete, exact-HEAD runner execution and source-level failure triage remain open.
+
+
+## P10-2593 — Exact-main runner dispatch recheck and Runtime sequencing (2026-12-22)
+
+- [x] Reconcile main at `1cd5e6238d7fdf6a7d6734471c147579dee7e0c1` and inspect Go push workflow #25502 / run `50894611006`; it remains Pending with zero jobs, so no test command ran on this SHA.
+- [x] Inspect open Issue #2 and its current owner-side recovery checklist; available repository access cannot inspect billing/usage/spending budgets, policy settings or dispatch annotations. Record exact-head evidence and required owner actions in Issue #2.
+- [x] Reconcile Issue #12's historical 530 failures against current source/test inventory; confirm representative List.Buffer, Table.ToColumns, NestedJoin/Expand and WAL crash-boundary coverage without claiming execution success. Record current-head evidence in Issue #12.
+- [x] Preserve dependency order: keep Issue #3 lazy-table accounting optimization deferred until Runtime failures are understood and required gates can execute.
+- [ ] Obtain real runner allocation and exact-SHA Unit/Vet/Race/Fuzz/Unicode/Runner-smoke results; separate deterministic Runtime failures from Linux/process/environment-dependent cases.
+- [ ] Repair reproduced shared root causes in cohesive batches and existing module test files; rerun focused and full gates without weakening assertions.
+- Status: 4/6 checkpoints complete (66%); evidence/issue synchronization complete; execution and root-cause repairs remain blocked on exact-HEAD runner evidence.
