@@ -80,3 +80,76 @@ func TestJoinFilterGroupCancellationHandsOffPendingAcceptedRow(t *testing.T) {
 	}
 	if source.closeCalls != 1 { t.Fatalf("source Close calls=%d, want exactly 1",source.closeCalls) }
 }
+
+
+// P10-2319 ensures an explicit Group close after cancellation is propagated
+// through the Join/Filter pipeline without closing the original Join source twice.
+func TestJoinFilterGroupCloseAfterCancellationClosesJoinSourceOnce(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	source := &p10993JoinFilterGroupSource{rows: []Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(7)},
+			RecordField{Name: "department", Value: TextValue("Research")},
+		),
+	}}
+	left, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "department"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatalf("NewLazyTable: %v", err)
+	}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t,
+			RecordField{Name: "key", Value: NumberFromInt64(7)},
+			RecordField{Name: "label", Value: TextValue("matched")},
+		),
+	})
+	if err != nil {
+		t.Fatalf("TableFromRecords: %v", err)
+	}
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil {
+		t.Fatalf("JoinLazy: %v", err)
+	}
+	predicateCalls := 0
+	predicate := FunctionValue(&NativeFunction{
+		Name: "P2319AcceptThenCancel",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			predicateCalls++
+			cancel()
+			return LogicalValue(true), nil
+		},
+	})
+	filtered, err := joined.SelectRowsLazy(predicate)
+	if err != nil {
+		t.Fatalf("SelectRowsLazy: %v", err)
+	}
+	grouped, err := filtered.GroupLocalStreaming([]string{"department"}, nil)
+	if err != nil {
+		t.Fatalf("GroupLocalStreaming: %v", err)
+	}
+	iterator, err := grouped.Iterate()
+	if err != nil {
+		t.Fatalf("Iterate: %v", err)
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("Next=(ok=%t, err=%v), want cancellation after Join row acceptance", ok, err)
+	}
+	if predicateCalls != 1 || source.closeCalls != 0 {
+		t.Fatalf("before explicit Close predicate/source closes=%d/%d, want 1/0", predicateCalls, source.closeCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Group Close: %v", err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("Join source Close calls=%d, want exactly one", source.closeCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("repeated Group Close: %v", err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("repeated Group Close replayed Join source cleanup: calls=%d, want 1", source.closeCalls)
+	}
+}
