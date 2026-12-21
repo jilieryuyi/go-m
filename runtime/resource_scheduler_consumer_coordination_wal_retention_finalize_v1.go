@@ -20,6 +20,35 @@ import (
 // It is safe to retry after a crash: a missing selected file is treated as
 // already removed, but only after the Manifest/intent relationship is checked.
 // This function never removes a file still referenced by the Manifest.
+
+ // quarantineAndRemoveVerifiedWALSegmentV1 detaches the current pathname
+ // atomically, verifies the moved inode, and only then unlinks it. A replaced
+ // inode is left in quarantine for explicit recovery.
+func quarantineAndRemoveVerifiedWALSegmentV1(
+ path string, expected os.FileInfo, renameFile func(string,string) error, removeFile func(string) error,
+) (bool,error) {
+ quarantineDir, err := os.MkdirTemp(filepath.Dir(path), ".wal-retention-quarantine-")
+ if err != nil { return false, fmt.Errorf("create quarantine directory: %w",err) }
+ quarantinePath := filepath.Join(quarantineDir, filepath.Base(path))
+ if err := renameFile(path,quarantinePath); err != nil {
+  _ = os.Remove(quarantineDir)
+  if errors.Is(err,os.ErrNotExist) { return false,nil }
+  return false,fmt.Errorf("quarantine segment: %w",err)
+ }
+ quarantined,err := os.Lstat(quarantinePath)
+ if err != nil { return false,fmt.Errorf("stat quarantined segment (preserved at %q): %w",quarantinePath,err) }
+ if !quarantined.Mode().IsRegular() || !os.SameFile(expected,quarantined) {
+  return false,fmt.Errorf("segment changed identity during quarantine; unexpected inode preserved at %q",quarantinePath)
+ }
+ if err := removeFile(quarantinePath); err != nil && !errors.Is(err,os.ErrNotExist) {
+  return false,fmt.Errorf("remove verified segment (preserved at %q): %w",quarantinePath,err)
+ }
+ if err := os.Remove(quarantineDir); err != nil && !errors.Is(err,os.ErrNotExist) {
+  return false,fmt.Errorf("remove empty quarantine directory %q: %w",quarantineDir,err)
+ }
+ return true,nil
+}
+
 func FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(
 	ctx context.Context,
 	directory string,
@@ -190,25 +219,9 @@ func finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1(
 		if !os.SameFile(info, current) || !current.Mode().IsRegular() {
 			return fmt.Errorf("retained WAL segment %q changed identity before quarantine", segment.ID)
 		}
-		quarantineDir, err := os.MkdirTemp(absolute, ".wal-retention-quarantine-")
-		if err != nil { return fmt.Errorf("create WAL retention quarantine for %q: %w", segment.ID, err) }
-		quarantinePath := filepath.Join(quarantineDir, segment.FileName)
-		if err := renameFile(path, quarantinePath); err != nil {
-			_ = os.Remove(quarantineDir)
-			if errors.Is(err, os.ErrNotExist) { continue }
-			return fmt.Errorf("quarantine retained WAL segment %q: %w", segment.ID, err)
-		}
-		quarantined, err := os.Lstat(quarantinePath)
-		if err != nil { return fmt.Errorf("stat quarantined WAL segment %q (preserved at %q): %w", segment.ID, quarantinePath, err) }
-		if !quarantined.Mode().IsRegular() || !os.SameFile(info, quarantined) {
-			return fmt.Errorf("retained WAL segment %q changed identity during quarantine; unexpected inode preserved at %q", segment.ID, quarantinePath)
-		}
-		if err := removeFile(quarantinePath); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("remove verified quarantined WAL segment %q (preserved at %q): %w", segment.ID, quarantinePath, err)
-		}
-		if err := os.Remove(quarantineDir); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("remove empty WAL quarantine directory %q: %w", quarantineDir, err)
-		}
+		removed, quarantineErr := quarantineAndRemoveVerifiedWALSegmentV1(path, info, renameFile, removeFile)
+		if quarantineErr != nil { return fmt.Errorf("finalize retained WAL segment %q: %w", segment.ID, quarantineErr) }
+		if !removed { continue }
 		removedAny = true
 	}
 	// Sync even when every file was already absent: this closes the crash
