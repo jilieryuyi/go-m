@@ -50,8 +50,9 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 		return closeErr
 	}
 	// The generator invokes this only after a terminal callback result has
-	// been memoized. Keep it separately so failed reads can retry cleanup
-	// without rerunning the source callback.
+	// been memoized and after releasing its own mutex. Multiple failed readers
+	// may arrive concurrently, so closeIterator serializes attempts and retains
+	// the source until its cleanup state reports completion.
 	generator.retryCleanup = closeIterator
 
 	generator.next = func(callCtx *EvaluationContext, index int64) (Value, bool, error) {
