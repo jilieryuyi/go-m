@@ -3456,3 +3456,12 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - This follow-up records evidence attribution only. No test is claimed as passed, and the broad historical Runtime Unit/Race failures still require reproduction on one exact current SHA.
 - P10-2380: 4/6 (67%); stale-run root attribution and current-source verification complete, exact-HEAD quality gates remain open.
 - Next: inspect the next dispatched exact-main job logs, keep CI failures non-blocking for development, and fix only confirmed current-HEAD defects. Keep module regressions grouped in existing test files.
+
+
+### P10-2381 — prioritize the newest main SHA in Actions concurrency (2026-12-21)
+
+- The Go workflow previously used branch-wide concurrency with `cancel-in-progress: false`. A stale run (#24864, SHA `92badd1a4575674decb80c43eb53e6c082dd9215`) remained active in the sequential fuzz job while newer main runs #24868–#24870 were Pending/Cancelled without dispatched jobs. The active fuzz job had completed lexer fuzz and was still running parser fuzz; its remaining runtime campaigns could hold the branch slot for many minutes.
+- Updated `.github/workflows/go.yml` to `cancel-in-progress: true` and documented why: a newer push supersedes stale validation, and latest-main validation should receive the runner slot rather than waiting behind obsolete fuzz work. This changes scheduling only; no test, duration, or quality gate is skipped or weakened.
+- Superseded/cancelled SHA runs are explicitly unverified. The final latest-SHA run must execute all Unit, Vet, Race, Fuzz, Unicode, and formatting gates before any verification claim.
+- P10-2381: 2/4 (50%); workflow policy committed, cancellation/dispatch and exact-SHA gate results remain pending.
+- Issue #3 source review: current `runtime/table_iterator.go` keeps a shared schema/index reservation on the validating iterator and transfers it to each caller context; row normalization uses the shared `normalizeTableRowWithIndexes` path. Existing `runtime/table_iterator_test.go` coverage includes sparse 128-column/eight-row retained-charge checks, materialized-iterator comparison, budget-failure retry without double charge, and cleanup. This is source/test inspection only, not executed verification; keep Issue #3 open until all required gates pass on one exact SHA.
