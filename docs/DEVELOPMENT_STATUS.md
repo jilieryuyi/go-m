@@ -3747,3 +3747,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Workflow #24962 (run `50794047226`) checked commit `9d77d714b129a458e4cb45e43739871cc582a9e3`. Its Unit job failed specifically at `Verify changed Go formatting`, naming only `runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_linux_v1.go`; the Unit test step was skipped. Fuzz and Unicode jobs were queued; runner smoke passed. This is a formatting failure, not a unit-test result.
 - Expanded compact one-line conditionals throughout the touched recovery source and normalized its struct-field/composite-literal alignment. Commit: `312434e9`.
 - The next exact-HEAD workflow must confirm formatting before any tests can be considered validated. No test pass is claimed from #24962.
+
+
+## P10-2396 CI Vet compile failure and correction (2026-12-21)
+
+- Workflow #24962 Static analysis job ran `go vet ./...` and failed at `runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_linux_v1.go:155:12` with `undefined: err`. The Unit job had already stopped at gofmt and skipped tests; Race was skipped after Vet failure. Pinned Unicode validation and runner smoke both passed. Fuzz remained in progress at the last observation.
+- Added the missing local `var err error` for the journal parent-directory validation branches. Commit: `2ced5f1a`.
+- The temporary formatter workflow was adjusted to check out the latest `main` and include the WAL journal-temp cleanup test, because earlier workflow runs for the intermediate Go-source commits were cancelled before formatting checks could run. It will be removed after formatting is complete.
+- No unit, vet, race or fuzz pass is claimed from #24962; exact-HEAD CI remains pending.
