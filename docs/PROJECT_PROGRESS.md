@@ -6478,3 +6478,6 @@ P10-2346 validation checkpoint (2026-12-21): all four test-compilation diagnosti
 
 
 P10-2347 (2026-12-21): Added a focused GroupLazy cleanup ownership regression to the existing Group lifecycle test file. It asserts that materialized plan references are released on first Close while a retryable output child remains owned; closed Next preserves the initial diagnostic, retry releases the child, and terminal Close does not replay it. No production change or new test file. Executable validation is pending; no gofmt/test/CI pass is claimed. Overall M-language capability estimate remains 43–53% (central 48%, low confidence).
+
+
+P10-2347 follow-up: added a second regression in the same existing Group lifecycle test file for two consecutive retryable child Close failures. The assertions ensure GroupLazy releases plan references after each failed attempt while retaining the child owner, recovers on the third Close, and does not replay cleanup thereafter. This is test-only; gofmt and executable tests remain unverified.
