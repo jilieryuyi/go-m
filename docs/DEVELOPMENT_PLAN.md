@@ -1333,6 +1333,6 @@
 
 - [x] Identify that ResourceManager.Close returned immediately with only the current pool error when context cancellation was observed, dropping failures from earlier pools in the same pass.
 - [x] Aggregate all failures observed so far in deterministic manager pool order, including the current pool cleanup error and context cancellation.
-- [x] Add a colocated regression with two pools: the first cleanup fails, the second cleanup fails while canceling the context, and the returned error must match both cleanup causes and context.Canceled.
+- [x] Add a colocated regression with two pools: the first cleanup fails, the second cleanup fails while canceling the context, the returned error must match both cleanup causes and context.Canceled, and the rendered aggregate must retain deterministic pool order.
 - [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 3/4 checkpoints complete (75%); production fix and colocated regression committed, validation pending.
