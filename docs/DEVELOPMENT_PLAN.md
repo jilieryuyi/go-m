@@ -5080,3 +5080,12 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Record Go workflow #24939 / run `50792590315` as Pending at inspection.
 - [ ] Recheck job allocation; inspect and repair gofmt, compile, focused test, Unit, Vet, Race, Fuzz, Unicode and runner-smoke failures once jobs are available.
 - Status: no job records are currently exposed for the pending run; execution remains unverified.
+
+
+## P10-2396 pin journal publication directory (2026-12-21)
+
+- [x] Identify that journal temp creation, rename, cleanup, and directory sync used the parent pathname after validation, allowing a concurrent directory replacement to redirect publication.
+- [x] Pin the parent directory with `O_DIRECTORY|O_NOFOLLOW`, verify its inode against the initial `Lstat`, and route journal read/temporary creation/rename/cleanup/directory sync through `/proc/self/fd/<dirfd>`.
+- [x] Add a deterministic regression to the existing journal write/crash test file that renames the original directory during temp creation and verifies publication remains in the pinned directory, not the replacement.
+- [ ] Run gofmt, focused journal publication/crash tests, and all exact-HEAD CI gates; inspect and repair any failures.
+- Status: source and regression committed; runtime verification pending.
