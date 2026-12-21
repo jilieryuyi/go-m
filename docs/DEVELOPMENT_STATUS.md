@@ -949,3 +949,11 @@
 - Added TestResourcePoolRejectsMismatchedEntryKeys to runtime/resource_pool_test.go.
 - Commits: bea189084f0590b7f78dde697f199e6bb4ea951b and ddf849931e0994e418071890d6b870274459c6bc.
 - Exact-HEAD formatting/tests and CI validation pending; P10-2573: 4/5 (80%).
+
+
+## 2026-12-22 continuation — P10-2574 lease-release integrity
+
+- ResourceLease.Release now distinguishes a genuinely stale/removed entry from an entry relocated under a different map key. Relocated entries produce a deterministic corruption diagnostic rather than silently caching a successful no-op.
+- Added TestResourceLeaseReleaseRejectsMismatchedEntryKey to runtime/resource_pool_test.go; verifies references and lease records remain untouched on rejection.
+- Commits: f6e5634cb000c2f7bb8d0ba616c4fd102b739018 and 73823e8bb1f9f63b911f80be4cb6c76d8401287a.
+- Exact-HEAD test execution and CI validation pending; P10-2574: 4/5 (80%).
