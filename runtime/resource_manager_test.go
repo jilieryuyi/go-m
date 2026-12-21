@@ -1270,6 +1270,82 @@ func TestResourceManagerCloseRetriesFailedSharedParentWithoutRepeatingSiblingCle
 	}
 }
 
+
+func TestResourceManagerCloseRetriesSharedDependencyOnLaterCloseWithoutRepeatingParents(t *testing.T) {
+	manager := NewResourceManager()
+	var dependencyFactoryCalls, dependencyCleanupCalls atomic.Int32
+	var firstPrimaryCleanupCalls, secondPrimaryCleanupCalls atomic.Int32
+	dependency := ResourceDependency{
+		PoolName: "infra",
+		Key: "shared",
+		Factory: func(context.Context) (any, func(context.Context) error, error) {
+			dependencyFactoryCalls.Add(1)
+			return "shared", func(context.Context) error {
+				if dependencyCleanupCalls.Add(1) <= 2 {
+					return errors.New("shared dependency cleanup temporarily unavailable")
+				}
+				return nil
+			}, nil
+		},
+	}
+	_, _, err := manager.AcquireWithDependencies(context.Background(), "apps", "first", "first-owner", []ResourceDependency{dependency},
+		func(context.Context) (any, func(context.Context) error, error) {
+			return "first", func(context.Context) error { firstPrimaryCleanupCalls.Add(1); return nil }, nil
+		})
+	if err != nil {
+		t.Fatalf("acquire first parent: %v", err)
+	}
+	_, _, err = manager.AcquireWithDependencies(context.Background(), "apps", "second", "second-owner", []ResourceDependency{dependency},
+		func(context.Context) (any, func(context.Context) error, error) {
+			return "second", func(context.Context) error { secondPrimaryCleanupCalls.Add(1); return nil }, nil
+		})
+	if err != nil {
+		t.Fatalf("acquire second parent: %v", err)
+	}
+
+	firstCloseErr := manager.Close(context.Background())
+	if firstCloseErr == nil || !strings.Contains(firstCloseErr.Error(), "shared dependency cleanup temporarily unavailable") {
+		t.Fatalf("first Close error = %v, want shared dependency cleanup failure", firstCloseErr)
+	}
+	if got := firstPrimaryCleanupCalls.Load(); got != 1 {
+		t.Fatalf("first primary cleanup calls after failed Close = %d, want 1", got)
+	}
+	if got := secondPrimaryCleanupCalls.Load(); got != 1 {
+		t.Fatalf("second primary cleanup calls after failed Close = %d, want 1", got)
+	}
+	if got := dependencyFactoryCalls.Load(); got != 1 {
+		t.Fatalf("shared dependency factory calls = %d, want 1", got)
+	}
+	if got := dependencyCleanupCalls.Load(); got != 2 {
+		t.Fatalf("shared dependency cleanup attempts during first Close = %d, want 2", got)
+	}
+	if stats := manager.Stats(); stats.Entries != 1 || stats.FailedCleanup != 1 || stats.ActiveLeases != 0 {
+		t.Fatalf("manager stats after first Close = %+v, want only failed shared dependency retained", stats)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation after first Close: %v", err)
+	}
+
+	if err := manager.Close(context.Background()); err != nil {
+		t.Fatalf("second Close should recover shared dependency: %v", err)
+	}
+	if got := firstPrimaryCleanupCalls.Load(); got != 1 {
+		t.Fatalf("first primary cleanup repeated during Close recovery = %d, want 1", got)
+	}
+	if got := secondPrimaryCleanupCalls.Load(); got != 1 {
+		t.Fatalf("second primary cleanup repeated during Close recovery = %d, want 1", got)
+	}
+	if got := dependencyCleanupCalls.Load(); got != 3 {
+		t.Fatalf("shared dependency cleanup attempts after recovery = %d, want 3", got)
+	}
+	if stats := manager.Stats(); stats.Entries != 0 || stats.ActiveLeases != 0 || stats.FailedCleanup != 0 || stats.Releasing != 0 || !stats.Closed {
+		t.Fatalf("manager stats after second Close = %+v, want closed and fully drained", stats)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation after second Close: %v", err)
+	}
+}
+
 func TestResourceManagerDistinctPrimariesShareDependencyLease(t *testing.T) {
 	manager := NewResourceManager()
 	var dependencyFactoryCalls, dependencyCleanupCalls atomic.Int32
