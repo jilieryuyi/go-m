@@ -2325,6 +2325,74 @@ func TestResourceManagerBulkRecoveryDoesNotRetryReusedKeySnapshot(t *testing.T) 
 }
 
 
+func TestResourceManagerRetryFailedCleanupsPreservesFailureAndCancellation(t *testing.T) {
+	manager := NewResourceManager()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	cleanupFailure := errors.New("recovery cleanup failed while canceling")
+	var firstCalls, laterCalls atomic.Int32
+	for _, item := range []struct {
+		key string
+		cleanup func(context.Context) error
+	}{
+		{key: "a-first", cleanup: func(context.Context) error {
+			switch firstCalls.Add(1) {
+			case 1:
+				return errors.New("initial first cleanup failure")
+			default:
+				cancel()
+				return cleanupFailure
+			}
+		}},
+		{key: "b-later", cleanup: func(context.Context) error {
+			laterCalls.Add(1)
+			return errors.New("persistent later cleanup failure")
+		}},
+	} {
+		lease, _, err := manager.Acquire(context.Background(), "shared-pool", item.key, func(context.Context) (any, func(context.Context) error, error) {
+			return item.key, item.cleanup, nil
+		})
+		if err != nil {
+			t.Fatalf("Acquire %s: %v", item.key, err)
+		}
+		if err := lease.Release(context.Background()); err == nil {
+			t.Fatalf("Release %s: expected initial cleanup failure", item.key)
+		}
+	}
+
+	results, err := manager.RetryFailedCleanups(ctx)
+	if !errors.Is(err, cleanupFailure) || !errors.Is(err, context.Canceled) {
+		t.Fatalf("RetryFailedCleanups error = %v, want cleanup failure and context.Canceled", err)
+	}
+	if len(results) != 1 || results[0].Pool != "shared-pool" || results[0].Key != "a-first" ||
+		!strings.Contains(results[0].Error, cleanupFailure.Error()) ||
+		!strings.Contains(results[0].Error, context.Canceled.Error()) {
+		t.Fatalf("recovery results = %+v, want first-key result to preserve both errors", results)
+	}
+	if got := firstCalls.Load(); got != 2 {
+		t.Fatalf("first cleanup calls = %d, want initial failure plus one recovery", got)
+	}
+	if got := laterCalls.Load(); got != 1 {
+		t.Fatalf("later cleanup calls = %d, want only initial failure and no recovery attempt", got)
+	}
+	pool, err := manager.Pool("shared-pool")
+	if err != nil {
+		t.Fatal(err)
+	}
+	statuses := pool.ResourceStatuses()
+	if len(statuses) != 2 || statuses[0].Key != "a-first" || statuses[0].State != ResourcePoolEntryCleanupFailed ||
+		statuses[1].Key != "b-later" || statuses[1].State != ResourcePoolEntryCleanupFailed {
+		t.Fatalf("remaining resource statuses = %+v, want both cleanup failures retained", statuses)
+	}
+	if stats := manager.Stats(); stats.Entries != 2 || stats.FailedCleanup != 2 {
+		t.Fatalf("manager stats after combined failure and cancellation = %+v, want two failed entries", stats)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation after combined failure and cancellation: %v", err)
+	}
+}
+
 func TestResourceManagerRetryFailedCleanupsStopsWithinPoolAfterCancellation(t *testing.T) {
 	manager := NewResourceManager()
 	ctx, cancel := context.WithCancel(context.Background())

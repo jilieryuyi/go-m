@@ -813,3 +813,10 @@
 
 
 - P10-2547 follow-up audit: corrected cancellation-result expectations in both same-pool and existing cross-pool tests. ResourcePool retry returns the observed context cancellation even when the cleanup callback itself succeeds; remaining snapshots must still be skipped.
+
+
+## 2026-12-22 continuation — P10-2548 recovery failure/cancellation aggregation
+
+- Added TestResourceManagerRetryFailedCleanupsPreservesFailureAndCancellation in the existing runtime/resource_manager_test.go.
+- Verifies the retry result and aggregate error preserve both the concrete cleanup failure and context.Canceled, later sorted keys are skipped, and both failed entries remain valid and retryable.
+- No production changes or new test files. Exact-HEAD validation pending; P10-2548: 2/3 (67%).

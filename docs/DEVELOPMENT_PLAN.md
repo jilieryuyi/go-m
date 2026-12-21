@@ -1475,3 +1475,10 @@
 - [x] Correct the existing cross-pool cancellation assertion and the new same-pool assertion to retain the cancellation error in the per-resource result: the cleanup callback succeeds, but the retry API deliberately joins the context error observed immediately afterward.
 - [ ] Run gofmt, focused same-pool cancellation regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
+
+## P10-2548 — Bulk recovery preserves cleanup failure and cancellation (2026-12-22)
+
+- [x] Audit the retry callback boundary: a cleanup callback can return a concrete failure while also canceling the recovery context; both causes must remain discoverable in the aggregate and per-resource result.
+- [x] Add a deterministic same-pool regression with two sorted failed keys. The first retry returns a sentinel cleanup failure and cancels the context; assert both errors survive, the later key is not retried, and both entries remain recoverable.
+- [ ] Run gofmt, focused combined-failure/cancellation regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).

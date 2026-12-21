@@ -573,3 +573,10 @@
 
 
 - P10-2547 follow-up: aligned both cancellation tests with the retry contract: successful cleanup plus cancellation observed after callback is reported as context.Canceled in the item result; later snapshot entries remain untouched.
+
+
+## 2026-12-22 — P10-2548 recovery failure/cancellation aggregation
+
+- Added colocated regression for a cleanup callback that returns a real failure while canceling the manager-wide recovery context.
+- Asserts both causes are retained in aggregate/per-resource errors and subsequent same-pool snapshot entries remain untouched.
+- No production changes or new test files. Validation pending; P10-2548: 2/3 (67%).
