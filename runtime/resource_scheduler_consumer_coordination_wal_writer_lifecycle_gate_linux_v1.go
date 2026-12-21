@@ -16,6 +16,12 @@ const resourceRecoveryTaskConsumerWALWriterLifecycleGateNameV1 = ".wal-writer-li
 // lock-path mutations across cooperating writers and recovery actors. The
 // persistent gate inode is never unlinked; flock is released by process death.
 func acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(directory string) (func() error, error) {
+	return acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateWithHookV1(directory, nil)
+}
+
+// The hook is a deterministic test seam for replacing the directory after its
+// initial validation but before the gate is opened.
+func acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateWithHookV1(directory string, afterDirectoryStat func() error) (func() error, error) {
 	dirInfo, err := os.Lstat(directory)
 	if err != nil { return nil, fmt.Errorf("stat WAL directory: %w", err) }
 	if !dirInfo.IsDir() || dirInfo.Mode()&os.ModeSymlink != 0 {
@@ -48,6 +54,12 @@ func acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(directory strin
 		if !errors.Is(err, syscall.EINTR) { break }
 	}
 	if err != nil { return fail(fmt.Errorf("lock WAL writer lifecycle gate: %w", err)) }
+	currentDir, err := os.Lstat(directory)
+	if err != nil || !os.SameFile(dirInfo, currentDir) {
+		_ = syscall.Flock(fd, syscall.LOCK_UN)
+		if err != nil { return fail(fmt.Errorf("verify WAL directory after acquiring lifecycle gate: %w", err)) }
+		return fail(fmt.Errorf("WAL directory changed while acquiring lifecycle gate"))
+	}
 	current, err := os.Lstat(path)
 	if err != nil || !os.SameFile(info, current) {
 		_ = syscall.Flock(fd, syscall.LOCK_UN)
