@@ -1,3 +1,12 @@
+## P10-2296 — Group nested Equality cleanup-state panic recovery
+
+- [x] Trace Group Close through nested Equality cleanup and confirm a panicking nested cursor cleanup-state probe is treated as pending by the shared iterator cleanup helper.
+- [x] Add `TestGroupCloseRetainsNestedEqualityAfterCleanupStateProbePanic` to the existing Group reservation retry test file; verify nested cursor and equality reservation ownership survive the probe panic, Group's independent reservation and source cleanup progress, and a later Close recovers without replay.
+- [ ] Run gofmt, focused Group/Equality tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI; repair any failures.
+- Status: 2/3 checkpoints complete (67%); regression committed, executable validation pending.
+
+See `docs/P10-2296.md`.
+
 ## P10-2295 — Join cleanup-state probe panic recovery
 
 - [x] Trace Join child-close handling through `closeTableIteratorOnceAttempt` and `tableIteratorCleanupPendingSafely`; confirm a panic in the optional cleanup-state probe is conservatively treated as pending and reported without dropping the child owner.

@@ -1,3 +1,7 @@
+## P10-2296 — Group nested Equality cleanup-state panic recovery (2026-12-21)
+
+Added a regression to the existing `runtime/table_group_close_reservation_retry_test.go`. A nested Equality cursor's first Close returns a retryable failure and its cleanup-state probe panics. The test verifies Group retains the nested Equality owner and its frame reservation, while independently releasing the Group reservation and retaining a failing source child. A later Close retries both pending chains, clears transient probe/source errors, releases the nested frame reservation, and preserves only the completed Equality diagnostic without replay. The test has not been executed; exact-HEAD validation remains pending.
+
 ## P10-2295 — Join cleanup-state probe panic recovery (2026-12-21)
 
 Added two regressions to the existing Join reservation/Close retry test file. The first injects a one-time panic from the child's optional cleanup-state method and verifies conservative ownership retention, successful retry, transient diagnostic clearing, and cached terminal diagnostics. The second composes that panic with an independent output-reservation refund failure: the first Close must retain both owners, and a later Close must recover both chains without replaying child cleanup. Source inspection confirms the existing safe probe helper treats a panic as pending. Neither test has been executed; exact-HEAD validation remains pending.

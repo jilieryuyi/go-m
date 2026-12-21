@@ -464,3 +464,121 @@ func TestGroupCloseCachesChildRetryDiagnosticAcrossReservationRecovery(t *testin
 		t.Fatalf("terminal Close() replayed child cleanup: calls=%d, want 2", child.closeCalls)
 	}
 }
+
+
+type groupCleanupStatePanicOnceIterator struct {
+	closeCalls int
+	probeCalls int
+	firstErr   error
+	retryErr   error
+}
+
+func (it *groupCleanupStatePanicOnceIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *groupCleanupStatePanicOnceIterator) Close() error {
+	it.closeCalls++
+	if it.closeCalls == 1 {
+		return it.firstErr
+	}
+	return it.retryErr
+}
+
+func (it *groupCleanupStatePanicOnceIterator) tableIteratorCleanupPending() bool {
+	it.probeCalls++
+	if it.probeCalls == 1 {
+		panic("nested equality cleanup state unavailable")
+	}
+	return false
+}
+
+// Group must keep ownership of a nested equality cursor when its cleanup-state
+// probe panics, while independently releasing its own retained reservation and
+// retrying its source. A later Close recovers the nested chain exactly once.
+func TestGroupCloseRetainsNestedEqualityAfterCleanupStateProbePanic(t *testing.T) {
+	ctx := NewEvaluationContext()
+	groupReservation := newRetainedByteReservation(ctx)
+	if err := groupReservation.Reserve(64); err != nil {
+		t.Fatalf("reserve Group bytes: %v", err)
+	}
+	equalityReservation := newRetainedByteReservation(ctx)
+	if err := equalityReservation.Reserve(valueEqualityPairRetainedBytes); err != nil {
+		t.Fatalf("reserve nested equality frame: %v", err)
+	}
+
+	equalityFailure := errors.New("nested equality cleanup pending after probe panic")
+	equalityDiagnostic := errors.New("nested equality cleanup completed with diagnostic")
+	sourceFailure := errors.New("Group source cleanup pending")
+	equalityChild := &groupCleanupStatePanicOnceIterator{
+		firstErr: equalityFailure,
+		retryErr: equalityDiagnostic,
+	}
+	sourceChild := &groupCloseRetryingIterator{failure: sourceFailure}
+	iterator := &localGroupStreamingIterator{
+		candidateEquality: &valueEqualityState{
+			pending: []valueEqualityPair{{leftTableIterator: equalityChild}},
+			pendingReservation: equalityReservation,
+		},
+		inner: sourceChild,
+		retainedReservation: groupReservation,
+		resourceContext: ctx,
+	}
+
+	firstErr := iterator.Close()
+	for _, want := range []error{equalityFailure, sourceFailure} {
+		if !errors.Is(firstErr, want) {
+			t.Fatalf("first Close() = %v, want %v", firstErr, want)
+		}
+	}
+	if !strings.Contains(firstErr.Error(), "cleanup-state query panicked") {
+		t.Fatalf("first Close() = %v, want nested cleanup-state panic diagnostic", firstErr)
+	}
+	if iterator.candidateEquality == nil || iterator.inner != sourceChild ||
+		equalityChild.closeCalls != 1 || equalityChild.probeCalls != 1 ||
+		sourceChild.closeCalls != 1 || !sourceChild.pending {
+		t.Fatalf("first cleanup ownership: equality=%p child=(%d/%d) source=(%d,%t)",
+			iterator.candidateEquality, equalityChild.closeCalls, equalityChild.probeCalls,
+			sourceChild.closeCalls, sourceChild.pending)
+	}
+	if iterator.retainedReservation != nil || groupReservation.Bytes() != 0 ||
+		iterator.candidateEquality.pendingReservation != equalityReservation ||
+		equalityReservation.Bytes() != valueEqualityPairRetainedBytes ||
+		ctx.BytesConsumed() != valueEqualityPairRetainedBytes {
+		t.Fatalf("first reservation ownership: group=%p/%d equality=%p/%d consumed=%d",
+			iterator.retainedReservation, groupReservation.Bytes(),
+			iterator.candidateEquality.pendingReservation, equalityReservation.Bytes(),
+			ctx.BytesConsumed())
+	}
+
+	secondErr := iterator.Close()
+	if !errors.Is(secondErr, equalityDiagnostic) {
+		t.Fatalf("second Close() = %v, want completed nested equality diagnostic", secondErr)
+	}
+	if errors.Is(secondErr, equalityFailure) || errors.Is(secondErr, sourceFailure) ||
+		strings.Contains(secondErr.Error(), "cleanup-state query panicked") {
+		t.Fatalf("second Close() retained transient cleanup failures: %v", secondErr)
+	}
+	if iterator.candidateEquality != nil || iterator.inner != nil ||
+		equalityChild.closeCalls != 2 || equalityChild.probeCalls != 2 ||
+		sourceChild.closeCalls != 2 || sourceChild.pending {
+		t.Fatalf("recovered cleanup ownership: equality=%p child=(%d/%d) source=(%d,%t)",
+			iterator.candidateEquality, equalityChild.closeCalls, equalityChild.probeCalls,
+			sourceChild.closeCalls, sourceChild.pending)
+	}
+	if iterator.retainedReservation != nil || iterator.resourceContext != nil ||
+		equalityReservation.Bytes() != 0 || equalityReservation.Context() != nil ||
+		ctx.BytesConsumed() != 0 {
+		t.Fatalf("recovered reservations: group=%p equality=%d context=%p consumed=%d",
+			iterator.retainedReservation, equalityReservation.Bytes(),
+			equalityReservation.Context(), ctx.BytesConsumed())
+	}
+
+	thirdErr := iterator.Close()
+	if !errors.Is(thirdErr, equalityDiagnostic) ||
+		equalityChild.closeCalls != 2 || equalityChild.probeCalls != 2 ||
+		sourceChild.closeCalls != 2 {
+		t.Fatalf("terminal Close() = %v, child=(%d/%d) source=%d; want cached diagnostic without replay",
+			thirdErr, equalityChild.closeCalls, equalityChild.probeCalls, sourceChild.closeCalls)
+	}
+}

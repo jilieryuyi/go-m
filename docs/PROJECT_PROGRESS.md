@@ -1,3 +1,7 @@
+P10-2296 — Group nested Equality cleanup-state panic recovery
+
+Added a focused Group/Equality lifecycle regression for a nested cursor cleanup-state probe panic, composed with an independently retrying Group source and separate Group/nested Equality reservations. The test remains in the existing Group retry test file. This extends coverage of nested ownership propagation without changing production behavior or increasing the whole-project conformance estimate.
+
 P10-2295 — Join cleanup-state probe panic recovery
 
 Added targeted Join lifecycle regressions for a panic in an optional child cleanup-state probe, including composition with an independent output-reservation refund failure. This strengthens resource-ownership and retry diagnostics coverage without adding a new test file or changing production behavior. It does not justify increasing the whole-project compatibility estimate: retain 43–53% (central 48%, low confidence) until broad conformance evidence and the complete exact-HEAD validation matrix are available.
