@@ -788,3 +788,74 @@ func TestLocalGroupFinalRowSurvivesReservationReleaseRetry(t *testing.T) {
 		t.Fatalf("terminal Next=(ok=%t, err=%v), want stable historical cleanup diagnostic", ok, finalErr)
 	}
 }
+
+
+// P10-2452 combines final-group checkpoint refund failure with a retryable
+// source Close failure. The completed row must escape before either cleanup
+// obligation is reported, and a later Close must recover both owners.
+func TestLocalGroupFinalRowSurvivesConcurrentSourceAndReservationCleanupFailures(t *testing.T) {
+	owner := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	reservation := newRetainedByteReservation(owner)
+	if err := reservation.Reserve(96); err != nil {
+		t.Fatalf("reserve group checkpoint: %v", err)
+	}
+	if !owner.releaseBytes(96) {
+		t.Fatal("failed to inject retained reservation refund fault")
+	}
+	sourceFailure := errors.New("final LocalGroup source Close pending")
+	source := &groupSiblingRetryCloseIterator{cause: sourceFailure}
+	row := mustRecord(t, RecordField{Name: "key", Value: TextValue("West")})
+	iterator := &localGroupStreamingIterator{
+		inputColumns: []TableColumn{{Name: "key", TypeName: "text"}},
+		keys: []string{"key"},
+		active: true,
+		activeKeys: []Value{TextValue("West")},
+		activeRows: []Value{row},
+		sourceDone: true,
+		inner: source,
+		retainedReservation: reservation,
+		resourceContext: owner,
+	}
+
+	result, ok, nextErr := iterator.Next(NewEvaluationContext())
+	if nextErr != nil || !ok {
+		t.Fatalf("final group Next=(ok=%t, err=%v), want completed row before cleanup diagnostics", ok, nextErr)
+	}
+	key, found := result.Field("key")
+	if !found || key.String() != `"West"` {
+		t.Fatalf("final group key=%v found=%t, want West", key, found)
+	}
+	if !iterator.closed || iterator.retainedReservation != reservation || iterator.inner != source ||
+		!iterator.tableIteratorCleanupPending() {
+		t.Fatal("final row publication lost one of the two pending cleanup owners")
+	}
+	if source.calls != 1 || reservation.Bytes() != 96 {
+		t.Fatalf("first cleanup state: source Close calls=%d reservation bytes=%d, want 1/96", source.calls, reservation.Bytes())
+	}
+
+	_, ok, diagnostic := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(diagnostic, ErrTableRetainedResourceCleanup) || !errors.Is(diagnostic, sourceFailure) {
+		t.Fatalf("closed Next=(ok=%t, err=%v), want both reservation and source diagnostics", ok, diagnostic)
+	}
+	if source.calls != 1 {
+		t.Fatalf("closed Next retried source Close: calls=%d, want 1", source.calls)
+	}
+
+	if err := owner.consumeBytes(96); err != nil {
+		t.Fatalf("repair reservation ledger: %v", err)
+	}
+	if err := iterator.Close(); !errors.Is(err, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("Close retry=%v, want historical reservation cleanup diagnostic", err)
+	}
+	if iterator.retainedReservation != nil || reservation.Bytes() != 0 || owner.BytesConsumed() != 0 {
+		t.Fatal("Close retry did not release the recovered retained reservation")
+	}
+	if iterator.inner != nil || iterator.tableIteratorCleanupPending() || source.calls != 2 {
+		t.Fatalf("source cleanup retry state: child=%p pending=%t calls=%d, want nil/false/2",
+			iterator.inner, iterator.tableIteratorCleanupPending(), source.calls)
+	}
+	_, ok, finalErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(finalErr, ErrTableRetainedResourceCleanup) || !errors.Is(finalErr, sourceFailure) {
+		t.Fatalf("terminal Next=(ok=%t, err=%v), want stable historical diagnostics", ok, finalErr)
+	}
+}
