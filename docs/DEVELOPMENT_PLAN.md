@@ -1572,3 +1572,10 @@
 - [x] Add a colocated cancellation regression: while one bulk recovery holds the manager recovery gate in a blocked cleanup callback, a second bulk recovery waits with its own context; cancel that context and verify prompt context.Canceled, no overlapping cleanup, and successful completion of the first pass.
 - [ ] Run gofmt, focused concurrent-bulk-recovery regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 3/4 checkpoints complete (audit, no-overlap regression and waiter-cancellation regression authored; exact-HEAD execution and CI validation pending).
+
+## P10-2560 — Targeted cleanup retry does not overlap bulk recovery (2026-12-22)
+
+- [x] Audit existing manager recovery coverage: concurrent bulk passes and Close during recovery are covered, but a targeted RetryCleanup racing the bulk pass was not directly exercised.
+- [x] Add a colocated regression in runtime/resource_manager_test.go: block RetryFailedCleanups inside a failed entry's retry callback, invoke RetryCleanup for that same entry, assert ErrResourcePoolBusy and no duplicate callback, then release the bulk pass and validate the drained manager.
+- [ ] Run gofmt, focused targeted-vs-bulk recovery regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
