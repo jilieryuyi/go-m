@@ -1838,3 +1838,12 @@
 - Added two regressions to the existing Anchor test file: `TestWALRetentionAnchorTempCleanupPreservesSubstitutedQuarantineOnRenameFailureV1` and `TestWALRetentionAnchorTempCleanupPreservesSubstitutedQuarantineAfterRemovalV1`. Both verify that the substituted symlink and original directory survive; the second also verifies that only the owned quarantined temp file is removed.
 - Commits: implementation `640219296bd7dd97ea941eb20539c2f2e0964f9d`; regressions `750502498fe22984406aab004fb93b8f11703cd4`; plan update `7dfe2e5850790aeb27463574f8852508d7cb8861`.
 - P10-2710: 4/5 (80%). gofmt, focused tests, broader Go checks and exact-HEAD CI remain unverified; no local Go toolchain execution is available.
+
+
+## 2026-12-22 continuation — Intent quarantine parent ownership hardening
+
+- Audited `removeWALRetentionIntentTempIfOwnedWithRenameV1` and found the same parent-directory replacement hazard previously fixed for Anchor temp cleanup: it removed the private quarantine directory by pathname on both rename failure and successful owned-file removal.
+- Removed both unsafe parent removals. The helper now leaves an empty private quarantine directory instead of risking deletion of a substituted symlink or directory. This intentionally trades small empty-directory artifacts for preservation; safe reclamation remains future work requiring a directory-handle-relative primitive.
+- Added two colocated regressions in the existing Intent test file: `TestWALRetentionIntentTempCleanupPreservesSubstitutedQuarantineOnRenameFailureV1` and `TestWALRetentionIntentTempCleanupPreservesSubstitutedQuarantineAfterRemovalV1`.
+- Commits: implementation `9334c3f4baddac6ce37249db5e9ba03b04d5104a`; regressions `9db222e8feaf6ed73562af901853f57065669583`; plan `848b5c8d05165c1709e73c8d4fd1e4ea087d0611`.
+- P10-2711: 3/4 (75%). gofmt, focused tests, broader Go validation and exact-HEAD CI remain unverified.
