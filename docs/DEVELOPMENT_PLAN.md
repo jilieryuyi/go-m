@@ -4618,3 +4618,13 @@ See `docs/P10-2348.md`.
 - Status: 3/6 checkpoints complete (diagnosis and independent gate evidence recorded; formatting repair and executable validation remain pending).
 
 See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run evidence. Do not treat the newer #24799 Pending run as a pass; its Jobs API currently reports zero jobs.
+
+
+## P10-2368 follow-up — exact CI queue and Runtime Race evidence (2026-12-21)
+
+- Rechecked main at `955edbc4c9fa08333265158e7a6eb92712466cad`. Run #24805 (`50759223967`) targets this exact SHA and is Pending with zero jobs/check-runs exposed.
+- The workflow declares a shared per-ref concurrency group with `cancel-in-progress: false`. Older run #24798 (`50757664819`) is still In Progress on the same `main` ref, with its Fuzz job still In Progress. The newer Pending run is therefore consistent with intentional per-branch serialization; it is not evidence by itself of another runner-dispatch failure.
+- #24798 obtained real runners: Runner smoke and pinned Unicode passed; Unit failed its changed-file gofmt gate on the two WAL files and skipped `go test`; Vet passed; Race test command ran and failed with numerous Runtime assertions; Fuzz remained active at inspection. The Race log excerpt contains no `WARNING: DATA RACE` marker, so report test failures without claiming a detected data race or claiming none exists.
+- The two reported WAL files have formatting-only commits `5d5f564cf1afdb10c51571f9a31a2e07dbb362b4` and `82de9f2ad0cbe6d8a5f86614c0f17dc35203e949`; exact-HEAD formatting and focused/full tests are still unverified.
+- Next: allow #24798 to finish, inspect its final Fuzz outcome, then inspect #24805 jobs and logs. If gofmt passes, prioritize focused WAL recovery tests and triage Runtime failures by module; do not close P10-2367/P10-2368 until all mandatory gates pass on one SHA.
+- No source changes or test results are claimed in this checkpoint.

@@ -6529,3 +6529,12 @@ P10-2252 / current main checkpoint (2026-12-21): the validating-table-iterator n
 - CI #24799 for current main is Pending with zero jobs at inspection. It is not a pass. A local shallow clone also failed because this environment could not resolve github.com, so local gofmt and Go tests were not run.
 - Whole-project estimate remains 43–53% (central estimate 48%, low confidence). The WAL fix improves recovery correctness but does not materially change the broader M-language conformance estimate. Major remaining work spans grammar/parser edge coverage, semantic conformance, evaluator/lazy runtime semantics, standard-library breadth, Table/query compatibility, host integration, and release hardening.
 - Next evidence required: gofmt and focused WAL recovery tests, then full Unit, Vet, Race, maintained Fuzz, pinned Unicode and exact-HEAD CI on one commit. Keep same-module test consolidation and do not add another WAL test file.
+
+
+## Main checkpoint — CI serialization and Runtime Race findings (2026-12-21)
+
+- Current main: `955edbc4c9fa08333265158e7a6eb92712466cad`.
+- #24798 targets old SHA `bba6d131beb52fba20df07564eb68a3f333d4623`: Runner smoke, pinned Unicode and Vet passed; Unit stopped at changed-file gofmt (no unit tests ran); Race command ran and failed many Runtime assertions; Fuzz remained active at last inspection.
+- #24805 targets current main and is Pending with zero jobs. The workflow's per-ref concurrency group plus `cancel-in-progress: false`, together with #24798 still In Progress, explains this as queued/serialized execution unless later evidence shows otherwise.
+- The formatting-only corrections to both WAL files are committed, but no exact-HEAD gofmt or test pass is yet confirmed. Race failures span Equality, M Source, Table budgets, Join/Pipeline, WAL recovery and conversion budgets; no `WARNING: DATA RACE` marker appeared in the inspected excerpt.
+- Next: let #24798 complete, inspect Fuzz, then verify #24805. Prioritize focused WAL recovery tests and grouped Runtime regression triage after the format gate. No new runtime changes or unverified test claims in this checkpoint.

@@ -3105,3 +3105,12 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Local checkout attempt git clone --depth 1 https://github.com/jilieryuyi/go-m.git /tmp/go-m failed with Could not resolve host: github.com; local gofmt/test execution is therefore unavailable in this environment.
 - P10-2367 remains 3/4 (75%) with executable validation pending. P10-2368 begins with the CI formatting diagnosis; no additional test files or quality-gate changes were introduced.
 - Next: finish formatting the WAL journal source and its existing consolidated Linux recovery test, then use an exact-HEAD runner for focused WAL tests and all mandatory gates. Continue adjacent Runtime work without representing the blocked validation as complete.
+
+
+## P10-2368 — Exact CI queue and Runtime Race follow-up (2026-12-21)
+
+- Current main: `955edbc4c9fa08333265158e7a6eb92712466cad`. WAL source/test formatting edits are committed in `5d5f564` and `82de9f2`; exact-HEAD gofmt and test validation remain pending.
+- Run #24798 (`bba6d131beb52fba20df07564eb68a3f333d4623`): Runner smoke, pinned Unicode and Vet passed; Unit failed changed-file gofmt and did not execute Go unit tests; Race command ran and reported numerous Runtime test assertion failures; Fuzz was still running at last inspection.
+- Run #24805 targets current main but is Pending with zero jobs. Because `.github/workflows/go.yml` serializes all runs for the same ref and sets `cancel-in-progress: false`, while #24798 remains In Progress on `main`, #24805 is consistent with queueing behind #24798. Do not label this a runner outage or a pass.
+- Race failures span Equality cleanup, M Source cancellation/retry, Table byte accounting, Join/Pipeline behavior, WAL recovery/identity and standard-library conversion budgets. The available log excerpt shows assertion failures; it does not show a `WARNING: DATA RACE` marker.
+- Next: inspect final Fuzz status, then exact-HEAD #24805. If formatting passes, run focused WAL tests and triage Runtime failures by module before broader validation. No local Go execution or successful exact-HEAD tests are claimed.
