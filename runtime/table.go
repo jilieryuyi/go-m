@@ -1198,6 +1198,10 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 				if err := context.consumeRows(1); err != nil { return nil, err }
 				nextCapacity, chargeBytes, estimateErr := tableIndexAppendReservation(len(matches), cap(matches), tableHashIndexRowSlotBytes)
 				if estimateErr != nil { return nil, estimateErr }
+				const maxInt64 = int64(^uint64(0) >> 1)
+				if chargeBytes > maxInt64-matchesBytes {
+					return nil, fmt.Errorf("Table.NestedJoin match staging size overflow")
+				}
 				if err := reserveIndexBytes(chargeBytes); err != nil { return nil, err }
 				matchesBytes += chargeBytes
 				if len(matches) == cap(matches) {
