@@ -1,3 +1,12 @@
+## P10-2393 — Exact-HEAD CI partial runner allocation follow-up (2026-12-21)
+
+- Current `main` HEAD at inspection: `25c5f1383b40a1ac6ded767d552460acc737ba29`.
+- Go workflow #24915 / run `50789478703` targets that exact SHA. Pinned Unicode table validation completed successfully with all steps executed, including checkout, setup-go, regeneration/comparison and artifact upload.
+- Unit tests, Static analysis and race detector, Lexer/parser fuzz campaigns, and Runner/artifact smoke remain queued with no executed steps. The overall workflow remains `queued`; no result is inferred for those jobs.
+- Issue #2 received a follow-up comment with this evidence. One successful job is partial runner-allocation progress, not proof that all hosted-runner capacity is restored or that the infrastructure root cause is diagnosed.
+- P10-2392 remains 3/4 (75%). The WAL cleanup sync-failure regression is committed, but its focused test and all remaining exact-HEAD quality gates have not yet executed.
+- Next: inspect the same run without pushing unnecessary commits; when remaining jobs start, collect exact logs, repair actual failures, and complete all gates on one SHA.
+
 ## P10-2392 — WAL journal temp cleanup durability failure coverage (2026-12-21)
 
 - Branch: `main`; test commit: `265319666f2f559d6821019724769f1ec596a9f1`.

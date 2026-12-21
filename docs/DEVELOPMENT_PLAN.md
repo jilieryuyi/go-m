@@ -1,3 +1,12 @@
+## P10-2393 — Exact-HEAD CI partial runner allocation follow-up (2026-12-21)
+
+- [x] Reconcile current `main` HEAD and latest Go workflow run #24915 (`50789478703`), which targets `25c5f1383b40a1ac6ded767d552460acc737ba29`.
+- [x] Confirm the pinned Unicode validation job was assigned a runner, executed checkout, Go setup, pinned Unicode table regeneration/comparison, and artifact upload, then completed successfully.
+- [x] Confirm the other four jobs (Unit, Static analysis/Race, Fuzz campaigns, Runner smoke) remain queued with no executed steps at the latest check; the workflow run itself remains queued.
+- [x] Record this partial runner allocation evidence in Issue #2. It narrows the earlier all-jobs-no-runner symptom but does not establish full runner recovery or a root cause.
+- [ ] Obtain completed Unit, Vet, Race, Fuzz, and Runner smoke jobs on one exact HEAD; inspect and repair any real failures. Then execute the focused WAL temp-cleanup regression and complete P10-2392 acceptance.
+- Status: 4/5 checkpoints complete (80%) for the CI evidence follow-up. P10-2392 remains 3/4 (75%); Unicode validation is confirmed on the current SHA, but focused WAL test, Unit, Vet, Race, Fuzz, and smoke acceptance remain open. Do not count queued jobs as passes.
+
 ## P10-2392 — WAL journal temp cleanup durability failure coverage (2026-12-21)
 
 - [x] Reconcile current `main` and inspect the exact-head Go CI jobs; keep the active run evidence separate from queued work.
