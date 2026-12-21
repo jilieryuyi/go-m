@@ -270,6 +270,13 @@ func finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1(
 		return fmt.Errorf("load WAL retention intent: %w", err)
 	}
 	if intent.Phase == ResourceRecoveryTaskConsumerWALRetentionCommittedV1 {
+		// The prior attempt may have atomically replaced the intent with the
+		// Committed phase but failed to sync the parent directory. A visible
+		// Committed record is not a durable commit acknowledgement until this
+		// retry successfully synchronizes the directory entry.
+		if err := syncDirectory(absolute); err != nil {
+			return fmt.Errorf("sync WAL directory to confirm committed retention intent: %w", err)
+		}
 		return nil
 	}
 	if intent.Phase != ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1 &&
