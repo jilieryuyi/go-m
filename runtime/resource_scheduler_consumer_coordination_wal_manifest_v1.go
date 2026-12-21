@@ -447,6 +447,13 @@ func ResourceRecoveryTaskConsumerWALSegmentDigestV1(path string) ([32]byte, uint
 // ReadVerifiedResourceRecoveryTaskConsumerWALSegmentV1 opens one regular-file
 // inode, verifies its identity against the initial directory entry, and checks
 // the exact bytes returned to the caller against the sealed size and digest.
+func joinWALSegmentReadCloseErrorV1(primaryErr, closeErr error) error {
+	if closeErr == nil {
+		return primaryErr
+	}
+	return errors.Join(primaryErr, fmt.Errorf("close WAL segment after read failure: %w", closeErr))
+}
+
 func ReadVerifiedResourceRecoveryTaskConsumerWALSegmentV1(directory string, segment ResourceRecoveryTaskConsumerWALSegmentV1) ([]byte, error) {
 	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(ResourceRecoveryTaskConsumerWALManifestV1{
 		Version:resourceRecoveryTaskConsumerWALManifestVersionV1,
@@ -459,14 +466,19 @@ func ReadVerifiedResourceRecoveryTaskConsumerWALSegmentV1(directory string, segm
 	file, err := os.Open(path)
 	if err != nil { return nil, fmt.Errorf("open WAL segment %q: %w", segment.ID, err) }
 	opened, statErr := file.Stat()
-	if statErr != nil { _ = file.Close(); return nil, fmt.Errorf("stat opened WAL segment %q: %w", segment.ID, statErr) }
+	if statErr != nil {
+		primaryErr := fmt.Errorf("stat opened WAL segment %q: %w", segment.ID, statErr)
+		return nil, joinWALSegmentReadCloseErrorV1(primaryErr, file.Close())
+	}
 	if !opened.Mode().IsRegular() || !os.SameFile(before, opened) {
-		_ = file.Close()
-		return nil, fmt.Errorf("WAL segment %q changed identity while opening", segment.ID)
+		primaryErr := fmt.Errorf("WAL segment %q changed identity while opening", segment.ID)
+		return nil, joinWALSegmentReadCloseErrorV1(primaryErr, file.Close())
 	}
 	data, readErr := io.ReadAll(file)
 	closeErr := file.Close()
-	if readErr != nil { return nil, fmt.Errorf("read WAL segment %q: %w", segment.ID, readErr) }
+	if readErr != nil {
+		return nil, joinWALSegmentReadCloseErrorV1(fmt.Errorf("read WAL segment %q: %w", segment.ID, readErr), closeErr)
+	}
 	if closeErr != nil { return nil, fmt.Errorf("close WAL segment %q: %w", segment.ID, closeErr) }
 	if uint64(len(data)) != segment.ByteSize || sha256.Sum256(data) != segment.SHA256 {
 		return nil, fmt.Errorf("WAL segment %q digest or size mismatch", segment.ID)
