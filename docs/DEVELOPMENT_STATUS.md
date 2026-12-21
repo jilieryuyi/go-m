@@ -1,3 +1,13 @@
+## P10-2254 Distinct pending equality cleanup ownership (2026-12-21)
+
+- Source audit found that `distinctTableIterator.releaseState` dropped `pendingEquality` without closing its retained traversal state. A structural fallback comparison can be interrupted or fail while that state still owns resources.
+- Updated cleanup to call `pendingEquality.Close()`; on failure, the equality-state pointer remains reachable for retry. Distinct's own retained-byte token is independently preserved on refund failure.
+- Updated both `distinctTableIterator.tableIteratorCleanupPending` and `projectDistinctTableIterator.tableIteratorCleanupPending` so parent wrappers cannot detach an iterator while equality cleanup remains pending.
+- Added `TestDistinctIteratorReportsPendingEqualityCleanupOwnership` to the existing consolidated `runtime/table_iterator_test.go`.
+- Commits: `1930fa0ebcfce46bbd877ca870e5c88ae6e86e49` (cleanup), `f0dd543909af812f8e70d91d5a33e60b19ea8cf7` (ownership reporting), `1127b812b8d7b048d6eca0d7d4561a25cc687985` (regression).
+- CI runs: #24318 and #24319 were cancelled with empty Jobs results; #24320 is pending and also currently has no jobs. No test, formatting, race, vet, fuzz, Unicode, or benchmark success is claimed.
+- Remaining: execute the focused and full quality gates on the exact HEAD when Actions runner dispatch is available; do not mark P10-2254 complete before that evidence exists.
+
 ## P10-2253 nested cleanup ownership fix (2026-12-21)
 
 - Source audit found that `validatingTableIterator.tableIteratorCleanupPending` reported only whether its upstream iterator remained attached. If the upstream child closed successfully but releasing the validating iterator's own schema-index or pending-row reservation failed, a parent wrapper could incorrectly detach it and lose the only retry owner.
