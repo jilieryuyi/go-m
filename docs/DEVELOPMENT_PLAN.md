@@ -5098,6 +5098,7 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Revalidate the caller-visible directory pathname before reporting recovery success; report an explicit ambiguous-location error if it was replaced during the transaction.
 - [x] Add a regression to the existing WAL recovery test file that replaces the directory after quarantine creation and verifies original-lock removal, quarantine evidence and completed journal remain in the pinned original directory, never the replacement.
 - [x] Share the same pinned directory descriptor with stale-temp cleanup, eliminating the cleanup-to-transaction pinning window.
+- [x] Acquire the persistent lifecycle gate with `openat` relative to that same pinned descriptor, so gate ownership and destructive recovery cannot be split across directory replacements.
 - [x] Add a regression that replaces the directory immediately after pinning and proves stale-temp cleanup affects only the original directory while replacement content survives.
 - [ ] Run gofmt, focused WAL recovery/journal crash tests and exact-HEAD CI gates; inspect and fix any failures.
 - Status: implementation and regressions committed; execution validation pending.
