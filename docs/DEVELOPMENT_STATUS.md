@@ -827,3 +827,10 @@
 - Added TestResourceManagerPrimaryFactoryPanicDoesNotRetainDependencyGraph to the existing runtime/resource_manager_test.go.
 - Verifies recovered panic error, exactly-once dependency cleanup, empty resource and dependency state, manager invariants, and successful retry with a replacement dependency.
 - No production changes or new test files. Exact-HEAD formatting, tests and CI validation pending; P10-2549: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2550 dependency factory panic rollback
+
+- Added TestResourceManagerDependencyFactoryPanicRollsBackEarlierDependencies in the existing runtime/resource_manager_test.go.
+- Verifies a later dependency factory panic is recovered, earlier acquired dependency cleanup runs exactly once, primary factory is skipped, graph/resources are rolled back, manager invariants hold, and a replacement acquisition succeeds.
+- No production changes or new test files. Exact-HEAD formatting, tests and CI validation pending; P10-2550: 2/3 (67%).
