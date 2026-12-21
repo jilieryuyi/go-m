@@ -1156,3 +1156,12 @@
 - [x] Extend the existing canceled-waiter regression to assert that the canceled waiter produces no additional manager-close audit event.
 - [ ] Run gofmt, focused ResourceManager tests, Runtime Unit/full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 3/4 checkpoints complete (75%); fix, regression assertion and tracking committed, exact-HEAD validation pending.
+
+
+## P10-2511 — ResourcePool close-gate cancellation race (2026-12-22)
+
+- [x] Review ResourcePool.Close serialization and compare its cancelable gate with the ResourceManager.Close fix.
+- [x] Recheck context cancellation immediately after acquiring the pool close gate and before marking the pool closed or transitioning entries.
+- [x] Extend the existing pool close-wait cancellation regression to assert that a canceled waiter adds no lifecycle events; reuse runtime/resource_pool_test.go.
+- [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit/full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 3/4 checkpoints complete (75%); fix, regression assertion and tracking committed, exact-HEAD validation pending.
