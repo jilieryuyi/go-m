@@ -353,6 +353,24 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) CompareAndSwap(
 	defer func() { if releaseErr := lock(); releaseErr != nil { retErr = errors.Join(retErr, releaseErr) } }()
 	current, err := s.loadUnlocked()
 	if err != nil { return err }
+	pendingDurabilityRecovered := false
+	if len(s.pendingDurability) != 0 {
+		currentData, marshalErr := json.Marshal(current)
+		if marshalErr != nil {
+			return fmt.Errorf("%w: encode installed manifest while retrying directory sync: %w", ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain, marshalErr)
+		}
+		if !bytes.Equal(currentData, s.pendingDurability) {
+			return fmt.Errorf("%w: installed manifest no longer matches this store's pending durability record", ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain)
+		}
+		if s.syncDirectory == nil {
+			return fmt.Errorf("%w: directory sync operation is not configured", ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain)
+		}
+		if syncErr := s.syncDirectory(filepath.Dir(s.path)); syncErr != nil {
+			return fmt.Errorf("%w: retry directory sync before next CAS: %w", ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain, syncErr)
+		}
+		s.pendingDurability = nil
+		pendingDurabilityRecovered = true
+	}
 	if expectedGeneration == ^uint64(0) { return fmt.Errorf("WAL manifest generation exhausted") }
 	if next.Generation != expectedGeneration+1 { return fmt.Errorf("next WAL manifest generation must be %d", expectedGeneration+1) }
 	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(next); err != nil { return err }
@@ -361,16 +379,9 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) CompareAndSwap(
 		// but failed the directory sync. Recognize only the exact pending value
 		// and retry the durability barrier; never treat a merely newer
 		// generation, or a value installed by another instance, as success.
-		if current.Generation == next.Generation && s.pendingDurability != nil {
+		if pendingDurabilityRecovered && current.Generation == next.Generation {
 			currentData, currentErr := json.Marshal(current)
-			if currentErr == nil && bytes.Equal(currentData, s.pendingDurability) {
-				if s.syncDirectory == nil {
-					return fmt.Errorf("%w: directory sync operation is not configured", ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain)
-				}
-				if syncErr := s.syncDirectory(filepath.Dir(s.path)); syncErr != nil {
-					return fmt.Errorf("%w: retry directory sync: %w", ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain, syncErr)
-				}
-				s.pendingDurability = nil
+			if currentErr == nil && bytes.Equal(currentData, mustMarshalWALManifestV1(next)) {
 				return nil
 			}
 		}
