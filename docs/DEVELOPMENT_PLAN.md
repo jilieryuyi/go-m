@@ -2051,3 +2051,11 @@
 - [x] Assert gate release is attempted exactly once, the descriptor is closed, and the lock path is absent despite uncertain directory durability; keep coverage in the existing WAL lock test file.
 - [ ] Run gofmt, focused WAL lock tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); regression authored, execution pending.
+
+
+## P10-2614 — WAL retention early lock-release error aggregation (2026-12-22)
+- [x] Audit reader-gate acquisition, reader-count failure, and active-reader refusal cleanup paths.
+- [x] Preserve primary operation errors together with reader-gate and retention-fence release failures using errors.Join.
+- [x] Centralize the early cleanup path and add colocated table-driven coverage for acquisition/count/refusal cleanup combinations and exactly-once release callbacks.
+- [ ] Run gofmt, focused WAL retention tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); implementation and regression authored, execution pending.
