@@ -277,6 +277,10 @@ func TestTableSliceGrowthSlackSaturatesOnByteOverflow(t *testing.T) {
 	if capacity <= maxInt/4+1 || slack != maxInt64 {
 		t.Fatalf("negative element estimate result=(%d,%d), want capacity above required and saturated MaxInt64", capacity, slack)
 	}
+	capacity, slack = tableSliceGrowthSlack(8, 4, -1)
+	if capacity != 8 || slack != maxInt64 {
+		t.Fatalf("negative element estimate without growth=(%d,%d), want (8, MaxInt64)", capacity, slack)
+	}
 	_, slack = tableSliceGrowthSlack(1, 2, 0)
 	if slack != 0 {
 		t.Fatalf("zero-size element slack=%d, want 0", slack)
