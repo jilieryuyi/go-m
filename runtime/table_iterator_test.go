@@ -4935,8 +4935,15 @@ func TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry(t *t
 	if !found || id.String() != "91" {
 		t.Fatalf("published id = %v found=%t, want 91", id, found)
 	}
+	publishedBytes := retry.BytesConsumed()
 	if err := iterator.Close(); err != nil {
 		t.Fatal(err)
+	}
+	if got := short.BytesConsumed(); got != 0 {
+		t.Fatalf("original context retained %d bytes after Close, want 0", got)
+	}
+	if got := retry.BytesConsumed(); got != publishedBytes {
+		t.Fatalf("published row charge changed on iterator Close: got %d, want %d", got, publishedBytes)
 	}
 }
 
