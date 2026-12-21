@@ -1288,3 +1288,11 @@
 - Audit of the newly hardened sidecar writer found it encoded the delimiter as literal backslash+n while verification expects a newline. This breaks the normal persist-then-verify path, despite the failure-cleanup tests being independent of the success path.
 - Corrected the persisted delimiter to an actual newline. Existing `TestWALActiveCreationOwnerV1PersistsAndVerifiesToken` covers the success path; no new test file or redundant test was added.
 - P10-2651: 2/3 (67%). Exact-HEAD test execution pending; no test pass claimed.
+
+
+## 2026-12-22 continuation — P10-2652 WAL Rotation Intent temp ownership
+
+- Current main before this change: `308fad9d96a43575fdd81d83eab2d2f524e7b364`. Go #25678 is Pending with zero Jobs; no runner-backed result is available.
+- Cross-module audit found Rotation Intent still removed its temp pathname unconditionally on failure and renamed without checking that the pathname referenced the created descriptor. It also discarded Close errors on chmod/write/short-write/Sync failures.
+- Added descriptor identity capture, regular-file/path validation, pre-rename verification, identity-guarded cleanup, and joined close errors. Added a deterministic replacement-during-Sync regression to the existing Rotation Intent test file; no new test file.
+- P10-2652: 4/5 (80%). Exact-HEAD test execution pending; no test pass claimed.

@@ -1071,3 +1071,10 @@
 - Corrected a delimiter mismatch in the active-owner sidecar writer: the persisted token now ends with the newline expected by the verifier, restoring persist-then-verify consistency.
 - Existing active-owner persistence/verification regression already covers this path; no additional test file was created.
 - Exact-HEAD Go Unit/Race/Vet/Fuzz/Unicode/Runner-smoke evidence remains pending; no test pass is claimed. P10-2651: 2/3 (67%).
+
+
+## 2026-12-22 — WAL Rotation Intent temp ownership
+
+- Hardened Rotation Intent atomic persistence against temporary-path replacement: the writer now verifies the created inode before writing/publication and only cleans up that inode after failure.
+- Also preserved Close errors alongside chmod/write/short-write/Sync failures.
+- Added colocated replacement-during-Sync regression coverage; no new test file. Exact-HEAD Go validation remains pending; no test pass claimed. P10-2652: 4/5 (80%).

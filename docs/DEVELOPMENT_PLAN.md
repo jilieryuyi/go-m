@@ -2396,3 +2396,13 @@
 - [x] Correct the writer to persist the actual newline delimiter consumed by the verifier; retain the existing persist-and-verify regression as the success-path guard.
 - [ ] Run gofmt, focused WAL active-owner tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
 - Status: 2/3 checkpoints complete (67%); source correction committed, runner-backed validation pending.
+
+
+## P10-2652 — WAL Rotation Intent temporary-file ownership (2026-12-22)
+
+- [x] Audit the Rotation Intent atomic writer and identify unconditional deferred pathname removal plus missing inode revalidation before rename.
+- [x] Capture and validate the created regular-file identity; verify the temp pathname before write, before publication, and before failed-write cleanup.
+- [x] Aggregate close errors on chmod/write/short-write/Sync failure paths.
+- [x] Add a deterministic replacement-during-Sync regression in the existing Rotation Intent test file; assert no publish, no replacement deletion, and committed intent unchanged. No new test file.
+- [ ] Run gofmt, focused WAL Rotation Intent tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
+- Status: 4/5 checkpoints complete (80%); implementation and colocated regression committed, runner-backed validation pending.

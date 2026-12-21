@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"strings"
 	"time"
 )
 
@@ -177,6 +178,59 @@ func (f walRotationIntentFaultTempV1) Write(data []byte) (int,error) {
 }
 func (f walRotationIntentFaultTempV1) Sync() error { if f.stage=="sync" || f.stage=="remove" { return f.failure }; return f.walRotationIntentTempFileV1.Sync() }
 func (f walRotationIntentFaultTempV1) Close() error { err:=f.walRotationIntentTempFileV1.Close(); if f.stage=="close" { return f.failure }; return err }
+
+
+type walRotationIntentReplaceOnSyncTempV1 struct {
+	walRotationIntentTempFileV1
+	path string
+	replacement []byte
+}
+func (f walRotationIntentReplaceOnSyncTempV1) Sync() error {
+	if err := f.walRotationIntentTempFileV1.Sync(); err != nil { return err }
+	owned := f.path+".owned"
+	if err := os.Rename(f.path, owned); err != nil { return err }
+	return os.WriteFile(f.path, f.replacement, 0600)
+}
+
+func TestWALRotationIntentV1DoesNotPublishOrRemoveReplacedTempPath(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	intent := testWALRotationIntentV1(t)
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	path := filepath.Join(dir, ".wal-rotation.intent.json")
+	before, err := os.ReadFile(path)
+	if err != nil { t.Fatal(err) }
+	failure := errors.New("injected replacement after temp sync")
+	_ = failure
+	replacement := []byte("replacement owned by another process")
+	ops := defaultWALRotationIntentFileOpsV1()
+	var tempPath string
+	ops.createTemp = func(directory, pattern string) (walRotationIntentTempFileV1, error) {
+		file, err := os.CreateTemp(directory, pattern)
+		if err != nil { return nil, err }
+		tempPath = file.Name()
+		return walRotationIntentReplaceOnSyncTempV1{walRotationIntentTempFileV1:file, path:tempPath, replacement:replacement}, nil
+	}
+	renameCalls := 0
+	ops.rename = func(oldPath, newPath string) error {
+		renameCalls++
+		return os.Rename(oldPath, newPath)
+	}
+	next := intent
+	next.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
+	next.UpdatedAt = next.CreatedAt.Add(time.Second)
+	err = saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, next, ops)
+	if err == nil || !strings.Contains(err.Error(), "identity changed") {
+		t.Fatalf("expected temp ownership refusal, got %v", err)
+	}
+	if renameCalls != 0 { t.Fatalf("rename called %d times after temp path replacement", renameCalls) }
+	got, readErr := os.ReadFile(tempPath)
+	if readErr != nil { t.Fatalf("replacement temp path was removed: %v", readErr) }
+	if !bytes.Equal(got, replacement) { t.Fatalf("replacement temp contents changed: %q", got) }
+	after, readErr := os.ReadFile(path)
+	if readErr != nil { t.Fatal(readErr) }
+	if !bytes.Equal(before, after) { t.Fatal("committed intent changed after temp path replacement") }
+}
 
 type walRotationIntentFaultDirV1 struct { syncErr, closeErr error }
 func (d walRotationIntentFaultDirV1) Sync() error { return d.syncErr }

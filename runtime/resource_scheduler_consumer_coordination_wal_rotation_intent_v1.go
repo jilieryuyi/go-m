@@ -148,6 +148,7 @@ var ErrResourceRecoveryTaskConsumerWALRotationIntentClearDurabilityUncertainV1 =
 
 type walRotationIntentTempFileV1 interface {
 	Name() string
+	Stat() (os.FileInfo, error)
 	Chmod(os.FileMode) error
 	Write([]byte) (int, error)
 	Sync() error
@@ -166,6 +167,15 @@ func defaultWALRotationIntentFileOpsV1() walRotationIntentFileOpsV1 {
 		rename: os.Rename, remove: os.Remove,
 		openDir: func(dir string) (walRotationIntentDirectoryV1, error) { return os.Open(dir) },
 	}
+}
+
+
+func closeWALRotationIntentTempAfterFailureV1(primary error, close func() error) error {
+	if close == nil { return primary }
+	if closeErr := close(); closeErr != nil {
+		return errors.Join(primary, fmt.Errorf("close WAL rotation intent temp file after failure: %w", closeErr))
+	}
+	return primary
 }
 
 // SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1 durably advances a
@@ -223,17 +233,56 @@ func saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx context.
 	temp, err := ops.createTemp(directory, ".wal-rotation.intent-*.tmp")
 	if err != nil { return fmt.Errorf("create WAL rotation intent temp file: %w", err) }
 	tempPath := temp.Name()
+	if tempPath == "" || filepath.Clean(filepath.Dir(tempPath)) != filepath.Clean(directory) || filepath.Clean(tempPath) == filepath.Clean(path) {
+		return closeWALRotationIntentTempAfterFailureV1(
+			fmt.Errorf("temporary WAL rotation intent path %q is empty, outside its directory, or aliases the destination", tempPath),
+			temp.Close,
+		)
+	}
+	openedInfo, statErr := temp.Stat()
+	if statErr != nil {
+		return closeWALRotationIntentTempAfterFailureV1(fmt.Errorf("stat opened WAL rotation intent temp file: %w", statErr), temp.Close)
+	}
+	if !openedInfo.Mode().IsRegular() {
+		return closeWALRotationIntentTempAfterFailureV1(fmt.Errorf("WAL rotation intent temp file is not regular"), temp.Close)
+	}
 	renamed := false
 	defer func() {
 		if renamed { return }
-		if cleanupErr := ops.remove(tempPath); cleanupErr != nil { retErr = errors.Join(retErr, fmt.Errorf("remove WAL rotation intent temp file: %w", cleanupErr)) }
+		currentInfo, inspectErr := os.Lstat(tempPath)
+		if errors.Is(inspectErr, os.ErrNotExist) { return }
+		if inspectErr != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("inspect WAL rotation intent temp file during cleanup: %w", inspectErr))
+			return
+		}
+		if !currentInfo.Mode().IsRegular() || !os.SameFile(openedInfo, currentInfo) {
+			retErr = errors.Join(retErr, fmt.Errorf("WAL rotation intent temp file identity changed; refusing cleanup"))
+			return
+		}
+		if cleanupErr := ops.remove(tempPath); cleanupErr != nil && !errors.Is(cleanupErr, os.ErrNotExist) {
+			retErr = errors.Join(retErr, fmt.Errorf("remove WAL rotation intent temp file: %w", cleanupErr))
+		}
 	}()
-	if err := temp.Chmod(0600); err != nil { _ = temp.Close(); return fmt.Errorf("secure WAL rotation intent: %w", err) }
+	currentInfo, err := os.Lstat(tempPath)
+	if err != nil {
+		return closeWALRotationIntentTempAfterFailureV1(fmt.Errorf("inspect WAL rotation intent temp path: %w", err), temp.Close)
+	}
+	if !currentInfo.Mode().IsRegular() || !os.SameFile(openedInfo, currentInfo) {
+		return closeWALRotationIntentTempAfterFailureV1(fmt.Errorf("WAL rotation intent temp file identity changed before write"), temp.Close)
+	}
+	if err := temp.Chmod(0600); err != nil { return closeWALRotationIntentTempAfterFailureV1(fmt.Errorf("secure WAL rotation intent: %w", err), temp.Close) }
 	n, writeErr := temp.Write(data)
-	if writeErr != nil { _ = temp.Close(); return fmt.Errorf("write WAL rotation intent: %w", writeErr) }
-	if n != len(data) { _ = temp.Close(); return fmt.Errorf("write WAL rotation intent: %w", io.ErrShortWrite) }
-	if err := temp.Sync(); err != nil { _ = temp.Close(); return fmt.Errorf("sync WAL rotation intent: %w", err) }
-	if err := temp.Close(); err != nil { return fmt.Errorf("close WAL rotation intent: %w", err) }
+	if writeErr != nil { return closeWALRotationIntentTempAfterFailureV1(fmt.Errorf("write WAL rotation intent: %w", writeErr), temp.Close) }
+	if n != len(data) { return closeWALRotationIntentTempAfterFailureV1(fmt.Errorf("write WAL rotation intent: %w", io.ErrShortWrite), temp.Close) }
+	if err := temp.Sync(); err != nil { return closeWALRotationIntentTempAfterFailureV1(fmt.Errorf("sync WAL rotation intent: %w", err), temp.Close) }
+	if err := temp.Close(); err != nil { return fmt.Errorf("close WAL rotation intent temp file: %w", err) }
+	currentInfo, err = os.Lstat(tempPath)
+	if err != nil {
+		return fmt.Errorf("verify WAL rotation intent temp ownership before publication: %w", err)
+	}
+	if !currentInfo.Mode().IsRegular() || !os.SameFile(openedInfo, currentInfo) {
+		return fmt.Errorf("WAL rotation intent temp file identity changed before publication")
+	}
 	if err := ops.rename(tempPath, path); err != nil { return fmt.Errorf("publish WAL rotation intent: %w", err) }
 	renamed = true
 	dir, err := ops.openDir(directory)
