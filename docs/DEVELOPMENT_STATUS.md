@@ -711,3 +711,9 @@
 - Added TestResourcePoolCloseDoesNotOverlapActiveRetryCleanup in the existing runtime/resource_pool_test.go. The test blocks RetryCleanup's callback, runs Close, verifies busy/no duplicate callback, then releases the retry and verifies a subsequent Close drains the pool.
 - No production change was needed for this interleaving; current state-lock ownership already enforces single cleanup callback execution.
 - Focused and full Go tests, race checks and exact-HEAD CI remain pending.
+
+## 2026-12-22 continuation — P10-2535 manager shutdown / retry recovery
+
+- Audited ResourceManager.RetryCleanup and Close. RetryCleanup intentionally remains usable after manager shutdown; both paths share the pool entry's releasing state, so Close reports busy rather than overlapping a cleanup callback already owned by a retry. Manager audit recording is mutex-protected.
+- Added TestResourceManagerCloseDuringRetryCleanupPreservesRecovery to the existing runtime/resource_manager_test.go. It verifies busy shutdown while recovery is blocked, exactly one retry callback, successful retry and subsequent Close, valid final manager state, and the expected retry/close audit outcomes.
+- No production change was indicated by this interleaving audit. Focused/full tests, race checks and exact-HEAD CI remain pending.
