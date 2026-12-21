@@ -227,6 +227,60 @@ func TestValueEqualityNestedErrorReasonsRespectDepthLimit(t *testing.T) {
 	}
 }
 
+type completedDiagnosticEqualityCloseIterator struct {
+	calls int
+	closeErr error
+}
+
+func (it *completedDiagnosticEqualityCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *completedDiagnosticEqualityCloseIterator) Close() error {
+	it.calls++
+	return it.closeErr
+}
+
+func (*completedDiagnosticEqualityCloseIterator) tableIteratorCleanupPending() bool {
+	return false
+}
+
+func TestValueEqualityPairPreservesCompletedDiagnosticWhileSiblingRetries(t *testing.T) {
+	completedFailure := errors.New("left equality cursor completed with diagnostic")
+	pendingFailure := errors.New("right equality cursor cleanup pending")
+	left := &completedDiagnosticEqualityCloseIterator{closeErr: completedFailure}
+	right := &retryableEqualityCloseIterator{closeErr: pendingFailure}
+	pair := &valueEqualityPair{leftTableIterator: left, rightTableIterator: right}
+
+	var completedErr error
+	firstErr := closeValueEqualityPairTableIterators(pair, &completedErr)
+	if !errors.Is(firstErr, completedFailure) || !errors.Is(firstErr, pendingFailure) {
+		t.Fatalf("first close error = %v, want both child diagnostics", firstErr)
+	}
+	if !errors.Is(completedErr, completedFailure) || errors.Is(completedErr, pendingFailure) {
+		t.Fatalf("completed diagnostic accumulator = %v, want only completed left diagnostic", completedErr)
+	}
+	if pair.leftTableIterator != nil || pair.rightTableIterator == nil {
+		t.Fatal("cleanup ownership = (left detached, right retained) expected")
+	}
+	if left.calls != 1 || right.calls != 1 {
+		t.Fatalf("first close calls = (%d,%d), want (1,1)", left.calls, right.calls)
+	}
+
+	if err := closeValueEqualityPairTableIterators(pair, &completedErr); err != nil {
+		t.Fatalf("right cursor cleanup retry = %v", err)
+	}
+	if !errors.Is(completedErr, completedFailure) {
+		t.Fatalf("completed diagnostic lost after sibling retry: %v", completedErr)
+	}
+	if left.calls != 1 || right.calls != 2 {
+		t.Fatalf("retry close calls = (%d,%d), want (1,2)", left.calls, right.calls)
+	}
+	if pair.leftTableIterator != nil || pair.rightTableIterator != nil {
+		t.Fatal("completed cleanup left retained a cursor")
+	}
+}
+
 func TestValueEqualityPairCompletionRetainsRetryableTableCursors(t *testing.T) {
 	leftFailure := errors.New("left completion cleanup failed")
 	rightFailure := errors.New("right completion cleanup failed")

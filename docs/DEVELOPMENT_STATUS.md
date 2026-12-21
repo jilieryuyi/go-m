@@ -2863,3 +2863,12 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - No new files or production behavior changes. Formatting and test execution remain pending until exact-HEAD CI.
 - Progress: 2/4 checkpoints (source corrections committed; executable validation pending).
 
+## P10-2340 — Equality completed-diagnostic preservation regression (2026-12-21)
+
+- Added a mixed-outcome regression in the existing `runtime/evaluator_value_equality_test.go`: left cursor returns a Close diagnostic while explicitly reporting cleanup complete; right cursor reports pending cleanup and succeeds on retry.
+- The test asserts the completed diagnostic is accumulated separately, the completed left cursor is detached exactly once, the right cursor remains owned until retry, and retry does not erase the historical diagnostic.
+- No production changes or new test files.
+- Exact-HEAD workflow #24637 for prior HEAD `4527534` remains Pending with no Jobs; Run #24634 is an older HEAD and its compile errors are already addressed in later commits.
+- Focused and full executable validation pending.
+- Progress: 3/4 checkpoints (regression and plan/status committed; validation pending).
+

@@ -4360,3 +4360,11 @@ See `docs/P10-2294.md`.
 - [ ] Confirm exact-HEAD CI, including Unit, Vet/Race, Fuzz, Unicode and smoke jobs.
 - Status: 2/4 checkpoints complete (follow-up source corrections committed; executable validation pending).
 
+## P10-2340 — Preserve completed Equality diagnostics while sibling cleanup retries (2026-12-21)
+
+- [x] Add a mixed-outcome regression: one child returns a diagnostic but proves cleanup complete while its sibling remains retryable.
+- [x] Assert the completed diagnostic is retained separately from the pending retry error.
+- [x] Assert retry clears only the pending sibling and never replays completed cleanup.
+- [ ] Run gofmt, focused Equality tests, runtime/full tests, Vet, Race, Fuzz, Unicode, and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (regression and plan committed; executable validation pending).
+

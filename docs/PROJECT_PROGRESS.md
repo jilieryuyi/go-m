@@ -1,3 +1,5 @@
+P10-2340 — Added mixed-outcome Equality cleanup coverage: completed-but-diagnostic left child plus retryable right child. Verifies historical diagnostic retention, ownership detachment, and no replay after retry. Existing test file reused; no production changes. Validation pending; whole-project estimate unchanged at 43–53% (central 48%, low confidence).
+
 P10-2339 — Completed-diagnostic accumulator now declared and reused in the direct Equality helper regression; reordered imports in the modified Linux WAL process-crash test. No new files or production changes. Validation pending; project estimate unchanged at 43–53% (central 48%, low confidence).
 
 P10-2338 — Repaired three stale Equality helper calls in tests, added a missing errors import to the Linux WAL journal-temp cleanup test, and corrected two process-crash mutation callback parameter types. Existing test files reused; no new files. Validation pending; whole-project estimate unchanged at 43–53% (central 48%, low confidence).
