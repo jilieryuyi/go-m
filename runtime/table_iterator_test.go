@@ -9693,6 +9693,57 @@ func TestValidatingIteratorSparseLazyRowBudgetFailureRetriesWithoutDoubleCharge(
 }
 
 
+
+func TestValidatingIteratorSparseLazyRowCancellationRetryDoesNotReread(t *testing.T) {
+	row := lazyRecordValue([]LazyRecordField{
+		{Name: "column_02", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(2), nil
+		})},
+		{Name: "column_00", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(0), nil
+		})},
+	})
+	host, cancel := context.WithCancel(context.Background())
+	source := &validatingRetryIterator{row: row, onFirst: cancel}
+	iterator := &validatingTableIterator{
+		inner: source,
+		columns: []TableColumn{
+			{Name: "column_00", Optional: true},
+			{Name: "column_01", Optional: true},
+			{Name: "column_02", Optional: true},
+		},
+		normalizeRows: true,
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled Next = (ok=%t, err=%v), want cancellation with source row retained", ok, err)
+	}
+	if source.nextCalls != 1 {
+		t.Fatalf("source Next calls after cancellation=%d, want 1", source.nextCalls)
+	}
+
+	retry := NewEvaluationContext()
+	published, ok, err := iterator.Next(retry)
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%t, err=%v), want retained sparse row", ok, err)
+	}
+	if source.nextCalls != 1 {
+		t.Fatalf("source Next calls after retry=%d, want 1 (cancelled row must not be skipped or reread)", source.nextCalls)
+	}
+	if got := len(published.lazyFields); got != 2 {
+		t.Fatalf("published sparse field count=%d, want 2", got)
+	}
+	if got, want := retry.BytesConsumed(), int64(3*64+64+2*24); got != want {
+		t.Fatalf("retry bytes=%d, want %d schema index plus sparse row", got, want)
+	}
+	if _, ok, err := iterator.Next(retry); err != nil || ok {
+		t.Fatalf("EOF Next = (ok=%t, err=%v), want clean EOF", ok, err)
+	}
+	if got := retry.BytesConsumed(); got != 64+2*24 {
+		t.Fatalf("retry bytes after EOF=%d, want only the published sparse row charge", got)
+	}
+}
+
+
 func TestValidatingIteratorNormalizesLazyRecordWithoutForcingFields(t *testing.T) {
 	forced := 0
 	idThunk := NewThunk(func(*EvaluationContext) (Value, error) {
