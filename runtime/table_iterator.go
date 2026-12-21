@@ -419,6 +419,12 @@ type validatingTableIterator struct {
 	// transient publication-budget failure. Re-normalizing it would repeat
 	// nested validation work and could consume the next caller's budget twice.
 	pendingRowNormalized bool
+	// Keep ownership of the normalized allocation until publication commits.
+	// A retry may use a different EvaluationContext, so its retained charge
+	// must move with the pending row rather than remain detached in the first
+	// caller's context.
+	pendingRowReservation *retainedByteReservation
+	pendingRowReleaseErr  error
 }
 
 func (it *validatingTableIterator) finish(err error) error {
@@ -507,14 +513,23 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 			}
 			return Value{}, false, it.finish(wrapped)
 		}
-		// The normalized record is now the retained output; transfer only its
-		// row charge. The schema index remains owned by the iterator until Close.
-		rowReservation.Detach()
+		// Keep the row reservation attached to the pending value until
+		// publication succeeds. This lets retries transfer the retained bytes
+		// to whichever EvaluationContext eventually receives the row.
+		it.pendingRowReservation = rowReservation
 		publishedRow = normalized
 		it.pendingRow = publishedRow
 		it.pendingRowNormalized = true
 	} else if it.pendingRowNormalized {
 		publishedRow = row
+	}
+	if it.pendingRowNormalized && it.pendingRowReservation != nil {
+		if err := it.pendingRowReservation.Transfer(context); err != nil {
+			if isTransientEvaluationError(err) {
+				return Value{}, false, err
+			}
+			return Value{}, false, it.finish(err)
+		}
 	}
 
 	// Cancellation may race with the final normalization step. The row-budget
@@ -530,6 +545,12 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 		return Value{}, false, it.finish(err)
 	}
 
+	// Publication is committed. The returned row now owns its retained charge
+	// in the publishing context, so the iterator relinquishes the token.
+	if it.pendingRowReservation != nil {
+		it.pendingRowReservation.Detach()
+		it.pendingRowReservation = nil
+	}
 	it.index++
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
@@ -548,6 +569,14 @@ func (it *validatingTableIterator) Close() error {
 		it.columns = nil
 		it.columnIndexes = nil
 	}
+	it.pendingRowReleaseErr = nil
+	if it.pendingRowReservation != nil {
+		if err := it.pendingRowReservation.Release(); err != nil {
+			it.pendingRowReleaseErr = fmt.Errorf("Table iterator pending row release: %w", err)
+		} else {
+			it.pendingRowReservation = nil
+		}
+	}
 	it.indexReleaseErr = nil
 	if it.indexReservation != nil {
 		if err := it.indexReservation.Release(); err != nil {
@@ -557,7 +586,12 @@ func (it *validatingTableIterator) Close() error {
 		}
 	}
 	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
-	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, it.indexReleaseErr)
+	aggregate := aggregateTableIteratorClosedResult(
+		it.terminalErr,
+		it.closeErr,
+		it.pendingChildErr,
+		errors.Join(it.indexReleaseErr, it.pendingRowReleaseErr),
+	)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
