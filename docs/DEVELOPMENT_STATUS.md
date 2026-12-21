@@ -1360,3 +1360,12 @@
 - Added two colocated regressions in the existing WAL Manifest test file: oversized descriptor-reported size and post-Stat growth. Both assert close-once behavior; the growth case also verifies the read stops at the detection byte.
 - No local Go toolchain is available through the GitHub connector. Formatting and Go tests are not claimed; exact-HEAD CI is pending runner allocation.
 - P10-2660: 4/5 (80%).
+
+
+## 2026-12-22 continuation — P10-2661 WAL Manifest path identity
+
+- Identified a path/descriptor identity gap in `loadUnlocked`: descriptor Stat established regular-file type but did not prove that the pathname still referred to the inode observed before open.
+- Added an Lstat-before-open regular-file check and an opened-descriptor SameFile comparison before any read or chmod. The descriptor remains pinned for the subsequent bounded read.
+- Added deterministic replacement-between-Lstat-and-open and symlink-path regressions in the existing WAL Manifest test file. Replacement content is asserted to remain untouched.
+- Local Go toolchain unavailable through the GitHub connector; no test or formatting pass is claimed. Exact-HEAD CI pending runner allocation.
+- P10-2661: 3/4 (75%).

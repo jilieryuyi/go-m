@@ -2480,3 +2480,12 @@
 - [x] Add colocated regressions for oversized declared size and post-Stat file growth; assert the reader closes exactly once and does not return oversized data. No new test file.
 - [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; fix actionable failures.
 - Status: 4/5 checkpoints complete (80%); source and regression committed, runner-backed validation pending.
+
+
+## P10-2661 — Pin WAL Manifest path identity before reading (2026-12-22)
+
+- [x] Audit the load path and identify that opening by pathname followed by descriptor-only Stat did not prove that the opened inode was the regular file observed at the directory entry.
+- [x] Lstat the path before open, reject symlinks/non-regular entries, then compare the opened descriptor identity with the pinned directory-entry identity before reading.
+- [x] Add a deterministic path-replacement-during-open regression and a symlink-path regression in the existing WAL Manifest test file; preserve replacement data and avoid a new test file.
+- [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; fix actionable failures.
+- Status: 3/4 checkpoints complete (75%); implementation and colocated regressions committed, runner-backed validation pending.

@@ -1134,3 +1134,10 @@
 - Added regressions to the existing Manifest test file for both oversized declared size and growth after Stat. No additional test file.
 - Whole-project completion estimate is unchanged from the repository's prior baseline; this narrow storage-hardening increment does not establish broader M-language conformance. Capability-area estimates require a fresh conformance inventory rather than extrapolation from task count.
 - Validation: no local gofmt/test/race/vet execution is available through the GitHub repository connector; exact-HEAD CI remains pending and must be reconciled separately.
+
+
+## 2026-12-22 — P10-2661 WAL Manifest path identity
+
+- Hardened Manifest loading against symlink paths and path replacement between directory-entry inspection and descriptor open. The loader now checks the path's regular-file identity against the opened descriptor before reading.
+- Added two colocated regression tests in the existing Manifest test file; no new test file.
+- Validation remains pending runner allocation; no local Go toolchain was available in the repository connector environment.
