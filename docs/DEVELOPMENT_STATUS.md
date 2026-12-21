@@ -1,3 +1,10 @@
+## P10-2251 follow-up — exact workflow state (2026-12-21)
+
+- Follow-up run `50702415603` for source commit `1ac3e1f95a2bdbb75a3db3cc6ba02e84e6e235f2` ended `cancelled`; no job records or test results were exposed.
+- Newer run `50702484461` for docs HEAD `d620b3dbecbf608761a300596e52407fd03f8f0e` remains `pending`; repeated job/artifact queries return empty arrays. It has not produced runner/job evidence, so it is not a pass or a source test failure.
+- Do not interpret the cancelled run as a failed test. Continue source-level work and retain the global gofmt gate; do not claim the formatting debt is resolved.
+- P10-2252 was added after tracing the validating iterator's per-row call to `newTableWithContext`; see the development plan for the extraction and accounting acceptance criteria.
+
 ## P10-2251 — Repair Linux WAL recovery process test and re-establish CI execution (2026-12-21)
 
 - Latest executable push run before the repair: `50495362872`, exact source HEAD `c7a58735ee67c348d92ad35f333b90ff8e18d4c0`. Runner allocation, checkout, and Go 1.22.12 setup succeeded.
