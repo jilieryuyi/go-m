@@ -263,6 +263,32 @@ func TestMSourceTableViewOnSkipInterceptsSkip(t *testing.T) {
 	}
 }
 
+func TestMSourceTableViewOnTakeRejectsIncompatibleSchemaAndFallsBack(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1], [id = 2], [id = 3]}),
+		wrong = Table.FromRecords({[unexpected = 99]}),
+		view = Table.View(base, [OnTake = (count as number) => wrong])
+	in
+		Table.RowCount(Table.FirstN(view, 2))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "2" {
+		t.Fatalf("OnTake incompatible-schema fallback result=%v, want 2", value)
+	}
+}
+
+func TestMSourceTableViewOnSkipRejectsIncompatibleSchemaAndFallsBack(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1], [id = 2], [id = 3]}),
+		wrong = Table.FromRecords({[unexpected = 99]}),
+		view = Table.View(base, [OnSkip = (count as number) => wrong])
+	in
+		Table.RowCount(Table.Skip(view, 1))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "2" {
+		t.Fatalf("OnSkip incompatible-schema fallback result=%v, want 2", value)
+	}
+}
+
 func TestMSourceTableViewOnTakeFailureFallsBackToLocalOperation(t *testing.T) {
 	source := `let
 		base = Table.FromRecords({[id = 1], [id = 2], [id = 3]}),

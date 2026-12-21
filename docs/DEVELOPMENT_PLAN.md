@@ -298,3 +298,11 @@
 - [x] Add a combined M-source regression with both inputs as views: left handler returns an incompatible schema, right handler returns the joined table.
 - [ ] Run gofmt, focused Table.View/Join tests and full CI on the exact main SHA.
 - Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.
+
+
+## P10-2468 — Table.View OnTake/OnSkip incompatible-schema fallback (2026-12-22)
+
+- [x] Confirm OnTake and OnSkip use the shared operation adapter with the source view schema as the expected output schema.
+- [x] Add adjacent M-source regressions for both handlers returning an unrelated schema; verify local FirstN/Skip fallback row counts.
+- [ ] Run gofmt, focused Table.View take/skip tests and full CI on the exact main SHA.
+- Status: 2/3 checkpoints complete (67%); regression coverage and tracking committed, execution pending.

@@ -171,3 +171,10 @@
 - Added coverage for the two-view dispatch sequence: reject incompatible left handler output, then accept the valid right handler output.
 - No production change or new test file; exact-HEAD validation pending.
 - P10-2467: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2468 OnTake/OnSkip schema fallback
+
+- Added paired schema-rejection fallback coverage for Table.View OnTake and OnSkip.
+- No production code or new test file. CI/test execution pending.
+- P10-2468: 2/3 (67%).

@@ -175,3 +175,11 @@
 - Added a combined two-view M-source regression asserting that a valid right-side handler is still used after the left handler returns an incompatible schema.
 - Existing integration test file retained; no production code or additional test file. Execution pending.
 - P10-2467: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2468 OnTake/OnSkip schema fallback
+
+- Added paired M-source tests for OnTake and OnSkip handlers returning incompatible table schemas; each must decline folding and preserve the local FirstN/Skip result.
+- Kept both tests in the existing Table.View integration test file. No production change or new test file.
+- Exact-HEAD validation remains pending.
+- P10-2468: 2/3 (67%).
