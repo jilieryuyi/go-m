@@ -3522,3 +3522,13 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Regression is grouped in the existing runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_write_crash_linux_v1_test.go; no new test file.
 - Implementation checkpoints: 4/5 (80%). Exact-HEAD gofmt and executable CI gates remain pending.
 - Current main HEAD when recording: 10663500fd95139bbf4f3a7a9e2fce8fe81702c9.
+
+
+## P10-2388 — WAL lifecycle-gate directory replacement validation (2026-12-21)
+
+- Source review found a pathname race in `acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1`: it validated the WAL directory, then opened the gate through the directory pathname, but never checked that the pathname still referred to the validated directory after flock acquisition. If the directory were replaced between those steps, the caller could accept a gate in a different directory while believing it had serialized actors for the original one.
+- Added a post-flock `Lstat`/inode identity check against the initially inspected directory. A mismatch releases the flock and rejects acquisition before the gate is treated as held.
+- Added a deterministic substitution hook and regression in the existing `runtime/resource_scheduler_consumer_coordination_wal_writer_lifecycle_gate_linux_v1_test.go`; no new test file.
+- Implementation and regression committed directly to `main`. P10-2388: 4/5 (80%); changed-file formatting and executable tests remain pending.
+- The check closes the validation-to-open replacement window; it does not claim to pin every later pathname operation against a same-UID concurrent directory rename.
+- No local checkout is available in this environment, so no local gofmt or Go test execution is claimed.
