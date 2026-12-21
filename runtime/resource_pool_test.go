@@ -1791,3 +1791,27 @@ func TestResourceLeaseReleaseRejectsMismatchedEntryKey(t *testing.T) {
 		t.Fatalf("corrupt entry changed after rejected release: entry=%p refs=%d leaseExists=%v", got, refs, leaseExists)
 	}
 }
+
+
+func TestResourcePoolCloseRejectsMismatchedEntryKey(t *testing.T) {
+	pool := NewResourcePool()
+	var cleanups atomic.Int32
+	pool.mu.Lock()
+	pool.entries["registered"] = &resourcePoolEntry{
+		key: "different", value: "value", cleanup: func(context.Context) error { cleanups.Add(1); return nil },
+		refs: 0, leases: make(map[uint64]resourceLeaseInfo),
+	}
+	pool.mu.Unlock()
+
+	err := pool.Close(context.Background())
+	if err == nil || !strings.Contains(err.Error(), `resource map key "registered" does not match entry key "different"`) {
+		t.Fatalf("Close error = %v, want key-mismatch diagnostic", err)
+	}
+	if got := cleanups.Load(); got != 0 { t.Fatalf("cleanup calls = %d, want 0", got) }
+	pool.mu.Lock()
+	entry, exists := pool.entries["registered"]
+	closed := pool.closed
+	pool.mu.Unlock()
+	if !exists || entry == nil || entry.key != "different" { t.Fatalf("corrupt entry changed: (%+v, %v)", entry, exists) }
+	if !closed { t.Fatal("pool should remain closed after rejected shutdown") }
+}
