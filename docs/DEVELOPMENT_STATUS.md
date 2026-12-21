@@ -2570,3 +2570,9 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - Verifies Join retains the child while pending, detaches it after completion, replaces the transient pending error with the completed diagnostic, and does not replay child Close on terminal repeated Close.
 - Reuses the existing Join EOF probe lifecycle test file; no production-code changes or new test files.
 - Test commit: `a7c6de6cecb501c719a8e6524bf98e2a496dea12`. Formatting and exact-HEAD execution remain pending.
+
+### P10-2298 progress / CI status
+
+- Progress: 2/3 checkpoints (consolidated regression committed and plan recorded; gofmt and focused/exact-HEAD execution validation pending).
+- Go workflow #24507 (run ID `50715992066`) targets test commit `a7c6de6cecb501c719a8e6524bf98e2a496dea12` and is `pending`; no jobs are currently exposed.
+- Earlier workflow #24504 (run ID `50715824685`) also remains pending with an empty Jobs response. No test execution or pass result is available; continue implementation without weakening validation gates.
