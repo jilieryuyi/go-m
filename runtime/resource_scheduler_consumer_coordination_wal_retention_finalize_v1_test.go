@@ -2018,4 +2018,19 @@ func TestWALRetentionRecoveryStopsAtCorruptGroupedCandidateV1(t *testing.T) {
 	if readErr != nil || !bytes.Equal(got, secondCorrupt) {
 		t.Fatalf("corrupt second candidate was not preserved: data=%q err=%v", got, readErr)
 	}
+
+	// Repair the bytes after the failed pass and retry from the same durable
+	// quarantine state. The already recovered first candidate must stay absent.
+	if err := os.WriteFile(filepath.Join(quarantineDir, segments[1].FileName), secondExpected, 0600); err != nil {
+		t.Fatal(err)
+	}
+	removed, err = recoverQuarantinedWALRetentionSegmentV1(
+		dir, segments[1], os.Rename, os.Remove, syncResourceRecoveryTaskConsumerWALDirectoryV1,
+	)
+	if err != nil || !removed {
+		t.Fatalf("recovery retry after repairing candidate failed: removed=%v err=%v", removed, err)
+	}
+	if _, err := os.Lstat(quarantineDir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("quarantine directory remained after successful retry: %v", err)
+	}
 }
