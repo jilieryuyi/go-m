@@ -2131,3 +2131,34 @@ func TestWALManifestEncodedSizeLimitV1(t *testing.T) {
 		t.Fatal("payload above read limit accepted for persistence")
 	}
 }
+
+func TestWALManifestLoadRejectsTrailingJSONValue(t *testing.T) {
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(t.TempDir(), "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	valid := `{"version":1,"generation":9,"segments":[]}`
+	for _, suffix := range []string{
+		` {"version":1,"generation":10,"segments":[]}`,
+		` true`,
+	} {
+		t.Run(suffix, func(t *testing.T) {
+			if err := os.WriteFile(store.path, []byte(valid+suffix), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := store.loadUnlocked(); err == nil || !strings.Contains(err.Error(), "trailing JSON data") {
+				t.Fatalf("loadUnlocked error=%v, want trailing JSON rejection", err)
+			}
+		})
+	}
+	if err := os.WriteFile(store.path, []byte(valid+" \n\t"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := store.loadUnlocked()
+	if err != nil {
+		t.Fatalf("valid manifest with trailing whitespace rejected: %v", err)
+	}
+	if loaded.Generation != 9 {
+		t.Fatalf("loaded generation=%d, want 9", loaded.Generation)
+	}
+}
