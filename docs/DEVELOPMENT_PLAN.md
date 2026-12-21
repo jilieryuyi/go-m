@@ -1,7 +1,7 @@
 ## P10-2291 — Group child-close and retained-reservation retry composition
 
 - [x] Audit existing Group close/reservation tests for combined failure ordering.
-- [x] Add one regression in the existing Group reservation test file covering a retryable child Close failure and an independent retained-reservation refund failure.
+- [x] Add regressions in the existing Group reservation test file covering both staggered cleanup orders: child retry while reservation refund is pending, and reservation refund completion while child cleanup remains pending.
 - [ ] Run gofmt and focused Group close/reservation tests, then full quality gates on exact HEAD.
 - Status: 2/3 checkpoints complete (67%); source test added, validation pending.
 
