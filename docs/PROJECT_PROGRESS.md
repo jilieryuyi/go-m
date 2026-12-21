@@ -674,3 +674,11 @@
 - Added regression coverage in the existing runtime/resource_manager_test.go; no test-file proliferation.
 - Commits: 74cc93c3bd04e0baf1d8e1acb86b6b8f10edb39e, cc69a8beb41d9a9f7bf5175326bc0108d77bcb62, c28b4326d4ce18df991e0e2739aa925ccb3727a7.
 - Exact-HEAD tests and CI validation pending; P10-2569: 4/5 (80%).
+
+
+## 2026-12-22 — P10-2570 ResourcePool nil-entry hardening
+
+- Hardened ResourcePool Stats/Leaks/Close against nil map entries; shutdown now reports corruption instead of panicking or silently succeeding.
+- Added regression coverage in the existing runtime/resource_pool_test.go, without creating a new test file.
+- Commits: 45938c532308b7a2a2a96d1c76c451c066ec06bf and b18f53666c8ec3297362171c9b5496882c077c1d.
+- Exact-HEAD tests and CI validation pending; P10-2570: 4/5 (80%).
