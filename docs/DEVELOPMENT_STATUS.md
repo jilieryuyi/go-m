@@ -1,3 +1,9 @@
+## P10-2265 stable closed-Next diagnostic identity (2026-12-21)
+
+- Strengthened the same Join regression to call closed `Next` repeatedly with a cancelled caller context and assert the exact cached error identity is stable, while cleanup is not retried from `Next`.
+- Test refinement commit: `3f3a27646693a26340abbed236a7fc340800cd6a`. No new test file.
+- Validation remains pending until an actual Go Actions job executes; continue the iterator audit without treating empty workflow results as a pass.
+
 ## P10-2265 regression declaration correction and CI recheck (2026-12-21)
 
 - Follow-up source review caught a malformed duplicated `func` token in the newly appended test declaration before validation; corrected it in commit `8746e30acb3ea4259be93c1e3731b4fdd6211d47`.
