@@ -1716,3 +1716,12 @@
 - [ ] Run gofmt, the focused regression, all ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD. Inspect exact-SHA CI jobs/logs and repair actionable failures.
 - Status: 3/4 checkpoints complete (implementation and colocated regression committed; exact-HEAD execution and CI validation pending).
 
+
+
+## P10-2577 — Manager-wide cleanup recovery reports corrupt pool entries (2026-12-22)
+
+- [x] Audit manager-wide recovery: nil entries were silently omitted from the recovery snapshot, and mismatched map keys were only indirectly diagnosed for entries already marked failed.
+- [x] Snapshot nil and mismatched-key entries as deterministic per-entry failures; do not invoke cleanup for corrupted identities, continue processing later valid resources, and preserve audit events.
+- [x] Add TestResourceManagerRetryFailedCleanupsReportsCorruptEntriesAndContinues to the existing runtime/resource_manager_test.go; verify sorted diagnostics, no callback for corrupted entries, successful later recovery, and audit ordering.
+- [ ] Run gofmt, focused regression, ResourceManager/ResourcePool tests, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI logs and fix actionable failures.
+- Status: 3/4 checkpoints complete (implementation and colocated regression committed; exact-HEAD execution and CI validation pending).

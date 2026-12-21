@@ -3816,3 +3816,52 @@ func TestResourceManagerNilPoolDiagnosticsAndClose(t *testing.T) {
 	if !manager.Stats().Closed { t.Fatal("manager should remain closed after Close reports invalid registered pool") }
 	if err := manager.Validate(); err == nil || !strings.Contains(err.Error(), `managed pool "a-nil" is nil`) { t.Fatalf("Validate error = %v, want nil-pool invariant diagnostic", err) }
 }
+
+
+func TestResourceManagerRetryFailedCleanupsReportsCorruptEntriesAndContinues(t *testing.T) {
+	manager := NewResourceManager()
+	pool, err := manager.Pool("pool")
+	if err != nil { t.Fatal(err) }
+
+	var cleanupCalls atomic.Int32
+	lease, _, err := pool.Acquire(context.Background(), "z-valid", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error {
+			if cleanupCalls.Add(1) == 1 { return errors.New("initial cleanup failure") }
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("Release error = nil, want initial cleanup failure") }
+
+	pool.mu.Lock()
+	pool.entries["a-nil"] = nil
+	pool.entries["b-relocated"] = &resourcePoolEntry{
+		key: "actual-key", failed: errors.New("cleanup failed"),
+		cleanup: func(context.Context) error { t.Fatal("corrupt entry cleanup must not run"); return nil },
+		leases: make(map[uint64]resourceLeaseInfo),
+	}
+	pool.mu.Unlock()
+
+	results, err := manager.RetryFailedCleanups(context.Background())
+	if err == nil || !strings.Contains(err.Error(), `resource "a-nil" has a nil entry`) ||
+		!strings.Contains(err.Error(), `resource map key "b-relocated" does not match entry key "actual-key"`) {
+		t.Fatalf("RetryFailedCleanups error = %v, want both deterministic corruption diagnostics", err)
+	}
+	if len(results) != 3 ||
+		results[0].Key != "a-nil" || !strings.Contains(results[0].Error, "nil entry") ||
+		results[1].Key != "b-relocated" || !strings.Contains(results[1].Error, "does not match entry key") ||
+		results[2].Key != "z-valid" || results[2].Error != "" {
+		t.Fatalf("recovery results = %+v, want sorted corruption reports followed by successful recovery", results)
+	}
+	if got := cleanupCalls.Load(); got != 2 {
+		t.Fatalf("valid cleanup calls = %d, want initial failure plus one successful retry", got)
+	}
+	events := manager.AuditEvents(0)
+	var recoveryEvents []ResourceAuditEvent
+	for _, event := range events {
+		if event.Action == "cleanup-retry" && event.Owner == "manager-recovery" { recoveryEvents = append(recoveryEvents, event) }
+	}
+	if len(recoveryEvents) != 3 || recoveryEvents[0].Key != "a-nil" || recoveryEvents[1].Key != "b-relocated" || recoveryEvents[2].Key != "z-valid" {
+		t.Fatalf("recovery audit events = %+v, want deterministic per-entry audit", recoveryEvents)
+	}
+}

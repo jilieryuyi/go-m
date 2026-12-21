@@ -672,11 +672,17 @@ func (m *ResourceManager) RetryFailedCleanups(ctx context.Context) ([]ResourceCl
 		type cleanupSnapshot struct {
 			key   string
 			entry *resourcePoolEntry
+			err   error
 		}
 		pool.mu.Lock()
 		snapshots := make([]cleanupSnapshot, 0, len(pool.entries))
 		for key, entry := range pool.entries {
-			if entry != nil && entry.failed != nil && !entry.creating && !entry.releasing {
+			switch {
+			case entry == nil:
+				snapshots = append(snapshots, cleanupSnapshot{key: key, err: fmt.Errorf("resource %q has a nil entry", key)})
+			case entry.key != key:
+				snapshots = append(snapshots, cleanupSnapshot{key: key, entry: entry, err: fmt.Errorf("resource map key %q does not match entry key %q", key, entry.key)})
+			case entry.failed != nil && !entry.creating && !entry.releasing:
 				snapshots = append(snapshots, cleanupSnapshot{key: key, entry: entry})
 			}
 		}
@@ -685,7 +691,10 @@ func (m *ResourceManager) RetryFailedCleanups(ctx context.Context) ([]ResourceCl
 
 		for _, snapshot := range snapshots {
 			result := ResourceCleanupRetryResult{Pool: name, Key: snapshot.key}
-			err := retryCleanupFromSnapshot(ctx, pool, snapshot.key, snapshot.entry)
+			err := snapshot.err
+			if err == nil {
+				err = retryCleanupFromSnapshot(ctx, pool, snapshot.key, snapshot.entry)
+			}
 			if err != nil {
 				result.Error = err.Error()
 				failures = append(failures, fmt.Errorf("resource %s/%s: %w", name, snapshot.key, err))

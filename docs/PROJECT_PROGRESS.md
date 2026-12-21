@@ -729,3 +729,10 @@
 - Read-only ResourcePool diagnostics now reject corrupted map-key/entry-key identity: status snapshots expose an invalid state and deterministic error, while leak reports omit the invalid entry.
 - Added a colocated regression in `runtime/resource_pool_test.go`; no new test file. This is incremental lifecycle hardening and does not justify changing the whole-project completion estimate.
 - Exact-HEAD test and CI validation remain pending; no test pass is inferred from source review or a successful commit.
+
+
+## 2026-12-22 — P10-2577 manager recovery corruption reporting
+
+- Hardened manager-wide failed-cleanup recovery so nil and relocated pool entries produce deterministic per-resource diagnostics and audit records rather than being silently omitted.
+- Recovery continues across independent entries, preserving cleanup progress for valid resources. Regression coverage reuses runtime/resource_manager_test.go.
+- Exact-HEAD tests and CI validation pending; no test pass claimed.

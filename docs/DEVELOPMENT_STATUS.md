@@ -974,3 +974,11 @@
 - Added `TestResourcePoolDiagnosticsRejectMismatchedEntryKeys` in the existing `runtime/resource_pool_test.go`; it checks the status, leak filtering, and read-only behavior before the lease's own Release reports corruption. No new test file.
 - Exact-HEAD formatting/tests/CI are pending; no local test pass is claimed. Latest pre-change Go run #25461 on SHA `9a4d1537db43a58280ec30e0bee1c8e19a6ed93d` was Pending with zero jobs.
 - P10-2576: 3/4 (75%).
+
+
+## 2026-12-22 continuation — P10-2577 manager recovery corruption reporting
+
+- ResourceManager.RetryFailedCleanups now snapshots nil entries and map-key/entry-key mismatches as explicit deterministic per-resource failures instead of silently skipping them.
+- Corrupt entries never invoke cleanup callbacks; the recovery pass continues to later valid resources and records an audit event for each result.
+- Added colocated coverage in runtime/resource_manager_test.go; no new test file. Exact-HEAD gofmt/tests/CI remain pending; no pass is claimed.
+- P10-2577: 3/4 (75%).
