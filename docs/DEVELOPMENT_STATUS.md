@@ -1,3 +1,12 @@
+## P10-2257 Pending Group child-cleanup diagnostics (2026-12-21)
+
+- Follow-up audit found that a Group iterator could retain a child whose cleanup was still pending after `Close`, while subsequent `Next` calls omitted the current pending child-cleanup diagnostic. This made the closed iterator's reported error chain incomplete even though retry ownership was retained.
+- Added `pendingChildErr` tracking to both materialized `groupLazyIterator` and `localGroupStreamingIterator`. Closed `Next` now reports pending child cleanup alongside terminal, completed-close, and local reservation-release diagnostics. A later successful cleanup retry clears the attempt-local pending diagnostic.
+- Added coverage to the existing `TestGroupIteratorsContainChildCleanupStateProbePanics`: after a child cleanup-state probe panics, `Next` must still expose both the child's close failure and the contained probe diagnostic. No additional test file was created.
+- Commits: `e497b1259159137adfad94c966271b9705d43847` (Lazy Group); `0d6f804c2de83a4936890e15e04e4850e4428ab4` (both Group diagnostic paths); `50ed2e5ecd9c648ee8f87ce163e07bca1c34983a` (regression).
+- Validation: pending. Actions has repeatedly reported pending runs with no jobs; no Go test, gofmt, race, vet, fuzz, Unicode, or benchmark success is claimed.
+- Remaining: inspect exact-HEAD Actions execution and run focused Group ownership tests plus the repository's complete unchanged quality gates when a runner is available.
+
 ## P10-2256 regression coverage refinement (2026-12-21)
 
 - Strengthened `TestGroupIteratorsPreserveClosedDiagnosticsBeforeCancellation` in the existing Group ownership test file: both iterator implementations now assert that an already-closed iterator preserves both its terminal operation error and cached Close error when the caller context is canceled.
