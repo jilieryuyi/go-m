@@ -3138,3 +3138,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Kept the reserve-combined-balance-before-release path for rebinds that add new retained bytes, so a failed admission does not prematurely move the prior charge.
 - Modified only `runtime/table_iterator.go`; reused existing tests in `runtime/table_pipeline_fusion_distinct_budget_transfer_retry_test.go`. No new test file and no weakened assertions.
 - Progress: production correction 1/6 checkpoints (17%); exact-HEAD focused/full/Race/Vet/Fuzz/Unicode validation remains pending. No test pass is claimed.
+
+
+### P10-2369 follow-up — fix empty-result differential assertion
+
+- The Race log for #24798 reported the empty and single-rejected boundary cases as `output ids=[], want []`. The case table omits `want` for zero-row cases (nil slice), while the row-ID collector can return a non-nil empty slice. `reflect.DeepEqual` treats these representations as different even though both describe zero output rows.
+- Updated the existing `runtime/table_pipeline_fusion_boundary_differential_test.go` assertion to compare result length and then each ID. Non-empty ordering/content checks remain strict; no production behavior is changed and no new test file is added.
+- This removes a test-only false positive so the differential test can expose actual fused/composed semantic differences. It does not resolve the separate lifecycle failure reported by the old Race run.
+- Source correction checkpoint: 2/6 (33%); execution and exact-HEAD CI validation pending.

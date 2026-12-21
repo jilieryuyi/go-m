@@ -4636,6 +4636,7 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Trace the first divergent transition for source EOF/Close, permanent predicate errors, transient cancellation, pending Distinct decisions, and retained-byte ownership transfer.
 - [x] Correct zero-byte Distinct reservation rebinds to transfer the existing token in place; preserve reserve-before-release behavior when adding bytes during a context switch.
 - [ ] Consolidate any additional regression cases into the existing `runtime/table_pipeline_fusion_*.go` module test files; do not create one-file-per-case tests.
+- [x] Correct the empty-result differential assertion to compare slice length and elements rather than `reflect.DeepEqual`; nil and empty slices represent the same zero-row output for this contract.
 - [ ] Run gofmt and focused fused-pipeline tests on the exact commit.
 - [ ] Run Runtime/full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and inspect exact-HEAD CI results; repair failures and keep the task open until evidence is complete.
 - Status: 1/6 implementation and validation checkpoints complete (17%); executable validation pending.

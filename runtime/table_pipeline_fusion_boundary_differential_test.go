@@ -126,8 +126,14 @@ func TestFusedDistinctBoundaryCardinalityMatchesComposedExecution(t *testing.T) 
 					if !reflect.DeepEqual(fusedRows, composedRows) {
 						t.Fatalf("fused rows differ from composed rows: fused=%#v composed=%#v", fusedRows, composedRows)
 					}
-					if got := tableRowIDs(t, fusedRows); !reflect.DeepEqual(got, test.want) {
-						t.Fatalf("output ids=%v, want %v", got, test.want)
+					gotIDs := tableRowIDs(t, fusedRows)
+					if len(gotIDs) != len(test.want) {
+						t.Fatalf("output id count=%d, want %d (ids=%v)", len(gotIDs), len(test.want), gotIDs)
+					}
+					for index, wantID := range test.want {
+						if gotIDs[index] != wantID {
+							t.Fatalf("output id %d=%q, want %q (all ids=%v)", index, gotIDs[index], wantID, gotIDs)
+						}
 					}
 					if predicateCalls != len(test.rows) {
 						t.Fatalf("fused predicate calls=%d, want %d", predicateCalls, len(test.rows))
