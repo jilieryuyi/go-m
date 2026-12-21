@@ -53,9 +53,14 @@ func TestClaimReadyTasksWithLeaseIsAtomicOnAttemptOverflow(t *testing.T) {
 	run.mu.Unlock()
 	leases, err := run.ClaimReadyTasksWithLease("worker", time.Minute, 2)
 	if err == nil || leases != nil { t.Fatalf("leases=%#v err=%v; want atomic rejection", leases, err) }
+	maxAttempt := int(^uint(0) >> 1)
 	for _, task := range run.Snapshot().Tasks {
-		if task.State != TableIncrementalTaskReady || task.Attempt != 0 {
-			t.Fatalf("task mutated after rejected batch: %#v", task)
+		wantAttempt := 0
+		if task.PlanNodeID == "b" {
+			wantAttempt = maxAttempt
+		}
+		if task.State != TableIncrementalTaskReady || task.Attempt != wantAttempt {
+			t.Fatalf("task mutated after rejected batch: %#v; want state ready and attempt %d", task, wantAttempt)
 		}
 	}
 }

@@ -3418,3 +3418,15 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - No test files were added in this checkpoint. Keep module tests grouped and preserve every mandatory gate in `docs/QUALITY_GATES.md`.
 - P10-2378: 3/5 checkpoints complete (60%): current HEAD reconciled, prior run failures inspected, and stale-vs-current evidence separated; exact-HEAD runner execution and follow-up repairs remain open.
 - Next: poll #24864; once jobs start, inspect each failure/log, fix only reproducible current-HEAD defects, and continue Unit/Vet/Race/Fuzz/Unicode gates without stopping development for a failed run.
+
+
+## P10-2379 — Repair two reproduced Runtime CI regression assertions (2026-12-21)
+
+- Branch: `main`; triage base HEAD: `92badd1a4575674decb80c43eb53e6c082dd9215`.
+- Inspected Unit and Race logs from Run #24860 (`50774718072`, SHA `e6d1903be66568f5ca0f3fd20fd27114bd8329d1`). Both report the same two Runtime test failures:
+  1. `TestDistinctComparerPanicBecomesTerminalIteratorError` expected `Close()` to return nil after a terminal comparer panic. The implementation intentionally caches and returns the terminal diagnostic from Close; corrected the test to require the same cached error on first and repeated Close.
+  2. `TestClaimReadyTasksWithLeaseIsAtomicOnAttemptOverflow` initialized task `b` to max int, then incorrectly expected every task's Attempt to be zero after rejection. Corrected the assertion to require task `a` remain at zero and task `b` remain at max int, while both remain Ready. This directly verifies atomic rejection without discarding the sentinel input state.
+- Both fixes are test-only and reuse the existing module test files. No production code, new files, weakened assertions, or skipped tests.
+- Run #24860 is an older SHA than the current triage base; the defects are assertion/expectation mismatches visible in its log and source. Exact-current-HEAD execution is still required before calling the fixes verified.
+- P10-2379: 3/5 (60%): CI failures isolated, both test expectations corrected, and scope kept test-only; formatting plus focused/full current-HEAD validation remain open.
+- Next: inspect the resulting exact-HEAD workflow; repair any further reproduced failures from actual logs and keep all quality gates mandatory.

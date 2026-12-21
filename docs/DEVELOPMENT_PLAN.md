@@ -4800,3 +4800,13 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Complete all required gates on one exact resulting SHA: full tracked-Go gofmt, `go test -count=1 ./...`, `go vet ./...`, `go test -race -count=1 ./...`, maintained fuzz campaigns, pinned Unicode validation, and focused WAL/lazy-table/runtime regressions.
 - [ ] Close dependent tasks and Issue #3 only after exact-HEAD evidence satisfies `docs/QUALITY_GATES.md`.
 - Status: 3/5 checkpoints complete (60%); current-HEAD execution and any resulting source repairs remain open. No test pass is inferred from a Pending or zero-job run.
+
+
+## P10-2379 — Repair reproduced Runtime CI regression assertions
+
+- [x] Inspect Unit and Race logs from Run #24860 and isolate the two repeated Runtime failures.
+- [x] Correct Distinct comparer-panic test to assert the cached terminal error is returned by first and repeated Close.
+- [x] Correct batch-claim overflow test to preserve the pre-existing max-int attempt sentinel for task `b`, while proving task `a` and both task states remain unchanged.
+- [ ] Confirm gofmt and focused tests on the exact resulting main HEAD.
+- [ ] Complete Unit, Vet, Race, all maintained Fuzz campaigns, pinned Unicode validation, and focused runtime regressions on one exact SHA.
+- Status: 3/5 (60%). Test-only fixes committed; exact-HEAD execution remains open.

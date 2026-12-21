@@ -45,10 +45,10 @@ func TestDistinctComparerPanicBecomesTerminalIteratorError(t *testing.T) {
 	if ok || retryErr == nil || retryErr.Error() != firstErr.Error() {
 		t.Fatalf("terminal retry=(%t,%v), want cached terminal error %q", ok, retryErr, firstErr)
 	}
-	if closeErr := iterator.Close(); closeErr != nil {
-		t.Fatalf("Close after comparer panic: %v", closeErr)
+	if closeErr := iterator.Close(); closeErr == nil || closeErr.Error() != firstErr.Error() {
+		t.Fatalf("Close after comparer panic: %v, want cached terminal error %q", closeErr, firstErr)
 	}
-	if closeErr := iterator.Close(); closeErr != nil {
-		t.Fatalf("repeated Close after comparer panic: %v", closeErr)
+	if closeErr := iterator.Close(); closeErr == nil || closeErr.Error() != firstErr.Error() {
+		t.Fatalf("repeated Close after comparer panic: %v, want cached terminal error %q", closeErr, firstErr)
 	}
 }
