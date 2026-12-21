@@ -537,3 +537,14 @@ func TestExpandListColumnClosedNextPrioritizesCloseFailureOverCancellation(t *te
 	}
 	if inner.closed != 1 { t.Fatalf("inner Close calls=%d, want exactly once", inner.closed) }
 }
+
+func TestExpandListColumnCleanClosedNextObservesCancellation(t *testing.T) {
+	it := &expandListColumnIterator{}
+	if err := it.Close(); err != nil { t.Fatalf("Close() = %v, want clean close", err) }
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, ok, err := it.Next(NewEvaluationContextWithContext(host))
+	if ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("closed Next() = (ok=%v, err=%v), want caller cancellation after clean close", ok, err)
+	}
+}
