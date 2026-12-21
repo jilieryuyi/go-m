@@ -1328,3 +1328,11 @@
 - [x] Add a colocated ResourceManager regression: the first sorted cleanup succeeds while canceling shutdown; the untouched entry remains CleanupPending with its callback retained, both pool-level and manager-wide Validate succeed, and a later manager Close drains it.
 - [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (67%); cross-layer recovery regression committed, exact-HEAD validation pending.
+
+## P10-2530 — Preserve aggregate pool cleanup failures on manager cancellation (2026-12-22)
+
+- [x] Identify that ResourceManager.Close returned immediately with only the current pool error when context cancellation was observed, dropping failures from earlier pools in the same pass.
+- [x] Aggregate all failures observed so far in deterministic manager pool order, including the current pool cleanup error and context cancellation.
+- [x] Add a colocated regression with two pools: the first cleanup fails, the second cleanup fails while canceling the context, and the returned error must match both cleanup causes and context.Canceled.
+- [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 3/4 checkpoints complete (75%); production fix and colocated regression committed, validation pending.
