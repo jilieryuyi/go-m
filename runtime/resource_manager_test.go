@@ -1005,6 +1005,88 @@ func TestResourceManagerSharedDependencyCleanupRetryDoesNotRepeatPrimaryCleanup(
 	}
 }
 
+
+func TestResourceManagerConcurrentSharedParentReleasesCleanupDependencyOnce(t *testing.T) {
+	manager := NewResourceManager()
+	var dependencyFactoryCalls, dependencyCleanupCalls atomic.Int32
+	var firstPrimaryCleanupCalls, secondPrimaryCleanupCalls atomic.Int32
+	dependencyEntered := make(chan struct{})
+	allowDependencyCleanup := make(chan struct{})
+	dependency := ResourceDependency{
+		PoolName: "infra",
+		Key: "shared",
+		Factory: func(context.Context) (any, func(context.Context) error, error) {
+			dependencyFactoryCalls.Add(1)
+			return "shared", func(context.Context) error {
+				if dependencyCleanupCalls.Add(1) == 1 {
+					close(dependencyEntered)
+					<-allowDependencyCleanup
+				}
+				return nil
+			}, nil
+		},
+	}
+	first, _, err := manager.AcquireWithDependencies(context.Background(), "apps", "first", "first-owner", []ResourceDependency{dependency},
+		func(context.Context) (any, func(context.Context) error, error) {
+			return "first", func(context.Context) error { firstPrimaryCleanupCalls.Add(1); return nil }, nil
+		})
+	if err != nil {
+		t.Fatalf("acquire first primary: %v", err)
+	}
+	second, _, err := manager.AcquireWithDependencies(context.Background(), "apps", "second", "second-owner", []ResourceDependency{dependency},
+		func(context.Context) (any, func(context.Context) error, error) {
+			return "second", func(context.Context) error { secondPrimaryCleanupCalls.Add(1); return nil }, nil
+		})
+	if err != nil {
+		t.Fatalf("acquire second primary: %v", err)
+	}
+	if got := dependencyFactoryCalls.Load(); got != 1 {
+		t.Fatalf("dependency factory calls = %d, want 1", got)
+	}
+
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	go func() { <-start; results <- first.Release(context.Background()) }()
+	go func() { <-start; results <- second.Release(context.Background()) }()
+	close(start)
+
+	select {
+	case <-dependencyEntered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("shared dependency cleanup did not start")
+	}
+	if got := dependencyCleanupCalls.Load(); got != 1 {
+		t.Fatalf("overlapping shared dependency cleanup calls = %d, want exactly 1", got)
+	}
+	close(allowDependencyCleanup)
+
+	for i := 0; i < 2; i++ {
+		select {
+		case err := <-results:
+			if err != nil {
+				t.Fatalf("concurrent parent release %d: %v", i+1, err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("concurrent parent release did not finish")
+		}
+	}
+	if got := firstPrimaryCleanupCalls.Load(); got != 1 {
+		t.Fatalf("first primary cleanup calls = %d, want 1", got)
+	}
+	if got := secondPrimaryCleanupCalls.Load(); got != 1 {
+		t.Fatalf("second primary cleanup calls = %d, want 1", got)
+	}
+	if got := dependencyCleanupCalls.Load(); got != 1 {
+		t.Fatalf("shared dependency cleanup calls = %d, want 1", got)
+	}
+	if stats := manager.Stats(); stats.Entries != 0 || stats.ActiveLeases != 0 || stats.FailedCleanup != 0 || stats.Releasing != 0 {
+		t.Fatalf("manager stats after concurrent shared releases = %+v, want fully drained manager", stats)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation after concurrent shared releases: %v", err)
+	}
+}
+
 func TestResourceManagerDistinctPrimariesShareDependencyLease(t *testing.T) {
 	manager := NewResourceManager()
 	var dependencyFactoryCalls, dependencyCleanupCalls atomic.Int32
