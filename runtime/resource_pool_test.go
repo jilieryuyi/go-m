@@ -324,6 +324,56 @@ func TestResourcePoolCanceledWaiterDoesNotCreateDuplicate(t *testing.T) {
 	if err := <-firstDone; err != nil { t.Fatal(err) }
 }
 
+// Cancellation before an idle entry's cleanup starts must restore its
+// original non-failed state rather than reporting a cleanup failure.
+func TestResourcePoolCloseCancellationRestoresUntouchedIdleEntry(t *testing.T) {
+	pool := NewResourcePool()
+	ctx, cancel := context.WithCancel(context.Background())
+	var pendingCalls atomic.Int32
+	pool.mu.Lock()
+	pool.entries = map[string]*resourcePoolEntry{
+		"alpha": {
+			key: "alpha",
+			changed: make(chan struct{}),
+			cleanup: func(context.Context) error {
+				cancel()
+				return nil
+			},
+		},
+		"zeta": {
+			key: "zeta",
+			changed: make(chan struct{}),
+			cleanup: func(context.Context) error {
+				pendingCalls.Add(1)
+				return nil
+			},
+		},
+	}
+	pool.mu.Unlock()
+
+	if err := pool.Close(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Close error = %v, want context.Canceled", err)
+	}
+	statuses := pool.ResourceStatuses()
+	if len(statuses) != 1 || statuses[0].Key != "zeta" || statuses[0].State != ResourcePoolEntryInvalid {
+		t.Fatalf("untouched entry status = %+v, want zeta in invalid (non-failed) state", statuses)
+	}
+	events := pool.LifecycleEvents()
+	last := events[len(events)-1]
+	if last.Key != "zeta" || last.From != ResourcePoolEntryReleasing || last.To != ResourcePoolEntryInvalid {
+		t.Fatalf("untouched entry restoration event = %+v", last)
+	}
+	if pendingCalls.Load() != 0 {
+		t.Fatalf("untouched cleanup calls = %d, want 0", pendingCalls.Load())
+	}
+	if err := pool.Close(context.Background()); err != nil {
+		t.Fatalf("Close retry: %v", err)
+	}
+	if pendingCalls.Load() != 1 {
+		t.Fatalf("cleanup calls after retry = %d, want 1", pendingCalls.Load())
+	}
+}
+
 func TestResourcePoolCloseRetriesPreviouslyFailedCleanup(t *testing.T) {
 	pool := NewResourcePool()
 	var calls atomic.Int32
