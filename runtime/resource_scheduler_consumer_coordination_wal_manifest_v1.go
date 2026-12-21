@@ -133,12 +133,10 @@ type FileResourceRecoveryTaskConsumerWALManifestStoreV1 struct {
 	renameFile func(string, string) error
 	removeFile func(string) error
 	removeLock func(string) error
-	// pendingDurability holds the canonical encoding of a manifest this instance
-	// already renamed into place while its directory flush failed. Only that
-	// exact value on this exact instance may retry the durability barrier; a
-	// fresh store must treat the same bytes as a stale-generation conflict,
-	// because it cannot tell a replay apart from a genuine stale writer.
-	pendingDurability []byte
+	// pendingDurability records that this instance completed a rename but its
+	// directory flush failed. A later locked directory sync of the current
+	// manifest (possibly installed by another store instance) resolves it.
+	pendingDurability bool
 }
 
 func finishWALManifestInitializationV1(
@@ -354,7 +352,7 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) CompareAndSwap(
 	current, err := s.loadUnlocked()
 	if err != nil { return err }
 	pendingDurabilityRecovered := false
-	if len(s.pendingDurability) != 0 {
+	if s.pendingDurability {
 		// Another store instance may have installed a newer manifest after
 		// this instance's rename but before its directory sync could be retried.
 		// The process-wide file lock serializes that replacement; syncing the
@@ -366,7 +364,7 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) CompareAndSwap(
 		if syncErr := s.syncDirectory(filepath.Dir(s.path)); syncErr != nil {
 			return fmt.Errorf("%w: retry directory sync before next CAS: %w", ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain, syncErr)
 		}
-		s.pendingDurability = nil
+		s.pendingDurability = false
 		pendingDurabilityRecovered = true
 	}
 	if expectedGeneration == ^uint64(0) { return fmt.Errorf("WAL manifest generation exhausted") }
@@ -515,14 +513,14 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) writeAtomic(manifes
 	renamed = true
 	// The rename installed data. Record it so this instance alone may retry the
 	// durability barrier if the directory flush below fails.
-	s.pendingDurability = data
+	s.pendingDurability = true
 	if s.syncDirectory == nil {
 		return fmt.Errorf("%w: directory sync operation is not configured", ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain)
 	}
 	if err := s.syncDirectory(dir); err != nil {
 		return fmt.Errorf("%w: %w", ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain, err)
 	}
-	s.pendingDurability = nil
+	s.pendingDurability = false
 	return nil
 }
 
