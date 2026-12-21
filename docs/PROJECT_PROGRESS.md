@@ -1217,3 +1217,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Reduced the pathname replacement window in retention cleanup by atomically quarantining each segment before deletion and verifying the moved inode.
 - Unexpected replacement files are retained for operator recovery; they are not unlinked.
 - No new test file was added. Exact-HEAD CI validation is pending.
+
+
+
+## 2026-12-22 — P10-2674 WAL Reader Lease reaper hardening
+
+- Reduced stale reader lease deletion TOCTOU risk by quarantining entries before unlink and verifying the moved inode.
+- Unexpected replacement entries are preserved for recovery.
+- Added colocated regression coverage without creating another test file. Exact-HEAD CI remains pending.

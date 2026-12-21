@@ -1460,3 +1460,12 @@
 - Unexpected replacement inodes are preserved in quarantine and reported rather than deleted.
 - Added regression coverage in the existing finalizer test file; no new test file.
 - Exact-HEAD formatting and test/CI validation remains pending.
+
+
+
+## 2026-12-22 continuation — P10-2674 WAL Reader Lease reaper hardening
+
+- Stale lease reaping now closes the inspected descriptor and atomically quarantines the pathname outside the counted reader directory before unlink.
+- The moved entry must match the previously verified inode; unexpected replacement files remain quarantined and are never deleted.
+- Added regression coverage to the existing reaper test file; no new test file.
+- Exact-HEAD formatting and test/CI validation remains pending.

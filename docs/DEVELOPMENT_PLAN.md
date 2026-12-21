@@ -2595,3 +2595,14 @@
 - [x] Add a colocated regression for replacement at the quarantine boundary; reuse the existing finalizer test file.
 - [ ] Run gofmt, focused retention/finalizer tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: 4/5 checkpoints complete (80%); runner-backed validation pending.
+
+
+
+## P10-2674 — Quarantine stale WAL Reader Lease before unlink (2026-12-22)
+
+- [x] Identify the Lstat/SameFile-to-Remove pathname replacement window in stale lease reaping.
+- [x] Close the verified lease descriptor, atomically move the lease entry outside the counted reader directory, and verify the moved inode before unlink.
+- [x] Preserve unexpected replacement entries in a private quarantine directory and report their path.
+- [x] Add colocated replacement-race regression in the existing reader-lease reaper test file.
+- [ ] Run gofmt, focused reader lease/reaper tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: 4/5 checkpoints complete (80%); runner-backed validation pending.

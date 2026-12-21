@@ -357,3 +357,30 @@ func TestRecoverWALReaderGateV1RetriesDirectorySyncAfterUnlink(t *testing.T) {
  }
  if syncCalls!=2 { t.Fatalf("directory sync calls=%d, want 2",syncCalls) }
 }
+
+
+
+func TestWALReaderLeaseReapQuarantinePreservesReplacementV1(t *testing.T) {
+ root:=t.TempDir()
+ readerDir:=filepath.Join(root,resourceRecoveryTaskConsumerWALReaderDirectoryV1)
+ if err:=os.MkdirAll(readerDir,0700);err!=nil{t.Fatal(err)}
+ path:=filepath.Join(readerDir,"reader-stale.lease")
+ replacementPath:=filepath.Join(root,"replacement.lease")
+ if err:=os.WriteFile(path,[]byte("stale lease"),0600);err!=nil{t.Fatal(err)}
+ replacement:=[]byte("replacement lease must survive")
+ if err:=os.WriteFile(replacementPath,replacement,0600);err!=nil{t.Fatal(err)}
+ expected,err:=os.Lstat(path);if err!=nil{t.Fatal(err)}
+ rename:=func(oldPath,newPath string)error{
+  if err:=os.Remove(oldPath);err!=nil{return err}
+  if err:=os.Rename(replacementPath,oldPath);err!=nil{return err}
+  return os.Rename(oldPath,newPath)
+ }
+ removed,err:=quarantineAndRemoveVerifiedWALReaderLeaseV1(path,expected,rename,os.Remove)
+ if err==nil||!strings.Contains(err.Error(),"unexpected entry preserved"){
+  t.Fatalf("quarantine result removed=%v err=%v, want replacement preservation",removed,err)
+ }
+ matches,err:=filepath.Glob(filepath.Join(root,".wal-reader-lease-reap-*","reader-stale.lease"))
+ if err!=nil||len(matches)!=1{t.Fatalf("quarantined replacement not found: %v err=%v",matches,err)}
+ got,err:=os.ReadFile(matches[0])
+ if err!=nil||string(got)!=string(replacement){t.Fatalf("replacement data lost: %q err=%v",got,err)}
+}
