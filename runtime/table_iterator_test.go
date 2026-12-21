@@ -9468,6 +9468,58 @@ func TestValidatingIteratorReusesSchemaIndexAndReleasesItOnClose(t *testing.T) {
 }
 
 
+
+func TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "label", Value: TextValue("first")}, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "label", Value: TextValue("second")}),
+	}
+	iterator := &validatingTableIterator{
+		inner:         &sliceTableIterator{rows: rows},
+		columns:       []TableColumn{{Name: "id"}, {Name: "label"}},
+		normalizeRows: true,
+	}
+	origin := NewEvaluationContext()
+	if _, ok, err := iterator.Next(origin); err != nil || !ok {
+		t.Fatalf("first Next = (ok=%t, err=%v)", ok, err)
+	}
+	reservation := iterator.indexReservation
+	if reservation == nil || reservation.Context() != origin {
+		t.Fatalf("schema reservation owner = %#v, want origin context", reservation)
+	}
+	originRowBytes := origin.BytesConsumed()
+	if originRowBytes <= reservation.Bytes() {
+		t.Fatalf("origin bytes=%d, want schema reservation %d plus published row", originRowBytes, reservation.Bytes())
+	}
+
+	destination := NewEvaluationContext()
+	if _, ok, err := iterator.Next(destination); err != nil || !ok {
+		t.Fatalf("second Next = (ok=%t, err=%v), want successful cross-context resume", ok, err)
+	}
+	if reservation.Context() != destination {
+		t.Fatal("cached schema reservation did not transfer to destination context")
+	}
+	if got := origin.BytesConsumed(); got != originRowBytes-reservation.Bytes() {
+		t.Fatalf("origin bytes after schema transfer=%d, want only its published row charge %d", got, originRowBytes-reservation.Bytes())
+	}
+	if got := destination.BytesConsumed(); got <= reservation.Bytes() {
+		t.Fatalf("destination bytes=%d, want schema reservation %d plus published row", got, reservation.Bytes())
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if iterator.indexReservation != nil {
+		t.Fatal("Close retained transferred schema reservation")
+	}
+	if got := destination.BytesConsumed(); got == 0 {
+		t.Fatal("Close unexpectedly released the published row charge with the schema reservation")
+	}
+	if got := origin.BytesConsumed(); got == 0 {
+		t.Fatal("origin published row charge was not retained")
+	}
+}
+
+
 func TestValidatingIteratorNormalizesLazyRecordWithoutForcingFields(t *testing.T) {
 	forced := 0
 	idThunk := NewThunk(func(*EvaluationContext) (Value, error) {
