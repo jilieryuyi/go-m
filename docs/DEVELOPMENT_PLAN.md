@@ -2688,3 +2688,12 @@
 - [x] Add exact-limit and limit-plus-one regression coverage in the existing Anchor test file.
 - [ ] Run gofmt, focused Anchor tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); implementation and colocated regression committed, validation pending.
+
+
+## P10-2683 — Require prepared WAL Retention Intent on creation (2026-12-22)
+
+- [x] Audit the missing-Intent branch in the durable phase transition logic.
+- [x] Require the first persisted phase to be `prepared`; reject ManifestPublished, FilesRemoved, and Committed when no predecessor exists.
+- [x] Add colocated regressions for all three skipped initial phases and verify no durable Intent file is created.
+- [ ] Run gofmt, focused Intent/Anchor tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); implementation and regression committed, runner validation pending.
