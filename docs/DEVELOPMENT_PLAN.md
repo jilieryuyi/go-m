@@ -2024,3 +2024,4 @@
 - [x] Add a regression to the existing WAL lock test file for a gate-release error after successful lock publication; assert descriptor closure, owned-path removal, and both directory durability syncs.
 - [ ] Run gofmt, focused WAL lock tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; repair actionable failures.
 - Status: 4/5 checkpoints complete (80%); source fix and colocated regression authored, runner-backed validation pending.
+- Latest CI evidence: Go Run #25528 (`50900784831`) targeted ancestor `1ea992f4e38f3ead39174a87ca255f34124ef3b6`, was Cancelled with zero Jobs, and therefore did not validate the subsequent source commit `6b8c1b482c0cc369bc21c6d4e7413ff79533968e`.
