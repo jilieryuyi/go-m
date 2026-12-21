@@ -3,7 +3,7 @@
 - Added `TestValueEqualityTableEOFPreservesBothCursorCloseDiagnostics` to the existing `runtime/evaluator_value_equality_staggered_cleanup_test.go`.
 - Exercises both Table iterators independently returning retryable Close diagnostics at EOF. It verifies both errors remain discoverable after automatic retry succeeds, each cursor receives exactly two Close attempts, all cleanup ownership is released, and subsequent terminal calls do not replay cleanup.
 - Test commit: `117b4cc3d1ab674223491485b24bd67e0bd07b74`.
-- P10-2285 is 2/3 checkpoints (67%); executable validation remains pending. No new test file was added.
+- P10-2285 is 2/3 checkpoints (67%); executable validation remains pending. No new test file was added. Go workflow #24476 for the preceding HEAD `798cbf82` completed as `cancelled`; its Jobs API returned no jobs. Current HEAD `cbfeca19` has no push workflow record or combined-status checks, so no CI pass is established.
 
 ## P10-2284 — Table EOF cleanup diagnostic recovery (2026-12-21)
 - CI: Go workflow #24472 for the preceding HEAD `f6b61382` completed as `cancelled`; the Jobs API returned no jobs. Current HEAD `591ad8e7` has no push workflow record or combined-status checks, so validation is not established.
