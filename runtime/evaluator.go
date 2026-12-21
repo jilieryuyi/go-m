@@ -1093,7 +1093,6 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			childLeft, childRight = pair.leftTableRow, pair.rightTableRow
 			pair.leftTableRow, pair.rightTableRow = Value{}, Value{}
 			pair.leftTableReady, pair.rightTableReady = false, false
-			pair.index++
 		} else {
 			if err := context.consumeRows(1); err != nil {
 				return false, err
