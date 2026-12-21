@@ -1147,3 +1147,12 @@
 - [x] Add a colocated manager regression proving a later pool is not retried after the first pool cancels shutdown, and that a subsequent uncanceled Close can continue recovery.
 - [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit/full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 3/4 checkpoints complete (75%); implementation, regression and tracking committed, exact-HEAD validation pending.
+
+
+## P10-2510 — ResourceManager close-gate cancellation race (2026-12-22)
+
+- [x] Review serialized concurrent Close behavior and its cancelable gate wait.
+- [x] Recheck the caller context immediately after acquiring the close gate and before marking the manager closed or recording shutdown audit events.
+- [x] Extend the existing canceled-waiter regression to assert that the canceled waiter produces no additional manager-close audit event.
+- [ ] Run gofmt, focused ResourceManager tests, Runtime Unit/full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 3/4 checkpoints complete (75%); fix, regression assertion and tracking committed, exact-HEAD validation pending.
