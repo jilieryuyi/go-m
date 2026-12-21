@@ -1,3 +1,7 @@
+## P10-2314 — Resume completed Equality after nested cleanup cancels Group (2026-12-21)
+
+Added a boundary regression in the existing Group nested-key Equality retry test file. A nested lazy table iterator cancels the host context during its Close, after Equality has completed its comparison but before Group's post-comparison cancellation check. The test verifies Group retains the completed Equality state and candidate, then a fresh-context retry commits the cached result without reopening factories, replaying reads, or closing nested iterators again. No production code or new test file was added. Executable validation remains pending.
+
 ## P10-2313 — Preserve Group and Equality ownership when Next starts canceled (2026-12-21)
 
 Added a cancellation-precedence regression to the existing Group nested-key Equality retry test file. It starts with independent Group and nested Equality reservations owned by the origin, then calls Next with an already-canceled destination context. The call must return context.Canceled before transferring either token or advancing/closing the source. A subsequent Close must refund both tokens from the origin and remain idempotent. No production code or new test file was added. Executable validation remains pending.

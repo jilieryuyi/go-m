@@ -9,6 +9,7 @@ import (
 type groupRetryKeyIterator struct {
 	row Value
 	cancel context.CancelFunc
+	closeCancel context.CancelFunc
 	delivered bool
 	nextCalls int
 	closeCalls int
@@ -32,6 +33,9 @@ func (it *groupRetryKeyIterator) Next(ctx *EvaluationContext) (Value, bool, erro
 
 func (it *groupRetryKeyIterator) Close() error {
 	it.closeCalls++
+	if it.closeCancel != nil {
+		it.closeCancel()
+	}
 	return it.closeErr
 }
 
@@ -645,5 +649,76 @@ func TestGroupCanceledNextKeepsGroupAndEqualityReservationsAtOrigin(t *testing.T
 	if source.closeCalls != 1 || origin.BytesConsumed() != 0 {
 		t.Fatalf("repeated Close replayed cleanup: source closes=%d origin bytes=%d",
 			source.closeCalls, origin.BytesConsumed())
+	}
+}
+
+
+// P10-2314 cancels the host context from nested iterator cleanup, after
+// Equality has computed its result but before Group commits that result.
+func TestGroupLocalStreamingResumesCompletedEqualityAfterCleanupCancellation(t *testing.T) {
+	nestedRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	leftIterator := &groupRetryKeyIterator{row: nestedRow, closeCancel: cancel}
+	rightIterator := &groupRetryKeyIterator{row: nestedRow}
+	leftFactoryCalls, rightFactoryCalls := 0, 0
+	leftKey, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		leftFactoryCalls++
+		return leftIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	rightKey, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		rightFactoryCalls++
+		return rightIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+
+	first := mustRecord(t, RecordField{Name: "key", Value: TableValue(leftKey)})
+	second := mustRecord(t, RecordField{Name: "key", Value: TableValue(rightKey)})
+	source, err := NewTable([]TableColumn{{Name: "key"}}, []Value{first, second})
+	if err != nil { t.Fatal(err) }
+	grouped, err := source.GroupLocalStreaming([]string{"key"}, nil)
+	if err != nil { t.Fatal(err) }
+	iterator, err := grouped.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	_, ok, firstErr := iterator.Next(NewEvaluationContextWithContext(host))
+	if ok || !errors.Is(firstErr, context.Canceled) {
+		t.Fatalf("first Next=(ok=%t, err=%v), want cancellation after completed equality", ok, firstErr)
+	}
+	if leftIterator.closeCalls != 1 || rightIterator.closeCalls != 1 {
+		t.Fatalf("nested cleanup calls left/right=%d/%d, want 1/1", leftIterator.closeCalls, rightIterator.closeCalls)
+	}
+	inner := iterator.(*validatingTableIterator).inner.(*localGroupStreamingIterator)
+	if inner.candidateEquality == nil || !inner.candidateEquality.done || !inner.candidateEquality.equal ||
+		inner.candidateCompareIndex != 0 || !inner.hasCandidate {
+		t.Fatalf("completed comparison checkpoint lost: equality=%#v compareIndex=%d hasCandidate=%t",
+			inner.candidateEquality, inner.candidateCompareIndex, inner.hasCandidate)
+	}
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next=(ok=%t, err=%v), want grouped row", ok, err)
+	}
+	if key, found := row.Field("key"); !found || key.Kind() != KindTable {
+		t.Fatalf("group key=%v found=%t, want nested table", key, found)
+	}
+	if inner.candidateEquality != nil || inner.candidateCompareIndex != 1 {
+		t.Fatalf("completed comparison was not committed exactly once: equality=%p compareIndex=%d",
+			inner.candidateEquality, inner.candidateCompareIndex)
+	}
+	if leftFactoryCalls != 1 || rightFactoryCalls != 1 ||
+		leftIterator.nextCalls != 2 || rightIterator.nextCalls != 2 ||
+		leftIterator.closeCalls != 1 || rightIterator.closeCalls != 1 {
+		t.Fatalf("nested comparison replayed: factories=%d/%d Next=%d/%d Close=%d/%d",
+			leftFactoryCalls, rightFactoryCalls, leftIterator.nextCalls, rightIterator.nextCalls,
+			leftIterator.closeCalls, rightIterator.closeCalls)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("final Next=(ok=%t, err=%v), want EOF", ok, err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("group Close: %v", err)
 	}
 }
