@@ -2548,3 +2548,11 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - The latest visible Go run remains #24500 (run ID `50715666780`) on the preceding source commit, status `pending`; its Jobs API currently returns an empty list.
 - The subsequent test commit #24501 and current plan-only commit have no workflow run/status result visible through the commit lookup at this check. No successful execution is claimed.
 - Keep implementation moving; do not treat absent/cancelled runner allocation as a code failure or weaken CI gates.
+
+## P10-2297 — Group child retry diagnostic plus reservation recovery (2026-12-21)
+
+- Added `TestGroupCloseCachesChildRetryDiagnosticAcrossReservationRecovery` to the existing `runtime/table_group_close_reservation_retry_test.go`.
+- Composes a retryable source-child Close with a retained-reservation refund failure. On the next Close, child cleanup completes but returns a diagnostic while the reservation refund succeeds.
+- Verifies transient first-attempt errors do not remain as permanent diagnostics, the completed retry diagnostic is retained through subsequent Close, both ownership handles are released, and the child Close callback is not replayed.
+- Reuses the existing Group reservation test file and the shared retry-diagnostic fixture; no production-code change or new test file.
+- Test commit: `7b1f8c1851ffe354e63ffb87a02c26580c378649`. gofmt and exact-HEAD execution remain pending.
