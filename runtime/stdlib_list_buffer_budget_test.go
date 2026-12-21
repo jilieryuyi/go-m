@@ -54,7 +54,6 @@ func TestListBufferBudgetsBackingGrowthAndLogicalSlots(t *testing.T) {
 		}
 	})
 
-
 	t.Run("reject logical slot after third backing allocation", func(t *testing.T) {
 		context := NewEvaluationContextWithLimits(nil, 10, valueSize*9)
 		_, err := listBufferValue(ListValue(NumberFromInt64(7), NumberFromInt64(8), NumberFromInt64(9)), context)
