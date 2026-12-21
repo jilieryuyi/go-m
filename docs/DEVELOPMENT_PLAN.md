@@ -1,3 +1,12 @@
+## P10-2357 — Retry fused Distinct Equality cleanup without retaining wrapper configuration (2026-12-21)
+
+- [x] Cover ProjectDistinct, FilterProjectDistinct, and FilterThenProjectDistinct in the existing Distinct cleanup suite.
+- [x] Verify wrapper configuration detaches immediately, pending Equality remains owned until retry, and completed source cleanup is not replayed.
+- [ ] Run gofmt, focused Distinct cleanup tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI; fix failures.
+- Status: 2/3 checkpoints complete (67%); executable validation pending.
+
+See `docs/P10-2357.md`.
+
 ## P10-2356 — Preserve completed source diagnostics during Distinct retries (2026-12-21)
 
 - [x] Combine a completed-but-diagnostic source Close with retryable nested Equality cleanup and a failed retained-reservation refund.
