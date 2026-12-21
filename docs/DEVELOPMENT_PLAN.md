@@ -2211,3 +2211,12 @@
 - [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); regression committed, runner-backed validation pending.
 - Safety note: when handle Stat fails, portable path cleanup cannot prove that the reported name still identifies the opened file; retaining a possible orphan temp file is safer than deleting an unverified path.
+
+
+## P10-2631 — Preserve WAL temp path disappearance and Close failures (2026-12-22)
+
+- [x] Add a colocated regression where the temp path disappears after the opened handle is obtained but before path identity validation.
+- [x] Verify the Lstat/os.ErrNotExist primary failure and temp Close failure are both retained.
+- [x] Verify cleanup does not issue a redundant remove for an already-missing path.
+- [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); regression committed, runner-backed validation pending.
