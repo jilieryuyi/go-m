@@ -1,3 +1,10 @@
+## P10-2286 — Nested terminal cleanup and reservation recovery (2026-12-21)
+
+- Added `TestValueEqualityTerminalNestedCleanupPreservesDiagnosticsAndReservation` to the existing `runtime/evaluator_value_equality_staggered_cleanup_test.go`.
+- Drives terminal `Next` through two pending frames with independent retryable Close failures. It checks both causes remain discoverable, the shared retained-byte reservation remains charged while either cursor is pending, successful retries release all frames/bytes, and later terminal calls do not replay cleanup.
+- Test commit: `7cb0f01f6912d3fcc71207a1b966248c7c1b7522`.
+- P10-2286 is 2/3 checkpoints (67%); executable validation remains pending. No new test file was added.
+
 ## P10-2285 — Preserve independent Table EOF cursor diagnostics (2026-12-21)
 
 - Added `TestValueEqualityTableEOFPreservesBothCursorCloseDiagnostics` to the existing `runtime/evaluator_value_equality_staggered_cleanup_test.go`.
