@@ -4439,3 +4439,11 @@ See `docs/P10-2346.md`.
 - Status: 3/5 checkpoints complete (60%); executable validation pending.
 
 See `docs/P10-2347.md`.
+
+
+### P10-2347 additional coverage
+
+- [x] Extend the existing GroupLazy lifecycle test file with two consecutive retryable child cleanup failures.
+- [x] Verify plan references are released after each failure, child ownership persists through retries, and the third Close completes without terminal replay.
+- [ ] Complete gofmt, focused and full tests, Vet, Race, Fuzz, pinned Unicode and exact-HEAD CI.
+- Updated status: 5/7 checkpoints (71%); executable validation pending.
