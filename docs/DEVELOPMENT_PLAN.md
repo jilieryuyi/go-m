@@ -5427,3 +5427,14 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Run canonical gofmt and the focused NestedJoin schema metadata test group on exact main HEAD.
 - [ ] Complete exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner-smoke gates; fix actionable failures without weakening assertions.
 - Status: 2/4 checkpoints complete (50%); this is a test-contract correction only, not a production behavior change, and remains CI-gated.
+
+
+## P10-2428 — Exact-main validation and consolidated Runtime regression acceptance (2026-12-21)
+
+- [x] Reconcile the latest main commit: `8dfbd1ab878c348ab9c19e5b85b937f11accea21`.
+- [x] Review the consolidated ValueEquality, delayed Table.Buffer, and List.Buffer regression files; confirm the intended same-module test placement is present and no additional test file is needed for these cases.
+- [x] Inspect Go push workflow #25061 / run `50822174515` for this exact SHA; it is Pending and the Jobs API returns an empty list. No test or quality-gate execution is evidenced.
+- [ ] Run canonical gofmt and focused tests for P10-2422, P10-2421, and P10-2415 on one exact main SHA; fix formatting or behavioral failures in the existing module files.
+- [ ] Complete Unit, Vet, Race, all configured Fuzz campaigns, pinned Unicode, and Runner smoke on one exact SHA; repair concrete failures without weakening assertions.
+- [ ] Reconcile P10-2427 NestedJoin correction and the outstanding Runtime failure families against exact-HEAD logs; do not promote ancestor-only failures to current regressions.
+- Status: 3/6 checkpoints complete (50%); source/test consolidation review and exact-SHA CI inspection complete, executable acceptance remains open because the current workflow has not allocated jobs.
