@@ -519,3 +519,21 @@ func TestFilterTableIteratorsObserveCancellationAfterClose(t *testing.T) {
 		})
 	}
 }
+
+func TestExpandListColumnClosedNextPrioritizesCloseFailureOverCancellation(t *testing.T) {
+	closeErr := errors.New("expand-list explicit close failure")
+	inner := &expandListLifecycleIterator{closeErr: closeErr}
+	it := &expandListColumnIterator{inner: inner}
+	if err := it.Close(); !errors.Is(err, closeErr) { t.Fatalf("Close() = %v, want close failure", err) }
+
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	ctx := NewEvaluationContextWithContext(host)
+	for attempt := 1; attempt <= 2; attempt++ {
+		_, ok, err := it.Next(ctx)
+		if ok || !errors.Is(err, closeErr) || errors.Is(err, context.Canceled) {
+			t.Fatalf("closed Next #%d = (ok=%v, err=%v), want close failure before cancellation", attempt, ok, err)
+		}
+	}
+	if inner.closed != 1 { t.Fatalf("inner Close calls=%d, want exactly once", inner.closed) }
+}
