@@ -593,7 +593,7 @@ func TestWALRetentionFinalizeV1QuarantinePreservesReplacementInode(t *testing.T)
   if err := os.Rename(replacementPath,oldPath); err != nil { return err }
   return os.Rename(oldPath,newPath)
  }
- removed,err := quarantineAndRemoveVerifiedWALSegmentV1(path,expected,rename,os.Remove)
+ removed,err := quarantineAndRemoveVerifiedWALSegmentV1(path, ResourceRecoveryTaskConsumerWALSegmentV1{ID:"replacement",FileName:"segment.wal",ByteSize:uint64(len(original)),SHA256:sha256.Sum256(original)}, expected,rename,os.Remove)
  if err == nil || !strings.Contains(err.Error(),"unexpected inode preserved") {
   t.Fatalf("quarantine result removed=%v err=%v, want replacement preservation",removed,err)
  }
@@ -712,4 +712,48 @@ func TestWALRetentionFinalizeV1RechecksDigestAfterQuarantineMove(t *testing.T) {
 		if readErr == nil && bytes.Equal(got, replacement) { preserved = true }
 	}
 	if !preserved { t.Fatal("mutated quarantined inode was not preserved for recovery") }
+}
+
+
+func TestWALRetentionFinalizeV1CommittedRetryResyncsIntentDirectory(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
+	if err != nil { t.Fatal(err) }
+	now := time.Now().UTC()
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "committed-retry", FileName: "committed-retry.wal",
+		FirstSequence: 1, LastSequence: 1, FrameCount: 1, ByteSize: 1,
+		SHA256: sha256.Sum256([]byte("x")), SealedAt: now,
+	}
+	intent := ResourceRecoveryTaskConsumerWALRetentionIntentV1{
+		Version: resourceRecoveryTaskConsumerWALRetentionIntentVersionV1,
+		RetentionID: "ret-committed-resync", Phase: ResourceRecoveryTaskConsumerWALRetentionCommittedV1,
+		StreamID: "stream", SourceManifestGeneration: 1, TargetManifestGeneration: 2,
+		CheckpointThroughSequence: 1, CheckpointRevision: 2, SnapshotRevision: 3,
+		ProofHash: [32]byte{1}, Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{segment},
+		CreatedAt: now, UpdatedAt: now,
+	}
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+
+	syncCalls := 0
+	failSync := func(path string) error {
+		syncCalls++
+		if path != dir { t.Fatalf("sync path=%q, want WAL directory %q", path, dir) }
+		return errors.New("injected committed intent directory sync failure")
+	}
+	if err := finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1(ctx, dir, store, os.Rename, os.Remove, failSync); err == nil {
+		t.Fatal("Committed retry accepted without a successful directory sync")
+	}
+	if syncCalls != 1 { t.Fatalf("sync calls=%d, want 1", syncCalls) }
+
+	syncCalls = 0
+	if err := finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1(ctx, dir, store, os.Rename, os.Remove, func(path string) error {
+		syncCalls++
+		if path != dir { t.Fatalf("retry sync path=%q, want %q", path, dir) }
+		return nil
+	}); err != nil {
+		t.Fatalf("Committed retry did not recover after directory sync failure: %v", err)
+	}
+	if syncCalls != 1 { t.Fatalf("successful retry sync calls=%d, want 1", syncCalls) }
 }
