@@ -217,7 +217,7 @@ func TestResourcePoolCloseRecoversCleanupPanicAndCanRetry(t *testing.T) {
 	var calls atomic.Int32
 	lease, _, err := pool.Acquire(context.Background(), "panic-close", func(context.Context) (any, func(context.Context) error, error) {
 		return "value", func(context.Context) error {
-			if calls.Add(1) == 1 {
+			if calls.Add(1) < 3 {
 				panic("cleanup exploded")
 			}
 			return nil
