@@ -9,8 +9,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"testing"
 	"strings"
+	"testing"
 	"time"
 )
 
@@ -200,8 +200,6 @@ func TestWALRotationIntentV1DoesNotPublishOrRemoveReplacedTempPath(t *testing.T)
 	path := filepath.Join(dir, ".wal-rotation.intent.json")
 	before, err := os.ReadFile(path)
 	if err != nil { t.Fatal(err) }
-	failure := errors.New("injected replacement after temp sync")
-	_ = failure
 	replacement := []byte("replacement owned by another process")
 	ops := defaultWALRotationIntentFileOpsV1()
 	var tempPath string

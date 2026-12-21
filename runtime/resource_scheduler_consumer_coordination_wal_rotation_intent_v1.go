@@ -3,9 +3,9 @@ package runtime
 import (
 	"bytes"
 	"context"
-	"encoding/json"
-	"encoding/hex"
 	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
