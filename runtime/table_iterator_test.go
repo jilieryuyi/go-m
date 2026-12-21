@@ -9828,11 +9828,12 @@ func TestValidatingIteratorCloseReportsAndRetriesPendingRowRelease(t *testing.T)
 	if !context.releaseBytes(64) {
 		t.Fatal("test setup could not invalidate aggregate byte balance")
 	}
-	if err := iterator.Close(); err == nil {
+	firstCloseErr := iterator.Close()
+	if firstCloseErr == nil {
 		t.Fatal("Close unexpectedly succeeded with an inconsistent retained-byte balance")
 	}
-	if _, ok, err := iterator.Next(context); ok || err == nil {
-		t.Fatalf("Next after failed Close = (ok=%t, err=%v), want retained cleanup diagnostic", ok, err)
+	if _, ok, err := iterator.Next(context); ok || err == nil || !errors.Is(err, firstCloseErr) {
+		t.Fatalf("Next after failed Close = (ok=%t, err=%v), want the same retained cleanup diagnostic %v", ok, err, firstCloseErr)
 	}
 	if reservation.Bytes() != 64 || iterator.pendingRowReservation != reservation {
 		t.Fatal("failed Close discarded pending row reservation ownership")
@@ -9845,5 +9846,8 @@ func TestValidatingIteratorCloseReportsAndRetriesPendingRowRelease(t *testing.T)
 	}
 	if iterator.pendingRowReservation != nil || reservation.Bytes() != 0 {
 		t.Fatal("successful Close retry retained pending row reservation")
+	}
+	if _, ok, err := iterator.Next(context); ok || err != nil {
+		t.Fatalf("Next after successful cleanup retry = (ok=%t, err=%v), want clean EOF", ok, err)
 	}
 }
