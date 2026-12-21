@@ -37,7 +37,7 @@ func quarantineAndRemoveVerifiedWALSegmentV1(
  if err != nil { return false, fmt.Errorf("create quarantine directory: %w",err) }
  quarantinePath := filepath.Join(quarantineDir, filepath.Base(path))
  if err := renameFile(path,quarantinePath); err != nil {
-  _ = os.Remove(quarantineDir)
+  _ = removeFile(quarantineDir)
   if errors.Is(err,os.ErrNotExist) { return false,nil }
   return false,fmt.Errorf("quarantine segment: %w",err)
  }
@@ -92,7 +92,7 @@ func quarantineAndRemoveVerifiedWALSegmentV1(
 						walSyncErr,
 					)
 				}
-				if removeDirErr := os.Remove(quarantineDir); removeDirErr != nil && !errors.Is(removeDirErr, os.ErrNotExist) {
+				if removeDirErr := removeFile(quarantineDir); removeDirErr != nil && !errors.Is(removeDirErr, os.ErrNotExist) {
 					return false, errors.Join(
 						fmt.Errorf("remove verified segment: %w", err),
 						fmt.Errorf("remove empty quarantine directory %q: %w", quarantineDir, removeDirErr),
@@ -116,7 +116,7 @@ func quarantineAndRemoveVerifiedWALSegmentV1(
  if err := syncDirectory(quarantineDir); err != nil {
   return false,fmt.Errorf("sync quarantine directory after segment unlink: %w",err)
  }
- if err := os.Remove(quarantineDir); err != nil && !errors.Is(err,os.ErrNotExist) {
+ if err := removeFile(quarantineDir); err != nil && !errors.Is(err,os.ErrNotExist) {
   return false,fmt.Errorf("remove empty quarantine directory %q: %w",quarantineDir,err)
  }
  if err := syncDirectory(filepath.Dir(path)); err != nil {
