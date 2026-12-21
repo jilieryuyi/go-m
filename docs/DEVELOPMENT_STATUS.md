@@ -1,3 +1,7 @@
+## P10-2322 — Retain ExpandList cleanup ownership across repeated leaf failures (2026-12-21)
+
+Added a regression to the existing Expand→Group→Distinct cleanup-chain test file. The leaf now has a dedicated fixture that reports two consecutive retryable Close failures; both failures must retain the complete wrapper ownership chain and propagate pending cleanup state. The third Close completes and detaches the chain, while a fourth remains idempotent. No new test file or production code. Executable validation pending.
+
 ## P10-2321 — Keep Distinct→Group cleanup detached after refund recovery (2026-12-21)
 
 Extended the existing Distinct-wrapped Group reservation handoff test. After the Group refund is repaired and Distinct successfully detaches its completed child, a further Distinct.Close must remain clean, preserve the detached state, avoid a second leaf Close, and leave the evaluation-context byte balance at zero. Reused the existing test file; no production code or new test file. Executable validation pending.
