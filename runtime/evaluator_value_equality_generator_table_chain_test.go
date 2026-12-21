@@ -107,6 +107,32 @@ func TestValueEqualityResumesAcrossGeneratedListAndLazyTableChain(t *testing.T) 
 			leftTableIterator.closeCalls, rightTableIterator.closeCalls)
 	}
 
+	// A too-small destination must not steal the retained stack reservation
+	// or disturb the live Table cursors and the left row buffered before
+	// cancellation. A later healthy context must resume from that checkpoint.
+	reservation := state.pendingReservation
+	if reservation == nil || reservation.Bytes() == 0 {
+		t.Fatal("canceled nested comparison did not retain its child-frame reservation")
+	}
+	retainedBytes := reservation.Bytes()
+	origin := reservation.Context()
+	tooSmall := NewEvaluationContextWithLimits(nil, 100, retainedBytes-1)
+	if equal, transferErr := state.Next(tooSmall); equal || !errors.Is(transferErr, ErrEvaluationByteLimit) {
+		t.Fatalf("undersized nested transfer = (%t, %v), want byte-budget error", equal, transferErr)
+	}
+	if state.pendingReservation != reservation || reservation.Context() != origin || reservation.Bytes() != retainedBytes {
+		t.Fatal("failed nested transfer changed retained reservation ownership")
+	}
+	if leftTableIterator.nextCalls != 1 || rightTableIterator.nextCalls != 0 ||
+		leftTableIterator.closeCalls != 0 || rightTableIterator.closeCalls != 0 {
+		t.Fatalf("failed transfer disturbed cursors: next=(%d,%d) close=(%d,%d), want 1/0 and 0/0",
+			leftTableIterator.nextCalls, rightTableIterator.nextCalls,
+			leftTableIterator.closeCalls, rightTableIterator.closeCalls)
+	}
+	if tooSmall.BytesConsumed() != 0 {
+		t.Fatalf("undersized destination consumed %d bytes, want zero", tooSmall.BytesConsumed())
+	}
+
 	equal, err := state.Next(NewEvaluationContext())
 	if err != nil || !equal {
 		t.Fatalf("resumed nested equality = (%t, %v), want (true, nil)", equal, err)
