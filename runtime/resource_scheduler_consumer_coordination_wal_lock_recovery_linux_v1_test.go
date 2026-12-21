@@ -260,7 +260,7 @@ func TestWALRecoveryJournalPhaseUpdatesInheritPersistedTimestampsV1(t *testing.T
 
 	journal.Phase = "complete"
 	if err := writeResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path, journal); err != nil {
-		t.Fatalf("write complete phase without copying persisted timestamp into caller: %v", err)
+		t.Fatalf("write complete phase without copying persisted timestamps into caller: %v", err)
 	}
 	complete, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path)
 	if err != nil || !found {
@@ -273,6 +273,7 @@ func TestWALRecoveryJournalPhaseUpdatesInheritPersistedTimestampsV1(t *testing.T
 			complete.QuarantinedAt, complete.OriginalRemovedAt, complete.CompletedAt)
 	}
 }
+
 func TestRecoverWALLockV1WritesDurablePhaseJournal(t *testing.T) {
 	dir:=t.TempDir()
 	path:=filepath.Join(dir,"events.wal.lock")
