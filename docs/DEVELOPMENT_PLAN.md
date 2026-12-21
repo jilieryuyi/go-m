@@ -402,3 +402,10 @@
 - [x] Add a regression requiring the right-side callback to receive both composite keys in their original order.
 - [ ] Run gofmt, focused Table.View/Join integration tests and the full CI matrix against the exact resulting main SHA.
 - Status: 2/3 checkpoints complete (67%); regression authored in the shared integration test file, execution pending.
+
+## P10-2481 — Table.View OnJoin right-side three-key ordering (2026-12-22)
+
+- [x] Extend the existing right-side composite-key regression to a three-column key contract; keep the test in the shared Table.View M-source integration file.
+- [x] Assert the callback receives exactly three right-side key names in positional order (`key`, `zone`, `channel`) and the expected left-outer join kind.
+- [ ] Run gofmt, focused Table.View/Join integration tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting main SHA; then inspect all CI jobs/logs.
+- Status: 2/3 checkpoints complete (67%); regression and tracking are ready, validation pending.

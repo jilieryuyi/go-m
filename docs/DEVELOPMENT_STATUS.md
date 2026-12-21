@@ -269,3 +269,10 @@
 - Added a right-side OnJoin regression checking side value, two-key positional order (`key`, then `zone`), and left-outer join kind.
 - Reused the shared Table.View integration test file; no production changes or extra test files. Formatting, focused execution and exact-HEAD CI remain pending.
 - P10-2480: 2/3 (67%).
+
+## 2026-12-22 continuation — P10-2481 OnJoin right-side three-key ordering
+
+- Added a three-column right-side OnJoin M-source regression. It checks the callback's side, exact key-list length, all three positional key names, and left-outer join kind before allowing the handler result.
+- Reused `runtime/m_source_table_view_integration_test.go`; no new test file and no production change. Formatting and test execution remain pending because this session has no repository shell/test runner.
+- Current CI for the preceding exact main SHA was pending with zero jobs reported; it is not treated as a pass or failure.
+- P10-2481: 2/3 (67%).
