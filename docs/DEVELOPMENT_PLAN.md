@@ -1,3 +1,12 @@
+## P10-2275 — Do not retry nested equality cursors after Close panic
+
+- [x] Audit structural equality's nested Table cursor cleanup against the shared one-shot Close-panic contract.
+- [x] Fix closeValueEqualityPairTableIterators to detach a cursor immediately when its contained Close callback panics, without invoking its optional cleanup-state probe.
+- [x] Add regression coverage in the existing runtime/evaluator_value_equality_staggered_cleanup_test.go for a panicking cursor alongside an independent retryable peer cursor and retained frame reservation.
+- [x] Verify in the regression's assertions that the panic callback runs once, its probe is never called, the peer remains retryable, and the frame reservation releases after peer recovery.
+- [ ] Run gofmt, focused equality cleanup tests, runtime/full tests, race, vet, fuzz, pinned Unicode checks, and exact-HEAD CI.
+- Status: implementation and regression committed (cbb973b4, 47cde3b6); executable validation pending.
+
 ## P10-2274 — Verify ExpandList transitive Group-Distinct cleanup
 
 - [x] Extend the existing cleanup-chain regression file to cover ExpandList -> GroupLazy -> Distinct -> source, complementing the existing ExpandTable chain.
