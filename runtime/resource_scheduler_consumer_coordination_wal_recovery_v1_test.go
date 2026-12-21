@@ -2,7 +2,6 @@ package runtime
 
 import (
 	"context"
-	"os"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -429,7 +428,6 @@ func TestWALSegmentRetentionProofV1VerifiesSealedStreamAgainstCheckpoint(t *test
 	data := encodeWALRecoveryFramesForTest(t, frames...)
 	segment, err := WriteSealedResourceRecoveryTaskConsumerWALSegmentV1(dir, "sealed-1", "sealed-1.wal", data)
 	if err != nil { t.Fatal(err) }
-	if err := os.WriteFile(filepath.Join(dir, "active-3.wal"), nil, 0600); err != nil { t.Fatal(err) }
 	manifest, err := manifestStore.Load(ctx)
 	if err != nil { t.Fatal(err) }
 	manifest.Generation++
@@ -443,9 +441,11 @@ func TestWALSegmentRetentionProofV1VerifiesSealedStreamAgainstCheckpoint(t *test
 	coordination, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(coordinationStore)
 	if err != nil { t.Fatal(err) }
 	if err := coordination.ActivateOwnership(ctx, token); err != nil { t.Fatal(err) }
-	committer, err := NewResourceRecoveryTaskConsumerWALCommitterV1(&testWALAppenderV1{}, coordination)
+	activeWAL, err := OpenFileResourceRecoveryTaskConsumerWALAtSequenceV1(filepath.Join(dir, "active-3.wal"), 2)
 	if err != nil { t.Fatal(err) }
-	committer.StreamID = "proof-stream"
+	defer activeWAL.Close()
+	committer, err := NewResourceRecoveryTaskConsumerWALCommitterForStreamV1(activeWAL, coordination, "proof-stream")
+	if err != nil { t.Fatal(err) }
 	recovery := &ResourceRecoveryTaskConsumerWALRecoveryV1{
 		Committer: committer,
 		Resolver: func(frame ResourceRecoveryTaskConsumerWALFrameV1) (ResourceRecoveryTaskConsumerWALReplayTargetV1, error) {

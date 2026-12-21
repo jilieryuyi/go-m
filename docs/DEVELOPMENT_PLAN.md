@@ -1944,3 +1944,10 @@
 - [x] Reuse existing WAL recovery and segment test files; no new test file.
 - [ ] Run gofmt, focused WAL recovery tests, Runtime Unit/Race and exact-HEAD CI; do not mark acceptance complete before execution.
 - Status: 3/4 checkpoints complete (75%); positive integration coverage authored, runner-backed execution pending.
+
+
+## P10-2601 note — production identity fixture
+
+- [x] Use a real file-backed WAL handle and the stream-aware committer constructor so the integration test exercises durable WAL identity/location validation.
+- [ ] Execute the focused and full CI gates once a runner is allocated.
+- Status: fixture aligned with production identity contract; execution pending.

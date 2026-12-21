@@ -932,3 +932,9 @@
 - Added an end-to-end positive proof test to the existing WAL recovery test file, exercising the real sealed-segment file, manifest inventory, stream-scoped fenced effects, checkpoint, and segment-proof path.
 - The test verifies all externally meaningful proof fields and digest binding; it is paired with the prior negative stream-binding regression. No production source or extra test file was added.
 - Runner-backed execution remains pending; the test has not been reported as passing.
+
+
+## 2026-12-22 — WAL segment proof fixture hardening
+
+- Updated the positive proof test to construct a genuine file-backed, stream-bound WAL committer, ensuring its fixture satisfies the same durable identity contract as production. No new file or production code change.
+- Execution still awaits an allocated CI runner.

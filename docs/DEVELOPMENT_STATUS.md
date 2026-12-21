@@ -1131,3 +1131,9 @@
 - Assertions cover stream and segment identity, manifest generation, sequence boundaries, frame count, segment SHA-256, checkpoint/snapshot revisions, and non-zero proof hash. This complements the mismatch-stream rejection case from P10-2600.
 - No production code or new test file added. Test is authored but not executed; current CI has been Pending/Queued without allocated jobs. No pass is claimed.
 - P10-2601: 3/4 (75%); exact-HEAD focused and full Unit/Race validation remains open.
+
+
+## 2026-12-22 continuation — P10-2601 test fixture identity alignment
+
+- Tightened the positive segment-proof integration fixture to use a real file-backed active WAL handle and `NewResourceRecoveryTaskConsumerWALCommitterForStreamV1`, rather than manually setting only the stream ID on a legacy test appender. This exercises the production durable WAL identity/location binding required by stream-scoped commits.
+- The fixture starts the active WAL at sequence 2's successor while the sealed segment covers 1–2. No production code changed. Test remains unexecuted pending an allocated runner.
