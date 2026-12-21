@@ -181,6 +181,17 @@ func saveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(
 	return nil
 }
 
+func validateResourceRecoveryTaskConsumerWALRetentionFenceDirectoryV1(directory string) error {
+	info, err := os.Lstat(directory)
+	if err != nil {
+		return err
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		return fmt.Errorf("WAL retention fence path is not a real directory: %s", directory)
+	}
+	return nil
+}
+
 // AcquireFile...RetentionFence serializes retention with other retention
 // attempts. Rotation/recovery/readers must also honor this fence before they
 // can safely coexist with a future authorized GC executor.
@@ -189,6 +200,9 @@ func AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(directory string
 	absolute, err := filepath.Abs(directory)
 	if err != nil { return nil, fmt.Errorf("resolve WAL retention fence directory: %w", err) }
 	if err := os.MkdirAll(absolute, 0700); err != nil { return nil, fmt.Errorf("create WAL retention fence directory: %w", err) }
+	if err := validateResourceRecoveryTaskConsumerWALRetentionFenceDirectoryV1(absolute); err != nil {
+		return nil, fmt.Errorf("validate WAL retention fence directory: %w", err)
+	}
 	return acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(absolute, ".wal-retention.lock"))
 }
 
