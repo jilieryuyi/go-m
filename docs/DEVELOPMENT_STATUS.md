@@ -234,3 +234,10 @@
 - Strengthened the existing non-empty aggregation regression: in addition to requiring one descriptor, the handler now checks the descriptor's output-column name is exactly `total`.
 - Reused the existing Table.View integration test; no new test file or production change. Formatting, focused execution and exact-HEAD CI remain pending.
 - P10-2475: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2476 OnDistinct multi-column ordering
+
+- Added a second OnDistinct argument regression for a two-column key. The callback checks both list length and positional order (`name` before `id`) before returning its handler result.
+- Reused the existing Table.View M-source integration test file; no production changes or extra test files. Formatting, focused execution and exact-HEAD CI remain pending.
+- P10-2476: 2/3 (67%).

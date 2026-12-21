@@ -762,3 +762,21 @@ func TestMSourceTableViewOnGroupReceivesAggregationDescriptors(t *testing.T) {
 		t.Fatalf("OnGroup aggregation descriptor result=%v, want 1", value)
 	}
 }
+
+
+func TestMSourceTableViewOnDistinctPreservesMultipleColumnOrder(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1, name = "a"], [id = 1, name = "b"], [id = 2, name = "a"]}),
+		view = Table.View(base, [OnDistinct = (columns as list) =>
+			if List.Count(columns) = 2
+				and columns{0} = "name"
+				and columns{1} = "id"
+			then Table.FirstN(base, 1)
+			else error "unexpected OnDistinct column order"])
+	in
+		Table.RowCount(Table.Distinct(view, {"name", "id"}))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "1" {
+		t.Fatalf("OnDistinct multi-column order result=%v, want 1", value)
+	}
+}

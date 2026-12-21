@@ -221,3 +221,9 @@
 
 - P10-2475 tightens OnGroup coverage from descriptor count to the requested aggregation output-column name, catching malformed or reordered descriptor payloads.
 - Exact-HEAD validation remains pending; the test stays in the shared Table.View integration file.
+
+
+## 2026-12-22 — Table.View distinct-key ordering
+
+- P10-2476 extends OnDistinct argument coverage to multiple keys and explicitly verifies their positional order.
+- The test remains alongside existing Table.View distinct cases; exact-HEAD validation is pending.

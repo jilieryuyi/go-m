@@ -362,3 +362,11 @@
 - [x] Strengthen the existing non-empty OnGroup regression to assert the descriptor's first field is the requested output column name (`total`), not merely that the list has one element.
 - [ ] Run gofmt, focused Table.View/Group integration tests and the full CI matrix against the exact resulting main SHA.
 - Status: 2/3 checkpoints complete (67%); descriptor-shape assertion committed, execution pending.
+
+
+## P10-2476 — Table.View OnDistinct multi-column key ordering (2026-12-22)
+
+- [x] Review existing OnDistinct coverage and identify that normalized arguments were asserted only with a single key.
+- [x] Add a regression requiring a two-column distinct key list to arrive in the requested order (`name`, then `id`).
+- [ ] Run gofmt, focused Table.View/Distinct integration tests and the full CI matrix against the exact resulting main SHA.
+- Status: 2/3 checkpoints complete (67%); regression authored in the shared integration test file, execution pending.
