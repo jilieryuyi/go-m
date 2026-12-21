@@ -73,6 +73,25 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderSyncHooksV1(
 		return "", fmt.Errorf("clean stale WAL recovery journal temp files: %w", err)
 	}
 
+	// Pin the recovery transaction's parent directory after stale-temp
+	// cleanup. Every subsequent lock/quarantine/journal pathname is rooted
+	// beneath this descriptor, so a later rename/replacement of the caller's
+	// directory path cannot redirect the destructive recovery steps.
+	initialDirectory, err := os.Lstat(directory)
+	if err != nil {
+		return "", fmt.Errorf("stat WAL recovery directory before pinning: %w", err)
+	}
+	directoryHandle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(directory)
+	if err != nil {
+		return "", fmt.Errorf("pin WAL recovery directory: %w", err)
+	}
+	defer func() { retErr = errors.Join(retErr, directoryHandle.close()) }()
+	if !os.SameFile(initialDirectory, directoryHandle.info) {
+		return "", fmt.Errorf("WAL recovery directory changed while pinning")
+	}
+	directory = filepath.Join("/proc/self/fd", fmt.Sprint(directoryHandle.file.Fd()))
+	absolute = filepath.Join(directory, filepath.Base(absolute))
+
 	journalPath := resourceRecoveryTaskConsumerWALLockRecoveryJournalPathV1(absolute, expected.MetadataSHA256)
 	journal, journalFound, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)
 	if err != nil { return "", fmt.Errorf("read WAL recovery journal: %w", err) }
