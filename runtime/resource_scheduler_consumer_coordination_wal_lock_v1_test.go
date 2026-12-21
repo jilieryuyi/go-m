@@ -364,6 +364,51 @@ func TestWALCoordinationLockV1RequiresLifecycleGateForRelease(t *testing.T) {
 	if err := os.Remove(path); err != nil { t.Fatal(err) }
 }
 
+func TestWALCoordinationLockV1AcquireDoesNotRemoveReplacedPathDuringCleanup(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".wal-rotation.lock")
+	replacement := filepath.Join(t.TempDir(), "replacement.lock")
+	if err := os.WriteFile(replacement, []byte("replacement-owner"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	replacementInfo, err := os.Stat(replacement)
+	if err != nil {
+		t.Fatal(err)
+	}
+	createErr := errors.New("injected chmod failure before cleanup")
+	var removeCalls int
+	ops := defaultFileResourceRecoveryTaskConsumerWALLockOpsV1()
+	ops.openFile = func(path string, flag int, mode os.FileMode) (fileResourceRecoveryTaskConsumerWALLockFileV1, error) {
+		file, err := os.OpenFile(path, flag, mode)
+		if err != nil {
+			return nil, err
+		}
+		return &injectedWALLockFileV1{file: file, chmodErr: createErr}, nil
+	}
+	ops.lstat = func(string) (os.FileInfo, error) { return replacementInfo, nil }
+	ops.remove = func(string) error {
+		removeCalls++
+		return nil
+	}
+
+	_, err = acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(path, ops)
+	if !errors.Is(err, createErr) || !errors.Is(err, ErrResourceRecoveryTaskConsumerWALLockLost) {
+		t.Fatalf("acquire error = %v, want chmod and lost-ownership errors", err)
+	}
+	if removeCalls != 0 {
+		t.Fatalf("cleanup removed a path after ownership changed: remove calls = %d", removeCalls)
+	}
+	if _, statErr := os.Lstat(path); statErr != nil {
+		t.Fatalf("cleanup unexpectedly removed the original lock path: %v", statErr)
+	}
+	data, readErr := os.ReadFile(replacement)
+	if readErr != nil || string(data) != "replacement-owner" {
+		t.Fatalf("replacement path was changed: data=%q err=%v", data, readErr)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatalf("test cleanup lock path: %v", err)
+	}
+}
+
 func TestWALCoordinationLockV1AcquirePreservesCloseAndCleanupFailures(t *testing.T) {
 	path := filepath.Join(t.TempDir(), ".wal-rotation.lock")
 	closeErr := errors.New("injected lock descriptor close failure")
