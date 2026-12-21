@@ -1,3 +1,5 @@
+P10-2305 — Added a Group retained-reservation lifecycle regression for failed transfer followed by failed Close and later successful cleanup after source-ledger repair. The test stays in the existing transfer test file; no production change or new test file. Validation remains pending; overall estimate unchanged at 43–53% (central 48%, low confidence).
+
 P10-2304 — Keep failed Group reservation transfers retryable
 
 Fixed transfer-error classification to preserve the retained checkpoint and permit retry after source-ledger repair; strengthened the existing transfer regression.

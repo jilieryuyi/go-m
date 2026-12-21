@@ -1,3 +1,12 @@
+## P10-2305 — Recover Group reservation ownership when Close follows a failed transfer
+
+- [x] Extend the existing Group retained-reservation transfer test file with a failed-transfer → failed-Close → ledger-repair → successful-release regression.
+- [x] Assert the reservation token remains owned by its original context until cleanup succeeds, source Close is not replayed, and the historical cleanup diagnostic remains stable.
+- [ ] Run gofmt, focused Group transfer/Close tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (67%); regression authored, executable validation pending.
+
+See `docs/P10-2305.md`.
+
 ## P10-2304 — Keep failed Group reservation transfers retryable
 
 - [x] Reproduce that a source-context ledger mismatch makes `retainedByteReservation.Transfer` fail before ownership changes.

@@ -1,3 +1,7 @@
+## P10-2305 — Recover Group reservation ownership when Close follows a failed transfer (2026-12-21)
+
+Extended the existing Group retained-reservation transfer test file to cover abandoning a failed ownership transfer via Close. The regression requires the original reservation token and source-context ownership to survive a failed refund, then verifies ledger repair permits a later Close to release the token without replaying source cleanup. The historical cleanup diagnostic remains stable after recovery. No new test file or production code was added. gofmt and executable tests remain pending because the exact-HEAD Actions run has no dispatched jobs.
+
 ## P10-2304 — Keep failed Group reservation transfers retryable (2026-12-21)
 
 Fixed a real lifecycle issue: transfer failures were ordinary errors, so Group Next's deferred terminal cleanup could close the iterator and discard the retained checkpoint. They now wrap ErrTableRetainedResourceCleanup, retaining original token ownership and allowing retry. The transfer regression asserts the sentinel and source remains open until retry. Tests not executed yet.
