@@ -2875,6 +2875,6 @@
 
 - [x] Reproduce the post-unlink directory-removal failure: selected WAL bytes are gone but an empty quarantine directory remains.
 - [x] Add a colocated retry test proving recovery retires the empty quarantine directory without claiming another segment was recovered.
-- [ ] Review retry behavior when multiple quarantine directories coexist and ensure non-empty/unrelated entries are never removed.
+- [x] Review retry behavior when multiple quarantine directories coexist; empty directories are retired while non-empty/unrelated entries are preserved.
 - [ ] Run gofmt, focused retention tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
-- Status: 2/4 checkpoints complete (50%); retry regression committed, broader recovery review and executable validation pending.
+- Status: 3/4 checkpoints complete (75%); retry and unrelated-entry regressions committed, executable validation pending.
