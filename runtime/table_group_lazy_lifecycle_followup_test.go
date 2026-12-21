@@ -57,6 +57,11 @@ func TestLocalGroupPreservesCompletedEqualityDiagnosticWhileSourceRetries(t *tes
 	if err := reservation.Reserve(24); err != nil {
 		t.Fatalf("reserve LocalGroup checkpoint bytes: %v", err)
 	}
+	// Damage only the aggregate ledger, leaving the reservation token intact,
+	// so Close must retain the token for a later refund retry.
+	if !reservationContext.releaseBytes(24) {
+		t.Fatal("failed to inject retained reservation ledger deficit")
+	}
 	iterator := &localGroupStreamingIterator{
 		inputColumns: []TableColumn{{Name: "region", TypeName: "text"}},
 		keys: []string{"region"},
@@ -91,9 +96,15 @@ func TestLocalGroupPreservesCompletedEqualityDiagnosticWhileSourceRetries(t *tes
 		iterator.candidateKeysReady || iterator.stats != nil || iterator.nodeID != "" {
 		t.Fatal("first Close retained LocalGroup plan or row-checkpoint references while nested cleanup was pending")
 	}
-	if iterator.retainedReservation != nil || reservationContext.BytesConsumed() != 0 {
-		t.Fatalf("first Close retained independent byte reservation: token=%v bytes=%d",
-			iterator.retainedReservation, reservationContext.BytesConsumed())
+	if iterator.retainedReservation != reservation || reservation.Bytes() != 24 || reservationContext.BytesConsumed() != 0 {
+		t.Fatalf("first Close lost retryable byte reservation: token=%v owned=%d ledger=%d",
+			iterator.retainedReservation, reservation.Bytes(), reservationContext.BytesConsumed())
+	}
+	if !errors.Is(firstErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("first Close error=%v, want retained reservation cleanup diagnostic", firstErr)
+	}
+	if err := reservationContext.consumeBytes(24); err != nil {
+		t.Fatalf("restore reservation ledger before retry: %v", err)
 	}
 	if completed.calls != 1 || equalityRetry.calls != 1 || source.calls != 1 {
 		t.Fatalf("first Close calls: completed=%d equalityRetry=%d source=%d, want 1/1/1",
@@ -101,8 +112,12 @@ func TestLocalGroupPreservesCompletedEqualityDiagnosticWhileSourceRetries(t *tes
 	}
 
 	secondErr := iterator.Close()
-	if !errors.Is(secondErr, completedFailure) {
-		t.Fatalf("retry Close error=%v, want preserved completed Equality diagnostic", secondErr)
+	if !errors.Is(secondErr, completedFailure) || !errors.Is(secondErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("retry Close error=%v, want preserved Equality and reservation diagnostics", secondErr)
+	}
+	if iterator.retainedReservation != nil || reservation.Bytes() != 0 || reservationContext.BytesConsumed() != 0 {
+		t.Fatalf("successful retry retained byte reservation: token=%v owned=%d ledger=%d",
+			iterator.retainedReservation, reservation.Bytes(), reservationContext.BytesConsumed())
 	}
 	if errors.Is(secondErr, equalityRetryFailure) || errors.Is(secondErr, sourceFailure) {
 		t.Fatalf("retry Close replayed resolved attempt errors: %v", secondErr)
@@ -114,8 +129,8 @@ func TestLocalGroupPreservesCompletedEqualityDiagnosticWhileSourceRetries(t *tes
 		t.Fatalf("retry Close calls: completed=%d equalityRetry=%d source=%d, want 1/2/2",
 			completed.calls, equalityRetry.calls, source.calls)
 	}
-	if err := iterator.Close(); !errors.Is(err, completedFailure) {
-		t.Fatalf("idempotent Close=%v, want only historical completed diagnostic", err)
+	if err := iterator.Close(); !errors.Is(err, completedFailure) || !errors.Is(err, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("idempotent Close=%v, want historical Equality and reservation diagnostics", err)
 	}
 	if completed.calls != 1 || equalityRetry.calls != 2 || source.calls != 2 {
 		t.Fatal("idempotent Close replayed completed cleanup")
