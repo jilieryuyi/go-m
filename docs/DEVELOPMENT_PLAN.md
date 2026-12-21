@@ -409,3 +409,10 @@
 - [x] Assert the callback receives exactly three right-side key names in positional order (`key`, `zone`, `channel`) and the expected left-outer join kind.
 - [ ] Run gofmt, focused Table.View/Join integration tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting main SHA; then inspect all CI jobs/logs.
 - Status: 2/3 checkpoints complete (67%); regression and tracking are ready, validation pending.
+
+## P10-2482 — Table.View OnJoin left-handler precedence (2026-12-22)
+
+- [x] Inspect the left/right handler dispatch order in `tableViewApplyJoin` and confirm the left handler is attempted first.
+- [x] Add an M-source regression with both sides defining OnJoin: the left handler validates its side/key/join-kind contract and returns a schema-compatible result; the right handler fails if invoked.
+- [ ] Run gofmt, focused Table.View/Join integration tests and exact-HEAD Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke; inspect all CI job logs.
+- Status: 2/3 checkpoints complete (67%); precedence regression and tracking are committed, execution pending.

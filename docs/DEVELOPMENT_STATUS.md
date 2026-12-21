@@ -276,3 +276,9 @@
 - Reused `runtime/m_source_table_view_integration_test.go`; no new test file and no production change. Formatting and test execution remain pending because this session has no repository shell/test runner.
 - Current CI for the preceding exact main SHA was pending with zero jobs reported; it is not treated as a pass or failure.
 - P10-2481: 2/3 (67%).
+
+## 2026-12-22 continuation — P10-2482 OnJoin left-handler precedence
+
+- Added a single M-source regression where both join inputs expose OnJoin. The left handler checks side 0, the left key name and inner-join kind, then returns a schema-compatible result; the right handler raises an error if incorrectly invoked.
+- Reused `runtime/m_source_table_view_integration_test.go`; no extra test file or production change. Prior exact-HEAD CI was still Pending with zero jobs at inspection; this commit starts a fresh validation run.
+- P10-2482: 2/3 (67%).

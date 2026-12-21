@@ -879,3 +879,20 @@ func TestMSourceTableViewOnJoinRightSidePreservesThreeKeyOrder(t *testing.T) {
 		t.Fatalf("right-side OnJoin three-key order result=%v, want 1", value)
 	}
 }
+func TestMSourceTableViewOnJoinPrefersLeftHandler(t *testing.T) {
+	source := `let
+		left = Table.FromRecords({[id = 1, value = "left-a"], [id = 2, value = "left-b"]}),
+		right = Table.FromRecords({[key = 1, label = "right-a"], [key = 2, label = "right-b"]}),
+		leftView = Table.View(left, [OnJoin = (joinSide as number, leftTable as table, rightTable as table, joinKeys as list, joinKind as number) =>
+			if joinSide = 0 and List.Count(joinKeys) = 1 and joinKeys{0} = "id" and joinKind = 0
+			then Table.FirstN(Table.Join(left, {"id"}, right, {"key"}), 1)
+			else error "unexpected left-side OnJoin arguments"]),
+		rightView = Table.View(right, [OnJoin = (joinSide as number, leftTable as table, rightTable as table, joinKeys as list, joinKind as number) =>
+			error "right-side OnJoin must not run after left handler succeeds"])
+	in
+		Table.RowCount(Table.Join(leftView, {"id"}, rightView, {"key"}))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "1" {
+		t.Fatalf("left-handler precedence result=%v, want 1", value)
+	}
+}
