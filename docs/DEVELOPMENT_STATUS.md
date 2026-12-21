@@ -3272,3 +3272,10 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Added a non-logical comparer-result regression to the existing `runtime/table_matching_rows_cancel_boundary_test.go`; no new test file. It exercises the shared callback helper and verifies that a text result is rejected rather than treated as a match.
 - Expanded the temporary gofmt artifact workflow to format both changed MatchingRows Go files, so the Unit workflow's changed-file formatting gate can be satisfied in one canonical artifact.
 - Formatter runs #1/#2 and Go #24825/#24826 have remained queued/pending with no Jobs while the older #24818 Fuzz job remains in progress. No formatting or test pass is claimed. The formatter artifact must be applied to main and the temporary workflow removed after a runner completes.
+
+### CI evidence update — MatchingRows compile gate and fuzz triage (2026-12-21)
+
+- Run #24818 completed. Unit tests stopped before executing tests because `runtime/table_matching_rows.go` was not gofmt-clean. Vet failed on the old helper signature (`Value` assigned to `bool`); Race was skipped by the Vet failure. The lexer fuzz campaign passed (5m); the parser fuzz campaign passed (1m); the runtime fuzz campaign failed to build for the same stale `Value`/ `bool` mismatch, not due to a fuzz-discovered input.
+- Fixed the helper signature and added `TestMatchingRowsComparerRejectsNonLogicalResult` in the existing `runtime/table_matching_rows_cancel_boundary_test.go`. No new test file.
+- A temporary formatter workflow now formats both changed MatchingRows files and commits the canonical output to `main`; its job is queued at last inspection. The temporary workflow must be removed immediately after the formatter commit. Latest HEAD at this note: `9ee9f6f91da9325c91b538cb8b080571b27debcb`.
+- No current-HEAD Unit, Vet, Race, runtime fuzz, or Unicode result is claimed. Lexer/parser fuzz passes above belong to older HEAD `91dfccd0` only.
