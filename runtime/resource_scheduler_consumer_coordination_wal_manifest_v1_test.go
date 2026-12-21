@@ -1547,3 +1547,55 @@ func TestWALManifestV1CompletesPendingDurabilityBeforeNextGenerationCAS(t *testi
 		t.Fatalf("persisted generation=%d, want %d", persisted.Generation, second.Generation)
 	}
 }
+
+
+func TestWALManifestV1RecoversStalePendingDurabilityAfterOtherStoreCommit(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "wal.manifest.json")
+	firstStore, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondStore, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial, err := firstStore.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := initial
+	first.Generation++
+	syncFailure := errors.New("first store directory sync failure")
+	firstStore.syncDirectory = func(string) error { return syncFailure }
+	if err := firstStore.CompareAndSwap(ctx, initial.Generation, first); !errors.Is(err, syncFailure) {
+		t.Fatalf("first store CAS error=%v, want injected sync failure", err)
+	}
+
+	second := first
+	second.Generation++
+	if err := secondStore.CompareAndSwap(ctx, first.Generation, second); err != nil {
+		t.Fatalf("second store could not commit after first store's uncertain durability: %v", err)
+	}
+
+	third := second
+	third.Generation++
+	recoverySyncCalls := 0
+	firstStore.syncDirectory = func(string) error {
+		recoverySyncCalls++
+		return nil
+	}
+	if err := firstStore.CompareAndSwap(ctx, second.Generation, third); err != nil {
+		t.Fatalf("first store did not recover stale pending durability before next CAS: %v", err)
+	}
+	if recoverySyncCalls != 2 {
+		t.Fatalf("first store directory sync called %d times, want 2 (recover current directory state, persist next generation)", recoverySyncCalls)
+	}
+	persisted, err := secondStore.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if persisted.Generation != third.Generation {
+		t.Fatalf("persisted generation=%d, want %d", persisted.Generation, third.Generation)
+	}
+}
