@@ -1,3 +1,11 @@
+## P10-2269: completed nested Group equality checkpoint transfer retry (2026-12-21)
+
+- Extended the existing `runtime/table_group_local_key_equality_completion_cancel_test.go` regression to cover a multi-context retry after nested key equality has completed but the outer Group cancellation boundary fires.
+- The test now verifies that an undersized destination context cannot steal or partially transfer the retained 24-byte Group checkpoint, that the completed equality state remains cached, and that a later healthy context can resume without reopening nested iterators.
+- This is targeted validation of the existing transactional transfer implementation; no production defect was confirmed and no production code was changed.
+- Commit: `f4aa9a081cf12f1ff9f3e94465aa39ec4eed96eb`.
+- Exact-commit CI and Go test execution remain pending; no test pass is claimed.
+
 ## P10-2268 follow-up: GroupIncremental accumulator Close panic isolation (2026-12-21)
 
 - Audited the Group iterator cleanup chain, retained reservation retry semantics, nested equality ownership, and GroupIncremental's reverse-order accumulator teardown. Existing production code already recovers each accumulator Close panic and continues closing the remaining accepted accumulators; no production defect was confirmed in this pass.
