@@ -1027,3 +1027,47 @@ func TestReadWALManifestFileV1RejectsNonRegularFile(t *testing.T) {
 	if file.chmodCalls != 0 { t.Fatalf("Chmod called %d times for directory, want 0", file.chmodCalls) }
 	if file.closeCalls != 1 { t.Fatalf("close called %d times, want 1", file.closeCalls) }
 }
+
+
+type namedWALManifestTempFileV1 struct {
+	resourceRecoveryTaskConsumerWALManifestTempFileV1
+	name string
+}
+
+func (f namedWALManifestTempFileV1) Name() string { return f.name }
+
+func TestWALManifestWriteAtomicRejectsUnsafeTempPaths(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		path func(dir, destination string) string
+	}{
+		{name: "empty", path: func(string, string) string { return "" }},
+		{name: "outside directory", path: func(_, _ string) string { return filepath.Join(os.TempDir(), "outside-wal-manifest.tmp") }},
+		{name: "destination alias", path: func(_, destination string) string { return destination }},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			destination := filepath.Join(dir, "manifest.json")
+			original := []byte("existing manifest")
+			if err := os.WriteFile(destination, original, 0600); err != nil { t.Fatal(err) }
+			store := &FileResourceRecoveryTaskConsumerWALManifestStoreV1{path: destination}
+			var tempPath string
+			store.createTemp = func(dir, pattern string) (resourceRecoveryTaskConsumerWALManifestTempFileV1, error) {
+				file, err := os.CreateTemp(dir, pattern)
+				if err != nil { return nil, err }
+				tempPath = file.Name()
+				return namedWALManifestTempFileV1{resourceRecoveryTaskConsumerWALManifestTempFileV1: file, name: tt.path(dir, destination)}, nil
+			}
+			store.renameFile = os.Rename
+			store.removeFile = os.Remove
+			if err := store.writeAtomic(NewResourceRecoveryTaskConsumerWALManifestV1()); err == nil {
+				t.Fatal("writeAtomic succeeded with an unsafe temp path")
+			}
+			got, err := os.ReadFile(destination)
+			if err != nil { t.Fatal(err) }
+			if !bytes.Equal(got, original) { t.Fatalf("destination changed: %q", got) }
+			if _, err := os.Stat(tempPath); err != nil { t.Fatalf("created temp file was unexpectedly removed: %v", err) }
+			if err := os.Remove(tempPath); err != nil { t.Fatal(err) }
+		})
+	}
+}
