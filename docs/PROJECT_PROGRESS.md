@@ -1003,3 +1003,5 @@
 - Both the initiating chmod failure and lock-ownership-lost sentinel are asserted; replacement contents remain untouched and no removal is attempted.
 - Test remains colocated with the existing WAL lock test file. Execution and exact-HEAD CI remain pending; no test pass is claimed.
 - P10-2612: 3/4 (75%).
+
+- CI remains the main validation bottleneck: Go Run #25544 (`50901484822`) was Pending with zero Jobs at inspection; prior superseded pending runs were Cancelled before job allocation. Workflow configuration already sets `cancel-in-progress: false`; no test pass or failure is claimed.

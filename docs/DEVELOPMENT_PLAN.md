@@ -2041,3 +2041,5 @@
 - [x] Assert the original failure and lock-ownership-lost sentinel are both preserved, the replacement content remains intact, and no remove operation is attempted; colocate with existing WAL lock tests.
 - [ ] Run gofmt, focused WAL lock tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); regression authored, execution pending.
+
+- Latest validation check: Go Run #25544 (`50901484822`) targets the current main HEAD before this documentation-only reconciliation; it is Pending with zero Jobs. Earlier runs #25541–#25543 were Cancelled before job allocation. No test result is inferred.

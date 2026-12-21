@@ -1212,3 +1212,5 @@
 - Test is colocated in the existing WAL coordination lock test file; no new test file and no production change.
 - Test has not executed. Latest previous-head Go workflow Run #25540 (50901280139) was pending with zero jobs and did not validate this commit.
 - P10-2612: 3/4 (75%).
+
+- CI reconciliation: the Go workflow defines `cancel-in-progress: false`; nevertheless, GitHub has been cancelling superseded pending runs while only retaining the newest pending run in the concurrency group. Run #25544 (`50901484822`) was Pending with zero Jobs at inspection, on the pre-reconciliation HEAD. This is queue state, not a test result. The current code has not been validated by a runner.
