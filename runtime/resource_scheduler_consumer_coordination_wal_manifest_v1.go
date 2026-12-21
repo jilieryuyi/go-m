@@ -271,7 +271,7 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) acquireLock(ctx con
 		}
 		if !errors.Is(err, os.ErrExist) && !isLockDirectoryContention(err) { return nil, fmt.Errorf("acquire WAL manifest lock: %w", err) }
 		select {
-		case <-ctx.Done(): return nil, fmt.Errorf("%w: %v", ErrResourceRecoveryTaskConsumerWALManifestLocked, ctx.Err())
+		case <-ctx.Done(): return nil, fmt.Errorf("%w: %w", ErrResourceRecoveryTaskConsumerWALManifestLocked, ctx.Err())
 		case <-time.After(10*time.Millisecond):
 		}
 	}
