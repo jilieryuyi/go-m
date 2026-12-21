@@ -5222,9 +5222,9 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 ### P10-2405 CI formatting repair
 
 - [x] Inspect Go #25006 Unit job log and identify the exact changed Go file rejected by the workflow gofmt gate.
-- [x] Apply gofmt to the P10-2403/P10-2405 NestedJoin regression in the existing test file; retain all assertions and avoid adding a test file.
+- [ ] Apply gofmt to the P10-2403/P10-2405 NestedJoin regression in the existing test file; retain all assertions and avoid adding a test file.
 - [ ] Re-run exact-HEAD formatting, Unit, Vet, Race and fuzz jobs; investigate any subsequent failures.
-- Status: formatting source corrected; execution confirmation awaits the new main push.
+- Status: the #25006 log identified this exact file as not gofmt-clean, but inspection of current main still shows unformatted Go statements. The earlier "formatting source corrected" status was premature and is corrected here. Exact-HEAD run #25011 / 50810477208 remains queued with no steps; formatting and test execution are not verified.
 
 
 ## P10-2406 — Verify NestedJoin comparer cancellation boundary (2026-12-21)
