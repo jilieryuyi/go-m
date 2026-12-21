@@ -1,3 +1,5 @@
+P10-2319 — Added Join→Filter→Group explicit-close coverage after cancellation, asserting original Join source cleanup occurs exactly once across repeated Group Close. Validation pending; overall estimate unchanged at 43–53% (central 48%, low confidence).
+
 P10-2318 — Added deeper nested-table Equality cancellation/resume coverage, checking outer and deepest LazyTable factories remain single-shot. Validation pending; overall estimate unchanged at 43–53% (central 48%, low confidence).
 
 P10-2317 — Added asymmetric nested Equality cleanup retry coverage: a successful sibling must not be closed again when its peer needs a retry. This complements P10-2316's dual-failure case. Validation pending; overall estimate unchanged at 43–53% (central 48%, low confidence).
