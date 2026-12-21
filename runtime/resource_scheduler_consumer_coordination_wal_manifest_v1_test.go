@@ -459,6 +459,23 @@ func (f walManifestPrimaryAndCloseFaultTempV1) Close() error {
 	return f.closeErr
 }
 
+func TestWALManifestV1LockReleaseRefusesReplacedDirectory(t *testing.T) {
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(t.TempDir(), "wal.manifest.json"))
+	if err != nil { t.Fatal(err) }
+	release, err := store.acquireLock(context.Background())
+	if err != nil { t.Fatal(err) }
+	lockPath := store.path + ".lock"
+	replacedPath := lockPath + ".original"
+	if err := os.Rename(lockPath, replacedPath); err != nil { t.Fatal(err) }
+	if err := os.Mkdir(lockPath, 0700); err != nil { t.Fatal(err) }
+	if err := release(); err == nil || !strings.Contains(err.Error(), "ownership changed") {
+		t.Fatalf("release should refuse a replaced lock directory, got %v", err)
+	}
+	if info, err := os.Stat(lockPath); err != nil || !info.IsDir() {
+		t.Fatalf("replacement lock directory was removed: info=%v err=%v", info, err)
+	}
+}
+
 func TestWALManifestV1LockReleaseErrorsArePropagated(t *testing.T) {
 	t.Run("successful load", func(t *testing.T) {
 		store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(t.TempDir(), "wal.manifest.json"))
