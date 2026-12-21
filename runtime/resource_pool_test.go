@@ -1128,12 +1128,13 @@ func TestResourcePoolResourceStatusesClassifyLifecycleStates(t *testing.T) {
 		"releasing": {key: "releasing", releasing: true, cleanup: cleanup},
 		"failed": {key: "failed", failed: errors.New("cleanup failed"), cleanup: cleanup},
 		"retrying": {key: "retrying", releasing: true, failed: errors.New("previous cleanup failed"), cleanup: cleanup},
-		"invalid": {key: "invalid", cleanup: cleanup},
+		"pending": {key: "pending", cleanup: cleanup},
+		"invalid": {key: "invalid"},
 	}
 	pool.nextLeaseID = 1
 
 	statuses := pool.ResourceStatuses()
-	if len(statuses) != 6 {
+	if len(statuses) != 7 {
 		t.Fatalf("status count = %d, want 6", len(statuses))
 	}
 	want := map[string]ResourcePoolEntryState{
@@ -1141,6 +1142,7 @@ func TestResourcePoolResourceStatusesClassifyLifecycleStates(t *testing.T) {
 		"creating": ResourcePoolEntryCreating,
 		"failed": ResourcePoolEntryCleanupFailed,
 		"invalid": ResourcePoolEntryInvalid,
+		"pending": ResourcePoolEntryCleanupPending,
 		"releasing": ResourcePoolEntryReleasing,
 		"retrying": ResourcePoolEntryCleanupRetrying,
 	}
