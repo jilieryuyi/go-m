@@ -1,3 +1,12 @@
+## P10-2291 — Group child-close and retained-reservation retry composition
+
+- [x] Audit existing Group close/reservation tests for combined failure ordering.
+- [x] Add one regression in the existing Group reservation test file covering a retryable child Close failure and an independent retained-reservation refund failure.
+- [ ] Run gofmt and focused Group close/reservation tests, then full quality gates on exact HEAD.
+- Status: 2/3 checkpoints complete (67%); source test added, validation pending.
+
+See `docs/P10-2291.md`.
+
 ## P10-2290 — Repair Unicode reproducibility and Linux test helper collision
 
 - [x] Inspect exact CI logs for Go workflow #24485 on commit `dad3f301b8c6d4025fff00a1f94f969a8a5ddc91`.

@@ -6306,3 +6306,8 @@ The exact-HEAD Go workflow #24485 for `dad3f301b8c6d4025fff00a1f94f969a8a5ddc91`
 P10-2290 — Repair Unicode reproducibility and Linux test helper collision (2026-12-21)
 
 CI #24485 exposed two real failures: pinned Unicode generation differed at the gofmt-normalized runeRange declaration (byte 327, line 8), and go vet reported a duplicate package-level process-helper environment constant across two Linux test files. Corrected the generated declaration and renamed the recovery-file identifier while preserving the process environment string. Fixes are source changes; a new exact-HEAD CI run must validate them. Whole-project estimate unchanged at 43–53% (central 48%, low confidence).
+
+
+P10-2291 — Group child-close and retained-reservation retry composition (2026-12-21)
+
+Added combined failure/retry regression in the existing Group reservation test file; no new test file. It covers child Close failure, reservation refund failure, independent retry completion, and no replay of completed child cleanup. Validation pending; project estimate unchanged (43–53%, central 48%, low confidence).

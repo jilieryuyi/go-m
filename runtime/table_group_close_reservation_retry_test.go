@@ -132,3 +132,93 @@ func TestGroupCloseDoesNotReplayCompletedChildAfterReservationRetry(t *testing.T
 			iterator.retainedReservation, context.BytesConsumed())
 	}
 }
+
+
+// groupCloseRetryingIterator reports one retryable child cleanup failure.
+type groupCloseRetryingIterator struct {
+	closeCalls int
+	pending bool
+	failure error
+}
+
+func (it *groupCloseRetryingIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *groupCloseRetryingIterator) Close() error {
+	it.closeCalls++
+	if it.pending {
+		it.pending = false
+		return nil
+	}
+	it.pending = true
+	return it.failure
+}
+
+func (it *groupCloseRetryingIterator) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+func TestGroupCloseRetriesChildAndReservationIndependently(t *testing.T) {
+	context := NewEvaluationContextWithLimits(nil, 10, 256)
+	reservation := newRetainedByteReservation(context)
+	if err := reservation.Reserve(64); err != nil {
+		t.Fatalf("Reserve: %v", err)
+	}
+	if !context.releaseBytes(64) {
+		t.Fatal("failed to create aggregate/token mismatch")
+	}
+
+	childFailure := errors.New("retryable group child close failure")
+	child := &groupCloseRetryingIterator{failure: childFailure}
+	iterator := &localGroupStreamingIterator{
+		inner: child,
+		retainedReservation: reservation,
+		resourceContext: context,
+	}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, childFailure) ||
+		!strings.Contains(firstErr.Error(), "group retained reservation release") {
+		t.Fatalf("first Close=%v, want child and reservation failures", firstErr)
+	}
+	if !child.pending || child.closeCalls != 1 || iterator.inner != child {
+		t.Fatalf("first child state: pending=%t calls=%d retained=%t, want pending/1/true",
+			child.pending, child.closeCalls, iterator.inner == child)
+	}
+	if iterator.retainedReservation != reservation || reservation.Bytes() != 64 {
+		t.Fatal("first Close lost the outstanding reservation")
+	}
+
+	secondErr := iterator.Close()
+	if secondErr == nil || !strings.Contains(secondErr.Error(), "group retained reservation release") {
+		t.Fatalf("second Close=%v, want reservation refund failure", secondErr)
+	}
+	if child.pending || child.closeCalls != 2 || iterator.inner != nil {
+		t.Fatalf("second child state: pending=%t calls=%d retained=%t, want complete/2/false",
+			child.pending, child.closeCalls, iterator.inner == child)
+	}
+	if !errors.Is(firstErr, childFailure) {
+		t.Fatal("first attempt did not preserve the child cleanup diagnostic")
+	}
+	if iterator.retainedReservation != reservation || reservation.Bytes() != 64 {
+		t.Fatal("second Close lost the outstanding reservation")
+	}
+
+	// Repair only the aggregate byte counter. The third Close must retry the
+	// reservation refund without replaying the already completed child Close.
+	if err := context.consumeBytes(64); err != nil {
+		t.Fatalf("restore aggregate balance: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("third Close after restoring accounting: %v", err)
+	}
+	if iterator.retainedReservation != nil || reservation.Bytes() != 0 ||
+		reservation.Context() != nil || context.BytesConsumed() != 0 {
+		t.Fatalf("reservation after final retry: owner=%p bytes=%d context=%p consumed=%d",
+			iterator.retainedReservation, reservation.Bytes(), reservation.Context(), context.BytesConsumed())
+	}
+	if child.closeCalls != 2 {
+		t.Fatalf("child Close calls after reservation retry=%d, want 2", child.closeCalls)
+	}
+}

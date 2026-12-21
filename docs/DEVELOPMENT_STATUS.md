@@ -1,3 +1,7 @@
+## P10-2291 — Group child-close and retained-reservation retry composition (2026-12-21)
+
+Added a consolidated regression to `runtime/table_group_close_reservation_retry_test.go`. It injects both a retryable child Close failure and an aggregate/token mismatch causing retained reservation refund failure. The test verifies child cleanup can finish independently, the reservation remains owned across both attempts, and the final retry refunds the reservation without replaying completed child Close. Gofmt and test execution remain pending because the exact-HEAD CI runner is still not dispatching jobs.
+
 ## P10-2290 — Repair Unicode reproducibility and Linux test helper collision (2026-12-21)
 
 - CI #24485 Unicode job failed because generated `type runeRange struct{ lo, hi rune }` differed from checked-in `type runeRange struct { lo, hi rune }` at line 8. Updated the generated file to match `format.Source`.
