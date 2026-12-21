@@ -420,3 +420,10 @@
 - ResourcePool.Close now rechecks context cancellation after acquiring its serialization gate and before setting closed or transitioning entries.
 - Existing cancellation-waiter regression now verifies the canceled waiter produces no lifecycle-event side effects. No new test file.
 - P10-2511: 3/4 (75%); exact-HEAD formatting, tests and CI validation pending.
+
+
+## 2026-12-22 — P10-2512 canceled ResourcePool.Close state restoration
+
+- Fixed inaccurate lifecycle transitions for entries skipped after context cancellation: preserve the distinction between previously failed cleanup and cleanup never attempted.
+- Added regression coverage in runtime/resource_pool_test.go for state, lifecycle event, and successful retry. No new test file.
+- P10-2512: 3/4 (75%); exact-HEAD formatting, tests and CI validation pending.
