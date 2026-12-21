@@ -38,13 +38,47 @@ func RunFileResourceRecoveryTaskConsumerWALRetentionV1(
 	fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(absolute)
 	if err != nil { return fmt.Errorf("acquire WAL retention transaction fence: %w", err) }
 	readerGate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(absolute)
-	if err != nil { _ = fence.release(); return fmt.Errorf("acquire WAL reader gate: %w", err) }
+	if err != nil {
+		acquireErr := fmt.Errorf("acquire WAL reader gate: %w", err)
+		if releaseErr := fence.release(); releaseErr != nil {
+			return errors.Join(acquireErr, fmt.Errorf("release WAL retention fence after reader-gate acquisition failure: %w", releaseErr))
+		}
+		return acquireErr
+	}
 	readerGateHeld := true
-	releaseReaderGate := func() error { if !readerGateHeld { return nil }; readerGateHeld=false; return readerGate.Release() }
-	defer func(){ if e:=releaseReaderGate(); e!=nil { retErr=errors.Join(retErr,e) } }()
+	releaseReaderGate := func() error {
+		if !readerGateHeld {
+			return nil
+		}
+		readerGateHeld = false
+		return readerGate.Release()
+	}
+	defer func() {
+		if releaseErr := releaseReaderGate(); releaseErr != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("release WAL reader gate: %w", releaseErr))
+		}
+	}()
 	readerCount, err := readerGate.ReaderCount()
-	if err != nil { _ = releaseReaderGate(); _ = fence.release(); return err }
-	if readerCount>0 { _ = releaseReaderGate(); _ = fence.release(); return fmt.Errorf("%w: %d",ErrResourceRecoveryTaskConsumerWALActiveReadersV1,readerCount) }
+	if err != nil {
+		resultErr := fmt.Errorf("read WAL reader count: %w", err)
+		if releaseErr := releaseReaderGate(); releaseErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("release WAL reader gate after reader-count failure: %w", releaseErr))
+		}
+		if releaseErr := fence.release(); releaseErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("release WAL retention fence after reader-count failure: %w", releaseErr))
+		}
+		return resultErr
+	}
+	if readerCount > 0 {
+		resultErr := fmt.Errorf("%w: %d", ErrResourceRecoveryTaskConsumerWALActiveReadersV1, readerCount)
+		if releaseErr := releaseReaderGate(); releaseErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("release WAL reader gate after active-reader refusal: %w", releaseErr))
+		}
+		if releaseErr := fence.release(); releaseErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("release WAL retention fence after active-reader refusal: %w", releaseErr))
+		}
+		return resultErr
+	}
 	fenceHeld := true
 	releaseFence := func() error {
 		if !fenceHeld { return nil }
