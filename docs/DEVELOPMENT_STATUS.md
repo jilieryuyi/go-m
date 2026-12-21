@@ -3081,3 +3081,16 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Commits: `19591a3`, `575bc23`, `6c95c9d` (final source logic is in `6c95c9d`; intermediate source iterations are superseded), `f9d611f` (reusable repeated-failure fixture), `a390b80` (multi-retry regression).
 - Source and regression coverage: 4/5 checkpoints. Exact-HEAD focused/full/Race/Vet/Fuzz/Unicode execution still pending; no test pass is claimed.
 
+## P10-2367 / P10-2368 — Exact CI follow-up on main (2026-12-21)
+
+- Current main at inspection: 5d5f564cf1afdb10c51571f9a31a2e07dbb362b4 (style(runtime): format WAL recovery timestamp changes). The preceding implementation commit is bba6d131beb52fba20df07564eb68a3f333d4623.
+- Run #24798 / 50757664819 targets bba6d131beb52fba20df07564eb68a3f333d4623. Its Unit tests job failed at Verify Go formatting and listed exactly:
+  - runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_linux_v1.go
+  - runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_linux_v1_test.go
+  The subsequent Run unit tests step was skipped. This is a formatting-gate failure, not a Go test assertion result.
+- In the same run, Runner and artifact smoke passed, pinned Unicode validation passed, and Vet passed. Lexer/parser fuzz and Race were still in progress when inspected; their final results are not inferred here.
+- Newer push run #24799 / 50758279150 targets current main 5d5f564cf1afdb10c51571f9a31a2e07dbb362b4, but was Pending with zero job records at inspection. It is not a pass.
+- The latest source style commit formats part of the WAL timestamp change; the test file and any remaining changed-file formatting still require exact-run confirmation. No focused or full Go test is claimed for #24798.
+- Local checkout attempt git clone --depth 1 https://github.com/jilieryuyi/go-m.git /tmp/go-m failed with Could not resolve host: github.com; local gofmt/test execution is therefore unavailable in this environment.
+- P10-2367 remains 3/4 (75%) with executable validation pending. P10-2368 begins with the CI formatting diagnosis; no additional test files or quality-gate changes were introduced.
+- Next: finish formatting the WAL journal source and its existing consolidated Linux recovery test, then use an exact-HEAD runner for focused WAL tests and all mandatory gates. Continue adjacent Runtime work without representing the blocked validation as complete.
