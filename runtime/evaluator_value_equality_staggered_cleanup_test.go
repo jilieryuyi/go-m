@@ -547,3 +547,63 @@ func TestValueEqualityTableEOFPreservesBothCursorCloseDiagnostics(t *testing.T) 
 		t.Fatalf("terminal retry replayed Close: calls=(%d,%d)", leftIterator.calls, rightIterator.calls)
 	}
 }
+
+
+// Terminal Next must unwind every nested frame, preserve independent cursor
+// diagnostics, and keep the shared reservation until all retries succeed.
+func TestValueEqualityTerminalNestedCleanupPreservesDiagnosticsAndReservation(t *testing.T) {
+	terminalFailure := errors.New("nested terminal equality failure")
+	leftFailure := errors.New("nested left cursor cleanup failure")
+	rightFailure := errors.New("nested right cursor cleanup failure")
+	ctx := NewEvaluationContext()
+	reservation := newRetainedByteReservation(ctx)
+	const retainedFrames = int64(2)
+	if err := reservation.Reserve(valueEqualityPairRetainedBytes * retainedFrames); err != nil {
+		t.Fatalf("reserve nested equality frames: %v", err)
+	}
+	left := &repeatedFailureEqualityCloseIterator{failuresRemaining: 1, failure: leftFailure}
+	right := &repeatedFailureEqualityCloseIterator{failuresRemaining: 1, failure: rightFailure}
+	state := &valueEqualityState{
+		pending: []valueEqualityPair{
+			{leftTableIterator: left},
+			{rightTableIterator: right},
+		},
+		pendingReservation: reservation,
+		done: true,
+		terminalErr: terminalFailure,
+	}
+
+	_, firstErr := state.Next(NewEvaluationContext())
+	if !errors.Is(firstErr, terminalFailure) || !errors.Is(firstErr, leftFailure) || !errors.Is(firstErr, rightFailure) {
+		t.Fatalf("first terminal Next=%v, want terminal and both nested cleanup errors", firstErr)
+	}
+	if left.calls != 1 || right.calls != 1 || !left.pending || !right.pending {
+		t.Fatalf("first cleanup calls/states=(%d,%t),(%d,%t), want both pending after one attempt",
+			left.calls, left.pending, right.calls, right.pending)
+	}
+	if state.pendingReservation != reservation || reservation.Bytes() != valueEqualityPairRetainedBytes*retainedFrames ||
+		ctx.BytesConsumed() != valueEqualityPairRetainedBytes*retainedFrames {
+		t.Fatal("first terminal cleanup released retained ownership while nested cursors remained pending")
+	}
+
+	_, secondErr := state.Next(NewEvaluationContext())
+	if !errors.Is(secondErr, terminalFailure) || !errors.Is(secondErr, leftFailure) || !errors.Is(secondErr, rightFailure) {
+		t.Fatalf("second terminal Next=%v, want all historical errors", secondErr)
+	}
+	if left.calls != 2 || right.calls != 2 || left.pending || right.pending {
+		t.Fatalf("second cleanup calls/states=(%d,%t),(%d,%t), want both recovered",
+			left.calls, left.pending, right.calls, right.pending)
+	}
+	if state.pendingReservation != nil || len(state.pending) != 0 || ctx.BytesConsumed() != 0 {
+		t.Fatalf("recovered terminal state: reservation=%p frames=%d bytes=%d",
+			state.pendingReservation, len(state.pending), ctx.BytesConsumed())
+	}
+
+	_, thirdErr := state.Next(NewEvaluationContext())
+	if !errors.Is(thirdErr, terminalFailure) || !errors.Is(thirdErr, leftFailure) || !errors.Is(thirdErr, rightFailure) {
+		t.Fatalf("third terminal Next=%v, want stable historical errors", thirdErr)
+	}
+	if left.calls != 2 || right.calls != 2 {
+		t.Fatalf("terminal replay repeated nested cleanup: calls=(%d,%d)", left.calls, right.calls)
+	}
+}
