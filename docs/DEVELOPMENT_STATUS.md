@@ -1534,3 +1534,12 @@
 - Added a pre-temp-file 16 MiB serialized-size check and exact-limit/limit-plus-one tests in the existing Anchor test file.
 - Commits: source `e5afb72c394a093cbb7723047bf593a1e0623240`; regression `1f0e5b1034e1afc5ecd5137d6e46e9d2e5507509`.
 - P10-2682: 3/4 (75%); runner-backed formatting and test validation pending.
+
+
+## 2026-12-22 continuation — P10-2683 initial Retention Intent phase guard
+
+- Found that the save path enforced monotonic transitions only when an existing Intent was present; when the file was absent, any valid phase could be persisted as the first record.
+- The missing-file branch now accepts only `prepared`. Later phases cannot be created without the durable predecessor chain.
+- Added table-driven subtests for ManifestPublished, FilesRemoved, and Committed; each verifies rejection and confirms no Intent file was published. Tests remain in the existing Intent test file.
+- Commits: source `5e8f03e6fdd6f6ce2acade41941afa2dfa6fb851`; tests `dc2d759fb72311db2751b3f3a399f1a238827a54`.
+- P10-2683: 3/4 (75%). Formatting, Go tests, race, vet, fuzz, Unicode, runner-smoke and exact-HEAD CI remain unverified.
