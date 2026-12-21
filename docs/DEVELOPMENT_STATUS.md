@@ -2533,3 +2533,11 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - Progress: 2/3 checkpoints (regression committed; development status recorded; exact-HEAD formatting and execution validation pending).
 - Go workflow #24498 (run ID `50715625910`) for test commit `47a01a8c688166e98a05da77e9f99bb70ea78fa7` was cancelled before job allocation; the Jobs API returned an empty list. No workflow steps or Go test results are available.
 - This is an infrastructure cancellation, not a source-level failure and not a pass. Continue implementation while preserving all quality gates; rerun/verify when Actions allocates jobs.
+
+## P10-2296 — Local streaming Group cleanup retry diagnostic retention (2026-12-21)
+
+- Added `TestLocalGroupCachesDiagnosticWhenChildCleanupRetryCompletes` to the existing `runtime/table_group_iterator_close_ownership_test.go`.
+- Complements P10-2295 for the local streaming implementation: a child reports pending cleanup on its first Close and a non-nil diagnostic while completing cleanup on retry.
+- Verifies ownership is detached only after completion, the completed diagnostic remains observable through repeated Close and terminal Next, and the child Close callback is not replayed.
+- Reuses the existing Group iterator ownership test file; no production-code change and no additional test file.
+- Test commit: `f8f0093178b199537deecbd2ebeb576d31857e1d`. Formatting and exact-HEAD test/CI validation remain pending.
