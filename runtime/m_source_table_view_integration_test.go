@@ -680,3 +680,19 @@ func TestMSourceTableViewOnJoinRejectsIncompatibleSchemaAndFallsBack(t *testing.
 		t.Fatalf("OnJoin incompatible-schema fallback result=%v, want 2", value)
 	}
 }
+
+
+func TestMSourceTableViewOnGroupReceivesNormalizedKeysAndAggregations(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1], [id = 1], [id = 2]}),
+		view = Table.View(base, [OnGroup = (keys as list, aggregates as list) =>
+			if List.Contains(keys, "id") and List.Count(aggregates) = 0
+			then Table.FirstN(Table.SelectColumns(base, {"id"}), 1)
+			else error "unexpected OnGroup arguments"])
+	in
+		Table.RowCount(Table.Group(view, {"id"}, {}))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "1" {
+		t.Fatalf("OnGroup normalized argument result=%v, want 1", value)
+	}
+}
