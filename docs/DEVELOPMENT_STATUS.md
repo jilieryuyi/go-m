@@ -2605,3 +2605,11 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - Progress: 2/3 checkpoints (combined lifecycle regression committed and plan recorded; gofmt and focused/exact-HEAD execution validation pending).
 - Go workflow #24515 (run ID `50716260502`) targets test commit `a8f2896f075ae8279bd2ffe30f9afe964b3a89a9` and is `pending`; no jobs are currently exposed.
 - The preceding workflow #24514 (run ID `50716151964`) also remains pending with an empty Jobs response. No test execution result is available; this is not evidence of either test failure or success.
+
+## P10-2301 — Join closed Next diagnostic replay across nested Equality cleanup retry (2026-12-21)
+
+- Added `TestStreamJoinClosedNextReplaysEqualityCleanupDiagnosticAcrossRetry` to the existing `runtime/table_join_reservation_close_retry_test.go`.
+- Verifies closed `Next` replays the pending nested Equality cleanup diagnostic with stable error identity and does not retry or discard child/reservation ownership.
+- After explicit `Close` completes child cleanup with a diagnostic, verifies the transient first-attempt failure is gone, retained bytes return to zero, and closed `Next` exposes the same cached completed diagnostic without replaying cleanup.
+- Reuses the existing Join reservation lifecycle test file and its retry fixture; no production-code changes or new test files.
+- Test commit: `5831250311c295ec34c8d7e7299ebd775dfcd6d6`. gofmt and focused/exact-HEAD execution remain pending.
