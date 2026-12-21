@@ -24,3 +24,11 @@
 - Added a pre-allocation retry of the retained probe-cache reservation and a regression in the existing `runtime/table_join_stream_test.go`. The regression injects a stale byte ledger, verifies failed refund preserves ownership, repairs the ledger, then verifies the retry releases the old token before charging the new context and that final cleanup refunds exactly.
 - Source and regression are committed in `6aeaf72b102122c2a531882ace70144ba02ca567`. No new test file. Exact-head test execution remains pending; no test pass is claimed.
 - P10-2436 is 3/5 (60%).
+
+
+## 2026-12-22 CI evidence reconciliation — P10-2437
+
+- Current main remains `bb9bc142042c6c711a320bfe5f3523c3b4eb512a`; Go #25120 / run `50841382956` is Pending and has no Jobs allocated.
+- Ancestor Go #25114 (`f4c86226`) has Unit failure. Its log shows checkout pinned to that ancestor SHA and the Unit job failed after 173.754s with multiple Runtime failures: Equality cleanup retry counts/state, Join retained build/index reservations and source/equality cleanup, right-tail behavior, lazy operator resource budgets, graph impact, and other areas. These failures span multiple modules and are not evidence for a single root cause; they must be reproduced on exact current HEAD before changing code.
+- Unicode validation and Runner/artifact smoke passed on #25114, but Unit failed. Race and Fuzz remained in progress at last readable status; their log blobs subsequently became unavailable, so their outcome is unknown.
+- No test result from #25114 is attributed to `bb9bc142042c6c711a320bfe5f3523c3b4eb512a`; no exact-head pass is claimed. P10-2437 is 3/5 (60%).

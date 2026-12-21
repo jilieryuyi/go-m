@@ -30,3 +30,13 @@
 - [ ] Run focused test, gofmt, Runtime Unit, Race and full workflow on exact current HEAD; verify no owner leak and no regression in cancellation handoff.
 - [ ] Review neighboring retained-cache paths for the same retry-before-overwrite invariant.
 - Status: 3/5 checkpoints complete (60%); implementation and regression committed, runner-backed validation pending.
+
+
+## P10-2437 — CI evidence reconciliation after stale run (2026-12-22)
+
+- [x] Recheck current main and workflow #25120: current HEAD is `bb9bc142042c6c711a320bfe5f3523c3b4eb512a`; run `50841382956` is Pending with no allocated Jobs.
+- [x] Inspect the only recently active ancestor run #25114 (`f4c86226fd2f9c9620489e488e30a15a1600e1c1`). Unit job failed after 173.754s with many Runtime test failures, including Equality cleanup retry call-count expectations, Join cleanup/retained reservation assumptions, right-tail behavior, lazy operator budget tests, and graph impact tests. This run predates current Join probe-cache change and does not validate current HEAD.
+- [x] Verify the ancestor run checkout log: checkout was pinned to `f4c86226` even though the fetched remote main changed during the run; it is not evidence against the current commit.
+- [ ] Obtain current-HEAD Unit/Race/Fuzz jobs and classify exact failures before making broad runtime changes. Old job log blobs are no longer retrievable for Race/Fuzz; do not infer their outcome.
+- [ ] Once exact-head CI starts, fix root causes in focused batches, keep module tests together, and preserve assertions.
+- Status: 3/5 checkpoints complete (60%); CI evidence reconciled, exact-head validation remains blocked by Pending/no Jobs.

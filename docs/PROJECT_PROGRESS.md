@@ -22,3 +22,11 @@
 - Added a same-module regression in `runtime/table_join_stream_test.go` covering failed refund, accounting repair, replacement-context ownership, and exact cleanup. No new test file.
 - Current main `6aeaf72b`; Go run #25119 (`50841267255`) is Pending with zero Jobs. Older run #25114 is now executing Unit, Race/static analysis and Fuzz; its results are for an ancestor SHA and do not validate this commit.
 - P10-2436: 3/5 (60%); exact-head CI validation remains open.
+
+
+## 2026-12-22 — CI evidence reconciliation
+
+- Inspected Unit failure from ancestor run #25114 (`f4c86226`): many Runtime tests fail across Equality, Join cleanup/right-tail, lazy operator budgets, and graph impact. The workflow checked out that exact ancestor SHA; these failures are not current-HEAD validation and are not safe to fix as one speculative batch.
+- Unicode and Runner/artifact smoke passed on that ancestor run. Unit failed; Race/Fuzz remained in progress when last queried, and their logs later became unavailable.
+- Current HEAD `bb9bc142042c6c711a320bfe5f3523c3b4eb512a` has Go #25120 Pending with zero Jobs. Exact-head validation remains outstanding; no pass claimed.
+- P10-2437: 3/5 (60%).
