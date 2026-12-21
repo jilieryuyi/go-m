@@ -108,3 +108,11 @@
 - [x] Add a regression to the existing `runtime/table_expand_list_column_test.go`: consume one item from a multi-item list, explicitly close the adapter, and assert the retained cursor is closed and pending row/item state is cleared.
 - [ ] Run gofmt, the focused ExpandListColumn lifecycle regression, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the resulting exact SHA.
 - Status: 2/3 checkpoints complete (67%); lifecycle regression authored, execution awaits an allocated CI runner.
+
+## P10-2446 — TransformRows source cleanup ownership retry (2026-12-22)
+
+- [x] Trace `Table.TransformRows` generator EOF and terminal-error cleanup paths; confirm its local `closeIterator` drops the source reference before inspecting whether cleanup remains pending.
+- [ ] Define a retry-safe handoff for pending source cleanup that remains compatible with list-generator terminal-error publication and memoized prefix semantics.
+- [ ] Add regression coverage in the existing `runtime/table_transform_rows_terminal_followup_test.go` and lifecycle test file; verify pending child Close is retried without replaying source reads or transform callbacks, while completed cleanup diagnostics remain stable.
+- [ ] Run gofmt, focused TransformRows lifecycle tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the resulting exact SHA.
+- Status: 1/4 checkpoints complete (25%); ownership gap identified, implementation deferred until generator retry semantics are reconciled.
