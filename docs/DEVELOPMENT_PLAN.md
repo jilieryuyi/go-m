@@ -2359,4 +2359,4 @@
 - [x] Restrict deferred cleanup to the originally created inode, preserving any replacement path.
 - [x] Add a colocated regression proving cleanup refuses to delete a replacement file.
 - [ ] Run gofmt, focused WAL Retention Intent/Executor/Reader Lease tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; fix actionable failures.
-- Status: 4/5 checkpoints complete (80%); implementation `b6c561963c026972c0e760cf6a75fcf9fc16e792`, regression `7412015f347a59be6589811f5c4b063f2a758673`, runner-backed validation pending.
+- Status: 4/5 checkpoints complete (80%); implementation `b6c561963c026972c0e760cf6a75fcf9fc16e792`, regression `8f32f886ee5f898b1f6712c16f56e11ccce4d2c4`, runner-backed validation pending.
