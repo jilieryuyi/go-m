@@ -2279,3 +2279,12 @@
 - [x] Assert a later successful recovery permits the CAS, clears the marker, and leaves the expected generation on disk.
 - [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; repair any actionable failures.
 - Status: 3/4 checkpoints complete (75%); regression committed in `674f867c2b9d305f7a7733b32e395eff1d736163`, runner-backed validation pending.
+
+
+## P10-2639 — Enforce complete single-document WAL Manifest JSON input (2026-12-22)
+
+- [x] Add colocated parser regressions for leading/trailing whitespace, multiple root values, trailing garbage, and truncated object/array inputs.
+- [x] Cover duplicate keys inside nested objects reached through arrays.
+- [x] Keep the coverage in the existing WAL Manifest test file; no new test file added.
+- [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI; fix actionable failures.
+- Status: 3/4 checkpoints complete (75%); regression committed in `1045f862f00ed8bfefc0c1b3b9a5a1ffdb0426c3`, runner-backed validation pending.
