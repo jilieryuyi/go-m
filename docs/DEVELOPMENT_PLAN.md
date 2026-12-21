@@ -1,3 +1,10 @@
+## P10-2284 — Table EOF cleanup diagnostic recovery
+
+- [x] Trace the Table equality both-EOF path through cursor Close, terminal error capture, and retained-frame release.
+- [x] Add a regression using a retryable Close diagnostic to verify the diagnostic remains observable after automatic cleanup retry succeeds.
+- [ ] Run focused equality tests, runtime/full tests, race, vet, fuzz, pinned Unicode checks, and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (67%). Regression committed; executable validation remains pending.
+
 ## P10-2283 — Table equality parent cursor accounting
 
 - [x] Trace Table row publication through child-frame reservation and parent index mutation.
