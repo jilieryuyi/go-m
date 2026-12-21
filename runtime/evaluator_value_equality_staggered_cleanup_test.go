@@ -214,7 +214,7 @@ func TestValueEqualityCloseDetachesPanickingNestedCursor(t *testing.T) {
 
 type equalityCloseWithoutCleanupProbe struct {
 	closeCalls int
-	firstErr error
+	firstErr   error
 }
 
 func (it *equalityCloseWithoutCleanupProbe) Next(*EvaluationContext) (Value, bool, error) {
@@ -379,10 +379,10 @@ func TestValueEqualityTerminalErrorSurvivesCleanupRetry(t *testing.T) {
 }
 
 type repeatedFailureEqualityCloseIterator struct {
-	calls int
+	calls             int
 	failuresRemaining int
-	pending bool
-	failure error
+	pending           bool
+	failure           error
 }
 
 func (it *repeatedFailureEqualityCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
