@@ -250,3 +250,11 @@
 - [x] Add an M-source OnSort regression in the existing Table.View integration file where the handler returns a table with the right column name but the wrong column type; assert local sorting determines the result.
 - [ ] Run gofmt, focused Table.View/Sort tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA.
 - Status: 2/3 checkpoints complete (67%); schema-rejection fallback regression and plan tracking committed, execution pending.
+
+
+## P10-2462 — Correct Table.View M-source sort regression result extraction (2026-12-22)
+
+- [x] Verify the standard-library contract: Table.First returns the first row record; Table.FirstValue returns the first cell value.
+- [x] Correct the new OnSort criteria, comparer-fallback, incompatible-schema-fallback and ordinary-fallback M regressions to extract row fields with Table.First(...)[column], avoiding record indexing on a scalar.
+- [ ] Run gofmt and focused Table.View/Sort integration tests, then the full CI matrix on the exact main SHA.
+- Status: 2/3 checkpoints complete (67%); test expressions corrected, execution pending.

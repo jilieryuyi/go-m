@@ -329,7 +329,7 @@ func TestMSourceTableViewOnSortInterceptsSort(t *testing.T) {
 		base = Table.FromRecords({[id = 1], [id = 2], [id = 3]}),
 		view = Table.View(base, [OnSort = (criteria as list) => Table.Sort(base, {{"id", Order.Descending}})])
 	in
-		Table.FirstValue(Table.Sort(view, {{"id", Order.Ascending}}))`
+		Table.First(Table.Sort(view, {{"id", Order.Ascending}}))[id]`
 	value := evaluateMSourceWithStandardLibrary(t, source)
 	if value.String() != "3" {
 		t.Fatalf("OnSort result=%v, want 3 (handler result)", value)
@@ -361,7 +361,7 @@ func TestMSourceTableViewOnSortFailurePreservesDefaultComparer(t *testing.T) {
 			(left as text, right as text) =>
 				if left < right then -1 else if left > right then 1 else 0)
 	in
-		Table.FirstValue(Table.SelectColumns(sorted, {"key"}))[key]`
+		Table.First(Table.SelectColumns(sorted, {"key"}))[key]`
 	value := evaluateMSourceWithStandardLibrary(t, source)
 	if got, ok := value.Text(); !ok || got != "A" {
 		t.Fatalf("OnSort fallback with default comparer=%v, want A", value)
@@ -374,7 +374,7 @@ func TestMSourceTableViewOnSortRejectsIncompatibleSchemaAndFallsBack(t *testing.
 		wrong = Table.FromRecords({[id = "wrong schema"]}),
 		view = Table.View(base, [OnSort = (criteria as list) => wrong])
 	in
-		Table.FirstValue(Table.Sort(view, {{"id", Order.Ascending}}))[id]`
+		Table.First(Table.Sort(view, {{"id", Order.Ascending}}))[id]`
 	value := evaluateMSourceWithStandardLibrary(t, source)
 	if value.String() != "1" {
 		t.Fatalf("OnSort incompatible-schema fallback result=%v, want 1", value)

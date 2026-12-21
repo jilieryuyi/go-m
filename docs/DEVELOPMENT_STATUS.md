@@ -130,3 +130,11 @@
 - Kept coverage in the existing Table.View integration test file; no production change or new test file.
 - Test execution and exact-HEAD CI are pending; no validation pass is claimed.
 - P10-2461: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2462 correct Table.First usage in OnSort regressions
+
+- Reviewed the M standard-library distinction: Table.First returns a row record, whereas Table.FirstValue returns the first cell. Corrected all newly added OnSort result assertions to use Table.First and explicit field selection.
+- Kept changes within the existing Table.View integration file and the three progress documents; no new test file or production change.
+- Exact-HEAD execution remains pending.
+- P10-2462: 2/3 (67%).

@@ -124,3 +124,11 @@
 - The case is colocated with existing OnSort integration tests; no additional test file or production change.
 - GitHub Actions #25177 for P10-2460 remained Pending with zero Jobs at review time. P10-2461 exact-HEAD validation remains pending.
 - P10-2461: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2462 correct OnSort regression result extraction
+
+- Corrected M test expressions to use Table.First(...)[column] for row-record extraction rather than treating Table.FirstValue's scalar result as a record.
+- This is a test-harness correctness fix, not a production behavior change.
+- Earlier runs #25178–#25181 were superseded/cancelled while commits were being prepared; latest exact-HEAD validation remains pending.
+- P10-2462: 2/3 (67%).
