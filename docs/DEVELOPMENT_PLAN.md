@@ -2151,3 +2151,13 @@
 - [x] Add colocated tests for read/close aggregation, stat/chmod cleanup, and non-regular-file rejection.
 - [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
 - Status: 4/5 checkpoints complete (80%); implementation and colocated regressions committed, runner-backed validation pending.
+
+
+## P10-2625 — WAL Manifest temporary-path validation (2026-12-22)
+
+- [x] Audit the atomic writer's use of the temporary file handle Name value in rename and cleanup operations.
+- [x] Reject empty temporary paths, paths outside the manifest directory, and paths aliasing the destination before any path-based rename or removal.
+- [x] Close the temporary handle and preserve close failures when its reported path is invalid.
+- [x] Add colocated regressions proving invalid paths cannot replace or delete the existing manifest.
+- [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
+- Status: 4/5 checkpoints complete (80%); implementation and colocated regressions committed, runner-backed validation pending.
