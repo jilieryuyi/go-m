@@ -1,3 +1,11 @@
+## P10-2279 — Preserve terminal equality diagnostics across cleanup retries
+
+- [x] Audit terminalErr handling in valueEqualityState.Next and its interaction with retryable nested cursor cleanup.
+- [x] Add regression coverage in the existing equality staggered-cleanup test file for a terminal comparison error plus a pending cursor Close failure.
+- [x] Verify the first Next retains both error causes, a later successful Close retry does not erase either diagnostic, and subsequent Next calls do not replay cleanup or change the error.
+- [ ] Run gofmt, focused equality cleanup tests, runtime/full tests, race, vet, fuzz, pinned Unicode checks, and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); regression committed (ba1af935). No production change was needed; executable validation pending.
+
 ## P10-2278 — Prioritize cancellation before equality reservation transfer
 
 - [x] Audit valueEqualityState.Next ordering between host cancellation checks and retained-byte reservation transfer.
