@@ -1,3 +1,11 @@
+## P10-2289 — Recheck exact-HEAD CI runner dispatch after combined regression (2026-12-21)
+
+- P10-2288 commit: `dad3f301b8c6d4025fff00a1f94f969a8a5ddc91`.
+- Exact-HEAD Go workflow #24485 (run ID `50712751803`) is `queued`.
+- Unlike the immediately preceding cancelled/zero-job attempts, the Jobs API now exposes all five configured jobs: Pinned Unicode table validation, Lexer and parser fuzz campaigns, Static analysis and race detector, Unit tests, and Runner and artifact smoke test.
+- All five jobs are currently queued; no steps have executed and no validation result is yet available.
+- This is an infrastructure improvement, not a test pass. P10-2288 remains source-reviewed only until all gates complete.
+
 ## P10-2288 — Nested equality cleanup plus reservation refund recovery (2026-12-21)
 
 - Added `TestValueEqualityTerminalNestedCleanupAndReservationReleaseRetry` to the existing `runtime/evaluator_value_equality_staggered_cleanup_test.go`.

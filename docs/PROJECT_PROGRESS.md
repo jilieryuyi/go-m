@@ -6296,3 +6296,8 @@ Rechecked main at `35aa6e076bea7c66830955de4f7a907ab39a9c12`. Go workflow #24483
 P10-2288 — Nested equality cleanup plus reservation refund recovery (2026-12-21)
 
 Added a combined regression in the existing equality staggered-cleanup test file. It drives two independently retryable nested cursor Close failures, then a retained-byte reservation refund failure caused by inconsistent aggregate accounting. The test checks all historical diagnostics, reservation-token ownership, successful refund after repairing the aggregate balance, and no replay of completed cursor cleanup. No production change or new test file. Source-reviewed only; executable validation remains pending. Whole-project estimate unchanged at 43–53% (central 48%, low confidence).
+
+
+P10-2289 — Recheck exact-HEAD CI runner dispatch after combined regression (2026-12-21)
+
+The exact-HEAD Go workflow #24485 for `dad3f301b8c6d4025fff00a1f94f969a8a5ddc91` is queued and now exposes all five expected jobs (Unicode, fuzz, static/race, unit tests, runner/artifact smoke). This differs from the previous zero-job cancelled runs and indicates that job dispatch is now observable. All jobs remain queued; no test steps have run and no pass is claimed. P10-2288 remains unverified. Whole-project estimate unchanged at 43–53% (central 48%, low confidence).

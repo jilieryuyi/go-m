@@ -1,3 +1,14 @@
+## P10-2289 — Recheck exact-HEAD CI runner dispatch after combined regression
+
+- [x] Push P10-2288 regression and identify its exact-HEAD Go workflow run #24485.
+- [x] Inspect the Jobs API; all five configured jobs are now present and queued (Unicode, fuzz, static/race, unit tests, runner/artifact smoke).
+- [x] Confirm the run targets exact HEAD `dad3f301b8c6d4025fff00a1f94f969a8a5ddc91`.
+- [ ] Wait for runner allocation and inspect every job's step results/logs; fix genuine source or workflow failures without disabling gates.
+- [ ] Record focused/full validation outcomes and close P10-2288 only after the complete exact-HEAD quality matrix passes.
+- Status: 3/5 checkpoints complete (60%). Runner dispatch is now observable; jobs are queued, not yet running or passing.
+
+See `docs/P10-2289.md`.
+
 ## P10-2288 — Nested equality cleanup plus reservation refund recovery
 
 - [x] Review the existing nested cursor cleanup and retained-byte reservation release retry coverage.
