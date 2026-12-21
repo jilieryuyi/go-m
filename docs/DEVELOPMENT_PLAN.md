@@ -5,7 +5,7 @@
 - [x] Add regression coverage in the existing runtime/evaluator_value_equality_staggered_cleanup_test.go for a panicking cursor alongside an independent retryable peer cursor and retained frame reservation.
 - [x] Verify in the regression's assertions that the panic callback runs once, its probe is never called, the peer remains retryable, and the frame reservation releases after peer recovery.
 - [ ] Run gofmt, focused equality cleanup tests, runtime/full tests, race, vet, fuzz, pinned Unicode checks, and exact-HEAD CI.
-- Status: implementation and regression committed (cbb973b4, 47cde3b6); executable validation pending.
+- Status: 4/5 checkpoints complete (80%); implementation and regression committed (cbb973b4, 47cde3b6). Exact-HEAD Push run 50709955487 is pending with zero jobs; executable validation remains unverified.
 
 ## P10-2274 — Verify ExpandList transitive Group-Distinct cleanup
 
