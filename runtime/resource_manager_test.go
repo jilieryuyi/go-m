@@ -3769,3 +3769,34 @@ func TestResourceManagerRetryFailedCleanupsStopsWithinPoolAfterCancellation(t *t
 		t.Fatalf("manager validation after canceled same-pool recovery: %v", err)
 	}
 }
+
+
+func TestResourceManagerRetryFailedCleanupsSkipsNilPoolAndContinues(t *testing.T) {
+	manager := NewResourceManager()
+	pool, err := manager.Pool("b-valid")
+	if err != nil { t.Fatal(err) }
+	var cleanupCalls atomic.Int32
+	lease, _, err := manager.Acquire(context.Background(), "b-valid", "recoverable", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error {
+			if cleanupCalls.Add(1) == 1 { return errors.New("initial cleanup failure") }
+			return nil
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil { t.Fatal("Release error = nil, want initial cleanup failure") }
+	// A nil pool is invalid manager state, but recovery must report it rather than panic or skip later valid pools.
+	manager.mu.Lock()
+	manager.pools["a-nil"] = nil
+	manager.mu.Unlock()
+	results, err := manager.RetryFailedCleanups(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "resource pool \"a-nil\" is nil") { t.Fatalf("RetryFailedCleanups error = %v, want nil-pool diagnostic", err) }
+	if len(results) != 2 || results[0].Pool != "a-nil" || !strings.Contains(results[0].Error, "is nil") || results[1].Pool != "b-valid" || results[1].Key != "recoverable" || results[1].Error != "" {
+		t.Fatalf("recovery results = %+v, want nil-pool diagnostic followed by successful valid-pool recovery", results)
+	}
+	if got := cleanupCalls.Load(); got != 2 { t.Fatalf("cleanup calls = %d, want initial failure plus one successful recovery", got) }
+	if statuses := pool.ResourceStatuses(); len(statuses) != 0 { t.Fatalf("valid pool statuses after recovery = %+v, want empty", statuses) }
+	manager.mu.Lock()
+	delete(manager.pools, "a-nil")
+	manager.mu.Unlock()
+	if err := manager.Validate(); err != nil { t.Fatalf("manager validation after removing injected corruption: %v", err) }
+}
