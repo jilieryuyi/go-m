@@ -689,3 +689,10 @@
 - Audited the shared-dependency lifecycle across distinct primary resource keys. Added TestResourceManagerDistinctPrimariesShareDependencyLease to the existing runtime/resource_manager_test.go.
 - The regression verifies the shared dependency factory runs once, releasing one primary does not prematurely clean the dependency still leased by another primary, and releasing the final primary cleans the dependency exactly once. It also validates manager invariants after release.
 - No production change was indicated by this audit; P10-2532 regression is committed and all execution/CI validation remains pending.
+
+## 2026-12-22 continuation — P10-2533 dependency graph rollback
+
+- Fixed dependency declaration timing: prospective declarations are checked without mutation before resource acquisition; graph edges are committed only after the primary resource has been successfully acquired. The commit repeats cycle/conflict checks under the manager lock to protect concurrent declarations.
+- Added TestResourceManagerFailedDependencyAcquisitionDoesNotRetainGraphDeclaration and TestResourceManagerPrimaryFactoryFailureDoesNotRetainGraphDeclaration in the existing runtime/resource_manager_test.go.
+- Both regressions prove failed acquisition leaves no graph nodes/edges and permits a retry using a different dependency set; dependency leases are cleaned during rollback.
+- Implementation and tests are committed; formatting, execution tests and CI verification remain pending.
