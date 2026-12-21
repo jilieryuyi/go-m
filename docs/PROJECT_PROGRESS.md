@@ -1,12 +1,11 @@
-## Main checkpoint — WAL formatting repair committed, exact-HEAD CI queued (2026-12-21)
+## Main checkpoint — MatchingRows comparer fix committed; Actions runner queue unresolved (2026-12-21)
 
-- Current main: 82de9f2ad0cbe6d8a5f86614c0f17dc35203e949. The WAL journal source formatting correction is in 5d5f564cf1afdb10df07564eb68a3f333d4623; the consolidated Linux regression formatting correction is in 82de9f2ad0cbe6d8a5f86614c0f17dc35203e949.
-- The earlier #24798 Unit job failed only at changed-file gofmt and skipped the unit test command; this must not be represented as a Go test failure. Runner Smoke, pinned Unicode and Vet passed in that run; Fuzz and Race were still running at last inspection.
-- Exact-HEAD run #24803 is Queued. Older #24802 remained Pending with zero jobs. Neither provides validation evidence yet.
-- The two WAL files reported by the formatter have received formatting-only corrections, with the regression retained in the existing Linux recovery test file. Exact-HEAD formatting and executable test results are pending.
-- Local shallow clone and local Go validation remain unavailable because this environment cannot resolve github.com. No local test result is claimed.
-- P10-2367 remains 3/4 (75%); P10-2368 is 3/6 (50%). Whole-project estimate remains 43–53% (central estimate 48%, low confidence); this formatting repair does not materially change language conformance.
-- Next evidence: exact-HEAD gofmt, focused WAL recovery tests, full Unit, Vet, Race, maintained Fuzz and pinned Unicode gates. Continue adjacent Runtime work after verifying the current run; do not lower quality gates or add redundant test files.
+- Current main: 023a5088b555302f3a20b789716ca94bfb49ffb2.
+- MatchingRows comparer helper now returns a validated logical value while preserving native completion-boundary semantics. A non-logical return regression was added to the existing `runtime/table_matching_rows_cancel_boundary_test.go`; no new test file.
+- Run #24818 on older HEAD `91dfccd0`: Unit stopped at changed-file gofmt, Vet failed on the old Value/bool mismatch, Race was skipped, lexer/parser fuzz passed, and runtime fuzz could not compile for the same mismatch.
+- Latest formatter run #4 (`50765778544`) remains Queued; Go run #24829 (`50765904911`) remains Pending with zero jobs. No exact-HEAD test, vet, race, fuzz, or Unicode pass is claimed.
+- P10-2370 table lineage implementation remains 6/7 (86%), awaiting semantic review and quality gates. P10-2371 MatchingRows implementation/regression is 2/3 (67%), awaiting gofmt and exact-HEAD validation.
+- Next: commit canonical gofmt output, remove the temporary formatter workflow, then inspect Unit/Vet/Race/Fuzz/Unicode logs and fix every new failure without adding redundant test files.
 
 
 

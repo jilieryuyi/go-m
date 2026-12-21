@@ -3279,3 +3279,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Fixed the helper signature and added `TestMatchingRowsComparerRejectsNonLogicalResult` in the existing `runtime/table_matching_rows_cancel_boundary_test.go`. No new test file.
 - A temporary formatter workflow now formats both changed MatchingRows files and commits the canonical output to `main`; its job is queued at last inspection. The temporary workflow must be removed immediately after the formatter commit. Latest HEAD at this note: `9ee9f6f91da9325c91b538cb8b080571b27debcb`.
 - No current-HEAD Unit, Vet, Race, runtime fuzz, or Unicode result is claimed. Lexer/parser fuzz passes above belong to older HEAD `91dfccd0` only.
+
+## P10-2371 — MatchingRows comparer result validation and CI runner recovery (2026-12-21)
+
+- Fixed `invokeMatchingRowsComparer` to return a validated logical result while preserving native completion-boundary invocation; added `TestMatchingRowsComparerRejectsNonLogicalResult` in the existing cancellation-boundary test file. No new test file.
+- Run #24818 on the older `91dfccd0` confirmed the original failure causes: Unit stopped at gofmt before tests ran; Vet failed on the Value/bool mismatch; Race was skipped; lexer and parser fuzz passed, while runtime fuzz could not compile due to that mismatch.
+- The formatter workflow is still queued (#4, run ID `50765778544`); Go #24829 (run ID `50765904911`) is Pending with no jobs. The latest main at this checkpoint is `023a5088b555302f3a20b789716ca94bfb49ffb2`. These are queue states, not test results.
+- Implementation and regression edits are committed. Formatting, focused MatchingRows tests, Unit, Vet, Race and runtime Fuzz remain unverified on the current HEAD. Remove the temporary formatter workflow once canonical formatting is committed.
+- P10-2371 implementation checkpoints: 2/3 (67%); final formatter/CI validation remains open.
