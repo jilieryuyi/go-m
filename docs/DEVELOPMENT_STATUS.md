@@ -890,3 +890,12 @@
 - Added TestResourceManagerCloseAggregatesCrossPoolFailuresAndRecoversOnlyFailedEntries to runtime/resource_manager_test.go.
 - Exercises independent persistent cleanup failures in two pools alongside a successful resource in a third pool. Verifies the first Close preserves both error identities, retains only failed entries, and keeps Validate clean; a later Close retries each failed cleanup once without repeating the successful cleanup and fully closes the manager.
 - No production changes or new test files. Exact-HEAD formatting, tests and CI validation pending; P10-2558: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2567 repository tree integrity recovery
+
+- Detected that the main commit tree had been reduced to six entries even though the previous known-good ResourceManager baseline contained the full project.
+- Restored the full tree from the known-good baseline and overlaid the latest ResourceManager tests plus current development plan/status/progress documents. Published fast-forward commit `094951d1c1f9b6f0b86afc964bd3984d102249cd`.
+- Verified the resulting tree contains 5,294 entries and that the ResourceManager implementation, ResourcePool implementation and Go CI workflow are present.
+- The Go workflow run for the restored SHA is pending; the hosted runner probe is queued. Local Go tests cannot reach GitHub from this execution environment, so no unrun test is reported as passing.
+- P10-2567: 3/5 (60%); exact-SHA CI validation remains open.
