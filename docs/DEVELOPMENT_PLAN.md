@@ -1814,3 +1814,13 @@
 - [x] Add a regression to the existing runtime/resource_pool_test.go covering no callback invocation, lease accounting, retained diagnostics, callback repair and successful retry.
 - [ ] Run gofmt, focused ResourcePool tests, ResourceManager tests, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA; inspect CI logs and fix actionable failures.
 - Status: 4/5 checkpoints complete; exact-HEAD test and CI validation pending.
+
+
+## P10-2589 — Multi-lease missing-cleanup recovery diagnostics (2026-12-22)
+
+- [x] Exercise the Release invariant guard with multiple leases sharing one resource after its cleanup callback is lost.
+- [x] Ensure each Release only relinquishes its own lease and the entry becomes retryable only after the final lease is gone.
+- [x] Replace the stale pre-release validation error stored as the final cleanup failure with a current repair-oriented diagnostic.
+- [x] Add regression coverage to the existing runtime/resource_pool_test.go, including repair and RetryCleanup recovery.
+- [ ] Run gofmt, focused ResourcePool tests, ResourceManager tests, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke against the exact resulting SHA; inspect CI logs and fix actionable failures.
+- Status: 4/5 checkpoints complete; exact-HEAD test and CI validation pending.
