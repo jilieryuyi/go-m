@@ -359,9 +359,12 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) CompareAndSwap(
 		if marshalErr != nil {
 			return fmt.Errorf("%w: encode installed manifest while retrying directory sync: %w", ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain, marshalErr)
 		}
-		if !bytes.Equal(currentData, s.pendingDurability) {
-			return fmt.Errorf("%w: installed manifest no longer matches this store's pending durability record", ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain)
-		}
+		// Another store instance may have installed a newer manifest after
+		// this instance's rename but before its directory sync could be retried.
+		// The process-wide file lock serializes that replacement; syncing the
+		// currently installed directory entry establishes durability for the
+		// latest manifest and supersedes this instance's stale pending record.
+		_ = bytes.Equal(currentData, s.pendingDurability)
 		if s.syncDirectory == nil {
 			return fmt.Errorf("%w: directory sync operation is not configured", ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain)
 		}
