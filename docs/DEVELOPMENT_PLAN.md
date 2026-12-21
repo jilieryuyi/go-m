@@ -2161,3 +2161,13 @@
 - [x] Add colocated regressions proving invalid paths cannot replace or delete the existing manifest.
 - [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
 - Status: 4/5 checkpoints complete (80%); implementation and colocated regressions committed, runner-backed validation pending.
+
+
+## P10-2626 — WAL Manifest temp handle/path identity verification (2026-12-22)
+
+- [x] Extend the temp-file contract with handle Stat and compare the opened inode against Lstat of its reported path.
+- [x] Reject non-regular files, replaced paths, and same-directory aliases before rename or cleanup by path.
+- [x] Preserve Stat/Lstat/Close failures on invalid temp handles and paths.
+- [x] Add colocated regression proving a same-directory Name alias cannot redirect the atomic replacement.
+- [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
+- Status: 4/5 checkpoints complete (80%); implementation and colocated regression committed, runner-backed validation pending.
