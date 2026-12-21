@@ -4810,3 +4810,11 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Confirm gofmt and focused tests on the exact resulting main HEAD.
 - [ ] Complete Unit, Vet, Race, all maintained Fuzz campaigns, pinned Unicode validation, and focused runtime regressions on one exact SHA.
 - Status: 3/5 (60%). Test-only fixes committed; exact-HEAD execution remains open.
+
+
+### P10-2379 checkpoint — format corrected batch-claim regression tests (2026-12-21)
+
+- A follow-up inspection of the exact main source found that runtime/table_incremental_execution_batch_claim_test.go contained unformatted composite literals and control-flow statements. The full-repository gofmt gate would reject this file.
+- Ran gofmt on the existing test file and committed the formatting-only correction as 684c94886c4c0a3a91062229c76bd0cbfef57e4f. Test behavior and assertions are unchanged; no test file was added.
+- The push triggered Go run #24866 (50780321160) on this exact SHA. At inspection it was Pending and had no dispatched jobs yet.
+- P10-2379 remains 3/5 (60%) until focused tests and all required exact-HEAD gates execute and pass.

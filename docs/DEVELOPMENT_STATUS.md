@@ -3430,3 +3430,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Run #24860 is an older SHA than the current triage base; the defects are assertion/expectation mismatches visible in its log and source. Exact-current-HEAD execution is still required before calling the fixes verified.
 - P10-2379: 3/5 (60%): CI failures isolated, both test expectations corrected, and scope kept test-only; formatting plus focused/full current-HEAD validation remain open.
 - Next: inspect the resulting exact-HEAD workflow; repair any further reproduced failures from actual logs and keep all quality gates mandatory.
+
+
+### P10-2379 follow-up — tracked-Go formatting correction (2026-12-21)
+
+- Current main after the formatting-only commit: 684c94886c4c0a3a91062229c76bd0cbfef57e4f.
+- Corrected gofmt violations in the existing runtime/table_incremental_execution_batch_claim_test.go; verified the fetched committed file has standard gofmt layout. The correction changes formatting only and preserves test logic.
+- Exact-HEAD Go run #24866 (50780321160) was created for this SHA and was Pending with no jobs at inspection. No focused, Unit, Vet, Race, Fuzz, or Unicode pass is claimed.
+- P10-2379 remains 3/5 (60%); the gofmt correction is committed, but focused and mandatory quality-gate checkpoints remain open.
