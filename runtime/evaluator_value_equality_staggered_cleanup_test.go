@@ -209,3 +209,51 @@ func TestValueEqualityCloseDetachesPanickingNestedCursor(t *testing.T) {
 		t.Fatalf("terminal Close replayed callbacks: panic=%d peer=%d", panicCursor.closeCalls, peer.closeCalls)
 	}
 }
+
+
+type equalityCloseWithoutCleanupProbe struct {
+	closeCalls int
+	firstErr error
+}
+
+func (it *equalityCloseWithoutCleanupProbe) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *equalityCloseWithoutCleanupProbe) Close() error {
+	it.closeCalls++
+	if it.closeCalls == 1 {
+		return it.firstErr
+	}
+	return nil
+}
+
+// Without an explicit cleanup-state contract, a failed Close cannot prove
+// resource release. Keep ownership and retry rather than silently detaching.
+func TestValueEqualityCloseRetainsCursorWithoutCleanupProbe(t *testing.T) {
+	firstFailure := errors.New("equality cursor close failed without cleanup probe")
+	cursor := &equalityCloseWithoutCleanupProbe{firstErr: firstFailure}
+	state := &valueEqualityState{pending: []valueEqualityPair{{leftTableIterator: cursor}}}
+
+	firstErr := state.Close()
+	if !errors.Is(firstErr, firstFailure) {
+		t.Fatalf("first Close=%v, want original cleanup error", firstErr)
+	}
+	if cursor.closeCalls != 1 || len(state.pending) != 1 ||
+		state.pending[0].leftTableIterator != cursor {
+		t.Fatalf("first Close lost ownership: calls=%d frames=%d owner=%p", cursor.closeCalls, len(state.pending), state.pending[0].leftTableIterator)
+	}
+
+	if err := state.Close(); err != nil {
+		t.Fatalf("second Close=%v, want successful retry", err)
+	}
+	if cursor.closeCalls != 2 || len(state.pending) != 0 {
+		t.Fatalf("retry state: calls=%d frames=%d, want 2/0", cursor.closeCalls, len(state.pending))
+	}
+	if err := state.Close(); err != nil {
+		t.Fatalf("terminal Close=%v, want idempotent success", err)
+	}
+	if cursor.closeCalls != 2 {
+		t.Fatalf("terminal Close replayed callback: calls=%d", cursor.closeCalls)
+	}
+}
