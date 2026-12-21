@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -575,4 +576,48 @@ func TestWALCoordinationLockV1UsesLifecycleGateForCreateAndRelease(t *testing.T)
 	if calls != 1 { t.Fatalf("gate acquisitions after create=%d want=1", calls) }
 	if err := lock.release(); err != nil { t.Fatal(err) }
 	if calls != 2 { t.Fatalf("gate acquisitions after release=%d want=2", calls) }
+}
+
+
+func TestWALCoordinationLockV1ReleasePreservesReplacementInstalledDuringClose(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".wal-rotation.lock")
+	replacement := []byte("replacement lock owned by another actor")
+	ownedPath := path + ".owned"
+	ops := defaultFileResourceRecoveryTaskConsumerWALLockOpsV1()
+	ops.openFile = func(path string, flag int, mode os.FileMode) (fileResourceRecoveryTaskConsumerWALLockFileV1, error) {
+		file, err := os.OpenFile(path, flag, mode)
+		if err != nil { return nil, err }
+		return walLockCloseErrorFileV1{File: file, closeErr: nil}, nil
+	}
+	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(path, ops)
+	if err != nil { t.Fatal(err) }
+
+	// Replace the pathname from the descriptor-close boundary. The owned
+	// inode is moved aside and a foreign lock file takes its former name.
+	lock.file = walLockCloseReplacePathFileV1{
+		File: lock.file,
+		replace: func() error {
+			if err := os.Rename(path, ownedPath); err != nil { return err }
+			return os.WriteFile(path, replacement, 0600)
+		},
+	}
+	err = lock.release()
+	if !errors.Is(err, ErrResourceRecoveryTaskConsumerWALLockLost) {
+		t.Fatalf("release error=%v, want lost-lock ownership refusal", err)
+	}
+	got, readErr := os.ReadFile(path)
+	if readErr != nil { t.Fatalf("replacement lock was removed: %v", readErr) }
+	if !bytes.Equal(got, replacement) { t.Fatalf("replacement lock changed: %q", got) }
+	if _, statErr := os.Stat(ownedPath); statErr != nil { t.Fatalf("original lock inode backup missing: %v", statErr) }
+}
+
+type walLockCloseReplacePathFileV1 struct {
+	fileResourceRecoveryTaskConsumerWALLockFileV1
+	replace func() error
+}
+
+func (f walLockCloseReplacePathFileV1) Close() error {
+	closeErr := f.fileResourceRecoveryTaskConsumerWALLockFileV1.Close()
+	if closeErr != nil { return closeErr }
+	return f.replace()
 }

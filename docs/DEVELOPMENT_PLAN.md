@@ -2424,3 +2424,12 @@
 - [x] Add a deterministic replacement-during-directory-sync regression in the existing WAL Rotation Cleanup test file; assert replacement preservation and zero unlink calls. No new test file.
 - [ ] Run gofmt, focused WAL Rotation Cleanup tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
 - Status: 3/4 checkpoints complete (75%); implementation and colocated regression committed, runner-backed validation pending.
+
+
+## P10-2655 — WAL Coordination Lock release post-close identity check (2026-12-22)
+
+- [x] Audit lock release and identify a pathname replacement window between the pre-close Lstat and unlink; a replacement installed by the descriptor Close boundary could be deleted.
+- [x] Revalidate the lock pathname against the pinned inode after Close and immediately before unlink; report LockLost and preserve replacements.
+- [x] Add a deterministic replacement-during-Close regression in the existing WAL lock test file. No new test file.
+- [ ] Run gofmt, focused WAL lock tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
+- Status: 3/4 checkpoints complete (75%); implementation and colocated regression committed, runner-backed validation pending.

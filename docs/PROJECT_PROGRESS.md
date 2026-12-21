@@ -1092,3 +1092,10 @@
 - Hardened completed cleanup tombstone retirement to retain and revalidate the validated regular-file inode before unlink, including after the directory-sync callback.
 - Added a colocated replacement-during-sync regression asserting the replacement tombstone is preserved and unlink is not attempted.
 - Exact-HEAD Go Unit/Race/Vet/Fuzz/Unicode/Runner-smoke evidence remains pending; no test pass is claimed. P10-2654: 3/4 (75%).
+
+
+## 2026-12-22 — WAL Coordination Lock release ownership revalidation
+
+- Hardened lock release with a second pathname-to-inode identity check after descriptor Close and immediately before unlink.
+- Added colocated regression coverage for a replacement installed during Close; the replacement must remain untouched.
+- Exact-HEAD Go Unit/Race/Vet/Fuzz/Unicode/Runner-smoke evidence remains pending; no test pass is claimed. P10-2655: 3/4 (75%).

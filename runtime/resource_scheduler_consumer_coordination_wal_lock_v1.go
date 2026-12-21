@@ -184,8 +184,21 @@ func (l *fileResourceRecoveryTaskConsumerWALLockV1) release() error {
 		l.file = nil
 	}
 	if closeErr == nil {
-		removeErr = ops.remove(l.path)
-		if removeErr == nil { removeErr = ops.syncDirectory(filepath.Dir(l.path)) }
+		// Closing the descriptor is an external filesystem boundary. Recheck
+		// the pathname afterwards so a replacement installed during Close is
+		// never unlinked as though it were the lock inode we owned.
+		current, statErr = ops.lstat(l.path)
+		switch {
+		case errors.Is(statErr, os.ErrNotExist):
+			removeErr = ErrResourceRecoveryTaskConsumerWALLockLost
+		case statErr != nil:
+			removeErr = fmt.Errorf("revalidate WAL coordination lock before unlink: %w", statErr)
+		case !os.SameFile(l.info, current):
+			removeErr = ErrResourceRecoveryTaskConsumerWALLockLost
+		default:
+			removeErr = ops.remove(l.path)
+			if removeErr == nil { removeErr = ops.syncDirectory(filepath.Dir(l.path)) }
+		}
 	}
 	gateReleaseErr := gateRelease()
 	if removeErr != nil { removeErr = fmt.Errorf("remove and persist WAL coordination lock: %w", removeErr) }

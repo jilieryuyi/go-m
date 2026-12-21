@@ -1312,3 +1312,11 @@
 - Audit found retirement validated tombstone contents and Manifest but did not bind the final pathname unlink to the inode that had been validated. A pathname replacement during the pre-unlink directory-sync boundary could cause an unrelated file to be removed.
 - Captured a regular-file identity before load; revalidated after load and immediately before unlink. Added deterministic replacement-during-sync coverage in the existing WAL Rotation Cleanup test file. No new test file.
 - P10-2654: 3/4 (75%). Exact-HEAD test execution pending; no test pass claimed.
+
+
+## 2026-12-22 continuation — P10-2655 WAL Coordination Lock release
+
+- Exact main HEAD before this increment: `76cdbb0fe5d64d8b0224e4c638740288b1115a4b`. Workflow #25682 was Pending when inspected.
+- Audit found lock release checked inode identity before closing the owned descriptor, then unlinked by pathname without a second check. A pathname replacement during the Close boundary could therefore be deleted.
+- Added a post-close Lstat/SameFile check immediately before unlink and a deterministic replacement-during-Close regression in the existing WAL lock test file. No new test file.
+- P10-2655: 3/4 (75%). Exact-HEAD Go validation pending; no test pass claimed.
