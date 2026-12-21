@@ -4074,3 +4074,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - The fixture has one unmatched left row and one unmatched right row. FullOuter correctly emits both; RightOuter and RightAnti emit one right-only row. Corrected the existing test in `runtime/table_join_schema_metadata_test.go` to expect two only for FullOuter, preserving checks that the synthesized left key is required-but-nullable and contains null in the right-only row.
 - Test-only correction committed on main as `1c1a6ec9603247e1d0e25152abca02a61f06ed0d`; plan tracking committed as `a943a52e81a7c6023ad10cbb421688d1538a7a8a`. No new test file or production change.
 - P10-2427 is 2/4 (50%); gofmt, focused test execution and exact-HEAD quality gates remain pending. Go #25057 / run `50821552702` still targets older SHA `0150ade8507e1667284eeaaef4e0b291b320eb00`; its jobs were all queued at last inspection, so it cannot validate these commits.
+
+
+## 2026-12-21 checkpoint — Runtime Race failure family decomposition and latest CI trigger
+
+- Re-read the hosted Race log from Go #25006 / run `50807779152` and extracted the individual failing test names rather than treating the entire Runtime suite as one failure. Concrete clusters include ValueEquality cancellation/cleanup retry, M-source NestedJoin→Expand cancellation and byte-budget isolation, List/Table conversion retained-storage accounting, Table plan/lineage expectations, WAL recovery/reader lease process coordination, and consumer rebalance/outbox cancellation.
+- The earlier log is an ancestor result, not proof that these failures remain on current main. Avoid changing production behavior based solely on ancestor logs. In particular, do not rewrite WAL durability or process-coordination assertions without current exact-HEAD evidence and subsystem-specific reproduction.
+- Confirmed a new Go workflow #25060 / run `50821892768` targeting latest main SHA `294cc4babab415602f55be86dcd2cb464d07b659`. At inspection it is Pending and exposes no jobs yet; no gate result is inferred. Older #25057 remains queued against the previous SHA.
+- Local Go execution remains blocked by unavailable GitHub DNS. Continue polling #25060; when jobs appear, use its own logs as the source of truth and fix only failures reproduced on that SHA. No production change or test assertion weakening in this checkpoint.
