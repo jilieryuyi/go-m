@@ -1725,3 +1725,11 @@
 - P10-2702 remains 3/4 (75%); only formatting and executable validation remain.
 
 - P10-2702 checkpoint count corrected to 4/5 (80%): four implementation/review items are complete; only executable validation remains.
+
+
+## 2026-12-22 continuation — P10-2703 duplicate quarantine candidate ambiguity
+
+- Recovery previously processed matching filenames while iterating quarantine directories. If duplicate candidates existed, it could delete one before discovering another.
+- Added a read-only preflight that counts exact selected-filename candidates across all quarantine directories and refuses recovery when more than one exists, before any candidate is modified.
+- Added a colocated regression with two matching candidates and verified by assertions that recovery returns an error and preserves both files byte-for-byte.
+- No new test file. P10-2703: 2/3 (67%); broader preflight review and executable validation remain pending.
