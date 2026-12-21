@@ -1981,3 +1981,57 @@ func TestResourcePoolStatusesPreserveCleanupFailureAlongsideInvariantFailures(t 
 		}
 	}
 }
+
+
+func TestResourcePoolRetryCleanupRejectsMissingCallback(t *testing.T) {
+	pool := NewResourcePool()
+	entry := &resourcePoolEntry{
+		key: "broken", refs: 0, failed: errors.New("previous cleanup failure"),
+		leases: make(map[uint64]resourceLeaseInfo), changed: make(chan struct{}),
+	}
+	pool.entries[entry.key] = entry
+
+	err := pool.RetryCleanup(context.Background(), entry.key)
+	if err == nil || !strings.Contains(err.Error(), "has failed cleanup but no cleanup callback") {
+		t.Fatalf("RetryCleanup error = %v, want missing-cleanup invariant diagnostic", err)
+	}
+	if entry.releasing || entry.failed == nil {
+		t.Fatalf("entry changed after rejected retry: %+v", entry)
+	}
+	if err := pool.Validate(); err == nil || !strings.Contains(err.Error(), "has failed cleanup but no cleanup callback") {
+		t.Fatalf("Validate error = %v, want matching invariant diagnostic", err)
+	}
+}
+
+func TestResourcePoolCloseSkipsCorruptEntriesAndContinues(t *testing.T) {
+	pool := NewResourcePool()
+	broken := &resourcePoolEntry{
+		key: "a-broken", refs: 0, failed: errors.New("previous cleanup failure"),
+		leases: make(map[uint64]resourceLeaseInfo), changed: make(chan struct{}),
+	}
+	var validCleanupCalls atomic.Int32
+	valid := &resourcePoolEntry{
+		key: "b-valid", refs: 0, leases: make(map[uint64]resourceLeaseInfo),
+		changed: make(chan struct{}),
+		cleanup: func(context.Context) error { validCleanupCalls.Add(1); return nil },
+	}
+	pool.entries[broken.key] = broken
+	pool.entries[valid.key] = valid
+
+	err := pool.Close(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "has failed cleanup but no cleanup callback") {
+		t.Fatalf("Close error = %v, want missing-cleanup invariant diagnostic", err)
+	}
+	if got := validCleanupCalls.Load(); got != 1 {
+		t.Fatalf("valid cleanup calls = %d, want 1 despite neighboring corrupt entry", got)
+	}
+	if stats := pool.Stats(); !stats.Closed || stats.Entries != 1 || stats.FailedCleanup != 1 || stats.InvalidEntries != 1 {
+		t.Fatalf("stats after Close = %+v, want only corrupt entry retained", stats)
+	}
+	if broken.releasing || broken.failed == nil {
+		t.Fatalf("corrupt entry changed after Close: %+v", broken)
+	}
+	if err := pool.Validate(); err == nil || !strings.Contains(err.Error(), "has failed cleanup but no cleanup callback") {
+		t.Fatalf("Validate after Close error = %v, want retained invariant diagnostic", err)
+	}
+}
