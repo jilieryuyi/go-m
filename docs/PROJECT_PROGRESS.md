@@ -869,3 +869,12 @@
 - Posted current-main source/test inventory to Issue #12. Existing representative List.Buffer, Table.ToColumns, NestedJoin/Expand and WAL coverage was located, but no execution success is inferred.
 - Kept Issue #3 deferred per Issue #12's dependency rule. No speculative Runtime source change or duplicate test file was added.
 - P10-2593: 4/6 (66%); runner-backed verification and failure-root repairs remain outstanding.
+
+
+## 2026-12-22 — P10-2594 lazy validating-iterator audit correction
+
+- Current main source audit confirms the lazy validating iterator no longer builds a one-row Table per row. It reuses the schema index and owns per-row normalized storage through a retry-transferable reservation until publication.
+- Existing consolidated `runtime/table_iterator_test.go` contains coverage for schema reuse, sparse-row accounting, context transfer, cancellation/budget retry and cleanup retry. Test presence is not test execution evidence.
+- Posted a correction to Issue #3 because its original problem description is stale; kept the issue open for exact-HEAD verification. No duplicate test or new source file was added.
+- Exact-HEAD Go run #25503 remains Pending with zero jobs; all quality gates remain unverified.
+- P10-2594: 4/5 (80%); runner-backed validation remains outstanding.

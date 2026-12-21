@@ -1865,3 +1865,13 @@
 - [ ] Obtain real runner allocation and exact-SHA Unit/Vet/Race/Fuzz/Unicode/Runner-smoke results; separate deterministic Runtime failures from Linux/process/environment-dependent cases.
 - [ ] Repair reproduced shared root causes in cohesive batches and existing module test files; rerun focused and full gates without weakening assertions.
 - Status: 4/6 checkpoints complete (66%); evidence/issue synchronization complete; execution and root-cause repairs remain blocked on exact-HEAD runner evidence.
+
+
+## P10-2594 — Lazy validating-iterator source audit correction (2026-12-22)
+
+- [x] Re-read the current `validatingTableIterator.Next/Close` ownership path and shared `normalizeTableRowWithIndexes` implementation.
+- [x] Confirm current main already reuses an iterator-lifetime schema index/reservation and a separate row reservation; pending normalized rows transfer ownership across retry contexts and detach only after row publication.
+- [x] Inspect the consolidated `runtime/table_iterator_test.go` suite (217 tests); locate existing coverage for schema reuse, sparse lazy rows, retained-byte accounting, context transfer, cancellation/budget retry, and cleanup retry. No duplicate test added.
+- [x] Correct Issue #3's stale problem description via an audit comment: the original per-row one-row Table construction is no longer the current implementation; Issue #3 remains open for verification, not because that obsolete code path is still present.
+- [ ] Obtain exact-HEAD Unit/Race/Vet/Fuzz/Unicode/Runner-smoke results and repair any reproducible failures without weakening tests.
+- Status: 4/5 checkpoints complete (80%); source audit and issue correction complete; exact-HEAD execution remains blocked by Actions job allocation.

@@ -1056,3 +1056,12 @@
 - Updated Issue #12 with current-main inventory: existing tests cover List.Buffer backing-array accounting, Table.ToColumns retained capacity, NestedJoin/Expand per-consumer byte-budget isolation, and WAL publication/cleanup crash boundaries. These are source/test presence checks only.
 - Issue #3 remains deferred as required by Issue #12; no speculative lazy-table accounting change is stacked on an unverified Runtime baseline. No source tests are claimed to pass.
 - P10-2593: 4/6 (66%); exact-HEAD runner execution and reproduced-root repairs remain open.
+
+
+## 2026-12-22 continuation — P10-2594 lazy validating-iterator audit correction
+
+- Audited current `runtime/table_iterator.go`: `validatingTableIterator` retains one schema-index reservation across rows, uses `normalizeTableRowWithIndexes` rather than constructing a temporary one-row Table, and holds normalized-row bytes in a separate reservation until publication. Retry can transfer both owners to the caller's context; Close preserves failed cleanup owners for retry.
+- Reviewed the consolidated `runtime/table_iterator_test.go` file (217 test declarations). Existing coverage includes schema reuse/release, sparse lazy-row accounting, cross-context transfer, budget/cancellation retry without rereading, and pending reservation cleanup retry. No new test file or duplicate test was added.
+- Corrected Issue #3's stale description in a comment. The originally described per-row one-row Table construction is no longer present on current main; Issue #3 remains open for exact-HEAD gate verification and any newly reproduced defect.
+- Exact-HEAD Go run #25503 / `50895085123` remains Pending with zero jobs; no test execution or pass is claimed.
+- P10-2594: 4/5 (80%); source audit complete, exact-HEAD validation outstanding.
