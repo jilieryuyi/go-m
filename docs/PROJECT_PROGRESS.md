@@ -1,10 +1,10 @@
-## Main checkpoint — formatter artifact provenance checked; Actions queue still blocked (2026-12-21)
+## Main checkpoint — MatchingRows formatting committed; temporary formatter removed (2026-12-21)
 
-- Current main: e593f2655577ee5b5c9da19672322ada0fd3c7f5.
-- The first formatter artifact was generated from pre-fix commit `f0c2673629104345a64b1519d06e8155b28cf58e`; it is stale relative to the current comparer implementation and was deliberately not applied.
-- Formatter #4 (`50765778544`) remains Queued; Go #24830 (`50766301460`) remains Pending with zero jobs. These statuses are not validation evidence.
-- MatchingRows helper and non-logical-result regression are committed. The formatter job is configured to format both changed Go files from current main when scheduled; remove it after successful formatting commit.
-- No exact-HEAD Unit, Vet, Race, Runtime Fuzz or Unicode pass is claimed. P10-2370 remains 6/7 (86%); P10-2371 remains 2/3 (67%).
+- Current main: 8385c3d832ed57d3e51292ccb5c52e7204b97650.
+- Committed canonical struct-field alignment for the MatchingRows implementation and its existing cancellation-boundary test file. The formatted source derives from successful formatter #2 artifact (source HEAD `cd0fd47725d1a0f8e98699cc217a2ff7d93ab15b`), which contains the corrected comparer result contract.
+- Removed `.github/workflows/temp-matching-rows-gofmt.yml`; no temporary formatting workflow is left in the repository.
+- Go #24833 (`50767088641`) is Pending with zero jobs. Runs #24830–#24832 were cancelled before jobs ran; stale formatter #4 is queued against older code. No exact-HEAD Unit, Vet, Race, Runtime Fuzz, or Unicode pass is claimed.
+- P10-2370 remains 6/7 (86%), awaiting final semantic review and executable gates. P10-2371 remains 2/3 (67%), awaiting exact-HEAD validation.
 
 
 

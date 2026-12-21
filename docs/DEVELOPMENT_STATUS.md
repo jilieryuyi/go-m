@@ -3294,3 +3294,10 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Formatter #1 succeeded but its artifact was produced from pre-fix commit `f0c2673629104345a64b1519d06e8155b28cf58e`; it does not contain the current comparer signature/regression state and was not applied. Do not reuse it as the current source.
 - Formatter #4 checks out current `main` at execution and formats both MatchingRows Go files before committing. Keep it until that run completes; then remove the temporary workflow and verify the resulting commit with Go CI.
 - No new Go source or tests added in this checkpoint. P10-2371 remains 2/3 implementation checkpoints (67%); gofmt and exact-HEAD quality gates remain open.
+
+### P10-2371 follow-up — MatchingRows formatting committed; temporary workflow removed (2026-12-21)
+
+- Committed canonical struct-field alignment for `runtime/table_matching_rows.go` and `runtime/table_matching_rows_cancel_boundary_test.go` in `f6cf8fcf977984076a4a282e48e6b1d9caab80e0`, then removed the temporary formatter workflow in `8385c3d832ed57d3e51292ccb5c52e7204b97650`.
+- The formatting was based on the successful formatter #2 artifact generated from `cd0fd47725d1a0f8e98699cc217a2ff7d93ab15b`, which already contained the corrected comparer result contract. The temporary workflow has been removed; no automation-only workflow remains.
+- Go #24833 (`50767088641`) targets current main `8385c3d832ed57d3e51292ccb5c52e7204b97650` and is Pending with zero jobs at inspection. Previous Go runs #24830–#24832 were cancelled before jobs ran; formatter #4 remains a stale queued run for an older commit and is not evidence for current main.
+- No exact-HEAD Unit, Vet, Race, Runtime Fuzz, or Unicode pass is claimed. P10-2371 implementation checkpoints: 2/3 (67%); the final checkpoint remains exact-HEAD quality-gate validation.
