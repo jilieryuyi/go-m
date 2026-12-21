@@ -236,6 +236,13 @@ func saveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(
 }
 
 func removeWALRetentionIntentTempIfOwnedV1(path string, expected os.FileInfo) error {
+	return removeWALRetentionIntentTempIfOwnedWithRenameV1(path, expected, os.Rename)
+}
+
+func removeWALRetentionIntentTempIfOwnedWithRenameV1(path string, expected os.FileInfo, renameFile func(string, string) error) error {
+	if renameFile == nil {
+		return fmt.Errorf("nil WAL retention intent quarantine rename operation")
+	}
 	if expected == nil {
 		return fmt.Errorf("missing WAL retention temp file identity")
 	}
