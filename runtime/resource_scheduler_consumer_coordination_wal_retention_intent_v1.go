@@ -44,6 +44,7 @@ type ResourceRecoveryTaskConsumerWALRetentionIntentV1 struct {
 	CheckpointRevision uint64 `json:"checkpoint_revision"`
 	SnapshotRevision uint64 `json:"snapshot_revision"`
 	ProofHash [32]byte `json:"proof_hash"`
+	WALPrefixHash [32]byte `json:"wal_prefix_hash,omitempty"`
 	// Anchor is the exact trust-boundary record to publish before unlinking.
 	// It is embedded in the immutable intent so recovery can recreate it.
 	Anchor ResourceRecoveryTaskConsumerWALRetentionAnchorV1 `json:"anchor,omitempty"`
@@ -64,6 +65,9 @@ func ValidateResourceRecoveryTaskConsumerWALRetentionIntentV1(intent ResourceRec
 	}
 	if intent.Anchor.Version != 0 {
 		if err := ValidateResourceRecoveryTaskConsumerWALRetentionAnchorV1(intent.Anchor); err != nil { return fmt.Errorf("invalid WAL retention intent anchor: %w", err) }
+		if intent.WALPrefixHash == ([32]byte{}) || intent.Anchor.WALPrefixHash != intent.WALPrefixHash {
+			return fmt.Errorf("WAL retention intent prefix digest does not match its Anchor")
+		}
 		if intent.Anchor.StreamID != intent.StreamID || intent.Anchor.ThroughSequence != intent.CheckpointThroughSequence ||
 			intent.Anchor.CheckpointRevision != intent.CheckpointRevision || intent.Anchor.SnapshotRevision != intent.SnapshotRevision ||
 			intent.Anchor.ManifestGeneration != intent.TargetManifestGeneration ||
@@ -104,7 +108,7 @@ func equalWALRetentionIntentIdentityV1(a, b ResourceRecoveryTaskConsumerWALReten
 	if a.RetentionID != b.RetentionID || a.StreamID != b.StreamID ||
 		a.SourceManifestGeneration != b.SourceManifestGeneration || a.TargetManifestGeneration != b.TargetManifestGeneration ||
 		a.SourceManifestHash != b.SourceManifestHash || a.TargetManifestHash != b.TargetManifestHash ||
-		a.CheckpointThroughSequence != b.CheckpointThroughSequence || a.CheckpointRevision != b.CheckpointRevision ||
+		a.CheckpointThroughSequence != b.CheckpointThroughSequence || a.WALPrefixHash != b.WALPrefixHash || a.CheckpointRevision != b.CheckpointRevision ||
 		a.SnapshotRevision != b.SnapshotRevision || a.ProofHash != b.ProofHash ||
 		a.Anchor != b.Anchor || !a.CreatedAt.Equal(b.CreatedAt) || len(a.Segments) != len(b.Segments) { return false }
 	for i := range a.Segments {
@@ -336,8 +340,9 @@ func WALRetentionIntentProofDigestV1(intent ResourceRecoveryTaskConsumerWALReten
 		CheckpointRevision uint64
 		SnapshotRevision uint64
 		ProofHash [32]byte
+		WALPrefixHash [32]byte
 		Segments []ResourceRecoveryTaskConsumerWALSegmentV1
 	}{intent.StreamID, intent.SourceManifestGeneration, intent.TargetManifestGeneration,
-		intent.SourceManifestHash, intent.TargetManifestHash, intent.CheckpointThroughSequence, intent.CheckpointRevision, intent.SnapshotRevision, intent.ProofHash, intent.Segments})
+		intent.SourceManifestHash, intent.TargetManifestHash, intent.CheckpointThroughSequence, intent.CheckpointRevision, intent.SnapshotRevision, intent.ProofHash, intent.WALPrefixHash, intent.Segments})
 	return sha256.Sum256(data)
 }
