@@ -2885,3 +2885,12 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - Verifies first Close exposes all current failures and retains both owners; retry closes only pending children, keeps the completed Equality diagnostic, and does not replay resolved attempt-local errors or completed cleanup.
 - No production changes or new test files. Exact-HEAD CI and executable Go validation pending.
 - Progress: 3/4 checkpoints (regression and plan/status committed; validation pending).
+
+## P10-2343 — Repair duplicate Equality test helper declaration (2026-12-21)
+
+- CI Run #24638 (run ID `50724782670`, commit `4531715`) Static analysis and race detector job failed during `go vet ./...`: `runtime/evaluator_value_equality_test.go:230:6: completedDiagnosticEqualityCloseIterator redeclared in this block`.
+- Traced the second package-level declaration to `runtime/evaluator_value_equality_staggered_cleanup_test.go`; the same helper already exists in `runtime/evaluator_value_equality_test.go`.
+- Removed only the redundant type and its methods from the staggered-cleanup test file. Existing tests continue to instantiate the shared package-level fixture; no production changes or new files.
+- The failure was observed on an older queued commit, but the duplicate declaration was confirmed to remain on current main and is fixed here.
+- gofmt and executable tests have not been run locally; exact-HEAD CI validation is pending.
+- Progress: 3/4 checkpoints (CI failure diagnosed and source fix committed; validation pending).

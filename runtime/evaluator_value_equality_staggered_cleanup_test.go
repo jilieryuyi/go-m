@@ -7,24 +7,6 @@ import (
 	"testing"
 )
 
-type completedDiagnosticEqualityCloseIterator struct {
-	calls    int
-	closeErr error
-}
-
-func (it *completedDiagnosticEqualityCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
-	return Value{}, false, nil
-}
-
-func (it *completedDiagnosticEqualityCloseIterator) Close() error {
-	it.calls++
-	return it.closeErr
-}
-
-func (it *completedDiagnosticEqualityCloseIterator) tableIteratorCleanupPending() bool {
-	return false
-}
-
 func TestValueEqualityCloseStaggeredChildRecovery(t *testing.T) {
 	completedErr := errors.New("completed equality cursor reported a diagnostic")
 	pendingErr := errors.New("other equality cursor cleanup is pending")

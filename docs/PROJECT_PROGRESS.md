@@ -6457,3 +6457,6 @@ P10-2293 follow-up — increased the Unit Tests checkout depth to 2 to ensure th
 P10-2294 — Added combined Group cleanup regression for nested equality and source child failures with independently retained reservations. Exact-HEAD validation pending.
 
 P10-2294 — Extended the existing Group cleanup retry test file with a complementary completed-nested-cleanup diagnostic case. The combined regressions now cover both pending nested cleanup recovery and completed nested cleanup diagnostics while the Group source independently retries. No new test file or production change. Exact-HEAD validation remains pending; project estimate unchanged at 43–53% (central 48%, low confidence).
+
+
+P10-2343 — Fixed the package-level duplicate test helper reported by CI #24638. `go vet ./...` had failed because `completedDiagnosticEqualityCloseIterator` was declared in both `evaluator_value_equality_test.go` and `evaluator_value_equality_staggered_cleanup_test.go`. Removed the redundant declaration and reused the existing fixture; no production behavior or test-file count changed. Exact-HEAD formatting, tests, and CI validation remain pending. Whole-project estimate unchanged at 43–53% (central 48%, low confidence).

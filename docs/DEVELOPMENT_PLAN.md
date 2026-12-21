@@ -4383,3 +4383,11 @@ See `docs/P10-2294.md`.
 - [x] Assert the second Close retries only pending children, preserves the completed Equality diagnostic, and drops resolved attempt-local errors.
 - [ ] Run gofmt, focused Group/Equality tests, runtime/full tests, Vet, Race, Fuzz, Unicode, and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (cross-layer regression and plan committed; executable validation pending).
+
+## P10-2343 — Remove duplicate Equality cleanup test helper (2026-12-21)
+
+- [x] Inspect the queued CI Static analysis and race detector failure and identify the package-level type redeclaration.
+- [x] Reuse the existing `completedDiagnosticEqualityCloseIterator` fixture from `runtime/evaluator_value_equality_test.go` in the staggered-cleanup regressions.
+- [x] Remove the redundant helper declaration without changing test behavior or adding files.
+- [ ] Run gofmt, focused Equality tests, runtime/full tests, Vet, Race, Fuzz, Unicode, and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (CI-confirmed compile/vet issue corrected in source; executable validation pending).
