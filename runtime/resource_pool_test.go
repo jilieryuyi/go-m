@@ -2076,3 +2076,51 @@ func TestResourceLeaseReleaseRetainsMissingCleanupForRepair(t *testing.T) {
 		t.Fatalf("stats after repaired cleanup = %+v", stats)
 	}
 }
+
+
+func TestResourceLeaseReleaseMissingCleanupWithMultipleLeases(t *testing.T) {
+	pool := NewResourcePool()
+	factory := func(context.Context) (any, func(context.Context) error, error) {
+		return "shared", func(context.Context) error { return nil }, nil
+	}
+	first, _, err := pool.Acquire(context.Background(), "shared", factory)
+	if err != nil { t.Fatal(err) }
+	second, _, err := pool.Acquire(context.Background(), "shared", factory)
+	if err != nil { t.Fatal(err) }
+
+	pool.mu.Lock()
+	entry := pool.entries["shared"]
+	entry.cleanup = nil
+	pool.mu.Unlock()
+
+	for i, lease := range []*ResourceLease{first, second} {
+		err := lease.Release(context.Background())
+		if err == nil || !strings.Contains(err.Error(), "has active leases but no cleanup callback") {
+			t.Fatalf("Release %d error = %v, want missing-callback invariant", i+1, err)
+		}
+		stats := pool.Stats()
+		wantActive := 1 - i
+		wantFailed := i
+		if stats.ActiveLeases != wantActive || stats.FailedCleanup != wantFailed || stats.Entries != 1 {
+			t.Fatalf("stats after release %d = %+v, want active=%d failed=%d entries=1", i+1, stats, wantActive, wantFailed)
+		}
+	}
+
+	if entry.failed == nil || !strings.Contains(entry.failed.Error(), "cleanup callback is missing") ||
+		strings.Contains(entry.failed.Error(), "active leases") {
+		t.Fatalf("final retained failure = %v, want current repair diagnostic without stale lease count", entry.failed)
+	}
+	if err := pool.Validate(); err == nil || !strings.Contains(err.Error(), "has failed cleanup but no cleanup callback") {
+		t.Fatalf("Validate error = %v, want retained missing-callback invariant", err)
+	}
+
+	pool.mu.Lock()
+	entry.cleanup = func(context.Context) error { return nil }
+	pool.mu.Unlock()
+	if err := pool.RetryCleanup(context.Background(), "shared"); err != nil {
+		t.Fatalf("RetryCleanup after callback repair: %v", err)
+	}
+	if stats := pool.Stats(); stats.Entries != 0 || stats.ActiveLeases != 0 || stats.FailedCleanup != 0 {
+		t.Fatalf("stats after recovery = %+v, want empty pool", stats)
+	}
+}
