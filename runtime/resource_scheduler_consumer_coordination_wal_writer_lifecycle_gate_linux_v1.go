@@ -36,19 +36,31 @@ func acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateWithHookV1(directo
 	if !ok || dirStat.Uid != uint32(os.Geteuid()) {
 		return nil, fmt.Errorf("WAL directory must be owned by the effective user")
 	}
+	dirFD, err := syscall.Open(directory, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return nil, fmt.Errorf("open pinned WAL directory: %w", err)
+	}
+	dirFile := os.NewFile(uintptr(dirFD), directory)
+	pinnedDir, err := dirFile.Stat()
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("stat pinned WAL directory: %w", err), dirFile.Close())
+	}
+	if !os.SameFile(dirInfo, pinnedDir) {
+		return nil, errors.Join(fmt.Errorf("WAL directory changed while pinning"), dirFile.Close())
+	}
 	if afterDirectoryStat != nil {
 		if err := afterDirectoryStat(); err != nil {
-			return nil, fmt.Errorf("run WAL directory validation hook: %w", err)
+			return nil, errors.Join(fmt.Errorf("run WAL directory validation hook: %w", err), dirFile.Close())
 		}
 	}
 	path := filepath.Join(directory, resourceRecoveryTaskConsumerWALWriterLifecycleGateNameV1)
-	fd, err := syscall.Open(path, syscall.O_CREAT|syscall.O_RDWR|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0600)
+	fd, err := syscall.Openat(dirFD, resourceRecoveryTaskConsumerWALWriterLifecycleGateNameV1, syscall.O_CREAT|syscall.O_RDWR|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0600)
 	if err != nil {
-		return nil, fmt.Errorf("open WAL writer lifecycle gate: %w", err)
+		return nil, errors.Join(fmt.Errorf("open WAL writer lifecycle gate relative to pinned directory: %w", err), dirFile.Close())
 	}
 	file := os.NewFile(uintptr(fd), path)
 	fail := func(cause error) (func() error, error) {
-		return nil, errors.Join(cause, file.Close())
+		return nil, errors.Join(cause, file.Close(), dirFile.Close())
 	}
 	info, err := file.Stat()
 	if err != nil {
@@ -91,13 +103,14 @@ func acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateWithHookV1(directo
 		_ = syscall.Flock(fd, syscall.LOCK_UN)
 		return fail(fmt.Errorf("sync WAL writer lifecycle gate: %w", err))
 	}
-	if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(directory); err != nil {
+	if err := dirFile.Sync(); err != nil {
 		_ = syscall.Flock(fd, syscall.LOCK_UN)
-		return fail(fmt.Errorf("sync WAL writer lifecycle gate directory: %w", err))
+		return fail(fmt.Errorf("sync pinned WAL writer lifecycle gate directory: %w", err))
 	}
 	return func() error {
 		unlockErr := syscall.Flock(fd, syscall.LOCK_UN)
 		closeErr := file.Close()
-		return errors.Join(unlockErr, closeErr)
+		dirCloseErr := dirFile.Close()
+		return errors.Join(unlockErr, closeErr, dirCloseErr)
 	}, nil
 }
