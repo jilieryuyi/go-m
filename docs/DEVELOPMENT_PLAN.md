@@ -3009,8 +3009,8 @@
 
 - [x] Audit recovery-time quarantine operations after P10-2708/P10-2709: the generic finalizer still resolves quarantine paths repeatedly for ReadDir, Lstat, Open, rename, sync and directory retirement, leaving parent-path replacement windows even though final removal performs an identity check.
 - [x] Inspect the existing Linux directory-handle abstraction: it pins a directory inode and supports no-follow descriptor-relative open, sync, and rename-exchange, but exposes no descriptor-relative unlink/empty-directory retirement operation; the generic path implementation must remain portable.
-- [ ] Define a minimal platform boundary for pinned quarantine-directory operations, including no-follow open, identity-checked candidate access, namespace mutation, durability sync, and safe close/error propagation. Do not assume unlinkat alone proves the expected inode is the one removed.
-- [ ] Implement the Linux descriptor-relative path and a conservative portable fallback; preserve unexpected replacement entries and never delete an unverified path target.
-- [ ] Add deterministic substitution regressions to the existing WAL retention finalizer test file for replacement between directory discovery, candidate verification, and cleanup. Avoid a new test file.
-- [ ] Run gofmt, focused WAL recovery tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; resolve actionable failures.
-- Status: 2/6 checkpoints complete (33%); race windows and current platform abstraction are mapped, implementation and executable validation remain open.
+- [x] Add a Linux pinned-parent primitive for empty quarantine retirement: no-follow `openat`, expected inode verification, emptiness check through the pinned child descriptor, parent `flock`/private-directory policy, and descriptor-relative `unlinkat(AT_REMOVEDIR)`. The operation deliberately documents that advisory locking does not constrain non-cooperating same-privilege writers.
+- [ ] Wire the primitive into finalizer recovery/cleanup without bypassing injectable failure seams; add a conservative portable implementation that preserves existing behavior and error injection.
+- [x] Add deterministic Linux regressions in the existing directory-handle test file for parent-path replacement, child inode replacement, and non-empty directory preservation. No new test file.
+- [ ] Add recovery integration regressions in the existing WAL retention finalizer test file; run gofmt, focused tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; resolve actionable failures.
+- Status: 4/7 checkpoints complete (57%); Linux primitive and focused tests are committed, finalizer integration and executable validation remain open.
