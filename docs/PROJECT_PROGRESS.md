@@ -1324,3 +1324,4 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Finalizer now verifies the moved inode's immutable size/SHA-256 after quarantine rename, closing same-inode content mutation before unlink.
 - Retries recover matching selected segments stranded in quarantine after a crash between rename and unlink; unrelated quarantine entries and digest-mismatched content are preserved. Quarantine and parent directory namespace updates are synchronized.
 - Regressions are colocated in the existing Finalizer test file; no new test file. Formatting, Go tests, Race, Vet and exact-HEAD CI remain unverified. P10-2688: 5/6 (83%).
+- Durability ordering was tightened: sync both sides of the quarantine move before unlink, then sync the quarantine directory after unlink and the parent after quarantine retirement; retries sync an empty leftover quarantine before removing it.
