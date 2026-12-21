@@ -34,12 +34,12 @@ func (s *EvaluationSession) ExecuteIncrementalPlanBetweenSessions(
 }
 
 type IncrementalExecutionReport struct {
-	Steps []IncrementalStepStatus
-	Results map[semantic.MemberIdentity]IncrementalMemberResult
+	Steps     []IncrementalStepStatus
+	Results   map[semantic.MemberIdentity]IncrementalMemberResult
 	Completed int
-	Failed int
-	Blocked int
-	Canceled int
+	Failed    int
+	Blocked   int
+	Canceled  int
 }
 
 // ExecuteIncrementalPlan evaluates all runnable SCC steps with bounded
@@ -71,11 +71,20 @@ func (s *EvaluationSession) ExecuteIncrementalPlan(ctx context.Context, plan Inc
 	if err := ValidateIncrementalExecutionPlanForSession(plan, s); err != nil {
 		return report, err
 	}
+	// Invalidate the complete plan before any worker can initialize the shared
+	// section thunk. Per-step invalidation inside evaluateIncrementalStep is
+	// still required for its standalone public entry point, but is too late to
+	// order multiple workers' cache removals against the first initialization.
+	s.excludeIncrementalPlanMembers(plan)
 	if maxWorkers <= 0 {
 		maxWorkers = goruntime.GOMAXPROCS(0)
-		if maxWorkers < 1 { maxWorkers = 1 }
+		if maxWorkers < 1 {
+			maxWorkers = 1
+		}
 	}
-	if maxWorkers > len(plan.Steps) { maxWorkers = len(plan.Steps) }
+	if maxWorkers > len(plan.Steps) {
+		maxWorkers = len(plan.Steps)
+	}
 	if maxWorkers == 0 {
 		report.Steps = NewIncrementalExecutionTracker(plan).Snapshot()
 		// An empty plan has no work to launch, but cancellation remains part
@@ -85,9 +94,9 @@ func (s *EvaluationSession) ExecuteIncrementalPlan(ctx context.Context, plan Inc
 
 	tracker := NewIncrementalExecutionTracker(plan)
 	type outcome struct {
-		index int
+		index   int
 		results []IncrementalMemberResult
-		err error
+		err     error
 	}
 	outcomes := make(chan outcome, len(plan.Steps))
 	running := 0
@@ -101,7 +110,7 @@ func (s *EvaluationSession) ExecuteIncrementalPlan(ctx context.Context, plan Inc
 			// EvaluationContext is intentionally per-step, not shared by workers.
 			evalContext := NewEvaluationContextWithContext(ctx)
 			results, err := s.evaluateIncrementalStep(plan, index, evalContext, false)
-			outcomes <- outcome{index:index, results:results, err:err}
+			outcomes <- outcome{index: index, results: results, err: err}
 		}()
 	}
 
@@ -110,13 +119,19 @@ func (s *EvaluationSession) ExecuteIncrementalPlan(ctx context.Context, plan Inc
 			for running < maxWorkers {
 				// Cancellation may arrive after entering this scheduling pass.
 				// Re-check before every claim so no new work starts after cancel.
-				if ctx.Err() != nil { break }
+				if ctx.Err() != nil {
+					break
+				}
 				index, ok := tracker.StartNext()
-				if !ok { break }
+				if !ok {
+					break
+				}
 				launch(index)
 			}
 		}
-		if running == 0 { break }
+		if running == 0 {
+			break
+		}
 		completed := <-outcomes
 		running--
 		// A worker may finish successfully just as the caller cancels. Treat
@@ -128,10 +143,14 @@ func (s *EvaluationSession) ExecuteIncrementalPlan(ctx context.Context, plan Inc
 		if completed.err != nil {
 			if ctx.Err() != nil {
 				_ = tracker.Cancel(completed.index, ctx.Err())
-				if firstErr == nil { firstErr = ctx.Err() }
+				if firstErr == nil {
+					firstErr = ctx.Err()
+				}
 			} else {
 				_ = tracker.Fail(completed.index, completed.err)
-				if firstErr == nil { firstErr = completed.err }
+				if firstErr == nil {
+					firstErr = completed.err
+				}
 			}
 		} else {
 			// Publishing results is the commit point for this SCC. Do not expose
@@ -139,7 +158,9 @@ func (s *EvaluationSession) ExecuteIncrementalPlan(ctx context.Context, plan Inc
 			// transition; otherwise the report could contain results for a step
 			// that is not recorded as completed.
 			if err := tracker.Complete(completed.index); err != nil {
-				if firstErr == nil { firstErr = err }
+				if firstErr == nil {
+					firstErr = err
+				}
 			} else {
 				// The tracker transition is the SCC commit point. Publish the
 				// session cache and report only after it accepts completion.
@@ -149,7 +170,9 @@ func (s *EvaluationSession) ExecuteIncrementalPlan(ctx context.Context, plan Inc
 				}
 			}
 		}
-		if ctx.Err() != nil && firstErr == nil { firstErr = ctx.Err() }
+		if ctx.Err() != nil && firstErr == nil {
+			firstErr = ctx.Err()
+		}
 	}
 	if startedAny && ctx.Err() != nil {
 		tracker.CancelUnstarted(ctx.Err())
@@ -157,12 +180,18 @@ func (s *EvaluationSession) ExecuteIncrementalPlan(ctx context.Context, plan Inc
 	report.Steps = tracker.Snapshot()
 	for _, step := range report.Steps {
 		switch step.State {
-		case IncrementalStepCompleted: report.Completed++
-		case IncrementalStepFailed: report.Failed++
-		case IncrementalStepBlocked: report.Blocked++
-		case IncrementalStepCanceled: report.Canceled++
+		case IncrementalStepCompleted:
+			report.Completed++
+		case IncrementalStepFailed:
+			report.Failed++
+		case IncrementalStepBlocked:
+			report.Blocked++
+		case IncrementalStepCanceled:
+			report.Canceled++
 		}
 	}
-	if firstErr == nil && ctx.Err() != nil { firstErr = ctx.Err() }
+	if firstErr == nil && ctx.Err() != nil {
+		firstErr = ctx.Err()
+	}
 	return report, firstErr
 }
