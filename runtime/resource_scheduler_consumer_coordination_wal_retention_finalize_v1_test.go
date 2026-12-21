@@ -1748,7 +1748,8 @@ func TestWALRetentionRecoveryPreservesCandidatesWhenDirectoryBecomesSymlinkV1(t 
 	if readErr != nil || !bytes.Equal(gotExternal, external) {
 		t.Fatalf("external target was changed by recovery: data=%q err=%v", gotExternal, readErr)
 	}
-	if _, statErr := os.Lstat(quarantineDir); !errors.Is(statErr, os.ErrNotExist) {
-		t.Fatalf("temporary symlink was not safely retired: %v", statErr)
+	symlinkInfo, statErr := os.Lstat(quarantineDir)
+	if statErr != nil || symlinkInfo.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("substituted parent symlink should remain untouched: info=%v err=%v", symlinkInfo, statErr)
 	}
 }
