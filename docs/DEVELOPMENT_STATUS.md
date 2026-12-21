@@ -1,3 +1,7 @@
+## P10-2295 — Join cleanup-state probe panic recovery (2026-12-21)
+
+Added `TestStreamJoinRetainsChildWhenCleanupStateProbePanics` to the existing Join reservation/Close retry test file. The regression injects a one-time panic from the child's optional cleanup-state method after its first Close error. It verifies the Join retains the child and reports both diagnostics, retries the child on the next Close, clears the transient probe panic after the state query recovers, preserves the completed retry diagnostic, and does not replay cleanup on terminal Close. Source inspection confirms the existing safe probe helper treats a panic as pending. The test has not been executed; exact-HEAD validation remains pending.
+
 ## P10-2294 — Nested Group cleanup composition (2026-12-21)\n\nAdded a combined regression to the existing Group close reservation test file. It composes a retryable nested equality cursor, the Group source child, and separate nested/outer retained reservations. The first Close must preserve both pending cleanup chains while releasing the independent outer reservation; the second Close must retry each pending chain exactly once and release the nested reservation. Exact-HEAD test execution is pending.\n\n## P10-2293 follow-up — shallow checkout parent availability
 
 Set the Unit Tests checkout depth to 2 so the changed-file formatting diff can resolve `HEAD^1` for push and PR merge commits. Exact-HEAD validation pending.

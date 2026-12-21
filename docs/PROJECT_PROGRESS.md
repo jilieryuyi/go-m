@@ -1,3 +1,7 @@
+P10-2295 — Join cleanup-state probe panic recovery
+
+Added a targeted Join lifecycle regression for a panic in an optional child cleanup-state probe. This strengthens resource-ownership and retry diagnostics coverage without adding a new test file or changing production behavior. It does not justify increasing the whole-project compatibility estimate: retain 43–53% (central 48%, low confidence) until broad conformance evidence and the complete exact-HEAD validation matrix are available.
+
 P10-2204 — Generic unification shape walker cycle guard
 
 Fixed `genericUnificationCallbackShapePath` to track active type-pointer pairs and skip revisited pairs, preventing infinite recursion on recursive record/list generic graphs. The semantic test suite now completes in about 11 seconds. Local validation: `gofmt -w`, `go test ./semantic/ -count=1 -timeout 90s` passed, `go test -race ./semantic/ -count=1 -timeout 120s` passed, `go vet ./...` passed. `runtime` package still has pre-existing failures confirmed on clean HEAD. Whole-project estimate remains 43–53% (central 48%, low confidence).

@@ -1,4 +1,13 @@
-## P10-2294 — Nested Group equality/source cleanup composition\n\n- [x] Add a combined regression in the existing Group close retry test file for nested equality cursor cleanup and Group source cleanup failing independently while each owns a retained reservation.\n- [ ] Verify the nested and outer reservations remain independently owned after the first Close, then both cleanup chains recover without replaying completed work.\n- [ ] Run exact-HEAD gofmt, focused tests, full Unit Tests, Vet, Race, and Fuzz CI; repair any failures.\n- Status: 1/3 checkpoints complete (33%); regression added, execution pending.\n\nSee `docs/P10-2294.md`.\n\n## P10-2293 — Align formatting gate with changed Go files
+## P10-2295 — Join cleanup-state probe panic recovery
+
+- [x] Trace Join child-close handling through `closeTableIteratorOnceAttempt` and `tableIteratorCleanupPendingSafely`; confirm a panic in the optional cleanup-state probe is conservatively treated as pending and reported without dropping the child owner.
+- [x] Add `TestStreamJoinRetainsChildWhenCleanupStateProbePanics` to the existing `runtime/table_join_reservation_close_retry_test.go`; verify the first probe panic preserves ownership, the next Close retries exactly once, the transient panic is cleared, and the completed diagnostic remains cached without replay.
+- [ ] Run gofmt, focused Join cleanup tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI; repair any failures.
+- Status: 2/3 checkpoints complete (67%); regression committed, executable validation pending.
+
+See `docs/P10-2295.md`.
+
+## P10-2294 — Nested Group equality/source cleanup composition\n\n- [x] Add a combined regression in the existing Group close retry test file for nested equality cursor cleanup and Group source cleanup failing independently while each owns a retained reservation.\n- [x] Verify the nested and outer reservations remain independently owned after the first Close, then both cleanup chains recover without replaying completed work.\n- [ ] Run exact-HEAD gofmt, focused tests, full Unit Tests, Vet, Race, and Fuzz CI; repair any failures.\n- Status: 2/3 checkpoints complete (67%); both ownership/retry regressions are committed, execution pending.\n\nSee `docs/P10-2294.md`.\n\n## P10-2293 — Align formatting gate with changed Go files
 
 - [x] Inspect #24492 Unit Tests logs and confirm the repository-wide gofmt check rejects many unchanged baseline files.
 - [x] Scope the gofmt gate to Go files changed in the current commit/PR diff, preserving formatting enforcement for submitted code.
