@@ -4746,8 +4746,9 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Review NestedJoin join-kind and cancellation coverage; existing right-anti path emits unmatched right rows through the right-only synthetic-left-row branch, and existing tests cover join-kind semantics.
 - [x] Account for each per-left-row matches slice capacity before growth, using the existing index working-set reservation and overflow-checked append estimator.
 - [x] Release the temporary match-slice charge immediately after the nested Table constructor adopts its own detached row storage; failures continue through the enclosing reservation rollback.
+- [x] Cover both LeftAnti and RightAnti discarded match staging with multi-match rows and a per-left-row budget regression in the existing initialization/retry test file.
 - [ ] Run focused NestedJoin tests and full unit/race/vet/fuzz/Unicode quality gates on one exact HEAD.
-- Status: 3/4 checkpoints complete (75%); implementation committed, validation pending runner execution. No tests claimed passed.
+- Status: 4/5 implementation and regression checkpoints complete (80%); exact-HEAD validation pending runner execution. No tests claimed passed.
 
 
 ### P10-2375 checkpoint — LeftAnti discarded match staging
@@ -4757,3 +4758,11 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - Commit: 23027437e23710481c10837cfc82d527551defe8 (test only).
 - CI for the preceding source commit 189d786772269b1b52ca790014f98a6e98b09e14, run #24854 (50773096147), was Pending with no jobs at inspection. The new test has not been executed locally in this environment; the workflow triggered by the documentation checkpoint must be inspected on its exact final HEAD.
 - P10-2375: implementation and RightAnti/LeftAnti regression coverage committed; exact-HEAD focused, Unit, Vet, Race, Fuzz, and pinned Unicode validation remain open. Do not claim the task verified.
+
+
+### P10-2375 exact-HEAD checkpoint — anti-join staging coverage (2026-12-21)
+
+- Final regression fixture covers both JoinKindLeftAnti and JoinKindRightAnti with two matching right rows per left row. Each test calibrates the one-row minimum budget, then verifies four left rows succeed with only the additional retained left-snapshot bytes; match-slice capacity growth is therefore exercised as well as per-row refund.
+- Tests remain consolidated in runtime/table_nested_join_initialization_retry_test.go. The temporary extra row added to the unrelated invocation-local-index test fixture was reverted; its original single-row setup is preserved.
+- Test commits: 23027437e23710481c10837cfc82d527551defe8, e4e8aa1b9e1b5ecbc9ae7dee55b02c42a06857f8, and corrective fixture commit f2fc37b78230c252d772fb7b9ec2d38bca822a99.
+- Exact HEAD f2fc37b78230c252d772fb7b9ec2d38bca822a99: Go run #24858 (50774206959) is Pending with zero jobs. No focused or full test execution is evidenced. P10-2375 is 4/5 (80%) implementation/coverage; verification remains open.

@@ -3377,3 +3377,10 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Existing RightAnti coverage and new LeftAnti coverage now exercise both anti-join variants that discard candidate match slices; test organization remains consolidated.
 - Test commit: 23027437e23710481c10837cfc82d527551defe8. No local test execution is claimed.
 - Preceding source HEAD 189d786772269b1b52ca790014f98a6e98b09e14 had Go run #24854 (50773096147) Pending with zero jobs. The exact final HEAD must obtain actual runner steps and pass every required quality gate before P10-2375 or Issue #3 is marked complete.
+
+
+### P10-2375 exact-HEAD CI checkpoint (2026-12-21)
+
+- main HEAD: f2fc37b78230c252d772fb7b9ec2d38bca822a99. Anti-join budget tests now cover both LeftAnti and RightAnti with two matching right rows per left row; all cases are in the existing runtime/table_nested_join_initialization_retry_test.go.
+- Go run #24858 (50774206959) targets this exact HEAD and is Pending; Jobs API reports total_count=0 and jobs=[]. No runner, executed steps, test results, or artifacts are available. This is not a source-test pass and does not establish the root cause of dispatch delay.
+- P10-2375 implementation/regression coverage: 4/5 (80%). Focused tests and all mandatory exact-HEAD gates remain unverified. Continue development without weakening gates; investigate runner allocation under Issue #2.
