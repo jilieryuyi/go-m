@@ -357,3 +357,40 @@ func TestTableLineageGraphValidateRejectsEmptySourcePathSegment(t *testing.T) {
 		t.Fatalf("expected empty source-path segment error, got %v", err)
 	}
 }
+
+// TestTraceTableLineageGraphPreservesValidSourcesWhenOneBranchIsStale
+// keeps valid multi-input provenance while marking the output incomplete.
+func TestTraceTableLineageGraphPreservesValidSourcesWhenOneBranchIsStale(t *testing.T) {
+	left, err := NewTable([]TableColumn{{Name: "left_value"}}, nil)
+	if err != nil { t.Fatal(err) }
+	right, err := NewTable([]TableColumn{{Name: "right_value"}}, nil)
+	if err != nil { t.Fatal(err) }
+	left.columnLineage = []ColumnLineage{{OutputName: "left_value", SourceName: "legacy_source"}}
+
+	output, err := NewTable([]TableColumn{{Name: "out"}}, nil)
+	if err != nil { t.Fatal(err) }
+	output.planOperation = "PartiallyStaleMultiInputProjection"
+	output.planSources = []*Table{left, right}
+	output.columnLineage = []ColumnLineage{{
+		OutputName: "out",
+		SourceName: "legacy_source",
+		Sources: []ColumnLineageSource{
+			{InputIndex: 0, ColumnName: "left_value"},
+			{InputIndex: 1, ColumnName: "missing_right_value"},
+		},
+	}}
+
+	graph, err := output.TraceTableLineageGraph()
+	if err != nil { t.Fatalf("trace partially stale multi-input graph: %v", err) }
+	if len(graph.Edges) != 1 || graph.Edges[0].SourceInputIndex != 0 ||
+		graph.Edges[0].To != "n0.0::left_value" {
+		t.Fatalf("valid dependency was discarded: %#v", graph.Edges)
+	}
+	if len(graph.Nodes) == 0 || !graph.Nodes[0].Unresolved {
+		t.Fatalf("stale branch must mark the output unresolved: %#v", graph.Nodes)
+	}
+	if err := graph.Validate(); err != nil {
+		t.Fatalf("partially resolved table graph is invalid: %v", err)
+	}
+}
+

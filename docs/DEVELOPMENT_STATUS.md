@@ -3252,3 +3252,10 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Added regression coverage to the existing `runtime/table_lineage_graph_test.go`; no new test file created.
 - CI #24821 for the prior HEAD was Pending with no Jobs at inspection. No local Go tests or gofmt are claimed; this commit will receive a new CI run.
 - P10-2370 remains 5/7 (71%). Remaining work includes additional lineage cancellation/error propagation and exact-HEAD Unit/Vet/Race/Fuzz/Unicode validation.
+
+### P10-2370 follow-up — preserve valid branches in table-wide lineage graphs (2026-12-21)
+
+- Found the corresponding stale-alias fallback still present in `TraceTableLineageGraphWithOptions`: when one declared multi-input source was stale, the table-wide graph could follow a single legacy alias and return early, dropping its valid sibling dependencies. The per-column graph had already been corrected, so the two public graph APIs could disagree.
+- Restricted alias fallback to legacy mappings with no declared `Sources`; explicit multi-input mappings now pass through the branch-by-branch resolver, retaining valid edges and marking the output unresolved for missing branches.
+- Added the regression to the existing `runtime/table_lineage_graph_table_test.go`; no new test file. Validation and exact-HEAD CI remain pending. P10-2370 implementation checkpoints: 6/7 (86%); final semantic review and executable quality gates remain open.
+- Base HEAD: `130b674e037226b7d6d87eddf4fa4912e0483ae5`. Run #24822 targets that HEAD and is Pending with zero jobs at this inspection; no test pass is claimed.

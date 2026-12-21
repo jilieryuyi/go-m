@@ -148,9 +148,10 @@ func (t *Table) TraceTableLineageGraphWithOptions(options LineageTraceOptions) (
 			if _, err := visit(child, sourceColumn, depth+1, childPath); err != nil { return err }
 			return nil
 		}
-		if mapping != nil && !lineageMappingResolvesInChildren(node, *mapping) {
-			// Identity operators copy upstream provenance verbatim, so a mapping
-			// can name a source its input no longer exposes under that name.
+		if mapping != nil && len(mapping.Sources) == 0 && !lineageMappingResolvesInChildren(node, *mapping) {
+ 			// Identity operators copy legacy single-source provenance verbatim,
+			// so a mapping can name a source its input no longer exposes. Multi-
+			// source mappings are handled branch by branch below.
 			// Follow the input column that carries the same provenance.
 			if inputIndex, sourceColumn, ok := lineageAliasInput(node, *mapping); ok {
 				if err := addEdge(inputIndex, sourceColumn, lineageMappingSourcePath(*mapping), requestedPath); err != nil { return "", err }
