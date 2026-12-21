@@ -159,3 +159,98 @@ func TestGroupFilterProjectDistinctRetriesTransientSourceClose(t *testing.T) {
 		t.Fatalf("repeated Close replayed source work: Next=%d Close=%d, want 1/2", source.nextCalls, source.closeCalls)
 	}
 }
+
+
+type p2324RepeatedFailurePipelineSource struct {
+	row                   Value
+	nextCalls             int
+	closeCalls            int
+	closeFailuresRemaining int
+}
+
+func (it *p2324RepeatedFailurePipelineSource) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if it.nextCalls == 1 {
+		return it.row, true, nil
+	}
+	return Value{}, false, nil
+}
+
+func (it *p2324RepeatedFailurePipelineSource) Close() error {
+	it.closeCalls++
+	if it.closeFailuresRemaining > 0 {
+		it.closeFailuresRemaining--
+		return errors.New("P10-2324 pipeline source cleanup remains pending")
+	}
+	return nil
+}
+
+// P10-2324 exercises repeated cleanup failures through the complete
+// Group -> Filter -> Project -> Distinct API pipeline. The root must preserve
+// the child chain through both failed attempts and detach it only on success.
+func TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures(t *testing.T) {
+	source := &p2324RepeatedFailurePipelineSource{
+		row:                    mustRecord(t, RecordField{Name: "region", Value: TextValue("North")}),
+		closeFailuresRemaining: 2,
+	}
+	table, err := NewLazyTable([]TableColumn{{Name: "region", TypeName: "text"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	grouped, err := table.GroupLocalStreaming([]string{"region"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	predicate := FunctionValue(&NativeFunction{
+		Name: "P2324KeepGroup",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) { return LogicalValue(true), nil },
+	})
+	filtered, err := grouped.SelectRowsLazy(predicate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projected, err := filtered.SelectColumnsLazy([]string{"region"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	distinct, err := projected.DistinctLazy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := distinct.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || !ok {
+		t.Fatalf("first Next=(ok=%t, err=%v), want pipeline row", ok, err)
+	}
+	for attempt := 1; attempt <= 2; attempt++ {
+		err := iterator.Close()
+		if err == nil || !strings.Contains(err.Error(), "P10-2324 pipeline source cleanup remains pending") {
+			t.Fatalf("Close attempt %d=%v, want pending source cleanup error", attempt, err)
+		}
+		if source.closeCalls != attempt {
+			t.Fatalf("source Close calls after attempt %d=%d, want %d", attempt, source.closeCalls, attempt)
+		}
+		if source.nextCalls != 1 {
+			t.Fatalf("source Next calls after attempt %d=%d, want 1", attempt, source.nextCalls)
+		}
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("third Close=%v, want successful cleanup after two failures", err)
+	}
+	if source.closeCalls != 3 || source.nextCalls != 1 {
+		t.Fatalf("source calls after recovery: Next=%d Close=%d, want 1/3", source.nextCalls, source.closeCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("terminal Close=%v, want idempotent success", err)
+	}
+	if source.closeCalls != 3 || source.nextCalls != 1 {
+		t.Fatalf("terminal Close replayed source work: Next=%d Close=%d, want 1/3", source.nextCalls, source.closeCalls)
+	}
+}
