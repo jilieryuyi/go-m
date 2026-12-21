@@ -52,6 +52,11 @@ func TestLocalGroupPreservesCompletedEqualityDiagnosticWhileSourceRetries(t *tes
 			rightTableIterator: equalityRetry,
 		}},
 	}
+	reservationContext := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	reservation := newRetainedByteReservation(reservationContext)
+	if err := reservation.Reserve(24); err != nil {
+		t.Fatalf("reserve LocalGroup checkpoint bytes: %v", err)
+	}
 	iterator := &localGroupStreamingIterator{
 		inputColumns: []TableColumn{{Name: "region", TypeName: "text"}},
 		keys: []string{"region"},
@@ -67,6 +72,8 @@ func TestLocalGroupPreservesCompletedEqualityDiagnosticWhileSourceRetries(t *tes
 		inner: source,
 		stats: newTableExecutionStats(),
 		nodeID: "local-group-nested-cleanup",
+		resourceContext: reservationContext,
+		retainedReservation: reservation,
 	}
 
 	firstErr := iterator.Close()
@@ -83,6 +90,10 @@ func TestLocalGroupPreservesCompletedEqualityDiagnosticWhileSourceRetries(t *tes
 		iterator.candidate.IsValid() || iterator.hasCandidate || iterator.candidateKeys != nil ||
 		iterator.candidateKeysReady || iterator.stats != nil || iterator.nodeID != "" {
 		t.Fatal("first Close retained LocalGroup plan or row-checkpoint references while nested cleanup was pending")
+	}
+	if iterator.retainedReservation != nil || reservationContext.BytesConsumed() != 0 {
+		t.Fatalf("first Close retained independent byte reservation: token=%v bytes=%d",
+			iterator.retainedReservation, reservationContext.BytesConsumed())
 	}
 	if completed.calls != 1 || equalityRetry.calls != 1 || source.calls != 1 {
 		t.Fatalf("first Close calls: completed=%d equalityRetry=%d source=%d, want 1/1/1",
