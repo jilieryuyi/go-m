@@ -3354,3 +3354,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 
 - The planning/status update moved `main` to `ef4b98c3e45859b26abfe489dd36a05bee12fa02`. Go #24845 (`50770948497`) targeted that exact SHA but remained Pending with zero Jobs and no check-run records. No quality gate executed.
 - This atomic documentation follow-up advances `main` once more and will trigger a fresh workflow; the resulting exact-HEAD run must be polled independently. No local repository checkout is available, so no local test result is claimed.
+
+
+## P10-2374 — Lazy records terminal source cleanup (2026-12-21)
+
+- Commit `792437a2a8fe191b1fd32dd5d134dc2885a4b6e4` clears the retained source-list Value and schema slice when `recordsTableIterator` reaches EOF, is explicitly closed, or enters a non-transient terminal error. Transient errors keep state for retry.
+- Regression tests are consolidated in `runtime/table_from_records_lazy_test.go`, covering EOF, repeated Close, and terminal invalid-row cleanup. Existing 64-row wide-schema budget, transient budget/cancellation retry, and lazy-vs-materialized accounting tests remain in that same file.
+- The source change and tests are committed; no test command has been executed locally or by Actions for this commit. Exact-HEAD Go run #24848 is Pending; job dispatch is still not evidenced.
+- P10-2374: 3/4 checkpoints (75%); verification remains open. Issue #3 stays open until all required quality gates pass on one exact HEAD.

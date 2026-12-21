@@ -6576,3 +6576,10 @@ Lineage execution-schedule checkpoint (2026-12-21): corrected cached-intermediat
 
 
 P10-2373 dispatch follow-up (2026-12-21): After the three planning/status commits, Go run #24845 (`50770948497`) for `ef4b98c3e45859b26abfe489dd36a05bee12fa02` was still Pending with no Jobs or check-run records. This atomic documentation follow-up advances `main` and triggers a new exact-HEAD run; all mandatory quality gates remain unverified until actual steps complete.
+
+
+## Lazy Table follow-up (2026-12-21)
+
+- P10-2374 committed on `main` as `792437a2a8fe191b1fd32dd5d134dc2885a4b6e4`: release source list and schema references at lazy records iterator EOF, explicit Close, and terminal non-transient failure. Transient failures remain retryable.
+- Added lifecycle regressions to the existing lazy records test file. Existing tests already cover 64-row wide-schema accounting, cancellation/budget retry, and materialized-vs-lazy accounting.
+- Exact-head Go workflow #24848 is Pending; no test execution evidence yet. P10-2374 is 3/4 (75%) with quality-gate validation outstanding. Issue #3 remains open; no test is claimed to have passed.

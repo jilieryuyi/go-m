@@ -4730,3 +4730,12 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 
 - After the three planning/status commits, `main` was `ef4b98c3e45859b26abfe489dd36a05bee12fa02`; exact-HEAD Go run #24845 (`50770948497`) remained Pending. Its Jobs API returned an empty list, and the commit check-runs endpoint returned no checks.
 - This follow-up is being committed atomically across the three planning documents. Its own push creates a new exact-HEAD workflow run; poll that run rather than treating #24845 as validation of the final documentation commit.
+
+
+## P10-2374 — Lazy records iterator terminal source release (2026-12-21)
+
+- [x] Audit Issue #3 against current implementation: lazy `Table.FromRecords` already emits normalized rows directly and reuses the table schema rather than invoking a one-row Table constructor per row.
+- [x] Add terminal source release to `recordsTableIterator`: clear the retained source-list Value and schema slice on EOF, explicit Close, and non-transient terminal row errors. Preserve transient errors for retry and retain terminal diagnostics.
+- [x] Add regression coverage in the existing `runtime/table_from_records_lazy_test.go` for EOF, repeated Close, and terminal row error cleanup. Keep tests consolidated; no new file.
+- [ ] Execute focused tests, full unit/race/vet/fuzz/Unicode gates on the exact final HEAD and resolve any failures.
+- Status: 3/4 checkpoints complete (75%); implementation and tests committed, runtime verification blocked by GitHub Actions runner dispatch. Tests are authored, not claimed as executed.
