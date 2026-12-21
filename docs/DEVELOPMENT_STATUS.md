@@ -2,7 +2,11 @@
 
 Added two regressions to the existing Join reservation/Close retry test file. The first injects a one-time panic from the child's optional cleanup-state method and verifies conservative ownership retention, successful retry, transient diagnostic clearing, and cached terminal diagnostics. The second composes that panic with an independent output-reservation refund failure: the first Close must retain both owners, and a later Close must recover both chains without replaying child cleanup. Source inspection confirms the existing safe probe helper treats a panic as pending. Neither test has been executed; exact-HEAD validation remains pending.
 
-## P10-2294 — Nested Group cleanup composition (2026-12-21)\n\nAdded a combined regression to the existing Group close reservation test file. It composes a retryable nested equality cursor, the Group source child, and separate nested/outer retained reservations. The first Close must preserve both pending cleanup chains while releasing the independent outer reservation; the second Close must retry each pending chain exactly once and release the nested reservation. Exact-HEAD test execution is pending.\n\n## P10-2293 follow-up — shallow checkout parent availability
+## P10-2294 — Nested Group cleanup composition (2026-12-21)
+
+Added a combined regression to the existing Group close reservation test file. It composes a retryable nested equality cursor, the Group source child, and separate nested/outer retained reservations. The first Close must preserve both pending cleanup chains while releasing the independent outer reservation; the second Close must retry each pending chain exactly once and release the nested reservation. Exact-HEAD test execution is pending.
+
+## P10-2293 follow-up — shallow checkout parent availability
 
 Set the Unit Tests checkout depth to 2 so the changed-file formatting diff can resolve `HEAD^1` for push and PR merge commits. Exact-HEAD validation pending.
 

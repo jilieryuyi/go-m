@@ -7,7 +7,16 @@
 
 See `docs/P10-2295.md`.
 
-## P10-2294 — Nested Group equality/source cleanup composition\n\n- [x] Add a combined regression in the existing Group close retry test file for nested equality cursor cleanup and Group source cleanup failing independently while each owns a retained reservation.\n- [x] Verify the nested and outer reservations remain independently owned after the first Close, then both cleanup chains recover without replaying completed work.\n- [ ] Run exact-HEAD gofmt, focused tests, full Unit Tests, Vet, Race, and Fuzz CI; repair any failures.\n- Status: 2/3 checkpoints complete (67%); both ownership/retry regressions are committed, execution pending.\n\nSee `docs/P10-2294.md`.\n\n## P10-2293 — Align formatting gate with changed Go files
+## P10-2294 — Nested Group equality/source cleanup composition
+
+- [x] Add a combined regression in the existing Group close retry test file for nested equality cursor cleanup and Group source cleanup failing independently while each owns a retained reservation.
+- [x] Verify the nested and outer reservations remain independently owned after the first Close, then both cleanup chains recover without replaying completed work.
+- [ ] Run exact-HEAD gofmt, focused tests, full Unit Tests, Vet, Race, and Fuzz CI; repair any failures.
+- Status: 2/3 checkpoints complete (67%); both ownership/retry regressions are committed, execution pending.
+
+See `docs/P10-2294.md`.
+
+## P10-2293 — Align formatting gate with changed Go files
 
 - [x] Inspect #24492 Unit Tests logs and confirm the repository-wide gofmt check rejects many unchanged baseline files.
 - [x] Scope the gofmt gate to Go files changed in the current commit/PR diff, preserving formatting enforcement for submitted code.
