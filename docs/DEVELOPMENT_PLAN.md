@@ -1,3 +1,12 @@
+## P10-2355 — Retry all independent Distinct cleanup owners (2026-12-21)
+
+- [x] Combine nested Equality Close, upstream source Close, and retained-reservation refund failures in the existing Distinct cleanup test suite.
+- [x] Verify each cleanup owner retries independently, retained bytes remain exact, and completed callbacks are not replayed.
+- [ ] Run gofmt, focused Distinct cleanup tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI; fix failures.
+- Status: 2/3 checkpoints complete (67%); executable validation pending.
+
+See `docs/P10-2355.md`.
+
 ## P10-2346 — Repair runtime test compilation failures reported by CI
 
 - [x] Add the missing standard-library errors import to the Linux WAL writer lifecycle test.
