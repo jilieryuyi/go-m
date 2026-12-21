@@ -1,3 +1,12 @@
+## 2026-12-21 continuation — Runtime regression inventory and exact-main dispatch
+
+- Current main HEAD at inspection: `3d89e19d484a35ee7c608a8ca97c5c8b13ee97da`.
+- Go #25100 / run `50831033848` targets this exact SHA and remains Pending; latest Jobs API response is empty. No runner, step, log, artifact, or test result is available.
+- Go #25099 / run `50830774534` targets the source-equivalent parent `153a1c942e58fa56c4abd94adb3ffb6495759de2`; all five jobs (Unit, Static analysis/Race, Fuzz, pinned Unicode, Runner smoke) exist but remain queued with no executed steps.
+- Re-read `.github/workflows/go.yml`: all required quality-gate families remain configured. No gate was removed or weakened.
+- Reviewed existing grouped test files: `runtime/table_iterator_test.go`, `runtime/evaluator_value_equality_staggered_cleanup_test.go`, `runtime/stdlib_table_buffer_delayed_test.go`, `runtime/stdlib_list_buffer_budget_test.go`, `runtime/table_distinct_comparer_budget_retry_test.go`, and `runtime/table_distinct_fallback_budget_retry_test.go`. Same-module test grouping remains intact; no new test file or speculative source edit was made.
+- Local focused tests and gofmt were not run in this environment; no local test pass is claimed. Exact-HEAD acceptance remains open pending runner allocation and execution.
+
 ## 2026-12-21 continuation — Go #25099 exact-HEAD queue reconciliation
 
 - Main base SHA: `153a1c942e58fa56c4abd94adb3ffb6495759de2`; Go workflow #25099 / run `50830774534` targets that exact commit.

@@ -1,3 +1,13 @@
+## P10-2433 — Reconcile Runtime regression inventory and exact-main CI dispatch (2026-12-21)
+
+- [x] Reconfirm main HEAD `3d89e19d484a35ee7c608a8ca97c5c8b13ee97da` and inspect exact-HEAD Go workflow #25100 / run `50831033848`; run remains Pending and its Jobs API returns no jobs.
+- [x] Recheck the preceding source-equivalent Go #25099 / run `50830774534`; all five jobs exist but remain queued without execution steps.
+- [x] Review the existing grouped regression files for Iterator, ValueEquality, delayed Table.Buffer, List.Buffer, Distinct comparer and Distinct fallback. Related tests remain colocated by module; no duplicate test file is justified by this review.
+- [x] Re-read the Go workflow gate definitions. Unit/gofmt, Vet/Race, configured fuzz, pinned Unicode and Runner smoke remain configured; no gate is weakened.
+- [ ] Obtain runner execution and inspect all job logs on one exact HEAD; repair concrete failures and rerun affected gates.
+- [ ] Run focused tests and canonical gofmt for P10-2431, P10-2430, P10-2422, P10-2421, P10-2415, P10-2423/2424/2425/2426 and P10-2427, then full exact-HEAD quality gates.
+- Status: 4/6 checkpoints complete (67%); plan/source inventory and workflow configuration reconciled, executable acceptance remains blocked by pre-job dispatch delay. No source code or test assertions changed in this checkpoint.
+
 ## P10-2432 — Reconcile latest main CI queue and preserve exact-HEAD acceptance gates (2026-12-21)
 
 - [x] Reconcile branch `main` at base HEAD `153a1c942e58fa56c4abd94adb3ffb6495759de2`; the previous commit is the Distinct comparer plan reconciliation.
