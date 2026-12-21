@@ -1290,3 +1290,12 @@
 - [x] Add a colocated regression for persistent dependency cleanup failure, verifying no false recovery audit and that failed entries remain visible.
 - [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, Vet, Race and exact-HEAD CI; repair actionable failures.
 - Status: 3/4 checkpoints complete (75%); implementation and regression committed, validation pending.
+
+
+## P10-2526 — Retry dependent-pool cleanup after cross-pool shutdown progress (2026-12-22)
+
+- [x] Trace manager shutdown when a dependent pool's cleanup fails because its dependency has not yet been cleaned.
+- [x] Retry failed pools when another pool makes measurable cleanup progress; retain only the latest failure per pool and stop when a pass makes no progress.
+- [x] Add a colocated regression where dependency cleanup fails twice, succeeds during dependency-pool close, and the dependent pool is recovered in the same manager Close call.
+- [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, Vet, Race and exact-HEAD CI; repair actionable failures.
+- Status: 3/4 checkpoints complete (75%); implementation and regression committed, validation pending.
