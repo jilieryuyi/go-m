@@ -1237,3 +1237,10 @@
 - Expanded P10-2615 coverage to exercise chmod, write, short-write, and sync failures, each paired with a Close failure; every case checks errors.Is and exactly-once close.
 - No new test file. Test has not executed; runner-backed validation remains pending.
 - P10-2615: 3/4 (75%).
+
+
+## 2026-12-22 continuation — P10-2616 WAL Manifest temp close errors
+- Found that Manifest atomic-writer chmod, write, short-write, and Sync failure branches discarded simultaneous temporary-file Close errors.
+- Added a shared failure-close helper using errors.Join and retained deferred temporary-file removal error aggregation.
+- Added table-driven coverage in the existing WAL Manifest test file for all four primary failure classes, both errors.Is identities, and exactly-once Close.
+- Tests have not executed; runner-backed validation remains pending. P10-2616: 3/4 (75%).
