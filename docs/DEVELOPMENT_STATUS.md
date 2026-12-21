@@ -752,3 +752,12 @@
 - Added TestResourcePoolCloseDetectsCleanupFailureFromConcurrentLeaseRelease to the existing runtime/resource_pool_test.go. The trigger entry's retry releases another active lease; that cleanup fails, and the first Close must report unfinished work. A second Close retries and drains it. No new test file.
 - Implementation commit: 9622c15f5f31ed662792da1db9213cf51596e395; regression commit: d4a29668105f6f5ea023d4d1cb65666bbde15021.
 - Exact-HEAD test execution and CI validation remain pending; P10-2539: 3/4 (75%).
+
+
+## 2026-12-22 continuation — P10-2540 canceled final lease release
+
+- Found a cancellation inconsistency in ResourcePool.releaseEntry: unlike Close and RetryCleanup, final Release invoked the cleanup callback even when its context was already canceled. A callback that ignored cancellation could perform user cleanup after cancellation was requested.
+- Updated final Release to always relinquish the lease, but if cancellation is already observable, skip the callback and retain the entry as cleanup_failed with the cancellation error. The resource remains recoverable through explicit RetryCleanup.
+- Added TestResourcePoolCanceledFinalReleaseDefersCleanupUntilRetry to existing runtime/resource_pool_test.go. It asserts the callback is not invoked, lease count reaches zero, the failed entry validates, and a later live-context retry cleans it exactly once.
+- Implementation commit: b9edfe2d2e68e265f504aeb50f4d133cbdbc23c4; regression commit: 3913c24b69bc079d0035ca4bb38a6ee14e55b90f; formatting commit: da5526c92aa539aad7fbc69e12acdb2a312d27ad.
+- Exact-HEAD gofmt, focused/full tests and CI validation remain pending. P10-2540: 3/4 (75%).
