@@ -2944,3 +2944,13 @@
 - [x] Add colocated regressions for quarantine-parent substitution on rename failure and after removal, in the existing Intent test file.
 - [ ] Run gofmt, focused Intent/WAL retention tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); code and both regressions are committed, executable validation remains open.
+
+
+## P10-2712 — Harden WAL manifest temp-file cleanup ownership (2026-12-22)
+
+- [x] Replace pathname-only temp cleanup with quarantine-by-rename and post-move inode identity verification.
+- [x] Preserve unexpected replacement entries found inside quarantine rather than deleting them.
+- [x] Retain empty private quarantine directories; do not remove parents by unverified pathname.
+- [x] Add a colocated regression that substitutes the quarantined entry after the move.
+- [ ] Run gofmt, focused Manifest Store tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: 4/5 checkpoints complete (80%); source and regression are committed, executable validation remains open.
