@@ -161,10 +161,12 @@ func (t *Table) TraceColumnLineageGraphWithOptions(outputName string, options Li
 			if _, err := visit(child, sourceColumn, sourcePath, depth+1); err != nil { return err }
 			return nil
 		}
-		if mapping != nil && !lineageMappingResolvesInChildren(node, *mapping) {
-			// Identity operators copy upstream provenance verbatim, so a mapping
-			// can name a source its input no longer exposes under that name.
-			// Follow the input column that carries the same provenance.
+		if mapping != nil && len(mapping.Sources) == 0 && !lineageMappingResolvesInChildren(node, *mapping) {
+			// Legacy single-source identity mappings can name a source that the
+			// immediate input no longer exposes. Multi-source mappings must not
+			// collapse to one alias when only one declared branch is stale:
+			// process each declared edge below and mark only missing branches
+			// unresolved, preserving every dependency that still resolves.
 			if inputIndex, sourceColumn, ok := lineageAliasInput(node, *mapping); ok {
 				if err := addEdge(inputIndex, sourceColumn, lineageMappingSourcePath(*mapping)); err != nil { return "", err }
 				return id, nil

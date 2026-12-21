@@ -3243,3 +3243,12 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Added depth/node limit boundary tests and non-positive option validation to the existing `runtime/table_lineage_graph_test.go`. The multi-input fixture checks both rejection beyond limits and successful traversal exactly at the configured boundary.
 - No new test file created. CI #24820 for the previous HEAD remains Pending with no Jobs; this commit will trigger a new run. No local Go tests or gofmt are claimed.
 - P10-2370 remains 5/7 implementation checkpoints (71%); remaining work includes lineage cancellation/error propagation, other Race regressions, and exact-HEAD Unit/Vet/Race/Fuzz/Unicode validation.
+
+
+### Latest development checkpoint — partially stale multi-input lineage (2026-12-21)
+
+- Base HEAD: `9f55fa79d2f918a5db7b9f81b2fe7c62f45866e1`.
+- Changed `runtime/table_lineage_graph.go`: multi-source mappings no longer collapse to a single legacy alias when one declared input is stale. Valid dependency edges are retained; invalid branches are represented by the output node's unresolved marker.
+- Added regression coverage to the existing `runtime/table_lineage_graph_test.go`; no new test file created.
+- CI #24821 for the prior HEAD was Pending with no Jobs at inspection. No local Go tests or gofmt are claimed; this commit will receive a new CI run.
+- P10-2370 remains 5/7 (71%). Remaining work includes additional lineage cancellation/error propagation and exact-HEAD Unit/Vet/Race/Fuzz/Unicode validation.

@@ -4686,3 +4686,10 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - Extended the existing `runtime/table_lineage_graph_test.go` with multi-input trace cases at and beyond the configured depth/node limits, plus zero/negative limit validation.
 - The test verifies that traces fail closed when a limit is exceeded and still produce a valid complete graph when exactly enough capacity is provided. No additional test file was created.
 - This closes a focused coverage gap in lineage resource-bound handling; broader cancellation/error propagation and exact-HEAD CI remain open. P10-2370 stays at 5/7 implementation checkpoints (71%) pending remaining semantic fixes and CI confirmation.
+
+
+### P10-2370 checkpoint — preserve partially resolvable multi-input lineage
+
+- Fixed graph tracing so the legacy single-source alias fallback is not applied to declared multi-source mappings. Each declared branch is now resolved independently: stale branches mark the output unresolved while valid edges remain in the graph.
+- Added a regression to the existing `runtime/table_lineage_graph_test.go` where one of two declared inputs is stale but the other still carries valid lineage. The test asserts the valid edge survives and the output is marked unresolved.
+- This addresses a concrete provenance-loss case; P10-2370 remains 5/7 (71%) until broader semantic checkpoints and exact-HEAD CI are complete.

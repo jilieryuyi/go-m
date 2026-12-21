@@ -269,3 +269,39 @@ func TestTraceColumnLineageGraphRejectsNonPositiveLimits(t *testing.T) {
 		}
 	}
 }
+
+
+func TestTraceColumnLineageGraphPreservesValidSourcesWhenOneBranchIsStale(t *testing.T) {
+	left, err := NewTable([]TableColumn{{Name: "left_value"}}, nil)
+	if err != nil { t.Fatal(err) }
+	right, err := NewTable([]TableColumn{{Name: "right_value"}}, nil)
+	if err != nil { t.Fatal(err) }
+
+	// The left input carries the legacy source identity, while the right
+	// mapping intentionally names a column that its input no longer exposes.
+	left.columnLineage = []ColumnLineage{{
+		OutputName: "left_value", SourceName: "legacy_source",
+	}}
+	output, err := NewTable([]TableColumn{{Name: "out"}}, nil)
+	if err != nil { t.Fatal(err) }
+	output.planOperation = "PartiallyStaleMultiInputProjection"
+	output.planSources = []*Table{left, right}
+	output.columnLineage = []ColumnLineage{{
+		OutputName: "out",
+		SourceName: "legacy_source",
+		Sources: []ColumnLineageSource{
+			{InputIndex: 0, ColumnName: "left_value"},
+			{InputIndex: 1, ColumnName: "missing_right_value"},
+		},
+	}}
+
+	graph, err := output.TraceColumnLineageGraph("out")
+	if err != nil { t.Fatalf("trace partially stale multi-input mapping: %v", err) }
+	if len(graph.Edges) != 1 || graph.Edges[0].SourceInputIndex != 0 || graph.Edges[0].To != "n0.0::left_value" {
+		t.Fatalf("valid dependency was not preserved: %#v", graph.Edges)
+	}
+	if len(graph.Nodes) == 0 || !graph.Nodes[0].Unresolved {
+		t.Fatalf("stale branch must mark output unresolved without discarding valid edges: %#v", graph.Nodes)
+	}
+	if err := graph.Validate(); err != nil { t.Fatalf("partially resolved graph invalid: %v", err) }
+}
