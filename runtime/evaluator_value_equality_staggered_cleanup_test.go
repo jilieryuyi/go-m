@@ -377,3 +377,75 @@ func TestValueEqualityTerminalErrorSurvivesCleanupRetry(t *testing.T) {
 		t.Fatalf("terminal replay: err=%v calls=%d, want stable error and no callback replay", thirdErr, cursor.calls)
 	}
 }
+
+type repeatedFailureEqualityCloseIterator struct {
+	calls int
+	failuresRemaining int
+	pending bool
+	failure error
+}
+
+func (it *repeatedFailureEqualityCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *repeatedFailureEqualityCloseIterator) Close() error {
+	it.calls++
+	if it.failuresRemaining > 0 {
+		it.failuresRemaining--
+		it.pending = true
+		return it.failure
+	}
+	it.pending = false
+	return nil
+}
+
+func (it *repeatedFailureEqualityCloseIterator) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+// Repeated terminal Next calls may retry cleanup, but must not accumulate
+// duplicate copies of the same cleanup diagnostic in the terminal result.
+func TestValueEqualityTerminalErrorDeduplicatesRepeatedCleanupFailures(t *testing.T) {
+	terminalFailure := errors.New("repeated cleanup terminal comparison failure")
+	cleanupFailure := errors.New("repeated equality cursor cleanup failure")
+	cursor := &repeatedFailureEqualityCloseIterator{
+		failuresRemaining: 2,
+		failure: cleanupFailure,
+	}
+	state := &valueEqualityState{
+		pending: []valueEqualityPair{{leftTableIterator: cursor}},
+		done: true,
+		terminalErr: terminalFailure,
+	}
+
+	var firstMessage string
+	for attempt := 1; attempt <= 3; attempt++ {
+		_, err := state.Next(NewEvaluationContext())
+		if !errors.Is(err, terminalFailure) || !errors.Is(err, cleanupFailure) {
+			t.Fatalf("terminal Next attempt %d=%v, want both original causes", attempt, err)
+		}
+		if got := strings.Count(err.Error(), cleanupFailure.Error()); got != 1 {
+			t.Fatalf("terminal Next attempt %d contains cleanup diagnostic %d times: %v", attempt, got, err)
+		}
+		if attempt == 1 {
+			firstMessage = err.Error()
+		} else if err.Error() != firstMessage {
+			t.Fatalf("terminal diagnostic changed on attempt %d: first=%q current=%q", attempt, firstMessage, err)
+		}
+		if cursor.calls != attempt {
+			t.Fatalf("cleanup calls after attempt %d=%d, want %d", attempt, cursor.calls, attempt)
+		}
+		if attempt < 3 && !cursor.pending {
+			t.Fatalf("cleanup attempt %d lost pending ownership", attempt)
+		}
+	}
+
+	if cursor.pending || len(state.pending) != 0 {
+		t.Fatalf("successful cleanup retained state: pending=%t frames=%d", cursor.pending, len(state.pending))
+	}
+	_, finalErr := state.Next(NewEvaluationContext())
+	if finalErr == nil || finalErr.Error() != firstMessage || cursor.calls != 3 {
+		t.Fatalf("terminal replay=%v calls=%d, want stable diagnostic and no cleanup replay", finalErr, cursor.calls)
+	}
+}
