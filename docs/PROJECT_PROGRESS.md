@@ -406,3 +406,10 @@
 - ResourceManager.Close stops immediately after cancellation instead of invoking Close on remaining pools; their failed entries remain available for a later retry.
 - Added regression coverage in the existing ResourceManager test file for skipped later-pool retries and successful recovery progress on a subsequent Close.
 - P10-2509: 3/4 (75%); exact-HEAD formatting, tests and CI validation pending.
+
+
+## 2026-12-22 — P10-2510 ResourceManager close-gate cancellation race
+
+- ResourceManager.Close now rechecks cancellation after acquiring the serialization gate and before changing manager state, closing the race where both gate availability and context cancellation are ready.
+- Extended the existing cancelable-waiter regression to verify the canceled waiter adds no shutdown audit event. No new test file.
+- P10-2510: 3/4 (75%); exact-HEAD formatting, tests and CI validation pending.
