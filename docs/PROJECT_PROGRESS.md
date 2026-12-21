@@ -1273,3 +1273,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Added regression coverage for both an oversized declared size and growth after Stat in the existing Anchor test file; no additional test file.
 - This is a storage-integrity hardening increment and does not change the whole-project completion estimate; broader Power Query M conformance remains the dominant unfinished work.
 - Exact-HEAD gofmt/unit/race/vet/fuzz/Unicode/runner-smoke validation remains pending; no test pass is claimed. P10-2680: 4/5 (80%).
+
+
+## 2026-12-22 — P10-2681 WAL metadata write-size symmetry
+
+- WAL Retention Intent and Manifest now reject serialized JSON larger than their 16 MiB read limit before creating a temporary file. This prevents successful persistence of metadata that cannot be loaded after restart.
+- Added exact-limit acceptance and limit-plus-one rejection tests alongside existing Intent and Manifest tests. No new test files.
+- Runner-backed formatting and validation are pending; no test pass is claimed. P10-2681: 4/5 (80%).
