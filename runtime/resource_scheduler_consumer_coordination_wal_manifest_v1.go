@@ -276,10 +276,44 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) acquireLock(ctx con
 	}
 }
 
+type resourceRecoveryTaskConsumerWALManifestReaderV1 interface {
+	io.Reader
+	Stat() (os.FileInfo, error)
+	Chmod(os.FileMode) error
+	Close() error
+}
+
+func readWALManifestFileV1(file resourceRecoveryTaskConsumerWALManifestReaderV1) (data []byte, retErr error) {
+	if file == nil {
+		return nil, fmt.Errorf("WAL manifest file handle is nil")
+	}
+	defer func() {
+		if err := file.Close(); err != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("close WAL manifest after read: %w", err))
+		}
+	}()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("stat opened WAL manifest: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("WAL manifest is not a regular file")
+	}
+	if err := file.Chmod(0600); err != nil {
+		return nil, fmt.Errorf("secure opened WAL manifest: %w", err)
+	}
+	data, err = io.ReadAll(file)
+	if err != nil {
+		return nil, fmt.Errorf("read opened WAL manifest: %w", err)
+	}
+	return data, nil
+}
+
 func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) loadUnlocked() (ResourceRecoveryTaskConsumerWALManifestV1, error) {
-	data, err := os.ReadFile(s.path)
-	if err != nil { return ResourceRecoveryTaskConsumerWALManifestV1{}, fmt.Errorf("read WAL manifest: %w", err) }
-	if err := os.Chmod(s.path, 0600); err != nil { return ResourceRecoveryTaskConsumerWALManifestV1{}, fmt.Errorf("secure WAL manifest: %w", err) }
+	file, err := os.Open(s.path)
+	if err != nil { return ResourceRecoveryTaskConsumerWALManifestV1{}, fmt.Errorf("open WAL manifest: %w", err) }
+	data, err := readWALManifestFileV1(file)
+	if err != nil { return ResourceRecoveryTaskConsumerWALManifestV1{}, err }
 	if err := rejectDuplicateWALManifestJSONKeysV1(data); err != nil {
 		return ResourceRecoveryTaskConsumerWALManifestV1{}, fmt.Errorf("validate WAL manifest JSON keys: %w", err)
 	}
