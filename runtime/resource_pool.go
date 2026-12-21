@@ -360,7 +360,19 @@ func (l *ResourceLease) Release(ctx context.Context) error {
 
 func (p *ResourcePool) releaseEntry(ctx context.Context, entry *resourcePoolEntry, leaseID uint64) error {
 	p.mu.Lock()
-	if p.entries[entry.key] != entry || entry.refs <= 0 {
+	if p.entries[entry.key] != entry {
+		// A stale lease whose entry was removed or replaced is harmless, but
+		// an entry still present under another map key is pool corruption.
+		for mapKey, current := range p.entries {
+			if current == entry && mapKey != entry.key {
+				p.mu.Unlock()
+				return fmt.Errorf("resource map key %q does not match entry key %q", mapKey, entry.key)
+			}
+		}
+		p.mu.Unlock()
+		return nil
+	}
+	if entry.refs <= 0 {
 		p.mu.Unlock()
 		return nil
 	}
