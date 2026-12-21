@@ -1,3 +1,7 @@
+## P10-2291 formatting follow-up (2026-12-21)
+
+Normalized the touched Group retry test file's import ordering (`errors` before `strings`) to match gofmt. This is a source formatting correction, not evidence that gofmt or tests have executed. Exact-HEAD validation remains pending.
+
 ## P10-2291 — Group child-close and retained-reservation retry composition (2026-12-21)
 
 Added a consolidated regression to `runtime/table_group_close_reservation_retry_test.go`. It injects both a retryable child Close failure and an aggregate/token mismatch causing retained reservation refund failure. The test verifies child cleanup can finish independently, the reservation remains owned across both attempts, and the final retry refunds the reservation without replaying completed child Close. Gofmt and test execution remain pending because the exact-HEAD CI runner is still not dispatching jobs.

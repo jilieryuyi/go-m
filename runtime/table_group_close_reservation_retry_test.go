@@ -1,8 +1,8 @@
 package runtime
 
 import (
-	"strings"
 	"errors"
+	"strings"
 	"testing"
 )
 

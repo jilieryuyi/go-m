@@ -6311,3 +6311,6 @@ CI #24485 exposed two real failures: pinned Unicode generation differed at the g
 P10-2291 — Group child-close and retained-reservation retry composition (2026-12-21)
 
 Added combined failure/retry regression in the existing Group reservation test file; no new test file. It covers child Close failure, reservation refund failure, independent retry completion, and no replay of completed child cleanup. Validation pending; project estimate unchanged (43–53%, central 48%, low confidence).
+
+
+P10-2291 follow-up — normalized the existing Group retry test file import ordering to gofmt's lexical order. No local formatter/test execution is claimed; CI is still pending.
