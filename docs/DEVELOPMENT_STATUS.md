@@ -1,3 +1,7 @@
+## P10-2321 — Keep Distinct→Group cleanup detached after refund recovery (2026-12-21)
+
+Extended the existing Distinct-wrapped Group reservation handoff test. After the Group refund is repaired and Distinct successfully detaches its completed child, a further Distinct.Close must remain clean, preserve the detached state, avoid a second leaf Close, and leave the evaluation-context byte balance at zero. Reused the existing test file; no production code or new test file. Executable validation pending.
+
 ## P10-2320 — Keep Join→Distinct→Group budget refunds idempotent after repair (2026-12-21)
 
 Extended the existing Join→Distinct→Group cross-context refund-retry regression: after repairing the receiver ledger and successfully retrying Close, a further Close must remain successful, leave origin and receiver balances at zero, and avoid closing either leaf source again. Reused the existing test file; no new test file or production code was added. Executable validation remains pending.
