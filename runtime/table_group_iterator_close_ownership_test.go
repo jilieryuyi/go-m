@@ -250,34 +250,35 @@ func TestGroupIteratorsContainChildCleanupStateProbePanics(t *testing.T) {
 // already closed. This matches the closed-result precedence used by the
 // other table iterator families.
 func TestGroupIteratorsPreserveClosedDiagnosticsBeforeCancellation(t *testing.T) {
+	terminalFailure := errors.New("group terminal diagnostic")
 	closeFailure := errors.New("group close diagnostic")
 	for _, tc := range []struct {
-		name string
-		build func(error) TableRowIterator
+		name  string
+		build func(error, error) TableRowIterator
 	}{
 		{
 			name: "materialized lazy group",
-			build: func(err error) TableRowIterator {
-				return &groupLazyIterator{closed: true, closeErr: err}
+			build: func(terminalErr, closeErr error) TableRowIterator {
+				return &groupLazyIterator{closed: true, terminalErr: terminalErr, closeErr: closeErr}
 			},
 		},
 		{
 			name: "local streaming group",
-			build: func(err error) TableRowIterator {
-				return &localGroupStreamingIterator{closed: true, closeErr: err}
+			build: func(terminalErr, closeErr error) TableRowIterator {
+				return &localGroupStreamingIterator{closed: true, terminalErr: terminalErr, closeErr: closeErr}
 			},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			host, cancel := context.WithCancel(context.Background())
 			cancel()
-			iterator := tc.build(closeFailure)
+			iterator := tc.build(terminalFailure, closeFailure)
 			_, ok, err := iterator.Next(NewEvaluationContextWithContext(host))
-			if ok || !errors.Is(err, closeFailure) {
-				t.Fatalf("Next on closed iterator with canceled context = (ok=%t, err=%v), want cached close diagnostic", ok, err)
+			if ok || !errors.Is(err, terminalFailure) || !errors.Is(err, closeFailure) {
+				t.Fatalf("Next on closed iterator with canceled context = (ok=%t, err=%v), want terminal and close diagnostics", ok, err)
 			}
 			if errors.Is(err, context.Canceled) {
-				t.Fatalf("Next returned caller cancellation instead of the closed diagnostic: %v", err)
+				t.Fatalf("Next returned caller cancellation instead of the closed diagnostics: %v", err)
 			}
 		})
 	}
