@@ -442,6 +442,29 @@ func closeWALManifestTempAfterFailureV1(primary error, closeFile func() error) e
 	return primary
 }
 
+func removeOwnedWALManifestTempFileV1(path string, ownedInfo os.FileInfo, removeFile func(string) error) error {
+	if path == "" || ownedInfo == nil {
+		return fmt.Errorf("WAL manifest temp cleanup requires a path and owned file identity")
+	}
+	if removeFile == nil {
+		return fmt.Errorf("WAL manifest temp cleanup operation is not configured")
+	}
+	currentInfo, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("stat WAL manifest temp path before cleanup: %w", err)
+	}
+	if !currentInfo.Mode().IsRegular() || !os.SameFile(ownedInfo, currentInfo) {
+		return fmt.Errorf("refusing to remove WAL manifest temp path %q because its file identity changed", path)
+	}
+	if err := removeFile(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("remove WAL manifest temp file: %w", err)
+	}
+	return nil
+}
+
 func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) writeAtomic(manifest ResourceRecoveryTaskConsumerWALManifestV1) (retErr error) {
 	data, err := json.Marshal(manifest)
 	if err != nil { return fmt.Errorf("encode WAL manifest: %w", err) }
@@ -468,8 +491,8 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) writeAtomic(manifes
 	renamed := false
 	defer func() {
 		if renamed { return }
-		if cleanupErr := s.removeFile(tempPath); cleanupErr != nil {
-			retErr = errors.Join(retErr, fmt.Errorf("remove WAL manifest temp file: %w", cleanupErr))
+		if cleanupErr := removeOwnedWALManifestTempFileV1(tempPath, openedInfo, s.removeFile); cleanupErr != nil {
+			retErr = errors.Join(retErr, cleanupErr)
 		}
 	}()
 	if err := temp.Chmod(0600); err != nil { return closeWALManifestTempAfterFailureV1(fmt.Errorf("secure WAL manifest temp file: %w", err), temp.Close) }
