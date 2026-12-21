@@ -760,3 +760,53 @@ func TestValueEqualityTerminalCleanupRecoveryPreservesHistoricalError(t *testing
 		t.Fatalf("Close called again after ownership release: %d calls, want 3", iterator.closeCalls)
 	}
 }
+
+
+// P10-2283: a Table parent advances exactly once when it publishes a row
+// comparison frame, including when the child pauses on the row budget.
+func TestValueEqualityTableParentIndexAdvancesOnceAcrossBudgetPause(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(2283)})
+	leftIterator := &equalityMismatchIterator{rows: []Value{row}}
+	rightIterator := &equalityMismatchIterator{rows: []Value{row}}
+	leftTable, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
+		return leftIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rightTable, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
+		return rightIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	state := newValueEqualityState(TableValue(leftTable), TableValue(rightTable))
+	limited := NewEvaluationContextWithLimits(nil, 1, 4096)
+	if equal, err := state.Next(limited); equal || !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("limited equality = (%t, %v), want row-budget pause", equal, err)
+	}
+	if len(state.pending) != 2 {
+		t.Fatalf("pending frames after pause = %d, want table parent and row child", len(state.pending))
+	}
+	if got := state.pending[0].index; got != 1 {
+		t.Fatalf("table parent index after publishing one row = %d, want 1", got)
+	}
+	if !state.pending[0].childFrameReserved {
+		t.Fatal("table parent did not retain its child-frame reservation across pause")
+	}
+	if leftIterator.nextCalls != 1 || rightIterator.nextCalls != 1 {
+		t.Fatalf("table reads before pause = (%d,%d), want one row each", leftIterator.nextCalls, rightIterator.nextCalls)
+	}
+
+	equal, err := state.Next(NewEvaluationContext())
+	if err != nil || !equal {
+		t.Fatalf("resumed equality = (%t, %v), want (true, nil)", equal, err)
+	}
+	if leftIterator.nextCalls != 2 || rightIterator.nextCalls != 2 {
+		t.Fatalf("table reads after resume = (%d,%d), want one row and one EOF probe each", leftIterator.nextCalls, rightIterator.nextCalls)
+	}
+	if leftIterator.closeCalls != 1 || rightIterator.closeCalls != 1 {
+		t.Fatalf("table close calls = (%d,%d), want exactly one each", leftIterator.closeCalls, rightIterator.closeCalls)
+	}
+}
