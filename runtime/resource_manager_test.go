@@ -1863,3 +1863,76 @@ func TestResourceManagerRetryFailedCleanupsRecoversPanicAndContinues(t *testing.
 		t.Fatalf("stats after panic recovery = %+v, want one retained failed entry", stats)
 	}
 }
+
+
+func TestResourceManagerDependencyCleanupPanicRetainsParentForRecovery(t *testing.T) {
+	manager := NewResourceManager()
+	var primaryCleanupCalls, dependencyCleanupCalls atomic.Int32
+	lease, _, err := manager.AcquireWithDependencies(context.Background(), "app", "service", "owner", []ResourceDependency{
+		{
+			PoolName: "infra",
+			Key:      "database",
+			Owner:    "database-owner",
+			Factory: func(context.Context) (any, func(context.Context) error, error) {
+				return "database", func(context.Context) error {
+					switch dependencyCleanupCalls.Add(1) {
+					case 1:
+						panic("dependency cleanup panic")
+					case 2:
+						panic("dependency cleanup retry panic")
+					default:
+						return nil
+					}
+				}, nil
+			},
+		},
+	}, func(context.Context) (any, func(context.Context) error, error) {
+		return "service", func(context.Context) error {
+			primaryCleanupCalls.Add(1)
+			return nil
+		}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = lease.Release(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "dependency cleanup retry panic") {
+		t.Fatalf("primary Release error = %v, want second dependency cleanup panic", err)
+	}
+	if got := primaryCleanupCalls.Load(); got != 1 {
+		t.Fatalf("primary cleanup calls after failed dependency cleanup = %d, want 1", got)
+	}
+	if got := dependencyCleanupCalls.Load(); got != 2 {
+		t.Fatalf("dependency cleanup calls after failed release/retry = %d, want 2", got)
+	}
+	if stats := manager.Stats(); stats.Entries != 2 || stats.FailedCleanup != 2 || stats.ActiveLeases != 0 {
+		t.Fatalf("manager stats after dependency cleanup panic = %+v, want retained primary and dependency failures", stats)
+	}
+	graph := manager.DependencyGraph()
+	if len(graph.Edges) != 1 || graph.Edges[0].From.Pool != "app" || graph.Edges[0].To.Pool != "infra" {
+		t.Fatalf("dependency graph after failed cleanup = %+v, want parent edge retained", graph)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation with retained dependency cleanup: %v", err)
+	}
+
+	if err := manager.RetryCleanup(context.Background(), "app", "service"); err != nil {
+		t.Fatalf("retry parent cleanup after dependency panic: %v", err)
+	}
+	if got := primaryCleanupCalls.Load(); got != 1 {
+		t.Fatalf("primary cleanup calls after retry = %d, want no duplicate primary cleanup", got)
+	}
+	if got := dependencyCleanupCalls.Load(); got != 3 {
+		t.Fatalf("dependency cleanup calls after retry = %d, want successful third attempt", got)
+	}
+	if stats := manager.Stats(); stats.Entries != 0 || stats.FailedCleanup != 0 || stats.ActiveLeases != 0 {
+		t.Fatalf("manager stats after dependency recovery = %+v, want all resources drained", stats)
+	}
+	if graph := manager.DependencyGraph(); len(graph.Nodes) != 0 || len(graph.Edges) != 0 {
+		t.Fatalf("dependency graph after recovery = %+v, want empty graph", graph)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation after dependency recovery: %v", err)
+	}
+}

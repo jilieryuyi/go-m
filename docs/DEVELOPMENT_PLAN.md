@@ -1426,3 +1426,11 @@
 - [x] Add a colocated regression to runtime/resource_pool_test.go: one cleanup panics during Close while a later resource still cleans successfully; the panic resource remains retryable and a later Close drains it without repeating completed cleanup.
 - [ ] Run gofmt, the focused ResourcePool regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (regression authored; exact-HEAD execution and CI validation pending).
+
+
+## P10-2542 — Preserve parent ownership when dependency cleanup panics (2026-12-22)
+
+- [x] Trace dependency release after primary cleanup and verify that a failed dependency retry must retain the primary cleanup entry and graph edge until the dependency is recoverable.
+- [x] Add a colocated ResourceManager regression: dependency cleanup panics on both the initial release and its immediate retry; parent cleanup is not repeated, both failed entries and the graph edge remain visible, and explicit parent retry drains the dependency.
+- [ ] Run gofmt, focused dependency cleanup regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).

@@ -534,3 +534,9 @@
 
 - Added a colocated regression proving a cleanup panic is converted into a retryable failure without preventing later sorted resources from cleaning. A subsequent Close recovers the failed resource and does not repeat completed cleanup.
 - Existing runtime/resource_pool_test.go reused; no production change or new test file. Exact-HEAD validation pending; P10-2541: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2542 dependency cleanup panic ownership
+
+- Added a colocated regression for dependency cleanup panics that exhaust the immediate retry. It verifies retained parent ownership/graph state, no duplicate primary cleanup, and complete recovery through explicit parent retry.
+- Existing runtime/resource_manager_test.go reused; no production change or new test file. Exact-HEAD validation pending; P10-2542: 2/3 (67%).

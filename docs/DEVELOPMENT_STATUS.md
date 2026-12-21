@@ -769,3 +769,10 @@
 - The regression verifies panic conversion to a cleanup error, retention and validation of the failed entry, successful recovery on a later Close, and exactly-once cleanup of the later resource.
 - No production code change was needed: callResourceCleanup already isolates callback panics and the Close loop continues processing subsequent entries. No new test file.
 - Exact-HEAD gofmt, focused/full tests and CI validation remain pending; P10-2541: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2542 dependency cleanup panic ownership
+
+- Audited the wrapped primary cleanup path: if a dependency's release and immediate recovery both fail, the primary entry must remain retryable because it still owns that dependency lease; the dependency graph must remain declared.
+- Added TestResourceManagerDependencyCleanupPanicRetainsParentForRecovery to the existing runtime/resource_manager_test.go. The dependency cleanup panics twice, both parent and dependency remain failed, manager validation succeeds, and retrying the parent does not rerun already-successful primary cleanup while it recovers the dependency.
+- No production change or new test file. Exact-HEAD formatting, tests and CI validation remain pending; P10-2542: 2/3 (67%).
