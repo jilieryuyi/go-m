@@ -16,7 +16,7 @@ Added a two-frame Equality cleanup regression to the existing staggered-cleanup 
 
 ## P10-2324 — Preserve pipeline source ownership across repeated Close failures (2026-12-21)
 
-Extended the existing explicit-close Group→Filter→Project→Distinct test suite with a source that fails its first two Close attempts. The regression verifies the full API-built pipeline can be closed repeatedly without losing its source cleanup path, source reads are not replayed, and cleanup becomes idempotent after the third attempt. No new test file or production code. Executable validation pending.
+Extended the existing explicit-close Group→Filter→Project→Distinct test suite with a source that fails its first two Close attempts. The regression verifies the full API-built pipeline can be closed repeatedly without losing its source cleanup path, source reads are not replayed, and cleanup becomes idempotent after the third attempt. Added a Next-after-failed-Close assertion after each failure: the root must return the retained cleanup diagnostic without resuming the child chain, and source Next/Close call counts must remain unchanged. No new test file or production code. Exact-HEAD executable validation pending.
 
 ## P10-2323 — Retry transient source cleanup through Group→Filter→Project→Distinct (2026-12-21)
 
