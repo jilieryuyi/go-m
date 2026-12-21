@@ -370,11 +370,11 @@ func TestWALIdentityFailedCreatePreservesPartialSidecar(t *testing.T) {
 }
 
 func TestFileResourceRecoveryTaskConsumerWALV1RejectsNonCanonicalIdentitySidecars(t *testing.T) {
-	for _, tc := range []struct { name string; suffix string }{
+	for _, tc := range []struct { name string; prefix string; suffix string }{
 		{name: "missing newline", suffix: ""},
 		{name: "carriage return line ending", suffix: "\r\n"},
 		{name: "trailing whitespace", suffix: " \n"},
-		{name: "leading whitespace", suffix: "\n"},
+		{name: "leading whitespace", prefix: " ", suffix: "\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "events.wal")
@@ -383,7 +383,7 @@ func TestFileResourceRecoveryTaskConsumerWALV1RejectsNonCanonicalIdentitySidecar
 			if err := wal.Close(); err != nil { t.Fatal(err) }
 			identityPath := path + ".identity"
 			canonical := strings.Repeat("a", 64)
-			if err := os.WriteFile(identityPath, []byte(canonical+tc.suffix), 0600); err != nil { t.Fatal(err) }
+			if err := os.WriteFile(identityPath, []byte(tc.prefix+canonical+tc.suffix), 0600); err != nil { t.Fatal(err) }
 			if _, err := OpenFileResourceRecoveryTaskConsumerWALV1(path); err == nil || !strings.Contains(err.Error(), "malformed") {
 				t.Fatalf("open with non-canonical identity error=%v, want malformed rejection", err)
 			}
