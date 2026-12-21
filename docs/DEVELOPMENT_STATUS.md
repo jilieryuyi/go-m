@@ -1,3 +1,7 @@
+## P10-2323 — Retry transient source cleanup through Group→Filter→Project→Distinct (2026-12-21)
+
+Extended the existing explicit-close pipeline test file with a source that fails its first Close and succeeds on retry. The regression exercises the real Group→Filter→Project→Distinct API chain, verifies root Close preserves the cleanup path after the transient error, and checks successful retry plus repeated Close do not replay source reads or completed cleanup. No new test file or production code. Executable validation pending.
+
 ## P10-2322 — Retain ExpandList cleanup ownership across repeated leaf failures (2026-12-21)
 
 Added a regression to the existing Expand→Group→Distinct cleanup-chain test file. The leaf now has a dedicated fixture that reports two consecutive retryable Close failures; both failures must retain the complete wrapper ownership chain and propagate pending cleanup state. The third Close completes and detaches the chain, while a fourth remains idempotent. No new test file or production code. Executable validation pending.
