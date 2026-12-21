@@ -3,11 +3,11 @@ package runtime
 import (
 	"errors"
 	"fmt"
-
-	"github.com/jilieryuyi/go-m/semantic"
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 // TableColumn describes one column in a table's stable schema. TypeName is
