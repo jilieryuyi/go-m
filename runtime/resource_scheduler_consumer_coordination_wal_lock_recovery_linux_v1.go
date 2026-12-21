@@ -99,7 +99,7 @@ func recoverFileResourceRecoveryTaskConsumerWALLockWithReaderSyncHooksV1(
 	}
 	cleanupSync := hooks.SyncPinnedDirectory
 	if cleanupSync == nil {
-		cleanupSync = func(*os.File) error { return syncDirectory(originalDirectory) }
+		cleanupSync = func(dir *os.File) error { return dir.Sync() }
 	}
 	if _, err := cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithHandleV1(
 		directoryHandle.file, time.Now().UTC(), cleanupSync, nil,
