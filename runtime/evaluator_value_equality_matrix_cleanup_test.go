@@ -55,12 +55,8 @@ func TestValueEqualityCloseMixedCleanupAcrossNestedFrames(t *testing.T) {
 			}
 			iterators := make([]*matrixEqualityCleanupIterator, resources)
 			firstErrors := make([]error, resources)
-			pendingCount := 0
 			for i := 0; i < resources; i++ {
 				retry := mask&(1<<i) != 0
-				if retry {
-					pendingCount++
-				}
 				firstErrors[i] = fmt.Errorf("cleanup diagnostic resource %d", i)
 				iterators[i] = &matrixEqualityCleanupIterator{
 					pending: retry,
