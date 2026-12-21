@@ -1401,3 +1401,11 @@
 - [x] Strengthen the colocated regression to prove a stale snapshot cannot retry a replacement entry that is itself cleanup_failed; verify explicit recovery of the replacement still succeeds.
 - [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 3/4 checkpoints complete (identity-pinned implementation and regression committed; exact-HEAD execution and CI validation pending).
+
+## P10-2539 — Detect cleanup failures that race ResourcePool.Close (2026-12-22)
+
+- [x] Identify the shutdown race where Close snapshots an active/releasing entry, skips it, and a concurrent final lease release changes it to cleanup_failed before the final state check.
+- [x] Make the final Close scan treat retained failed-cleanup entries as unfinished shutdown work rather than reporting success.
+- [x] Add a colocated regression in runtime/resource_pool_test.go: a failed entry's retry releases another active lease, that concurrent cleanup fails, and Close must report busy while retaining the failed entry for a subsequent successful retry.
+- [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 3/4 checkpoints complete (fix and regression committed; exact-HEAD execution and CI validation pending).
