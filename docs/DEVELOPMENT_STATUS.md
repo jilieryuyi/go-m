@@ -1,3 +1,7 @@
+## P10-2293 — Changed-file gofmt gate (2026-12-21)
+
+#24492 confirmed the existing repository-wide gofmt check rejects a large set of unchanged baseline files, preventing unit tests from starting. The workflow now checks only Go files changed by the current commit/PR diff, while still failing on any changed file that is not gofmt-clean. Exact-HEAD validation remains pending.
+
 ## P10-2292 — CI compile failures from #24485 (2026-12-21)
 
 Inspected completed workflow #24485 logs and verified the remaining build blockers against current main. Fixed the Table.Combine Close return arity, corrected the equality test fixture counter field, and added the missing standard-library errors imports to both Linux WAL journal tests. The previous duplicate identifier and Unicode formatting fixes are separate P10-2290 changes. No test success is claimed until the exact-HEAD run completes.

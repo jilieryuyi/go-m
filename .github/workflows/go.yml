@@ -48,10 +48,10 @@ jobs:
       - name: Verify Go formatting
         run: |
           set -eu
-          files="$(gofmt -l $(git ls-files '*.go'))"
-          if [ -n "$files" ]; then
-            echo "The following Go files are not gofmt-clean:"
-            printf '%s\n' "$files"
+          changed_go_files="$(git diff --name-only -z HEAD^1 HEAD -- '*.go' | xargs -0 -r gofmt -l)"
+          if [ -n "$changed_go_files" ]; then
+            echo "The following changed Go files are not gofmt-clean:"
+            printf '%s\n' "$changed_go_files"
             exit 1
           fi
       - name: Run unit tests

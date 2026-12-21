@@ -627,7 +627,13 @@ func inRuneRanges(r rune, ranges []runeRange) bool {
 	lo, hi := 0, len(ranges)
 	for lo < hi {
 		mid := lo + (hi-lo)/2
-		if r < ranges[mid].lo { hi = mid } else if r > ranges[mid].hi { lo = mid+1 } else { return true }
+		if r < ranges[mid].lo {
+			hi = mid
+		} else if r > ranges[mid].hi {
+			lo = mid + 1
+		} else {
+			return true
+		}
 	}
 	return false
 }

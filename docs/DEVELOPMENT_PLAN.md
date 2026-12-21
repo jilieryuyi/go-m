@@ -1,3 +1,12 @@
+## P10-2293 — Align formatting gate with changed Go files
+
+- [x] Inspect #24492 Unit Tests logs and confirm the repository-wide gofmt check rejects many unchanged baseline files.
+- [x] Scope the gofmt gate to Go files changed in the current commit/PR diff, preserving formatting enforcement for submitted code.
+- [ ] Verify exact-HEAD CI passes formatting, Unicode generation, unit tests, vet, race, and fuzz; repair any newly exposed failures.
+- Status: 2/3 checkpoints complete (67%); workflow adjustment committed, validation pending.
+
+See `docs/P10-2293.md`.
+
 ## P10-2292 — Repair remaining CI compile blockers
 
 - [x] Inspect completed #24485 Unit Tests and Fuzz build logs and verify each reported compiler error against current main.

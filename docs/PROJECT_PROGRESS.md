@@ -6320,3 +6320,6 @@ P10-2291 follow-up — added the complementary cleanup ordering: successful rese
 
 
 P10-2292 — Completed CI log follow-up for #24485: repaired the confirmed Table.Combine return-arity compiler error, equality cleanup test fixture field mismatch, and two missing Linux test imports. Exact-HEAD validation remains pending.
+
+
+P10-2293 — Scoped CI gofmt validation to Go files changed by the current commit/PR diff after #24492 showed the repository-wide gate fails on numerous unchanged baseline files. Exact-HEAD CI verification remains pending.
