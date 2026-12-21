@@ -1,3 +1,7 @@
+## P10-2345 — Preserve Equality cleanup diagnostics across frame retries (2026-12-21)
+
+Added a two-frame Equality cleanup regression to the existing staggered-cleanup test file. It verifies an earlier completed diagnostic remains visible while a later frame retries, the completed callback is not replayed, and the shared reservation remains owned until all frames are released. No production code or new test file. Executable validation pending.
+
 ## P10-2324 — Preserve pipeline source ownership across repeated Close failures (2026-12-21)
 
 Extended the existing explicit-close Group→Filter→Project→Distinct test suite with a source that fails its first two Close attempts. The regression verifies the full API-built pipeline can be closed repeatedly without losing its source cleanup path, source reads are not replayed, and cleanup becomes idempotent after the third attempt. No new test file or production code. Executable validation pending.
