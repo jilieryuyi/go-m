@@ -650,3 +650,10 @@
 - P10-2527: 3/4 (75%); formatting, focused/full tests, vet, race and exact-HEAD CI validation remain pending.
 
 - Extended existing factory rollback tests to assert Invalid-to-Creating-to-Invalid on successful rollback, Creating-to-CleanupFailed on failed rollback, and CleanupFailed-to-CleanupRetrying-to-Invalid on retry. Also asserted canceled factory rollback failure remains visible in lifecycle events. Test coverage remains colocated in runtime/resource_pool_test.go.
+
+## 2026-12-22 continuation — P10-2528 deferred cleanup state
+
+- Found that Close cancellation restored an unattempted entry to Invalid while leaving it in the pool with a cleanup callback. This disagreed with the resource table and caused Validate to reject the retained entry as having no valid lifecycle state.
+- Added ResourcePoolEntryCleanupPending; ResourceStatuses now classifies retained zero-reference entries with cleanup callbacks accordingly. Close cancellation restores unattempted entries to CleanupPending, or CleanupFailed if a previous cleanup failure exists. Validate accepts retained pending cleanup only when a cleanup callback exists.
+- Extended TestResourcePoolCloseCancellationRestoresUntouchedIdleEntry to assert CleanupPending, HasCleanup, the Releasing-to-CleanupPending event, and successful Validate before retrying Close.
+- P10-2528: implementation and regression assertion complete; formatting, focused/full tests, vet, race and exact-HEAD CI pending.
