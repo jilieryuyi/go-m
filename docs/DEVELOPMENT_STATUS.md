@@ -1806,3 +1806,12 @@
 - No new test file. Commits: `5e12f2164c97d115c5a91b5d0a6b947537c6f8a6` and formatting follow-up `48b529d3e605fb6a4079030b041322e01b6ec920`.
 - Exact-HEAD workflow discovery currently returns no run for this commit; combined statuses are empty. This is not a passing CI result. Local gofmt/test/vet/race execution remains unavailable in this environment.
 - P10-2708 corrected to 5/7 (71%): direct helper regression now exists; exact-HEAD executable validation and the remaining path-based identity-check/removal race review remain open.
+
+
+## 2026-12-22 continuation — WAL recovery quarantine directory retirement guard
+
+- Audited `recoverQuarantinedWALRetentionSegmentV1` and found two directory-removal paths that bypassed P10-2708: retiring a pre-existing empty quarantine directory, and removing a directory after a recovered segment was deleted.
+- Recovery now captures the quarantine directory's `Lstat` identity before candidate inspection and uses `removeWALRetentionQuarantineDirectoryIfUnchangedV1` at both cleanup sites. A path that changes type or filesystem identity is preserved and reported.
+- Added `TestWALRetentionRecoveryCleanupPreservesSubstitutedEmptyDirectoryV1` to the existing WAL retention test file. It deterministically replaces an empty quarantine directory with a symlink at the sync/cleanup boundary and asserts both the replacement symlink and original directory remain intact. No new test file.
+- Commits: `ef77dfdd6dd16811efba884f3af0329270c4f190` (implementation), `bb9a311bdf22b90b943f81a0504df52286557513` (regression), `587c4158b13608c0b62139ce006c82d61caab85c` (test callback avoids syncing through substituted symlink), and `a94357af2b0ed2adb6923ca00960cb5acc7a2600` (plan).
+- Validation is pending: exact-HEAD CI must be checked; no local Go test/gofmt/vet/race result is available. P10-2709: 4/6 (67%).
