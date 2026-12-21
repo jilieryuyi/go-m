@@ -3362,3 +3362,10 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Regression tests are consolidated in `runtime/table_from_records_lazy_test.go`, covering EOF, repeated Close, and terminal invalid-row cleanup. Existing 64-row wide-schema budget, transient budget/cancellation retry, and lazy-vs-materialized accounting tests remain in that same file.
 - The source change and tests are committed; no test command has been executed locally or by Actions for this commit. Exact-HEAD Go run #24848 is Pending; job dispatch is still not evidenced.
 - P10-2374: 3/4 checkpoints (75%); verification remains open. Issue #3 stays open until all required quality gates pass on one exact HEAD.
+
+
+## P10-2375 — NestedJoin match staging accounting (2026-12-21)
+
+- Commits 5da33ac and 577ac70 charge the temporary per-left-row match slice by its capacity growth before allocation, guard accumulated charge overflow, and release the temporary charge after the nested table owns detached row storage.
+- Existing tests already cover NestedJoin join-kind semantics, cancellation/retry, retained output-only accounting, and rollback on index/snapshot failures. No test files were added for this source correction.
+- Exact-head CI dispatch remains blocked/unverified; no test command has executed on this exact source checkpoint. P10-2375: 3/4 (75%), quality gates open.

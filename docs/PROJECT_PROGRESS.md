@@ -6583,3 +6583,10 @@ P10-2373 dispatch follow-up (2026-12-21): After the three planning/status commit
 - P10-2374 committed on `main` as `792437a2a8fe191b1fd32dd5d134dc2885a4b6e4`: release source list and schema references at lazy records iterator EOF, explicit Close, and terminal non-transient failure. Transient failures remain retryable.
 - Added lifecycle regressions to the existing lazy records test file. Existing tests already cover 64-row wide-schema accounting, cancellation/budget retry, and materialized-vs-lazy accounting.
 - Exact-head Go workflow #24848 is Pending; no test execution evidence yet. P10-2374 is 3/4 (75%) with quality-gate validation outstanding. Issue #3 remains open; no test is claimed to have passed.
+
+
+## NestedJoin staging budget follow-up (2026-12-21)
+
+- runtime/table.go: account temporary per-left-row NestedJoin match slice capacity before growth, guard aggregate staging-byte overflow, and release the temporary reservation immediately after the nested Table constructor copies/adopts its own row storage.
+- Commits: 5da33ac14e70da77efdcf4e9ba2708e2e113eafb, 577ac70f4502cb6056fa29e87b5ce1c948dfbadd.
+- Existing join-kind, cancellation/retry, and output-only retained-byte tests remain the regression baseline. Exact-head tests have not yet run; validation remains open.

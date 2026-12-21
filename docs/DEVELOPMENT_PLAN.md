@@ -4739,3 +4739,12 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Add regression coverage in the existing `runtime/table_from_records_lazy_test.go` for EOF, repeated Close, and terminal row error cleanup. Keep tests consolidated; no new file.
 - [ ] Execute focused tests, full unit/race/vet/fuzz/Unicode gates on the exact final HEAD and resolve any failures.
 - Status: 3/4 checkpoints complete (75%); implementation and tests committed, runtime verification blocked by GitHub Actions runner dispatch. Tests are authored, not claimed as executed.
+
+
+## P10-2375 — NestedJoin match-staging budget accounting (2026-12-21)
+
+- [x] Review NestedJoin join-kind and cancellation coverage; existing right-anti path emits unmatched right rows through the right-only synthetic-left-row branch, and existing tests cover join-kind semantics.
+- [x] Account for each per-left-row matches slice capacity before growth, using the existing index working-set reservation and overflow-checked append estimator.
+- [x] Release the temporary match-slice charge immediately after the nested Table constructor adopts its own detached row storage; failures continue through the enclosing reservation rollback.
+- [ ] Run focused NestedJoin tests and full unit/race/vet/fuzz/Unicode quality gates on one exact HEAD.
+- Status: 3/4 checkpoints complete (75%); implementation committed, validation pending runner execution. No tests claimed passed.
