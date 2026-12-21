@@ -2035,3 +2035,44 @@ func TestResourcePoolCloseSkipsCorruptEntriesAndContinues(t *testing.T) {
 		t.Fatalf("Validate after Close error = %v, want retained invariant diagnostic", err)
 	}
 }
+
+
+func TestResourceLeaseReleaseRetainsMissingCleanupForRepair(t *testing.T) {
+	pool := NewResourcePool()
+	var cleanupCalls atomic.Int32
+	lease, _, err := pool.Acquire(context.Background(), "missing-release-cleanup", func(context.Context) (any, func(context.Context) error, error) {
+		return "value", func(context.Context) error { cleanupCalls.Add(1); return nil }, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pool.mu.Lock()
+	entry := pool.entries["missing-release-cleanup"]
+	entry.cleanup = nil
+	pool.mu.Unlock()
+
+	err = lease.Release(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "has active leases but no cleanup callback") {
+		t.Fatalf("Release error = %v, want missing-cleanup invariant diagnostic", err)
+	}
+	if got := cleanupCalls.Load(); got != 0 {
+		t.Fatalf("cleanup calls = %d, want no callback invocation", got)
+	}
+	if stats := pool.Stats(); stats.Entries != 1 || stats.FailedCleanup != 1 || stats.ActiveLeases != 0 || stats.InvalidEntries != 1 {
+		t.Fatalf("stats after rejected release = %+v", stats)
+	}
+
+	pool.mu.Lock()
+	entry.cleanup = func(context.Context) error { cleanupCalls.Add(1); return nil }
+	pool.mu.Unlock()
+	if err := pool.RetryCleanup(context.Background(), "missing-release-cleanup"); err != nil {
+		t.Fatalf("RetryCleanup after callback repair: %v", err)
+	}
+	if got := cleanupCalls.Load(); got != 1 {
+		t.Fatalf("cleanup calls after repair = %d, want 1", got)
+	}
+	if stats := pool.Stats(); stats.Entries != 0 || stats.FailedCleanup != 0 {
+		t.Fatalf("stats after repaired cleanup = %+v", stats)
+	}
+}
