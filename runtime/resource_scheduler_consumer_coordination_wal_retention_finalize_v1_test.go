@@ -1151,6 +1151,10 @@ func TestWALRetentionQuarantineRecoveryPreservesUnrelatedEntriesV1(t *testing.T)
 
 func TestWALRetentionQuarantineRecoveryRejectsDuplicateCandidatesV1(t *testing.T) {
 	dir := t.TempDir()
+	emptyDir := filepath.Join(dir, ".wal-retention-quarantine-stale-empty")
+	if err := os.Mkdir(emptyDir, 0700); err != nil {
+		t.Fatal(err)
+	}
 	data := []byte("same immutable WAL segment duplicated across quarantine directories")
 	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
 		ID: "duplicate-candidate", FileName: "duplicate-candidate.wal",
@@ -1183,6 +1187,9 @@ func TestWALRetentionQuarantineRecoveryRejectsDuplicateCandidatesV1(t *testing.T
 		if !bytes.Equal(got, data) {
 			t.Fatalf("ambiguous candidate %q changed: %q", path, got)
 		}
+	}
+	if info, statErr := os.Lstat(emptyDir); statErr != nil || !info.IsDir() {
+		t.Fatalf("ambiguous preflight should preserve even stale empty quarantine directories: info=%v err=%v", info, statErr)
 	}
 }
 
