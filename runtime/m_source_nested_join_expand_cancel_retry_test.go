@@ -405,8 +405,8 @@ func TestNestedJoinDefersNestedPayloadValidationUntilConsumption(t *testing.T) {
 		t.Fatalf("empty matches kind=%v, want table", emptyValue.Kind())
 	}
 	emptyColumns := emptyNested.Columns()
-	if len(emptyColumns) != 2 || emptyColumns[1].Name != "payload" || emptyColumns[1].Type == nil {
-		t.Fatalf("empty nested schema=%+v, want typed payload column", emptyColumns)
+	if len(emptyColumns) != 2 || emptyColumns[1].Name != "payload" || emptyColumns[1].TypeName != "text" {
+		t.Fatalf("empty nested schema=%+v, want text payload column", emptyColumns)
 	}
 	emptyIterator, err := emptyNested.Iterate()
 	if err != nil {
