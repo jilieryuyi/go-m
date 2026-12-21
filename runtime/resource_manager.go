@@ -709,7 +709,17 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 			latestFailures[item.name] = err
 			m.recordAudit("pool-close-failed", item.name, "", "", err)
 			if ctx.Err() != nil {
-				return fmt.Errorf("pool %q: %w", item.name, errors.Join(err, ctx.Err()))
+				// Preserve failures from pools visited earlier in this shutdown
+				// pass. Returning only the current pool error would hide cleanup
+				// failures that occurred before cancellation was observed.
+				latestFailures[item.name] = errors.Join(err, ctx.Err())
+				var failures []error
+				for _, failedPool := range pools {
+					if failure := latestFailures[failedPool.name]; failure != nil {
+						failures = append(failures, fmt.Errorf("pool %q: %w", failedPool.name, failure))
+					}
+				}
+				return errors.Join(failures...)
 			}
 			// Retry failed cleanup as well as busy pools if another pool made
 			// progress. A dependency pool may have released the resource that
