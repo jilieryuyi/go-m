@@ -9568,6 +9568,66 @@ func TestValidatingIteratorTransfersSchemaOnNormalizedRowRetry(t *testing.T) {
 }
 
 
+
+func TestValidatingIteratorSparseLazyRowsChargeOnlyRetainedFields(t *testing.T) {
+	const columnCount = 128
+	const rowCount = 8
+	columns := make([]TableColumn, columnCount)
+	for index := range columns {
+		columns[index] = TableColumn{Name: fmt.Sprintf("column_%03d", index), Optional: true}
+	}
+	rows := make([]Value, rowCount)
+	for index := range rows {
+		rows[index] = lazyRecordValue([]LazyRecordField{
+			{Name: "column_096", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+				return NumberFromInt64(96), nil
+			})},
+			{Name: "column_001", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+				return NumberFromInt64(1), nil
+			})},
+		})
+	}
+	iterator := &validatingTableIterator{
+		inner:         &sliceTableIterator{rows: rows},
+		columns:       columns,
+		normalizeRows: true,
+	}
+	context := NewEvaluationContext()
+	defer func() {
+		if err := iterator.Close(); err != nil {
+			t.Errorf("Close: %v", err)
+		}
+	}()
+
+	var previousBytes int64
+	for index := 0; index < rowCount; index++ {
+		row, ok, err := iterator.Next(context)
+		if err != nil || !ok {
+			t.Fatalf("Next(%d) = (ok=%t, err=%v)", index, ok, err)
+		}
+		if got := len(row.lazyFields); got != 2 {
+			t.Fatalf("row %d retained %d lazy fields, want 2", index, got)
+		}
+		if index == 0 {
+			previousBytes = context.BytesConsumed()
+			if iterator.indexReservation == nil {
+				t.Fatal("iterator did not retain its shared schema reservation")
+			}
+			continue
+		}
+		delta := context.BytesConsumed() - previousBytes
+		want := int64(64 + 2*24)
+		if delta != want {
+			t.Fatalf("row %d incremental retained bytes=%d, want %d for two retained fields (not %d schema columns)", index, delta, want, columnCount)
+		}
+		previousBytes = context.BytesConsumed()
+	}
+	if _, ok, err := iterator.Next(context); err != nil || ok {
+		t.Fatalf("EOF Next = (ok=%t, err=%v), want clean EOF", ok, err)
+	}
+}
+
+
 func TestValidatingIteratorNormalizesLazyRecordWithoutForcingFields(t *testing.T) {
 	forced := 0
 	idThunk := NewThunk(func(*EvaluationContext) (Value, error) {
