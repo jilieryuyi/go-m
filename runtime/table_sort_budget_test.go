@@ -41,6 +41,22 @@ func TestTableSortUsesCallerRowBudgetForOutput(t *testing.T) {
 }
 
 
+func TestTableSortLazySourceDoesNotDoubleChargeMaterializedRows(t *testing.T) {
+	source := newBlockingOperatorLazyTable(t)
+	rowCount, err := source.CountRows(NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("count lazy source rows: %v", err)
+	}
+	ctx := NewEvaluationContextWithLimits(nil, rowCount, 1<<20)
+	result, err := source.SortBy(ctx, []SortCriterion{{Column: "key"}}, Value{})
+	if err != nil {
+		t.Fatalf("SortBy at exact lazy-source row budget %d: %v", rowCount, err)
+	}
+	if result.RowCount() != int(rowCount) {
+		t.Fatalf("sorted rows = %d, want %d", result.RowCount(), rowCount)
+	}
+}
+
 func TestTableSortRollsBackTemporaryWorkingSetAndCanRetry(t *testing.T) {
 	keyCalls := 0
 	lazyRow := lazyRecordValue([]LazyRecordField{

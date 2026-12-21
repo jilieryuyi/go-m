@@ -80,3 +80,11 @@
 - Corrected `TestTableSortChargesCallerByteBudget`: reservations are atomic and the deferred working-set cleanup refunds temporary charges, so the correct post-error retained balance is zero (the old nonzero assertion contradicted reservation semantics).
 - Changes are confined to existing `runtime/table.go` and `runtime/table_sort_budget_test.go`; no new test file. Focused and CI execution is still pending.
 - P10-2456: 3/4 (75%).
+
+
+## 2026-12-22 follow-up — Table.Sort lazy-source row-budget handoff
+
+- Review of the first P10-2456 patch identified a potential double charge: lazy Table.Sort materializes through the validating iterator, which already consumes one row-budget unit per source row, before sorting the eager snapshot.
+- Split the public SortBy entry from its internal implementation. Eager sources charge each row in the sort loop; the lazy-source path calls the internal implementation with row charging disabled after materialization has already charged those rows.
+- Added `TestTableSortLazySourceDoesNotDoubleChargeMaterializedRows` to the existing sort budget test file; it uses a separate counting context and then sorts with exactly that many row-budget units.
+- Focused/full CI execution remains pending.

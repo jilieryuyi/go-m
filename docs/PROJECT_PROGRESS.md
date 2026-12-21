@@ -77,3 +77,10 @@
 - Corrected the byte-budget regression test to expect zero retained temporary bytes after a failed atomic reservation and working-set rollback.
 - Kept tests in the existing sort budget test file. Exact-HEAD execution remains pending; no CI pass claimed.
 - P10-2456: 3/4 (75%).
+
+
+### P10-2456 follow-up — lazy-source row-budget handoff
+
+- Prevented double charging in lazy Table.Sort: iterator materialization consumes the caller row budget already, so the subsequent eager snapshot sort skips the second charge. Direct eager sorting still charges each source row.
+- Added an exact-row-budget lazy-source regression to the existing sort budget test file.
+- Final exact-HEAD CI remains pending.

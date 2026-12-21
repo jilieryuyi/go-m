@@ -1933,14 +1933,20 @@ func (t *Table) Sort(columnName string, descending bool) (*Table, error) {
 
 // SortBy applies ordered sort criteria. A non-null comparer receives two cell
 // values and must return a number whose sign indicates their ordering.
-func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, comparer Value) (result *Table, resultErr error) {
+func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, comparer Value) (*Table, error) {
+	return t.sortBy(context, criteria, comparer, true)
+}
+
+// sortBy can skip row charging when its input was already consumed by a
+// preceding materialization in the same evaluation context.
+func (t *Table) sortBy(context *EvaluationContext, criteria []SortCriterion, comparer Value, chargeRows bool) (result *Table, resultErr error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if t.iteratorFactory != nil {
 		materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
 		if err != nil { return nil, err }
 		defer func() { if cleanupErr := snapshotReservation.Release(); cleanupErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("Table.Sort snapshot release: %w", cleanupErr)); result = nil } }()
-		return materialized.SortBy(context, criteria, comparer)
+		return materialized.sortBy(context, criteria, comparer, false)
 	}
 	seen := make(map[string]struct{}, len(criteria))
 	for _, criterion := range criteria {
@@ -2000,8 +2006,10 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 		}
 		// Sorting consumes every source row even though it does not emit rows
 		// incrementally. Apply the caller's row budget before resolving keys.
-		if err := context.consumeRows(1); err != nil {
-			return nil, fmt.Errorf("Table.Sort row %d: %w", rowIndex, err)
+		if chargeRows {
+			if err := context.consumeRows(1); err != nil {
+				return nil, fmt.Errorf("Table.Sort row %d: %w", rowIndex, err)
+			}
 		}
 		keyStart := rowIndex * len(criteria)
 		keys := keyStorage[keyStart : keyStart+len(criteria)]

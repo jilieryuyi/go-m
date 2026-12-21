@@ -200,3 +200,12 @@
 - [x] Correct the byte-budget regression assertion: a failed atomic reservation and deferred working-set cleanup must leave zero temporary bytes retained.
 - [ ] Run focused Table.Sort tests and the complete CI matrix on the exact resulting main SHA.
 - Status: 3/4 checkpoints complete (75%); code and regression assertions updated, execution remains pending.
+
+
+### P10-2456 follow-up — Avoid double-charging lazy-source rows
+
+- [x] Keep the new per-row sort budget charge for eager source rows.
+- [x] Avoid charging again after `materializeWithReservation`, whose validating iterator already consumes the same evaluation context's row budget.
+- [x] Add a same-module regression proving a lazy sort succeeds with exactly the source row count available.
+- [ ] Run focused and full CI validation on the final main SHA.
+- Status: 3/4 checkpoints complete (75%); eager/lazy accounting paths now distinguished, execution pending.
