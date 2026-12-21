@@ -2928,6 +2928,83 @@ func TestResourceManagerConcurrentBulkRecoveryDoesNotOverlap(t *testing.T) {
 	}
 }
 
+// A bulk recovery waiting behind another pass must honor its own context.
+func TestResourceManagerBulkRecoveryWaitCanBeCanceled(t *testing.T) {
+	manager := NewResourceManager()
+	var cleanupCalls atomic.Int32
+	retryEntered := make(chan struct{})
+	allowRetry := make(chan struct{})
+	lease, _, err := manager.Acquire(context.Background(), "workers", "blocked", func(context.Context) (any, func(context.Context) error, error) {
+		return "worker", func(context.Context) error {
+			if cleanupCalls.Add(1) == 1 {
+				return errors.New("initial cleanup failure")
+			}
+			close(retryEntered)
+			<-allowRetry
+			return nil
+		}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lease.Release(context.Background()); err == nil {
+		t.Fatal("expected initial cleanup failure")
+	}
+
+	firstDone := make(chan error, 1)
+	go func() {
+		_, err := manager.RetryFailedCleanups(context.Background())
+		firstDone <- err
+	}()
+	select {
+	case <-retryEntered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("first bulk recovery did not enter cleanup")
+	}
+
+	waitCtx, cancel := context.WithCancel(context.Background())
+	secondStarted := make(chan struct{})
+	secondDone := make(chan error, 1)
+	go func() {
+		close(secondStarted)
+		_, err := manager.RetryFailedCleanups(waitCtx)
+		secondDone <- err
+	}()
+	<-secondStarted
+	time.Sleep(25 * time.Millisecond)
+	cancel()
+	select {
+	case err := <-secondDone:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("waiting bulk recovery error = %v, want context.Canceled", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("waiting bulk recovery did not honor context cancellation")
+	}
+	if got := cleanupCalls.Load(); got != 2 {
+		t.Fatalf("cleanup calls while second recovery was canceled = %d, want no overlapping retry", got)
+	}
+
+	close(allowRetry)
+	select {
+	case err := <-firstDone:
+		if err != nil {
+			t.Fatalf("first bulk recovery: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("first bulk recovery did not finish")
+	}
+	if got := cleanupCalls.Load(); got != 2 {
+		t.Fatalf("cleanup calls after recovery = %d, want exactly 2", got)
+	}
+	if stats := manager.Stats(); stats.Entries != 0 || stats.FailedCleanup != 0 || stats.ActiveLeases != 0 {
+		t.Fatalf("manager stats after recovery = %+v, want fully drained", stats)
+	}
+	if err := manager.Validate(); err != nil {
+		t.Fatalf("manager validation after recovery: %v", err)
+	}
+}
+
 func TestResourceManagerCloseReportsBusyDuringManagerRecovery(t *testing.T) {
 	manager := NewResourceManager()
 	var cleanupCalls atomic.Int32
