@@ -1,3 +1,12 @@
+## P10-2278 — Prioritize cancellation before equality reservation transfer
+
+- [x] Audit valueEqualityState.Next ordering between host cancellation checks and retained-byte reservation transfer.
+- [x] Fix Next to return host cancellation before attempting destination-context budget transfer, leaving reservation ownership unchanged.
+- [x] Add regression coverage in the existing equality staggered-cleanup test file using a canceled destination context whose byte budget is intentionally insufficient.
+- [x] Verify cancellation is returned, the original context retains the full reservation, the destination remains uncharged, and Close releases the original charge.
+- [ ] Run gofmt, focused equality cleanup tests, runtime/full tests, race, vet, fuzz, pinned Unicode checks, and exact-HEAD CI.
+- Status: 4/5 checkpoints complete (80%); implementation and regression committed (99488c2d, beebd269). Executable validation pending.
+
 ## P10-2277 — Verify equality reservation-release retry ownership
 
 - [x] Audit valueEqualityState.Close after nested cursors detach, including retained-byte reservation release failures.
