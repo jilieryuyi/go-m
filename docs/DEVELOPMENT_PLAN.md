@@ -1,3 +1,11 @@
+## P10-2283 — Table equality parent cursor accounting
+
+- [x] Trace Table row publication through child-frame reservation and parent index mutation.
+- [x] Remove the duplicate parent index increment so each published row advances the Table frame exactly once.
+- [x] Add a focused row-budget pause/resume regression to the existing `runtime/evaluator_value_equality_generator_table_chain_test.go`.
+- [ ] Run gofmt, focused equality tests, runtime/full tests, race, vet, fuzz, pinned Unicode checks, and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%). Production fix and regression are committed; executable validation remains pending.
+
 ## P10-2282 — Nested equality context-transfer and buffered-child recovery
 
 - [x] Review cancellation precedence before retained-reservation transfer in `valueEqualityState.Next`.
