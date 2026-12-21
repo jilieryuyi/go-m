@@ -14,23 +14,36 @@ import (
 )
 
 func TestWALRotationCleanupTempCloseFailureIsJoined(t *testing.T) {
-	writeErr := errors.New("injected temp write failure")
 	closeErr := errors.New("injected temp close failure")
-	calls := 0
-	err := closeWALRotationCleanupTempAfterFailureV1(
-		fmt.Errorf("write WAL rotation cleanup record: %w", writeErr),
-		func() error {
-			calls++
-			return closeErr
-		},
-	)
-	if !errors.Is(err, writeErr) || !errors.Is(err, closeErr) {
-		t.Fatalf("combined failure lost write or close cause: %v", err)
+	tests := []struct {
+		name string
+		primary error
+	}{
+		{name: "chmod", primary: errors.New("injected temp chmod failure")},
+		{name: "write", primary: errors.New("injected temp write failure")},
+		{name: "short write", primary: io.ErrShortWrite},
+		{name: "sync", primary: errors.New("injected temp sync failure")},
 	}
-	if calls != 1 {
-		t.Fatalf("temp close called %d times, want 1", calls)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			calls := 0
+			err := closeWALRotationCleanupTempAfterFailureV1(
+				fmt.Errorf("persist WAL rotation cleanup record: %w", tt.primary),
+				func() error {
+					calls++
+					return closeErr
+				},
+			)
+			if !errors.Is(err, tt.primary) || !errors.Is(err, closeErr) {
+				t.Fatalf("combined failure lost primary or close cause: %v", err)
+			}
+			if calls != 1 {
+				t.Fatalf("temp close called %d times, want 1", calls)
+			}
+		})
 	}
 }
+
 
 func validWALRotationCleanupRecordForTestV1() ResourceRecoveryTaskConsumerWALRotationCleanupV1 {
 	return ResourceRecoveryTaskConsumerWALRotationCleanupV1{
