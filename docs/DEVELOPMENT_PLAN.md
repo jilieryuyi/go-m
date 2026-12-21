@@ -1038,3 +1038,11 @@
 - [x] Add a focused regression to runtime/stdlib_table_view_test.go: the source factory error is returned on repeated demand and the factory is invoked exactly once.
 - [ ] Run gofmt, focused Table.View tests and exact-HEAD Runtime Unit/full Unit/Vet/Race/configured Fuzz/Unicode/Runner-smoke; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (67%); regression and tracking committed, exact-HEAD validation pending.
+
+
+## P10-2497 — Table.View retries transient source iterator factory failure (2026-12-22)
+
+- [x] Contrast permanent factory failures with transient cancellation during source iterator acquisition.
+- [x] Add a regression in runtime/stdlib_table_view_test.go: first factory attempt returns context.Canceled, the next demand retries acquisition and yields the expected row.
+- [ ] Run gofmt, focused Table.View tests and exact-HEAD Runtime Unit/full Unit/Vet/Race/configured Fuzz/Unicode/Runner-smoke; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, exact-HEAD validation pending.

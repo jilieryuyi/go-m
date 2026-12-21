@@ -58,17 +58,27 @@ func tableViewHandlersValue(t *testing.T, fields ...RecordField) Value {
 }
 
 
-func TestTableViewSourceIteratorFactoryFailureIsTerminal(t *testing.T) {
-	openFailure := errors.New("view source iterator factory failed")
-	openCalls := 0
-	source, err := NewLazyTable([]TableColumn{{Name: "id", TypeName: "number"}}, func() (TableRowIterator, error) {
-		openCalls++
-		return nil, openFailure
+func TestTableViewSourceIteratorFactoryRetriesTransientFailure(t *testing.T) {
+	source := tableViewTestSource(t)
+	factoryCalls := 0
+	rows, err := NewLazyTable(source.Columns(), func() (TableRowIterator, error) {
+		factoryCalls++
+		if factoryCalls == 1 {
+			return nil, context.Canceled
+		}
+		row, rowErr := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(7)})
+		if rowErr != nil {
+			return nil, rowErr
+		}
+		return &tableViewCloseTrackingIterator{row: row}, nil
 	})
 	if err != nil {
 		t.Fatalf("NewLazyTable: %v", err)
 	}
-	result, err := tableView([]Value{TableValue(source), tableViewHandlersValue(t)}, NewEvaluationContext())
+	getRows := FunctionValue(&NativeFunction{Name: "test.transientFactoryGetRows", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+		return TableValue(rows), nil
+	}})
+	result, err := tableView([]Value{TableValue(source), tableViewHandlersValue(t, RecordField{Name: "GetRows", Value: getRows})}, NewEvaluationContext())
 	if err != nil {
 		t.Fatalf("Table.View: %v", err)
 	}
@@ -80,14 +90,25 @@ func TestTableViewSourceIteratorFactoryFailureIsTerminal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("view Iterate: %v", err)
 	}
-	for attempt := 0; attempt < 2; attempt++ {
-		_, rowOK, nextErr := iterator.Next(NewEvaluationContext())
-		if rowOK || !errors.Is(nextErr, openFailure) {
-			t.Fatalf("Next attempt %d = (ok=%t, err=%v), want cached source factory failure", attempt+1, rowOK, nextErr)
-		}
+	if _, rowOK, nextErr := iterator.Next(NewEvaluationContext()); rowOK || !errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("first Next = (ok=%t, err=%v), want transient factory cancellation", rowOK, nextErr)
 	}
-	if openCalls != 1 {
-		t.Fatalf("source iterator factory calls=%d, want exactly one terminal attempt", openCalls)
+	row, rowOK, nextErr := iterator.Next(NewEvaluationContext())
+	if nextErr != nil || !rowOK {
+		t.Fatalf("retry Next = (ok=%t, err=%v), want row", rowOK, nextErr)
+	}
+	id, found, fieldErr := row.FieldWithContext("id", NewEvaluationContext())
+	if fieldErr != nil || !found {
+		t.Fatalf("row id found=%t err=%v", found, fieldErr)
+	}
+	if got, _ := id.Number(); got != 7 {
+		t.Fatalf("row id=%v, want 7", id)
+	}
+	if factoryCalls != 2 {
+		t.Fatalf("source iterator factory calls=%d, want 2 (transient failure then success)", factoryCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
 	}
 }
 

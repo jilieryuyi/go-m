@@ -294,3 +294,9 @@
 
 - P10-2496 verifies that a permanent source iterator factory failure is cached by the Table.View iterator: repeated Next returns the same cause without reopening the source.
 - Regression is colocated with existing Table.View runtime tests; no additional test file or production behavior change. Exact-HEAD CI validation remains pending.
+
+
+## 2026-12-22 — Table.View transient source factory retry
+
+- P10-2497 verifies retry after transient cancellation during source iterator factory acquisition; the next demand successfully opens the source and returns its row.
+- Regression is colocated with existing Table.View tests. Exact-HEAD CI validation remains pending.

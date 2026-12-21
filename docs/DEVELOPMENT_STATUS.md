@@ -385,3 +385,15 @@
 - Test is colocated with existing runtime/stdlib_table_view_test.go cases; no new test file and no production change.
 - Go #25226 for d88d8b1007605b443c9a628b6bcef02812f9663b was Pending with zero jobs at inspection; exact-HEAD validation remains pending.
 - P10-2496: 2/3 (67%).
+
+
+## 2026-12-22 review correction — P10-2496 duplicate coverage
+
+- Review found P10-2496's added permanent source factory failure test duplicated the pre-existing TestTableViewIteratorFactoryPermanentErrorIsTerminal, which already verifies error replay and exactly one factory call. The duplicate was removed; no distinct coverage is claimed for P10-2496.
+
+## 2026-12-22 continuation — P10-2497 transient source factory retry
+
+- Added coverage for the complementary transient case: a source iterator factory cancellation is returned without terminally closing the Table.View iterator, and a subsequent Next retries acquisition and yields the row.
+- Reused runtime/stdlib_table_view_test.go and existing Table.View helpers; no new test file and no production change.
+- Go #25227 for bb6879701151d7686c82cba5c5aaafa3d930c0a1 remained Pending with zero jobs at inspection; exact-HEAD validation remains pending.
+- P10-2497: 2/3 (67%).
