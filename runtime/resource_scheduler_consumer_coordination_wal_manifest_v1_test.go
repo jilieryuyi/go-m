@@ -1599,3 +1599,68 @@ func TestWALManifestV1RecoversStalePendingDurabilityAfterOtherStoreCommit(t *tes
 		t.Fatalf("persisted generation=%d, want %d", persisted.Generation, third.Generation)
 	}
 }
+
+
+func TestWALManifestV1RetainsPendingDurabilityAcrossRepeatedBarrierFailures(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "wal.manifest.json")
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial, err := store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := initial
+	first.Generation++
+
+	recoveryErr := errors.New("injected pending durability recovery failure")
+	syncCalls := 0
+	store.syncDirectory = func(string) error {
+		syncCalls++
+		if syncCalls <= 2 {
+			return recoveryErr
+		}
+		return nil
+	}
+	if err := store.CompareAndSwap(ctx, initial.Generation, first); !errors.Is(err, recoveryErr) {
+		t.Fatalf("initial CAS error=%v, want directory sync failure", err)
+	}
+	if !store.pendingDurability {
+		t.Fatal("initial directory sync failure did not retain pending durability")
+	}
+
+	second := first
+	second.Generation++
+	if err := store.CompareAndSwap(ctx, first.Generation, second); !errors.Is(err, recoveryErr) {
+		t.Fatalf("retry CAS error=%v, want pending durability barrier failure", err)
+	}
+	if !store.pendingDurability {
+		t.Fatal("failed recovery barrier cleared pending durability")
+	}
+	persisted, err := store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if persisted.Generation != first.Generation {
+		t.Fatalf("generation after failed recovery=%d, want %d; next CAS must not persist", persisted.Generation, first.Generation)
+	}
+
+	if err := store.CompareAndSwap(ctx, first.Generation, second); err != nil {
+		t.Fatalf("CAS after successful durability recovery: %v", err)
+	}
+	if store.pendingDurability {
+		t.Fatal("successful recovery and subsequent commit left pending durability set")
+	}
+	if syncCalls != 4 {
+		t.Fatalf("directory sync calls=%d, want 4 (initial failure, failed recovery, successful recovery, next commit)", syncCalls)
+	}
+	persisted, err = store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if persisted.Generation != second.Generation {
+		t.Fatalf("final generation=%d, want %d", persisted.Generation, second.Generation)
+	}
+}
