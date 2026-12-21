@@ -3932,3 +3932,14 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Race baseline #25006 exposed `TestRemoveRowsLazyOffsetBeyondEndPreservesAllRows` reporting zero rows. Inspection showed the test called `Rows()` on the lazy result; `Rows()` only copies materialized backing storage, while lazy tables must be consumed through `Materialize`/iterator APIs.
 - Updated the same existing `runtime/table_remove_rows_lazy_test.go` to materialize before checking the two expected rows. No production code changed and no new test file was added.
 - Commit: `bda43381b1d0a6ec523327cd3435304b52e2e474`. Exact-HEAD Go #25018 (`50813577399`) was pending at inspection; no job result yet.
+
+
+## 2026-12-21 checkpoint — Equality cleanup retry fixes and table budget test correction
+
+- Latest code HEAD before this plan checkpoint: 6348b93ae59f9c79b89863721e85332844363663.
+- Fixed two Equality cleanup paths: panicking iterator Close now bypasses the cleanup-state probe and is detached as a one-shot diagnostic; retryable cleanup failure after right-table iterator open failure is returned for that attempt but is not cached into the terminal comparison result if cleanup can later succeed.
+- Corrected TestValueEqualityTableParentIndexAdvancesOnceAcrossBudgetPause: row budget 1 was exhausted by the second independent table iterator read, before child publication. The fixture now uses row budget 2 to exercise the intended pause during child-field processing.
+- Commits: a56a053c06cff53007576862537b3c65b055b12e, 6348b93ae59f9c79b89863721e85332844363663, and 22ca71b691cf16a9a162203e446f2c9a681abc26 (the latter is an ancestor of the current HEAD).
+- Go #25024 targets exact code HEAD 6348b93 and is Pending with no Jobs exposed at inspection. Go #25022 was cancelled by subsequent pushes. WAL formatting workflow #18 remains Queued. No exact-HEAD test, format, Unit, Vet, Race, Fuzz, Unicode or Runner pass is claimed.
+- P10-2410 WAL cleanup seam correction: 2/4 (50%); P10-2411 Equality cleanup retry semantics: 3/5 (60%); P10-2412 Equality Table budget-pause regression: 2/4 (50%).
+- Local Go execution remains unavailable in this environment; CI is the required validation source.

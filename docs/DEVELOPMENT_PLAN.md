@@ -5267,3 +5267,29 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Correct the existing regression in `runtime/table_remove_rows_lazy_test.go` to call `Materialize` before asserting output rows, preserving the intended offset-beyond-end behavior check.
 - [ ] Run gofmt and focused RemoveRows lazy tests; run exact-HEAD Unit/Race/Vet/Fuzz/Unicode/Runner gates.
 - Status: 3/4 investigation-and-correction checkpoints complete (75%); exact-HEAD execution remains pending. No new test file and no production behavior was changed for this test-contract mismatch.
+
+
+## P10-2410 — Correct WAL temp-cleanup sync failure injection seam (2026-12-21)
+
+- [x] Trace the stale temporary-file cleanup path and identify the dedicated SyncPinnedDirectory hook used by the recovery preflight cleanup.
+- [x] Correct the existing Linux WAL recovery regression to inject the sync failure through recoverFileResourceRecoveryTaskConsumerWALLockWithReaderSyncHooksV1, leaving later cleanup sync hooks independent.
+- [ ] Run gofmt and the focused WAL recovery test group on exact main HEAD.
+- [ ] Complete the exact-HEAD Go workflow and confirm the WAL formatting workflow.
+- Status: 2/4 checkpoints complete (50%); test remains in its existing WAL recovery test file. No local Go execution or exact-HEAD CI pass is claimed.
+
+## P10-2411 — Make Equality iterator cleanup retry semantics consistent (2026-12-21)
+
+- [x] Reproduce the Race-baseline failure where a panicking iterator's cleanup-state probe was invoked after Close panicked.
+- [x] Make retainTableIteratorAfterCloseFailure detach a panicking iterator without invoking another callback; preserve the panic as a one-shot diagnostic.
+- [x] Stop caching a retryable left-iterator cleanup error when right-table iterator opening fails; a later successful cleanup retry must not poison the comparison result. Completed cleanup diagnostics remain retained by the shared helper.
+- [ ] Run focused Equality cleanup/retry tests and canonical gofmt on exact main HEAD.
+- [ ] Complete exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and runner-smoke gates.
+- Status: 3/5 checkpoints complete (60%); production changes are in existing runtime files, with no new test file. Exact-HEAD validation remains pending.
+
+## P10-2412 — Align Equality Table budget-pause regression with row admission (2026-12-21)
+
+- [x] Inspect the Race log and trace why a row budget of 1 rejects the second independent table iterator read before the child frame can be published.
+- [x] Adjust the existing regression's row budget to 2 so both table rows are read and the subsequent child-field read triggers the intended pause after publication.
+- [ ] Run the focused Equality Table budget/resume test group on exact main HEAD.
+- [ ] Complete exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and runner-smoke gates.
+- Status: 2/4 checkpoints complete (50%); test remains in the existing Equality test file. Exact-HEAD validation remains pending.

@@ -6779,3 +6779,12 @@ P10-2373 dispatch follow-up (2026-12-21): After the three planning/status commit
 - Race log for ancestor #25006 exposed `TestTableIterateWithStatsCapturesLocalGroupRetainedState`: GroupRetainedBytes included temporary candidate comparison-key vectors and reported 144 instead of the expected 72 bytes for three retained row slots.
 - Removed the transient key-vector contribution from the retained-row metric and documented its scope. Resource-budget reservations and candidate-key lifetime are unchanged.
 - Existing coverage remains in `runtime/table_stats_test.go`; no new test file. Exact-HEAD test and full CI confirmation are pending; project estimate remains 43-53% (central 48%, low confidence).
+
+
+## 2026-12-21 — Equality cleanup and budget-pause follow-up
+
+- On the Race baseline, the panicking cursor test reported Close=1 probe=1, contradicting its one-shot panic contract. Updated the shared close-failure helper to recognize the wrapped panic error and detach without probing the same iterator again.
+- The right-table factory failure regression exposed stale diagnostic retention: a cursor explicitly marked pending returned a transient Close error, then recovered on retry, but the first error remained in state.cleanupErr and poisoned the successful equality comparison. Removed only that stale-cache path; completed cleanup diagnostics are still recorded by the shared helper.
+- The Equality Table parent-index pause test's row limit of 1 stopped at the second table read, before a child frame existed. Increased that fixture to 2 so the test exercises the documented child-field budget pause after publishing the child.
+- Commits: a56a053c06cff53007576862537b3c65b055b12e and 6348b93ae59f9c79b89863721e85332844363663; test budget correction 22ca71b691cf16a9a162203e446f2c9a681abc26.
+- No new test files. Exact-HEAD CI is not yet available: Go #25024 Pending with zero Jobs; WAL formatting workflow #18 Queued. No local Go commands were executed and no validation gate is marked passed.
