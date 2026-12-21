@@ -1698,3 +1698,12 @@
 - [x] Add TestResourceLeaseReleaseRejectsMismatchedEntryKey to the existing runtime/resource_pool_test.go; assert error and no lease/ref mutation.
 - [ ] Run gofmt, focused regression, all ResourcePool/ResourceManager tests, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI logs and repair actionable failures.
 - Status: 4/5 checkpoints complete (80%); code and regression committed, execution/CI validation pending.
+
+
+## P10-2575 — Reject corrupt ResourcePool entries during Close (2026-12-22)
+
+- [x] Audit found Close trusted entry.key while iterating the map and could invoke cleanup for a relocated entry, then attempt deletion under the wrong key.
+- [x] Validate map key against entry.key while holding the pool lock; report nil and mismatched entries as deterministic shutdown failures and exclude them from cleanup snapshots.
+- [x] Add TestResourcePoolCloseRejectsMismatchedEntryKey to runtime/resource_pool_test.go; assert no cleanup, no mutation and closed state retained.
+- [ ] Run gofmt, focused regression, all ResourcePool/ResourceManager tests, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI logs and repair actionable failures.
+- Status: 4/5 checkpoints complete (80%); implementation/regression committed, execution/CI validation pending.
