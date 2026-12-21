@@ -5351,3 +5351,11 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Run focused delayed Table.Buffer cancellation/publication tests and canonical gofmt on exact main HEAD.
 - [ ] Complete exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner gates; fix actionable failures without weakening assertions.
 - Status: 2/4 checkpoints complete (50%); regression remains CI-gated.
+
+## P10-2420 — Consolidate delayed Table.Buffer lifecycle regressions (2026-12-21)
+
+- [x] Move published-snapshot repeated-cancellation and canceled-gate-waiter regressions into the existing `runtime/stdlib_table_buffer_delayed_test.go` module test file.
+- [x] Remove the one-off `runtime/stdlib_table_buffer_delayed_publication_retry_test.go` file; retain both regression scenarios and their assertions.
+- [ ] Run canonical gofmt and focused delayed Table.Buffer lifecycle tests on exact main HEAD.
+- [ ] Complete exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner gates; fix actionable failures without weakening assertions.
+- Status: 2/4 checkpoints complete (50%); tests are grouped with the same module, reducing one test file. Formatting and behavior remain CI-gated.
