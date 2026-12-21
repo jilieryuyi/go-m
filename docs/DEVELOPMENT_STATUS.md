@@ -3687,3 +3687,12 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - This is not a pass or a test failure; no job logs or steps are available to inspect. Keep gofmt, focused lifecycle-gate tests, Unit, Vet, Race, Fuzz, pinned Unicode and runner smoke marked unverified.
 - Source review reconfirmed all acquisition failure paths close the pinned directory descriptor and gate file; post-lock path/inode checks reject directory or gate-path replacement, while the persistent gate inode is not unlinked.
 - Next: recheck #24939 allocation and inspect the exact job/step output when available; continue with journal directory pinning and crash-recovery boundaries without weakening CI gates.
+
+
+## P10-2396 journal publication directory pinning (2026-12-21)
+
+- Found a path-replacement gap in atomic journal publication: validation/read, `CreateTemp`, `Rename`, temp cleanup and directory sync previously reused the mutable parent pathname.
+- Writer now opens the parent with `O_DIRECTORY|O_NOFOLLOW`, verifies the pinned inode against the initial `Lstat`, and performs all subsequent journal/temp path operations through `/proc/self/fd/<dirfd>`. This keeps operations anchored to the original directory even if its pathname is renamed or replaced mid-publication.
+- Added a deterministic test in the existing `resource_scheduler_consumer_coordination_wal_lock_recovery_journal_write_crash_linux_v1_test.go`; the test replaces the directory during `CreateTemp` and asserts the journal lands only in the pinned original directory. Updated existing temp cleanup assertions to resolve the basename in the test directory because temp names are now descriptor-anchored.
+- Commits: `24e99f041a6e21dabb800aec9f6d7ecff3c6e2c4` implementation; `b15bf5b2bf003bdbe2319aa19705cccabfe8abcb` regression; `516b8e8c1fead31d624af5619a405db87809e994` temp assertion adaptation.
+- Validation is not claimed: no local Go toolchain execution. Check exact-HEAD hosted CI, then run gofmt, focused journal write/crash tests, Unit, Vet, Race, Fuzz, Unicode and runner smoke.
