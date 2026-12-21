@@ -2639,3 +2639,13 @@
 - [x] Reuse the existing intent symlink regression coverage; keep tests colocated in the existing intent test file.
 - [ ] Run gofmt, focused retention intent/anchor tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: 4/5 checkpoints complete (80%); runner-backed validation pending.
+
+
+
+## P10-2678 — Quarantine WAL Retention Intent temp cleanup (2026-12-22)
+
+- [x] Replace direct pathname unlink with same-directory private quarantine, inode revalidation, then unlink.
+- [x] Preserve an unexpected replacement in quarantine when the path is swapped at the rename boundary.
+- [x] Add deterministic replacement-race regression in the existing retention intent test file.
+- [ ] Run gofmt, focused retention intent/anchor tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: 4/5 checkpoints complete (80%); runner-backed validation pending.

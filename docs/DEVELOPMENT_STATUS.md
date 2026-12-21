@@ -1493,3 +1493,11 @@
 - Added post-read pathname/inode validation to complement the existing pre-read open identity check.
 - Close errors are now surfaced; read and close failures are joined when both occur.
 - Existing symlink intent regression remains colocated in the intent test file. Formatting and runner validation are pending.
+
+
+
+## 2026-12-22 continuation — P10-2678 WAL Retention Intent cleanup
+
+- Temp cleanup now moves the candidate into a private same-directory quarantine, verifies the moved inode, and only then unlinks it.
+- A deterministic rename-boundary replacement test verifies unexpected bytes remain preserved in quarantine.
+- Formatting and exact-HEAD runner validation remain pending.

@@ -1249,3 +1249,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - WAL retention intent reads now validate that the pathname still identifies the opened regular file after reading.
 - Close errors are no longer ignored; no new test file was added.
 - Exact-HEAD runner validation remains pending.
+
+
+
+## 2026-12-22 — P10-2678 WAL Retention Intent temp cleanup
+
+- Closed the cleanup pathname TOCTOU window by quarantining before deletion and validating the moved inode.
+- Added replacement-race regression to the existing intent test file; no new test file.
+- Exact-HEAD CI validation remains pending.
