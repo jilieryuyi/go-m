@@ -2056,7 +2056,12 @@ func TestWALManifestLoadRejectsPathReplacementAfterRead(t *testing.T) {
 		}
 		return &replacingWALManifestReaderV1{
 			File: file,
-			replace: func() error { return os.Rename(replacementPath, openPath) },
+			replace: func() error {
+				if err := os.Remove(openPath); err != nil {
+					return err
+				}
+				return os.Rename(replacementPath, openPath)
+			},
 		}, nil
 	}
 	if _, err := store.loadUnlocked(); err == nil || !strings.Contains(err.Error(), "changed identity while reading") {
