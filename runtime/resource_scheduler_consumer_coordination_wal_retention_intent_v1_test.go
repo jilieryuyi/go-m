@@ -278,6 +278,10 @@ func TestWALRetentionIntentV1ManifestDigestPairValidation(t *testing.T) {
 	if err := ValidateResourceRecoveryTaskConsumerWALRetentionIntentV1(intent); err != nil {
 		t.Fatalf("intent with paired manifest digests rejected: %v", err)
 	}
+	intent.TargetManifestHash = intent.SourceManifestHash
+	if err := ValidateResourceRecoveryTaskConsumerWALRetentionIntentV1(intent); err == nil {
+		t.Fatal("intent accepted identical source and target manifest digests for consecutive generations")
+	}
 }
 
 
