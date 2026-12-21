@@ -1281,3 +1281,12 @@
 - [x] Add a colocated deterministic regression that cancels while Close contends for m.mu and verifies no shutdown state or audit event is committed.
 - [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, Vet, Race and exact-HEAD CI; repair actionable failures.
 - Status: 3/4 checkpoints complete (75%); implementation and regression committed, exact-HEAD validation pending.
+
+
+## P10-2525 — Preserve dependency cleanup recovery visibility during manager shutdown (2026-12-22)
+
+- [x] Trace dependency cleanup failures while ResourceManager.Close has already marked the manager closed.
+- [x] Replace Pool() lookup in the dependency-release recovery path with a mutex-protected lookup of the already-registered pool; do not create pools during shutdown.
+- [x] Add a colocated regression for persistent dependency cleanup failure, verifying no false recovery audit and that failed entries remain visible.
+- [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, Vet, Race and exact-HEAD CI; repair actionable failures.
+- Status: 3/4 checkpoints complete (75%); implementation and regression committed, validation pending.
