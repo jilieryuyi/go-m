@@ -38,7 +38,7 @@ func TestRejectDuplicateWALRecoveryJournalJSONKeysV1(t *testing.T) {
 		{name: "top-level duplicate", data: `{"phase":"prepared","phase":"complete"}`, wantErr: true},
 		{name: "nested duplicate", data: `{"identity":{"digest":"a","digest":"b"}}`, wantErr: true},
 		{name: "duplicate inside array object", data: `{"items":[{"phase":"prepared","phase":"complete"}]}`, wantErr: true},
-		{name: "escaped equivalent key", data: `{"a":1,"\\u0061":2}`, wantErr: true},
+		{name: "escaped equivalent key", data: `{"a":1,"\u0061":2}`, wantErr: true},
 		{name: "case-insensitive field alias", data: `{"version":1,"Version":2}`, wantErr: true},
 		{name: "trailing JSON value", data: `{"phase":"prepared"} {"phase":"complete"}`, wantErr: true},
 		{name: "truncated object", data: `{"identity":{"digest":"abc"}`, wantErr: true},
