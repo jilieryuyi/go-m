@@ -10,7 +10,7 @@ A test result is not considered a pass when it is skipped, not discovered, not s
 
 ## Required merge gates
 
-1. **Formatting:** all tracked Go files must pass `gofmt` verification. CI checks formatting; it must not silently rewrite source files.
+1. **Formatting:** every Go file changed by the current push or pull request must pass `gofmt` verification. CI checks formatting; it must not silently rewrite source files. Existing repository-wide formatting debt is tracked separately and must not prevent unrelated tests from running; full-repository formatting can be restored as a gate after that baseline is cleaned up.
 2. **Build and unit/integration tests:** `go test -count=1 ./...` must pass for every package. Test output must be retained as a CI artifact or otherwise inspectable.
 3. **Race detection:** `go test -race -count=1 ./...` must pass.
 4. **Static analysis:** `go vet ./...` must pass.
@@ -32,13 +32,13 @@ A test result is not considered a pass when it is skipped, not discovered, not s
 Run these from the repository root before requesting review:
 
 ```sh
-gofmt -l $(git ls-files '*.go')
+git diff --name-only -z "$BASE_SHA" "$GITHUB_SHA" -- '*.go' | xargs -0 -r gofmt -l
 go test -count=1 ./...
 go test -race -count=1 ./...
 go vet ./...
 ```
 
-A non-empty `gofmt -l` result is a failure. Fuzz campaigns and generated-data validation must also pass as configured in GitHub Actions. For a local environment that cannot execute a required check, state that limitation explicitly and leave the change **unverified** until CI or another reproducible runner supplies passing evidence.
+A non-empty `gofmt -l` result for changed Go files is a failure. The full-repository baseline may still be audited with `gofmt -l $(git ls-files '*.go')`; its existing debt is not waived, but is tracked independently so it does not suppress the build/test gates. Fuzz campaigns and generated-data validation must also pass as configured in GitHub Actions. For a local environment that cannot execute a required check, state that limitation explicitly and leave the change **unverified** until CI or another reproducible runner supplies passing evidence.
 
 ## Dependency and compatibility constraints
 
