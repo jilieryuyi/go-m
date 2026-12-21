@@ -481,13 +481,6 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) writeAtomic(manifes
 	if statErr != nil {
 		return closeWALManifestTempAfterFailureV1(fmt.Errorf("stat opened WAL manifest temp file: %w", statErr), temp.Close)
 	}
-	pathInfo, lstatErr := os.Lstat(tempPath)
-	if lstatErr != nil {
-		return closeWALManifestTempAfterFailureV1(fmt.Errorf("stat WAL manifest temp path: %w", lstatErr), temp.Close)
-	}
-	if !openedInfo.Mode().IsRegular() || !pathInfo.Mode().IsRegular() || !os.SameFile(openedInfo, pathInfo) {
-		return closeWALManifestTempAfterFailureV1(fmt.Errorf("WAL manifest temp path %q does not identify the opened regular file", tempPath), temp.Close)
-	}
 	renamed := false
 	defer func() {
 		if renamed { return }
@@ -495,6 +488,13 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) writeAtomic(manifes
 			retErr = errors.Join(retErr, cleanupErr)
 		}
 	}()
+	pathInfo, lstatErr := os.Lstat(tempPath)
+	if lstatErr != nil {
+		return closeWALManifestTempAfterFailureV1(fmt.Errorf("stat WAL manifest temp path: %w", lstatErr), temp.Close)
+	}
+	if !openedInfo.Mode().IsRegular() || !pathInfo.Mode().IsRegular() || !os.SameFile(openedInfo, pathInfo) {
+		return closeWALManifestTempAfterFailureV1(fmt.Errorf("WAL manifest temp path %q does not identify the opened regular file", tempPath), temp.Close)
+	}
 	if err := temp.Chmod(0600); err != nil { return closeWALManifestTempAfterFailureV1(fmt.Errorf("secure WAL manifest temp file: %w", err), temp.Close) }
 	n, writeErr := temp.Write(data)
 	if writeErr != nil { return closeWALManifestTempAfterFailureV1(fmt.Errorf("write WAL manifest temp file: %w", writeErr), temp.Close) }
