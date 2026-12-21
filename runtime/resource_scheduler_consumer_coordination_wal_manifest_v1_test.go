@@ -459,6 +459,33 @@ func (f walManifestPrimaryAndCloseFaultTempV1) Close() error {
 	return f.closeErr
 }
 
+func TestWALManifestV1LockReleaseErrorsArePropagated(t *testing.T) {
+	t.Run("successful load", func(t *testing.T) {
+		store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(t.TempDir(), "wal.manifest.json"))
+		if err != nil { t.Fatal(err) }
+		releaseErr := errors.New("injected manifest lock release failure")
+		calls := 0
+		store.removeLock = func(string) error { calls++; return releaseErr }
+		_, got := store.Load(context.Background())
+		if !errors.Is(got, releaseErr) { t.Fatalf("lock release failure not propagated: %v", got) }
+		if calls != 1 { t.Fatalf("lock removal called %d times, want 1", calls) }
+	})
+
+	t.Run("primary and release failures", func(t *testing.T) {
+		store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(t.TempDir(), "wal.manifest.json"))
+		if err != nil { t.Fatal(err) }
+		primaryErr := ErrResourceRecoveryTaskConsumerWALManifestConflict
+		releaseErr := errors.New("injected manifest lock release failure")
+		calls := 0
+		store.removeLock = func(string) error { calls++; return releaseErr }
+		got := store.CompareAndSwap(context.Background(), 99, ResourceRecoveryTaskConsumerWALManifestV1{})
+		if !errors.Is(got, primaryErr) || !errors.Is(got, releaseErr) {
+			t.Fatalf("primary and release errors not both preserved: %v", got)
+		}
+		if calls != 1 { t.Fatalf("lock removal called %d times, want 1", calls) }
+	})
+}
+
 func TestWALManifestV1AtomicWriterJoinsPrimaryAndTempCloseFailures(t *testing.T) {
 	for _, stage := range []string{"chmod", "write", "short-write", "sync"} {
 		t.Run(stage, func(t *testing.T) {
