@@ -826,20 +826,22 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 		name string
 		pool *ResourcePool
 	}, 0, len(m.pools))
+	nilPoolNames := make([]string, 0)
 	for _, name := range poolOrder {
 		if pool := m.pools[name]; pool != nil {
 			pools = append(pools, struct {
 				name string
 				pool *ResourcePool
 			}{name: name, pool: pool})
+		} else {
+			nilPoolNames = append(nilPoolNames, name)
 		}
 	}
 	m.mu.Unlock()
 
 	pending := pools
 	latestFailures := make(map[string]error)
-	for _, name := range poolOrder {
-		if m.pools[name] == nil {
+	for _, name := range nilPoolNames {
 			latestFailures[name] = fmt.Errorf("resource pool %q is nil", name)
 			m.recordAudit("pool-close-failed", name, "", "", latestFailures[name])
 		}
