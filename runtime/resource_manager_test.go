@@ -3809,14 +3809,17 @@ func TestResourceManagerNilPoolDiagnosticsAndClose(t *testing.T) {
 		t.Fatal(err)
 	}
 	var cleanupCalls atomic.Int32
-	if _, _, err := pool.Acquire(context.Background(), "resource", func(context.Context) (any, func(context.Context) error, error) {
-		return "value", func(context.Context) error {
+	pool.mu.Lock()
+	pool.entries["resource"] = &resourcePoolEntry{
+		key: "resource",
+		value: "value",
+		cleanup: func(context.Context) error {
 			cleanupCalls.Add(1)
 			return nil
-		}, nil
-	}); err != nil {
-		t.Fatal(err)
+		},
+		leases: make(map[uint64]resourceLeaseInfo),
 	}
+	pool.mu.Unlock()
 	manager.mu.Lock()
 	manager.pools["a-nil"] = nil
 	manager.mu.Unlock()
