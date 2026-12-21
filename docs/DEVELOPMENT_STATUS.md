@@ -1163,3 +1163,9 @@
 
 - Added coverage in the existing ResourcePool test file for a factory panic after Close has marked the pool closed. The test checks the in-flight Close result, panic conversion, removal of the creating entry, invariant validation and successful Close retry.
 - No production changes or new test files. Runner-backed validation remains pending.
+
+
+## P10-2606 — ResourcePool multi-waiter factory panic recovery
+
+- Added a 12-caller same-key regression in the existing ResourcePool test file. After the first factory panics, all waiters must wake and converge on exactly one fallback factory/resource; the final lease release must clean up once and leave valid empty state.
+- No production changes or new test files. Runner-backed validation remains pending.

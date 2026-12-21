@@ -961,3 +961,8 @@
 ## 2026-12-22 — ResourcePool Close/factory panic race
 
 - Added a deterministic Close-vs-factory-panic regression to the existing ResourcePool tests; verified by source review only, not executed in this environment.
+
+
+## 2026-12-22 — ResourcePool multi-waiter panic recovery
+
+- Added 12-waiter contention coverage for a panicking in-flight factory, shared retry creation, exactly-once cleanup and final invariant validation. Test is authored but not executed in this environment.

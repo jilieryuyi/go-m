@@ -1984,3 +1984,11 @@
 - [x] Assert Close reports in-flight work, panic recovery removes the creating entry, pool invariants hold, and a subsequent Close succeeds.
 - [ ] Run gofmt, focused ResourcePool tests, Runtime Unit/Race and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); regression authored, execution pending.
+
+
+## P10-2606 — ResourcePool multi-waiter factory panic recovery (2026-12-22)
+
+- [x] Add a 12-waiter same-key regression for an initial factory panic.
+- [x] Verify exactly one retry factory is published, all waiters receive leases for the shared value, final cleanup runs once, and pool invariants hold.
+- [ ] Run gofmt, focused ResourcePool tests, Runtime Unit/Race and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); regression authored, execution pending.

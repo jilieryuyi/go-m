@@ -93,6 +93,74 @@ func TestResourcePoolFactoryPanicWakesWaiterAndAllowsRetry(t *testing.T) {
 	if err := pool.Validate(); err != nil { t.Fatalf("pool Validate after panic recovery: %v", err) }
 }
 
+
+func TestResourcePoolFactoryPanicWakesAllWaitersAndSharesRetry(t *testing.T) {
+	pool := NewResourcePool()
+	factoryEntered := make(chan struct{})
+	finishFactory := make(chan struct{})
+	firstDone := make(chan error, 1)
+	const waiters = 12
+	var fallbackFactories atomic.Int32
+	var cleanups atomic.Int32
+	type acquireResult struct { lease *ResourceLease; value any; err error }
+	results := make(chan acquireResult, waiters)
+
+	go func() {
+		_, _, err := pool.Acquire(context.Background(), "panic-many-waiters", func(context.Context) (any, func(context.Context) error, error) {
+			close(factoryEntered)
+			<-finishFactory
+			panic("initial factory panic")
+		})
+		firstDone <- err
+	}()
+	select {
+	case <-factoryEntered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("initial factory did not start")
+	}
+
+	for i := 0; i < waiters; i++ {
+		go func() {
+			lease, value, err := pool.Acquire(context.Background(), "panic-many-waiters", func(context.Context) (any, func(context.Context) error, error) {
+				fallbackFactories.Add(1)
+				return "shared-after-panic", func(context.Context) error { cleanups.Add(1); return nil }, nil
+			})
+			results <- acquireResult{lease: lease, value: value, err: err}
+		}()
+	}
+	// Allow all same-key callers to observe the in-flight creation before it
+	// fails and broadcasts the state change.
+	time.Sleep(20 * time.Millisecond)
+	close(finishFactory)
+	if err := <-firstDone; err == nil || !strings.Contains(err.Error(), "resource factory panic: initial factory panic") {
+		t.Fatalf("initial Acquire error = %v, want recovered panic", err)
+	}
+
+	leases := make([]*ResourceLease, 0, waiters)
+	for i := 0; i < waiters; i++ {
+		select {
+		case result := <-results:
+			if result.err != nil { t.Fatalf("waiter %d Acquire: %v", i, result.err) }
+			if result.value != "shared-after-panic" { t.Fatalf("waiter %d value = %v", i, result.value) }
+			leases = append(leases, result.lease)
+		case <-time.After(5 * time.Second):
+			t.Fatalf("timed out waiting for waiter %d", i)
+		}
+	}
+	if got := fallbackFactories.Load(); got != 1 { t.Fatalf("fallback factory calls = %d, want 1", got) }
+	if stats := pool.Stats(); stats.Entries != 1 || stats.ActiveLeases != waiters {
+		t.Fatalf("pool stats with recovered leases = %+v, want one entry and %d leases", stats, waiters)
+	}
+	for i, lease := range leases {
+		if err := lease.Release(context.Background()); err != nil { t.Fatalf("waiter %d Release: %v", i, err) }
+	}
+	if got := cleanups.Load(); got != 1 { t.Fatalf("cleanup calls = %d, want 1", got) }
+	if stats := pool.Stats(); stats.Entries != 0 || stats.ActiveLeases != 0 || stats.Creating != 0 || stats.Releasing != 0 {
+		t.Fatalf("pool stats after waiter releases = %+v, want empty pool", stats)
+	}
+	if err := pool.Validate(); err != nil { t.Fatalf("pool Validate: %v", err) }
+}
+
 func TestResourcePoolCanceledFinalReleaseDefersCleanupUntilRetry(t *testing.T) {
 	pool := NewResourcePool()
 	var calls atomic.Int32
