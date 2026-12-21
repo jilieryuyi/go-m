@@ -1319,3 +1319,5 @@
 - [x] Extend the existing Close cancellation regression test to assert state, callback retention, lifecycle event, and Validate invariants.
 - [ ] Run gofmt, focused ResourcePool tests, Runtime Unit, Vet, Race and exact-HEAD CI; repair actionable failures.
 - Status: 4/5 checkpoints complete (80%); validation pending.
+
+- P10-2528 follow-up: extend the ResourceStatuses state table to distinguish a true Invalid entry (no cleanup callback) from CleanupPending (cleanup callback retained); validation remains pending.
