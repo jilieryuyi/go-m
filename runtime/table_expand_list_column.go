@@ -35,7 +35,7 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (result Value, 
 	}
 	// Closed cleanup diagnostics take precedence over a caller's cancelled context.
 	if it.closed {
-		return Value{}, false, joinTableIteratorCloseErrors(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr)
+		return Value{}, false, tableIteratorClosedNext(ctx, true, tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr)
 	}
 	if err := ctx.HostContext().Err(); err != nil {
 		return Value{}, false, err
