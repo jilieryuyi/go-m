@@ -882,3 +882,40 @@ func TestWALSegmentReadCloseErrorsPreservePrimaryWithoutCloseFailure(t *testing.
 		t.Fatalf("unexpected wrapped error without close failure: %v", got)
 	}
 }
+
+
+func TestWALSegmentDigestJoinsReadAndCloseErrors(t *testing.T) {
+	readErr := errors.New("injected WAL digest read failure")
+	closeErr := errors.New("injected WAL digest close failure")
+	reader := &failingWALSegmentReaderV1{err: readErr}
+	closeCalls := 0
+	_, _, got := digestWALSegmentReaderV1(reader, func() error {
+		closeCalls++
+		return closeErr
+	})
+	if !errors.Is(got, readErr) || !errors.Is(got, closeErr) {
+		t.Fatalf("digest read and close errors were not both preserved: %v", got)
+	}
+	if closeCalls != 1 {
+		t.Fatalf("close called %d times, want exactly once", closeCalls)
+	}
+}
+
+func TestWALSegmentDigestPropagatesCloseErrorAfterSuccessfulRead(t *testing.T) {
+	closeErr := errors.New("injected WAL digest close failure")
+	closeCalls := 0
+	_, _, got := digestWALSegmentReaderV1(strings.NewReader("sealed-segment"), func() error {
+		closeCalls++
+		return closeErr
+	})
+	if !errors.Is(got, closeErr) {
+		t.Fatalf("digest close error not propagated: %v", got)
+	}
+	if closeCalls != 1 {
+		t.Fatalf("close called %d times, want exactly once", closeCalls)
+	}
+}
+
+type failingWALSegmentReaderV1 struct { err error }
+
+func (r *failingWALSegmentReaderV1) Read([]byte) (int, error) { return 0, r.err }
