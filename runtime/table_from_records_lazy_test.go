@@ -1394,7 +1394,7 @@ func (it *tableRecordsBlockingCloseIterator) Close() error {
 	return nil
 }
 
-func TestTableRecordsListConcurrentCleanupRetryClosesChildOnce(t *testing.T) {
+func TestTableRecordsListConcurrentCleanupPathsCloseChildOnce(t *testing.T) {
 	child := &tableRecordsBlockingCloseIterator{
 		started: make(chan struct{}),
 		release: make(chan struct{}),
@@ -1407,12 +1407,11 @@ func TestTableRecordsListConcurrentCleanupRetryClosesChildOnce(t *testing.T) {
 
 	// A second reader reaches the same retained child while the first Close
 	// is blocked. Synchronize its launch before releasing the first Close so
-	// the test exercises overlapping cleanup requests rather than two
-	// sequential retries.
+	// the test exercises the retry path overlapping ordinary adapter cleanup.
 	secondStarted := make(chan struct{})
 	go func() {
 		close(secondStarted)
-		results <- state.retryPendingClose()
+		results <- state.closeIterator()
 	}()
 	<-secondStarted
 	close(child.release)
