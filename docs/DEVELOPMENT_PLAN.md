@@ -5353,10 +5353,10 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 ## P10-2416 — Verify List.Buffer failed logical-slot reservation after growth (2026-12-21)
 
 - [x] Trace List.Buffer allocation order: backing growth is charged before the next logical item slot.
-- [x] Add a same-file regression where the third backing allocation succeeds but its logical slot reservation fails; assert the operation returns ErrEvaluationByteLimit and retains accounting for all live backing allocations and only the two appended logical slots.
+- [x] Share the third-growth/logical-slot failure regression already added to `runtime/stdlib_list_buffer_budget_test.go` under P10-2415; the same test satisfies this item, so no duplicate case or file was created.
 - [ ] Run focused List.Buffer budget tests and canonical gofmt on exact main HEAD.
 - [ ] Complete Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner gates on one exact HEAD; repair actionable failures without weakening assertions.
-- Status: 2/4 checkpoints complete (50%); regression is grouped in runtime/stdlib_list_buffer_budget_test.go, execution remains CI-gated.
+- Status: 2/4 checkpoints complete (50%); implementation coverage is shared with P10-2415 in the same test file. Focused execution and exact-HEAD quality gates remain open.
 
 ## P10-2417 — Verify lazy Table.ToColumns growth-budget rollback (2026-12-21)
 
