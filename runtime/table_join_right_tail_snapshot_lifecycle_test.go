@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // P10-991: a real lazy right-tail join keeps the build snapshot owned by the
 // context that materialized it, while each emitted tail row detaches its own
@@ -56,5 +59,78 @@ func TestStreamJoinRightTailReleasesSnapshotAfterFinalRowAcrossContexts(t *testi
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 	if firstContext.BytesConsumed() <= 0 || secondContext.BytesConsumed() <= 0 {
 		t.Fatal("Close must not refund detached output rows owned by callers")
+	}
+}
+
+
+// P10-2333: releasing the right-tail match bitmap happens when the final
+// unmatched row is committed, not on the following EOF call. A failed refund
+// must not retract the row already transferred to the caller, and the next
+// lifecycle call must retry the retained bitmap owner without emitting twice.
+func TestStreamJoinRetriesMatchTrackingRefundAfterFinalRightTailCommit(t *testing.T) {
+	matchOwner := NewEvaluationContextWithLimits(nil, 1024, 1024)
+	matchReservation := newRetainedByteReservation(matchOwner)
+	if err := matchReservation.Reserve(16); err != nil {
+		t.Fatalf("reserve match bitmap: %v", err)
+	}
+	right := mustRecord(t,
+		RecordField{Name: "key", Value: NumberFromInt64(7)},
+		RecordField{Name: "payload", Value: TextValue("tail")},
+	)
+	iterator := &streamJoinIterator{
+		kind: JoinKindRightOuter,
+		initialized: true,
+		leftDone: true,
+		leftColumns: []TableColumn{{Name: "id"}},
+		rightRows: &Table{columns: []TableColumn{{Name: "key"}, {Name: "payload"}}, rows: []Value{right}},
+		trackRight: true,
+		rightMatched: []bool{false},
+		matchTrackingReservation: matchReservation,
+	}
+	outputOwner := NewEvaluationContext()
+	row, ok, err := iterator.Next(outputOwner)
+	if err != nil || !ok {
+		t.Fatalf("final tail Next=(ok=%t, err=%v), want committed row", ok, err)
+	}
+	payload, found, err := row.FieldWithContext("payload", NewEvaluationContext())
+	if err != nil || !found || payload.String() != `"tail"` {
+		t.Fatalf("returned payload=(%v, found=%t, err=%v), want tail", payload, found, err)
+	}
+	if iterator.rightTailIndex != 1 || iterator.rightRows != nil || iterator.hasPendingOutput {
+		t.Fatalf("final commit state: tail=%d rows=%p pending=%t, want 1/nil/false",
+			iterator.rightTailIndex, iterator.rightRows, iterator.hasPendingOutput)
+	}
+
+	// Simulate an inconsistent ledger so the final-tail refund cannot complete.
+	if !matchOwner.releaseBytes(16) {
+		t.Fatal("failed to inject match bitmap refund accounting inconsistency")
+	}
+	// The commit path has already attempted the refund; restore the accounting
+	// only after confirming that ownership remains attached to the iterator.
+	if iterator.matchTrackingReservation != matchReservation || iterator.resourceCleanupErr == nil ||
+		!strings.Contains(iterator.resourceCleanupErr.Error(), "join match tracking tail release") ||
+		matchReservation.Bytes() != 16 {
+		t.Fatalf("failed tail refund state: owner=%p bytes=%d cleanupErr=%v",
+			iterator.matchTrackingReservation, matchReservation.Bytes(), iterator.resourceCleanupErr)
+	}
+	if got := outputOwner.BytesConsumed(); got == 0 {
+		t.Fatal("committed output row should retain its independent caller-owned charge")
+	}
+
+	if err := matchOwner.consumeBytes(16); err != nil {
+		t.Fatalf("repair match bitmap accounting: %v", err)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err == nil {
+		t.Fatalf("post-commit cleanup Next=(ok=%t, err=%v), want cleanup diagnostic and no duplicate row", ok, err)
+	}
+	if iterator.matchTrackingReservation != nil || matchReservation.Bytes() != 0 || matchOwner.BytesConsumed() != 0 {
+		t.Fatalf("retry did not release match bitmap: owner=%p reservationBytes=%d contextBytes=%d",
+			iterator.matchTrackingReservation, matchReservation.Bytes(), matchOwner.BytesConsumed())
+	}
+	if got := outputOwner.BytesConsumed(); got == 0 {
+		t.Fatal("cleanup retry incorrectly refunded the output row already transferred to caller")
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("terminal Close=%v, want idempotent success", err)
 	}
 }
