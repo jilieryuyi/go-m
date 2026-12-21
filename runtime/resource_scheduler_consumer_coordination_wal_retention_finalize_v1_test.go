@@ -1388,3 +1388,80 @@ func TestWALRetentionQuarantineRecoveryDoesNotFollowDirectorySymlinkV1(t *testin
 		t.Fatalf("quarantine symlink was unexpectedly changed: info=%v err=%v", info, statErr)
 	}
 }
+
+func TestWALRetentionCommittedRetryRejectsUnverifiableAnchorGenerationGapV1(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	created := time.Now().UTC()
+	intentProof := ResourceRecoveryTaskConsumerWALRetentionProofV1{
+		StreamID: "anchor-gap-stream", ThroughSequence: 10, VerifiedFrames: 10,
+		WALPrefixHash: [32]byte{0x11}, CheckpointRevision: 4,
+		SnapshotRevision: 5, ProofHash: [32]byte{0x12},
+	}
+	intentAnchor, err := NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(intentProof, 2, nil, created)
+	if err != nil {
+		t.Fatal(err)
+	}
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "anchor-gap-segment", FileName: "anchor-gap-segment.wal",
+		FirstSequence: 1, LastSequence: 1, FrameCount: 1,
+		ByteSize: 1, SHA256: sha256.Sum256([]byte("x")), SealedAt: created,
+	}
+	intent := ResourceRecoveryTaskConsumerWALRetentionIntentV1{
+		Version: resourceRecoveryTaskConsumerWALRetentionIntentVersionV1,
+		RetentionID: "ret-anchor-gap", Phase: ResourceRecoveryTaskConsumerWALRetentionCommittedV1,
+		StreamID: intentProof.StreamID, SourceManifestGeneration: 1, TargetManifestGeneration: 2,
+		CheckpointThroughSequence: intentProof.ThroughSequence,
+		CheckpointRevision: intentProof.CheckpointRevision,
+		SnapshotRevision: intentProof.SnapshotRevision, ProofHash: intentProof.ProofHash,
+		Anchor: intentAnchor, Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{segment},
+		CreatedAt: created, UpdatedAt: created,
+	}
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil {
+		t.Fatal(err)
+	}
+
+	// Model a valid, self-consistent later chain head at generation 4 whose
+	// generation-3 predecessor is not available. Its non-zero predecessor
+	// hash alone cannot prove ancestry from the committed generation-2 anchor.
+	predecessorProof := intentProof
+	predecessorProof.ThroughSequence = 20
+	predecessorProof.WALPrefixHash = [32]byte{0x21}
+	predecessorProof.CheckpointRevision = 6
+	predecessorProof.SnapshotRevision = 7
+	predecessorProof.ProofHash = [32]byte{0x22}
+	predecessor, err := NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(
+		predecessorProof, 3, &intentAnchor, created.Add(time.Second),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	currentProof := predecessorProof
+	currentProof.ThroughSequence = 30
+	currentProof.WALPrefixHash = [32]byte{0x31}
+	currentProof.CheckpointRevision = 8
+	currentProof.SnapshotRevision = 9
+	currentProof.ProofHash = [32]byte{0x32}
+	current, err := NewResourceRecoveryTaskConsumerWALRetentionAnchorV1(
+		currentProof, 4, &predecessor, created.Add(2*time.Second),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".wal-retention.anchor.json"), encoded, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(ctx, dir, store); err == nil ||
+		!strings.Contains(err.Error(), "skips the committed intent generation") {
+		t.Fatalf("committed retry accepted an unverifiable anchor generation gap: %v", err)
+	}
+}
