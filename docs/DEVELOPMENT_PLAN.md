@@ -1,3 +1,11 @@
+## P10-2253 — Preserve nested validating-iterator cleanup ownership
+
+- [x] Audit cleanup-state reporting for `validatingTableIterator` against its local reservation ownership.
+- [x] Fix cleanup-pending reporting so a parent wrapper retains the validating iterator while either schema-index or pending-row reservation remains unreleased, even after the upstream child has closed.
+- [x] Add a consolidated regression in `runtime/table_iterator_test.go` proving a filter wrapper retains the child after a local reservation release failure and successfully retries cleanup after accounting is repaired.
+- [ ] Run gofmt, focused regression, runtime/full tests, race, vet, fuzz, and pinned Unicode validation on the exact commit; verify actual CI job execution.
+- Status: source and regression committed; validation pending because Actions runner dispatch remains blocked. Do not claim test success.
+
 ## P10-2252 — Remove per-row temporary Table construction from validating iterator
 
 - [x] Trace the per-row temporary Table construction in `validatingTableIterator.Next`.
