@@ -372,7 +372,13 @@ func (p *ResourcePool) releaseEntry(ctx context.Context, entry *resourcePoolEntr
 	cleanup := entry.cleanup
 	p.mu.Unlock()
 
-	err := callResourceCleanup(ctx, cleanup)
+	// A canceled release still relinquishes its lease, but must not start
+	// user cleanup work. Retain the entry as retryable so a later explicit
+	// RetryCleanup can finish disposal with a live context.
+	err := ctx.Err()
+	if err == nil {
+		err = callResourceCleanup(ctx, cleanup)
+	}
 	ctxErr := ctx.Err()
 	p.mu.Lock()
 	entry.releasing = false
