@@ -1,3 +1,11 @@
+## Main checkpoint — exact-HEAD Actions dispatch still blocked (2026-12-21)
+
+- Current main before this documentation checkpoint: `ed56fde9d5b80615e8989e9aedd6c54c6d73e828`.
+- Go #24836 (`50768316201`) targets this exact HEAD but is Pending with zero jobs; no job has produced executed steps or gate output. Recent runs #24828–#24835 are cancelled/queued/pending, not passing validation.
+- Issue #2 remains the active infrastructure blocker. Historical evidence shows jobs failing before runner assignment, but billing/policy/GitHub dispatch root cause is not confirmed. Issue #3's lazy-row implementation and tests remain present but unverified pending real exact-HEAD execution.
+- No source change was made in this isolated checkpoint; no local gofmt, Unit, Vet, Race, Fuzz, or Unicode command was run. All mandatory quality gates remain open.
+- Whole-project progress unchanged at **43–53% (central estimate 48%, low confidence)**. P10-2372 infrastructure/validation workstream is 3/6 (50%); do not conflate it with whole-project completion.
+
 ## Main checkpoint — exact-HEAD Actions dispatch still pending (2026-12-21)
 
 - Current main at this checkpoint: 42fa2e61ff4f986e5bc2ffb05f714983fd270196.

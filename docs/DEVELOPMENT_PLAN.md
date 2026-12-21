@@ -1,3 +1,15 @@
+
+
+## P10-2372 — Restore exact-HEAD Actions execution and close accumulated validation debt (2026-12-21)
+
+- [x] Re-read repository development rules and mandatory quality gates; preserve direct-main workflow and do not treat pending/cancelled/step-less runs as passing evidence.
+- [x] Reconcile the latest main HEAD, workflow history, Issue #2 runner-dispatch investigation, Issue #3 implementation state, and existing P10-2368/P10-2371/P10-2370 checkpoints.
+- [x] Confirm Go run #24836 (50768316201) targets exact HEAD `ed56fde9d5b80615e8989e9aedd6c54c6d73e828`, remains Pending, and exposes zero jobs; preceding runs #24828–#24835 are cancelled/queued/pending rather than a valid source-level test result.
+- [ ] Obtain a real runner allocation and inspect job annotations/logs; distinguish account/repository policy rejection from hosted-runner dispatch failure.
+- [ ] On one exact commit, complete changed-file gofmt, focused WAL/MatchingRows/NestedJoin/lineage regressions, Unit, Vet, Race, maintained Fuzz campaigns, and pinned Unicode validation; repair every source-level failure without weakening tests.
+- [ ] Close P10-2368, P10-2367, P10-2370, P10-2371 and Issue #3 only after the required evidence exists; update Issue #2 with the diagnosed infrastructure cause and recovery proof.
+- Status: 3/6 checkpoints complete (50%); this is an isolated infrastructure/validation workstream. No source-level pass is inferred and no new runtime change is proposed while exact-HEAD execution is unavailable.
+
 ## P10-2368 — Complete WAL recovery gofmt gate repair and revalidate (2026-12-21)
 
 - [x] Trace Run #24798 Unit failure to the changed WAL recovery journal source and its existing Linux recovery test; confirm unit execution was skipped.

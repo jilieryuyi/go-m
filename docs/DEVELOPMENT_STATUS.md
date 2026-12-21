@@ -1,3 +1,14 @@
+## P10-2372 — Exact-HEAD Actions dispatch checkpoint (2026-12-21)
+
+- Current main before this documentation checkpoint: `ed56fde9d5b80615e8989e9aedd6c54c6d73e828` (branch `main`; no feature branch created).
+- Go run #24836 (`50768316201`) targets that exact HEAD, event `push`, and remains Pending; its Jobs API returns an empty list. This means no job steps or test commands are evidenced.
+- Runs #24828–#24835 are cancelled or queued/pending; their cancellation is not a Go test failure and cannot be treated as a pass. Issue #2 remains open; its historical runner_id=0/empty-runner evidence is strong infrastructure evidence but the exact root cause (billing, policy, or GitHub dispatch) remains unconfirmed.
+- Issue #3's implementation is already present: iterator-lifetime schema/index reuse, sparse lazy-row accounting, cross-context schema reservation transfer, retry/cancellation coverage and EOF cleanup are recorded in P10-2352/P10-2353. It remains unverified until the required focused and full quality gates execute on the same exact HEAD.
+- Repository quality gates remain mandatory: changed-file gofmt; `go test -count=1 ./...`; `go vet ./...`; `go test -race -count=1 ./...`; all maintained fuzz campaigns; pinned Unicode table reproduction; and focused regressions. No current-HEAD gate is claimed as passed.
+- No local clone/test/gofmt command was run in this environment. Do not infer success from source review, commits, pending runs, or zero-job API responses.
+- P10-2372 is an infrastructure-only checkpoint (3/6, 50%). Whole-project estimate remains 43–53% (central 48%, low confidence); this dispatch blockage does not justify changing the capability estimate.
+- Next: continue checking the exact-head workflow and run annotations; once runners execute, fix the first real formatting/build/test/vet/race/fuzz failure and keep tests grouped in their existing module files.
+
 ## P10-2368 — WAL recovery formatting repair and CI follow-up (2026-12-21)
 
 - Current main: 82de9f2ad0cbe6d8a5f86614c0f17dc35203e949. The WAL journal source formatting correction is in 5d5f564cf1afdb10df07564eb68a3f333d4623; the consolidated Linux regression formatting correction is in 82de9f2ad0cbe6d8a5f86614c0f17dc35203e949.
