@@ -1312,3 +1312,39 @@ func TestWALRetentionQuarantineDirectoryDetectionIgnoresNilAndUnrelatedEntriesV1
 		}
 	}
 }
+
+func TestWALRetentionQuarantineRecoveryRejectsSymlinkCandidateV1(t *testing.T) {
+	dir := t.TempDir()
+	quarantineDir := filepath.Join(dir, ".wal-retention-quarantine-symlink")
+	if err := os.Mkdir(quarantineDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(dir, "outside.wal")
+	targetData := []byte("outside data must remain untouched")
+	if err := os.WriteFile(target, targetData, 0600); err != nil {
+		t.Fatal(err)
+	}
+	candidate := filepath.Join(quarantineDir, "selected.wal")
+	if err := os.Symlink(target, candidate); err != nil {
+		t.Skipf("symlink creation unavailable: %v", err)
+	}
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "symlink-candidate", FileName: "selected.wal",
+		ByteSize: uint64(len(targetData)), SHA256: sha256.Sum256(targetData),
+	}
+	found, err := recoverQuarantinedWALRetentionSegmentV1(
+		dir, segment, os.Rename, os.Remove,
+		syncResourceRecoveryTaskConsumerWALDirectoryV1,
+	)
+	if err == nil || found {
+		t.Fatalf("symlink quarantine candidate should fail closed: found=%v err=%v", found, err)
+	}
+	linkInfo, linkErr := os.Lstat(candidate)
+	if linkErr != nil || linkInfo.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("symlink candidate was not preserved: info=%v err=%v", linkInfo, linkErr)
+	}
+	got, readErr := os.ReadFile(target)
+	if readErr != nil || !bytes.Equal(got, targetData) {
+		t.Fatalf("symlink target was modified: data=%q err=%v", got, readErr)
+	}
+}
