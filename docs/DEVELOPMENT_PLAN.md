@@ -1308,3 +1308,5 @@
 - [x] Extend the existing colocated close-race tests to assert both lifecycle transitions; no new test file.
 - [ ] Run gofmt, focused ResourcePool tests, Runtime Unit, Vet, Race and exact-HEAD CI; repair actionable failures.
 - Status: 3/4 checkpoints complete (75%); implementation and regression assertions committed, validation pending.
+
+- Additional regression coverage: assert lifecycle transitions for ordinary factory-error rollback and canceled-factory rollback, including the subsequent retry-to-Invalid transition. Kept all cases in the existing resource_pool_test.go.
