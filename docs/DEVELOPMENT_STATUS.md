@@ -834,3 +834,10 @@
 - Added TestResourceManagerDependencyFactoryPanicRollsBackEarlierDependencies in the existing runtime/resource_manager_test.go.
 - Verifies a later dependency factory panic is recovered, earlier acquired dependency cleanup runs exactly once, primary factory is skipped, graph/resources are rolled back, manager invariants hold, and a replacement acquisition succeeds.
 - No production changes or new test files. Exact-HEAD formatting, tests and CI validation pending; P10-2550: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2551 nested dependency cleanup retry
+
+- Added TestResourceManagerNestedDependencyRetryDoesNotRepeatAncestorCleanup to runtime/resource_manager_test.go.
+- Exercises root -> middle -> leaf cleanup, with leaf cleanup failing during transitive release and succeeding on retry. Asserts ancestors clean exactly once, leaf retries only, deterministic order, graph validity, and complete resource recovery.
+- No production changes or new test files. Exact-HEAD formatting, tests and CI validation pending; P10-2551: 2/3 (67%).
