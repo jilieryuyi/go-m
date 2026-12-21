@@ -435,3 +435,11 @@
 - Consolidated the GetRows ordering assertions (0 calls before OnAccess succeeds, 1 call after retry) into that existing test and removed the redundant P10-2500 test. This preserves coverage while avoiding duplicate lifecycle tests.
 - No production code change and no new test file. Formatting and exact-HEAD CI validation remain pending.
 - P10-2500: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2501 OnJoin invalid-result fallback
+
+- Added `TestTableViewOnJoinFallsThroughInvalidLeftResultToRightHandler` in the existing Table.View test file. A left OnJoin handler returns a wrong-schema table; the right handler must still be attempted and its valid result selected.
+- The test asserts left/right handler counts 1/1 and exactly one local fallback call for output-schema preparation.
+- No production code change or new test file. Exact-HEAD formatting/test/CI validation remains pending.
+- P10-2501: 2/3 (67%).

@@ -327,3 +327,10 @@
 - Merged GetRows call-order assertions into the pre-existing transient OnAccess retry test and removed the duplicate test introduced during the prior continuation.
 - Expected callback counts remain OnAccess/GetRows = 1/0 after cancellation and 2/1 after successful retry.
 - No production code change or new test file. Exact-HEAD validation remains pending.
+
+
+## 2026-12-22 — P10-2501 OnJoin invalid-result fallback
+
+- Added a two-sided OnJoin regression for wrong-schema output from the left handler followed by a valid right-handler result.
+- Asserts ordered fallback behavior, one call per handler, and one local schema-probe fallback invocation.
+- No production code change or new test file. Validation remains pending.

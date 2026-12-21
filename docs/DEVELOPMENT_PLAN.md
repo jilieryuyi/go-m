@@ -1071,3 +1071,11 @@
 - [x] Move the GetRows ordering/count assertions into the existing test and remove the duplicate test, keeping callback lifecycle coverage together in one place.
 - [ ] Run gofmt, focused Table.View tests, Runtime Unit/full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (67%); duplicate coverage consolidated, validation pending.
+
+
+## P10-2501 — Table.View OnJoin invalid-result side fallback (2026-12-22)
+
+- [x] Trace the two-sided OnJoin dispatch: local fallback prepares the expected output schema, then left and right handlers are attempted in order.
+- [x] Add a colocated regression where the left handler returns a table with the wrong schema and the right handler returns a valid result; assert both callbacks run once and fallback is used only for the schema probe.
+- [ ] Run gofmt, focused Table.View tests, Runtime Unit/full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, validation pending.

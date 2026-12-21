@@ -1558,6 +1558,74 @@ func TestTableViewOnJoinChecksCancellationBeforeAndAfterFallbackPreparation(t *t
 	}
 }
 
+func TestTableViewOnJoinFallsThroughInvalidLeftResultToRightHandler(t *testing.T) {
+	leftSource := tableViewTestSource(t)
+	rightSource, err := NewTable([]TableColumn{{Name: "key", TypeName: "number"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected, err := NewTable(append(leftSource.Columns(), rightSource.Columns()...), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrongSchema, err := NewTable([]TableColumn{{Name: "unexpected", TypeName: "number"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leftCalls, rightCalls, fallbackCalls := 0, 0, 0
+	leftHandler := FunctionValue(&NativeFunction{
+		Name:       "test.LeftOnJoinWrongSchema",
+		Parameters: tableViewOnJoinParameters(),
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			leftCalls++
+			return TableValue(wrongSchema), nil
+		},
+	})
+	rightHandler := FunctionValue(&NativeFunction{
+		Name:       "test.RightOnJoinValidAfterLeftMismatch",
+		Parameters: tableViewOnJoinParameters(),
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			rightCalls++
+			if len(args) != 5 {
+				t.Fatalf("right OnJoin args=%d, want 5", len(args))
+			}
+			side, ok := args[0].Number()
+			if !ok || side.RatString() != "1" {
+				t.Fatalf("right OnJoin side=%v, want 1", args[0])
+			}
+			return TableValue(expected), nil
+		},
+	})
+	leftHandlers := tableViewHandlersValue(t, RecordField{Name: "OnJoin", Value: leftHandler})
+	rightHandlers := tableViewHandlersValue(t, RecordField{Name: "OnJoin", Value: rightHandler})
+	leftValue, err := tableView([]Value{TableValue(leftSource), leftHandlers}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rightValue, err := tableView([]Value{TableValue(rightSource), rightHandlers}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	leftView, _ := leftValue.Table()
+	rightView, _ := rightValue.Table()
+	result, err := tableViewApplyJoin(leftView, rightView, []string{"id"}, []string{"key"}, JoinKindInner, NumberFromInt64(0), NewEvaluationContext(), func() (*Table, error) {
+		fallbackCalls++
+		return expected, nil
+	})
+	if err != nil {
+		t.Fatalf("join after invalid left result: %v", err)
+	}
+	if result != expected {
+		t.Fatal("right handler result was not selected after left schema mismatch")
+	}
+	if leftCalls != 1 || rightCalls != 1 {
+		t.Fatalf("left/right handler calls=%d/%d, want 1/1", leftCalls, rightCalls)
+	}
+	if fallbackCalls != 1 {
+		t.Fatalf("fallback calls=%d, want 1 schema probe", fallbackCalls)
+	}
+}
+
 func TestTableViewOnJoinPermanentErrorsFallbackAndTransientLimitsPropagate(t *testing.T) {
 	for _, testCase := range []struct {
 		name       string
