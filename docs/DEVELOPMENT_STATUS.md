@@ -2124,6 +2124,7 @@ Implemented on `main`:
 Commits:
 - Runtime fix: `34aaa3d1ebb61befcb0a9ba32323dfcdea2fbd71`
 - Regression: `409a19ab9904851b2839428a04ffb263b7c74394`
+- Test import correction: `be5931469a2c4c0c7268398a362214f5cf418eb1`
 - Plan update: `71a679fd6f2dd4df7779a3f6ac1f0d90b578150f`
 
 Validation is pending. This environment has not executed gofmt, focused tests, runtime/full tests, race, vet, fuzz, or Unicode checks. No test or CI success is claimed. Continue to preserve every workflow quality gate.
