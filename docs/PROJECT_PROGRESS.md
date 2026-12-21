@@ -6839,3 +6839,12 @@ P10-2373 dispatch follow-up (2026-12-21): After the three planning/status commit
 - Go #25107 targets ancestor `2730c78b91d03ed6080421695ccdc165a47725d1`: Unit stopped at changed-Go gofmt; Vet, Runner smoke and pinned Unicode passed; Race failed with Join/Group retained-reservation and cleanup symptoms, aggregation replay, cross-context retained bytes, StreamJoin key-cache accounting, join-pipeline zero-row output and join-order oracle timeout. Fuzz remained in progress at last inspection (six campaigns passed, one running, three pending).
 - The reported ValueEquality formatting file was corrected in commit `e627620d334e901e31b544c17b9d37d777a1307d`, already included in current main `4ddcd5359665d509be68b047d9041ec732b440d1`.
 - Exact-main Go #25113 remains Pending with zero Jobs. No current-head quality gate is claimed as passed. Historical Race symptoms require exact-main reproduction before source repair.
+
+
+## 2026-12-21 — P10-2433 Race diagnostics and main queue
+
+- Current main: `f4c86226fd2f9c9620489e488e30a15a1600e1c1`; exact-HEAD Go #25114 is Pending with zero jobs.
+- Historical #25107 Unit stopped at gofmt on ancestor `2730c78b91d03ed6080421695ccdc165a47725d1`; it did not execute Unit tests. Later ValueEquality formatting fix is in current main.
+- Historical Race failure families include Group aggregation replay/reservation ownership, Distinct retry and cleanup, lazy Filter/Project evaluation, StreamJoin key-cache reservation, Join/Group lifecycle/output, and join-order oracle timeout. Treat as ancestor evidence pending exact-main reproduction.
+- Current Group source inspection found no isolated safe fix absent exact-main failure reproduction. No production/test source changed; no new test files.
+- P10-2433: 4/6 (67%); current-main CI acceptance remains open.

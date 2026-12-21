@@ -5574,3 +5574,14 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Obtain a new exact-HEAD workflow after the formatting fix and run focused ValueEquality, Join/Group, StreamJoin and join-order regressions; use current logs to decide which historical failure families remain.
 - [ ] Complete Unit, Vet, Race, all configured Fuzz campaigns, pinned Unicode and Runner smoke on one exact SHA; repair concrete current-head defects without weakening assertions.
 - Status: 4/6 checkpoints complete (67%); source formatting correction is present and historical evidence is classified, while exact-HEAD execution and regression triage remain open.
+
+
+## P10-2433 — Race failure detail and exact-main CI follow-up (2026-12-21)
+
+- [x] Recheck exact-main Go #25114 / run `50839641604`: it targets `f4c86226fd2f9c9620489e488e30a15a1600e1c1`, remains Pending, and exposes zero Jobs. No validation result can be inferred for this SHA.
+- [x] Re-fetch the historical Go #25107 logs. Its Unit job checked out ancestor `2730c78b91d03ed6080421695ccdc165a47725d1` and stopped before `go test` because `runtime/evaluator_value_equality_generator_table_chain_test.go` was not gofmt-clean. The formatting correction was committed later and is already in main; the old failure is not current-head evidence.
+- [x] Confirm the ancestor Race job completed with failures across Join/Group aggregation replay and close ownership, Group reservation balance/handoff, Distinct retry/close, lazy Filter/Project field forcing, StreamJoin probe-key cache accounting, Join pipeline row multiplicity, and a 10-minute exhaustive join-order perturbation oracle timeout. Preserve the full test assertions; these symptoms require exact-main reproduction before attributing them to current code.
+- [x] Inspect current-main Group checkpoint code: candidate/group reservations are transferred as retained tokens, and completed groups refund only active rows/key bytes while lookahead remains owned. The current code also caches aggregation output before cancellation checks. No isolated, proven source defect was established from the ancestor logs alone.
+- [ ] Once #25114 allocates jobs, inspect exact-SHA Unit/Race/Fuzz and run focused Group, Distinct, lazy Filter/Project, StreamJoin key-extraction and join-order tests; prioritize the first reproduced ownership failure and fix its actual owner transition.
+- [ ] Complete exact-SHA gofmt, Unit, Vet, Race, every configured Fuzz campaign, pinned Unicode and Runner smoke; update this plan with real results and rerun failures.
+- Status: 4/6 checkpoints complete (67%); evidence collection and current-code inspection are complete, while exact-main reproduction and repairs remain open.
