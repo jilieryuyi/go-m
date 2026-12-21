@@ -1301,8 +1301,18 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	rowType := semantic.Type{Kind:semantic.TypeRecord, Fields:rowFields}
 	nestedType := semantic.Type{Kind:semantic.TypeTable, Row:&rowType}
 	columns := append(leftOutputColumns, TableColumn{Name:newColumn, TypeName:nestedType.String(), Type:&nestedType})
+	// The nested rows originate from rightMaterialized, whose iterator has
+	// already enforced the right input schema. Rechecking the newly assembled
+	// table-valued column here would recursively materialize every nested row
+	// and force unrelated lazy payload fields during NestedJoin itself. Keep
+	// the structural type in the published schema, but defer its value check
+	// until a consumer actually reads or expands the nested table.
+	nestedColumnIndex := len(columns) - 1
+	columns[nestedColumnIndex].Type = nil
 	result, resultErr = newTableWithContext(columns, outputRows, context)
+	columns[nestedColumnIndex].Type = &nestedType
 	if resultErr != nil { return nil, resultErr }
+	result.columns[nestedColumnIndex].Type = &nestedType
 
 	// NestedJoin is an eager, blocking operator, but it still participates in
 	// the table plan graph. Preserve both inputs so downstream expansion can
