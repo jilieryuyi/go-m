@@ -1,3 +1,14 @@
+## P10-2376 — Reconcile exact-main Actions dispatch and accumulated validation debt (2026-12-21)
+
+- [x] Read repository instructions and mandatory quality-gate policy; preserve direct-main workflow and same-module test consolidation.
+- [x] Reconcile current remote `main` HEAD: `115728b0ca96d0a3dee2a6edf35386ccb6739cc7`; it is 66 commits ahead of previously observed checkpoint `d2df8d5d80cfe23421516ff3e95a61b72a2f9bf6`, with no divergence from that ancestor.
+- [x] Inspect exact-HEAD Go workflow #24859 (run `50774289444`, push event): Pending, Jobs API empty, check-runs empty. No runner step or test command is evidenced; this is neither a pass nor a source-level failure.
+- [x] Recheck Issue #2 and confirm owner-side Actions billing/policy/Support diagnosis remains unresolved; run-annotations endpoint is unavailable (404).
+- [ ] Obtain a real hosted runner or owner-side dispatch diagnosis; do not add duplicate probe workflows or repeatedly enqueue identical runs.
+- [ ] Once a runner is available, execute changed-file gofmt, focused regressions, Unit, Vet, Race, all maintained Fuzz campaigns, and pinned Unicode validation on one exact HEAD; fix the first actual source failure and continue all gates.
+- [ ] Close P10-2362/2363/2367/2368/2370/2371 and Issue #3 only when exact-HEAD evidence meets `docs/QUALITY_GATES.md`.
+- Status: 4/7 checkpoints complete (57%). This is infrastructure/validation progress only; it does not increase the whole-project capability estimate.
+
 ## P10-2373 — Exact-HEAD validation after cached-lineage scheduling correction (2026-12-21)
 
 - [x] Reconcile the current `main` HEAD and recent commit chain; The lineage-fix source checkpoint HEAD was `071bcaa65875985623798cd8870d8ab2bc855b25`; subsequent planning commits and dispatch follow-ups are recorded below.

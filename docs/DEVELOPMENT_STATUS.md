@@ -1,3 +1,15 @@
+## P10-2376 — Exact-main dispatch checkpoint (2026-12-21)
+
+- Current branch: `main`; exact HEAD before this documentation checkpoint: `115728b0ca96d0a3dee2a6edf35386ccb6739cc7`.
+- Compared with prior observed HEAD `d2df8d5d80cfe23421516ff3e95a61b72a2f9bf6`, main is 66 commits ahead and has no divergence. Current source history includes the prior Runtime, NestedJoin, MatchingRows, WAL, lazy-table, and lineage work; no new source edit is made in this infrastructure-only checkpoint.
+- Go workflow #24859 (run `50774289444`) targets exact HEAD `115728b0ca96d0a3dee2a6edf35386ccb6739cc7`, push event, and is Pending. Jobs API returns an empty list; check-runs endpoint returns `total_count=0`; annotations endpoint returns 404. No workflow step, gofmt, Unit, Vet, Race, Fuzz, or Unicode command is evidenced as executed.
+- Recent runs #24852–#24858 are cancelled; cancellation is not a test failure or a pass. Do not infer source correctness from these runs.
+- Issue #2 remains open. Its documented owner-side Actions billing/usage/budget, repository/organization policy, and GitHub Support checks have not been confirmed complete. The dispatch root cause remains unknown.
+- Local clone attempt failed: `git clone --depth 1 --branch main https://github.com/jilieryuyi/go-m.git /tmp/go-m` → `Could not resolve host: github.com`. No local repository gofmt/test/vet command was run.
+- Required gates remain open: changed-file gofmt, `go test -count=1 ./...`, `go vet ./...`, `go test -race -count=1 ./...`, all maintained fuzz campaigns, pinned Unicode validation, and focused Runtime regressions. Do not claim any current-HEAD gate passed.
+- P10-2376 is 4/7 (57%) for reconciliation/dispatch investigation; remaining acceptance is a real runner or confirmed owner-side diagnosis followed by exact-HEAD gates. Whole-project estimate remains 43–53% (central 48%, low confidence); no capability estimate change is justified by documentation/dispatch work.
+- Next: avoid duplicate queue submissions; continue independent source review only where safe, and resume focused fixes immediately when runner logs or a reproducible Go environment provide actual failures.
+
 ## P10-2373 — Exact-HEAD lineage schedule and Actions checkpoint (2026-12-21)
 
 - Lineage-fix source checkpoint HEAD: `071bcaa65875985623798cd8870d8ab2bc855b25`; subsequent planning commits and dispatch follow-ups are recorded below.

@@ -1,3 +1,12 @@
+## Main checkpoint — exact-HEAD Actions dispatch still blocked (2026-12-21)
+
+- Current `main` before this documentation checkpoint: `115728b0ca96d0a3dee2a6edf35386ccb6739cc7`.
+- P10-2376 reconciled the remote branch against the prior observed checkpoint: 66 commits ahead, no divergence. The latest Go push workflow #24859 (`50774289444`) targets that exact SHA but remains Pending with zero Jobs and zero check-runs; annotations are unavailable (404).
+- Issue #2 remains open; billing/usage/budget, repository/organization Actions policy, and GitHub Support diagnosis are owner-side actions not evidenced as completed. The root cause is still unknown.
+- Local shallow clone failed because this environment cannot resolve github.com. No local Go command or exact-HEAD quality gate was run. Pending/cancelled/zero-job workflows are not passes.
+- Whole-project progress remains **43–53% (central 48%, low confidence)**. P10-2376 is an infrastructure/validation workstream at 4/7 (57%), not a measure of M-language capability. P10-2362/2363/2367/2368/2370/2371 and Issue #3 remain subject to exact-HEAD validation.
+- Next: obtain a real runner/diagnosis without adding duplicate probes, then complete formatting, Unit, Vet, Race, maintained Fuzz, pinned Unicode and focused regressions on one SHA; repair real source failures without weakening gates.
+
 ## Main checkpoint — cached-lineage scheduling fix committed; exact-HEAD CI still pending (2026-12-21)
 
 - Lineage-fix source checkpoint HEAD: `071bcaa65875985623798cd8870d8ab2bc855b25`; subsequent planning commits and dispatch follow-ups are recorded below.
