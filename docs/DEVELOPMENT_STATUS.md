@@ -419,3 +419,11 @@
 - The assertions require OnAccess=1 and GetRows=2, proving completed access notification is not replayed while the failed GetRows stage is retried.
 - No production code changed and no new test file was added. Go run #25230 for the prior HEAD remains Pending with zero Jobs; exact-HEAD validation is still outstanding.
 - P10-2499: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2500 transient OnAccess retry checkpoint
+
+- Added `TestTableViewRetriesTransientOnAccessFailureBeforeGetRows` to the existing Table.View test file. The first OnAccess call returns context.Canceled; retry must invoke OnAccess again, then proceed to GetRows exactly once.
+- Assertions require OnAccess/GetRows counts of 1/0 after the first attempt and 2/1 after successful retry, protecting callback ordering and checkpoint semantics.
+- No production code change and no new test file. Exact-HEAD validation and CI results remain pending.
+- P10-2500: 2/3 (67%).

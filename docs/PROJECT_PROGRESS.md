@@ -313,3 +313,10 @@
 - Added one consolidated regression beside existing Table.View callback lifecycle tests. After OnAccess succeeds and GetRows returns a transient cancellation, retry must not replay OnAccess but must call GetRows again (expected counts 1 and 2).
 - No production code change or new test file. Prior exact-HEAD Go run #25230 remains Pending with zero Jobs; no CI pass is claimed.
 - P10-2499: 2/3 (67%); formatting, focused tests and full validation remain pending.
+
+
+## 2026-12-22 — P10-2500 Table.View transient OnAccess retry
+
+- Added one colocated regression proving transient OnAccess failure is retryable, does not advance to GetRows, and a successful retry advances exactly once (OnAccess/GetRows call counts 2/1).
+- No production code change or new test file. Formatting and exact-HEAD CI validation remain pending.
+- P10-2500: 2/3 (67%).

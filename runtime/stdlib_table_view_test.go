@@ -2497,6 +2497,56 @@ func TestTableViewCommitsCompletedOnAccessBeforeCancellation(t *testing.T) {
 	}
 }
 
+func TestTableViewRetriesTransientOnAccessFailureBeforeGetRows(t *testing.T) {
+	source := tableViewTestSource(t)
+	onAccessCalls, getRowsCalls := 0, 0
+	onAccess := FunctionValue(&NativeFunction{
+		Name: "test.transientOnAccess",
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			onAccessCalls++
+			if onAccessCalls == 1 {
+				return Value{}, stdcontext.Canceled
+			}
+			return NullValue(), nil
+		},
+	})
+	getRows := FunctionValue(&NativeFunction{
+		Name: "test.getRowsAfterTransientOnAccess",
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			getRowsCalls++
+			return TableValue(source), nil
+		},
+	})
+	handlers := tableViewHandlersValue(t,
+		RecordField{Name: "OnAccess", Value: onAccess},
+		RecordField{Name: "GetRows", Value: getRows},
+	)
+	result, err := tableView([]Value{TableValue(source), handlers}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, _ := result.Table()
+	iterator, err := view.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, stdcontext.Canceled) {
+		t.Fatalf("first Next ok=%t err=%v, want transient OnAccess cancellation", ok, err)
+	}
+	if onAccessCalls != 1 || getRowsCalls != 0 {
+		t.Fatalf("after transient OnAccess failure: OnAccess/GetRows calls=%d/%d, want 1/0", onAccessCalls, getRowsCalls)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || !ok {
+		t.Fatalf("retry Next ok=%t err=%v, want row", ok, err)
+	}
+	if onAccessCalls != 2 || getRowsCalls != 1 {
+		t.Fatalf("after retry: OnAccess/GetRows calls=%d/%d, want 2/1", onAccessCalls, getRowsCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestTableViewDoesNotReplayOnAccessWhenGetRowsRetries(t *testing.T) {
 	source := tableViewTestSource(t)
 	onAccessCalls, getRowsCalls := 0, 0
