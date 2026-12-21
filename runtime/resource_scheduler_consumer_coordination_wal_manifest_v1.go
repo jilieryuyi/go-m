@@ -429,17 +429,28 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) syncDirectoryDurabl
 
 // ResourceRecoveryTaskConsumerWALSegmentDigestV1 returns the digest and size
 // for a sealed segment after callers have stopped all writers to that file.
+func digestWALSegmentReaderV1(reader io.Reader, closeFile func() error) ([32]byte, uint64, error) {
+	var zero [32]byte
+	hash := sha256.New()
+	size, readErr := io.Copy(hash, reader)
+	closeErr := closeFile()
+	if readErr != nil {
+		primaryErr := fmt.Errorf("hash WAL segment: %w", readErr)
+		return zero, 0, joinWALSegmentReadCloseErrorV1(primaryErr, closeErr)
+	}
+	if closeErr != nil {
+		return zero, 0, fmt.Errorf("close WAL segment after hashing: %w", closeErr)
+	}
+	var digest [32]byte
+	copy(digest[:], hash.Sum(nil))
+	return digest, uint64(size), nil
+}
+
 func ResourceRecoveryTaskConsumerWALSegmentDigestV1(path string) ([32]byte, uint64, error) {
 	var zero [32]byte
 	file, err := os.Open(path)
 	if err != nil { return zero, 0, fmt.Errorf("open WAL segment: %w", err) }
-	defer file.Close()
-	hash := sha256.New()
-	size, err := io.Copy(hash, file)
-	if err != nil { return zero, 0, fmt.Errorf("hash WAL segment: %w", err) }
-	var digest [32]byte
-	copy(digest[:], hash.Sum(nil))
-	return digest, uint64(size), nil
+	return digestWALSegmentReaderV1(file, file.Close)
 }
 
 // VerifyResourceRecoveryTaskConsumerWALSegmentV1 validates file identity,
