@@ -1665,3 +1665,10 @@
 - Found that `finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1` accepted an injected `syncDirectory`, but its quarantine and crash-recovery helpers called the package-global directory-sync function directly. This bypassed deterministic fault injection exactly at the rename-before-unlink and quarantine-cleanup durability boundaries.
 - Threaded the operation-scoped sync callback through quarantine and recovery helpers; their directory barriers now use the same injected operation as the finalizer. This also means an injected pre-unlink sync failure leaves the moved segment in quarantine for the existing recovery path rather than silently bypassing the fault.
 - P10-2698: 2/4 (50%); implementation committed, tests and CI pending.
+
+
+## 2026-12-22 continuation — P10-2699 quarantine fault-test correction
+
+- The P10-2698 seam change moves the first selected segment into quarantine and requires both affected directories to sync before unlink. The previous directory-sync fault assertion expected all selected files to have been unlinked before the injected failure, which no longer describes the safer ordering.
+- Updated the test to require failure on the first pre-unlink sync, zero unlink calls, first segment preserved in quarantine, and the next segment untouched. Updated direct quarantine-helper tests for the new required sync callback.
+- P10-2699: 3/4 (75%); test logic updated, gofmt and test/CI validation pending.

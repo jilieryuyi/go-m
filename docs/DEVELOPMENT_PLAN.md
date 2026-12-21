@@ -2831,3 +2831,12 @@
 - [x] Route quarantine creation, rename, unlink, recovery cleanup, and parent-directory durability barriers through the same injected operation.
 - [ ] Run focused retention finalizer tests, gofmt, Runtime Unit/Race, Vet, Fuzz and exact-HEAD CI; repair actionable failures.
 - Status: 2/4 checkpoints complete (50%); seam bypass fixed, validation pending.
+
+
+## P10-2699 — Align WAL retention fault tests with quarantine durability barriers (2026-12-22)
+
+- [x] Reconcile the directory-sync fault test with the newly enforced pre-unlink quarantine sync ordering.
+- [x] Assert that injected sync failure leaves the moved segment recoverable in quarantine and does not unlink either segment.
+- [x] Update direct helper tests to pass the required directory-sync operation.
+- [ ] Run gofmt, focused retention tests, Runtime Unit/Race, Vet, Fuzz and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); test expectations updated, validation pending.

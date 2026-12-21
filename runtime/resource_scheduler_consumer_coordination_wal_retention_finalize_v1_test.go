@@ -545,10 +545,18 @@ func TestWALRetentionFinalizeV1RecoversInjectedUnlinkAndDirectorySyncFailures(t 
 				t.Fatalf("second segment must remain after failed unlink: %v", err)
 			}
 			if failurePoint == "directory sync" {
-				for _, segment := range segments {
-					if _, err := os.Stat(filepath.Join(dir, segment.FileName)); !errors.Is(err, os.ErrNotExist) {
-						t.Fatalf("segment %q should be unlinked before injected directory sync failure: %v", segment.ID, err)
-					}
+				if syncCalls != 1 || removeCalls != 0 {
+					t.Fatalf("sync failure must stop before unlink: syncCalls=%d removeCalls=%d", syncCalls, removeCalls)
+				}
+				if _, err := os.Stat(firstPath); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("first segment should be moved into quarantine before sync failure: %v", err)
+				}
+				if _, err := os.Stat(secondPath); err != nil {
+					t.Fatalf("second segment must remain untouched after first quarantine sync failure: %v", err)
+				}
+				matches, err := filepath.Glob(filepath.Join(dir, ".wal-retention-quarantine-*", segments[0].FileName))
+				if err != nil || len(matches) != 1 {
+					t.Fatalf("first segment must remain recoverable in quarantine: matches=%v err=%v", matches, err)
 				}
 			}
 			persisted, err := LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir)
@@ -594,7 +602,11 @@ func TestWALRetentionFinalizeV1QuarantinePreservesReplacementInode(t *testing.T)
   if err := os.Rename(replacementPath,oldPath); err != nil { return err }
   return os.Rename(oldPath,newPath)
  }
- removed,err := quarantineAndRemoveVerifiedWALSegmentV1(path, ResourceRecoveryTaskConsumerWALSegmentV1{ID:"replacement",FileName:"segment.wal",ByteSize:uint64(len(original)),SHA256:sha256.Sum256(original)}, expected,rename,os.Remove)
+ removed, err := quarantineAndRemoveVerifiedWALSegmentV1(
+		path,
+		ResourceRecoveryTaskConsumerWALSegmentV1{ID: "replacement", FileName: "segment.wal", ByteSize: uint64(len(original)), SHA256: sha256.Sum256(original)},
+		expected, rename, os.Remove, syncResourceRecoveryTaskConsumerWALDirectoryV1,
+	)
  if err == nil || !strings.Contains(err.Error(),"unexpected inode preserved") {
   t.Fatalf("quarantine result removed=%v err=%v, want replacement preservation",removed,err)
  }
@@ -698,7 +710,7 @@ func TestWALRetentionFinalizeV1RechecksDigestAfterQuarantineMove(t *testing.T) {
 		if err := os.Rename(oldPath, newPath); err != nil { return err }
 		return os.WriteFile(newPath, replacement, 0600) // truncate/write the same moved inode.
 	}
-	if _, err := quarantineAndRemoveVerifiedWALSegmentV1(path, segment, info, renameAndMutate, os.Remove); err == nil {
+	if _, err := quarantineAndRemoveVerifiedWALSegmentV1(path, segment, info, renameAndMutate, os.Remove, syncResourceRecoveryTaskConsumerWALDirectoryV1); err == nil {
 		t.Fatal("quarantine removal accepted bytes mutated in-place after the pre-move verification")
 	}
 	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
