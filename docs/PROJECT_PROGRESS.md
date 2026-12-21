@@ -1225,3 +1225,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Reduced stale reader lease deletion TOCTOU risk by quarantining entries before unlink and verifying the moved inode.
 - Unexpected replacement entries are preserved for recovery.
 - Added colocated regression coverage without creating another test file. Exact-HEAD CI remains pending.
+
+
+
+## 2026-12-22 — P10-2675 WAL Reader Lease Release hardening
+
+- Closed the Release-side pathname replacement gap by quarantining and verifying the lease inode before unlink.
+- Retry paths retain inode checks after descriptor close; replacement bytes are preserved by regression coverage.
+- No additional test file added. Exact-HEAD CI validation remains pending.

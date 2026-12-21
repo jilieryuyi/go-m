@@ -2606,3 +2606,14 @@
 - [x] Add colocated replacement-race regression in the existing reader-lease reaper test file.
 - [ ] Run gofmt, focused reader lease/reaper tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: 4/5 checkpoints complete (80%); runner-backed validation pending.
+
+
+
+## P10-2675 — Quarantine owned WAL Reader Lease on Release (2026-12-22)
+
+- [x] Identify the remaining pathname replacement window in an owner's Release path.
+- [x] Revalidate the stored inode on every retry, including after the descriptor has been closed.
+- [x] Quarantine the lease entry and verify its inode before unlink; preserve unexpected replacements.
+- [x] Add a colocated regression proving Release cannot delete a replacement lease.
+- [ ] Run gofmt, focused reader lease/reaper tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: 4/5 checkpoints complete (80%); runner-backed validation pending.

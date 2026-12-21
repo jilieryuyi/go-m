@@ -1469,3 +1469,11 @@
 - The moved entry must match the previously verified inode; unexpected replacement files remain quarantined and are never deleted.
 - Added regression coverage to the existing reaper test file; no new test file.
 - Exact-HEAD formatting and test/CI validation remains pending.
+
+
+
+## 2026-12-22 continuation — P10-2675 WAL Reader Lease Release hardening
+
+- Lease Release now uses quarantine-and-verify deletion instead of pathname unlink.
+- Stored inode identity is checked on every retry even when the original descriptor has already been closed.
+- Added a replacement-race regression to the existing reader lease test file. Exact-HEAD validation remains pending.

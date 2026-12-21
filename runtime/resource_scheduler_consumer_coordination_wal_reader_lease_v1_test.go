@@ -589,7 +589,7 @@ func TestWALReaderLeaseV1ReleaseQuarantinePreservesReplacement(t *testing.T) {
   if err:=os.Rename(replacementPath,oldPath);err!=nil{return err}
   return os.Rename(oldPath,newPath)
  }
- if err:=lease.Release();!errors.Is(err,ErrResourceRecoveryTaskConsumerWALReaderLeaseLostV1) && err==nil {
+ if err:=lease.Release();err==nil {
   t.Fatal("release unexpectedly succeeded after lease pathname replacement")
  }
  matches,err:=filepath.Glob(filepath.Join(dir,".wal-reader-lease-reap-*","reader-*.lease"))
