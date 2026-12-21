@@ -456,6 +456,20 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 		it.pendingRowReleaseErr = nil
 	}
 
+	// The cached schema snapshot and lookup index remain owned by the
+	// iterator across rows. Transfer them before any row normalization so
+	// both schema metadata and row-local allocations are charged to this
+	// call's EvaluationContext. This also covers normalized-row publication
+	// retries, where normalization itself is skipped.
+	if it.indexReservation != nil {
+		if err := it.indexReservation.Transfer(context); err != nil {
+			if isTransientEvaluationError(err) {
+				return Value{}, false, err
+			}
+			return Value{}, false, it.finish(err)
+		}
+	}
+
 	var row Value
 	if it.hasPendingRow {
 		row = it.pendingRow
@@ -535,17 +549,6 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 		it.pendingRowNormalized = true
 	} else if it.pendingRowNormalized {
 		publishedRow = row
-	}
-	// The cached schema snapshot and lookup index remain owned by the
-	// iterator across rows. Transfer them even when a previously normalized
-	// pending row is being retried in a different EvaluationContext.
-	if it.indexReservation != nil {
-		if err := it.indexReservation.Transfer(context); err != nil {
-			if isTransientEvaluationError(err) {
-				return Value{}, false, err
-			}
-			return Value{}, false, it.finish(err)
-		}
 	}
 	if it.pendingRowNormalized && it.pendingRowReservation != nil {
 		if err := it.pendingRowReservation.Transfer(context); err != nil {
