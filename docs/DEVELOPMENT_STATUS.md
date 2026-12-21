@@ -2556,3 +2556,9 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - Verifies transient first-attempt errors do not remain as permanent diagnostics, the completed retry diagnostic is retained through subsequent Close, both ownership handles are released, and the child Close callback is not replayed.
 - Reuses the existing Group reservation test file and the shared retry-diagnostic fixture; no production-code change or new test file.
 - Test commit: `7b1f8c1851ffe354e63ffb87a02c26580c378649`. gofmt and exact-HEAD execution remain pending.
+
+### P10-2297 progress / CI status
+
+- Progress: 2/3 checkpoints (regression committed and plan recorded; gofmt and focused/exact-HEAD execution validation pending).
+- Go workflow #24504 (run ID `50715824685`) targets test commit `7b1f8c1851ffe354e63ffb87a02c26580c378649` and is `pending`. No job results or test execution are available yet.
+- Earlier run #24500 remains pending with an empty Jobs response. These are runner-allocation delays, not source failures and not successful validation.
