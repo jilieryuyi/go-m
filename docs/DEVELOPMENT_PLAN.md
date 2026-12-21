@@ -1,3 +1,12 @@
+## P10-2274 — Verify ExpandList transitive Group-Distinct cleanup
+
+- [x] Extend the existing cleanup-chain regression file to cover ExpandList -> GroupLazy -> Distinct -> source, complementing the existing ExpandTable chain.
+- [x] Verify pending cleanup ownership remains attached at every layer after a failed leaf Close.
+- [x] Verify a cancelled closed-Next caller still receives the pending leaf cleanup diagnostic, repeated Next preserves error identity, and Next does not retry Close.
+- [x] Verify a later explicit Close completes cleanup, detaches every layer, and does not replay the completed leaf callback.
+- [ ] Run gofmt, focused cleanup-chain tests, runtime/full tests, race, vet, fuzz, pinned Unicode checks, and exact-HEAD CI.
+- Status: regression committed; executable validation pending.
+
 ## P10-2273 — Contain Expand cleanup-state probe panics
 
 - [x] Audit ExpandTableColumn and ExpandListColumn child-Close failure handling against the shared safe cleanup-state query contract.
