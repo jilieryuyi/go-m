@@ -1831,5 +1831,6 @@
 - [x] Inspect the manager shutdown path and identify an unmatched closing brace after nil-pool failure collection.
 - [x] Restore the intended Close control-flow structure while preserving deterministic nil-pool diagnostics and continued shutdown of valid pools.
 - [x] Confirm the existing ResourceManager test suite already contains focused nil-pool Close/Validate coverage; reuse it rather than adding a duplicate test file.
+- [x] Extend the existing nil-pool test to prove valid-pool cleanup still runs exactly once and leaves no entries despite the nil-pool diagnostic.
 - [ ] Run gofmt, focused ResourceManager tests, full Unit, Vet, Race and configured integration checks against the exact resulting SHA; inspect CI and fix actionable failures.
-- Status: 3/4 checkpoints complete; exact-HEAD validation pending.
+- Status: 4/5 checkpoints complete; exact-HEAD validation pending.
