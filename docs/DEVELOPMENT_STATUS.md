@@ -55,3 +55,11 @@
 - Added TestTableToRecordsListRetriesCleanupAfterCachedGeneratorFailure to the existing records/lazy-table test file. It checks the first failed Close, retry on a later ListItem despite the cached generator error, stable terminal error behavior, and no extra Close after release.
 - The retry does not rerun the producer callback and does not turn a terminal list into a successful list.
 - Tests and gofmt are authored but not executed in this environment. P10-2443: 4/5 (80%).
+
+
+## 2026-12-22 continuation — P10-2454 CI evidence reconciliation
+
+- The active Go workflow uses `concurrency.group: go-${{ github.ref }}` and `cancel-in-progress: false`. This prevents cancellation of an already-running job, but GitHub still permits only one pending run per group; newer pending pushes supersede older pending pushes. Avoid rapid documentation/source commits while waiting for the latest validation.
+- Retrieved Go run #25129 (`50844123335`) at ancestor SHA `b72757ff4f6aff968eb0d9530f6c76a4e830e3d6`. Unicode validation, Runner/artifact smoke and configured Fuzz passed; Unit and Static analysis/Race failed with broad Runtime failures across Join/right-tail cleanup, fused pipelines, projection/sort budgets, graph impact, TransformColumns and window operators.
+- These are historical ancestor results, not evidence about current main `346bb2b8330dd06e9de8f13686883a26217e1095`. Latest run #25167 (`50853710102`) for current main remains Pending with zero Jobs; no exact-head test pass is claimed.
+- P10-2454: 3/4 (75%).
