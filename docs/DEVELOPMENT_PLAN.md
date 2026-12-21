@@ -2993,3 +2993,12 @@
 - [x] Re-audit all affected declarations and call sites after the first repair pass; catch and fix the remaining duplicate interface declaration that the initial parameter-only rename had left behind.
 - [ ] Verify the runtime package compiles and run focused WAL retention tests, full Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix any additional compiler or test failures.
 - Status: 2/3 checkpoints complete (67%); CI-identified build errors patched on main, verification pending a fresh runner result.
+
+
+## P10-2718 — Retry grouped WAL recovery after post-unlink quarantine sync failure (2026-12-22)
+
+- [x] Add a colocated regression that injects a directory-sync failure specifically after a verified quarantined segment has been unlinked.
+- [x] Assert the interrupted pass reports failure, leaves the empty quarantine directory as durable-recovery evidence, and does not recreate the removed segment.
+- [x] Retry recovery and verify it synchronizes and retires the empty quarantine directory without falsely reporting another segment removal.
+- [ ] Run focused WAL retention tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair actionable failures.
+- Status: 3/4 checkpoints complete (75%); regression committed, executable validation pending CI runner allocation.
