@@ -610,7 +610,11 @@ func (state *valueEqualityState) Close() error {
 			}
 		}
 	}
-	return joinTableIteratorCloseErrors(state.cleanupErr, closeErr)
+	// Return only diagnostics produced by this Close attempt. Completed
+	// child failures are retained in cleanupErr for the eventual comparison
+	// result, but replaying them here makes a successful cleanup retry appear
+	// to fail again after ownership has already been released.
+	return closeErr
 }
 
 func (state *valueEqualityState) finish(equal bool) {
