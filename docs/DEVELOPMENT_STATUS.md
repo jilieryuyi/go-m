@@ -1,3 +1,8 @@
+## P10-2263 CI dispatch status (2026-12-21)
+
+- Regression-test commit `917627d6455daec830f2705a32a2fa9926584a1f` triggered Go run #24360 (ID `50707290306`), currently `pending`; Jobs API returned an empty list.
+- No Go test execution result is available; keep validation pending and continue implementation work.
+
 ## P10-2263 Group cleanup ownership regression coverage (2026-12-21)
 
 - Audited the materialized `groupLazyIterator`, `localGroupStreamingIterator`, and streaming Join cleanup ownership predicates and close/retry paths. Their retained child/equality/reservation owners remain reachable while cleanup is pending; no production-code defect was confirmed in this pass.
