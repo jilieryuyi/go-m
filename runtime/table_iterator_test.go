@@ -9630,6 +9630,38 @@ func TestValidatingIteratorSparseLazyRowsChargeOnlyRetainedFields(t *testing.T) 
 	if got, want := context.BytesConsumed(), int64(rowCount)*(64+2*24); got != want {
 		t.Fatalf("bytes after EOF=%d, want %d retained row bytes without schema/index metadata", got, want)
 	}
+
+	// Materialized tables have already normalized their rows at construction;
+	// iterating that snapshot must not add per-row normalization charges.
+	materialized, err := NewTable(columns, rows)
+	if err != nil {
+		t.Fatalf("NewTable materialized comparison: %v", err)
+	}
+	materializedIterator, err := materialized.Iterate()
+	if err != nil {
+		t.Fatalf("materialized Iterate: %v", err)
+	}
+	materializedContext := NewEvaluationContext()
+	materializedRows := 0
+	for {
+		_, ok, nextErr := materializedIterator.Next(materializedContext)
+		if nextErr != nil {
+			t.Fatalf("materialized Next: %v", nextErr)
+		}
+		if !ok {
+			break
+		}
+		materializedRows++
+	}
+	if materializedRows != rowCount {
+		t.Fatalf("materialized rows=%d, want %d", materializedRows, rowCount)
+	}
+	if got := materializedContext.BytesConsumed(); got != 0 {
+		t.Fatalf("materialized iteration added %d bytes, want no normalization charge", got)
+	}
+	if err := materializedIterator.Close(); err != nil {
+		t.Fatalf("materialized Close: %v", err)
+	}
 }
 
 
