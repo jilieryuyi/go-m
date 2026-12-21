@@ -4460,7 +4460,7 @@ See `docs/P10-2347.md`.
 - [x] Assert first Close drops schema, keys, aggregations, active-row and lookahead checkpoints, stats and node references while retaining only pending cleanup owners.
 - [ ] Run gofmt and focused Group lifecycle tests.
 - [ ] Run runtime/full Unit Tests, Vet, Race, Fuzz, pinned Unicode and exact-HEAD CI; fix failures.
-- Status: 2/4 checkpoints complete (50%); executable validation pending.
+- Status: 3/5 checkpoints complete (60%); executable validation pending.
 
 See `docs/P10-2348.md`.
 
