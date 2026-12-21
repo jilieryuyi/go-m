@@ -4115,3 +4115,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Reviewed delayed Table.Buffer coverage in its existing test file (31 tests) and List.Buffer budget coverage in its existing test file (1 table-driven test). This confirms the module grouping convention is being maintained; it is an inventory/review, not a claim that these tests passed.
 - Source-fix push run #25066 / `50823619932` was cancelled after a subsequent push; latest run #25068 / `50823690083` targets HEAD `30ceca1ff12dff835a7f021fdb48f3accb5b63b0`, remains `pending`, and currently exposes zero jobs. Hosted execution is therefore still unavailable; no test gate is marked passed.
 - Continue with exact-HEAD gofmt and focused test execution when a runner becomes available, then inspect every configured CI gate and remediate failures without stopping other work.
+
+
+## 2026-12-21 checkpoint — Runtime Unit compile failure corrected
+
+- Main before fix: `601b1a75e0a8416e839d0f72f3f5127c900c5594`. Inspected Go #25057 / run `50821552702` on ancestor `0150ade8507e1667284eeaaef4e0b291b320eb00`: changed-Go gofmt passed, but Unit failed before executing Runtime tests. The compiler reported `runtime/table_iterator_test.go:10276:25: cannot use 64 + 24 + 112 + len("id") ... as int64 value in constant declaration`.
+- Confirmed the same offending expression remained in current main's `TestValidatingIteratorTransfersSchemaReservationAcrossContexts`. Corrected it to an explicit `int64(...)` conversion in the existing `runtime/table_iterator_test.go`; the intended 202-byte accounting baseline and all assertions are unchanged.
+- No production code, test behavior, assertions, or file count changed. P10-2431 is 2/4 (50%); focused test and exact-HEAD Unit/Vet/Race/Fuzz/Unicode/Runner gates remain open.
+- Latest pre-fix exact-main Go run #25069 / `50823951232` targets `601b1a75e0a8416e839d0f72f3f5127c900c5594` and remains Pending with zero jobs. The fix commit will trigger a fresh main workflow; only that resulting SHA can validate this correction.

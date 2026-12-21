@@ -1,3 +1,11 @@
+## P10-2431 — Fix Runtime test compile error in iterator reservation regression (2026-12-21)
+
+- [x] Inspect the Unit job log from Go #25057 / run `50821552702`: changed-Go gofmt passed; Runtime package failed to build because `runtime/table_iterator_test.go:10276` assigned an untyped arithmetic constant (including `len("id")`) directly to an `int64` constant declaration.
+- [x] Correct the existing test's constant expression with an explicit `int64(...)` conversion; preserve the expected 202-byte row accounting and all lifecycle assertions. No new test file or production change.
+- [ ] Verify changed-file gofmt, focused validating-iterator test, and full Unit suite on the resulting exact main SHA.
+- [ ] Complete Vet, Race, configured Fuzz, pinned Unicode and Runner-smoke gates on that same SHA; repair any reproduced failures without weakening assertions.
+- Status: 2/4 checkpoints complete (50%); compile-time defect corrected, executable acceptance pending.
+
 ## P10-2422 — Consolidate value-equality cleanup matrix regressions (2026-12-21)
 
 - [x] Move the deterministic 62-layout mixed cleanup ownership matrix into the existing `runtime/evaluator_value_equality_staggered_cleanup_test.go` module test file.

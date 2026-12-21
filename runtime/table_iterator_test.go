@@ -10273,7 +10273,7 @@ func TestValidatingIteratorTransfersSchemaReservationAcrossContexts(t *testing.T
 
 	// A published one-column normalized record retains 202 bytes. The
 	// iterator additionally owns one schema/index reservation until Close.
-	const rowBytes int64 = 64 + 24 + 112 + len("id")
+	const rowBytes = int64(64 + 24 + 112 + len("id"))
 	firstContext := NewEvaluationContext()
 	if _, ok, err := iterator.Next(firstContext); err != nil || !ok {
 		t.Fatalf("first Next = (ok=%t, err=%v)", ok, err)
