@@ -1,3 +1,12 @@
+## P10-2360 — Retry Join-Distinct-Group leaf cleanup and refunds independently (2026-12-21)
+
+- [x] Add a transient leaf Close fixture and composed-pipeline regression in the existing budget-transfer suite.
+- [x] Verify both failure domains are reported and retried independently without replaying completed leaf cleanup.
+- [ ] Run gofmt, focused Join-Distinct-Group tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI; fix failures.
+- Status: 2/3 checkpoints complete (67%); executable validation pending.
+
+See `docs/P10-2360.md`.
+
 ## P10-2359 — Recover nested Distinct and Group reservations in separate phases (2026-12-21)
 
 - [x] Add a nested Group → Distinct reservation recovery regression in the existing handoff suite.
