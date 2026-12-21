@@ -1883,3 +1883,11 @@
 - Added three regressions to the existing Linux directory-handle test file: parent pathname replacement still targets the pinned directory; a replaced child inode is preserved; non-empty quarantine evidence is never removed. No additional test file.
 - Implementation commit: `be8b95b33d06b3e360f978f1ecb15978a815f85e`; test commit: `387db081b0ee14ba72662aa883bdd78ea155e65e`. P10-2719: 4/7 (57%).
 - Go formatting/tests and exact-HEAD CI are not yet verified in this update; no test pass is claimed.
+
+
+## 2026-12-22 continuation — P10-2719 Linux helper follow-up and CI reconciliation
+
+- Follow-up review added an explicit `goruntime.KeepAlive` for the `unlinkat` pathname buffer after the raw syscall; code commit: `8fe089786a99803de95af4e77312c40a4370a504`.
+- Latest inspected main HEAD: `8fe089786a99803de95af4e77312c40a4370a504`. The GitHub Actions push-run lookup for this exact SHA returned no run. Latest observed run `50930476266` was for ancestor `d94d71bc06b37a93cd2b6358d285ed0c6499b3c7`; it was cancelled before jobs ran. Other recent runs for the implementation/test commits were likewise cancelled before job allocation.
+- No Go toolchain execution is available in this session. Formatting, compile, focused tests, Runtime Unit/Race, Vet, Fuzz, Unicode, Runner Smoke and exact-HEAD CI are all still unverified; no pass is claimed.
+- P10-2719 remains 4/7 (57%). The Linux primitive is not integrated into generic finalizer cleanup yet; that is intentionally left open pending failure-seam-preserving integration and a conservative non-Linux fallback.
