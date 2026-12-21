@@ -3165,3 +3165,13 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - CI run #24806 / `50760183625` is executing against older HEAD `f9da9bd3ef3e858c09296d7df403d3f6c60c04cb`: Unit Tests, Race and Fuzz are active; Unicode and Runner Smoke passed. These results do not validate the three later commits.
 - Run #24810 / `50761311198` targets current `a6b5d44` HEAD and is Pending with zero jobs at the latest inspection. It is not a pass.
 - No local Go test or gofmt execution is claimed; the prior environment could not resolve github.com for clone. Keep P10-2369 open until focused and exact-HEAD CI results are available.
+
+
+### Runtime Race-suite triage — additional confirmed test defect (2026-12-21)
+
+- Completed run #24798 / `50757664819` against older commit `bba6d131beb52fba20df07564eb68a3f333d4623` shows Race job failure across several Runtime operator families. The log has no `WARNING: DATA RACE` marker in the inspected output; failures are test assertions/semantic regressions and must not be described as confirmed data races.
+- Confirmed one additional test sequencing defect in `TestFusedFilterMatchesNestedFilterPredicateErrors`: it expected the first `Next` call to return an error for source row 3, although source row 1 is rejected and source row 2 is valid and must be returned first. The existing sibling test already demonstrates this two-call sequence.
+- Updated the existing `runtime/table_pipeline_fusion_predicate_order_test.go` test to assert that both fused and nested iterators first return row 2, then compare their errors on the next call for row 3. No production semantics or error assertions were weakened; no new test file created.
+- Remaining distinct Race failures include MatchingRows callback/key-selector resumability, NestedJoin cancellation cleanup, Table lineage cancellation, zero-row Join schema, window iterator cleanup, and other resource-accounting assertions. These are tracked under P10-2370 rather than being conflated with P10-2369.
+- Current main before this correction: `3693a48ae841c383d88a6a3fda6414d02a0b8c05`. The latest run #24811 / `50761425182` targets that old HEAD and is Pending with zero jobs; run #24806 / `50760183625` is still executing on older `f9da9bd3ef3e858c09296d7df403d3f6c60c04cb`. Neither validates this correction.
+- No local Go test/gofmt execution is claimed. The corrected test awaits exact-HEAD CI.

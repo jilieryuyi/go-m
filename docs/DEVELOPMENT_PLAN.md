@@ -4642,3 +4642,15 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Run Runtime/full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and inspect exact-HEAD CI results; repair failures and keep the task open until evidence is complete.
 - Status: 3/8 implementation and validation checkpoints complete (38%); executable validation pending.
 - Dependency: P10-2368 CI triage identified these as concrete Runtime Race-suite failures; no claim is made that they are caused by a data race.
+
+
+## P10-2370 — Runtime Race-suite semantic regression triage
+
+- [ ] Reproduce the remaining Runtime Race-suite failures on one exact HEAD and group them by operator/module rather than patching unrelated tests together.
+- [ ] Correct the fused/nested Filter predicate-error test to consume the first accepted row before asserting the later row's callback error.
+- [ ] Investigate transient source-read retry and cancellation state in Distinct/fused iterator variants; preserve pending rows and exactly-once source cleanup.
+- [ ] Triage MatchingRows comparer/key-selector retry state and NestedJoin cancellation/resource ownership.
+- [ ] Triage Table lineage cancellation/error wrapping and zero-row schema nullability separately from runtime iterator lifecycle.
+- [ ] Add regressions to existing module test files; avoid one-test-per-file growth.
+- [ ] Run focused package tests and exact-HEAD Unit/Vet/Race/Fuzz/Unicode CI; update status with run IDs and outcomes.
+- Status: planned; 0/7 checkpoints complete (0%).

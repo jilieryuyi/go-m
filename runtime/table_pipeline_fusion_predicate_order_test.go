@@ -173,10 +173,26 @@ func TestFusedFilterMatchesNestedFilterPredicateErrors(t *testing.T) {
 			defer fused.Close()
 			defer nested.Close()
 
+			// Both pipelines must first yield row 2: row 1 is rejected by the
+			// first predicate, and row 2 is accepted by both stages. The error
+			// on row 3 is therefore observed on the subsequent Next call.
+			for name, iterator := range map[string]TableRowIterator{
+				"fused": fused,
+				"nested": nested,
+			} {
+				row, ok, err := iterator.Next(NewEvaluationContext())
+				if err != nil || !ok {
+					t.Fatalf("%s first Next = (ok=%t, err=%v), want accepted row 2", name, ok, err)
+				}
+				id, found := row.Field("id")
+				if !found || id.String() != "2" {
+					t.Fatalf("%s first row id=%v found=%t, want 2", name, id, found)
+				}
+			}
 			_, _, fusedErr := fused.Next(NewEvaluationContext())
 			_, _, nestedErr := nested.Next(NewEvaluationContext())
 			if fusedErr == nil || nestedErr == nil {
-				t.Fatalf("expected both pipelines to fail, fused=%v nested=%v", fusedErr, nestedErr)
+				t.Fatalf("expected both pipelines to fail on row 3, fused=%v nested=%v", fusedErr, nestedErr)
 			}
 			if fusedErr.Error() != nestedErr.Error() {
 				t.Fatalf("fused error = %q, nested error = %q", fusedErr, nestedErr)
