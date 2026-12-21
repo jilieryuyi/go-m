@@ -4099,3 +4099,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Inspected `.github/workflows/go.yml`. Required acceptance includes Runner/artifact smoke; changed-Go-file gofmt plus `go test -json -count=1 ./...`; `go vet ./...` and `go test -race -count=1 ./...`; pinned Unicode regeneration/cmp; and the configured lexer, parser, runtime, and semantic fuzz campaigns.
 - No test execution is evidenced yet. In particular, a Pending run with zero jobs is runner queue/dispatch state, not a test failure and not a pass. Existing test files remain grouped by module; no new test files, production changes, or weakened assertions in this checkpoint.
 - P10-2429 was added to the plan at 3/5 (60%). Continue development while waiting for hosted execution; once jobs appear, inspect logs and fix actionable failures, then require all gates on one exact HEAD.
+
+
+## 2026-12-21 checkpoint — ValueEquality test formatting repair and CI status
+
+- Latest inspected main before this source change: `a98499c195a0c2f7030206daa70e053ae94d2963`. The consolidated ValueEquality cleanup test had a non-canonical standard-library import order (`fmt` before `errors`), which would be reported by gofmt.
+- Corrected only the import order in the existing `runtime/evaluator_value_equality_staggered_cleanup_test.go`; committed as `a3d50e41929ec75985c8a4c2475d8d277109c139`. No test logic/assertions, production code, or test-file count changed. Re-fetched the file and verified the import block is now ordered `context, errors, fmt, strings, testing`.
+- Prior Go run #25063 / `50823324675` was observed as `cancelled` (not a test failure); it exposed no jobs. Run #25065 / `50823490094` was pending for the previous documentation HEAD when last observed; the workflow lookup for the new source SHA has not yet returned a run. No test or gate result is claimed.
+- P10-2430 added to the plan at 2/4 (50%). Next: exact-HEAD gofmt and focused ValueEquality tests, then all required CI gates; continue without waiting idle for hosted runner allocation.
