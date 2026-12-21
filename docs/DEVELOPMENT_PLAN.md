@@ -4352,3 +4352,11 @@ See `docs/P10-2294.md`.
 - [ ] Run runtime/full tests, race, vet, fuzz, Unicode and exact-HEAD CI; repair any remaining failures.
 - Status: 4/6 checkpoints complete (compile-level fixes and plan committed; executable validation pending).
 
+## P10-2339 — Close follow-on test-fixture compile and formatting gaps (2026-12-21)
+
+- [x] Declare and reuse the completed-diagnostic accumulator in the direct Equality helper regression.
+- [x] Normalize the Linux WAL process-crash test imports after modifying the file.
+- [ ] Run gofmt and focused Equality/WAL recovery tests.
+- [ ] Confirm exact-HEAD CI, including Unit, Vet/Race, Fuzz, Unicode and smoke jobs.
+- Status: 2/4 checkpoints complete (follow-up source corrections committed; executable validation pending).
+

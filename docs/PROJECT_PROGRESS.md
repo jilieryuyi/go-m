@@ -1,3 +1,5 @@
+P10-2339 — Completed-diagnostic accumulator now declared and reused in the direct Equality helper regression; reordered imports in the modified Linux WAL process-crash test. No new files or production changes. Validation pending; project estimate unchanged at 43–53% (central 48%, low confidence).
+
 P10-2338 — Repaired three stale Equality helper calls in tests, added a missing errors import to the Linux WAL journal-temp cleanup test, and corrected two process-crash mutation callback parameter types. Existing test files reused; no new files. Validation pending; whole-project estimate unchanged at 43–53% (central 48%, low confidence).
 
 P10-2337 — Fixed a runtime build error found by CI: three nested Equality cleanup call sites omitted the required completed-diagnostic accumulator argument. All now pass the owning `state.cleanupErr`. Existing Equality cleanup tests reused; validation pending; whole-project estimate unchanged at 43–53% (central 48%, low confidence).

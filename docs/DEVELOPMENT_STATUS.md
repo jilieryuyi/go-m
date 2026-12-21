@@ -2856,3 +2856,10 @@ No new test file or production behavior change. Exact-HEAD gofmt and Go executio
 - No new test files. Local formatting and executable tests remain pending; exact-HEAD CI for current main is pending.
 - Progress: 4/6 checkpoints (all compile diagnostics observed in #24634 addressed; formatting and full validation pending).
 
+## P10-2339 — Follow-on compile/format audit (2026-12-21)
+
+- Source review after P10-2338 found the three Equality helper calls also need a local `completedErr` variable; declared it once and reused it across initial Close, retry, and idempotence assertions.
+- Reordered the modified Linux process-crash test imports to gofmt lexical order.
+- No new files or production behavior changes. Formatting and test execution remain pending until exact-HEAD CI.
+- Progress: 2/4 checkpoints (source corrections committed; executable validation pending).
+

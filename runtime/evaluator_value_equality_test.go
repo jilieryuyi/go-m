@@ -237,6 +237,7 @@ func TestValueEqualityPairCompletionRetainsRetryableTableCursors(t *testing.T) {
 		rightTableIterator: right,
 	}
 
+	var completedErr error
 	firstErr := closeValueEqualityPairTableIterators(pair, &completedErr)
 	if !errors.Is(firstErr, leftFailure) || !errors.Is(firstErr, rightFailure) {
 		t.Fatalf("first completion close error = %v, want both child failures", firstErr)
