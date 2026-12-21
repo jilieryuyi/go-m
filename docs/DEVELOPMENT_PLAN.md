@@ -5335,3 +5335,11 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Run focused Table.ToColumns conversion tests and canonical gofmt on exact main HEAD.
 - [ ] Complete Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner gates on one exact HEAD; repair actionable failures without weakening assertions.
 - Status: 2/4 checkpoints complete (50%); test remains CI-gated.
+
+## P10-2418 — Verify concurrent delayed Table.Buffer first readers share one snapshot (2026-12-21)
+
+- [x] Review delayed-buffer shared gate and per-reader iterator ownership.
+- [x] Add a concurrent first-read regression in the existing delayed Table.Buffer test file; both readers must receive the first row while the source iterator factory is invoked exactly once.
+- [ ] Run focused delayed Table.Buffer tests and canonical gofmt on exact main HEAD.
+- [ ] Complete exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner gates; fix actionable failures without weakening assertions.
+- Status: 2/4 checkpoints complete (50%); concurrency regression remains CI-gated.

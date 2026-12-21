@@ -3984,3 +3984,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Added a regression to existing runtime/stdlib_table_rows_columns_test.go. It observes the staged budget immediately after the lazy iterator yields a row, then sets the second conversion's budget to that exact amount so dynamic output-column backing growth is rejected. It asserts ErrEvaluationByteLimit, invalid/no partial result, zero retained bytes after rollback, and one iterator Close.
 - No production code changed and no test file was added. P10-2417 is 2/4 (50%); gofmt, focused execution and exact-HEAD CI remain unverified.
 - Go workflow #50817868354 on prior HEAD 32d4482 remained Pending without job records at the latest check; no test result is inferred.
+
+
+## 2026-12-21 checkpoint — Concurrent delayed Table.Buffer readers
+
+- Main HEAD before this change: 265df5f1c3253a4f51fff873be6167aa1d56c3ac.
+- Added a concurrent two-reader first-Next regression to existing runtime/stdlib_table_buffer_delayed_test.go. Both independent iterators start together, each must receive the same first row, and the source iterator factory must be called exactly once.
+- No production code changed and no test file was added. P10-2418 is 2/4 (50%); gofmt, focused execution and exact-HEAD CI remain unverified.
+- Go workflow #50818189235 on prior HEAD 265df5f remains Pending without job records at inspection; no test result is inferred.

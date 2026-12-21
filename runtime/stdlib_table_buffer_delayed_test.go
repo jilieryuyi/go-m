@@ -1425,3 +1425,73 @@ func TestTableBufferDelayedSnapshotSurvivesCancellationAtFirstRead(t *testing.T)
 		t.Fatalf("second reader rows=%d opens=%d, want %d rows and one source open", count, opens, len(rows))
 	}
 }
+
+
+func TestTableBufferDelayedConcurrentReadersShareSingleMaterialization(t *testing.T) {
+	rows := []Value{retryTestRow(701), retryTestRow(702), retryTestRow(703)}
+	var opensMu sync.Mutex
+	opens := 0
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		opensMu.Lock()
+		opens++
+		opensMu.Unlock()
+		return &trackedBufferTableIterator{rows: rows}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := tableBuffer([]Value{TableValue(source), delayedBufferOptions(t, 1)}, NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("delayed Table.Buffer: %v", err)
+	}
+	buffered, ok := value.Table()
+	if !ok || buffered == nil {
+		t.Fatal("delayed Table.Buffer did not return a table")
+	}
+	first, err := buffered.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := buffered.Iterate()
+	if err != nil {
+		_ = first.Close()
+		t.Fatal(err)
+	}
+	defer first.Close()
+	defer second.Close()
+
+	start := make(chan struct{})
+	type readResult struct {
+		row Value
+		ok bool
+		err error
+	}
+	results := make(chan readResult, 2)
+	var readers sync.WaitGroup
+	readers.Add(2)
+	for _, iterator := range []TableRowIterator{first, second} {
+		go func(iterator TableRowIterator) {
+			defer readers.Done()
+			<-start
+			row, ok, err := iterator.Next(NewEvaluationContext())
+			results <- readResult{row: row, ok: ok, err: err}
+		}(iterator)
+	}
+	close(start)
+	readers.Wait()
+	close(results)
+	for result := range results {
+		if result.err != nil || !result.ok {
+			t.Fatalf("concurrent first read=(row=%v, ok=%t, err=%v), want one row", result.row, result.ok, result.err)
+		}
+		if got, want := result.row.String(), rows[0].String(); got != want {
+			t.Fatalf("concurrent reader first row = %s, want %s", got, want)
+		}
+	}
+	opensMu.Lock()
+	gotOpens := opens
+	opensMu.Unlock()
+	if gotOpens != 1 {
+		t.Fatalf("source iterator opened %d times, want exactly one shared materialization", gotOpens)
+	}
+}
