@@ -6606,3 +6606,9 @@ P10-2373 dispatch follow-up (2026-12-21): After the three planning/status commit
 - Base HEAD: `e3a9c59fc7e1d83781ce5be98c87b757ce027b4b`. CI #24902 (run `50785465883`) obtained a hosted runner; Unit job failed the changed-file gofmt gate on `runtime/resource_scheduler_consumer_coordination_wal_writer_lifecycle_gate_linux_v1.go`, and unit tests were skipped. This is a real formatting failure, not a test failure.
 - Corrected compact one-line conditionals in the changed Linux source to canonical multiline Go formatting. The behavioral directory-validation hook remains after directory type, permissions, and ownership checks and before opening the gate.
 - P10-2389 is implemented but unverified. Exact-HEAD focused tests, Unit, Vet, Race, Fuzz, pinned Unicode and runner smoke are still required. Do not infer a pass from the formatting repair or earlier cancelled runs.
+
+
+## Current main checkpoint — WAL journal JSON key ambiguity (2026-12-21)
+
+- P10-2390 closes a strict JSON decoding gap: exact duplicate-key checks did not reject case-folded collisions that Go's encoding/json may map to the same struct field. The recursive scanner now rejects case-insensitive collisions and the existing Linux strict-journal test file covers the regression.
+- No new test file was added. Exact-HEAD gofmt, focused tests, Unit, Vet, Race, Fuzz, pinned Unicode and runner smoke remain pending; workflow #24903 targets the previous HEAD and remains queued.

@@ -3549,3 +3549,10 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Workflow #24902 (run `50785465883`) targeted `e3a9c59fc7e1d83781ce5be98c87b757ce027b4b`. Unit job #156722369325 ran on Go 1.22.12 and failed at changed-file gofmt; it named only `runtime/resource_scheduler_consumer_coordination_wal_writer_lifecycle_gate_linux_v1.go`. Unit tests were skipped. Other jobs remained queued at inspection.
 - Repaired compact one-line conditionals in that source file without changing behavior. Formatting correction is committed separately so the next CI run checks the exact changed source.
 - No unit, race, vet, fuzz or Unicode pass is claimed from #24902.
+
+
+## P10-2390 — Case-folded duplicate WAL journal JSON keys (2026-12-21)
+
+- Source review found a strict-decoding gap: duplicate detection compared JSON key strings exactly, while Go encoding/json matches struct field names case-insensitively. Differently-cased spellings of a known field could therefore target the same journal field without being rejected as duplicates.
+- Updated the recursive duplicate-key scanner to reject strings.EqualFold collisions, retaining exact duplicate and nested-object checks. Added a case-insensitive field-alias regression in the existing strict journal test file; no new test file.
+- P10-2390 implementation and regression are committed; gofmt and executable tests remain pending exact-HEAD CI. Workflow #24903 remains queued on prior HEAD `f7d49a19` and does not validate this change.

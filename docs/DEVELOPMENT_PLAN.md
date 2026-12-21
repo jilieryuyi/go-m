@@ -4936,3 +4936,13 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [ ] Confirm the formatting-only correction passes gofmt and that focused WAL lifecycle-gate tests execute and pass on the new exact HEAD.
 - [ ] Obtain exact-HEAD Unit, Vet, Race, Fuzz, pinned Unicode and runner smoke results; repair any real source/test failures without weakening gates.
 - Status: 3/5 follow-up checkpoints complete (60%); CI validation remains open.
+
+
+## P10-2390 — Reject case-folded duplicate WAL journal JSON keys (2026-12-21)
+
+- [x] Review strict journal JSON decoding against Go encoding/json struct-field matching semantics.
+- [x] Identify an ambiguity: the duplicate-key scanner rejected exact/escaped duplicates, but Go's struct decoder also matches field names case-insensitively (for example, `version` and `Version`).
+- [x] Reject case-insensitive key collisions at every JSON object nesting level while retaining exact duplicate detection and trailing-value rejection.
+- [x] Add regression coverage to the existing `runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_json_strict_linux_v1_test.go`; no new test file.
+- [ ] Verify gofmt, focused strict-journal tests, full Unit, Vet, Race, Fuzz, Unicode and runner smoke gates on exact HEAD.
+- Status: 4/5 checkpoints complete (80%); hosted CI is queued and local repository network access is unavailable.
