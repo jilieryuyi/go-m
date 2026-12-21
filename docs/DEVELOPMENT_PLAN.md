@@ -2171,3 +2171,14 @@
 - [x] Add colocated regression proving a same-directory Name alias cannot redirect the atomic replacement.
 - [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
 - Status: 4/5 checkpoints complete (80%); implementation and colocated regression committed, runner-backed validation pending.
+
+
+## P10-2627 — Ownership-aware WAL Manifest temp cleanup (2026-12-22)
+
+- [x] Audit deferred temp cleanup after rename/write failures for path replacement races.
+- [x] Capture the opened temp file identity and re-check Lstat identity immediately before cleanup.
+- [x] Refuse cleanup when the path is missing, non-regular, or now identifies a replacement file; preserve cleanup diagnostics with the primary failure.
+- [x] Add colocated regression proving a replacement at the temp path survives a failed rename cleanup.
+- [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
+- Status: 4/5 checkpoints complete (80%); implementation and colocated regression committed, runner-backed validation pending.
+- Safety note: identity verification and path-based removal are not atomic against hostile concurrent renames; portable Go path APIs cannot eliminate that final check/remove race.
