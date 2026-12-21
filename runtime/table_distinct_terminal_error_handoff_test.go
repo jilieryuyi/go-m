@@ -128,18 +128,23 @@ func TestDistinctTerminalComparerErrorReleasesLatestBudgetOwner(t *testing.T) {
 var errDistinctTerminalClose = errors.New("distinct source close failed")
 
 type distinctTerminalSource struct {
-	row Value
-	err error
-	nextCalls int
+	row        Value
+	err        error
+	nextCalls  int
 	closeCalls int
 }
 
 func (it *distinctTerminalSource) Next(*EvaluationContext) (Value, bool, error) {
 	it.nextCalls++
-	if it.nextCalls == 1 { return it.row, true, nil }
-	if it.err != nil { return Value{}, false, it.err }
+	if it.nextCalls == 1 {
+		return it.row, true, nil
+	}
+	if it.err != nil {
+		return Value{}, false, it.err
+	}
 	return Value{}, false, nil
 }
+
 func (it *distinctTerminalSource) Close() error {
 	it.closeCalls++
 	return errDistinctTerminalClose
