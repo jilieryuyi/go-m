@@ -1,3 +1,13 @@
+## P10-2373 — Exact-HEAD lineage schedule and Actions checkpoint (2026-12-21)
+
+- Current `main`: `071bcaa65875985623798cd8870d8ab2bc855b25`.
+- The source fix is in `b3d351288833504a4360b98f13f5b20fc0061a25`; stage-order and cached-only-descendant regressions are consolidated in `runtime/table_lineage_graph_revision_execution_schedule_multi_output_test.go` (commits `f15d83a`, `dfaa625`, and fixture completion `071bcaa`). The documentation checkpoint is `edac734e`.
+- Go workflow #24842 (`50769900341`) targets this exact HEAD and is still Pending. Jobs API: empty list. Check-runs: empty. Combined status: pending with no statuses. Run annotations endpoint is unavailable (404). Therefore no job step or quality gate is evidenced as executed.
+- Runs #24838–#24841 are cancelled; they are not test failures or passes. The earlier runner-dispatch issue remains unresolved; no cause is inferred from this pending run.
+- The available working container has Go 1.23.2 but no repository checkout, so no local repository gofmt/test/vet command was run. Do not claim local or CI verification.
+- Required gates remain open: gofmt, `go test -count=1 ./...`, `go vet ./...`, `go test -race -count=1 ./...`, maintained fuzz campaigns, pinned Unicode validation, and focused lineage/runtime regressions.
+- P10-2373 is 3/6 (50%). Next: continue dispatch diagnosis and poll exact-HEAD run; once steps execute, repair the first real source-level failure and rerun all required gates on the resulting exact HEAD.
+
 ## P10-2372 — Exact-HEAD Actions dispatch checkpoint (2026-12-21)
 
 - Current main before this documentation checkpoint: `ed56fde9d5b80615e8989e9aedd6c54c6d73e828` (branch `main`; no feature branch created).
