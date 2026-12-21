@@ -1600,3 +1600,10 @@
 - [x] Add a colocated regression in runtime/resource_manager_test.go: panic during the targeted retry, assert the panic is surfaced as an error and the failed entry remains valid, then retry successfully and verify the manager drains.
 - [ ] Run gofmt, focused targeted-retry panic regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
+
+## P10-2564 — Manager Close does not overlap targeted cleanup retry (2026-12-22)
+
+- [x] Audit Close/retry ownership coverage: Close was tested against manager-wide recovery, while direct targeted RetryCleanup ownership lacked the symmetric Close contention regression.
+- [x] Add a colocated regression in runtime/resource_manager_test.go: block a targeted retry callback, assert manager Close reports ErrResourcePoolBusy without duplicate cleanup, then release the retry, close successfully, and validate the drained manager.
+- [ ] Run gofmt, focused Close-vs-targeted-retry regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
