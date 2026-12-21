@@ -2228,3 +2228,11 @@
 - [x] Assert errors.Is can independently discover the primary, Close, and cleanup errors from the returned joined error.
 - [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
 - Status: 2/3 checkpoints complete (67%); regression committed, runner-backed validation pending.
+
+
+## P10-2633 — Preserve WAL lock wait cancellation cause (2026-12-22)
+
+- [x] Correct lock contention cancellation wrapping so both the WAL-locked sentinel and context cancellation cause remain discoverable with errors.Is.
+- [x] Add a colocated regression using an existing lock directory and an already-canceled context.
+- [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (67%); implementation and regression committed, runner-backed validation pending.
