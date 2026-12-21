@@ -289,3 +289,49 @@ func TestTableCombineRetainsRetryableChildCleanupAcrossClosedNext(t *testing.T) 
 		t.Fatalf("clean closed Next() = (ok=%t, err=%v), want caller cancellation after cleanup completes", ok, err)
 	}
 }
+
+
+func TestExpandListRetainsRetryableChildCleanupAcrossClosedNext(t *testing.T) {
+	cleanupErr := errors.New("ExpandList child cleanup remains pending")
+	source := &multiSourceLifecycleIterator{
+		closeErr: cleanupErr,
+		closeFailures: 1,
+	}
+	iterator := &expandListColumnIterator{inner: source}
+
+	if err := iterator.Close(); !errors.Is(err, cleanupErr) {
+		t.Fatalf("first Close() = %v, want pending child cleanup", err)
+	}
+	if iterator.inner != source || iterator.closeRetryErr == nil {
+		t.Fatal("ExpandList discarded child ownership or retry diagnostic while cleanup remained pending")
+	}
+
+	hostContext, cancel := context.WithCancel(context.Background())
+	cancel()
+	cancelled := NewEvaluationContextWithContext(hostContext)
+	_, ok, firstNextErr := iterator.Next(cancelled)
+	if ok || !errors.Is(firstNextErr, cleanupErr) {
+		t.Fatalf("closed Next() = (ok=%t, err=%v), want pending cleanup before cancellation", ok, firstNextErr)
+	}
+	_, ok, repeatedNextErr := iterator.Next(cancelled)
+	if ok || repeatedNextErr != firstNextErr {
+		t.Fatalf("repeated closed Next() error = %v, want stable cached identity %v", repeatedNextErr, firstNextErr)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("closed Next retried child cleanup: Close calls=%d", source.closeCalls)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close retry = %v, want successful child cleanup", err)
+	}
+	if iterator.inner != nil || iterator.closeRetryErr != nil || source.cleanupPending {
+		t.Fatal("ExpandList retained retry diagnostic or child ownership after successful cleanup")
+	}
+	if source.closeCalls != 2 {
+		t.Fatalf("child Close calls after retry=%d, want 2", source.closeCalls)
+	}
+	_, ok, err := iterator.Next(cancelled)
+	if ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("clean closed Next() = (ok=%t, err=%v), want caller cancellation after cleanup completes", ok, err)
+	}
+}
