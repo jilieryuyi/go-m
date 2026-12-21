@@ -1224,3 +1224,58 @@ func TestWALManifestWriteAtomicPreservesReplacementAndCloseErrorOnInitialIdentit
 		t.Fatalf("replacement temp path was removed or changed: %q", data)
 	}
 }
+
+
+type failWALManifestTempStatAndCloseV1 struct {
+	resourceRecoveryTaskConsumerWALManifestTempFileV1
+	statErr error
+	closeErr error
+}
+
+func (f failWALManifestTempStatAndCloseV1) Stat() (os.FileInfo, error) {
+	return nil, f.statErr
+}
+
+func (f failWALManifestTempStatAndCloseV1) Close() error {
+	if err := f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Close(); err != nil {
+		return err
+	}
+	return f.closeErr
+}
+
+func TestWALManifestWriteAtomicPreservesStatAndCloseErrorsWithoutUnsafeCleanup(t *testing.T) {
+	dir := t.TempDir()
+	destination := filepath.Join(dir, "manifest.json")
+	tempPath := ""
+	statErr := errors.New("injected temp handle stat failure")
+	closeErr := errors.New("injected temp handle close failure")
+	store := &FileResourceRecoveryTaskConsumerWALManifestStoreV1{path: destination}
+	store.createTemp = func(dir, pattern string) (resourceRecoveryTaskConsumerWALManifestTempFileV1, error) {
+		file, err := os.CreateTemp(dir, pattern)
+		if err != nil {
+			return nil, err
+		}
+		tempPath = file.Name()
+		return failWALManifestTempStatAndCloseV1{
+			resourceRecoveryTaskConsumerWALManifestTempFileV1: file,
+			statErr: statErr,
+			closeErr: closeErr,
+		}, nil
+	}
+	store.renameFile = os.Rename
+	store.removeFile = os.Remove
+
+	got := store.writeAtomic(NewResourceRecoveryTaskConsumerWALManifestV1())
+	if !errors.Is(got, statErr) {
+		t.Fatalf("error=%v, want temp Stat failure", got)
+	}
+	if !errors.Is(got, closeErr) {
+		t.Fatalf("error=%v, want temp Close failure to be preserved", got)
+	}
+	if _, err := os.Stat(tempPath); err != nil {
+		t.Fatalf("temp path was removed without a verified opened-file identity: %v", err)
+	}
+	if err := os.Remove(tempPath); err != nil {
+		t.Fatal(err)
+	}
+}
