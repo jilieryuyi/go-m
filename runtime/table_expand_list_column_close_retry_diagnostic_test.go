@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -111,5 +112,39 @@ func TestExpandListColumnPreservesDiagnosticFromAlreadyCleanChild(t *testing.T) 
 	}
 	if child.calls != 1 {
 		t.Fatalf("historical child Close calls=%d, want exactly 1", child.calls)
+	}
+}
+
+
+func TestExpandListPendingChildCloseDiagnosticIsNotDuplicated(t *testing.T) {
+	failure := errors.New("ExpandList pending child close diagnostic")
+	child := &p2011ExpandListCloseChild{
+		failuresRemaining: 1,
+		pending: true,
+		failure: failure,
+	}
+	iterator := &expandListColumnIterator{inner: child}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, failure) {
+		t.Fatalf("first Close=%v, want pending child diagnostic", firstErr)
+	}
+	if got := strings.Count(firstErr.Error(), failure.Error()); got != 1 {
+		t.Fatalf("first Close contains child diagnostic %d times, want once: %v", got, firstErr)
+	}
+
+	_, ok, nextErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(nextErr, failure) {
+		t.Fatalf("closed Next=(ok=%t, err=%v), want pending child diagnostic", ok, nextErr)
+	}
+	if got := strings.Count(nextErr.Error(), failure.Error()); got != 1 {
+		t.Fatalf("closed Next contains child diagnostic %d times, want once: %v", got, nextErr)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close retry=%v, want successful cleanup", err)
+	}
+	if iterator.closeRetryErr != nil || iterator.inner != nil {
+		t.Fatal("successful retry retained child diagnostic or ownership")
 	}
 }
