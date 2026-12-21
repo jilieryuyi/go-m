@@ -3,8 +3,11 @@ package runtime
 import (
 	"context"
 	"errors"
+	stdruntime "runtime"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jilieryuyi/go-m/semantic"
 )
@@ -1394,6 +1397,23 @@ func (it *tableRecordsBlockingCloseIterator) Close() error {
 	return nil
 }
 
+func waitForTableRecordsCleanupLockWaiter(t *testing.T) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	stack := make([]byte, 1<<20)
+	for time.Now().Before(deadline) {
+		n := stdruntime.Stack(stack, true)
+		for _, goroutine := range strings.Split(string(stack[:n]), "\n\n") {
+			if strings.Contains(goroutine, "closeIterator") &&
+				strings.Contains(goroutine, "sync.(*Mutex).Lock") {
+				return
+			}
+		}
+		stdruntime.Gosched()
+	}
+	t.Fatal("second cleanup goroutine did not block on the adapter cleanup mutex")
+}
+
 func TestTableRecordsListConcurrentCleanupPathsCloseChildOnce(t *testing.T) {
 	child := &tableRecordsBlockingCloseIterator{
 		started: make(chan struct{}),
@@ -1405,15 +1425,10 @@ func TestTableRecordsListConcurrentCleanupPathsCloseChildOnce(t *testing.T) {
 	go func() { results <- state.retryPendingClose() }()
 	<-child.started
 
-	// A second reader reaches the same retained child while the first Close
-	// is blocked. Synchronize its launch before releasing the first Close so
-	// the test exercises the retry path overlapping ordinary adapter cleanup.
-	secondStarted := make(chan struct{})
-	go func() {
-		close(secondStarted)
-		results <- state.closeIterator()
-	}()
-	<-secondStarted
+	// Wait until the ordinary adapter cleanup path is demonstrably blocked
+	// on the same mutex, rather than merely signaling that its goroutine started.
+	go func() { results <- state.closeIterator() }()
+	waitForTableRecordsCleanupLockWaiter(t)
 	close(child.release)
 
 	for i := 0; i < 2; i++ {
