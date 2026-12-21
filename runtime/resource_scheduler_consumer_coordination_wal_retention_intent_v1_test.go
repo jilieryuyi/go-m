@@ -31,6 +31,32 @@ func validWALRetentionIntentForTestV1() ResourceRecoveryTaskConsumerWALRetention
 	}
 }
 
+func TestWALRetentionFenceV1RejectsSymlinkDirectory(t *testing.T) {
+	parent := t.TempDir()
+	target := t.TempDir()
+	link := filepath.Join(parent, "wal")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	if _, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(link); err == nil {
+		t.Fatal("retention fence was acquired through a symlinked directory")
+	}
+	if _, err := os.Lstat(filepath.Join(target, ".wal-retention.lock")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("retention fence was created in symlink target: %v", err)
+	}
+}
+
+func TestWALRetentionFenceV1RejectsNonDirectoryPath(t *testing.T) {
+	parent := t.TempDir()
+	path := filepath.Join(parent, "wal")
+	if err := os.WriteFile(path, []byte("not a directory"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(path); err == nil {
+		t.Fatal("retention fence was acquired with a regular file as its directory")
+	}
+}
+
 func TestWALRetentionIntentV1DurablePhaseProgression(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
