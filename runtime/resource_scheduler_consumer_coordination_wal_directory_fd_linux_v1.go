@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"syscall"
 	"unsafe"
 )
@@ -141,7 +142,7 @@ func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) removeEmptyDirectory(
 		return fmt.Errorf("encode WAL child directory name: %w", err)
 	}
 	_, _, errno := syscall.Syscall6(syscall.SYS_UNLINKAT, h.file.Fd(), uintptr(unsafe.Pointer(namePtr)), uintptr(0x200), 0, 0, 0)
-	runtime.KeepAlive(namePtr)
+	goruntime.KeepAlive(namePtr)
 	if errno != 0 {
 		return fmt.Errorf("remove empty WAL child directory relative to pinned parent: %w", errno)
 	}
