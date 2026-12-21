@@ -117,20 +117,18 @@ func acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(path string, ops fi
 		closeErr := file.Close()
 		lock.file = nil
 		var cleanupErr error
-		if closeErr == nil {
-			current, lstatErr := ops.lstat(path)
-			switch {
-			case errors.Is(lstatErr, os.ErrNotExist):
-				// Another cleanup path already removed the owned lock.
-			case lstatErr != nil:
-				cleanupErr = lstatErr
-			case !os.SameFile(info, current):
-				cleanupErr = ErrResourceRecoveryTaskConsumerWALLockLost
-			default:
-				cleanupErr = ops.remove(path)
-				if cleanupErr == nil {
-					cleanupErr = ops.syncDirectory(filepath.Dir(path))
-				}
+		current, lstatErr := ops.lstat(path)
+		switch {
+		case errors.Is(lstatErr, os.ErrNotExist):
+			// Another cleanup path already removed the owned lock.
+		case lstatErr != nil:
+			cleanupErr = lstatErr
+		case !os.SameFile(info, current):
+			cleanupErr = ErrResourceRecoveryTaskConsumerWALLockLost
+		default:
+			cleanupErr = ops.remove(path)
+			if cleanupErr == nil {
+				cleanupErr = ops.syncDirectory(filepath.Dir(path))
 			}
 		}
 		return nil, errors.Join(fmt.Errorf("release WAL writer lifecycle gate: %w", err), closeErr, cleanupErr)
