@@ -3,11 +3,11 @@ package runtime
 import (
 	"context"
 	"errors"
-	"sync/atomic"
-	"testing"
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"testing"
 	"time"
 )
 
@@ -117,6 +117,14 @@ func TestResourceManagerClosePreservesEarlierPoolFailuresWhenCanceled(t *testing
 	}
 
 	err = manager.Close(ctx)
+	if err == nil {
+		t.Fatal("manager Close error = nil, want aggregated cleanup failures")
+	}
+	firstPoolAt := strings.Index(err.Error(), `pool "a-pool"`)
+	secondPoolAt := strings.Index(err.Error(), `pool "b-pool"`)
+	if firstPoolAt < 0 || secondPoolAt < 0 || firstPoolAt >= secondPoolAt {
+		t.Fatalf("manager Close error order = %q, want a-pool before b-pool", err)
+	}
 	if !errors.Is(err, firstFailure) {
 		t.Errorf("manager Close error = %v, want earlier first-pool failure", err)
 	}
