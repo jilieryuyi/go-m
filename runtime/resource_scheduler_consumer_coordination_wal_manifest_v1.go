@@ -111,6 +111,7 @@ func ValidateResourceRecoveryTaskConsumerWALManifestV1(manifest ResourceRecovery
 
 type resourceRecoveryTaskConsumerWALManifestTempFileV1 interface {
 	Name() string
+	Stat() (os.FileInfo, error)
 	Chmod(os.FileMode) error
 	Write([]byte) (int, error)
 	Sync() error
@@ -452,6 +453,17 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) writeAtomic(manifes
 	if tempPath == "" || filepath.Clean(filepath.Dir(tempPath)) != filepath.Clean(dir) || filepath.Clean(tempPath) == filepath.Clean(s.path) {
 		invalidPathErr := fmt.Errorf("temporary WAL manifest path %q is empty, outside the manifest directory, or aliases the destination", tempPath)
 		return closeWALManifestTempAfterFailureV1(invalidPathErr, temp.Close)
+	}
+	openedInfo, statErr := temp.Stat()
+	if statErr != nil {
+		return closeWALManifestTempAfterFailureV1(fmt.Errorf("stat opened WAL manifest temp file: %w", statErr), temp.Close)
+	}
+	pathInfo, lstatErr := os.Lstat(tempPath)
+	if lstatErr != nil {
+		return closeWALManifestTempAfterFailureV1(fmt.Errorf("stat WAL manifest temp path: %w", lstatErr), temp.Close)
+	}
+	if !openedInfo.Mode().IsRegular() || !pathInfo.Mode().IsRegular() || !os.SameFile(openedInfo, pathInfo) {
+		return closeWALManifestTempAfterFailureV1(fmt.Errorf("WAL manifest temp path %q does not identify the opened regular file", tempPath), temp.Close)
 	}
 	renamed := false
 	defer func() {
