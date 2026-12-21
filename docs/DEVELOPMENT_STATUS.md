@@ -883,3 +883,10 @@
 - Added TestResourceManagerCloseRetriesSharedDependencyOnLaterCloseWithoutRepeatingParents to runtime/resource_manager_test.go.
 - Uses two parent resources sharing one dependency. The dependency cleanup fails through the first Close's two attempts and succeeds on a later Close. Verifies each parent cleanup runs once, dependency factory runs once, failed dependency state is retained between calls, and the second Close drains the manager with Validate succeeding.
 - No production changes or new test files. Exact-HEAD formatting, tests and CI validation pending; P10-2557: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2558 cross-pool Close error aggregation
+
+- Added TestResourceManagerCloseAggregatesCrossPoolFailuresAndRecoversOnlyFailedEntries to runtime/resource_manager_test.go.
+- Exercises independent persistent cleanup failures in two pools alongside a successful resource in a third pool. Verifies the first Close preserves both error identities, retains only failed entries, and keeps Validate clean; a later Close retries each failed cleanup once without repeating the successful cleanup and fully closes the manager.
+- No production changes or new test files. Exact-HEAD formatting, tests and CI validation pending; P10-2558: 2/3 (67%).
