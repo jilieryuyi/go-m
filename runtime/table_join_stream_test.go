@@ -772,3 +772,56 @@ func TestStreamJoinProbeCacheRollbackRefundRetriesBeforeReplacement(t *testing.T
 		t.Fatalf("retry context retains %d bytes after cleanup", retryContext.BytesConsumed())
 	}
 }
+
+
+func TestStreamJoinCloseRetriesProbeCacheReservationRefund(t *testing.T) {
+	owner := NewEvaluationContext()
+	cacheBytes, err := tableJoinProbeKeyCacheBytes(2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reservation := newRetainedByteReservation(owner)
+	if err := reservation.Reserve(cacheBytes); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate a damaged owner ledger so the first cleanup cannot refund.
+	if !owner.releaseBytes(cacheBytes) {
+		t.Fatal("failed to inject byte-accounting inconsistency")
+	}
+
+	source := &closeTrackingJoinIterator{}
+	iterator := &streamJoinIterator{
+		left: source,
+		fallbackLeftKeyValues: make([]Value, 2),
+		fallbackLeftKeyValueReady: make([]bool, 2),
+		fallbackLeftKeyValuesReservation: reservation,
+	}
+	firstErr := iterator.Close()
+	if firstErr == nil || !strings.Contains(firstErr.Error(), "join probe key cache release") {
+		t.Fatalf("first Close error = %v, want probe-cache refund failure", firstErr)
+	}
+	if iterator.fallbackLeftKeyValuesReservation != reservation ||
+		reservation.Bytes() != cacheBytes ||
+		!iterator.tableIteratorCleanupPending() {
+		t.Fatal("failed Close did not retain the probe-cache cleanup owner")
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("probe source Close calls = %d, want exactly 1", source.closeCalls)
+	}
+
+	if err := owner.consumeBytes(cacheBytes); err != nil {
+		t.Fatalf("repair owner ledger: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("retry Close = %v, want successful refund", err)
+	}
+	if iterator.fallbackLeftKeyValuesReservation != nil ||
+		reservation.Bytes() != 0 ||
+		owner.BytesConsumed() != 0 ||
+		iterator.tableIteratorCleanupPending() {
+		t.Fatal("successful Close retry did not release the retained probe-cache owner")
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("probe source Close calls after retry = %d, want exactly 1", source.closeCalls)
+	}
+}
