@@ -2113,3 +2113,17 @@ Run [50186341267](https://github.com/jilieryuyi/go-m/actions/runs/50186341267), 
 The active workflow definition remains intact; no quality gate was weakened. Missing execution records do not identify a root cause and cannot be treated as evidence of source-level failures or successful tests. Repository/account owner action is still needed to inspect Actions Summary annotations, availability, usage/minutes, billing/payment, spending budget, and repository/organization policy; escalate to GitHub Support if unresolved.
 
 Added `docs/P10-2250.md`. No Runtime source or tests changed. Issue #3 remains blocked pending an observable exact-commit Go validation path. Test organization remains `runtime/table_iterator_test.go` for iterator behavior and `runtime/table_reservation_test.go` for reservation primitives.
+
+
+## P10-2255 — Group cleanup-state probe panic containment
+
+Implemented on `main`:
+- `runtime/table_group_lazy.go`: both `groupLazyIterator.Close` and `localGroupStreamingIterator.Close` now use the shared safe child-cleanup probe helper after a failed child Close. A panic in the optional cleanup-state method is converted to a diagnostic and treated as pending cleanup, retaining the child for retry.
+- `runtime/table_group_iterator_close_ownership_test.go`: added one consolidated regression covering materialized lazy Group and local streaming Group. It verifies the original child Close error remains discoverable, the probe panic is contained, child ownership is retained, and repeated Close attempts do not crash or detach the child.
+
+Commits:
+- Runtime fix: `34aaa3d1ebb61befcb0a9ba32323dfcdea2fbd71`
+- Regression: `409a19ab9904851b2839428a04ffb263b7c74394`
+- Plan update: `71a679fd6f2dd4df7779a3f6ac1f0d90b578150f`
+
+Validation is pending. This environment has not executed gofmt, focused tests, runtime/full tests, race, vet, fuzz, or Unicode checks. No test or CI success is claimed. Continue to preserve every workflow quality gate.
