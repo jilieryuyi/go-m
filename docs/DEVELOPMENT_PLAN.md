@@ -4,9 +4,9 @@
 - [x] Trace retained frame reservation transfer and refund paths across List, Record, and Table child expansion.
 - [x] Review one-sided List/Table read buffers and parent index mutation around retryable row-budget/read failures.
 - [x] Review nested Table cursor ownership and terminal cleanup after both iterators reach EOF.
-- [ ] Add focused mixed List/Record/Table regression coverage for context switching after one-sided child buffering, where existing tests do not already cover the case.
+- [x] Extend the existing generated-List/Lazy-Table chain regression to force a failed retained-reservation transfer while a nested cursor and one-sided row buffer are live; assert ownership, cursor calls, and destination accounting remain unchanged before a healthy retry.
 - [ ] Run gofmt, focused equality tests, runtime/full tests, race, vet, fuzz, pinned Unicode checks, and exact-HEAD CI.
-- Status: audit 4/6 checkpoints complete (67%). No new production defect confirmed in this pass; avoid speculative changes. Existing exact-HEAD workflow remains pending without allocated jobs.
+- Status: 5/6 checkpoints complete (83%). No production defect confirmed; added targeted recovery coverage in the existing chain test file. Executable validation remains pending.
 
 ## P10-2281 — Clear recovered Table equality cursor cleanup failures
 
