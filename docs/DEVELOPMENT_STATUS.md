@@ -1,3 +1,10 @@
+## P10-2256 regression coverage refinement (2026-12-21)
+
+- Strengthened `TestGroupIteratorsPreserveClosedDiagnosticsBeforeCancellation` in the existing Group ownership test file: both iterator implementations now assert that an already-closed iterator preserves both its terminal operation error and cached Close error when the caller context is canceled.
+- This guards the complete `tableIteratorClosedError` diagnostic chain, rather than checking only the cleanup error.
+- Test refinement commit: `eef02fee85f150644f74b775084db55da5530c3a`.
+- Validation remains pending: GitHub Actions run #24332 (run ID `50706144533`) is pending but exposes no jobs yet. No test pass is claimed.
+
 ## P10-2256 CI dispatch recheck (2026-12-21)
 
 - Exact implementation commit `f4c04a789ae7a23533b388798cd1b6e6a309f6d2` triggered run [50706101544](https://github.com/jilieryuyi/go-m/actions/runs/50706101544) (#24329), which ended `cancelled`; the latest-attempt Jobs API returned an empty list.
