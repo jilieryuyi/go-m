@@ -1,3 +1,7 @@
+## P10-2303 — Retry Group reservation transfer after source-ledger mismatch (2026-12-21)
+
+Added a regression for transfer failure caused by a source-context aggregate/token mismatch. It asserts no partial ownership or budget mutation, no source advancement, and successful retry after repairing the source ledger. Test execution remains pending.
+
 ## P10-2302 — Preserve terminal diagnostics across Close-to-Next retries (2026-12-21)
 
 Extended the completed-group partial-refund regression: after the retained reservation is successfully released by Close, a subsequent Next must still report the deferred terminal completed-group refund diagnostic. The test also asserts source Close is not replayed. Test execution remains pending.

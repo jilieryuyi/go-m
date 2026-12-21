@@ -1,3 +1,7 @@
+P10-2303 — Retry Group reservation transfer after source-ledger mismatch
+
+Added a regression to the existing Group reservation-transfer test file, checking atomic failure and retry after source-accounting repair.
+
 P10-2302 — Preserve terminal diagnostics across Close-to-Next retries
 
 Extended the existing completed-group refund retry test to cover diagnostic stability through Close recovery followed by Next, and source cleanup idempotency.

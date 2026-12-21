@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -113,5 +114,57 @@ func TestGroupLocalStreamingTransfersOnlyLookaheadAfterGroupCommit(t *testing.T)
 	if firstContext.BytesConsumed() != 0 || secondContext.BytesConsumed() != 0 {
 		t.Fatalf("charges after Close first/second=%d/%d, want 0/0",
 			firstContext.BytesConsumed(), secondContext.BytesConsumed())
+	}
+}
+
+
+func TestGroupLocalStreamingTransferRetriesAfterSourceLedgerMismatch(t *testing.T) {
+	oldContext := NewEvaluationContextWithLimits(nil, 10, 256)
+	reservation := newRetainedByteReservation(oldContext)
+	const retainedBytes int64 = 64
+	if err := reservation.Reserve(retainedBytes); err != nil {
+		t.Fatalf("Reserve: %v", err)
+	}
+	if !oldContext.releaseBytes(retainedBytes) {
+		t.Fatal("failed to inject source-context ledger mismatch")
+	}
+
+	source := &groupCloseCountingIterator{}
+	iterator := &localGroupStreamingIterator{
+		inner: source,
+		activeRows: []Value{NullValue()},
+		retainedReservation: reservation,
+		resourceContext: oldContext,
+	}
+	newContext := NewEvaluationContextWithLimits(nil, 10, 256)
+
+	if _, ok, err := iterator.Next(newContext); ok || err == nil ||
+		!strings.Contains(err.Error(), "transfer retained byte reservation") {
+		t.Fatalf("Next with inconsistent source ledger = (ok=%t, err=%v), want transfer failure", ok, err)
+	}
+	if reservation.Context() != oldContext || reservation.Bytes() != retainedBytes ||
+		oldContext.BytesConsumed() != 0 || newContext.BytesConsumed() != 0 {
+		t.Fatalf("failed transfer mutated ownership: owner=%p bytes=%d old/new=%d/%d",
+			reservation.Context(), reservation.Bytes(), oldContext.BytesConsumed(), newContext.BytesConsumed())
+	}
+	if source.nextCalls != 0 || source.closeCalls != 0 {
+		t.Fatalf("source advanced or closed during failed transfer: Next=%d Close=%d",
+			source.nextCalls, source.closeCalls)
+	}
+
+	if err := oldContext.consumeBytes(retainedBytes); err != nil {
+		t.Fatalf("repair source-context ledger: %v", err)
+	}
+	if _, ok, err := iterator.Next(newContext); err != nil || ok {
+		t.Fatalf("Next after ledger repair = (ok=%t, err=%v), want clean EOF", ok, err)
+	}
+	if reservation.Bytes() != 0 || reservation.Context() != nil ||
+		oldContext.BytesConsumed() != 0 || newContext.BytesConsumed() != 0 {
+		t.Fatalf("reservation after successful retry: bytes=%d owner=%p old/new=%d/%d",
+			reservation.Bytes(), reservation.Context(), oldContext.BytesConsumed(), newContext.BytesConsumed())
+	}
+	if source.nextCalls != 1 || source.closeCalls != 1 {
+		t.Fatalf("source lifecycle after retry: Next=%d Close=%d, want 1/1",
+			source.nextCalls, source.closeCalls)
 	}
 }

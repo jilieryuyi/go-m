@@ -1,3 +1,12 @@
+## P10-2303 — Retry Group reservation transfer after source-ledger mismatch
+
+- [x] Trace reservation transfer failure when the source EvaluationContext aggregate balance is inconsistent with its token.
+- [x] Add a regression in the existing Group reservation-transfer test file: failed transfer must leave both contexts and token ownership unchanged; after source-ledger repair, retry reaches EOF and releases the token exactly once.
+- [ ] Run gofmt, focused Group transfer tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI; repair any failures.
+- Status: 2/3 checkpoints complete (67%); executable validation pending.
+
+See `docs/P10-2303.md`.
+
 ## P10-2302 — Preserve terminal diagnostics across Close-to-Next retries
 
 - [x] Trace the completed-group refund lifecycle across `clearActiveGroup`, `Close`, and post-close `Next`; terminal and reservation-release diagnostics are cached independently.
