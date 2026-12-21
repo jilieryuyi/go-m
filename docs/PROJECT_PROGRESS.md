@@ -397,3 +397,12 @@
 - ResourcePool.Close now observes context cancellation between callbacks and restores unattempted entries to retryable failed state instead of invoking more callbacks with an already-canceled context.
 - Added regression coverage for cancellation after the first key-sorted callback, waiter/state restoration, and successful later Close. Reused runtime/resource_pool_test.go.
 - P10-2508: 3/4 (75%); exact-HEAD formatting, test and CI validation pending.
+
+
+
+## 2026-12-22 — P10-2509 ResourceManager shutdown cancellation propagation
+
+- Fixed cancellation propagation across the pool boundary: a cancellation during a pool's final successful cleanup is now returned by ResourcePool.Close.
+- ResourceManager.Close stops immediately after cancellation instead of invoking Close on remaining pools; their failed entries remain available for a later retry.
+- Added regression coverage in the existing ResourceManager test file for skipped later-pool retries and successful recovery progress on a subsequent Close.
+- P10-2509: 3/4 (75%); exact-HEAD formatting, tests and CI validation pending.
