@@ -2659,3 +2659,13 @@
 - [x] Add deterministic replacement-race regression to the existing Anchor test file.
 - [ ] Run gofmt, focused Anchor/Intent tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: 4/5 checkpoints complete (80%); runner-backed validation pending.
+
+
+## P10-2680 — Bound WAL Retention Anchor reads (2026-12-22)
+
+- [x] Audit Anchor loading and identify unbounded `io.ReadAll` despite the 16 MiB Manifest read bound.
+- [x] Reject an opened Anchor whose descriptor size exceeds 16 MiB.
+- [x] Bound actual bytes consumed to 16 MiB plus one detection byte, rejecting growth after Stat.
+- [x] Add colocated regressions for oversized declared size and post-Stat growth in the existing Anchor test file; no new test file.
+- [ ] Run gofmt, focused Anchor/Intent tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
+- Status: 4/5 checkpoints complete (80%); source and regression committed, validation pending.
