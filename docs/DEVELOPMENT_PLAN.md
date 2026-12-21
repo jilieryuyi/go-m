@@ -2192,3 +2192,12 @@
 - [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); implementation and regression committed, runner-backed validation pending.
 - Safety note: the cleanup guard is a best-effort portable path check; check/remove is not atomic against hostile concurrent renames.
+
+
+## P10-2629 — Preserve WAL temp close failures during early identity rejection (2026-12-22)
+
+- [x] Exercise the early opened-handle/path identity mismatch after the temp path is replaced.
+- [x] Verify a temp Close failure is joined with the primary identity error rather than masking it.
+- [x] Verify deferred ownership-aware cleanup preserves the replacement file when Close also fails.
+- [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); colocated regression committed, runner-backed validation pending.
