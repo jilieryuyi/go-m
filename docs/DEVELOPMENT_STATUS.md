@@ -683,3 +683,9 @@
 
 - P10-2531 follow-up: closed the check-then-retry race by moving expected-entry validation into ResourcePool.retryCleanup under the pool mutex. Dependency cleanup recovery now retries only the exact entry held by its lease; a replacement under the same key is a no-op for the stale lease. Strengthened the colocated regression to prove stale retry leaves the replacement's failed cleanup untouched and the replacement's own retry can subsequently succeed.
 - P10-2531 remains implementation-committed / verification-pending; no new test file was added.
+
+## 2026-12-22 continuation — P10-2532 shared dependency lease coverage
+
+- Audited the shared-dependency lifecycle across distinct primary resource keys. Added TestResourceManagerDistinctPrimariesShareDependencyLease to the existing runtime/resource_manager_test.go.
+- The regression verifies the shared dependency factory runs once, releasing one primary does not prematurely clean the dependency still leased by another primary, and releasing the final primary cleans the dependency exactly once. It also validates manager invariants after release.
+- No production change was indicated by this audit; P10-2532 regression is committed and all execution/CI validation remains pending.
