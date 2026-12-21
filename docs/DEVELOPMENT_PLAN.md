@@ -1,3 +1,13 @@
+## P10-2398 — Stop unrelated pushes from enqueueing the temporary WAL formatter (2026-12-21)
+
+- [x] Inspect current exact-main Actions runs and confirm Go #24982 remains Pending with no jobs while formatter #12 remains Queued; older Go runs were cancelled as newer main pushes superseded them.
+- [x] Trace formatter workflow trigger behavior: it previously ran on every push to main, including documentation-only commits, and its successful formatting commit would itself create another push event. This caused redundant formatter enqueues unrelated to WAL source changes.
+- [x] Restrict the temporary formatter push trigger to the seven WAL recovery Go files it formats.
+- [x] Add a formatter-specific concurrency group with pending-run cancellation so obsolete formatting requests do not accumulate behind a newer source state.
+- [ ] Verify the new trigger behavior on exact resulting HEAD; observe formatter execution, inspect formatted diff and bot commit, and confirm its follow-up no-diff run terminates without another commit.
+- [ ] Complete focused WAL recovery/journal/temp-cleanup tests, changed-file gofmt, Unit, Vet, Race, all maintained Fuzz campaigns, pinned Unicode and runner smoke on one exact final HEAD.
+- Status: workflow cause analysis and trigger/concurrency correction implemented (4/6, 67%); executable acceptance remains blocked until hosted runner jobs actually start. No runtime semantics or test coverage changed.
+
 ## P10-2397 — Exact-HEAD WAL recovery validation and runner queue follow-up (2026-12-21)
 
 - [x] Reconcile the live `main` ref and bind the validation snapshot to HEAD `0a93cbde0575c9694da7d8e57e24720c468880dc`.

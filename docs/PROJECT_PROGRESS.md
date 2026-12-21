@@ -1,3 +1,13 @@
+## Main checkpoint — P10-2398 temporary formatter dispatch correction (2026-12-21)
+
+- Base main HEAD: `95958c2e8623f1c5519c996a3f6182aebbbcbbe1`.
+- Diagnosed that the temporary WAL formatter was triggered on every main push and that its own bot commit triggered another formatter run. This caused documentation-only pushes to enqueue an unrelated job and could produce a redundant second run after formatting.
+- Updated the workflow to trigger only when one of its seven target WAL recovery Go files changes, and added a formatter-specific concurrency group that cancels obsolete pending formatter runs.
+- No runtime source or tests changed. The workflow correction itself still requires exact-HEAD execution evidence; queued jobs are not passes.
+- Current Go run #24982 is Pending with no job records; formatter #12 is Queued. Earlier Go runs were cancelled by subsequent pushes, not failed source tests.
+- Whole-project completion remains **43–53% (central estimate 48%, low confidence)**. This is workflow hygiene/validation progress only.
+- Next: inspect the resulting exact-main runs, formatter diff and bot follow-up; then execute focused WAL regressions and every required quality gate on one SHA.
+
 ## Main checkpoint — P10-2397 WAL recovery CI queue and source review (2026-12-21)
 
 - Current `main` HEAD: `0a93cbde0575c9694da7d8e57e24720c468880dc`.

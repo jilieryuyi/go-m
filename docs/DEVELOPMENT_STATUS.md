@@ -1,3 +1,13 @@
+## P10-2398 — Temporary WAL formatter trigger and queue correction (2026-12-21)
+
+- Base exact `main` HEAD: `95958c2e8623f1c5519c996a3f6182aebbbcbbe1`.
+- Inspected `.github/workflows/temporary-wal-recovery-formatter.yml`: its push trigger previously matched every main push, including docs-only commits; its bot formatting commit also caused a second push-triggered formatter run. This created avoidable queued runs.
+- Restricted the trigger to the seven WAL recovery Go files actually formatted and added a formatter-specific concurrency group with `cancel-in-progress: true`, allowing obsolete formatter requests to be superseded.
+- This is an infrastructure-only correction. No runtime code or tests changed. It does not establish that queued historical formatter runs completed or that the selected Go files are gofmt-clean.
+- Exact resulting commit validation remains required: formatter job/log and bot commit, no-diff follow-up behavior, then focused WAL tests and all mandatory Go gates on one exact final SHA.
+- Go workflow #24982 (`50796115617`) remains Pending with no Jobs API records at the last inspection; formatter #12 (`50796115685`) remains Queued. Neither is a pass.
+- Whole-project estimate unchanged at 43–53% (central 48%, low confidence). This checkpoint reduces redundant workflow dispatches but adds no M-language capability.
+
 ## P10-2397 — Exact-HEAD WAL recovery validation and runner queue follow-up (2026-12-21)
 
 - Current branch: `main`; reconciled HEAD: `0a93cbde0575c9694da7d8e57e24720c468880dc`.

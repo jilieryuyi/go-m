@@ -3,6 +3,18 @@ name: Temporary WAL recovery formatter
 on:
   push:
     branches: [main]
+    paths:
+      - 'runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_linux_v1.go'
+      - 'runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_linux_v1_test.go'
+      - 'runtime/resource_scheduler_consumer_coordination_wal_writer_lifecycle_gate_linux_v1.go'
+      - 'runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_temp_cleanup_linux_v1.go'
+      - 'runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_linux_v1.go'
+      - 'runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_write_crash_linux_v1_test.go'
+      - 'runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_temp_cleanup_linux_v1_test.go'
+
+concurrency:
+  group: wal-recovery-formatter-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
