@@ -1797,3 +1797,12 @@
 - Implementation commits: `ba5fe35f92fb538287c68889be79824906995a7b` and formatting follow-up `51c7e7b668cacb1d63183fb4343e4845be809321`.
 - Validation limitation: the GitHub Actions run for the implementation commit (#25878) is Pending with zero jobs; combined commit statuses are empty. A local clone/test attempt could not resolve github.com in this execution environment, so gofmt/test/vet/race results are not claimed. Recheck CI on the current exact HEAD and continue without blocking other development on queue allocation.
 - P10-2708: 4/6 (67%); implementation and existing regression alignment are recorded; executable validation and directory-handle-relative race review remain pending.
+
+
+## 2026-12-22 continuation — direct WAL quarantine cleanup regression
+
+- Corrected a coverage gap from the previous continuation: `TestWALRetentionRecoveryPreservesCandidatesWhenDirectoryBecomesSymlinkV1` exercises recovery cleanup, not the newly guarded `quarantineAndRemoveVerifiedWALSegmentV1` path. The earlier status overstated direct coverage of that helper.
+- Added `TestWALRetentionQuarantineCleanupPreservesSubstitutedDirectoryV1` to the existing WAL retention test file. Its injected rename callback moves the helper-created quarantine directory aside, substitutes a symlink at the original path, and aborts. The test asserts fail-closed behavior, unchanged source WAL bytes, preservation of the original empty directory, and preservation of the substituted symlink.
+- No new test file. Commits: `5e12f2164c97d115c5a91b5d0a6b947537c6f8a6` and formatting follow-up `48b529d3e605fb6a4079030b041322e01b6ec920`.
+- Exact-HEAD workflow discovery currently returns no run for this commit; combined statuses are empty. This is not a passing CI result. Local gofmt/test/vet/race execution remains unavailable in this environment.
+- P10-2708 corrected to 5/7 (71%): direct helper regression now exists; exact-HEAD executable validation and the remaining path-based identity-check/removal race review remain open.
