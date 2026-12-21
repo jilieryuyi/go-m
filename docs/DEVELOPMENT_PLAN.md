@@ -4878,3 +4878,13 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Commit the implementation and regression directly to `main`.
 - [ ] Verify changed-file gofmt, focused Distinct cleanup tests, full Unit, Vet, Race, Fuzz, Unicode, and runner smoke gates on one exact HEAD; repair any reproduced failures.
 - Status: 4/5 implementation checkpoints complete (80%); executable validation remains pending. Do not count queued/step-less CI as a pass.
+
+
+## P10-2385 — Saturate invalid negative table slice element estimates
+
+- [x] Review `tableSliceGrowthSlack` and identify that its no-growth fast path returned zero before validating a negative `elementBytes` input.
+- [x] Make negative element estimates saturate to `MaxInt64` regardless of whether capacity growth is needed, preserving the helper's fail-closed accounting contract.
+- [x] Extend the existing `runtime/table_resource_test.go` regression to cover negative element size when `requiredLength <= currentCapacity`; keep related estimate tests together.
+- [x] Commit implementation and regression directly to `main`.
+- [ ] Verify changed-file gofmt, focused resource-estimate tests, full Unit, Vet, Race, Fuzz, Unicode and runner smoke gates on one exact HEAD; repair any reproduced failures.
+- Status: 4/5 implementation checkpoints complete (80%); executable validation remains pending hosted-runner allocation.
