@@ -335,3 +335,13 @@ func TestWALRetentionIntentTempCleanupQuarantinesReplacementV1(t *testing.T) {
  }
  if !found{t.Fatal("replacement was not preserved in private quarantine")}
 }
+
+func TestWALRetentionIntentEncodedSizeLimitV1(t *testing.T) {
+	limit := int(maxResourceRecoveryTaskConsumerWALRetentionIntentBytesV1)
+	if err := validateWALRetentionIntentEncodedSizeV1(make([]byte, limit)); err != nil {
+		t.Fatalf("payload at exact limit rejected: %v", err)
+	}
+	if err := validateWALRetentionIntentEncodedSizeV1(make([]byte, limit+1)); err == nil {
+		t.Fatal("payload above read limit accepted for persistence")
+	}
+}
