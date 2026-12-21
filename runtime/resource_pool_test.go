@@ -396,12 +396,15 @@ func TestResourcePoolCloseCancellationRestoresUntouchedIdleEntry(t *testing.T) {
 		t.Fatalf("Close error = %v, want context.Canceled", err)
 	}
 	statuses := pool.ResourceStatuses()
-	if len(statuses) != 1 || statuses[0].Key != "zeta" || statuses[0].State != ResourcePoolEntryInvalid {
-		t.Fatalf("untouched entry status = %+v, want zeta in invalid (non-failed) state", statuses)
+	if len(statuses) != 1 || statuses[0].Key != "zeta" || statuses[0].State != ResourcePoolEntryCleanupPending || !statuses[0].HasCleanup {
+		t.Fatalf("untouched entry status = %+v, want zeta pending cleanup with callback retained", statuses)
+	}
+	if err := pool.Validate(); err != nil {
+		t.Fatalf("pool invariants after canceled Close: %v", err)
 	}
 	events := pool.LifecycleEvents()
 	last := events[len(events)-1]
-	if last.Key != "zeta" || last.From != ResourcePoolEntryReleasing || last.To != ResourcePoolEntryInvalid {
+	if last.Key != "zeta" || last.From != ResourcePoolEntryReleasing || last.To != ResourcePoolEntryCleanupPending {
 		t.Fatalf("untouched entry restoration event = %+v", last)
 	}
 	if pendingCalls.Load() != 0 {
