@@ -682,6 +682,9 @@ func (p *ResourcePool) Close(ctx context.Context) error {
 		signalResourcePoolEntry(entry)
 		entries = append(entries, entry)
 	}
+	// Map iteration is deliberately unordered. Stable key order makes cleanup
+	// callbacks and their externally visible side effects deterministic.
+	sort.Slice(entries, func(i, j int) bool { return entries[i].key < entries[j].key })
 	p.mu.Unlock()
 
 	var failures []error
