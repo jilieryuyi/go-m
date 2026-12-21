@@ -3259,3 +3259,10 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Restricted alias fallback to legacy mappings with no declared `Sources`; explicit multi-input mappings now pass through the branch-by-branch resolver, retaining valid edges and marking the output unresolved for missing branches.
 - Added the regression to the existing `runtime/table_lineage_graph_table_test.go`; no new test file. Validation and exact-HEAD CI remain pending. P10-2370 implementation checkpoints: 6/7 (86%); final semantic review and executable quality gates remain open.
 - Base HEAD: `130b674e037226b7d6d87eddf4fa4912e0483ae5`. Run #24822 targets that HEAD and is Pending with zero jobs at this inspection; no test pass is claimed.
+
+### CI repair — MatchingRows comparer result typing (2026-12-21)
+
+- CI #24818 on older HEAD `91dfccd0` reported that `invokeMatchingRowsComparer` returned `Value` but its caller assigned the result to `bool`; Vet therefore failed and the Race step was skipped. The current `main` source retained the same mismatch.
+- Changed the helper to return a validated `bool`, preserving the native completion-boundary invocation and rejecting non-logical comparer results with the same contract error as the non-iterator path.
+- The existing MatchingRows cancellation-boundary test file remains the home for regression coverage; no new test file. The changed Go file still requires gofmt before the Unit gate can pass; a temporary formatter workflow is being used to produce the canonical formatted file, then it will be removed.
+- No Unit/Vet/Race pass is claimed until CI runs against the final formatted HEAD.

@@ -50,18 +50,29 @@ func matchingRowEqual(left, right Value, columns []string, context *EvaluationCo
 // the completion boundary. A comparer may cancel the caller context after
 // computing its answer; the iterator must retain that answer before returning
 // cancellation so a later retry does not repeat user code.
-func invokeMatchingRowsComparer(comparer, left, right Value, context *EvaluationContext) (Value, error) {
+func invokeMatchingRowsComparer(comparer, left, right Value, context *EvaluationContext) (bool, error) {
+	var result Value
+	var err error
 	if native, ok := comparer.function.(*NativeFunction); ok && native != nil {
 		if context == nil {
 			context = NewEvaluationContext()
 		}
 		arguments := [2]Value{left, right}
 		if err := reserveCallbackArgumentBytes(context, int64(len(arguments)), "equationCriteria comparer"); err != nil {
-			return Value{}, err
+			return false, err
 		}
-		return native.invokeForCompletionBoundary(arguments[:], context)
+		result, err = native.invokeForCompletionBoundary(arguments[:], context)
+	} else {
+		result, err = invokeHostFunctionWithBudgetedArgs2(comparer, left, right, context, "equationCriteria comparer")
 	}
-	return invokeHostFunctionWithBudgetedArgs2(comparer, left, right, context, "equationCriteria comparer")
+	if err != nil {
+		return false, err
+	}
+	matched, ok := result.Logical()
+	if !ok {
+		return false, fmt.Errorf("equationCriteria comparer must return a logical value")
+	}
+	return matched, nil
 }
 
 func matchingRowEqualWithComparer(left, right Value, columns []string, criteria Value, context *EvaluationContext) (bool, error) {
