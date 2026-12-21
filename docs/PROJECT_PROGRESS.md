@@ -615,3 +615,10 @@
 - Added colocated cross-pool shutdown regression for two primary resources sharing one dependency whose cleanup fails transiently.
 - Verifies both parents clean exactly once, shared dependency cleanup is retried once and recovers, manager shutdown drains all entries and invariants remain valid.
 - No production changes or new test files. Validation pending; P10-2553: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2554 concurrent shared-parent release
+
+- Added colocated concurrency regression for two distinct primary leases sharing one dependency and releasing simultaneously.
+- Verifies the shared dependency cleanup callback is never entered more than once, both primary callbacks execute exactly once, all resources drain, and manager invariants hold.
+- No production changes or new test files. Validation pending; P10-2554: 2/3 (67%).
