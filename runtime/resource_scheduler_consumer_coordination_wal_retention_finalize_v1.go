@@ -134,6 +134,23 @@ func quarantineAndRemoveVerifiedWALSegmentV1(
 // WAL root. A missing original pathname is not sufficient evidence of deletion:
 // the matching quarantine entry must also be checked against the immutable
 // size and SHA-256 before it can be unlinked.
+func isWALRetentionQuarantineDirectoryV1(directory string, entry os.DirEntry) (bool, error) {
+	if entry == nil || !strings.HasPrefix(entry.Name(), ".wal-retention-quarantine-") {
+		return false, nil
+	}
+	info, err := os.Lstat(filepath.Join(directory, entry.Name()))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("inspect WAL quarantine directory %q: %w", entry.Name(), err)
+	}
+	// DirEntry.IsDir relies on the directory-entry type supplied by the
+	// filesystem. Some filesystems report DT_UNKNOWN; Lstat obtains the
+	// actual type while ensuring symlinked directories are never followed.
+	return info.Mode().IsDir(), nil
+}
+
 func recoverQuarantinedWALRetentionSegmentV1(
  directory string,
  segment ResourceRecoveryTaskConsumerWALSegmentV1,
@@ -149,7 +166,9 @@ func recoverQuarantinedWALRetentionSegmentV1(
  // preserves all candidates for explicit repair.
  candidates := 0
  for _, entry := range entries {
-  if !entry.IsDir() || !strings.HasPrefix(entry.Name(), ".wal-retention-quarantine-") { continue }
+  isDirectory, directoryErr := isWALRetentionQuarantineDirectoryV1(directory, entry)
+  if directoryErr != nil { return false, directoryErr }
+  if !isDirectory { continue }
   candidate := filepath.Join(directory, entry.Name(), segment.FileName)
   _, statErr := os.Lstat(candidate)
   if statErr == nil {
@@ -165,7 +184,9 @@ func recoverQuarantinedWALRetentionSegmentV1(
  }
  found := false
 	for _, entry := range entries {
-		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), ".wal-retention-quarantine-") { continue }
+		isDirectory, directoryErr := isWALRetentionQuarantineDirectoryV1(directory, entry)
+		if directoryErr != nil { return found, directoryErr }
+		if !isDirectory { continue }
 		quarantineDir := filepath.Join(directory, entry.Name())
 		path := filepath.Join(quarantineDir, segment.FileName)
 		info, statErr := os.Lstat(path)
