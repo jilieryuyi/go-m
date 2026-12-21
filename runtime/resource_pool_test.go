@@ -1683,3 +1683,20 @@ func TestResourcePoolCloseContainsCleanupPanicAndContinues(t *testing.T) {
 		t.Fatalf("pool invariants after panic recovery: %v", err)
 	}
 }
+
+
+func TestResourcePoolNilEntryDiagnosticsAndClose(t *testing.T) {
+	pool := NewResourcePool()
+	pool.mu.Lock()
+	pool.entries["corrupt"] = nil
+	pool.mu.Unlock()
+	stats := pool.Stats()
+	if stats.Entries != 1 || stats.ActiveLeases != 0 || stats.Closed { t.Fatalf("Stats with nil entry = %+v, want one registered entry and no active leases", stats) }
+	if leaks := pool.Leaks(0); len(leaks) != 0 { t.Fatalf("Leaks with nil entry = %+v, want no leases", leaks) }
+	statuses := pool.ResourceStatuses()
+	if len(statuses) != 1 || statuses[0].Key != "corrupt" || statuses[0].State != ResourcePoolEntryInvalid { t.Fatalf("ResourceStatuses with nil entry = %+v, want invalid status", statuses) }
+	err := pool.Close(context.Background())
+	if err == nil || !strings.Contains(err.Error(), `resource "corrupt" has a nil entry`) { t.Fatalf("Close error = %v, want nil-entry diagnostic", err) }
+	if !pool.Stats().Closed { t.Fatal("pool should remain closed after reporting invalid entry") }
+	if err := pool.Validate(); err == nil || !strings.Contains(err.Error(), `resource "corrupt" has a nil entry`) { t.Fatalf("Validate error = %v, want nil-entry invariant diagnostic", err) }
+}
