@@ -2,10 +2,13 @@ package runtime
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
+	"io"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -53,10 +56,79 @@ func quarantineAndRemoveVerifiedWALSegmentV1(
   }
   return false,fmt.Errorf("remove verified segment (preserved at %q): %w",quarantinePath,err)
  }
+ // The unlink changes the quarantine directory, not the WAL root. Persist
+ // that namespace update before removing the quarantine directory itself.
+ if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(quarantineDir); err != nil {
+  return false,fmt.Errorf("sync quarantine directory after segment unlink: %w",err)
+ }
  if err := os.Remove(quarantineDir); err != nil && !errors.Is(err,os.ErrNotExist) {
   return false,fmt.Errorf("remove empty quarantine directory %q: %w",quarantineDir,err)
  }
+ if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(filepath.Dir(path)); err != nil {
+  return false,fmt.Errorf("sync WAL directory after quarantine removal: %w",err)
+ }
  return true,nil
+}
+
+// recoverQuarantinedWALRetentionSegmentV1 completes a prior finalizer
+// attempt that crashed after atomically moving a selected segment out of the
+// WAL root. A missing original pathname is not sufficient evidence of deletion:
+// the matching quarantine entry must also be checked against the immutable
+// size and SHA-256 before it can be unlinked.
+func recoverQuarantinedWALRetentionSegmentV1(
+ directory string,
+ segment ResourceRecoveryTaskConsumerWALSegmentV1,
+ renameFile func(string, string) error,
+ removeFile func(string) error,
+) (bool, error) {
+ entries, err := os.ReadDir(directory)
+ if err != nil { return false, fmt.Errorf("read WAL directory for quarantined segment recovery: %w", err) }
+ found := false
+	for _, entry := range entries {
+		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), ".wal-retention-quarantine-") { continue }
+		quarantineDir := filepath.Join(directory, entry.Name())
+		path := filepath.Join(quarantineDir, segment.FileName)
+		info, statErr := os.Lstat(path)
+		if errors.Is(statErr, os.ErrNotExist) {
+			// An empty quarantine may be left by a crash after unlink but
+			// before its directory was removed. Retire it idempotently.
+			if err := os.Remove(quarantineDir); err == nil {
+				if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(directory); err != nil {
+					return found, fmt.Errorf("sync directory after retiring empty WAL quarantine: %w", err)
+				}
+			} else if !errors.Is(err, os.ErrNotExist) && !errors.Is(err, os.ErrExist) {
+				return found, fmt.Errorf("retire empty WAL quarantine %q: %w", quarantineDir, err)
+			}
+			continue
+		}
+		if statErr != nil { return found, fmt.Errorf("inspect quarantined WAL segment %q: %w", segment.ID, statErr) }
+		if !info.Mode().IsRegular() { return found, fmt.Errorf("quarantined WAL segment %q is not a regular file", segment.ID) }
+		file, err := os.Open(path)
+		if err != nil { return found, fmt.Errorf("open quarantined WAL segment %q: %w", segment.ID, err) }
+		opened, statErr := file.Stat()
+		if statErr != nil || !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
+			closeErr := file.Close()
+			if statErr != nil { return found, errors.Join(fmt.Errorf("stat quarantined WAL segment %q: %w", segment.ID, statErr), closeErr) }
+			return found, errors.Join(fmt.Errorf("quarantined WAL segment %q changed identity before verification", segment.ID), closeErr)
+		}
+		data, readErr := io.ReadAll(io.LimitReader(file, int64(segment.ByteSize)+1))
+		closeErr := file.Close()
+		if readErr != nil || closeErr != nil {
+			return found, errors.Join(fmt.Errorf("read quarantined WAL segment %q: %w", segment.ID, readErr), closeErr)
+		}
+		after, statErr := os.Lstat(path)
+		if statErr != nil || !after.Mode().IsRegular() || !os.SameFile(opened, after) {
+			if statErr != nil { return found, fmt.Errorf("recheck quarantined WAL segment %q: %w", segment.ID, statErr) }
+			return found, fmt.Errorf("quarantined WAL segment %q changed identity during verification", segment.ID)
+		}
+		if uint64(len(data)) != segment.ByteSize || sha256.Sum256(data) != segment.SHA256 {
+			return found, fmt.Errorf("quarantined WAL segment %q does not match immutable size and SHA-256", segment.ID)
+		}
+		removed, err := quarantineAndRemoveVerifiedWALSegmentV1(path, info, renameFile, removeFile)
+		if err != nil { return found, fmt.Errorf("finish quarantined WAL segment %q: %w", segment.ID, err) }
+		if removed { found = true }
+	}
+	return found, nil
 }
 
 func FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(
@@ -206,7 +278,13 @@ func finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1(
 		path := filepath.Join(absolute, segment.FileName)
 		info, statErr := os.Lstat(path)
 		if errors.Is(statErr, os.ErrNotExist) {
-			continue // idempotent retry after a prior unlink.
+			// The previous process may have crashed after moving this file
+			// into quarantine but before unlinking it. Recover that exact
+			// selected file before treating the original name as removed.
+			if _, recoveryErr := recoverQuarantinedWALRetentionSegmentV1(absolute, segment, renameFile, removeFile); recoveryErr != nil {
+				return fmt.Errorf("recover quarantined retained WAL segment %q: %w", segment.ID, recoveryErr)
+			}
+			continue // absent at both original and verified quarantine paths.
 		}
 		if statErr != nil {
 			return fmt.Errorf("stat retained WAL segment %q: %w", segment.ID, statErr)
