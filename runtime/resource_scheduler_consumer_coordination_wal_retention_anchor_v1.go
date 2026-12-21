@@ -144,6 +144,13 @@ func readWALRetentionAnchorBytesV1(reader io.Reader, declaredSize int64) ([]byte
 	return data, nil
 }
 
+func validateWALRetentionAnchorEncodedSizeV1(data []byte) error {
+	if int64(len(data)) > resourceRecoveryTaskConsumerWALRetentionAnchorMaxBytesV1 {
+		return fmt.Errorf("WAL retention anchor exceeds maximum size")
+	}
+	return nil
+}
+
 func LoadFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx context.Context, directory string) (ResourceRecoveryTaskConsumerWALRetentionAnchorV1, error) {
 	var zero ResourceRecoveryTaskConsumerWALRetentionAnchorV1
 	if ctx == nil { return zero, fmt.Errorf("nil WAL retention anchor context") }
@@ -272,6 +279,7 @@ func saveFileResourceRecoveryTaskConsumerWALRetentionAnchorWithOwnershipOpsV1(
 	if err := ctx.Err(); err != nil { return err }
 	data, err := json.Marshal(next)
 	if err != nil { return fmt.Errorf("encode WAL retention anchor: %w", err) }
+	if err := validateWALRetentionAnchorEncodedSizeV1(data); err != nil { return err }
 	temp, err := createTemp(directory, ".wal-retention.anchor-*.tmp")
 	if err != nil { return fmt.Errorf("create WAL retention anchor temp file: %w", err) }
 	tempPath := temp.Name()
