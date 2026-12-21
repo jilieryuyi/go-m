@@ -480,20 +480,20 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 			if err := reservation.ReserveSchema(int64(len(it.columns)), "Table iterator schema lookup"); err != nil {
 				return Value{}, false, err
 			}
+			// Attach ownership before building the index so even an invalid
+			// defensive schema follows the same retryable Close cleanup path.
+			it.indexReservation = reservation
 			indexes := make(map[string]int, len(it.columns))
 			for index, column := range it.columns {
 				if column.Name == "" {
-					_ = reservation.Release()
-					return Value{}, false, fmt.Errorf("table column name must not be empty")
+					return Value{}, false, it.finish(fmt.Errorf("table column name must not be empty"))
 				}
 				if _, exists := indexes[column.Name]; exists {
-					_ = reservation.Release()
-					return Value{}, false, fmt.Errorf("duplicate table column %q", column.Name)
+					return Value{}, false, it.finish(fmt.Errorf("duplicate table column %q", column.Name))
 				}
 				indexes[column.Name] = index
 			}
 			it.columnIndexes = indexes
-			it.indexReservation = reservation
 		}
 		rowReservation := newRetainedByteReservation(context)
 		normalized, err := normalizeTableRowWithIndexes(it.columns, it.columnIndexes, row, it.index, context, rowReservation)
