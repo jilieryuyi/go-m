@@ -431,6 +431,65 @@ func TestResourcePoolCloseRetriesPreviouslyFailedCleanup(t *testing.T) {
 	if calls.Load() != 2 { t.Fatalf("cleanup calls = %d, want 2", calls.Load()) }
 }
 
+func TestResourcePoolRetryCleanupWaitsForCloseFailure(t *testing.T) {
+	pool := NewResourcePool()
+	var cleanupCalls atomic.Int32
+	cleanupEntered := make(chan struct{})
+	finishCleanup := make(chan struct{})
+	entry := &resourcePoolEntry{
+		key: "close-retry-handoff", refs: 0,
+		failed: errors.New("previous cleanup failed"),
+		changed: make(chan struct{}),
+		cleanup: func(context.Context) error {
+			if cleanupCalls.Add(1) == 1 {
+				close(cleanupEntered)
+				<-finishCleanup
+				return errors.New("close cleanup failed")
+			}
+			return nil
+		},
+	}
+	pool.entries[entry.key] = entry
+
+	closeDone := make(chan error, 1)
+	go func() { closeDone <- pool.Close(context.Background()) }()
+	select {
+	case <-cleanupEntered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Close did not enter failed-entry cleanup")
+	}
+
+	retryDone := make(chan error, 1)
+	go func() { retryDone <- pool.RetryCleanup(context.Background(), entry.key) }()
+	// Allow RetryCleanup to observe the releasing entry and subscribe to its
+	// state-change notification before the Close-owned cleanup is released.
+	time.Sleep(20 * time.Millisecond)
+	close(finishCleanup)
+
+	select {
+	case err := <-closeDone:
+		if err == nil || !strings.Contains(err.Error(), "close cleanup failed") {
+			t.Fatalf("Close error = %v, want close cleanup failure", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Close did not finish after cleanup was released")
+	}
+	select {
+	case err := <-retryDone:
+		if err != nil {
+			t.Fatalf("RetryCleanup after Close failure: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("RetryCleanup did not resume after Close failure")
+	}
+	if got := cleanupCalls.Load(); got != 2 {
+		t.Fatalf("cleanup calls = %d, want 2", got)
+	}
+	if stats := pool.Stats(); stats.Entries != 0 || stats.FailedCleanup != 0 {
+		t.Fatalf("pool retained cleanup state after retry handoff: %+v", stats)
+	}
+}
+
 func TestResourcePoolCloseCanBeRetriedAfterCleanupFailure(t *testing.T) {
 	pool := NewResourcePool()
 	var calls atomic.Int32

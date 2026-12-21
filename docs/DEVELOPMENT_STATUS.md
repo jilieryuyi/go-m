@@ -610,3 +610,8 @@
 
 - ResourcePool.Close now rechecks its context while holding p.mu immediately before setting p.closed, so cancellation between gate acquisition and the shutdown transition cannot close the pool.
 - Added TestResourcePoolCloseChecksCancellationAfterLockWait with explicit synchronization around the gate-level check and mutex contention. P10-2522: 3/4 (75%); exact-HEAD validation pending.
+
+
+## 2026-12-22 continuation — P10-2523 Close/RetryCleanup handoff
+
+- Added TestResourcePoolRetryCleanupWaitsForCloseFailure to cover a waiter resuming after Close's cleanup callback fails. The retry must target the original entry, invoke cleanup exactly once more, and remove the entry on success. P10-2523: 3/4 (75%); validation pending.

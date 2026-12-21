@@ -498,3 +498,8 @@
 ## 2026-12-22 — P10-2522 Close cancellation boundary
 
 - Added an under-lock context check before Close marks the pool closed, plus a deterministic regression for cancellation in the gate-to-lock window. P10-2522: 3/4 (75%); validation pending.
+
+
+## 2026-12-22 — P10-2523 Close-to-retry handoff
+
+- Added a regression for Close-owned cleanup failure followed by a waiting RetryCleanup successfully recovering the same entry. P10-2523: 3/4 (75%); exact-HEAD validation pending.

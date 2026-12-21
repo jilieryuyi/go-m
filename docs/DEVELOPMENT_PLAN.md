@@ -1264,3 +1264,11 @@
 - [x] Add a deterministic regression that pauses after the gate-level check, cancels while the caller contends for p.mu, and verifies the pool remains open.
 - [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit, Vet, Race and exact-HEAD CI; repair actionable failures.
 - Status: 3/4 checkpoints complete (75%); implementation and colocated regression committed, validation pending.
+
+
+## P10-2523 — Verify Close-to-RetryCleanup handoff (2026-12-22)
+
+- [x] Audit the handoff when Close owns a failed entry's cleanup and RetryCleanup waits on its releasing state.
+- [x] Add a colocated regression: Close cleanup fails, the waiting RetryCleanup wakes, retries the same entry, succeeds, and leaves no retained failed entry.
+- [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit, Vet, Race and exact-HEAD CI; fix actionable failures.
+- Status: 3/4 checkpoints complete (75%); regression committed, validation pending.
