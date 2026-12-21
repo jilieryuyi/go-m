@@ -1071,3 +1071,35 @@ func TestWALManifestWriteAtomicRejectsUnsafeTempPaths(t *testing.T) {
 		})
 	}
 }
+
+
+func TestWALManifestWriteAtomicRejectsTempPathIdentityMismatch(t *testing.T) {
+	dir := t.TempDir()
+	destination := filepath.Join(dir, "manifest.json")
+	original := []byte("preserve manifest")
+	if err := os.WriteFile(destination, original, 0600); err != nil { t.Fatal(err) }
+	store := &FileResourceRecoveryTaskConsumerWALManifestStoreV1{path: destination}
+	var createdTemp string
+	var aliasPath string
+	store.createTemp = func(dir, pattern string) (resourceRecoveryTaskConsumerWALManifestTempFileV1, error) {
+		file, err := os.CreateTemp(dir, pattern)
+		if err != nil { return nil, err }
+		createdTemp = file.Name()
+		alias, err := os.CreateTemp(dir, "alias-*.tmp")
+		if err != nil { _ = file.Close(); return nil, err }
+		aliasPath = alias.Name()
+		if err := alias.Close(); err != nil { _ = file.Close(); return nil, err }
+		return namedWALManifestTempFileV1{resourceRecoveryTaskConsumerWALManifestTempFileV1: file, name: aliasPath}, nil
+	}
+	store.renameFile = os.Rename
+	store.removeFile = os.Remove
+	if err := store.writeAtomic(NewResourceRecoveryTaskConsumerWALManifestV1()); err == nil {
+		t.Fatal("writeAtomic succeeded when Name did not identify the opened temp file")
+	}
+	got, err := os.ReadFile(destination)
+	if err != nil { t.Fatal(err) }
+	if !bytes.Equal(got, original) { t.Fatalf("destination changed: %q", got) }
+	if _, err := os.Stat(createdTemp); err != nil { t.Fatalf("opened temp file was unexpectedly removed: %v", err) }
+	if err := os.Remove(createdTemp); err != nil { t.Fatal(err) }
+	if err := os.Remove(aliasPath); err != nil { t.Fatal(err) }
+}
