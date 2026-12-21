@@ -1336,3 +1336,11 @@
 - Manifest lock acquisition and release previously mutated the `.lock` directory entry without syncing its parent directory. Added a dedicated lock-directory sync hook: acquisition is persisted before protected work; release removal is persisted before success is reported.
 - If acquisition sync fails, the owned lock handle is closed, only the matching owned directory is removed, and cleanup persistence is attempted. Both acquisition and release sync failures have colocated regressions.
 - P10-2657: 4/5 (80%). Exact-HEAD Go validation pending; no test pass claimed.
+
+
+## 2026-12-22 continuation — P10-2658 Manifest stale-lock diagnostics
+
+- Latest exact HEAD at start: `98c9e7b143b79c8612f39333eb3059a312e7d4a7`. Workflow #50911336333 was Pending; its jobs endpoint reported no jobs.
+- Confirmed Manifest lock directories currently contain no owner identity metadata. Therefore a crashed process can leave an indefinitely contended directory, but automatic deletion cannot safely prove the owner is dead or distinguish PID reuse.
+- Acquisition timeout/cancellation now reports the exact `.lock` path and preserves Err...Locked plus context cause. Regression asserts path visibility and that contention does not mutate the directory.
+- P10-2658 diagnostics complete; safe stale-lock recovery remains open. Go runner validation pending.

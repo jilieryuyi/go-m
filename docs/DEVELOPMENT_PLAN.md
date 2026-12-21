@@ -2452,3 +2452,12 @@
 - [x] Add acquisition- and release-sync failure regressions in the existing Manifest test file. No new test file.
 - [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
 - Status: 4/5 checkpoints complete (80%); implementation and colocated regressions committed, runner-backed validation pending.
+
+
+## P10-2658 — WAL Manifest lock contention diagnostics (2026-12-22)
+
+- [x] Include the exact lock-directory path in acquisition timeout/cancellation errors while preserving both the locked sentinel and context cause.
+- [x] Extend the existing cancellation regression to assert the path is actionable and the contended directory is left untouched.
+- [ ] Design and implement safe stale-lock diagnosis/recovery. Current Manifest lock directories contain no process identity metadata; automatic reclamation is unsafe because it cannot distinguish a crashed owner from a live or PID-reused owner. Do not unlink stale-looking directories without explicit, revalidated evidence.
+- [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet and exact-HEAD CI.
+- Status: diagnostics/regression complete; stale-lock recovery remains a separate safety-critical follow-up. Validation pending.

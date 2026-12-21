@@ -1113,3 +1113,10 @@
 - Added parent-directory sync after Manifest lock-directory creation and after lock-directory removal, preventing an unpersisted acquisition or successful release from being treated as durable.
 - Added regressions for acquisition sync failure cleanup and release sync failure propagation in the existing Manifest test file.
 - Exact-HEAD Go Unit/Race/Vet/Fuzz/Unicode/Runner-smoke evidence remains pending; no test pass is claimed. P10-2657: 4/5 (80%).
+
+
+## 2026-12-22 — Manifest stale-lock diagnostics
+
+- Added actionable lock-directory path to Manifest acquisition timeout/cancellation errors without changing sentinel/context error discoverability.
+- Extended the existing cancellation regression to ensure the contended directory remains intact.
+- Audited stale-lock recovery: current directory lock has no owner metadata, so automatic cleanup would be unsafe. Explicit identity-bearing recovery remains an open follow-up; no automatic unlink was added.

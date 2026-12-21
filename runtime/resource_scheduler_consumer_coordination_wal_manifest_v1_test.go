@@ -1480,6 +1480,12 @@ func TestWALManifestAcquireLockPreservesContextCancellationCause(t *testing.T) {
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("error=%v, want context cancellation cause to remain discoverable", err)
 	}
+	if !strings.Contains(err.Error(), store.path+".lock") {
+		t.Fatalf("error=%v, want stale lock path for operator diagnosis", err)
+	}
+	if info, statErr := os.Stat(store.path+".lock"); statErr != nil || !info.IsDir() {
+		t.Fatalf("contended lock directory must be preserved: info=%v err=%v", info, statErr)
+	}
 }
 
 
