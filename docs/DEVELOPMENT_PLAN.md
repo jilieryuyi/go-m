@@ -2252,3 +2252,12 @@
 - [x] Assert both the WAL-locked sentinel and context.DeadlineExceeded remain discoverable through errors.Is.
 - [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
 - Status: 2/3 checkpoints complete (67%); deadline regression committed, runner-backed validation pending.
+
+
+## P10-2636 — Gate subsequent WAL CAS on pending directory durability (2026-12-22)
+
+- [x] Add a regression proving a later-generation CAS must sync the already-installed pending generation before performing its own rename.
+- [x] Retry and verify the pending manifest bytes against the on-disk canonical manifest before crossing the durability barrier.
+- [x] Preserve same-CAS retry semantics after the pending durability barrier succeeds.
+- [ ] Run gofmt, focused WAL Manifest tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke, and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); implementation and regression committed, runner-backed validation pending.
