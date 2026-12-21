@@ -1,3 +1,11 @@
+## P10-2259 Combine closed-result retry consistency (2026-12-21)
+
+- Follow-up review of P10-2258 confirmed the new closed-result helper clears its cached aggregate after a successful child cleanup retry, while preserving completed historical diagnostics in `closeErr`.
+- Removed a redundant closed-state assignment and clarified that `pendingChildErr` is attempt-local, whereas `closeErr` stores completed diagnostics. No additional test file was introduced; P10-2258's lifecycle regression covers the retry and post-retry EOF behavior.
+- Commits: `051d4afa53b4ff5c12591b763f9d7a5a4ed45643` (cleanup-state clarity).
+- CI: the prior tracked run #24346 (ID `50706685106`) remains pending with no jobs observed; exact-HEAD runs are being rechecked after these commits.
+- Validation remains pending; no local Go test/gofmt/race/vet/fuzz execution is available in this session.
+
 ## P10-2258 CI dispatch recheck (2026-12-21)
 
 - Regression commit `3a849c53b542c995136f90c9232e6edd67258c42` triggered Go Workflow run [50706649543](https://github.com/jilieryuyi/go-m/actions/runs/50706649543) (#24344).
