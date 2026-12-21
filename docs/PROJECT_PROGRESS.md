@@ -988,3 +988,4 @@
 - Added the regression to the existing WAL coordination lock test file; no additional test file. The test is authored but not executed.
 - Exact-HEAD Go workflow #25523 (run 50900491700) remains Pending with zero jobs; no CI pass is claimed.
 - P10-2610: 4/5 (80%); whole-project estimate unchanged because this is a runtime lifecycle hardening increment, not a new major capability milestone.
+- Follow-up CI reconciliation: Go Run #25528 (`50900784831`) was Cancelled with zero Jobs and checked out ancestor `1ea992f4e38f3ead39174a87ca255f34124ef3b6`; final source commit `6b8c1b482c0cc369bc21c6d4e7413ff79533968e` has no reported run yet. No test result is inferred from this cancellation.
