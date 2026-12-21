@@ -31,6 +31,43 @@ func validWALRetentionIntentForTestV1() ResourceRecoveryTaskConsumerWALRetention
 	}
 }
 
+func TestWALRetentionIntentV1RejectsSymlinkIntentFile(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(t.TempDir(), "intent.json")
+	data, err := os.ReadFile(filepath.Join(dir, "missing"))
+	if !errors.Is(err, os.ErrNotExist) || data != nil {
+		t.Fatalf("unexpected fixture read: data=%q err=%v", data, err)
+	}
+	encoded, err := json.Marshal(validWALRetentionIntentForTestV1())
+	if err != nil { t.Fatal(err) }
+	if err := os.WriteFile(target, encoded, 0600); err != nil { t.Fatal(err) }
+	link := filepath.Join(dir, ".wal-retention.intent.json")
+	if err := os.Symlink(target, link); err != nil { t.Skipf("symlink unavailable: %v", err) }
+	if _, err := LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(context.Background(), dir); err == nil {
+		t.Fatal("symlinked retention intent file was accepted")
+	}
+	next := validWALRetentionIntentForTestV1()
+	next.Phase = ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1
+	next.UpdatedAt = next.CreatedAt.Add(time.Second)
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(context.Background(), dir, next); err == nil {
+		t.Fatal("save followed symlinked retention intent file")
+	}
+	got, err := os.ReadFile(target)
+	if err != nil { t.Fatal(err) }
+	if string(got) != string(encoded) { t.Fatal("symlink target was modified") }
+}
+
+func TestWALRetentionIntentV1RejectsOversizedFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, ".wal-retention.intent.json")
+	if err := os.WriteFile(path, make([]byte, maxResourceRecoveryTaskConsumerWALRetentionIntentBytesV1+1), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(context.Background(), dir); err == nil {
+		t.Fatal("oversized retention intent was accepted")
+	}
+}
+
 func TestWALRetentionFenceV1RejectsSymlinkDirectory(t *testing.T) {
 	parent := t.TempDir()
 	target := t.TempDir()
