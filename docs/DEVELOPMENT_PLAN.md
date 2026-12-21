@@ -1,3 +1,12 @@
+## P10-2392 — WAL journal temp cleanup durability failure coverage (2026-12-21)
+
+- [x] Reconcile current `main` and inspect the exact-head Go CI jobs; keep the active run evidence separate from queued work.
+- [x] Review the Linux WAL journal temp cleanup path for pinned-directory safety, symlink/hard-link/FIFO/socket handling, ownership, age and mode filtering.
+- [x] Extend the existing `runtime/resource_scheduler_consumer_coordination_wal_lock_recovery_journal_temp_cleanup_linux_v1_test.go` with a regression for directory-sync failure after unlink. Assert the removal count remains observable, the sync failure is propagated, sync is attempted once, and the removed temp is not reported as present.
+- [ ] Run the focused WAL cleanup test and full quality gates on the resulting exact `main` HEAD; repair any reproduced failures.
+- CI baseline: Go run #24913 (`50788699265`) targets the parent source HEAD `d9929929dad43603047c25249a1b7c52206246d4`. At the latest inspection, Runner Smoke and pinned Unicode passed; whole-repository gofmt passed, Vet passed, Unit/Race and Lexer fuzz were still running. This run does not include the new regression commit.
+- Status: 3/4 checkpoints complete (75%); test added and committed, executable validation pending on the new exact HEAD. No production code or new test file added.
+
 ## P10-2377 — Harden Go formatting gate and unblock serialized main validation (2026-12-21)
 
 - [x] Inspect the current Go workflow concurrency configuration and exact run states: all `main` pushes share `go-${{ github.ref }}` with `cancel-in-progress: false`; stale Run #24827 remains active in Race, while #24860 waits Pending with zero jobs. This makes concurrency serialization the likely queue explanation, not a confirmed dispatch rejection.

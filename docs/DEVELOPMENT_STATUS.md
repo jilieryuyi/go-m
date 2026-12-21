@@ -1,3 +1,12 @@
+## P10-2392 — WAL journal temp cleanup durability failure coverage (2026-12-21)
+
+- Branch: `main`; test commit: `265319666f2f559d6821019724769f1ec596a9f1`.
+- Extended the existing Linux WAL journal temp cleanup test file with a post-unlink directory-sync failure case. It checks `errors.Is` propagation, the exact removed count, one sync attempt, and the fact that the pathname remains unlinked despite uncertain directory durability.
+- No production code, test weakening, or additional test file. Existing module test grouping preserved.
+- Parent run #24913 (`50788699265`) targets `d9929929dad43603047c25249a1b7c52206246d4`, not this test commit. At the latest check Runner Smoke, whole-repository gofmt, Vet, and pinned Unicode had passed; Unit, Race, and Lexer fuzz were still active. Do not attribute those results to the new commit.
+- Required focused WAL cleanup test, Unit, Vet, Race, maintained Fuzz campaigns and pinned Unicode validation remain open for the exact new HEAD.
+- P10-2392: 3/4 (75%); implementation/test authoring complete, exact-HEAD executable validation pending.
+
 ## P10-2377 — Formatting gate coverage and serialized CI queue (2026-12-21)
 
 - Branch: `main`; base HEAD before this checkpoint: `e6d1903be66568f5ca0f3fd20fd27114bd8329d1`.
