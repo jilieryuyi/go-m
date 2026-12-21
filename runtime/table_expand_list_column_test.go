@@ -732,3 +732,41 @@ func TestExpandListColumnCloseRetriesPendingChildCleanup(t *testing.T) {
 		t.Fatalf("idempotent Close replayed child callback: calls=%d", child.calls)
 	}
 }
+
+
+func TestExpandListColumnCloseReleasesPartiallyConsumedListCursor(t *testing.T) {
+	row, err := RecordValue(
+		RecordField{Name: "id", Value: NumberFromInt64(7)},
+		RecordField{Name: "items", Value: ListValue(TextValue("first"), TextValue("second"))},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := &sliceTableIterator{rows: []Value{row}}
+	iterator := &expandListColumnIterator{inner: source, column: "items", outerColumnCount: 2}
+
+	first, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("first Next=(ok=%t, err=%v), want one expanded row", ok, err)
+	}
+	if got, want := first.String(), `[id = 7, items = "first"]`; got != want {
+		t.Fatalf("first row=%s, want %s", got, want)
+	}
+	cursor := iterator.items
+	if cursor == nil || cursor.closed {
+		t.Fatal("expected a live list cursor after consuming only the first item")
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close=%v", err)
+	}
+	if !cursor.closed {
+		t.Fatal("explicit adapter Close did not close the partially consumed list cursor")
+	}
+	if iterator.items != nil || iterator.hasPendingRow || iterator.hasPendingItem {
+		t.Fatal("explicit adapter Close retained list cursor or pending row/item state")
+	}
+	if !source.closed {
+		t.Fatal("explicit adapter Close did not close the source iterator")
+	}
+}
