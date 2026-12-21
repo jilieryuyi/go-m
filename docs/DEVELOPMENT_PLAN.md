@@ -1,3 +1,12 @@
+## P10-2316 — Retry transient nested Equality cleanup failures
+
+- [x] Extend the existing Group/Equality test iterator fixture with a one-shot Close failure.
+- [x] Verify Group Close reports both nested child failures, retries cleanup successfully, and remains idempotent without recreating lazy iterators.
+- [ ] Run gofmt, focused Group/Equality tests, full Unit Tests, Vet, Race, Fuzz, pinned Unicode validation, and exact-HEAD CI.
+- Status: 2/3 checkpoints complete (67%); executable validation pending.
+
+See `docs/P10-2316.md`.
+
 ## P10-2315 — Resume nested Equality after right-cursor cancellation
 
 - [x] Add a regression to the existing Group/Equality retry test file that cancels the host context from the right nested cursor's Next after both comparison cursors have advanced.
