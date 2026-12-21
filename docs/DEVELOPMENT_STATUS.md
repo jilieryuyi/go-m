@@ -4242,3 +4242,11 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - This is a narrow source-formatting cleanup, not a claim that canonical `gofmt` has been run. P10-2423 and P10-2425 now each record 4/6 checkpoints (67%); canonical gofmt, focused comparer execution and all exact-HEAD CI gates remain open.
 - Formatting cleanup commit: `55b424e52f31c183228cbc76e156baf6dd3872a0`. Development-plan reconciliation commit: `841e0b022e8f9243c85eacc1b3249eda712735b6`.
 - No production code or test assertions changed. Do not infer test success from this edit; inspect the new exact-main workflow and obtain real Unit, Vet, Race, Fuzz, pinned Unicode and Runner-smoke evidence before closing the work items.
+
+
+## 2026-12-21 continuation — Distinct fallback test spacing cleanup
+
+- Removed two redundant consecutive blank lines from the existing `runtime/table_distinct_fallback_budget_retry_test.go`. All test bodies, assertions, accounting checks, and ordinary/project-filter/filter-project builder variants were preserved; no test file was added or removed.
+- P10-2424 now records 4/6 checkpoints complete (67%). This spacing cleanup is not canonical gofmt or test execution; both remain pending along with exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner-smoke acceptance.
+- Source cleanup commit: `8d6979195f1620ae3d50d1755d379ff6f1ea1ca6`; plan reconciliation commit: `1014a17e1b6cb169775f1a8bad43e30317265745`.
+- The previously observed Go run #25095 / `50830260053` for the prior HEAD was Pending with zero jobs and no completed combined-status contexts. The new commits require their own exact-SHA workflow evidence; no result is inferred.
