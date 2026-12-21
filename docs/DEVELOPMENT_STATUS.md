@@ -4131,3 +4131,12 @@ Fixed the deferred-row branch in newTableFromNormalizedRowsWithContext: it now r
 - Go workflow #25070 / run `50824838632` targets this exact SHA. At inspection it was `pending`, and the Jobs API returned zero jobs; this is runner-queue status, not a pass or a test failure.
 - P10-2431 remains 2/4 (50%); focused validating-iterator test, Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner-smoke gates are not yet verified on this SHA.
 - Keep the grouped Runtime test-consolidation tasks P10-2422, P10-2421 and P10-2415 open until exact-HEAD formatting and execution evidence exists. Continue development without treating a pending CI run as a blocker; repair any actionable failure once jobs execute.
+
+
+## 2026-12-21 checkpoint — Exact-HEAD validation remains queued
+
+- Latest main HEAD at this checkpoint: `9d795bd6a7896db45525f5be14bdb212f12b4fee` (status-only commit following iterator compile correction `71ee335e4bf05e923857cb721c8ef44d6a1ae3e3`).
+- Push-triggered Go workflow #25071 / run `50825597305` is `pending`; Jobs API returns an empty list and combined commit statuses contain no completed checks. No gate is marked passed or failed for this HEAD.
+- Re-read `.github/workflows/go.yml`: acceptance gates are changed-Go gofmt + `go test -json -count=1 ./...`, `go vet ./...`, `go test -race -count=1 ./...`, pinned Unicode regeneration/cmp, ten configured fuzz campaigns, and runner/artifact smoke.
+- Reviewed the current validating iterator reservation-transfer implementation and existing regression `TestValidatingIteratorTransfersSchemaReservationAcrossContexts`; the code transfers schema and pending-row reservations before publication, preserves pending rows across transient failures, and releases ownership on EOF/Close. This is a source review only, not executable test evidence.
+- No new test file or production modification was made without a runnable validation environment. P10-2431 and grouped P10-2422/P10-2421/P10-2415 remain open pending exact-HEAD execution. Continue with CI diagnosis and focused validation when jobs become available; do not infer a pass from queue state.
