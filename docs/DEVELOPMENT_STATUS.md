@@ -1,3 +1,7 @@
+## P10-2315 — Resume nested Equality after right-cursor cancellation (2026-12-21)
+
+Added a symmetric cancellation-boundary regression to the existing Group nested-key Equality retry test file. The right nested cursor cancels the host context from Next after the left side has advanced. The test requires a fresh-context retry to return the grouped row without recreating lazy factories or replaying completed cleanup. No production code or new test file was added. Executable validation remains pending.
+
 ## P10-2314 — Resume completed Equality after nested cleanup cancels Group (2026-12-21)
 
 Added a boundary regression in the existing Group nested-key Equality retry test file. A nested lazy table iterator cancels the host context during its Close, after Equality has completed its comparison but before Group's post-comparison cancellation check. The test verifies Group retains the completed Equality state and candidate, then a fresh-context retry commits the cached result without reopening factories, replaying reads, or closing nested iterators again. No production code or new test file was added. Executable validation remains pending.
