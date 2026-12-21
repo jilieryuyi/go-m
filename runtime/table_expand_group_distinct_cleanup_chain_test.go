@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -545,4 +546,66 @@ func TestExpandWrappersRetainChildrenWhenCleanupProbePanics(t *testing.T) {
 			t.Fatal("ExpandListColumn did not release child after retry")
 		}
 	})
+}
+
+
+// P10-2274 covers the ExpandList shape of the transitive
+// Expand -> Group -> Distinct -> source cleanup chain. A cancelled caller
+// must still observe the pending leaf diagnostic, and a later Close retries
+// the leaf without losing any intermediate ownership handle.
+func TestExpandListGroupDistinctPropagatesPendingCleanupAcrossCancellation(t *testing.T) {
+	leafFailure := errors.New("ExpandList nested Group-Distinct cleanup pending")
+	leaf := &p1978CleanupChainLeaf{pending: true, firstErr: leafFailure}
+	distinct := &distinctTableIterator{inner: leaf, seen: make(map[string]struct{})}
+	group := &groupLazyIterator{inner: distinct}
+	expand := &expandListColumnIterator{inner: group}
+
+	firstErr := expand.Close()
+	if !errors.Is(firstErr, leafFailure) {
+		t.Fatalf("first ExpandList.Close=%v, want leaf cleanup failure", firstErr)
+	}
+	if expand.inner != group || group.inner != distinct || distinct.inner != leaf {
+		t.Fatal("first Close broke ExpandList -> Group -> Distinct -> source ownership")
+	}
+	if !expand.tableIteratorCleanupPending() || !group.tableIteratorCleanupPending() ||
+		!distinct.tableIteratorCleanupPending() {
+		t.Fatal("pending cleanup was not propagated through the ExpandList chain")
+	}
+	if leaf.closeCalls != 1 {
+		t.Fatalf("leaf Close calls after first attempt=%d, want 1", leaf.closeCalls)
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, ok, nextErr := expand.Next(NewEvaluationContextWithContext(host))
+	if ok || !errors.Is(nextErr, leafFailure) || errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("closed ExpandList.Next=(%t,%v), want pending leaf diagnostic before cancellation", ok, nextErr)
+	}
+	_, ok, repeatedErr := expand.Next(NewEvaluationContext())
+	if ok || repeatedErr != nextErr {
+		t.Fatalf("repeated closed Next=(%t,%v), want stable diagnostic %v", ok, repeatedErr, nextErr)
+	}
+	if leaf.closeCalls != 1 {
+		t.Fatalf("closed Next retried child Close: calls=%d, want 1", leaf.closeCalls)
+	}
+
+	if err := expand.Close(); err != nil {
+		t.Fatalf("ExpandList.Close retry=%v, want successful cleanup", err)
+	}
+	if expand.inner != nil || group.inner != nil || distinct.inner != nil {
+		t.Fatal("successful retry retained an intermediate or leaf owner")
+	}
+	if expand.tableIteratorCleanupPending() || group.tableIteratorCleanupPending() ||
+		distinct.tableIteratorCleanupPending() {
+		t.Fatal("successful retry left transitive cleanup pending")
+	}
+	if leaf.closeCalls != 2 || leaf.pending {
+		t.Fatalf("leaf after retry calls=%d pending=%t, want 2/false", leaf.closeCalls, leaf.pending)
+	}
+	if err := expand.Close(); err != nil {
+		t.Fatalf("terminal ExpandList.Close=%v, want idempotent success", err)
+	}
+	if leaf.closeCalls != 2 {
+		t.Fatalf("terminal Close replayed completed leaf callback: calls=%d", leaf.closeCalls)
+	}
 }
