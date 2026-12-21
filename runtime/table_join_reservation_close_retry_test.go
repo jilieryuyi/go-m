@@ -819,13 +819,6 @@ func TestStreamJoinPreservesCompletedSourceDiagnosticAcrossStaggeredEqualityAndO
 
 	thirdErr := iterator.Close()
 	if !errors.Is(thirdErr, sourceDiagnostic) || !errors.Is(thirdErr, equalityDiagnostic) ||
-		strings.Contains(thirdErr.Error(), "join pending output reservation release") {
-		// The output refund is still intentionally broken and must remain visible.
-		if !strings.Contains(thirdErr.Error(), "join pending output reservation release") {
-			t.Fatalf("third Close() = %v, want both completed diagnostics and output refund failure", thirdErr)
-		}
-	}
-	if !errors.Is(thirdErr, sourceDiagnostic) || !errors.Is(thirdErr, equalityDiagnostic) ||
 		!strings.Contains(thirdErr.Error(), "join pending output reservation release") {
 		t.Fatalf("third Close() = %v, want both diagnostics plus output refund failure", thirdErr)
 	}
