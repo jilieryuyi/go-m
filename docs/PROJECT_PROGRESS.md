@@ -629,3 +629,10 @@
 - Added a colocated mixed-outcome regression: two shared-dependency parents release concurrently, one primary cleanup fails transiently, and the other succeeds.
 - Checks dependency ownership remains valid until the failed parent is recovered, successful primary cleanup is not repeated, shared dependency cleanup happens once, and manager state fully drains.
 - No production changes or new test files. Validation pending; P10-2555: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2556 shared-parent Close recovery
+
+- Added a colocated Close-specific mixed-outcome regression for two parents sharing one dependency when one primary cleanup fails transiently.
+- Checks the successful sibling is not cleaned twice, the shared dependency remains owned until recovery, a second Close completes cleanup, and manager invariants remain valid.
+- No production changes or new test files. Validation pending; P10-2556: 2/3 (67%).
