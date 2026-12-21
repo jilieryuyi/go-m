@@ -1210,3 +1210,12 @@
 - [x] Add a colocated regression: dependency cleanup cancels its context and succeeds, primary cleanup remains retryable, and a later manager retry completes without invoking dependency cleanup twice.
 - [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, Vet, Race and configured CI validation on exact HEAD; inspect jobs/logs and fix actionable failures.
 - Status: 3/4 checkpoints complete (75%); implementation and regression committed, exact-HEAD validation pending.
+
+
+## P10-2517 — Tolerate stale manager cleanup-recovery snapshots (2026-12-22)
+
+- [x] Trace the manager-wide cleanup recovery snapshot-to-retry window under concurrent recovery.
+- [x] Treat a resource whose state advanced or whose entry disappeared after the snapshot as concurrently recovered; preserve errors while the same entry remains cleanup_failed and never suppress context cancellation.
+- [x] Add colocated regressions for a completed stale snapshot with same-key reuse and for a genuine persistent cleanup failure.
+- [ ] Run gofmt, focused ResourceManager/ResourcePool tests, Runtime Unit, Vet, Race and configured CI validation on exact HEAD; inspect jobs/logs and fix actionable failures.
+- Status: 3/4 checkpoints complete (75%); implementation and regressions committed, exact-HEAD validation pending.

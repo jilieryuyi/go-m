@@ -569,3 +569,10 @@
 - Dependency cleanup now checks the owning pool's resource statuses after a failed Release. If the dependency entry is absent, it records the dependency as recovered and avoids retrying a nonexistent resource. Existing retry behavior remains for entries still present.
 - Added TestResourceManagerDependencyCleanupCancellationCanBeRetried in runtime/resource_manager_test.go. It verifies cancellation is surfaced, the primary remains retryable, a later retry drains the primary, and dependency cleanup is not invoked twice.
 - No new test file. Exact-HEAD gofmt and CI validation pending. P10-2516: 3/4 (75%).
+
+
+## 2026-12-22 continuation — P10-2517 stale recovery snapshots
+
+- Found a race in RetryFailedCleanups: after taking a cleanup_failed status snapshot, another recovery can remove the entry before this pass calls RetryCleanup. The latter then reports “not retryable” even though the snapshot's resource was already recovered (and the key may already have been reused).
+- Added retryCleanupFromSnapshot to reconcile a retry error against the live state: preserve genuine cleanup_failed errors and context cancellation; treat an advanced or absent entry as concurrent recovery. The single-resource ResourcePool.RetryCleanup contract remains unchanged.
+- Added colocated tests for stale snapshot plus same-key reuse and for preserving persistent cleanup failures. No new test file. Exact-HEAD validation pending. P10-2517: 3/4 (75%).

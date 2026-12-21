@@ -517,7 +517,7 @@ func (m *ResourceManager) RetryFailedCleanups(ctx context.Context) ([]ResourceCl
 				continue
 			}
 			result := ResourceCleanupRetryResult{Pool: name, Key: status.Key}
-			err := pools[name].RetryCleanup(ctx, status.Key)
+			err := retryCleanupFromSnapshot(ctx, pools[name], status.Key)
 			if err != nil {
 				result.Error = err.Error()
 				failures = append(failures, fmt.Errorf("resource %s/%s: %w", name, status.Key, err))
@@ -534,6 +534,28 @@ func (m *ResourceManager) RetryFailedCleanups(ctx context.Context) ([]ResourceCl
 		}
 	}
 	return results, errors.Join(failures...)
+}
+
+// retryCleanupFromSnapshot tolerates a stale failed-cleanup snapshot when a
+// concurrent recovery has already advanced or removed that resource. A
+// resource that remains cleanup_failed still reports its actual retry error.
+func retryCleanupFromSnapshot(ctx context.Context, pool *ResourcePool, key string) error {
+	err := pool.RetryCleanup(ctx, key)
+	if err == nil || ctx.Err() != nil {
+		return err
+	}
+	for _, status := range pool.ResourceStatuses() {
+		if status.Key == key {
+			if status.State == ResourcePoolEntryCleanupFailed {
+				return err
+			}
+			// Another recovery is in progress, or the old entry was removed
+			// and the key has since been reused by a new resource.
+			return nil
+		}
+	}
+	// The failed entry disappeared after the manager took its snapshot.
+	return nil
 }
 
 // RetryCleanup retries a failed resource cleanup in a named pool. It

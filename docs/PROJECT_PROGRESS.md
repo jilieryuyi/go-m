@@ -458,3 +458,11 @@
 - ResourceManager now checks the dependency pool's live statuses before attempting RetryCleanup; an absent dependency is considered completed, while present failed resources continue through the established retry path.
 - Added a regression beside existing AcquireWithDependencies tests. No new test file. Exact-HEAD validation pending.
 - P10-2516: 3/4 (75%).
+
+
+## 2026-12-22 — P10-2517 stale manager recovery snapshots
+
+- Hardened manager-wide failed-cleanup recovery against a concurrent recovery completing after the status snapshot but before RetryCleanup starts.
+- Stale snapshots now reconcile against current lifecycle state without hiding persistent cleanup errors or context cancellation. The direct pool retry API is unchanged.
+- Added regression coverage in the existing ResourceManager test file, including same-key reuse. Exact-HEAD validation pending.
+- P10-2517: 3/4 (75%).
