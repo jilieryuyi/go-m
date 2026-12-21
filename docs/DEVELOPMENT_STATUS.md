@@ -596,3 +596,8 @@
 
 - RetryCleanup now checks ctx.Err() at the start of every retry iteration. This closes the select race where both a state-change notification and context cancellation are ready: choosing the notification can no longer cause cleanup to start with an already-canceled context.
 - Added TestResourcePoolRetryCleanupCancellationWinsOverCreationNotification in the existing ResourcePool test file. It transitions a waited-on creating entry to cleanup_failed while canceling the waiter and verifies the callback is not invoked. Exact-HEAD validation pending. P10-2520: 3/4 (75%).
+
+
+## 2026-12-22 continuation — P10-2521 mutex-boundary cancellation check
+
+- Tightened ResourcePool.RetryCleanup cancellation handling by rechecking ctx.Err() immediately after acquiring p.mu, closing the gap between the loop-level check and lock acquisition. P10-2521: 2/3 (67%); deterministic lock-contention regression and validation remain pending.

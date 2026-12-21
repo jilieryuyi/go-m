@@ -416,6 +416,12 @@ func (p *ResourcePool) RetryCleanup(ctx context.Context, key string) error {
 			return err
 		}
 		p.mu.Lock()
+		// Recheck while holding the state lock: cancellation may occur after
+		// the loop-level check but before this operation acquires the lock.
+		if err := ctx.Err(); err != nil {
+			p.mu.Unlock()
+			return err
+		}
 		entry := p.entries[key]
 		if entry == nil {
 			p.mu.Unlock()

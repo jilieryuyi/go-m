@@ -1246,3 +1246,11 @@
 - [x] Add a colocated regression that cancels a waiter while the creating entry transitions to cleanup_failed and verifies no cleanup callback runs.
 - [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit, Vet, Race and configured CI validation on exact HEAD; inspect jobs/logs and fix actionable failures.
 - Status: 3/4 checkpoints complete (75%); implementation and regression committed, exact-HEAD validation pending.
+
+
+## P10-2521 — Close the cancellation-to-lock window in cleanup retry (2026-12-22)
+
+- [x] Re-audit RetryCleanup cancellation linearization around mutex acquisition.
+- [x] Recheck ctx.Err() immediately after acquiring the pool mutex and before inspecting or transitioning the target entry.
+- [ ] Add/verify a regression for cancellation while the retry caller is blocked on the pool mutex; run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit, Vet, Race and exact-HEAD CI, repairing actionable failures.
+- Status: 2/3 checkpoints complete (67%); lock-window guard committed, deterministic regression and validation pending.

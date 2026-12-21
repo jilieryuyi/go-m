@@ -485,3 +485,8 @@
 
 - Recheck context cancellation on every ResourcePool.RetryCleanup loop iteration, preventing a ready state notification from winning a select race and starting cleanup after cancellation.
 - Added a colocated regression for simultaneous cancellation and creation-state notification. Exact-HEAD validation pending; P10-2520: 3/4 (75%).
+
+
+## 2026-12-22 — P10-2521 cleanup retry cancellation boundary
+
+- RetryCleanup now checks cancellation again under p.mu before observing or changing the entry, narrowing the cancellation-to-lock race. P10-2521: 2/3 (67%); regression and validation pending.
