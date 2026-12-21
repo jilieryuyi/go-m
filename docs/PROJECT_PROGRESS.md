@@ -148,3 +148,11 @@
 - Kept the regression with existing Table.View cases; no additional test file or production change.
 - GitHub Actions #25185 for the preceding SHA was Pending with zero Jobs when checked; this commit's exact-HEAD CI remains pending.
 - P10-2464: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2465 OnGroup incompatible-schema fallback
+
+- Added M-source coverage for OnGroup schema mismatch and local Table.Group fallback.
+- Kept coverage beside existing OnGroup cases; no additional test file.
+- Actions #25186 for the previous exact SHA was Pending when checked; validation for this commit remains pending.
+- P10-2465: 2/3 (67%).

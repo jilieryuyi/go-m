@@ -274,3 +274,11 @@
 - [x] Add an M-source regression alongside existing OnDistinct cases: a handler returning an unrelated schema must be rejected and local distinct must preserve the two unique rows.
 - [ ] Run gofmt, focused Table.View/Distinct tests and the complete CI matrix against the exact main SHA.
 - Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.
+
+
+## P10-2465 — Table.View OnGroup incompatible-schema fallback (2026-12-22)
+
+- [x] Review the OnGroup dispatch against the local grouping result schema contract.
+- [x] Add an M-source regression beside existing OnGroup cases: a handler returns an unrelated schema; local grouping must run and produce the two groups.
+- [ ] Run gofmt, focused Table.View/Group tests and the full CI matrix against the exact main SHA.
+- Status: 2/3 checkpoints complete (67%); regression and tracking committed, execution pending.

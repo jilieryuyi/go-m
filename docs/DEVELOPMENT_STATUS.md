@@ -152,3 +152,10 @@
 - Added a regression to the existing Table.View M-source integration test file. An OnDistinct callback returns a table with a different column; the adapter must reject it and execute local distinct, retaining the two unique rows.
 - No production change or new test file. Exact-HEAD validation remains pending.
 - P10-2464: 2/3 (67%).
+
+
+## 2026-12-22 continuation — P10-2465 OnGroup schema fallback
+
+- Added a regression to the existing Table.View M-source integration test file for rejecting an OnGroup result with an unrelated schema and falling back to local grouping (two groups).
+- No new test file or production-code change. Exact-HEAD test execution remains pending.
+- P10-2465: 2/3 (67%).

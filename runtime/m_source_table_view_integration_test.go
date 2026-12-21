@@ -479,6 +479,19 @@ func TestMSourceTableViewOnGroupInterceptsGrouping(t *testing.T) {
 	}
 }
 
+func TestMSourceTableViewOnGroupRejectsIncompatibleSchemaAndFallsBack(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1], [id = 1], [id = 2]}),
+		wrong = Table.FromRecords({[other = 9]}),
+		view = Table.View(base, [OnGroup = (keys as list, aggregates as list) => wrong])
+	in
+		Table.RowCount(Table.Group(view, {"id"}, {}))`
+	value := evaluateMSourceWithStandardLibrary(t, source)
+	if value.String() != "2" {
+		t.Fatalf("OnGroup incompatible-schema fallback result=%v, want 2", value)
+	}
+}
+
 func TestMSourceTableViewOnGroupFailureFallsBack(t *testing.T) {
 	source := `let
 		base = Table.FromRecords({[id = 1], [id = 1], [id = 2]}),
