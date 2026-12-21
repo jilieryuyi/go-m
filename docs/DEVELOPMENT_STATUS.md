@@ -674,3 +674,9 @@
 - Added TestResourceManagerClosePreservesEarlierPoolFailuresWhenCanceled to the existing runtime/resource_manager_test.go. It checks errors.Is for the earlier pool's failure, the canceling pool's failure, and context.Canceled, then validates manager invariants.
 - P10-2530: implementation and regression committed; gofmt, focused/full tests, vet, race, fuzz, Unicode, Runner-smoke and exact-HEAD CI remain pending.
 - P10-2530 follow-up: strengthened the same regression to assert rendered aggregate order (a-pool before b-pool), and normalized the touched test file's import block for gofmt compatibility. No additional test file.
+
+## 2026-12-22 continuation — P10-2531 stale dependency lease identity
+
+- Fixed dependency cleanup recovery to compare the exact ResourcePool entry held by the original lease, rather than treating any later entry with the same key as the original dependency.
+- Added TestResourceLeaseEntryIdentityRejectsReusedKey to the existing runtime/resource_manager_test.go. It verifies the released lease no longer matches a replacement entry while the replacement lease does.
+- P10-2531: implementation and regression committed; gofmt, focused/full tests, vet, race, fuzz, Unicode, Runner-smoke and exact-HEAD CI remain pending.
