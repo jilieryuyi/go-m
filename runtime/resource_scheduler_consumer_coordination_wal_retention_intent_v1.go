@@ -189,10 +189,17 @@ func saveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(
 	temp, err := os.CreateTemp(directory, ".wal-retention.intent-*.tmp")
 	if err != nil { return fmt.Errorf("create WAL retention intent temp file: %w", err) }
 	tempPath := temp.Name()
+	tempInfo, err := temp.Stat()
+	if err != nil {
+		_ = temp.Close()
+		return fmt.Errorf("stat WAL retention intent temp file: %w", err)
+	}
 	renamed := false
 	defer func() {
 		if !renamed {
-			if cleanupErr := os.Remove(tempPath); cleanupErr != nil { retErr = errors.Join(retErr, fmt.Errorf("remove WAL retention intent temp file: %w", cleanupErr)) }
+			if cleanupErr := removeWALRetentionIntentTempIfOwnedV1(tempPath, tempInfo); cleanupErr != nil {
+				retErr = errors.Join(retErr, fmt.Errorf("remove WAL retention intent temp file: %w", cleanupErr))
+			}
 		}
 	}()
 	if err := temp.Chmod(0600); err != nil { _ = temp.Close(); return fmt.Errorf("secure WAL retention intent: %w", err) }
@@ -201,12 +208,34 @@ func saveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(
 	if n != len(data) { _ = temp.Close(); return fmt.Errorf("write WAL retention intent: %w", io.ErrShortWrite) }
 	if err := temp.Sync(); err != nil { _ = temp.Close(); return fmt.Errorf("sync WAL retention intent: %w", err) }
 	if err := temp.Close(); err != nil { return fmt.Errorf("close WAL retention intent: %w", err) }
+	publishedInfo, err := os.Lstat(tempPath)
+	if err != nil { return fmt.Errorf("verify WAL retention intent temp path: %w", err) }
+	if !os.SameFile(tempInfo, publishedInfo) {
+		return fmt.Errorf("WAL retention intent temp path ownership was lost")
+	}
 	if err := os.Rename(tempPath, path); err != nil { return fmt.Errorf("publish WAL retention intent: %w", err) }
 	renamed = true
 	if err := syncDirectory(directory); err != nil {
 		return fmt.Errorf("WAL retention intent installed but directory durability is uncertain: %w", err)
 	}
 	return nil
+}
+
+func removeWALRetentionIntentTempIfOwnedV1(path string, expected os.FileInfo) error {
+	if expected == nil {
+		return fmt.Errorf("missing WAL retention temp file identity")
+	}
+	current, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(expected, current) {
+		return fmt.Errorf("WAL retention intent temp path ownership was lost")
+	}
+	return os.Remove(path)
 }
 
 func validateResourceRecoveryTaskConsumerWALRetentionDirectoryV1(directory string) error {
