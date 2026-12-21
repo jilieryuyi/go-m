@@ -79,24 +79,27 @@ func TestTableBufferDelayedRetriesTransientMaterializationFailure(t *testing.T) 
 	if _, countErr := buffered.CountRows(NewEvaluationContextWithContext(cancelled)); !errors.Is(countErr, context.Canceled) {
 		t.Fatalf("cancelled first materialization error=%v, want context.Canceled", countErr)
 	}
-	if opens != 1 {
-		t.Fatalf("opens after cancelled attempt=%d, want 1", opens)
+	// CountRows checks cancellation before requesting the first row. The
+	// delayed source iterator must therefore remain unopened on this preflight
+	// cancellation; the following live retry opens it exactly once.
+	if opens != 0 {
+		t.Fatalf("opens after pre-cancelled attempt=%d, want 0", opens)
 	}
 
 	count, err := buffered.CountRows(NewEvaluationContext())
 	if err != nil || count != 1 {
 		t.Fatalf("retry count=%d err=%v, want 1", count, err)
 	}
-	if opens != 2 {
-		t.Fatalf("opens after retry=%d, want 2", opens)
+	if opens != 1 {
+		t.Fatalf("opens after retry=%d, want 1", opens)
 	}
 
 	count, err = buffered.CountRows(NewEvaluationContext())
 	if err != nil || count != 1 {
 		t.Fatalf("cached scan count=%d err=%v, want 1", count, err)
 	}
-	if opens != 2 {
-		t.Fatalf("cached scan reopened source; opens=%d, want 2", opens)
+	if opens != 1 {
+		t.Fatalf("cached scan reopened source; opens=%d, want 1", opens)
 	}
 }
 

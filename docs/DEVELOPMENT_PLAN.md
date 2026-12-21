@@ -1,3 +1,13 @@
+## P10-2434 — Correct delayed Table.Buffer pre-cancellation test contract (2026-12-21)
+
+- [x] Inspect Unit log for `TestTableBufferDelayedRetriesTransientMaterializationFailure` on parent SHA `153a1c942e58fa56c4abd94adb3ffb6495759de2`; observed failure was `opens after cancelled attempt=0, want 1`.
+- [x] Trace `Table.CountRows`: it checks the supplied host context before its first iterator `Next`, so a context cancelled before the call must return without opening the delayed source factory.
+- [x] Correct the existing grouped test `runtime/stdlib_table_buffer_delayed_test.go` to assert zero opens for preflight cancellation, one open on the successful retry, and no additional open on the cached scan. Preserve the cancellation assertion and all snapshot/retry behavior checks.
+- [x] Keep the fix test-only; no production code change and no additional test file.
+- [ ] Run canonical gofmt and the focused delayed Table.Buffer test group on the exact resulting main SHA.
+- [ ] Complete exact-HEAD Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner-smoke gates; repair actionable failures without weakening assertions.
+- Status: 4/6 checkpoints complete (67%); log diagnosis, call-order trace and test-contract correction are committed; executable validation remains open.
+
 ## P10-2433 — Reconcile Runtime regression inventory and exact-main CI dispatch (2026-12-21)
 
 - [x] Reconfirm main HEAD `3d89e19d484a35ee7c608a8ca97c5c8b13ee97da` and inspect exact-HEAD Go workflow #25100 / run `50831033848`; run remains Pending and its Jobs API returns no jobs.

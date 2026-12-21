@@ -1,3 +1,9 @@
+## 2026-12-21 — Delayed Table.Buffer cancellation test contract correction
+
+- Corrected the existing grouped test to match `CountRows` preflight cancellation semantics: a context already cancelled before iteration opens no source iterator; the next live retry opens the source once, and subsequent cached scans do not reopen it.
+- Trigger: Unit log on parent SHA `153a1c942e58fa56c4abd94adb3ffb6495759de2` reported `opens after cancelled attempt=0, want 1`. Source trace confirmed CountRows checks cancellation before first Next.
+- Test-only correction; production behavior and cancellation checks are unchanged. Focused tests, gofmt and all exact-HEAD quality gates still require execution.
+
 ## 2026-12-21 — Runtime inventory and CI dispatch checkpoint
 
 - Exact main SHA reviewed: `3d89e19d484a35ee7c608a8ca97c5c8b13ee97da`. Go #25100 was Pending with zero jobs; predecessor #25099 has now allocated jobs, including a successful pinned Unicode validation and Unit job startup.

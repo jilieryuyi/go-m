@@ -1,3 +1,11 @@
+## 2026-12-21 — Delayed Table.Buffer pre-cancellation regression triage
+
+- Unit job on source-equivalent parent SHA `153a1c942e58fa56c4abd94adb3ffb6495759de2` exposed `TestTableBufferDelayedRetriesTransientMaterializationFailure`: expected one source open after cancellation but observed zero.
+- Traced `Table.CountRows`: it checks `context.HostContext().Err()` before invoking iterator `Next`; with a context cancelled before entry, delayed materialization is not attempted and the source factory must not open.
+- Corrected the existing module test in place: pre-cancelled attempt expects 0 opens; successful retry expects 1; cached scan remains at 1. Cancellation error assertion is unchanged. No production code or new test file.
+- This is a test-contract correction, not a Table.Buffer implementation fix. Canonical gofmt, focused execution and exact-HEAD full gates remain pending. Parent-SHA Unit job has not yet reported a final conclusion.
+- Current main before this correction: `5c87e89d12f2ada9f11054f2f045c5e6bd3364f2`.
+
 ## 2026-12-21 continuation — Runtime regression inventory and exact-main dispatch
 
 - Current main HEAD at inspection: `3d89e19d484a35ee7c608a8ca97c5c8b13ee97da`.
