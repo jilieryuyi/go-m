@@ -1,3 +1,12 @@
+## P10-2438 — ValueEquality table row-budget boundary (2026-12-21)
+
+- [x] Trace row-budget accounting through `valueEqualityState.Next` and `validatingTableIterator.Next`.
+- [x] Set the focused pause test limit to 3: one row charge for the root equality frame plus one published row from each table cursor. This allows the parent to publish the paired row and reserve its child frame; the next child-frame row charge is where the call pauses.
+- [x] Preserve the assertion that both table cursors are read exactly once, the parent index advances once, and the child frame remains retained across the pause.
+- [ ] Run focused ValueEquality/Table Equality tests and gofmt on the exact main SHA.
+- [ ] Verify the full Unit report and exact-HEAD CI; compare the original five ValueEquality failures.
+- Status: 3/5 checkpoints complete (60%); test boundary correction committed, runner validation pending.
+
 ## P10-2437 — ValueEquality sticky cleanup retry correction (2026-12-21)
 
 - [x] Re-read the exact parent-SHA Unit assertions and correct the previous follow-up where retryable Close diagnostics were not retained across a successful retry.

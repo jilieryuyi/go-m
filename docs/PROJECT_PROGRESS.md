@@ -1,3 +1,9 @@
+## 2026-12-21 — ValueEquality row-budget boundary
+
+- Traced the row accounting: the root equality pair consumes one row, then each validating table cursor consumes one row on publication. The focused table parent/child pause therefore needs a limit of 3 to let both cursors publish exactly one row and pause on the child frame's next row charge.
+- Updated only the existing grouped test; preserved assertions for one read per cursor, parent index 1, and the retained child frame. No production row-budget logic changed.
+- Exact-HEAD validation remains pending.
+
 ## 2026-12-21 — ValueEquality sticky cleanup retry correction
 
 - Corrected the follow-up implementation after examining exact Unit failure output: retryable iterator Close diagnostics must be retained just like completed-but-diagnostic Close failures. On a later successful cleanup retry, the Table Equality comparison now terminalizes with the historical cleanup error rather than reopening tables and returning success.

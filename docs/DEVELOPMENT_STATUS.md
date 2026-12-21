@@ -1,3 +1,9 @@
+## 2026-12-21 — ValueEquality row-budget boundary
+
+- The row-budget pause test now uses a limit of 3, not 2. Source inspection shows the root equality frame consumes one row, and each validating table cursor consumes one row when publishing its row. A limit of 3 therefore permits both cursor reads and pauses at the next child-frame row charge, which is the intended boundary under test.
+- The test still verifies one read per cursor, one parent-index advance, and retention of the row child frame. No production budget semantics were weakened.
+- Exact-HEAD focused and full CI validation remain pending.
+
 ## 2026-12-21 — ValueEquality sticky cleanup retry correction
 
 - Follow-up to `9d15fa6e`: parent-SHA failure logs showed that the retryable Close diagnostic was still not sticky. The shared pair-close helper previously recorded diagnostics only for children whose cleanup was already complete. It now records diagnostics for retryable children too; once a retry releases the child, the comparison terminalizes with the historical diagnostic and does not reopen either table.
