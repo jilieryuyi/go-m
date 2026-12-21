@@ -1657,8 +1657,8 @@ func TestResourceManagerRetryFailedCleanupsStopsAfterMidPassCancellation(t *test
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("RetryFailedCleanups error = %v, want context.Canceled", err)
 	}
-	if len(results) != 1 || results[0].Pool != "a-pool" || results[0].Key != "resource" || results[0].Error != "" {
-		t.Fatalf("recovery results = %+v, want only successful a-pool retry", results)
+	if len(results) != 1 || results[0].Pool != "a-pool" || results[0].Key != "resource" || results[0].Error != context.Canceled.Error() {
+		t.Fatalf("recovery results = %+v, want the successful cleanup result to retain the observed cancellation", results)
 	}
 	if got := firstCalls.Load(); got != 2 {
 		t.Fatalf("first cleanup calls = %d, want 2", got)
@@ -2362,8 +2362,8 @@ func TestResourceManagerRetryFailedCleanupsStopsWithinPoolAfterCancellation(t *t
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("RetryFailedCleanups error = %v, want context.Canceled", err)
 	}
-	if len(results) != 1 || results[0].Pool != "shared-pool" || results[0].Key != "a-first" || results[0].Error != "" {
-		t.Fatalf("recovery results = %+v, want only successful first-key retry", results)
+	if len(results) != 1 || results[0].Pool != "shared-pool" || results[0].Key != "a-first" || results[0].Error != context.Canceled.Error() {
+		t.Fatalf("recovery results = %+v, want first-key result to report cancellation observed after cleanup", results)
 	}
 	if got := firstCalls.Load(); got != 2 {
 		t.Fatalf("first cleanup calls = %d, want initial failure plus one recovery", got)

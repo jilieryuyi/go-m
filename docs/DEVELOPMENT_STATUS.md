@@ -810,3 +810,6 @@
 
 - Added TestResourceManagerRetryFailedCleanupsStopsWithinPoolAfterCancellation, covering cancellation after the first sorted key in a pool and asserting later keys are not retried.
 - Existing runtime/resource_manager_test.go reused; no production changes or new test files. Exact-HEAD validation pending; P10-2547: 2/3 (67%).
+
+
+- P10-2547 follow-up audit: corrected cancellation-result expectations in both same-pool and existing cross-pool tests. ResourcePool retry returns the observed context cancellation even when the cleanup callback itself succeeds; remaining snapshots must still be skipped.

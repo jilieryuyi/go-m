@@ -570,3 +570,6 @@
 
 - Added colocated manager regression proving cancellation within a pool's sorted snapshot stops subsequent retries and preserves the remaining failed entry.
 - No production changes or new test files. Validation pending; P10-2547: 2/3 (67%).
+
+
+- P10-2547 follow-up: aligned both cancellation tests with the retry contract: successful cleanup plus cancellation observed after callback is reported as context.Canceled in the item result; later snapshot entries remain untouched.

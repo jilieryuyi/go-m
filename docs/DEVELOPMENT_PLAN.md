@@ -1472,5 +1472,6 @@
 
 - [x] Audit the inner snapshot loop in RetryFailedCleanups: cancellation after one callback must stop before later sorted keys in that same pool are retried.
 - [x] Add a deterministic colocated regression with two failed keys in one pool; the first retry cancels the context and succeeds, while the later key must remain failed and untouched by the recovery pass.
+- [x] Correct the existing cross-pool cancellation assertion and the new same-pool assertion to retain the cancellation error in the per-resource result: the cleanup callback succeeds, but the retry API deliberately joins the context error observed immediately afterward.
 - [ ] Run gofmt, focused same-pool cancellation regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
