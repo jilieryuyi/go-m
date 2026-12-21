@@ -427,3 +427,10 @@
 - Fixed inaccurate lifecycle transitions for entries skipped after context cancellation: preserve the distinction between previously failed cleanup and cleanup never attempted.
 - Added regression coverage in runtime/resource_pool_test.go for state, lifecycle event, and successful retry. No new test file.
 - P10-2512: 3/4 (75%); exact-HEAD formatting, tests and CI validation pending.
+
+
+## 2026-12-22 — P10-2513 manager retry of joined busy pool errors
+
+- ResourceManager.Close now recognizes wrapped/joined ErrResourcePoolBusy and retries that pool after other pools make progress.
+- Added a regression in the existing runtime/resource_manager_test.go; no extra test file.
+- P10-2513: 3/4 (75%), pending exact-HEAD formatting and CI verification.
