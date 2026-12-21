@@ -1640,3 +1640,13 @@
 - [x] Add colocated regression coverage in runtime/resource_manager_test.go for sorted nil-pool reporting, continued valid-pool recovery, cleanup call counts, and post-repair Validate.
 - [ ] Verify gofmt, focused regression, all ResourceManager/ResourcePool tests, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI logs and repair actionable failures.
 - Status: 3/4 checkpoints complete (75%); code and regression committed, execution/CI validation pending.
+
+
+## P10-2569 — Nil-pool consistency across manager diagnostics and shutdown (2026-12-22)
+
+- [x] Audit all manager-level pool iteration paths after P10-2568: Stats and Leaks dereferenced nil pools, while Close silently omitted them and could report success.
+- [x] Make Stats and Leaks safely skip nil pool pointers while retaining the registered-pool count.
+- [x] Make Close snapshot nil pool names under the manager lock, retain deterministic per-pool errors, include them in cancellation/error aggregation, and never report successful shutdown when a registered pool is invalid.
+- [x] Add colocated regression coverage in runtime/resource_manager_test.go for Stats, Leaks, Close and Validate with a nil registered pool.
+- [ ] Run gofmt, focused nil-pool regressions, all ResourceManager/ResourcePool tests, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI logs and fix actionable failures.
+- Status: 4/5 checkpoints complete (80%); exact-HEAD execution and CI validation pending.
