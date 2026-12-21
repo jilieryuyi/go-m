@@ -5037,3 +5037,12 @@ See docs/DEVELOPMENT_STATUS.md and docs/PROJECT_PROGRESS.md for the exact run ev
 - [x] Extend the same regression to assert errors.Is sees both the later candidate EACCES and the joined directory-sync failure; assert exactly one sync after one successful unlink.
 - [ ] Run gofmt and the focused WAL temp-cleanup tests, followed by all exact-HEAD quality gates. The GitHub contents-API commits have not produced a workflow run record for the latest test commit at inspection; do not infer execution.
 - Status update: P10-2396 regression robustness improved; implementation and test remain unverified pending an executable runner.
+
+
+## P10-2396 deterministic candidate ordering follow-up (2026-12-21)
+
+- [x] Review the new partial-removal regression for filesystem-independent determinism.
+- [x] Identify that `(*os.File).ReadDir(-1)` does not guarantee entry ordering, so filename prefixes alone did not guarantee the intended unlink-before-injected-error sequence.
+- [x] Sort the entries returned from the already-pinned directory descriptor before processing; retain descriptor-relative open/unlink behavior and production syscall.Openat.
+- [ ] Run gofmt, focused WAL cleanup tests, and all required exact-HEAD CI gates. Latest implementation commit currently has no associated push workflow run record; do not infer validation.
+- Status: deterministic ordering fix implemented; validation pending.
