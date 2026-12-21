@@ -1490,3 +1490,11 @@
 - [x] Add a colocated regression in runtime/resource_manager_test.go: recover the primary factory panic, assert dependency cleanup exactly once, no retained entries or graph declaration, valid manager invariants, and successful reacquisition with a replacement dependency.
 - [ ] Run gofmt, focused primary-factory-panic regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
+
+
+## P10-2550 — Dependency factory panic rolls back prior dependency leases (2026-12-22)
+
+- [x] Audit the dependency acquisition loop and confirm factory panics are recovered at the resource-pool boundary before the manager rolls back already-acquired dependency leases.
+- [x] Add a colocated regression in runtime/resource_manager_test.go: panic in a later dependency factory, assert the earlier dependency is cleaned exactly once, the primary factory is never called, no graph/resource state remains, invariants hold, and a replacement acquisition succeeds.
+- [ ] Run gofmt, focused dependency-factory-panic regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (audit and regression authored; exact-HEAD execution and CI validation pending).
