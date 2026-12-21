@@ -46,8 +46,22 @@ func cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithDirectorySyncV1(
 	syncDirectory func(*os.File) error,
 	afterOpen func() error,
 ) (int, error) {
+	return cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithOpenatV1(directory, now, syncDirectory, afterOpen, syscall.Openat)
+}
+
+// openat is injected only by deterministic fault tests; production always uses syscall.Openat.
+func cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithOpenatV1(
+	directory string,
+	now time.Time,
+	syncDirectory func(*os.File) error,
+	afterOpen func() error,
+	openat func(int, string, int, uint32) (int, error),
+) (int, error) {
 	if syncDirectory == nil {
 		return 0, fmt.Errorf("WAL journal temp cleanup requires a directory sync function")
+	}
+	if openat == nil {
+		return 0, fmt.Errorf("WAL journal temp cleanup requires an openat function")
 	}
 	if now.IsZero() {
 		return 0, fmt.Errorf("WAL journal temp cleanup requires a non-zero reference time")
@@ -96,7 +110,7 @@ func cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsWithDirectorySyncV1(
 			continue
 		}
 
-		fileFD, err := syscall.Openat(fd, name, syscall.O_RDONLY|syscall.O_CLOEXEC|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+		fileFD, err := openat(fd, name, syscall.O_RDONLY|syscall.O_CLOEXEC|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 		if err != nil {
 			// A socket pathname cannot be opened as a regular file on Linux
 			// (ENXIO). It is not a journal temp and must not abort cleanup.
