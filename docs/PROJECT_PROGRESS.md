@@ -1,3 +1,11 @@
+## P10-2401 — Runtime Unit baseline triage (2026-12-21)
+
+- Go #24980 now provides real runner execution evidence: smoke, pinned Unicode, changed-Go formatting and Vet passed on ancestor `45793e8`.
+- The Unit job failed with 530 unique Runtime test failures spanning budget/reservation ownership, lazy iterator retry/cancellation, nested M pipelines, table conversion/planning, WAL recovery/process behavior and other runtime semantics.
+- Added [Issue #12](https://github.com/jilieryuyi/go-m/issues/12) for root-cause grouping and repair. No assertions were weakened and no runtime changes were made.
+- Current main `734b15e` is seven commits ahead; the intervening changes do not intentionally alter Runtime semantics. Exact-HEAD validation is still required.
+- Runner allocation has recovered for some jobs, but complete quality-gate acceptance is blocked by the Unit failures and still-running Race/Fuzz jobs.
+
 ## P10-2400 — WAL formatting gate made non-mutating (2026-12-21)
 
 - Replaced temporary formatter bot rewrite/commit/push with strict `gofmt -l` verification over seven WAL recovery files.

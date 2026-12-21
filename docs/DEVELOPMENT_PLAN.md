@@ -1,3 +1,15 @@
+## P10-2401 — Triage broad Runtime Unit failures and re-establish exact-HEAD CI baseline (2026-12-21)
+
+- [x] Inspect Go #24980 Unit job and retrieve its complete job log.
+- [x] Confirm the changed-Go formatting gate passed and isolate the failure to the Runtime package; non-Runtime packages reported successful results.
+- [x] Count 530 unique failing Runtime tests and group representative failures into budget/reservation ownership, lazy adapter retry/cancellation, nested M-source pipelines, table/schema conversion, WAL recovery/process behavior, and miscellaneous runtime semantics.
+- [x] Verify failed-run SHA `45793e8` is an ancestor of current main `734b15e`; the seven intervening commits contain docs/workflow changes plus gofmt-only WAL source normalization, not intended runtime semantic changes.
+- [x] Create Issue #12 to track systematic failure triage; link it from Issue #2 and Issue #3.
+- [ ] Reproduce representative deterministic failures on exact current main and capture Go/OS/kernel details; separate environment-sensitive WAL/process tests.
+- [ ] Group failures by shared implementation paths, repair root causes without weakening assertions, and keep tests consolidated in existing module test files.
+- [ ] Obtain full Unit, Vet, Race, configured Fuzz, Unicode and runner-smoke results on one exact HEAD.
+- Status: evidence collection and tracking complete (5/8, 63%); runtime repair and exact-HEAD acceptance remain open. No runtime behavior changed in this checkpoint.
+
 ## P10-2400 — Make WAL formatting workflow a non-mutating exact-SHA check (2026-12-21)
 
 - [x] Review the P10-2399 exact-SHA checkout change and identify detached-HEAD incompatibility with the prior bare `git push`.

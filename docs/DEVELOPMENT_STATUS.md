@@ -1,3 +1,13 @@
+## P10-2401 — Runtime Unit baseline failure triage (2026-12-21)
+
+- Go #24980 / run `50795376396`, Unit job `156756174956`, targets ancestor `45793e8c752e7d17021b9ca032a9f1fad83f69c0`.
+- Changed-Go formatting check passed; `go test -json -count=1 ./...` failed in `runtime` with 530 unique failing tests. Non-Runtime packages shown in the report completed successfully.
+- Representative failure groups: EvaluationContext budget/reservation ownership; Lazy List/Table cancellation and retry; nested M-source pipelines; table/schema/plan/conversion; WAL directory/journal/crash/process tests; other runtime semantics.
+- `go vet ./...`, pinned Unicode validation, and Runner/artifact smoke passed on that ancestor SHA. Race and fuzz jobs remained in progress at the latest poll.
+- Current main is `734b15e2fa8a50c90250b788b6572248257c8118`, seven commits ahead of the tested ancestor. Those commits are docs/workflow changes plus gofmt-only WAL formatting; no intended Runtime semantic changes. Exact-current-HEAD confirmation is still required.
+- Tracking: [Issue #12](https://github.com/jilieryuyi/go-m/issues/12). Issue #3 Lazy Table optimization remains gated until the baseline failures are understood and mandatory gates can be executed.
+- This is a real test failure, not a runner-allocation failure. Do not mark the full CI gate as passed.
+
 ## P10-2400 — WAL formatter changed to a non-mutating check (2026-12-21)
 
 - Follow-up review found that P10-2399's pinned `${{ github.sha }}` checkout leaves the workflow in detached HEAD; the prior bare `git push` would not reliably update main.
