@@ -4466,4 +4466,6 @@ See `docs/P10-2348.md`.
 
 - [x] Assert a failed retained-byte refund preserves the reservation token for retry alongside pending Equality/source ownership; after restoring the ledger, verify the retry releases the token without replaying resolved child cleanup.
 - [x] Verify closed Next preserves both pending-child and reservation-refund diagnostics before caller cancellation, caches the result without re-running cleanup, and allows later Close recovery.
-- Status: 4/6 checkpoints complete (67%); gofmt and executable validation pending.
+- [x] Verify closed Next preserves completed and retryable nested Equality plus LocalGroup source diagnostics, cancellation precedence, stable cached error identity, and independent Close retry without replay.
+- [ ] Complete gofmt, focused tests, and all mandatory exact-HEAD quality gates. CI #24705 is Pending with zero jobs and no artifacts; runner allocation/dispatch remains unresolved. Follow P10-2241 owner-side remediation; do not repeatedly rerun identical jobs or weaken gates.
+- Status: 5/6 checkpoints complete (83%); executable validation blocked by runner dispatch and remains incomplete.
