@@ -1,3 +1,10 @@
+## P10-2252 test expectation correction (2026-12-21)
+
+- Updated both publication-budget retry regressions to assert that the pending normalized row's byte reservation moves from the first EvaluationContext to the context that successfully publishes it. They also verify Close releases the original schema-index charge while preserving the published row's detached charge.
+- Latest code/test HEAD: `175001b1e86310df8d5a6cc4751a9440c7ab4b92`.
+- Push workflow #24302 (`50703864788`) is pending and has no job records at this checkpoint. Prior recent runs have been cancelled before runner jobs became available. No execution results are claimed.
+- Outstanding validation: formatting gate, focused and full Go tests, race, vet, benchmark measurements and baseline comparison.
+
 ## P10-2252 follow-up (2026-12-21)
 
 - Additional review fixed closed-iterator diagnostics so a failed pending-row reservation release remains observable from `Next` after Close.
