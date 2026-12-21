@@ -1418,3 +1418,11 @@
 - [x] Add TestResourcePoolCanceledFinalReleaseDefersCleanupUntilRetry to the existing runtime/resource_pool_test.go; verify no callback runs, pool invariants remain valid, and explicit retry completes cleanup.
 - [ ] Run gofmt, focused ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
 - Status: 3/4 checkpoints complete (implementation and colocated regression committed; exact-HEAD execution and CI validation pending).
+
+
+## P10-2541 — Isolate cleanup panics during ResourcePool.Close (2026-12-22)
+
+- [x] Audit the pool shutdown loop and confirm cleanup callbacks are panic-contained per entry, with failed entries retained for retry and later sorted entries still eligible for cleanup.
+- [x] Add a colocated regression to runtime/resource_pool_test.go: one cleanup panics during Close while a later resource still cleans successfully; the panic resource remains retryable and a later Close drains it without repeating completed cleanup.
+- [ ] Run gofmt, the focused ResourcePool regression, ResourcePool/ResourceManager tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on the exact resulting HEAD; inspect CI jobs/logs and repair actionable failures.
+- Status: 2/3 checkpoints complete (regression authored; exact-HEAD execution and CI validation pending).

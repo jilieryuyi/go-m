@@ -528,3 +528,9 @@
 - Fixed a false-success shutdown race: the final pool-close scan now treats entries that became cleanup_failed during a concurrent lease release as unfinished work.
 - Added a colocated regression proving Close reports ErrResourcePoolBusy, retains the failed resource, and a later Close successfully retries it. Existing runtime/resource_pool_test.go reused; no new test file.
 - Implementation 9622c15f; regression d4a29668. Exact-HEAD formatting, tests and CI validation pending; P10-2539: 3/4 (75%).
+
+
+## 2026-12-22 — P10-2541 ResourcePool.Close panic isolation
+
+- Added a colocated regression proving a cleanup panic is converted into a retryable failure without preventing later sorted resources from cleaning. A subsequent Close recovers the failed resource and does not repeat completed cleanup.
+- Existing runtime/resource_pool_test.go reused; no production change or new test file. Exact-HEAD validation pending; P10-2541: 2/3 (67%).

@@ -761,3 +761,11 @@
 - Added TestResourcePoolCanceledFinalReleaseDefersCleanupUntilRetry to existing runtime/resource_pool_test.go. It asserts the callback is not invoked, lease count reaches zero, the failed entry validates, and a later live-context retry cleans it exactly once.
 - Implementation commit: b9edfe2d2e68e265f504aeb50f4d133cbdbc23c4; regression commit: 3913c24b69bc079d0035ca4bb38a6ee14e55b90f; formatting commit: da5526c92aa539aad7fbc69e12acdb2a312d27ad.
 - Exact-HEAD gofmt, focused/full tests and CI validation remain pending. P10-2540: 3/4 (75%).
+
+
+## 2026-12-22 continuation — P10-2541 ResourcePool.Close panic isolation
+
+- Added TestResourcePoolCloseContainsCleanupPanicAndContinues to the existing runtime/resource_pool_test.go. It first creates retryable failures for two sorted resources, then makes the first retry panic during Close while the later resource still cleans successfully.
+- The regression verifies panic conversion to a cleanup error, retention and validation of the failed entry, successful recovery on a later Close, and exactly-once cleanup of the later resource.
+- No production code change was needed: callResourceCleanup already isolates callback panics and the Close loop continues processing subsequent entries. No new test file.
+- Exact-HEAD gofmt, focused/full tests and CI validation remain pending; P10-2541: 2/3 (67%).

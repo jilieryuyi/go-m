@@ -1610,3 +1610,76 @@ func TestResourcePoolCloseDetectsCleanupFailureFromConcurrentLeaseRelease(t *tes
 		t.Fatalf("pool invariants after retry: %v", err)
 	}
 }
+
+
+func TestResourcePoolCloseContainsCleanupPanicAndContinues(t *testing.T) {
+	pool := NewResourcePool()
+	var panicCalls, laterCalls atomic.Int32
+
+	panicLease, _, err := pool.Acquire(context.Background(), "a-panic", func(context.Context) (any, func(context.Context) error, error) {
+		return "panic-resource", func(context.Context) error {
+			switch panicCalls.Add(1) {
+			case 1:
+				return errors.New("initial panic-resource cleanup failure")
+			case 2:
+				panic("cleanup panic during pool close")
+			default:
+				return nil
+			}
+		}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	laterLease, _, err := pool.Acquire(context.Background(), "b-later", func(context.Context) (any, func(context.Context) error, error) {
+		return "later-resource", func(context.Context) error {
+			if laterCalls.Add(1) == 1 {
+				return errors.New("initial later-resource cleanup failure")
+			}
+			return nil
+		}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := panicLease.Release(context.Background()); err == nil {
+		t.Fatal("expected initial panic-resource cleanup failure")
+	}
+	if err := laterLease.Release(context.Background()); err == nil {
+		t.Fatal("expected initial later-resource cleanup failure")
+	}
+
+	err = pool.Close(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "cleanup panic during pool close") {
+		t.Fatalf("pool Close error = %v, want recovered cleanup panic", err)
+	}
+	if got := panicCalls.Load(); got != 2 {
+		t.Fatalf("panic-resource cleanup calls after Close = %d, want 2", got)
+	}
+	if got := laterCalls.Load(); got != 2 {
+		t.Fatalf("later-resource cleanup calls after panic = %d, want Close to continue and clean it", got)
+	}
+	statuses := pool.ResourceStatuses()
+	if len(statuses) != 1 || statuses[0].Key != "a-panic" || statuses[0].State != ResourcePoolEntryCleanupFailed {
+		t.Fatalf("statuses after panic-isolated Close = %+v, want only panic resource retained", statuses)
+	}
+	if err := pool.Validate(); err != nil {
+		t.Fatalf("pool invariants after panic-isolated Close: %v", err)
+	}
+
+	if err := pool.Close(context.Background()); err != nil {
+		t.Fatalf("pool Close retry after recovered panic: %v", err)
+	}
+	if got := panicCalls.Load(); got != 3 {
+		t.Fatalf("panic-resource cleanup calls after retry = %d, want 3", got)
+	}
+	if got := laterCalls.Load(); got != 2 {
+		t.Fatalf("later-resource cleanup calls after retry = %d, want no duplicate cleanup", got)
+	}
+	if stats := pool.Stats(); stats.Entries != 0 || stats.FailedCleanup != 0 {
+		t.Fatalf("pool stats after panic recovery = %+v, want fully drained", stats)
+	}
+	if err := pool.Validate(); err != nil {
+		t.Fatalf("pool invariants after panic recovery: %v", err)
+	}
+}
