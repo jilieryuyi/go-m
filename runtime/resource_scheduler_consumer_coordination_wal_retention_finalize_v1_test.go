@@ -1921,3 +1921,35 @@ func TestWALRetentionRecoveryAfterRemovalPreservesSubstitutedDirectoryV1(t *test
 		t.Fatalf("original quarantine directory should be empty after segment removal: entries=%v err=%v", entries, readErr)
 	}
 }
+
+func TestWALRetentionRecoveryProcessesMultipleSegmentsInOneQuarantineDirectoryV1(t *testing.T) {
+	dir := t.TempDir()
+	quarantineDir := filepath.Join(dir, ".wal-retention-quarantine-group")
+	if err := os.Mkdir(quarantineDir, 0700); err != nil { t.Fatal(err) }
+	payloads := [][]byte{[]byte("first selected segment"), []byte("second selected segment")}
+	segments := make([]ResourceRecoveryTaskConsumerWALSegmentV1, len(payloads))
+	for i, payload := range payloads {
+		name := fmt.Sprintf("selected-%d.wal", i+1)
+		if err := os.WriteFile(filepath.Join(quarantineDir, name), payload, 0600); err != nil { t.Fatal(err) }
+		segments[i] = ResourceRecoveryTaskConsumerWALSegmentV1{
+			ID: fmt.Sprintf("selected-%d", i+1), FileName: name,
+			ByteSize: uint64(len(payload)), SHA256: sha256.Sum256(payload),
+		}
+	}
+	for i, segment := range segments {
+		removed, err := recoverQuarantinedWALRetentionSegmentV1(
+			dir, segment, os.Rename, os.Remove, syncResourceRecoveryTaskConsumerWALDirectoryV1,
+		)
+		if err != nil || !removed {
+			t.Fatalf("recover segment %q: removed=%v err=%v", segment.ID, removed, err)
+		}
+		if i == 0 {
+			if _, err := os.Stat(filepath.Join(quarantineDir, segments[1].FileName)); err != nil {
+				t.Fatalf("recovery of first segment disturbed the second candidate: %v", err)
+			}
+		}
+	}
+	if _, err := os.Lstat(quarantineDir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("empty quarantine directory remains after all candidates recovered: %v", err)
+	}
+}
