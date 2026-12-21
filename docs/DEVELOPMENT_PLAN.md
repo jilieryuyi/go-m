@@ -28,9 +28,11 @@
 
 - [x] Review List.Buffer's explicit backing-slice growth and separate logical-item charging.
 - [x] Extend the existing `runtime/stdlib_list_buffer_budget_test.go` regression to cover three items and the full 1→2→4 capacity sequence, checking retained capacity and the combined allocation/slot budget.
-- [ ] Run the focused List.Buffer budget tests and canonical gofmt on exact main HEAD.
+- [x] Add the boundary case where the third backing allocation succeeds but the third logical-slot reservation fails; assert that the allocated 1+2+4 backing slots and first two logical slots remain accounted.
+- [x] Apply canonical gofmt to the existing test file and verify `gofmt -d` produces no diff; no new test file or production change.
+- [ ] Run the focused List.Buffer budget tests on exact main HEAD.
 - [ ] Complete Unit, Vet, Race, configured Fuzz, pinned Unicode and Runner gates on one exact HEAD; repair actionable failures without weakening assertions.
-- Status: 2/4 checkpoints complete (50%); test coverage added in the existing List.Buffer test file, execution remains CI-gated.
+- Status: 4/6 checkpoints complete (67%); boundary coverage and formatting are committed, executable acceptance remains CI-gated.
 
 ## P10-2401 — Triage broad Runtime Unit failures and re-establish exact-HEAD CI baseline (2026-12-21)
 
