@@ -5199,6 +5199,10 @@
 
 
 ## P10-2956 — Windows test-linker disk-space failure triage (2026-12-22)
+- [x] Record the latest repeat: AST and semantic test executable linking still fails and runtime package archive writing still fails with the same disk-full condition. Parser test PASS lines are only partial output; the overall command remains failed and the log is truncated.
+- [ ] Do not make package-level source changes based on this output. Require the actual PowerShell diagnostics for all filesystem free space and the effective `TEMP`, `TMP`, and `GOTMPDIR` values before another full-suite attempt; confirm the chosen temp volume is not the full C: volume.
+- [ ] After confirming sufficient free space and effective Go temp path, run `go test -p 1 ./... -count=1 -v -timeout 10s` as a lower-concurrency diagnostic, then run the exact requested command. Capture complete output rather than a truncated excerpt.
+
 - [x] Record the latest repeated failure: linker cannot extend `ast.test.exe` and `semantic.test.exe`; compiler cannot write `runtime/_pkg_.a`. Runtime test PASS lines are partial output only; the overall command still fails. The affected package names changing between attempts does not indicate package-specific defects because all failures are writes to the shared Go build workspace.
 - [ ] Verify and explicitly set Go's temporary work directory via `GOTMPDIR` as well as Windows `TEMP`/`TMP` (for example, all three to a verified spacious directory such as `D:\\GoTemp`). Confirm that the Go command actually creates `go-build*` beneath that directory; do not assume TEMP/TMP changes alone took effect in the Cygwin/Windows environment.
 - [ ] Check free space on the target volume and reduce parallel build pressure with `go test -p 1 ./... -count=1 -v -timeout 10s` for diagnosis. Once the environment is stable, rerun the exact requested command and inspect complete output.
