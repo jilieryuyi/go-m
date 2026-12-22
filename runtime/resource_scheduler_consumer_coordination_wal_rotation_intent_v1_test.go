@@ -634,11 +634,13 @@ func TestClearCommittedWALRotationIntentPostUnlinkFailuresAreDurabilityUncertain
 			// barrier. The committed Manifest was validated during fixture setup;
 			// avoid reacquiring the Windows directory-backed Manifest lock for
 			// every stage, which otherwise obscures the injected Close boundary.
-			ops.loadIntent = func(ctx context.Context, directory string) (ResourceRecoveryTaskConsumerWALRotationIntentV1, error) {
-				t.Logf("[%s] load intent enter", stage)
-				value, loadErr := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory)
-				t.Logf("[%s] load intent exit err=%v", stage, loadErr)
-				return value, loadErr
+			// Intent parsing and file-identity validation have their own
+			// coverage. This matrix targets only the post-unlink directory
+			// durability boundary, so provide the already-validated committed
+			// value instead of reopening the intent file on Windows.
+			ops.loadIntent = func(context.Context, string) (ResourceRecoveryTaskConsumerWALRotationIntentV1, error) {
+				t.Logf("[%s] use validated committed intent fixture", stage)
+				return intent, nil
 			}
 			ops.loadManifest = func(context.Context, *FileResourceRecoveryTaskConsumerWALManifestStoreV1) (ResourceRecoveryTaskConsumerWALManifestV1, error) {
 				t.Logf("[%s] load manifest fixture", stage)
