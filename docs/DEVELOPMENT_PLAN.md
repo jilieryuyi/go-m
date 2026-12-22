@@ -4267,3 +4267,13 @@
 - [ ] Obtain the complete goroutine dump for `TestWALManifestV1CASRetriesDirectorySyncAfterCommittedRename`. Static control flow has been reviewed, but the supplied timeout excerpt omits the blocking test goroutine; do not change lock semantics without identifying the blocked operation.
 - [ ] Run the complete requested Go test command and record all 17 failure names. CI remains ignored.
 - Status: cancellation-retention production fix committed; graph validation remains strict and its direct-helper test now registers the pools it models; Windows runtime verification and WAL timeout localization pending (5/8, 63%).
+
+## P10-2874 — Reconcile repeated stale ResourceManager failures and WAL cleanup timeout (2026-12-22)
+
+- [x] Re-read current `main` at `603797fa7df2f6d3ab67122c7a72d757faf3c765` and verify the cancellation cleanup guard is present in `runtime/resource_manager.go`.
+- [x] Verify `TestResourceManagerDependencyGraphReservationSurvivesConcurrentFailure` in current `runtime/resource_manager_test.go` creates both `app` and `infra` pools before direct reservation-helper calls. The reported missing-pool failure and line 677 do not match current source (the validation assertion is now later in the file).
+- [x] Inspect `TestWALManifestV1CleanupFailurePreservesPrimaryAndCleanupErrors`: the injected temp-file Sync error is returned, then deferred cleanup quarantines the owned temp file and invokes the injected remove callback. The callback returns synchronously; the excerpt does not establish which operation blocks on Windows.
+- [ ] Require the local checkout to report `git rev-parse HEAD` equal to the latest `main` SHA before treating the repeated ResourceManager diagnostics as current-source regressions.
+- [ ] Run the three named tests individually with `-timeout 30s`; capture the entire timeout output, especially the test goroutine stack after goroutine 1. Do not infer the WAL blocking operation from the truncated alarm stack.
+- [ ] After focused tests, run all ResourceManager tests and the full `go test ./... -count=1 -v -timeout 10s` suite on the Windows checkout. Record all 17 failure names; CI remains ignored.
+- Status: current-source mismatch established for the two ResourceManager diagnostics; WAL cleanup timeout inspected but not localized; no speculative production changes (3/6, 50%).
