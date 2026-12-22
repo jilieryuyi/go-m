@@ -18,6 +18,11 @@ func removeWALRetentionQuarantineDirectoryAtV1(path string, expected os.FileInfo
 	}
 	current, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
+		// Complete the parent-directory durability barrier on retries after an
+		// earlier unlink succeeded but its sync failed.
+		if syncErr := syncDirectory(filepath.Dir(path)); syncErr != nil {
+			return fmt.Errorf("WAL quarantine directory is already absent but parent sync failed; recovery state is ambiguous: %w", syncErr)
+		}
 		return nil
 	}
 	if err != nil {
