@@ -2753,3 +2753,10 @@
 - Fixed `TestWALRotationIntentV1RejectsRegressionAndIdentityMutation`. Its successful setup/phase transitions previously called the public intent saver, triggering real directory open/Sync/Close and hanging on the reported Windows run. The test now uses the existing internal file-ops seam with a deterministic directory handle. Real temp-file creation, file Sync, close, atomic rename, phase validation, regression rejection and identity-mutation rejection remain intact. Commit: b72f2d6e.
 - Rechecked the two ResourceManager tests on main: both retain the primary Lease and explicitly call `lease.Release(context.Background())` before `manager.Close`. The reported zero cleanup calls and active pools remain inconsistent with current main test source; update the local checkout before diagnosing them as current failures.
 - No Go tests/gofmt executed in this GitHub editing session. CI ignored. P10-2835: 3/4 checkpoints (75%).
+
+
+## 2026-12-22 — P10-2836 WAL cleanup cancellation test timeout
+
+- Fixed `TestRetireCompletedWALRotationCleanupV1HonorsCancellationBeforeUnlink`. Its injected `syncDir` previously invoked real `syncResourceRecoveryTaskConsumerWALDirectoryV1` before canceling, which can block in the Windows environment. The callback now cancels and returns nil, deterministically modeling cancellation immediately after the pre-unlink durability boundary. The production cancellation check remains in place before inode revalidation and unlink; real directory-sync behavior remains covered separately. Commit: 234ff327.
+- Rechecked the two ResourceManager fixtures on main: both explicitly release the primary Lease before manager.Close. Their reported zero cleanup calls/active pools remain inconsistent with current main test source and indicate a stale local checkout.
+- No Go tests/gofmt executed in this GitHub editing session. CI ignored. P10-2836: 3/4 checkpoints (75%).
