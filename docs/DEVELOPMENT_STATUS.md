@@ -1899,3 +1899,11 @@
 - Commit: `c3a97278925daa010fb821050c920ad2d602b9ab`.
 - Re-examined finalizer integration. The current operation seam exposes only path-based `removeFile`; wiring raw descriptor-relative removal directly would bypass injected remove failures. Integration is therefore gated on adding a directory-removal seam and a portable fallback rather than weakening existing regression coverage.
 - Latest observed Actions run before this commit was for ancestor `62ba776d977f9a6d1e210574242d850b01eacbb7`, still Pending with no Jobs. No local Go toolchain was run; gofmt, compile, focused tests, race, vet, fuzz, Unicode and smoke remain unverified.
+
+
+## 2026-12-22 continuation — injectable pinned WAL retirement durability test
+
+- Split the Linux empty-directory retirement entry point into the production wrapper and an internal sync-injectable implementation. The production path still syncs the pinned parent descriptor; tests can now force the post-`unlinkat` barrier to fail deterministically.
+- Added a regression in the existing Linux directory-handle test file. It verifies the injected sync error is preserved, the error explicitly describes ambiguous recovery state, and the already-unlinked directory is not recreated.
+- Commits: implementation `e57986bdfe11dc2e69e2c052bcc082785408b69d`; test `60d0d7d756b8dac8eccc6739b25302ed9b269ac1`; import correction `2b103469b65e7c10c95a58c090b3db84fbd2f581`.
+- This validates the primitive's post-unlink durability semantics only; generic finalizer integration and portable fallback remain incomplete. No local Go toolchain was run.
