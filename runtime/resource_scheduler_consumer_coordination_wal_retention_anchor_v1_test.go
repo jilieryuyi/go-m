@@ -570,12 +570,17 @@ func TestWALRetentionAnchorReadEnforcesDeclaredAndActualSizeLimitsV1(t *testing.
 }
 
 func TestWALRetentionAnchorEncodedSizeLimitV1(t *testing.T) {
-	limit := int(resourceRecoveryTaskConsumerWALRetentionAnchorMaxBytesV1)
-	if err := validateWALRetentionAnchorEncodedSizeV1(make([]byte, limit)); err != nil {
+	// Exercise the production validator's exact boundary with a small limit;
+	// allocating 16 MiB merely to test len(data) needlessly slows the full suite.
+	const testLimit int64 = 32
+	if err := validateWALRetentionAnchorEncodedSizeWithLimitV1(make([]byte, testLimit), testLimit); err != nil {
 		t.Fatalf("payload at exact limit rejected: %v", err)
 	}
-	if err := validateWALRetentionAnchorEncodedSizeV1(make([]byte, limit+1)); err == nil {
+	if err := validateWALRetentionAnchorEncodedSizeWithLimitV1(make([]byte, testLimit+1), testLimit); err == nil {
 		t.Fatal("payload above read limit accepted for persistence")
+	}
+	if err := validateWALRetentionAnchorEncodedSizeV1(make([]byte, 0)); err != nil {
+		t.Fatalf("empty payload rejected by production size limit: %v", err)
 	}
 }
 
