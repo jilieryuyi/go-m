@@ -122,7 +122,7 @@ func TestResourcePoolFactoryPanicWakesAllWaitersAndSharesRetry(t *testing.T) {
 	waiterObserved := make([]chan struct{}, waiters)
 	for i := 0; i < waiters; i++ {
 		waiterObserved[i] = make(chan struct{})
-		ctx := resourcePoolWaitObservedContext{Context: context.Background(), observed: waiterObserved[i]}
+		ctx := resourcePoolWaitObservedContext{Context: context.Background(), observed: waiterObserved[i], observedOnce: &sync.Once{}}
 		go func(ctx context.Context) {
 			lease, value, err := pool.Acquire(ctx, "panic-many-waiters", func(context.Context) (any, func(context.Context) error, error) {
 				fallbackFactories.Add(1)
@@ -172,10 +172,11 @@ func TestResourcePoolFactoryPanicWakesAllWaitersAndSharesRetry(t *testing.T) {
 type resourcePoolWaitObservedContext struct {
 	context.Context
 	observed chan struct{}
+	observedOnce *sync.Once
 }
 
 func (c resourcePoolWaitObservedContext) Done() <-chan struct{} {
-	close(c.observed)
+	c.observedOnce.Do(func() { close(c.observed) })
 	return c.Context.Done()
 }
 
@@ -205,7 +206,7 @@ func TestResourcePoolCanceledInFlightWaiterDoesNotRetryAfterFactoryPanic(t *test
 	observed := make(chan struct{})
 	waiterDone := make(chan error, 1)
 	go func() {
-		_, _, err := pool.Acquire(resourcePoolWaitObservedContext{Context: baseCtx, observed: observed}, "panic-canceled-waiter", func(context.Context) (any, func(context.Context) error, error) {
+		_, _, err := pool.Acquire(resourcePoolWaitObservedContext{Context: baseCtx, observed: observed, observedOnce: &sync.Once{}}, "panic-canceled-waiter", func(context.Context) (any, func(context.Context) error, error) {
 			fallbackFactories.Add(1)
 			return "unexpected", func(context.Context) error { return nil }, nil
 		})
