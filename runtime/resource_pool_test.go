@@ -663,6 +663,24 @@ func TestResourcePoolCloseCancellationRestoresUntouchedIdleEntry(t *testing.T) {
 	}
 }
 
+func TestResourcePoolCloseDetachesDisposedEntryWhenDependencyCleanupFails(t *testing.T) {
+	pool := NewResourcePool()
+	dependencyErr := errors.New("shared dependency cleanup failed")
+	lease, _, err := pool.Acquire(context.Background(), "disposed-parent", func(context.Context) (any, func(context.Context) error, error) {
+		return "parent", func(context.Context) error {
+			return detachedResourcePoolCleanupError(dependencyErr)
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); err == nil || !errors.Is(err, dependencyErr) {
+		t.Fatalf("Release error = %v, want dependency cleanup error", err)
+	}
+	if stats := pool.Stats(); stats.Entries != 0 || stats.FailedCleanup != 0 {
+		t.Fatalf("disposed parent retained after dependency failure: %+v", stats)
+	}
+	if err := pool.Validate(); err != nil { t.Fatalf("pool validation: %v", err) }
+}
+
 func TestResourcePoolCloseRetriesPreviouslyFailedCleanup(t *testing.T) {
 	pool := NewResourcePool()
 	var calls atomic.Int32
