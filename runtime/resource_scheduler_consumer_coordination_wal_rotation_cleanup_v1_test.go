@@ -731,7 +731,9 @@ func TestRetireCompletedWALRotationCleanupV1ConvergesAcrossProcesses(t *testing.
 	}
 
 	parentDone := make(chan error, 1)
+	parentStart := make(chan struct{})
 	go func() {
+		<-parentStart
 		deadline := time.Now().Add(10 * time.Second)
 		for {
 			fence, acquireErr := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
@@ -771,6 +773,7 @@ func TestRetireCompletedWALRotationCleanupV1ConvergesAcrossProcesses(t *testing.
 		_ = cmd.Process.Kill()
 		t.Fatal(err)
 	}
+	close(parentStart)
 	if err := <-childDone; err != nil {
 		t.Fatalf("retirement subprocess failed: %v; stdout=%s stderr=%s", err, stdout.String(), stderr.String())
 	}
