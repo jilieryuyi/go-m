@@ -3007,3 +3007,18 @@ Refactored the existing test to create the committed Manifest and intent fixture
 No production WAL behavior changed in this iteration. M callback tracing confirmed the key gap: `Thunk.Force` resets successful evaluation to Pending if cancellation is observed at publication, while callback deferral is intentionally excluded from nested thunk publication. The next production fix must identify the callback expression's owner thunk and scope publication permission to that owner; globally honoring the deferral counter in all thunk publication would weaken lazy-field cancellation semantics.
 
 No local Go execution or gofmt was available. Focused and full tests remain unverified; no pass is claimed. CI ignored.
+
+
+## 2026-12-22 — P10-2943 exact WAL intent retry
+
+Latest report: the Group aggregation and nested TransformRows callback replay failures remain. The visible WAL timeout moved to `TestWALRotationIntentV1RetriesAfterDirectorySyncUncertainty`.
+
+The WAL retry test exposed a protocol inefficiency: after Rename succeeds and the directory Sync fails, the next exact retry loaded the already-visible same-phase intent and then created another temp file and renamed it over the destination. Since Rename is the visibility point and the retry has identical immutable identity, phase, and timestamp, republishing is unnecessary; only the directory durability barrier needs to be retried. Replacing an existing file also introduces avoidable platform-specific rename behavior on Windows.
+
+Changed `saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1`: an exact same-phase/same-timestamp retry now opens the directory, Syncs and Closes it, and returns the existing durability-uncertain classification if that barrier fails. It does not create a temp file or rename. Identity immutability, phase monotonicity, timestamp checks, pre-operation cancellation, and error causes remain enforced.
+
+Updated the existing retry test to inject failures for temp creation and Rename during the retry, proving that the retry completes solely through the durability barrier. Updated its explanatory comment. No new test file.
+
+M callback investigation: Group and TransformRows already wrap callback invocations in scoped post-cancellation deferral. The missing publication is inside a nested thunk; the explicit regression test `TestThunkDoesNotInheritCallbackCompletionDeferral` requires ordinary lazy thunks to remain retryable after cancellation. A valid fix must mark the actual stateful callback-owner thunk, not simply let every Force inherit the context deferral. That owner has not yet been conclusively identified; no M production change made.
+
+No local Go execution or gofmt was available. WAL retry and full Windows tests remain unverified. CI ignored.
