@@ -31,12 +31,18 @@ func removeWALRetentionQuarantineDirectoryAtV1(path string, expected os.FileInfo
 		}
 	}()
 	return handle.removeEmptyDirectoryWithSync(name, expected, func() error {
-		// Keep the existing injected path-based durability seam, then always
-		// sync the pinned descriptor. The latter is authoritative if the parent
-		// pathname was replaced after the descriptor was opened.
-		if err := syncDirectory(parent); err != nil {
-			return err
+		// Keep the existing injected path-based durability seam, but do not let
+		// its failure suppress the authoritative pinned-descriptor sync. The
+		// parent pathname may have been replaced, or the path-based barrier may
+		// fail independently while the original directory remains syncable.
+		pathSyncErr := syncDirectory(parent)
+		pinnedSyncErr := handle.sync()
+		if pathSyncErr != nil {
+			pathSyncErr = fmt.Errorf("sync WAL quarantine parent path: %w", pathSyncErr)
 		}
-		return handle.sync()
+		if pinnedSyncErr != nil {
+			pinnedSyncErr = fmt.Errorf("sync pinned WAL quarantine parent: %w", pinnedSyncErr)
+		}
+		return errors.Join(pathSyncErr, pinnedSyncErr)
 	})
 }
