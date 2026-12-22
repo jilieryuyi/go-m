@@ -574,53 +574,60 @@ func TestClearCommittedWALRotationIntentRemoveFailurePreservesIntent(t *testing.
 }
 
 func TestClearCommittedWALRotationIntentPostUnlinkFailuresAreDurabilityUncertain(t *testing.T) {
+	// Build the durable committed fixture once. Reopening the Manifest store
+	// and replaying three atomic intent publications for every fault stage
+	// needlessly multiplies Windows lock/directory-handle latency under the
+	// package's short 10-second test timeout.
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "wal.manifest.json"))
+	if err != nil { t.Fatal(err) }
+	store.syncDirectory = func(string) error { return nil }
+	store.lockDirectorySync = func(string) error { return nil }
+	setupOps := defaultWALRotationIntentFileOpsV1()
+	setupOps.openDir = func(string) (walRotationIntentDirectoryV1, error) {
+		return walRotationIntentTestDirectoryV1{}, nil
+	}
+	source, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	intent := testWALRotationIntentV1(t)
+	// Keep this test focused on post-unlink directory durability. Ownership
+	// tombstone cleanup has separate lifecycle-lock coverage.
+	intent.ActiveCreationToken = ""
+	target := source
+	target.Generation = source.Generation + 1
+	target.Segments = append(append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), source.Segments...), intent.Sealed)
+	target.ActiveSegmentID = intent.NextActiveSegmentID
+	target.ActiveFileName = intent.NextActiveFileName
+	target.ActiveFirstSequence = intent.Sealed.LastSequence + 1
+	intent.SourceGeneration = source.Generation
+	intent.TargetGeneration = target.Generation
+	intent.SourceManifestHash, err = WALManifestDigestV1(source)
+	if err != nil { t.Fatal(err) }
+	intent.TargetManifestHash, err = WALManifestDigestV1(target)
+	if err != nil { t.Fatal(err) }
+	if err := store.CompareAndSwap(ctx, source.Generation, target); err != nil { t.Fatal(err) }
+	saveIntent := func(next ResourceRecoveryTaskConsumerWALRotationIntentV1) error {
+		return saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, next, setupOps)
+	}
+	intent.Phase = ResourceRecoveryTaskConsumerWALRotationPreparedV1
+	if err := saveIntent(intent); err != nil { t.Fatal(err) }
+	intent.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
+	intent.UpdatedAt = intent.CreatedAt.Add(time.Second)
+	if err := saveIntent(intent); err != nil { t.Fatal(err) }
+	intent.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
+	intent.UpdatedAt = intent.CreatedAt.Add(2*time.Second)
+	if err := saveIntent(intent); err != nil { t.Fatal(err) }
+	committedBytes, err := json.Marshal(intent)
+	if err != nil { t.Fatal(err) }
+	intentPath := filepath.Join(dir, ".wal-rotation.intent.json")
+
 	for _, stage := range []string{"open", "sync", "close", "sync-close"} {
 		t.Run(stage, func(t *testing.T) {
-			ctx := context.Background()
-			dir := t.TempDir()
-			store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "wal.manifest.json"))
-			if err != nil { t.Fatal(err) }
-			// The test targets post-unlink durability uncertainty below. Keep
-			// manifest fixture setup independent of platform directory fsync;
-			// dedicated Manifest and intent-writer tests retain real durability
-			// coverage.
-			store.syncDirectory = func(string) error { return nil }
-			store.lockDirectorySync = func(string) error { return nil }
-			setupOps := defaultWALRotationIntentFileOpsV1()
-			setupOps.openDir = func(string) (walRotationIntentDirectoryV1, error) {
-				return walRotationIntentTestDirectoryV1{}, nil
-			}
-			source, err := store.Load(ctx)
-			if err != nil { t.Fatal(err) }
-			intent := testWALRotationIntentV1(t)
-			// Keep this test focused on post-unlink directory durability. The
-			// ownership tombstone protocol has separate lifecycle-lock coverage.
-			intent.ActiveCreationToken = ""
-			target := source
-			target.Generation = source.Generation + 1
-			target.Segments = append(append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), source.Segments...), intent.Sealed)
-			target.ActiveSegmentID = intent.NextActiveSegmentID
-			target.ActiveFileName = intent.NextActiveFileName
-			target.ActiveFirstSequence = intent.Sealed.LastSequence + 1
-			intent.SourceGeneration = source.Generation
-			intent.TargetGeneration = target.Generation
-			intent.SourceManifestHash, err = WALManifestDigestV1(source)
-			if err != nil { t.Fatal(err) }
-			intent.TargetManifestHash, err = WALManifestDigestV1(target)
-			if err != nil { t.Fatal(err) }
-			if err := store.CompareAndSwap(ctx, source.Generation, target); err != nil { t.Fatal(err) }
-			saveIntent := func(next ResourceRecoveryTaskConsumerWALRotationIntentV1) error {
-				return saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, next, setupOps)
-			}
-			intent.Phase = ResourceRecoveryTaskConsumerWALRotationPreparedV1
-			if err := saveIntent(intent); err != nil { t.Fatal(err) }
-			intent.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
-			intent.UpdatedAt = intent.CreatedAt.Add(time.Second)
-			if err := saveIntent(intent); err != nil { t.Fatal(err) }
-			intent.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
-			intent.UpdatedAt = intent.CreatedAt.Add(2*time.Second)
-			if err := saveIntent(intent); err != nil { t.Fatal(err) }
-
+			// Clearing unlinks the intent even when the subsequent directory
+			// durability barrier fails. Recreate the same already-committed
+			// fixture directly; publication fault behavior is covered elsewhere.
+			if err := os.WriteFile(intentPath, committedBytes, 0600); err != nil { t.Fatal(err) }
 			injected := fmt.Errorf("injected %s failure", stage)
 			ops := defaultWALRotationIntentFileOpsV1()
 			ops.openDir = func(string) (walRotationIntentDirectoryV1, error) {
@@ -634,15 +641,13 @@ func TestClearCommittedWALRotationIntentPostUnlinkFailuresAreDurabilityUncertain
 			if !errors.Is(got, ErrResourceRecoveryTaskConsumerWALRotationIntentClearDurabilityUncertainV1) {
 				t.Fatalf("expected post-unlink durability uncertainty, got %v", got)
 			}
-			if stage != "sync-close" && !errors.Is(got, injected) { t.Fatalf("injected cause lost: %v", got) }
-			if stage == "sync-close" && !errors.Is(got, injected) { t.Fatalf("joined sync/close cause lost: %v", got) }
-			if _, err := os.Stat(filepath.Join(dir, ".wal-rotation.intent.json")); !errors.Is(err, os.ErrNotExist) {
+			if !errors.Is(got, injected) { t.Fatalf("injected cause lost: %v", got) }
+			if _, err := os.Stat(intentPath); !errors.Is(err, os.ErrNotExist) {
 				t.Fatalf("intent should be unlinked despite uncertain directory durability: %v", err)
 			}
 		})
 	}
 }
-
 
 func TestWALRotationIntentNextUpdatedAtSurvivesClockRollback(t *testing.T) {
 	previous := time.Date(2026, 12, 7, 12, 0, 0, 0, time.FixedZone("UTC+8", 8*60*60))
