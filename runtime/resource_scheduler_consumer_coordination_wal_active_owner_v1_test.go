@@ -122,7 +122,7 @@ func TestWALActiveCreationOwnerV1FailedInstallPreservesReplacementPath(t *testin
 		dir, "active-replaced.wal", token, openFile, lstatFile, os.Remove,
 		syncResourceRecoveryTaskConsumerWALDirectoryV1,
 	)
-	if err == nil || !strings.Contains(err.Error(), "write sidecar") {
+	if err == nil || !strings.Contains(err.Error(), "injected sidecar write failure") {
 		t.Fatalf("expected write failure, got %v", err)
 	}
 	got, readErr := os.ReadFile(path)
