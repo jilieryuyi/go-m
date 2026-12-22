@@ -344,7 +344,9 @@ func TestWALRetentionAnchorV1RecoversAtomicPublicationFailures(t *testing.T) {
 				return &injectedWALRetentionAnchorTempFileV1{File: file, failPoint: failurePoint}, nil
 			}
 			renameFile := func(oldPath, newPath string) error {
-				if failurePoint == "rename" { return errors.New("injected anchor rename failure") }
+				if failurePoint == "rename" && filepath.Base(newPath) == ".wal-retention.anchor.json" {
+					return errors.New("injected anchor publication rename failure")
+				}
 				return os.Rename(oldPath, newPath)
 			}
 			syncDirectory := func(directory string) error {
@@ -434,6 +436,14 @@ func TestWALRetentionAnchorV1DoesNotPublishOrRemoveReplacedTempFile(t *testing.T
 	lstatCalls := 0
 	renameCalls := 0
 	replacement := []byte("replacement owned by another process")
+	replacementIdentityPath := filepath.Join(dir, "identity-reference")
+	if err := os.WriteFile(replacementIdentityPath, []byte("distinct inode"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	replacementInfo, err := os.Lstat(replacementIdentityPath)
+	if err != nil {
+		t.Fatal(err)
+	}
 	createTemp := func(directory, pattern string) (walRetentionAnchorTempFileV1, error) {
 		file, createErr := os.CreateTemp(directory, pattern)
 		if createErr != nil {
@@ -446,7 +456,9 @@ func TestWALRetentionAnchorV1DoesNotPublishOrRemoveReplacedTempFile(t *testing.T
 		lstatCalls++
 		if lstatCalls == 2 {
 			// Replace the pathname after the original identity was captured,
-			// but before the atomic rename ownership check.
+			// but before the atomic rename ownership check. Return the identity
+			// of a distinct, simultaneously existing file so the assertion does
+			// not depend on filesystem file-ID reuse after unlink/rename.
 			original := tempPath + ".owned"
 			if renameErr := os.Rename(tempPath, original); renameErr != nil {
 				return nil, renameErr
@@ -454,6 +466,10 @@ func TestWALRetentionAnchorV1DoesNotPublishOrRemoveReplacedTempFile(t *testing.T
 			if writeErr := os.WriteFile(tempPath, replacement, 0600); writeErr != nil {
 				return nil, writeErr
 			}
+			return replacementInfo, nil
+		}
+		if lstatCalls > 2 {
+			return replacementInfo, nil
 		}
 		return os.Lstat(path)
 	}
@@ -535,17 +551,21 @@ func TestWALRetentionAnchorTempCleanupQuarantinesReplacementV1(t *testing.T) {
 
 
 func TestWALRetentionAnchorReadEnforcesDeclaredAndActualSizeLimitsV1(t *testing.T) {
-	limit := resourceRecoveryTaskConsumerWALRetentionAnchorMaxBytesV1
+	const testLimit int64 = 5
 
-	if _, err := readWALRetentionAnchorBytesV1(strings.NewReader("small"), limit+1); err == nil {
+	if _, err := readWALRetentionAnchorBytesWithLimitV1(strings.NewReader("small"), testLimit+1, testLimit); err == nil {
 		t.Fatal("oversized declared anchor was accepted")
 	}
 
-	// Simulate a file that grows after Stat: the declared size is valid, but
-	// the reader exposes one byte beyond the configured bound.
-	growing := strings.NewReader(strings.Repeat("x", int(limit+1)))
-	if _, err := readWALRetentionAnchorBytesV1(growing, 0); err == nil {
+	// Simulate growth after Stat with a small injected limit. The test covers
+	// the same extra-byte boundary without allocating the production 16 MiB cap.
+	growing := strings.NewReader("123456")
+	if _, err := readWALRetentionAnchorBytesWithLimitV1(growing, 0, testLimit); err == nil {
 		t.Fatal("anchor growth beyond the read limit was accepted")
+	}
+	atLimit, err := readWALRetentionAnchorBytesWithLimitV1(strings.NewReader("12345"), testLimit, testLimit)
+	if err != nil || string(atLimit) != "12345" {
+		t.Fatalf("payload at exact read limit rejected: data=%q err=%v", atLimit, err)
 	}
 }
 
