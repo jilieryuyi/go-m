@@ -1858,11 +1858,23 @@ func TestWALRetentionQuarantineCleanupPreservesSubstitutedDirectoryV1(t *testing
 }
 
 
+func requireWALRetentionTestSymlinkSupportV1(t *testing.T, directory, target string) {
+	t.Helper()
+	probe := filepath.Join(directory, ".wal-symlink-capability-probe")
+	if err := os.Symlink(target, probe); err != nil {
+		t.Skipf("symlink creation unavailable on this platform: %v", err)
+	}
+	if err := os.Remove(probe); err != nil {
+		t.Fatalf("remove symlink capability probe: %v", err)
+	}
+}
+
 func TestWALRetentionRecoveryCleanupPreservesSubstitutedEmptyDirectoryV1(t *testing.T) {
 	dir := t.TempDir()
+	externalDir := t.TempDir()
+	requireWALRetentionTestSymlinkSupportV1(t, dir, externalDir)
 	quarantineDir := filepath.Join(dir, ".wal-retention-quarantine-empty")
 	originalDir := filepath.Join(dir, "original-empty-quarantine")
-	externalDir := t.TempDir()
 	if err := os.Mkdir(quarantineDir, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -1874,7 +1886,7 @@ func TestWALRetentionRecoveryCleanupPreservesSubstitutedEmptyDirectoryV1(t *test
 				return err
 			}
 			if err := os.Symlink(externalDir, quarantineDir); err != nil {
-				t.Skipf("symlink creation unavailable on this platform: %v", err)
+				return err
 			}
 			// The original directory sync succeeded immediately before the
 			// adversarial replacement; do not sync through the new symlink.
@@ -1911,9 +1923,10 @@ func TestWALRetentionRecoveryCleanupPreservesSubstitutedEmptyDirectoryV1(t *test
 
 func TestWALRetentionRecoveryAfterRemovalPreservesSubstitutedDirectoryV1(t *testing.T) {
 	dir := t.TempDir()
+	externalDir := t.TempDir()
+	requireWALRetentionTestSymlinkSupportV1(t, dir, externalDir)
 	quarantineDir := filepath.Join(dir, ".wal-retention-quarantine-candidate")
 	originalDir := filepath.Join(dir, "original-quarantine-candidate")
-	externalDir := t.TempDir()
 	if err := os.Mkdir(quarantineDir, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -1939,7 +1952,7 @@ func TestWALRetentionRecoveryAfterRemovalPreservesSubstitutedDirectoryV1(t *test
 				return err
 			}
 			if err := os.Symlink(externalDir, quarantineDir); err != nil {
-				t.Skipf("symlink creation unavailable on this platform: %v", err)
+				return err
 			}
 		}
 		return nil
