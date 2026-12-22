@@ -1679,8 +1679,8 @@ func TestWALManifestV1LockReleaseJoinsOwnershipRefusalAndHandleCloseError(t *tes
 	}
 	closeErr := errors.New("injected owned lock handle close failure")
 	closeCalls := 0
-	got := releaseWALManifestLockWithOpsV1(lockPath, ownedInfo, func(string) (os.FileInfo, error) {
-		return os.Lstat(replacedPath)
+	got := releaseWALManifestLockWithOpsV1(lockPath, ownedInfo, func(path string) (os.FileInfo, error) {
+		return os.Lstat(path)
 	}, func() error {
 		closeCalls++
 		return closeErr
