@@ -5047,3 +5047,14 @@
 - [ ] Run focused post-unlink durability test and full Windows suite. No local Go runner is available; no pass is claimed.
 - [ ] Continue exact callback-expression thunk owner tracing. `Thunk.Force` explicitly resets successful work to Pending when host cancellation is observed at publication; current callback deferral intentionally does not apply to nested thunks. Identify and mark only the callback expression's owning thunk, not arbitrary lazy fields or arguments.
 - Status: WAL test fixture setup cost reduced; production durability semantics unchanged. M callback replay failures unresolved. CI ignored.
+
+
+## P10-2943 — Make exact WAL intent retries durability-only (2026-12-22)
+
+- [x] Refresh report: the two M callback replay failures persist; the visible WAL timeout moved to `TestWALRotationIntentV1RetriesAfterDirectorySyncUncertainty`.
+- [x] Trace the WAL retry protocol: after the first Rename succeeds but directory Sync is uncertain, the exact same phase/identity/timestamp is already visible. Repeating temp-file creation and Rename is unnecessary; only the directory durability barrier remains incomplete.
+- [x] Change same-phase exact retries to reopen and Sync/Close the directory without rewriting the authoritative intent. Preserve immutable identity checks, phase monotonicity, timestamp validation, cancellation checks, and durability-uncertain error wrapping.
+- [x] Extend the existing retry test so temp creation and Rename fail if called during the exact durability-only retry. Verify the already-visible phase remains loadable.
+- [ ] Run focused WAL retry test and full Windows suite. No local Go runner is available; no pass is claimed.
+- [ ] Continue tracing the nested TransformRows callback's actual thunk owner. Keep `TestThunkDoesNotInheritCallbackCompletionDeferral` semantics intact; do not make callback deferral global.
+- Status: WAL retry path changed and regression assertion added; M callback replay remains unresolved. CI ignored.
