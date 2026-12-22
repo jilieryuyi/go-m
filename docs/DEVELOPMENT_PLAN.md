@@ -4288,3 +4288,14 @@
 - [ ] Locate and verify `TestDeepTypeGraphOperationsAreStackSafe` against the exact local HEAD; this test name is not present in the current `main` tree, so do not modify semantic algorithms based on the truncated report.
 - [ ] Re-run the full suite with the requested 10s timeout after focused tests; separately use a longer timeout to distinguish total-suite duration from a genuinely blocked test. CI remains ignored.
 - Status: ResourceManager test expectation corrected to preserve existing failure diagnostics; WAL and deep-type timeout localization pending (3/7, 43%).
+
+## P10-2876 — Force lazy table row inside M try and reconcile stale cleanup report (2026-12-22)
+
+- [x] Verify `Table.ToRecords` is intentionally lazy: `ToRecordsWithContext` returns a cached list generator, and `tableRecordsListState.next` does not run until a list item is requested.
+- [x] Fix `TestMSourceTryCatchesStructuredErrorFromLazyTableColumn` to evaluate `List.First(Table.ToRecords(...))` inside `try`. This forces the generated row while the try expression is active, testing structured M error capture without changing the lazy Table.ToRecords contract.
+- [x] Verify current `runtime/resource_manager_test.go` contains the corrected `TestResourceManagerCloseRetriesUntouchedFailedCleanupAfterCancellation`; the reported `...UntouchedPending...` name is absent and therefore comes from an older checkout.
+- [x] Inspect WAL retention anchor save flow: load/validate current anchor, create temp file, capture temp identity, write+sync+close, recheck ownership, atomic rename, then sync directory. The report omits the blocked goroutine frame, so no individual filesystem operation can yet be identified as the timeout cause.
+- [ ] Run the focused M try test and renamed ResourceManager test on the synchronized Windows checkout.
+- [ ] Run `TestWALRetentionAnchorV1PersistsAndAdvancesChain` alone with `-timeout 30s`; if it still times out, provide the full dump including goroutine 1 and the test goroutine (not only the alarm goroutine).
+- [ ] Run the complete requested suite and capture all 15 failure names. CI remains ignored.
+- Status: M try regression test corrected to respect lazy list evaluation; ResourceManager diagnostic confirmed stale; WAL timeout remains unlocalized (4/7, 57%).

@@ -28,13 +28,16 @@ func TestMSourceTryCatchesStructuredErrorFromLazyTableColumn(t *testing.T) {
 	if err := environment.Define("source", TableValue(source)); err != nil {
 		t.Fatal(err)
 	}
-	program, diagnostics := parser.Parse(`try Table.ToRecords(
+	// Table.ToRecords is deliberately lazy. List.First forces the first
+	// row while still inside try, so the generated column's structured error
+	// crosses the try boundary instead of being deferred to a later consumer.
+	program, diagnostics := parser.Parse(`try List.First(Table.ToRecords(
 		Table.AddColumn(
 			source,
 			"computed",
 			each error Error.Record("DataFormat.Error", "bad computed value", [id = [id]])
 		)
-	)`)
+	))`)
 	if len(diagnostics) != 0 {
 		t.Fatalf("parse M source: %v", diagnostics)
 	}
