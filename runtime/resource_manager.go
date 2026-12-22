@@ -302,11 +302,15 @@ func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName,
 			cleanupMu.Unlock()
 			dependencyErr := releaseDependencies(cleanupCtx)
 			m.recordAudit("cleanup-finished", poolName, key, owner, dependencyErr)
-			// Keep the primary entry as the retry handle while any dependency
-			// cleanup is still failing. Although the primary callback has
-			// completed, this wrapper still owns the dependency leases and is
-			// responsible for releasing them. primaryCleaned prevents repeating
-			// the successful primary callback on a later retry.
+			// A primary whose dependency is shared by another declaration can
+			// be detached after its own cleanup; the manager's committed graph
+			// remains the retry route for that shared dependency. For an
+			// exclusively owned dependency, retain this primary as the retry
+			// handle so nested cleanup failures propagate through every ancestor.
+			// primaryCleaned prevents repeating a successful primary callback.
+			if dependencyErr != nil && m.hasSharedDependency(primaryNode) {
+				return detachedResourcePoolCleanupError(dependencyErr)
+			}
 			return dependencyErr
 		}
 		return value, cleanup, factoryErr
@@ -351,6 +355,27 @@ func (m *ResourceManager) primaryCleanupRetained(poolName, key string) bool {
 	for _, status := range pool.ResourceStatuses() {
 		if status.Key == key && status.State == ResourcePoolEntryCleanupFailed {
 			return true
+		}
+	}
+	return false
+}
+
+// hasSharedDependency reports whether any dependency of primary is also
+// declared by another primary. Committed declarations remain in the graph
+// after a parent entry is disposed, which is intentional: that graph is the
+// recovery route for a dependency shared by multiple parents.
+func (m *ResourceManager) hasSharedDependency(primary resourceNode) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for dependency := range m.dependencies[primary] {
+		owners := 0
+		for _, targets := range m.dependencies {
+			if _, ok := targets[dependency]; ok {
+				owners++
+				if owners > 1 {
+					return true
+				}
+			}
 		}
 	}
 	return false

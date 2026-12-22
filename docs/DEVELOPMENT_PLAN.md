@@ -4213,3 +4213,13 @@
 - [ ] Run the two ResourceManager regressions, the shared-dependency retry/Close tests, and the WAL intent directory-failure subtests on the same Windows checkout. Capture the complete goroutine stack if sync-close still times out; do not weaken the durability assertions or replace the real temp-file Sync without evidence.
 - [ ] Run go test ./... -count=1 -v -timeout 10s after focused tests; CI results are ignored. Capture all 22 failure names and the executed git rev-parse HEAD if failures remain.
 - Status: source/test correction and static WAL boundary trace complete; executable verification unavailable from this GitHub editing session (4/6, 67%). CI ignored.
+
+
+## P10-2869 — Preserve shared-dependency detachment while retaining exclusive parent retry chains (2026-12-22)
+
+- [x] Cross-check all colocated ResourceManager contracts after P10-2868: exclusive dependency failures (including panic and nested middle/leaf chains) require the parent retry handle to remain; shared dependency failures intentionally detach disposed parents and recover through the committed dependency graph.
+- [x] Refine the production rule: use the existing committed graph to detect whether a primary's dependency is declared by multiple parents. Retain the primary on exclusive dependency failure; return the detached-cleanup marker only when the dependency is shared.
+- [x] Restore the existing shared-dependency regression's one-entry expectation. Keep all coverage in runtime/resource_manager_test.go; no new test file.
+- [ ] Run exclusive dependency retry/panic/nested tests, shared dependency retry/Close tests, and WAL intent durability-uncertain subtests on the same Windows checkout.
+- [ ] Run the full requested Go test command locally and classify all reported failures. CI results remain ignored.
+- Status: ownership policy reconciled against both exclusive and shared dependency contracts; source/test changes committed, executable verification pending (3/5, 60%). WAL timeout remains unlocalized without the complete goroutine stack.
