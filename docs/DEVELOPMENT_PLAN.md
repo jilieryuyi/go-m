@@ -4137,3 +4137,13 @@
 - [ ] Run the focused WAL cleanup test and full `go test ./... -count=1 -v -timeout 10s` locally; CI results remain excluded.
 - Status: source-level reconciliation complete; no additional code change is justified because both reported defects are already fixed on main. Runtime verification remains pending (4/6, 67%).
 - Verified code commit: e636f7bf90a2ad29978ec6a744d155bf3eb6bb17.
+
+## P10-2862 — WAL cleanup compile report repeated after prior main fix (2026-12-22)
+
+- [x] Reconcile the repeated diagnostics against the actual current main blob: the previous declaration/field fixes were present, while the reported source line numbers match a stale checkout without those changes.
+- [x] Remove reliance on a function-scoped `err` in the subprocess retention-fence retry loop by using a short-scoped `acquireErr` and `acquiredFence` per iteration.
+- [x] Make the cleanup fixture's ownership token explicit via `activeCreationToken := intent.ActiveCreationToken`; the nonexistent `NextActiveCreationToken` is not used.
+- [x] Keep changes in the existing WAL cleanup test file; no production schema changes and no new test files.
+- [ ] Synchronize the test checkout to the latest main commit and rerun the reported Go test command; local runtime execution is not available through this GitHub editing session.
+- Status: hardened source fixes committed to main; repeated diagnostics still indicate the tested checkout is stale. Runtime verification pending (4/5, 80%).
+- Commits: `3e38e3cb`, `a8af40a2`.
