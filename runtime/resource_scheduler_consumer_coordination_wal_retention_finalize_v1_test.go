@@ -2339,6 +2339,98 @@ func TestWALRetentionFinalizeV1RecoversSourceMovedAfterVerifiedReadBeforeIdentit
 }
 
 
+
+func TestWALRetentionFinalizeV1RejectsDifferentInodeWithMatchingContentAtIdentityRecheck(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	data, err := MarshalResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{
+		Sequence: 1, Payload: []byte("matching content on a different inode must not recover"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "recheck-different-inode", FileName: "recheck-disappeared.wal",
+		FirstSequence: 1, LastSequence: 1, FrameCount: 1,
+		ByteSize: uint64(len(data)), SHA256: sha256.Sum256(data), SealedAt: now,
+	}
+	writeRetentionSegmentForFinalizeTestV1(t, dir, segment, data)
+
+	manifest := NewResourceRecoveryTaskConsumerWALManifestV1()
+	manifest.Generation = 2
+	if err := store.persist(manifest); err != nil {
+		t.Fatal(err)
+	}
+	intent := ResourceRecoveryTaskConsumerWALRetentionIntentV1{
+		Version: resourceRecoveryTaskConsumerWALRetentionIntentVersionV1,
+		RetentionID: "ret-recheck-different-inode",
+		Phase: ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1,
+		StreamID: "stream", SourceManifestGeneration: 1, TargetManifestGeneration: 2,
+		CheckpointThroughSequence: 1, CheckpointRevision: 4, SnapshotRevision: 5,
+		ProofHash: [32]byte{11}, Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{segment},
+		CreatedAt: now, UpdatedAt: now,
+	}
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil {
+		t.Fatal(err)
+	}
+
+	sourcePath := filepath.Join(dir, segment.FileName)
+	var recheckCalls int
+	injectedLstat := func(path string) (os.FileInfo, error) {
+		if filepath.Clean(path) == filepath.Clean(sourcePath) {
+			recheckCalls++
+			if recheckCalls == 1 {
+				quarantineDir := filepath.Join(dir, ".wal-retention-quarantine-race")
+				if err := os.Mkdir(quarantineDir, 0700); err != nil {
+					t.Fatalf("create simulated crash quarantine: %v", err)
+				}
+				heldPath := filepath.Join(dir, "held-original.wal")
+				if err := os.Rename(sourcePath, heldPath); err != nil {
+					t.Fatalf("move original verified inode aside: %v", err)
+				}
+				// Recreate identical bytes under the expected quarantine name,
+				// but deliberately use a different inode.
+				if err := os.WriteFile(filepath.Join(quarantineDir, segment.FileName), data, 0600); err != nil {
+					t.Fatalf("write same-content replacement candidate: %v", err)
+				}
+				return nil, os.ErrNotExist
+			}
+		}
+		return os.Lstat(path)
+	}
+	err = finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsAndLstatV1(
+		ctx, dir, store, os.Rename, os.Remove, func(string) error { return nil }, nil, injectedLstat,
+	)
+	if err == nil || !strings.Contains(err.Error(), "does not match the previously verified source identity") {
+		t.Fatalf("same-content different inode must be rejected, got %v", err)
+	}
+	if recheckCalls != 1 {
+		t.Fatalf("injected final source recheck calls=%d, want exactly one", recheckCalls)
+	}
+	got, err := LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Phase != ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1 {
+		t.Fatalf("identity mismatch advanced intent phase to %q", got.Phase)
+	}
+	heldPath := filepath.Join(dir, "held-original.wal")
+	if _, err := os.Lstat(heldPath); err != nil {
+		t.Fatalf("original verified inode should remain untouched: %v", err)
+	}
+	candidatePath := filepath.Join(dir, ".wal-retention-quarantine-race", segment.FileName)
+	candidateData, err := os.ReadFile(candidatePath)
+	if err != nil || !bytes.Equal(candidateData, data) {
+		t.Fatalf("same-content replacement candidate should be preserved: data=%q err=%v", candidateData, err)
+	}
+}
+
+
 func TestWALRetentionFinalizeV1RejectsUnaccountedSourceDisappearanceAtIdentityRecheck(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
