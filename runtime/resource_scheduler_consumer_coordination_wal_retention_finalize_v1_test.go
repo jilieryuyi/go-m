@@ -2106,3 +2106,53 @@ func TestWALRetentionRecoveryRetriesAfterQuarantineUnlinkSyncFailureV1(t *testin
 		t.Fatalf("empty quarantine survived successful retry: %v", entries)
 	}
 }
+
+
+func TestWALRetentionRecoveryUsesDirectoryRetirementOperationSeamV1(t *testing.T) {
+	dir := t.TempDir()
+	quarantineDir := filepath.Join(dir, ".wal-retention-quarantine-empty")
+	if err := os.Mkdir(quarantineDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	expected, err := os.Lstat(quarantineDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "directory-retirement-seam", FileName: "not-present.wal",
+	}
+	injectedErr := errors.New("injected directory retirement failure")
+	calls := 0
+	removeDirectory := func(path string, got os.FileInfo, syncDirectory func(string) error) error {
+		calls++
+		if path != quarantineDir || !os.SameFile(expected, got) {
+			t.Fatalf("unexpected retirement target path=%q info=%v", path, got)
+		}
+		if err := syncDirectory(filepath.Dir(path)); err != nil {
+			return err
+		}
+		return injectedErr
+	}
+	found, err := recoverQuarantinedWALRetentionSegmentV1(
+		dir, segment, os.Rename, os.Remove,
+		syncResourceRecoveryTaskConsumerWALDirectoryV1, removeDirectory,
+	)
+	if found || !errors.Is(err, injectedErr) || calls != 1 {
+		t.Fatalf("directory retirement seam not honored: found=%v calls=%d err=%v", found, calls, err)
+	}
+	if _, err := os.Lstat(quarantineDir); err != nil {
+		t.Fatalf("injected retirement failure must preserve quarantine: %v", err)
+	}
+
+	found, err = recoverQuarantinedWALRetentionSegmentV1(
+		dir, segment, os.Rename, os.Remove,
+		syncResourceRecoveryTaskConsumerWALDirectoryV1,
+		removeWALRetentionQuarantineDirectoryAtV1,
+	)
+	if found || err != nil {
+		t.Fatalf("retry with platform retirement operation failed: found=%v err=%v", found, err)
+	}
+	if _, err := os.Lstat(quarantineDir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("successful retry should retire quarantine directory: %v", err)
+	}
+}
