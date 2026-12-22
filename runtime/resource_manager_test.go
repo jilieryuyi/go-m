@@ -1221,10 +1221,10 @@ func TestResourceManagerCloseRetriesFailedSharedParentWithoutRepeatingSiblingCle
 			}, nil
 		},
 	}
-	_, _, err := manager.AcquireWithDependencies(context.Background(), "apps", "failing", "failing-owner", []ResourceDependency{dependency},
+	failingLease, _, err := manager.AcquireWithDependencies(context.Background(), "apps", "failing", "failing-owner", []ResourceDependency{dependency},
 		func(context.Context) (any, func(context.Context) error, error) {
 			return "failing", func(context.Context) error {
-				if failingPrimaryCleanupCalls.Add(1) == 1 {
+				if failingPrimaryCleanupCalls.Add(1) <= 2 {
 					return errors.New("primary cleanup temporarily unavailable")
 				}
 				return nil
@@ -1233,7 +1233,7 @@ func TestResourceManagerCloseRetriesFailedSharedParentWithoutRepeatingSiblingCle
 	if err != nil {
 		t.Fatalf("acquire failing primary: %v", err)
 	}
-	_, _, err = manager.AcquireWithDependencies(context.Background(), "apps", "successful", "successful-owner", []ResourceDependency{dependency},
+	successfulLease, _, err := manager.AcquireWithDependencies(context.Background(), "apps", "successful", "successful-owner", []ResourceDependency{dependency},
 		func(context.Context) (any, func(context.Context) error, error) {
 			return "successful", func(context.Context) error {
 				successfulPrimaryCleanupCalls.Add(1)
@@ -1244,12 +1244,24 @@ func TestResourceManagerCloseRetriesFailedSharedParentWithoutRepeatingSiblingCle
 		t.Fatalf("acquire successful primary: %v", err)
 	}
 
+	// Close reports active leases as Busy; release the caller-owned leases so
+	// this test exercises retryable cleanup failures rather than leaked leases.
+	if err := failingLease.Release(context.Background()); err == nil || !strings.Contains(err.Error(), "primary cleanup temporarily unavailable") {
+		t.Fatalf("initial failing-parent release = %v, want primary cleanup failure", err)
+	}
+	if err := successfulLease.Release(context.Background()); err != nil {
+		t.Fatalf("release successful sibling before Close: %v", err)
+	}
+	if got := failingPrimaryCleanupCalls.Load(); got != 1 {
+		t.Fatalf("failing primary cleanup calls before Close = %d, want 1", got)
+	}
+
 	firstCloseErr := manager.Close(context.Background())
 	if firstCloseErr == nil || !strings.Contains(firstCloseErr.Error(), "primary cleanup temporarily unavailable") {
 		t.Fatalf("first Close error = %v, want primary cleanup failure", firstCloseErr)
 	}
-	if got := failingPrimaryCleanupCalls.Load(); got != 1 {
-		t.Fatalf("failing primary cleanup calls after first Close = %d, want 1", got)
+	if got := failingPrimaryCleanupCalls.Load(); got != 2 {
+		t.Fatalf("failing primary cleanup calls after first Close = %d, want 2", got)
 	}
 	if got := successfulPrimaryCleanupCalls.Load(); got != 1 {
 		t.Fatalf("successful primary cleanup calls after first Close = %d, want 1", got)
@@ -1264,8 +1276,8 @@ func TestResourceManagerCloseRetriesFailedSharedParentWithoutRepeatingSiblingCle
 	if err := manager.Close(context.Background()); err != nil {
 		t.Fatalf("second Close after primary cleanup recovery: %v", err)
 	}
-	if got := failingPrimaryCleanupCalls.Load(); got != 2 {
-		t.Fatalf("failing primary cleanup calls after recovery = %d, want 2", got)
+	if got := failingPrimaryCleanupCalls.Load(); got != 3 {
+		t.Fatalf("failing primary cleanup calls after recovery = %d, want 3", got)
 	}
 	if got := successfulPrimaryCleanupCalls.Load(); got != 1 {
 		t.Fatalf("successful sibling cleanup repeated by Close retry = %d, want 1", got)
