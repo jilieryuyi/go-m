@@ -5058,3 +5058,15 @@
 - [ ] Run focused WAL retry test and full Windows suite. No local Go runner is available; no pass is claimed.
 - [ ] Continue tracing the nested TransformRows callback's actual thunk owner. Keep `TestThunkDoesNotInheritCallbackCompletionDeferral` semantics intact; do not make callback deferral global.
 - Status: WAL retry path changed and regression assertion added; M callback replay remains unresolved. CI ignored.
+
+
+## P10-2944 — Trace nested callback-cell publication and grouped WAL recovery timeout (2026-12-22)
+
+- [x] Refresh main and capture the new report: both M callback replay assertions remain; the visible WAL timeout moved to `TestWALRetentionRecoveryStopsAtCorruptGroupedCandidateV1`.
+- [x] Trace the nested M pipeline: `Table.TransformColumns` is the inner stateful cell callback owner; `Table.TransformRows` forces its source row while reading the transformed table. The TransformColumns iterator already defers cancellation through its own field-index commit.
+- [x] Confirm the missing publication boundary is below the iterator's direct callback return: `Thunk.Force` still unconditionally discards a successful evaluator result if its host context is canceled before publication. A broad change would violate the ordinary-lazy-thunk retry contract.
+- [ ] Add an explicit owner-scoped publication capability for the thunk that represents a stateful callback result; preserve ordinary lazy record fields and function arguments as cancellation-scoped. Add regression coverage in existing M/callback test files.
+- [x] Inspect the WAL retention executor's recovery path and candidate proof flow. The supplied timeout stack is truncated before any blocked operation; the exact test source was not located in the visible WAL retention test files, so no lock or recovery behavior was changed speculatively.
+- [ ] Obtain the complete goroutine dump or locate the exact grouped-candidate fixture and isolate the slow stage before changing WAL recovery.
+- [ ] Run focused tests and full Windows suite when a Go runner is available.
+- Status: callback owner boundary identified more narrowly, but production fix is not yet implemented. WAL timeout root cause remains unconfirmed. CI ignored.
