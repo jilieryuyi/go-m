@@ -1061,32 +1061,36 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 	// owned by work that will observe the closed primary pool and roll back.
 	// Do not report that expected, self-draining shutdown race as a Close
 	// failure; unrelated active leases and cleanup failures remain errors.
-	hasPendingDependencyAcquisition := false
+	pendingDependencyPools := make(map[string]bool)
+	pendingPrimaryPools := make(map[string]bool)
 	m.mu.Lock()
-	for _, reservations := range m.dependencyReservations {
-		if reservations > 0 {
-			hasPendingDependencyAcquisition = true
-			break
+	for primary, reservations := range m.dependencyReservations {
+		if reservations == 0 {
+			continue
+		}
+		pendingPrimaryPools[primary.pool] = true
+		pendingDependencyPools[primary.pool] = true
+		for dependency := range m.dependencies[primary] {
+			pendingDependencyPools[dependency.pool] = true
 		}
 	}
 	m.mu.Unlock()
-	hasCreatingPoolEntry := false
-	if hasPendingDependencyAcquisition {
-		for _, item := range pools {
-			if item.pool.Stats().Creating > 0 {
-				hasCreatingPoolEntry = true
-				break
-			}
-		}
-	}
-	allFailuresBusy := true
-	for _, name := range poolOrder {
-		if err := latestFailures[name]; err != nil && !errors.Is(err, ErrResourcePoolBusy) {
-			allFailuresBusy = false
+	hasCreatingPrimary := false
+	for _, item := range pools {
+		if pendingPrimaryPools[item.name] && item.pool.Stats().Creating > 0 {
+			hasCreatingPrimary = true
 			break
 		}
 	}
-	if hasPendingDependencyAcquisition && hasCreatingPoolEntry && allFailuresBusy {
+	allFailuresArePendingDependencyBusy := true
+	for _, name := range poolOrder {
+		if err := latestFailures[name]; err != nil &&
+			(!errors.Is(err, ErrResourcePoolBusy) || !pendingDependencyPools[name]) {
+			allFailuresArePendingDependencyBusy = false
+			break
+		}
+	}
+	if hasCreatingPrimary && allFailuresArePendingDependencyBusy {
 		return nil
 	}
 
