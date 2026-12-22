@@ -2578,3 +2578,12 @@
 - Committed-intent retirement test now creates legal Prepared → ManifestPublished → FilesRemoved → Committed history through the injected directory-sync seam. Directory fsync cost is excluded from setup; the retirement sync failure and successful retry remain the behavior under test.
 - No production code changed and no new test files added. Go tests/gofmt were not executable in this GitHub-only session; no pass is claimed. CI results intentionally ignored.
 - P10-2790: code/test changes complete; 4/5 checkpoints (80%), runtime verification pending.
+
+
+## 2026-12-22 — P10-2791 WAL identity race determinism and rotation cleanup test setup
+
+- Manifest store gained an optional identity-comparison seam for deterministic race testing; production behavior falls back to os.SameFile. The test now injects a mismatched opened identity and verifies fail-closed rejection without relying on post-rename FileInfo stability.
+- Anchor cleanup test now uses its injected Lstat operation to report a distinct pre-existing file identity at the quarantine path. The actual quarantined inode is left untouched and verified after cleanup refusal.
+- Rotation cleanup fixture uses no-op directory sync only for setup writes and manifest lock release; the cleanup tombstone persistence and failing intent unlink under test still use their real paths. This reduces unrelated fsync cost within the 10-second package timeout.
+- No new test files. Go tests/gofmt were not run in this GitHub-only session; no pass claimed. CI ignored.
+- P10-2791: 3/4 checkpoints complete (75%), runtime validation pending.
