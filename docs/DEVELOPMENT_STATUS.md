@@ -2569,3 +2569,12 @@
 - P10-2789: fixture changes committed; 3/5 checkpoints complete (60%), timeout localization and runtime validation pending.
 
 - Follow-up: updated the preserved-file assertion path after renaming the original quarantine directory aside, so the test checks the retained file at its actual new location.
+
+
+## 2026-12-22 — P10-2790 WAL replacement fixtures and retirement retry isolation
+
+- Manifest Lstat/open replacement fixture now uses the FileInfo captured before rename while both distinct files exist. This preserves a deterministic distinct-inode oracle on Windows/Cygwin; the production post-open identity check remains unchanged.
+- Anchor cleanup test now replaces the quarantined regular-file pathname after moving the owned inode aside. It verifies fail-closed refusal and preservation of both the unexpected replacement and the original file without directory unlink behavior.
+- Committed-intent retirement test now creates legal Prepared → ManifestPublished → FilesRemoved → Committed history through the injected directory-sync seam. Directory fsync cost is excluded from setup; the retirement sync failure and successful retry remain the behavior under test.
+- No production code changed and no new test files added. Go tests/gofmt were not executable in this GitHub-only session; no pass is claimed. CI results intentionally ignored.
+- P10-2790: code/test changes complete; 4/5 checkpoints (80%), runtime verification pending.
