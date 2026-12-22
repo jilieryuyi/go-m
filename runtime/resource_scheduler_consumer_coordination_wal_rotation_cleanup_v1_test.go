@@ -569,14 +569,40 @@ func TestRetireCompletedWALRotationCleanupV1RequiresSidecarRemovedAndExactManife
 func TestRetireCompletedWALRotationCleanupV1IsIdempotentAfterDurableRemoval(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
-	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-	if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil {
+	store, intent, _ := committedTokenBoundRotationForCleanupTestV1(t, dir)
+
+	// Start from the durable terminal cleanup state. The executor's
+	// Prepared -> SidecarRemoved transition is covered separately; this test
+	// focuses on tombstone unlink durability and replay after removal.
+	record := ResourceRecoveryTaskConsumerWALRotationCleanupV1{
+		Version:             walRotationCleanupRecordVersionV1,
+		RotationID:          intent.RotationID,
+		Phase:               ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1,
+		TargetGeneration:    intent.TargetGeneration,
+		ActiveFileName:      intent.NextActiveFileName,
+		ActiveCreationToken: intent.ActiveCreationToken,
+		TargetManifestHash:  intent.TargetManifestHash,
+	}
+	recordData, err := json.Marshal(record)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
+	if err := os.WriteFile(walRotationCleanupRecordPathV1(dir), recordData, 0600); err != nil {
 		t.Fatal(err)
 	}
-	beforeDigest, err := WALManifestDigestV1(manifest)
+	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(ownerPath); err != nil {
+		t.Fatal(err)
+	}
+
+	before, err := store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	beforeDigest, err := WALManifestDigestV1(before)
 	if err != nil {
 		t.Fatal(err)
 	}
