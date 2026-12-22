@@ -2126,12 +2126,14 @@ func TestResourceManagerValidateChecksPoolsAndDependencyGraph(t *testing.T) {
 	manager.mu.Lock()
 	manager.dependencies[resourceNode{pool: "alpha", key: "a"}] = map[resourceNode]struct{}{{pool: "beta", key: "b"}: {}}
 	manager.dependencyDeclared[resourceNode{pool: "alpha", key: "a"}] = true
+	manager.dependencyCommitted[resourceNode{pool: "alpha", key: "a"}] = true
 	manager.mu.Unlock()
 	if err := manager.Validate(); err != nil { t.Fatalf("valid manager: %v", err) }
 
 	manager.mu.Lock()
 	manager.dependencies[resourceNode{pool: "beta", key: "b"}] = map[resourceNode]struct{}{{pool: "alpha", key: "a"}: {}}
 	manager.dependencyDeclared[resourceNode{pool: "beta", key: "b"}] = true
+	manager.dependencyCommitted[resourceNode{pool: "beta", key: "b"}] = true
 	manager.mu.Unlock()
 	if err := manager.Validate(); err == nil { t.Fatal("Validate accepted cyclic dependency graph") }
 }
