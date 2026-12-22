@@ -3845,3 +3845,12 @@
 - [ ] Run gofmt and both focused ResourceManager tests, then the runtime package with a package-appropriate timeout. No local Go runner is available in this GitHub editing session; execution is not claimed. CI ignored by request.
 - [ ] Reconcile the supplied WAL replaced-tombstone timeout against latest main: P10-2828 already removed nested lifecycle-lock acquisition from that focused test, and P10-2829 isolated the completed-tombstone unit test. Re-run the exact focused test from the updated checkout before changing production locking.
 - Status: test fixture correction committed; executable validation and WAL timeout reproduction pending (3/5, 60%).
+
+
+## P10-2831 — Isolate WAL retirement barrier-count test from platform directory fsync (2026-12-22)
+
+- [x] Reconcile the new `TestRetireCompletedWALRotationCleanupV1SyncsWhenTombstoneAlreadyDisappeared` timeout. Its injected `syncDir` callback incremented a counter and then invoked the real platform directory flush twice; this test only asserts that pre/post retirement barriers are requested, while the real filesystem barrier has separate coverage. On Windows the unrelated directory flush can stall the 10-second package test deadline.
+- [x] Replace the callback body with a deterministic no-op while retaining the exact call-count assertion (two barriers). The retirement implementation still invokes the callback at both durability boundaries; platform-specific flush behavior remains covered separately.
+- [x] Reconfirm current main contains P10-2830's lease-preserving ResourceManager test fixtures. The newly supplied callback-count-zero and active-pool failures correspond to the pre-P10-2830 test body; the committed main test explicitly releases the lease before Close and expects the four-step retry sequence / three-step recovery sequence.
+- [ ] Run gofmt, the three focused tests, and runtime package tests from a checkout containing current main. No local Go test runner is available in this GitHub editing session; execution is not claimed. CI ignored by request.
+- Status: source-level fixes committed; executable validation pending (3/4, 75%).
