@@ -1468,3 +1468,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Added an injectable final-path identity check behind the unchanged existing operation wrapper, retaining `os.Lstat` as the production implementation.
 - Added a deterministic regression that moves the verified WAL inode into Quarantine exactly between content verification and final identity recheck, then verifies recovery completes and commits without leaving quarantine directories.
 - Commits: `b0e2871` seam; `da9398c` regression. P10-2727: 3/4 (75%). gofmt, executable tests and exact-HEAD CI remain pending.
+
+
+## 2026-12-22 — WAL final identity recheck hardening
+
+- Closed a follow-on correctness gap: final-path disappearance after a successful read now requires a positively identified, verified quarantine candidate. An empty scan no longer silently counts an unexplained disappearance as completed deletion.
+- Added a negative regression proving the intent remains ManifestPublished when no quarantine evidence exists, complementing the positive moved-inode recovery regression.
+- Commits: `e5cb4b9`, `346e0e8`. Runtime test execution and exact-HEAD CI remain unverified.
