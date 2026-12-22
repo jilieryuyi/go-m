@@ -3139,3 +3139,14 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - P10-2959 progress: classify recurrence 1/1 (100%); environment remediation 0/1; exact full-suite verification 0/1. The blocker remains unresolved because no PowerShell disk/temp diagnostics or confirmation of a successful temp-volume relocation has been provided.
 - Next action: provide `Get-PSDrive -PSProvider FileSystem`, `$env:TEMP`, `$env:TMP`, `$env:GOTMPDIR`, and `go env GOCACHE GOTMPDIR` from the same PowerShell session used for testing. After selecting a volume with sufficient free space, create a dedicated directory and set `$env:GOTMPDIR`, `$env:TEMP`, and `$env:TMP` to it in that session; verify the values and free space before retrying the exact full-suite command. Do not delete active Go work directories during a running build. `go test -p 1 ./... -count=1 -v -timeout 10s` may be used as a diagnostic for peak concurrent disk pressure, but cannot fix a volume that is already full.
 - Existing M callback replay and WAL cleanup work remains pending until builds can complete. Continue placing related tests in their existing module test files.
+
+
+
+## 2026-12-22 — P10-2960: parser/semantic/runtime disk-full recurrence
+
+- The latest exact full-suite report again fails during Windows build output creation: the linker cannot truncate `parser.test.exe` and `semantic.test.exe`, and the compiler cannot write the runtime package archive under `$WORK`. All errors explicitly report insufficient disk space.
+- The failing package names continue to move between AST, parser, lexer, and semantic while runtime archive writes also fail. This pattern remains consistent with exhaustion of a shared Go temporary/build volume, not a demonstrated package-specific source defect. The displayed AST PASS tests are partial output and do not make the overall command successful.
+- No source or test code changed; no assertions were weakened; no new test file was created. CI results ignored as requested.
+- P10-2960 progress: recurrence classification 1/1 (100%); environment remediation 0/1; exact full-suite verification 0/1. The previously requested PowerShell volume and temp-directory diagnostics remain unavailable, so the effective location of Go's `$WORK` directory and its free capacity are still unverified.
+- Required next action remains to provide, from the same PowerShell session used for testing: `Get-PSDrive -PSProvider FileSystem`, the values of `$env:TEMP`, `$env:TMP`, `$env:GOTMPDIR`, and `go env GOCACHE GOTMPDIR`. Then move Go temporary work to a confirmed roomy volume, verify the effective path, and rerun the exact full-suite command. A serial `-p 1` run can reduce concurrent peak usage but cannot compensate for insufficient total free space.
+- M callback replay and WAL cleanup investigations remain pending until a full build/test run is possible. Keep related tests in their existing module test files.
