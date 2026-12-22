@@ -5263,3 +5263,16 @@
 - [ ] Fix only confirmed causes; preserve exactly-once assertions, cleanup/accounting checks, and the existing colocated test-file structure.
 - [ ] Run focused tests and the exact full command `go test ./... -count=1 -v -timeout 10s`; CI results remain explicitly ignored.
 - Status: failure-summary reconciliation 1/1 (100%); operator-side checkpoint inspection 3/3 (100%); callback context/thunk root cause 0/1; WAL blocking-frame isolation 0/1; omitted failure classification 0/3; confirmed fixes 0/3; focused verification 0/3; full-suite verification 0/1. No production change or passing test is claimed.
+
+## P10-2968 — Isolate retained iterator ownership and Windows WAL lock wait (2026-12-22)
+
+- [x] Reconcile repeated report: six failures total; same three visible failures as P10-2967; three omitted failures and complete timeout stack still unavailable.
+- [x] Trace `Table.TransformRows` ownership: its list-generator closure opens the table iterator once and retains the iterator, pending row, and pending result across transient errors. `invokeTableIteratorNext` directly calls `Next` and does not close the iterator. `listGeneratorData.itemWithCacheBudget` resets the producer claim on transient cancellation rather than terminally closing the generator. Therefore a plain cancellation return should not, by itself, recreate the inner iterator.
+- [x] Reconfirm `TransformColumns.Next` commits `field.Value` and increments `fieldIndex` before its post-callback cancellation check; its working-set defer releases only its own reservation and does not clear the field checkpoint on transient cancellation.
+- [x] Reconfirm Group streaming's `pendingAggregationValue` is set before restoring callback-completion deferral. Blocking Group similarly inserts the result into its resume map before observing cancellation.
+- [x] Inspect the Windows WAL lock path: the non-Linux writer lifecycle gate is intentionally a no-op; the coordination lock uses O_EXCL, pinned file identity, closes its descriptor before unlink, and revalidates the path. The manifest lock is a per-operation lock directory, not a lifetime lock held by a reopened store. The visible code does not prove a lock inversion or stale lock; complete blocked goroutine frames remain necessary.
+- [ ] Instrument or isolate the actual M evaluation owner that recreates/re-forces the callback despite retained iterator checkpoints; trace the callback's EvaluationContext and thunk identities through Table.Group and TransformColumns.
+- [ ] Add one regression in existing Runtime test files for the confirmed owner/context handoff; no speculative cache or broad cancellation bypass.
+- [ ] Isolate the WAL test by adding phase-level diagnostics or a bounded operation context only after identifying which lock/phase blocks; preserve the production timeout and durability semantics.
+- [ ] Classify the three omitted tests; fix confirmed causes; run focused tests and the exact full suite. Ignore CI.
+- Status: retained iterator/callback checkpoint inspection 4/4 (100%); M owner recreation/context root cause 0/1; WAL wait-frame isolation 0/1; omitted failures 0/3; confirmed fixes 0/3; focused verification 0/3; full-suite verification 0/1. No production changes or passing tests claimed.
