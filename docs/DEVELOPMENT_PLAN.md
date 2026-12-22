@@ -4126,3 +4126,14 @@
 - [ ] Run the focused WAL cleanup/convergence tests and go test ./... -count=1 -v -timeout 10s against the updated Windows checkout. CI results are intentionally ignored.
 - Status: compile defects corrected and committed directly to main; executable local verification remains pending (4/5, 80%).
 - Commit: e636f7bf90a2ad29978ec6a744d155bf3eb6bb17
+
+## P10-2861 — Reconcile repeated WAL cleanup compile report with main (2026-12-22)
+
+- [x] Re-fetch the current main version of runtime/resource_scheduler_consumer_coordination_wal_rotation_cleanup_v1_test.go after the repeated compiler report.
+- [x] Verify the subprocess helper declares `var err error` immediately after the retention-fence variable, before all three reported uses.
+- [x] Verify the terminal cleanup fixture uses `intent.ActiveCreationToken`; no `NextActiveCreationToken` reference remains in the file.
+- [x] Inspect commit e636f7bf90a2ad29978ec6a744d155bf3eb6bb17 and confirm its diff contains both exact fixes.
+- [ ] Update/synchronize the local Windows checkout to the latest main commit before rerunning the requested command; the repeated diagnostics correspond to a checkout that does not contain the already-committed fixes.
+- [ ] Run the focused WAL cleanup test and full `go test ./... -count=1 -v -timeout 10s` locally; CI results remain excluded.
+- Status: source-level reconciliation complete; no additional code change is justified because both reported defects are already fixed on main. Runtime verification remains pending (4/6, 67%).
+- Verified code commit: e636f7bf90a2ad29978ec6a744d155bf3eb6bb17.
