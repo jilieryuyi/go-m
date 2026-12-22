@@ -2960,3 +2960,17 @@ WAL inspection facts:
 M callback inspection reconfirms that `Thunk.Force` correctly resets an in-flight thunk after host cancellation unless its exact evaluation context is within the callback completion deferral. Closure body evaluation itself is direct, but a compiled/interpreted body can force nested expression thunks. The exact owner of the callback-expression thunk has not yet been identified; broad publication bypasses would risk caching ordinary lazy fields after cancellation.
 
 No production code or test assertions changed in this checkpoint. No local Go tests or gofmt were run; no passing result is claimed. CI ignored. Next work: localize the WAL fixture stage using complete goroutine output/stage markers, and trace the callback expression thunk to a narrow owner-scoped publication boundary.
+
+
+## 2026-12-22 — P10-2939 latest failure follow-up
+
+Latest user report: six failures remain. M Group and nested TransformRows callback replay are unchanged (2 calls instead of 1). The WAL timeout is now `TestWALRotationIntentV1AtomicPersistenceFaultMatrix/create`.
+
+Source trace:
+- The test injects `ops.createTemp` to return an error immediately for the `create` case. Its `ops.loadIntent` returns the known fixture directly, and its `ops.openDir` returns a deterministic test directory, so the injected create callback and post-publication directory sync are not plausible blocking sites.
+- Before reaching that injection, the subtest independently saves its initial Prepared intent using default `os.CreateTemp`, temp-file Stat/Chmod/Write/Sync/Close, Lstat identity checks, Rename, and the injected deterministic directory Sync/Close. The test report's truncated stack shows only that the subtest was active; it does not show whether setup reached the injected callback.
+- Initial missing-intent detection calls `openVerifiedRegularWALFileV1`, whose implementation is a single Lstat followed by immediate error return when the file is absent. No retry loop or wait is present there.
+- Therefore the present evidence does not establish a defect in the production `createTemp` error path. The next required diagnostic is a complete Windows goroutine dump or short stage markers around fixture setup and the injected callback.
+- The callback publication issue remains unresolved. `Thunk.Force` deliberately resets canceled evaluations to Pending; its comment limits completion deferral to a callback's direct result and owner-state commit. The precise nested expression thunk and its owner still need to be identified.
+
+No production code, tests, or assertions changed in this checkpoint. No local Go execution or gofmt was possible; no test pass is claimed. CI ignored.
