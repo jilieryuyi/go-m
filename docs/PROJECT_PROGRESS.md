@@ -1397,3 +1397,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 
 - Added a finalizer-level injected directory-retirement failure case to the existing grouped WAL test suite; the test checks retryable empty quarantine evidence and successful retry through the public finalizer.
 - Commit: `9ea8641`. Exact-head Go workflow `50931638681` is pending with no jobs exposed; local Go validation is unavailable because repository checkout could not be fetched in this environment.
+
+
+## 2026-12-22 — WAL pinned-parent sync error-path hardening
+
+- Fixed Linux quarantine retirement so path-based sync failure no longer short-circuits the pinned-parent sync attempt. Errors from both durability barriers are retained.
+- Added a parent-path replacement regression covering the failure path.
+- Commits: `954c494`, `aa2d13f`.
+- gofmt/build/test/Race/Vet and CI remain pending.
