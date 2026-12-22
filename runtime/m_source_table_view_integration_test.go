@@ -422,8 +422,8 @@ func TestMSourceTableViewOnSortFailurePreservesDefaultComparer(t *testing.T) {
 
 func TestMSourceTableViewOnSortRejectsIncompatibleSchemaAndFallsBack(t *testing.T) {
 	source := `let
-		base = Table.FromRecords({[id = 2], [id = 1]}, type table [id = number]),
-		wrong = Table.FromRecords({[id = "wrong schema"]}, type table [id = text]),
+		base = Table.FromColumns({{2, 1}}, type table [id = number]),
+		wrong = Table.FromColumns({{"wrong schema"}}, type table [id = text]),
 		view = Table.View(base, [OnSort = (criteria as list) => wrong])
 	in
 		Table.First(Table.Sort(view, {{"id", Order.Ascending}}))[id]`
