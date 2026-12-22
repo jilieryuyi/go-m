@@ -123,15 +123,10 @@ func (noOpWALRotationIntentDirectoryForTestV1) Close() error { return nil }
 func committedTokenBoundRotationForCleanupTestV1(t *testing.T, dir string) (*FileResourceRecoveryTaskConsumerWALManifestStoreV1, ResourceRecoveryTaskConsumerWALRotationIntentV1, ResourceRecoveryTaskConsumerWALManifestV1) {
 	t.Helper()
 	ctx := context.Background()
-	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "wal.manifest.json"))
-	if err != nil { t.Fatal(err) }
-	// This helper prepares durable logical state for cleanup tests. Keep its
-	// unrelated directory fsyncs out of the 10s package-wide test budget; the
-	// individual durability tests inject and assert their own sync failures.
-	store.syncDirectory = func(string) error { return nil }
-	store.lockDirectorySync = func(string) error { return nil }
-	source, err := store.Load(ctx)
-	if err != nil { t.Fatal(err) }
+	// Start from the canonical empty manifest value rather than opening and
+	// locking a store merely to read its just-initialized contents. This
+	// fixture tests cleanup behavior, not manifest initialization/CAS.
+	source := NewResourceRecoveryTaskConsumerWALManifestV1()
 	intent := testWALRotationIntentV1(t)
 	// The generic intent fixture writes its sealed segment into a private
 	// temporary directory. Recreate the exact bytes in this fixture's WAL
@@ -164,7 +159,12 @@ func committedTokenBoundRotationForCleanupTestV1(t *testing.T, dir string) (*Fil
 	if err != nil { t.Fatal(err) }
 	intent.TargetManifestHash, err = WALManifestDigestV1(target)
 	if err != nil { t.Fatal(err) }
-	if err := store.CompareAndSwap(ctx, source.Generation, target); err != nil { t.Fatal(err) }
+	// Persist only the final validated target snapshot. The manifest CAS,
+	// initialization, and atomic writer contracts have dedicated tests; this
+	// cleanup fixture should not pay for an unrelated lock/temp/fsync cycle.
+	manifestData, err := json.Marshal(target)
+	if err != nil { t.Fatal(err) }
+	if err := os.WriteFile(filepath.Join(dir, "wal.manifest.json"), manifestData, 0600); err != nil { t.Fatal(err) }
 	// The cleanup tests validate ownership and recovery transitions, not the
 	// independent active-segment/sidecar durability writers.
 	if err := os.WriteFile(filepath.Join(dir, intent.NextActiveFileName), nil, 0600); err != nil { t.Fatal(err) }
@@ -179,6 +179,12 @@ func committedTokenBoundRotationForCleanupTestV1(t *testing.T, dir string) (*Fil
 	intentData, err := json.Marshal(intent)
 	if err != nil { t.Fatal(err) }
 	if err := os.WriteFile(filepath.Join(dir, ".wal-rotation.intent.json"), intentData, 0600); err != nil { t.Fatal(err) }
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "wal.manifest.json"))
+	if err != nil { t.Fatal(err) }
+	// Avoid unrelated directory durability barriers in this logical-state
+	// fixture; dedicated manifest durability tests exercise the real barriers.
+	store.syncDirectory = func(string) error { return nil }
+	store.lockDirectorySync = func(string) error { return nil }
 	return store, intent, target
 }
 
