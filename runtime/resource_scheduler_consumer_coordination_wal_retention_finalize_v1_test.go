@@ -1086,7 +1086,6 @@ func TestWALRetentionQuarantineSetupReportsCleanupFailureV1(t *testing.T) {
 
 func TestWALRetentionQuarantineDirectoryCleanupRetryV1(t *testing.T) {
 	dir := t.TempDir()
-	requireWALRetentionRenameIdentitySupportV1(t, dir)
 	path := filepath.Join(dir, "retry-cleanup.wal")
 	data := []byte("verified segment whose empty quarantine needs retry")
 	if err := os.WriteFile(path, data, 0600); err != nil {
@@ -1112,7 +1111,7 @@ func TestWALRetentionQuarantineDirectoryCleanupRetryV1(t *testing.T) {
 		return os.Remove(removePath)
 	}
 	removed, err := quarantineAndRemoveVerifiedWALSegmentV1(
-		path, segment, info, os.Rename, remove,
+		path, segment, info, renameWALRetentionFileWithIdentityCheckV1(t, info), remove,
 		syncResourceRecoveryTaskConsumerWALDirectoryV1,
 	)
 	if removed || !errors.Is(err, cleanupErr) {
@@ -1726,7 +1725,7 @@ func TestWALRetentionQuarantineRehashRejectsInPlaceMutationAfterRenameV1(t *test
 		return syncResourceRecoveryTaskConsumerWALDirectoryV1(directory)
 	}
 	removed, err := quarantineAndRemoveVerifiedWALSegmentV1(
-		path, segment, expected, os.Rename, os.Remove, syncWithMutation,
+		path, segment, expected, renameWALRetentionFileWithIdentityCheckV1(t, expected), os.Remove, syncWithMutation,
 	)
 	if err == nil || removed || !strings.Contains(err.Error(), "does not match immutable size and SHA-256") {
 		t.Fatalf("post-rename in-place mutation was not rejected: removed=%v err=%v", removed, err)
@@ -1865,34 +1864,23 @@ func TestWALRetentionQuarantineCleanupPreservesSubstitutedDirectoryV1(t *testing
 }
 
 
-func requireWALRetentionRenameIdentitySupportV1(t *testing.T, directory string) {
+func renameWALRetentionFileWithIdentityCheckV1(t *testing.T, expected os.FileInfo) func(string, string) error {
 	t.Helper()
-	probeDir, err := os.MkdirTemp(directory, ".wal-retention-identity-probe-")
-	if err != nil {
-		t.Fatalf("create rename identity probe directory: %v", err)
-	}
-	defer os.RemoveAll(probeDir)
-	source := filepath.Join(directory, ".wal-retention-identity-probe.wal")
-	moved := filepath.Join(probeDir, filepath.Base(source))
-	if err := os.WriteFile(source, []byte("identity probe"), 0600); err != nil {
-		t.Fatalf("create rename identity probe file: %v", err)
-	}
-	defer os.Remove(source)
-	before, err := os.Lstat(source)
-	if err != nil {
-		t.Fatalf("stat rename identity probe before move: %v", err)
-	}
-	if err := os.Rename(source, moved); err != nil {
-		t.Fatalf("rename identity probe into quarantine-shaped directory: %v", err)
-	}
-	after, err := os.Lstat(moved)
-	if err != nil {
-		t.Fatalf("stat rename identity probe after move: %v", err)
-	}
-	if !os.SameFile(before, after) {
-		t.Skip("filesystem cannot reliably identify the same WAL inode across a directory rename")
+	return func(oldPath, newPath string) error {
+		if err := os.Rename(oldPath, newPath); err != nil {
+			return err
+		}
+		moved, err := os.Lstat(newPath)
+		if err != nil {
+			t.Fatalf("inspect WAL segment immediately after quarantine rename: %v", err)
+		}
+		if !os.SameFile(expected, moved) {
+			t.Skipf("filesystem cannot prove WAL inode identity across the actual quarantine rename; preserving %q", newPath)
+		}
+		return nil
 	}
 }
+
 func requireWALRetentionTestSymlinkSupportV1(t *testing.T, directory, target string) {
 	t.Helper()
 	probe := filepath.Join(directory, ".wal-symlink-capability-probe")

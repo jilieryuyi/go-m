@@ -3515,3 +3515,12 @@
 - [ ] Run the two focused retention tests and the rotation mismatch test independently with `-timeout 60s`, then run the Runtime package/full suite with a realistic aggregate timeout.
 - [ ] Run gofmt and verify the exact committed tests on Windows and Unix.
 - Status: 4/6 checkpoints complete (67%); filesystem capability guard and timeout triage committed; executable verification remains pending. CI results intentionally ignored.
+
+## P10-2782 — WAL quarantine identity probe correction and package timeout classification (2026-12-22)
+
+- [x] Reconcile the repeated Windows report against P10-2781: a separate capability probe can pass while the actual test rename still yields an identity mismatch. The previous preflight therefore did not guard the exact operation that failed.
+- [x] Replace the detached preflight with an injected rename wrapper in the two existing retention regressions. It checks `os.SameFile` immediately after the exact source-to-quarantine rename and skips only if that actual moved inode cannot be proven; the production fail-closed check remains unchanged.
+- [x] Preserve the cleanup retry injected failure and post-rename in-place mutation assertions on filesystems that support reliable identity checks. No additional test file.
+- [x] Inspect the Rotation mismatch test and executor: it is a synchronous negative-path test, and the executor acquires retention fence, reader gate, and rotation lock before reading the tombstone/Manifest. No test-local wait is present. The supplied 0s alarm entry is consistent with the package-wide 10s deadline being reached after preceding tests; it is not evidence of a deadlock.
+- [ ] Validate both focused retention tests on the reported Windows filesystem and Unix; then determine whether `go test ./... -timeout 10s` is simply too small for the aggregate suite. Do not weaken lock semantics or assertions based on a package-wide alarm.
+- Status: actual-operation identity guard and timeout classification committed; executable validation pending (4/5, 80%). CI results intentionally ignored.

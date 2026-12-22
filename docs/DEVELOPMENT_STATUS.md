@@ -2501,3 +2501,11 @@
 - Repository changes are authored against main HEAD `3815c5685b8d1214afee5c709d660d61d32f7aeb`; exact resulting commit will be recorded after commit creation.
 - Validation not run in this session: `gofmt`, the two focused retention tests, focused rotation mismatch test, `go test ./runtime`, and `go test ./...`. No passing result is claimed. CI results are ignored as requested.
 - P10-2781 status: test portability guard and timeout diagnosis recorded; focused/aggregate executable validation pending (4/6, 67%).
+
+## 2026-12-22 — P10-2782 WAL quarantine identity probe correction and package timeout classification
+
+- The repeated Windows failure demonstrates the prior P10-2781 probe was not sufficiently coupled to the failing operation: the probe rename could pass while a later real segment rename failed `os.SameFile`. Replaced it with a test-injected rename wrapper that checks identity immediately after the exact quarantine rename and skips only when that moved inode cannot be proven. The production check remains fail-closed; no unverified WAL file is deleted.
+- The two affected regressions still execute their intended assertions on filesystems where the actual rename preserves provable identity: injected empty-quarantine cleanup failure/retry and post-rename in-place mutation detection. Changes remain in the existing retention finalization test file.
+- Rotation mismatch test inspection found no local wait in the test body or executor path. The executor takes retention fence, reader gate, and rotation lock, then compares tombstone and Manifest. A subtest shown at 0s when the package-wide 10s alarm fires is consistent with aggregate suite timeout, not sufficient proof of a lock deadlock.
+- No local Go toolchain/runner is available in this session; gofmt and focused test execution remain unverified. The fixed `-timeout 10s` aggregate command may be undersized for the complete suite; CI results are ignored as requested.
+- P10-2782: 4/5 (80%); exact Windows/Unix executable validation pending.
