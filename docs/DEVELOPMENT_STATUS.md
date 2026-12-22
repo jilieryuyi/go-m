@@ -2282,3 +2282,11 @@
 - Audited every `ClaimWALStreamIdentity` and `WALIdentity` reference in the Manifest test file: the retention proof uses the same valid 64-character hexadecimal identity at both sites.
 - No production or test code changed because the supplied timeout has no blocked frame and the static path review did not reveal a deterministic blocking operation. The container has Go 1.23.2, but `git clone https://github.com/jilieryuyi/go-m.git` failed because github.com DNS resolution is unavailable, so no local tests or gofmt were run. CI results intentionally ignored.
 - P10-2760: static triage complete; isolated runtime validation pending.
+
+
+## 2026-12-22 — P10-2761 WAL retention intent cleanup race-test fixtures
+
+- Corrected `TestWALRetentionIntentTempCleanupRequiresOwnedFile`: production reports that the temp **path** was replaced, while the test had asserted the phrase “file was replaced”. The assertion now matches the diagnostic and continues to verify preservation of both the original owned file and the replacement in quarantine.
+- Corrected `TestWALRetentionIntentTempCleanupPreservesSubstitutedQuarantineAfterRemovalV1`: the test previously moved the quarantined file to a path inside the same directory, then attempted to remove that non-empty directory. It now moves the file to a sibling path outside the quarantine directory before removing and recreating the directory pathname. This exercises the intended substitution race without relying on non-portable directory behavior.
+- The completed-exact-manifest retirement timeout remains unlocalized. The visible retirement function performs bounded path checks, Manifest load, directory sync, identity recheck, unlink, and sync; the supplied 10-second alarm excerpt has no blocked frame. No speculative lock or production changes were made.
+- Code commit: `16ec59181b8914e5715232b1654a4483bac21682`. Documentation updates follow separately. No local Go tests/gofmt executed; CI ignored.
