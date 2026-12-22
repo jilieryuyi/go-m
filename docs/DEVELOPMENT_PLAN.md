@@ -3282,4 +3282,4 @@
 - [x] Rewrite the manifest lock replacement regression around `releaseWALManifestLockV1`: close the owned directory handle before rename, install a replacement at the close boundary, and assert post-close identity revalidation refuses to remove it.
 - [x] Keep tests in the existing WAL lock and manifest test files; no new test files.
 - [ ] Run gofmt and the three focused tests, then local full suite. CI results are intentionally ignored.
-- Status: fixture corrections committed; executable validation pending.
+- Status: 4/5 checkpoints complete (80%); fixture corrections committed, executable validation pending.
