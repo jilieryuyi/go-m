@@ -1592,3 +1592,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Current main no longer uses the old `.original` directory rename plus symlink substitution in either failing test. The regular-file and recreated-directory replacement fixtures are already present; production quarantine cleanup does not create symlinks. The reported symlink privilege error therefore points to an older or different Windows checkout, not the checked-in main version.
 - The reappeared-sidecar retirement case is already asserted to reject tombstone retirement while preserving the tombstone. A stack showing the subtest at 0s under the 10s package alarm is not evidence of a local deadlock; run it in isolation with a 60s timeout.
 - Next action: synchronize the Windows worktree to the verified HEAD, confirm git rev-parse HEAD, then rerun the focused tests. No CI result used.
+
+## 2026-12-22 — P10-2751 WAL retention anchor/executor test repair
+
+- Replaced anchor quarantine symlink/directory-rename substitution fixtures with portable regular-file and recreated-directory substitutions; original file bytes and replacement entries are asserted preserved.
+- Corrected the committed-intent retirement test to create a valid durable phase history (Prepared → ManifestPublished → FilesRemoved → Committed). The previous test attempted to create Committed as the initial intent, which correctly fails validation before retirement is reached.
+- The two-round anchored file-backed test's panic is still only attributable to the package-wide -timeout 10s alarm from the supplied stack; no local blocking operation is identified. Isolate with -timeout 60s or higher.
+- Existing test files only; production code unchanged; no local test execution or pass claimed. CI results intentionally ignored.
