@@ -3436,3 +3436,12 @@
 - [x] Keep the regression in the existing Manifest test file; no new test file and no production behavior change.
 - [ ] Run gofmt and the focused test, then `go test ./... -count=1 -v -timeout 10s` (or a longer timeout if package-wide execution requires it). CI results are ignored as requested.
 - Status: source fix committed to main; executable validation pending because this GitHub editing session does not provide a local Go runtime.
+
+
+## P10-2758 — Correct WAL Manifest regression-test fixtures (2026-12-22)
+
+- [x] Use a valid 256-bit hexadecimal WAL instance identity in the segment-retention proof fixture.
+- [x] Make the lock-release aggregation test pass a structurally valid next Manifest with generation 100, so CAS reaches the expected-generation conflict before lock release.
+- [x] Model the short-write primary failure as `io.ErrShortWrite`, while still asserting that the injected temp Close failure is joined.
+- [ ] Run gofmt and the three focused tests, then the full Go test suite. CI results are intentionally ignored.
+- Status: test-fixture corrections committed to main; executable validation pending because no local Go runtime is available in this editing session.
