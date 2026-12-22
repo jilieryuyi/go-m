@@ -1119,7 +1119,11 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 			// or finish an in-flight operation that blocked this pool. A
 			// cleanup-only failure remains retryable for the caller's next
 			// Close pass and must not be invoked repeatedly in this pass.
-			if errors.Is(err, ErrResourcePoolBusy) {
+			// A dependent pool can retain a failed cleanup because releasing
+			// one of its dependency leases failed. A later pool in this same
+			// shutdown pass may successfully finish that dependency cleanup;
+			// retry the dependent pool after observing that cross-pool progress.
+			if errors.Is(err, ErrResourcePoolBusy) || errors.Is(err, errResourceManagerDependencyCleanup) {
 				next = append(next, item)
 			}
 		}
