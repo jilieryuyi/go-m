@@ -3567,3 +3567,11 @@
 - [x] Make the rotation-lock refusal test model an already-owned lock path directly, isolating the executor's existing-path contention behavior from lock acquisition/release and directory-sync side effects.
 - [ ] Run focused retention recovery, rollback sync, and rotation-lock tests on Windows/Cygwin and Unix.
 - Status: test fixtures corrected; production safety checks unchanged; runtime validation pending. CI results intentionally ignored.
+
+## P10-2788 WAL manifest lock close and path replacement test portability
+
+- [x] Align the close-error lock release test with the fail-closed contract: a failed owned-handle close must preserve the lock directory and must not invoke removal.
+- [x] Make the Lstat/open replacement race test deterministic by returning the known replacement FileInfo through the existing reader seam, avoiding dependence on platform-specific live descriptor identity reporting.
+- [ ] Diagnose the pending-durability test's 10-second timeout using an isolated run with a longer timeout and complete goroutine dump if it persists; do not infer a deadlock from the package alarm's truncated stack.
+- [ ] Run the three focused manifest tests, then the runtime package.
+- Status: two contradictory/platform-sensitive assertions corrected; timeout remains unlocalized. Go test execution pending. CI results intentionally ignored.

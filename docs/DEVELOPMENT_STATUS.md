@@ -2549,3 +2549,11 @@
 - Reworked the rotation-lock contention test to create the lock pathname directly and assert refusal/preservation, avoiding a real lock's acquire/release sync path in this focused test.
 - Go tests not run in this session (no local Go runner). CI results intentionally ignored.
 - P10-2787: fixture corrections committed; runtime validation pending.
+
+## 2026-12-22 — P10-2788 WAL manifest test portability and timeout triage
+
+- Updated the lock-close-error test: failed close means ownership is uncertain, so the lock directory is preserved and remove is not called. This now agrees with the adjacent explicit preservation test and production behavior.
+- Reworked the Lstat/open replacement race fixture to return a reader carrying the already captured replacement FileInfo. The test still exercises replacement between the pre-open Lstat and post-open identity check, but no longer assumes Windows/Cygwin exposes stable native FileInfo identity on a live descriptor.
+- Pending-durability timeout is not yet diagnosed; supplied stack ends at the package timeout alarm. Requires isolated test execution and full goroutine dump if reproducible.
+- Go tests not run in this session (no local Go runner). CI results intentionally ignored.
+- P10-2788: two test fixes committed; timeout/runtime validation pending.

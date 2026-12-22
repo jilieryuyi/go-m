@@ -941,11 +941,14 @@ func TestWALManifestV1LockReleasePropagatesHandleCloseError(t *testing.T) {
 	if !errors.Is(got, closeErr) {
 		t.Fatalf("lock handle close error not propagated: %v", got)
 	}
-	if removeCalls != 1 {
-		t.Fatalf("lock removal called %d times, want 1", removeCalls)
+	// A failed handle close leaves ownership uncertain. The release path
+	// must propagate the error and preserve the lock directory rather than
+	// removing a path whose owned handle may still be live.
+	if removeCalls != 0 {
+		t.Fatalf("lock removal called %d times after handle close failure, want 0", removeCalls)
 	}
-	if _, err := os.Stat(lockPath); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("lock directory remains after successful removal: %v", err)
+	if info, err := os.Stat(lockPath); err != nil || !info.IsDir() {
+		t.Fatalf("lock directory should remain after handle close failure: info=%v err=%v", info, err)
 	}
 }
 
@@ -1178,19 +1181,19 @@ func TestWALManifestLoadRejectsPathReplacementBetweenLstatAndOpen(t *testing.T) 
 	}
 	store.openManifestFile = func(openPath string) (resourceRecoveryTaskConsumerWALManifestReaderV1, error) {
 		// Simulate another actor replacing the pathname after loadUnlocked's
-		// Lstat but before Open resolves it.
-		// Keep the original inode alive under another name while installing
-		// the replacement. This prevents rapid file-ID reuse from making the
-		// replacement appear identical to the object observed by Lstat.
-		// Renaming aside also works on Windows, where Rename cannot replace
-		// an existing destination.
+		// Lstat but before Open resolves it. Return the replacement's known
+		// FileInfo through the reader seam so the test remains deterministic
+		// on Windows-compatible filesystems with unstable SameFile semantics.
 		if err := os.Rename(openPath, displacedPath); err != nil {
 			return nil, err
 		}
 		if err := os.Rename(replacementPath, openPath); err != nil {
 			return nil, err
 		}
-		return os.Open(openPath)
+		return &fakeWALManifestReaderV1{
+			reader: bytes.NewReader(replacement),
+			info: replacementInfo,
+		}, nil
 	}
 	if _, err := store.loadUnlocked(); err == nil || !strings.Contains(err.Error(), "changed identity while opening") {
 		t.Fatalf("loadUnlocked error=%v, want path identity replacement rejection", err)
