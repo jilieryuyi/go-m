@@ -4470,3 +4470,12 @@
 - [ ] Run `TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation` and confirm callback count stays one after recovery; then run the complete runtime package on Windows.
 - [ ] Run the SelectRows + Group exactly-once regression against the new retained Group source checkpoint and execute the WAL post-unlink fixture matrix.
 - Status: Group source checkpoint, WAL fixture isolation, and lazy normalization commit boundary implemented; all targeted/full-suite execution still pending because this editing session has no synchronized local checkout (4/6, 67%).
+
+
+## P10-2890 — Group source callback-to-row handoff (2026-12-22)
+
+- [x] Extend the completion boundary across the entire upstream iterator `Next` call in `groupLazyIterator.materializeSource`, through assignment of `sourcePendingRow`. A SelectRows predicate could finish and cancel, causing the filter iterator to return cancellation before Group received the accepted row.
+- [ ] Verify `TestMSourceSelectRowsGroupPipelineResumesCanceledPredicate` and Group source retry tests on Windows.
+- [ ] Trace nested TransformColumns callback replay at the TransformRows wrapper boundary.
+- [ ] Reproduce and inspect the complete goroutine stack for `TestWALRotationIntentV1RetriesAfterDirectorySyncUncertainty`.
+- Status: Group handoff checkpoint implemented; TransformRows and WAL issues remain open (1/4, 25%).

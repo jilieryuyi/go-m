@@ -67,9 +67,20 @@ func (it *groupLazyIterator) materializeSource(context *EvaluationContext) (*Tab
 	for {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
 		if it.sourcePendingRow == nil {
+			// Keep the source iterator's own callback/decision commit inside
+			// the same completion boundary as this materializer's pending-row
+			// checkpoint. A predicate may finish successfully and cancel the
+			// host; without this outer boundary its iterator returns
+			// context.Canceled before the accepted row reaches sourcePendingRow,
+			// so the next Group attempt asks it to evaluate that predicate again.
+			restoreCompletion := context.deferPostCancellationForCallback()
 			row, ok, err := invokeTableIteratorNext(it.sourceIterator, context)
-			if err != nil { return nil, err }
+			if err != nil {
+				restoreCompletion()
+				return nil, err
+			}
 			if !ok {
+				restoreCompletion()
 				if closeErr := invokeTableIteratorClose(it.sourceIterator); closeErr != nil {
 					return nil, fmt.Errorf("Table.Group source iterator close: %w", closeErr)
 				}
@@ -91,6 +102,7 @@ func (it *groupLazyIterator) materializeSource(context *EvaluationContext) (*Tab
 				return snapshot, nil
 			}
 			it.sourcePendingRow = &row
+			restoreCompletion()
 		}
 		// A source can return a completed row while canceling its caller. Keep
 		// that row locally until its retained slot has been charged and appended.

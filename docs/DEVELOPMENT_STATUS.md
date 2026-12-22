@@ -2870,3 +2870,9 @@
 - Added post-callback cancellation deferral around normalization and committed the normalized row plus its reservation and ready bit before restoring cancellation. Existing M-source regression remains in `runtime/m_source_table_pipeline_integration_test.go`; no new test file.
 - GroupLazy now retains its source iterator/materialization prefix across transient cancellation, and the WAL post-unlink test fixture avoids unrelated directory barriers while preserving injected post-unlink durability assertions.
 - Go 1.23.2 is installed, but no synchronized local repository checkout is available: GitHub clone failed because this execution environment could not resolve github.com. No gofmt or Go tests were run; CI ignored.
+
+
+## 2026-12-22 — P10-2890 Group source callback handoff
+
+- Added a completion boundary around the complete upstream iterator Next call and pending-row assignment in Group materialization. This ensures a completed SelectRows predicate decision reaches Group's own retry checkpoint before cancellation is observed.
+- Existing exact-once M-source test remains in its current file; no new test file. Execution verification pending; CI ignored.

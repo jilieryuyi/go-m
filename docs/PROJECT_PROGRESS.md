@@ -1886,3 +1886,9 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 
 - Fixed the nested TransformColumns/TransformRows replay boundary in `validatingTableIterator`: normalization may execute lazy field thunks, so it now defers post-callback cancellation until the normalized row and retained reservation are committed. The existing M-source integration test already checks exactly-once callback behavior.
 - GroupLazy source materialization is now resumable across transient cancellation, and the WAL intent retirement fixture has deterministic setup barriers. Targeted and full runtime tests remain unverified; the local environment has Go 1.23.2 but cannot resolve github.com to obtain a synchronized checkout. CI ignored.
+
+
+## 2026-12-22 — P10-2890 Group source callback handoff
+
+- Group materialization now defers post-callback cancellation across the entire upstream iterator Next call and commits the returned row into its pending-row checkpoint before restoring cancellation.
+- TransformRows callback replay and WAL retry timeout remain open. No Go tests or CI results claimed.
