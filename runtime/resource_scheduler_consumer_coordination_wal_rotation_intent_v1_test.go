@@ -418,7 +418,11 @@ func TestClearCommittedWALRotationIntentRequiresExactTargetDigest(t *testing.T) 
 	intent.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
 	intent.UpdatedAt = intent.CreatedAt.Add(2 * time.Second)
 	intent.TargetManifestHash[0] ^= 0xff
-	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	// Simulate on-disk corruption, not a legal protocol update. The public
+	// Save API correctly rejects changing immutable intent identity.
+	corruptBytes, err := json.Marshal(intent)
+	if err != nil { t.Fatal(err) }
+	if err := os.WriteFile(filepath.Join(dir, ".wal-rotation.intent.json"), corruptBytes, 0600); err != nil { t.Fatal(err) }
 	if err := ClearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, store); err == nil {
 		t.Fatal("committed rotation intent was cleared against a different target Manifest digest")
 	}
@@ -435,6 +439,10 @@ func TestClearCommittedWALRotationIntentRemoveFailurePreservesIntent(t *testing.
 	source, err := store.Load(ctx)
 	if err != nil { t.Fatal(err) }
 	intent := testWALRotationIntentV1(t)
+	// This test isolates intent unlink failure; ownership-tombstone creation
+	// is covered separately. A legacy tokenless intent avoids coupling this
+	// boundary test to the additional sidecar publication protocol.
+	intent.ActiveCreationToken = ""
 	target := source
 	target.Generation = source.Generation + 1
 	target.Segments = append(append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), source.Segments...), intent.Sealed)
