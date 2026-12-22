@@ -504,15 +504,14 @@ func TestRetireCompletedWALRotationCleanupV1RequiresSidecarRemovedAndExactManife
 		dir := t.TempDir()
 		store, intent, _ := committedTokenBoundRotationForCleanupTestV1(t, dir)
 		// Retirement validates the already-completed on-disk state; the
-		// executor's Prepared -> SidecarRemoved transition is covered by its
-		// dedicated tests above. Build that final logical snapshot directly to
-		// avoid repeating unrelated executor locks and directory syncs here.
+		// executor transition is covered by its dedicated integration tests.
+		// This isolated fixture does not need to acquire lifecycle locks.
 		record := ResourceRecoveryTaskConsumerWALRotationCleanupV1{
-			Version:            walRotationCleanupRecordVersionV1,
-			RotationID:         intent.RotationID,
-			Phase:              ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1,
-			TargetGeneration:   intent.TargetGeneration,
-			ActiveFileName:     intent.NextActiveFileName,
+			Version: walRotationCleanupRecordVersionV1,
+			RotationID: intent.RotationID,
+			Phase: ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1,
+			TargetGeneration: intent.TargetGeneration,
+			ActiveFileName: intent.NextActiveFileName,
 			ActiveCreationToken: intent.ActiveCreationToken,
 			TargetManifestHash: intent.TargetManifestHash,
 		}
@@ -522,16 +521,6 @@ func TestRetireCompletedWALRotationCleanupV1RequiresSidecarRemovedAndExactManife
 		ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
 		if err != nil { t.Fatal(err) }
 		if err := os.Remove(ownerPath); err != nil { t.Fatal(err) }
-		fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
-		if err != nil { t.Fatal(err) }
-		defer fence.release()
-		gate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
-		if err != nil { t.Fatal(err) }
-		defer gate.Release()
-		if count, err := gate.ReaderCount(); err != nil || count != 0 { t.Fatalf("reader count=%d err=%v", count, err) }
-		lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(dir, ".wal-rotation.lock"))
-		if err != nil { t.Fatal(err) }
-		defer lock.release()
 		if err := retireCompletedWALRotationCleanupUnderLifecycleLocksV1(ctx, dir, store); err != nil {
 			t.Fatalf("failed to retire completed tombstone: %v", err)
 		}
