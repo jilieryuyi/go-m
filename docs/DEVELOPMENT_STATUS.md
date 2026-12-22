@@ -3082,3 +3082,8 @@ The latest error explicitly names `C:\\cygwin64\\tmp\\go-build4073001052\\b149\\
 ## 2026-12-22 — P10-2956 follow-up: disk exhaustion persists across lexer, semantic, and runtime
 
 The latest command again fails at multiple package outputs: the Windows linker cannot extend `lexer.test.exe` and `semantic.test.exe`, and the compiler cannot write the `runtime` package archive. Although some runtime tests print PASS, the overall command is failed. This confirms the storage issue persists; the report does not show the effective TEMP/TMP values or prove the proposed alternate-volume redirection took effect. No source or test code changed. Before retrying, verify TEMP/TMP in the same PowerShell session, available space on that volume, and the actual Go work directory; then rerun the exact command and inspect complete output. M callback and WAL work remains unresolved; CI ignored.
+
+
+## 2026-12-22 — P10-2956 follow-up: unchanged lexer/semantic/runtime disk failures recur
+
+The latest report repeats the same failures: linker cannot extend `lexer.test.exe` and `semantic.test.exe`, and compiler cannot write `runtime/_pkg_.a`. Partial semantic PASS output is not a successful full-suite result. No evidence was provided that TEMP/TMP was redirected or that the filesystem hosting Go's `$WORK` was given more space; the repeated failure is therefore still an environmental storage blocker, not a new source-code defect. No production/test code changed. Next step is to verify all filesystem free space, TEMP/TMP and GOCACHE, then move the actual temporary workspace to a spacious volume; a serial `-p 1` diagnostic may reduce peak concurrent build pressure but does not replace storage remediation. M callback and WAL issues remain unresolved; CI ignored.
