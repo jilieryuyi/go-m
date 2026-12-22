@@ -3899,3 +3899,12 @@
 - [x] Make the injected sync callback cancel the context and return success. The production path still checks `ctx.Err()` immediately after the pre-unlink durability boundary and before inode revalidation/unlink. Dedicated durability tests retain responsibility for real directory sync.
 - [ ] Run gofmt and focused/runtime tests on Windows/POSIX. No local Go test runner available in this GitHub editing session; execution is not claimed. CI ignored.
 - Status: test isolation committed; executable validation pending (3/4, 75%).
+
+
+## P10-2837 — WAL rotation intent temp ownership and cleanup-failure tests (2026-12-22)
+
+- [x] Reconfirm `TestResourceManagerCloseRetriesDependentPoolAfterDependencyProgress` on main explicitly releases the primary Lease before manager.Close; preserve active-lease protection and treat repeated reported failure as stale-checkout until local source is synchronized.
+- [x] Fix `TestWALRotationIntentV1DoesNotPublishOrRemoveReplacedTempPath`: the test attempted to rename the still-open temp file from `Sync`, which fails on Windows with a sharing violation. Move the adversarial replacement to the wrapper's `Close` method, after closing the original handle and before the production post-close identity check.
+- [x] Isolate setup directory sync in the replacement test and the initial committed intent in `TestWALRotationIntentV1CleanupFailureJoinsPrimaryError`; inject deterministic directory handles while preserving real temp-file and atomic publication behavior. This prevents unrelated platform directory fsync from hanging the cleanup-error assertion.
+- [ ] Run gofmt and focused/runtime tests on Windows/POSIX. No local Go test runner available in this GitHub editing session; execution is not claimed. CI ignored.
+- Status: test fixes committed; executable validation pending (3/4, 75%).
