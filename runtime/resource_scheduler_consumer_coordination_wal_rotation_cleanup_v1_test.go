@@ -920,31 +920,51 @@ func TestRetireCompletedWALRotationCleanupV1ResyncsAfterUncertainUnlink(t *testi
 	ctx := context.Background()
 	dir := t.TempDir()
 	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-	if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil {
-		t.Fatal(err)
+
+	// Start from the durable terminal state directly. This test covers the
+	// uncertain post-unlink durability boundary and absent-tombstone replay;
+	// the executor transition and Manifest lock have separate integration tests.
+	record := ResourceRecoveryTaskConsumerWALRotationCleanupV1{
+		Version: walRotationCleanupRecordVersionV1,
+		RotationID: intent.RotationID,
+		Phase: ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1,
+		TargetGeneration: intent.TargetGeneration,
+		ActiveFileName: intent.NextActiveFileName,
+		ActiveCreationToken: intent.ActiveCreationToken,
+		TargetManifestHash: intent.TargetManifestHash,
 	}
-	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
-		t.Fatal(err)
-	}
+	recordData, err := json.Marshal(record)
+	if err != nil { t.Fatal(err) }
+	recordPath := walRotationCleanupRecordPathV1(dir)
+	if err := os.WriteFile(recordPath, recordData, 0600); err != nil { t.Fatal(err) }
+	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+	if err != nil { t.Fatal(err) }
+	if err := os.Remove(ownerPath); err != nil { t.Fatal(err) }
 
 	syncErr := errors.New("injected directory sync failure after tombstone unlink")
 	syncCalls := 0
 	ops := defaultWALRotationCleanupRetirementOpsV1()
-	ops.syncDir = func(path string) error {
+	ops.loadManifest = func(context.Context) (ResourceRecoveryTaskConsumerWALManifestV1, error) {
+		return manifest, nil
+	}
+	ops.syncDir = func(string) error {
 		syncCalls++
 		if syncCalls == 2 {
 			return syncErr
 		}
-		return syncResourceRecoveryTaskConsumerWALDirectoryV1(path)
+		return nil
 	}
-	err := retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, ops)
+	err = retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, ops)
 	if !errors.Is(err, ErrResourceRecoveryTaskConsumerWALRotationCleanupRetirementDurabilityUncertainV1) {
 		t.Fatalf("expected durability-uncertain error, got %v", err)
 	}
 	if !errors.Is(err, syncErr) {
 		t.Fatalf("wrapped error does not preserve injected sync failure: %v", err)
 	}
-	if _, err := os.Stat(walRotationCleanupRecordPathV1(dir)); !errors.Is(err, os.ErrNotExist) {
+	if syncCalls != 2 {
+		t.Fatalf("directory sync called %d times before retry, want pre- and post-unlink barriers", syncCalls)
+	}
+	if _, err := os.Stat(recordPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("expected tombstone unlink before injected post-unlink sync failure: %v", err)
 	}
 
@@ -952,9 +972,9 @@ func TestRetireCompletedWALRotationCleanupV1ResyncsAfterUncertainUnlink(t *testi
 	// directory sync rather than treating transient absence as durable.
 	retrySyncCalls := 0
 	retryOps := defaultWALRotationCleanupRetirementOpsV1()
-	retryOps.syncDir = func(path string) error {
+	retryOps.syncDir = func(string) error {
 		retrySyncCalls++
-		return syncResourceRecoveryTaskConsumerWALDirectoryV1(path)
+		return nil
 	}
 	if err := retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, retryOps); err != nil {
 		t.Fatalf("retry failed to confirm durable tombstone absence: %v", err)
