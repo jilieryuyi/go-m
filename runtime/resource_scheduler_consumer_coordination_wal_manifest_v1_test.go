@@ -561,8 +561,9 @@ func TestWALManifestV1LockReleaseRefusesReplacedDirectory(t *testing.T) {
 		!strings.Contains(err.Error(), "ownership changed after close") {
 		t.Fatalf("release should refuse a replaced lock directory, got %v", err)
 	}
-	if info, err := os.Stat(lockPath); err != nil || !info.IsDir() {
-		t.Fatalf("replacement lock directory was removed: info=%v err=%v", info, err)
+	gotReplacement, readErr := os.ReadFile(lockPath)
+	if readErr != nil || !bytes.Equal(gotReplacement, replacement) {
+		t.Fatalf("replacement lock path was removed or changed: contents=%q err=%v", gotReplacement, readErr)
 	}
 }
 
@@ -1674,7 +1675,8 @@ func TestWALManifestV1LockReleaseJoinsOwnershipRefusalAndHandleCloseError(t *tes
 	if err := os.Rename(lockPath, replacedPath); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Mkdir(lockPath, 0700); err != nil {
+	replacement := []byte("replacement lock path owned by another actor")
+	if err := os.WriteFile(lockPath, replacement, 0600); err != nil {
 		t.Fatal(err)
 	}
 	closeErr := errors.New("injected owned lock handle close failure")
