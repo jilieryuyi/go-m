@@ -2411,3 +2411,13 @@
 - `TestWALRetentionAnchorEncodedSizeLimitV1` was reported as running for `0s` when the package-wide 10-second alarm fired. That is consistent with the suite deadline being exhausted before this test began, not evidence of a hang in the anchor test. Reducing its allocation cost helps suite runtime but cannot by itself establish the cause of all 50 failures.
 - No local Go test/gofmt execution is available in this session; no test pass is claimed. CI results ignored as requested.
 - P10-2772: two manifest identity fixtures and anchor-size test cost corrected; Windows execution and full-suite verification pending (3/4, 75%).
+
+
+## 2026-12-22 — P10-2773 WAL quarantine helper signature call-site reconciliation
+
+- Reconciled the reported compile error in `TestWALRetentionRecoveryRetriesAfterQuarantineUnlinkSyncFailureV1`: the test now passes the `os.FileInfo` captured by the initial `Lstat` as the third argument to `quarantineAndRemoveVerifiedWALSegmentV1`, preserving the production helper's inode-identity precondition.
+- Audited all 11 occurrences of `quarantineAndRemoveVerifiedWALSegmentV1` in `runtime/resource_scheduler_consumer_coordination_wal_retention_finalize_v1_test.go`; each call supplies the expected file identity before the rename callback. No additional stale-arity call remains in that test file.
+- Fix commit: `c6f6a00dc8a9d21baadb9fc55a4aec8281eeac47`.
+- The reported compiler diagnostic points to the pre-fix call expression; the current `main` source has the corrected argument list. If the same diagnostic persists locally, sync the checkout to the commit above before treating it as a new regression.
+- No local Go test/gofmt execution is available in this session; no test pass is claimed. CI results ignored as requested.
+- P10-2773: stale helper call corrected and same-file call sites audited; repository-wide build/test verification remains pending (2/3, 67%).
