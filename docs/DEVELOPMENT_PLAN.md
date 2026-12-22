@@ -4009,3 +4009,13 @@
 - [ ] Sync the local checkout to current `main`, then run the two ResourceManager regressions and the WAL retirement subtest. Only change production code or test setup if the failure reproduces against current source; keep WAL tests in their existing module test file.
 - [ ] Run `go test ./... -count=1 -v -timeout 10s` locally after the focused repairs. CI outcomes are explicitly ignored.
 - Status: current-main source/test mismatch established for both reported ResourceManager expectations; no speculative lifecycle change made. WAL timeout and exact-checkout execution remain open (4/7, 57%).
+
+## P10-2850 — WAL completed-rotation retirement fixture directory-sync isolation (2026-12-22)
+
+- [x] Trace the `completed exact manifest` subtest through `retireCompletedWALRotationCleanupUnderLifecycleLocksV1`: the test intentionally starts without lifecycle locks but still selected the default retirement ops, which perform two real directory fsyncs.
+- [x] Route only this isolated completed-state subtest through the existing `retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1` seam with real `os.Remove` and a deterministic no-op directory-sync callback. Preserve tombstone inode checks, SidecarRemoved validation, authoritative Manifest loading, generation/name/digest equality, sidecar absence, and actual tombstone unlink.
+- [x] Keep production defaults unchanged. Dedicated retirement durability tests continue to exercise injected pre-unlink/post-unlink sync failures and durability-uncertain behavior.
+- [x] Keep the regression in the existing `runtime/resource_scheduler_consumer_coordination_wal_rotation_cleanup_v1_test.go`; no new test file.
+- [ ] Run the focused `TestRetireCompletedWALRotationCleanupV1RequiresSidecarRemovedAndExactManifest/completed exact manifest` subtest and the full requested Go test command on Windows.
+- [ ] Sync the local checkout to current main and rerun the two ResourceManager regressions. Their supplied “want 3 leases” expectation still differs from current main's four-lease assertion; do not alter production lease accounting until the current test source reproduces a failure.
+- Status: deterministic retirement fixture correction committed as `68df6da2aefc656e99f92b3043e50dd9346a5113`; executable verification pending (4/6, 67%). CI ignored.
