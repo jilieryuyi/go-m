@@ -945,7 +945,15 @@ func TestWALRetentionFinalizeV1CommittedRetryRequiresMatchingAnchor(t *testing.T
 				if err != nil { t.Fatal(err) }
 				if err := os.WriteFile(anchorPath, data, 0600); err != nil { t.Fatal(err) }
 			}
-			if err := FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(ctx, dir, store); err == nil {
+			// This test targets committed-anchor identity validation, not
+			// platform directory-fsync latency. Keep real lock files and
+			// ownership checks, but isolate the directory durability hook.
+			lockOps := defaultFileResourceRecoveryTaskConsumerWALLockOpsV1()
+			lockOps.syncDirectory = func(string) error { return nil }
+			if err := finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsAndLstatV1(
+				ctx, dir, store, os.Rename, os.Remove,
+				func(string) error { return nil }, nil, os.Lstat, lockOps,
+			); err == nil {
 				t.Fatalf("Committed retry accepted %s on-disk anchor", mode)
 			}
 		})
