@@ -2587,3 +2587,12 @@
 - Rotation cleanup fixture uses no-op directory sync only for setup writes and manifest lock release; the cleanup tombstone persistence and failing intent unlink under test still use their real paths. This reduces unrelated fsync cost within the 10-second package timeout.
 - No new test files. Go tests/gofmt were not run in this GitHub-only session; no pass claimed. CI ignored.
 - P10-2791: 3/4 checkpoints complete (75%), runtime validation pending.
+
+
+## 2026-12-22 — P10-2792 ResourcePool diagnostics isolation and WAL timeout follow-up
+
+- ResourcePool deterministic diagnostics test now includes a valid cleanup callback so it isolates reference-count and lease-ID ordering instead of also triggering the independent missing-cleanup-callback diagnostic.
+- Manifest replacement test now verifies that the identity-comparison seam is actually called, so a future bypass of the identity check cannot silently pass the test.
+- Rotation cleanup unlink/phase-advance test no longer performs a second full executor pass; dedicated replay tests retain coverage for replay semantics. This removes duplicate lock acquisitions and directory syncs from the package's 10-second total timeout budget.
+- No Go test runner or gofmt execution available in this GitHub-only session. No tests claimed passing. A timeout report with the current test at 0s and no blocked stack is insufficient to diagnose deadlock; focused execution and full stack are pending. CI ignored.
+- P10-2792: 3/4 checkpoints complete (75%).
