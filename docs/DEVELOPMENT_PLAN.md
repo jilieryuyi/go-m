@@ -3014,3 +3014,7 @@
 - [x] Add deterministic Linux regressions in the existing directory-handle test file for parent-path replacement, child inode replacement, and non-empty directory preservation. No new test file.
 - [ ] Add recovery integration regressions in the existing WAL retention finalizer test file; run gofmt, focused tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; resolve actionable failures.
 - Status: 4/7 checkpoints complete (57%); Linux primitive and focused tests are committed, finalizer integration and executable validation remain open.
+
+- [x] Harden Linux primitive durability: after descriptor-relative `unlinkat(AT_REMOVEDIR)`, sync the pinned parent descriptor; report an explicit ambiguous-state error if the namespace change succeeds but parent sync fails.
+- [ ] Continue finalizer integration only with an explicit directory-removal operation seam so tests can inject remove/sync failures; do not bypass existing `removeFile` fault injection by silently using raw syscalls.
+- Status: Linux primitive and focused inode/path tests are in place; durability barrier added. Finalizer operation-seam integration, portable fallback, recovery integration tests and exact-HEAD validation remain open.
