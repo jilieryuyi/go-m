@@ -4450,7 +4450,7 @@
 - [ ] Run the isolated test and runtime package on Windows. The supplied alarm stack is truncated before the blocked frame; do not classify it as a lock deadlock without a complete dump. The 10-second timeout is package-wide, so the subtest's displayed 0s may mean the package alarm expired as it started.
 - [x] Retain the same SelectRows source iterator and materialization prefix across transient cancellation, including the upstream-Next-to-Group pending-row handoff; preserve reservation transfer/cleanup ownership and exact-once assertions.
 - [x] Trace nested TransformColumns callback replay to the upstream-Next-to-validatingTableIterator handoff; defer cancellation until the completed row is retained before retry can call the inner iterator again.
-- Status: WAL fixture durability work isolated without changing production code; Group materialization checkpoint and nested TransformColumns replay remain open; Windows/runtime verification pending (1/4, 25%).
+- Status: WAL fixture isolation, Group source checkpoint, and nested TransformColumns row-handoff implementation are committed; Windows/runtime verification pending.
 
 
 ## P10-2889 — Resumable lazy Group source materialization (2026-12-22)
@@ -4478,7 +4478,7 @@
 - [ ] Verify `TestMSourceSelectRowsGroupPipelineResumesCanceledPredicate` and Group source retry tests on Windows.
 - [x] Trace nested TransformColumns callback replay at the validator's upstream-row handoff boundary and commit the row before cancellation.
 - [x] Isolate the intent state-machine retry test from platform-specific directory Sync using deterministic injected success/failure/success operations; retain OS durability coverage in dedicated tests.
-- Status: Group handoff checkpoint implemented; TransformRows and WAL issues remain open (1/4, 25%).
+- Status: Group handoff implementation committed; nested-transform handoff and deterministic WAL retry fixture are tracked in P10-2891/P10-2892; test execution pending.
 
 
 ## P10-2891 — Validator upstream-row handoff under cancellation (2026-12-22)
@@ -4486,7 +4486,7 @@
 - [x] Extend the completion boundary to the upstream iterator `Next` call in `validatingTableIterator`, through committing `pendingRow/hasPendingRow`. The previous normalization-only boundary started after the inner iterator had returned; a TransformColumns callback could commit its cell but return cancellation before the validator acquired the completed row, allowing the retry to call the inner iterator again.
 - [ ] Verify `TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation` and related TransformRows retry tests on Windows.
 - [x] Remove host directory-handle Sync from the state-machine retry fixture using injected directory operations; production durability behavior remains unchanged.
-- Status: Group and validator source-row handoff boundaries implemented; WAL retry timeout and execution verification remain open (2/4, 50%).
+- Status: Group and validator source-row handoff boundaries implemented; WAL retry fixture isolated from host directory Sync; targeted execution verification pending.
 
 
 ## P10-2892 — WAL intent retry fixture directory-sync seam (2026-12-22)
