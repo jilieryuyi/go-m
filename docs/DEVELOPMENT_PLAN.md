@@ -3881,3 +3881,12 @@
 - [x] Route this test through the existing internal file-ops seam and inject a deterministic directory handle whose Sync/Close return successfully. Keep real temp-file creation, write, file Sync, close, rename, reload, and phase validation.
 - [ ] Run gofmt, focused test, and runtime package tests on Windows/POSIX. No local Go test runner available in this GitHub editing session; execution is not claimed. CI ignored.
 - Status: test isolation committed; executable validation pending (3/4, 75%).
+
+
+## P10-2835 — WAL rotation intent rejection test isolation (2026-12-22)
+
+- [x] Reconfirm both reported ResourceManager fixtures on main explicitly release their primary Lease before manager.Close; preserve active-lease safety and classify the repeated failures as stale-checkout symptoms until the caller updates its source.
+- [x] Trace `TestWALRotationIntentV1RejectsRegressionAndIdentityMutation`: successful phase writes used the public saver and performed real platform directory Sync, despite the test asserting only regression and immutable-identity rejection.
+- [x] Reuse the internal file-ops seam with a deterministic directory handle; retain actual temp-file creation, file Sync, close, atomic rename, reload and rejection assertions.
+- [ ] Run gofmt and focused/runtime tests on Windows/POSIX. No local Go test runner available in this GitHub editing session; execution is not claimed. CI ignored.
+- Status: test isolation committed; executable validation pending (3/4, 75%).
