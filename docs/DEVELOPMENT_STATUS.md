@@ -3067,3 +3067,8 @@ The latest supplied `go test ./... -count=1 -v -timeout 10s` output fails at the
 ## 2026-12-22 — P10-2956 follow-up: compiler temporary output also blocked
 
 The newest report fails earlier than the prior linker error: the Go compiler cannot write `$WORK\\b150\\_pkg_.a` because the disk is full. Combined with the earlier failure to create `runtime.test.exe`, both compiler and linker are unable to write into the Go temporary build workspace. This reinforces a shared storage-capacity blocker; it does not identify a source-level compile/vet defect. P10-2956 remains open: inspect free space for TEMP/TMP and the Go build cache, reclaim safe space, then rerun the exact command. No code or tests changed. Prior M callback and WAL issues remain unresolved; CI ignored.
+
+
+## 2026-12-22 — P10-2956 follow-up: repeated multi-package disk exhaustion
+
+The latest full-suite report again shows storage exhaustion in the Go temporary workspace: the Windows linker cannot extend `semantic.test.exe`, while the compiler cannot write the `runtime` package archive `_pkg_.a`. Some semantic tests printed PASS, but the overall command failed and its output is truncated; this is not a passing suite or a source-level failure diagnosis. The repeated failures across packages and build stages strengthen the conclusion that the temporary build volume lacks space. No production or test code changed. P10-2956 remains blocked on inspecting/reclaiming storage and rerunning the exact command with complete output. Existing M callback and WAL issues remain unresolved; CI ignored.
