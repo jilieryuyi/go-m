@@ -4402,3 +4402,7 @@
 - [ ] Run `TestWALRetentionFinalizeV1CommittedRetryResyncsIntentDirectory` on Windows; confirm the test reaches the injected directory-sync failure and then succeeds on retry without hanging in lock setup.
 - [ ] Run `go test ./... -count=1 -v -timeout 10s` on the synchronized Windows checkout and record the complete failure set. Ignore CI results.
 - Status: filter decision commit, TransformRows result publication, and WAL lock-fixture isolation committed; nested TransformColumns replay and Windows/full-suite verification remain open (3/7, 43%).
+
+
+- [x] Tighten the filter decision boundary after review: keep the outer deferral active not only through `predicateCursor`, but also through setting `pendingKeep/hasPendingKeep`. This is the durable completed decision that a retry must reuse when a predicate cancels its host context.
+- Follow-up commit: `57497c5d` — `fix(runtime): retain predicate outcome before cancellation check`.
