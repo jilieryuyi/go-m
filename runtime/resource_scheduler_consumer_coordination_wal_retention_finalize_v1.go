@@ -557,7 +557,15 @@ func finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1(
 		// replacement file could be deleted.
 		current, err := os.Lstat(path)
 		if err != nil {
-			if errors.Is(err, os.ErrNotExist) { continue }
+			if errors.Is(err, os.ErrNotExist) {
+				// The pathname can disappear after the verified read but before
+				// quarantine. Do not treat that race as proof of deletion: the
+				// inode may have been moved into quarantine in the meantime.
+				if _, recoveryErr := recoverQuarantinedWALRetentionSegmentV1(absolute, segment, renameFile, removeFile, syncDirectory, removeDirectory...); recoveryErr != nil {
+					return fmt.Errorf("recover retained WAL segment %q after pathname disappeared: %w", segment.ID, recoveryErr)
+				}
+				continue
+			}
 			return fmt.Errorf("recheck retained WAL segment %q: %w", segment.ID, err)
 		}
 		if !os.SameFile(info, current) || !current.Mode().IsRegular() {
