@@ -3038,3 +3038,11 @@
 - [x] Add a Linux regression that renames/replaces the parent pathname during the injected barrier and verifies retirement occurred in the pinned original parent while the replacement remains untouched.
 - [ ] Validate gofmt, Linux/non-Linux builds, focused WAL tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: pinned-parent sync correction and regression committed; runner currently pending with no jobs exposed.
+
+
+## P10-2719 — Finalizer-level directory-retirement fault injection (2026-12-22)
+
+- [x] Extend the existing grouped WAL finalization fault-injection test to exercise the first-class directory-retirement callback through `finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1`, not only through the lower-level recovery helper.
+- [x] Verify the injected retirement failure occurs after the verified segment unlink, leaves the empty quarantine directory retryable, and a fresh public-finalizer retry can retire it.
+- [ ] Run gofmt, Linux/non-Linux builds, focused WAL tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: finalizer-level regression committed; Go workflow is pending but currently exposes no jobs.
