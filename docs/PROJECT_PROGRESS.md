@@ -1414,3 +1414,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Reject a nil sync callback before any lock or mutation. Added two tests to the existing Linux directory-handle test file for absent-child sync retry and nil-callback non-mutation; no new test file.
 - Commits: 03a3d7b (Linux), d5419be (portable fallback), 69d226e (tests), b910242 (plan), 4c97c7a (status).
 - P10-2721: 3/4 (75%). Formatting, Linux/non-Linux compilation, focused and full tests, Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain pending. No validation pass is claimed.
+
+
+## 2026-12-22 — P10-2722 Linux WAL adapter absent-child retry regression
+
+- Added adapter-level coverage in the existing Linux directory-handle test file for the case where a prior unlink left the quarantine child absent. The success subtest checks the injected parent sync runs and the retry completes.
+- The failure subtest replaces the parent pathname during the injected sync, returns a sentinel path-sync error, and verifies the adapter surfaces ambiguous durability without modifying the replacement parent. This complements the lower-level directory-handle retry test with the actual finalizer adapter boundary.
+- No production code change or new test file. Commits: 7666e66 (test), 16a3948 (plan), 5a964d3 (status).
+- P10-2722: 2/3 (67%). gofmt, Linux/non-Linux compilation, focused/full tests, Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain pending; no validation pass is claimed.
