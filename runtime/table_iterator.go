@@ -830,7 +830,6 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 			}
 			it.indexes[i]++
 			it.predicateCursor = i + 1
-			restoreCompletion()
 			if !value {
 				keep = false
 				it.pendingKeep = false
@@ -839,6 +838,7 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 				it.pendingKeep = true
 				it.hasPendingKeep = true
 			}
+			restoreCompletion()
 			if err := context.HostContext().Err(); err != nil {
 				return Value{}, false, err
 			}
@@ -1058,7 +1058,6 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 			}
 			it.indexes[i]++
 			it.predicateCursor = i + 1
-			restoreCompletion()
 			if !value {
 				keep = false
 				it.pendingKeep = false
@@ -1067,6 +1066,7 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 				it.pendingKeep = true
 				it.hasPendingKeep = true
 			}
+			restoreCompletion()
 			if err := context.HostContext().Err(); err != nil {
 				return Value{}, false, err
 			}
@@ -1268,7 +1268,6 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 			}
 			it.indexes[i]++
 			it.predicateCursor = i + 1
-			restoreCompletion()
 			if !value {
 				keep = false
 				it.pendingKeep = false
@@ -1277,6 +1276,7 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 				it.pendingKeep = true
 				it.hasPendingKeep = true
 			}
+			restoreCompletion()
 			if err := context.HostContext().Err(); err != nil {
 				return Value{}, false, err
 			}
