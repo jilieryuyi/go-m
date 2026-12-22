@@ -1176,9 +1176,10 @@ func TestWALManifestLoadRejectsPathReplacementBetweenLstatAndOpen(t *testing.T) 
 	if err != nil { t.Fatal(err) }
 	replacementInfo, err := os.Lstat(replacementPath)
 	if err != nil { t.Fatal(err) }
-	if os.SameFile(originalInfo, replacementInfo) {
-		t.Skip("filesystem does not distinguish simultaneously existing manifest file identities")
-	}
+	// Force the identity comparison to report the distinct replacement
+	// deterministically. Windows/Cygwin FileInfo snapshots can alias after
+	// rename even when both files were distinct before the operation.
+	store.sameFile = func(os.FileInfo, os.FileInfo) bool { return false }
 	store.openManifestFile = func(openPath string) (resourceRecoveryTaskConsumerWALManifestReaderV1, error) {
 		// Simulate another actor replacing the pathname after loadUnlocked's
 		// Lstat but before Open resolves it. Return the replacement's known
