@@ -1539,4 +1539,4 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 
 - Unified manager Close, bulk failed-cleanup recovery, and targeted failed-cleanup retry behind the existing lifecycle gate to prevent overlapping cleanup callbacks.
 - Background bulk/targeted attempts now fail fast as busy; cancellable bulk attempts may wait but return cancellation without entering cleanup.
-- No new test files; the three existing ResourceManager regressions cover the reported paths. Local executable validation remains pending; CI results are excluded.
+- Implementation commits: a1096ef and 247cb80. No new test files; the three existing ResourceManager regressions cover the reported paths. Local executable validation remains pending; CI results are excluded.

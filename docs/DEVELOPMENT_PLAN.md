@@ -3223,4 +3223,4 @@
 - [x] Preserve contention semantics: background bulk retry and targeted retry fail fast with ErrResourcePoolBusy; cancellable bulk retry may wait and returns its context error if canceled while waiting.
 - [x] Keep the implementation in runtime/resource_manager.go and reuse existing colocated ResourceManager tests; no new test file.
 - [ ] Run gofmt, the three reported focused tests, and the full go test ./... -count=1 -v -timeout 10s locally. CI results are intentionally ignored.
-- Status: lifecycle-gate serialization fix authored; executable Go validation remains pending.
+- Status: lifecycle-gate serialization fix committed as a1096ef and 247cb80; executable Go validation remains pending.

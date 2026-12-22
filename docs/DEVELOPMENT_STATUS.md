@@ -2070,4 +2070,4 @@
 - The reported bulk/bulk, cancellable bulk/bulk, and bulk/targeted failures shared a missing synchronization boundary: cleanup recovery did not participate in the lifecycle gate used by Close.
 - Added a shared gate helper. Background bulk and targeted retries fail fast with ErrResourcePoolBusy; cancellable bulk retry waits for the gate and honors cancellation. Close already uses the same gate.
 - The implementation is confined to runtime/resource_manager.go. Existing ResourceManager tests already cover the three reported cases; no test file was added.
-- Local gofmt and Go tests were not executable in this GitHub editing session; no test pass is claimed. CI is intentionally ignored.
+- Implementation commits: a1096ef (shared recovery gate) and 247cb80 (post-acquisition cancellation check). Local gofmt and Go tests were not executable in this GitHub editing session; no test pass is claimed. CI is intentionally ignored.
