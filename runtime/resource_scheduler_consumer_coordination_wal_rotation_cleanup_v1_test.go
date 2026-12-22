@@ -178,12 +178,22 @@ func committedTokenBoundRotationForCleanupTestV1(t *testing.T, dir string) (*Fil
 	intentData, err := json.Marshal(intent)
 	if err != nil { t.Fatal(err) }
 	if err := os.WriteFile(filepath.Join(dir, ".wal-rotation.intent.json"), intentData, 0600); err != nil { t.Fatal(err) }
-	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "wal.manifest.json"))
-	if err != nil { t.Fatal(err) }
-	// Avoid unrelated directory durability barriers in this logical-state
-	// fixture; dedicated manifest durability tests exercise the real barriers.
+	// Construct the store around the already-written validated snapshot.
+	// Opening through the public constructor would acquire and release a
+	// manifest lock (including real directory fsync) before the test can
+	// install deterministic lock operations, which is unrelated to cleanup
+	// retirement and can hang on Windows.
+	manifestPath := filepath.Join(dir, "wal.manifest.json")
+	store := &FileResourceRecoveryTaskConsumerWALManifestStoreV1{path: manifestPath}
+	store.persist = store.writeAtomic
 	store.syncDirectory = func(string) error { return nil }
 	store.lockDirectorySync = func(string) error { return nil }
+	store.openDirectory = func(path string) (resourceRecoveryTaskConsumerWALManifestDirectoryV1, error) { return os.Open(path) }
+	store.createTemp = func(path, pattern string) (resourceRecoveryTaskConsumerWALManifestTempFileV1, error) { return os.CreateTemp(path, pattern) }
+	store.renameFile = os.Rename
+	store.removeFile = os.Remove
+	store.removeLock = os.Remove
+	store.openManifestFile = func(path string) (resourceRecoveryTaskConsumerWALManifestReaderV1, error) { return os.Open(path) }
 	return store, intent, target
 }
 
