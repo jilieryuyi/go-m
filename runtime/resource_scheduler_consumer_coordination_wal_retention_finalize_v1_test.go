@@ -2494,9 +2494,7 @@ func TestWALRetentionFinalizeV1RejectsUnaccountedSourceDisappearanceAtIdentityRe
 		ProofHash: [32]byte{10}, Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{segment},
 		CreatedAt: now, UpdatedAt: now,
 	}
-	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil {
-		t.Fatal(err)
-	}
+	saveWALRetentionFinalizeTestIntentV1(t, ctx, dir, intent)
 
 	sourcePath := filepath.Join(dir, segment.FileName)
 	var recheckCalls int
