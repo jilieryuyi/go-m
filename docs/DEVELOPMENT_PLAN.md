@@ -3810,3 +3810,11 @@
 - [ ] Obtain the failing workspace's git rev-parse HEAD and git status --short if the two ResourceManager failures persist after updating to latest main. Do not change serialization or shutdown publication without a reproducer on the current source.
 - [ ] Run gofmt and focused tests for WAL intent regression/identity mutation and both ResourceManager races. No local Go runner is available in this editing session; execution is not claimed. CI ignored by request.
 - Status: WAL test contract corrected; ResourceManager discrepancy and executable validation pending (3/5, 60%).
+
+## P10-2827 — ResourceManager cross-pool retry and WAL retirement pre-sync isolation (2026-12-22)
+
+- [x] Retry a dependent pool again within the same Close pass when its cleanup error is `errResourceManagerDependencyCleanup`, not only when it is `ErrResourcePoolBusy`; the existing cross-pool progress snapshot now allows the parent cleanup to converge after the dependency pool completes.
+- [x] Refactor TestRetireCompletedWALRotationCleanupV1DoesNotUnlinkWhenPreSyncFails to construct the already-durable SidecarRemoved tombstone directly, matching the test's scope and avoiding unrelated lifecycle-lock executor orchestration before injecting the pre-unlink sync failure.
+- [ ] Reconcile TestResourceManagerConcurrentCloseSerializesPoolCleanup with the exact failing checkout. Current main uses one lazily initialized channel per manager and holds its token until Close returns; the reported second-call busy result cannot occur if both calls execute this exact method on the same manager instance.
+- [ ] Run gofmt and focused tests for dependent-pool progress, concurrent Close serialization, and WAL retirement pre-sync failure. No local Go runner is available in this editing session; execution is not claimed. CI ignored by request.
+- Status: two targeted code/test changes committed; concurrent Close discrepancy and executable validation pending (2/4, 50%).
