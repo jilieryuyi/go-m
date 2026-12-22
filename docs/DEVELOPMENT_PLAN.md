@@ -4085,3 +4085,14 @@
 - [ ] Isolate only the confirmed platform-sensitive lock/filesystem boundary in the existing test fixture; retain real quarantine identity checks, unlink behavior, and retry durability assertions.
 - [ ] Re-run the focused Windows retention-finalize test, the adjacent quarantine/recovery tests, and the full Go suite from the same checkout.
 - Status: source traced; root cause unconfirmed because stack is truncated and reported ResourceManager expectations still differ from current `main` (3/7, 43%).
+
+## P10-2857 — ResourceManager shutdown failure classification and shared dependency ownership (2026-12-22)
+
+- [x] Fix ResourcePool.Close so a cleanup failure attempted by that Close pass is returned as the cleanup error, not additionally mislabeled `ErrResourcePoolBusy`. Preserve Busy for entries skipped while leased/creating/releasing that become failed concurrently.
+- [x] Add a regression assertion that a previously failed cleanup retried and failed by Close is not classified Busy.
+- [x] Add an internal detached-cleanup result: propagate a dependency cleanup failure while allowing a primary whose own cleanup already succeeded to be removed after its dependency-recovery retry. The dependency pool remains the owner of the retryable failed entry.
+- [x] Keep the first failed dependency release observable and retry it once through the parent cleanup retry; do not repeat the already-successful primary callback.
+- [ ] Verify `TestResourceManagerCloseRetriesFailedSharedParentWithoutRepeatingSiblingCleanup`, `TestResourceManagerCloseRetriesSharedDependencyOnLaterCloseWithoutRepeatingParents`, related ResourcePool concurrency tests, and the full suite on Windows.
+- [ ] Diagnose `TestWALCleanupPreparedTombstoneReplaysInFreshProcessV1` using the complete timeout stack. The current report truncates before the subprocess goroutine and does not establish which cross-process lock or Windows directory-handle operation is blocked.
+- Status: ResourcePool/ResourceManager fixes committed; Windows focused and full-suite verification pending; fresh-process WAL timeout remains under investigation (4/6, 67%).
+- Commits: `4cae6339`, `e077ed17`, `3160c6f1`, `9e150679`, `79bebabbe`.
