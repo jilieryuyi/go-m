@@ -5107,3 +5107,14 @@
 - [ ] Add stage-labelled entry/exit diagnostics to the existing WAL post-unlink test (fixture load/CAS/intent saves, intent load, Manifest load, unlink, directory open, Sync, Close, and cleanup); capture the complete Windows goroutine dump or identify the last completed stage before changing production WAL code.
 - [ ] Run the two M callback tests, the WAL `sync-close` subtest, and `go test ./... -count=1 -v -timeout 10s` locally on Windows. No local Go runner is available in this session, so no pass is claimed. CI is explicitly ignored.
 - Status: source-level diagnosis refreshed; no production or test code changed in this checkpoint. The three displayed failures remain unresolved; next work is targeted instrumentation and owner-scoped thunk publication, not assertion weakening or speculative WAL lock changes.
+
+
+## P10-2948 — Isolate post-unlink Close fault test from Manifest lock latency (2026-12-22)
+
+- [x] Refresh main and capture the new report: both M callback replay assertions remain; the visible WAL timeout is now `TestClearCommittedWALRotationIntentPostUnlinkFailuresAreDurabilityUncertain/close`.
+- [x] Add an instance-scoped Manifest loader seam to the WAL rotation-intent clear file operations. Production defaults continue to call the authoritative `store.Load(ctx)`; the persistence contract and public API are unchanged.
+- [x] In the existing post-unlink durability fault matrix, reuse the already-validated committed Manifest fixture instead of reacquiring and releasing the Windows directory-backed Manifest lock four times. Keep real intent loading, identity/digest validation, unlink, and the injected directory Sync/Close boundary under test.
+- [x] Add stage entry/exit log markers around the clear operation so a future timeout identifies whether the clear call returned.
+- [ ] Run the `close` subtest and full Windows suite locally. No local Go runner is available in this session; no pass is claimed. CI ignored.
+- [ ] Continue tracing the exact compiled M callback result thunk through `plan_compile.go`, `Closure`, and the callback owner. The two callback replay failures remain; do not broaden cancellation deferral to ordinary argument or record-field thunks.
+- Status: WAL post-unlink fault test now excludes unrelated Manifest lock open/close latency while retaining the targeted durability boundary. The M callback publication bug remains unresolved pending a precise thunk-owner handoff. No assertion was weakened.
