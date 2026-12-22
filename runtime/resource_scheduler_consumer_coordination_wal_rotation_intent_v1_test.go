@@ -140,8 +140,8 @@ func TestWALRotationIntentV1SamePhaseRetryRequiresStableTimestamp(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	// An exact retry is accepted so the writer can repeat the atomic
-	// publication and directory Sync after an uncertain prior result.
+	// An exact retry is accepted so the writer can complete the directory
+	// Sync after an uncertain prior result without replacing the visible file.
 	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil {
 		t.Fatalf("exact same-phase retry failed: %v", err)
 	}
