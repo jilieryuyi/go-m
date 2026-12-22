@@ -4147,3 +4147,5 @@
 - [ ] Synchronize the test checkout to the latest main commit and rerun the reported Go test command; local runtime execution is not available through this GitHub editing session.
 - Status: hardened source fixes committed to main; repeated diagnostics still indicate the tested checkout is stale. Runtime verification pending (4/5, 80%).
 - Commits: `3e38e3cb`, `a8af40a2`.
+
+- Follow-up correction: explicitly declare `activeCreationToken` immediately before the terminal cleanup record fixture. Commit: `f489237a`.
