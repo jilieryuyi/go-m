@@ -3018,3 +3018,6 @@
 - [x] Harden Linux primitive durability: after descriptor-relative `unlinkat(AT_REMOVEDIR)`, sync the pinned parent descriptor; report an explicit ambiguous-state error if the namespace change succeeds but parent sync fails.
 - [ ] Continue finalizer integration only with an explicit directory-removal operation seam so tests can inject remove/sync failures; do not bypass existing `removeFile` fault injection by silently using raw syscalls.
 - Status: Linux primitive and focused inode/path tests are in place; durability barrier added. Finalizer operation-seam integration, portable fallback, recovery integration tests and exact-HEAD validation remain open.
+
+- [x] Make the pinned-parent sync barrier injectable at the Linux primitive boundary and add a colocated regression proving that a post-`unlinkat` sync failure is reported as ambiguous while the already-removed directory is not recreated.
+- [ ] Propagate a first-class directory-retirement operation through finalizer/recovery operation seams, with a portable fallback and injected directory-removal failure coverage.
