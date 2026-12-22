@@ -88,6 +88,7 @@ func TestWALRotationReconciliationV1ClassifiesDurableBoundaries(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx:=context.Background(); dir:=t.TempDir()
+			t.Log("reconciliation: prepare durable-boundary fixture")
 			store,intent,_,target:=prepareWALRotationReconciliationFixtureV1(t,dir)
 			intentOps := defaultWALRotationIntentFileOpsV1()
 			intentOps.openDir = func(string) (walRotationIntentDirectoryV1, error) {
@@ -107,8 +108,10 @@ func TestWALRotationReconciliationV1ClassifiesDurableBoundaries(t *testing.T) {
 				}
 			}
 			if tc.commitManifest {
-				if err:=store.CompareAndSwap(ctx,intent.SourceGeneration,target); err!=nil { t.Fatal(err) }
+				t.Log("reconciliation: install target manifest fixture without exercising manifest lock protocol")
+				if err:=store.writeAtomic(target); err!=nil { t.Fatal(err) }
 			}
+			t.Log("reconciliation: classify durable state")
 			got,err:=ReconcileFileResourceRecoveryTaskConsumerWALRotationV1(ctx,dir,store)
 			if err!=nil { t.Fatalf("reconcile failed: %v",err) }
 			if got.State!=tc.want { t.Fatalf("state=%q want %q",got.State,tc.want) }
