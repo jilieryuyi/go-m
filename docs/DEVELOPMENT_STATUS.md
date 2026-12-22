@@ -2143,3 +2143,10 @@
 - Made the lifecycle-gate release fixture count the release callback itself, not just gate acquisition. The production branch now stores the release result exactly once and wraps that captured error while cleaning up the owned descriptor/path. The test asserts one acquisition and one release.
 - Replaced repeated `want += ".item"` concatenation in the 20,000-level generic mismatch path test with `"type" + strings.Repeat(".item", depth)`, preserving expected semantics while avoiding quadratic test setup.
 - No new test files. Local Go execution is unavailable through this GitHub editing session; no passing result is claimed. CI results are intentionally ignored.
+
+
+## 2026-12-22 — P10-2744 WAL quarantine and rotation-lock portability
+
+- Replaced the two quarantine-path substitution tests' symlink creation with regular-file and replacement-directory entries. This preserves the security property under test while avoiding Windows developer-mode/privilege requirements. The second case now expects cleanup refusal when the quarantined path no longer resolves to the moved original directory and verifies the original file remains untouched.
+- Added an Lstat fast-path before O_EXCL lock creation. Existing paths now produce a stable `os.ErrExist` contention error even where Windows reports a sharing/permission error for an already-open lock; O_EXCL remains the atomic race-safe creation primitive when the path is absent.
+- No new test files. Local Go execution is unavailable through this GitHub editing session; no pass is claimed. CI results are intentionally ignored.
