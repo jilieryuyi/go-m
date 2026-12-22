@@ -1696,3 +1696,13 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Combined the active-reader and rotation-lock refusal assertions around one committed WAL rotation fixture to avoid duplicate durable setup within the same test.
 - Kept both real executor refusal checks and sidecar-preservation assertions intact.
 - ResourceManager/ResourcePool reported diagnostics remain inconsistent with current main. Go tests/gofmt not executable in this session; CI ignored.
+
+
+
+## 2026-12-22 — P10-2798 ResourceManager dependency reservation accounting
+
+- Fixed the shared-dependency reservation lifecycle: commit and rollback now remove the reservation-map entry when its in-flight count reaches zero. A committed declaration remains represented by the committed marker, not an invalid zero-count reservation.
+- Preserved concurrent semantics: a successful caller commits the shared declaration while other in-flight callers retain their positive reservation count; a later failed caller cannot remove a committed declaration.
+- Existing regressions in `runtime/resource_manager_test.go` already cover concurrent identical acquisitions, shared release ownership, reservation rollback, and `Validate`; no new test file was added.
+- The reported Close-race assertion is inconsistent with the current implementation's shutdown publication path: `Close` sets `m.closed = true` under `m.mu` before either successful or busy return. Recheck exact source/checkout before changing this lifecycle behavior.
+- The WAL rotation timeout still needs an isolated reproduction with a longer timeout and complete goroutine stack; a package-wide 10s alarm alone does not identify a deadlock. CI ignored. Local Go execution/gofmt unavailable in this session; no test pass claimed.
