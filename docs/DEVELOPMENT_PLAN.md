@@ -3088,3 +3088,12 @@
 - [x] Add a failure subcase that replaces the parent pathname during the injected sync and verifies the path-sync error remains visible as an ambiguous durability result while the replacement parent remains untouched.
 - [ ] Run gofmt, Linux/non-Linux builds, focused WAL directory/finalizer tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair actionable failures.
 - Status: adapter-level regression committed; 2/3 checkpoints complete (67%). Executable validation remains pending.
+
+
+## P10-2723 — Preserve WAL verified-exchange cleanup failures (2026-12-22)
+
+- [x] Join verified-exchange advisory unlock failures with the primary exchange/sync error instead of discarding the secondary failure.
+- [x] Propagate close failures from both pinned precondition descriptors and postcondition descriptors; retain the primary error for errors.Is/errors.As.
+- [x] Add a colocated regression that injects a post-exchange sync failure and forces the deferred unlock path to fail, asserting both diagnostics and the visible exchanged namespace.
+- [ ] Run gofmt, Linux/non-Linux builds, focused WAL tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
+- Status: implementation and regression committed; 3/4 checkpoints complete (75%). Executable validation remains pending.
