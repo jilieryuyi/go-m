@@ -627,3 +627,28 @@ func (f walLockCloseReplacePathFileV1) Close() error {
 	if closeErr != nil { return closeErr }
 	return f.replace()
 }
+
+
+func TestWALCoordinationLockV1ClassifiesConcurrentCreateRaceAsExist(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".wal-rotation.lock")
+	wantOpenErr := errors.New("injected Windows sharing violation")
+	ops := defaultFileResourceRecoveryTaskConsumerWALLockOpsV1()
+	ops.openFile = func(string, int, os.FileMode) (fileResourceRecoveryTaskConsumerWALLockFileV1, error) {
+		// Model another process winning O_EXCL after our initial Lstat.
+		if err := os.WriteFile(path, []byte("winner"), 0600); err != nil {
+			return nil, err
+		}
+		return nil, wantOpenErr
+	}
+	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(path, ops)
+	if lock != nil {
+		t.Fatal("acquisition returned a lock after losing the create race")
+	}
+	if !errors.Is(err, os.ErrExist) || !errors.Is(err, wantOpenErr) {
+		t.Fatalf("create race error = %v, want both os.ErrExist and underlying sharing error", err)
+	}
+	data, readErr := os.ReadFile(path)
+	if readErr != nil || string(data) != "winner" {
+		t.Fatalf("concurrent winner path was modified: data=%q err=%v", data, readErr)
+	}
+}
