@@ -1438,3 +1438,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - The absent-directory branch retains a WAL-root sync barrier. This remains necessary for the portable fallback path, whose retirement helper may not sync the parent itself.
 - Reused existing integration test `TestWALRetentionFinalizeV1RecoversSegmentStrandedInQuarantine`; no new test file.
 - Commit: `d635979` (implementation). P10-2724: 3/4 (75%). gofmt, focused tests, Linux/non-Linux builds, full tests, Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain pending; no validation pass is claimed.
+
+
+## 2026-12-22 — P10-2725 failed quarantine rename cleanup durability
+
+- Fixed a durability hole in the failed-rename path: creating and then retiring the temporary quarantine directory changes the WAL root namespace, so the WAL root must be synchronized even when the source rename fails. ENOENT is considered an idempotent no-op only after cleanup and root sync succeed.
+- Error aggregation now preserves rename, temporary-directory cleanup, and root-sync failures.
+- Regression `TestWALRetentionFailedQuarantineRenameSyncsRootAfterCleanupV1` is grouped in the existing Finalizer test file and checks both successful root sync and injected sync failure.
+- Commits: `6b8cfcc` implementation; `47dd3cd` regression. P10-2725: 3/4 (75%). Executable validation and exact-HEAD CI remain pending; no pass is claimed.
