@@ -3719,3 +3719,12 @@
 - [ ] Re-run the two ResourceManager tests and WAL test individually with `-timeout 60s`, then run `go test ./runtime -count=1 -timeout 2m` (adjust upward if the complete package requires longer).
 - [ ] Before any further production change, capture failing workspace `git rev-parse HEAD`, `git status --short`, and the exact contents around test lines 2403 and 2839. Compare them with main; current failures indicate stale/different source or workspace edits.
 - Status: source audit complete; no speculative production change; exact-workspace reproduction pending (3/5, 60%).
+
+## P10-2817 — Reduce repeated WAL cleanup fixture lock/fsync work (2026-12-22)
+
+- [x] Reconfirm the recurring ResourceManager failures against current `main`: the Validate fixture's `app/service` node has reservation=1 and committed=false, and the implementation permits precisely that missing-pool provisional state. Close publishes `closed=true` under the manager mutex before it can return; Stats refreshes Closed after pool snapshots. Both assertions remain inconsistent with this source snapshot.
+- [x] Optimize `committedTokenBoundRotationForCleanupTestV1`: construct the canonical empty manifest value, build the final target manifest, write its JSON fixture directly, then open the manifest store once for validation. This removes the prior initialize/load/CAS lock cycles and unrelated atomic manifest write from every cleanup subtest. Manifest initialization, CAS, and durability remain covered by dedicated tests.
+- [x] Keep production WAL retirement behavior unchanged: the Prepared-phase case should reject before authoritative-manifest loading/unlink; no production blocking operation was identified in that path.
+- [ ] Run the focused retirement Prepared-phase test and the complete cleanup test file with a larger timeout, then the runtime package and full repository suite with package timeouts suitable for the workload.
+- [ ] If the two ResourceManager failures persist, compare failing workspace HEAD, dirty status, and exact source with main; current code and fixture make the reported outcomes contradictory.
+- Status: test fixture optimization committed; Go execution pending (3/5, 60%).
