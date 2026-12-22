@@ -60,7 +60,11 @@ func ReconcileFileResourceRecoveryTaskConsumerWALRotationV1(
 	if intentErr != nil { return result, fmt.Errorf("load WAL rotation intent for reconciliation: %w", intentErr) }
 	result.Intent = &intent
 
-	manifest, err := store.Load(ctx)
+	loadManifest := store.Load
+	if store.loadForReconciliation != nil {
+		loadManifest = store.loadForReconciliation
+	}
+	manifest, err := loadManifest(ctx)
 	if err != nil { return result, fmt.Errorf("load authoritative WAL manifest for reconciliation: %w", err) }
 	result.Manifest = manifest
 
