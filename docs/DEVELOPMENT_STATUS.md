@@ -2614,3 +2614,13 @@
 - Confirmed the deterministic ResourcePool status fixture on current main contains a cleanup callback and checks `HasCleanup`; the supplied missing-callback failure is inconsistent with this revision.
 - Go tests/gofmt are not executable in this GitHub-only session; no passing result claimed. Exact-HEAD focused validation remains pending. CI ignored.
 - P10-2794: 4/5 checkpoints complete (80%).
+
+
+## 2026-12-22 — P10-2795 Stale-checkout reconciliation
+
+- Compared all three reported failures against current checked-in `main` at `2150b5ce85e1919055ecf4bae00308154934353d`.
+- ResourcePool: current orphan fixture has no cleanup callback; supplied failure prints a non-nil callback pointer.
+- WAL: current main no longer contains `TestRunWALRotationCleanupV1RejectsManifestMismatchWithoutMutation`; it has the pure `TestValidateWALRotationCleanupManifestBindingRejectsMismatch` test.
+- ResourceManager: current `Close` publishes `m.closed = true` under its mutex before every successful nil return. The reported pre-publication nil return is not reachable from this implementation.
+- Therefore no production/test change was made for these stale-source diagnostics. Synchronize exact main and rerun before attributing them to current code. Go tests/gofmt unavailable here; no pass claimed. CI ignored.
+- P10-2795: 3/4 checkpoints complete (75%).
