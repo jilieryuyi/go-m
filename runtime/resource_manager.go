@@ -992,7 +992,44 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 
 	releaseLifecycle, err := m.acquireLifecycleGate(ctx, ctx.Done() != nil)
 	if err != nil {
-		return err
+		if !errors.Is(err, ErrResourcePoolBusy) {
+			return err
+		}
+		// Preserve the shutdown publication behavior when a background Close
+		// races a recovery pass: reject overlapping cleanup, but still prevent
+		// new acquisitions and report any pool operations already in flight.
+		m.mu.Lock()
+		m.closed = true
+		m.recordAuditLocked("manager-close", "", "", "", nil)
+		order := m.poolCloseOrderLocked()
+		pools := make([]struct {
+			name string
+			pool *ResourcePool
+		}, 0, len(order))
+		for _, name := range order {
+			if pool := m.pools[name]; pool != nil {
+				pools = append(pools, struct {
+					name string
+					pool *ResourcePool
+				}{name: name, pool: pool})
+			}
+		}
+		m.mu.Unlock()
+
+		var busyFailures []error
+		for _, item := range pools {
+			stats := item.pool.Stats()
+			if stats.Releasing == 0 && stats.Creating == 0 {
+				continue
+			}
+			poolErr := fmt.Errorf("pool %q: %w", item.name, ErrResourcePoolBusy)
+			m.recordAudit("pool-close-failed", item.name, "", "", poolErr)
+			busyFailures = append(busyFailures, poolErr)
+		}
+		if len(busyFailures) == 0 {
+			return ErrResourcePoolBusy
+		}
+		return errors.Join(busyFailures...)
 	}
 	defer releaseLifecycle()
 	// Cancellation can race with acquiring the gate. Recheck before changing
