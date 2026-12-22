@@ -807,7 +807,11 @@ func TestResourcePoolCloseCanBeRetriedAfterCleanupFailure(t *testing.T) {
 	})
 	if err != nil { t.Fatal(err) }
 	if err := lease.Release(context.Background()); err == nil { t.Fatal("expected release cleanup failure") }
-	if err := pool.Close(context.Background()); err == nil { t.Fatal("expected first Close cleanup failure") }
+	closeErr := pool.Close(context.Background())
+	if closeErr == nil { t.Fatal("expected first Close cleanup failure") }
+	if errors.Is(closeErr, ErrResourcePoolBusy) {
+		t.Fatalf("Close classified its completed cleanup failure as Busy: %v", closeErr)
+	}
 	if stats := pool.Stats(); !stats.Closed || stats.FailedCleanup != 1 { t.Fatalf("stats after failed Close: %+v", stats) }
 	if err := pool.Close(context.Background()); err != nil { t.Fatalf("second Close should retry failed cleanup: %v", err) }
 	if stats := pool.Stats(); !stats.Closed || stats.Entries != 0 { t.Fatalf("stats after successful retry: %+v", stats) }
