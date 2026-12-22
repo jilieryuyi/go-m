@@ -4406,3 +4406,14 @@
 
 - [x] Tighten the filter decision boundary after review: keep the outer deferral active not only through `predicateCursor`, but also through setting `pendingKeep/hasPendingKeep`. This is the durable completed decision that a retry must reuse when a predicate cancels its host context.
 - Follow-up commit: `57497c5d` — `fix(runtime): retain predicate outcome before cancellation check`.
+
+
+## P10-2886 — Isolate WAL lock contention and trace retry ownership (2026-12-22)
+
+- [x] Keep `TestWALCoordinationLockV1ConcurrentExclusiveAcquisition` focused on exclusive lock-path ownership by injecting a no-op directory sync. The test still uses real concurrent `O_CREATE|O_EXCL`, path identity checks, winner release, and reacquisition; directory-sync failure/durability behavior remains covered by dedicated injected tests.
+- [x] Trace the remaining SelectRows + Group replay one layer above the filter iterator: `groupLazyIterator.initialize` resets initialization after a transient error, and `groupWithStats` rematerializes the source through a fresh iterator. Thus the prior filter cursor/decision is discarded with the failed materialization; fixing only the filter callback boundary cannot make this blocking Group attempt resumable.
+- [ ] Refactor lazy Group materialization to retain its in-progress source iterator and grouping checkpoint across transient cancellation, while preserving cleanup ownership and fresh-context budget retry semantics. Add a regression proving the already-completed upstream predicate is not re-entered.
+- [ ] Trace the remaining nested TransformColumns callback replay through the lazy record field thunk and any scoped evaluation-context creation. The iterator's `fieldsReady` snapshot is committed only after `FieldsWithContext` succeeds; determine why the thunk is pending again on retry before changing cancellation semantics.
+- [ ] Run `TestWALCoordinationLockV1ConcurrentExclusiveAcquisition` on Windows after sync isolation. If it still times out, capture the complete goroutine dump (especially all contender goroutines), because the truncated alarm stack does not identify the blocked filesystem operation.
+- [ ] Run `go test ./... -count=1 -v -timeout 10s` on the synchronized Windows checkout and record all nine failure details. Ignore CI results.
+- Status: lock contention fixture isolated; Group materialization replay and nested lazy-field replay remain open; Windows and full-suite verification pending (2/6, 33%).
