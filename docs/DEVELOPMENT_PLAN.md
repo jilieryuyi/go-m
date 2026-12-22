@@ -3982,3 +3982,11 @@
 - [x] Isolate the WAL retirement cancellation test by constructing the already-durable SidecarRemoved tombstone and removing its owner sidecar directly. Inject cancellation at the pre-unlink sync boundary and assert the tombstone remains; lifecycle/executor behavior remains covered elsewhere.
 - [ ] Run the three focused tests, then the full Go test suite on the reported Windows environment and inspect any new failures.
 - Status: test setup/expectations corrected and committed; executable verification pending (3/4, 75%).
+
+## P10-2847 — Fresh-process WAL cleanup replay setup and ResourceManager checkout verification (2026-12-22)
+
+- [x] Remove the public Manifest-store constructor from the fresh-process Prepared-tombstone replay helper. Reconstruct a store around the already-persisted manifest and use the internal cleanup executor with an injected no-op directory-sync boundary; dedicated tests continue to cover real Manifest/cleanup directory durability.
+- [x] Reconcile the latest ResourceManager source with the reported failures: current `main` expects four active leases for two distinct primaries sharing one dependency, and the Close retry test explicitly releases both parent leases before Close. The supplied local output still says “want 3 leases” and returns Busy from the old Close scenario, so it is not running the latest ResourceManager test source.
+- [ ] Sync local checkout to latest `main` and rerun the two ResourceManager tests. If Close still fails with current test source, capture the expanded diagnostic output before changing lifecycle code.
+- [ ] Run fresh-process WAL replay and full Go tests on Windows; inspect the complete goroutine stack if the subprocess test still reaches the 10-second timeout.
+- Status: fresh-process fixture path isolated from constructor/executor directory fsync; ResourceManager failure remains blocked by stale checkout evidence; executable verification pending (2/4, 50%).
