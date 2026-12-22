@@ -3339,3 +3339,12 @@
 - [x] Keep coverage in `resource_scheduler_consumer_coordination_wal_lock_v1_test.go`; no new test file and no production behavior change because the existing Lstat preflight already implements the required fast path.
 - [ ] Run gofmt, focused WAL lock/rotation-cleanup tests, and local full Go suite. CI results are intentionally ignored.
 - Status: regression committed; executable validation pending.
+
+## P10-2747 — Repair WAL sidecar error assertion and linearize deep mismatch paths (2026-12-22)
+
+- [x] Correct the failed-install regression to identify the injected write failure itself, while separately retaining the assertion that identity-change cleanup refusal is reported and replacement bytes are preserved.
+- [x] Replace quadratic string concatenation in `genericUnificationTypeMismatchPath` rendering with an in-place segment reversal plus `strings.Join`; preserve the 20,000-level mismatch-path contract.
+- [x] Keep changes in the existing WAL ownership test and semantic unification implementation; no new files.
+- [x] Diagnose the reported WAL Append/RecoverTail timeout as a package-wide 10-second test-binary deadline symptom: the test is shown starting at 0s when the alarm fires. Isolated execution is required before attributing a deadlock to WAL recovery.
+- [ ] Run gofmt and the three focused tests; run the complete suite with a package timeout appropriate to the repository's accumulated Runtime/Semantic tests. CI results are intentionally ignored.
+- Status: source/test fixes committed; executable validation pending.
