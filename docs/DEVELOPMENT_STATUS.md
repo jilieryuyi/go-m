@@ -2223,3 +2223,10 @@
 - `TestWALRetentionExecutorV1RejectsActiveWriterAndReleasesLifecycleLocks` is present on `main`; the executor attempts the active writer lock and should classify an existing lock via a pathname preflight. The supplied timeout stack is truncated before any useful blocked goroutine frame. No speculative production change made.
 - Required local sync: `git fetch origin && git checkout main && git pull --ff-only origin main`; verify `git rev-parse HEAD` equals the repository's latest main commit before testing.
 - Need isolated reproduction with a full goroutine dump for the active-writer timeout. CI ignored; no local tests executed in this pass.
+
+## 2026-12-22 — P10-2754 Finalizer tests phase-history fix
+
+- Added `saveWALRetentionFinalizeTestIntentV1` to the existing `resource_scheduler_consumer_coordination_wal_retention_finalize_v1_test.go`; it persists the legal Prepared → ManifestPublished → FilesRemoved → Committed sequence only as far as each test's requested target phase, increasing `UpdatedAt` monotonically.
+- Updated the stranded-quarantine recovery test to begin at ManifestPublished by first persisting Prepared. Updated the committed retry directory-sync test and every matching-anchor subtest to reach Committed through all durable stages.
+- No production behavior changed. The reported 10s package timeout stack remains truncated and does not localize an independent hang.
+- CI ignored. No local Go test or gofmt execution was available; validation pending.
