@@ -3273,3 +3273,13 @@
 - [x] Keep all regressions in the existing WAL manifest and reader lease test files; no new test files.
 - [ ] Run gofmt and the three reported focused tests, then full local Go tests. CI results are intentionally ignored.
 - Status: 4/5 checkpoints complete (80%); source and deterministic regression changes committed, executable validation pending.
+
+
+## P10-2740 — Correct WAL lock and segment-retention regression fixtures (2026-12-22)
+
+- [x] Fix the coordination-lock test so the first acquired lifecycle gate's release callback actually returns the injected error; the previous fixture returned nil and incorrectly expected a second gate acquisition that production never performs.
+- [x] Bind the segment-retention proof fixture to a named WAL stream with a stable instance ID and location, and claim that identity before replay/checkpoint. The previous legacy committer persisted effects without a stream ID, so the stream-scoped proof correctly found no authoritative effects.
+- [x] Rewrite the manifest lock replacement regression around `releaseWALManifestLockV1`: close the owned directory handle before rename, install a replacement at the close boundary, and assert post-close identity revalidation refuses to remove it.
+- [x] Keep tests in the existing WAL lock and manifest test files; no new test files.
+- [ ] Run gofmt and the three focused tests, then local full suite. CI results are intentionally ignored.
+- Status: fixture corrections committed; executable validation pending.
