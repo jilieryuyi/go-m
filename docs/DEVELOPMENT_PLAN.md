@@ -3071,3 +3071,12 @@
 - [x] Assert the already-unlinked quarantine directory is not recreated after the ambiguous durability result.
 - [ ] Run gofmt, Linux/non-Linux builds, focused WAL directory/finalizer tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: 3/4 checkpoints complete (75%); regression committed alongside the existing directory-handle tests, executable validation remains pending.
+
+
+## P10-2721 — Idempotent WAL quarantine retirement after ambiguous unlink (2026-12-22)
+
+- [x] Treat an already-absent quarantine child as an idempotent retirement retry on Linux, and re-run the pinned-parent sync barrier before reporting success.
+- [x] Apply equivalent parent-directory sync retry behavior to the non-Linux path-based fallback.
+- [x] Reject a missing sync callback before acquiring the lock or mutating the directory; add colocated Linux regressions for absent-child sync retry and nil-callback non-mutation.
+- [ ] Validate gofmt, Linux/non-Linux builds, focused WAL directory/finalizer tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair actionable failures.
+- Status: implementation and colocated regressions committed; 3/4 checkpoints complete (75%). Executable validation remains pending.
