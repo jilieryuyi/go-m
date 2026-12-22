@@ -494,7 +494,7 @@ func TestWALCoordinationLockV1AcquirePreservesCloseAndCleanupFailures(t *testing
 func TestWALCoordinationLockV1AcquireCleansOwnedPathWhenLifecycleGateReleaseFails(t *testing.T) {
 	path := filepath.Join(t.TempDir(), ".wal-rotation.lock")
 	wantErr := errors.New("injected create lifecycle gate release failure")
-	var gateCalls, directorySyncs int
+	var gateCalls, gateReleaseCalls, directorySyncs int
 	var opened *os.File
 	ops := defaultFileResourceRecoveryTaskConsumerWALLockOpsV1()
 	ops.openFile = func(path string, flag int, mode os.FileMode) (fileResourceRecoveryTaskConsumerWALLockFileV1, error) {
@@ -506,7 +506,10 @@ func TestWALCoordinationLockV1AcquireCleansOwnedPathWhenLifecycleGateReleaseFail
 	}
 	ops.acquireGate = func(string) (func() error, error) {
 		gateCalls++
-		return func() error { return wantErr }, nil
+		return func() error {
+			gateReleaseCalls++
+			return wantErr
+		}, nil
 	}
 	ops.syncDirectory = func(string) error {
 		directorySyncs++
@@ -527,6 +530,9 @@ func TestWALCoordinationLockV1AcquireCleansOwnedPathWhenLifecycleGateReleaseFail
 	}
 	if gateCalls != 1 {
 		t.Fatalf("lifecycle gate acquisitions = %d, want 1", gateCalls)
+	}
+	if gateReleaseCalls != 1 {
+		t.Fatalf("lifecycle gate releases = %d, want 1", gateReleaseCalls)
 	}
 	if directorySyncs != 2 {
 		t.Fatalf("directory sync calls = %d, want initial publication and cleanup", directorySyncs)
