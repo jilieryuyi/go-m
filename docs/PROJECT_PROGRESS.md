@@ -1360,3 +1360,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Follow-up code review added `goruntime.KeepAlive` to ensure the pathname buffer remains live through the raw `unlinkat(AT_REMOVEDIR)` syscall. Latest main code commit: `8fe089786a99803de95af4e77312c40a4370a504`.
 - The exact-HEAD push-run lookup returned no Actions run. The latest observed ancestor run was cancelled before allocating jobs; no test result is available. No local Go toolchain execution was performed, so no formatting, compile, test, vet, race, fuzz, Unicode or smoke pass is claimed.
 - P10-2719 remains 4/7 (57%); generic finalizer integration and non-Linux fallback are still open.
+
+
+## 2026-12-22 — P10-2719 pinned-parent durability barrier and integration review
+
+- Added a parent-directory sync after Linux descriptor-relative removal of an expected empty quarantine directory. If sync fails after unlink succeeds, the helper reports an ambiguous recovery state rather than implying rollback. Commit: `c3a97278925daa010fb821050c920ad2d602b9ab`.
+- Finalizer integration remains gated on a first-class directory-removal operation seam. Directly invoking the raw helper would bypass existing path-based `removeFile` fault injection and invalidate the durability failure tests. Portable fallback and recovery integration tests remain open.
+- No Go toolchain was run and no test pass is claimed. The last observed CI run was an ancestor run with no allocated jobs.
