@@ -409,12 +409,22 @@ func TestWALRotationIntentV1RejectsManifestDigestMutation(t *testing.T) {
 	intent := testWALRotationIntentV1(t)
 	intent.SourceManifestHash = [32]byte{1}
 	intent.TargetManifestHash = [32]byte{2}
-	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	ops := defaultWALRotationIntentFileOpsV1()
+	// This test checks immutable digest identity, not platform directory-fsync
+	// behavior. Keep the publication boundary deterministic like the adjacent
+	// phase-progression test; real directory durability is covered separately.
+	ops.openDir = func(string) (walRotationIntentDirectoryV1, error) {
+		return walRotationIntentTestDirectoryV1{}, nil
+	}
+	save := func(next ResourceRecoveryTaskConsumerWALRotationIntentV1) error {
+		return saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, next, ops)
+	}
+	if err := save(intent); err != nil { t.Fatal(err) }
 	mutated := intent
 	mutated.TargetManifestHash[0] ^= 0xff
 	mutated.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
 	mutated.UpdatedAt = intent.CreatedAt.Add(time.Second)
-	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, mutated); err == nil {
+	if err := save(mutated); err == nil {
 		t.Fatal("rotation intent accepted a changed target manifest digest")
 	}
 	incomplete := testWALRotationIntentV1(t)
