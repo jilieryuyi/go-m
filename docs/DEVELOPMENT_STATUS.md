@@ -3128,3 +3128,14 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Plan progress unchanged: diagnosis 1/3 (33%); environment remediation 0/1; exact full-suite verification 0/1. P10-2958 is a tracking follow-up, not a claim of repair.
 - Next action remains to run the PowerShell diagnostics recorded under P10-2957, verify the actual temp volume has adequate capacity, redirect `GOTMPDIR` (and TEMP/TMP) if needed, then rerun `go test ./... -count=1 -v -timeout 10s`. Use `-p 1` only as a peak-concurrency diagnostic after ensuring adequate free space.
 - M callback replay and WAL cleanup investigations remain pending behind this build blocker. Keep related tests in their existing module test files.
+
+
+
+## 2026-12-22 — P10-2959: AST/lexer/runtime disk-full recurrence
+
+- The newest `go test ./... -count=1 -v -timeout 10s` output reports linker truncation failures for `ast.test.exe` and `lexer.test.exe`, plus a compiler archive write failure for `runtime` (`$WORK\\b150\\_pkg_.a`), all explicitly reporting insufficient disk space. The package names vary between runs, while the failure mechanism and Windows storage error remain identical; this continues to indicate shared temporary/build-volume exhaustion, not an AST or lexer source regression.
+- Runtime task-lifecycle tests shown as PASS are only partial package output; the overall command remains failed.
+- No source or test code changed, no tests were weakened, and no new test file was added. CI results ignored as requested.
+- P10-2959 progress: classify recurrence 1/1 (100%); environment remediation 0/1; exact full-suite verification 0/1. The blocker remains unresolved because no PowerShell disk/temp diagnostics or confirmation of a successful temp-volume relocation has been provided.
+- Next action: provide `Get-PSDrive -PSProvider FileSystem`, `$env:TEMP`, `$env:TMP`, `$env:GOTMPDIR`, and `go env GOCACHE GOTMPDIR` from the same PowerShell session used for testing. After selecting a volume with sufficient free space, create a dedicated directory and set `$env:GOTMPDIR`, `$env:TEMP`, and `$env:TMP` to it in that session; verify the values and free space before retrying the exact full-suite command. Do not delete active Go work directories during a running build. `go test -p 1 ./... -count=1 -v -timeout 10s` may be used as a diagnostic for peak concurrent disk pressure, but cannot fix a volume that is already full.
+- Existing M callback replay and WAL cleanup work remains pending until builds can complete. Continue placing related tests in their existing module test files.
