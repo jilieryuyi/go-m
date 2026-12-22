@@ -973,15 +973,23 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 	}
 	gate := m.closeGate
 	m.mu.Unlock()
-	select {
-	case gate <- struct{}{}:
-		defer func() { <-gate }()
-	case <-ctx.Done():
-		return ctx.Err()
-	default:
-		// A targeted or bulk recovery already owns the lifecycle gate. Do not
-		// wait indefinitely: mark the manager closed and report the in-flight
-		// pool operations as busy. Pool.Close will retry them on the next pass.
+	if ctx.Done() != nil {
+		// A cancellable Close is a waiter: it must wait for the current
+		// lifecycle pass to release the gate, while remaining interruptible.
+		select {
+		case gate <- struct{}{}:
+			defer func() { <-gate }()
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	} else {
+		select {
+		case gate <- struct{}{}:
+			defer func() { <-gate }()
+		default:
+			// A non-cancellable Close must not wait indefinitely behind a
+			// targeted or bulk recovery. Mark the manager closed and report
+			// the in-flight pool operations as busy; a later Close retries.
 		m.mu.Lock()
 		m.closed = true
 		m.recordAuditLocked("manager-close", "", "", "", nil)
@@ -1014,6 +1022,7 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 			return ErrResourcePoolBusy
 		}
 		return errors.Join(busyFailures...)
+		}
 	}
 	// Cancellation can race with acquiring the gate. Recheck before changing
 	// manager state so a canceled waiter cannot start a shutdown pass.
