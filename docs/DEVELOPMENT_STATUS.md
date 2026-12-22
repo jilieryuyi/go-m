@@ -2768,3 +2768,11 @@
 - Fixed the timeout setup in `TestWALRotationIntentV1CleanupFailureJoinsPrimaryError`: its initial public save invoked real platform directory fsync before the injected temp Sync/cleanup failures were exercised. The initial committed intent now uses the internal file-ops seam with a deterministic directory handle; the test still checks that both primary and cleanup errors are joined and that the previous committed bytes remain unchanged.
 - Rechecked `TestResourceManagerCloseRetriesDependentPoolAfterDependencyProgress` on main: it explicitly releases its primary Lease before manager.Close. The reported active pools remain inconsistent with current main test source; sync local checkout before further diagnosis.
 - Commit: 2b53b3e4. No Go tests/gofmt executed in this GitHub editing session. CI ignored. P10-2837: 3/4 checkpoints (75%).
+
+
+## 2026-12-22 — P10-2838 dependency cleanup and WAL rotation cleanup tests
+
+- `TestResourceManagerDependencyCleanupFailureCanBeRetried` now asserts the designed behavior: the first dependency cleanup error remains visible to the caller even when the immediate dependency retry succeeds; it then calls `RetryCleanup` for the retained parent entry and checks that all resources drain.
+- `TestResourceManagerCloseRecoversSharedDependencyAfterAllParentsDrain` now retains both returned parent leases and releases them explicitly before `manager.Close`. It verifies the transient dependency failure and lets Close retry the retained parent cleanup. The test no longer assumes manager shutdown may silently revoke active leases.
+- `committedTokenBoundRotationForCleanupTestV1` now constructs the Manifest store directly around its already-persisted snapshot, with deterministic directory-sync callbacks installed before lock operations. The public store constructor previously performed real lock-directory fsync before the test could inject operations, unrelated to the pre-sync failure assertion and potentially blocking on Windows.
+- Test commits: `96466c9d` and `9f086369`. Plan commit: `PENDING`; status commit: `PENDING`. No Go tests/gofmt executed in this GitHub editing session. CI ignored. P10-2838: 3/4 checkpoints (75%).
