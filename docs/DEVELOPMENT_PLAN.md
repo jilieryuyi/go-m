@@ -4299,3 +4299,13 @@
 - [ ] Run `TestWALRetentionAnchorV1PersistsAndAdvancesChain` alone with `-timeout 30s`; if it still times out, provide the full dump including goroutine 1 and the test goroutine (not only the alarm goroutine).
 - [ ] Run the complete requested suite and capture all 15 failure names. CI remains ignored.
 - Status: M try regression test corrected to respect lazy list evaluation; ResourceManager diagnostic confirmed stale; WAL timeout remains unlocalized (4/7, 57%).
+
+## P10-2877 — Preserve Table.View OnGroup tuple descriptors and force the lazy error field (2026-12-22)
+
+- [x] Fix `Table.Group`'s `OnGroup` callback descriptor shape in `runtime/stdlib.go`: pass each aggregation as its original positional list `{name, function, optional type}`. The previous conversion to a named record (`Name`/`Function`/`Type`) violated the Table.Group descriptor contract; existing integration tests inspect `aggregates{0}{0}` and silently fell back to local grouping.
+- [x] Correct `TestMSourceTryCatchesStructuredErrorFromLazyTableColumn` to read `[computed]` from the first lazy row inside `try`. Merely evaluating `List.First(Table.ToRecords(...))` returns the record without forcing the error-valued computed field; field access forces the lazy thunk and exercises the intended M error capture boundary.
+- [x] Keep `Table.ToRecords` and `List.First` lazy; do not eagerly materialize all rows to make the test pass.
+- [ ] Run the focused OnGroup descriptor test, the OnGroup integration test group, and the focused lazy-column try test on Windows.
+- [ ] Run `TestRetireCompletedWALRotationCleanupV1ConvergesAcrossProcesses` alone with a 30s timeout. Its child-process readiness barrier and OS-backed lock acquisition need an isolated run; the supplied 10s timeout excerpt omits the test goroutine and does not show whether child startup, lock acquisition, or directory sync is delayed.
+- [ ] Run the complete requested test suite and record all 14 failure names. CI remains ignored.
+- Status: OnGroup callback contract and lazy-field forcing test corrected; WAL cross-process timeout remains unlocalized (3/6, 50%).

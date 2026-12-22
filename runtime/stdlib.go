@@ -1217,19 +1217,9 @@ func NewStandardLibrary() (map[string]Value, error) {
 						if pairErr != nil {
 							return Value{}, pairErr
 						}
-						typeValue := TypeValue(semantic.AnyType())
-						if len(parts) == 3 && parts[2].Kind() != KindNull {
-							typeValue = parts[2]
-						}
-						aggregate, recordErr := RecordValue(
-							RecordField{Name: "Name", Value: parts[0]},
-							RecordField{Name: "Function", Value: parts[1]},
-							RecordField{Name: "Type", Value: typeValue},
-						)
-						if recordErr != nil {
-							return Value{}, recordErr
-						}
-						aggregateValues[i] = aggregate
+						// Preserve Table.Group's positional descriptor contract for
+						// OnGroup connectors: {name, function, optional type}.
+						aggregateValues[i] = ListValue(parts...)
 					}
 					handled, ok, handlerErr := tableViewTryOperationWithArgs(table, tableViewHandlerValue(table, "OnGroup"), []Value{ListValue(keyValues...), ListValue(aggregateValues...)}, result.columns, ctx)
 					if handlerErr != nil {

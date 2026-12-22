@@ -37,7 +37,7 @@ func TestMSourceTryCatchesStructuredErrorFromLazyTableColumn(t *testing.T) {
 			"computed",
 			each error Error.Record("DataFormat.Error", "bad computed value", [id = [id]])
 		)
-	))`)
+	))[computed]`)
 	if len(diagnostics) != 0 {
 		t.Fatalf("parse M source: %v", diagnostics)
 	}
