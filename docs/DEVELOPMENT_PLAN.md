@@ -3827,3 +3827,11 @@
 - [ ] Obtain failing checkout `git rev-parse HEAD` and `git status --short`; the two reported ResourceManager outcomes cannot be produced by the checked-in Close/Stats control flow for the same manager instance.
 - [ ] Run gofmt and focused tests for replaced-tombstone preservation and the two ResourceManager race tests. No local Go runner is available in this editing session; execution is not claimed. CI ignored by request.
 - Status: WAL test refactored; ResourceManager checkout mismatch and executable validation pending (3/5, 60%).
+
+## P10-2829 — Completed WAL tombstone retirement test lock isolation (2026-12-22)
+
+- [x] Remove redundant retention-fence, reader-gate, and rotation-lock acquisition from the completed-exact-manifest retirement unit test; the fixture is isolated and directly exercises the under-lock retirement primitive without running the executor.
+- [x] Keep the assertion that a matching SidecarRemoved tombstone is retired and subsequently loads as os.ErrNotExist.
+- [ ] Reconcile the two ResourceManager race failures against the actual local checkout. Current main serializes Close with a per-manager token and publishes `closed` under the same mutex observed by Stats; both reported outcomes imply the test process is not executing this source revision or is observing a different manager instance.
+- [ ] Run gofmt and the focused WAL retirement and ResourceManager tests. No local Go runner is available in this editing session; execution is not claimed. CI ignored by request.
+- Status: WAL test isolation committed; ResourceManager checkout evidence and executable validation pending (2/4, 50%).
