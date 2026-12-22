@@ -2216,3 +2216,10 @@
 - Inspected the Anchor chmod failure path: injected Chmod fails immediately; deferred cleanup does Lstat, creates a private quarantine directory, renames the owned temp, verifies identity, and removes the quarantined file. No sleep or retry loop exists in this path. The supplied package timeout stack reports the subtest at 0s and does not identify a blocking frame; isolate before changing behavior.
 - CI results ignored. No local Go test/gofmt execution was available in this editing pass; no pass claimed.
 - P10-2752: fixes committed; validation pending.
+
+## 2026-12-22 — P10-2753 retention failure report comparison
+
+- Compared reported failures with current `main`. `TestWALRetentionAnchorTempCleanupPreservesSubstitutedQuarantineAfterRemovalV1` currently uses ordinary file rename/move plus directory recreation, not symlink. `TestWALRetentionExecutorV1CommittedIntentRetirementRetriesDirectorySync` currently persists all four legal intent phases before calling retirement. Their reported errors are inconsistent with current `main` and likely came from a stale or unsynchronized checkout.
+- `TestWALRetentionExecutorV1RejectsActiveWriterAndReleasesLifecycleLocks` is present on `main`; the executor attempts the active writer lock and should classify an existing lock via a pathname preflight. The supplied timeout stack is truncated before any useful blocked goroutine frame. No speculative production change made.
+- Required local sync: `git fetch origin && git checkout main && git pull --ff-only origin main`; verify `git rev-parse HEAD` equals the repository's latest main commit before testing.
+- Need isolated reproduction with a full goroutine dump for the active-writer timeout. CI ignored; no local tests executed in this pass.
