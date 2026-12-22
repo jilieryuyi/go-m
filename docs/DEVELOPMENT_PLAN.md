@@ -3942,3 +3942,11 @@
 - [ ] If ResourceManager failures reproduce on exact main, capture `Stats`, `ResourceStatuses`, and lifecycle events for alpha, beta, and infra immediately after each Release and before Close; fix the underlying lease/accounting or cross-pool retry defect without weakening active-lease protection.
 - [ ] Run focused WAL retention recovery and ResourceManager tests, then `go test ./... -count=1 -v -timeout 10s` on exact main HEAD. No Go runner available in this editing session; test execution is not claimed. Ignore CI.
 - Status: WAL fixture correction committed; ResourceManager local-vs-remote reproduction and executable validation pending (1/4, 25%).
+
+## P10-2842 — WAL rotation cleanup test isolation and ResourceManager shared-dependency Close regression (2026-12-22)
+
+- [x] Change `TestRunWALRotationCleanupV1UnlinksOnlyVerifiedSidecarAndAdvancesPhase` to call the existing test helper with an injected no-op directory-sync boundary. The test focuses on verified sidecar unlink and durable phase-state logic; platform directory fsync is covered by dedicated durability tests. Preserve production lock acquisition, Manifest binding, owner-token verification, unlink, and phase advancement.
+- [ ] Reproduce ResourceManager cleanup-retry and shared-dependency Close failures against the exact current main revision, capturing per-pool `Stats`, `ResourceStatuses`, lease diagnostics, and lifecycle events immediately after each parent Release and before Close.
+- [ ] Determine whether reported active leases are genuine outstanding lease IDs, a local checkout/test mismatch, or a dependency-release ownership/accounting defect. Fix production lifecycle code only after evidence identifies the faulty transition; preserve active-lease safety.
+- [ ] Run focused WAL rotation cleanup and ResourceManager tests, then the full requested Go test command on exact main. No Go runner available in this editing session; test execution is not claimed. Ignore CI.
+- Status: WAL cleanup test isolation committed; ResourceManager failure diagnosis and executable validation pending (1/4, 25%).
