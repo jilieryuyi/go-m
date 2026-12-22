@@ -1950,3 +1950,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Transform callback deferral is active in TransformColumns, but Thunk publication depends on the context passed into Force. Trace closure/lazy-argument context propagation.
 - WAL timeout shifted to multi-segment retention executor. Need isolated run with a larger timeout and full stack; current package timeout does not prove deadlock.
 - No safe production patch established; no test assertions weakened; CI ignored.
+
+## 2026-12-22 — P10-2967 callback replay and anchored WAL executor failure
+
+- Reconciled the latest user test report: six failures; the excerpt names Group aggregation callback replay, nested TransformColumns callback replay, and the two-anchored-round file-backed WAL retention executor timeout. Three failure names/errors remain unavailable.
+- Reconfirmed that Group streaming, blocking Group resume, and TransformColumns already have operator-side callback-result checkpoints. The remaining M failure is not explained by the absence of those checkpoints; exact EvaluationContext/thunk ownership through nested callback evaluation remains to be proven.
+- Inspected callback dispatch and the visible WAL executor lock/finalizer handoff. The supplied timeout dump is truncated before the active blocking frame, so no WAL lock or filesystem operation is identified as the cause.
+- No speculative production changes, no weakened assertions, and no additional test files. Go tests/gofmt/vet/race were not executable through the available GitHub interface; no test pass is claimed. CI ignored.
+- P10-2967: operator-side checkpoint inspection 3/3; M callback context/thunk root cause 0/1; WAL blocking-frame isolation 0/1; omitted failures 0/3; fixes 0/3; focused verification 0/3; full-suite verification 0/1.
