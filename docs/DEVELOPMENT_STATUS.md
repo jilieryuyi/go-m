@@ -2366,3 +2366,13 @@
 - Need the complete timeout goroutine dump (especially goroutines other than goroutine 1) or an isolated run with `-timeout 30s` to identify the exact blocking frame.
 - No local Go test/gofmt execution is available in this session; no test pass is claimed. CI results ignored as requested.
 - P10-2768: fixture phase correction committed; rotation cleanup timeout diagnosis pending (2/3, 67%).
+
+
+## 2026-12-22 — P10-2769 WAL cleanup sidecar fixture and repeated retention report
+
+- Fixed five incorrectly double-escaped newline literals in `resource_scheduler_consumer_coordination_wal_rotation_cleanup_v1_test.go`. The fixtures were writing the two literal bytes `\\n` instead of a line-feed byte, so the sidecar payloads did not match the production token format (`<64 lowercase hex chars> + LF`). The replaced/mismatched-token and sidecar-reappearance cases now construct and compare valid sidecar contents.
+- Code commit: `98b985b241c889279caa73c89afc2326bfad5512`.
+- Rechecked both retention identity-recheck tests and the current fixture helper. The helper in current `main` persists exactly Prepared then ManifestPublished for a ManifestPublished fixture (one-based phase rank is translated correctly). The finalizer's injected disappearance branches return before the FilesRemoved transition. Therefore a test that reports FilesRemoved after those errors is not executing this current source revision; compare the local checkout with commit `c657b7539e5a1d7881370c5dc9d5d890875d256c` and the current test file.
+- The SidecarRemoved replay branch itself only inspects the sidecar and syncs the directory; it does not remove a reappeared sidecar. The timeout dump supplied still omits the blocked goroutine frames, so the exact wait point cannot be established from the report. Request a complete dump if the isolated test still times out after syncing this commit.
+- No local Go test/gofmt execution is available in this session; no test pass is claimed. CI results ignored as requested.
+- P10-2769: malformed sidecar fixtures corrected; retention source-version discrepancy and cleanup timeout verification pending (1/3, 33%).
