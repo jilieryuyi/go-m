@@ -2182,3 +2182,11 @@
 - The multiple-process reader test starts six child test processes and uses a 20-second readiness deadline. The reported 10-second test-binary timeout is shorter than this explicit deadline and may terminate the package while child startup/readiness is still underway; it is not evidence of a reader lease deadlock. Rerun with a package timeout of at least 60 seconds.
 - No new test files. Local gofmt and tests were not executed in this GitHub editing session; no pass is claimed. CI results are ignored.
 - P10-2748: source/test changes committed; validation pending.
+
+## 2026-12-22 — P10-2749 retention-intent quarantine test portability
+
+- Reworked TestWALRetentionIntentTempCleanupPreservesSubstitutedQuarantineOnRenameFailureV1: the injected rename boundary now removes the newly-created empty quarantine directory and places a regular file at the same pathname. This avoids the Windows directory-rename behavior implicated by the reported symlink/privilege error. The test checks replacement bytes and confirms the original source temp remains unchanged.
+- Reworked TestWALRetentionIntentTempCleanupPreservesSubstitutedQuarantineAfterRemovalV1: after the owned temp is moved into quarantine, the test moves that file to a preserved sibling path, removes the now-empty quarantine directory, and recreates the directory pathname. It verifies cleanup refuses the missing quarantined entry, preserves the substituted directory, and leaves the original owned bytes intact.
+- The reported TestRetireCompletedWALRotationCleanupV1RequiresSidecarRemovedAndExactManifest/completed_exact_manifest stack shows both the parent and subtest at 0s when the package-wide 10-second alarm fires. The report does not establish a test-local hang; rerun it alone and use a package timeout of at least 60 seconds to separate cumulative suite time from a lock/retirement defect.
+- No new test files; no production cleanup behavior weakened. Local gofmt/tests were not executed in this GitHub editing session; no pass is claimed. CI results are ignored.
+- P10-2749: test fixture repairs committed; validation pending.
