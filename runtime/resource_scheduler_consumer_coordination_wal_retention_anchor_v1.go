@@ -131,15 +131,25 @@ func ValidateResourceRecoveryTaskConsumerWALRetentionAnchorV1(anchor ResourceRec
 // readWALRetentionAnchorBytesV1 bounds both the declared file size and the
 // bytes actually consumed. The extra byte detects growth after Stat.
 func readWALRetentionAnchorBytesV1(reader io.Reader, declaredSize int64) ([]byte, error) {
-	if declaredSize > resourceRecoveryTaskConsumerWALRetentionAnchorMaxBytesV1 {
-		return nil, fmt.Errorf("WAL retention anchor exceeds %d-byte limit", resourceRecoveryTaskConsumerWALRetentionAnchorMaxBytesV1)
+	return readWALRetentionAnchorBytesWithLimitV1(reader, declaredSize, resourceRecoveryTaskConsumerWALRetentionAnchorMaxBytesV1)
+}
+
+func readWALRetentionAnchorBytesWithLimitV1(reader io.Reader, declaredSize, maxBytes int64) ([]byte, error) {
+	if reader == nil {
+		return nil, fmt.Errorf("WAL retention anchor reader is nil")
 	}
-	data, err := io.ReadAll(io.LimitReader(reader, resourceRecoveryTaskConsumerWALRetentionAnchorMaxBytesV1+1))
+	if maxBytes < 0 {
+		return nil, fmt.Errorf("WAL retention anchor size limit is negative")
+	}
+	if declaredSize > maxBytes {
+		return nil, fmt.Errorf("WAL retention anchor exceeds %d-byte limit", maxBytes)
+	}
+	data, err := io.ReadAll(io.LimitReader(reader, maxBytes+1))
 	if err != nil {
 		return nil, err
 	}
-	if int64(len(data)) > resourceRecoveryTaskConsumerWALRetentionAnchorMaxBytesV1 {
-		return nil, fmt.Errorf("WAL retention anchor exceeds %d-byte limit while reading", resourceRecoveryTaskConsumerWALRetentionAnchorMaxBytesV1)
+	if int64(len(data)) > maxBytes {
+		return nil, fmt.Errorf("WAL retention anchor exceeds %d-byte limit while reading", maxBytes)
 	}
 	return data, nil
 }
