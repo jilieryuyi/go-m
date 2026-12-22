@@ -2230,3 +2230,10 @@
 - Updated the stranded-quarantine recovery test to begin at ManifestPublished by first persisting Prepared. Updated the committed retry directory-sync test and every matching-anchor subtest to reach Committed through all durable stages.
 - No production behavior changed. The reported 10s package timeout stack remains truncated and does not localize an independent hang.
 - CI ignored. No local Go test or gofmt execution was available; validation pending.
+
+## 2026-12-22 — P10-2755 WAL retention and intent cleanup test fixes
+
+- The finalizer identity-recheck test now uses the shared helper to persist Prepared → ManifestPublished legally, fixing its invalid initial phase error.
+- The intent-temp cleanup regression now injects a deterministic path substitution between preflight identity validation and quarantine rename. It asserts that the substituted replacement is retained in quarantine and the original inode is not deleted; this avoids depending on platform-specific file-ID reuse behavior.
+- Rotation cleanup retirement timeout is not modified without a useful stack: the reported `prepared_phase` subtest label does not match current main's `prepared phase`, suggesting a stale/different local test tree. Reproduce against current main and capture the complete goroutine dump.
+- No production code changed. No local Go test/gofmt execution available. CI ignored; validation pending.
