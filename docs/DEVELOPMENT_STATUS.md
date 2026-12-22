@@ -2922,3 +2922,14 @@ Latest user run still reports:
 - WAL rotation cleanup: the package-level 10-second timeout fires while this test is reported at 0s; the supplied stack is truncated. The focused test helper bypasses the cleanup operation's explicit directory-sync callback, but lock lifecycle operations still use real filesystem synchronization.
 
 Inspection confirms NestedJoin constructs detached nested Table row storage, so the remaining Expand issue should be traced at the downstream iterator-factory/adapter boundary rather than assumed to be mutation of the right-side row slice. Transform callback replay remains unresolved at the closure/thunk memoization boundary. No production changes or assertion changes were made. No passing tests claimed. CI ignored.
+
+
+## 2026-12-22 — P10-2896 repeated failure diagnosis
+
+The latest user run reproduces the same Expand limited-consumer EOF and TransformColumns callback replay, while the WAL timeout has shifted to the sidecar-reappearance test.
+
+Expand source inspection confirms: the nested row is retained before the 48-byte working-set reservation; byte-limit errors are transient; fail does not close the iterator for transient errors; retry can publish the pending row. The remaining premature EOF therefore appears after that pending row is published, at nested iterator cursor/factory ownership. The actual tableExpandTableColumn factory still needs locating and inspection before a production fix is safe.
+
+TransformColumns commits fieldIndex, but its callback is reached via a lazy record field thunk. Thunk.Force checks cancellation again while publishing the callback result. The likely missing link is whether the callback-deferral scope is shared with that thunk's EvaluationContext; this is a hypothesis, not a confirmed root cause.
+
+WAL cleanup acquires three coordination layers (retention fence, reader gate, rotation lock). Its test helper replaces only the cleanup directory sync, not filesystem syncs in lock lifecycle. The 0s test-age package timeout remains insufficient to identify a deadlock. No production/test assertion changes, no local test execution, no passing claims. CI ignored.

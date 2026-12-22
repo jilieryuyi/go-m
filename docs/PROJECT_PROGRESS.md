@@ -1934,3 +1934,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - TransformColumns still replays a committed callback; trace Closure/evaluator/lazy-record thunk publication, not just fieldIndex.
 - WAL cleanup's no-op test sync seam does not bypass real lock lifecycle directory syncs. Need isolated >10s reproduction and complete stack; package-level alarm at test age 0s is not evidence of a function-local deadlock.
 - No production code changes; test execution unavailable. CI ignored.
+
+
+## 2026-12-22 — P10-2896
+
+- Expand: transient budget failure correctly leaves the iterator open and retains the pending nested row. The repeated EOF is downstream of publishing that row; inspect actual Expand factory and nested cursor identity.
+- Transform: callback result may be discarded by Thunk.Force publication because the thunk's context may not carry the active post-cancellation deferral. Verify context identity/handoff.
+- WAL: runner's lock/fence acquisition and release still use real filesystem operations despite injected cleanup sync. Need complete isolated stack to separate filesystem sync from lock gate contention.
+- No production change claimed. Existing tests/assertions remain intact. CI ignored.
