@@ -462,8 +462,9 @@ var ErrResourceRecoveryTaskConsumerWALRotationCleanupRetirementDurabilityUncerta
 // walRotationCleanupRetirementOpsV1 makes unlink and directory-sync
 // boundaries injectable for deterministic durability-failure tests.
 type walRotationCleanupRetirementOpsV1 struct {
-	remove   func(string) error
-	syncDir  func(string) error
+	remove        func(string) error
+	syncDir       func(string) error
+	loadManifest  func(context.Context) (ResourceRecoveryTaskConsumerWALManifestV1, error)
 }
 
 func defaultWALRotationCleanupRetirementOpsV1() walRotationCleanupRetirementOpsV1 {
@@ -528,7 +529,13 @@ func retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(
 		return fmt.Errorf("cannot retire WAL cleanup tombstone before SidecarRemoved")
 	}
 	if store == nil { return fmt.Errorf("nil WAL manifest store for cleanup retirement") }
-	manifest, err := store.Load(ctx)
+	loadManifest := ops.loadManifest
+	if loadManifest == nil {
+		loadManifest = func(loadCtx context.Context) (ResourceRecoveryTaskConsumerWALManifestV1, error) {
+			return store.Load(loadCtx)
+		}
+	}
+	manifest, err := loadManifest(ctx)
 	if err != nil { return fmt.Errorf("load authoritative Manifest before cleanup tombstone retirement: %w", err) }
 	if manifest.Generation != record.TargetGeneration || manifest.ActiveFileName != record.ActiveFileName {
 		return fmt.Errorf("Manifest identity differs from completed cleanup tombstone; refusing retirement")
