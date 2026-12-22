@@ -2150,3 +2150,11 @@
 - Replaced the two quarantine-path substitution tests' symlink creation with regular-file and replacement-directory entries. This preserves the security property under test while avoiding Windows developer-mode/privilege requirements. The second case now expects cleanup refusal when the quarantined path no longer resolves to the moved original directory and verifies the original file remains untouched.
 - Added an Lstat fast-path before O_EXCL lock creation. Existing paths now produce a stable `os.ErrExist` contention error even where Windows reports a sharing/permission error for an already-open lock; O_EXCL remains the atomic race-safe creation primitive when the path is absent.
 - No new test files. Local Go execution is unavailable through this GitHub editing session; no pass is claimed. CI results are intentionally ignored.
+
+
+## 2026-12-22 — P10-2745 WAL lock create-race classification
+
+- Closed the remaining race in lock error normalization: after the initial Lstat reports absence, another actor may create the path before O_EXCL. If the platform reports a sharing/permission error, a second Lstat now detects the winner and adds `os.ErrExist` to the error chain without discarding the original OS error or touching the winner's file.
+- Added a deterministic regression to the existing WAL lock test file; no new test file.
+- The reported quarantine symlink diagnostics do not match the current `main` version of the two named tests: those tests now use a regular file and replacement directory and contain no symlink creation. This strongly suggests the failing run used a checkout predating commit `9b8cc7b`; rerun after syncing to the current main HEAD.
+- The `-timeout 10s` panic is a package-wide test timeout, not evidence by itself that the named test deadlocked: Go's test timeout covers the entire package process, and the test may simply have started when the cumulative deadline expired. Local execution is unavailable here, so this remains to be checked with a larger timeout. CI results are intentionally ignored.
