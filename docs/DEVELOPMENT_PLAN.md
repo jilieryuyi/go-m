@@ -3783,3 +3783,13 @@
 - [ ] Run gofmt and focused tests for concurrent Close, cancellable Close wait, Close racing dependency acquisition, and committed WAL retry; then run the ResourceManager and WAL finalization test files with isolated/package-appropriate timeouts. No local Go runner is available in this GitHub editing session; execution is not claimed. CI ignored by request.
 - [ ] Audit other Close/recovery overlap tests after execution to ensure the new Close-only queue preserves the documented lifecycle-gate busy semantics.
 - Status: implementation and fixture changes committed; executable validation pending (4/6, 67%).
+
+## P10-2824 — WAL tombstone retirement retry isolation and ResourceManager checkout reconciliation (2026-12-22)
+
+- [x] Rewrite TestRetireCompletedWALRotationCleanupV1RetriesAfterTombstoneUnlinkFailure to construct a validated SidecarRemoved tombstone and absent ownership sidecar directly, avoiding an unrelated full cleanup-executor pass.
+- [x] Run the retirement failure and retry under the production lifecycle lock set: retention fence, reader gate (zero readers), and rotation lock.
+- [x] Preserve assertions that the injected unlink error leaves the tombstone intact, exactly one failed unlink is attempted, a subsequent real retirement removes the tombstone, and the ownership sidecar remains absent.
+- [x] Re-fetch ResourceManager implementation and tests. Current main contains Close-only serialization and every non-canceled normal Close return path publishes m.closed=true before returning; Stats refreshes Closed after pool snapshots. The reported Closed=false after a nil Close result cannot be reproduced from this source snapshot and indicates the failing workspace may not be testing this main revision.
+- [ ] Run gofmt and focused WAL retirement retry test, then the complete WAL rotation-cleanup test file. No local Go runner is available in this GitHub editing session; execution is not claimed. CI ignored by request.
+- [ ] Reconcile ResourceManager failures against the user's exact checkout before further code changes. Request git rev-parse HEAD, git status --short, and the current Close/Stats implementation plus the two failing test bodies if the failures persist on latest main.
+- Status: WAL retirement fixture optimization committed; ResourceManager source discrepancy documented; executable validation and exact-checkout reconciliation pending (4/6, 67%).
