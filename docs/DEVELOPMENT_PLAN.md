@@ -3863,3 +3863,12 @@
 - [x] Add an optional lock-ops seam to the deepest finalizer helper; production public API continues to use default durable filesystem operations. The focused test now creates its reader lease with a no-op directory sync and verifies gate reacquisition/release with the same deterministic lock ops.
 - [ ] Run gofmt, focused test, and runtime package tests on Windows and a POSIX platform. No local Go runner available in this GitHub editing session; execution is not claimed. CI ignored.
 - Status: test isolation and production-default preservation committed; executable validation pending (3/4, 75%).
+
+
+## P10-2833 — WAL rotation cleanup tombstone replacement test isolation (2026-12-22)
+
+- [x] Reconfirm ResourceManager regression fixtures on main explicitly release the primary Lease before manager Close; their reported zero cleanup calls / active pools indicate a stale local checkout. Preserve production active-lease semantics.
+- [x] Trace `TestRetireCompletedWALRotationCleanupV1PreservesReplacedTombstone`: its injected first directory-sync callback deliberately replaces the tombstone to exercise the final inode recheck, but then called the real platform directory fsync. That durability operation is outside this test's assertion and can stall on Windows.
+- [x] Keep the replacement race and exact identity/removal assertions, but make the injected sync callback a deterministic no-op. Real directory durability remains covered by dedicated tests.
+- [ ] Run gofmt, the focused tombstone replacement test, and runtime package tests on Windows/POSIX. No local Go test runner available in this GitHub editing session; execution is not claimed. CI ignored.
+- Status: focused test isolation committed; executable validation pending (3/4, 75%).
