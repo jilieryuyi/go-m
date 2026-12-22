@@ -1405,3 +1405,12 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Added a parent-path replacement regression covering the failure path.
 - Commits: `954c494`, `aa2d13f`.
 - gofmt/build/test/Race/Vet and CI remain pending.
+
+
+## 2026-12-22 — P10-2721 idempotent WAL quarantine retirement retry
+
+- Closed an ambiguous-recovery retry gap: after a previous unlink succeeded but parent sync failed, a subsequent Linux attempt now recognizes the missing child and retries the pinned-parent fsync before returning success.
+- The non-Linux fallback now also synchronizes the parent when the quarantine child is already absent, rather than treating absence as sufficient durability evidence.
+- Reject a nil sync callback before any lock or mutation. Added two tests to the existing Linux directory-handle test file for absent-child sync retry and nil-callback non-mutation; no new test file.
+- Commits: 03a3d7b (Linux), d5419be (portable fallback), 69d226e (tests), b910242 (plan), 4c97c7a (status).
+- P10-2721: 3/4 (75%). Formatting, Linux/non-Linux compilation, focused and full tests, Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain pending. No validation pass is claimed.
