@@ -233,9 +233,13 @@ func TestWALManifestRetentionCASV1RejectsAnchorEvidenceNotInProof(t *testing.T) 
 			next.Generation++
 			next.Segments = append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), current.Segments[1:]...)
 			proof := retentionProofForTransitionTestV1(intent)
+			proof.WALInstanceID = strings.Repeat("b", 64)
+			proof.WALPath = filepath.Join(dir, "source.wal")
 			anchor := ResourceRecoveryTaskConsumerWALRetentionAnchorV1{
 				Version: resourceRecoveryTaskConsumerWALRetentionAnchorVersionV1,
 				StreamID: intent.StreamID,
+				WALInstanceID: proof.WALInstanceID,
+				WALPath: proof.WALPath,
 				ThroughSequence: intent.CheckpointThroughSequence,
 				WALPrefixHash: proof.WALPrefixHash,
 				CheckpointRevision: intent.CheckpointRevision,

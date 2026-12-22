@@ -2038,3 +2038,9 @@
 - Each case recomputes the Anchor hash and keeps the intent internally valid, so the CAS must reject specifically because the supplied proof does not attest to that Anchor evidence. Each case also verifies the current manifest remains unchanged.
 - No new test file and no production behavior change. Local Go formatting and test execution were not available in this session; no validation pass is claimed. CI status is intentionally ignored per request.
 - P10-2730 follow-up: regression coverage expanded; executable validation remains pending.
+
+
+## 2026-12-22 — P10-2730 mismatch-matrix fixture correction
+
+- Corrected the table-driven Anchor mismatch fixtures to begin with a complete, internally valid file-identity binding that exactly matches the proof. Each subtest now mutates only its targeted field (prefix digest, instance ID, or path), preventing validation from rejecting the fixture for an unrelated missing identity field.
+- Local Go formatting and test execution remain unavailable; no validation pass is claimed. CI status is intentionally ignored.

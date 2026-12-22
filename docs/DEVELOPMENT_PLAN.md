@@ -3183,3 +3183,9 @@
 - [x] Assert every mismatch is rejected before the manifest changes.
 - [ ] Run gofmt, focused retention CAS/Anchor tests, Runtime Unit/Race, Vet, and cross-platform compilation. CI results are intentionally excluded from acceptance.
 - Status: regression expansion authored; local Go validation pending.
+
+
+### P10-2730 test-fixture correction
+
+- [x] Give each mismatch subtest a valid baseline WAL instance ID and canonical absolute WAL path, and bind the proof to that baseline before mutating one Anchor field.
+- [ ] Run gofmt and the focused retention CAS test; broader Runtime validation remains pending. CI results remain excluded by request.
