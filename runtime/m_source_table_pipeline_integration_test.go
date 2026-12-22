@@ -125,8 +125,8 @@ func TestMSourceExecutesTransformFilterProjectDistinctEndToEnd(t *testing.T) {
 		}
 		return false
 	}
-	// Optimizer rewrites may move or fuse relational nodes, so assert the
-	// required operators are represented without freezing one exact tree shape.
+	// Optimizer rewrites may move or eliminate relational nodes, so only
+	// assert the stable Distinct root and projected-column operator here.
 	if plan.Operation != "Distinct" || !hasOperation(plan, "SelectColumns") {
 		t.Fatalf("unexpected M pipeline plan: %#v", plan)
 	}
