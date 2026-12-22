@@ -687,70 +687,95 @@ func TestRetireCompletedWALRotationCleanupV1ConvergesAcrossProcesses(t *testing.
 		t.Fatal(err)
 	}
 
-	type child struct {
-		cmd   *exec.Cmd
-		stdin interface{ Write([]byte) (int, error); Close() error }
-		ready string
-		stdout *bytes.Buffer
-		stderr *bytes.Buffer
+	// Keep the cross-process race but start only one child process. The parent
+	// process is the competing actor; this avoids paying for two independent Go
+	// test-binary startups while still exercising the OS-backed exclusive locks.
+	readyPath := filepath.Join(dir, "retire-child.ready")
+	cmd := exec.Command(os.Args[0], "-test.run=^TestWALCleanupRetirementSubprocessHelperV1$")
+	cmd.Env = append(os.Environ(),
+		"GO_M_WAL_CLEANUP_RETIRE_HELPER_DIR="+dir,
+		"GO_M_WAL_CLEANUP_RETIRE_HELPER_READY="+readyPath,
+	)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
 	}
-	children := make([]child, 2)
-	for i := range children {
-		readyPath := filepath.Join(dir, fmt.Sprintf("retire-child-%d.ready", i))
-		var stdout, stderr bytes.Buffer
-		cmd := exec.Command(os.Args[0], "-test.run=^TestWALCleanupRetirementSubprocessHelperV1$")
-		cmd.Env = append(os.Environ(),
-			"GO_M_WAL_CLEANUP_RETIRE_HELPER_DIR="+dir,
-			"GO_M_WAL_CLEANUP_RETIRE_HELPER_READY="+readyPath,
-		)
-		cmd.Stdout = &stdout
-		cmd.Stderr = &stderr
-		stdin, err := cmd.StdinPipe()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := cmd.Start(); err != nil {
-			t.Fatal(err)
-		}
-		children[i] = child{cmd: cmd, stdin: stdin, ready: readyPath, stdout: &stdout, stderr: &stderr}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
 	}
+	childDone := make(chan error, 1)
+	go func() {
+		childDone <- cmd.Wait()
+	}()
 
-	// Release both independent processes only after both have reached the
-	// barrier. The race outcome is synchronized by file markers, not sleeps.
 	ticker := time.NewTicker(5 * time.Millisecond)
 	defer ticker.Stop()
 	timeout := time.NewTimer(10 * time.Second)
 	defer timeout.Stop()
-	for ready := 0; ready < len(children); {
+	for {
+		if _, err := os.Stat(readyPath); err == nil {
+			break
+		}
 		select {
 		case <-ticker.C:
-			ready = 0
-			for _, child := range children {
-				if _, err := os.Stat(child.ready); err == nil {
-					ready++
-				}
-			}
+		case err := <-childDone:
+			t.Fatalf("retirement subprocess exited before readiness: %v; stdout=%s stderr=%s", err, stdout.String(), stderr.String())
 		case <-timeout.C:
-			for _, child := range children {
-				_ = child.stdin.Close()
-				_ = child.cmd.Process.Kill()
-				_ = child.cmd.Wait()
+			_ = stdin.Close()
+			_ = cmd.Process.Kill()
+			<-childDone
+			t.Fatal("retirement subprocess did not reach the synchronized start barrier")
+		}
+	}
+
+	parentDone := make(chan error, 1)
+	go func() {
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			fence, acquireErr := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
+			if acquireErr == nil {
+				gate, gateErr := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+				if gateErr == nil {
+					count, countErr := gate.ReaderCount()
+					if countErr == nil && count == 0 {
+						lock, lockErr := acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(dir, ".wal-rotation.lock"))
+						if lockErr == nil {
+							retireErr := retireCompletedWALRotationCleanupUnderLifecycleLocksV1(ctx, dir, store)
+							releaseErr := lock.release()
+							gateErr = gate.Release()
+							fenceErr := fence.release()
+							parentDone <- errors.Join(retireErr, releaseErr, gateErr, fenceErr)
+							return
+						}
+					}
+					gateErr = errors.Join(gateErr, gate.Release())
+				}
+				fenceErr := fence.release()
+				acquireErr = errors.Join(gateErr, fenceErr)
 			}
-			t.Fatal("subprocesses did not reach the synchronized start barrier")
+			if time.Now().After(deadline) {
+				parentDone <- fmt.Errorf("parent retirement actor could not acquire lifecycle locks: %w", acquireErr)
+				return
+			}
+			time.Sleep(time.Millisecond)
 		}
+	}()
+
+	if _, err := stdin.Write([]byte{1}); err != nil {
+		_ = cmd.Process.Kill()
+		t.Fatal(err)
 	}
-	for _, child := range children {
-		if _, err := child.stdin.Write([]byte{1}); err != nil {
-			t.Fatal(err)
-		}
-		if err := child.stdin.Close(); err != nil {
-			t.Fatal(err)
-		}
+	if err := stdin.Close(); err != nil {
+		_ = cmd.Process.Kill()
+		t.Fatal(err)
 	}
-	for i, child := range children {
-		if err := child.cmd.Wait(); err != nil {
-			t.Fatalf("retirement subprocess %d failed: %v; output: %s", i, err, child.stdout.String()+child.stderr.String())
-		}
+	if err := <-childDone; err != nil {
+		t.Fatalf("retirement subprocess failed: %v; stdout=%s stderr=%s", err, stdout.String(), stderr.String())
+	}
+	if err := <-parentDone; err != nil {
+		t.Fatalf("parent retirement actor failed: %v", err)
 	}
 	if _, err := os.Stat(walRotationCleanupRecordPathV1(dir)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("cleanup tombstone remains after competing retirement: %v", err)
