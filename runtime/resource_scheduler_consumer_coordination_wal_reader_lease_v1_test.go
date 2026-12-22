@@ -324,8 +324,12 @@ func TestWALReaderLeaseV1MultipleProcessesBlockRetention(t *testing.T) {
 		ready := os.Getenv("GO_WAL_READER_MULTI_READY")
 		release := os.Getenv("GO_WAL_READER_MULTI_RELEASE")
 		if dir == "" || ready == "" || release == "" { os.Exit(31) }
-		lease, err := AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(dir)
+		lease, err := acquireFileResourceRecoveryTaskConsumerWALReaderLeaseWithSyncV1(dir, func(string) error { return nil })
 		if err != nil { os.Exit(32) }
+		// The subprocess test targets cross-process lease visibility and retention
+		// exclusion, not directory-fsync latency. Keep Release filesystem operations
+		// real while removing its unrelated durability barrier.
+		lease.syncDirectory = func(string) error { return nil }
 		if err := os.WriteFile(ready, []byte("ready"), 0600); err != nil { _ = lease.Release(); os.Exit(33) }
 		deadline := time.Now().Add(30 * time.Second)
 		for {
@@ -390,14 +394,18 @@ func TestWALReaderLeaseV1MultipleProcessesBlockRetention(t *testing.T) {
 		cleanup()
 		t.Fatalf("release reader processes: %v", err)
 	}
+	exitDeadline := time.NewTimer(2 * time.Second)
+	defer exitDeadline.Stop()
 	for i, ch := range waitErrors {
 		select {
 		case err := <-ch:
 			if err != nil { t.Errorf("reader process %d exited with error: %v", i, err) }
-		case <-time.After(2 * time.Second):
-			_ = commands[i].Process.Kill()
-			t.Errorf("reader process %d did not exit after release", i)
-			<-ch
+		case <-exitDeadline.C:
+			for j := i; j < len(commands); j++ {
+				if commands[j].Process != nil { _ = commands[j].Process.Kill() }
+			}
+			for j := i; j < len(waitErrors); j++ { <-waitErrors[j] }
+			t.Fatalf("reader processes did not all exit within the shared 2s release deadline")
 		}
 	}
 }
