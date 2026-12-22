@@ -1492,22 +1492,33 @@ type removeWALManifestTempPathOnStatV1 struct {
 	resourceRecoveryTaskConsumerWALManifestTempFileV1
 	path string
 	closeErr error
+	closed bool
 }
 
-func (f removeWALManifestTempPathOnStatV1) Stat() (os.FileInfo, error) {
+func (f *removeWALManifestTempPathOnStatV1) Stat() (os.FileInfo, error) {
 	info, err := f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Stat()
 	if err != nil {
 		return nil, err
 	}
+	// Windows does not permit unlinking an open file. Close the handle before
+	// removing its pathname so this race fixture is portable across platforms.
+	if err := f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Close(); err != nil {
+		f.closed = true
+		return nil, err
+	}
+	f.closed = true
 	if err := os.Remove(f.path); err != nil {
 		return nil, err
 	}
 	return info, nil
 }
 
-func (f removeWALManifestTempPathOnStatV1) Close() error {
-	if err := f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Close(); err != nil {
-		return err
+func (f *removeWALManifestTempPathOnStatV1) Close() error {
+	if !f.closed {
+		f.closed = true
+		if err := f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Close(); err != nil {
+			return err
+		}
 	}
 	return f.closeErr
 }
@@ -1525,7 +1536,7 @@ func TestWALManifestWriteAtomicJoinsMissingTempPathAndCloseFailures(t *testing.T
 			return nil, err
 		}
 		tempPath = file.Name()
-		return removeWALManifestTempPathOnStatV1{
+		return &removeWALManifestTempPathOnStatV1{
 			resourceRecoveryTaskConsumerWALManifestTempFileV1: file,
 			path: tempPath,
 			closeErr: closeErr,
