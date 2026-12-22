@@ -4160,3 +4160,12 @@
 - [ ] Obtain the complete goroutine stack and remaining 16 failure names if the WAL sync subtest still times out or any omitted failures remain; do not infer causes from the truncated report.
 - Status: source fixes committed to main; executable verification unavailable in this GitHub editing session (4/6, 67%). CI results ignored.
 - Commits: `64f4217c`, `d2c818b8`, `6b36592d`.
+
+## P10-2864 — Remove misplaced WAL cleanup token declaration (2026-12-22)
+
+- [x] Locate the compiler diagnostic at line 344: an earlier fixture edit inserted `activeCreationToken := intent.ActiveCreationToken` inside `TestValidateWALRotationCleanupManifestBindingRejectsMismatch`, where no `intent` exists and the variable was unused.
+- [x] Remove only that misplaced declaration. Preserve the intended declaration/use in the WAL rotation cleanup convergence test, where `intent` is in scope and the token is assigned to the cleanup record.
+- [x] Keep the correction in the existing WAL cleanup test file.
+- [ ] Run `go test ./... -count=1 -v -timeout 10s` on the synchronized Windows checkout.
+- Status: compile-diagnostic source fix committed; test execution pending (3/4, 75%).
+- Commit: `a28c429e`.
