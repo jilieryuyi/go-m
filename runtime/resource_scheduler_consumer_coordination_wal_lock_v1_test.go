@@ -506,9 +506,6 @@ func TestWALCoordinationLockV1AcquireCleansOwnedPathWhenLifecycleGateReleaseFail
 	}
 	ops.acquireGate = func(string) (func() error, error) {
 		gateCalls++
-		if gateCalls == 1 {
-			return func() error { return nil }, nil
-		}
 		return func() error { return wantErr }, nil
 	}
 	ops.syncDirectory = func(string) error {
@@ -527,6 +524,9 @@ func TestWALCoordinationLockV1AcquireCleansOwnedPathWhenLifecycleGateReleaseFail
 	}
 	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("failed acquisition left its owned lock path behind: %v", err)
+	}
+	if gateCalls != 1 {
+		t.Fatalf("lifecycle gate acquisitions = %d, want 1", gateCalls)
 	}
 	if directorySyncs != 2 {
 		t.Fatalf("directory sync calls = %d, want initial publication and cleanup", directorySyncs)
