@@ -3409,3 +3409,10 @@
 - [x] Repair `TestWALRetentionFinalizeV1CommittedRetryResyncsIntentDirectory` and all subcases of `TestWALRetentionFinalizeV1CommittedRetryRequiresMatchingAnchor`, which previously attempted to create Committed as the initial record.
 - [ ] Run gofmt and the three focused finalizer tests, then runtime/full suite with a timeout appropriate to the package. The reported 10s timeout is not sufficient to diagnose a hang without a full goroutine dump.
 - Status: test fixture repair committed; validation pending. CI ignored.
+
+## P10-2755 — WAL finalizer and intent-temp race fixtures (2026-12-22)
+
+- [x] Update `TestWALRetentionFinalizeV1RejectsUnaccountedSourceDisappearanceAtIdentityRecheck` to persist its ManifestPublished intent through Prepared using the shared finalizer fixture helper.
+- [x] Make `TestWALRetentionIntentTempCleanupRequiresOwnedFile` deterministic: inject pathname substitution after the initial identity check and verify the replacement is preserved in quarantine, rather than relying on filesystem inode-number reuse behavior.
+- [ ] Diagnose `TestRetireCompletedWALRotationCleanupV1RequiresSidecarRemovedAndExactManifest` timeout from a current-main isolated run and complete goroutine dump. The reported subtest name `prepared_phase` differs from current main's `prepared phase`, indicating the local test source may not match main.
+- [ ] Run gofmt and focused/runtime/full Go tests. Validation pending; CI ignored.
