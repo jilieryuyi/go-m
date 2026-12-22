@@ -118,7 +118,7 @@ func (it *groupLazyIterator) initialize(context *EvaluationContext) error {
 			return fmt.Errorf("Table.Group materialized snapshot transfer: %w", err)
 		}
 	}
-	grouped, err := it.source.groupMaterializedWithStats(context, it.materialized, it.materializedReservation, it.keys, it.aggregations, it.kind, it.stats, it.comparer)
+	grouped, err := it.source.groupMaterializedWithStats(context, it.materialized, it.keys, it.aggregations, it.kind, it.stats, it.comparer)
 	if err != nil {
 		if isTransientEvaluationError(err) { return err }
 		it.initialized = true

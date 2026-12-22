@@ -1676,7 +1676,7 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 	if kind != GroupKindGlobal && kind != GroupKindLocal { return nil, fmt.Errorf("unsupported group kind %d", kind) }
 	materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
 	if err != nil { return nil, err }
-	result, resultErr := t.groupMaterializedWithStats(context, materialized, snapshotReservation, keys, aggregations, kind, stats, comparer...)
+	result, resultErr := t.groupMaterializedWithStats(context, materialized, keys, aggregations, kind, stats, comparer...)
 	if snapshotReservation != nil {
 		if cleanupErr := snapshotReservation.Release(); cleanupErr != nil {
 			resultErr = errors.Join(resultErr, fmt.Errorf("Table.Group snapshot release: %w", cleanupErr))
@@ -1689,7 +1689,7 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 // groupMaterializedWithStats executes the blocking grouping phase over an
 // already materialized snapshot. The caller retains snapshotReservation across
 // transient retries and transfers it to the retry's EvaluationContext.
-func (t *Table) groupMaterializedWithStats(context *EvaluationContext, materialized *Table, snapshotReservation *retainedByteReservation, keys []string, aggregations []TableAggregation, kind GroupKind, stats *TableExecutionStats, comparer ...Value) (result *Table, resultErr error) {
+func (t *Table) groupMaterializedWithStats(context *EvaluationContext, materialized *Table, keys []string, aggregations []TableAggregation, kind GroupKind, stats *TableExecutionStats, comparer ...Value) (result *Table, resultErr error) {
 	if t == nil || materialized == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if kind != GroupKindGlobal && kind != GroupKindLocal { return nil, fmt.Errorf("unsupported group kind %d", kind) }
