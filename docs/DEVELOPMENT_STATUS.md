@@ -2119,3 +2119,11 @@
 - Corrected `TestWALSegmentRetentionProofBindsManifestAndCoordination`: it previously used the legacy unnamed-stream committer, while the proof deliberately indexes authoritative effects by the requested stream ID. The fixture now supplies a stable named WAL identity and claims it before replay/checkpoint so effects are persisted under `segment-stream`.
 - Corrected `TestWALManifestV1LockReleaseRefusesReplacedDirectory`: Windows cannot rename an open directory. The test now uses the release helper's close boundary to install a replacement and verifies the post-close identity check refuses removal.
 - No production lock semantics weakened and no test files added. Local Go execution is unavailable through this GitHub editing session; no passing result is claimed. CI results are intentionally ignored.
+
+
+## 2026-12-22 — P10-2741 WAL manifest temp-path and lock-path portability
+
+- Fixed TestWALManifestWriteAtomicJoinsMissingTempPathAndCloseFailures setup by configuring renameFile; the test now reaches the intended temp-path Lstat failure rather than failing the writeAtomic dependency preflight.
+- Changed lock acquisition to inspect the failed Mkdir path before errno classification. A regular file or symlink is rejected immediately even on Windows error mappings that do not satisfy os.ErrExist; an existing real directory remains contention and respects context cancellation.
+- Changed lock-path diagnostics from quoted formatting to raw paths, because Go's quoted Windows path doubles backslashes and breaks literal path matching and diagnostic consumers.
+- No new test files. Local Go execution is unavailable through this GitHub editing session; no pass is claimed. CI results are intentionally ignored.
