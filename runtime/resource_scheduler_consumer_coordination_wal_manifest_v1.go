@@ -321,19 +321,28 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) acquireLock(ctx con
 				return releaseWALManifestLockV1(lockPath, ownedInfo, ownedDir.Close, removeAndSync)
 			}, nil
 		}
-		if !errors.Is(err, os.ErrExist) && !isLockDirectoryContention(err) { return nil, fmt.Errorf("acquire WAL manifest lock: %w", err) }
-		// EEXIST also covers regular files and symlinks. Treat only an actual
-		// directory as lock contention; otherwise a corrupt or redirected lock
-		// path would be reported as a misleading timeout for the full context.
-		if currentInfo, statErr := os.Lstat(lockPath); statErr == nil {
+		// Inspect the pathname after every failed Mkdir, before classifying
+		// the platform-specific error. Windows may report an existing regular
+		// file with a different errno than EEXIST; it must still fail promptly
+		// rather than being mistaken for a contended directory until timeout.
+		currentInfo, statErr := os.Lstat(lockPath)
+		if statErr == nil {
 			if !currentInfo.IsDir() || currentInfo.Mode()&os.ModeSymlink != 0 {
-				return nil, fmt.Errorf("acquire WAL manifest lock: existing lock path %q is not a real directory", lockPath)
+				return nil, fmt.Errorf("acquire WAL manifest lock: existing lock path %s is not a real directory", lockPath)
 			}
-		} else if !errors.Is(statErr, os.ErrNotExist) {
-			return nil, fmt.Errorf("inspect contended WAL manifest lock path %q: %w", lockPath, statErr)
+			if !errors.Is(err, os.ErrExist) && !isLockDirectoryContention(err) {
+				return nil, fmt.Errorf("acquire WAL manifest lock: %w", err)
+			}
+		} else {
+			if !errors.Is(statErr, os.ErrNotExist) {
+				return nil, fmt.Errorf("inspect contended WAL manifest lock path %s: %w", lockPath, statErr)
+			}
+			if !errors.Is(err, os.ErrExist) && !isLockDirectoryContention(err) {
+				return nil, fmt.Errorf("acquire WAL manifest lock: %w", err)
+			}
 		}
 		select {
-		case <-ctx.Done(): return nil, fmt.Errorf("%w at %q: %w", ErrResourceRecoveryTaskConsumerWALManifestLocked, lockPath, ctx.Err())
+		case <-ctx.Done(): return nil, fmt.Errorf("%w at %s: %w", ErrResourceRecoveryTaskConsumerWALManifestLocked, lockPath, ctx.Err())
 		case <-time.After(10*time.Millisecond):
 		}
 	}
