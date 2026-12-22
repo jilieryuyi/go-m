@@ -1344,15 +1344,28 @@ type replacePathAfterWALManifestTempStatV1 struct {
 	resourceRecoveryTaskConsumerWALManifestTempFileV1
 	name string
 	replacement []byte
+	closed bool
 }
 
-func (f replacePathAfterWALManifestTempStatV1) Name() string { return f.name }
-func (f replacePathAfterWALManifestTempStatV1) Stat() (os.FileInfo, error) {
+func (f *replacePathAfterWALManifestTempStatV1) Name() string { return f.name }
+func (f *replacePathAfterWALManifestTempStatV1) Stat() (os.FileInfo, error) {
 	info, err := f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Stat()
 	if err != nil { return nil, err }
+	// Windows forbids unlinking an open file. Close the original handle before
+	// replacing the pathname so the identity-race fixture behaves on all OSes.
+	if err := f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Close(); err != nil {
+		f.closed = true
+		return nil, err
+	}
+	f.closed = true
 	if err := os.Remove(f.name); err != nil { return nil, err }
 	if err := os.WriteFile(f.name, f.replacement, 0600); err != nil { return nil, err }
 	return info, nil
+}
+func (f *replacePathAfterWALManifestTempStatV1) Close() error {
+	if f.closed { return nil }
+	f.closed = true
+	return f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Close()
 }
 
 func TestWALManifestWriteAtomicPreservesReplacementDuringInitialIdentityCheck(t *testing.T) {
@@ -1365,7 +1378,7 @@ func TestWALManifestWriteAtomicPreservesReplacementDuringInitialIdentityCheck(t 
 		file, err := os.CreateTemp(dir, pattern)
 		if err != nil { return nil, err }
 		tempPath = file.Name()
-		return replacePathAfterWALManifestTempStatV1{resourceRecoveryTaskConsumerWALManifestTempFileV1:file, name:tempPath, replacement:replacement}, nil
+		return &replacePathAfterWALManifestTempStatV1{resourceRecoveryTaskConsumerWALManifestTempFileV1:file, name:tempPath, replacement:replacement}, nil
 	}
 	store.renameFile = os.Rename
 	store.removeFile = os.Remove
@@ -1380,12 +1393,12 @@ func TestWALManifestWriteAtomicPreservesReplacementDuringInitialIdentityCheck(t 
 
 
 type replacePathAndFailCloseWALManifestTempV1 struct {
-	replacePathAfterWALManifestTempStatV1
+	*replacePathAfterWALManifestTempStatV1
 	closeErr error
 }
 
 func (f replacePathAndFailCloseWALManifestTempV1) Close() error {
-	if err := f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Close(); err != nil {
+	if err := f.replacePathAfterWALManifestTempStatV1.Close(); err != nil {
 		return err
 	}
 	return f.closeErr
@@ -1405,7 +1418,7 @@ func TestWALManifestWriteAtomicPreservesReplacementAndCloseErrorOnInitialIdentit
 		}
 		tempPath = file.Name()
 		return replacePathAndFailCloseWALManifestTempV1{
-			replacePathAfterWALManifestTempStatV1: replacePathAfterWALManifestTempStatV1{
+			replacePathAfterWALManifestTempStatV1: &replacePathAfterWALManifestTempStatV1{
 				resourceRecoveryTaskConsumerWALManifestTempFileV1: file,
 				name: tempPath,
 				replacement: replacement,
