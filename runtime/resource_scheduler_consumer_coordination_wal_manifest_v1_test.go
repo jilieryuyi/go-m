@@ -197,7 +197,7 @@ func TestWALSegmentRetentionProofBindsManifestAndCoordination(t *testing.T) {
 	appender := &testWALSegmentProofAppenderV1{location: filepath.Join(t.TempDir(), "segment-proof.wal")}
 	committer, err := NewResourceRecoveryTaskConsumerWALCommitterForStreamV1(appender, coordination, "segment-stream")
 	if err != nil { t.Fatal(err) }
-	if err := coordination.ClaimWALStreamIdentity(ctx, token, "segment-stream", "segment-proof-instance", appender.location); err != nil {
+	if err := coordination.ClaimWALStreamIdentity(ctx, token, "segment-stream", strings.Repeat("a", 64), appender.location); err != nil {
 		t.Fatal(err)
 	}
 	recovery := &ResourceRecoveryTaskConsumerWALRecoveryV1{
