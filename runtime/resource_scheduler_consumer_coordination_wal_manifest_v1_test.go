@@ -1696,8 +1696,9 @@ func TestWALManifestV1LockReleaseJoinsOwnershipRefusalAndHandleCloseError(t *tes
 	if closeCalls != 1 {
 		t.Fatalf("owned handle close called %d times, want exactly once", closeCalls)
 	}
-	if info, err := os.Stat(lockPath); err != nil || !info.IsDir() {
-		t.Fatalf("replacement lock directory was removed: info=%v err=%v", info, err)
+	gotReplacement, readErr := os.ReadFile(lockPath)
+	if readErr != nil || !bytes.Equal(gotReplacement, replacement) {
+		t.Fatalf("replacement lock path was removed or changed: contents=%q err=%v", gotReplacement, readErr)
 	}
 }
 
