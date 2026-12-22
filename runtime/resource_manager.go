@@ -300,18 +300,12 @@ func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName,
 				primaryCleaned = true
 			}
 			cleanupMu.Unlock()
-			dependencyRetry := false
-			for _, attempted := range dependencyReleaseAttempted {
-				dependencyRetry = dependencyRetry || attempted
-			}
 			dependencyErr := releaseDependencies(cleanupCtx)
 			m.recordAudit("cleanup-finished", poolName, key, owner, dependencyErr)
-			if dependencyRetry {
-				// The primary cleanup succeeded on an earlier attempt. This
-				// retry exists only to recover dependency release; retain the
-				// dependency's failed entry, not the already-disposed primary.
-				return detachedResourcePoolCleanupError(dependencyErr)
-			}
+			// Keep the primary entry as the retry handle while any dependency
+			// cleanup is still failing. primaryCleaned prevents repeating its
+			// callback; once every dependency is released, returning nil lets
+			// the pool discard the completed primary entry.
 			return dependencyErr
 		}
 		return value, cleanup, factoryErr
