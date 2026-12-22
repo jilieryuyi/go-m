@@ -5151,3 +5151,16 @@
 - [ ] Continue tracing the M callback result through the compiled expression's owning thunk and the outer table/list iterator. Current confirmed behavior: the iterator records the completed cell while cancellation is deferred, but a surrounding thunk may still discard the successful evaluation at its publication lock; fix must be owner-scoped and must not globally bypass cancellation.
 - [ ] Run the full requested Go test command locally. No local Go runner is available in this session; no pass is claimed. CI results ignored.
 - Status: the replay-state test no longer depends on production directory-flush/lock latency; M callback replay remains unresolved.
+
+
+## P10-2952 — Scope canceled callback publication to the enclosing thunk (2026-12-22)
+
+- [x] Identify the missing publication boundary: the table iterator commits the callback value while cancellation is deferred, but the enclosing Thunk.Force performs a second cancellation check under its publication mutex after the iterator has restored the deferral.
+- [x] Add a monotonically increasing callback-completion epoch to EvaluationContext. A thunk captures the epoch immediately before its evaluator runs and may publish a successful result after cancellation only if a callback completion scope began within that evaluator's lifetime.
+- [x] Preserve ordinary lazy-thunk semantics: a thunk first forced after the callback scope has started captures the already-advanced epoch and cannot inherit the publication permit. Pre-invocation cancellation and callback errors remain unchanged.
+- [x] Add focused tests in the existing callback-deferral test file for enclosing-thunk publication and nested lazy-thunk cancellation.
+- [x] Add stage logs to the existing WAL rotation-lock contention test around held-lock acquisition, retention fence, reader gate, rotation lock, and retirement return. The current timeout report lacks a blocked stack frame; this should identify the exact lifecycle stage without altering production lock behavior.
+- [ ] Run the two M replay tests and the focused thunk tests locally; no local Go runner is available here, so no pass is claimed.
+- [ ] Use the next WAL stage log to isolate the rotation_lock_serializes_retirement timeout. Do not replace the real lock ownership assertion or weaken its contention expectation.
+- [ ] Run the full requested Go test command locally. CI results remain ignored.
+- Status: owner-scoped thunk publication mechanism and regression tests committed; WAL timeout instrumentation added. Runtime verification pending.
