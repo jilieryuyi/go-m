@@ -646,6 +646,13 @@ func TestResourceManagerDependencyCleanupCancellationCanBeRetried(t *testing.T) 
 
 func TestResourceManagerDependencyGraphReservationSurvivesConcurrentFailure(t *testing.T) {
 	manager := NewResourceManager()
+	// This test drives reservation helpers directly rather than going through
+	// AcquireWithDependencies, so register the graph's named pools explicitly.
+	for _, name := range []string{"app", "infra"} {
+		if _, err := manager.Pool(name); err != nil {
+			t.Fatalf("create %s pool: %v", name, err)
+		}
+	}
 	primary := resourceNode{pool: "app", key: "service"}
 	deps := []ResourceDependency{{PoolName: "infra", Key: "database", Factory: func(context.Context) (any, func(context.Context) error, error) {
 		return "database", func(context.Context) error { return nil }, nil

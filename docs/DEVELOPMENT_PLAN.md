@@ -4261,9 +4261,9 @@
 - [x] Trace `TestResourceManagerDependencyCleanupCancellationCanBeRetried`: the dependency cleanup callback completes and cancels its context. The dependency pool correctly removes the successfully cleaned dependency while returning `context.Canceled`; the manager recognizes the removed entry, but previously returned nil from the parent callback, allowing the primary entry to be removed too.
 - [x] Make the wrapped primary cleanup return `cleanupCtx.Err()` when dependency cleanup itself succeeded but canceled the context. This retains the primary retry handle, while `primaryCleaned` and the dependency lease's exact-entry check prevent repeating already-completed cleanup.
 - [x] Trace `TestResourceManagerDependencyGraphReservationSurvivesConcurrentFailure`: Validate checked missing pools only against a reservation keyed by the graph node itself, but a provisional reservation owns both its primary node and all dependency target nodes.
-- [x] Validate missing pools against the complete set of nodes covered by live provisional edge reservations; still reject missing pools for committed or unreserved graph nodes.
+- [x] Keep `Validate` strict for missing committed graph pools. The reservation unit test bypasses `AcquireWithDependencies` and therefore must explicitly register the `app` and `infra` pools it models; fix that test fixture instead of weakening the production invariant.
 - [x] Keep changes in existing ResourceManager source/tests; no new test file.
 - [ ] Run the cancellation retry and graph reservation tests on Windows, followed by all ResourceManager tests.
 - [ ] Obtain the complete goroutine dump for `TestWALManifestV1CASRetriesDirectorySyncAfterCommittedRename`. Static control flow has been reviewed, but the supplied timeout excerpt omits the blocking test goroutine; do not change lock semantics without identifying the blocked operation.
 - [ ] Run the complete requested Go test command and record all 17 failure names. CI remains ignored.
-- Status: two independently traced ResourceManager correctness fixes committed; Windows runtime verification and WAL timeout localization pending (5/8, 63%).
+- Status: cancellation-retention production fix committed; graph validation remains strict and its direct-helper test now registers the pools it models; Windows runtime verification and WAL timeout localization pending (5/8, 63%).

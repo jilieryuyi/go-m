@@ -699,22 +699,13 @@ func (m *ResourceManager) Validate() error {
 	if len(graph.TopologicalOrder) != len(graph.Nodes) {
 		failures = append(failures, fmt.Errorf("resource dependency graph contains a cycle: ordered %d of %d nodes", len(graph.TopologicalOrder), len(graph.Nodes)))
 	}
-	// A reservation owns the entire provisional edge set, including target
-	// nodes whose pools have not yet been created by AcquireOwned. Validate
-	// must not mistake those in-flight targets for dangling committed nodes.
-	reservedNodes := make(map[resourceNode]bool)
-	for primary, targets := range m.dependencies {
-		if m.dependencyReservations[primary] == 0 {
-			continue
-		}
-		reservedNodes[primary] = true
-		for target := range targets {
-			reservedNodes[target] = true
-		}
-	}
 	for _, node := range graph.Nodes {
-		if pools[node.Pool] == nil && (!reservedNodes[resourceNode{pool: node.Pool, key: node.Key}] ||
-			m.dependencyCommitted[resourceNode{pool: node.Pool, key: node.Key}]) {
+		// A provisional dependency declaration is installed before its pool
+		// is created/acquired. During that interval Validate must accept the
+		// missing pool only while a live reservation owns the declaration.
+		reserved := m.dependencyReservations[resourceNode{pool: node.Pool, key: node.Key}] > 0
+		committed := m.dependencyCommitted[resourceNode{pool: node.Pool, key: node.Key}]
+		if pools[node.Pool] == nil && (!reserved || committed) {
 			failures = append(failures, fmt.Errorf("dependency graph references missing pool %q", node.Pool))
 		}
 	}
