@@ -2689,3 +2689,10 @@
 - The WAL lifecycle-reader test is a sequential refusal test: reader marker causes early return; after marker removal, a pre-existing rotation lock causes contention refusal. Its stack showing `(0s)` under `-timeout 10s` can simply mean the package-wide timeout expired as this test began, after preceding runtime tests consumed the 10-second budget. It does not prove a hang in this test.
 - No production code changed without a reproducible defect. Recommended diagnosis: run each named test with `-timeout 60s`, then `go test ./runtime -count=1 -timeout 2m`; capture exact HEAD/status and line excerpts if ResourceManager failures persist.
 - Go execution/gofmt unavailable here; no pass claimed; CI ignored. P10-2816: 3/5 checkpoints (60%).
+
+## 2026-12-22 — P10-2817 WAL cleanup fixture optimization
+
+- Reduced repeated fixture setup work in `committedTokenBoundRotationForCleanupTestV1`: instead of opening an empty manifest store, loading it, then acquiring another lock for CAS and atomically publishing a manifest, the fixture now constructs the canonical empty manifest, writes the final target JSON directly, and opens the store once to validate it. Cleanup tests do not test manifest initialization/CAS; those contracts remain independently covered.
+- The Prepared-phase retirement test is expected to return immediately after loading and validating the cleanup record because its phase is not SidecarRemoved. The package-wide 10-second timeout can expire as this subtest starts after earlier tests; run it alone with a 60-second timeout to distinguish total-suite budget from a true hang.
+- ResourceManager reports still contradict current main: reservation-aware Validate accepts the test's provisional node, and Close publishes Closed before returning. No speculative production change made.
+- No Go runner/gofmt available here; no test pass claimed; CI ignored. P10-2817: 3/5 checkpoints (60%).
