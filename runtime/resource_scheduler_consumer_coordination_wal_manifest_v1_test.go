@@ -2030,14 +2030,19 @@ type replacingWALManifestReaderV1 struct {
 }
 
 func (r *replacingWALManifestReaderV1) Read(p []byte) (int, error) {
-	n, err := r.File.Read(p)
-	if errors.Is(err, io.EOF) && !r.replaced {
-		r.replaced = true
-		if replaceErr := r.replace(); replaceErr != nil {
-			return n, replaceErr
-		}
+	return r.File.Read(p)
+}
+
+func (r *replacingWALManifestReaderV1) Close() error {
+	closeErr := r.File.Close()
+	if closeErr != nil {
+		return closeErr
 	}
-	return n, err
+	if !r.replaced {
+		r.replaced = true
+		return r.replace()
+	}
+	return nil
 }
 
 func TestWALManifestLoadRejectsPathReplacementAfterRead(t *testing.T) {
@@ -2088,22 +2093,24 @@ func TestWALSegmentPathIdentityRejectsReplacementAfterRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	replacement := []byte("replacement-segment")
-	if err := os.WriteFile(replacementPath, replacement, 0600); err != nil {
+	if err := os.WriteFile(replacementPath, []byte("replacement-segment"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(path); err != nil {
+	replacementInfo, err := os.Stat(replacementPath)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Rename(replacementPath, path); err != nil {
-		t.Fatal(err)
-	}
-	if err := validateWALSegmentPathIdentityAfterReadV1(path, opened); err == nil || !strings.Contains(err.Error(), "changed identity while reading") {
+	// Inject the post-read pathname observation instead of relying on the
+	// host filesystem's file-ID reuse and rename semantics (which differ on
+	// Windows and some compatibility filesystems).
+	if err := validateWALSegmentPathIdentityAfterReadWithLstatV1(path, opened, func(string) (os.FileInfo, error) {
+		return replacementInfo, nil
+	}); err == nil || !strings.Contains(err.Error(), "changed identity while reading") {
 		t.Fatalf("path validation error=%v, want replacement rejection", err)
 	}
 	got, err := os.ReadFile(path)
-	if err != nil || !bytes.Equal(got, replacement) {
-		t.Fatalf("replacement segment was modified: data=%q err=%v", got, err)
+	if err != nil || string(got) != "opened-segment" {
+		t.Fatalf("identity validation modified the original segment: data=%q err=%v", got, err)
 	}
 }
 
