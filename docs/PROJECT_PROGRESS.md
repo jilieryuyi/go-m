@@ -1682,3 +1682,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Rechecked current `main` against the supplied ResourceManager, ResourcePool, and WAL failure signatures.
 - The orphan fixture printed in the failure has a cleanup callback, unlike current main's invalid orphan fixture. The old end-to-end WAL mismatch test name is absent from current main and is replaced by pure binding-guard coverage. ResourceManager.Close publishes `closed` before any successful return.
 - All three signatures indicate the test run is not using current main source. No speculative code changes made. Exact-HEAD rerun is required; local Go execution unavailable in this session. CI ignored.
+
+
+## 2026-12-22 — P10-2796 WAL retention CAS test-cost reduction
+
+- Reduced WAL retention Anchor mismatch coverage to pure binding validation while preserving the production check before manifest lock acquisition and I/O.
+- Covered valid binding, prefix digest mismatch, WAL instance mismatch, WAL path mismatch, and legacy intents without an Anchor.
+- The supplied ResourceManager and ResourcePool logs remain inconsistent with current `main` source. Tests/gofmt cannot be executed in this session; no pass claimed. CI ignored.
