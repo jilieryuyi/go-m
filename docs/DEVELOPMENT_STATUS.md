@@ -3310,3 +3310,12 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Required next evidence: run each visible test independently with a longer timeout; for nested replay capture both Gate invocation stacks and whether the same iterator instance survives. Provide the four omitted test names and complete timeout stacks.
 - No Go tests/gofmt/vet/race run in this GitHub-only session; no test pass claimed. CI ignored.
 - P10-2971: nested replay root cause 0/1; ResourcePool timeout isolated verification 0/1; semantic deep test isolated verification 0/1; omitted failures 0/4; prior Group fix verification 0/1; full suite 0/1.
+
+## P10-2972 — 2026-12-22 materialized Group dispatcher correction
+
+- New report: six failures total; visible cases are Group aggregation replay, nested TransformColumns callback replay, and fresh-process WAL tombstone replay timeout; three failures omitted.
+- Corrected the missed Group path: `groupMaterializedWithStatsAndResume` invokes `invokeTableAggregation`; that helper previously used the host callback dispatcher, which does not route M closures through the completion-boundary path. It now uses `invokeMFunctionWithBudgetedArg` in `runtime/table.go`. Panic containment and callback tuple accounting remain intact.
+- Nested TransformColumns and TransformRows both use M-specific dispatch and maintain committed state. The duplicate callback is still unexplained; no speculative production patch.
+- The WAL test starts a fresh copy of the test binary. Its reported `(0s)` at the package-wide `-timeout 10s` alarm does not establish a test-local deadlock. Keep the subprocess recovery guarantee and durability assertions; verify independently with a longer timeout.
+- No Go tests/gofmt/vet/race run in this GitHub-only session; no test pass claimed. CI ignored.
+- P10-2972: Group correction 1/1 committed, focused verification 0/1; TransformColumns root cause 0/1, verification 0/1; WAL timeout classification 1/1, isolated verification 0/1; omitted failures 0/3; full suite 0/1.
