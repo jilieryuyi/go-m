@@ -2208,3 +2208,11 @@
 - The two-round anchored file-backed test is reported only as a 10-second package timeout with a 0s stack entry. No test-local hang is established; isolate it with a longer timeout before changing its implementation.
 - Changes are limited to existing test files; no production behavior changed. CI results are ignored; local gofmt/tests were not executed here and no pass is claimed.
 - P10-2751: fixture repairs committed; validation pending.
+
+## 2026-12-22 — P10-2752 Manifest release and temp-path portability
+
+- Updated releaseWALManifestLockWithOpsV1: after the owned handle Close attempt, it always rechecks the lock pathname. If identity changed, the ownership refusal is joined with the close error instead of being hidden by an early return. If Close failed but ownership is unchanged, release stops without removing the lock directory because the handle may remain live.
+- Updated replacePathOnWALManifestTempSyncV1 test fixture: after Sync it closes the original handle, removes the original temp pathname, and writes a replacement at the same path. This avoids Windows rename sharing violations and still exercises the post-Sync identity check. Production writeAtomic ownership checks remain unchanged.
+- Inspected the Anchor chmod failure path: injected Chmod fails immediately; deferred cleanup does Lstat, creates a private quarantine directory, renames the owned temp, verifies identity, and removes the quarantined file. No sleep or retry loop exists in this path. The supplied package timeout stack reports the subtest at 0s and does not identify a blocking frame; isolate before changing behavior.
+- CI results ignored. No local Go test/gofmt execution was available in this editing pass; no pass claimed.
+- P10-2752: fixes committed; validation pending.
