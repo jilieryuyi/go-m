@@ -4233,3 +4233,5 @@
 - [ ] Obtain the complete goroutine stack for TestWALRotationIntentRetirementV1ReleasesAllLifecycleLocksOnSuccess. The supplied excerpt ends before the blocking goroutine frames; static inspection confirms retirement acquires retention fence, reader gate, and rotation lock and releases them in reverse order, but cannot identify the blocked OS operation.
 - [ ] Run the complete requested Go test command on the synchronized Windows checkout and record all failing test names. CI results remain ignored.
 - Status: targeted source correction committed; runtime verification and WAL timeout localization pending (3/6, 50%). No speculative WAL lock changes.
+
+- [x] Add a colocated ResourcePool regression proving a detached marker nested inside an ancestor's joined error does not detach that ancestor; verify the ancestor remains retryable and is removed only after its own retry succeeds.

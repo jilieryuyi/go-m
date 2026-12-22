@@ -2417,3 +2417,39 @@ func TestResourceLeaseReleaseMissingCleanupWithMultipleLeases(t *testing.T) {
 		t.Fatalf("stats after recovery = %+v, want empty pool", stats)
 	}
 }
+
+
+func TestResourcePoolNestedDetachedCleanupMarkerDoesNotDetachAncestor(t *testing.T) {
+	pool := NewResourcePool()
+	dependencyErr := errors.New("nested dependency cleanup failed")
+	var cleanupCalls atomic.Int32
+	lease, _, err := pool.Acquire(context.Background(), "ancestor", func(context.Context) (any, func(context.Context) error, error) {
+		return "ancestor", func(context.Context) error {
+			if cleanupCalls.Add(1) == 1 {
+				return errors.Join(
+					fmt.Errorf("nested dependency: %w", detachedResourcePoolCleanupError(dependencyErr)),
+					errors.New("ancestor still owns retryable dependency cleanup"),
+				)
+			}
+			return nil
+		}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lease.Release(context.Background()); err == nil || !errors.Is(err, dependencyErr) {
+		t.Fatalf("ancestor Release error = %v, want nested dependency failure", err)
+	}
+	if stats := pool.Stats(); stats.Entries != 1 || stats.FailedCleanup != 1 {
+		t.Fatalf("ancestor entry after nested detached marker = %+v, want retained retryable ancestor", stats)
+	}
+	if err := pool.RetryCleanup(context.Background(), "ancestor"); err != nil {
+		t.Fatalf("retry ancestor cleanup: %v", err)
+	}
+	if got := cleanupCalls.Load(); got != 2 {
+		t.Fatalf("ancestor cleanup calls = %d, want failed attempt plus retry", got)
+	}
+	if stats := pool.Stats(); stats.Entries != 0 || stats.FailedCleanup != 0 {
+		t.Fatalf("pool after ancestor recovery = %+v, want empty pool", stats)
+	}
+}
