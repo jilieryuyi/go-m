@@ -3097,3 +3097,12 @@
 - [x] Add a colocated regression that injects a post-exchange sync failure and forces the deferred unlock path to fail, asserting both diagnostics and the visible exchanged namespace.
 - [ ] Run gofmt, Linux/non-Linux builds, focused WAL tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
 - Status: implementation and regression committed; 3/4 checkpoints complete (75%). Executable validation remains pending.
+
+
+## P10-2724 — Idempotent post-retirement WAL quarantine recovery (2026-12-22)
+
+- [x] Treat an already-absent quarantine directory after verified segment removal as an expected idempotent state instead of reporting a recovery failure.
+- [x] Retain the WAL-root directory sync barrier on that path, including the portable fallback where directory retirement may not perform its own parent sync.
+- [x] Reuse the existing `TestWALRetentionFinalizeV1RecoversSegmentStrandedInQuarantine` integration regression; keep related coverage in the existing Finalizer test file.
+- [ ] Run gofmt, focused Finalizer tests, Linux/non-Linux builds, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
+- Status: implementation committed; 3/4 checkpoints complete (75%). Executable validation remains pending.
