@@ -2471,7 +2471,9 @@ func TestResourceManagerRetryFailedCleanupsRecoversPanicAndContinues(t *testing.
 			pool: "b-pool",
 			key:  "later-resource",
 			cleanup: func(context.Context) error {
-				laterCleanupCalls.Add(1)
+				if laterCleanupCalls.Add(1) == 1 {
+					return errors.New("initial cleanup failure for later resource")
+				}
 				return nil
 			},
 		},
@@ -2500,8 +2502,8 @@ func TestResourceManagerRetryFailedCleanupsRecoversPanicAndContinues(t *testing.
 	if results[1].Pool != "b-pool" || results[1].Error != "" {
 		t.Fatalf("second result = %+v, want successful recovery for b-pool", results[1])
 	}
-	if got := laterCleanupCalls.Load(); got != 1 {
-		t.Fatalf("later cleanup calls = %d, want recovery to continue exactly once", got)
+	if got := laterCleanupCalls.Load(); got != 2 {
+		t.Fatalf("later cleanup calls = %d, want one initial failure and one recovery attempt", got)
 	}
 
 	var panicAudit, successAudit bool
