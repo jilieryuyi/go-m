@@ -2031,3 +2031,10 @@
 - Tightened the final-path `ENOENT` branch: because the current iteration already verified the source, a successful quarantine scan must positively report recovery of the selected segment. A clean scan with no matching candidate now returns an error and cannot advance FilesRemoved/Committed.
 - Added `TestWALRetentionFinalizeV1RejectsUnaccountedSourceDisappearanceAtIdentityRecheck` alongside the positive quarantine-recovery race test.
 - Commits: `e5cb4b9` evidence guard; `346e0e8` negative regression. Tests and CI have not yet been executed successfully; the prior exact-HEAD workflow remains Pending with no jobs allocated.
+
+## 2026-12-22 — P10-2730 Anchor evidence mismatch matrix
+
+- Expanded the existing resource_scheduler_consumer_coordination_wal_retention_cas_v1_test.go regression into three table-driven subtests: independently mismatched WAL prefix digest, WAL instance ID, and WAL path.
+- Each case recomputes the Anchor hash and keeps the intent internally valid, so the CAS must reject specifically because the supplied proof does not attest to that Anchor evidence. Each case also verifies the current manifest remains unchanged.
+- No new test file and no production behavior change. Local Go formatting and test execution were not available in this session; no validation pass is claimed. CI status is intentionally ignored per request.
+- P10-2730 follow-up: regression coverage expanded; executable validation remains pending.

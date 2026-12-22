@@ -1507,3 +1507,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - This closes a trust-boundary gap where a caller could pair a valid proof hash with a separately rehashed Anchor for another WAL file.
 - Added the regression to the existing WAL retention CAS test file; no new test file.
 - Runtime tests, gofmt, cross-platform builds and exact-HEAD CI remain pending; no validation pass is claimed.
+
+
+## 2026-12-22 — P10-2730 Anchor evidence mismatch matrix
+
+- Expanded the existing WAL retention CAS test into colocated table-driven cases for independently mismatched prefix digest, WAL instance ID, and WAL path.
+- The cases preserve internally valid, rehashed Anchors and assert rejection without manifest mutation; no additional test file was created.
+- This is acceptance-coverage refinement rather than a new capability milestone, so the whole-project completion estimate is unchanged. Local Go validation remains pending; CI results are excluded from this workstream by request.

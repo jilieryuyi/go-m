@@ -201,45 +201,70 @@ func TestWALManifestRetentionCASV1PreservesPrimaryAndLockReleaseErrors(t *testin
 	}
 }
 
-func TestWALManifestRetentionCASV1RejectsAnchorFileIdentityNotInProof(t *testing.T) {
-	ctx := context.Background()
-	dir := t.TempDir()
-	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
-	if err != nil { t.Fatal(err) }
-	current, intent := retentionManifestForTransitionTestV1()
-	if err := store.persist(current); err != nil { t.Fatal(err) }
-	next := current
-	next.Generation++
-	next.Segments = append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), current.Segments[1:]...)
-	proof := retentionProofForTransitionTestV1(intent)
+func TestWALManifestRetentionCASV1RejectsAnchorEvidenceNotInProof(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func(*ResourceRecoveryTaskConsumerWALRetentionAnchorV1)
+	}{
+		{name: "prefix digest", mutate: func(anchor *ResourceRecoveryTaskConsumerWALRetentionAnchorV1) {
+			anchor.WALPrefixHash[0] ^= 0xff
+		}},
+		{name: "WAL instance ID", mutate: func(anchor *ResourceRecoveryTaskConsumerWALRetentionAnchorV1) {
+			anchor.WALInstanceID = strings.Repeat("a", 64)
+		}},
+		{name: "WAL path", mutate: func(anchor *ResourceRecoveryTaskConsumerWALRetentionAnchorV1) {
+			anchor.WALPath = filepath.Join(t.TempDir(), "different.wal")
+		}},
+	}
 
-	anchor := ResourceRecoveryTaskConsumerWALRetentionAnchorV1{
-		Version: resourceRecoveryTaskConsumerWALRetentionAnchorVersionV1,
-		StreamID: intent.StreamID,
-		WALInstanceID: strings.Repeat("a", 64),
-		WALPath: filepath.Join(dir, "different.wal"),
-		ThroughSequence: intent.CheckpointThroughSequence,
-		WALPrefixHash: proof.WALPrefixHash,
-		CheckpointRevision: intent.CheckpointRevision,
-		SnapshotRevision: intent.SnapshotRevision,
-		ManifestGeneration: intent.TargetManifestGeneration,
-		CreatedAt: intent.CreatedAt,
-	}
-	anchor.AnchorHash = canonicalWALRetentionAnchorHashV1(anchor)
-	intent.Anchor = anchor
-	intent.WALPrefixHash = proof.WALPrefixHash
-	if err := ValidateResourceRecoveryTaskConsumerWALRetentionIntentV1(intent); err != nil {
-		t.Fatalf("mismatched but internally valid Anchor fixture rejected: %v", err)
-	}
-	fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
-	if err != nil { t.Fatal(err) }
-	defer fence.release()
-	if err := store.CompareAndSwapRetention(ctx, current.Generation, next, intent, proof); err == nil {
-		t.Fatal("retention CAS accepted an Anchor bound to a different WAL file identity")
-	}
-	got, err := store.Load(ctx)
-	if err != nil { t.Fatal(err) }
-	if !EqualWALManifestBytes(got, current) {
-		t.Fatal("rejected mismatched Anchor changed the current manifest")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			dir := t.TempDir()
+			store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			current, intent := retentionManifestForTransitionTestV1()
+			if err := store.persist(current); err != nil {
+				t.Fatal(err)
+			}
+			next := current
+			next.Generation++
+			next.Segments = append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), current.Segments[1:]...)
+			proof := retentionProofForTransitionTestV1(intent)
+			anchor := ResourceRecoveryTaskConsumerWALRetentionAnchorV1{
+				Version: resourceRecoveryTaskConsumerWALRetentionAnchorVersionV1,
+				StreamID: intent.StreamID,
+				ThroughSequence: intent.CheckpointThroughSequence,
+				WALPrefixHash: proof.WALPrefixHash,
+				CheckpointRevision: intent.CheckpointRevision,
+				SnapshotRevision: intent.SnapshotRevision,
+				ManifestGeneration: intent.TargetManifestGeneration,
+				CreatedAt: intent.CreatedAt,
+			}
+			tt.mutate(&anchor)
+			anchor.AnchorHash = canonicalWALRetentionAnchorHashV1(anchor)
+			intent.Anchor = anchor
+			intent.WALPrefixHash = anchor.WALPrefixHash
+			if err := ValidateResourceRecoveryTaskConsumerWALRetentionIntentV1(intent); err != nil {
+				t.Fatalf("mismatched but internally valid Anchor fixture rejected: %v", err)
+			}
+			fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer fence.release()
+			if err := store.CompareAndSwapRetention(ctx, current.Generation, next, intent, proof); err == nil {
+				t.Fatal("retention CAS accepted Anchor evidence that differs from the verified proof")
+			}
+			got, err := store.Load(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !EqualWALManifestBytes(got, current) {
+				t.Fatal("rejected mismatched Anchor changed the current manifest")
+			}
+		})
 	}
 }

@@ -3175,3 +3175,11 @@
 - [x] Add a regression using an internally valid, correctly rehashed Anchor that points at a different WAL file identity; CAS must reject it without changing the Manifest.
 - [ ] Run gofmt, focused WAL retention CAS/anchor/finalizer tests, Linux/non-Linux builds, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: implementation and regression committed; executable validation remains pending.
+
+
+### P10-2730 follow-up — isolate each Anchor-to-proof evidence binding (2026-12-22)
+
+- [x] Split the retention CAS regression into colocated table-driven cases for WAL prefix digest, WAL instance ID, and WAL path mismatches; each Anchor remains internally valid and correctly rehashed.
+- [x] Assert every mismatch is rejected before the manifest changes.
+- [ ] Run gofmt, focused retention CAS/Anchor tests, Runtime Unit/Race, Vet, and cross-platform compilation. CI results are intentionally excluded from acceptance.
+- Status: regression expansion authored; local Go validation pending.
