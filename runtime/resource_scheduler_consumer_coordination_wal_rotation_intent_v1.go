@@ -160,12 +160,14 @@ type walRotationIntentFileOpsV1 struct {
 	rename func(string, string) error
 	remove func(string) error
 	openDir func(string) (walRotationIntentDirectoryV1, error)
+	loadIntent func(context.Context, string) (ResourceRecoveryTaskConsumerWALRotationIntentV1, error)
 }
 func defaultWALRotationIntentFileOpsV1() walRotationIntentFileOpsV1 {
 	return walRotationIntentFileOpsV1{
 		createTemp: func(dir, pattern string) (walRotationIntentTempFileV1, error) { return os.CreateTemp(dir, pattern) },
 		rename: os.Rename, remove: os.Remove,
 		openDir: func(dir string) (walRotationIntentDirectoryV1, error) { return os.Open(dir) },
+		loadIntent: LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1,
 	}
 }
 
@@ -191,7 +193,11 @@ func saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx context.
 	if directory == "" { return fmt.Errorf("empty WAL rotation intent directory") }
 	if err := ValidateResourceRecoveryTaskConsumerWALRotationIntentV1(next); err != nil { return err }
 	path := filepath.Join(directory, ".wal-rotation.intent.json")
-	current, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory)
+	loadIntent := ops.loadIntent
+	if loadIntent == nil {
+		loadIntent = LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1
+	}
+	current, err := loadIntent(ctx, directory)
 	if err == nil {
 		if current.RotationID != next.RotationID || current.SourceGeneration != next.SourceGeneration || current.TargetGeneration != next.TargetGeneration ||
 			!equalResourceRecoveryTaskConsumerWALSegmentV1(current.Sealed, next.Sealed) ||
