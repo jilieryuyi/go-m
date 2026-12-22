@@ -2127,7 +2127,7 @@ func TestWALRetentionRecoveryRetriesAfterQuarantineUnlinkSyncFailureV1(t *testin
 		return renameWALTestFileAndRequireStableIdentityV1(t, oldPath, newPath, expected)
 	}
 	removed, err := quarantineAndRemoveVerifiedWALSegmentV1(
-		path, segment, renameWithIdentityCheck, os.Remove, syncWithFailure,
+		path, segment, expected, renameWithIdentityCheck, os.Remove, syncWithFailure,
 	)
 	if removed || !errors.Is(err, syncErr) {
 		t.Fatalf("post-unlink sync interruption returned removed=%v err=%v", removed, err)
