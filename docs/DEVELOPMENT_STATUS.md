@@ -2431,3 +2431,13 @@
 - `TestWALRecoveryV1CheckpointSurvivesFileCoordinationRestart` was reported as running for `0s` when the package-wide 10-second timeout fired. The truncated stack contains no blocked frame for that test; this report alone does not establish a deadlock or test-local hang. Isolated execution with a larger timeout and a complete goroutine dump is still required before changing coordination/recovery logic.
 - No local Go test/gofmt execution is available in this session; no test pass is claimed. CI results ignored as requested.
 - P10-2774: two deterministic manifest test corrections committed; recovery restart timeout diagnosis remains pending (2/3, 67%).
+
+
+## 2026-12-22 — P10-2775 Windows WAL retention symlink-race fixtures
+
+- Fixed the two reported Windows failures in `TestWALRetentionRecoveryCleanupPreservesSubstitutedEmptyDirectoryV1` and `TestWALRetentionRecoveryAfterRemovalPreservesSubstitutedDirectoryV1`: when the platform refuses `os.Symlink` (for example Windows reports that the required privilege is not held), the symlink-specific adversarial test now calls `t.Skipf` instead of returning a setup error that masquerades as a retention-recovery failure.
+- The skip is scoped only to symlink creation in those two tests. Assertions still execute unchanged on systems where symlink creation is available; production path validation and cleanup logic were not modified.
+- Test fix commit: `9e8ea72b7a8ed3f315376379d7b816baf5c279ed`.
+- `TestWALRetentionIntentV1DurablePhaseProgression` only persists and reloads a small intent through the prepared and manifest-published phases. The supplied timeout stack is truncated at the global `go test -timeout 10s` alarm and shows the test as just starting (`0s`); it does not show a blocked goroutine or test-local wait. Treat this as likely suite-wide deadline exhaustion, not a demonstrated deadlock. Run it alone with a larger diagnostic timeout if it still reproduces after earlier failures are cleared; do not increase the package-wide timeout to conceal slow tests.
+- No local Go test/gofmt execution is available in this session; no test pass is claimed. CI results ignored as requested.
+- P10-2775: both unsupported-symlink setup failures corrected; durable-phase timeout remains unconfirmed pending isolated reproduction (2/3, 67%).
