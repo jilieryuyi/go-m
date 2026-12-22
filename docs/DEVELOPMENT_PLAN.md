@@ -3575,3 +3575,13 @@
 - [ ] Diagnose the pending-durability test's 10-second timeout using an isolated run with a longer timeout and complete goroutine dump if it persists; do not infer a deadlock from the package alarm's truncated stack.
 - [ ] Run the three focused manifest tests, then the runtime package.
 - Status: two contradictory/platform-sensitive assertions corrected; timeout remains unlocalized. Go test execution pending. CI results intentionally ignored.
+
+
+## P10-2789 WAL manifest identity fixture and anchor quarantine substitution portability (2026-12-22)
+
+- [x] Correct the Manifest Lstat/open race fixture to capture FileInfo from the installed pathname after the replacement rename. The prior fixture reused metadata captured before rename, which can expose unstable file identity on Windows-compatible filesystems and allow the intended replacement assertion to pass unexpectedly.
+- [x] Correct the Anchor temp-cleanup substitution fixture to rename the emptied quarantine directory aside and install a replacement directory, rather than unlinking the directory. This avoids platform-specific directory removal failures while preserving the exact post-quarantine path-substitution scenario.
+- [x] Keep both regressions in their existing WAL module test files; no new test file and no production identity-check relaxation.
+- [ ] Isolate TestWALRetentionFinalizeV1CommittedRetryRequiresMatchingAnchor/replaced with a longer timeout and capture the complete goroutine dump if it still blocks. The supplied 10s package alarm only shows the subtest at 0s and does not identify a blocked operation.
+- [ ] Run the two corrected focused tests, then the Runtime package/full suite with an appropriate aggregate timeout; run gofmt and record exact commands/results.
+- Status: 3/5 checkpoints complete (60%); two fixture corrections committed, finalizer timeout localization and executable validation remain open. CI results intentionally ignored.
