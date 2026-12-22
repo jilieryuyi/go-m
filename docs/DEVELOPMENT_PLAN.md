@@ -3358,3 +3358,12 @@
 - [x] Analyze the multi-process reader lease timeout: six helper processes are started and awaited under a test binary configured with a 10-second package-wide deadline; the test's own readiness deadline is 20 seconds. A 10-second global timeout is therefore incompatible with this regression under normal process startup load.
 - [ ] Run gofmt and focused manifest tests; run multi-process reader test and full suite with a package timeout exceeding its explicit 20-second readiness deadline (recommend at least 60s). CI results are intentionally ignored.
 - Status: cross-platform test fixtures committed; executable validation pending.
+
+## P10-2749 — Make retention-intent quarantine substitution tests portable (2026-12-22)
+
+- [x] Replace directory rename/substitution in the quarantine-rename-failure test with removal of the empty private directory and creation of a regular file at the same path; assert replacement bytes and source temp bytes remain intact.
+- [x] In the post-quarantine substitution test, move the quarantined owned file to a preserved sibling path, remove the now-empty private directory, and recreate the directory pathname; assert cleanup refuses the missing quarantined entry and preserves both the replacement directory and original bytes.
+- [x] Keep both regressions in the existing retention-intent test file; no symlink privilege, new files, or production security relaxation.
+- [x] Analyze the reported rotation-cleanup timeout: the named parent and subtest are both shown at 0s when the package-wide 10-second alarm fires. This is consistent with accumulated package runtime and is not evidence that this retirement subtest itself is blocked.
+- [ ] Run gofmt and both focused retention-intent tests; isolate the retirement test and run the Runtime package/full suite with a longer timeout (at least 60s). CI results are intentionally ignored.
+- Status: Windows-portable test fixture changes committed; executable validation pending.
