@@ -1625,3 +1625,12 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Reworked the intent-temp ownership test to force the TOCTOU substitution deterministically and verify the replacement survives in quarantine.
 - The rotation cleanup timeout remains unresolved pending a reproducible current-main stack; reported subtest label differs from the checked-in main source. No production locking changes made without evidence.
 - Code committed; validation pending. CI ignored.
+
+
+## 2026-12-22 — P10-2789 WAL manifest and anchor cleanup fixture portability
+
+- Manifest race regression now captures the replacement FileInfo after the replacement pathname is installed, not before rename. This addresses the reported false acceptance without weakening production identity checks.
+- Anchor temp cleanup regression now substitutes the quarantine directory by renaming the emptied directory aside and creating a replacement directory. The assertion still requires refusal and preservation of the original quarantined file.
+- Existing test files only; no new files. Changes committed directly to main.
+- The committed-retry replaced timeout remains open. A 0s subtest entry under the package-wide 10s alarm is not a sufficient blocking stack; isolate with a longer timeout and collect all goroutines.
+- No Go toolchain execution available in this session; focused/full tests and gofmt remain unverified. CI ignored.
