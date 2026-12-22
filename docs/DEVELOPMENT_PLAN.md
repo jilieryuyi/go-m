@@ -3367,3 +3367,12 @@
 - [x] Analyze the reported rotation-cleanup timeout: the named parent and subtest are both shown at 0s when the package-wide 10-second alarm fires. This is consistent with accumulated package runtime and is not evidence that this retirement subtest itself is blocked.
 - [ ] Run gofmt and both focused retention-intent tests; isolate the retirement test and run the Runtime package/full suite with a longer timeout (at least 60s). CI results are intentionally ignored.
 - Status: Windows-portable test fixture changes committed; executable validation pending.
+
+## P10-2750 — Reconcile repeated retention test report with current main (2026-12-22)
+
+- [x] Verify current main HEAD and inspect the exact two retention-intent regression bodies.
+- [x] Confirm the current versions no longer rename the quarantine directory to an `.original` path and no longer call `os.Symlink` in either failing test; the first test substitutes a regular file after removing the empty quarantine directory, and the second replaces an emptied directory after preserving the quarantined file elsewhere.
+- [x] Confirm the production quarantine helper does not create symlinks; the reported `symlink ... .original ... quarantine` error therefore corresponds to an older test body/checkout, not the current main implementation.
+- [x] Confirm the reappeared-sidecar retirement test already checks that the reappeared owner file prevents tombstone retirement; its 0s stack entry under a package-wide 10s timeout does not identify a test-local blocking operation.
+- [ ] Update the Windows working tree to the verified main HEAD, then run the two targeted retention tests and the isolated reappeared-sidecar subtest with `-timeout 60s`; only after these pass, run the package/full suite with a suitable timeout. CI results are intentionally ignored.
+- Status: source/report mismatch diagnosed; validation pending on the synchronized checkout.
