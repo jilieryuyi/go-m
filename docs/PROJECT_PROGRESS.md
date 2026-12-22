@@ -1819,3 +1819,9 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Reduced irrelevant setup work in `TestWALRetentionFinalizeV1CommittedRetryRequiresMatchingAnchor`: each of its five cases now writes a validated anchor JSON fixture directly instead of running the independent atomic anchor writer and directory-sync path. The finalizer's on-disk anchor validation and all five corruption/replacement/chain cases remain exercised. Commit `cc1ff1ec6216d06e574469a85e4b5552244140d6`.
 - `go test -timeout 10s` limits the complete package test process, not each test separately. A timeout dump showing a test at 0s can mean the package's total 10-second budget expired just as it started. This output alone does not justify changing production lock ordering.
 - No local Go execution/gofmt available; CI ignored. Next: isolate the committed-anchor test with a larger timeout and collect a complete goroutine dump only if it still blocks.
+
+## 2026-12-22 — P10-2813 reader lease cross-process test startup reduction
+
+- Latest ResourceManager failure snippets still do not indicate a missing source correction: current main's fixture has the intended one-time cleanup failure, and manager shutdown state is published/refreshed under the documented lock discipline. No speculative production change made.
+- Changed the reader lease multi-process test to use the parent test process for one lease and a single child process for the second. This preserves independent-process lease visibility and retention exclusion while halving child test-binary startup overhead, particularly relevant on Windows under the package-wide 10-second Go test timeout. Commit `b6b17f3451bb1621ecef94ac8c214e297bfb7efc`.
+- No local Go runner/gofmt; CI ignored. Test execution remains unverified.
