@@ -70,14 +70,23 @@ func quarantineAndRemoveVerifiedWALSegmentV1(
  if err != nil { return false, fmt.Errorf("inspect newly created quarantine directory %q: %w", quarantineDir, err) }
  if !quarantineDirInfo.IsDir() { return false, fmt.Errorf("new quarantine path %q is not a directory", quarantineDir) }
  quarantinePath := filepath.Join(quarantineDir, filepath.Base(path))
- if err := renameFile(path,quarantinePath); err != nil {
+ if err := renameFile(path, quarantinePath); err != nil {
   cleanupErr := retireDirectory(quarantineDir, quarantineDirInfo)
   if errors.Is(cleanupErr, os.ErrNotExist) { cleanupErr = nil }
-  if errors.Is(err,os.ErrNotExist) && cleanupErr == nil { return false,nil }
-  return false, errors.Join(fmt.Errorf("quarantine segment: %w",err), func() error {
-   if cleanupErr != nil { return fmt.Errorf("remove unused quarantine directory %q: %w", quarantineDir, cleanupErr) }
-   return nil
-  }())
+  // Creating and then retiring the temporary quarantine directory still
+  // changes the WAL root namespace. Persist that cleanup before treating
+  // a missing source as an idempotent no-op or returning the rename error.
+  syncErr := syncDirectory(filepath.Dir(path))
+  var resultErr error
+  resultErr = errors.Join(resultErr, fmt.Errorf("quarantine segment: %w", err))
+  if cleanupErr != nil {
+   resultErr = errors.Join(resultErr, fmt.Errorf("remove unused quarantine directory %q: %w", quarantineDir, cleanupErr))
+  }
+  if syncErr != nil {
+   resultErr = errors.Join(resultErr, fmt.Errorf("sync WAL directory after failed quarantine: %w", syncErr))
+  }
+  if errors.Is(err, os.ErrNotExist) && cleanupErr == nil && syncErr == nil { return false, nil }
+  return false, resultErr
  }
  quarantined,err := os.Lstat(quarantinePath)
  if err != nil { return false,fmt.Errorf("stat quarantined segment (preserved at %q): %w",quarantinePath,err) }
