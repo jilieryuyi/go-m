@@ -187,7 +187,7 @@ func TestPrepareWALRotationCleanupV1RejectsWrongManifestOrOwnership(t *testing.T
 		_, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
 		ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
 		if err != nil { t.Fatal(err) }
-		if err := os.WriteFile(ownerPath, []byte("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\\n"), 0600); err != nil { t.Fatal(err) }
+		if err := os.WriteFile(ownerPath, []byte("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\n"), 0600); err != nil { t.Fatal(err) }
 		if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err == nil { t.Fatal("accepted a sidecar with a different ownership token") }
 		if _, err := os.Stat(walRotationCleanupRecordPathV1(dir)); !errors.Is(err, os.ErrNotExist) { t.Fatalf("published tombstone without valid owner proof: %v", err) }
 	})
@@ -326,7 +326,7 @@ func TestRunWALRotationCleanupV1RejectsSidecarReappearingAfterRemoval(t *testing
 	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil { t.Fatal(err) }
 	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
 	if err != nil { t.Fatal(err) }
-	if err := os.WriteFile(ownerPath, []byte(intent.ActiveCreationToken+"\\n"), 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(ownerPath, []byte(intent.ActiveCreationToken+"\n"), 0600); err != nil { t.Fatal(err) }
 	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err == nil {
 		t.Fatal("executor deleted a sidecar recreated after SidecarRemoved")
 	}
@@ -340,13 +340,13 @@ func TestRunWALRotationCleanupV1PreservesReplacedOrMismatchedSidecar(t *testing.
 	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
 	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
 	if err != nil { t.Fatal(err) }
-	if err := os.WriteFile(ownerPath, []byte("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\\n"), 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(ownerPath, []byte("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\n"), 0600); err != nil { t.Fatal(err) }
 	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err == nil {
 		t.Fatal("executor deleted a sidecar whose token no longer matches the tombstone")
 	}
 	data, err := os.ReadFile(ownerPath)
 	if err != nil { t.Fatalf("mismatched sidecar was removed: %v", err) }
-	if string(data) != "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\\n" {
+	if string(data) != "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\n" {
 		t.Fatalf("mismatched sidecar was modified: %q", data)
 	}
 	record, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir)
@@ -398,7 +398,7 @@ func TestRetireCompletedWALRotationCleanupV1RequiresSidecarRemovedAndExactManife
 		if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil { t.Fatal(err) }
 		ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
 		if err != nil { t.Fatal(err) }
-		if err := os.WriteFile(ownerPath, []byte(intent.ActiveCreationToken+"\\n"), 0600); err != nil { t.Fatal(err) }
+		if err := os.WriteFile(ownerPath, []byte(intent.ActiveCreationToken+"\n"), 0600); err != nil { t.Fatal(err) }
 		fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
 		if err != nil { t.Fatal(err) }
 		defer fence.release()
