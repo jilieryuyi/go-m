@@ -3289,3 +3289,14 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Commits: production change `43d90587` was immediately refined by `babc9b12` to honor the per-iterator cleanup-state signal; P10-2969 plan `06bf00f9`.
 - No Go tests/gofmt/vet/race run from this GitHub-only workflow; no test pass claimed. CI ignored.
 - P10-2969: equality panic ownership fix committed 1/1; equality focused verification 0/2; waiter timeout classification 1/1; waiter focused verification 0/1; SCC timeout classification 1/1; SCC focused verification 0/1; omitted failures 0/2; full-suite verification 0/1.
+
+## P10-2970 — 2026-12-22 streaming Group M callback dispatch correction
+
+- New report: six failures; visible cases are Group aggregation callback replay, nested TransformColumns callback replay, and the WAL manifest unsafe temp-path subtest at the 10s package timeout. Three failures are omitted.
+- Confirmed Group root cause: streaming `prepareGroupResult` called an M `each` closure through the generic host callback helper. That invokes `Closure.InvokeWithContext`, whose normal completion check observes cancellation after the user callback has already run but before Group stores `pendingAggregationValue`. Retry therefore repeats the callback.
+- Fixed `runtime/table_group_lazy.go` to use `invokeMFunctionWithBudgetedArg`. The M-specific helper routes closures through `invokeMFunction` and its completion-boundary invocation when Group's deferral is active. This preserves callback result validation and temporary argument budgeting while allowing Group to commit the successful result before returning cancellation.
+- TransformColumns call-site review: `transformColumnsTableIterator.Next` already defers cancellation through field assignment and `fieldIndex++`, and uses `invokeMFunctionWithScopedBudgetedArg`; `invokeMFunction` selects the M completion boundary under that scope. `TransformRows` retains its opened iterator and both the TransformRows and validating wrappers preserve transient cancellation without closing the child. The repeated inner Gate is not yet explained; inspect actual Close/iterator identity transitions rather than weakening assertions.
+- WAL alias code path rejects the alias before file stat/write/rename and closes the actual opened temp handle. Test fixture then checks the separately captured actual temp path remains and removes it. The reported `(0s)` and package-wide timeout are insufficient to identify this subtest as a deadlock.
+- Commits: Group production fix `741053b4`; P10-2970 plan `b340263a`.
+- No Go tests/gofmt/vet/race run in this GitHub-only session; no test pass claimed. CI ignored.
+- P10-2970: Group root cause/fix 1/1; Group focused verification 0/1; TransformColumns root cause 0/1 and focused verification 0/1; WAL isolated verification 0/1; omitted failures 0/3; full-suite verification 0/1.
