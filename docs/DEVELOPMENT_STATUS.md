@@ -3279,3 +3279,13 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Windows WAL path uses a no-op writer-lifecycle gate and O_EXCL lock files with descriptor-close/path-identity revalidation on release. Manifest store locks are acquired per operation; reopening the store does not retain a lifetime lock. This inspection found no proven deadlock. The timeout dump lacks the active blocked frames.
 - No production code changes and no tests/gofmt/vet/race run. CI ignored. No test pass claimed.
 - P10-2968: source ownership/checkpoint inspection 4/4; M callback owner/context root cause 0/1; WAL blocked-frame isolation 0/1; omitted failure classification 0/3; fixes 0/3; focused verification 0/3; full-suite verification 0/1.
+
+## P10-2969 — 2026-12-22 equality cleanup ownership fix
+
+- New report: five failures, three shown. Concrete assertion: `TestValueEqualityCloseRetriesPanicWithPendingChildOwnership`; two 10s timeouts list `TestListGeneratorWaiterDeadlinesAreIndependent (0s)` and `TestGenericConstraintSCCSolverMatchesMultiSeedReferenceAcrossGeneratedDAGs (0s)`. Two failures are omitted.
+- Root cause confirmed for the equality assertion: `retainTableIteratorAfterCloseFailure` previously returned `pending=false` for every recovered Close panic, skipping the iterator's explicit cleanup-state contract. This detached a child whose cleanup remained pending.
+- Production fix in `runtime/table_iterator.go`: always query `tableIteratorCleanupPendingSafely` after a Close failure, including a recovered panic. Explicit pending state retains ownership for retry; explicit completed state detaches; absent/panicking state query conservatively retains. The panic is still reported only for the current attempt. This preserves the companion case where a panicking child reports cleanup complete and must not be retried.
+- Timeout interpretation: Go's test timeout is applied to each package test binary as a whole. A test reported as running for `(0s)` when the 10s package alarm fires may simply be the test active at the package-wide deadline; the excerpt does not prove a waiter deadlock or an SCC solver infinite loop. Need rerun those tests independently with a longer timeout and complete output.
+- Commits: production change `43d90587` was immediately refined by `babc9b12` to honor the per-iterator cleanup-state signal; P10-2969 plan `06bf00f9`.
+- No Go tests/gofmt/vet/race run from this GitHub-only workflow; no test pass claimed. CI ignored.
+- P10-2969: equality panic ownership fix committed 1/1; equality focused verification 0/2; waiter timeout classification 1/1; waiter focused verification 0/1; SCC timeout classification 1/1; SCC focused verification 0/1; omitted failures 0/2; full-suite verification 0/1.
