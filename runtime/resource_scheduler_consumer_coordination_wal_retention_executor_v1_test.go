@@ -112,14 +112,19 @@ func TestWALRetentionExecutorV1RejectsActiveReaderLease(t *testing.T) {
 func TestWALRetentionExecutorV1CommittedIntentRetirementRetriesDirectorySync(t *testing.T) {
 	dir := t.TempDir()
 	intent := validWALRetentionIntentForTestV1()
-	// Persist the legal phase history before exercising retirement. A
-	// Committed intent cannot be installed as the initial durable record.
-	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(context.Background(), dir, intent); err != nil {
+	// Persist legal phase history without exercising directory fsync here;
+	// the behavior under test is the retirement sync and its retry.
+	persistPhase := func(value ResourceRecoveryTaskConsumerWALRetentionIntentV1) error {
+		return saveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(
+			context.Background(), dir, value, func(string) error { return nil },
+		)
+	}
+	if err := persistPhase(intent); err != nil {
 		t.Fatal(err)
 	}
 	intent.Phase = ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1
 	intent.UpdatedAt = intent.UpdatedAt.Add(time.Second)
-	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(context.Background(), dir, intent); err != nil {
+	if err := persistPhase(intent); err != nil {
 		t.Fatalf("advance retention intent to ManifestPublished: %v", err)
 	}
 	intent.Phase = ResourceRecoveryTaskConsumerWALRetentionFilesRemovedV1
