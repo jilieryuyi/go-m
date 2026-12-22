@@ -603,3 +603,88 @@ func TestWALDirectoryRetirementRejectsMissingSyncOperationBeforeMutationV1(t *te
 		t.Fatalf("nil sync operation must be rejected before mutation: info=%v err=%v", info, err)
 	}
 }
+
+
+func TestWALQuarantineRetirementAdapterRetriesSyncWhenChildIsAlreadyAbsentV1(t *testing.T) {
+	t.Run("successful parent sync", func(t *testing.T) {
+		parent := t.TempDir()
+		child := filepath.Join(parent, "quarantine")
+		if err := os.Mkdir(child, 0700); err != nil {
+			t.Fatal(err)
+		}
+		expected, err := os.Lstat(child)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(child); err != nil {
+			t.Fatal(err)
+		}
+
+		syncCalls := 0
+		err = removeWALRetentionQuarantineDirectoryAtV1(child, expected, func(path string) error {
+			syncCalls++
+			if path != parent {
+				t.Fatalf("unexpected parent sync path %q", path)
+			}
+			return syncResourceRecoveryTaskConsumerWALDirectoryV1(path)
+		})
+		if err != nil {
+			t.Fatalf("retry retirement after prior unlink: %v", err)
+		}
+		if syncCalls != 1 {
+			t.Fatalf("expected one injected parent sync, got %d", syncCalls)
+		}
+	})
+
+	t.Run("failed path sync remains ambiguous", func(t *testing.T) {
+		root := t.TempDir()
+		parent := filepath.Join(root, "wal")
+		movedParent := filepath.Join(root, "wal-original")
+		child := filepath.Join(parent, "quarantine")
+		if err := os.Mkdir(parent, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(child, 0700); err != nil {
+			t.Fatal(err)
+		}
+		expected, err := os.Lstat(child)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(child); err != nil {
+			t.Fatal(err)
+		}
+
+		pathSyncErr := errors.New("injected absent-child path sync failure")
+		syncCalls := 0
+		err = removeWALRetentionQuarantineDirectoryAtV1(child, expected, func(path string) error {
+			syncCalls++
+			if path != parent {
+				t.Fatalf("unexpected parent sync path %q", path)
+			}
+			if err := os.Rename(parent, movedParent); err != nil {
+				return err
+			}
+			if err := os.Mkdir(parent, 0700); err != nil {
+				return err
+			}
+			return pathSyncErr
+		})
+		if !errors.Is(err, pathSyncErr) {
+			t.Fatalf("expected injected path sync error, got %v", err)
+		}
+		if !strings.Contains(err.Error(), "recovery state is ambiguous") {
+			t.Fatalf("expected ambiguous durability diagnostic, got %v", err)
+		}
+		if syncCalls != 1 {
+			t.Fatalf("expected one injected path sync, got %d", syncCalls)
+		}
+		entries, readErr := os.ReadDir(parent)
+		if readErr != nil || len(entries) != 0 {
+			t.Fatalf("replacement parent should remain untouched: entries=%v err=%v", entries, readErr)
+		}
+		if _, statErr := os.Stat(movedParent); statErr != nil {
+			t.Fatalf("pinned original parent should remain available for descriptor sync: %v", statErr)
+		}
+	})
+}
