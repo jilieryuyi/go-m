@@ -24,7 +24,7 @@ import (
 // already removed, but only after the Manifest/intent relationship is checked.
 // This function never removes a file still referenced by the Manifest.
 
- // removeWALRetentionQuarantineDirectoryIfUnchangedV1 only retires the
+	// removeWALRetentionQuarantineDirectoryIfUnchangedV1 only retires the
 // directory created by this attempt. A replaced path (for example, a symlink)
 // is preserved rather than passed to the remover.
 func removeWALRetentionQuarantineDirectoryIfUnchangedV1(
@@ -49,96 +49,96 @@ func removeWALRetentionQuarantineDirectoryIfUnchangedV1(
 }
 
 // quarantineAndRemoveVerifiedWALSegmentV1 detaches the current pathname
- // atomically, verifies the moved inode, and only then unlinks it. A replaced
- // inode is left in quarantine for explicit recovery.
+	// atomically, verifies the moved inode, and only then unlinks it. A replaced
+	// inode is left in quarantine for explicit recovery.
 func quarantineAndRemoveVerifiedWALSegmentV1(
- path string, segment ResourceRecoveryTaskConsumerWALSegmentV1, expected os.FileInfo,
- renameFile func(string,string) error, removeFile func(string) error,
- syncDirectory func(string) error,
- removeDirectory ...func(string, os.FileInfo, func(string) error) error,
+	path string, segment ResourceRecoveryTaskConsumerWALSegmentV1, expected os.FileInfo,
+	renameFile func(string,string) error, removeFile func(string) error,
+	syncDirectory func(string) error,
+	removeDirectory ...func(string, os.FileInfo, func(string) error) error,
 ) (bool,error) {
- retireDirectory := func(path string, expected os.FileInfo) error {
-  if len(removeDirectory) > 0 && removeDirectory[0] != nil {
-   return removeDirectory[0](path, expected, syncDirectory)
-  }
-  return removeWALRetentionQuarantineDirectoryIfUnchangedV1(path, expected, removeFile)
- }
- if syncDirectory == nil { return false, fmt.Errorf("WAL retention directory sync operation is required") }
- quarantineDir, err := os.MkdirTemp(filepath.Dir(path), ".wal-retention-quarantine-")
- if err != nil { return false, fmt.Errorf("create quarantine directory: %w",err) }
- quarantineDirInfo, err := os.Lstat(quarantineDir)
- if err != nil { return false, fmt.Errorf("inspect newly created quarantine directory %q: %w", quarantineDir, err) }
- if !quarantineDirInfo.IsDir() { return false, fmt.Errorf("new quarantine path %q is not a directory", quarantineDir) }
- quarantinePath := filepath.Join(quarantineDir, filepath.Base(path))
- if err := renameFile(path, quarantinePath); err != nil {
-  cleanupErr := retireDirectory(quarantineDir, quarantineDirInfo)
-  if errors.Is(cleanupErr, os.ErrNotExist) { cleanupErr = nil }
-  // Creating and then retiring the temporary quarantine directory still
-  // changes the WAL root namespace. Persist that cleanup before treating
-  // a missing source as an idempotent no-op or returning the rename error.
-  syncErr := syncDirectory(filepath.Dir(path))
-  var resultErr error
-  resultErr = errors.Join(resultErr, fmt.Errorf("quarantine segment: %w", err))
-  if cleanupErr != nil {
-   resultErr = errors.Join(resultErr, fmt.Errorf("remove unused quarantine directory %q: %w", quarantineDir, cleanupErr))
-  }
-  sourceMissing := false
-  if errors.Is(err, os.ErrNotExist) {
-   _, sourceStatErr := os.Lstat(path)
-   if errors.Is(sourceStatErr, os.ErrNotExist) {
-    sourceMissing = true
-   } else if sourceStatErr != nil {
-    resultErr = errors.Join(resultErr, fmt.Errorf("inspect original WAL segment after failed quarantine: %w", sourceStatErr))
-   }
-  }
-  if syncErr != nil {
-   resultErr = errors.Join(resultErr, fmt.Errorf("sync WAL directory after failed quarantine: %w", syncErr))
-  }
-  if sourceMissing && cleanupErr == nil && syncErr == nil { return false, nil }
-  return false, resultErr
- }
- quarantined,err := os.Lstat(quarantinePath)
- if err != nil { return false,fmt.Errorf("stat quarantined segment (preserved at %q): %w",quarantinePath,err) }
- if !quarantined.Mode().IsRegular() || !os.SameFile(expected,quarantined) {
-  return false,fmt.Errorf("segment changed identity during quarantine; unexpected inode preserved at %q",quarantinePath)
- }
- // Make the move durable before unlinking. Both directories participate in
- // the cross-directory rename and must be synchronized independently.
- if err := syncDirectory(quarantineDir); err != nil {
-  return false,fmt.Errorf("sync quarantine directory after segment move: %w",err)
- }
- if err := syncDirectory(filepath.Dir(path)); err != nil {
-  return false,fmt.Errorf("sync WAL directory after segment move: %w",err)
- }
- // Re-hash the moved inode itself. The earlier path-based read can race with
- // an in-place writer even when the inode remains unchanged.
- file, err := os.Open(quarantinePath)
- if err != nil { return false,fmt.Errorf("open quarantined segment for final verification: %w",err) }
- opened, statErr := file.Stat()
- if statErr != nil || !opened.Mode().IsRegular() || !os.SameFile(quarantined,opened) {
-  closeErr := file.Close()
-  if statErr != nil { return false,errors.Join(fmt.Errorf("stat quarantined segment for final verification: %w",statErr),closeErr) }
-  return false,errors.Join(fmt.Errorf("quarantined segment identity changed before final verification"),closeErr)
- }
- readLimit := int64(^uint64(0) >> 1)
- if segment.ByteSize < uint64(readLimit) { readLimit = int64(segment.ByteSize)+1 }
- data, readErr := io.ReadAll(io.LimitReader(file,readLimit))
- closeErr := file.Close()
- if readErr != nil { return false,errors.Join(fmt.Errorf("read quarantined segment for final verification: %w",readErr),closeErr) }
- if closeErr != nil { return false,fmt.Errorf("close quarantined segment after final verification: %w",closeErr) }
- after, statErr := os.Lstat(quarantinePath)
- if statErr != nil || !after.Mode().IsRegular() || !os.SameFile(opened,after) {
-  if statErr != nil { return false,fmt.Errorf("recheck quarantined segment after final verification: %w",statErr) }
-  return false,fmt.Errorf("quarantined segment identity changed during final verification")
- }
- if uint64(len(data)) != segment.ByteSize || sha256.Sum256(data) != segment.SHA256 {
-  return false,fmt.Errorf("quarantined segment does not match immutable size and SHA-256; preserved at %q",quarantinePath)
- }
- if err := removeFile(quarantinePath); err != nil && !errors.Is(err,os.ErrNotExist) {
-  // Restore the verified inode to its original name when that name is still
-  // vacant, preserving retry semantics after a transient unlink failure.
-  if _, statErr := os.Lstat(path); errors.Is(statErr,os.ErrNotExist) {
-   if restoreErr := renameFile(quarantinePath, path); restoreErr == nil {
+	retireDirectory := func(path string, expected os.FileInfo) error {
+		if len(removeDirectory) > 0 && removeDirectory[0] != nil {
+			return removeDirectory[0](path, expected, syncDirectory)
+		}
+		return removeWALRetentionQuarantineDirectoryIfUnchangedV1(path, expected, removeFile)
+	}
+	if syncDirectory == nil { return false, fmt.Errorf("WAL retention directory sync operation is required") }
+	quarantineDir, err := os.MkdirTemp(filepath.Dir(path), ".wal-retention-quarantine-")
+	if err != nil { return false, fmt.Errorf("create quarantine directory: %w",err) }
+	quarantineDirInfo, err := os.Lstat(quarantineDir)
+	if err != nil { return false, fmt.Errorf("inspect newly created quarantine directory %q: %w", quarantineDir, err) }
+	if !quarantineDirInfo.IsDir() { return false, fmt.Errorf("new quarantine path %q is not a directory", quarantineDir) }
+	quarantinePath := filepath.Join(quarantineDir, filepath.Base(path))
+	if err := renameFile(path, quarantinePath); err != nil {
+		cleanupErr := retireDirectory(quarantineDir, quarantineDirInfo)
+		if errors.Is(cleanupErr, os.ErrNotExist) { cleanupErr = nil }
+		// Creating and then retiring the temporary quarantine directory still
+		// changes the WAL root namespace. Persist that cleanup before treating
+		// a missing source as an idempotent no-op or returning the rename error.
+		syncErr := syncDirectory(filepath.Dir(path))
+		var resultErr error
+		resultErr = errors.Join(resultErr, fmt.Errorf("quarantine segment: %w", err))
+		if cleanupErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("remove unused quarantine directory %q: %w", quarantineDir, cleanupErr))
+		}
+		sourceMissing := false
+		if errors.Is(err, os.ErrNotExist) {
+			_, sourceStatErr := os.Lstat(path)
+			if errors.Is(sourceStatErr, os.ErrNotExist) {
+				sourceMissing = true
+			} else if sourceStatErr != nil {
+				resultErr = errors.Join(resultErr, fmt.Errorf("inspect original WAL segment after failed quarantine: %w", sourceStatErr))
+			}
+		}
+		if syncErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("sync WAL directory after failed quarantine: %w", syncErr))
+		}
+		if sourceMissing && cleanupErr == nil && syncErr == nil { return false, nil }
+		return false, resultErr
+	}
+	quarantined,err := os.Lstat(quarantinePath)
+	if err != nil { return false,fmt.Errorf("stat quarantined segment (preserved at %q): %w",quarantinePath,err) }
+	if !quarantined.Mode().IsRegular() || !os.SameFile(expected,quarantined) {
+		return false,fmt.Errorf("segment changed identity during quarantine; unexpected inode preserved at %q",quarantinePath)
+	}
+	// Make the move durable before unlinking. Both directories participate in
+	// the cross-directory rename and must be synchronized independently.
+	if err := syncDirectory(quarantineDir); err != nil {
+		return false,fmt.Errorf("sync quarantine directory after segment move: %w",err)
+	}
+	if err := syncDirectory(filepath.Dir(path)); err != nil {
+		return false,fmt.Errorf("sync WAL directory after segment move: %w",err)
+	}
+	// Re-hash the moved inode itself. The earlier path-based read can race with
+	// an in-place writer even when the inode remains unchanged.
+	file, err := os.Open(quarantinePath)
+	if err != nil { return false,fmt.Errorf("open quarantined segment for final verification: %w",err) }
+	opened, statErr := file.Stat()
+	if statErr != nil || !opened.Mode().IsRegular() || !os.SameFile(quarantined,opened) {
+		closeErr := file.Close()
+		if statErr != nil { return false,errors.Join(fmt.Errorf("stat quarantined segment for final verification: %w",statErr),closeErr) }
+		return false,errors.Join(fmt.Errorf("quarantined segment identity changed before final verification"),closeErr)
+	}
+	readLimit := int64(^uint64(0) >> 1)
+	if segment.ByteSize < uint64(readLimit) { readLimit = int64(segment.ByteSize)+1 }
+	data, readErr := io.ReadAll(io.LimitReader(file,readLimit))
+	closeErr := file.Close()
+	if readErr != nil { return false,errors.Join(fmt.Errorf("read quarantined segment for final verification: %w",readErr),closeErr) }
+	if closeErr != nil { return false,fmt.Errorf("close quarantined segment after final verification: %w",closeErr) }
+	after, statErr := os.Lstat(quarantinePath)
+	if statErr != nil || !after.Mode().IsRegular() || !os.SameFile(opened,after) {
+		if statErr != nil { return false,fmt.Errorf("recheck quarantined segment after final verification: %w",statErr) }
+		return false,fmt.Errorf("quarantined segment identity changed during final verification")
+	}
+	if uint64(len(data)) != segment.ByteSize || sha256.Sum256(data) != segment.SHA256 {
+		return false,fmt.Errorf("quarantined segment does not match immutable size and SHA-256; preserved at %q",quarantinePath)
+	}
+	if err := removeFile(quarantinePath); err != nil && !errors.Is(err,os.ErrNotExist) {
+		// Restore the verified inode to its original name when that name is still
+		// vacant, preserving retry semantics after a transient unlink failure.
+		if _, statErr := os.Lstat(path); errors.Is(statErr,os.ErrNotExist) {
+			if restoreErr := renameFile(quarantinePath, path); restoreErr == nil {
 				quarantineSyncErr := syncDirectory(quarantineDir)
 				walSyncErr := syncDirectory(filepath.Dir(path))
 				if quarantineSyncErr != nil || walSyncErr != nil {
@@ -162,23 +162,23 @@ func quarantineAndRemoveVerifiedWALSegmentV1(
 				}
 				return false, fmt.Errorf("remove verified segment: %w", err)
 			} else {
-    return false,errors.Join(fmt.Errorf("remove verified segment (preserved at %q): %w",quarantinePath,err),fmt.Errorf("restore retained segment path: %w",restoreErr))
-   }
-  }
-  return false,fmt.Errorf("remove verified segment (preserved at %q): %w",quarantinePath,err)
- }
- // The unlink changes the quarantine directory, not the WAL root. Persist
- // that namespace update before removing the quarantine directory itself.
- if err := syncDirectory(quarantineDir); err != nil {
-  return false,fmt.Errorf("sync quarantine directory after segment unlink: %w",err)
- }
- if err := retireDirectory(quarantineDir, quarantineDirInfo); err != nil && !errors.Is(err,os.ErrNotExist) {
-  return false,fmt.Errorf("remove empty quarantine directory %q: %w",quarantineDir,err)
- }
- if err := syncDirectory(filepath.Dir(path)); err != nil {
-  return false,fmt.Errorf("sync WAL directory after quarantine removal: %w",err)
- }
- return true,nil
+				return false,errors.Join(fmt.Errorf("remove verified segment (preserved at %q): %w",quarantinePath,err),fmt.Errorf("restore retained segment path: %w",restoreErr))
+			}
+		}
+		return false,fmt.Errorf("remove verified segment (preserved at %q): %w",quarantinePath,err)
+	}
+	// The unlink changes the quarantine directory, not the WAL root. Persist
+	// that namespace update before removing the quarantine directory itself.
+	if err := syncDirectory(quarantineDir); err != nil {
+		return false,fmt.Errorf("sync quarantine directory after segment unlink: %w",err)
+	}
+	if err := retireDirectory(quarantineDir, quarantineDirInfo); err != nil && !errors.Is(err,os.ErrNotExist) {
+		return false,fmt.Errorf("remove empty quarantine directory %q: %w",quarantineDir,err)
+	}
+	if err := syncDirectory(filepath.Dir(path)); err != nil {
+		return false,fmt.Errorf("sync WAL directory after quarantine removal: %w",err)
+	}
+	return true,nil
 }
 
 // recoverQuarantinedWALRetentionSegmentV1 completes a prior finalizer
@@ -225,37 +225,37 @@ func recoverQuarantinedWALRetentionSegmentWithExpectedInfoV1(
 	syncDirectory func(string) error,
 	removeDirectory ...func(string, os.FileInfo, func(string) error) error,
 ) (bool, error) {
- retireDirectory := func(path string, expected os.FileInfo) error {
-  if len(removeDirectory) > 0 && removeDirectory[0] != nil {
-   return removeDirectory[0](path, expected, syncDirectory)
-  }
-  return removeWALRetentionQuarantineDirectoryIfUnchangedV1(path, expected, removeFile)
- }
- if syncDirectory == nil { return false, fmt.Errorf("WAL retention directory sync operation is required") }
- entries, err := os.ReadDir(directory)
- if err != nil { return false, fmt.Errorf("read WAL directory for quarantined segment recovery: %w", err) }
- // A selected filename must have at most one quarantine candidate.
- // Preflight every directory before deleting anything; ambiguous recovery
- // preserves all candidates for explicit repair.
- candidates := 0
- for _, entry := range entries {
-  isDirectory, directoryErr := isWALRetentionQuarantineDirectoryV1(directory, entry)
-  if directoryErr != nil { return false, directoryErr }
-  if !isDirectory { continue }
-  candidate := filepath.Join(directory, entry.Name(), segment.FileName)
-  _, statErr := os.Lstat(candidate)
-  if statErr == nil {
-   candidates++
-   if candidates > 1 {
-    return false, fmt.Errorf("multiple quarantined WAL candidates found for segment %q; refusing ambiguous recovery", segment.ID)
-   }
-   continue
-  }
-  if !errors.Is(statErr, os.ErrNotExist) {
-   return false, fmt.Errorf("inspect quarantined WAL candidate %q: %w", segment.ID, statErr)
-  }
- }
- found := false
+	retireDirectory := func(path string, expected os.FileInfo) error {
+		if len(removeDirectory) > 0 && removeDirectory[0] != nil {
+			return removeDirectory[0](path, expected, syncDirectory)
+		}
+		return removeWALRetentionQuarantineDirectoryIfUnchangedV1(path, expected, removeFile)
+	}
+	if syncDirectory == nil { return false, fmt.Errorf("WAL retention directory sync operation is required") }
+	entries, err := os.ReadDir(directory)
+	if err != nil { return false, fmt.Errorf("read WAL directory for quarantined segment recovery: %w", err) }
+	// A selected filename must have at most one quarantine candidate.
+	// Preflight every directory before deleting anything; ambiguous recovery
+	// preserves all candidates for explicit repair.
+	candidates := 0
+	for _, entry := range entries {
+		isDirectory, directoryErr := isWALRetentionQuarantineDirectoryV1(directory, entry)
+		if directoryErr != nil { return false, directoryErr }
+		if !isDirectory { continue }
+		candidate := filepath.Join(directory, entry.Name(), segment.FileName)
+		_, statErr := os.Lstat(candidate)
+		if statErr == nil {
+			candidates++
+			if candidates > 1 {
+				return false, fmt.Errorf("multiple quarantined WAL candidates found for segment %q; refusing ambiguous recovery", segment.ID)
+			}
+			continue
+		}
+		if !errors.Is(statErr, os.ErrNotExist) {
+			return false, fmt.Errorf("inspect quarantined WAL candidate %q: %w", segment.ID, statErr)
+		}
+	}
+	found := false
 	for _, entry := range entries {
 		isDirectory, directoryErr := isWALRetentionQuarantineDirectoryV1(directory, entry)
 		if directoryErr != nil { return found, directoryErr }

@@ -628,32 +628,32 @@ func TestWALRetentionFinalizeV1RecoversInjectedUnlinkAndDirectorySyncFailures(t 
 
 
 func TestWALRetentionFinalizeV1QuarantinePreservesReplacementInode(t *testing.T) {
- dir := t.TempDir()
- path := filepath.Join(dir,"segment.wal")
- replacementPath := filepath.Join(dir,"replacement.wal")
- original := []byte("original verified segment")
- replacement := []byte("replacement must never be deleted")
- if err := os.WriteFile(path,original,0600); err != nil { t.Fatal(err) }
- if err := os.WriteFile(replacementPath,replacement,0600); err != nil { t.Fatal(err) }
- expected,err := os.Lstat(path); if err != nil { t.Fatal(err) }
- rename := func(oldPath,newPath string) error {
-  if err := os.Remove(oldPath); err != nil { return err }
-  if err := os.Rename(replacementPath,oldPath); err != nil { return err }
-  return os.Rename(oldPath,newPath)
- }
- removed, err := quarantineAndRemoveVerifiedWALSegmentV1(
+	dir := t.TempDir()
+	path := filepath.Join(dir,"segment.wal")
+	replacementPath := filepath.Join(dir,"replacement.wal")
+	original := []byte("original verified segment")
+	replacement := []byte("replacement must never be deleted")
+	if err := os.WriteFile(path,original,0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(replacementPath,replacement,0600); err != nil { t.Fatal(err) }
+	expected,err := os.Lstat(path); if err != nil { t.Fatal(err) }
+	rename := func(oldPath,newPath string) error {
+		if err := os.Remove(oldPath); err != nil { return err }
+		if err := os.Rename(replacementPath,oldPath); err != nil { return err }
+		return os.Rename(oldPath,newPath)
+	}
+	removed, err := quarantineAndRemoveVerifiedWALSegmentV1(
 		path,
 		ResourceRecoveryTaskConsumerWALSegmentV1{ID: "replacement", FileName: "segment.wal", ByteSize: uint64(len(original)), SHA256: sha256.Sum256(original)},
 		expected, rename, os.Remove, syncResourceRecoveryTaskConsumerWALDirectoryV1,
 	)
- if err == nil || !strings.Contains(err.Error(),"unexpected inode preserved") {
-  t.Fatalf("quarantine result removed=%v err=%v, want replacement preservation",removed,err)
- }
- matches,err := filepath.Glob(filepath.Join(dir,".wal-retention-quarantine-*","segment.wal"))
- if err != nil || len(matches)!=1 { t.Fatalf("quarantined replacement not found: paths=%v err=%v",matches,err) }
- got,err := os.ReadFile(matches[0])
- if err != nil || !bytes.Equal(got,replacement) { t.Fatalf("replacement data lost: data=%q err=%v",got,err) }
- if _,err := os.Stat(path); !errors.Is(err,os.ErrNotExist) { t.Fatalf("replacement unexpectedly remains at original path: %v",err) }
+	if err == nil || !strings.Contains(err.Error(),"unexpected inode preserved") {
+		t.Fatalf("quarantine result removed=%v err=%v, want replacement preservation",removed,err)
+	}
+	matches,err := filepath.Glob(filepath.Join(dir,".wal-retention-quarantine-*","segment.wal"))
+	if err != nil || len(matches)!=1 { t.Fatalf("quarantined replacement not found: paths=%v err=%v",matches,err) }
+	got,err := os.ReadFile(matches[0])
+	if err != nil || !bytes.Equal(got,replacement) { t.Fatalf("replacement data lost: data=%q err=%v",got,err) }
+	if _,err := os.Stat(path); !errors.Is(err,os.ErrNotExist) { t.Fatalf("replacement unexpectedly remains at original path: %v",err) }
 }
 
 
@@ -810,7 +810,7 @@ func TestWALRetentionFinalizeV1CommittedRetryResyncsIntentDirectory(t *testing.T
 	if syncCalls != 1 { t.Fatalf("successful retry sync calls=%d, want 1", syncCalls) }
 }
 
- 
+	
 func TestWALRetentionFinalizeV1CommittedRetryRequiresMatchingAnchor(t *testing.T) {
 	for _, mode := range []string{"missing", "corrupt", "replaced", "later-unlinked", "later-missing-predecessor"} {
 		t.Run(mode, func(t *testing.T) {
