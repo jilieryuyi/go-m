@@ -2784,3 +2784,11 @@
 - The WAL `digest_mismatch` subtest still requires locating its existing test file and collecting a complete goroutine stack. No production WAL locking change is justified from the truncated timeout excerpt alone.
 - No Go runner is available in this GitHub editing session; gofmt and test passes are not claimed. CI ignored by request.
 - Plan commit: 45597f6b780e12d6a4255e4a53e1719a2d770996. P10-2839: 0/5 checkpoints (0%).
+
+## 2026-12-22 — P10-2840 WAL rotation Windows fixture corrections
+
+- Updated `TestWALRotationIntentV1DoesNotPublishOrRemoveReplacedTempPath`: the adversarial wrapper now closes the original handle, removes the temp path, and recreates it with replacement bytes. This preserves the intended identity-substitution test at the saver’s post-close Lstat/SameFile checkpoint without depending on Windows rename sharing behavior inside the fixture.
+- Updated `TestWALRotationIntentV1AtomicPersistenceFaultMatrix`: its initial committed record is now created with deterministic directory-sync operations, so the chmod fault case cannot stall in unrelated fixture setup before reaching the injected chmod error.
+- Commit: 4406613fbb1564dabc920f1b770cbb8a28097233.
+- The ResourceManager shared-drain failure remains unresolved. Current source has the intended explicit parent lease releases; next diagnostic must capture per-pool ResourceStatuses/Stats and audit events after each release and each Close attempt. No production lifecycle semantics changed without this evidence.
+- No Go tests or gofmt executed in this GitHub editing session. CI ignored as requested. P10-2840: 2/4 checkpoints (50%).
