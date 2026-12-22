@@ -2605,3 +2605,12 @@
 - Re-inspected Manifest production and test paths: the comparator seam is wired into `loadUnlocked`, the test forces `false`, and it asserts comparator invocation. The reported nil error cannot be reproduced from the current checked-in source by static inspection and indicates a stale local checkout/test binary unless the user is testing a different commit.
 - Go tests/gofmt not run in this session; no pass claimed. Focused execution against the exact latest commit remains pending. CI ignored.
 - P10-2793: 3/4 checkpoints complete (75%).
+
+
+## 2026-12-22 — P10-2794 ResourcePool pending-state semantics and WAL test budget
+
+- Fixed the orphan fixture to represent an actually orphaned entry (zero references and no cleanup callback). A zero-reference entry with a cleanup callback is a valid `CleanupPending` state and must not be rejected by Validate.
+- Extracted `validateWALRotationCleanupManifestBindingV1`; the executor still invokes this guard before ownership-sidecar unlink. The focused test now covers valid binding and generation/filename/digest mismatch without preparing multiple durable intents or acquiring lifecycle locks.
+- Confirmed the deterministic ResourcePool status fixture on current main contains a cleanup callback and checks `HasCleanup`; the supplied missing-callback failure is inconsistent with this revision.
+- Go tests/gofmt are not executable in this GitHub-only session; no passing result claimed. Exact-HEAD focused validation remains pending. CI ignored.
+- P10-2794: 4/5 checkpoints complete (80%).
