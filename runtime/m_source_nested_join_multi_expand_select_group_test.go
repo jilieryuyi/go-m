@@ -289,6 +289,7 @@ func TestMSourceNestedJoinExpandConsumersIsolateByteBudgets(t *testing.T) {
 	readLabel("healthy sibling", healthyIterator, NewEvaluationContext(), "alpha")
 	readLabel("limited consumer retry", limitedIterator, NewEvaluationContext(), "alpha")
 	readLabel("healthy sibling continuation", healthyIterator, NewEvaluationContext(), "beta")
+	readLabel("limited consumer continuation", limitedIterator, NewEvaluationContext(), "beta")
 
 	if _, ok, err := healthyIterator.Next(NewEvaluationContext()); err != nil || ok {
 		t.Fatalf("healthy sibling EOF=(%t,%v), want clean EOF", ok, err)
