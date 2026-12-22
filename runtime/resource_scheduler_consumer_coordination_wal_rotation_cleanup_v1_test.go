@@ -341,6 +341,7 @@ func TestValidateWALRotationCleanupManifestBindingRejectsMismatch(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
+	activeCreationToken := intent.ActiveCreationToken
 	record := ResourceRecoveryTaskConsumerWALRotationCleanupV1{
 		Version: walRotationCleanupRecordVersionV1,
 		RotationID: "rotation-test",
@@ -763,7 +764,7 @@ func TestRetireCompletedWALRotationCleanupV1ConvergesAcrossProcesses(t *testing.
 		Phase: ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1,
 		TargetGeneration: intent.TargetGeneration,
 		ActiveFileName: intent.NextActiveFileName,
-		ActiveCreationToken: func() string { return intent.ActiveCreationToken }(),
+		ActiveCreationToken: activeCreationToken,
 		TargetManifestHash: intent.TargetManifestHash,
 	}
 	recordData, err := json.Marshal(record)
