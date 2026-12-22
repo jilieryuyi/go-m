@@ -3312,3 +3312,13 @@
 - [x] Reuse existing WAL file/lock and semantic test files; no new test files.
 - [ ] Run gofmt and the three focused tests, then local full Go suite. CI results are intentionally ignored.
 - Status: 4/5 checkpoints complete (80%); source and deterministic regressions committed, executable validation pending.
+
+
+## P10-2744 — Make WAL quarantine and rotation-lock contention tests portable (2026-12-22)
+
+- [x] Replace retention-intent quarantine tests' symlink substitution with regular-file/directory pathname substitution, preserving the ownership-race assertions without requiring Windows symlink privileges.
+- [x] Make the post-quarantine replacement-directory case assert refusal and preservation of the moved original file rather than following a substituted symlink.
+- [x] Preflight existing WAL lock paths with Lstat before O_EXCL creation so Windows sharing/permission mappings are normalized to `os.ErrExist`; keep O_EXCL as the race-safe final claim.
+- [x] Reuse existing retention-intent and lock test files; no new test files.
+- [ ] Run gofmt, focused retention-intent and rotation-cleanup lock tests, then local full Go suite. CI results are intentionally ignored.
+- Status: implementation and regression fixtures committed; executable validation pending.
