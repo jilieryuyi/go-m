@@ -1689,3 +1689,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Reduced WAL retention Anchor mismatch coverage to pure binding validation while preserving the production check before manifest lock acquisition and I/O.
 - Covered valid binding, prefix digest mismatch, WAL instance mismatch, WAL path mismatch, and legacy intents without an Anchor.
 - The supplied ResourceManager and ResourcePool logs remain inconsistent with current `main` source. Tests/gofmt cannot be executed in this session; no pass claimed. CI ignored.
+
+
+## 2026-12-22 — P10-2797 WAL rotation cleanup fixture reuse
+
+- Combined the active-reader and rotation-lock refusal assertions around one committed WAL rotation fixture to avoid duplicate durable setup within the same test.
+- Kept both real executor refusal checks and sidecar-preservation assertions intact.
+- ResourceManager/ResourcePool reported diagnostics remain inconsistent with current main. Go tests/gofmt not executable in this session; CI ignored.
