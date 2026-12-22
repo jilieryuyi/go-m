@@ -1891,3 +1891,11 @@
 - Latest inspected main HEAD: `8fe089786a99803de95af4e77312c40a4370a504`. The GitHub Actions push-run lookup for this exact SHA returned no run. Latest observed run `50930476266` was for ancestor `d94d71bc06b37a93cd2b6358d285ed0c6499b3c7`; it was cancelled before jobs ran. Other recent runs for the implementation/test commits were likewise cancelled before job allocation.
 - No Go toolchain execution is available in this session. Formatting, compile, focused tests, Runtime Unit/Race, Vet, Fuzz, Unicode, Runner Smoke and exact-HEAD CI are all still unverified; no pass is claimed.
 - P10-2719 remains 4/7 (57%). The Linux primitive is not integrated into generic finalizer cleanup yet; that is intentionally left open pending failure-seam-preserving integration and a conservative non-Linux fallback.
+
+
+## 2026-12-22 continuation — P10-2719 pinned-parent durability barrier
+
+- Follow-up audit found that the Linux descriptor-relative empty-directory removal returned immediately after `unlinkat(AT_REMOVEDIR)` without syncing the pinned parent. Added `h.sync()` after successful namespace removal; a sync error is reported as an ambiguous state because the directory entry may already be gone.
+- Commit: `c3a97278925daa010fb821050c920ad2d602b9ab`.
+- Re-examined finalizer integration. The current operation seam exposes only path-based `removeFile`; wiring raw descriptor-relative removal directly would bypass injected remove failures. Integration is therefore gated on adding a directory-removal seam and a portable fallback rather than weakening existing regression coverage.
+- Latest observed Actions run before this commit was for ancestor `62ba776d977f9a6d1e210574242d850b01eacbb7`, still Pending with no Jobs. No local Go toolchain was run; gofmt, compile, focused tests, race, vet, fuzz, Unicode and smoke remain unverified.
