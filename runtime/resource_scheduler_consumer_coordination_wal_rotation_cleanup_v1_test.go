@@ -562,7 +562,21 @@ func TestRetireCompletedWALRotationCleanupV1RequiresSidecarRemovedAndExactManife
 		lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(dir, ".wal-rotation.lock"))
 		if err != nil { t.Fatal(err) }
 		defer lock.release()
-		if err := retireCompletedWALRotationCleanupUnderLifecycleLocksV1(ctx, dir, store); err == nil {
+		// Snapshot the exact authoritative Manifest before taking the
+		// lifecycle locks. The retirement operation under these locks must not
+		// acquire the manifest lock in the opposite order; this subtest is
+		// specifically asserting that a reappeared sidecar blocks unlink.
+		manifestSnapshot, err := store.Load(ctx)
+		if err != nil {
+			t.Fatalf("load exact Manifest before lifecycle locks: %v", err)
+		}
+		if err := retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, walRotationCleanupRetirementOpsV1{
+			remove: os.Remove,
+			syncDir: func(string) error { return nil },
+			loadManifest: func(context.Context) (ResourceRecoveryTaskConsumerWALManifestV1, error) {
+				return manifestSnapshot, nil
+			},
+		}); err == nil {
 			t.Fatal("retired tombstone after ownership sidecar reappeared")
 		}
 		if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir); err != nil {
