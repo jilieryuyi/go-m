@@ -630,6 +630,13 @@ func TestClearCommittedWALRotationIntentPostUnlinkFailuresAreDurabilityUncertain
 			if err := os.WriteFile(intentPath, committedBytes, 0600); err != nil { t.Fatal(err) }
 			injected := fmt.Errorf("injected %s failure", stage)
 			ops := defaultWALRotationIntentFileOpsV1()
+			// This fault matrix is specifically about the post-unlink directory
+			// barrier. The committed Manifest was validated during fixture setup;
+			// avoid reacquiring the Windows directory-backed Manifest lock for
+			// every stage, which otherwise obscures the injected Close boundary.
+			ops.loadManifest = func(context.Context, *FileResourceRecoveryTaskConsumerWALManifestStoreV1) (ResourceRecoveryTaskConsumerWALManifestV1, error) {
+				return target, nil
+			}
 			ops.openDir = func(string) (walRotationIntentDirectoryV1, error) {
 				if stage == "open" { return nil, injected }
 				return walRotationIntentFaultDirV1{
@@ -637,7 +644,9 @@ func TestClearCommittedWALRotationIntentPostUnlinkFailuresAreDurabilityUncertain
 					closeErr: func() error { if stage == "close" || stage == "sync-close" { return injected }; return nil }(),
 				}, nil
 			}
+			t.Logf("post-unlink durability stage %q: invoking clear", stage)
 			got := clearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, store, ops)
+			t.Logf("post-unlink durability stage %q: clear returned", stage)
 			if !errors.Is(got, ErrResourceRecoveryTaskConsumerWALRotationIntentClearDurabilityUncertainV1) {
 				t.Fatalf("expected post-unlink durability uncertainty, got %v", got)
 			}
