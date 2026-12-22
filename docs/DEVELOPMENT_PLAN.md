@@ -3854,3 +3854,12 @@
 - [x] Reconfirm current main contains P10-2830's lease-preserving ResourceManager test fixtures. The newly supplied callback-count-zero and active-pool failures correspond to the pre-P10-2830 test body; the committed main test explicitly releases the lease before Close and expects the four-step retry sequence / three-step recovery sequence.
 - [ ] Run gofmt, the three focused tests, and runtime package tests from a checkout containing current main. No local Go test runner is available in this GitHub editing session; execution is not claimed. CI ignored by request.
 - Status: source-level fixes committed; executable validation pending (3/4, 75%).
+
+
+## P10-2832 — WAL retention finalizer active-reader lock-release test isolation (2026-12-22)
+
+- [x] Confirm current main already contains the P10-2830 ResourceManager lease fixture fix. The reported zero dependency calls and active app/infra pools are from a checkout that does not contain that committed test update; do not alter correct production lease semantics to accommodate stale test source.
+- [x] Trace the active-reader finalizer test: it intentionally exits after acquiring the retention fence and reader gate, but the test used production lock directory fsync on both deferred releases and on its postcondition reacquisition. Replace those test-only durability operations with an instance-scoped no-op sync while retaining real lock ownership, inode validation, unlink, and lifecycle-gate behavior.
+- [x] Add an optional lock-ops seam to the deepest finalizer helper; production public API continues to use default durable filesystem operations. The focused test now creates its reader lease with a no-op directory sync and verifies gate reacquisition/release with the same deterministic lock ops.
+- [ ] Run gofmt, focused test, and runtime package tests on Windows and a POSIX platform. No local Go runner available in this GitHub editing session; execution is not claimed. CI ignored.
+- Status: test isolation and production-default preservation committed; executable validation pending (3/4, 75%).
