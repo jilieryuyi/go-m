@@ -1874,7 +1874,7 @@ func TestWALRetentionRecoveryCleanupPreservesSubstitutedEmptyDirectoryV1(t *test
 				return err
 			}
 			if err := os.Symlink(externalDir, quarantineDir); err != nil {
-				return err
+				t.Skipf("symlink creation unavailable on this platform: %v", err)
 			}
 			// The original directory sync succeeded immediately before the
 			// adversarial replacement; do not sync through the new symlink.
@@ -1939,7 +1939,7 @@ func TestWALRetentionRecoveryAfterRemovalPreservesSubstitutedDirectoryV1(t *test
 				return err
 			}
 			if err := os.Symlink(externalDir, quarantineDir); err != nil {
-				return err
+				t.Skipf("symlink creation unavailable on this platform: %v", err)
 			}
 		}
 		return nil
