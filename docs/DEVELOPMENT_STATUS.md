@@ -2665,3 +2665,11 @@
 - Optimized `TestWALReaderLeaseV1MultipleProcessesBlockRetention`: one lease is now owned by the parent test process and one by a child test process, preserving the two-process exclusion check while avoiding startup of two full Go test executables. The gate must still count both leases; retention must still reject active readers; both leases are released before completion. Commit: `b6b17f3451bb1621ecef94ac8c214e297bfb7efc`.
 - No Go tests or gofmt were run in this GitHub editing session. CI results are ignored and no pass is claimed. Next: execute the focused test and runtime package with a larger package-wide timeout on Windows; capture complete stack/process state if it still blocks.
 - P10-2813: 3/5 checkpoints complete (60%).
+
+## 2026-12-22 — P10-2814 dependency reservation validation and WAL cleanup fixtures
+
+- Fixed `ResourceManager.Validate` to allow a missing dependency pool only while the corresponding graph node has a positive in-flight reservation and is not committed. This is required because `AcquireWithDependencies` publishes the provisional graph before creating/acquiring the dependency pool. Unreserved/committed missing-pool references remain invalid. Commit: `2ed39097baa7bd67cf5156bc2c7f9bf314b2827a`.
+- Reduced unrelated durability work in `committedTokenBoundRotationForCleanupTestV1`: fixture frame bytes, empty active segment, and ownership token are written directly instead of invoking the independently-tested production writers and directory fsyncs. Intent and cleanup record atomic publication paths remain as previously configured by the fixture. Commit: `c44e332bd9541d8268dfe425313250d1a57d4bf0`.
+- The cleanup-retry callback in current main explicitly fails on its first call; do not alter production retry logic based solely on a report that may come from stale source/build output.
+- No Go tests or gofmt were run in this GitHub editing session. CI ignored; no pass claimed. Next: focused tests and runtime package with a larger package timeout, then reconcile any failure against exact commit/source.
+- P10-2814: 4/6 checkpoints complete (67%).
