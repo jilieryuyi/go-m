@@ -729,20 +729,31 @@ func TestWALRotationIntentRetirementV1UsesLifecycleFences(t *testing.T) {
 		}
 		lifecycleOps := walRotationIntentRetirementLifecycleLockOpsV1{
 			acquireRetentionFence: func(directory string) (*fileResourceRecoveryTaskConsumerWALLockV1, error) {
-				return acquireLock(filepath.Join(directory, resourceRecoveryTaskConsumerWALRetentionFenceNameV1))
+				t.Log("retirement: acquire retention fence")
+				lock, err := acquireLock(filepath.Join(directory, resourceRecoveryTaskConsumerWALRetentionFenceNameV1))
+				t.Logf("retirement: retention fence result err=%v", err)
+				return lock, err
 			},
 			acquireReaderGate: func(directory string) (*FileResourceRecoveryTaskConsumerWALReaderGateV1, error) {
+				t.Log("retirement: acquire reader gate")
 				lock, err := acquireLock(filepath.Join(directory, resourceRecoveryTaskConsumerWALReaderGateV1))
-				if err != nil { return nil, err }
+				if err != nil { t.Logf("retirement: reader gate lock err=%v", err); return nil, err }
+				t.Log("retirement: reader gate acquired")
 				return &FileResourceRecoveryTaskConsumerWALReaderGateV1{directory: directory, lock: lock}, nil
 			},
 			acquireRotationLock: func(directory string) (*fileResourceRecoveryTaskConsumerWALLockV1, error) {
-				return acquireLock(filepath.Join(directory, ".wal-rotation.lock"))
+				t.Log("retirement: acquire rotation lock")
+				lock, err := acquireLock(filepath.Join(directory, ".wal-rotation.lock"))
+				t.Logf("retirement: rotation lock result err=%v", err)
+				return lock, err
 			},
 		}
+		t.Log("retirement: create held rotation lock")
 		lock, err := acquireLock(filepath.Join(dir, ".wal-rotation.lock"))
 		if err != nil { t.Fatal(err) }
+		t.Log("retirement: held rotation lock acquired; invoking retirement")
 		err = retireCommittedWALRotationIntentWithLifecycleLockOpsV1(ctx, dir, store, lifecycleOps)
+		t.Logf("retirement: invocation returned err=%v", err)
 		if !errors.Is(err, os.ErrExist) {
 			t.Fatalf("retirement did not contend on shared rotation lock: %v", err)
 		}
