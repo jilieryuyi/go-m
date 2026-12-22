@@ -502,7 +502,7 @@ func TestRetireCompletedWALRotationCleanupV1RequiresSidecarRemovedAndExactManife
 	})
 	t.Run("completed exact manifest", func(t *testing.T) {
 		dir := t.TempDir()
-		store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+		store, intent, _ := committedTokenBoundRotationForCleanupTestV1(t, dir)
 		// Retirement validates the already-completed on-disk state; the
 		// executor's Prepared -> SidecarRemoved transition is covered by its
 		// dedicated tests above. Build that final logical snapshot directly to
