@@ -5199,6 +5199,10 @@
 
 
 ## P10-2956 — Windows test-linker disk-space failure triage (2026-12-22)
+- [x] Record this further identical recurrence: AST and semantic linker outputs plus the runtime compiler archive all fail with `There is not enough space on the disk`. The runtime lifecycle tests shown as PASS are only a partial package output; the overall command still fails.
+- [ ] Obtain the previously requested PowerShell diagnostics before attempting another identical full-suite run: filesystem free space, `TEMP`, `TMP`, `GOTMPDIR`, and `go env GOCACHE GOTMPDIR`. The supplied report contains none of these, so it cannot establish that the temporary directory was moved or that storage was reclaimed.
+- [ ] After confirming the effective Go temp directory resides on a volume with adequate free space, run the serial diagnostic and then the exact full-suite command. Do not change source/tests for a disk-full error.
+
 - [x] Record the latest repeat: AST and semantic test executable linking still fails and runtime package archive writing still fails with the same disk-full condition. Parser test PASS lines are only partial output; the overall command remains failed and the log is truncated.
 - [ ] Do not make package-level source changes based on this output. Require the actual PowerShell diagnostics for all filesystem free space and the effective `TEMP`, `TMP`, and `GOTMPDIR` values before another full-suite attempt; confirm the chosen temp volume is not the full C: volume.
 - [ ] After confirming sufficient free space and effective Go temp path, run `go test -p 1 ./... -count=1 -v -timeout 10s` as a lower-concurrency diagnostic, then run the exact requested command. Capture complete output rather than a truncated excerpt.
