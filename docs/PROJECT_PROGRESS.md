@@ -1759,3 +1759,13 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Refined the dependency cleanup fix after tracing the nested test's required sequence: the failing leaf gets one immediate retry, but the original failure remains observable even if that retry succeeds. A tagged dependency-cleanup error prevents the parent level from immediately retrying an ancestor and consuming the next recovery attempt in the same Release call.
 - A later explicit parent RetryCleanup retries the retained ancestor callback; already-cleaned ancestor callbacks are not repeated, and the leaf lease's cached result is reconciled against the exact original pool entry.
 - This preserves the test's intended call ordering: root and middle cleanup once; leaf cleanup may be attempted twice during the first release and again during explicit recovery.
+
+
+## 2026-12-22 — P10-2805 Isolate WAL reader lease replacement fixture setup
+
+- Added an internal directory-sync injection seam to reader lease acquisition. The exported production acquisition function always supplies the real directory sync callback, including cleanup-on-setup-failure and the lease's later Release path.
+- Updated only `TestWALReaderLeaseV1ReleaseQuarantinePreservesReplacement` to skip setup-only directory flushes. The test still exercises the real Release path, including closing the descriptor, moving the path into quarantine, checking the moved inode, and preserving the replacement in quarantine.
+- The supplied timeout stack is truncated before the target goroutine's blocking frame, so it still does not identify an actual blocked operation. This change removes two unrelated setup directory fsyncs without weakening the behavior under test.
+- Rechecked the current nested dependency cleanup implementation: the leaf's first failure is retried once, tagged and propagated through the middle cleanup, and the retained middle entry propagates the tagged error to the root. The reported nil root error is not reproduced by the current checked-in control flow; exact local HEAD/source remains necessary to reconcile it.
+- Rechecked `ResourceManager.Close`: current main publishes `closed` under the manager mutex before returning. The reported close-state assertion remains inconsistent with current source.
+- Progress: reader lease fixture setup optimized. Go tests and gofmt were not run; no pass is claimed. CI ignored.
