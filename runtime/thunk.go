@@ -810,9 +810,9 @@ func (t *Thunk) Force(evalContext *EvaluationContext) (Value, error) {
 		// Recheck while holding the publication mutex. The earlier evaluator
 		// return check is not sufficient: cancellation may race with mutex
 		// acquisition, and a canceled owner must not publish a permanent
-		// result or error after that race. A completion-boundary callback may
-		// still publish a successful value before its owner observes
-		// cancellation.
+		// result or error after that race. Callback completion deferrals
+		// apply only to the callback's direct result and owner-state commit;
+		// nested thunk work remains scoped to this evaluator's host context.
 		if contextErr := evalContext.HostContext().Err(); contextErr != nil {
 			err = contextErr
 			value = Value{}
