@@ -1618,3 +1618,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Fixed three reported finalizer test setup errors by introducing a shared phase-history helper in the existing finalizer test file. The helper persists the required initial Prepared phase and legal intermediate phases rather than bypassing the intent state machine.
 - Production finalizer code unchanged. The package-wide 10s timeout remains unlocalized; isolate the matching-anchor test with a longer timeout and capture the complete goroutine dump if it still hangs.
 - Code committed; validation pending. CI ignored.
+
+## 2026-12-22 — P10-2755 regression test progress
+
+- Fixed the reported finalizer initial-phase fixture by persisting its intent through Prepared.
+- Reworked the intent-temp ownership test to force the TOCTOU substitution deterministically and verify the replacement survives in quarantine.
+- The rotation cleanup timeout remains unresolved pending a reproducible current-main stack; reported subtest label differs from the checked-in main source. No production locking changes made without evidence.
+- Code committed; validation pending. CI ignored.
