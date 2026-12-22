@@ -1525,9 +1525,14 @@ func TestResourceManagerDependencyCleanupFailureCanBeRetried(t *testing.T) {
 		return "service", func(context.Context) error { primaryCalls.Add(1); return nil }, nil
 	})
 	if err != nil { t.Fatal(err) }
-	if err := lease.Release(context.Background()); err != nil { t.Fatal(err) }
+	if err := lease.Release(context.Background()); !errors.Is(err, errResourceManagerDependencyCleanup) {
+		t.Fatalf("expected the original dependency cleanup failure to remain visible after immediate recovery, got %v", err)
+	}
 	if dependencyCalls.Load() != 2 || primaryCalls.Load() != 1 {
-		t.Fatalf("cleanup calls primary=%d dependency=%d; want 1 and retry 2", primaryCalls.Load(), dependencyCalls.Load())
+		t.Fatalf("cleanup calls after immediate recovery primary=%d dependency=%d; want 1 and 2", primaryCalls.Load(), dependencyCalls.Load())
+	}
+	if err := manager.RetryCleanup(context.Background(), "app", "service"); err != nil {
+		t.Fatalf("retry retained parent cleanup after dependency recovery: %v", err)
 	}
 	if stats := manager.Stats(); stats.Entries != 0 || stats.ActiveLeases != 0 {
 		t.Fatalf("stats after dependency recovery = %+v", stats)
@@ -1721,14 +1726,14 @@ func TestResourceManagerCloseRecoversSharedDependencyAfterAllParentsDrain(t *tes
 			}, nil
 		},
 	}
-	_, _, err := manager.AcquireWithDependencies(context.Background(), "alpha", "service", "alpha-owner", []ResourceDependency{dependency},
+	alphaLease, _, err := manager.AcquireWithDependencies(context.Background(), "alpha", "service", "alpha-owner", []ResourceDependency{dependency},
 		func(context.Context) (any, func(context.Context) error, error) {
 			return "alpha", func(context.Context) error { alphaCleanupCalls.Add(1); return nil }, nil
 		})
 	if err != nil {
 		t.Fatalf("acquire alpha service: %v", err)
 	}
-	_, _, err = manager.AcquireWithDependencies(context.Background(), "beta", "service", "beta-owner", []ResourceDependency{dependency},
+	betaLease, _, err := manager.AcquireWithDependencies(context.Background(), "beta", "service", "beta-owner", []ResourceDependency{dependency},
 		func(context.Context) (any, func(context.Context) error, error) {
 			return "beta", func(context.Context) error { betaCleanupCalls.Add(1); return nil }, nil
 		})
@@ -1739,8 +1744,14 @@ func TestResourceManagerCloseRecoversSharedDependencyAfterAllParentsDrain(t *tes
 		t.Fatalf("shared dependency factory calls = %d, want 1", got)
 	}
 
+	if err := alphaLease.Release(context.Background()); err != nil {
+		t.Fatalf("release alpha parent while shared dependency remains referenced: %v", err)
+	}
+	if err := betaLease.Release(context.Background()); !errors.Is(err, errResourceManagerDependencyCleanup) {
+		t.Fatalf("expected transient shared dependency cleanup failure after both parents drain, got %v", err)
+	}
 	if err := manager.Close(context.Background()); err != nil {
-		t.Fatalf("Close should recover the shared dependency after draining both parents: %v", err)
+		t.Fatalf("Close should recover the shared dependency after both parent leases drain: %v", err)
 	}
 	if got := alphaCleanupCalls.Load(); got != 1 {
 		t.Fatalf("alpha primary cleanup calls = %d, want 1", got)
