@@ -636,46 +636,31 @@ func TestWALRetentionAnchorTempCleanupPreservesSubstitutedQuarantineAfterRemoval
 	if err != nil {
 		t.Fatal(err)
 	}
-	var quarantineDir, preservedPath string
+	var quarantinedPath, preservedPath string
 	renameFile := func(source, destination string) error {
 		if err := os.Rename(source, destination); err != nil {
 			return err
 		}
-		quarantineDir = filepath.Dir(destination)
-		// Preserve the moved owned file outside the quarantine directory,
-		// then replace the emptied directory pathname with a fresh directory.
+		quarantinedPath = destination
+		// Move the owned inode aside and install a different regular file at
+		// the exact quarantine pathname. This exercises the post-rename
+		// identity check without platform-dependent directory operations.
 		preservedPath = destination + ".preserved"
 		if err := os.Rename(destination, preservedPath); err != nil {
 			return err
 		}
-		// Rename the emptied quarantine directory aside instead of removing
-		// it. Windows may retain directory handles/metadata long enough for
-		// Remove to fail even though its visible contents are empty.
-		// Installing a fresh directory at the original pathname models the
-		// substitution race without depending on directory unlink behavior.
-		displacedDir := quarantineDir + ".preserved"
-		if err := os.Rename(quarantineDir, displacedDir); err != nil {
-			return err
-		}
-		preservedPath = filepath.Join(displacedDir, filepath.Base(preservedPath))
-		return os.Mkdir(quarantineDir, 0700)
+		return os.WriteFile(destination, []byte("replacement"), 0600)
 	}
 
-	if err := removeWALRetentionAnchorTempIfOwnedWithOpsV1(path, owned, renameFile, os.Lstat); err == nil || !strings.Contains(err.Error(), "inspect quarantined") {
+	err = removeWALRetentionAnchorTempIfOwnedWithOpsV1(path, owned, renameFile, os.Lstat)
+	if err == nil || !strings.Contains(err.Error(), "temp path was replaced") {
 		t.Fatalf("cleanup after quarantine path substitution = %v, want refusal", err)
 	}
-	info, err := os.Lstat(quarantineDir)
-	if err != nil || !info.IsDir() {
-		t.Fatalf("substituted quarantine directory was not preserved: info=%v err=%v", info, err)
+	data, err := os.ReadFile(quarantinedPath)
+	if err != nil || string(data) != "replacement" {
+		t.Fatalf("replacement quarantine file was not preserved: data=%q err=%v", data, err)
 	}
-	entries, err := os.ReadDir(quarantineDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(entries) != 0 {
-		t.Fatalf("substituted quarantine directory was modified: %v", entries)
-	}
-	data, err := os.ReadFile(preservedPath)
+	data, err = os.ReadFile(preservedPath)
 	if err != nil || string(data) != "owned" {
 		t.Fatalf("original quarantined file was not preserved: data=%q err=%v", data, err)
 	}
