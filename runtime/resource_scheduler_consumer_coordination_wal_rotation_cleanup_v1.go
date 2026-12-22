@@ -326,6 +326,24 @@ func RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(
 	)
 }
 
+// walRotationCleanupLifecycleLockOpsV1 keeps the three lifecycle lock
+// acquisitions injectable without changing the production lock ordering.
+type walRotationCleanupLifecycleLockOpsV1 struct {
+	acquireRetentionFence func(string) (*fileResourceRecoveryTaskConsumerWALLockV1, error)
+	acquireReaderGate func(string) (*FileResourceRecoveryTaskConsumerWALReaderGateV1, error)
+	acquireRotationLock func(string) (*fileResourceRecoveryTaskConsumerWALLockV1, error)
+}
+
+func defaultWALRotationCleanupLifecycleLockOpsV1() walRotationCleanupLifecycleLockOpsV1 {
+	return walRotationCleanupLifecycleLockOpsV1{
+		acquireRetentionFence: AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1,
+		acquireReaderGate: AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1,
+		acquireRotationLock: func(directory string) (*fileResourceRecoveryTaskConsumerWALLockV1, error) {
+			return acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(directory, ".wal-rotation.lock"))
+		},
+	}
+}
+
 // runFileResourceRecoveryTaskConsumerWALRotationCleanupWithDirectorySyncV1
 // keeps the directory durability boundary injectable for focused tests.
 func runFileResourceRecoveryTaskConsumerWALRotationCleanupWithDirectorySyncV1(
@@ -333,8 +351,28 @@ func runFileResourceRecoveryTaskConsumerWALRotationCleanupWithDirectorySyncV1(
 	directory string,
 	store *FileResourceRecoveryTaskConsumerWALManifestStoreV1,
 	syncDirectory func(string) error,
+) error {
+	return runFileResourceRecoveryTaskConsumerWALRotationCleanupWithOpsV1(
+		ctx, directory, store, syncDirectory, defaultWALRotationCleanupLifecycleLockOpsV1(),
+	)
+}
+
+// runFileResourceRecoveryTaskConsumerWALRotationCleanupWithOpsV1 allows
+// platform-specific tests to isolate directory-sync latency in both the
+// cleanup phase transition and the lifecycle lock sidecars. File contents,
+// file syncs, inode checks, lock ordering, and ownership validation remain
+// unchanged.
+func runFileResourceRecoveryTaskConsumerWALRotationCleanupWithOpsV1(
+	ctx context.Context,
+	directory string,
+	store *FileResourceRecoveryTaskConsumerWALManifestStoreV1,
+	syncDirectory func(string) error,
+	lockOps walRotationCleanupLifecycleLockOpsV1,
 ) (retErr error) {
 	if syncDirectory == nil { return fmt.Errorf("nil WAL rotation cleanup directory sync") }
+	if lockOps.acquireRetentionFence == nil || lockOps.acquireReaderGate == nil || lockOps.acquireRotationLock == nil {
+		return fmt.Errorf("incomplete WAL rotation cleanup lifecycle lock operations")
+	}
 	if ctx == nil { return fmt.Errorf("nil WAL rotation cleanup executor context") }
 	if err := ctx.Err(); err != nil { return err }
 	if directory == "" || store == nil { return fmt.Errorf("WAL rotation cleanup directory and Manifest store are required") }
@@ -344,13 +382,13 @@ func runFileResourceRecoveryTaskConsumerWALRotationCleanupWithDirectorySyncV1(
 		return fmt.Errorf("WAL rotation cleanup directory must match Manifest directory")
 	}
 
-	fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(absolute)
+	fence, err := lockOps.acquireRetentionFence(absolute)
 	if err != nil { return fmt.Errorf("acquire WAL retention fence for rotation cleanup: %w", err) }
 	fenceHeld := true
 	releaseFence := func() error { if !fenceHeld { return nil }; fenceHeld=false; return fence.release() }
 	defer func(){ if e:=releaseFence(); e!=nil { retErr=errors.Join(retErr,fmt.Errorf("release WAL retention fence after rotation cleanup: %w",e)) } }()
 
-	readerGate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(absolute)
+	readerGate, err := lockOps.acquireReaderGate(absolute)
 	if err != nil { return fmt.Errorf("acquire WAL reader gate for rotation cleanup: %w", err) }
 	readerGateHeld := true
 	releaseReaderGate := func() error { if !readerGateHeld { return nil }; readerGateHeld=false; return readerGate.Release() }
@@ -359,7 +397,7 @@ func runFileResourceRecoveryTaskConsumerWALRotationCleanupWithDirectorySyncV1(
 	if err != nil { return fmt.Errorf("count WAL readers before rotation cleanup: %w", err) }
 	if readers != 0 { return fmt.Errorf("%w: %d", ErrResourceRecoveryTaskConsumerWALActiveReadersV1, readers) }
 
-	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(absolute, ".wal-rotation.lock"))
+	lock, err := lockOps.acquireRotationLock(absolute)
 	if err != nil {
 		if errors.Is(err, os.ErrExist) { return fmt.Errorf("WAL rotation is active; ownership cleanup refused: %w", err) }
 		return fmt.Errorf("acquire WAL rotation lock for ownership cleanup: %w", err)
