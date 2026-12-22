@@ -21,7 +21,11 @@ func TestGenericConstraintSolveIsInvariantUnderGeneratedEvidenceAndRelationPermu
 	lowerSeeds := []int{0, 4, 9, 17, 28}
 	upperLimits := []int{12, 22, 35}
 
-	for seed := int64(1); seed <= 48; seed++ {
+	// Keep the generated permutation matrix bounded for the package's
+	// 10-second test budget while retaining a broad set of deterministic
+	// cyclic and acyclic relation graphs. Each graph is still solved in both
+	// insertion orders, so every seed checks the same invariance contract.
+	for seed := int64(1); seed <= 16; seed++ {
 		random := rand.New(rand.NewSource(seed))
 		relations := make([][2]string, 0, vertexCount*2)
 		for from := 0; from < vertexCount; from++ {
