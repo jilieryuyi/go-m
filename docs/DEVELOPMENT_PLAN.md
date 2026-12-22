@@ -3427,3 +3427,12 @@
 - [ ] Synchronize the failing local worktree to exact `main` HEAD `f18de9a2d810ce4309818583f04492d5e3025e38`, then run the three named tests individually with `-timeout 60s`. If the rotation test still blocks, capture the complete goroutine dump before changing lock ordering or cleanup semantics.
 - [ ] Run gofmt and the focused tests after synchronization; expand to Runtime/full unit tests only after focused results are attributable to the exact commit.
 - Status: source/report mismatch established for the two assertion failures; rotation timeout remains unlocalized. No speculative production change. CI results ignored as requested; local Go execution unavailable in this pass.
+
+
+## P10-2757 — Fix WAL Manifest replaced-lock test build failure (2026-12-22)
+
+- [x] Trace the undefined `replacement` identifier to `TestWALManifestV1LockReleaseRefusesReplacedDirectory`.
+- [x] Replace the stale regular-file byte assertion with directory-specific checks: the replacement path exists, is a real directory (not a symlink), and does not share the original directory identity.
+- [x] Keep the regression in the existing Manifest test file; no new test file and no production behavior change.
+- [ ] Run gofmt and the focused test, then `go test ./... -count=1 -v -timeout 10s` (or a longer timeout if package-wide execution requires it). CI results are ignored as requested.
+- Status: source fix committed to main; executable validation pending because this GitHub editing session does not provide a local Go runtime.
