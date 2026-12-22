@@ -979,6 +979,9 @@ func TestRetireCompletedWALRotationCleanupV1DoesNotUnlinkWhenPreSyncFails(t *tes
 	}
 }
 
+// Cancellation after the pre-retirement directory barrier must leave the
+// tombstone in place. The cancellation check is deliberately between the
+// barrier and unlink so a caller can stop before the irreversible operation.
 func TestRetireCompletedWALRotationCleanupV1HonorsCancellationBeforeUnlink(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
