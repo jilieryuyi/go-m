@@ -2355,3 +2355,14 @@
 - Current test-file SHA: `12e40c4dede31fcf2040192117d5963c8a8dd699`.
 - Verification remains pending because this session cannot execute `go test`; CI is ignored as requested.
 - P10-2767: source and call-site audit complete; local checkout/build confirmation pending (2/3, 67%).
+
+
+## 2026-12-22 — P10-2768 WAL retention fixture rank and rotation cleanup timeout
+
+- Corrected an off-by-one error in `saveWALRetentionFinalizeTestIntentV1`. `walRetentionPhaseRankV1` is one-based (Prepared=1, ManifestPublished=2, FilesRemoved=3, Committed=4), but the helper had treated its result as a zero-based slice index and persisted one phase beyond the requested fixture phase. The helper now validates ranks 1..len(phases) and iterates while `rank < targetRank`. This directly explains why the two identity-recheck tests loaded `FilesRemoved` despite correctly returning an identity error: their fixture had already persisted that phase before invoking the finalizer.
+- No production retention phase checks were weakened. The initial-missing-source branch remains a replay path for a previous unlink; the injected final identity-recheck path continues to require exact inode recovery and rejects an unaccounted disappearance.
+- Code commit: `c657b7539e5a1d7881370c5dc9d5d890875d256c`.
+- Inspected `TestRunWALRotationCleanupV1PreservesReplacedOrMismatchedSidecar` and the executor. The executor should reject the token mismatch before unlink; however, the supplied timeout stack omits the blocked goroutine frames, so the hang cannot yet be localized to lock acquisition, sidecar verification, or lock release. No speculative lock changes made.
+- Need the complete timeout goroutine dump (especially goroutines other than goroutine 1) or an isolated run with `-timeout 30s` to identify the exact blocking frame.
+- No local Go test/gofmt execution is available in this session; no test pass is claimed. CI results ignored as requested.
+- P10-2768: fixture phase correction committed; rotation cleanup timeout diagnosis pending (2/3, 67%).
