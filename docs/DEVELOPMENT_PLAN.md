@@ -4329,3 +4329,15 @@
 - [ ] Run `TestWALRotationIntentV1SamePhaseRetryRequiresStableTimestamp` alone with `-timeout 30s` and capture the complete goroutine dump, including the test goroutine. The source path performs a read/validate, temp-file write+Sync+Close, atomic rename, and directory Sync; the supplied alarm excerpt does not identify the blocked operation. Do not weaken durability or introduce a lock workaround without that evidence.
 - [ ] Re-run the full requested `go test ./... -count=1 -v -timeout 10s` command on the synchronized checkout and record all failure names. Ignore CI results.
 - Status: OnSort fixture correction committed; empty-key grouping fix already present on main; WAL timeout and Windows executable verification pending (3/6, 50%).
+
+
+## P10-2880 — Correct typed OnSort fixture and investigate nested transform commit/WAL retention retry (2026-12-22)
+
+- [x] Reconcile the three newly reported failures with main and retain the existing module-local test files.
+- [x] Trace the repeated OnSort failure to an invalid fixture API: `Table.FromRecords(records, columns, missingField)` accepts a column-name list, not a table type. The previous test passed `type table [...] ` in the columns slot, so it did not reliably construct distinct declared schemas.
+- [x] Replace the fixture with `Table.FromColumns(columns, tableType)`, explicitly declaring `id = number` for the source and `id = text` for the handler result. Keep the test in `runtime/m_source_table_view_integration_test.go`.
+- [ ] Run the focused OnSort fallback test and confirm `sameTableSchema` rejects the handler result before local sorting is selected.
+- [ ] Trace `TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation` through `transformColumnsTableIterator` and the lazy record-field memoization boundary. Preserve the successfully returned inner cell result across cancellation; do not rerun a user callback that has already returned successfully. Add the regression to the existing `runtime/m_source_table_pipeline_integration_test.go`.
+- [ ] Isolate `TestWALRetentionFinalizeV1CommittedRetryRequiresMatchingAnchor/later-unlinked` with a 30s timeout and full goroutine dump. Inspect both fence/reader-gate release and anchor read/validation. The current branch validates the later anchor before directory sync and defers reader-gate then fence release; do not weaken predecessor-hash validation or durability.
+- [ ] Run focused tests, then `go test ./... -count=1 -v -timeout 10s` on the synchronized Windows checkout; record the complete failure set. Ignore CI results.
+- Status: OnSort fixture now uses the correct constructor and is committed; nested-transform callback replay and WAL retry timeout remain open (3/7, 43%).
