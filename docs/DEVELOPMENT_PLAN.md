@@ -3262,4 +3262,4 @@
 - [x] Route both existing-sidecar and newly-created-sidecar directory sync through the WAL's injectable sync operation.
 - [x] Add a colocated regression in the existing WAL file test file: inject the initial directory-sync failure, verify identity is not published, retry through the existing-sidecar path, and verify the same persisted identity is then published.
 - [ ] Run gofmt, focused identity/WAL file tests, Runtime Unit/Race and cross-platform builds locally. CI results are intentionally ignored.
-- Status: implementation and deterministic regression authored; executable validation pending.
+- Status: 4/5 checkpoints complete (80%); implementation and deterministic regression authored, executable validation pending.
