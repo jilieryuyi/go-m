@@ -131,13 +131,12 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 	}()
 
 	if !it.fieldsReady {
-		// Field snapshot materialization may execute lazy transform callbacks.
-		// Keep cancellation deferred until the snapshot and its ready bit are
-		// committed together, otherwise a canceled retry replays those thunks.
-		restoreCompletion := context.deferPostCancellationForCallback()
+		// Snapshotting lazy fields is not a transform-callback commit
+		// boundary. A field thunk that cancels while being forced must remain
+		// pending so the next demand can retry it; only publish the snapshot
+		// after every field has been read successfully.
 		fields, err := it.pendingRow.FieldsWithContext(context)
 		if err != nil {
-			restoreCompletion()
 			if contextErr := context.HostContext().Err(); contextErr != nil {
 				return Value{}, false, contextErr
 			}
@@ -152,7 +151,6 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 		}
 		it.fields = fields
 		it.fieldsReady = true
-		restoreCompletion()
 		if err := context.HostContext().Err(); err != nil {
 			return Value{}, false, err
 		}
