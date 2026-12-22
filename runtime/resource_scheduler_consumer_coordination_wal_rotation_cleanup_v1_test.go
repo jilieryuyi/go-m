@@ -1262,7 +1262,7 @@ func TestWALRotationCleanupV1DoesNotPublishOrRemoveReplacedTempFile(t *testing.T
 func TestRetireCompletedWALRotationCleanupV1PreservesReplacedTombstone(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
-	store, intent, _ := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
 
 	// Build the terminal tombstone directly: this test targets the final
 	// identity check around unlink, not executor or lifecycle-lock ordering.
@@ -1288,6 +1288,15 @@ func TestRetireCompletedWALRotationCleanupV1PreservesReplacedTombstone(t *testin
 	removeCalls := 0
 	syncCalls := 0
 	ops := defaultWALRotationCleanupRetirementOpsV1()
+	// The record contents are established by this fixture. Inject only the
+	// decoded value so this inode-replacement test does not depend on the
+	// platform-specific verified-open path; Lstat/SameFile checks stay real.
+	ops.loadRecord = func(context.Context, string) (ResourceRecoveryTaskConsumerWALRotationCleanupV1, error) {
+		return record, nil
+	}
+	ops.loadManifest = func(context.Context) (ResourceRecoveryTaskConsumerWALManifestV1, error) {
+		return manifest, nil
+	}
 	ops.remove = func(path string) error {
 		removeCalls++
 		return os.Remove(path)
