@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -197,5 +198,48 @@ func TestWALManifestRetentionCASV1PreservesPrimaryAndLockReleaseErrors(t *testin
 	}
 	if syncCalls != 2 {
 		t.Fatalf("lock directory sync calls = %d; want acquisition and release", syncCalls)
+	}
+}
+
+func TestWALManifestRetentionCASV1RejectsAnchorFileIdentityNotInProof(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
+	if err != nil { t.Fatal(err) }
+	current, intent := retentionManifestForTransitionTestV1()
+	if err := store.persist(current); err != nil { t.Fatal(err) }
+	next := current
+	next.Generation++
+	next.Segments = append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), current.Segments[1:]...)
+	proof := retentionProofForTransitionTestV1(intent)
+
+	anchor := ResourceRecoveryTaskConsumerWALRetentionAnchorV1{
+		Version: resourceRecoveryTaskConsumerWALRetentionAnchorVersionV1,
+		StreamID: intent.StreamID,
+		WALInstanceID: strings.Repeat("a", 64),
+		WALPath: filepath.Join(dir, "different.wal"),
+		ThroughSequence: intent.CheckpointThroughSequence,
+		WALPrefixHash: proof.WALPrefixHash,
+		CheckpointRevision: intent.CheckpointRevision,
+		SnapshotRevision: intent.SnapshotRevision,
+		ManifestGeneration: intent.TargetManifestGeneration,
+		CreatedAt: intent.CreatedAt,
+	}
+	anchor.AnchorHash = canonicalWALRetentionAnchorHashV1(anchor)
+	intent.Anchor = anchor
+	intent.WALPrefixHash = proof.WALPrefixHash
+	if err := ValidateResourceRecoveryTaskConsumerWALRetentionIntentV1(intent); err != nil {
+		t.Fatalf("mismatched but internally valid Anchor fixture rejected: %v", err)
+	}
+	fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer fence.release()
+	if err := store.CompareAndSwapRetention(ctx, current.Generation, next, intent, proof); err == nil {
+		t.Fatal("retention CAS accepted an Anchor bound to a different WAL file identity")
+	}
+	got, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if !EqualWALManifestBytes(got, current) {
+		t.Fatal("rejected mismatched Anchor changed the current manifest")
 	}
 }

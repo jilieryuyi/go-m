@@ -45,6 +45,16 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) CompareAndSwapReten
 		proof.ProofHash != intent.ProofHash {
 		return fmt.Errorf("WAL retention proof does not match immutable intent evidence")
 	}
+	// New retention transactions persist the verified WAL file identity in
+	// the Anchor. Re-bind it here rather than trusting that the caller built
+	// the Anchor from this exact proof.
+	if intent.Anchor.Version != 0 {
+		if intent.Anchor.WALPrefixHash != proof.WALPrefixHash ||
+			intent.Anchor.WALInstanceID != proof.WALInstanceID ||
+			intent.Anchor.WALPath != proof.WALPath {
+			return fmt.Errorf("WAL retention Anchor does not match the verified proof file identity and prefix digest")
+		}
+	}
 	var selectedFrames uint64
 	for _, segment := range intent.Segments {
 		if ^uint64(0)-selectedFrames < segment.FrameCount {

@@ -1499,3 +1499,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - This aligns both paths with anchored-suffix proof validation and prevents a partially malformed coordination snapshot from being accepted merely because the target stream's local fields appear usable.
 - Added a malformed-unrelated-WAL-registry regression in the existing WAL recovery test file; no new test file.
 - Runtime tests, gofmt, cross-platform builds and exact-HEAD CI remain pending; no validation pass is claimed.
+
+
+## 2026-12-22 — P10-2730 retention Anchor-to-proof identity binding
+
+- Hardened CompareAndSwapRetention: when a V1 Anchor is present, its prefix digest, WAL instance ID and WAL path must exactly match the verified proof passed to the CAS.
+- This closes a trust-boundary gap where a caller could pair a valid proof hash with a separately rehashed Anchor for another WAL file.
+- Added the regression to the existing WAL retention CAS test file; no new test file.
+- Runtime tests, gofmt, cross-platform builds and exact-HEAD CI remain pending; no validation pass is claimed.

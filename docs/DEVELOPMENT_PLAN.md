@@ -3167,3 +3167,11 @@
 - [x] Add a regression that injects malformed unrelated WAL registry state and confirms a full-prefix proof refuses the snapshot.
 - [ ] Run gofmt, focused WAL proof/retention tests, Linux/non-Linux builds, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: implementation and regression committed; executable validation remains pending.
+
+
+## P10-2730 — Bind retention Anchor identity to the verified proof (2026-12-22)
+
+- [x] At the proof-bound Manifest CAS boundary, compare the persisted Anchor's WAL prefix digest, WAL instance ID and canonical path with the exact verified retention proof.
+- [x] Add a regression using an internally valid, correctly rehashed Anchor that points at a different WAL file identity; CAS must reject it without changing the Manifest.
+- [ ] Run gofmt, focused WAL retention CAS/anchor/finalizer tests, Linux/non-Linux builds, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: implementation and regression committed; executable validation remains pending.
