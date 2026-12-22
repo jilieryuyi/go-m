@@ -3012,7 +3012,8 @@
 - [x] Add a Linux pinned-parent primitive for empty quarantine retirement: no-follow `openat`, expected inode verification, emptiness check through the pinned child descriptor, parent `flock`/private-directory policy, and descriptor-relative `unlinkat(AT_REMOVEDIR)`. The operation deliberately documents that advisory locking does not constrain non-cooperating same-privilege writers.
 - [x] Wire the primitive into finalizer recovery/cleanup through an explicit directory-retirement operation seam; add a conservative portable implementation and preserve injectable failure seams.
 - [x] Add deterministic Linux regressions in the existing directory-handle test file for parent-path replacement, child inode replacement, and non-empty directory preservation. No new test file.
-- [ ] Add recovery integration regressions in the existing WAL retention finalizer test file; run gofmt, focused tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; resolve actionable failures.
+- [x] Add recovery integration regressions in the existing WAL retention finalizer test file.
+- [ ] Run gofmt, focused tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; resolve actionable failures.
 - Status: implementation checkpoints complete; executable validation remains open.
 
 - [x] Harden Linux primitive durability: after descriptor-relative `unlinkat(AT_REMOVEDIR)`, sync the pinned parent descriptor; report an explicit ambiguous-state error if the namespace change succeeds but parent sync fails.
@@ -3020,7 +3021,7 @@
 - Status: Linux primitive, durability barrier, finalizer operation seam, portable fallback and recovery integration regression are implemented; exact-HEAD validation remains open.
 
 - [x] Make the pinned-parent sync barrier injectable at the Linux primitive boundary and add a colocated regression proving that a post-`unlinkat` sync failure is reported as ambiguous while the already-removed directory is not recreated.
-- [ ] Propagate a first-class directory-retirement operation through finalizer/recovery operation seams, with a portable fallback and injected directory-removal failure coverage.
+- [x] Propagate a first-class directory-retirement operation through finalizer/recovery operation seams, with a portable fallback and injected directory-removal failure coverage.
 
 - [x] Add a first-class optional directory-retirement operation seam to WAL quarantine/recovery helpers and thread it through finalizer orchestration without changing existing test call sites.
 - [x] Wire the public finalizer to a Linux adapter that pins the parent directory and performs expected-inode empty-child removal with an injected parent-sync barrier.
