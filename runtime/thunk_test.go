@@ -955,3 +955,38 @@ func TestThunkCanceledCallerDoesNotReadMemoizedFailure(t *testing.T) {
 		t.Fatalf("healthy caller error = %v, want original memoized error %v", repeatedErr, permanentErr)
 	}
 }
+
+
+func TestThunkDoesNotInheritCallbackCompletionDeferral(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	evaluation := NewEvaluationContextWithContext(host)
+	calls := 0
+	thunk := NewThunk(func(*EvaluationContext) (Value, error) {
+		calls++
+		cancel()
+		return NumberFromInt64(41), nil
+	})
+
+	// The surrounding callback may commit its own result after cancellation,
+	// but that permission must not let a nested lazy field publish its value.
+	restore := evaluation.deferPostCancellationForCallback()
+	value, err := thunk.Force(evaluation)
+	restore()
+	if !errors.Is(err, context.Canceled) || value.IsValid() {
+		t.Fatalf("nested Force() = %v, %v; want cancellation and no value", value, err)
+	}
+	thunk.mu.Lock()
+	state := thunk.state
+	thunk.mu.Unlock()
+	if state != thunkPending {
+		t.Fatalf("thunk state after canceled nested evaluation = %v, want pending", state)
+	}
+
+	value, err = thunk.Force(NewEvaluationContext())
+	if err != nil || value.String() != "41" {
+		t.Fatalf("healthy retry = %v, %v; want 41", value, err)
+	}
+	if calls != 2 {
+		t.Fatalf("thunk evaluator calls = %d, want 2", calls)
+	}
+}
