@@ -2326,3 +2326,12 @@
 - The reported `directory_sync` timeout remains unlocalized: the supplied stack is truncated before the blocked frame. The finalizer releases its reader gate and retention fence through deferred cleanup, and the injected sync failure is returned from the quarantine durability barrier. Need an isolated test run with a longer timeout and complete goroutine dump before changing lock or production behavior.
 - No local Go test/gofmt execution is available in this session. CI results intentionally ignored; no test pass is claimed.
 - P10-2765: fixture correction committed; timeout diagnosis pending (2/3, 67%).
+
+
+## 2026-12-22 — P10-2766 WAL retention identity-recheck and rotation cleanup replay
+
+- Re-inspected current `main` after the new failure report. The two named retention tests are already routed through `saveWALRetentionFinalizeTestIntentV1`, which writes `prepared` and then each requested phase in order; the production save API still rejects a non-`prepared` initial intent.
+- The current finalizer also explicitly returns an error when a source that was just verified disappears at the final identity recheck and no quarantine candidate contains that exact inode. A same-content replacement is rejected by `os.SameFile` against the previously verified source identity. The reported phase/error outcomes therefore do not match the currently fetched `main` source; preserve the strict production checks rather than weakening them.
+- Inspected the durable rotation cleanup retirement path. Replay after tombstone removal performs a WAL-directory sync before returning idempotent success. The supplied timeout stack is truncated before the blocked frame, so the precise blocking boundary cannot yet be attributed safely.
+- P10-2766: source-level revalidation complete; reproducer/timeout stack required before a production change (1/3, 33%).
+- No test pass claimed; CI results ignored as requested.
