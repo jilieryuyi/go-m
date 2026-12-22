@@ -368,3 +368,35 @@ func TestWALDirectoryHandleRefusesNonEmptyChildDirectoryRemovalV1(t *testing.T) 
 		t.Fatalf("non-empty quarantine evidence was modified: %v", err)
 	}
 }
+
+
+func TestWALDirectoryHandleReportsAmbiguousStateAfterRetirementSyncFailureV1(t *testing.T) {
+	parent := t.TempDir()
+	child := filepath.Join(parent, "quarantine")
+	if err := os.Mkdir(child, 0700); err != nil {
+		t.Fatal(err)
+	}
+	expected, err := os.Lstat(child)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer handle.close()
+
+	syncErr := errors.New("injected pinned parent sync failure")
+	err = handle.removeEmptyDirectoryWithSync("quarantine", expected, func() error {
+		return syncErr
+	})
+	if !errors.Is(err, syncErr) {
+		t.Fatalf("expected injected parent sync error, got %v", err)
+	}
+	if !strings.Contains(err.Error(), "recovery state is ambiguous") {
+		t.Fatalf("expected explicit ambiguous-state error, got %v", err)
+	}
+	if _, statErr := os.Lstat(child); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("directory unlink should remain visible after sync failure: %v", statErr)
+	}
+}
