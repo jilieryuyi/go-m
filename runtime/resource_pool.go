@@ -114,6 +114,24 @@ type ResourcePool struct {
 }
 
 // ResourceLease is one independently releasable reference to a pooled value.
+// resourcePoolDetachedCleanupError reports a cleanup failure after the
+// resource itself has already been disposed. The error remains observable to
+// the caller, but the pool must not retain the completed resource entry.
+type resourcePoolDetachedCleanupError struct { err error }
+
+func (e resourcePoolDetachedCleanupError) Error() string { return e.err.Error() }
+func (e resourcePoolDetachedCleanupError) Unwrap() error { return e.err }
+
+func detachedResourcePoolCleanupError(err error) error {
+	if err == nil { return nil }
+	return resourcePoolDetachedCleanupError{err: err}
+}
+
+func isDetachedResourcePoolCleanupError(err error) bool {
+	var detached resourcePoolDetachedCleanupError
+	return errors.As(err, &detached)
+}
+
 type ResourceLease struct {
 	pool    *ResourcePool
 	entry   *resourcePoolEntry
@@ -422,8 +440,13 @@ func (p *ResourcePool) releaseEntry(ctx context.Context, entry *resourcePoolEntr
 	p.mu.Lock()
 	entry.releasing = false
 	if err != nil {
-		entry.failed = err
-		p.recordLifecycleEventLocked(entry.key, ResourcePoolEntryReleasing, ResourcePoolEntryCleanupFailed, err)
+		if isDetachedResourcePoolCleanupError(err) {
+			if p.entries[entry.key] == entry { delete(p.entries, entry.key) }
+			p.recordLifecycleEventLocked(entry.key, ResourcePoolEntryReleasing, ResourcePoolEntryInvalid, err)
+		} else {
+			entry.failed = err
+			p.recordLifecycleEventLocked(entry.key, ResourcePoolEntryReleasing, ResourcePoolEntryCleanupFailed, err)
+		}
 	} else if p.entries[entry.key] == entry {
 		delete(p.entries, entry.key)
 		p.recordLifecycleEventLocked(entry.key, ResourcePoolEntryReleasing, ResourcePoolEntryInvalid, nil)
@@ -538,14 +561,14 @@ func (p *ResourcePool) retryCleanup(ctx context.Context, key string, expected *r
 		ctxErr := ctx.Err()
 		p.mu.Lock()
 		entry.releasing = false
-		if err != nil {
+		if err != nil && !isDetachedResourcePoolCleanupError(err) {
 			entry.failed = err
 			p.recordLifecycleEventLocked(key, ResourcePoolEntryCleanupRetrying, ResourcePoolEntryCleanupFailed, err)
 		} else {
 			entry.failed = nil
 			if p.entries[key] == entry {
 				delete(p.entries, key)
-				p.recordLifecycleEventLocked(key, ResourcePoolEntryCleanupRetrying, ResourcePoolEntryInvalid, nil)
+				p.recordLifecycleEventLocked(key, ResourcePoolEntryCleanupRetrying, ResourcePoolEntryInvalid, err)
 			}
 		}
 		signalResourcePoolEntry(entry)
@@ -868,10 +891,15 @@ func (p *ResourcePool) Close(ctx context.Context) error {
 		p.mu.Lock()
 		entry.releasing = false
 		if err != nil {
-			entry.failed = err
 			from := ResourcePoolEntryReleasing
 			if retrying { from = ResourcePoolEntryCleanupRetrying }
-			p.recordLifecycleEventLocked(entry.key, from, ResourcePoolEntryCleanupFailed, err)
+			if isDetachedResourcePoolCleanupError(err) {
+				if p.entries[entry.key] == entry { delete(p.entries, entry.key) }
+				p.recordLifecycleEventLocked(entry.key, from, ResourcePoolEntryInvalid, err)
+			} else {
+				entry.failed = err
+				p.recordLifecycleEventLocked(entry.key, from, ResourcePoolEntryCleanupFailed, err)
+			}
 			failures = append(failures, fmt.Errorf("%s: %w", entry.key, err))
 		} else if p.entries[entry.key] == entry {
 			delete(p.entries, entry.key)
