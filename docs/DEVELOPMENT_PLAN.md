@@ -3385,3 +3385,11 @@
 - [x] Classify the two-round anchored file-backed test's 10-second timeout as inconclusive from the supplied package-wide alarm stack; the report does not expose a blocking frame or test-local elapsed duration.
 - [ ] Run gofmt and the two focused anchor cleanup tests plus the committed-intent retirement test; isolate the two-round test with at least a 60-second timeout, then run the Runtime package/full suite with a suitable timeout. CI results are intentionally ignored.
 - Status: test fixtures corrected on main; executable validation pending.
+
+## P10-2752 — Manifest lock error aggregation and Windows temp substitution (2026-12-22)
+
+- [x] Change Manifest lock release to revalidate pathname ownership even when closing the owned directory handle fails; join ownership refusal and close error, and never remove the lock on close failure.
+- [x] Change the Manifest temp-replacement test fixture to close the owned handle, remove the temp pathname, and create a replacement at the same path; avoid Windows rename sharing violations while preserving the identity-refusal assertion.
+- [x] Inspect Anchor chmod failure injection and cleanup: chmod returns an immediate injected error; cleanup performs bounded local filesystem operations and contains no wait/retry loop. The supplied 0s subtest stack under package-wide 10s timeout is insufficient to establish a hang.
+- [ ] Run gofmt and focused Manifest lock-release/temp-replacement tests; isolate Anchor atomic-publication failure subtests with at least 60s timeout; then run Runtime/full suite with a suitable timeout. CI results intentionally ignored.
+- Status: code/test changes committed to main; executable validation pending.
