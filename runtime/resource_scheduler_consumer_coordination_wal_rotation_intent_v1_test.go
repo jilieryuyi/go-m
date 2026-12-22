@@ -786,7 +786,31 @@ func TestWALRotationIntentRetirementV1ReleasesAllLifecycleLocksOnSuccess(t *test
 
 	// No intent is an idempotent retirement: it must still acquire and release
 	// the complete lifecycle barrier without leaving coordination artifacts.
-	if err := RetireCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, store); err != nil {
+	// Keep the real O_EXCL lock ownership, inode verification, and unlink path,
+	// but omit directory Sync here: this test asserts lock lifecycle, while
+	// directory durability is covered by the dedicated lock durability tests.
+	lockOps := defaultFileResourceRecoveryTaskConsumerWALLockOpsV1()
+	lockOps.syncDirectory = func(string) error { return nil }
+	acquireTestLock := func(path string) (*fileResourceRecoveryTaskConsumerWALLockV1, error) {
+		return acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(path, lockOps)
+	}
+	absolute, err := filepath.Abs(dir)
+	if err != nil { t.Fatal(err) }
+	lockCallbacks := walRotationIntentRetirementLifecycleLockOpsV1{
+		acquireRetentionFence: func(directory string) (*fileResourceRecoveryTaskConsumerWALLockV1, error) {
+			return acquireTestLock(filepath.Join(directory, ".wal-retention.lock"))
+		},
+		acquireReaderGate: func(directory string) (*FileResourceRecoveryTaskConsumerWALReaderGateV1, error) {
+			if err := os.MkdirAll(directory, 0700); err != nil { return nil, err }
+			lock, err := acquireTestLock(filepath.Join(directory, resourceRecoveryTaskConsumerWALReaderGateV1))
+			if err != nil { return nil, err }
+			return &FileResourceRecoveryTaskConsumerWALReaderGateV1{directory: directory, lock: lock}, nil
+		},
+		acquireRotationLock: func(directory string) (*fileResourceRecoveryTaskConsumerWALLockV1, error) {
+			return acquireTestLock(filepath.Join(directory, ".wal-rotation.lock"))
+		},
+	}
+	if err := retireCommittedWALRotationIntentWithLifecycleLockOpsV1(ctx, absolute, store, lockCallbacks); err != nil {
 		t.Fatalf("idempotent retirement without an intent failed: %v", err)
 	}
 	for _, name := range []string{
