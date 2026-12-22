@@ -1571,3 +1571,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Removed quadratic rendering from `genericUnificationTypeMismatchPath`: collected path segments are reversed in place and emitted with one `strings.Join`. The 20,000-level regression remains unchanged.
 - The WAL Append/RecoverTail report has only a package-timeout stack: the named test was at 0s when the package's 10s alarm fired. This is insufficient to claim a WAL deadlock; isolate that test with a larger timeout before changing recovery/locking semantics.
 - Changes: `bf8a880` (WAL assertion), `fa04ac1` (linear mismatch rendering). No new files. Local execution not available; no test pass claimed. CI results intentionally ignored.
+
+## 2026-12-22 — P10-2748 WAL manifest Windows-safe regressions
+
+- Added injectable Lstat observation to the WAL manifest lock release helper while preserving the normal production wrapper; strengthened the regression to use a regular-file replacement and assert the replacement bytes survive alongside the close error.
+- Updated the manifest temp substitution test double to close the owned temp handle before pathname rename and to make its follow-up Close idempotent. This preserves the intended replacement-race coverage on Windows, where renaming an open temp file may fail with a sharing violation.
+- Diagnosed `TestWALReaderLeaseV1MultipleProcessesBlockRetention`: six helper processes plus a 20-second readiness deadline cannot be validated under `go test -timeout 10s`; the observed 3s test runtime at alarm is consistent with the package-wide timer and does not independently prove a lock hang. Rerun with `-timeout 60s` or higher.
+- Changes are in the existing manifest implementation/test files; no new test files. Local formatting/tests unavailable in this session; no success claimed. CI results ignored.
