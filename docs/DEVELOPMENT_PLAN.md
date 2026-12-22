@@ -5026,3 +5026,14 @@
 - [ ] Run the focused reconciliation test and the complete Windows suite to verify the fixture change. This session has no local Go runner; no test pass is claimed.
 - [ ] Continue exact callback-expression thunk ownership tracing for Group and nested TransformRows. Do not broaden cancellation deferral to arbitrary lazy fields or arguments.
 - Status: one targeted test-fixture change committed; callback failures remain unresolved. CI ignored.
+
+
+## P10-2941 — Isolate retirement lock-contention test from Windows directory-sync latency (2026-12-22)
+
+- [x] Refresh latest report: six failures remain; both M callback replay assertions remain at 2 calls; the visible WAL timeout moved to `TestWALRotationIntentRetirementV1UsesLifecycleFences/rotation_lock_serializes_retirement`.
+- [x] Trace retirement lock order: retention fence -> reader gate -> rotation lock. The contention assertion holds the rotation lock and expects retirement to acquire the first two lifecycle fences, then immediately classify the existing rotation lock as `os.ErrExist`.
+- [x] Extract the retirement lifecycle-lock acquisition policy behind an unexported ops struct. The public API retains the exact production defaults and lock order.
+- [x] Update only the existing lifecycle-fence test subtest to use real O_EXCL lock files, metadata writes, file Sync, inode identity checks, and release semantics, while injecting no-op directory barriers. This keeps the tested contention behavior real without making the test depend on Windows directory-handle Sync latency.
+- [ ] Run the focused lifecycle-fence subtest and full Windows suite. No local Go runner is available in this session; no pass is claimed.
+- [ ] Continue tracing the callback-expression thunk that publishes the successful Group/TransformRows native callback result; preserve ordinary thunk cancellation behavior.
+- Status: targeted WAL testability change committed; production lock order and defaults unchanged; M callback failures remain unresolved. CI ignored.
