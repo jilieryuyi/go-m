@@ -3158,3 +3158,12 @@
 - [x] Add a colocated regression in the existing WAL retention effect-index test file; no new test file.
 - [ ] Run gofmt, focused WAL retention/proof tests, Linux/non-Linux builds, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: implementation and focused helper regression committed; executable validation remains pending.
+
+
+## P10-2729 — Validate complete coordination snapshots in WAL proofs (2026-12-22)
+
+- [x] Validate the entire coordination snapshot before indexing effects in full-prefix retention proofs.
+- [x] Apply the same validation to sealed-segment retention proofs, matching anchored-suffix proof behavior.
+- [x] Add a regression that injects malformed unrelated WAL registry state and confirms a full-prefix proof refuses the snapshot.
+- [ ] Run gofmt, focused WAL proof/retention tests, Linux/non-Linux builds, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: implementation and regression committed; executable validation remains pending.

@@ -415,3 +415,43 @@ func TestWALSegmentRetentionProofRejectsMismatchedCommitterStream(t *testing.T) 
 		t.Fatalf("BuildSegmentRetentionProof error = %v, want %q", err, want)
 	}
 }
+
+type overriddenWALSnapshotCommitterV1 struct {
+	ResourceRecoveryTaskConsumerWALFencedCommitterV1
+	snapshot ResourceRecoveryTaskConsumerCoordinationSnapshotV2
+}
+
+func (c overriddenWALSnapshotCommitterV1) LoadSnapshot(context.Context) (ResourceRecoveryTaskConsumerCoordinationSnapshotV2, error) {
+	return CloneResourceRecoveryTaskConsumerCoordinationSnapshotV2(c.snapshot), nil
+}
+
+func TestWALRecoveryV1RetentionProofRejectsMalformedUnrelatedSnapshotState(t *testing.T) {
+	ctx := context.Background()
+	store, token := newV2OwnershipFixture(t)
+	coordination, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
+	if err != nil { t.Fatal(err) }
+	if err := coordination.ActivateOwnership(ctx, token); err != nil { t.Fatal(err) }
+	committer, err := NewResourceRecoveryTaskConsumerWALCommitterV1(&testWALAppenderV1{}, coordination)
+	if err != nil { t.Fatal(err) }
+	recovery := &ResourceRecoveryTaskConsumerWALRecoveryV1{
+		Committer: committer,
+		Resolver: func(frame ResourceRecoveryTaskConsumerWALFrameV1) (ResourceRecoveryTaskConsumerWALReplayTargetV1, error) {
+			return ResourceRecoveryTaskConsumerWALReplayTargetV1{Token: token, EffectID: "strict-" + string(rune('0'+frame.Sequence))}, nil
+		},
+	}
+	data := encodeWALRecoveryFramesForTest(t, ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 1, Payload: []byte("one")})
+	if _, err := recovery.RecoverAndCheckpoint(ctx, "strict-snapshot-stream", data); err != nil { t.Fatal(err) }
+	snapshot, err := coordination.LoadSnapshot(ctx)
+	if err != nil { t.Fatal(err) }
+	// Corrupt an unrelated registry entry. A proof scoped only to the target
+	// stream must still reject the snapshot as a whole rather than silently
+	// accepting a partially invalid coordination authority.
+	snapshot.WALStreams["invalid stream id"] = ResourceRecoveryTaskConsumerWALStreamV1{}
+	committer.Coordination = overriddenWALSnapshotCommitterV1{
+		ResourceRecoveryTaskConsumerWALFencedCommitterV1: coordination,
+		snapshot: snapshot,
+	}
+	if _, err := recovery.BuildRetentionProof(ctx, "strict-snapshot-stream", data); err == nil {
+		t.Fatal("retention proof accepted a snapshot with malformed unrelated WAL registry state")
+	}
+}

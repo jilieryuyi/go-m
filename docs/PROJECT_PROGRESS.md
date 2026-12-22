@@ -1491,3 +1491,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - The reverse audit is scoped to the segment's stream and sequence interval, so effects from other streams, tasks, and outside the segment range do not invalidate the proof.
 - Added a regression to the existing wal_retention_effect_index_v1_test.go; no new test file.
 - Runtime test execution, gofmt, cross-platform builds and exact-HEAD CI remain pending; no validation pass is claimed.
+
+
+## 2026-12-22 — P10-2729 strict snapshot validation for WAL retention proofs
+
+- Full-prefix and sealed-segment proof builders now call ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2 before trusting checkpoint or effect fields.
+- This aligns both paths with anchored-suffix proof validation and prevents a partially malformed coordination snapshot from being accepted merely because the target stream's local fields appear usable.
+- Added a malformed-unrelated-WAL-registry regression in the existing WAL recovery test file; no new test file.
+- Runtime tests, gofmt, cross-platform builds and exact-HEAD CI remain pending; no validation pass is claimed.

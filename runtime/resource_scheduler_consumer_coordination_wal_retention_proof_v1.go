@@ -144,6 +144,9 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildRetentionProof(
 	if !ok { return proof, fmt.Errorf("coordination committer does not expose consistent snapshots") }
 	snapshot, err := reader.LoadSnapshot(ctx)
 	if err != nil { return proof, err }
+	if err := ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(snapshot); err != nil {
+		return proof, fmt.Errorf("invalid coordination snapshot for WAL retention proof: %w", err)
+	}
 	effectIndex := newResourceRecoveryTaskConsumerWALEffectIndexV1(snapshot.Effects)
 	stream, streamExists := snapshot.WALStreams[streamID]
 	if r.Committer.WALInstanceID != "" {

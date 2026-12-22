@@ -66,6 +66,9 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildSegmentRetentionProof(
 	if !ok { return proof, fmt.Errorf("coordination committer does not expose consistent snapshots") }
 	snapshot, err := snapshotReader.LoadSnapshot(ctx)
 	if err != nil { return proof, err }
+	if err := ValidateResourceRecoveryTaskConsumerCoordinationSnapshotV2(snapshot); err != nil {
+		return proof, fmt.Errorf("invalid coordination snapshot for WAL segment retention proof: %w", err)
+	}
 	checkpoint, ok := snapshot.WALCheckpoints[streamID]
 	if !ok { return proof, fmt.Errorf("WAL stream %q has no committed checkpoint", streamID) }
 	if checkpoint.CoordinationRevision == 0 || checkpoint.CoordinationRevision > snapshot.Revision {
