@@ -1606,3 +1606,9 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Manifest temp replacement fixture now closes, removes, and recreates the temp path instead of renaming it on Windows. This tests identity replacement without depending on file-sharing semantics.
 - Anchor chmod injection/cleanup path reviewed: no internal wait/retry loop was found. The 10s package alarm stack with a 0s subtest duration is inconclusive; run isolated at a longer timeout.
 - No CI results used; test execution and gofmt remain pending.
+
+## 2026-12-22 — P10-2753 failure triage
+
+- Reconciled the two repeated Anchor/Intent failures against current main: both fixes are already present. The Anchor fixture is symlink-free and the Committed-intent test advances through legal phases. Treat the supplied diagnostics as stale-checkout evidence until the local branch is synchronized.
+- Active-writer lifecycle-lock test timeout remains unlocalized because the supplied stack is truncated before the blocking goroutine. Do not alter lock semantics without an isolated stack/reproduction.
+- No code change; current main comparison recorded. CI ignored; test validation pending.
