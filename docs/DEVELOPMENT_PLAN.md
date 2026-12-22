@@ -4442,3 +4442,12 @@
 
 
 - Checkout reconciliation: latest `main` at `e4cc95f5be447956d77baff02cddda95f0798612` includes the correction from commit `588534714ec5800b1191e71dc73e2cd68d4a7254`. Both committed-retry test calls now use `finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsAndLstatV1(..., nil, os.Lstat, lockOps)`; the reported `WithOpsV1(..., lockOps)` calls are absent from this revision. Treat the supplied compiler output as originating from a pre-fix/stale checkout; synchronize to this `main` before making further edits. No local Go toolchain was available in this editing session, so Windows/package verification remains open.
+
+
+## P10-2889 — WAL intent post-unlink timeout fixture isolation (2026-12-22)
+
+- [x] Keep `TestClearCommittedWALRotationIntentPostUnlinkFailuresAreDurabilityUncertain` focused on the post-unlink open/sync/close error classification. Its fixture previously performed a Manifest CAS plus three durable intent phase writes with real directory barriers before reaching the injected failure. Reuse the existing `walRotationIntentTestDirectoryV1` seam for fixture intent writes and no-op only the fixture Manifest directory barriers; the test's final clear operation still injects and asserts the actual post-unlink failure stage, including joined sync+close causes and the absent intent path.
+- [ ] Run the isolated test and runtime package on Windows. The supplied alarm stack is truncated before the blocked frame; do not classify it as a lock deadlock without a complete dump. The 10-second timeout is package-wide, so the subtest's displayed 0s may mean the package alarm expired as it started.
+- [ ] Fix the SelectRows + lazy Group replay by retaining the same source iterator and completed materialization prefix across transient cancellation, with reservation transfer/cleanup ownership preserved. Do not weaken exactly-once predicate assertions.
+- [ ] Continue tracing nested TransformColumns callback replay across the lazy field thunk and TransformRows wrapper; identify the state owner that is recreated before changing memoization or cancellation checks.
+- Status: WAL fixture durability work isolated without changing production code; Group materialization checkpoint and nested TransformColumns replay remain open; Windows/runtime verification pending (1/4, 25%).

@@ -1868,3 +1868,9 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 
 - Confirmed the reported lock-ops argument mismatch is already corrected on current `main` by `588534714ec5800b1191e71dc73e2cd68d4a7254`; latest HEAD `e4cc95f5be447956d77baff02cddda95f0798612` contains the corrected calls. The compiler output corresponds to a stale checkout and should be re-evaluated after synchronizing to current main.
 - No duplicate code or test files were added. No Go/gofmt validation was available in this editing session; exact-HEAD runtime verification remains open. CI ignored. This reconciliation does not change the whole-project completion estimate because it confirms an already-committed repair rather than completing a new capability milestone.
+
+
+## 2026-12-22 — P10-2889 WAL intent post-unlink timeout fixture isolation
+
+- Reduced unrelated durability setup in the existing post-unlink uncertainty test by injecting no-op directory barriers only for its initial Manifest/intent fixture writes. The actual unlink and injected post-unlink open/sync/close paths remain under test, including sync+close error joining. No new test file and no production durability changes. Windows and package-level Go verification remain pending; CI ignored.
+- The two M-source regressions remain unresolved: GroupLazy currently discards its source iterator on transient materialization failure, and the nested TransformColumns replay requires tracing beyond the already-committed field cursor. Do not mark either fixed until exact-once assertions pass on synchronized main.
