@@ -3300,3 +3300,13 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Commits: Group production fix `741053b4`; P10-2970 plan `b340263a`.
 - No Go tests/gofmt/vet/race run in this GitHub-only session; no test pass claimed. CI ignored.
 - P10-2970: Group root cause/fix 1/1; Group focused verification 0/1; TransformColumns root cause 0/1 and focused verification 0/1; WAL isolated verification 0/1; omitted failures 0/3; full-suite verification 0/1.
+
+## P10-2971 — 2026-12-22 nested TransformColumns replay and package timeout triage
+
+- New report: seven failures total; visible tests are `TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation`, `TestResourcePoolCloseWaitHonorsContextCancellation`, and `TestIsAssignableAndTypesEqualHandleDeeplyNestedTypes`; four failures omitted.
+- Rechecked the complete iterator ownership path: TransformRows retains the iterator opened by its first demand; the TransformColumns factory retains its source iterator; the validating wrapper propagates transient cancellation without closing; TransformColumns stores the callback value and advances its field cursor before observing cancellation. This still does not explain why the callback counter is already two at the first post-cancellation assertion. No speculative change made.
+- ResourcePool Close's waiter uses a context-selectable channel gate and rechecks cancellation before state mutation. The test deliberately holds an earlier cleanup while a second Close waits. The reported `(0s)` with `-timeout 10s` is package-level elapsed time and is not proof this test hung independently.
+- Deep type equality and assignability use explicit worklists; fingerprint encoding is also iterative. The test constructs depth 20,000. Its `(0s)` package timeout does not establish a recursion bug or isolate this test's runtime.
+- Required next evidence: run each visible test independently with a longer timeout; for nested replay capture both Gate invocation stacks and whether the same iterator instance survives. Provide the four omitted test names and complete timeout stacks.
+- No Go tests/gofmt/vet/race run in this GitHub-only session; no test pass claimed. CI ignored.
+- P10-2971: nested replay root cause 0/1; ResourcePool timeout isolated verification 0/1; semantic deep test isolated verification 0/1; omitted failures 0/4; prior Group fix verification 0/1; full suite 0/1.
