@@ -3524,3 +3524,13 @@
 - [x] Inspect the Rotation mismatch test and executor: it is a synchronous negative-path test, and the executor acquires retention fence, reader gate, and rotation lock before reading the tombstone/Manifest. No test-local wait is present. The supplied 0s alarm entry is consistent with the package-wide 10s deadline being reached after preceding tests; it is not evidence of a deadlock.
 - [ ] Validate both focused retention tests on the reported Windows filesystem and Unix; then determine whether `go test ./... -timeout 10s` is simply too small for the aggregate suite. Do not weaken lock semantics or assertions based on a package-wide alarm.
 - Status: actual-operation identity guard and timeout classification committed; executable validation pending (4/5, 80%). CI results intentionally ignored.
+
+## P10-2783 — WAL retention regression cleanup and source-aligned failure triage (2026-12-22)
+
+- [x] Re-read the exact `main` test source after the repeated report. Found one stale call to the removed `requireWALRetentionRenameIdentitySupportV1` in the post-rename rehash test; removed it so the test relies only on the actual-operation rename wrapper, consistent with P10-2782.
+- [x] Verify the two target tests both pass their expected `renameWALRetentionFileWithIdentityCheckV1` callback into `quarantineAndRemoveVerifiedWALSegmentV1`; no detached preflight remains.
+- [x] Keep production `os.SameFile` fail-closed behavior unchanged. Do not delete or accept an unproven quarantined inode.
+- [x] Re-inspect the Rotation mismatch test: the body has no waits or goroutines. Its executor lock order is retention fence -> reader gate -> rotation lock. The supplied package timeout stack is truncated before the blocked frame; retain the mismatch/no-mutation assertions and do not infer a deadlock.
+- [ ] Obtain the complete goroutine dump from an isolated run of the Rotation test and execute both retention tests on the same Windows filesystem before changing identity semantics.
+- [ ] Run gofmt and focused tests; no Go execution environment is available in this session.
+- Status: stale test reference removed and static source consistency checked; runtime reproduction pending (4/6, 67%). CI results intentionally ignored.

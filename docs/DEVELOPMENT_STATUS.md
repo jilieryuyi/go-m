@@ -2509,3 +2509,11 @@
 - Rotation mismatch test inspection found no local wait in the test body or executor path. The executor takes retention fence, reader gate, and rotation lock, then compares tombstone and Manifest. A subtest shown at 0s when the package-wide 10s alarm fires is consistent with aggregate suite timeout, not sufficient proof of a lock deadlock.
 - No local Go toolchain/runner is available in this session; gofmt and focused test execution remain unverified. The fixed `-timeout 10s` aggregate command may be undersized for the complete suite; CI results are ignored as requested.
 - P10-2782: 4/5 (80%); exact Windows/Unix executable validation pending.
+
+## 2026-12-22 — P10-2783 WAL retention regression cleanup and source-aligned failure triage
+
+- The current `main` test file contained one leftover invocation of `requireWALRetentionRenameIdentitySupportV1` in `TestWALRetentionQuarantineRehashRejectsInPlaceMutationAfterRenameV1`, even though P10-2782 removed that detached helper. Removed the stale invocation; the test now uses only the injected wrapper that validates the exact rename performed by the test. Confirmed both target tests pass the wrapper into the production finalizer.
+- Kept the production post-rename `os.SameFile` guard intact. The reported error means the production guard rejected the moved inode; without a full reproduction on the exact filesystem, relaxing it would risk deleting a replacement WAL file. No production identity semantics changed.
+- Rechecked `TestRunWALRotationCleanupV1RejectsManifestMismatchWithoutMutation`: it contains no wait or goroutine; executor acquires retention fence, reader gate, and rotation lock before reading tombstone and Manifest. The supplied stack is truncated before showing the blocked goroutine, so timeout origin remains unproven.
+- Validation limitation: no local Go toolchain/command runner in this session. `gofmt`, focused Windows/Unix tests, isolated Rotation test, and full `go test ./...` remain unexecuted. CI results intentionally ignored.
+- P10-2783: stale reference correction and static consistency review complete; runtime validation pending (4/6, 67%).

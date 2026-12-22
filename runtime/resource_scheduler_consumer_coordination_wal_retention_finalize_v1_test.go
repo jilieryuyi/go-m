@@ -1693,7 +1693,6 @@ func TestWALRetentionQuarantinePreservesPathReplacementAtRenameBoundaryV1(t *tes
 
 func TestWALRetentionQuarantineRehashRejectsInPlaceMutationAfterRenameV1(t *testing.T) {
 	dir := t.TempDir()
-	requireWALRetentionRenameIdentitySupportV1(t, dir)
 	path := filepath.Join(dir, "selected.wal")
 	original := []byte("verified bytes before quarantine")
 	mutated := []byte("changed bytes after quarantine rename")
