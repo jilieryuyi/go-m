@@ -107,8 +107,24 @@ func saveFileResourceRecoveryTaskConsumerWALRotationCleanupWithOwnershipOpsV1(
 	createTemp func(string, string) (*os.File, error),
 	renameFile func(string, string) error,
 	lstatFile func(string) (os.FileInfo, error),
+) error {
+	return saveFileResourceRecoveryTaskConsumerWALRotationCleanupWithOpsV1(
+		ctx, directory, next, createTemp, renameFile, lstatFile,
+		syncResourceRecoveryTaskConsumerWALDirectoryV1,
+	)
+}
+
+// saveFileResourceRecoveryTaskConsumerWALRotationCleanupWithOpsV1 keeps the
+// directory durability boundary injectable for focused tests. Production
+// callers always use the real directory sync through the public wrapper.
+func saveFileResourceRecoveryTaskConsumerWALRotationCleanupWithOpsV1(
+	ctx context.Context, directory string, next ResourceRecoveryTaskConsumerWALRotationCleanupV1,
+	createTemp func(string, string) (*os.File, error),
+	renameFile func(string, string) error,
+	lstatFile func(string) (os.FileInfo, error),
+	syncDirectory func(string) error,
 ) (retErr error) {
-	if createTemp == nil || renameFile == nil || lstatFile == nil {
+	if createTemp == nil || renameFile == nil || lstatFile == nil || syncDirectory == nil {
 		return fmt.Errorf("WAL rotation cleanup file operations are required")
 	}
 	if ctx == nil { return fmt.Errorf("nil WAL rotation cleanup context") }
@@ -186,7 +202,7 @@ func saveFileResourceRecoveryTaskConsumerWALRotationCleanupWithOwnershipOpsV1(
 	}
 	if err := renameFile(tempPath, walRotationCleanupRecordPathV1(directory)); err != nil { return fmt.Errorf("publish WAL rotation cleanup record: %w", err) }
 	renamed = true
-	if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(directory); err != nil {
+	if err := syncDirectory(directory); err != nil {
 		return fmt.Errorf("%w: sync WAL rotation cleanup directory: %w", ErrResourceRecoveryTaskConsumerWALRotationCleanupDurabilityUncertainV1, err)
 	}
 	return nil
@@ -209,6 +225,21 @@ func prepareWALRotationCleanupForCommittedIntentV1(
 	intent ResourceRecoveryTaskConsumerWALRotationIntentV1,
 	manifest ResourceRecoveryTaskConsumerWALManifestV1,
 ) error {
+	return prepareWALRotationCleanupForCommittedIntentWithSaveV1(
+		ctx, directory, intent, manifest, SaveFileResourceRecoveryTaskConsumerWALRotationCleanupV1,
+	)
+}
+
+// prepareWALRotationCleanupForCommittedIntentWithSaveV1 separates validation
+// and ownership transfer from the final record publication operation.
+func prepareWALRotationCleanupForCommittedIntentWithSaveV1(
+	ctx context.Context,
+	directory string,
+	intent ResourceRecoveryTaskConsumerWALRotationIntentV1,
+	manifest ResourceRecoveryTaskConsumerWALManifestV1,
+	save func(context.Context, string, ResourceRecoveryTaskConsumerWALRotationCleanupV1) error,
+) error {
+	if save == nil { return fmt.Errorf("nil WAL rotation cleanup record saver") }
 	if ctx == nil { return fmt.Errorf("nil WAL rotation cleanup preparation context") }
 	if err := ctx.Err(); err != nil { return err }
 	if intent.Phase != ResourceRecoveryTaskConsumerWALRotationCommittedV1 {
@@ -253,7 +284,7 @@ func prepareWALRotationCleanupForCommittedIntentV1(
 	if err := verifyWALActiveCreationOwnerV1(directory, intent.NextActiveFileName, intent.ActiveCreationToken); err != nil {
 		return fmt.Errorf("verify ownership proof before cleanup tombstone: %w", err)
 	}
-	if err := SaveFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, directory, next); err != nil {
+	if err := save(ctx, directory, next); err != nil {
 		return fmt.Errorf("persist ownership cleanup tombstone before intent retirement: %w", err)
 	}
 	return nil
