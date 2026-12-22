@@ -1911,3 +1911,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - GroupLazy and validatingTableIterator now both defer cancellation across their child iterator Next call until the completed row has been committed to local pending state. This closes the gap where an inner SelectRows/TransformColumns iterator could commit a callback but return cancellation before its caller acquired the row.
 - WAL intent retry fixture uses injected directory operation outcomes for deterministic state-machine testing; dedicated tests retain OS directory durability coverage.
 - All three changes are committed on main. Targeted tests, gofmt, and full runtime tests have not been executed in this session. CI ignored.
+
+
+## 2026-12-22 — P10-2893 latest regression report
+
+- Reopened the Group predicate and nested TransformColumns exact-once fixes: the latest user-provided run still reproduces both failures, so earlier iterator handoff changes remain unverified and insufficient.
+- The WAL open-stage timeout is in a different test from the previously isolated same-phase retry test. The 10-second package alarm with the subtest shown at 0s is insufficient evidence of a directory-open deadlock.
+- Next step is focused reproduction with a longer timeout and concrete iterator/M-closure path tracing. No new production fix or passing test is claimed. CI ignored.

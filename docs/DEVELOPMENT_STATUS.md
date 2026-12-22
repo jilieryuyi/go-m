@@ -2896,3 +2896,10 @@
 Supersedes earlier P10-2889 notes that described the Group and nested-transform exact-once failures as unresolved at the implementation level. Current `main` adds two missing cancellation handoff boundaries: Group materialization retains the source row returned by its child iterator before cancellation is observed, and validatingTableIterator retains its upstream row before cancellation is observed. The WAL intent retry test now injects deterministic directory sync outcomes rather than using platform-specific directory handles in the state-machine test. Production WAL durability semantics were not weakened.
 
 The existing end-to-end regressions remain in their original runtime test files. No new test file was added. No Go tests/gofmt were executed in this GitHub editing session; the Windows/full-suite verification status remains pending. CI ignored.
+
+
+## 2026-12-22 — P10-2893 regression re-opened
+
+The latest supplied run still reports `TestMSourceSelectRowsGroupPipelineResumesCanceledPredicate` at 4 calls instead of 3 and `TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation` at 2 instead of 1. Therefore the earlier Group/validator handoff commits must not be described as verified fixes; their implementation checkpoints are reopened for concrete iterator/closure-path tracing.
+
+The WAL failure is now `TestWALRotationIntentV1DirectoryFailuresAreDurabilityUncertain/open`, distinct from the previously isolated retry test. Its truncated stack shows the package-level 10-second alarm and the subtest at 0s; this alone cannot identify a blocked open call. Next verification should run this subtest alone with a larger timeout. No new code change or passing test is claimed in this checkpoint. CI ignored.

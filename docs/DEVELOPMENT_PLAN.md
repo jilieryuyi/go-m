@@ -4504,3 +4504,12 @@
 - [x] WAL intent retry fixture now uses deterministic directory operation injection for initial publication, uncertain publication, and successful retry.
 - [ ] Targeted Windows tests and `go test ./... -count=1 -v -timeout 10s` remain unexecuted. No CI result is used.
 - Status: implementation/fixture changes committed; correctness verification remains pending.
+
+
+## P10-2893 — Reopen exact-once cancellation regressions (2026-12-22)
+
+- [ ] Reproduce `TestMSourceSelectRowsGroupPipelineResumesCanceledPredicate` on a focused run and trace the concrete iterator returned by `SelectRowsLazy`; the prior Group/validator handoff checkpoints did not resolve the observed 4-vs-3 predicate count.
+- [ ] Trace the M-closure invocation path used by `Table.TransformColumns` in `TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation`. Existing direct native callback coverage passes conceptually but does not establish M-closure completion behavior; do not treat the earlier validator boundary as a fix.
+- [ ] Run `TestWALRotationIntentV1DirectoryFailuresAreDurabilityUncertain/open` in isolation with a timeout larger than 10s. The supplied stack is truncated and the subtest reports 0s at the package alarm, so it does not prove an open-directory deadlock.
+- [ ] Run the complete runtime package with an adequate timeout after focused regressions pass. Preserve all exact-once and durability assertions.
+- Status: P10-2890/P10-2891 implementation checkpoints are reopened because the user's latest test run still reproduces both exact-once failures. P10-2892 fixture isolation does not cover this separate WAL directory-failure test. No new production change is claimed in this checkpoint.
