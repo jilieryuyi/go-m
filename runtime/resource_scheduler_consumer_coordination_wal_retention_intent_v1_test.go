@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"reflect"
 	"path/filepath"
  "strings"
 	"testing"
@@ -419,7 +420,7 @@ func TestWALRetentionIntentV1RetriesPublishedPhaseAfterDirectorySyncFailure(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	if confirmed != published {
+	if !reflect.DeepEqual(confirmed, published) {
 		t.Fatalf("retry changed durable phase: got %+v want %+v", confirmed, published)
 	}
 }

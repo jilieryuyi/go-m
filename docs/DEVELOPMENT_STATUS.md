@@ -2044,3 +2044,10 @@
 
 - Corrected the table-driven Anchor mismatch fixtures to begin with a complete, internally valid file-identity binding that exactly matches the proof. Each subtest now mutates only its targeted field (prefix digest, instance ID, or path), preventing validation from rejecting the fixture for an unrelated missing identity field.
 - Local Go formatting and test execution remain unavailable; no validation pass is claimed. CI status is intentionally ignored.
+
+
+## 2026-12-22 — P10-2731 Runtime test build repairs
+
+- Fixed all four reported source errors: imported encoding/json for the Anchor symlink test; used reflect.DeepEqual for the slice-containing retention intent; adapted the Table.Sort test to the single-result Rows() API; and compared the Table.View numeric value via RatString().
+- Kept changes within the existing module test files; no new test files.
+- The supplied output was truncated after the first runtime test began, so further failures may remain. Local gofmt and go test execution are not available through this GitHub editing session; no successful test run is claimed. CI status is ignored per request.

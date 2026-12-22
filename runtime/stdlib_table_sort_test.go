@@ -153,8 +153,7 @@ func TestStandardLibraryTableSortAcceptsOptionalDefaultComparer(t *testing.T) {
 	result, err := tableSort([]Value{TableValue(table), criteria, comparer}, NewEvaluationContext())
 	if err != nil { t.Fatal(err) }
 	sorted, _ := result.Table()
-	rows, err := sorted.Rows()
-	if err != nil { t.Fatal(err) }
+	rows := sorted.Rows()
 	first, _, _ := rows[0].Field("id")
 	if got, _ := first.Number(); got.Int64() != 2 { t.Fatalf("first sorted id=%s, want 2", got.RatString()) }
 }

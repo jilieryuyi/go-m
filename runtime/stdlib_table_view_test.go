@@ -103,7 +103,7 @@ func TestTableViewSourceIteratorFactoryRetriesTransientFailure(t *testing.T) {
 	if fieldErr != nil || !found {
 		t.Fatalf("row id found=%t err=%v", found, fieldErr)
 	}
-	if got, _ := id.Number(); got != 7 {
+	if got, _ := id.Number(); got.RatString() != "7" {
 		t.Fatalf("row id=%v, want 7", id)
 	}
 	if factoryCalls != 2 {

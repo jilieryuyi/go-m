@@ -3189,3 +3189,13 @@
 
 - [x] Give each mismatch subtest a valid baseline WAL instance ID and canonical absolute WAL path, and bind the proof to that baseline before mutating one Anchor field.
 - [ ] Run gofmt and the focused retention CAS test; broader Runtime validation remains pending. CI results remain excluded by request.
+
+
+## P10-2731 — Repair reported Runtime test build failures (2026-12-22)
+
+- [x] Add the missing encoding/json import for the WAL retention Anchor symlink regression.
+- [x] Replace invalid direct comparison of a WAL retention intent containing a slice with reflect.DeepEqual.
+- [x] Match Table.Rows()'s single-return API in the Table.Sort test.
+- [x] Compare the Table.View numeric field through its exact rational representation.
+- [ ] Run gofmt and the reported full command locally; inspect any subsequent failures. CI results are intentionally ignored and are not acceptance evidence.
+- Status: four reported compile/type errors corrected in source; local execution remains pending.

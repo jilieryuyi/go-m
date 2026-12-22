@@ -1514,3 +1514,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Expanded the existing WAL retention CAS test into colocated table-driven cases for independently mismatched prefix digest, WAL instance ID, and WAL path.
 - The cases preserve internally valid, rehashed Anchors and assert rejection without manifest mutation; no additional test file was created.
 - This is acceptance-coverage refinement rather than a new capability milestone, so the whole-project completion estimate is unchanged. Local Go validation remains pending; CI results are excluded from this workstream by request.
+
+
+## 2026-12-22 — P10-2731 Runtime test build repairs
+
+- Corrected four reported compile/type errors in existing WAL retention Anchor/Intent and standard-library Table.Sort/Table.View test files.
+- No new test files or production behavior changes.
+- Local formatting and test execution remain pending; the user-provided test output was truncated, so follow-up failures may still need diagnosis. CI results are excluded from acceptance.
