@@ -1295,26 +1295,36 @@ func TestResourceManagerCloseRetriesSharedDependencyOnLaterCloseWithoutRepeating
 		Factory: func(context.Context) (any, func(context.Context) error, error) {
 			dependencyFactoryCalls.Add(1)
 			return "shared", func(context.Context) error {
-				if dependencyCleanupCalls.Add(1) <= 2 {
+				// The final parent release attempts cleanup twice (the initial
+				// release and its immediate recovery). Keep the dependency
+				// failed through the first Close pass, then allow the next
+				// Close to recover it.
+				if dependencyCleanupCalls.Add(1) <= 4 {
 					return errors.New("shared dependency cleanup temporarily unavailable")
 				}
 				return nil
 			}, nil
 		},
 	}
-	_, _, err := manager.AcquireWithDependencies(context.Background(), "apps", "first", "first-owner", []ResourceDependency{dependency},
+	firstLease, _, err := manager.AcquireWithDependencies(context.Background(), "apps", "first", "first-owner", []ResourceDependency{dependency},
 		func(context.Context) (any, func(context.Context) error, error) {
 			return "first", func(context.Context) error { firstPrimaryCleanupCalls.Add(1); return nil }, nil
 		})
 	if err != nil {
 		t.Fatalf("acquire first parent: %v", err)
 	}
-	_, _, err = manager.AcquireWithDependencies(context.Background(), "apps", "second", "second-owner", []ResourceDependency{dependency},
+	secondLease, _, err := manager.AcquireWithDependencies(context.Background(), "apps", "second", "second-owner", []ResourceDependency{dependency},
 		func(context.Context) (any, func(context.Context) error, error) {
 			return "second", func(context.Context) error { secondPrimaryCleanupCalls.Add(1); return nil }, nil
 		})
 	if err != nil {
 		t.Fatalf("acquire second parent: %v", err)
+	}
+	if err := firstLease.Release(context.Background()); err != nil {
+		t.Fatalf("release first parent while shared dependency remains referenced: %v", err)
+	}
+	if err := secondLease.Release(context.Background()); !errors.Is(err, errResourceManagerDependencyCleanup) {
+		t.Fatalf("final parent release error = %v, want shared dependency cleanup failure", err)
 	}
 
 	firstCloseErr := manager.Close(context.Background())
@@ -1330,8 +1340,8 @@ func TestResourceManagerCloseRetriesSharedDependencyOnLaterCloseWithoutRepeating
 	if got := dependencyFactoryCalls.Load(); got != 1 {
 		t.Fatalf("shared dependency factory calls = %d, want 1", got)
 	}
-	if got := dependencyCleanupCalls.Load(); got != 2 {
-		t.Fatalf("shared dependency cleanup attempts during first Close = %d, want 2", got)
+	if got := dependencyCleanupCalls.Load(); got != 4 {
+		t.Fatalf("shared dependency cleanup attempts through first Close = %d, want 4", got)
 	}
 	if stats := manager.Stats(); stats.Entries != 1 || stats.FailedCleanup != 1 || stats.ActiveLeases != 0 {
 		t.Fatalf("manager stats after first Close = %+v, want only failed shared dependency retained", stats)
@@ -1349,8 +1359,8 @@ func TestResourceManagerCloseRetriesSharedDependencyOnLaterCloseWithoutRepeating
 	if got := secondPrimaryCleanupCalls.Load(); got != 1 {
 		t.Fatalf("second primary cleanup repeated during Close recovery = %d, want 1", got)
 	}
-	if got := dependencyCleanupCalls.Load(); got != 3 {
-		t.Fatalf("shared dependency cleanup attempts after recovery = %d, want 3", got)
+	if got := dependencyCleanupCalls.Load(); got != 5 {
+		t.Fatalf("shared dependency cleanup attempts after recovery = %d, want 5", got)
 	}
 	if stats := manager.Stats(); stats.Entries != 0 || stats.ActiveLeases != 0 || stats.FailedCleanup != 0 || stats.Releasing != 0 || !stats.Closed {
 		t.Fatalf("manager stats after second Close = %+v, want closed and fully drained", stats)
@@ -1464,8 +1474,8 @@ func TestResourceManagerDistinctPrimariesShareDependencyLease(t *testing.T) {
 	if got := dependencyFactoryCalls.Load(); got != 1 {
 		t.Fatalf("shared dependency factory calls = %d, want 1", got)
 	}
-	if stats := manager.Stats(); stats.ActiveLeases != 3 || stats.Entries != 3 {
-		t.Fatalf("stats with two primaries = %+v, want 3 leases across 3 entries", stats)
+	if stats := manager.Stats(); stats.ActiveLeases != 4 || stats.Entries != 3 {
+		t.Fatalf("stats with two primaries = %+v, want 4 leases across 3 entries (two primary leases and two shared-dependency references)", stats)
 	}
 	if err := first.Release(context.Background()); err != nil {
 		t.Fatal(err)
