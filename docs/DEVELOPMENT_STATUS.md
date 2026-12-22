@@ -1977,3 +1977,12 @@
 - The success case verifies the injected parent sync is invoked and retirement retry succeeds. The failure case renames/replaces the parent pathname during the injected sync, returns a sentinel error, and checks the adapter reports ambiguous durability while leaving the replacement parent untouched.
 - No production behavior change and no new test file. Test commit: `7666e669122635fa16233390264d0da17ded8cdd`; plan commit: `16a39484c241a044f1efbbd99795f569d895e0cd`.
 - Exact-HEAD gofmt, Linux/non-Linux compilation, focused/full tests, Race, Vet, Fuzz, Unicode, Runner-smoke and CI remain unverified. P10-2722: 2/3 (67%).
+
+
+## 2026-12-22 — P10-2723 WAL verified-exchange cleanup error propagation
+
+- Code review found `exchangeEntriesVerified` could suppress a deferred advisory-unlock error whenever the exchange/sync path already returned an error, and silently ignored close failures for its pinned precondition descriptors. Postcondition descriptor close errors were also discarded.
+- Added `exchangeEntriesVerifiedWithSync` as a narrow injectable durability seam; the public internal method continues to use the pinned directory descriptor sync. Cleanup now joins unlock and pinned-descriptor close errors with the primary failure, and checks postcondition close results.
+- Added a colocated Linux regression injecting a sync error after the atomic exchange and closing the pinned parent at that barrier to force unlock failure. It asserts `errors.Is` preserves the sync sentinel, both ambiguous-state and unlock diagnostics remain visible, and the exchange is not rolled back after an ambiguous sync failure.
+- Commits: implementation `9dd2ac2`; regression `2012529`; plan `fe4c03f`. No new test file.
+- Exact-HEAD gofmt, Linux/non-Linux compilation, focused/full tests, Race, Vet, Fuzz, Unicode, Runner-smoke and CI remain unverified. P10-2723: 3/4 (75%).
