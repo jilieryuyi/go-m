@@ -2658,3 +2658,10 @@
 - Important timeout diagnosis: Go's `-timeout 10s` applies to the whole package test binary, not individually to each test. The fact that the reported test is shown at 0s when the alarm fires is consistent with the package-wide 10-second deadline expiring as that test begins; the truncated stack does not prove the finalizer is deadlocked.
 - No Go tests or gofmt were executed in this GitHub editing session. CI results intentionally ignored; no pass is claimed. Next: run the finalizer test alone with a larger timeout and capture a complete stack if it still blocks.
 - P10-2812: 4/6 checkpoints complete (67%); fixture optimization committed, isolated execution pending.
+
+## 2026-12-22 — P10-2813 WAL reader multi-process test budget
+
+- Rechecked current main's ResourceManager test/source: the later cleanup callback explicitly fails on its first invocation; manager Close publishes closed state while holding the manager mutex and Stats refreshes the state after pool snapshots. The two reported assertions correspond to behavior already present in current source; avoid duplicating fixes without a current-source reproduction.
+- Optimized `TestWALReaderLeaseV1MultipleProcessesBlockRetention`: one lease is now owned by the parent test process and one by a child test process, preserving the two-process exclusion check while avoiding startup of two full Go test executables. The gate must still count both leases; retention must still reject active readers; both leases are released before completion. Commit: `b6b17f3451bb1621ecef94ac8c214e297bfb7efc`.
+- No Go tests or gofmt were run in this GitHub editing session. CI results are ignored and no pass is claimed. Next: execute the focused test and runtime package with a larger package-wide timeout on Windows; capture complete stack/process state if it still blocks.
+- P10-2813: 3/5 checkpoints complete (60%).
