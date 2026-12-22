@@ -2194,6 +2194,7 @@ func TestResourcePoolStatusValidationFailuresAreDeterministic(t *testing.T) {
 	pool.entries["bad-leases"] = &resourcePoolEntry{
 		key:   "bad-leases",
 		refs:  3,
+		cleanup: func(context.Context) error { return nil },
 		leases: map[uint64]resourceLeaseInfo{
 			99: {owner: "late"},
 			42: {owner: "early"},
