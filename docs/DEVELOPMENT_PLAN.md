@@ -3115,3 +3115,12 @@
 - [x] Add regression coverage to the existing WAL retention Finalizer test file for successful cleanup and injected root-sync failure.
 - [ ] Run gofmt, focused Finalizer tests, Linux/non-Linux builds, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
 - Status: implementation and regression committed; 3/4 checkpoints complete (75%). Executable validation remains pending.
+
+
+## P10-2726 — Verify source absence before idempotent WAL rename recovery (2026-12-22)
+
+- [x] Do not interpret every `ENOENT` from source-to-quarantine rename as proof that the selected WAL segment is already absent.
+- [x] Recheck the original source path; accept the idempotent no-op only when it is actually absent and quarantine cleanup plus WAL-root sync succeeded.
+- [x] Preserve rename and source-inspection diagnostics, and add grouped regression cases for source-present/source-absent and root-sync failure.
+- [ ] Run gofmt, focused Finalizer tests, Linux/non-Linux builds, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
+- Status: implementation and regression committed; 3/4 checkpoints complete (75%). Executable validation remains pending.
