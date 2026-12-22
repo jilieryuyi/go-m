@@ -2017,3 +2017,10 @@
 - Found a TOCTOU gap: after verified WAL content read, the source is re-Lstat'ed before quarantine. If it vanished in this interval, the old branch silently continued without checking whether the inode had instead moved into quarantine.
 - The recheck ENOENT branch now invokes `recoverQuarantinedWALRetentionSegmentV1`, which preflights candidate ambiguity and verifies quarantined content against immutable size and SHA-256. Recovery errors stop finalization.
 - Commit: `3439a60`. P10-2727: 2/4 (50%). Deterministic branch-specific regression and executable tests/CI remain pending.
+
+
+## 2026-12-22 — P10-2727 deterministic final-recheck race regression
+
+- Added `finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsAndLstatV1` as a narrow internal test seam. The existing `WithOpsV1` wrapper preserves call compatibility and supplies `os.Lstat` in production.
+- Added `TestWALRetentionFinalizeV1RecoversSourceMovedAfterVerifiedReadBeforeIdentityRecheck` in the existing Finalizer test file. It deterministically moves the verified source inode into a quarantine directory from the injected final `Lstat`, returns `ENOENT`, and verifies the existing recovery path validates/removes the inode and advances the intent to Committed.
+- Commits: `b0e2871` seam; `da9398c` regression. P10-2727: 3/4 (75%). Formatting and executable tests/CI remain unverified.
