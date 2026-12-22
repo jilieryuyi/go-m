@@ -94,11 +94,17 @@ func TestWALRetentionFinalizeV1ReleasesLocksOnceWhenReaderIsActive(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	lease, err := AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(dir)
+	lease, err := acquireFileResourceRecoveryTaskConsumerWALReaderLeaseWithSyncV1(dir, func(string) error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(ctx, dir, store)
+	lockOps := defaultFileResourceRecoveryTaskConsumerWALLockOpsV1()
+	lockOps.syncDirectory = func(string) error { return nil }
+	absolute, err := filepath.Abs(dir)
+	if err != nil { t.Fatal(err) }
+	err = finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsAndLstatV1(
+		ctx, dir, store, os.Rename, os.Remove, func(string) error { return nil }, nil, os.Lstat, lockOps,
+	)
 	if !errors.Is(err, ErrResourceRecoveryTaskConsumerWALActiveReadersV1) {
 		t.Fatalf("finalizer with active reader returned %v", err)
 	}
