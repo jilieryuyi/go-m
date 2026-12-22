@@ -1397,14 +1397,10 @@ func genericUnificationTypeMismatchPath(pattern, actual Type, path string) strin
 		for ; n != nil; n = n.parent {
 			parts = append(parts, n.segment)
 		}
-		out := ""
-		for i := len(parts) - 1; i >= 0; i-- {
-			if out != "" {
-				out += "."
-			}
-			out += parts[i]
+		for i, j := 0, len(parts)-1; i < j; i, j = i+1, j-1 {
+			parts[i], parts[j] = parts[j], parts[i]
 		}
-		return out
+		return strings.Join(parts, ".")
 	}
 	root := &pathNode{segment: path}
 	stack := []task{{pattern, actual, root}}
