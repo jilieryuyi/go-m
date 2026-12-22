@@ -1384,3 +1384,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 
 
 - CI follow-up: workflow run `50931215352` for the preceding docs head was cancelled with an empty job list; final HEAD `34f4f939e70000163d1aa3f3adfbc5b9e5583774` had no push run at inspection time. Compilation and test status remain unverified.
+
+
+## 2026-12-22 — WAL pinned-parent sync hardening
+
+- Linux retirement now syncs the pinned parent descriptor after the injected path-based barrier, preventing parent-path replacement from redirecting the final durability sync; close failures are propagated.
+- Added a colocated Linux regression for parent-path replacement during the barrier.
+- Commits: `a759340`, `fe0fc72`. Exact-head Go workflow `50931405277` is pending with no jobs currently exposed; validation remains outstanding.
