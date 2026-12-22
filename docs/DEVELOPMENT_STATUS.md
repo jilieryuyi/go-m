@@ -2681,3 +2681,11 @@
 - Optimized the shared WAL rotation cleanup fixture to write only the final Committed intent snapshot once, instead of invoking three sequential atomic phase publications. The production transition/durability behavior remains covered by dedicated intent writer tests. Commit: `f54b23618807562a8ede80d6b10fb3a5fb6f7cec`.
 - No Go runner/gofmt available in this GitHub editing session. No tests claimed as passing; CI ignored. Next: isolated focused tests with larger timeout and exact-HEAD reconciliation if failures persist.
 - P10-2815: 3/5 checkpoints complete (60%).
+
+## 2026-12-22 — P10-2816 recurring ResourceManager reports and package timeout audit
+
+- Current main still contains the exact in-flight reservation check in `Validate`; the test's `app/service` node has reservation=1 and committed=false, so it is accepted when the pool has not yet been created.
+- Current `Close` sets `m.closed=true` while holding `m.mu` in both the normal and busy-gate paths before any return. `Stats` refreshes Closed under the same mutex after collecting pool snapshots. The reported assertion (Close returns nil before Closed) does not match this source.
+- The WAL lifecycle-reader test is a sequential refusal test: reader marker causes early return; after marker removal, a pre-existing rotation lock causes contention refusal. Its stack showing `(0s)` under `-timeout 10s` can simply mean the package-wide timeout expired as this test began, after preceding runtime tests consumed the 10-second budget. It does not prove a hang in this test.
+- No production code changed without a reproducible defect. Recommended diagnosis: run each named test with `-timeout 60s`, then `go test ./runtime -count=1 -timeout 2m`; capture exact HEAD/status and line excerpts if ResourceManager failures persist.
+- Go execution/gofmt unavailable here; no pass claimed; CI ignored. P10-2816: 3/5 checkpoints (60%).
