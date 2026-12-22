@@ -4169,3 +4169,14 @@
 - [ ] Run `go test ./... -count=1 -v -timeout 10s` on the synchronized Windows checkout.
 - Status: compile-diagnostic source fix committed; test execution pending (3/4, 75%).
 - Commit: `a28c429e`.
+
+## P10-2865 — Repeated stale WAL cleanup compile diagnostic (2026-12-22)
+
+- [x] Re-fetch the current main version of `runtime/resource_scheduler_consumer_coordination_wal_rotation_cleanup_v1_test.go` after the same compiler diagnostic was reported again.
+- [x] Verify line 344 is now the cleanup record declaration; the invalid `activeCreationToken := intent.ActiveCreationToken` statement is absent from the manifest-binding test.
+- [x] Verify the declaration/use remain only in the intended convergence test at lines 760 and 767.
+- [x] Confirm no further source edit is warranted for this exact diagnostic; repeating the patch would create unnecessary churn.
+- [ ] Synchronize the Windows checkout to the corrected main commit and provide `git rev-parse HEAD` if the diagnostic persists.
+- [ ] Re-run `go test ./... -count=1 -v -timeout 10s` after synchronization.
+- Status: main source verified corrected; local checkout mismatch suspected, execution pending (4/6, 67%).
+- Relevant code commit: `a28c429e`; verification blob: `a311e5e0`.
