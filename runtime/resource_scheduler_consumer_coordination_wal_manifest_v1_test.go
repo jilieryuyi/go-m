@@ -940,7 +940,7 @@ func TestWALManifestV1LockReleasePropagatesHandleCloseError(t *testing.T) {
 	}
 }
 
-func TestWALManifestV1LockReleaseJoinsRemovalAndHandleCloseErrors(t *testing.T) {
+func TestWALManifestV1LockReleaseDoesNotRemoveAfterHandleCloseError(t *testing.T) {
 	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(t.TempDir(), "wal.manifest.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -953,14 +953,20 @@ func TestWALManifestV1LockReleaseJoinsRemovalAndHandleCloseErrors(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	removeErr := errors.New("injected lock removal failure")
 	closeErr := errors.New("injected lock handle close failure")
-	got := releaseWALManifestLockV1(lockPath, ownedInfo, func() error { return closeErr }, func(string) error { return removeErr })
-	if !errors.Is(got, removeErr) || !errors.Is(got, closeErr) {
-		t.Fatalf("removal and close errors not both preserved: %v", got)
+	removeCalls := 0
+	got := releaseWALManifestLockV1(lockPath, ownedInfo, func() error { return closeErr }, func(string) error {
+		removeCalls++
+		return nil
+	})
+	if !errors.Is(got, closeErr) {
+		t.Fatalf("lock handle close error not preserved: %v", got)
+	}
+	if removeCalls != 0 {
+		t.Fatalf("lock directory removal called %d times after close failure, want 0", removeCalls)
 	}
 	if info, err := os.Stat(lockPath); err != nil || !info.IsDir() {
-		t.Fatalf("lock directory unexpectedly removed: info=%v err=%v", info, err)
+		t.Fatalf("lock directory should remain after close failure: info=%v err=%v", info, err)
 	}
 }
 
@@ -1141,6 +1147,7 @@ func TestWALManifestLoadRejectsPathReplacementBetweenLstatAndOpen(t *testing.T) 
 	dir := t.TempDir()
 	path := filepath.Join(dir, "manifest.json")
 	replacementPath := filepath.Join(dir, "replacement.json")
+	displacedPath := filepath.Join(dir, "displaced-original.json")
 	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path)
 	if err != nil {
 		t.Fatal(err)
@@ -1163,10 +1170,12 @@ func TestWALManifestLoadRejectsPathReplacementBetweenLstatAndOpen(t *testing.T) 
 	store.openManifestFile = func(openPath string) (resourceRecoveryTaskConsumerWALManifestReaderV1, error) {
 		// Simulate another actor replacing the pathname after loadUnlocked's
 		// Lstat but before Open resolves it.
-		// Windows does not consistently allow Rename to replace an existing
-		// destination. Remove the old directory entry inside this deterministic
-		// Lstat/Open seam, then install the replacement before Open resolves it.
-		if err := os.Remove(openPath); err != nil {
+		// Keep the original inode alive under another name while installing
+		// the replacement. This prevents rapid file-ID reuse from making the
+		// replacement appear identical to the object observed by Lstat.
+		// Renaming aside also works on Windows, where Rename cannot replace
+		// an existing destination.
+		if err := os.Rename(openPath, displacedPath); err != nil {
 			return nil, err
 		}
 		if err := os.Rename(replacementPath, openPath); err != nil {
