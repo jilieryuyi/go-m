@@ -320,7 +320,21 @@ func RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(
 	ctx context.Context,
 	directory string,
 	store *FileResourceRecoveryTaskConsumerWALManifestStoreV1,
+) error {
+	return runFileResourceRecoveryTaskConsumerWALRotationCleanupWithDirectorySyncV1(
+		ctx, directory, store, syncResourceRecoveryTaskConsumerWALDirectoryV1,
+	)
+}
+
+// runFileResourceRecoveryTaskConsumerWALRotationCleanupWithDirectorySyncV1
+// keeps the directory durability boundary injectable for focused tests.
+func runFileResourceRecoveryTaskConsumerWALRotationCleanupWithDirectorySyncV1(
+	ctx context.Context,
+	directory string,
+	store *FileResourceRecoveryTaskConsumerWALManifestStoreV1,
+	syncDirectory func(string) error,
 ) (retErr error) {
+	if syncDirectory == nil { return fmt.Errorf("nil WAL rotation cleanup directory sync") }
 	if ctx == nil { return fmt.Errorf("nil WAL rotation cleanup executor context") }
 	if err := ctx.Err(); err != nil { return err }
 	if directory == "" || store == nil { return fmt.Errorf("WAL rotation cleanup directory and Manifest store are required") }
@@ -376,7 +390,7 @@ func RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(
 		// If the sidecar is already absent, this is the crash-replay window
 		// after unlink and before phase advancement. The tombstone is the
 		// durable authority for completing the directory barrier.
-		if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(absolute); err != nil {
+		if err := syncDirectory(absolute); err != nil {
 			return fmt.Errorf("%w: sync WAL directory after ownership sidecar unlink: %w", ErrResourceRecoveryTaskConsumerWALRotationCleanupDurabilityUncertainV1, err)
 		}
 		record.Phase = ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1
@@ -393,7 +407,7 @@ func RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("inspect ownership sidecar after SidecarRemoved: %w", err)
 		}
-		return syncResourceRecoveryTaskConsumerWALDirectoryV1(absolute)
+		return syncDirectory(absolute)
 
 	default:
 		return fmt.Errorf("unsupported WAL rotation cleanup phase %q", record.Phase)
