@@ -15,6 +15,24 @@ import (
 // durable intent, verifies the fence marker exists, then performs the same
 // cross-instance manifest lock and atomic generation CAS as ordinary writes.
 // It deliberately does not remove files.
+// validateWALRetentionAnchorProofBindingV1 keeps the immutable Anchor bound
+// to the exact WAL file identity and prefix digest established by verification.
+// Legacy intents without an Anchor remain supported.
+func validateWALRetentionAnchorProofBindingV1(
+	anchor ResourceRecoveryTaskConsumerWALRetentionAnchorV1,
+	proof ResourceRecoveryTaskConsumerWALRetentionProofV1,
+) error {
+	if anchor.Version == 0 {
+		return nil
+	}
+	if anchor.WALPrefixHash != proof.WALPrefixHash ||
+		anchor.WALInstanceID != proof.WALInstanceID ||
+		anchor.WALPath != proof.WALPath {
+		return fmt.Errorf("WAL retention Anchor does not match the verified proof file identity and prefix digest")
+	}
+	return nil
+}
+
 func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) CompareAndSwapRetention(
 	ctx context.Context,
 	expectedGeneration uint64,
@@ -45,15 +63,10 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) CompareAndSwapReten
 		proof.ProofHash != intent.ProofHash {
 		return fmt.Errorf("WAL retention proof does not match immutable intent evidence")
 	}
-	// New retention transactions persist the verified WAL file identity in
-	// the Anchor. Re-bind it here rather than trusting that the caller built
-	// the Anchor from this exact proof.
-	if intent.Anchor.Version != 0 {
-		if intent.Anchor.WALPrefixHash != proof.WALPrefixHash ||
-			intent.Anchor.WALInstanceID != proof.WALInstanceID ||
-			intent.Anchor.WALPath != proof.WALPath {
-			return fmt.Errorf("WAL retention Anchor does not match the verified proof file identity and prefix digest")
-		}
+	// Re-bind the persisted Anchor to the exact verified WAL proof before
+	// acquiring locks or touching the manifest.
+	if err := validateWALRetentionAnchorProofBindingV1(intent.Anchor, proof); err != nil {
+		return err
 	}
 	var selectedFrames uint64
 	for _, segment := range intent.Segments {
