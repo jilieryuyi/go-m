@@ -338,6 +338,50 @@ func TestFileWALAtSequenceV1RejectsFramesBeforeSegmentBoundary(t *testing.T) {
 }
 
 
+func TestWALIdentityRetriesDirectorySyncAfterFailedCreate(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "events.wal")
+	injected := errors.New("injected identity directory sync failure")
+	var syncCalls int
+	wal := &FileResourceRecoveryTaskConsumerWALV1{
+		path: path,
+		syncDirectory: func(string) error {
+			syncCalls++
+			return injected
+		},
+	}
+	if err := wal.loadOrCreateIdentityLocked(); !errors.Is(err, injected) {
+		t.Fatalf("initial identity creation error=%v, want injected directory sync failure", err)
+	}
+	identityPath := path + ".identity"
+	if _, err := os.Stat(identityPath); err != nil {
+		t.Fatalf("identity sidecar should remain after directory sync failure: %v", err)
+	}
+	if wal.instanceID != "" {
+		t.Fatalf("identity was published before directory durability: %q", wal.instanceID)
+	}
+
+	wal.syncDirectory = func(dir string) error {
+		syncCalls++
+		return syncResourceRecoveryTaskConsumerWALDirectoryV1(dir)
+	}
+	if err := wal.loadOrCreateIdentityLocked(); err != nil {
+		t.Fatalf("retry did not re-establish identity directory durability: %v", err)
+	}
+	if syncCalls != 2 {
+		t.Fatalf("identity directory sync calls=%d, want 2", syncCalls)
+	}
+	if wal.instanceID == "" {
+		t.Fatal("successful retry did not publish the persisted identity")
+	}
+	data, err := os.ReadFile(identityPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSuffix(string(data), "\n"); got != wal.instanceID {
+		t.Fatalf("persisted identity=%q, published identity=%q", got, wal.instanceID)
+	}
+}
+
 func TestFileResourceRecoveryTaskConsumerWALV1RejectsOversizedIdentitySidecar(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "events.wal")
 	wal, err := OpenFileResourceRecoveryTaskConsumerWALV1(path)
