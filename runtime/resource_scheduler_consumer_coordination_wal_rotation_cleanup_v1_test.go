@@ -680,12 +680,6 @@ func TestWALCleanupRetirementSubprocessHelperV1(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if os.Getenv("GO_M_WAL_CLEANUP_RETIRE_HELPER_MODE") == "replay-prepared" {
-		if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
-			t.Fatal(err)
-		}
-		return
-	}
 	// Competing retirement actors serialize on the same exclusive O_EXCL
 	// fences, so a losing process must retry instead of failing outright.
 	var fence *fileResourceRecoveryTaskConsumerWALLockV1
