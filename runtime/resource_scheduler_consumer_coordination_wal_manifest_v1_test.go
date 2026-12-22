@@ -1190,9 +1190,16 @@ func TestWALManifestLoadRejectsPathReplacementBetweenLstatAndOpen(t *testing.T) 
 		if err := os.Rename(replacementPath, openPath); err != nil {
 			return nil, err
 		}
+		// Capture identity from the installed pathname, not from the
+		// pre-rename replacement handle. Windows-compatible filesystems may
+		// expose unstable file IDs for metadata captured before a rename.
+		openedInfo, statErr := os.Lstat(openPath)
+		if statErr != nil {
+			return nil, statErr
+		}
 		return &fakeWALManifestReaderV1{
 			reader: bytes.NewReader(replacement),
-			info: replacementInfo,
+			info: openedInfo,
 		}, nil
 	}
 	if _, err := store.loadUnlocked(); err == nil || !strings.Contains(err.Error(), "changed identity while opening") {
