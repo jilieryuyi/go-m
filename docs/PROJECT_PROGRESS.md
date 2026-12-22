@@ -1974,3 +1974,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - The two visible 10s timeouts are not yet diagnosed as individual hangs: Go's timeout applies to the entire package test binary, and each reported test had been running for `(0s)` when the package alarm fired. Re-run each independently with a longer timeout before changing waiter/SCC code.
 - Two additional failures are omitted from the report. No tests/gofmt/vet/race were run in this GitHub-only session; no passing result claimed. CI ignored.
 - P10-2969: production fix committed 1/1; focused equality verification 0/2; waiter timeout classification 1/1 and focused verification 0/1; SCC timeout classification 1/1 and focused verification 0/1; omitted failures 0/2; full suite 0/1.
+
+## 2026-12-22 — P10-2970 Group M callback dispatch correction
+
+- Fixed the streaming Group M aggregation replay: its callback was an M Closure dispatched through the generic host helper, which ran the ordinary post-callback cancellation check before Group could save the callback result. Switched the call site to the existing M-specific budgeted helper, which uses the completion-boundary closure path under Group's cancellation deferral.
+- Nested TransformColumns already uses the M-specific scoped helper and commits the cell value plus field cursor before restoring cancellation. TransformRows and validating iterator wrappers preserve transient cancellation. Root cause for its repeated callback remains unresolved; next inspect iterator identity and Close lifecycle between demands.
+- WAL destination-alias rejection appears to close the opened temp file and leave the actual fixture temp path intact; a subtest reported as `(0s)` at the package-wide 10s timeout does not prove a subtest hang. Isolated run still required.
+- Three failures remain undisclosed. No Go tests/gofmt/vet/race run in this GitHub-only session; no pass claimed. CI ignored.
+- P10-2970: Group dispatch fix committed 1/1; Group focused verification 0/1; TransformColumns root cause 0/1 and focused verification 0/1; WAL isolated verification 0/1; omitted failures 0/3; full suite 0/1.
