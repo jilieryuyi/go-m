@@ -3046,3 +3046,14 @@ The reconciliation test already injected no-op directory sync for the Manifest s
 M callback investigation remains incomplete. The direct callback state machines retain their returned values, while cancellation still surfaces from a nested expression thunk before the closure result reaches the iterator checkpoint. The current context deferral is intentionally not inherited by arbitrary thunks. A production fix still requires marking the precise expression thunk owned by the callback boundary; no broad Force bypass was added.
 
 No local Go execution or gofmt was available. The focused WAL test and full Windows suite remain unverified. CI ignored.
+
+
+## 2026-12-22 — P10-2946 WAL retention retry test isolation
+
+Latest report: the two M callback replay failures persist. The visible WAL timeout moved to `TestWALRetentionFinalizeV1RecoversInjectedUnlinkAndDirectorySyncFailures/quarantine_directory_cleanup`.
+
+The fault-injection test's successful `syncDir` path still called the real directory-sync implementation. The quarantine cleanup failure occurs after a successful sync of the quarantine directory, so the test entered platform-specific directory fsync despite intending to exercise retry-state transitions. Changed the existing test hook to no-op successful syncs (retaining the injected sync error case), and changed restart retry to call the same finalizer with injected no-op sync. This keeps the fault/recovery state machine under test while dedicated durability tests retain real filesystem sync coverage.
+
+No production WAL behavior changed. The M callback root remains: callback body expression thunks are evaluated under the host context and `Thunk.Force` deliberately discards their successful result if cancellation wins before publication. The capability must be scoped to the callback's own body evaluation, not arbitrary lazy fields or argument thunks. No speculative runtime change made.
+
+No local Go execution or gofmt was available; focused and full Windows tests remain unverified. CI ignored.
