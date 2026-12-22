@@ -1519,6 +1519,7 @@ func TestWALManifestWriteAtomicJoinsMissingTempPathAndCloseFailures(t *testing.T
 			closeErr: closeErr,
 		}, nil
 	}
+	store.renameFile = os.Rename
 	store.removeFile = func(path string) error {
 		removeCalls++
 		return os.Remove(path)
