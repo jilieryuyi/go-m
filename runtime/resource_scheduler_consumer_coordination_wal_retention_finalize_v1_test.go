@@ -879,10 +879,15 @@ func TestWALRetentionFinalizeV1CommittedRetryRequiresMatchingAnchor(t *testing.T
 				}},
 				CreatedAt: now, UpdatedAt: now,
 			}
-			if err := SaveFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, dir, anchor); err != nil { t.Fatal(err) }
-			if err := saveWALRetentionFinalizeTestIntentV1(t, ctx, dir, intent); err != nil { t.Fatal(err) }
-
+			// This test exercises committed-retry validation, not the anchor
+			// writer's atomic-publication contract (covered by anchor tests).
+			// Write the already-validated fixture directly so five subtests do
+			// not each pay for an unrelated temp-file and directory-sync cycle.
+			anchorData, err := json.Marshal(anchor)
+			if err != nil { t.Fatal(err) }
 			anchorPath := filepath.Join(dir, ".wal-retention.anchor.json")
+			if err := os.WriteFile(anchorPath, anchorData, 0600); err != nil { t.Fatal(err) }
+			if err := saveWALRetentionFinalizeTestIntentV1(t, ctx, dir, intent); err != nil { t.Fatal(err) }
 			switch mode {
 			case "missing":
 				if err := os.Remove(anchorPath); err != nil { t.Fatal(err) }
