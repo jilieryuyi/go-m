@@ -2135,3 +2135,11 @@
 - Made replacement ownership validation deterministic across Windows/compatibility filesystems: the injected Lstat seam reports a distinct, concurrently existing file identity after replacing the temp path, avoiding reliance on file-ID reuse after rename. Assertions continue to require zero publication/owner rename and preservation of replacement bytes.
 - Added `readWALRetentionAnchorBytesWithLimitV1` for bounded-reader testing; the production wrapper still enforces the 16 MiB limit. Tests now use a 5-byte injected cap for declared size, growth-by-one, and exact-boundary checks, avoiding a needless 16 MiB allocation.
 - No new test files. Local Go execution is unavailable through this GitHub editing session; no test pass is claimed. CI results are intentionally ignored.
+
+
+## 2026-12-22 — P10-2743 WAL identity/lock and deep mismatch-path regressions
+
+- Added a per-call Lstat seam to the WAL identity sidecar post-read validator. The replacement regression now supplies a distinct, simultaneously existing file identity after replacing the pathname, so it tests the same identity rejection without relying on immediate file-ID allocation behavior after unlink/rename.
+- Made the lifecycle-gate release fixture count the release callback itself, not just gate acquisition. The production branch now stores the release result exactly once and wraps that captured error while cleaning up the owned descriptor/path. The test asserts one acquisition and one release.
+- Replaced repeated `want += ".item"` concatenation in the 20,000-level generic mismatch path test with `"type" + strings.Repeat(".item", depth)`, preserving expected semantics while avoiding quadratic test setup.
+- No new test files. Local Go execution is unavailable through this GitHub editing session; no passing result is claimed. CI results are intentionally ignored.
