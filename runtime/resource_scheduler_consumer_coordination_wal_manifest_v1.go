@@ -146,6 +146,10 @@ type FileResourceRecoveryTaskConsumerWALManifestStoreV1 struct {
 	removeFile func(string) error
 	removeLock func(string) error
 	openManifestFile func(string) (resourceRecoveryTaskConsumerWALManifestReaderV1, error)
+	// sameFile permits deterministic identity-race tests on filesystems whose
+	// FileInfo identity snapshots are unstable across rename operations.
+	// Production stores leave it nil and use os.SameFile.
+	sameFile func(os.FileInfo, os.FileInfo) bool
 	// pendingDurability records that this instance completed a rename but its
 	// directory flush failed. A later locked directory sync of the current
 	// manifest (possibly installed by another store instance) resolves it.
@@ -430,7 +434,9 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) loadUnlocked() (Res
 		primaryErr := fmt.Errorf("stat opened WAL manifest: %w", statErr)
 		return ResourceRecoveryTaskConsumerWALManifestV1{}, errors.Join(primaryErr, file.Close())
 	}
-	if !opened.Mode().IsRegular() || !os.SameFile(before, opened) {
+	sameFile := s.sameFile
+	if sameFile == nil { sameFile = os.SameFile }
+	if !opened.Mode().IsRegular() || !sameFile(before, opened) {
 		primaryErr := fmt.Errorf("WAL manifest path changed identity while opening")
 		return ResourceRecoveryTaskConsumerWALManifestV1{}, errors.Join(primaryErr, file.Close())
 	}
