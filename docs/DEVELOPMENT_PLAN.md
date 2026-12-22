@@ -3966,3 +3966,11 @@
 - [ ] Use the new diagnostics on the exact failing local checkout to establish whether the reported failures come from a stale local main revision or an actual lease/accounting transition defect. Do not weaken active-lease protection or change production lifecycle code without reproduction evidence.
 - [ ] Run focused ResourceManager and WAL retention finalizer tests plus the full Go test command locally. Go execution is unavailable in this editing session; no test pass is claimed. Ignore CI.
 - Status: WAL timeout isolation and ResourceManager diagnostic assertions committed; production root cause and executable validation pending (2/4, 50%).
+
+## P10-2845 — WAL rotation intent fixture timeout and ResourceManager checkout reconciliation (2026-12-22)
+
+- [x] Make `testWALRotationIntentV1` construct a valid sealed-segment fixture directly from encoded frames and write the fixture bytes without invoking the production directory-fsync path. Keep actual sealed-segment durability covered by its dedicated tests; directory-failure subtests now reach their injected `open`/sync/close operations deterministically.
+- [x] Compare reported ResourceManager failure locations with current `main`: current main's dependency failure assertion includes expanded stats/graph/audit diagnostics and the shared-dependency Close assertion is at a later line. The supplied output lacks those diagnostics and reports the earlier line locations, indicating the local test run is not using the latest committed test source.
+- [ ] Re-run the two ResourceManager tests after syncing the local checkout to latest `main` (at minimum commit `7126eb541f2ec2f317690392c0c54e876e399803`, including the diagnostic test commit `52b0a7379d3c76b23aa89309e2d6d98bf8736414)); use the expanded failure snapshot before considering a production lifecycle change.
+- [ ] Run focused WAL intent and ResourceManager tests, then `go test ./... -count=1 -v -timeout 10s`. Go execution is unavailable in this editing session; no pass is claimed. Ignore CI.
+- Status: deterministic WAL fixture committed and checkout mismatch identified; ResourceManager production root cause remains unconfirmed (2/4, 50%).
