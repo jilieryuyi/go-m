@@ -516,6 +516,18 @@ func TestClearCommittedWALRotationIntentRemoveFailurePreservesIntent(t *testing.
 	dir := t.TempDir()
 	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "wal.manifest.json"))
 	if err != nil { t.Fatal(err) }
+	// This test isolates the intent unlink failure, not Manifest directory
+	// durability. Keep both Manifest directory barriers deterministic on
+	// Windows; their real durability behavior is covered by dedicated tests.
+	store.syncDirectory = func(string) error { return nil }
+	store.lockDirectorySync = func(string) error { return nil }
+	setupOps := defaultWALRotationIntentFileOpsV1()
+	setupOps.openDir = func(string) (walRotationIntentDirectoryV1, error) {
+		return walRotationIntentTestDirectoryV1{}, nil
+	}
+	saveIntent := func(next ResourceRecoveryTaskConsumerWALRotationIntentV1) error {
+		return saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, next, setupOps)
+	}
 	source, err := store.Load(ctx)
 	if err != nil { t.Fatal(err) }
 	intent := testWALRotationIntentV1(t)
@@ -537,13 +549,13 @@ func TestClearCommittedWALRotationIntentRemoveFailurePreservesIntent(t *testing.
 	if err != nil { t.Fatal(err) }
 	if err := store.CompareAndSwap(ctx, source.Generation, target); err != nil { t.Fatal(err) }
 	intent.Phase = ResourceRecoveryTaskConsumerWALRotationPreparedV1
-	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	if err := saveIntent(intent); err != nil { t.Fatal(err) }
 	intent.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
 	intent.UpdatedAt = intent.CreatedAt.Add(time.Second)
-	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	if err := saveIntent(intent); err != nil { t.Fatal(err) }
 	intent.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
 	intent.UpdatedAt = intent.CreatedAt.Add(2*time.Second)
-	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	if err := saveIntent(intent); err != nil { t.Fatal(err) }
 
 	path := filepath.Join(dir, ".wal-rotation.intent.json")
 	before, err := os.ReadFile(path)
