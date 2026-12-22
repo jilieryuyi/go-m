@@ -654,6 +654,17 @@ func TestWALCleanupRetirementSubprocessHelperV1(t *testing.T) {
 	if dir == "" {
 		return
 	}
+	ctx := context.Background()
+	if os.Getenv("GO_M_WAL_CLEANUP_RETIRE_HELPER_MODE") == "replay-prepared" {
+		store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "wal.manifest.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
 	readyPath := os.Getenv("GO_M_WAL_CLEANUP_RETIRE_HELPER_READY")
 	if readyPath == "" {
 		t.Fatal("missing subprocess ready path")
@@ -665,7 +676,6 @@ func TestWALCleanupRetirementSubprocessHelperV1(t *testing.T) {
 	if _, err := io.ReadFull(os.Stdin, release[:]); err != nil {
 		t.Fatalf("wait for parent release: %v", err)
 	}
-	ctx := context.Background()
 	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "wal.manifest.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -858,47 +868,14 @@ func TestWALCleanupPreparedTombstoneReplaysInFreshProcessV1(t *testing.T) {
 	if err := os.Remove(ownerPath); err != nil {
 		t.Fatal(err)
 	}
-	readyPath := filepath.Join(dir, "restart-child.ready")
 	cmd := exec.Command(os.Args[0], "-test.run=^TestWALCleanupRetirementSubprocessHelperV1$")
 	cmd.Env = append(os.Environ(),
 		"GO_M_WAL_CLEANUP_RETIRE_HELPER_DIR="+dir,
-		"GO_M_WAL_CLEANUP_RETIRE_HELPER_READY="+readyPath,
 		"GO_M_WAL_CLEANUP_RETIRE_HELPER_MODE=replay-prepared",
 	)
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	stdin, err := cmd.StdinPipe()
+	output, err := cmd.CombinedOutput()
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	ticker := time.NewTicker(5 * time.Millisecond)
-	defer ticker.Stop()
-	timeout := time.NewTimer(10 * time.Second)
-	defer timeout.Stop()
-	for {
-		if _, err := os.Stat(readyPath); err == nil {
-			break
-		}
-		select {
-		case <-ticker.C:
-		case <-timeout.C:
-			_ = stdin.Close()
-			_ = cmd.Process.Kill()
-			_ = cmd.Wait()
-			t.Fatal("restart subprocess did not reach readiness barrier")
-		}
-	}
-	if _, err := stdin.Write([]byte{1}); err != nil {
-		t.Fatal(err)
-	}
-	if err := stdin.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := cmd.Wait(); err != nil {
-		t.Fatalf("fresh-process cleanup replay failed: %v; stdout=%s stderr=%s", err, stdout.String(), stderr.String())
+		t.Fatalf("fresh-process cleanup replay failed: %v; output=%s", err, output)
 	}
 	if _, err := os.Lstat(ownerPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("fresh-process replay changed unexpected sidecar state: %v", err)
@@ -914,7 +891,6 @@ func TestWALCleanupPreparedTombstoneReplaysInFreshProcessV1(t *testing.T) {
 		t.Fatalf("parent replay after subprocess completion failed: %v", err)
 	}
 }
-
 
 func TestRetireCompletedWALRotationCleanupV1ResyncsAfterUncertainUnlink(t *testing.T) {
 	ctx := context.Background()
