@@ -155,7 +155,16 @@ func readWALRetentionAnchorBytesWithLimitV1(reader io.Reader, declaredSize, maxB
 }
 
 func validateWALRetentionAnchorEncodedSizeV1(data []byte) error {
-	if int64(len(data)) > resourceRecoveryTaskConsumerWALRetentionAnchorMaxBytesV1 {
+	return validateWALRetentionAnchorEncodedSizeWithLimitV1(data, resourceRecoveryTaskConsumerWALRetentionAnchorMaxBytesV1)
+}
+
+// The limit-parameterized helper keeps boundary tests small while exercising
+// the exact same encoded-length check used by persistence.
+func validateWALRetentionAnchorEncodedSizeWithLimitV1(data []byte, maxBytes int64) error {
+	if maxBytes < 0 {
+		return fmt.Errorf("WAL retention anchor size limit is negative")
+	}
+	if int64(len(data)) > maxBytes {
 		return fmt.Errorf("WAL retention anchor exceeds maximum size")
 	}
 	return nil
