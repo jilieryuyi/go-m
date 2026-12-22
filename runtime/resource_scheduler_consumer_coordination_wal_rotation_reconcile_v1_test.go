@@ -40,6 +40,16 @@ func prepareWALRotationReconciliationFixtureV1(t *testing.T, dir string) (
 	if err := store.writeAtomic(NewResourceRecoveryTaskConsumerWALManifestV1()); err != nil {
 		t.Fatalf("initialize reconciliation fixture Manifest: %v", err)
 	}
+	// Intent publication is also part of this classification fixture. Keep
+	// its atomic temp-file/rename path real while isolating directory fsync,
+	// which is exercised by the dedicated durability tests.
+	intentOps := defaultWALRotationIntentFileOpsV1()
+	intentOps.openDir = func(string) (walRotationIntentDirectoryV1, error) {
+		return walRotationIntentTestDirectoryV1{}, nil
+	}
+	saveIntent := func(next ResourceRecoveryTaskConsumerWALRotationIntentV1) error {
+		return saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, next, intentOps)
+	}
 	source, err := store.Load(ctx)
 	if err != nil { t.Fatal(err) }
 	intent := testWALRotationIntentV1(t)
@@ -60,7 +70,7 @@ func prepareWALRotationReconciliationFixtureV1(t *testing.T, dir string) (
 	intent.TargetManifestHash, err = WALManifestDigestV1(target)
 	if err != nil { t.Fatal(err) }
 	intent.Phase = ResourceRecoveryTaskConsumerWALRotationPreparedV1
-	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	if err := saveIntent(intent); err != nil { t.Fatal(err) }
 	return store, intent, source, target
 }
 
