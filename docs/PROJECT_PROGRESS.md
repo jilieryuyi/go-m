@@ -1966,3 +1966,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Inspected Windows WAL coordination: non-Linux lifecycle gate is no-op, O_EXCL lock release closes before unlink and revalidates identity; manifest locks are per-operation. No proven lock inversion from visible source; full goroutine frames remain required.
 - No tests, gofmt, vet, or race run; no passing result claimed. CI ignored.
 - P10-2968: source ownership/checkpoint inspection 4/4; M root cause 0/1; WAL wait-frame isolation 0/1; omitted failures 0/3; fixes 0/3; focused verification 0/3; full suite 0/1.
+
+## 2026-12-22 — P10-2969 equality cleanup panic ownership fix
+
+- Fixed `runtime/table_iterator.go`: a recovered child `Close` panic no longer automatically drops ownership. The helper now consults the optional cleanup-state interface; pending cleanup is retained for retry, completed cleanup is detached, and an absent or panicking state query conservatively retains ownership.
+- This satisfies the two distinct existing regression contracts: panic + pending child must remain attached; panic + completed child must be detached. The sibling cleanup loop remains unchanged.
+- The two visible 10s timeouts are not yet diagnosed as individual hangs: Go's timeout applies to the entire package test binary, and each reported test had been running for `(0s)` when the package alarm fired. Re-run each independently with a longer timeout before changing waiter/SCC code.
+- Two additional failures are omitted from the report. No tests/gofmt/vet/race were run in this GitHub-only session; no passing result claimed. CI ignored.
+- P10-2969: production fix committed 1/1; focused equality verification 0/2; waiter timeout classification 1/1 and focused verification 0/1; SCC timeout classification 1/1 and focused verification 0/1; omitted failures 0/2; full suite 0/1.
