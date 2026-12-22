@@ -4429,3 +4429,13 @@
 - [ ] Continue tracing the nested TransformColumns thunk replay. The iterator already commits its field snapshot and cell cursor before observing cancellation, but the enclosing list-item demand still causes the callback to execute again; identify which outer thunk/iterator state is being reset before modifying memoization semantics.
 - [ ] Run `go test ./... -count=1 -v -timeout 10s` on the synchronized Windows checkout and record all failures. Ignore CI results.
 - Status: WAL subprocess lock and retirement sync isolation committed; Group resumability, nested thunk replay, and Windows/full-suite verification remain open (3/7, 43%).
+
+
+## P10-2888 — Repair WAL finalizer test seam and triage structural merge timeout (2026-12-22)
+
+- [x] Fix the two retention-finalizer test calls that passed `fileResourceRecoveryTaskConsumerWALLockOpsV1` to `finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1`, whose final variadic parameter is a quarantine-directory removal callback. Route those tests through `finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsAndLstatV1` and pass the lock-ops override in its actual final parameter, preserving the injected directory-sync failure assertions.
+- [x] Confirm the current `main` source has an iterative post-order `MergeTypes` worklist and structural record/list/table/function merge handlers. The supplied test name `TestMergeTypesAssociativeAcrossStructuralFamilies` is not present in the current `main` test tree, so the exact triple set and goroutine stack that triggers the timeout are not yet available from repository files.
+- [ ] Re-run the Windows runtime package build/tests after the seam correction and confirm no remaining compile errors.
+- [ ] Obtain the complete semantic timeout stack and the exact test source/triple set (the reported stack is truncated before useful worker frames); profile the structural-family associativity cases before changing merge semantics. Do not weaken associativity assertions or add speculative recursion/caching.
+- [ ] Continue the open Group materialization checkpoint and Nested TransformColumns outer-thunk replay work from P10-2887.
+- Status: retention-finalizer test compile mismatch corrected; semantic timeout remains unlocalized pending exact test body/full stack; Windows and full-suite verification pending (2/5, 40%).
