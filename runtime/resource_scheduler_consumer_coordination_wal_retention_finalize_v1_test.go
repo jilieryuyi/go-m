@@ -664,7 +664,7 @@ func saveWALRetentionFinalizeTestIntentV1(
 	ctx context.Context,
 	directory string,
 	intent ResourceRecoveryTaskConsumerWALRetentionIntentV1,
-) {
+) error {
 	t.Helper()
 	phases := []ResourceRecoveryTaskConsumerWALRetentionPhaseV1{
 		ResourceRecoveryTaskConsumerWALRetentionPreparedV1,
@@ -674,16 +674,17 @@ func saveWALRetentionFinalizeTestIntentV1(
 	}
 	targetRank := walRetentionPhaseRankV1(intent.Phase)
 	if targetRank < 0 || targetRank >= len(phases) {
-		t.Fatalf("unsupported retention fixture target phase %q", intent.Phase)
+		return fmt.Errorf("unsupported retention fixture target phase %q", intent.Phase)
 	}
 	for rank := 0; rank <= targetRank; rank++ {
 		next := intent
 		next.Phase = phases[rank]
 		next.UpdatedAt = intent.CreatedAt.Add(time.Duration(rank) * time.Second)
 		if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, directory, next); err != nil {
-			t.Fatalf("persist retention fixture phase %q: %v", next.Phase, err)
+			return fmt.Errorf("persist retention fixture phase %q: %w", next.Phase, err)
 		}
 	}
+	return nil
 }
 
 func TestWALRetentionFinalizeV1RecoversSegmentStrandedInQuarantine(t *testing.T) {
@@ -716,7 +717,7 @@ func TestWALRetentionFinalizeV1RecoversSegmentStrandedInQuarantine(t *testing.T)
 		ProofHash: [32]byte{4}, Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{segment},
 		CreatedAt: now, UpdatedAt: now,
 	}
-	saveWALRetentionFinalizeTestIntentV1(t, ctx, dir, intent)
+	if err := saveWALRetentionFinalizeTestIntentV1(t, ctx, dir, intent); err != nil { t.Fatal(err) }
 
 	// Simulate process death after rename into quarantine but before unlink.
 	quarantineDir := filepath.Join(dir, ".wal-retention-quarantine-crash")
@@ -815,7 +816,7 @@ func TestWALRetentionFinalizeV1CommittedRetryResyncsIntentDirectory(t *testing.T
 		ProofHash: [32]byte{1}, Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{segment},
 		CreatedAt: now, UpdatedAt: now,
 	}
-	saveWALRetentionFinalizeTestIntentV1(t, ctx, dir, intent)
+	if err := saveWALRetentionFinalizeTestIntentV1(t, ctx, dir, intent); err != nil { t.Fatal(err) }
 
 	syncCalls := 0
 	failSync := func(path string) error {
@@ -870,7 +871,7 @@ func TestWALRetentionFinalizeV1CommittedRetryRequiresMatchingAnchor(t *testing.T
 				CreatedAt: now, UpdatedAt: now,
 			}
 			if err := SaveFileResourceRecoveryTaskConsumerWALRetentionAnchorV1(ctx, dir, anchor); err != nil { t.Fatal(err) }
-			saveWALRetentionFinalizeTestIntentV1(t, ctx, dir, intent)
+			if err := saveWALRetentionFinalizeTestIntentV1(t, ctx, dir, intent); err != nil { t.Fatal(err) }
 
 			anchorPath := filepath.Join(dir, ".wal-retention.anchor.json")
 			switch mode {
@@ -2494,7 +2495,7 @@ func TestWALRetentionFinalizeV1RejectsUnaccountedSourceDisappearanceAtIdentityRe
 		ProofHash: [32]byte{10}, Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{segment},
 		CreatedAt: now, UpdatedAt: now,
 	}
-	saveWALRetentionFinalizeTestIntentV1(t, ctx, dir, intent)
+	if err := saveWALRetentionFinalizeTestIntentV1(t, ctx, dir, intent); err != nil { t.Fatal(err) }
 
 	sourcePath := filepath.Join(dir, segment.FileName)
 	var recheckCalls int
