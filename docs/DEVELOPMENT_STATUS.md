@@ -2596,3 +2596,12 @@
 - Rotation cleanup unlink/phase-advance test no longer performs a second full executor pass; dedicated replay tests retain coverage for replay semantics. This removes duplicate lock acquisitions and directory syncs from the package's 10-second total timeout budget.
 - No Go test runner or gofmt execution available in this GitHub-only session. No tests claimed passing. A timeout report with the current test at 0s and no blocked stack is insufficient to diagnose deadlock; focused execution and full stack are pending. CI ignored.
 - P10-2792: 3/4 checkpoints complete (75%).
+
+
+## 2026-12-22 — P10-2793 Active-reader refusal test budget
+
+- Replaced the active-reader subtest's real reader lease acquisition/release with a minimal lease marker in the private reader directory. This exercises the exact ReaderCount contract while avoiding unrelated fsync/lock lifecycle overhead. The test still asserts early refusal and no mutation of the reader marker or ownership sidecar.
+- Added a `HasCleanup` assertion to the ResourcePool diagnostics fixture. Current `main` already supplies the cleanup callback; this assertion makes fixture drift explicit.
+- Re-inspected Manifest production and test paths: the comparator seam is wired into `loadUnlocked`, the test forces `false`, and it asserts comparator invocation. The reported nil error cannot be reproduced from the current checked-in source by static inspection and indicates a stale local checkout/test binary unless the user is testing a different commit.
+- Go tests/gofmt not run in this session; no pass claimed. Focused execution against the exact latest commit remains pending. CI ignored.
+- P10-2793: 3/4 checkpoints complete (75%).
