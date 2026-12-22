@@ -990,7 +990,9 @@ func TestWALRetentionQuarantineRollbackReportsDirectorySyncFailuresV1(t *testing
 			syncErr := errors.New("injected rollback directory sync failure")
 			syncCalls := 0
 			removed, err := quarantineAndRemoveVerifiedWALSegmentV1(
-				path, segment, expected, os.Rename,
+				path, segment, expected, func(oldPath, newPath string) error {
+					return renameWALTestFileAndRequireStableIdentityV1(t, oldPath, newPath, expected)
+				},
 				func(string) error { return unlinkErr },
 				func(syncPath string) error {
 					syncCalls++

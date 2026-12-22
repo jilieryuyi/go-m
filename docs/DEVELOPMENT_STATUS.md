@@ -2527,3 +2527,10 @@
 - The truncated 10-second timeout stack does not identify a blocked goroutine. Isolated execution with a full dump is still required before changing lock behavior.
 - No Go toolchain/runner is available in this session; gofmt, focused tests, and package/full-suite runs remain unexecuted. CI results intentionally ignored.
 - P10-2784: source/fixture corrections complete; runtime verification pending (4/5, 80%).
+
+## 2026-12-22 — P10-2785 WAL rollback sync fault test filesystem identity guard
+
+- Corrected `TestWALRetentionQuarantineRollbackReportsDirectorySyncFailuresV1`: it had used raw `os.Rename` while assuming the production `os.SameFile` identity proof succeeds. The shared helper now checks the actual rename and skips only when the filesystem cannot prove inode identity. Production continues preserving unverifiable quarantined files; no safety check was relaxed.
+- The Rotation mismatch test body has no explicit waits/goroutines. A 0s running-test entry at the 10s package alarm is not proof that this test deadlocked; the alarm applies to the whole package test binary. Isolated test execution and full goroutine output are still needed.
+- No local Go toolchain/runner is available; focused tests and package tests remain unexecuted. CI results intentionally ignored.
+- P10-2785: source correction and static review complete; runtime verification pending (4/5, 80%).

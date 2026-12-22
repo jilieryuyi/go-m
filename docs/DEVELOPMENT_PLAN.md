@@ -3543,3 +3543,11 @@
 - [x] Scope Manifest `rename` fault injection to the publication destination only. Temp-file quarantine cleanup now uses real `os.Rename`, isolating publication failure from cleanup mechanics.
 - [ ] Run the three focused tests and Runtime package with an appropriate timeout; inspect a complete goroutine dump if the isolated Manifest rename subtest still stalls.
 - Status: source and fixture corrections committed; runtime validation pending (4/5, 80%).
+
+## P10-2785 — WAL rollback sync fault test filesystem identity guard (2026-12-22)
+
+- [x] Fix `TestWALRetentionQuarantineRollbackReportsDirectorySyncFailuresV1` to use the shared actual-rename identity guard. The test previously passed raw `os.Rename`, then expected rollback/unlink/sync errors even on filesystems where production `os.SameFile` cannot prove the moved inode identity; production correctly preserved the quarantined entry instead.
+- [x] Keep production identity checks fail-closed. On filesystems that cannot prove identity across the real rename, the test now skips with an explicit filesystem-capability reason rather than asserting behavior the implementation must refuse.
+- [x] Classify Rotation timeout evidence: Go's `-timeout 10s` is a package test-binary alarm; the reported test is shown at 0s when the alarm fires. This does not establish a deadlock in the mismatch test. The focused test needs an isolated run/full dump; package aggregate timeout should be increased for broad suites.
+- [ ] Run focused rollback subtests and isolated Rotation test on Windows and Unix; run package suite with a realistic aggregate timeout.
+- Status: test fixture correction and timeout triage complete; runtime validation pending (4/5, 80%). CI results intentionally ignored.
