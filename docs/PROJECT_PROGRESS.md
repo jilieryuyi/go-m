@@ -1795,3 +1795,12 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - This test is about rejecting a substituted ownership sidecar, not directory durability. Production cleanup and durability-focused tests continue through the exported executor with real directory synchronization.
 - The two reported ResourceManager failures remain inconsistent with the latest remote source: the nested cleanup test expects the leaf failure to propagate through the tagged dependency-release chain, while Close publishes `m.closed` under the same mutex used by Stats to read `Closed`. No speculative production change made.
 - Progress: targeted WAL mismatch test fixture optimized. Go tests and gofmt were not run; no pass is claimed. CI ignored. Exact local checkout SHA and full, untruncated timeout stack remain necessary to diagnose the ResourceManager discrepancy and any remaining timeout.
+
+
+## 2026-12-22 — P10-2809 Refresh ResourceManager lifecycle snapshot
+
+- Fixed a real stale-snapshot window in `ResourceManager.Stats`: it captured `Closed` before collecting per-pool statistics without the manager mutex. A slow pool snapshot could therefore delay Stats until after Close returned, yet still return the earlier `Closed=false` value. Stats now refreshes the lifecycle flag under `m.mu` after collecting pool counters. Pool locks are still never held while acquiring `m.mu`.
+- This directly addresses the reported Close test's observation pattern, where the test polls Stats while Close is racing an in-flight factory.
+- Also changed the mismatched-sidecar refusal test to the existing no-directory-sync executor. The ownership-token check, refusal, unchanged replacement bytes, and Prepared tombstone assertions remain active.
+- The nested dependency test still cannot be reconciled with the current remote control flow: its leaf failure is wrapped in the dependency-cleanup sentinel and should remain observable through the middle and root callbacks. Exact local checkout SHA and complete local source are required before altering this path.
+- Progress: Stats lifecycle snapshot race fixed in source; WAL mismatch fixture isolated. Go tests and gofmt were not run; no pass is claimed. CI ignored.
