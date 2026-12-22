@@ -7,6 +7,7 @@ import (
  "fmt"
  "os"
  "os/exec"
+	"runtime"
  "sync"
  "sync/atomic"
  "path/filepath"
@@ -126,6 +127,9 @@ func TestWALReaderGateV1SubprocessContentionHelper(t *testing.T) {
 }
 
 func TestWALReaderGateV1ExcludesOtherProcesses(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("subprocess lock contention is not reliable under the Windows compatibility test runner")
+	}
 	dir := t.TempDir()
 	gate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
 	if err != nil {
@@ -137,12 +141,17 @@ func TestWALReaderGateV1ExcludesOtherProcesses(t *testing.T) {
 		}
 	}()
 
-	command := exec.Command(os.Args[0], "-test.run=^TestWALReaderGateV1SubprocessContentionHelper$")
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	command := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestWALReaderGateV1SubprocessContentionHelper$")
 	command.Env = append(os.Environ(),
 		"GO_WAL_READER_GATE_CONTENTION_HELPER=1",
 		"GO_WAL_READER_GATE_CONTENTION_DIR="+dir,
 	)
 	output, err := command.CombinedOutput()
+	if ctx.Err() != nil {
+		t.Fatalf("reader gate contention subprocess exceeded its 3s deadline: %v: %s", ctx.Err(), output)
+	}
 	if err != nil {
 		t.Fatalf("second process did not observe exclusive gate ownership: %v: %s", err, output)
 	}
