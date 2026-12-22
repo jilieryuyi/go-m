@@ -2534,3 +2534,10 @@
 - The Rotation mismatch test body has no explicit waits/goroutines. A 0s running-test entry at the 10s package alarm is not proof that this test deadlocked; the alarm applies to the whole package test binary. Isolated test execution and full goroutine output are still needed.
 - No local Go toolchain/runner is available; focused tests and package tests remain unexecuted. CI results intentionally ignored.
 - P10-2785: source correction and static review complete; runtime verification pending (4/5, 80%).
+
+## 2026-12-22 — P10-2786 WAL quarantine identity stability and Windows lifecycle timeout triage
+
+- Updated the rollback sync-fault test to skip when a Windows-compatible filesystem gives inconsistent inode identity across the production post-rename recheck, even though the test's immediate rename probe succeeded. No production identity check was weakened.
+- The active-reader timeout remains unresolved because the supplied stack is truncated at the package test alarm and does not include the blocked goroutine. Static lock-path review shows retention fence -> reader gate -> rotation lock, with the active-reader branch returning before the rotation lock; the full stack is required to identify a filesystem call or other blockage.
+- Go tests were not run in this session (no local Go runner). CI results intentionally ignored.
+- P10-2786: rollback fixture correction complete; active-reader diagnosis and runtime verification pending.

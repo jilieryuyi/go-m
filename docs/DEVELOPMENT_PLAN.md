@@ -3551,3 +3551,11 @@
 - [x] Classify Rotation timeout evidence: Go's `-timeout 10s` is a package test-binary alarm; the reported test is shown at 0s when the alarm fires. This does not establish a deadlock in the mismatch test. The focused test needs an isolated run/full dump; package aggregate timeout should be increased for broad suites.
 - [ ] Run focused rollback subtests and isolated Rotation test on Windows and Unix; run package suite with a realistic aggregate timeout.
 - Status: test fixture correction and timeout triage complete; runtime validation pending (4/5, 80%). CI results intentionally ignored.
+
+## P10-2786 WAL quarantine identity stability and Windows lifecycle timeout triage
+
+- [x] Extend the rollback sync-fault fixture to skip only when the actual rename passes its initial identity probe but the production post-rename identity recheck cannot prove the same inode. This preserves production fail-closed behavior and avoids misreporting a filesystem capability limitation as a rollback sync regression.
+- [x] Keep the two sync-call subtests together in the existing WAL retention finalization test file.
+- [ ] Obtain a complete Windows/Cygwin goroutine dump for `TestRunWALRotationCleanupV1HonorsLifecycleReadersAndRotationLock/active_reader`; the truncated `testing.(*M).startAlarm` stack does not identify the blocked operation. Inspect lock acquisition, lease release, and directory sync based on the actual blocked stack before changing synchronization.
+- [ ] Run the focused rollback and active-reader tests independently, then the runtime package with a realistic aggregate timeout.
+- Status: rollback fixture adjusted; active-reader timeout remains unlocalized. Runtime validation pending. CI results intentionally ignored.
