@@ -5199,6 +5199,10 @@
 
 
 ## P10-2956 — Windows test-linker disk-space failure triage (2026-12-22)
+- [x] Record the latest repeated failure: linker cannot extend `ast.test.exe` and `semantic.test.exe`; compiler cannot write `runtime/_pkg_.a`. Runtime test PASS lines are partial output only; the overall command still fails. The affected package names changing between attempts does not indicate package-specific defects because all failures are writes to the shared Go build workspace.
+- [ ] Verify and explicitly set Go's temporary work directory via `GOTMPDIR` as well as Windows `TEMP`/`TMP` (for example, all three to a verified spacious directory such as `D:\\GoTemp`). Confirm that the Go command actually creates `go-build*` beneath that directory; do not assume TEMP/TMP changes alone took effect in the Cygwin/Windows environment.
+- [ ] Check free space on the target volume and reduce parallel build pressure with `go test -p 1 ./... -count=1 -v -timeout 10s` for diagnosis. Once the environment is stable, rerun the exact requested command and inspect complete output.
+
 - [x] Record that the same three build outputs fail again (`lexer.test.exe`, `semantic.test.exe`, and `runtime/_pkg_.a`); no new source diagnostic is present. Repetition without evidence that TEMP/TMP/GOTMPDIR was moved or disk space reclaimed means the environmental blocker remains unchanged.
 - [ ] Stop repeating the full parallel test command until the actual Go temporary directory and free space are verified. Capture `Get-PSDrive -PSProvider FileSystem`, `$env:TEMP`, `$env:TMP`, and `go env GOCACHE`; redirect TEMP/TMP to a verified spacious volume (or reclaim space on the volume actually hosting `$WORK`).
 - [ ] After confirming the new temp path and adequate capacity, retry the requested full suite; if capacity is marginal, first use a serial diagnostic run (`go test -p 1 ./... -count=1 -v -timeout 10s`) to reduce concurrent build-output pressure, then rerun the exact requested command.
