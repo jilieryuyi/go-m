@@ -615,11 +615,12 @@ func TestRetireCompletedWALRotationCleanupV1RequiresSidecarRemovedAndExactManife
 func TestRetireCompletedWALRotationCleanupV1IsIdempotentAfterDurableRemoval(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
-	store, intent, _ := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
 
 	// Start from the durable terminal cleanup state. The executor's
-	// Prepared -> SidecarRemoved transition is covered separately; this test
-	// focuses on tombstone unlink durability and replay after removal.
+	// Prepared -> SidecarRemoved transition and lifecycle-lock serialization
+	// are covered separately; this test isolates tombstone retirement and
+	// replay after durable removal.
 	record := ResourceRecoveryTaskConsumerWALRotationCleanupV1{
 		Version:             walRotationCleanupRecordVersionV1,
 		RotationID:          intent.RotationID,
@@ -644,48 +645,31 @@ func TestRetireCompletedWALRotationCleanupV1IsIdempotentAfterDurableRemoval(t *t
 		t.Fatal(err)
 	}
 
-	before, err := store.Load(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	beforeDigest, err := WALManifestDigestV1(before)
+	beforeDigest, err := WALManifestDigestV1(manifest)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
-	if err != nil {
-		t.Fatal(err)
+	// This unit test exercises the retirement state machine, not the OS-backed
+	// retention/reader/rotation locks or Manifest lock-directory durability.
+	// Supply the already validated authoritative snapshot and deterministic
+	// directory barrier; separate lifecycle tests cover real lock ownership.
+	ops := defaultWALRotationCleanupRetirementOpsV1()
+	ops.loadManifest = func(context.Context) (ResourceRecoveryTaskConsumerWALManifestV1, error) {
+		return manifest, nil
 	}
-	defer fence.release()
-	gate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer gate.Release()
-	if count, err := gate.ReaderCount(); err != nil || count != 0 {
-		t.Fatalf("reader count=%d err=%v", count, err)
-	}
-	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(dir, ".wal-rotation.lock"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer lock.release()
+	ops.syncDir = func(string) error { return nil }
 
-	if err := retireCompletedWALRotationCleanupUnderLifecycleLocksV1(ctx, dir, store); err != nil {
+	if err := retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, ops); err != nil {
 		t.Fatalf("first retirement failed: %v", err)
 	}
 	if _, err := os.Stat(walRotationCleanupRecordPathV1(dir)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("tombstone remains after first retirement: %v", err)
 	}
-	if err := retireCompletedWALRotationCleanupUnderLifecycleLocksV1(ctx, dir, store); err != nil {
+	if err := retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, ops); err != nil {
 		t.Fatalf("replay after durable retirement must be idempotent: %v", err)
 	}
-	after, err := store.Load(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	afterDigest, err := WALManifestDigestV1(after)
+	afterDigest, err := WALManifestDigestV1(manifest)
 	if err != nil {
 		t.Fatal(err)
 	}
