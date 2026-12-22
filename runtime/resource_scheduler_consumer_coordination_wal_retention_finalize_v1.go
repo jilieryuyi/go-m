@@ -204,26 +204,26 @@ func isWALRetentionQuarantineDirectoryV1(directory string, entry os.DirEntry) (b
 }
 
 func recoverQuarantinedWALRetentionSegmentV1(
- directory string,
- segment ResourceRecoveryTaskConsumerWALSegmentV1,
- renameFile func(string, string) error,
- removeFile func(string) error,
- syncDirectory func(string) error,
- removeDirectory ...func(string, os.FileInfo, func(string) error) error,
+	directory string,
+	segment ResourceRecoveryTaskConsumerWALSegmentV1,
+	renameFile func(string, string) error,
+	removeFile func(string) error,
+	syncDirectory func(string) error,
+	removeDirectory ...func(string, os.FileInfo, func(string) error) error,
 ) (bool, error) {
- return recoverQuarantinedWALRetentionSegmentWithExpectedInfoV1(directory, segment, nil, renameFile, removeFile, syncDirectory, removeDirectory...)
+	return recoverQuarantinedWALRetentionSegmentWithExpectedInfoV1(directory, segment, nil, renameFile, removeFile, syncDirectory, removeDirectory...)
 }
 
 // expectedInfo is supplied when the source disappeared after this finalizer
 // already verified its contents; recovery must then find that exact inode.
 func recoverQuarantinedWALRetentionSegmentWithExpectedInfoV1(
- directory string,
- segment ResourceRecoveryTaskConsumerWALSegmentV1,
- expectedInfo os.FileInfo,
- renameFile func(string, string) error,
- removeFile func(string) error,
- syncDirectory func(string) error,
- removeDirectory ...func(string, os.FileInfo, func(string) error) error,
+	directory string,
+	segment ResourceRecoveryTaskConsumerWALSegmentV1,
+	expectedInfo os.FileInfo,
+	renameFile func(string, string) error,
+	removeFile func(string) error,
+	syncDirectory func(string) error,
+	removeDirectory ...func(string, os.FileInfo, func(string) error) error,
 ) (bool, error) {
  retireDirectory := func(path string, expected os.FileInfo) error {
   if len(removeDirectory) > 0 && removeDirectory[0] != nil {
