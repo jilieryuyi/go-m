@@ -89,14 +89,21 @@ func TestWALRotationReconciliationV1ClassifiesDurableBoundaries(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx:=context.Background(); dir:=t.TempDir()
 			store,intent,_,target:=prepareWALRotationReconciliationFixtureV1(t,dir)
+			intentOps := defaultWALRotationIntentFileOpsV1()
+			intentOps.openDir = func(string) (walRotationIntentDirectoryV1, error) {
+				return walRotationIntentTestDirectoryV1{}, nil
+			}
+			saveIntent := func(next ResourceRecoveryTaskConsumerWALRotationIntentV1) error {
+				return saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, next, intentOps)
+			}
 			if tc.phase != ResourceRecoveryTaskConsumerWALRotationPreparedV1 {
 				intent.Phase=ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
 				intent.UpdatedAt=intent.CreatedAt.Add(time.Second)
-				if err:=SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx,dir,intent); err!=nil { t.Fatal(err) }
+				if err:=saveIntent(intent); err!=nil { t.Fatal(err) }
 				if tc.phase == ResourceRecoveryTaskConsumerWALRotationCommittedV1 {
 					intent.Phase=ResourceRecoveryTaskConsumerWALRotationCommittedV1
 					intent.UpdatedAt=intent.CreatedAt.Add(2*time.Second)
-					if err:=SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx,dir,intent); err!=nil { t.Fatal(err) }
+					if err:=saveIntent(intent); err!=nil { t.Fatal(err) }
 				}
 			}
 			if tc.commitManifest {
