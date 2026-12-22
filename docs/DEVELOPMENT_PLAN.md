@@ -5164,3 +5164,13 @@
 - [ ] Use the next WAL stage log to isolate the rotation_lock_serializes_retirement timeout. Do not replace the real lock ownership assertion or weaken its contention expectation.
 - [ ] Run the full requested Go test command locally. CI results remain ignored.
 - Status: owner-scoped thunk publication mechanism and regression tests committed; WAL timeout instrumentation added. Runtime verification pending.
+
+
+## P10-2953 — Isolate WAL reconciliation classification fixture (2026-12-22)
+
+- [x] Trace the `active_created_at_target` classification case: it used `ManifestStore.CompareAndSwap`, which exercises the platform-specific manifest lock-directory lifecycle even though this test only classifies already-durable intent/manifest pairs.
+- [x] Install the target Manifest through the fixture's existing atomic writer (`writeAtomic`) for this state-machine test. The real CAS/lock/directory-durability protocol remains covered by its dedicated tests; this avoids coupling classification to Windows lock-directory behavior.
+- [x] Add narrow stage logs around fixture setup, target Manifest installation, and reconciliation.
+- [ ] Run `TestWALRotationReconciliationV1ClassifiesDurableBoundaries` on Windows to confirm the timeout is removed.
+- [ ] Continue tracing the two M callback replay failures. P10-2952's epoch test covers only a synthetic owner boundary and does not yet establish that the real M callback pipeline uses that boundary; do not mark the original M regressions fixed until verified.
+- Status: test fixture isolation committed; Windows verification and M callback root-cause work pending.
