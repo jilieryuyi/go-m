@@ -2776,3 +2776,11 @@
 - `TestResourceManagerCloseRecoversSharedDependencyAfterAllParentsDrain` now retains both returned parent leases and releases them explicitly before `manager.Close`. It verifies the transient dependency failure and lets Close retry the retained parent cleanup. The test no longer assumes manager shutdown may silently revoke active leases.
 - `committedTokenBoundRotationForCleanupTestV1` now constructs the Manifest store directly around its already-persisted snapshot, with deterministic directory-sync callbacks installed before lock operations. The public store constructor previously performed real lock-directory fsync before the test could inject operations, unrelated to the pre-sync failure assertion and potentially blocking on Windows.
 - Test commits: `96466c9d` and `9f086369`. Plan commit: `9eeea27b`. Status commit: `60db149c`. No Go tests/gofmt executed in this GitHub editing session. CI ignored. P10-2838: 3/4 checkpoints (75%).
+
+## 2026-12-22 — P10-2839 ResourceManager retry and WAL digest-mismatch timeout triage
+
+- Confirmed the latest main HEAD before this plan update was `d9dac5c176214de0787ea75ab40102ff481a6edf`. The two ResourceManager fixtures are present in current main and explicitly release their primary leases; this report therefore cannot be dismissed solely as stale test source.
+- Inspected `ResourceManager.releaseDependencies`, `ResourcePool.retryCleanup`, and the exact failing test call site. The first ResourceManager test fails during the explicit retry of the retained parent cleanup, after the initial dependency failure path. The shared-dependency test releases both parent leases but still reports all three pools busy during Close; the lifecycle state needs a focused reproduction before changing shutdown semantics.
+- The WAL `digest_mismatch` subtest still requires locating its existing test file and collecting a complete goroutine stack. No production WAL locking change is justified from the truncated timeout excerpt alone.
+- No Go runner is available in this GitHub editing session; gofmt and test passes are not claimed. CI ignored by request.
+- Plan commit: 45597f6b780e12d6a4255e4a53e1719a2d770996. P10-2839: 0/5 checkpoints (0%).
