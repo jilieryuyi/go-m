@@ -2739,3 +2739,10 @@
 - Fixed `TestRetireCompletedWALRotationCleanupV1PreservesReplacedTombstone`: the test injects a tombstone replacement during the first directory-sync boundary and asserts the replacement survives the final inode check. It previously continued into the real platform directory fsync, which is unrelated to the ownership assertion and can stall on Windows. The injected sync now counts and performs the replacement but returns nil; real durability behavior remains assigned to dedicated tests. Commit: f5c8bcdb.
 - Reconfirmed both ResourceManager test fixtures in main explicitly release their acquired primary lease before `manager.Close`. The repeated `dependency cleanup calls = 0` and active app/infra pool report therefore still indicates the caller is running stale test source; sync local checkout to latest main.
 - No Go tests/gofmt executed in this GitHub editing session. CI ignored. P10-2833: 3/4 checkpoints (75%).
+
+
+## 2026-12-22 — P10-2834 WAL rotation intent durable phase progression timeout
+
+- Fixed `TestWALRotationIntentV1DurablePhaseProgression`: the test previously called the public saver, which opens and syncs the directory using platform filesystem operations. Its assertions cover atomic temp-file publication and durable phase progression, while platform-specific directory fsync is tested separately. The test now uses the existing internal file-ops seam and an injected no-op directory handle, retaining real temp-file writes, file Sync, close, rename, reload and phase validation. Commit: 2d7742bb.
+- Reconfirmed `TestResourceManagerCloseDoesNotHideFailedDependencyPool` and `TestResourceManagerCloseRetriesDependentPoolAfterDependencyProgress` on main retain and explicitly release the primary Lease. Repeated failures at the old line numbers indicate local source is behind main; update checkout before treating them as current regressions.
+- No Go tests/gofmt executed in this GitHub editing session. CI ignored. P10-2834: 3/4 checkpoints (75%).
