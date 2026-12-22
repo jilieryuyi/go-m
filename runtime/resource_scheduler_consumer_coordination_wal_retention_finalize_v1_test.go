@@ -43,7 +43,7 @@ func TestWALRetentionFinalizeV1RemovesOnlyUnreferencedVerifiedPrefix(t *testing.
 		SourceManifestGeneration:4,TargetManifestGeneration:5,CheckpointThroughSequence:2,
 		CheckpointRevision:8,SnapshotRevision:9,ProofHash:[32]byte{1},Segments:segments,CreatedAt:now,UpdatedAt:now,
 	}
-	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	if err := saveWALRetentionFinalizeTestIntentV1(t, ctx, dir, intent); err != nil { t.Fatal(err) }
 	next := current
 	next.Generation = 5
 	next.Segments = []ResourceRecoveryTaskConsumerWALSegmentV1{}
@@ -73,7 +73,7 @@ func TestWALRetentionFinalizeV1RefusesReferencedOrCorruptFiles(t *testing.T) {
 			segment := ResourceRecoveryTaskConsumerWALSegmentV1{ID:"old",FileName:"old.wal",FirstSequence:1,LastSequence:1,FrameCount:1,ByteSize:uint64(len(data)),SHA256:sha256.Sum256(data),SealedAt:now}
 			writeRetentionSegmentForFinalizeTestV1(t,dir,segment,data)
 			intent := ResourceRecoveryTaskConsumerWALRetentionIntentV1{Version:resourceRecoveryTaskConsumerWALRetentionIntentVersionV1,RetentionID:"ret-test",Phase:ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1,StreamID:"stream",SourceManifestGeneration:1,TargetManifestGeneration:2,CheckpointThroughSequence:1,CheckpointRevision:2,SnapshotRevision:3,ProofHash:[32]byte{1},Segments:[]ResourceRecoveryTaskConsumerWALSegmentV1{segment},CreatedAt:now,UpdatedAt:now}
-			if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx,dir,intent); err != nil { t.Fatal(err) }
+			if err := saveWALRetentionFinalizeTestIntentV1(t, ctx, dir, intent); err != nil { t.Fatal(err) }
 			manifest := NewResourceRecoveryTaskConsumerWALManifestV1()
 			manifest.Generation = 2
 			if !corrupt { manifest.Segments = []ResourceRecoveryTaskConsumerWALSegmentV1{segment} }
@@ -145,7 +145,7 @@ func TestWALRetentionFinalizeV1RecoversAfterUnlinkBeforeFilesRemovedPhase(t *tes
 		ProofHash: [32]byte{9}, Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{segment},
 		CreatedAt: now, UpdatedAt: now,
 	}
-	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	if err := saveWALRetentionFinalizeTestIntentV1(t, ctx, dir, intent); err != nil { t.Fatal(err) }
 	// The segment is intentionally absent: unlink happened before the crash.
 	if err := FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(ctx, dir, store); err != nil {
 		t.Fatalf("finalizer did not recover missing already-unlinked segment: %v", err)
@@ -206,7 +206,7 @@ func TestWALRetentionFinalizeV1RejectsTargetManifestDigestMismatch(t *testing.T)
 		ProofHash: [32]byte{4}, Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{segment},
 		CreatedAt: now, UpdatedAt: now,
 	}
-	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil {
+	if err := saveWALRetentionFinalizeTestIntentV1(t, ctx, dir, intent); err != nil {
 		t.Fatal(err)
 	}
 
@@ -267,7 +267,7 @@ func TestWALRetentionFinalizeV1PersistsIntentAnchorBeforeUnlink(t *testing.T) {
 		Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{segment},
 		CreatedAt: now, UpdatedAt: now,
 	}
-	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	if err := saveWALRetentionFinalizeTestIntentV1(t, ctx, dir, intent); err != nil { t.Fatal(err) }
 	if err := FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(ctx, dir, store); err != nil {
 		t.Fatalf("finalize anchored retention: %v", err)
 	}
@@ -327,7 +327,7 @@ func TestWALRetentionFinalizeV1RestartsAfterAnchorDurableBeforeUnlink(t *testing
 		Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{segment},
 		CreatedAt: now, UpdatedAt: now,
 	}
-	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil {
+	if err := saveWALRetentionFinalizeTestIntentV1(t, ctx, dir, intent); err != nil {
 		t.Fatal(err)
 	}
 
@@ -419,7 +419,7 @@ func TestWALRetentionFinalizeV1RestartsAfterPartialSegmentUnlink(t *testing.T) {
 		ProofHash: proof.ProofHash, Anchor: anchor, Segments: segments,
 		CreatedAt: now, UpdatedAt: now,
 	}
-	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	if err := saveWALRetentionFinalizeTestIntentV1(t, ctx, dir, intent); err != nil { t.Fatal(err) }
 
 	if err := FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(ctx, dir, store); err == nil {
 		t.Fatal("finalizer succeeded despite corrupt second segment")
@@ -513,7 +513,7 @@ func TestWALRetentionFinalizeV1RecoversInjectedUnlinkAndDirectorySyncFailures(t 
 				ProofHash: [32]byte{0x71}, Segments: segments,
 				CreatedAt: now, UpdatedAt: now,
 			}
-			if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+			if err := saveWALRetentionFinalizeTestIntentV1(t, ctx, dir, intent); err != nil { t.Fatal(err) }
 
 			removeCalls := 0
 			cleanupInjected := false
@@ -1460,7 +1460,7 @@ func TestWALRetentionCommittedRetryRejectsUnverifiableAnchorGenerationGapV1(t *t
 		Anchor: intentAnchor, Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{segment},
 		CreatedAt: created, UpdatedAt: created,
 	}
-	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil {
+	if err := saveWALRetentionFinalizeTestIntentV1(t, ctx, dir, intent); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1537,7 +1537,7 @@ func TestWALRetentionCommittedRetryAcceptsImmediateAnchorSuccessorV1(t *testing.
 		Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{segment},
 		CreatedAt: created, UpdatedAt: created,
 	}
-	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil {
+	if err := saveWALRetentionFinalizeTestIntentV1(t, ctx, dir, intent); err != nil {
 		t.Fatal(err)
 	}
 	nextProof := proof
@@ -1596,7 +1596,7 @@ func TestWALRetentionCommittedRetryRejectsWrongImmediateAnchorPredecessorV1(t *t
 		Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{segment},
 		CreatedAt: created, UpdatedAt: created,
 	}
-	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil {
+	if err := saveWALRetentionFinalizeTestIntentV1(t, ctx, dir, intent); err != nil {
 		t.Fatal(err)
 	}
 	// Construct a different but internally valid Generation 2 predecessor
@@ -2316,7 +2316,7 @@ func TestWALRetentionFinalizeV1RecoversSourceMovedAfterVerifiedReadBeforeIdentit
 		ProofHash: [32]byte{9}, Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{segment},
 		CreatedAt: now, UpdatedAt: now,
 	}
-	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil {
+	if err := saveWALRetentionFinalizeTestIntentV1(t, ctx, dir, intent); err != nil {
 		t.Fatal(err)
 	}
 
@@ -2404,7 +2404,7 @@ func TestWALRetentionFinalizeV1RejectsDifferentInodeWithMatchingContentAtIdentit
 		ProofHash: [32]byte{11}, Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{segment},
 		CreatedAt: now, UpdatedAt: now,
 	}
-	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil {
+	if err := saveWALRetentionFinalizeTestIntentV1(t, ctx, dir, intent); err != nil {
 		t.Fatal(err)
 	}
 
