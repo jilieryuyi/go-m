@@ -2903,3 +2903,12 @@ The existing end-to-end regressions remain in their original runtime test files.
 The latest supplied run still reports `TestMSourceSelectRowsGroupPipelineResumesCanceledPredicate` at 4 calls instead of 3 and `TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation` at 2 instead of 1. Therefore the earlier Group/validator handoff commits must not be described as verified fixes; their implementation checkpoints are reopened for concrete iterator/closure-path tracing.
 
 The WAL failure is now `TestWALRotationIntentV1DirectoryFailuresAreDurabilityUncertain/open`, distinct from the previously isolated retry test. Its truncated stack shows the package-level 10-second alarm and the subtest at 0s; this alone cannot identify a blocked open call. Next verification should run this subtest alone with a larger timeout. No new code change or passing test is claimed in this checkpoint. CI ignored.
+
+
+## 2026-12-22 — P10-2894 latest regression report
+
+Latest user run: 8 failures, with the three visible cases being (1) independent NestedJoin/Expand consumer byte-budget retry reaches EOF before expected clean continuation, (2) nested TransformColumns callback replay remains 2 instead of 1, and (3) WAL retention CAS digest-mismatch test hits the package-level 10-second timeout.
+
+Source inspection confirms Expand keeps a pending nested row after successful nested Next and uses a retryable working-set owner, while TransformColumns advances fieldIndex after a successful callback. The continued failure therefore requires tracing iterator/factory identity and list-generator lifetime rather than adding another outer pending-row checkpoint. The WAL test's visible body rejects source and target digest mismatches and then reloads the manifest; the truncated stack does not identify whether lock acquisition/release or directory sync blocks.
+
+No production code or assertions changed in this checkpoint. Focused reproduction with complete stacks and local test execution are unavailable in this session; no passing tests claimed. CI ignored.

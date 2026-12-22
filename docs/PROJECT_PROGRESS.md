@@ -1918,3 +1918,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Reopened the Group predicate and nested TransformColumns exact-once fixes: the latest user-provided run still reproduces both failures, so earlier iterator handoff changes remain unverified and insufficient.
 - The WAL open-stage timeout is in a different test from the previously isolated same-phase retry test. The 10-second package alarm with the subtest shown at 0s is insufficient evidence of a directory-open deadlock.
 - Next step is focused reproduction with a longer timeout and concrete iterator/M-closure path tracing. No new production fix or passing test is claimed. CI ignored.
+
+
+## 2026-12-22 — P10-2894 Expand/Transform/WAL retention follow-up
+
+- Expand byte-budget regression: trace the nested iterator instance and pending nested-row lifecycle across the failed context and successful retry; keep sibling consumer isolation and zero-retained-byte assertions.
+- TransformColumns regression: callback completion and field cursor are committed in the iterator, but the callback still repeats, pointing to an iterator recreation/lifetime boundary in the Table.Iterate -> TransformRows/ListItem path.
+- WAL retention digest mismatch timeout: negative digest validation should return before persistence; later manifest Load is a possible blocking boundary, but the truncated stack is insufficient to conclude. Need isolated test and complete stack.
+- No speculative production changes made. No Go test execution available; CI ignored.

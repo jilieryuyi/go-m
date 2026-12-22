@@ -4513,3 +4513,12 @@
 - [ ] Run `TestWALRotationIntentV1DirectoryFailuresAreDurabilityUncertain/open` in isolation with a timeout larger than 10s. The supplied stack is truncated and the subtest reports 0s at the package alarm, so it does not prove an open-directory deadlock.
 - [ ] Run the complete runtime package with an adequate timeout after focused regressions pass. Preserve all exact-once and durability assertions.
 - Status: P10-2890/P10-2891 implementation checkpoints are reopened because the user's latest test run still reproduces both exact-once failures. P10-2892 fixture isolation does not cover this separate WAL directory-failure test. No new production change is claimed in this checkpoint.
+
+
+## P10-2894 — Latest Expand/Transform/WAL retention regressions (2026-12-22)
+
+- [ ] Trace the independent-consumer Expand byte-budget failure from the exact nested iterator factory through outer/nested pending-row ownership. The limited consumer successfully retries its first rows but reports EOF too early; preserve the byte-budget rollback assertion and sibling isolation.
+- [ ] Trace why the nested TransformColumns callback still executes twice after cancellation even though transformColumnsTableIterator commits fieldIndex. Inspect the actual Table.Iterate plan/factory and list generator lifetime; do not add another cancellation deferral without proving iterator identity survives ListItem retry.
+- [ ] Reproduce `TestWALManifestRetentionCASV1RejectsManifestDigestMismatch` in isolation with a longer timeout and complete goroutine stack. The test performs two negative digest checks then Load; determine whether it stalls acquiring/releasing the manifest lock or in directory sync. Do not bypass digest validation or weaken WAL durability.
+- [ ] After focused regressions are corrected, run affected runtime tests and the full requested command with the user's 10-second timeout.
+- Status: three new failures analyzed at source level; no production fix is committed in this checkpoint because the supplied stack truncation and unavailable local test execution do not yet identify safe change points. CI ignored.
