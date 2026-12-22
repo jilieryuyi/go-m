@@ -5037,3 +5037,13 @@
 - [ ] Run the focused lifecycle-fence subtest and full Windows suite. No local Go runner is available in this session; no pass is claimed.
 - [ ] Continue tracing the callback-expression thunk that publishes the successful Group/TransformRows native callback result; preserve ordinary thunk cancellation behavior.
 - Status: targeted WAL testability change committed; production lock order and defaults unchanged; M callback failures remain unresolved. CI ignored.
+
+
+## P10-2942 — Reduce repeated Windows WAL durability fixture setup (2026-12-22)
+
+- [x] Refresh report: Group and nested TransformRows callback replay remain; the visible WAL timeout moved to `TestClearCommittedWALRotationIntentPostUnlinkFailuresAreDurabilityUncertain/sync-close`.
+- [x] Trace the durability test: each of four fault subtests independently opened a Manifest store, loaded it, performed Manifest CAS, and durably published three intent phases before testing the same post-unlink Sync/Close boundary.
+- [x] Refactor the existing test to build one committed Manifest/intent fixture and reuse it across all four sequential fault stages. After each unlink, recreate the exact committed intent bytes as fixture setup. Keep the tested production path unchanged: real unlink, directory open, Sync, Close, joined error classification, and absent-path assertion.
+- [ ] Run focused post-unlink durability test and full Windows suite. No local Go runner is available; no pass is claimed.
+- [ ] Continue exact callback-expression thunk owner tracing. `Thunk.Force` explicitly resets successful work to Pending when host cancellation is observed at publication; current callback deferral intentionally does not apply to nested thunks. Identify and mark only the callback expression's owning thunk, not arbitrary lazy fields or arguments.
+- Status: WAL test fixture setup cost reduced; production durability semantics unchanged. M callback replay failures unresolved. CI ignored.
