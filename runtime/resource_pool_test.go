@@ -2207,6 +2207,9 @@ func TestResourcePoolStatusValidationFailuresAreDeterministic(t *testing.T) {
 	if len(first) != 1 {
 		t.Fatalf("statuses = %+v, want one entry", first)
 	}
+	if !first[0].HasCleanup {
+		t.Fatalf("test fixture lost its cleanup callback before validation: status=%+v", first[0])
+	}
 	for i := 0; i < 20; i++ {
 		got := pool.ResourceStatuses()
 		if len(got) != 1 || got[0].Failure != first[0].Failure {
