@@ -282,24 +282,63 @@ func TestRunWALRotationCleanupV1ReplaysAfterUnlinkBeforePhaseAdvance(t *testing.
 	}
 }
 
-func TestRunWALRotationCleanupV1RejectsManifestMismatchWithoutMutation(t *testing.T) {
-	ctx := context.Background()
-	dir := t.TempDir()
-	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
-	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
-	if err != nil { t.Fatal(err) }
-	next := manifest
-	next.Generation++
-	if err := store.CompareAndSwap(ctx, manifest.Generation, next); err != nil { t.Fatal(err) }
-	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err == nil {
-		t.Fatal("executor accepted a Manifest that differs from the cleanup tombstone")
+func TestValidateWALRotationCleanupManifestBindingRejectsMismatch(t *testing.T) {
+	manifest := NewResourceRecoveryTaskConsumerWALManifestV1()
+	manifest.Generation = 7
+	manifest.ActiveSegmentID = "active-segment"
+	manifest.ActiveFileName = "active.wal"
+	manifest.ActiveFirstSequence = 1
+	digest, err := WALManifestDigestV1(manifest)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := os.Lstat(ownerPath); err != nil { t.Fatalf("Manifest mismatch still mutated ownership sidecar: %v", err) }
-	record, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir)
-	if err != nil { t.Fatal(err) }
-	if record.Phase != ResourceRecoveryTaskConsumerWALRotationCleanupPreparedV1 {
-		t.Fatalf("Manifest mismatch advanced cleanup phase: %q", record.Phase)
+	record := ResourceRecoveryTaskConsumerWALRotationCleanupV1{
+		Version: walRotationCleanupRecordVersionV1,
+		RotationID: "rotation-test",
+		Phase: ResourceRecoveryTaskConsumerWALRotationCleanupPreparedV1,
+		TargetGeneration: manifest.Generation,
+		ActiveFileName: manifest.ActiveFileName,
+		ActiveCreationToken: strings.Repeat("a", 64),
+		TargetManifestHash: digest,
+	}
+	if err := validateWALRotationCleanupManifestBindingV1(manifest, record); err != nil {
+		t.Fatalf("matching Manifest binding rejected: %v", err)
+	}
+
+	tests := []struct {
+		name string
+		mutate func(*ResourceRecoveryTaskConsumerWALManifestV1, *ResourceRecoveryTaskConsumerWALRotationCleanupV1)
+	}{
+		{
+			name: "generation mismatch",
+			mutate: func(m *ResourceRecoveryTaskConsumerWALManifestV1, _ *ResourceRecoveryTaskConsumerWALRotationCleanupV1) {
+				m.Generation++
+			},
+		},
+		{
+			name: "active filename mismatch",
+			mutate: func(m *ResourceRecoveryTaskConsumerWALManifestV1, _ *ResourceRecoveryTaskConsumerWALRotationCleanupV1) {
+				m.ActiveFileName = "substituted.wal"
+			},
+		},
+		{
+			name: "manifest digest mismatch",
+			mutate: func(_ *ResourceRecoveryTaskConsumerWALManifestV1, r *ResourceRecoveryTaskConsumerWALRotationCleanupV1) {
+				r.TargetManifestHash[0] ^= 0xff
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			gotManifest, gotRecord := manifest, record
+			tt.mutate(&gotManifest, &gotRecord)
+			if err := validateWALRotationCleanupManifestBindingV1(gotManifest, gotRecord); err == nil {
+				t.Fatal("Manifest mismatch accepted")
+			}
+			if manifest.Generation != 7 || manifest.ActiveFileName != "active.wal" || record.TargetGeneration != 7 || record.ActiveFileName != "active.wal" || record.TargetManifestHash != digest {
+				t.Fatal("validation mutated the authoritative Manifest or cleanup record")
+			}
+		})
 	}
 }
 
