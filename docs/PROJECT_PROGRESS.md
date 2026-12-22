@@ -1660,3 +1660,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Asserted the Manifest identity comparator is called by the replacement-race regression.
 - Removed a redundant second rotation cleanup executor run from the phase-advance test; replay remains covered separately.
 - Focused tests, Runtime package, and gofmt remain unverified because no Go runtime is available in this session. The 0s test-timeout marker alone does not establish deadlock. CI ignored.
+
+
+## 2026-12-22 — P10-2793 Active-reader refusal test budget
+
+- Modeled an active reader with the exact on-disk lease marker checked by `ReaderCount`, removing unnecessary lease creation/release sync overhead from the timeout-sensitive test. Refusal and non-mutation remain asserted.
+- Added explicit ResourcePool fixture `HasCleanup` verification. Manifest comparator hook and assertion are present in current main; the reported nil result appears inconsistent with current checked-in code.
+- No Go runtime/gofmt available for validation. Exact-HEAD focused tests remain pending; CI ignored.
