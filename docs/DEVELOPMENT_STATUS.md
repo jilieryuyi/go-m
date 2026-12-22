@@ -3117,3 +3117,14 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Status: diagnosis complete (1/3, 33%); environment remediation and exact full-suite rerun remain blocked pending local filesystem diagnostics.
 - Required next action on the Windows machine: in the same PowerShell session report `Get-PSDrive -PSProvider FileSystem`, `$env:TEMP`, `$env:TMP`, `$env:GOTMPDIR`, and `go env GOCACHE GOTMPDIR`. Move the Go temporary workspace (set `GOTMPDIR`, and preferably `TEMP`/`TMP`) to a volume with adequate free space, verify the effective path and available capacity, then rerun the exact command. A serial `-p 1` run can help diagnose peak concurrent space pressure but is not a substitute for sufficient free space.
 - Existing M callback replay and WAL cleanup investigations remain pending; resume them only after the full test command can build reliably. Keep related regressions in their existing module test files.
+
+
+
+## 2026-12-22 — P10-2958: repeated lexer/semantic/runtime disk-full report
+
+- The follow-up full-suite report reproduces the same Windows storage failure: linker cannot truncate/extend `lexer.test.exe` and `semantic.test.exe`, and compiler cannot write `runtime`'s `_pkg_.a`. This is a recurrence of P10-2957, not a new package-specific defect. Partial passing test output is not a successful full-suite run.
+- The previous P10-2957 environment-remediation request remains unanswered: no filesystem free-space listing, TEMP/TMP/GOTMPDIR values, or effective `go env GOCACHE GOTMPDIR` output was supplied. Therefore it is still unknown whether Go's actual `$WORK` directory was moved to a volume with sufficient free space.
+- No source or test code changed; no test assertions were weakened; no new test file was created. CI results ignored as requested.
+- Plan progress unchanged: diagnosis 1/3 (33%); environment remediation 0/1; exact full-suite verification 0/1. P10-2958 is a tracking follow-up, not a claim of repair.
+- Next action remains to run the PowerShell diagnostics recorded under P10-2957, verify the actual temp volume has adequate capacity, redirect `GOTMPDIR` (and TEMP/TMP) if needed, then rerun `go test ./... -count=1 -v -timeout 10s`. Use `-p 1` only as a peak-concurrency diagnostic after ensuring adequate free space.
+- M callback replay and WAL cleanup investigations remain pending behind this build blocker. Keep related tests in their existing module test files.
