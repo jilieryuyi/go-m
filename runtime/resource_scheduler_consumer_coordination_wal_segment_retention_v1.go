@@ -87,6 +87,8 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildSegmentRetentionProof(
 	// Group/task/sequence alone is not globally unique: independent WAL streams
 	// may legitimately reuse sequence numbers for the same task.
 	effectIndex := newResourceRecoveryTaskConsumerWALEffectIndexV1(snapshot.Effects)
+	observedTasks := make(map[resourceRecoveryTaskConsumerTaskKey]struct{})
+	matchedEffects := make(map[resourceRecoveryTaskConsumerWALEffectKeyV1]struct{})
 
 	for i, frame := range frames {
 		if err := ctx.Err(); err != nil { return proof, err }
@@ -102,6 +104,8 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildSegmentRetentionProof(
 			return proof, fmt.Errorf("invalid owner for sealed WAL sequence %d: %w", frame.Sequence, err)
 		}
 		if target.EffectID == "" { return proof, fmt.Errorf("empty effect ID for sealed WAL sequence %d", frame.Sequence) }
+		taskKey := resourceRecoveryTaskConsumerTaskKey{groupID: target.Token.GroupID, taskID: target.Token.TaskID}
+		observedTasks[taskKey] = struct{}{}
 		committed, duplicate := effectIndex.lookup(streamID, target.Token, frame.Sequence)
 		if duplicate { return proof, fmt.Errorf("multiple effects claim WAL stream %q sequence %d for task %q", streamID, frame.Sequence, target.Token.TaskID) }
 		if committed == nil { return proof, fmt.Errorf("WAL stream %q sequence %d has no authoritative effect for task %q", streamID, frame.Sequence, target.Token.TaskID) }
@@ -113,6 +117,14 @@ func (r *ResourceRecoveryTaskConsumerWALRecoveryV1) BuildSegmentRetentionProof(
 			!bytes.Equal(committed.Payload, frame.Payload) {
 			return proof, fmt.Errorf("sealed WAL sequence %d conflicts with authoritative effect", frame.Sequence)
 		}
+		matchedEffects[resourceRecoveryTaskConsumerWALEffectKeyV1{
+			streamID: streamID, groupID: target.Token.GroupID, taskID: target.Token.TaskID, sequence: frame.Sequence,
+		}] = struct{}{}
+	}
+	if err := validateResourceRecoveryTaskConsumerWALReverseEffectsV1(
+		snapshot.Effects, observedTasks, matchedEffects, streamID, segment.FirstSequence-1, segment.LastSequence,
+	); err != nil {
+		return proof, fmt.Errorf("reverse-audit coordination effects against sealed WAL segment: %w", err)
 	}
 	proof = ResourceRecoveryTaskConsumerWALSegmentRetentionProofV1{
 		StreamID:streamID, SegmentID:segment.ID, ManifestGeneration:manifest.Generation,

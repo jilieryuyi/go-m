@@ -102,3 +102,20 @@ func TestWALRetentionEffectIndexV1SeparatesStreamNamespaces(t *testing.T) {
 		t.Fatalf("legacy namespace unexpectedly matched stream-scoped effects: %+v duplicate=%v", got, duplicate)
 	}
 }
+
+
+func TestWALSegmentRetentionReverseAuditV1RejectsOrphanWithinSegmentRange(t *testing.T) {
+	task := resourceRecoveryTaskConsumerTaskKey{groupID: "g", taskID: "task-a"}
+	observed := map[resourceRecoveryTaskConsumerTaskKey]struct{}{task: {}}
+	matched := map[resourceRecoveryTaskConsumerWALEffectKeyV1]struct{}{
+		{streamID: "stream-a", groupID: "g", taskID: "task-a", sequence: 5}: {},
+	}
+	effects := []ResourceRecoveryTaskConsumerFencedEffect{
+		{WALStreamID: "stream-a", GroupID: "g", TaskID: "task-a", WALSequence: 4, EffectID: "orphan-in-segment"},
+		{WALStreamID: "stream-a", GroupID: "g", TaskID: "task-a", WALSequence: 5, EffectID: "matched-frame"},
+		{WALStreamID: "stream-a", GroupID: "g", TaskID: "task-a", WALSequence: 6, EffectID: "outside-segment"},
+	}
+	if err := validateResourceRecoveryTaskConsumerWALReverseEffectsV1(effects, observed, matched, "stream-a", 3, 5); err == nil {
+		t.Fatal("segment reverse audit accepted an orphan coordination effect inside the sealed segment range")
+	}
+}

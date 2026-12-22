@@ -1483,3 +1483,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Added a colocated regression that moves the original inode aside and places byte-identical content under the quarantine candidate name. The finalizer rejects the different inode, preserves the candidate and original object, and leaves Intent at ManifestPublished. Existing positive same-inode and unexplained-disappearance tests remain adjacent.
 - Commits: 5a6e56c (identity guard), 8abf851 (regression). No new test file.
 - P10-2727 branch-specific recovery coverage is complete; formatting, focused tests, cross-platform builds, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI remain pending. No validation pass is claimed.
+
+
+## 2026-12-22 — P10-2728 sealed WAL segment reverse-effect audit
+
+- Hardened BuildSegmentRetentionProof: a segment proof now checks both directions, requiring every frame to match an authoritative effect and every WAL-backed effect for an observed task within the segment's inclusive sequence range to have a corresponding frame.
+- The reverse audit is scoped to the segment's stream and sequence interval, so effects from other streams, tasks, and outside the segment range do not invalidate the proof.
+- Added a regression to the existing wal_retention_effect_index_v1_test.go; no new test file.
+- Runtime test execution, gofmt, cross-platform builds and exact-HEAD CI remain pending; no validation pass is claimed.

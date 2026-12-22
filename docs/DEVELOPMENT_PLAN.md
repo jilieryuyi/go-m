@@ -3150,3 +3150,11 @@
 - [x] Require the quarantine candidate to be the same filesystem object as the previously verified source; add a same-content/different-inode rejection regression.
 - [ ] Run gofmt, focused tests, cross-platform builds, Runtime Unit/Race, Vet, configured fuzz/smoke checks and exact-HEAD CI.
 - P10-2727 implementation and deterministic race/error regressions are committed; validation remains outstanding.
+
+## P10-2728 — Reverse-audit sealed WAL segment retention proofs (2026-12-22)
+
+- [x] Collect observed task keys and exact matched effect keys while verifying each sealed segment frame.
+- [x] Reject authoritative WAL effects for observed tasks that fall inside the segment sequence range but have no matching frame; scope the audit to the segment's stream and inclusive sequence range.
+- [x] Add a colocated regression in the existing WAL retention effect-index test file; no new test file.
+- [ ] Run gofmt, focused WAL retention/proof tests, Linux/non-Linux builds, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: implementation and focused helper regression committed; executable validation remains pending.
