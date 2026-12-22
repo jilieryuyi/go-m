@@ -1928,3 +1928,11 @@
 - Added a Linux adapter regression that replaces the parent pathname at the injected barrier and checks the original pinned parent is the one whose child was retired.
 - Commits: `a7593407624766cf132a2e60a25dd257e6b2f05e`, `fe0fc72af64a9f9d9b4f5e376602847d0a990610`.
 - Exact HEAD `fe0fc72af64a9f9d9b4f5e376602847d0a990610` has Go workflow run `50931405277` pending; its job list is currently empty. No test/build verdict is available yet.
+
+
+## 2026-12-22 — Finalizer-level retirement fault injection
+
+- Extended the existing WAL retention finalization failure matrix with a dedicated injected `removeDirectory` operation failure. This exercises the operation seam through the actual finalizer orchestration.
+- The regression asserts the selected segment has already been unlinked, the empty quarantine directory remains as retryable recovery evidence, and a fresh public-finalizer retry succeeds.
+- Commit: `9ea864169ba0be0738c5b0a0ebb30e297c041065`.
+- Exact HEAD has Go workflow run `50931638681` pending; the jobs endpoint currently returns an empty list. No compile/test verdict is available. The environment cannot clone the repository for local gofmt/build/test execution, so no local validation is claimed.
