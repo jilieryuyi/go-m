@@ -3691,3 +3691,13 @@
 - [ ] Run the focused reader-lease test and the full runtime package on Windows with an explicit larger package timeout; this GitHub editing environment has no local Go runner, so no test pass is claimed.
 - [ ] If the isolated test still blocks, obtain the complete goroutine dump and inspect child process exit / reader gate / retention fence transitions before changing production coordination.
 - Status: test startup optimization committed; runtime verification pending (3/5, 60%).
+
+## P10-2814 — ResourceManager provisional graph validation and rotation cleanup fixture overhead (2026-12-22)
+
+- [x] Fix `ResourceManager.Validate` so a graph node whose pool is not yet present is accepted only when that exact node has a positive in-flight dependency reservation and is not committed. This matches `AcquireWithDependencies` ordering: reservation/graph publication precedes lazy pool creation. Missing pools for unreserved or committed nodes remain errors.
+- [x] Preserve the existing `TestResourceManagerValidateChecksDependencyReservationState/in-flight_reservation_is_valid` regression case; it now exercises the intended transient state rather than weakening graph validation generally.
+- [x] Optimize the shared rotation-cleanup test fixture: write validated sealed frame bytes, active-file placeholder, and token sidecar directly. This fixture validates cleanup/retirement state transitions, not the separate durable segment/active-owner writer contracts, which remain independently tested. Avoid unrelated Windows directory flushes in each subtest.
+- [x] Recheck the reported cleanup-retry assertion against current main: the test callback explicitly returns its first-attempt error; no speculative change made to a currently matching fixture.
+- [ ] Run focused ResourceManager validation/retry and rotation-cleanup tests, then the runtime package with a larger package timeout. This GitHub editing environment has no local Go runner; execution remains unverified.
+- [ ] If the retry test still reports nil on current main, capture the exact test binary/source revision and cleanup callback invocation count before changing lifecycle behavior.
+- Status: source fix and fixture optimization committed; runtime verification pending (4/6, 67%).
