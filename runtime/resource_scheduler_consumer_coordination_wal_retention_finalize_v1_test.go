@@ -685,7 +685,11 @@ func saveWALRetentionFinalizeTestIntentV1(
 		// advancing them into the future can make an immediate finalizer retry
 		// fail its monotonic timestamp check when the wall clock has not caught up.
 		next.UpdatedAt = intent.CreatedAt
-		if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, directory, next); err != nil {
+		// Finalization tests exercise the finalizer's durability boundary,
+		// not the fixture's four setup publications. Keep file writes and
+		// atomic replacement real while avoiding repeated parent-directory
+		// fsyncs that make the shared 10s package test budget platform-sensitive.
+		if err := saveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, directory, next, func(string) error { return nil }); err != nil {
 			return fmt.Errorf("persist retention fixture phase %q: %w", next.Phase, err)
 		}
 	}
