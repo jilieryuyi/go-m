@@ -3908,3 +3908,12 @@
 - [x] Isolate setup directory sync in the replacement test and the initial committed intent in `TestWALRotationIntentV1CleanupFailureJoinsPrimaryError`; inject deterministic directory handles while preserving real temp-file and atomic publication behavior. This prevents unrelated platform directory fsync from hanging the cleanup-error assertion.
 - [ ] Run gofmt and focused/runtime tests on Windows/POSIX. No local Go test runner available in this GitHub editing session; execution is not claimed. CI ignored.
 - Status: test fixes committed; executable validation pending (3/4, 75%).
+
+
+## P10-2838 — ResourceManager dependency retry fixtures and WAL rotation cleanup pre-sync test (2026-12-22)
+
+- [x] Align `TestResourceManagerDependencyCleanupFailureCanBeRetried` with the contract that the original dependency cleanup failure remains visible even if the immediate retry succeeds; explicitly retry the retained parent cleanup and verify full drain.
+- [x] Fix `TestResourceManagerCloseRecoversSharedDependencyAfterAllParentsDrain` to retain both parent leases, release both parents before manager shutdown, assert the transient dependency cleanup failure, then verify `Close` recovers the retained parent cleanup. This preserves active-lease protection rather than expecting `Close` to revoke live leases.
+- [x] Remove unrelated real directory fsync from `committedTokenBoundRotationForCleanupTestV1`: initialize the test Manifest store directly around its already-written snapshot and install deterministic lock/directory-sync operations before any lock acquisition. This prevents the pre-sync-failure assertion from hanging during fixture setup on Windows.
+- [ ] Run gofmt and focused/runtime tests on Windows/POSIX. No local Go test runner available in this GitHub editing session; execution is not claimed. CI ignored.
+- Status: source/test fixes committed; executable validation pending (3/4, 75%).
