@@ -2376,3 +2376,14 @@
 - The SidecarRemoved replay branch itself only inspects the sidecar and syncs the directory; it does not remove a reappeared sidecar. The timeout dump supplied still omits the blocked goroutine frames, so the exact wait point cannot be established from the report. Request a complete dump if the isolated test still times out after syncing this commit.
 - No local Go test/gofmt execution is available in this session; no test pass is claimed. CI results ignored as requested.
 - P10-2769: malformed sidecar fixtures corrected; retention source-version discrepancy and cleanup timeout verification pending (1/3, 33%).
+
+
+## 2026-12-22 — P10-2770 WAL Manifest failure fixtures and reader subprocess timeout
+
+- Fixed `TestReadWALManifestFileV1ClosesAfterStatOrChmodFailure/chmod`: its shared FileInfo came from `os.Stat(t.TempDir())`, so the production reader correctly rejected a directory before reaching Chmod. The fixture now supplies FileInfo for a regular manifest file, allowing the injected Chmod error and deferred Close assertion to exercise the intended branch.
+- Fixed `TestWALManifestLoadRejectsPathReplacementBetweenLstatAndOpen` for Windows: the hook previously used `os.Rename(replacementPath, openPath)` while the destination already existed. The hook now removes the destination and installs the replacement inside the deterministic Lstat/Open seam, ensuring the opened inode differs from the initial Lstat identity on platforms that do not replace existing rename destinations.
+- Code commit: `c5300d8a8581871a1116c1dd585c3d6e3ad24517`.
+- Reviewed `TestWALReaderLeaseV1MultipleProcessesBlockRetention`. It starts two helper test processes, waits up to six seconds for readiness, then checks live lease counting and release. The supplied report truncates the blocked goroutine stack and does not establish whether the package-wide 10-second test timeout was consumed by earlier tests or this subprocess case. The production lease/gate path correctly holds the reader gate only during lease creation and releases the gate before waiting on the release marker. No speculative production lock changes made.
+- Isolated verification needed: `go test ./runtime -run '^TestWALReaderLeaseV1MultipleProcessesBlockRetention$' -count=1 -v -timeout 30s`. If it still hangs, capture the full goroutine dump and child-process exit status.
+- No local Go test/gofmt execution is available in this session; no test pass is claimed. CI results ignored as requested.
+- P10-2770: two deterministic Manifest test-fixture defects corrected; multiprocess timeout remains under investigation (2/3, 67%).
