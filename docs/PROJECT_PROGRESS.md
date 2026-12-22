@@ -1644,3 +1644,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Reworked Anchor quarantine substitution to replace the quarantined file itself rather than rename/remove its parent directory. This removes the Windows/Cygwin directory-removal dependency while preserving the security assertion.
 - Narrowed committed-intent retirement test setup to use injected no-op directory sync for phase-history persistence; the tested retirement operation still verifies unlink + failed sync, then idempotent retry + successful sync.
 - Production code unchanged; existing WAL test files only. No local Go runner; focused/package test and gofmt validation pending. CI ignored.
+
+
+## 2026-12-22 — P10-2791 WAL identity race determinism and rotation cleanup test setup
+
+- Made the Manifest open-race test deterministic with an injectable identity comparator; production remains os.SameFile by default.
+- Made Anchor quarantine substitution deterministic through the existing Lstat seam and retained the original quarantined inode for preservation verification.
+- Reduced rotation-cleanup fixture setup sync overhead while preserving the real tombstone write and injected unlink failure behavior under test.
+- Existing WAL test files only; no Go runtime available for local test execution. Focused/full validation and gofmt remain pending. CI ignored.
