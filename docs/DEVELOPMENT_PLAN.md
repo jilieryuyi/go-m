@@ -5174,3 +5174,14 @@
 - [ ] Run `TestWALRotationReconciliationV1ClassifiesDurableBoundaries` on Windows to confirm the timeout is removed.
 - [ ] Continue tracing the two M callback replay failures. P10-2952's epoch test covers only a synthetic owner boundary and does not yet establish that the real M callback pipeline uses that boundary; do not mark the original M regressions fixed until verified.
 - Status: test fixture isolation committed; Windows verification and M callback root-cause work pending.
+
+
+## P10-2954 — Decouple WAL reconciliation classification from manifest lock lifecycle (2026-12-22)
+
+- [x] Follow-up Windows timeout moved from the `active_created_at_target` case to `prepared_at_source`, showing the previous fixture change still entered `FileResourceRecoveryTaskConsumerWALManifestStoreV1.Load` and its real lock-directory lifecycle.
+- [x] Add a private optional `loadForReconciliation` seam to the Manifest store. Production stores leave it nil, preserving the normal locked `Load` behavior.
+- [x] Route reconciliation through that seam and configure the state-classification fixture to use `loadUnlocked`, because these cases validate intent/manifest classification rather than lock acquisition/release. Dedicated manifest lock and durability tests continue to cover the production lock path.
+- [ ] Run `TestWALRotationReconciliationV1ClassifiesDurableBoundaries` on Windows and confirm all four cases finish within the test timeout.
+- [ ] Continue M callback replay investigation. The previous epoch-based Thunk publication change has not fixed the reported end-to-end regressions and remains unverified; do not treat synthetic tests as sufficient.
+- [ ] Run the full requested Go test command locally; CI results remain ignored.
+- Status: reconciliation read seam and fixture isolation committed; Windows verification and M callback fix pending.
