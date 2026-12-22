@@ -4255,3 +4255,15 @@
 - [ ] Capture the complete timeout goroutine dump for the WAL `sync-close` subtest. The provided excerpt ends in the timeout alarm and does not include the test goroutine's blocking frame; do not infer a deadlock from the truncated stack.
 - [ ] Re-run the full suite with the complete timeout output and all 19 failure names after focused verification. CI remains ignored.
 - Status: remote source and test-fixture audit complete; no speculative production or test changes made; Windows checkout identity and full WAL stack required (4/7, 57%).
+
+## P10-2873 — Preserve canceled parent cleanup and validate provisional graph targets (2026-12-22)
+
+- [x] Trace `TestResourceManagerDependencyCleanupCancellationCanBeRetried`: the dependency cleanup callback completes and cancels its context. The dependency pool correctly removes the successfully cleaned dependency while returning `context.Canceled`; the manager recognizes the removed entry, but previously returned nil from the parent callback, allowing the primary entry to be removed too.
+- [x] Make the wrapped primary cleanup return `cleanupCtx.Err()` when dependency cleanup itself succeeded but canceled the context. This retains the primary retry handle, while `primaryCleaned` and the dependency lease's exact-entry check prevent repeating already-completed cleanup.
+- [x] Trace `TestResourceManagerDependencyGraphReservationSurvivesConcurrentFailure`: Validate checked missing pools only against a reservation keyed by the graph node itself, but a provisional reservation owns both its primary node and all dependency target nodes.
+- [x] Validate missing pools against the complete set of nodes covered by live provisional edge reservations; still reject missing pools for committed or unreserved graph nodes.
+- [x] Keep changes in existing ResourceManager source/tests; no new test file.
+- [ ] Run the cancellation retry and graph reservation tests on Windows, followed by all ResourceManager tests.
+- [ ] Obtain the complete goroutine dump for `TestWALManifestV1CASRetriesDirectorySyncAfterCommittedRename`. Static control flow has been reviewed, but the supplied timeout excerpt omits the blocking test goroutine; do not change lock semantics without identifying the blocked operation.
+- [ ] Run the complete requested Go test command and record all 17 failure names. CI remains ignored.
+- Status: two independently traced ResourceManager correctness fixes committed; Windows runtime verification and WAL timeout localization pending (5/8, 63%).

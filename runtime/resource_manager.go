@@ -302,6 +302,15 @@ func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName,
 			cleanupMu.Unlock()
 			dependencyErr := releaseDependencies(cleanupCtx)
 			m.recordAudit("cleanup-finished", poolName, key, owner, dependencyErr)
+			// A dependency cleanup may finish successfully and cancel the
+			// caller's context as its final side effect. The dependency entry is
+			// then gone, but this primary must remain retryable so Release still
+			// reports cancellation; primaryCleaned prevents repeating its work.
+			if dependencyErr == nil {
+				if ctxErr := cleanupCtx.Err(); ctxErr != nil {
+					return ctxErr
+				}
+			}
 			// A primary whose dependency is shared by another declaration can
 			// be detached after its own cleanup; the manager's committed graph
 			// remains the retry route for that shared dependency. For an
@@ -690,13 +699,22 @@ func (m *ResourceManager) Validate() error {
 	if len(graph.TopologicalOrder) != len(graph.Nodes) {
 		failures = append(failures, fmt.Errorf("resource dependency graph contains a cycle: ordered %d of %d nodes", len(graph.TopologicalOrder), len(graph.Nodes)))
 	}
+	// A reservation owns the entire provisional edge set, including target
+	// nodes whose pools have not yet been created by AcquireOwned. Validate
+	// must not mistake those in-flight targets for dangling committed nodes.
+	reservedNodes := make(map[resourceNode]bool)
+	for primary, targets := range m.dependencies {
+		if m.dependencyReservations[primary] == 0 {
+			continue
+		}
+		reservedNodes[primary] = true
+		for target := range targets {
+			reservedNodes[target] = true
+		}
+	}
 	for _, node := range graph.Nodes {
-		// A provisional dependency declaration is installed before its pool
-		// is created/acquired. During that interval Validate must accept the
-		// missing pool only while a live reservation owns the declaration.
-		reserved := m.dependencyReservations[resourceNode{pool: node.Pool, key: node.Key}] > 0
-		committed := m.dependencyCommitted[resourceNode{pool: node.Pool, key: node.Key}]
-		if pools[node.Pool] == nil && (!reserved || committed) {
+		if pools[node.Pool] == nil && (!reservedNodes[resourceNode{pool: node.Pool, key: node.Key}] ||
+			m.dependencyCommitted[resourceNode{pool: node.Pool, key: node.Key}]) {
 			failures = append(failures, fmt.Errorf("dependency graph references missing pool %q", node.Pool))
 		}
 	}
