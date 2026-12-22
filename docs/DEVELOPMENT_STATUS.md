@@ -2861,7 +2861,7 @@
 
 - Refactored `Table.Group` so its grouping phase can consume an already materialized snapshot without rematerializing/recharging the input. `groupLazyIterator` now owns a resumable source iterator and retained snapshot reservation; transient cancellation preserves the iterator and already-pulled row, and retries transfer the reservation to the new evaluation context. Eager Group still releases its one-shot snapshot reservation after the grouping call.
 - Updated the existing `runtime/table_group_lazy_source_retry_test.go` to assert the same source iterator survives a transient failure and closes exactly once after successful grouping. The reported M-source test already asserts the predicate count equals source row count, so it remains the end-to-end regression.
-- No local Go/gofmt execution is available. Runtime and Windows verification pending; CI ignored. Nested TransformColumns replay remains unresolved.
+- Go 1.23.2 is installed, but this environment cannot resolve github.com to obtain a synchronized checkout. Runtime and Windows verification pending; CI ignored.
 
 
 ## 2026-12-22 — P10-2889 nested TransformColumns cancellation replay boundary

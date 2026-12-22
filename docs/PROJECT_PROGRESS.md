@@ -1879,7 +1879,7 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 ## 2026-12-22 — P10-2889 resumable lazy Group materialization
 
 - Implemented a retained materialization checkpoint in GroupLazy: source iterator, detached schema, row prefix, pending pulled row, and retained-byte reservation survive transient failures. Grouping consumes that snapshot directly, avoiding a second materialization and preserving the eager Group budget contract. Updated the existing source-retry test in place; no new test file.
-- Exact-once M-source and Group tests remain unexecuted in this environment. Nested TransformColumns replay and Windows/full runtime verification remain open; CI ignored.
+- Exact-once M-source and Group tests remain unexecuted in this environment. Windows/full runtime verification remains open; CI ignored.
 
 
 ## 2026-12-22 — P10-2889 lazy row normalization cancellation commit
