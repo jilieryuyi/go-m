@@ -3710,3 +3710,12 @@
 - [ ] Run the focused ResourceManager regression tests and `TestRunWALRotationCleanupV1PreservesReplacedOrMismatchedSidecar` with an isolated, larger timeout; then run the runtime package with a package timeout appropriate to the full suite.
 - [ ] If reports persist, capture `git rev-parse HEAD`, `git status --short`, and exact test source around the reported line numbers from the failing workspace; compare with current main before changing code.
 - Status: source audit and test-fixture optimization committed; execution pending (3/5, 60%).
+
+## P10-2816 — Verify recurring ResourceManager failures against HEAD and classify package timeout (2026-12-22)
+
+- [x] Re-read current `main` implementation and regression fixtures. The in-flight graph node has a positive reservation and is uncommitted, so `Validate` accepts the missing pool. The reported failure cannot occur with the fetched source snapshot.
+- [x] Re-read `Close` and `Stats`: both normal and lifecycle-gate-busy shutdown paths publish `closed=true` under `m.mu` before returning; Stats refreshes the flag after pool snapshots. The reported nil-return-before-publication assertion is inconsistent with this snapshot.
+- [x] Inspect `TestRunWALRotationCleanupV1HonorsLifecycleReadersAndRotationLock`: the first invocation must return on the active-reader marker before taking the rotation lock; the second must reject the pre-existing rotation lock. No blocking wait is apparent in the test's control flow. A package-wide `-timeout 10s` alarm can fire immediately as this test starts after earlier tests consumed the package budget; its displayed `(0s)` duration is not evidence that this test itself blocked for 10 seconds.
+- [ ] Re-run the two ResourceManager tests and WAL test individually with `-timeout 60s`, then run `go test ./runtime -count=1 -timeout 2m` (adjust upward if the complete package requires longer).
+- [ ] Before any further production change, capture failing workspace `git rev-parse HEAD`, `git status --short`, and the exact contents around test lines 2403 and 2839. Compare them with main; current failures indicate stale/different source or workspace edits.
+- Status: source audit complete; no speculative production change; exact-workspace reproduction pending (3/5, 60%).
