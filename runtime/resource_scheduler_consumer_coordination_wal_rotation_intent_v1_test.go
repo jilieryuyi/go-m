@@ -240,12 +240,30 @@ func (f walRotationIntentReplaceOnSyncTempV1) Sync() error {
 
 func (f walRotationIntentReplaceOnSyncTempV1) Close() error {
 	if err := f.walRotationIntentTempFileV1.Close(); err != nil { return err }
-	// Replace the directory entry only after the original handle is closed.
-	// Removing and recreating avoids Windows sharing-mode differences in
-	// os.Rename while still giving the saver a distinct file identity at the
-	// exact post-close ownership checkpoint.
-	if err := os.Remove(f.path); err != nil { return err }
-	return os.WriteFile(f.path, f.replacement, 0600)
+	// Build the replacement as a separate file first. Remove-and-recreate at
+	// the same pathname can immediately reuse a Windows file ID, making
+	// os.SameFile unable to distinguish the replacement from the owned temp.
+	replacementFile, err := os.CreateTemp(filepath.Dir(f.path), ".wal-rotation-replacement-*.tmp")
+	if err != nil { return err }
+	replacementPath := replacementFile.Name()
+	if _, err := replacementFile.Write(f.replacement); err != nil {
+		_ = replacementFile.Close()
+		_ = os.Remove(replacementPath)
+		return err
+	}
+	if err := replacementFile.Close(); err != nil {
+		_ = os.Remove(replacementPath)
+		return err
+	}
+	if err := os.Remove(f.path); err != nil {
+		_ = os.Remove(replacementPath)
+		return err
+	}
+	if err := os.Rename(replacementPath, f.path); err != nil {
+		_ = os.Remove(replacementPath)
+		return err
+	}
+	return nil
 }
 
 func TestWALRotationIntentV1DoesNotPublishOrRemoveReplacedTempPath(t *testing.T) {
@@ -260,6 +278,10 @@ func TestWALRotationIntentV1DoesNotPublishOrRemoveReplacedTempPath(t *testing.T)
 	if err != nil { t.Fatal(err) }
 	replacement := []byte("replacement owned by another process")
 	ops := defaultWALRotationIntentFileOpsV1()
+	// This case must stop at the temp identity check. If a regression
+	// publishes the replacement, avoid a real Windows directory Sync hang
+	// and let the assertion report the publication bug deterministically.
+	ops.openDir = func(string) (walRotationIntentDirectoryV1, error) { return walRotationIntentTestDirectoryV1{}, nil }
 	var tempPath string
 	ops.createTemp = func(directory, pattern string) (walRotationIntentTempFileV1, error) {
 		file, err := os.CreateTemp(directory, pattern)
