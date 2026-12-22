@@ -169,6 +169,27 @@ func committedTokenBoundRotationForCleanupTestV1(t *testing.T, dir string) (*Fil
 	return store, intent, target
 }
 
+// prepareWALRotationCleanupWithoutDirectorySyncForTestV1 builds the durable
+// logical fixture while leaving directory-sync assertions to the executor and
+// dedicated durability tests. File contents, file fsync, identity checks, and
+// atomic publication remain real.
+func prepareWALRotationCleanupWithoutDirectorySyncForTestV1(
+	ctx context.Context,
+	dir string,
+	intent ResourceRecoveryTaskConsumerWALRotationIntentV1,
+	manifest ResourceRecoveryTaskConsumerWALManifestV1,
+) error {
+	return prepareWALRotationCleanupForCommittedIntentWithSaveV1(
+		ctx, dir, intent, manifest,
+		func(ctx context.Context, directory string, record ResourceRecoveryTaskConsumerWALRotationCleanupV1) error {
+			return saveFileResourceRecoveryTaskConsumerWALRotationCleanupWithOpsV1(
+				ctx, directory, record, os.CreateTemp, os.Rename, os.Lstat,
+				func(string) error { return nil },
+			)
+		},
+	)
+}
+
 func TestPrepareWALRotationCleanupV1BindsCommittedIntentAndIsIdempotent(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -229,11 +250,11 @@ func TestPrepareWALRotationCleanupV1ReplaysAfterSidecarUnlink(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
 	_, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
+	if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
 	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
 	if err != nil { t.Fatal(err) }
 	if err := os.Remove(ownerPath); err != nil { t.Fatal(err) }
-	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil {
+	if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil {
 		t.Fatalf("matching durable tombstone did not permit replay after sidecar unlink: %v", err)
 	}
 	record, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir)
@@ -247,7 +268,7 @@ func TestRunWALRotationCleanupV1UnlinksOnlyVerifiedSidecarAndAdvancesPhase(t *te
 	ctx := context.Background()
 	dir := t.TempDir()
 	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
+	if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
 	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
 	if err != nil { t.Fatal(err) }
 	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil { t.Fatal(err) }
@@ -267,7 +288,7 @@ func TestRunWALRotationCleanupV1ReplaysAfterUnlinkBeforePhaseAdvance(t *testing.
 	ctx := context.Background()
 	dir := t.TempDir()
 	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
+	if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
 	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
 	if err != nil { t.Fatal(err) }
 	// Model a process crash after os.Remove and before directory sync/phase save.
@@ -346,7 +367,7 @@ func TestRunWALRotationCleanupV1HonorsLifecycleReadersAndRotationLock(t *testing
 	ctx := context.Background()
 	dir := t.TempDir()
 	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil {
+	if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil {
 		t.Fatal(err)
 	}
 	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
@@ -401,7 +422,7 @@ func TestRunWALRotationCleanupV1RejectsSidecarReappearingAfterRemoval(t *testing
 	ctx := context.Background()
 	dir := t.TempDir()
 	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
+	if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
 	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil { t.Fatal(err) }
 	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
 	if err != nil { t.Fatal(err) }
@@ -416,7 +437,7 @@ func TestRunWALRotationCleanupV1PreservesReplacedOrMismatchedSidecar(t *testing.
 	ctx := context.Background()
 	dir := t.TempDir()
 	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
+	if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
 	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
 	if err != nil { t.Fatal(err) }
 	if err := os.WriteFile(ownerPath, []byte("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\n"), 0600); err != nil { t.Fatal(err) }
@@ -440,7 +461,7 @@ func TestRetireCompletedWALRotationCleanupV1RequiresSidecarRemovedAndExactManife
 	t.Run("prepared phase", func(t *testing.T) {
 		dir := t.TempDir()
 		store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-		if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
+		if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
 		if err := retireCompletedWALRotationCleanupUnderLifecycleLocksV1(ctx, dir, store); err == nil {
 			t.Fatal("retired a Prepared cleanup tombstone")
 		}
@@ -451,7 +472,7 @@ func TestRetireCompletedWALRotationCleanupV1RequiresSidecarRemovedAndExactManife
 	t.Run("completed exact manifest", func(t *testing.T) {
 		dir := t.TempDir()
 		store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-		if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
+		if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
 		if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil { t.Fatal(err) }
 		fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
 		if err != nil { t.Fatal(err) }
@@ -473,7 +494,7 @@ func TestRetireCompletedWALRotationCleanupV1RequiresSidecarRemovedAndExactManife
 	t.Run("reappeared sidecar", func(t *testing.T) {
 		dir := t.TempDir()
 		store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-		if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
+		if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
 		if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil { t.Fatal(err) }
 		ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
 		if err != nil { t.Fatal(err) }
@@ -501,7 +522,7 @@ func TestRetireCompletedWALRotationCleanupV1IsIdempotentAfterDurableRemoval(t *t
 	ctx := context.Background()
 	dir := t.TempDir()
 	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil {
+	if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil {
 		t.Fatal(err)
 	}
 	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
@@ -624,7 +645,7 @@ func TestRetireCompletedWALRotationCleanupV1ConvergesAcrossProcesses(t *testing.
 	ctx := context.Background()
 	dir := t.TempDir()
 	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil {
+	if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil {
 		t.Fatal(err)
 	}
 	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
@@ -721,7 +742,7 @@ func TestWALCleanupPreparedTombstoneReplaysInFreshProcessV1(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
 	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil {
+	if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil {
 		t.Fatal(err)
 	}
 	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
@@ -795,7 +816,7 @@ func TestRetireCompletedWALRotationCleanupV1ResyncsAfterUncertainUnlink(t *testi
 	ctx := context.Background()
 	dir := t.TempDir()
 	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil {
+	if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil {
 		t.Fatal(err)
 	}
 	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
@@ -843,7 +864,7 @@ func TestRetireCompletedWALRotationCleanupV1DoesNotUnlinkWhenPreSyncFails(t *tes
 	ctx := context.Background()
 	dir := t.TempDir()
 	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil {
+	if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil {
 		t.Fatal(err)
 	}
 	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
@@ -878,7 +899,7 @@ func TestRetireCompletedWALRotationCleanupV1HonorsCancellationBeforeUnlink(t *te
 	defer cancel()
 	dir := t.TempDir()
 	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil {
+	if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil {
 		t.Fatal(err)
 	}
 	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
@@ -914,7 +935,7 @@ func TestRetireCompletedWALRotationCleanupV1RetriesAfterTombstoneUnlinkFailure(t
 	ctx := context.Background()
 	dir := t.TempDir()
 	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil {
+	if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil {
 		t.Fatal(err)
 	}
 	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
@@ -960,7 +981,7 @@ func TestRetireCompletedWALRotationCleanupV1SyncsWhenTombstoneAlreadyDisappeared
 	ctx := context.Background()
 	dir := t.TempDir()
 	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil {
+	if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil {
 		t.Fatal(err)
 	}
 	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
@@ -1040,7 +1061,7 @@ func TestRetireCompletedWALRotationCleanupV1PreservesReplacedTombstone(t *testin
 	ctx := context.Background()
 	dir := t.TempDir()
 	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
+	if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
 	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil { t.Fatal(err) }
 
 	fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
