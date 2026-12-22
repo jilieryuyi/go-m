@@ -341,16 +341,27 @@ func TestWALReaderLeaseV1MultipleProcessesBlockRetention(t *testing.T) {
 		os.Exit(0)
 	}
 
-	const workers = 2
+	// Keep two distinct processes in the exclusion check, but let the
+	// parent test process own one lease. Starting two copies of the full Go
+	// test executable adds substantial Windows startup cost to this already
+	// package-wide 10s test budget without increasing cross-process coverage.
+	const workers = 1
 	dir := t.TempDir()
 	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
 	if err != nil { t.Fatal(err) }
+	parentLease, err := acquireWALReaderLeaseWithoutSetupDirectorySyncForTestV1(dir)
+	if err != nil { t.Fatalf("acquire parent reader lease: %v", err) }
+	parentLease.syncDirectory = func(string) error { return nil }
+	t.Cleanup(func() {
+		if err := parentLease.Release(); err != nil { t.Errorf("release parent reader lease: %v", err) }
+	})
 	release := filepath.Join(dir, "release-all")
 	commands := make([]*exec.Cmd, 0, workers)
 	waitErrors := make([]chan error, 0, workers)
 	readyPaths := make([]string, 0, workers)
 	cleanup := func() {
 		_ = os.WriteFile(release, []byte("release"), 0600)
+		_ = parentLease.Release()
 		for _, cmd := range commands {
 			if cmd.Process != nil {
 				_ = cmd.Process.Kill()
@@ -383,7 +394,7 @@ func TestWALReaderLeaseV1MultipleProcessesBlockRetention(t *testing.T) {
 	releaseErr := gate.Release()
 	if countErr != nil { cleanup(); t.Fatal(countErr) }
 	if releaseErr != nil { cleanup(); t.Fatal(releaseErr) }
-	if count != workers { cleanup(); t.Fatalf("reader gate counted %d leases, want %d", count, workers) }
+	if count != workers+1 { cleanup(); t.Fatalf("reader gate counted %d leases, want %d (one parent plus %d child)", count, workers+1, workers) }
 
 	err = RunFileResourceRecoveryTaskConsumerWALRetentionV1(context.Background(), dir, "multi-reader-stream", store, &ResourceRecoveryTaskConsumerWALRecoveryV1{})
 	if !errors.Is(err, ErrResourceRecoveryTaskConsumerWALActiveReadersV1) {
@@ -393,6 +404,10 @@ func TestWALReaderLeaseV1MultipleProcessesBlockRetention(t *testing.T) {
 	if err := os.WriteFile(release, []byte("release"), 0600); err != nil {
 		cleanup()
 		t.Fatalf("release reader processes: %v", err)
+	}
+	if err := parentLease.Release(); err != nil {
+		cleanup()
+		t.Fatalf("release parent reader lease: %v", err)
 	}
 	exitDeadline := time.NewTimer(2 * time.Second)
 	defer exitDeadline.Stop()
