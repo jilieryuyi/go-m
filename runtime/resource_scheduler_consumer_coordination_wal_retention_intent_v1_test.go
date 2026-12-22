@@ -56,7 +56,7 @@ func TestWALRetentionIntentTempCleanupRequiresOwnedFile(t *testing.T) {
 		return os.Rename(source, destination)
 	}
 	err = removeWALRetentionIntentTempIfOwnedWithRenameV1(path, ownedInfo, replaceBeforeRename)
-	if err == nil || !strings.Contains(err.Error(), "file was replaced") {
+	if err == nil || !strings.Contains(err.Error(), "path was replaced") {
 		t.Fatalf("cleanup did not detect replacement between ownership check and quarantine rename: %v", err)
 	}
 	const preservedMarker = "unexpected file preserved at "
@@ -530,7 +530,7 @@ func TestWALRetentionIntentTempCleanupPreservesSubstitutedQuarantineAfterRemoval
 		// Move the quarantined owned file out, then replace its now-empty
 		// parent pathname. This models substitution without renaming a
 		// directory (which is not portable across Windows configurations).
-		preservedPath = destination + ".preserved"
+		preservedPath = quarantineDir + ".preserved"
 		if err := os.Rename(destination, preservedPath); err != nil {
 			return err
 		}
