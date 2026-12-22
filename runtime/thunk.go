@@ -61,6 +61,7 @@ type EvaluationContext struct {
 	// the historical safe defaults.
 	limitsInitialized         bool
 	postCancellationDeferrals int
+	postCancellationEpoch     uint64
 	temporalConversionContext TemporalConversionContext
 }
 
@@ -539,6 +540,7 @@ func (c *EvaluationContext) deferPostCancellationForCallback() func() {
 	}
 	c.mu.Lock()
 	c.postCancellationDeferrals++
+	c.postCancellationEpoch++
 	c.mu.Unlock()
 	var once sync.Once
 	return func() {
@@ -577,6 +579,20 @@ func (c *EvaluationContext) postCancellationDeferred() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.postCancellationDeferrals > 0
+}
+
+// postCancellationCompletionEpoch identifies callback-completion scopes that
+// began while a thunk evaluator was already running. A thunk may publish a
+// successful result after cancellation only when such a scope completed inside
+// its own evaluation; thunks first forced from inside the callback observe the
+// already-advanced epoch and retain ordinary cancellation behavior.
+func (c *EvaluationContext) postCancellationCompletionEpoch() uint64 {
+	if c == nil {
+		return 0
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.postCancellationEpoch
 }
 
 func (c *EvaluationContext) enter(thunk *Thunk) bool {
@@ -784,6 +800,11 @@ func (t *Thunk) Force(evalContext *EvaluationContext) (Value, error) {
 			defer leaveDepth()
 		}
 
+		// Remember callback completion scopes that begin inside this
+		// evaluator. This grants publication only to the enclosing thunk that
+		// owns the callback/commit boundary, not to unrelated lazy thunks first
+		// forced after that boundary has begun.
+		completionEpoch := evalContext.postCancellationCompletionEpoch()
 		var value Value
 		var err error
 		if t.propagatePanic {
@@ -813,7 +834,8 @@ func (t *Thunk) Force(evalContext *EvaluationContext) (Value, error) {
 		// result or error after that race. Callback completion deferrals
 		// apply only to the callback's direct result and owner-state commit;
 		// nested thunk work remains scoped to this evaluator's host context.
-		if contextErr := evalContext.HostContext().Err(); contextErr != nil {
+		if contextErr := evalContext.HostContext().Err(); contextErr != nil &&
+			evalContext.postCancellationCompletionEpoch() == completionEpoch {
 			err = contextErr
 			value = Value{}
 		}
