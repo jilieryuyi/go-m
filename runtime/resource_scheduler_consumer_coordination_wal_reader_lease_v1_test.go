@@ -7,7 +7,7 @@ import (
  "fmt"
  "os"
  "os/exec"
-	"runtime"
+	goruntime "runtime"
  "sync"
  "sync/atomic"
  "path/filepath"
@@ -127,7 +127,7 @@ func TestWALReaderGateV1SubprocessContentionHelper(t *testing.T) {
 }
 
 func TestWALReaderGateV1ExcludesOtherProcesses(t *testing.T) {
-	if runtime.GOOS == "windows" {
+	if goruntime.GOOS == "windows" {
 		t.Skip("subprocess lock contention is not reliable under the Windows compatibility test runner")
 	}
 	dir := t.TempDir()
