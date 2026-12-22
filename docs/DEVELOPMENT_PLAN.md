@@ -3455,3 +3455,13 @@
 - [ ] Execute the focused retention proof, lock-release aggregation, and atomic-writer error-join tests, then the full suite with a sufficiently long timeout.
 - [ ] If the atomic-writer case still hangs in isolation, capture the complete goroutine dump; the supplied truncated timeout excerpt does not identify a blocked frame.
 - Status: identity fixture fix committed to main; executable validation pending. CI results are intentionally ignored.
+
+
+## P10-2760 — WAL Manifest short-write timeout triage (2026-12-22)
+
+- [x] Trace the short-write test through `CompareAndSwap`, `writeAtomic`, temp-file close, deferred identity-checked quarantine cleanup, and lock release.
+- [x] Confirm the injected short-write returns `len(data)-1, nil`, which production code converts immediately to `io.ErrShortWrite`; the wrapper closes the underlying OS file before returning its injected close error.
+- [x] Confirm the cleanup path has no sleep, retry, or wait loop. The 10-second command timeout alone, without a blocked goroutine frame, does not establish a deadlock in this subtest.
+- [x] Audit all `ClaimWALStreamIdentity` and `WALIdentity` references in the existing Manifest test file; the retention proof now has one consistent 64-character hexadecimal identity.
+- [ ] Run the short-write subtest alone with `-timeout 60s` and capture the complete goroutine dump if it still times out; then run the focused Manifest tests and full suite.
+- Status: static path audit complete; no speculative production change. Go is installed in the execution container, but the repository checkout could not be cloned because outbound DNS resolution for github.com is unavailable. CI results intentionally ignored.
