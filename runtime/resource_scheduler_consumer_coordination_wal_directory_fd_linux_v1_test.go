@@ -448,3 +448,49 @@ func TestWALQuarantineRetirementAdapterSyncsPinnedParentAfterPathReplacementV1(t
 		t.Fatalf("replacement parent was unexpectedly modified: %v", entries)
 	}
 }
+
+
+func TestWALQuarantineRetirementAdapterAttemptsPinnedSyncAfterPathSyncFailureV1(t *testing.T) {
+	root := t.TempDir()
+	parent := filepath.Join(root, "wal")
+	movedParent := filepath.Join(root, "wal-original")
+	child := filepath.Join(parent, ".wal-retention-quarantine-sync-error")
+	if err := os.Mkdir(parent, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(child, 0700); err != nil {
+		t.Fatal(err)
+	}
+	expected, err := os.Lstat(child)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pathSyncErr := errors.New("injected path-based parent sync failure")
+	syncWithReplacementAndFailure := func(path string) error {
+		if path != parent {
+			t.Fatalf("unexpected parent sync path %q", path)
+		}
+		if err := os.Rename(parent, movedParent); err != nil {
+			return err
+		}
+		if err := os.Mkdir(parent, 0700); err != nil {
+			return err
+		}
+		return pathSyncErr
+	}
+	err = removeWALRetentionQuarantineDirectoryAtV1(child, expected, syncWithReplacementAndFailure)
+	if !errors.Is(err, pathSyncErr) {
+		t.Fatalf("expected path sync error to remain observable, got %v", err)
+	}
+	if !strings.Contains(err.Error(), "recovery state is ambiguous") {
+		t.Fatalf("expected ambiguous recovery state, got %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(movedParent, filepath.Base(child))); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected unlink in pinned original parent despite path sync error: %v", err)
+	}
+	entries, err := os.ReadDir(parent)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("replacement parent should remain untouched: entries=%v err=%v", entries, err)
+	}
+}
