@@ -901,6 +901,14 @@ func TestWALRotationIntentV1RetriesAfterDirectorySyncUncertainty(t *testing.T) {
 	ops.openDir = func(string) (walRotationIntentDirectoryV1, error) {
 		return walRotationIntentTestDirectoryV1{}, nil
 	}
+	// An exact retry only needs to complete the directory durability barrier.
+	// It must not create or rename another temp file over the visible intent.
+	ops.createTemp = func(string, string) (walRotationIntentTempFileV1, error) {
+		return nil, fmt.Errorf("unexpected temp-file publication during durability-only retry")
+	}
+	ops.rename = func(string, string) error {
+		return fmt.Errorf("unexpected rename during durability-only retry")
+	}
 	if err := save(next); err != nil {
 		t.Fatalf("retry after uncertain publication: %v", err)
 	}
