@@ -2158,3 +2158,11 @@
 - Added a deterministic regression to the existing WAL lock test file; no new test file.
 - The reported quarantine symlink diagnostics do not match the current `main` version of the two named tests: those tests now use a regular file and replacement directory and contain no symlink creation. This strongly suggests the failing run used a checkout predating commit `9b8cc7b`; rerun after syncing to the current main HEAD.
 - The `-timeout 10s` panic is a package-wide test timeout, not evidence by itself that the named test deadlocked: Go's test timeout covers the entire package process, and the test may simply have started when the cumulative deadline expired. Local execution is unavailable here, so this remains to be checked with a larger timeout. CI results are intentionally ignored.
+
+## 2026-12-22 — P10-2746 WAL lock contention fast-path regression
+
+- Added a deterministic regression in the existing WAL lock test file. When a lock pathname already exists, acquisition must return `os.ErrExist` from the Lstat preflight without invoking the platform open operation (modeled with a Windows sharing violation).
+- The test also verifies that the owning lock inode remains unchanged and that the original owner can still verify ownership after the losing contender returns.
+- No production change was necessary: the current implementation already has the non-blocking existing-path preflight and retains O_EXCL as the race-safe final claim.
+- No new test file. Formatting and local Go tests were not executed in this GitHub editing session; no pass is claimed. CI results are intentionally ignored.
+- P10-2746: regression authored and committed; executable validation pending.
