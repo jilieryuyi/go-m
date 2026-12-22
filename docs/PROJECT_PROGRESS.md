@@ -1708,3 +1708,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Progress: 75% — implementation is committed and existing regression coverage is mapped; exact-HEAD Go tests and gofmt validation remain pending.
 - Next: isolate the WAL rotation cleanup test at a longer timeout, then use the complete goroutine dump to identify any real blocking path before touching lock/phase semantics.
 - The WAL rotation timeout still needs an isolated reproduction with a longer timeout and complete goroutine stack; a package-wide 10s alarm alone does not identify a deadlock. CI ignored. Local Go execution/gofmt unavailable in this session; no test pass claimed.
+
+
+## 2026-12-22 — P10-2799 Reconcile repeated ResourceManager failures and isolate WAL intent-clear timeout
+
+- Revalidated the latest reported ResourceManager failures against the exact current `main` source and test lines. `commitDependencyReservation` and `rollbackDependencyReservation` delete the reservation-map entry when the count reaches zero; `Close` publishes `m.closed = true` under `m.mu` before entering pool cleanup or returning. Therefore the repeated zero-count and “Close returned before shutdown state was published” diagnostics cannot be produced by these current implementations; do not add speculative compensating changes. The test process must first be confirmed to use the latest `main` commit `d6a6db39` (or later).
+- Located `TestClearCommittedRotationPersistsCleanupTombstoneBeforeIntentUnlink` in the existing WAL rotation cleanup test file. Its assertion intentionally verifies that the independent cleanup tombstone can be loaded from disk inside the intent-unlink callback, before the intent is removed. The shared fixture already suppresses unrelated Manifest/intent directory syncs; retain the real cleanup-tombstone persistence and callback read because they are the behavior under test.
+- No production WAL change is justified by a timeout-only report without a complete stack. The test does not repeat the executor lifecycle; it exercises one committed rotation fixture and one tombstone-before-unlink boundary.
+- Progress: ResourceManager fix remains implemented; exact-HEAD test validation unavailable here. WAL timeout diagnosis remains open pending isolated test output / full goroutine stack. CI ignored.
