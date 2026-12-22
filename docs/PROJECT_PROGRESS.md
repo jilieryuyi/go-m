@@ -1612,3 +1612,9 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Reconciled the two repeated Anchor/Intent failures against current main: both fixes are already present. The Anchor fixture is symlink-free and the Committed-intent test advances through legal phases. Treat the supplied diagnostics as stale-checkout evidence until the local branch is synchronized.
 - Active-writer lifecycle-lock test timeout remains unlocalized because the supplied stack is truncated before the blocking goroutine. Do not alter lock semantics without an isolated stack/reproduction.
 - No code change; current main comparison recorded. CI ignored; test validation pending.
+
+## 2026-12-22 — P10-2754 finalizer regression fixtures
+
+- Fixed three reported finalizer test setup errors by introducing a shared phase-history helper in the existing finalizer test file. The helper persists the required initial Prepared phase and legal intermediate phases rather than bypassing the intent state machine.
+- Production finalizer code unchanged. The package-wide 10s timeout remains unlocalized; isolate the matching-anchor test with a longer timeout and capture the complete goroutine dump if it still hangs.
+- Code committed; validation pending. CI ignored.
