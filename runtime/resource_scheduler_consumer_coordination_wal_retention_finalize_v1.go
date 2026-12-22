@@ -211,6 +211,20 @@ func recoverQuarantinedWALRetentionSegmentV1(
  syncDirectory func(string) error,
  removeDirectory ...func(string, os.FileInfo, func(string) error) error,
 ) (bool, error) {
+ return recoverQuarantinedWALRetentionSegmentWithExpectedInfoV1(directory, segment, nil, renameFile, removeFile, syncDirectory, removeDirectory...)
+}
+
+// expectedInfo is supplied when the source disappeared after this finalizer
+// already verified its contents; recovery must then find that exact inode.
+func recoverQuarantinedWALRetentionSegmentWithExpectedInfoV1(
+ directory string,
+ segment ResourceRecoveryTaskConsumerWALSegmentV1,
+ expectedInfo os.FileInfo,
+ renameFile func(string, string) error,
+ removeFile func(string) error,
+ syncDirectory func(string) error,
+ removeDirectory ...func(string, os.FileInfo, func(string) error) error,
+) (bool, error) {
  retireDirectory := func(path string, expected os.FileInfo) error {
   if len(removeDirectory) > 0 && removeDirectory[0] != nil {
    return removeDirectory[0](path, expected, syncDirectory)
@@ -282,6 +296,9 @@ func recoverQuarantinedWALRetentionSegmentV1(
 		}
 		if statErr != nil { return found, fmt.Errorf("inspect quarantined WAL segment %q: %w", segment.ID, statErr) }
 		if !info.Mode().IsRegular() { return found, fmt.Errorf("quarantined WAL segment %q is not a regular file", segment.ID) }
+		if expectedInfo != nil && !os.SameFile(expectedInfo, info) {
+			return found, fmt.Errorf("quarantined WAL segment %q does not match the previously verified source identity", segment.ID)
+		}
 		file, err := os.Open(path)
 		if err != nil { return found, fmt.Errorf("open quarantined WAL segment %q: %w", segment.ID, err) }
 		opened, statErr := file.Stat()
@@ -578,7 +595,7 @@ func finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsAndLstatV1(
 				// The pathname can disappear after the verified read but before
 				// quarantine. Do not treat that race as proof of deletion: the
 				// inode may have been moved into quarantine in the meantime.
-				recovered, recoveryErr := recoverQuarantinedWALRetentionSegmentV1(absolute, segment, renameFile, removeFile, syncDirectory, removeDirectory...)
+				recovered, recoveryErr := recoverQuarantinedWALRetentionSegmentWithExpectedInfoV1(absolute, segment, info, renameFile, removeFile, syncDirectory, removeDirectory...)
 				if recoveryErr != nil {
 					return fmt.Errorf("recover retained WAL segment %q after pathname disappeared: %w", segment.ID, recoveryErr)
 				}
