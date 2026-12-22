@@ -3077,3 +3077,8 @@ The latest full-suite report again shows storage exhaustion in the Go temporary 
 ## 2026-12-22 — P10-2956 follow-up: Cygwin temporary volume identified
 
 The latest error explicitly names `C:\\cygwin64\\tmp\\go-build4073001052\\b149\\_testmain.go`: the Go tool cannot write the generated runtime test main because the disk is full. This pins the immediate storage bottleneck to the filesystem hosting `C:\\cygwin64\\tmp` (C:), consistent with the earlier compiler archive and linker executable failures. No source or test code changed. The next action is to free C: space or redirect the Go temporary directory to a volume with adequate capacity, verify the effective temp path, and rerun the exact full-suite command. Existing M callback and WAL issues remain unresolved; CI ignored.
+
+
+## 2026-12-22 — P10-2956 follow-up: disk exhaustion persists across lexer, semantic, and runtime
+
+The latest command again fails at multiple package outputs: the Windows linker cannot extend `lexer.test.exe` and `semantic.test.exe`, and the compiler cannot write the `runtime` package archive. Although some runtime tests print PASS, the overall command is failed. This confirms the storage issue persists; the report does not show the effective TEMP/TMP values or prove the proposed alternate-volume redirection took effect. No source or test code changed. Before retrying, verify TEMP/TMP in the same PowerShell session, available space on that volume, and the actual Go work directory; then rerun the exact command and inspect complete output. M callback and WAL work remains unresolved; CI ignored.
