@@ -2945,3 +2945,18 @@ New source facts:
 - The WAL test now exercises retention executor; its first operations include retention fence and reader gate acquisition, reader-count check, and directory sync. The 10s package-level timeout does not establish which operation stalls.
 
 No production/test changes and no local test execution in this pass. No passing claim. CI ignored.
+
+
+## 2026-12-22 — P10-2938 latest failure follow-up
+
+Latest user report: six failures remain. The two M callback replay failures persist (`Gate calls=2, want 1`; nested inner callback calls=2, want 1). The visible WAL timeout has moved to `TestClearCommittedWALRotationIntentRemoveFailurePreservesIntent`.
+
+WAL inspection facts:
+- The regression test uses a legacy tokenless committed intent, so ownership-tombstone preparation is bypassed. It injects an immediate error from `ops.remove` and checks that the committed intent remains byte-for-byte unchanged.
+- The clear helper loads and validates the intent and authoritative Manifest before invoking the injected remove callback. On a remove error it returns immediately; it must not attempt the post-unlink directory durability path.
+- The fixture performs store initialization, Load, CompareAndSwap, and three intent Save transitions before the injected clear call. Both Manifest directory-sync callbacks are replaced with no-ops, and setup intent directory operations are deterministic. The test's truncated timeout excerpt does not reveal which earlier operation or lock release stalls.
+- Manifest Load and CompareAndSwap each acquire the in-process store mutex plus the on-disk lock directory and release it through deferred cleanup. No lock or durability behavior was changed because the complete stack is unavailable.
+
+M callback inspection reconfirms that `Thunk.Force` correctly resets an in-flight thunk after host cancellation unless its exact evaluation context is within the callback completion deferral. Closure body evaluation itself is direct, but a compiled/interpreted body can force nested expression thunks. The exact owner of the callback-expression thunk has not yet been identified; broad publication bypasses would risk caching ordinary lazy fields after cancellation.
+
+No production code or test assertions changed in this checkpoint. No local Go tests or gofmt were run; no passing result is claimed. CI ignored. Next work: localize the WAL fixture stage using complete goroutine output/stage markers, and trace the callback expression thunk to a narrow owner-scoped publication boundary.
