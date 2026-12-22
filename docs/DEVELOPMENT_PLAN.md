@@ -3801,3 +3801,12 @@
 - [ ] Reconcile TestResourceManagerConcurrentCloseSerializesPoolCleanup against the exact local source revision. Current main's Close-only channel is acquired before lifecycle-gate access; a second background Close cannot reach the ErrResourcePoolBusy recovery-overlap branch while the first Close owns that channel. If it still fails on latest main, capture the local HEAD and Close implementation to identify a checkout/source mismatch.
 - [ ] Run gofmt and focused tests: dependent-pool progress, concurrent Close serialization, Close-vs-dependency acquisition, and WAL tombstone unlink retry. No local Go runner is available in this GitHub editing session; execution is not claimed. CI ignored by request.
 - Status: two targeted fixes committed; concurrent Close result and executable validation pending (2/4, 50%).
+
+## P10-2826 — WAL rotation intent test contract and ResourceManager runtime revision check (2026-12-22)
+
+- [x] Update testWALRotationIntentV1 helper to accept a caller-owned directory, so the sealed fixture segment and durable intent are created in the same test directory when requested.
+- [x] Fix TestWALRotationIntentV1RejectsRegressionAndIdentityMutation to hold the documented .wal-rotation.lock across the complete Save read/modify/write sequence and release it with an error assertion.
+- [x] Reconfirm current main ResourceManager control flow: Close acquires closeSerial before lifecycle work and defers release until function return; the dependency-acquisition race publishes m.closed before the nil return; Stats refreshes Closed after pool snapshots. The two reported outcomes remain incompatible with this exact source snapshot.
+- [ ] Obtain the failing workspace's git rev-parse HEAD and git status --short if the two ResourceManager failures persist after updating to latest main. Do not change serialization or shutdown publication without a reproducer on the current source.
+- [ ] Run gofmt and focused tests for WAL intent regression/identity mutation and both ResourceManager races. No local Go runner is available in this editing session; execution is not claimed. CI ignored by request.
+- Status: WAL test contract corrected; ResourceManager discrepancy and executable validation pending (3/5, 60%).
