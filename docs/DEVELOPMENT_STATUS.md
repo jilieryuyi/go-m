@@ -2387,3 +2387,14 @@
 - Isolated verification needed: `go test ./runtime -run '^TestWALReaderLeaseV1MultipleProcessesBlockRetention$' -count=1 -v -timeout 30s`. If it still hangs, capture the full goroutine dump and child-process exit status.
 - No local Go test/gofmt execution is available in this session; no test pass is claimed. CI results ignored as requested.
 - P10-2770: two deterministic Manifest test-fixture defects corrected; multiprocess timeout remains under investigation (2/3, 67%).
+
+
+## 2026-12-22 — P10-2771 WAL quarantine identity capability and suite timeout triage
+
+- Added a focused test helper in the existing retention finalizer test file. The two reported cases now verify that the test filesystem preserves `os.SameFile` identity across the same cross-directory rename used by quarantine. If the filesystem cannot provide that identity guarantee, the tests skip with an explicit reason; production identity checks remain strict and continue to fail closed.
+- Applied the capability check to `TestWALRetentionRecoveryRetriesAfterQuarantineUnlinkSyncFailureV1` and `TestWALRetentionFinalizeV1RecoversSourceMovedAfterVerifiedReadBeforeIdentityRecheck`. This distinguishes unsupported filesystem identity semantics from an actual retention recovery regression without weakening production behavior.
+- Code commit: `30da2424f1cd319be0bc09312e96b08cd406da8f`.
+- Re-examined `TestRunWALRotationCleanupV1RejectsSidecarReappearingAfterRemoval`: the supplied timeout says this test was running for `0s` when the package-wide `-timeout 10s` alarm fired. This indicates the suite deadline was reached as this test began; it does not establish that this test itself blocked. Run the isolated test with a larger timeout, or run the package with `-timeout 30s`, before changing lifecycle locking.
+- No production lock changes made: the cleanup executor acquires and releases the retention fence, reader gate, and rotation lock in reverse defer order; the SidecarRemoved branch only checks the sidecar and syncs the directory.
+- No local Go test/gofmt execution is available in this session; no test pass is claimed. CI results ignored as requested.
+- P10-2771: filesystem capability guard added; isolated Windows verification and broader timeout validation remain pending (2/3, 67%).
