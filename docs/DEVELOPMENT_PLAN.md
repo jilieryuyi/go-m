@@ -3587,3 +3587,13 @@
 - Status: 3/5 checkpoints complete (60%); two fixture corrections committed, finalizer timeout localization and executable validation remain open. CI results intentionally ignored.
 
 - [x] After moving the substituted quarantine directory aside, update the fixture's preserved-file path to follow the moved directory. This keeps the preservation assertion pointed at the original quarantined inode.
+
+
+## P10-2790 WAL replacement fixtures and retirement retry isolation (2026-12-22)
+
+- [x] Fix Manifest replacement fixture to feed the pre-rename FileInfo captured while original and replacement paths coexist. The simultaneous SameFile-negative check proves distinct identity; a post-rename Lstat is not a stable identity oracle on Windows/Cygwin.
+- [x] Replace Anchor quarantine-directory rename/remove choreography with a deterministic regular-file substitution at the quarantined pathname. Assert both the replacement and original owned inode survive, and cleanup refuses the unexpected identity.
+- [x] Isolate the committed-intent retirement test's setup from directory fsync by using the existing injected-sync save helper for legal phase transitions. Keep the test's actual first-failure/second-success retirement sync assertions intact.
+- [x] Keep all regressions in their existing WAL test files; production identity and retirement behavior unchanged.
+- [ ] Run the three focused tests and Runtime package with a suitable timeout; run gofmt and record exact results.
+- Status: 4/5 checkpoints complete (80%); fixture/test-scope corrections committed, executable validation pending. CI results intentionally ignored.
