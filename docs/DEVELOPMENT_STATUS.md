@@ -2095,3 +2095,11 @@
 - Corrected the reader-lease diagnostics test to respect platform capabilities. PID and creation time remain mandatory; process boot ID and `running` status are asserted only where process-instance identity is available. On unsupported platforms the correct state is identity unavailable/unknown.
 - The reported `TestInspectFileWALV1ReportsOrphansAndLockArtifactsWithoutMutation` symbol is absent from the current main tree (repository search and recursive tree inspection); the provided timeout excerpt contains no blocked goroutine stack. Its source/path and complete stack are needed before safely changing inspection/lock behavior.
 - No new test files. Local gofmt and Go tests were not executable in this GitHub editing session; no test pass is claimed. CI results are intentionally ignored.
+
+
+## 2026-12-22 — P10-2738 WAL identity directory durability retry
+
+- Found that identity creation correctly synced the sidecar file but, after a parent-directory sync failure, left the file behind. The next open accepted the existing sidecar without retrying the failed directory durability barrier.
+- Updated the existing-sidecar path to sync its parent directory before publishing the identity. Both create and reopen paths now use the WAL's injectable directory-sync operation.
+- Added TestWALIdentityRetriesDirectorySyncAfterFailedCreate to the existing runtime/resource_scheduler_consumer_coordination_wal_file_v1_test.go. It verifies the first failure does not publish identity and the next open retries the barrier before publishing the same persisted value.
+- No new test file. Local Go execution is not available through the GitHub editing session; no passing result is claimed. CI results are intentionally ignored.
