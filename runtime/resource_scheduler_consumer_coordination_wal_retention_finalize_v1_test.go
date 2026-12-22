@@ -844,13 +844,22 @@ func TestWALRetentionFinalizeV1CommittedRetryResyncsIntentDirectory(t *testing.T
 	}
 	if err := saveWALRetentionFinalizeTestIntentV1(t, ctx, dir, intent); err != nil { t.Fatal(err) }
 
+	// This regression targets the committed intent's directory-resync retry.
+	// Keep lock durability and lifecycle-gate plumbing deterministic so the
+	// test does not depend on platform-specific directory handles.
+	lockOps := defaultFileResourceRecoveryTaskConsumerWALLockOpsV1()
+	lockOps.syncDirectory = func(string) error { return nil }
+	lockOps.acquireGate = func(string) (func() error, error) {
+		return func() error { return nil }, nil
+	}
+
 	syncCalls := 0
 	failSync := func(path string) error {
 		syncCalls++
 		if path != dir { t.Fatalf("sync path=%q, want WAL directory %q", path, dir) }
 		return errors.New("injected committed intent directory sync failure")
 	}
-	if err := finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1(ctx, dir, store, os.Rename, os.Remove, failSync); err == nil {
+	if err := finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1(ctx, dir, store, os.Rename, os.Remove, failSync, lockOps); err == nil {
 		t.Fatal("Committed retry accepted without a successful directory sync")
 	}
 	if syncCalls != 1 { t.Fatalf("sync calls=%d, want 1", syncCalls) }
@@ -860,7 +869,7 @@ func TestWALRetentionFinalizeV1CommittedRetryResyncsIntentDirectory(t *testing.T
 		syncCalls++
 		if path != dir { t.Fatalf("retry sync path=%q, want %q", path, dir) }
 		return nil
-	}); err != nil {
+	}, lockOps); err != nil {
 		t.Fatalf("Committed retry did not recover after directory sync failure: %v", err)
 	}
 	if syncCalls != 1 { t.Fatalf("successful retry sync calls=%d, want 1", syncCalls) }
