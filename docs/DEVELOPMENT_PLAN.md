@@ -3661,3 +3661,14 @@
 - [ ] Run the focused WAL cleanup test and Runtime package on exact HEAD with an appropriate timeout.
 - [ ] Re-run ResourceManager and ResourcePool failures after confirming local checkout matches main; supplied callback/Close observations still contradict current source.
 - Status: 2/4 checkpoints complete (50%). CI ignored.
+
+
+## P10-2810 — ResourceManager recovery fixture correctness and WAL anchored-round timeout triage (2026-12-22)
+
+- [x] Reconcile `TestResourceManagerRetryFailedCleanupsRecoversPanicAndContinues` with current `main`: the `b-pool/later-resource` cleanup callback returned nil on its first invocation even though the test immediately required the initial `Release` to fail. This was a contradictory fixture, not a production recovery defect.
+- [x] Correct the existing `runtime/resource_manager_test.go` fixture so its first cleanup call returns a deterministic error and the manager recovery pass succeeds on the second call; assert exactly two total calls. Keep the test in the existing ResourceManager test file.
+- [x] Recheck `ResourceManager.Close` and `Stats`: Close publishes `m.closed` under `m.mu`; Stats refreshes Closed after collecting pool snapshots, addressing the stale-snapshot race. No further speculative lifecycle change is justified from the supplied early-publication assertion.
+- [x] Locate and inspect `TestWALRetentionExecutorV1RunsTwoAnchoredFileBackedRoundsAcrossRestarts` in the existing `runtime/resource_scheduler_consumer_coordination_wal_retention_executor_v1_test.go`. It performs two full retention rounds, multiple file-backed coordination/manifest transitions, process-restart reconstruction, and final suffix-only proof checks. Preserve these end-to-end durability assertions.
+- [ ] Isolate the WAL test with a longer per-test timeout and complete goroutine dump; identify the exact blocked filesystem/lock operation before changing production synchronization or skipping durability work.
+- [ ] Run gofmt, the three focused tests, `go test ./runtime` and `go test ./...` with a realistic aggregate timeout on exact main. This session has no local Go command runner, so execution is not claimed. CI results are ignored by request.
+- Status: ResourceManager fixture correction committed; Close/Stats source reviewed; WAL timeout localization and executable validation pending (4/6, 67%).
