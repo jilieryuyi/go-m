@@ -3243,3 +3243,13 @@
 - [x] Reuse `semantic/type_unify_graph_test.go`; no new test file.
 - [ ] Run gofmt and the focused `TestGenericConstraintMismatchPathHandlesDeepTypes` test, then the full Go test command locally. CI results are intentionally ignored.
 - Status: test-only performance correction committed; executable validation remains pending.
+
+
+## P10-2737 — Correct WAL manifest and reader diagnostic regressions (2026-12-22)
+
+- [x] Normalize the strict manifest JSON scanner's trailing-value diagnostic to the load API's stable `trailing JSON data` error wording, including the scalar `true` suffix case.
+- [x] Make the live reader-lease diagnostic regression platform-aware: always validate PID and creation timestamp, and require boot ID/running classification only when process-instance identity is supported. Unsupported platforms must report identity unavailable/unknown, not fabricate Linux procfs identity.
+- [ ] Locate and diagnose `TestInspectFileWALV1ReportsOrphansAndLockArtifactsWithoutMutation`; the exact test symbol is not present in the current main tree, and the supplied timeout stack is truncated before any test goroutine frames. Need the complete stack or confirmation of the local test file/path to identify the blocked lock/inspection path.
+- [x] Reuse existing manifest and reader-lease test files; no new files.
+- [ ] Run gofmt and focused manifest/reader tests, then the full Go test command locally. CI results are intentionally ignored.
+- Status: two reported failures corrected in source/tests; the third timeout remains unlocalized pending its full stack/current test source. Local execution remains pending.

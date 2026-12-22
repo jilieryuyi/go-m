@@ -2087,3 +2087,11 @@
 - Kept the change in the existing `semantic/type_unify_graph_test.go`; no new test file.
 - The ResourceManager cross-pool fixtures were already corrected on main in P10-2735 (`fd3daea`). The reported `a-pool`/`b-pool` result is inconsistent with the committed fixture, which releases the trigger lease before Close; verify the local checkout includes `fd3daea` before interpreting that failure as a current-source regression. The truncated timeout does not include enough goroutine frames to identify a further runtime deadlock.
 - Local gofmt and Go tests were not executable in this GitHub editing session; no test pass is claimed. CI results are intentionally ignored.
+
+
+## 2026-12-22 — P10-2737 WAL manifest and reader diagnostics
+
+- Fixed manifest trailing-scalar handling so the duplicate-key scanner reports the same stable `trailing JSON data` wording expected by `loadUnlocked`, including a valid JSON scalar after the manifest.
+- Corrected the reader-lease diagnostics test to respect platform capabilities. PID and creation time remain mandatory; process boot ID and `running` status are asserted only where process-instance identity is available. On unsupported platforms the correct state is identity unavailable/unknown.
+- The reported `TestInspectFileWALV1ReportsOrphansAndLockArtifactsWithoutMutation` symbol is absent from the current main tree (repository search and recursive tree inspection); the provided timeout excerpt contains no blocked goroutine stack. Its source/path and complete stack are needed before safely changing inspection/lock behavior.
+- No new test files. Local gofmt and Go tests were not executable in this GitHub editing session; no test pass is claimed. CI results are intentionally ignored.

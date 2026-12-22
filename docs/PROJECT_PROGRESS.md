@@ -1556,3 +1556,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Reused the existing semantic test file; no new test file.
 - The cross-pool ResourceManager test fixture correction is already present in main commit `fd3daea`. The reported busy result does not match that fixture's current source; ensure the local checkout includes this commit. The supplied truncated timeout stack is insufficient to diagnose an additional ResourceManager deadlock.
 - Local test execution remains pending; CI results are excluded from acceptance.
+
+
+## 2026-12-22 — P10-2737 WAL manifest and reader diagnostics
+
+- Aligned trailing JSON scalar rejection with the stable manifest load error expected by the regression test.
+- Made reader-lease diagnostics expectations platform-aware: unsupported process-identity platforms keep valid PID/time metadata but report process identity as unknown rather than requiring Linux boot-ID data.
+- The reported orphan/lock-artifact inspection test is not present in the current main tree and its timeout stack is truncated before the blocked goroutines. The exact local test source/path and full stack are required to diagnose it without guessing at lock semantics.
+- Reused existing tests; no new test files. Local Go validation remains pending; CI results are excluded from acceptance.

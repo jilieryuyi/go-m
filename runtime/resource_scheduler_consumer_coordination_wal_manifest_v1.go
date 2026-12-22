@@ -826,7 +826,7 @@ func rejectDuplicateWALManifestJSONKeysV1(data []byte) error {
 	}
 	if _, err := decoder.Token(); err != io.EOF {
 		if err == nil {
-			return fmt.Errorf("trailing JSON value")
+			return fmt.Errorf("trailing JSON data")
 		}
 		return fmt.Errorf("invalid trailing JSON: %w", err)
 	}

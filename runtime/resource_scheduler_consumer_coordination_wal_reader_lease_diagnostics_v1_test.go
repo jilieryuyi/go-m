@@ -41,8 +41,15 @@ func TestInspectWALReaderLeasesV1ReportsValidMalformedAndNonRegularEntries(t *te
 		switch {
 		case entry.Name == filepath.Base(lease.path):
 			valid++
-			if !entry.MetadataValid || entry.OwnerPID != os.Getpid() || entry.CreatedAt.IsZero() || entry.ProcessBootID == "" || entry.ProcessStatus != resourceRecoveryTaskConsumerWALProcessStatusRunningV1 {
+			if !entry.MetadataValid || entry.OwnerPID != os.Getpid() || entry.CreatedAt.IsZero() {
 				t.Fatalf("live lease metadata was not parsed: %+v", entry)
+			}
+			if entry.ProcessIdentityAvailable {
+				if entry.ProcessBootID == "" || entry.ProcessStatus != resourceRecoveryTaskConsumerWALProcessStatusRunningV1 {
+					t.Fatalf("available process identity was not classified as running: %+v", entry)
+				}
+			} else if entry.ProcessStartTicks != 0 || entry.ProcessBootID != "" || entry.ProcessStatus != resourceRecoveryTaskConsumerWALProcessStatusUnknownV1 {
+				t.Fatalf("unsupported process identity should remain unknown: %+v", entry)
 			}
 		case entry.Name == "reader-malformed.lease":
 			malformed++
