@@ -12,6 +12,7 @@ import (
 // state, so this is a deferred/materialized operator, not bounded-memory
 // streaming aggregation.
 type groupLazyIterator struct {
+	completedAggregations map[tableGroupAggregationResultKey]Value
 	source       *Table
 	keys         []string
 	aggregations []TableAggregation
@@ -126,7 +127,8 @@ func (it *groupLazyIterator) initialize(context *EvaluationContext) error {
 			return fmt.Errorf("Table.Group materialized snapshot transfer: %w", err)
 		}
 	}
-	grouped, err := it.source.groupMaterializedWithStats(context, it.materialized, it.keys, it.aggregations, it.kind, it.stats, it.comparer)
+	if it.completedAggregations == nil { it.completedAggregations = make(map[tableGroupAggregationResultKey]Value) }
+	grouped, err := it.source.groupMaterializedWithStatsAndResume(context, it.materialized, it.keys, it.aggregations, it.kind, it.stats, it.completedAggregations, it.comparer)
 	if err != nil {
 		if isTransientEvaluationError(err) { return err }
 		it.initialized = true
@@ -241,6 +243,7 @@ func (it *groupLazyIterator) Close() error {
 		} else { it.materializedReservation = nil }
 	}
 	it.materialized = nil
+	it.completedAggregations = nil
 	it.sourcePendingRow = nil
 	it.sourceColumns = nil
 	it.sourceRows = nil
