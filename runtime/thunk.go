@@ -813,7 +813,7 @@ func (t *Thunk) Force(evalContext *EvaluationContext) (Value, error) {
 		// result or error after that race. A completion-boundary callback may
 		// still publish a successful value before its owner observes
 		// cancellation.
-		if contextErr := evalContext.HostContext().Err(); contextErr != nil && !evalContext.postCancellationDeferred() {
+		if contextErr := evalContext.HostContext().Err(); contextErr != nil {
 			err = contextErr
 			value = Value{}
 		}
