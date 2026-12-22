@@ -2247,3 +2247,12 @@
 - The rotation cleanup idempotency test and its committed-token fixture are present. The provided 10-second timeout stack is truncated before a useful blocking frame; no lock-order or production change is justified from it.
 - Required next step: sync the local checkout to `f18de9a2d810ce4309818583f04492d5e3025e38`; run each named test separately with `-timeout 60s`; capture the complete goroutine dump if rotation cleanup still blocks.
 - No production/test code changed in this pass. No local gofmt or Go tests were executable through the GitHub editing connection; validation remains pending. CI results intentionally ignored.
+
+
+## 2026-12-22 — P10-2757 WAL Manifest test build fix
+
+- Fixed the compile error at `resource_scheduler_consumer_coordination_wal_manifest_v1_test.go:565`: a directory-replacement test incorrectly attempted to read directory bytes and compare against an out-of-scope `replacement` variable.
+- The test now checks that the replacement pathname still exists, is a real directory rather than a symlink, and has a different identity from the original directory. This directly verifies the intended safety property: release refuses to remove a substituted lock directory.
+- Test remains in the existing Manifest test file; production code unchanged.
+- Commit: `aae23da5431df1a1cdabfbe29bf11525ba05522d`.
+- gofmt and Go tests not executed in this session; validation pending. CI results intentionally ignored.
