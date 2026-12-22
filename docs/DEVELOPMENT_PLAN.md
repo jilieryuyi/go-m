@@ -3331,3 +3331,11 @@
 - [x] Keep the regression in the existing WAL lock test file; no new test files.
 - [ ] Run gofmt, focused lock/rotation-cleanup tests, and local full Go suite with an adequate package timeout. CI results are intentionally ignored.
 - Status: implementation committed; executable validation pending.
+
+## P10-2746 — Prove existing WAL lock contention avoids platform open (2026-12-22)
+
+- [x] Add a deterministic regression to the existing WAL lock test file: with an owned lock path present, a contender must classify contention as `os.ErrExist` before attempting O_EXCL/open.
+- [x] Assert the injected Windows-style sharing error path is never reached, the original lock inode remains unchanged, and the original owner can still verify its lock.
+- [x] Keep coverage in `resource_scheduler_consumer_coordination_wal_lock_v1_test.go`; no new test file and no production behavior change because the existing Lstat preflight already implements the required fast path.
+- [ ] Run gofmt, focused WAL lock/rotation-cleanup tests, and local full Go suite. CI results are intentionally ignored.
+- Status: regression committed; executable validation pending.
