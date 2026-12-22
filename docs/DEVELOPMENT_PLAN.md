@@ -4229,9 +4229,8 @@
 - [x] Trace nested dependency and panic failures to isDetachedResourcePoolCleanupError: errors.As searched through joined/wrapped dependency errors, so a child's detached marker could make an ancestor pool discard its own still-live retry handle.
 - [x] Change detached-marker recognition to a direct concrete-type assertion. The marker still unwraps for normal error inspection, but only a marker returned directly by this entry's cleanup callback can detach this entry.
 - [x] Preserve existing ResourceManager shared-dependency policy and keep regression coverage in existing resource pool/manager test files; no additional test file.
+- [x] Add a colocated ResourcePool regression proving a detached marker nested inside an ancestor's joined error does not detach that ancestor; verify the ancestor remains retryable and is removed only after its own retry succeeds.
 - [ ] Run nested dependency, dependency panic, shared dependency, and ResourcePool detached-cleanup tests on Windows; verify root Release propagates the leaf error and both exclusive parent/dependency entries remain retryable.
 - [ ] Obtain the complete goroutine stack for TestWALRotationIntentRetirementV1ReleasesAllLifecycleLocksOnSuccess. The supplied excerpt ends before the blocking goroutine frames; static inspection confirms retirement acquires retention fence, reader gate, and rotation lock and releases them in reverse order, but cannot identify the blocked OS operation.
 - [ ] Run the complete requested Go test command on the synchronized Windows checkout and record all failing test names. CI results remain ignored.
-- Status: targeted source correction committed; runtime verification and WAL timeout localization pending (3/6, 50%). No speculative WAL lock changes.
-
-- [x] Add a colocated ResourcePool regression proving a detached marker nested inside an ancestor's joined error does not detach that ancestor; verify the ancestor remains retryable and is removed only after its own retry succeeds.
+- Status: targeted source correction and colocated regression committed; runtime verification and WAL timeout localization pending (4/7, 57%). No speculative WAL lock changes.
