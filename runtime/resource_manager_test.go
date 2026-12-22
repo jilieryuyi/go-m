@@ -1526,7 +1526,12 @@ func TestResourceManagerDependencyCleanupFailureCanBeRetried(t *testing.T) {
 	})
 	if err != nil { t.Fatal(err) }
 	if err := lease.Release(context.Background()); !errors.Is(err, errResourceManagerDependencyCleanup) {
-		t.Fatalf("expected the original dependency cleanup failure to remain visible after immediate recovery, got %v", err)
+		infraPool, _ := manager.Pool("infra")
+		appPool, _ := manager.Pool("app")
+		t.Fatalf("expected original dependency cleanup failure after immediate recovery: err=%v type=%T matchesSentinel=%v manager=%+v app=%+v/%+v infra=%+v/%+v graph=%+v audit=%+v",
+			err, err, errors.Is(err, errResourceManagerDependencyCleanup), manager.Stats(),
+			appPool.Stats(), appPool.ResourceStatuses(), infraPool.Stats(), infraPool.ResourceStatuses(),
+			manager.DependencyGraph(), manager.AuditEvents(0))
 	}
 	if dependencyCalls.Load() != 2 || primaryCalls.Load() != 1 {
 		t.Fatalf("cleanup calls after immediate recovery primary=%d dependency=%d; want 1 and 2", primaryCalls.Load(), dependencyCalls.Load())
@@ -1749,7 +1754,22 @@ func TestResourceManagerCloseRecoversSharedDependencyAfterAllParentsDrain(t *tes
 		t.Fatalf("release alpha parent while shared dependency remains referenced: %v", err)
 	}
 	if err := betaLease.Release(context.Background()); !errors.Is(err, errResourceManagerDependencyCleanup) {
-		t.Fatalf("expected transient shared dependency cleanup failure after both parents drain, got %v", err)
+		alphaPool, _ := manager.Pool("alpha")
+		betaPool, _ := manager.Pool("beta")
+		infraPool, _ := manager.Pool("infra")
+		t.Fatalf("expected transient shared dependency cleanup failure after both parents drain: err=%v matchesSentinel=%v manager=%+v alpha=%+v/%+v beta=%+v/%+v infra=%+v/%+v graph=%+v audit=%+v",
+			err, errors.Is(err, errResourceManagerDependencyCleanup), manager.Stats(),
+			alphaPool.Stats(), alphaPool.ResourceStatuses(), betaPool.Stats(), betaPool.ResourceStatuses(),
+			infraPool.Stats(), infraPool.ResourceStatuses(), manager.DependencyGraph(), manager.AuditEvents(0))
+	}
+	if leaks := manager.Leaks(0); len(leaks) != 0 {
+		alphaPool, _ := manager.Pool("alpha")
+		betaPool, _ := manager.Pool("beta")
+		infraPool, _ := manager.Pool("infra")
+		t.Fatalf("all parent Releases returned but active leases remain: leaks=%+v manager=%+v alpha=%+v/%+v beta=%+v/%+v infra=%+v/%+v graph=%+v audit=%+v",
+			leaks, manager.Stats(), alphaPool.Stats(), alphaPool.ResourceStatuses(),
+			betaPool.Stats(), betaPool.ResourceStatuses(), infraPool.Stats(), infraPool.ResourceStatuses(),
+			manager.DependencyGraph(), manager.AuditEvents(0))
 	}
 	if err := manager.Close(context.Background()); err != nil {
 		alphaPool, _ := manager.Pool("alpha")
