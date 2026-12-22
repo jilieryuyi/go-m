@@ -3597,3 +3597,12 @@
 - [x] Keep all regressions in their existing WAL test files; production identity and retirement behavior unchanged.
 - [ ] Run the three focused tests and Runtime package with a suitable timeout; run gofmt and record exact results.
 - Status: 4/5 checkpoints complete (80%); fixture/test-scope corrections committed, executable validation pending. CI results intentionally ignored.
+
+
+## P10-2791 WAL identity race determinism and rotation cleanup test setup (2026-12-22)
+
+- [x] Add a narrow injectable manifest identity comparator; production defaults to os.SameFile, while the Lstat/open race test deterministically injects a mismatch instead of depending on Windows/Cygwin rename FileInfo semantics.
+- [x] Rewrite Anchor quarantine substitution fixture to inject the substituted identity through the existing Lstat seam. The original quarantined inode remains physically present and is verified after refusal; no parent-directory rename/unlink assumptions.
+- [x] Make committed-rotation cleanup fixture setup skip unrelated directory fsync work using existing sync seams/no-op test directory handle. The tombstone persistence operation under test remains real, and the injected intent unlink failure remains asserted.
+- [ ] Run focused Manifest, Anchor, and Rotation cleanup tests, then Runtime/full suite; run gofmt and record results.
+- Status: 3/4 checkpoints complete (75%); code/test changes committed, executable validation pending. CI results intentionally ignored.
