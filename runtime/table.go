@@ -1686,10 +1686,23 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 	return result, resultErr
 }
 
+type tableGroupAggregationResultKey struct {
+	groupIndex int
+	aggregationIndex int
+}
+
 // groupMaterializedWithStats executes the blocking grouping phase over an
 // already materialized snapshot. The caller owns its snapshot reservation and
 // may retain/transfer it across transient retries.
-func (t *Table) groupMaterializedWithStats(context *EvaluationContext, materialized *Table, keys []string, aggregations []TableAggregation, kind GroupKind, stats *TableExecutionStats, comparer ...Value) (result *Table, resultErr error) {
+func (t *Table) groupMaterializedWithStats(context *EvaluationContext, materialized *Table, keys []string, aggregations []TableAggregation, kind GroupKind, stats *TableExecutionStats, comparer ...Value) (*Table, error) {
+	return t.groupMaterializedWithStatsAndResume(context, materialized, keys, aggregations, kind, stats, nil, comparer...)
+}
+
+// groupMaterializedWithStatsAndResume retains successful user aggregation
+// results across transient retries of the lazy Group iterator. Group building
+// may be repeated, but a completed callback is a committed side effect and
+// must not be invoked again for the same stable group/aggregation position.
+func (t *Table) groupMaterializedWithStatsAndResume(context *EvaluationContext, materialized *Table, keys []string, aggregations []TableAggregation, kind GroupKind, stats *TableExecutionStats, completed map[tableGroupAggregationResultKey]Value, comparer ...Value) (result *Table, resultErr error) {
 	if t == nil || materialized == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if kind != GroupKindGlobal && kind != GroupKindLocal { return nil, fmt.Errorf("unsupported group kind %d", kind) }
@@ -1826,10 +1839,16 @@ func (t *Table) groupMaterializedWithStats(context *EvaluationContext, materiali
 		if tableErr != nil { return nil, tableErr }
 		fields := make([]RecordField, 0, len(columns))
 		for i, key := range keys { fields = append(fields, RecordField{Name:key, Value:group.keyValues[i]}) }
-		for _, aggregation := range aggregations {
-			result, invokeErr := invokeTableAggregation(aggregation.Function, tableValueOwned(subtable), context, "Table.Group aggregation")
+		for aggregationIndex, aggregation := range aggregations {
+			key := tableGroupAggregationResultKey{groupIndex: groupIndex, aggregationIndex: aggregationIndex}
+			if cached, ok := completed[key]; completed != nil && ok {
+				fields = append(fields, RecordField{Name:aggregation.Name, Value:cached})
+				continue
+			}
+			value, invokeErr := invokeTableAggregation(aggregation.Function, tableValueOwned(subtable), context, "Table.Group aggregation")
 			if invokeErr != nil { return nil, fmt.Errorf("Table.Group group %d aggregation %q: %w", groupIndex, aggregation.Name, invokeErr) }
-			fields = append(fields, RecordField{Name:aggregation.Name, Value:result})
+			if completed != nil { completed[key] = value }
+			fields = append(fields, RecordField{Name:aggregation.Name, Value:value})
 		}
 		record, recordErr := RecordValue(fields...)
 		if recordErr != nil { return nil, recordErr }
