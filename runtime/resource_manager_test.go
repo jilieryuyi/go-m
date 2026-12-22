@@ -1762,7 +1762,7 @@ func TestResourceManagerCloseRecoversSharedDependencyAfterAllParentsDrain(t *tes
 func TestResourceManagerCloseDoesNotHideFailedDependencyPool(t *testing.T) {
 	manager := NewResourceManager()
 	var dependencyCalls atomic.Int32
-	_, _, err := manager.AcquireWithDependencies(context.Background(), "app", "service", "owner", []ResourceDependency{
+	lease, _, err := manager.AcquireWithDependencies(context.Background(), "app", "service", "owner", []ResourceDependency{
 		{PoolName: "infra", Key: "database", Factory: func(context.Context) (any, func(context.Context) error, error) {
 			return "db", func(context.Context) error {
 				dependencyCalls.Add(1)
@@ -1776,11 +1776,14 @@ func TestResourceManagerCloseDoesNotHideFailedDependencyPool(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if err := lease.Release(context.Background()); err == nil {
+		t.Fatal("primary release unexpectedly succeeded with a persistently failing dependency")
+	}
 	if err := manager.Close(context.Background()); err == nil {
 		t.Fatal("Close unexpectedly succeeded with a persistently failing dependency")
 	}
-	if got := dependencyCalls.Load(); got != 3 {
-		t.Fatalf("dependency cleanup calls = %d, want initial release, immediate retry, and dependency-pool close", got)
+	if got := dependencyCalls.Load(); got != 4 {
+		t.Fatalf("dependency cleanup calls = %d, want initial release, immediate retry, parent-pool retry, and dependency-pool close", got)
 	}
 	var recovered, failed bool
 	for _, event := range manager.AuditEvents(0) {
@@ -1805,7 +1808,7 @@ func TestResourceManagerCloseDoesNotHideFailedDependencyPool(t *testing.T) {
 func TestResourceManagerCloseRetriesDependentPoolAfterDependencyProgress(t *testing.T) {
 	manager := NewResourceManager()
 	var dependencyCalls, primaryCalls atomic.Int32
-	_, _, err := manager.AcquireWithDependencies(context.Background(), "app", "service", "owner", []ResourceDependency{
+	lease, _, err := manager.AcquireWithDependencies(context.Background(), "app", "service", "owner", []ResourceDependency{
 		{PoolName: "infra", Key: "database", Factory: func(context.Context) (any, func(context.Context) error, error) {
 			return "db", func(context.Context) error {
 				if dependencyCalls.Add(1) < 3 {
@@ -1824,6 +1827,9 @@ func TestResourceManagerCloseRetriesDependentPoolAfterDependencyProgress(t *test
 		t.Fatal(err)
 	}
 
+	if err := lease.Release(context.Background()); err == nil {
+		t.Fatal("primary release unexpectedly succeeded before dependency cleanup recovered")
+	}
 	if err := manager.Close(context.Background()); err != nil {
 		t.Fatalf("Close should recover the dependent pool after dependency cleanup progresses: %v", err)
 	}
