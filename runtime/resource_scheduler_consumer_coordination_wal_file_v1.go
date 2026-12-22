@@ -251,11 +251,24 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) loadOrCreateIdentityLocked() err
 // validateResourceRecoveryTaskConsumerWALIdentityPathV1 rejects a sidecar
 // pathname that was replaced while its opened descriptor was being read.
 func validateResourceRecoveryTaskConsumerWALIdentityPathV1(path string, expected os.FileInfo) error {
-	current, err := os.Lstat(path)
+	return validateResourceRecoveryTaskConsumerWALIdentityPathWithLstatV1(path, expected, os.Lstat)
+}
+
+// The Lstat seam keeps replacement identity checks deterministic on filesystems
+// that may recycle file IDs immediately after unlink/rename.
+func validateResourceRecoveryTaskConsumerWALIdentityPathWithLstatV1(
+	path string,
+	expected os.FileInfo,
+	lstatFile func(string) (os.FileInfo, error),
+) error {
+	if lstatFile == nil {
+		return fmt.Errorf("WAL identity sidecar path inspection is required")
+	}
+	current, err := lstatFile(path)
 	if err != nil {
 		return fmt.Errorf("stat WAL identity sidecar after read: %w", err)
 	}
-	if !current.Mode().IsRegular() || !os.SameFile(expected, current) {
+	if current == nil || !current.Mode().IsRegular() || !os.SameFile(expected, current) {
 		return fmt.Errorf("WAL identity sidecar changed while reading")
 	}
 	return nil
