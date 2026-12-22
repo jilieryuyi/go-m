@@ -4042,3 +4042,15 @@
 - [ ] Reconcile the two ResourceManager failures against the exact current-main test file. Current main asserts four active leases for two primaries plus two shared-dependency references, while the supplied failure says the test expects three; do not alter correct lease accounting based on this mismatch.
 - [ ] Run the complete requested Go test command locally after focused verification. CI remains ignored.
 - Status: fixture correction committed as `9dda7f6d`; execution unverified (5/8, 63%).
+
+## P10-2853 — WAL uncertain-unlink retry fixture isolation (2026-12-22)
+
+- [x] Trace `TestRetireCompletedWALRotationCleanupV1ResyncsAfterUncertainUnlink`: the old setup invoked the full cleanup executor before installing retirement fakes, pulling the independent Manifest lock and executor lifecycle into a test whose contract is only the post-unlink durability retry.
+- [x] Construct the already-durable `SidecarRemoved` tombstone directly and inject the exact fixture Manifest through the existing retirement operation seam.
+- [x] Preserve the real tombstone unlink, inject failure only at the second (post-unlink) directory sync, and assert the durability-uncertain sentinel and wrapped sync error.
+- [x] Retry with the tombstone absent and assert exactly one fresh directory sync establishes durable absence.
+- [x] Keep the regression in the existing WAL cleanup test file; no production behavior change and no new test file.
+- [ ] Run this focused test and adjacent WAL retirement tests on Windows; verify the 10-second timeout is gone.
+- [ ] Reconcile ResourceManager output against the exact source used by the failing test process. Current `main` has the 4-lease assertion (two primary leases plus two dependency references); the reported expected value of 3 is from a different test revision. The shared-dependency Close report also does not match the current source's retry/error contract and needs the full, untruncated output from the same checkout before changing production behavior.
+- [ ] Run `go test ./... -count=1 -v -timeout 10s` locally after focused verification. CI remains ignored.
+- Status: test fixture correction committed as `289f1478`; execution unverified (5/8, 63%).
