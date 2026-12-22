@@ -3010,14 +3010,14 @@
 - [x] Audit recovery-time quarantine operations after P10-2708/P10-2709: the generic finalizer still resolves quarantine paths repeatedly for ReadDir, Lstat, Open, rename, sync and directory retirement, leaving parent-path replacement windows even though final removal performs an identity check.
 - [x] Inspect the existing Linux directory-handle abstraction: it pins a directory inode and supports no-follow descriptor-relative open, sync, and rename-exchange, but exposes no descriptor-relative unlink/empty-directory retirement operation; the generic path implementation must remain portable.
 - [x] Add a Linux pinned-parent primitive for empty quarantine retirement: no-follow `openat`, expected inode verification, emptiness check through the pinned child descriptor, parent `flock`/private-directory policy, and descriptor-relative `unlinkat(AT_REMOVEDIR)`. The operation deliberately documents that advisory locking does not constrain non-cooperating same-privilege writers.
-- [ ] Wire the primitive into finalizer recovery/cleanup without bypassing injectable failure seams; add a conservative portable implementation that preserves existing behavior and error injection.
+- [x] Wire the primitive into finalizer recovery/cleanup through an explicit directory-retirement operation seam; add a conservative portable implementation and preserve injectable failure seams.
 - [x] Add deterministic Linux regressions in the existing directory-handle test file for parent-path replacement, child inode replacement, and non-empty directory preservation. No new test file.
 - [ ] Add recovery integration regressions in the existing WAL retention finalizer test file; run gofmt, focused tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; resolve actionable failures.
-- Status: 4/7 checkpoints complete (57%); Linux primitive and focused tests are committed, finalizer integration and executable validation remain open.
+- Status: implementation checkpoints complete; executable validation remains open.
 
 - [x] Harden Linux primitive durability: after descriptor-relative `unlinkat(AT_REMOVEDIR)`, sync the pinned parent descriptor; report an explicit ambiguous-state error if the namespace change succeeds but parent sync fails.
-- [ ] Continue finalizer integration only with an explicit directory-removal operation seam so tests can inject remove/sync failures; do not bypass existing `removeFile` fault injection by silently using raw syscalls.
-- Status: Linux primitive and focused inode/path tests are in place; durability barrier added. Finalizer operation-seam integration, portable fallback, recovery integration tests and exact-HEAD validation remain open.
+- [x] Continue finalizer integration only with an explicit directory-removal operation seam so tests can inject remove/sync failures; do not bypass existing `removeFile` fault injection by silently using raw syscalls.
+- Status: Linux primitive, durability barrier, finalizer operation seam, portable fallback and recovery integration regression are implemented; exact-HEAD validation remains open.
 
 - [x] Make the pinned-parent sync barrier injectable at the Linux primitive boundary and add a colocated regression proving that a post-`unlinkat` sync failure is reported as ambiguous while the already-removed directory is not recreated.
 - [ ] Propagate a first-class directory-retirement operation through finalizer/recovery operation seams, with a portable fallback and injected directory-removal failure coverage.
