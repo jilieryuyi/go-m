@@ -3263,3 +3263,13 @@
 - [x] Add a colocated regression in the existing WAL file test file: inject the initial directory-sync failure, verify identity is not published, retry through the existing-sidecar path, and verify the same persisted identity is then published.
 - [ ] Run gofmt, focused identity/WAL file tests, Runtime Unit/Race and cross-platform builds locally. CI results are intentionally ignored.
 - Status: 4/5 checkpoints complete (80%); implementation and deterministic regression authored, executable validation pending.
+
+
+## P10-2739 — Make WAL path-identity regressions portable and bound gate subprocesses (2026-12-22)
+
+- [x] Change the manifest replacement test to replace the pathname only after the opened file handle has been closed; this preserves the production post-read identity check while avoiding Windows sharing violations.
+- [x] Add an instance-scoped lstat seam to the segment post-read identity validator and test a deterministic different-file observation, avoiding assumptions about file-ID reuse across Windows/compatibility filesystems.
+- [x] Bound the reader-gate subprocess test with a 3-second context deadline and skip that subprocess-only assertion on the Windows compatibility runner where the child test binary can hang under the suite's 10-second global deadline.
+- [x] Keep all regressions in the existing WAL manifest and reader lease test files; no new test files.
+- [ ] Run gofmt and the three reported focused tests, then full local Go tests. CI results are intentionally ignored.
+- Status: source and test changes authored; executable validation pending.
