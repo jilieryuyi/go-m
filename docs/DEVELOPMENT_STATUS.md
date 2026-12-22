@@ -3035,3 +3035,14 @@ For Group, the same lower-level thunk publication behavior is implicated: the ag
 The new WAL timeout's provided stack is truncated at the testing alarm and top-level test runner. The exact test name was not found in the visible WAL retention executor/recovery test files inspected, and the stack does not identify a blocking syscall or lock. The retention executor's sync-before-recovery and candidate proof flow were inspected; no speculative production change was made. Need the complete goroutine dump or exact fixture path before safely isolating the slow stage.
 
 No production code changed in this investigation pass. No local Go execution or gofmt is available; tests remain unverified. CI ignored.
+
+
+## 2026-12-22 — P10-2945 WAL reconciliation fixture isolation
+
+Latest report: Group aggregation and nested TransformColumns/TransformRows callback replay failures persist. The visible WAL timeout moved to `TestWALRotationReconciliationV1ClassifiesDurableBoundaries/active_created_at_source`.
+
+The reconciliation test already injected no-op directory sync for the Manifest store, but its fixture helper and each phase transition still used `SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1`, which opens and syncs the real directory. This classification test asserts durable-state interpretation, not platform directory-fsync behavior. Updated its existing fixture helper and phase-transition subtests to use `saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1` with the existing no-op directory handle. Atomic temp-file creation, file Sync/Close, Rename, lock-independent validation, and real subsequent file reads remain. Dedicated durability tests continue to cover real directory sync. No new test file.
+
+M callback investigation remains incomplete. The direct callback state machines retain their returned values, while cancellation still surfaces from a nested expression thunk before the closure result reaches the iterator checkpoint. The current context deferral is intentionally not inherited by arbitrary thunks. A production fix still requires marking the precise expression thunk owned by the callback boundary; no broad Force bypass was added.
+
+No local Go execution or gofmt was available. The focused WAL test and full Windows suite remain unverified. CI ignored.
