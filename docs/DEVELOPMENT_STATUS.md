@@ -2421,3 +2421,13 @@
 - The reported compiler diagnostic points to the pre-fix call expression; the current `main` source has the corrected argument list. If the same diagnostic persists locally, sync the checkout to the commit above before treating it as a new regression.
 - No local Go test/gofmt execution is available in this session; no test pass is claimed. CI results ignored as requested.
 - P10-2773: stale helper call corrected and same-file call sites audited; repository-wide build/test verification remains pending (2/3, 67%).
+
+
+## 2026-12-22 — P10-2774 WAL manifest lock-close contract and replacement-race fixture
+
+- Corrected `TestWALManifestV1LockReleaseJoinsRemovalAndHandleCloseErrors`: its expectation conflicted with the production fail-closed contract. When closing the owned lock-directory handle fails, `releaseWALManifestLockWithOpsV1` must not remove the lock path because the handle may still be live. The test now asserts that removal is not attempted, the close error is preserved, and the lock directory remains. Production lock-release behavior was intentionally not weakened.
+- Hardened `TestWALManifestLoadRejectsPathReplacementBetweenLstatAndOpen`: the race hook now renames the original manifest to a retained diagnostic path before installing the replacement. Keeping the original inode alive prevents file-ID reuse from making a distinct replacement appear identical; this remains compatible with Windows rename semantics.
+- Test changes commit: `f074af2e371e7a50ef8864bda8faf3972cb3c880`.
+- `TestWALRecoveryV1CheckpointSurvivesFileCoordinationRestart` was reported as running for `0s` when the package-wide 10-second timeout fired. The truncated stack contains no blocked frame for that test; this report alone does not establish a deadlock or test-local hang. Isolated execution with a larger timeout and a complete goroutine dump is still required before changing coordination/recovery logic.
+- No local Go test/gofmt execution is available in this session; no test pass is claimed. CI results ignored as requested.
+- P10-2774: two deterministic manifest test corrections committed; recovery restart timeout diagnosis remains pending (2/3, 67%).
