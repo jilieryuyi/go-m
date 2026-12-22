@@ -1716,3 +1716,12 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Located `TestClearCommittedRotationPersistsCleanupTombstoneBeforeIntentUnlink` in the existing WAL rotation cleanup test file. Its assertion intentionally verifies that the independent cleanup tombstone can be loaded from disk inside the intent-unlink callback, before the intent is removed. The shared fixture already suppresses unrelated Manifest/intent directory syncs; retain the real cleanup-tombstone persistence and callback read because they are the behavior under test.
 - No production WAL change is justified by a timeout-only report without a complete stack. The test does not repeat the executor lifecycle; it exercises one committed rotation fixture and one tombstone-before-unlink boundary.
 - Progress: ResourceManager fix remains implemented; exact-HEAD test validation unavailable here. WAL timeout diagnosis remains open pending isolated test output / full goroutine stack. CI ignored.
+
+
+## 2026-12-22 — P10-2801 Reduce unrelated durability work in WAL retention finalizer fixtures
+
+- Updated the shared `saveWALRetentionFinalizeTestIntentV1` fixture in the existing retention-finalize test file to call the injected intent-save implementation with a no-op parent-directory sync.
+- The fixture still performs real intent validation, temp-file creation, chmod, write, file fsync, close, inode verification, and atomic rename. Only the four setup-time parent-directory fsyncs are skipped; tests of intent durability and finalizer directory-sync behavior remain responsible for exercising those boundaries directly.
+- This removes repeated platform-dependent directory flushes from tests whose subject is the finalizer retry path, including `TestWALRetentionFinalizeV1CommittedRetryResyncsIntentDirectory`. This is a test-budget stabilization, not a claim that the production finalizer deadlocks.
+- Rechecked current `main`: ResourceManager reservation commit/rollback remove zero-count entries, and Close publishes its closed state under the manager mutex. The reported diagnostics still correspond to older code and require the test checkout to be updated to current main before interpreting them as current regressions.
+- Progress: fixture change committed; Go tests and gofmt remain unexecuted in this session. CI ignored; no pass claimed.
