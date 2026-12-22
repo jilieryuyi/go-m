@@ -1804,3 +1804,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Also changed the mismatched-sidecar refusal test to the existing no-directory-sync executor. The ownership-token check, refusal, unchanged replacement bytes, and Prepared tombstone assertions remain active.
 - The nested dependency test still cannot be reconciled with the current remote control flow: its leaf failure is wrapped in the dependency-cleanup sentinel and should remain observable through the middle and root callbacks. Exact local checkout SHA and complete local source are required before altering this path.
 - Progress: Stats lifecycle snapshot race fixed in source; WAL mismatch fixture isolated. Go tests and gofmt were not run; no pass is claimed. CI ignored.
+
+
+## 2026-12-22 — P10-2810 ResourceManager cleanup recovery fixture and anchored WAL timeout
+
+- Fixed a contradictory existing ResourceManager regression fixture: `b-pool/later-resource` previously returned nil on its first cleanup, although the setup explicitly expected an initial failure. It now returns a deterministic first-attempt error and succeeds on the manager recovery attempt; the test asserts two calls. Committed as `cab76ecf658fb5f6808b438d1de6473bde0de6a0`.
+- Rechecked the close-racing assertion against current main. `Close` publishes shutdown state while holding the manager mutex, and `Stats` refreshes `Closed` after collecting pool statistics. The previously identified stale Stats snapshot race is already addressed; no speculative second fix was made.
+- Located the two-round anchored WAL test in the existing retention-executor test file. It deliberately spans multiple durable writes, two retention passes, restarts of both file-backed stores, and suffix-only proof reconstruction. The supplied package timeout stack is truncated before the blocked frame; changing production locks or removing durability checks without an isolated dump would be unsafe.
+- Focused/full Go execution and gofmt remain unavailable in this session. CI is intentionally ignored; no test pass is claimed. Next: isolate the WAL test with a longer timeout and full goroutine dump, then optimize only setup work unrelated to the durability boundary under test.
