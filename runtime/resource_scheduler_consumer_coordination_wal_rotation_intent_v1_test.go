@@ -35,21 +35,35 @@ func testWALRotationIntentV1(t *testing.T, directories ...string) ResourceRecove
 	}
 }
 
+type walRotationIntentTestDirectoryV1 struct{}
+
+func (walRotationIntentTestDirectoryV1) Sync() error  { return nil }
+func (walRotationIntentTestDirectoryV1) Close() error { return nil }
+
 func TestWALRotationIntentV1DurablePhaseProgression(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
 	intent := testWALRotationIntentV1(t)
-	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	ops := defaultWALRotationIntentFileOpsV1()
+	// This test asserts the durable phase protocol and atomic publication;
+	// platform-specific directory fsync behavior is covered independently.
+	ops.openDir = func(string) (walRotationIntentDirectoryV1, error) {
+		return walRotationIntentTestDirectoryV1{}, nil
+	}
+	save := func(next ResourceRecoveryTaskConsumerWALRotationIntentV1) error {
+		return saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, next, ops)
+	}
+	if err := save(intent); err != nil { t.Fatal(err) }
 	loaded, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir)
 	if err != nil { t.Fatal(err) }
 	if loaded.RotationID != intent.RotationID || loaded.Phase != ResourceRecoveryTaskConsumerWALRotationPreparedV1 { t.Fatalf("unexpected loaded intent: %+v", loaded) }
 
 	intent.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
 	intent.UpdatedAt = intent.CreatedAt.Add(time.Second)
-	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	if err := save(intent); err != nil { t.Fatal(err) }
 	intent.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
 	intent.UpdatedAt = intent.CreatedAt.Add(2*time.Second)
-	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	if err := save(intent); err != nil { t.Fatal(err) }
 	loaded, err = LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir)
 	if err != nil { t.Fatal(err) }
 	if loaded.Phase != ResourceRecoveryTaskConsumerWALRotationCommittedV1 { t.Fatalf("phase was not durably advanced: %s", loaded.Phase) }
