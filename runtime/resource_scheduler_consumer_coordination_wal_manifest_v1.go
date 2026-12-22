@@ -723,11 +723,22 @@ func joinWALSegmentReadCloseErrorV1(primaryErr, closeErr error) error {
 // still identifies the inode whose bytes were read. A pathname replacement
 // during the read must not be mistaken for a verified current segment.
 func validateWALSegmentPathIdentityAfterReadV1(path string, opened os.FileInfo) error {
-	current, err := os.Lstat(path)
+	return validateWALSegmentPathIdentityAfterReadWithLstatV1(path, opened, os.Lstat)
+}
+
+func validateWALSegmentPathIdentityAfterReadWithLstatV1(
+	path string,
+	opened os.FileInfo,
+	lstat func(string) (os.FileInfo, error),
+) error {
+	if lstat == nil {
+		return fmt.Errorf("WAL segment path identity stat operation is not configured")
+	}
+	current, err := lstat(path)
 	if err != nil {
 		return fmt.Errorf("stat segment path after read: %w", err)
 	}
-	if !current.Mode().IsRegular() || !os.SameFile(opened, current) {
+	if current == nil || !current.Mode().IsRegular() || !os.SameFile(opened, current) {
 		return fmt.Errorf("WAL segment path changed identity while reading")
 	}
 	return nil
