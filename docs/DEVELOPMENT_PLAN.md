@@ -3872,3 +3872,12 @@
 - [x] Keep the replacement race and exact identity/removal assertions, but make the injected sync callback a deterministic no-op. Real directory durability remains covered by dedicated tests.
 - [ ] Run gofmt, the focused tombstone replacement test, and runtime package tests on Windows/POSIX. No local Go test runner available in this GitHub editing session; execution is not claimed. CI ignored.
 - Status: focused test isolation committed; executable validation pending (3/4, 75%).
+
+
+## P10-2834 — WAL rotation intent durable-phase test isolation (2026-12-22)
+
+- [x] Recheck both ResourceManager failure fixtures on main: the primary Lease is retained and explicitly released before manager.Close. The reported zero dependency calls and active pools are stale-checkout symptoms; do not weaken active-lease protection.
+- [x] Trace `TestWALRotationIntentV1DurablePhaseProgression`: it used the public production saver for all phase publications, including real directory open/Sync/Close. The test asserts phase progression and atomic publication, not the platform directory-flush implementation.
+- [x] Route this test through the existing internal file-ops seam and inject a deterministic directory handle whose Sync/Close return successfully. Keep real temp-file creation, write, file Sync, close, rename, reload, and phase validation.
+- [ ] Run gofmt, focused test, and runtime package tests on Windows/POSIX. No local Go test runner available in this GitHub editing session; execution is not claimed. CI ignored.
+- Status: test isolation committed; executable validation pending (3/4, 75%).
