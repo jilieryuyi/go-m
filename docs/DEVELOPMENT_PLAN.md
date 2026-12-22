@@ -4417,3 +4417,15 @@
 - [ ] Run `TestWALCoordinationLockV1ConcurrentExclusiveAcquisition` on Windows after sync isolation. If it still times out, capture the complete goroutine dump (especially all contender goroutines), because the truncated alarm stack does not identify the blocked filesystem operation.
 - [ ] Run `go test ./... -count=1 -v -timeout 10s` on the synchronized Windows checkout and record all nine failure details. Ignore CI results.
 - Status: lock contention fixture isolated; Group materialization replay and nested lazy-field replay remain open; Windows and full-suite verification pending (2/6, 33%).
+
+
+## P10-2887 — Isolate WAL cleanup retirement subprocess durability callbacks (2026-12-22)
+
+- [x] Trace the cross-process cleanup test's subprocess lock setup. Although the Manifest store had no-op sync callbacks, the test still acquired retention, reader-gate, and rotation locks through production wrappers, which performed real directory syncs. The terminal retirement helper also used the default retirement directory-sync callback.
+- [x] Inject no-op directory sync and lifecycle-gate callbacks for the test's three real OS-backed exclusive lock files in both child and parent actors. Preserve actual cross-process lock-path ownership, inode checks, lock release, tombstone validation/unlink, and Manifest digest invariance.
+- [x] Inject the retirement operation seam with only its directory-sync callback replaced. Dedicated retirement durability tests continue to exercise the real/injected sync failure boundaries.
+- [ ] Run `TestRetireCompletedWALRotationCleanupV1ConvergesAcrossProcesses` on Windows and confirm the subprocess completes within the suite timeout.
+- [ ] Implement resumable lazy Group source materialization so cancellation does not discard the source iterator and already-completed upstream SelectRows decisions. The current `materializeWithReservation` closes its iterator on every error, so this needs an explicit retained materialization checkpoint and correct reservation transfer across fresh evaluation contexts.
+- [ ] Continue tracing the nested TransformColumns thunk replay. The iterator already commits its field snapshot and cell cursor before observing cancellation, but the enclosing list-item demand still causes the callback to execute again; identify which outer thunk/iterator state is being reset before modifying memoization semantics.
+- [ ] Run `go test ./... -count=1 -v -timeout 10s` on the synchronized Windows checkout and record all failures. Ignore CI results.
+- Status: WAL subprocess lock and retirement sync isolation committed; Group resumability, nested thunk replay, and Windows/full-suite verification remain open (3/7, 43%).
