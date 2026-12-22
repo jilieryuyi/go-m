@@ -95,7 +95,13 @@ func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) sync() error {
 // symlinks and its inode is checked before the descriptor-relative removal.
 // Non-cooperating processes with the same filesystem privileges remain outside
 // the advisory-lock trust boundary.
-func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) removeEmptyDirectory(name string, expected os.FileInfo) (resultErr error) {
+func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) removeEmptyDirectory(name string, expected os.FileInfo) error {
+	return h.removeEmptyDirectoryWithSync(name, expected, h.sync)
+}
+
+// removeEmptyDirectoryWithSync keeps the durability barrier injectable so
+// callers can exercise the post-unlink ambiguous-state path deterministically.
+func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) removeEmptyDirectoryWithSync(name string, expected os.FileInfo, syncDirectory func() error) (resultErr error) {
 	if h == nil || h.file == nil {
 		return fmt.Errorf("WAL directory handle is not open")
 	}
@@ -150,7 +156,7 @@ func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) removeEmptyDirectory(
 	// has been synchronized. An error is ambiguous: the entry may already be
 	// gone, so callers must retry by inspecting the directory rather than
 	// attempting an unsafe pathname-based rollback.
-	if err := h.sync(); err != nil {
+	if err := syncDirectory(); err != nil {
 		return fmt.Errorf("empty WAL child directory removed but pinned parent sync failed; recovery state is ambiguous: %w", err)
 	}
 	return nil
