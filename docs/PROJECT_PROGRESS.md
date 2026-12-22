@@ -1825,3 +1825,9 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Latest ResourceManager failure snippets still do not indicate a missing source correction: current main's fixture has the intended one-time cleanup failure, and manager shutdown state is published/refreshed under the documented lock discipline. No speculative production change made.
 - Changed the reader lease multi-process test to use the parent test process for one lease and a single child process for the second. This preserves independent-process lease visibility and retention exclusion while halving child test-binary startup overhead, particularly relevant on Windows under the package-wide 10-second Go test timeout. Commit `b6b17f3451bb1621ecef94ac8c214e297bfb7efc`.
 - No local Go runner/gofmt; CI ignored. Test execution remains unverified.
+
+## 2026-12-22 — P10-2814 ResourceManager reservation and WAL cleanup test fixtures
+
+- Corrected a real validation issue: provisional dependency nodes are published before lazy pool creation. `Validate` now accepts a missing pool only for the exact node with a positive uncommitted reservation; all other missing-pool graph references still fail. Commit `2ed39097baa7bd67cf5156bc2c7f9bf314b2827a`.
+- The shared rotation-cleanup fixture no longer runs unrelated durable segment and active-owner writers for every subtest. It writes the same validated frame bytes and ownership token directly, keeping cleanup/retirement assertions while removing repeated directory flushes on Windows. Commit `c44e332bd9541d8268dfe425313250d1a57d4bf0`.
+- Current cleanup-retry test source contains an explicit first-attempt error callback; failure output may be stale. No local Go runner/gofmt; CI ignored; execution remains unverified.
