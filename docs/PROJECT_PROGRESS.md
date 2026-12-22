@@ -1422,3 +1422,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - The failure subtest replaces the parent pathname during the injected sync, returns a sentinel path-sync error, and verifies the adapter surfaces ambiguous durability without modifying the replacement parent. This complements the lower-level directory-handle retry test with the actual finalizer adapter boundary.
 - No production code change or new test file. Commits: 7666e66 (test), 16a3948 (plan), 5a964d3 (status).
 - P10-2722: 2/3 (67%). gofmt, Linux/non-Linux compilation, focused/full tests, Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain pending; no validation pass is claimed.
+
+
+## 2026-12-22 — P10-2723 WAL verified-exchange cleanup error propagation
+
+- Hardened the verified directory-entry exchange path so advisory unlock failures and pinned precondition descriptor close failures are joined with the primary exchange/sync error. Postcondition descriptor close errors are now checked instead of discarded.
+- Added an injectable sync seam retaining the production pinned-descriptor sync default, plus a colocated Linux regression that forces a sync failure after the exchange and a secondary unlock failure. The test checks the primary sentinel, ambiguous-state diagnostic, unlock diagnostic and non-rollback of the already-visible exchange.
+- Commits: `9dd2ac2` (implementation), `2012529` (regression), `fe4c03f` (plan), `c368a46` (status). No new test file.
+- P10-2723: 3/4 (75%). Formatting, Linux/non-Linux compilation, focused/full tests, Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain pending; no validation pass is claimed.
