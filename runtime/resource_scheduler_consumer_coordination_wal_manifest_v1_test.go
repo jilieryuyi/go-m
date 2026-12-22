@@ -181,7 +181,7 @@ type testWALSegmentProofAppenderV1 struct {
 }
 
 func (a *testWALSegmentProofAppenderV1) WALIdentity() (string, error) {
-	return "segment-proof-instance", nil
+	return strings.Repeat("a", 64), nil
 }
 
 func (a *testWALSegmentProofAppenderV1) WALLocation() string {
@@ -590,9 +590,13 @@ func TestWALManifestV1LockReleaseErrorsArePropagated(t *testing.T) {
 		if err != nil { t.Fatal(err) }
 		primaryErr := ErrResourceRecoveryTaskConsumerWALManifestConflict
 		releaseErr := errors.New("injected manifest lock release failure")
+		current, loadErr := store.Load(context.Background())
+		if loadErr != nil { t.Fatal(loadErr) }
+		next := current
+		next.Generation = 100
 		calls := 0
 		store.removeLock = func(string) error { calls++; return releaseErr }
-		got := store.CompareAndSwap(context.Background(), 99, ResourceRecoveryTaskConsumerWALManifestV1{})
+		got := store.CompareAndSwap(context.Background(), 99, next)
 		if !errors.Is(got, primaryErr) || !errors.Is(got, releaseErr) {
 			t.Fatalf("primary and release errors not both preserved: %v", got)
 		}
@@ -609,6 +613,7 @@ func TestWALManifestV1AtomicWriterJoinsPrimaryAndTempCloseFailures(t *testing.T)
 			initial, err := store.Load(context.Background())
 			if err != nil { t.Fatal(err) }
 			primaryErr := errors.New("injected " + stage + " failure")
+			if stage == "short-write" { primaryErr = io.ErrShortWrite }
 			closeErr := errors.New("injected temp close failure")
 			closeCalls := 0
 			store.createTemp = func(dir, pattern string) (resourceRecoveryTaskConsumerWALManifestTempFileV1, error) {
