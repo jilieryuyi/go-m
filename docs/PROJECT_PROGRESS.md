@@ -1391,3 +1391,9 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Linux retirement now syncs the pinned parent descriptor after the injected path-based barrier, preventing parent-path replacement from redirecting the final durability sync; close failures are propagated.
 - Added a colocated Linux regression for parent-path replacement during the barrier.
 - Commits: `a759340`, `fe0fc72`. Exact-head Go workflow `50931405277` is pending with no jobs currently exposed; validation remains outstanding.
+
+
+## 2026-12-22 — Finalizer retirement seam regression
+
+- Added a finalizer-level injected directory-retirement failure case to the existing grouped WAL test suite; the test checks retryable empty quarantine evidence and successful retry through the public finalizer.
+- Commit: `9ea8641`. Exact-head Go workflow `50931638681` is pending with no jobs exposed; local Go validation is unavailable because repository checkout could not be fetched in this environment.
