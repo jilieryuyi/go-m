@@ -746,7 +746,7 @@ func (it *localGroupStreamingIterator) prepareGroupResult(context *EvaluationCon
 			// this iterator's retry checkpoint; otherwise the callback is replayed
 			// when the caller retries with a fresh context.
 			restoreCompletion := context.deferPostCancellationForCallback()
-			value, err := invokeHostFunctionWithBudgetedArg(aggregation.Function, TableValue(it.aggregationSubtable), context, "Table.Group aggregation")
+			value, err := invokeMFunctionWithBudgetedArg(aggregation.Function, TableValue(it.aggregationSubtable), context, "Table.Group aggregation")
 			if err != nil {
 				restoreCompletion()
 				if contextErr := context.HostContext().Err(); contextErr != nil {
