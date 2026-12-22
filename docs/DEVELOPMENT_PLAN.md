@@ -3818,3 +3818,12 @@
 - [ ] Reconcile TestResourceManagerConcurrentCloseSerializesPoolCleanup with the exact failing checkout. Current main uses one lazily initialized channel per manager and holds its token until Close returns; the reported second-call busy result cannot occur if both calls execute this exact method on the same manager instance.
 - [ ] Run gofmt and focused tests for dependent-pool progress, concurrent Close serialization, and WAL retirement pre-sync failure. No local Go runner is available in this editing session; execution is not claimed. CI ignored by request.
 - Status: two targeted code/test changes committed; concurrent Close discrepancy and executable validation pending (2/4, 50%).
+
+## P10-2828 — WAL replaced-tombstone test isolation and ResourceManager checkout discrepancy (2026-12-22)
+
+- [x] Refactor TestRetireCompletedWALRotationCleanupV1PreservesReplacedTombstone to construct the durable SidecarRemoved tombstone directly, remove its owner sidecar, and inject replacement during the pre-unlink directory-sync boundary.
+- [x] Remove redundant full cleanup-executor invocation and explicit retention-fence / reader-gate / rotation-lock acquisition from this focused retirement identity test; the executor and lock ordering have separate integration coverage.
+- [x] Recheck ResourceManager source: closeSerial is initialized once under m.mu and has no reset path; both the normal and lifecycle-gate-busy Close return paths publish m.closed before returning; Stats refreshes Closed under the same mutex after pool snapshots.
+- [ ] Obtain failing checkout `git rev-parse HEAD` and `git status --short`; the two reported ResourceManager outcomes cannot be produced by the checked-in Close/Stats control flow for the same manager instance.
+- [ ] Run gofmt and focused tests for replaced-tombstone preservation and the two ResourceManager race tests. No local Go runner is available in this editing session; execution is not claimed. CI ignored by request.
+- Status: WAL test refactored; ResourceManager checkout mismatch and executable validation pending (3/5, 60%).
