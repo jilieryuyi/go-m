@@ -4116,3 +4116,13 @@
 - [ ] Run targeted Windows tests and the full Go suite. No Windows runner is available in this session, so all runtime verification remains pending.
 - Status: deterministic WAL fixture and active-lease test correction committed; shared-dependency integration remains unresolved (3/5, 60%).
 - Commits: `68fb3dab`, `af836fc2`.
+
+## P10-2860 — WAL rotation cleanup convergence test compile repair (2026-12-22)
+
+- [x] Inspect the current main definition of ResourceRecoveryTaskConsumerWALRotationIntentV1: the ownership field is ActiveCreationToken; there is no NextActiveCreationToken.
+- [x] Correct the terminal cleanup fixture to copy intent.ActiveCreationToken, preserving the exact token that binds the active file and cleanup tombstone.
+- [x] Declare the subprocess helper's shared err before its retention-fence retry loop; later gate/lock declarations continue to reuse that variable safely.
+- [x] Keep both fixes in the existing runtime/resource_scheduler_consumer_coordination_wal_rotation_cleanup_v1_test.go; no additional test file and no production schema change.
+- [ ] Run the focused WAL cleanup/convergence tests and go test ./... -count=1 -v -timeout 10s against the updated Windows checkout. CI results are intentionally ignored.
+- Status: compile defects corrected and committed directly to main; executable local verification remains pending (4/5, 80%).
+- Commit: e636f7bf90a2ad29978ec6a744d155bf3eb6bb17
