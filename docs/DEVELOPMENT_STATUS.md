@@ -1936,3 +1936,11 @@
 - The regression asserts the selected segment has already been unlinked, the empty quarantine directory remains as retryable recovery evidence, and a fresh public-finalizer retry succeeds.
 - Commit: `9ea864169ba0be0738c5b0a0ebb30e297c041065`.
 - Exact HEAD has Go workflow run `50931638681` pending; the jobs endpoint currently returns an empty list. No compile/test verdict is available. The environment cannot clone the repository for local gofmt/build/test execution, so no local validation is claimed.
+
+
+## 2026-12-22 — Pinned-parent sync error-path correction
+
+- Code review found that a failing injected pathname-based sync callback returned before the pinned parent descriptor was synchronized. This unnecessarily skipped the authoritative durability attempt even though the descriptor remained open.
+- Linux adapter now attempts both sync operations and joins any errors. Added a regression that swaps the parent pathname inside the failing callback and verifies the original pinned directory is still the unlink target, with ambiguity reported.
+- Commits: `954c494` (implementation), `aa2d13f` (regression).
+- Exact-head CI status is tracked separately; no local Go validation is claimed.
