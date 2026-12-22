@@ -3585,3 +3585,5 @@
 - [ ] Isolate TestWALRetentionFinalizeV1CommittedRetryRequiresMatchingAnchor/replaced with a longer timeout and capture the complete goroutine dump if it still blocks. The supplied 10s package alarm only shows the subtest at 0s and does not identify a blocked operation.
 - [ ] Run the two corrected focused tests, then the Runtime package/full suite with an appropriate aggregate timeout; run gofmt and record exact commands/results.
 - Status: 3/5 checkpoints complete (60%); two fixture corrections committed, finalizer timeout localization and executable validation remain open. CI results intentionally ignored.
+
+- [x] After moving the substituted quarantine directory aside, update the fixture's preserved-file path to follow the moved directory. This keeps the preservation assertion pointed at the original quarantined inode.
