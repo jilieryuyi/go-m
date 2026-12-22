@@ -2169,63 +2169,84 @@ func TestWALRetentionRecoveryUsesDirectoryRetirementOperationSeamV1(t *testing.T
 
 
 func TestWALRetentionFailedQuarantineRenameSyncsRootAfterCleanupV1(t *testing.T) {
-	for _, failSync := range []bool{false, true} {
-		t.Run(fmt.Sprintf("sync_failure_%v", failSync), func(t *testing.T) {
-			dir := t.TempDir()
-			data := []byte("source remains after failed quarantine rename")
-			path := filepath.Join(dir, "source.wal")
-			if err := os.WriteFile(path, data, 0600); err != nil {
-				t.Fatal(err)
-			}
-			expected, err := os.Lstat(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			renameErr := os.ErrNotExist
-			syncErr := errors.New("injected WAL root sync failure after quarantine cleanup")
-			var syncCalls int
-			syncDirectory := func(got string) error {
-				syncCalls++
-				if filepath.Clean(got) != filepath.Clean(dir) {
-					t.Fatalf("unexpected sync target %q, want WAL root %q", got, dir)
+	for _, sourcePresent := range []bool{true, false} {
+		for _, failSync := range []bool{false, true} {
+			t.Run(fmt.Sprintf("source_present_%v/sync_failure_%v", sourcePresent, failSync), func(t *testing.T) {
+				dir := t.TempDir()
+				data := []byte("source remains after failed quarantine rename")
+				path := filepath.Join(dir, "source.wal")
+				if err := os.WriteFile(path, data, 0600); err != nil {
+					t.Fatal(err)
 				}
-				if failSync {
-					return syncErr
+				expected, err := os.Lstat(path)
+				if err != nil {
+					t.Fatal(err)
 				}
-				return nil
-			}
-			removed, gotErr := quarantineAndRemoveVerifiedWALSegmentV1(
-				path,
-				ResourceRecoveryTaskConsumerWALSegmentV1{
-					ID: "failed-quarantine-rename", FileName: filepath.Base(path),
-					ByteSize: uint64(len(data)), SHA256: sha256.Sum256(data),
-				},
-				expected,
-				func(string, string) error { return renameErr },
-				os.Remove,
-				syncDirectory,
-			)
-			if removed {
-				t.Fatal("failed quarantine rename reported a removed segment")
-			}
-			if syncCalls != 1 {
-				t.Fatalf("WAL root sync calls=%d, want exactly one after temporary directory cleanup", syncCalls)
-			}
-			if failSync {
-				if !errors.Is(gotErr, renameErr) || !errors.Is(gotErr, syncErr) {
-					t.Fatalf("failed rename and root sync errors were not both retained: %v", gotErr)
+				if !sourcePresent {
+					if err := os.Remove(path); err != nil {
+						t.Fatal(err)
+					}
 				}
-			} else if gotErr != nil {
-				t.Fatalf("missing source should be an idempotent no-op after durable cleanup: %v", gotErr)
-			}
-			got, readErr := os.ReadFile(path)
-			if readErr != nil || !bytes.Equal(got, data) {
-				t.Fatalf("failed rename changed source file: data=%q err=%v", got, readErr)
-			}
-			entries, readErr := os.ReadDir(dir)
-			if readErr != nil || len(entries) != 1 || entries[0].Name() != filepath.Base(path) {
-				t.Fatalf("temporary quarantine directory was not cleaned up: entries=%v err=%v", entries, readErr)
-			}
-		})
+				renameErr := os.ErrNotExist
+				syncErr := errors.New("injected WAL root sync failure after quarantine cleanup")
+				var syncCalls int
+				syncDirectory := func(got string) error {
+					syncCalls++
+					if filepath.Clean(got) != filepath.Clean(dir) {
+						t.Fatalf("unexpected sync target %q, want WAL root %q", got, dir)
+					}
+					if failSync {
+						return syncErr
+					}
+					return nil
+				}
+				removed, gotErr := quarantineAndRemoveVerifiedWALSegmentV1(
+					path,
+					ResourceRecoveryTaskConsumerWALSegmentV1{
+						ID: "failed-quarantine-rename", FileName: filepath.Base(path),
+						ByteSize: uint64(len(data)), SHA256: sha256.Sum256(data),
+					},
+					expected,
+					func(string, string) error { return renameErr },
+					os.Remove,
+					syncDirectory,
+				)
+				if removed {
+					t.Fatal("failed quarantine rename reported a removed segment")
+				}
+				if syncCalls != 1 {
+					t.Fatalf("WAL root sync calls=%d, want exactly one after temporary directory cleanup", syncCalls)
+				}
+				switch {
+				case failSync:
+					if !errors.Is(gotErr, renameErr) || !errors.Is(gotErr, syncErr) {
+						t.Fatalf("failed rename and root sync errors were not both retained: %v", gotErr)
+					}
+				case sourcePresent:
+					if !errors.Is(gotErr, renameErr) {
+						t.Fatalf("ENOENT rename with an existing source must not be accepted as idempotent success: %v", gotErr)
+					}
+				case gotErr != nil:
+					t.Fatalf("missing source should be an idempotent no-op after durable cleanup: %v", gotErr)
+				}
+				if sourcePresent {
+					got, readErr := os.ReadFile(path)
+					if readErr != nil || !bytes.Equal(got, data) {
+						t.Fatalf("failed rename changed source file: data=%q err=%v", got, readErr)
+					}
+				} else if _, statErr := os.Lstat(path); !errors.Is(statErr, os.ErrNotExist) {
+					t.Fatalf("missing source unexpectedly reappeared: %v", statErr)
+				}
+				entries, readErr := os.ReadDir(dir)
+				wantEntries := 0
+				if sourcePresent {
+					wantEntries = 1
+				}
+				if readErr != nil || len(entries) != wantEntries ||
+					(sourcePresent && entries[0].Name() != filepath.Base(path)) {
+					t.Fatalf("temporary quarantine directory was not cleaned up: entries=%v err=%v", entries, readErr)
+				}
+			})
+		}
 	}
 }
