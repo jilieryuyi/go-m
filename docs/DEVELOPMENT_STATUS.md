@@ -2174,3 +2174,11 @@
 - The reported `TestFileResourceRecoveryTaskConsumerWALV1AppendAndRecoverTail` timeout shows the test starting at 0s at the package-wide 10s alarm. This alone does not establish a WAL deadlock; isolate the test and use a larger package timeout to distinguish cumulative suite runtime from a test-local hang.
 - No new test files. Local gofmt and Go tests were not executable in this GitHub editing session; no pass is claimed. CI results are ignored as requested.
 - P10-2747: implementation and assertion repair committed; local validation pending.
+
+## 2026-12-22 — P10-2748 WAL manifest Windows fixture repairs
+
+- Refactored lock release through `releaseWALManifestLockWithOpsV1`, retaining the production wrapper with `os.Lstat` while allowing deterministic identity-observation tests. The regression now substitutes a regular file at the lock pathname, asserts ownership refusal and preserved replacement bytes, and verifies the owned-handle close error remains in the joined error chain.
+- Updated `replacePathOnWALManifestTempSyncV1`: it syncs and closes the owned temp handle before renaming the pathname, then makes the wrapper's subsequent Close idempotent. This avoids Windows sharing violations caused by attempting to rename an open temp file and still exercises the post-close pathname identity check before publication.
+- The multiple-process reader test starts six child test processes and uses a 20-second readiness deadline. The reported 10-second test-binary timeout is shorter than this explicit deadline and may terminate the package while child startup/readiness is still underway; it is not evidence of a reader lease deadlock. Rerun with a package timeout of at least 60 seconds.
+- No new test files. Local gofmt and tests were not executed in this GitHub editing session; no pass is claimed. CI results are ignored.
+- P10-2748: source/test changes committed; validation pending.
