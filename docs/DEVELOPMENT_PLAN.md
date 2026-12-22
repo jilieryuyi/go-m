@@ -5070,3 +5070,14 @@
 - [ ] Obtain the complete goroutine dump or locate the exact grouped-candidate fixture and isolate the slow stage before changing WAL recovery.
 - [ ] Run focused tests and full Windows suite when a Go runner is available.
 - Status: callback owner boundary identified more narrowly, but production fix is not yet implemented. WAL timeout root cause remains unconfirmed. CI ignored.
+
+
+## P10-2945 — Isolate WAL reconciliation classification from directory fsync (2026-12-22)
+
+- [x] Refresh report: both M callback replay failures persist; the visible WAL timeout is `TestWALRotationReconciliationV1ClassifiesDurableBoundaries/active_created_at_source`.
+- [x] Trace the fixture: Manifest directory sync was already stubbed, but each intent phase transition still called the public intent writer and performed real directory Sync/Close on Windows.
+- [x] Inject the existing no-op intent-directory handle in the reconciliation fixture and phase transitions. Keep temp-file creation, file writes, file Sync/Close, identity checks, atomic Rename, and subsequent real intent/Manifest reads intact.
+- [x] Keep the change in the existing WAL reconciliation test file; no test-file proliferation.
+- [ ] Run the focused reconciliation classification test and full Windows suite. No local Go runner; no pass claimed.
+- [ ] Implement the narrowly scoped thunk publication fix for M callback expression work. Preserve ordinary lazy thunk cancellation semantics and the `TestThunkDoesNotInheritCallbackCompletionDeferral` regression.
+- Status: removed real directory-fsync latency from the classification fixture; M callback replay remains unresolved. CI ignored.
