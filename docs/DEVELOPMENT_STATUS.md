@@ -2855,3 +2855,10 @@
 - Re-read the current Group and TransformColumns paths. GroupLazy currently delegates to `groupWithStats`, whose materialization helper closes its source iterator on every error; this explains the SelectRows predicate replay. The nested TransformColumns callback already advances `fieldIndex` inside a completion deferral, so the remaining replay is above or outside that iterator checkpoint and needs an exact owner trace before editing.
 - The provided timeout stack ends before a useful runtime filesystem/lock frame. Because `-timeout 10s` is the package-wide test alarm, the subtest's `(0s)` display alone does not establish a deadlock. No production lock/durability checks weakened.
 - No local Go toolchain/test execution available in this editing session. CI ignored. P10-2889: fixture isolation committed; focused Windows/runtime verification, Group resumability, and nested callback replay remain open (1/4, 25%).
+
+
+## 2026-12-22 — P10-2889 resumable Group source checkpoint
+
+- Refactored `Table.Group` so its grouping phase can consume an already materialized snapshot without rematerializing/recharging the input. `groupLazyIterator` now owns a resumable source iterator and retained snapshot reservation; transient cancellation preserves the iterator and already-pulled row, and retries transfer the reservation to the new evaluation context. Eager Group still releases its one-shot snapshot reservation after the grouping call.
+- Updated the existing `runtime/table_group_lazy_source_retry_test.go` to assert the same source iterator survives a transient failure and closes exactly once after successful grouping. The reported M-source test already asserts the predicate count equals source row count, so it remains the end-to-end regression.
+- No local Go/gofmt execution is available. Runtime and Windows verification pending; CI ignored. Nested TransformColumns replay remains unresolved.

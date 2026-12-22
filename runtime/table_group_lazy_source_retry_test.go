@@ -18,7 +18,7 @@ func (it *p8198GroupSourceIterator) Next(*EvaluationContext) (Value, bool, error
 	if it.failFirst && it.nextCalls == 1 {
 		return Value{}, false, context.Canceled
 	}
-	if it.nextCalls == 1 {
+	if (!it.failFirst && it.nextCalls == 1) || (it.failFirst && it.nextCalls == 2) {
 		return it.row, true, nil
 	}
 	return Value{}, false, nil
@@ -31,7 +31,7 @@ func (it *p8198GroupSourceIterator) Close() error {
 
 func (it *p8198GroupSourceIterator) tableIteratorCleanupPending() bool { return false }
 
-func TestGroupLazyRetriesTransientSourceFailureWithFreshIterator(t *testing.T) {
+func TestGroupLazyRetainsSourceIteratorAfterTransientFailure(t *testing.T) {
 	sourceRow := mustRecord(t, RecordField{Name: "key", Value: TextValue("retry-group")})
 	var sources []*p8198GroupSourceIterator
 	source, err := NewLazyTable([]TableColumn{{Name: "key"}}, func() (TableRowIterator, error) {
@@ -58,8 +58,8 @@ func TestGroupLazyRetriesTransientSourceFailureWithFreshIterator(t *testing.T) {
 	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, context.Canceled) {
 		t.Fatalf("first Next = (ok=%t, err=%v), want transient source cancellation", ok, err)
 	}
-	if len(sources) != 1 || sources[0].nextCalls != 1 || sources[0].closeCalls != 1 {
-		t.Fatalf("failed attempt: sources=%d calls/closes=%d/%d, want 1 and 1/1",
+	if len(sources) != 1 || sources[0].nextCalls != 1 || sources[0].closeCalls != 0 {
+		t.Fatalf("failed attempt: sources=%d calls/closes=%d/%d, want retained source and 1/0",
 			len(sources), sources[0].nextCalls, sources[0].closeCalls)
 	}
 
@@ -74,13 +74,13 @@ func TestGroupLazyRetriesTransientSourceFailureWithFreshIterator(t *testing.T) {
 	if got, _ := key.Text(); got != "retry-group" {
 		t.Fatalf("group key=%q, want retry-group", got)
 	}
-	if len(sources) != 2 || sources[1].nextCalls != 2 {
-		t.Fatalf("retry sources=%d second source Next calls=%d, want 2 and row+EOF",
-			len(sources), sources[1].nextCalls)
+	if len(sources) != 1 || sources[0].nextCalls != 3 {
+		t.Fatalf("retry sources=%d retained source Next calls=%d, want one source and error+row+EOF",
+			len(sources), sources[0].nextCalls)
 	}
-	if sources[0].closeCalls != 1 || sources[1].closeCalls != 1 {
-		t.Fatalf("source close calls after grouping: first=%d second=%d, want exactly one each",
-			sources[0].closeCalls, sources[1].closeCalls)
+	if sources[0].closeCalls != 1 {
+		t.Fatalf("source close calls after grouping=%d, want exactly one",
+			sources[0].closeCalls)
 	}
 
 	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {

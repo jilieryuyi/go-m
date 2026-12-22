@@ -1874,3 +1874,9 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 
 - Reduced unrelated durability setup in the existing post-unlink uncertainty test by injecting no-op directory barriers only for its initial Manifest/intent fixture writes. The actual unlink and injected post-unlink open/sync/close paths remain under test, including sync+close error joining. No new test file and no production durability changes. Windows and package-level Go verification remain pending; CI ignored.
 - The two M-source regressions remain unresolved: GroupLazy currently discards its source iterator on transient materialization failure, and the nested TransformColumns replay requires tracing beyond the already-committed field cursor. Do not mark either fixed until exact-once assertions pass on synchronized main.
+
+
+## 2026-12-22 — P10-2889 resumable lazy Group materialization
+
+- Implemented a retained materialization checkpoint in GroupLazy: source iterator, detached schema, row prefix, pending pulled row, and retained-byte reservation survive transient failures. Grouping consumes that snapshot directly, avoiding a second materialization and preserving the eager Group budget contract. Updated the existing source-retry test in place; no new test file.
+- Exact-once M-source and Group tests remain unexecuted in this environment. Nested TransformColumns replay and Windows/full runtime verification remain open; CI ignored.

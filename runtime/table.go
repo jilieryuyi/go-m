@@ -1687,8 +1687,8 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 }
 
 // groupMaterializedWithStats executes the blocking grouping phase over an
-// already materialized snapshot. The caller retains snapshotReservation across
-// transient retries and transfers it to the retry's EvaluationContext.
+// already materialized snapshot. The caller owns its snapshot reservation and
+// may retain/transfer it across transient retries.
 func (t *Table) groupMaterializedWithStats(context *EvaluationContext, materialized *Table, keys []string, aggregations []TableAggregation, kind GroupKind, stats *TableExecutionStats, comparer ...Value) (result *Table, resultErr error) {
 	if t == nil || materialized == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }

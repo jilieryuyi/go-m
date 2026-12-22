@@ -4451,3 +4451,13 @@
 - [ ] Fix the SelectRows + lazy Group replay by retaining the same source iterator and completed materialization prefix across transient cancellation, with reservation transfer/cleanup ownership preserved. Do not weaken exactly-once predicate assertions.
 - [ ] Continue tracing nested TransformColumns callback replay across the lazy field thunk and TransformRows wrapper; identify the state owner that is recreated before changing memoization or cancellation checks.
 - Status: WAL fixture durability work isolated without changing production code; Group materialization checkpoint and nested TransformColumns replay remain open; Windows/runtime verification pending (1/4, 25%).
+
+
+## P10-2889 — Resumable lazy Group source materialization (2026-12-22)
+
+- [x] Split the blocking Group implementation into source materialization and grouping over an already materialized snapshot. The eager Group path retains its original single materialization and reservation-release behavior.
+- [x] Make `groupLazyIterator` retain its source iterator, schema/row snapshot reservation, and any row already pulled but not yet charged. A transient cancellation/budget error now resumes the same iterator with reservation transfer to the fresh EvaluationContext instead of closing the source and reopening the SelectRows pipeline.
+- [x] Update the existing `runtime/table_group_lazy_source_retry_test.go` to assert source-iterator retention across a transient error. The M-source exactly-once predicate regression remains in the existing `runtime/m_source_nested_join_multi_expand_select_group_test.go`; no new test file.
+- [ ] Verify the M-source regression, Group retry tests, and full runtime package on Windows. Go execution/gofmt unavailable in this session; no test pass claimed.
+- [ ] Continue nested TransformColumns/TransformRows callback replay trace. Current TransformColumns iterator commits its cell cursor under cancellation deferral; the duplicate invocation is still not explained at the enclosing lazy-field/thunk boundary.
+- Status: resumable Group source checkpoint implemented and regression expectations updated; execution verification and nested callback replay remain open (3/5, 60%).
