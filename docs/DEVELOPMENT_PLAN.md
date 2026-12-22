@@ -4479,3 +4479,11 @@
 - [ ] Trace nested TransformColumns callback replay at the TransformRows wrapper boundary.
 - [ ] Reproduce and inspect the complete goroutine stack for `TestWALRotationIntentV1RetriesAfterDirectorySyncUncertainty`.
 - Status: Group handoff checkpoint implemented; TransformRows and WAL issues remain open (1/4, 25%).
+
+
+## P10-2891 — Validator upstream-row handoff under cancellation (2026-12-22)
+
+- [x] Extend the completion boundary to the upstream iterator `Next` call in `validatingTableIterator`, through committing `pendingRow/hasPendingRow`. The previous normalization-only boundary started after the inner iterator had returned; a TransformColumns callback could commit its cell but return cancellation before the validator acquired the completed row, allowing the retry to call the inner iterator again.
+- [ ] Verify `TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation` and related TransformRows retry tests on Windows.
+- [ ] Diagnose `TestWALRotationIntentV1RetriesAfterDirectorySyncUncertainty` from a complete goroutine stack; keep the durability protocol unchanged until the blocking frame is known.
+- Status: Group and validator source-row handoff boundaries implemented; WAL retry timeout and execution verification remain open (2/4, 50%).

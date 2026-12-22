@@ -2876,3 +2876,10 @@
 
 - Added a completion boundary around the complete upstream iterator Next call and pending-row assignment in Group materialization. This ensures a completed SelectRows predicate decision reaches Group's own retry checkpoint before cancellation is observed.
 - Existing exact-once M-source test remains in its current file; no new test file. Execution verification pending; CI ignored.
+
+
+## 2026-12-22 — P10-2891 validator upstream-row handoff
+
+- Added post-callback cancellation deferral around `validatingTableIterator`'s upstream `Next` and committed the returned row to its pending-row state before restoring cancellation. This complements the normalization checkpoint: cancellation must not be surfaced between an inner transform's completed cell and the validator acquiring its row.
+- Existing nested TransformColumns/TransformRows exactly-once regression remains in `runtime/m_source_table_pipeline_integration_test.go`; no new test file. Runtime verification pending; CI ignored.
+- WAL directory-sync retry timeout remains under investigation; no production durability behavior changed.

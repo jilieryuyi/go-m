@@ -481,18 +481,26 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 		}
 		var ok bool
 		var err error
+		// An upstream iterator may finish a callback and cancel the host
+		// before returning its row. Keep cancellation deferred until this
+		// validator has taken ownership of that row; otherwise a retry calls
+		// the upstream iterator again and can replay a completed transform.
+		restoreCompletion := context.deferPostCancellationForCallback()
 		row, ok, err = invokeTableIteratorNext(it.inner, context)
-		if err != nil || !ok {
-			if err != nil && isTransientEvaluationError(err) {
+		if err != nil {
+			restoreCompletion()
+			if isTransientEvaluationError(err) {
 				return Value{}, false, err
 			}
-			if err != nil {
-				return Value{}, false, it.finish(err)
-			}
+			return Value{}, false, it.finish(err)
+		}
+		if !ok {
+			restoreCompletion()
 			return Value{}, false, it.finish(nil)
 		}
 		it.pendingRow = row
 		it.hasPendingRow = true
+		restoreCompletion()
 	}
 
 	// An upstream iterator may acquire a row and cancel the consumer before

@@ -1892,3 +1892,9 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 
 - Group materialization now defers post-callback cancellation across the entire upstream iterator Next call and commits the returned row into its pending-row checkpoint before restoring cancellation.
 - TransformRows callback replay and WAL retry timeout remain open. No Go tests or CI results claimed.
+
+
+## 2026-12-22 — P10-2891 validator source-row handoff
+
+- Validator now defers cancellation across its inner iterator Next call and commits the returned row into its pending-row checkpoint before restoring cancellation. This addresses the handoff before normalization, not only cancellation while normalizing lazy fields.
+- Existing M-source nested transform regression retained. WAL retry timeout still needs a complete stack to identify the blocking operation. No test execution claimed.
