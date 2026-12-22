@@ -100,8 +100,6 @@ func TestWALRetentionFinalizeV1ReleasesLocksOnceWhenReaderIsActive(t *testing.T)
 	}
 	lockOps := defaultFileResourceRecoveryTaskConsumerWALLockOpsV1()
 	lockOps.syncDirectory = func(string) error { return nil }
-	absolute, err := filepath.Abs(dir)
-	if err != nil { t.Fatal(err) }
 	err = finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsAndLstatV1(
 		ctx, dir, store, os.Rename, os.Remove, func(string) error { return nil }, nil, os.Lstat, lockOps,
 	)
