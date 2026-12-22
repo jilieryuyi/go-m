@@ -3701,3 +3701,12 @@
 - [ ] Run focused ResourceManager validation/retry and rotation-cleanup tests, then the runtime package with a larger package timeout. This GitHub editing environment has no local Go runner; execution remains unverified.
 - [ ] If the retry test still reports nil on current main, capture the exact test binary/source revision and cleanup callback invocation count before changing lifecycle behavior.
 - Status: source fix and fixture optimization committed; runtime verification pending (4/6, 67%).
+
+## P10-2815 — Reconcile ResourceManager reports and reduce WAL rotation fixture setup (2026-12-22)
+
+- [x] Recheck current `main` for the reported in-flight dependency validation failure. `Validate` now accepts the exact graph source node when its positive reservation is active and uncommitted; the regression fixture's node/key matches that reservation. The reported diagnostic therefore does not match the current committed implementation and must be reproduced against the exact HEAD before further edits.
+- [x] Recheck Close publication ordering and Stats observation. Both normal and busy-gate Close paths set `m.closed` while holding `m.mu` before they can return; Stats refreshes Closed after collecting pool snapshots. The reported nil-return-before-Closed observation is inconsistent with current source and should be checked against the tested revision.
+- [x] Reduce `committedTokenBoundRotationForCleanupTestV1` setup from three durable intent phase publications to one direct final Committed snapshot. Phase-by-phase transition durability remains the responsibility of dedicated intent writer tests. Combined with prior direct fixture writes, this avoids repeated unrelated Windows file/directory flushes in cleanup executor tests.
+- [ ] Run the focused ResourceManager regression tests and `TestRunWALRotationCleanupV1PreservesReplacedOrMismatchedSidecar` with an isolated, larger timeout; then run the runtime package with a package timeout appropriate to the full suite.
+- [ ] If reports persist, capture `git rev-parse HEAD`, `git status --short`, and exact test source around the reported line numbers from the failing workspace; compare with current main before changing code.
+- Status: source audit and test-fixture optimization committed; execution pending (3/5, 60%).
