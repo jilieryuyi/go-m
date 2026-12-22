@@ -247,6 +247,16 @@ func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName,
 				m.recordAudit("dependency-release-recovered", dep.PoolName, dep.Key, dep.Owner, nil)
 				continue
 			}
+			// A previous retry may have completed this exact dependency while
+			// the parent cleanup remained failed. Do not retry a stale lease
+			// after its entry has already been removed from the dependency pool.
+			pool.mu.Lock()
+			retained := pool.entries[dep.Key] == leases[i].entry
+			pool.mu.Unlock()
+			if !retained {
+				m.recordAudit("dependency-release-recovered", dep.PoolName, dep.Key, dep.Owner, nil)
+				continue
+			}
 			retryErr := pool.retryCleanup(cleanupCtx, dep.Key, leases[i].entry)
 			m.recordAudit("cleanup-retry", dep.PoolName, dep.Key, dep.Owner, retryErr)
 			if retryErr != nil {
