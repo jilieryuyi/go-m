@@ -1778,3 +1778,12 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - The supplied timeout stack is truncated before the worker goroutine's blocking frame. The optimization removes unrelated child setup/release fsync latency and tightens teardown, but cannot establish that this is the only source of the timeout.
 - ResourceManager nested cleanup was re-traced through the current checked-in implementation and the exact test body. The error should propagate from the leaf through middle and root; the reported nil result remains inconsistent with the current remote source. The Close assertion likewise conflicts with the checked-in mutex-protected state publication. No speculative lifecycle changes made.
 - Progress: multi-process reader test fixture optimized. Go tests and gofmt were not run; no pass is claimed. CI ignored.
+
+
+## 2026-12-22 — P10-2807 Isolate WAL rotation lifecycle-lock refusal test
+
+- Updated `TestRunWALRotationCleanupV1HonorsLifecycleReadersAndRotationLock` to call the existing no-directory-sync test executor for both refusal checks. The test's assertions remain unchanged: a present reader marker must block cleanup without mutating the ownership sidecar, and an existing rotation lock must block cleanup while preserving both lock and sidecar.
+- The test still exercises the production lifecycle-reader and rotation-lock acquisition/checking code. Only unrelated directory-sync callbacks are bypassed, matching the scope of this coordination test. Durability tests continue to call the public production executor.
+- Rechecked the latest ResourceManager close-racing test and Close implementation. The checked-in Close sets `m.closed` while holding `m.mu`; a Stats call after Close returns must observe that state if it reads the same manager instance. The reported nil/early-publication assertion still needs the exact local HEAD and full test source from the failing checkout to reconcile.
+- Rechecked the nested dependency test: its required error/call sequence matches the tagged propagation path in current source. No speculative change to lease caching or cleanup ordering made without a reproducible source mismatch.
+- Progress: targeted WAL lifecycle/rotation-lock test fixture optimized. Go tests and gofmt were not run; no pass is claimed. CI ignored.
