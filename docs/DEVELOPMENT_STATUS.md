@@ -2710,3 +2710,11 @@
 - No production WAL code changed; tombstone absence and unchanged manifest digest remain asserted.
 - Rechecked the reported ResourceManager errors against current main: the manually built graph fixture has committed markers for alpha/a and beta/b; Close sets closed while holding manager mutex before shutdown work; Stats refreshes Closed after pool snapshots. Those exact failures are inconsistent with fetched main and should be checked against the failing checkout SHA and worktree diff.
 - Go tests/gofmt unavailable here; no pass claimed. CI ignored. P10-2819: 3/4 checkpoints (75%).
+
+## 2026-12-22 — P10-2830 ResourceManager dependency lease fixture correction
+
+- Current main confirmed the two reported tests discarded the primary lease returned by AcquireWithDependencies. ResourcePool.Close intentionally skips entries with nonzero references; therefore manager shutdown cannot invoke either cleanup callback while the test still owns the primary lease. This explains the reported dependency callback count of zero and the remaining active app/infra pools without requiring a production lifecycle change.
+- Updated both tests to retain and explicitly release the primary lease before ResourceManager.Close. They assert the first release fails as designed, then exercise shutdown recovery. The persistent-failure case now expects four dependency cleanup attempts (initial release, immediate retry, parent-pool retry, dependency-pool close); the progressing case recovers on attempt three. Commit: 9d7ee4ca9be226acc732730e0b43126e9f830887.
+- The reported WAL replaced-tombstone test was already refactored on current main by P10-2828 to avoid nested lifecycle locks; P10-2829 likewise removed redundant lock acquisition from the completed-tombstone test. No production WAL changes made without a current-source reproducer.
+- Go tests and gofmt were not run in this GitHub editing session; no pass is claimed. CI results ignored. Next: execute the two focused ResourceManager tests and the exact WAL test from the updated checkout, then continue with any reproducible failures.
+- P10-2830: 3/5 checkpoints complete (60%).
