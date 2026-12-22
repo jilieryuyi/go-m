@@ -109,6 +109,9 @@ func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) removeEmptyDirectoryW
 	if !validResourceRecoveryTaskConsumerWALDirectoryBasenameV1(name) || expected == nil || !expected.IsDir() {
 		return fmt.Errorf("empty WAL directory removal requires a safe basename and expected directory identity")
 	}
+	if syncDirectory == nil {
+		return fmt.Errorf("empty WAL directory removal requires a parent sync operation")
+	}
 	if err := h.lockExclusive(); err != nil {
 		return err
 	}
@@ -121,6 +124,14 @@ func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) removeEmptyDirectoryW
 		return fmt.Errorf("WAL directory security policy rejected child removal: %w", err)
 	}
 	fd, err := syscall.Openat(int(h.file.Fd()), name, syscall.O_RDONLY|syscall.O_CLOEXEC|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	if errors.Is(err, syscall.ENOENT) {
+		// A previous attempt may have unlinked the child but failed to sync the
+		// parent. Treat absence as an idempotent retry and complete that barrier.
+		if syncErr := syncDirectory(); syncErr != nil {
+			return fmt.Errorf("WAL child directory is already absent but pinned parent sync failed; recovery state is ambiguous: %w", syncErr)
+		}
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("open WAL child directory relative to pinned parent: %w", err)
 	}
