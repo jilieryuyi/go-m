@@ -1177,7 +1177,11 @@ func TestWALManifestLoadRejectsPathReplacementBetweenLstatAndOpen(t *testing.T) 
 	// Force the identity comparison to report the distinct replacement
 	// deterministically. Windows/Cygwin FileInfo snapshots can alias after
 	// rename even when both files were distinct before the operation.
-	store.sameFile = func(os.FileInfo, os.FileInfo) bool { return false }
+	sameFileCompared := false
+	store.sameFile = func(_, _ os.FileInfo) bool {
+		sameFileCompared = true
+		return false
+	}
 	store.openManifestFile = func(openPath string) (resourceRecoveryTaskConsumerWALManifestReaderV1, error) {
 		// Simulate another actor replacing the pathname after loadUnlocked's
 		// Lstat but before Open resolves it. Return the replacement's known
@@ -1199,6 +1203,9 @@ func TestWALManifestLoadRejectsPathReplacementBetweenLstatAndOpen(t *testing.T) 
 	}
 	if _, err := store.loadUnlocked(); err == nil || !strings.Contains(err.Error(), "changed identity while opening") {
 		t.Fatalf("loadUnlocked error=%v, want path identity replacement rejection", err)
+	}
+	if !sameFileCompared {
+		t.Fatal("loadUnlocked did not consult the injected file identity comparator")
 	}
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("replacement path should remain present for diagnosis: %v", err)
