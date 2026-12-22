@@ -4318,3 +4318,14 @@
 - [ ] Run `TestWALRotationIntentRetirementV1UsesLifecycleFences` alone with `-timeout 30s` and capture the complete stack if it still blocks. The supplied stack contains only the alarm goroutine and goroutine 1; it cannot identify which lifecycle-lock acquisition is waiting.
 - [ ] Run the complete requested test suite and record all 13 failure names. CI remains ignored.
 - Status: empty-key grouping restriction removed at all three execution entry points; OnGroup descriptor behavior and WAL lifecycle timeout still require focused verification (2/5, 40%).
+
+
+## P10-2879 — Make Table.View OnSort schema fallback test meaningful and isolate intent retry timeout (2026-12-22)
+
+- [x] Reconcile the latest report with remote `main`: the empty-key `Table.Group` implementation is already committed in `e324b050`; keep its regression in the existing `runtime/m_source_table_view_integration_test.go`.
+- [x] Trace the OnSort failure to an under-specified test fixture, not a failed schema guard: both `Table.FromRecords` calls omitted the optional declared table type, so the two one-column tables both exposed an unconstrained `id` schema. A text row value alone does not make the declared schema incompatible.
+- [x] Correct the colocated OnSort regression to declare `id = number` on the source and `id = text` on the handler result. This now tests the intended declared-schema mismatch and local-sort fallback without changing production schema validation or creating another test file.
+- [ ] Run the focused OnSort fallback test and the complete Table.View integration test group on the synchronized Windows checkout; confirm the M parser accepts the explicit table-type argument.
+- [ ] Run `TestWALRotationIntentV1SamePhaseRetryRequiresStableTimestamp` alone with `-timeout 30s` and capture the complete goroutine dump, including the test goroutine. The source path performs a read/validate, temp-file write+Sync+Close, atomic rename, and directory Sync; the supplied alarm excerpt does not identify the blocked operation. Do not weaken durability or introduce a lock workaround without that evidence.
+- [ ] Re-run the full requested `go test ./... -count=1 -v -timeout 10s` command on the synchronized checkout and record all failure names. Ignore CI results.
+- Status: OnSort fixture correction committed; empty-key grouping fix already present on main; WAL timeout and Windows executable verification pending (3/6, 50%).
