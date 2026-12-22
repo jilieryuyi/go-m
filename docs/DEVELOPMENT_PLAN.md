@@ -3793,3 +3793,11 @@
 - [ ] Run gofmt and focused WAL retirement retry test, then the complete WAL rotation-cleanup test file. No local Go runner is available in this GitHub editing session; execution is not claimed. CI ignored by request.
 - [ ] Reconcile ResourceManager failures against the user's exact checkout before further code changes. Request git rev-parse HEAD, git status --short, and the current Close/Stats implementation plus the two failing test bodies if the failures persist on latest main.
 - Status: WAL retirement fixture optimization committed; ResourceManager source discrepancy documented; executable validation and exact-checkout reconciliation pending (4/6, 67%).
+
+## P10-2825 — Dependency cleanup convergence and WAL retirement test lock isolation (2026-12-22)
+
+- [x] Fix dependency release replay: before retrying a dependency cleanup on a later parent-cleanup attempt, verify the dependency pool still contains the exact original entry. If that entry has already been removed by a successful pool-level retry, treat the dependency as recovered instead of retrying a stale lease.
+- [x] Remove explicit retention-fence/reader-gate/rotation-lock acquisition from the focused WAL tombstone-retirement filesystem test. The tested helper explicitly requires callers to hold lifecycle locks, but the test's nested lock acquisition can deadlock on platforms where those lock primitives overlap. Keep lock orchestration covered by the executor integration tests; keep this test focused on unlink failure and retry durability.
+- [ ] Reconcile TestResourceManagerConcurrentCloseSerializesPoolCleanup against the exact local source revision. Current main's Close-only channel is acquired before lifecycle-gate access; a second background Close cannot reach the ErrResourcePoolBusy recovery-overlap branch while the first Close owns that channel. If it still fails on latest main, capture the local HEAD and Close implementation to identify a checkout/source mismatch.
+- [ ] Run gofmt and focused tests: dependent-pool progress, concurrent Close serialization, Close-vs-dependency acquisition, and WAL tombstone unlink retry. No local Go runner is available in this GitHub editing session; execution is not claimed. CI ignored by request.
+- Status: two targeted fixes committed; concurrent Close result and executable validation pending (2/4, 50%).
