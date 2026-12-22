@@ -688,10 +688,21 @@ func TestWALCleanupRetirementSubprocessHelperV1(t *testing.T) {
 	if _, err := io.ReadFull(os.Stdin, release[:]); err != nil {
 		t.Fatalf("wait for parent release: %v", err)
 	}
-	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "wal.manifest.json"))
-	if err != nil {
-		t.Fatal(err)
+	// The manifest and tombstone already exist. Avoid constructor-time
+	// lock-directory fsync in this child: the test is specifically about
+	// cross-process lifecycle-lock serialization and terminal retirement.
+	store := &FileResourceRecoveryTaskConsumerWALManifestStoreV1{
+		path: filepath.Join(dir, "wal.manifest.json"),
 	}
+	store.persist = store.writeAtomic
+	store.syncDirectory = func(string) error { return nil }
+	store.lockDirectorySync = func(string) error { return nil }
+	store.openDirectory = func(path string) (resourceRecoveryTaskConsumerWALManifestDirectoryV1, error) { return os.Open(path) }
+	store.createTemp = func(path, pattern string) (resourceRecoveryTaskConsumerWALManifestTempFileV1, error) { return os.CreateTemp(path, pattern) }
+	store.renameFile = os.Rename
+	store.removeFile = os.Remove
+	store.removeLock = os.Remove
+	store.openManifestFile = func(path string) (resourceRecoveryTaskConsumerWALManifestReaderV1, error) { return os.Open(path) }
 	// Competing retirement actors serialize on the same exclusive O_EXCL
 	// fences, so a losing process must retry instead of failing outright.
 	var fence *fileResourceRecoveryTaskConsumerWALLockV1
@@ -735,12 +746,24 @@ func TestRetireCompletedWALRotationCleanupV1ConvergesAcrossProcesses(t *testing.
 	ctx := context.Background()
 	dir := t.TempDir()
 	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-	if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil {
-		t.Fatal(err)
+	// Start from a fully validated terminal tombstone. This test targets
+	// cross-process retirement serialization, not the earlier Prepare and
+	// SidecarRemoved transitions (covered by the cleanup state-machine tests).
+	record := ResourceRecoveryTaskConsumerWALRotationCleanupV1{
+		Version: walRotationCleanupRecordVersionV1,
+		RotationID: intent.RotationID,
+		Phase: ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1,
+		TargetGeneration: intent.TargetGeneration,
+		ActiveFileName: intent.NextActiveFileName,
+		ActiveCreationToken: intent.NextActiveCreationToken,
+		TargetManifestHash: intent.TargetManifestHash,
 	}
-	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
-		t.Fatal(err)
-	}
+	recordData, err := json.Marshal(record)
+	if err != nil { t.Fatal(err) }
+	if err := os.WriteFile(walRotationCleanupRecordPathV1(dir), recordData, 0600); err != nil { t.Fatal(err) }
+	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+	if err != nil { t.Fatal(err) }
+	if err := os.Remove(ownerPath); err != nil { t.Fatal(err) }
 	beforeDigest, err := WALManifestDigestV1(manifest)
 	if err != nil {
 		t.Fatal(err)
