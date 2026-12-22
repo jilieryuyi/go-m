@@ -5118,3 +5118,14 @@
 - [ ] Run the `close` subtest and full Windows suite locally. No local Go runner is available in this session; no pass is claimed. CI ignored.
 - [ ] Continue tracing the exact compiled M callback result thunk through `plan_compile.go`, `Closure`, and the callback owner. The two callback replay failures remain; do not broaden cancellation deferral to ordinary argument or record-field thunks.
 - Status: WAL post-unlink fault test now excludes unrelated Manifest lock open/close latency while retaining the targeted durability boundary. The M callback publication bug remains unresolved pending a precise thunk-owner handoff. No assertion was weakened.
+
+
+## P10-2949 — Trace the remaining sync-close timeout without changing WAL semantics (2026-12-22)
+
+- [x] Refresh the latest report: the visible WAL subtest has moved from `close` to `sync-close`; both M callback replay failures are unchanged.
+- [x] Add stage-labelled tracing to the existing WAL post-unlink test around intent loading, fixture Manifest use, unlink, directory open, Sync/Close boundary setup, and clear-helper return. The next Windows run should show the last reached operation in verbose test output.
+- [x] Keep the injected post-unlink Sync and Close failures simultaneous in `sync-close`; do not suppress either error or change durability-uncertain classification.
+- [ ] Use the next trace to isolate whether the remaining timeout occurs before entering the clear helper, during intent loading/unlink, in directory operations, or in test cleanup. The current report truncates the goroutine dump before the blocked frame; no production lock or I/O change is justified yet.
+- [ ] Continue owner-scoped M callback publication work. The current evidence still shows the callback returns successfully after cancellation but a thunk at a lower evaluation boundary discards its result. A context-wide cancellation bypass remains explicitly disallowed.
+- [ ] Run the three targeted tests and full Windows suite locally. No local Go runner is available in this session; no pass is claimed. CI is ignored.
+- Status: added diagnostics only for the remaining WAL timeout; no assertion or production durability behavior changed. M callback replay remains unresolved.
