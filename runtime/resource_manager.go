@@ -918,6 +918,13 @@ func (m *ResourceManager) Stats() ResourceManagerStats {
 		stats.InvalidEntries += poolStats.InvalidEntries
 		stats.Leaks += len(pool.Leaks(0))
 	}
+	// Pool statistics are collected without m.mu to avoid holding the manager
+	// lock while acquiring pool locks. Refresh lifecycle state afterwards so
+	// a slow pool snapshot cannot return a stale Closed value after Close has
+	// already published the shutdown transition.
+	m.mu.Lock()
+	stats.Closed = m.closed
+	m.mu.Unlock()
 	return stats
 }
 
