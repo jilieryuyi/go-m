@@ -1585,3 +1585,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - This avoids Windows-specific directory rename/symlink privilege behavior while preserving the tested security invariant: cleanup must not delete or follow a substituted quarantine pathname.
 - TestRetireCompletedWALRotationCleanupV1RequiresSidecarRemovedAndExactManifest/completed_exact_manifest is shown at 0s when the package-wide 10s alarm fires; this is insufficient to conclude that the test deadlocks. Isolate the retirement test and run with -timeout 60s or greater.
 - Change committed in the existing retention-intent test file only. Local gofmt/test execution unavailable; no pass claimed. CI results intentionally ignored.
+
+## 2026-12-22 — P10-2750 repeated retention failure triage
+
+- Verified current main HEAD ddb252ed23ba92c5fa4245d34ca245796cfddf22 and re-read both named retention-intent test bodies.
+- Current main no longer uses the old `.original` directory rename plus symlink substitution in either failing test. The regular-file and recreated-directory replacement fixtures are already present; production quarantine cleanup does not create symlinks. The reported symlink privilege error therefore points to an older or different Windows checkout, not the checked-in main version.
+- The reappeared-sidecar retirement case is already asserted to reject tombstone retirement while preserving the tombstone. A stack showing the subtest at 0s under the 10s package alarm is not evidence of a local deadlock; run it in isolation with a 60s timeout.
+- Next action: synchronize the Windows worktree to the verified HEAD, confirm git rev-parse HEAD, then rerun the focused tests. No CI result used.
