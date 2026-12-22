@@ -2471,3 +2471,14 @@
 - `TestRunWALRotationCleanupV1ReplaysAfterUnlinkBeforePhaseAdvance` exercises durable intent/manifest setup, multiple lifecycle lock acquisitions, ownership-sidecar unlink, directory sync, and phase persistence. The reported `-timeout 10s` is a test-binary/package-wide deadline; a test listed as running at `0s` can simply be the test active when the package deadline expires, not proof that its own body ran for 10 seconds or deadlocked. The truncated stack contains no blocked goroutine detail. Keep the crash-replay assertions intact and diagnose independently with `go test ./runtime -run '^TestRunWALRotationCleanupV1ReplaysAfterUnlinkBeforePhaseAdvance$' -count=1 -v -timeout 60s`, followed by the full suite at a realistic timeout.
 - No local Go test/gofmt execution is available in this session; no test pass is claimed. CI results ignored as requested.
 - P10-2778: both remaining Windows symlink fixture setup paths made capability-aware; rotation replay timeout classified as unproven aggregate timeout pending focused verification (2/3, 67%).
+
+
+## 2026-12-22 — P10-2779 complete WAL retention symlink-fixture capability audit
+
+- Audited every `os.Symlink` call in `runtime/resource_scheduler_consumer_coordination_wal_retention_finalize_v1_test.go`. The earlier fixes covered the directory-substitution races, but three older tests still performed their own late `t.Skipf` handling: quarantine-directory detection (including a dangling link), symlink candidate rejection, and external quarantine-directory symlink rejection.
+- Updated those three tests to use the shared `requireWALRetentionTestSymlinkSupportV1` preflight before setup. Once the probe succeeds, a later symlink creation failure is now a real test failure rather than a late skip. This avoids partially constructed fixtures and ensures supported hosts still exercise all original assertions.
+- Test fix commit: `41599586b3f4aed7ad032eac30f4884cc15fa220`.
+- Re-audited the file: all symlink-using tests now preflight capability; the remaining `os.Symlink` occurrences are the preflight helper itself or the guarded fixture operations.
+- The prior rotation-cleanup replay timeout remains unconfirmed as a test-local hang; its truncated 10-second package alarm is insufficient to justify a production change. Focused execution still requires a Go test environment.
+- No local Go test/gofmt execution is available in this session; no test pass is claimed. CI results ignored as requested.
+- P10-2779: all WAL retention symlink fixtures are capability-aware; rotation-cleanup timeout remains pending focused verification (2/3, 67%).
