@@ -1849,3 +1849,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Committed a lower-overhead committed-rotation fixture: direct final manifest snapshot + one store open/validation replaces initialization, load, and CAS lock cycles. This specifically reduces repeated Windows lock and atomic-publication work across WAL cleanup tests without changing production semantics.
 - Prepared-phase retirement still intentionally rejects before deleting the tombstone. Isolated test execution with a larger timeout is required to determine whether the reported package timeout is local or caused by the 10-second whole-package budget.
 - ResourceManager failures remain incompatible with current main source; obtain exact tested HEAD and working-tree changes before altering already-correct lifecycle logic. Go execution unavailable; CI ignored.
+
+## 2026-12-22 — P10-2818 Close cancellation fix and retention test setup
+
+- `ResourceManager.Close` now genuinely waits when passed a cancellable context and returns `context.Canceled` if that wait is canceled. Calls with non-cancellable contexts remain nonblocking when the lifecycle gate is occupied.
+- Corrected a manually constructed graph fixture to represent committed declarations, retaining the stricter production validation invariant.
+- WAL retention finalization fixtures now write one validated target-phase snapshot instead of replaying every prior phase through the atomic writer. This reduces test setup overhead without removing coverage from the dedicated intent writer tests.
+- Focused and package-level Go tests remain pending because no Go runner is available in this session; CI ignored.
