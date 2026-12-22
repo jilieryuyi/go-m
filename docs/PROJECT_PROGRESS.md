@@ -1599,3 +1599,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Corrected the committed-intent retirement test to create a valid durable phase history (Prepared → ManifestPublished → FilesRemoved → Committed). The previous test attempted to create Committed as the initial intent, which correctly fails validation before retirement is reached.
 - The two-round anchored file-backed test's panic is still only attributable to the package-wide -timeout 10s alarm from the supplied stack; no local blocking operation is identified. Isolate with -timeout 60s or higher.
 - Existing test files only; production code unchanged; no local test execution or pass claimed. CI results intentionally ignored.
+
+## 2026-12-22 — P10-2752 WAL Manifest failure triage
+
+- Manifest lock release now joins pathname ownership refusal with owned-handle Close failure; it refuses to remove the lock when Close fails, even if the pathname still matches.
+- Manifest temp replacement fixture now closes, removes, and recreates the temp path instead of renaming it on Windows. This tests identity replacement without depending on file-sharing semantics.
+- Anchor chmod injection/cleanup path reviewed: no internal wait/retry loop was found. The 10s package alarm stack with a 0s subtest duration is inconclusive; run isolated at a longer timeout.
+- No CI results used; test execution and gofmt remain pending.
