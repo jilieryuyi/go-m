@@ -4377,3 +4377,16 @@
 - [ ] Run the pipeline plan regression and the WAL atomic persistence fault matrix on Windows; confirm the write subtest no longer blocks and all injected causes remain preserved.
 - [ ] Run `go test ./... -count=1 -v -timeout 10s` on the synchronized Windows checkout and record the complete failure set. Ignore CI results.
 - Status: iterator commit boundary, plan assertion, and WAL fault-matrix isolation committed; focused and full Windows verification remain open (4/7, 57%).
+
+
+## P10-2884 — Commit lazy field snapshots and isolate WAL digest verification (2026-12-22)
+
+- [x] Trace the repeated nested-transform callback to the earlier lazy-record materialization boundary. `FieldsWithContext` forces the row's lazy field thunks; the previous deferral ended before `it.fields` and `it.fieldsReady` were committed, so a canceled demand discarded the successful snapshot and retried the callback.
+- [x] Keep post-cancellation deferral active through both field-snapshot assignment and the ready-state update. Restore it on both error and success paths, then observe host cancellation only after the snapshot is retained.
+- [x] Keep the regression in the existing `runtime/m_source_table_pipeline_integration_test.go`; no additional test file.
+- [x] Reconcile the repeated pipeline-plan failure: the optimized plan retains Distinct and SelectColumns but may legitimately omit Filter/TransformColumns as explicit nodes after rewrite/fusion. Assert only the stable plan contract; end-to-end materialized values and schema continue to verify query semantics.
+- [x] Isolate the exact-target-digest test from platform directory-sync behavior by injecting a no-op manifest directory durability callback and a test directory handle for intent publication/clear. The test still exercises actual manifest/intent content and the digest mismatch refusal path.
+- [ ] Run `TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation`; confirm first demand is canceled, retry does not replay the committed inner callback, and the next row invokes it once.
+- [ ] Run `TestMSourceExecutesTransformFilterProjectDistinctEndToEnd` and `TestClearCommittedWALRotationIntentRequiresExactTargetDigest` on Windows; confirm stable plan assertion and no directory-sync timeout.
+- [ ] Run `go test ./... -count=1 -v -timeout 10s` on the synchronized Windows checkout and record the complete failure set. Ignore CI results.
+- Status: field snapshot commit boundary, plan contract, and WAL digest-test isolation committed; focused and full Windows verification remain open (5/8, 62.5%).
