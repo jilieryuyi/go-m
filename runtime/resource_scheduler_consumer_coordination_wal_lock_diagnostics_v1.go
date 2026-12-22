@@ -66,8 +66,16 @@ func inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(
 	if closeErr != nil { return report, fmt.Errorf("close WAL lock metadata: %w", closeErr) }
 	digest := sha256.Sum256(data)
 	report.MetadataSHA256 = hex.EncodeToString(digest[:])
+	// Lock metadata is a canonical line-oriented sidecar. Do not use
+	// TrimSpace here: it silently accepts trailing spaces, tabs, and extra
+	// blank lines, making distinct byte sequences equivalent on disk.
+	if len(data) == 0 || data[len(data)-1] != '\n' || (len(data) > 1 && data[len(data)-2] == '\n') {
+		report.State = ResourceRecoveryTaskConsumerWALLockOwnerMalformedV1
+		report.Detail = "lock metadata is not canonically newline-terminated"
+		return report, nil
+	}
 	fields := make(map[string]string, 3)
-	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+	for _, line := range strings.Split(string(data[:len(data)-1]), "\n") {
 		parts := strings.SplitN(line, "=", 2)
 		if len(parts) != 2 || parts[0] == "" || parts[1] == "" { report.State = ResourceRecoveryTaskConsumerWALLockOwnerMalformedV1; report.Detail = "malformed lock metadata line"; return report, nil }
 		if _, exists := fields[parts[0]]; exists { report.State = ResourceRecoveryTaskConsumerWALLockOwnerMalformedV1; report.Detail = "duplicate lock metadata key"; return report, nil }
