@@ -3124,3 +3124,11 @@
 - [x] Preserve rename and source-inspection diagnostics, and add grouped regression cases for source-present/source-absent and root-sync failure.
 - [ ] Run gofmt, focused Finalizer tests, Linux/non-Linux builds, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
 - Status: implementation and regression committed; 3/4 checkpoints complete (75%). Executable validation remains pending.
+
+
+## P10-2727 — Recover WAL disappearance at the final identity recheck (2026-12-22)
+
+- [x] Close the TOCTOU gap where a verified WAL source vanishes between content verification and the final inode recheck: invoke quarantine recovery instead of silently continuing.
+- [x] Reuse existing candidate preflight and immutable size/SHA-256 verification; keep tests grouped in the existing Finalizer test file.
+- [ ] Add deterministic branch-specific regression coverage; run gofmt, focused Finalizer tests, Linux/non-Linux builds, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
+- Status: implementation committed; 2/4 checkpoints complete (50%). Regression verification and executable validation remain pending.
