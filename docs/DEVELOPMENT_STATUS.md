@@ -2316,3 +2316,13 @@
 - No production reader lease locking behavior was changed because the supplied timeout stack is truncated before the blocked frame; the observed test also spawned six Go test processes under a 10-second global timeout. If the reduced test still blocks, the complete isolated goroutine dump is required before changing production lock behavior.
 - Existing test files retained; no new files added.
 - Code commits: `dfcb44fba30f6a2fa51a7034f3a0d0b2baec9a96`, `6128c61092a6cfb67c341db5cd050066996f2e94`. No local Go tests/gofmt executed; CI ignored.
+
+
+## 2026-12-22 — P10-2765 WAL retention finalizer fixture phase sequencing
+
+- The two restart regressions and the other finalizer tests were constructing an initial `manifest_published` intent and calling the public Save API directly. The API correctly rejects that transition: a new durable intent must start at `prepared`, then advance one phase at a time.
+- Updated all 13 direct finalizer-test fixture writes in the existing `runtime/resource_scheduler_consumer_coordination_wal_retention_finalize_v1_test.go` to use the existing `saveWALRetentionFinalizeTestIntentV1` helper. The helper persists each legal durable phase in order and stops at the fixture's requested phase. This keeps production validation strict and consolidates tests in the existing module file.
+- Commit: `6ce5a4879add7f190dbdf2cebeaaf118ca1252ca`.
+- The reported `directory_sync` timeout remains unlocalized: the supplied stack is truncated before the blocked frame. The finalizer releases its reader gate and retention fence through deferred cleanup, and the injected sync failure is returned from the quarantine durability barrier. Need an isolated test run with a longer timeout and complete goroutine dump before changing lock or production behavior.
+- No local Go test/gofmt execution is available in this session. CI results intentionally ignored; no test pass is claimed.
+- P10-2765: fixture correction committed; timeout diagnosis pending (2/3, 67%).
