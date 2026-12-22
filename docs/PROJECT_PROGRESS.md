@@ -1843,3 +1843,9 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Confirmed the current main source still accepts the reserved, uncommitted dependency graph node and publishes ResourceManager Closed before Close can return. The two reported ResourceManager assertions are inconsistent with current main.
 - Audited the WAL lifecycle-reader/rotation-lock test: each run should reject by reader count or existing lock without waiting. The test's `(0s)` display under a 10-second package timeout may indicate the package timer expired just as this test started; increase the timeout for the full runtime suite and isolate the test before changing its logic.
 - No speculative production change. Exact failing workspace HEAD and dirty status are required to reconcile the recurring source mismatch. Go tests not executable in this session; CI ignored.
+
+## 2026-12-22 — P10-2817 WAL fixture I/O reduction
+
+- Committed a lower-overhead committed-rotation fixture: direct final manifest snapshot + one store open/validation replaces initialization, load, and CAS lock cycles. This specifically reduces repeated Windows lock and atomic-publication work across WAL cleanup tests without changing production semantics.
+- Prepared-phase retirement still intentionally rejects before deleting the tombstone. Isolated test execution with a larger timeout is required to determine whether the reported package timeout is local or caused by the 10-second whole-package budget.
+- ResourceManager failures remain incompatible with current main source; obtain exact tested HEAD and working-tree changes before altering already-correct lifecycle logic. Go execution unavailable; CI ignored.
