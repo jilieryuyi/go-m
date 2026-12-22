@@ -985,11 +985,34 @@ func TestRetireCompletedWALRotationCleanupV1HonorsCancellationBeforeUnlink(t *te
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	dir := t.TempDir()
-	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-	if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil {
+	store, intent, _ := committedTokenBoundRotationForCleanupTestV1(t, dir)
+
+	// Construct the already-durable terminal state directly. This test is
+	// specifically about the cancellation boundary between the pre-unlink
+	// directory sync and tombstone unlink; executor transitions and lifecycle
+	// lock acquisition are covered by their integration tests.
+	record := ResourceRecoveryTaskConsumerWALRotationCleanupV1{
+		Version: walRotationCleanupRecordVersionV1,
+		RotationID: intent.RotationID,
+		Phase: ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1,
+		TargetGeneration: intent.TargetGeneration,
+		ActiveFileName: intent.NextActiveFileName,
+		ActiveCreationToken: intent.ActiveCreationToken,
+		TargetManifestHash: intent.TargetManifestHash,
+	}
+	recordData, err := json.Marshal(record)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
+	recordPath := walRotationCleanupRecordPathV1(dir)
+	if err := os.WriteFile(recordPath, recordData, 0600); err != nil {
+		t.Fatal(err)
+	}
+	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(ownerPath); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1006,7 +1029,7 @@ func TestRetireCompletedWALRotationCleanupV1HonorsCancellationBeforeUnlink(t *te
 		removed = true
 		return os.Remove(path)
 	}
-	err := retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, ops)
+	err = retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, ops)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("expected cancellation before tombstone unlink, got %v", err)
 	}
