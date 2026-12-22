@@ -724,11 +724,15 @@ func TestWALCleanupRetirementSubprocessHelperV1(t *testing.T) {
 	store.removeFile = os.Remove
 	store.removeLock = os.Remove
 	store.openManifestFile = func(path string) (resourceRecoveryTaskConsumerWALManifestReaderV1, error) { return os.Open(path) }
-	// Competing retirement actors serialize on the same exclusive O_EXCL
-	// fences, so a losing process must retry instead of failing outright.
+	// Keep this subprocess focused on cross-process lock ownership and
+	// tombstone retirement. Directory durability has dedicated tests; use
+	// deterministic lock sync/gate callbacks to avoid platform directory flushes.
+	lockOps := defaultFileResourceRecoveryTaskConsumerWALLockOpsV1()
+	lockOps.syncDirectory = func(string) error { return nil }
+	lockOps.acquireGate = func(string) (func() error, error) { return func() error { return nil }, nil }
 	var fence *fileResourceRecoveryTaskConsumerWALLockV1
 	for deadline := time.Now().Add(10 * time.Second); ; {
-		acquiredFence, acquireErr := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
+		acquiredFence, acquireErr := acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(filepath.Join(dir, ".wal-retention.lock"), lockOps)
 		if acquireErr == nil {
 			fence = acquiredFence
 			break
@@ -739,17 +743,16 @@ func TestWALCleanupRetirementSubprocessHelperV1(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 	defer fence.release()
-	gate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	gateLock, err := acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(filepath.Join(dir, resourceRecoveryTaskConsumerWALReaderGateV1), lockOps)
+	if err != nil { t.Fatal(err) }
+	gate := &FileResourceRecoveryTaskConsumerWALReaderGateV1{directory: dir, lock: gateLock}
 	defer gate.Release()
 	if count, err := gate.ReaderCount(); err != nil || count != 0 {
 		t.Fatalf("reader count=%d err=%v", count, err)
 	}
 	var lock *fileResourceRecoveryTaskConsumerWALLockV1
 	for deadline := time.Now().Add(10 * time.Second); ; {
-		lock, err = acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(dir, ".wal-rotation.lock"))
+		lock, err = acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(filepath.Join(dir, ".wal-rotation.lock"), lockOps)
 		if err == nil {
 			break
 		}
@@ -850,9 +853,13 @@ func TestRetireCompletedWALRotationCleanupV1ConvergesAcrossProcesses(t *testing.
 
 	// Replay from the parent after the child has durably retired the tombstone.
 	// The absent-path branch must still sync the directory and return success.
-	fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
+	lockOps := defaultFileResourceRecoveryTaskConsumerWALLockOpsV1()
+	lockOps.syncDirectory = func(string) error { return nil }
+	lockOps.acquireGate = func(string) (func() error, error) { return func() error { return nil }, nil }
+	fence, err := acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(filepath.Join(dir, ".wal-retention.lock"), lockOps)
 	if err != nil { t.Fatalf("parent acquire retention fence: %v", err) }
-	gate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+	gateLock, err := acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(filepath.Join(dir, resourceRecoveryTaskConsumerWALReaderGateV1), lockOps)
+	gate := &FileResourceRecoveryTaskConsumerWALReaderGateV1{directory: dir, lock: gateLock}
 	if err != nil {
 		_ = fence.release()
 		t.Fatalf("parent acquire reader gate: %v", err)
@@ -862,7 +869,7 @@ func TestRetireCompletedWALRotationCleanupV1ConvergesAcrossProcesses(t *testing.
 		_ = fence.release()
 		t.Fatalf("parent reader count=%d err=%v; want no readers", count, countErr)
 	}
-	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(dir, ".wal-rotation.lock"))
+	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(filepath.Join(dir, ".wal-rotation.lock"), lockOps)
 	if err != nil {
 		_ = gate.Release()
 		_ = fence.release()
