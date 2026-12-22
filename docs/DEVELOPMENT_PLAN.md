@@ -3926,3 +3926,11 @@
 - [ ] Apply the smallest production or fixture correction supported by the reproduced state; keep ResourceManager tests together in `runtime/resource_manager_test.go` and WAL retention tests in their existing module test file.
 - [ ] Run gofmt and focused tests, then `go test ./... -count=1 -v -timeout 10s` from a checkout of the exact updated main HEAD. No test execution is claimed until a Go runner is available. CI results are explicitly ignored.
 - Status: current-main source inspected; root causes and fixes pending (0/5, 0%).
+
+## P10-2840 — WAL rotation intent Windows fixture isolation and ResourceManager shared-drain regression (2026-12-22)
+
+- [x] Make the replaced-temp-path fixture replace the closed temp path by remove/recreate rather than renaming it. This still changes file identity before the production post-close ownership check, but avoids Windows sharing-mode failures from the fixture's own rename.
+- [x] Make the WAL rotation atomic fault-matrix initial intent setup use an injected deterministic directory handle. The chmod/write fault cases must reach the injected file operation rather than blocking in unrelated real directory Sync during fixture setup.
+- [ ] Reproduce and correct `TestResourceManagerCloseRecoversSharedDependencyAfterAllParentsDrain`. Inspect per-pool ResourceStatuses, Stats, and audit events immediately after both releases and after each pool Close. Do not weaken active-lease checks or infer success from a zero error without checking complete drain.
+- [ ] Run focused WAL intent tests and ResourceManager test, then the requested full Go test command on the exact main HEAD. No Go execution is available in this editing session; do not claim tests passed. Ignore CI entirely.
+- Status: 2 source/test fixture corrections committed; ResourceManager root cause and execution validation pending (2/4, 50%).
