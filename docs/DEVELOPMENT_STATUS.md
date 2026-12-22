@@ -2889,3 +2889,10 @@
 
 - Updated the existing `TestWALRotationIntentV1RetriesAfterDirectorySyncUncertainty` to use `walRotationIntentTestDirectoryV1` for initial publication and the successful retry, while injecting the directory-open uncertainty only for the intermediate publication. The test still verifies the new phase is visible after rename, preserves the uncertainty sentinel, and succeeds on exact same-phase retry. This avoids platform-specific real directory Sync in a protocol test; dedicated directory durability tests continue to cover the OS boundary.
 - Group source callback handoff and validator upstream-row handoff fixes are committed. No Go tests run in this session; CI ignored.
+
+
+## 2026-12-22 — P10-2890–P10-2892 consolidated follow-up
+
+Supersedes earlier P10-2889 notes that described the Group and nested-transform exact-once failures as unresolved at the implementation level. Current `main` adds two missing cancellation handoff boundaries: Group materialization retains the source row returned by its child iterator before cancellation is observed, and validatingTableIterator retains its upstream row before cancellation is observed. The WAL intent retry test now injects deterministic directory sync outcomes rather than using platform-specific directory handles in the state-machine test. Production WAL durability semantics were not weakened.
+
+The existing end-to-end regressions remain in their original runtime test files. No new test file was added. No Go tests/gofmt were executed in this GitHub editing session; the Windows/full-suite verification status remains pending. CI ignored.

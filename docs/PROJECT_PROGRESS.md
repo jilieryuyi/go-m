@@ -1904,3 +1904,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 
 - WAL intent uncertainty test now isolates its state-machine behavior from platform-specific directory handle synchronization by injecting deterministic success/failure/success directory operations. Production durability code is unchanged.
 - Exact-once Group and nested TransformColumns tests and Windows/full runtime verification remain pending; CI ignored.
+
+
+## 2026-12-22 — P10-2890–P10-2892 consolidated follow-up
+
+- GroupLazy and validatingTableIterator now both defer cancellation across their child iterator Next call until the completed row has been committed to local pending state. This closes the gap where an inner SelectRows/TransformColumns iterator could commit a callback but return cancellation before its caller acquired the row.
+- WAL intent retry fixture uses injected directory operation outcomes for deterministic state-machine testing; dedicated tests retain OS directory durability coverage.
+- All three changes are committed on main. Targeted tests, gofmt, and full runtime tests have not been executed in this session. CI ignored.

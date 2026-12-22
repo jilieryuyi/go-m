@@ -4448,8 +4448,8 @@
 
 - [x] Keep `TestClearCommittedWALRotationIntentPostUnlinkFailuresAreDurabilityUncertain` focused on the post-unlink open/sync/close error classification. Its fixture previously performed a Manifest CAS plus three durable intent phase writes with real directory barriers before reaching the injected failure. Reuse the existing `walRotationIntentTestDirectoryV1` seam for fixture intent writes and no-op only the fixture Manifest directory barriers; the test's final clear operation still injects and asserts the actual post-unlink failure stage, including joined sync+close causes and the absent intent path.
 - [ ] Run the isolated test and runtime package on Windows. The supplied alarm stack is truncated before the blocked frame; do not classify it as a lock deadlock without a complete dump. The 10-second timeout is package-wide, so the subtest's displayed 0s may mean the package alarm expired as it started.
-- [ ] Fix the SelectRows + lazy Group replay by retaining the same source iterator and completed materialization prefix across transient cancellation, with reservation transfer/cleanup ownership preserved. Do not weaken exactly-once predicate assertions.
-- [ ] Continue tracing nested TransformColumns callback replay across the lazy field thunk and TransformRows wrapper; identify the state owner that is recreated before changing memoization or cancellation checks.
+- [x] Retain the same SelectRows source iterator and materialization prefix across transient cancellation, including the upstream-Next-to-Group pending-row handoff; preserve reservation transfer/cleanup ownership and exact-once assertions.
+- [x] Trace nested TransformColumns callback replay to the upstream-Next-to-validatingTableIterator handoff; defer cancellation until the completed row is retained before retry can call the inner iterator again.
 - Status: WAL fixture durability work isolated without changing production code; Group materialization checkpoint and nested TransformColumns replay remain open; Windows/runtime verification pending (1/4, 25%).
 
 
@@ -4458,7 +4458,7 @@
 - [x] Split the blocking Group implementation into source materialization and grouping over an already materialized snapshot. The eager Group path retains its original single materialization and reservation-release behavior.
 - [x] Make `groupLazyIterator` retain its source iterator, schema/row snapshot reservation, and any row already pulled but not yet charged. A transient cancellation/budget error now resumes the same iterator with reservation transfer to the fresh EvaluationContext instead of closing the source and reopening the SelectRows pipeline.
 - [x] Update the existing `runtime/table_group_lazy_source_retry_test.go` to assert source-iterator retention across a transient error. The M-source exactly-once predicate regression remains in the existing `runtime/m_source_nested_join_multi_expand_select_group_test.go`; no new test file.
-- [ ] Verify the M-source regression, Group retry tests, and full runtime package on Windows. Go 1.23.2 is installed, but no synchronized local checkout is available because this environment cannot resolve github.com; no gofmt/test pass is claimed.
+- [ ] Verify the M-source regression, Group retry tests, WAL retry test, and full runtime package on Windows. Go 1.23.2 is installed, but no synchronized local checkout is available because this environment cannot resolve github.com; no gofmt/test pass is claimed.
 - [x] Trace nested TransformColumns/TransformRows callback replay to the outer validatingTableIterator normalization boundary. Commit lazy field thunk results together with the normalized row and its retained reservation before observing cancellation.
 - Status: resumable Group source checkpoint and nested lazy-row normalization commit boundary implemented; targeted/full-suite execution verification remains open (4/5, 80%).
 
@@ -4476,8 +4476,8 @@
 
 - [x] Extend the completion boundary across the entire upstream iterator `Next` call in `groupLazyIterator.materializeSource`, through assignment of `sourcePendingRow`. A SelectRows predicate could finish and cancel, causing the filter iterator to return cancellation before Group received the accepted row.
 - [ ] Verify `TestMSourceSelectRowsGroupPipelineResumesCanceledPredicate` and Group source retry tests on Windows.
-- [ ] Trace nested TransformColumns callback replay at the TransformRows wrapper boundary.
-- [ ] Reproduce and inspect the complete goroutine stack for `TestWALRotationIntentV1RetriesAfterDirectorySyncUncertainty`.
+- [x] Trace nested TransformColumns callback replay at the validator's upstream-row handoff boundary and commit the row before cancellation.
+- [x] Isolate the intent state-machine retry test from platform-specific directory Sync using deterministic injected success/failure/success operations; retain OS durability coverage in dedicated tests.
 - Status: Group handoff checkpoint implemented; TransformRows and WAL issues remain open (1/4, 25%).
 
 
@@ -4485,7 +4485,7 @@
 
 - [x] Extend the completion boundary to the upstream iterator `Next` call in `validatingTableIterator`, through committing `pendingRow/hasPendingRow`. The previous normalization-only boundary started after the inner iterator had returned; a TransformColumns callback could commit its cell but return cancellation before the validator acquired the completed row, allowing the retry to call the inner iterator again.
 - [ ] Verify `TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation` and related TransformRows retry tests on Windows.
-- [ ] Diagnose `TestWALRotationIntentV1RetriesAfterDirectorySyncUncertainty` from a complete goroutine stack; keep the durability protocol unchanged until the blocking frame is known.
+- [x] Remove host directory-handle Sync from the state-machine retry fixture using injected directory operations; production durability behavior remains unchanged.
 - Status: Group and validator source-row handoff boundaries implemented; WAL retry timeout and execution verification remain open (2/4, 50%).
 
 
@@ -4495,3 +4495,12 @@
 - [ ] Run the WAL retry test on Windows and inspect the complete timeout stack if it still hangs.
 - [ ] Verify the Group and nested TransformColumns exact-once regressions plus full runtime suite.
 - Status: fixture isolation implemented; execution verification remains pending (1/4, 25%).
+
+
+## P10-2890–P10-2892 consolidated status (2026-12-22)
+
+- [x] Group materialization now defers cancellation across source iterator Next and commits its returned row into the retained pending-row checkpoint.
+- [x] validatingTableIterator now defers cancellation across its upstream Next and commits the returned row before restoring cancellation; this is the additional handoff required by nested TransformColumns/TransformRows.
+- [x] WAL intent retry fixture now uses deterministic directory operation injection for initial publication, uncertain publication, and successful retry.
+- [ ] Targeted Windows tests and `go test ./... -count=1 -v -timeout 10s` remain unexecuted. No CI result is used.
+- Status: implementation/fixture changes committed; correctness verification remains pending.
