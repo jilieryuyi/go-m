@@ -238,7 +238,7 @@ func releaseWALManifestLockWithOpsV1(
 	if err != nil {
 		return fmt.Errorf("inspect WAL manifest lock before release: %w", err)
 	}
-	if !os.SameFile(ownedInfo, currentInfo) {
+	if !currentInfo.IsDir() || currentInfo.Mode()&os.ModeSymlink != 0 || !os.SameFile(ownedInfo, currentInfo) {
 		return fmt.Errorf("refuse to release WAL manifest lock: directory ownership changed")
 	}
 	// Close the owned directory handle before removing the lock directory.
@@ -252,7 +252,7 @@ func releaseWALManifestLockWithOpsV1(
 	if err != nil {
 		return errors.Join(fmt.Errorf("revalidate WAL manifest lock after close: %w", err), closeErr)
 	}
-	if !os.SameFile(ownedInfo, currentInfo) {
+	if !currentInfo.IsDir() || currentInfo.Mode()&os.ModeSymlink != 0 || !os.SameFile(ownedInfo, currentInfo) {
 		return errors.Join(fmt.Errorf("refuse to release WAL manifest lock: directory ownership changed after close"), closeErr)
 	}
 	// A failed close means the owned handle may still be live. Never remove
