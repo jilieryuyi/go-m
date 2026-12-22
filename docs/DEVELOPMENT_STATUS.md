@@ -2024,3 +2024,10 @@
 - Added `finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsAndLstatV1` as a narrow internal test seam. The existing `WithOpsV1` wrapper preserves call compatibility and supplies `os.Lstat` in production.
 - Added `TestWALRetentionFinalizeV1RecoversSourceMovedAfterVerifiedReadBeforeIdentityRecheck` in the existing Finalizer test file. It deterministically moves the verified source inode into a quarantine directory from the injected final `Lstat`, returns `ENOENT`, and verifies the existing recovery path validates/removes the inode and advances the intent to Committed.
 - Commits: `b0e2871` seam; `da9398c` regression. P10-2727: 3/4 (75%). Formatting and executable tests/CI remain unverified.
+
+
+## 2026-12-22 — P10-2727 final-recheck evidence guard
+
+- Tightened the final-path `ENOENT` branch: because the current iteration already verified the source, a successful quarantine scan must positively report recovery of the selected segment. A clean scan with no matching candidate now returns an error and cannot advance FilesRemoved/Committed.
+- Added `TestWALRetentionFinalizeV1RejectsUnaccountedSourceDisappearanceAtIdentityRecheck` alongside the positive quarantine-recovery race test.
+- Commits: `e5cb4b9` evidence guard; `346e0e8` negative regression. Tests and CI have not yet been executed successfully; the prior exact-HEAD workflow remains Pending with no jobs allocated.
