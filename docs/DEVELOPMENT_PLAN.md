@@ -3080,3 +3080,11 @@
 - [x] Reject a missing sync callback before acquiring the lock or mutating the directory; add colocated Linux regressions for absent-child sync retry and nil-callback non-mutation.
 - [ ] Validate gofmt, Linux/non-Linux builds, focused WAL directory/finalizer tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair actionable failures.
 - Status: implementation and colocated regressions committed; 3/4 checkpoints complete (75%). Executable validation remains pending.
+
+
+## P10-2722 — Exercise absent-child retry through the Linux finalizer adapter (2026-12-22)
+
+- [x] Add a colocated adapter-level regression for a quarantine directory already absent after a prior unlink; verify the adapter completes the parent sync and returns success.
+- [x] Add a failure subcase that replaces the parent pathname during the injected sync and verifies the path-sync error remains visible as an ambiguous durability result while the replacement parent remains untouched.
+- [ ] Run gofmt, Linux/non-Linux builds, focused WAL directory/finalizer tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair actionable failures.
+- Status: adapter-level regression committed; 2/3 checkpoints complete (67%). Executable validation remains pending.
