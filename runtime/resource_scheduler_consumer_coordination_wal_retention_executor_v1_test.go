@@ -112,9 +112,25 @@ func TestWALRetentionExecutorV1RejectsActiveReaderLease(t *testing.T) {
 func TestWALRetentionExecutorV1CommittedIntentRetirementRetriesDirectorySync(t *testing.T) {
 	dir := t.TempDir()
 	intent := validWALRetentionIntentForTestV1()
-	intent.Phase = ResourceRecoveryTaskConsumerWALRetentionCommittedV1
+	// Persist the legal phase history before exercising retirement. A
+	// Committed intent cannot be installed as the initial durable record.
 	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(context.Background(), dir, intent); err != nil {
 		t.Fatal(err)
+	}
+	intent.Phase = ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1
+	intent.UpdatedAt = intent.UpdatedAt.Add(time.Second)
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(context.Background(), dir, intent); err != nil {
+		t.Fatalf("advance retention intent to ManifestPublished: %v", err)
+	}
+	intent.Phase = ResourceRecoveryTaskConsumerWALRetentionFilesRemovedV1
+	intent.UpdatedAt = intent.UpdatedAt.Add(time.Second)
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(context.Background(), dir, intent); err != nil {
+		t.Fatalf("advance retention intent to FilesRemoved: %v", err)
+	}
+	intent.Phase = ResourceRecoveryTaskConsumerWALRetentionCommittedV1
+	intent.UpdatedAt = intent.UpdatedAt.Add(time.Second)
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(context.Background(), dir, intent); err != nil {
+		t.Fatalf("advance retention intent to Committed: %v", err)
 	}
 	intentPath := filepath.Join(dir, ".wal-retention.intent.json")
 	syncErr := errors.New("injected retirement directory sync failure")
