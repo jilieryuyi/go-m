@@ -344,45 +344,57 @@ func TestValidateWALRotationCleanupManifestBindingRejectsMismatch(t *testing.T) 
 
 func TestRunWALRotationCleanupV1HonorsLifecycleReadersAndRotationLock(t *testing.T) {
 	ctx := context.Background()
-	t.Run("active reader", func(t *testing.T) {
-		dir := t.TempDir()
-		store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-		if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
-		ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
-		if err != nil { t.Fatal(err) }
+	dir := t.TempDir()
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil {
+		t.Fatal(err)
+	}
+	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+	if err != nil {
+		t.Fatal(err)
+	}
 
-		// ReaderCount's on-disk contract is the presence of an entry in the
-		// private reader-lease directory. Install that marker directly so this
-		// refusal test does not spend its package-wide timeout budget acquiring,
-		// syncing, and releasing a second real lock/lease.
-		readerDir := filepath.Join(dir, resourceRecoveryTaskConsumerWALReaderDirectoryV1)
-		if err := os.MkdirAll(readerDir, 0700); err != nil { t.Fatal(err) }
-		readerPath := filepath.Join(readerDir, "reader-test.lease")
-		if err := os.WriteFile(readerPath, []byte("pid=fixture\n"), 0600); err != nil { t.Fatal(err) }
+	// ReaderCount's on-disk contract is the presence of an entry in the
+	// private reader-lease directory. Install the marker directly so this
+	// refusal test does not acquire, sync, and release a second real lease.
+	readerDir := filepath.Join(dir, resourceRecoveryTaskConsumerWALReaderDirectoryV1)
+	if err := os.MkdirAll(readerDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	readerPath := filepath.Join(readerDir, "reader-test.lease")
+	if err := os.WriteFile(readerPath, []byte("pid=fixture\\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	err = RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store)
+	if !errors.Is(err, ErrResourceRecoveryTaskConsumerWALActiveReadersV1) {
+		t.Fatalf("cleanup ignored active reader: %v", err)
+	}
+	if _, err := os.Lstat(readerPath); err != nil {
+		t.Fatalf("active reader marker was modified: %v", err)
+	}
+	if _, err := os.Lstat(ownerPath); err != nil {
+		t.Fatalf("active reader caused sidecar mutation: %v", err)
+	}
+	if err := os.Remove(readerPath); err != nil {
+		t.Fatal(err)
+	}
 
-		err = RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store)
-		if !errors.Is(err, ErrResourceRecoveryTaskConsumerWALActiveReadersV1) { t.Fatalf("cleanup ignored active reader: %v", err) }
-		if _, err := os.Lstat(readerPath); err != nil { t.Fatalf("active reader marker was modified: %v", err) }
-		if err := os.Remove(readerPath); err != nil { t.Fatal(err) }
-		if _, err := os.Lstat(ownerPath); err != nil { t.Fatalf("active reader caused sidecar mutation: %v", err) }
-	})
-	t.Run("rotation lock", func(t *testing.T) {
-		dir := t.TempDir()
-		store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-		if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
-		ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
-		if err != nil { t.Fatal(err) }
-		// Model another rotation owner by publishing the lock pathname directly.
-		// The executor's contention contract is the existing-path fast path;
-		// acquiring and releasing a real lock here would add unrelated directory
-		// sync/close behavior to this focused refusal test.
-		lockPath := filepath.Join(dir, ".wal-rotation.lock")
-		if err := os.WriteFile(lockPath, []byte("pid=fixture\n"), 0600); err != nil { t.Fatal(err) }
-		err = RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store)
-		if !errors.Is(err, os.ErrExist) { t.Fatalf("cleanup bypassed rotation lock: %v", err) }
-		if _, err := os.Lstat(lockPath); err != nil { t.Fatalf("rotation lock fixture disappeared: %v", err) }
-		if _, err := os.Lstat(ownerPath); err != nil { t.Fatalf("rotation lock contention mutated sidecar: %v", err) }
-	})
+	// Reuse the same committed fixture for rotation-lock contention rather
+	// than repeating Manifest, segment, intent, and tombstone setup.
+	lockPath := filepath.Join(dir, ".wal-rotation.lock")
+	if err := os.WriteFile(lockPath, []byte("pid=fixture\\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	err = RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store)
+	if !errors.Is(err, os.ErrExist) {
+		t.Fatalf("cleanup bypassed rotation lock: %v", err)
+	}
+	if _, err := os.Lstat(lockPath); err != nil {
+		t.Fatalf("rotation lock fixture disappeared: %v", err)
+	}
+	if _, err := os.Lstat(ownerPath); err != nil {
+		t.Fatalf("rotation lock contention mutated sidecar: %v", err)
+	}
 }
 
 func TestRunWALRotationCleanupV1RejectsSidecarReappearingAfterRemoval(t *testing.T) {
