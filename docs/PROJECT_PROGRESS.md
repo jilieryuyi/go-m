@@ -1856,3 +1856,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Corrected a manually constructed graph fixture to represent committed declarations, retaining the stricter production validation invariant.
 - WAL retention finalization fixtures now write one validated target-phase snapshot instead of replaying every prior phase through the atomic writer. This reduces test setup overhead without removing coverage from the dedicated intent writer tests.
 - Focused and package-level Go tests remain pending because no Go runner is available in this session; CI ignored.
+
+## 2026-12-22 — P10-2819 WAL cross-process test cost
+
+- Reduced competing WAL cleanup retirement test from two child Go test processes to one child plus the parent process, preserving a synchronized cross-process race and real OS lock contention while removing one binary startup.
+- Kept assertions for successful convergence, removed cleanup tombstone, and unchanged manifest digest. Production locking behavior is unchanged.
+- The two repeated ResourceManager failures do not match current main: committed dependency markers and shutdown-state publication are present. Need verify the test runner's `git rev-parse HEAD` and `git status --short` before making further production changes.
+- Runtime tests remain pending because Go execution is unavailable in this session; CI ignored.
