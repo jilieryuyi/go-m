@@ -1676,7 +1676,14 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 	if kind != GroupKindGlobal && kind != GroupKindLocal { return nil, fmt.Errorf("unsupported group kind %d", kind) }
 	materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
 	if err != nil { return nil, err }
-	return t.groupMaterializedWithStats(context, materialized, snapshotReservation, keys, aggregations, kind, stats, comparer...)
+	result, resultErr := t.groupMaterializedWithStats(context, materialized, snapshotReservation, keys, aggregations, kind, stats, comparer...)
+	if snapshotReservation != nil {
+		if cleanupErr := snapshotReservation.Release(); cleanupErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("Table.Group snapshot release: %w", cleanupErr))
+			result = nil
+		}
+	}
+	return result, resultErr
 }
 
 // groupMaterializedWithStats executes the blocking grouping phase over an
@@ -1686,18 +1693,6 @@ func (t *Table) groupMaterializedWithStats(context *EvaluationContext, materiali
 	if t == nil || materialized == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if kind != GroupKindGlobal && kind != GroupKindLocal { return nil, fmt.Errorf("unsupported group kind %d", kind) }
-	defer func() {
-		// A transient failure belongs to this evaluation attempt. Preserve the
-		// detached source snapshot and its exact reservation for a fresh-context
-		// retry; permanent completion/error paths retire that ownership.
-		if resultErr != nil && isTransientEvaluationError(resultErr) { return }
-		if snapshotReservation != nil {
-			if cleanupErr := snapshotReservation.Release(); cleanupErr != nil {
-				resultErr = errors.Join(resultErr, fmt.Errorf("Table.Group snapshot release: %w", cleanupErr))
-				result = nil
-			}
-		}
-	}()
 	keyIndexes := make([]int, len(keys))
 	for i, key := range keys {
 		keyIndexes[i] = tableColumnIndex(materialized.columns, key)

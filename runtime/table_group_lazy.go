@@ -125,8 +125,13 @@ func (it *groupLazyIterator) initialize(context *EvaluationContext) error {
 		it.initErr = err
 		return err
 	}
+	if it.materializedReservation != nil {
+		if err := it.materializedReservation.Release(); err != nil {
+			return fmt.Errorf("Table.Group materialized snapshot release: %w", err)
+		}
+		it.materializedReservation = nil
+	}
 	it.materialized = nil
-	it.materializedReservation = nil
 	it.initialized = true
 	// Group already validates and charges its output rows. Iterate would wrap
 	// this materialized result in another budget-charging validator.
