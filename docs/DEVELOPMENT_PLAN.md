@@ -4106,3 +4106,13 @@
 - [ ] Re-run the two WAL intent tests on Windows. The truncated timeout stack does not show whether the block occurs in intent publication, cleanup tombstone publication, manifest locking, or directory-handle release.
 - Status: two WAL test-fixture corrections and a focused detached-entry regression committed; ResourceManager integration and Windows timeout verification pending (3/5, 60%).
 - Commits: `ed7010f2`, `27ae9c57`.
+
+## P10-2859 — Windows WAL temp identity fixture and ResourceManager Close lease ownership (2026-12-22)
+
+- [x] Make the WAL replaced-temp fixture use a separately created replacement file moved into the temp pathname, preventing immediate Windows file-ID reuse from making the identity assertion nondeterministic.
+- [x] Stub directory open/sync in the replaced-temp test so a regression that incorrectly reaches publication fails at the assertion instead of hanging in Windows directory Sync.
+- [x] Correct `TestResourceManagerCloseRetriesFailedSharedParentWithoutRepeatingSiblingCleanup` to explicitly release the caller-owned primary leases before invoking manager Close. The test now exercises cleanup retry rather than intentionally leaving active leases that must report Busy. The failing primary is configured to fail on initial Release and first Close retry, then recover on the subsequent Close.
+- [ ] Investigate why `TestResourceManagerCloseRetriesSharedDependencyOnLaterCloseWithoutRepeatingParents` still reports both parent and dependency entries in the user's run. Static inspection predicts the detached marker should remove the disposed parent; confirm with Windows execution and audit-event snapshot if reproducible.
+- [ ] Run targeted Windows tests and the full Go suite. No Windows runner is available in this session, so all runtime verification remains pending.
+- Status: deterministic WAL fixture and active-lease test correction committed; shared-dependency integration remains unresolved (3/5, 60%).
+- Commits: `68fb3dab`, `af836fc2`.
