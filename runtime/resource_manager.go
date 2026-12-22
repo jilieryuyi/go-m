@@ -990,38 +990,38 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 			// A non-cancellable Close must not wait indefinitely behind a
 			// targeted or bulk recovery. Mark the manager closed and report
 			// the in-flight pool operations as busy; a later Close retries.
-		m.mu.Lock()
-		m.closed = true
-		m.recordAuditLocked("manager-close", "", "", "", nil)
-		order := m.poolCloseOrderLocked()
-		pools := make([]struct {
-			name string
-			pool *ResourcePool
-		}, 0, len(order))
-		for _, name := range order {
-			if pool := m.pools[name]; pool != nil {
-				pools = append(pools, struct {
-					name string
-					pool *ResourcePool
-				}{name: name, pool: pool})
+			m.mu.Lock()
+			m.closed = true
+			m.recordAuditLocked("manager-close", "", "", "", nil)
+			order := m.poolCloseOrderLocked()
+			pools := make([]struct {
+				name string
+				pool *ResourcePool
+			}, 0, len(order))
+			for _, name := range order {
+				if pool := m.pools[name]; pool != nil {
+					pools = append(pools, struct {
+						name string
+						pool *ResourcePool
+					}{name: name, pool: pool})
+				}
 			}
-		}
-		m.mu.Unlock()
-
-		var busyFailures []error
-		for _, item := range pools {
-			stats := item.pool.Stats()
-			if stats.Releasing == 0 && stats.Creating == 0 {
-				continue
+			m.mu.Unlock()
+	
+			var busyFailures []error
+			for _, item := range pools {
+				stats := item.pool.Stats()
+				if stats.Releasing == 0 && stats.Creating == 0 {
+					continue
+				}
+				err := fmt.Errorf("pool %q: %w", item.name, ErrResourcePoolBusy)
+				m.recordAudit("pool-close-failed", item.name, "", "", err)
+				busyFailures = append(busyFailures, err)
 			}
-			err := fmt.Errorf("pool %q: %w", item.name, ErrResourcePoolBusy)
-			m.recordAudit("pool-close-failed", item.name, "", "", err)
-			busyFailures = append(busyFailures, err)
-		}
-		if len(busyFailures) == 0 {
-			return ErrResourcePoolBusy
-		}
-		return errors.Join(busyFailures...)
+			if len(busyFailures) == 0 {
+				return ErrResourcePoolBusy
+			}
+			return errors.Join(busyFailures...)
 		}
 	}
 	// Cancellation can race with acquiring the gate. Recheck before changing
