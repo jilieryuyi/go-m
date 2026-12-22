@@ -655,11 +655,24 @@ func TestWALCleanupRetirementSubprocessHelperV1(t *testing.T) {
 	}
 	ctx := context.Background()
 	if os.Getenv("GO_M_WAL_CLEANUP_RETIRE_HELPER_MODE") == "replay-prepared" {
-		store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "wal.manifest.json"))
-		if err != nil {
-			t.Fatal(err)
+		// Reopen the durable files in a fresh process, but avoid the public
+		// store constructor's unrelated lock-directory fsync during fixture
+		// setup. Directory durability boundaries are covered by dedicated
+		// manifest and cleanup tests; this subprocess test targets replay of
+		// the Prepared tombstone after the owner sidecar was already unlinked.
+		store := &FileResourceRecoveryTaskConsumerWALManifestStoreV1{
+			path: filepath.Join(dir, "wal.manifest.json"),
 		}
-		if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
+		store.persist = store.writeAtomic
+		store.syncDirectory = func(string) error { return nil }
+		store.lockDirectorySync = func(string) error { return nil }
+		store.openDirectory = func(path string) (resourceRecoveryTaskConsumerWALManifestDirectoryV1, error) { return os.Open(path) }
+		store.createTemp = func(path, pattern string) (resourceRecoveryTaskConsumerWALManifestTempFileV1, error) { return os.CreateTemp(path, pattern) }
+		store.renameFile = os.Rename
+		store.removeFile = os.Remove
+		store.removeLock = os.Remove
+		store.openManifestFile = func(path string) (resourceRecoveryTaskConsumerWALManifestReaderV1, error) { return os.Open(path) }
+		if err := runFileResourceRecoveryTaskConsumerWALRotationCleanupWithDirectorySyncV1(ctx, dir, store, func(string) error { return nil }); err != nil {
 			t.Fatal(err)
 		}
 		return
