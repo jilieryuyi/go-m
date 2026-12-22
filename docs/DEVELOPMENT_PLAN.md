@@ -3321,4 +3321,4 @@
 - [x] Preflight existing WAL lock paths with Lstat before O_EXCL creation so Windows sharing/permission mappings are normalized to `os.ErrExist`; keep O_EXCL as the race-safe final claim.
 - [x] Reuse existing retention-intent and lock test files; no new test files.
 - [ ] Run gofmt, focused retention-intent and rotation-cleanup lock tests, then local full Go suite. CI results are intentionally ignored.
-- Status: implementation and regression fixtures committed; executable validation pending.
+- Status: 4/5 checkpoints complete (80%); implementation and regression fixtures committed, executable validation pending.
