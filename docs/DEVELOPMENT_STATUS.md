@@ -1919,3 +1919,12 @@
 
 
 - Exact-head validation follow-up: latest observed main-branch workflow run `50931215352` targeted the preceding documentation commit `88dc5674ebb68cdfdb797720882e6db93249b787`, was cancelled, and had no jobs. The final documentation HEAD `34f4f939e70000163d1aa3f3adfbc5b9e5583774` has no associated push run at inspection time. CI therefore provides no compile/test verdict for this integration.
+
+
+## 2026-12-22 — pinned-parent sync correction
+
+- Corrected the Linux adapter: after the injected sync callback, it now calls `handle.sync()` on the pinned parent descriptor. This preserves test fault injection while ensuring the authoritative durability barrier cannot be redirected by a parent-path replacement.
+- Propagated close errors from the pinned parent handle.
+- Added a Linux adapter regression that replaces the parent pathname at the injected barrier and checks the original pinned parent is the one whose child was retired.
+- Commits: `a7593407624766cf132a2e60a25dd257e6b2f05e`, `fe0fc72af64a9f9d9b4f5e376602847d0a990610`.
+- Exact HEAD `fe0fc72af64a9f9d9b4f5e376602847d0a990610` has Go workflow run `50931405277` pending; its job list is currently empty. No test/build verdict is available yet.
