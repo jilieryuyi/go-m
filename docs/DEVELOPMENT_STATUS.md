@@ -1994,3 +1994,11 @@
 - The recovery caller now treats an absent quarantine directory as an idempotent completed cleanup state and still synchronizes the WAL root. The extra sync is intentional: the portable fallback retirement helper may not own that parent durability barrier.
 - Existing integration regression `TestWALRetentionFinalizeV1RecoversSegmentStrandedInQuarantine` exercises the production finalizer path; no new test file was added.
 - Implementation commit: `d635979`. Exact-HEAD formatting, focused tests, Linux/non-Linux compilation, full tests, Race, Vet, Fuzz, Unicode, Runner-smoke and CI remain unverified. P10-2724: 3/4 (75%).
+
+
+## 2026-12-22 — P10-2725 failed quarantine rename cleanup durability
+
+- Found a namespace durability gap in `quarantineAndRemoveVerifiedWALSegmentV1`: it creates a temporary quarantine directory before renaming the source. When rename fails, cleanup removes that directory but the WAL root was not synchronized. In particular, an ENOENT rename was returned as an idempotent success without persisting the create/remove namespace changes.
+- The failure path now synchronizes the WAL root after cleanup and joins rename, cleanup, and sync errors. ENOENT remains an idempotent no-op only when cleanup and root sync both succeed.
+- Added `TestWALRetentionFailedQuarantineRenameSyncsRootAfterCleanupV1` to the existing Finalizer test file; covers durable ENOENT no-op and retention of an injected root-sync error. No new test file.
+- Commits: `6b8cfcc` implementation; `47dd3cd` regression. P10-2725: 3/4 (75%). gofmt, focused tests, Linux/non-Linux compilation, full tests, Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain unverified.
