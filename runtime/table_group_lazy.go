@@ -18,6 +18,14 @@ type groupLazyIterator struct {
 	kind         GroupKind
 	comparer     Value
 	inner        TableRowIterator
+	sourceIterator TableRowIterator
+	sourceReservation *retainedByteReservation
+	sourceSchemaReady bool
+	sourceColumns []TableColumn
+	sourceRows []Value
+	sourcePendingRow *Value
+	materialized *Table
+	materializedReservation *retainedByteReservation
 	initialized  bool
 	initErr      error
 	stats        *TableExecutionStats
@@ -29,26 +37,97 @@ type groupLazyIterator struct {
 	closedResultErr  error
 }
 
+func (it *groupLazyIterator) materializeSource(context *EvaluationContext) (*Table, error) {
+	if it.sourceIterator == nil {
+		opened, err := it.source.Iterate()
+		if err != nil { return nil, err }
+		it.sourceIterator = opened
+	}
+	if it.sourceReservation != nil && !it.sourceSchemaReady {
+		if err := it.sourceReservation.Release(); err != nil {
+			return nil, fmt.Errorf("Table.Group source schema rollback retry: %w", err)
+		}
+		it.sourceReservation = nil
+	}
+	if !it.sourceSchemaReady {
+		reservation := newRetainedByteReservation(context)
+		if err := reserveTableColumnsSchema(reservation, it.source.columns, "Table.Group source schema"); err != nil {
+			if releaseErr := reservation.Release(); releaseErr != nil {
+				it.sourceReservation = reservation
+				return nil, errors.Join(err, fmt.Errorf("Table.Group source schema rollback: %w", releaseErr))
+			}
+			return nil, err
+		}
+		it.sourceReservation = reservation
+		it.sourceColumns = cloneTableColumns(it.source.columns)
+		it.sourceSchemaReady = true
+	} else if err := it.sourceReservation.Transfer(context); err != nil {
+		return nil, fmt.Errorf("Table.Group source snapshot reservation transfer: %w", err)
+	}
+	for {
+		if err := context.HostContext().Err(); err != nil { return nil, err }
+		if it.sourcePendingRow == nil {
+			row, ok, err := invokeTableIteratorNext(it.sourceIterator, context)
+			if err != nil { return nil, err }
+			if !ok {
+				if closeErr := invokeTableIteratorClose(it.sourceIterator); closeErr != nil {
+					return nil, fmt.Errorf("Table.Group source iterator close: %w", closeErr)
+				}
+				it.sourceIterator = nil
+				snapshot := &Table{
+					columns: it.sourceColumns,
+					versionState: it.source.ensureVersionState(),
+					changeSet: cloneTableChangeSet(it.source.changeSet),
+					rows: it.sourceRows,
+				}
+				snapshot.columnLineage = cloneColumnLineage(it.source.columnLineage)
+				snapshot.planOperation = "Materialize"
+				snapshot.planDetails = fmt.Sprintf("rows=%d", len(it.sourceRows))
+				snapshot.planSourceNodes = []TablePlanNode{it.source.Plan()}
+				it.materializedReservation = it.sourceReservation
+				it.sourceReservation = nil
+				it.sourceColumns = nil
+				it.sourceRows = nil
+				return snapshot, nil
+			}
+			it.sourcePendingRow = &row
+		}
+		// A source can return a completed row while canceling its caller. Keep
+		// that row locally until its retained slot has been charged and appended.
+		if err := context.HostContext().Err(); err != nil { return nil, err }
+		if err := it.sourceReservation.Reserve(24); err != nil { return nil, fmt.Errorf("Table.Group source row %d snapshot: %w", len(it.sourceRows), err) }
+		it.sourceRows = append(it.sourceRows, *it.sourcePendingRow)
+		it.sourcePendingRow = nil
+	}
+}
+
 func (it *groupLazyIterator) initialize(context *EvaluationContext) error {
 	if it.initialized { return it.initErr }
-	it.initialized = true
-	grouped, err := it.source.groupWithStats(context, it.keys, it.aggregations, it.kind, it.stats, it.comparer)
-	if err != nil {
-		// Evaluation budgets are scoped to the supplied context. Do not turn a
-		// budget exhaustion into a permanent initialization failure: callers may
-		// retry the same lazy table with a fresh, larger context. groupWithStats
-		// closes its source iterator on failure, and Table.Iterate is repeatable.
-		if isTransientEvaluationError(err) {
-			// Depth exhaustion and host cancellation are context-scoped too.
-			// A repeatable source can be evaluated again with a fresh context;
-			// do not cache these failures as permanent plan initialization errors.
-			it.initialized = false
-			it.initErr = nil
+	if it.materialized == nil {
+		materialized, err := it.materializeSource(context)
+		if err != nil {
+			if isTransientEvaluationError(err) { return err }
+			it.initialized = true
+			it.initErr = err
 			return err
 		}
+		it.materialized = materialized
+	}
+	if it.materializedReservation != nil {
+		if err := it.materializedReservation.Transfer(context); err != nil {
+			return fmt.Errorf("Table.Group materialized snapshot transfer: %w", err)
+		}
+	}
+	grouped, err := it.source.groupMaterializedWithStats(context, it.materialized, it.materializedReservation, it.keys, it.aggregations, it.kind, it.stats, it.comparer)
+	if err != nil {
+		if isTransientEvaluationError(err) { return err }
+		it.initialized = true
 		it.initErr = err
 		return err
 	}
+	it.materialized = nil
+	it.materializedReservation = nil
+	it.initialized = true
 	// Group already validates and charges its output rows. Iterate would wrap
 	// this materialized result in another budget-charging validator.
 	it.inner = &sliceTableIterator{rows: grouped.rows}
@@ -123,6 +202,35 @@ func (it *groupLazyIterator) Close() error {
 			it.inner = nil
 		}
 	}
+	// Retain the exact source iterator while initialization is retryable; Close
+	// is the terminal ownership boundary and must drain it before dropping refs.
+	if it.sourceIterator != nil {
+		if err := invokeTableIteratorClose(it.sourceIterator); err != nil {
+			pending, stateErr := retainTableIteratorAfterCloseFailure(it.sourceIterator, err)
+			if pending {
+				childCleanupErr = errors.Join(childCleanupErr, fmt.Errorf("Table.Group source iterator close: %w", joinTableIteratorCloseErrors(err, stateErr)))
+			} else {
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, fmt.Errorf("Table.Group source iterator close: %w", joinTableIteratorCloseErrors(err, stateErr)))
+				it.sourceIterator = nil
+			}
+		} else {
+			it.sourceIterator = nil
+		}
+	}
+	if it.sourceReservation != nil {
+		if err := it.sourceReservation.Release(); err != nil {
+			it.closeErr = appendTableIteratorCloseError(it.closeErr, fmt.Errorf("Table.Group source reservation release: %w", err))
+		} else { it.sourceReservation = nil }
+	}
+	if it.materializedReservation != nil {
+		if err := it.materializedReservation.Release(); err != nil {
+			it.closeErr = appendTableIteratorCloseError(it.closeErr, fmt.Errorf("Table.Group materialized reservation release: %w", err))
+		} else { it.materializedReservation = nil }
+	}
+	it.materialized = nil
+	it.sourcePendingRow = nil
+	it.sourceColumns = nil
+	it.sourceRows = nil
 	// A grouped result is materialized during initialization. Drop the
 	// iterator's source and aggregation references on every terminal path.
 	it.source = nil
@@ -136,7 +244,7 @@ func (it *groupLazyIterator) Close() error {
 }
 
 func (it *groupLazyIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil
+	return it.inner != nil || it.sourceIterator != nil || it.sourceReservation != nil || it.materializedReservation != nil
 }
 
 func groupKindName(kind GroupKind) string {

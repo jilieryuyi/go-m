@@ -1670,13 +1670,34 @@ func tableGroupKeysEqual(left, right []Value, comparer Value, context *Evaluatio
 	return true, nil
 }
 
-func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggregations []TableAggregation, kind GroupKind, stats *TableExecutionStats, comparer ...Value) (result *Table, resultErr error) {
+func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggregations []TableAggregation, kind GroupKind, stats *TableExecutionStats, comparer ...Value) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if kind != GroupKindGlobal && kind != GroupKindLocal { return nil, fmt.Errorf("unsupported group kind %d", kind) }
 	materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
 	if err != nil { return nil, err }
-	defer func() { if cleanupErr := snapshotReservation.Release(); cleanupErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("Table.Group snapshot release: %w", cleanupErr)); result = nil } }()
+	return t.groupMaterializedWithStats(context, materialized, snapshotReservation, keys, aggregations, kind, stats, comparer...)
+}
+
+// groupMaterializedWithStats executes the blocking grouping phase over an
+// already materialized snapshot. The caller retains snapshotReservation across
+// transient retries and transfers it to the retry's EvaluationContext.
+func (t *Table) groupMaterializedWithStats(context *EvaluationContext, materialized *Table, snapshotReservation *retainedByteReservation, keys []string, aggregations []TableAggregation, kind GroupKind, stats *TableExecutionStats, comparer ...Value) (result *Table, resultErr error) {
+	if t == nil || materialized == nil { return nil, fmt.Errorf("nil table") }
+	if context == nil { context = NewEvaluationContext() }
+	if kind != GroupKindGlobal && kind != GroupKindLocal { return nil, fmt.Errorf("unsupported group kind %d", kind) }
+	defer func() {
+		// A transient failure belongs to this evaluation attempt. Preserve the
+		// detached source snapshot and its exact reservation for a fresh-context
+		// retry; permanent completion/error paths retire that ownership.
+		if resultErr != nil && isTransientEvaluationError(resultErr) { return }
+		if snapshotReservation != nil {
+			if cleanupErr := snapshotReservation.Release(); cleanupErr != nil {
+				resultErr = errors.Join(resultErr, fmt.Errorf("Table.Group snapshot release: %w", cleanupErr))
+				result = nil
+			}
+		}
+	}()
 	keyIndexes := make([]int, len(keys))
 	for i, key := range keys {
 		keyIndexes[i] = tableColumnIndex(materialized.columns, key)
