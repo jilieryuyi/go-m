@@ -18,8 +18,28 @@ func prepareWALRotationReconciliationFixtureV1(t *testing.T, dir string) (
 ) {
 	t.Helper()
 	ctx := context.Background()
-	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "wal.manifest.json"))
-	if err != nil { t.Fatal(err) }
+	// Reconciliation classification is independent of platform directory
+	// durability. Keep the fixture's file and lock operations real, but make
+	// directory barriers deterministic so Windows directory-handle Sync does
+	// not dominate this state-machine test.
+	store := &FileResourceRecoveryTaskConsumerWALManifestStoreV1{
+		path: filepath.Join(dir, "wal.manifest.json"),
+		syncDirectory: func(string) error { return nil },
+		lockDirectorySync: func(string) error { return nil },
+		createTemp: func(directory, pattern string) (resourceRecoveryTaskConsumerWALManifestTempFileV1, error) {
+			return os.CreateTemp(directory, pattern)
+		},
+		renameFile: os.Rename,
+		removeFile: os.Remove,
+		removeLock: os.Remove,
+		openManifestFile: func(path string) (resourceRecoveryTaskConsumerWALManifestReaderV1, error) {
+			return os.Open(path)
+		},
+	}
+	store.persist = store.writeAtomic
+	if err := store.writeAtomic(NewResourceRecoveryTaskConsumerWALManifestV1()); err != nil {
+		t.Fatalf("initialize reconciliation fixture Manifest: %v", err)
+	}
 	source, err := store.Load(ctx)
 	if err != nil { t.Fatal(err) }
 	intent := testWALRotationIntentV1(t)
