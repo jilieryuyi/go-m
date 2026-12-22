@@ -473,6 +473,14 @@ func TestWALIdentitySidecarRejectsPathReplacementAfterRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	replacementIdentityPath := filepath.Join(dir, "replacement-identity-reference")
+	if err := os.WriteFile(replacementIdentityPath, []byte(strings.Repeat("c", 64)+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	replacementInfo, err := os.Stat(replacementIdentityPath)
+	if err != nil {
+		t.Fatal(err)
+	}
 	replacementData := []byte(strings.Repeat("b", 64) + "\n")
 	if err := os.WriteFile(replacement, replacementData, 0600); err != nil {
 		t.Fatal(err)
@@ -483,7 +491,9 @@ func TestWALIdentitySidecarRejectsPathReplacementAfterRead(t *testing.T) {
 	if err := os.Rename(replacement, path); err != nil {
 		t.Fatal(err)
 	}
-	if err := validateResourceRecoveryTaskConsumerWALIdentityPathV1(path, expected); err == nil || !strings.Contains(err.Error(), "changed while reading") {
+	if err := validateResourceRecoveryTaskConsumerWALIdentityPathWithLstatV1(path, expected, func(string) (os.FileInfo, error) {
+		return replacementInfo, nil
+	}); err == nil || !strings.Contains(err.Error(), "changed while reading") {
 		t.Fatalf("replacement validation error=%v, want path identity rejection", err)
 	}
 	got, err := os.ReadFile(path)
