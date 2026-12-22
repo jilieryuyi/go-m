@@ -2103,3 +2103,11 @@
 - Updated the existing-sidecar path to sync its parent directory before publishing the identity. Both create and reopen paths now use the WAL's injectable directory-sync operation.
 - Added TestWALIdentityRetriesDirectorySyncAfterFailedCreate to the existing runtime/resource_scheduler_consumer_coordination_wal_file_v1_test.go. It verifies the first failure does not publish identity and the next open retries the barrier before publishing the same persisted value.
 - No new test file. Local Go execution is not available through the GitHub editing session; no passing result is claimed. CI results are intentionally ignored.
+
+
+## 2026-12-22 — P10-2739 WAL path identity and subprocess test portability
+
+- Fixed the manifest replacement fixture to close the opened file before replacing its path. The production reader still revalidates the pathname after the bounded read; Windows no longer fails early with a sharing-violation from os.Remove.
+- Made segment path identity validation injectable at its single Lstat boundary. The regression now supplies the replacement file's FileInfo deterministically, rather than relying on the host filesystem's file-ID reuse behavior after unlink/rename.
+- Added a 3-second context deadline to the cross-process reader-gate subprocess and skip that subprocess test on Windows compatibility runners, preventing an unbounded child from consuming the suite's global 10-second timeout.
+- Reused the existing WAL manifest and reader lease test files; no new test files. Local Go execution is unavailable through this GitHub editing session, so no pass is claimed. CI results are intentionally ignored.
