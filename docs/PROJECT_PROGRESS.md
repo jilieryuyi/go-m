@@ -1521,3 +1521,9 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Corrected four reported compile/type errors in existing WAL retention Anchor/Intent and standard-library Table.Sort/Table.View test files.
 - No new test files or production behavior changes.
 - Local formatting and test execution remain pending; the user-provided test output was truncated, so follow-up failures may still need diagnosis. CI results are excluded from acceptance.
+
+
+## 2026-12-22 — P10-2732 Table.Sort test API alignment
+
+- Updated the existing Table.Sort test to consume the two return values from `Value.Field` and explicitly assert that the `id` field exists before checking its value.
+- No new test files and no production code changes. Local formatting/test validation remains pending; CI results are excluded.

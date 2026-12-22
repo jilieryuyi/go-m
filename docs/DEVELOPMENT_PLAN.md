@@ -3199,3 +3199,11 @@
 - [x] Compare the Table.View numeric field through its exact rational representation.
 - [ ] Run gofmt and the reported full command locally; inspect any subsequent failures. CI results are intentionally ignored and are not acceptance evidence.
 - Status: four reported compile/type errors corrected in source; local execution remains pending.
+
+
+## P10-2732 — Correct Table.Sort test field lookup arity (2026-12-22)
+
+- [x] Match `Value.Field`'s two-result API in the existing Table.Sort test.
+- [x] Assert the sorted row actually contains the requested `id` field before checking its value.
+- [ ] Run gofmt and `go test ./... -count=1 -v -timeout 10s` locally; investigate any subsequent errors. CI results remain excluded by request.
+- Status: reported compile error corrected in source; local execution remains pending.

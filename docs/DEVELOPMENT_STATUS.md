@@ -2051,3 +2051,9 @@
 - Fixed all four reported source errors: imported encoding/json for the Anchor symlink test; used reflect.DeepEqual for the slice-containing retention intent; adapted the Table.Sort test to the single-result Rows() API; and compared the Table.View numeric value via RatString().
 - Kept changes within the existing module test files; no new test files.
 - The supplied output was truncated after the first runtime test began, so further failures may remain. Local gofmt and go test execution are not available through this GitHub editing session; no successful test run is claimed. CI status is ignored per request.
+
+
+## 2026-12-22 — P10-2732 Table.Sort test build follow-up
+
+- Fixed the latest reported assignment mismatch: `Value.Field` returns `(Value, bool)`, not three values. The test now checks field presence and then validates the sorted ID.
+- Change stays in the existing Table.Sort test file; no new test file or production behavior change. Local Go test execution is not available through this GitHub editing session; no pass is claimed. CI status is intentionally ignored.
