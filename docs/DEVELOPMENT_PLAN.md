@@ -3021,3 +3021,10 @@
 
 - [x] Make the pinned-parent sync barrier injectable at the Linux primitive boundary and add a colocated regression proving that a post-`unlinkat` sync failure is reported as ambiguous while the already-removed directory is not recreated.
 - [ ] Propagate a first-class directory-retirement operation through finalizer/recovery operation seams, with a portable fallback and injected directory-removal failure coverage.
+
+- [x] Add a first-class optional directory-retirement operation seam to WAL quarantine/recovery helpers and thread it through finalizer orchestration without changing existing test call sites.
+- [x] Wire the public finalizer to a Linux adapter that pins the parent directory and performs expected-inode empty-child removal with an injected parent-sync barrier.
+- [x] Add a non-Linux conservative path-based fallback with identity recheck and parent sync; document its weaker namespace-race guarantee.
+- [x] Add a colocated recovery regression proving directory-retirement failures are injectable and retry succeeds through the platform adapter.
+- [ ] Run gofmt, compile, focused WAL tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair all actionable failures.
+- Status update: Finalizer operation seam and platform adapters are wired; executable validation remains pending.
