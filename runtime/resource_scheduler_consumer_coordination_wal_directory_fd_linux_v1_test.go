@@ -402,3 +402,49 @@ func TestWALDirectoryHandleReportsAmbiguousStateAfterRetirementSyncFailureV1(t *
 		t.Fatalf("directory unlink should remain visible after sync failure: %v", statErr)
 	}
 }
+
+
+func TestWALQuarantineRetirementAdapterSyncsPinnedParentAfterPathReplacementV1(t *testing.T) {
+	root := t.TempDir()
+	parent := filepath.Join(root, "wal")
+	movedParent := filepath.Join(root, "wal-original")
+	child := filepath.Join(parent, ".wal-retention-quarantine-pinned")
+	if err := os.Mkdir(parent, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(child, 0700); err != nil {
+		t.Fatal(err)
+	}
+	expected, err := os.Lstat(child)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	swapped := false
+	syncWithReplacement := func(path string) error {
+		if path != parent || swapped {
+			t.Fatalf("unexpected parent sync path %q or repeated call", path)
+		}
+		swapped = true
+		if err := os.Rename(parent, movedParent); err != nil {
+			return err
+		}
+		return os.Mkdir(parent, 0700)
+	}
+	if err := removeWALRetentionQuarantineDirectoryAtV1(child, expected, syncWithReplacement); err != nil {
+		t.Fatalf("retire quarantine through pinned parent: %v", err)
+	}
+	if !swapped {
+		t.Fatal("injected sync barrier was not called")
+	}
+	if _, err := os.Lstat(filepath.Join(movedParent, filepath.Base(child))); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("child was not removed from the pinned original parent: %v", err)
+	}
+	entries, err := os.ReadDir(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("replacement parent was unexpectedly modified: %v", entries)
+	}
+}
