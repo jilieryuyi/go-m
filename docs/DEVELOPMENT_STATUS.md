@@ -2633,3 +2633,11 @@
 - The repeated ResourceManager/ResourcePool failure signatures still contradict current main fixtures/control flow; no speculative changes made for them.
 - Go tests/gofmt unavailable in this session; no passing result claimed. CI ignored.
 - P10-2796: 3/4 checkpoints complete (75%).
+
+
+## 2026-12-22 — P10-2797 WAL rotation cleanup fixture reuse
+
+- Consolidated the active-reader and rotation-lock refusal checks into one test fixture. Both executor calls still run through the production lock ordering and refusal paths, but committed Manifest, sealed segment, intent, and cleanup tombstone setup is performed only once.
+- The active reader remains represented by a real on-disk lease marker; rotation contention remains represented by the lock pathname. Both checks assert the ownership sidecar is preserved.
+- ResourceManager and ResourcePool failures still do not match current main source. Exact-HEAD test execution remains pending; Go/gofmt unavailable here. CI ignored.
+- P10-2797: 2/4 checkpoints complete (50%).
