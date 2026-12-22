@@ -2624,3 +2624,12 @@
 - ResourceManager: current `Close` publishes `m.closed = true` under its mutex before every successful nil return. The reported pre-publication nil return is not reachable from this implementation.
 - Therefore no production/test change was made for these stale-source diagnostics. Synchronize exact main and rerun before attributing them to current code. Go tests/gofmt unavailable here; no pass claimed. CI ignored.
 - P10-2795: 3/4 checkpoints complete (75%).
+
+
+## 2026-12-22 — P10-2796 WAL retention CAS test-cost reduction
+
+- Extracted `validateWALRetentionAnchorProofBindingV1` and wired it into `CompareAndSwapRetention` before lock acquisition or manifest I/O. The production invariant is unchanged: non-legacy Anchor evidence must match the verified proof's prefix hash, WAL instance ID, and path.
+- Replaced the expensive mismatch test's per-subtest manifest-store persistence and retention-fence lifecycle with pure validator tests for matching evidence, prefix/instance/path mismatch, and legacy no-Anchor compatibility.
+- The repeated ResourceManager/ResourcePool failure signatures still contradict current main fixtures/control flow; no speculative changes made for them.
+- Go tests/gofmt unavailable in this session; no passing result claimed. CI ignored.
+- P10-2796: 3/4 checkpoints complete (75%).
