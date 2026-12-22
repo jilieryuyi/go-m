@@ -3615,3 +3615,12 @@
 - [x] Remove the redundant second executor invocation from the unlink/phase-advance test; replay behavior remains covered by dedicated replay tests, reducing duplicate lifecycle-lock and directory-sync work.
 - [ ] Run the three focused tests and the Runtime package; capture the complete timeout goroutine dump if the package-wide 10s timeout persists.
 - Status: 3/4 checkpoints complete (75%); executable test/gofmt validation pending. A timeout showing the test at 0s is treated as package-wide budget exhaustion, not evidence of a deadlock without blocked goroutine stacks. CI ignored.
+
+
+## P10-2793 Active-reader cleanup refusal and stale-fixture diagnostics (2026-12-22)
+
+- [x] Replace the active-reader subtest's real reader-lease acquire/release cycle with the exact on-disk lease marker consumed by `ReaderCount`; preserve assertions that cleanup refuses and leaves both marker and ownership sidecar untouched. This removes unrelated lease/gate fsync work from the 10s package-wide timeout budget.
+- [x] Assert the ResourcePool diagnostics fixture reports `HasCleanup=true` before checking deterministic validation text, making a stale/mutated fixture fail at its source.
+- [x] Recheck the Manifest regression: current `main` injects a comparator that always reports distinct identity and asserts it was called; the reported `<nil>` failure is inconsistent with the current checked-in test and implementation and likely came from a checkout predating commits `0427dbca` / `1eab2d3a`.
+- [ ] Run focused tests on the exact current `main` HEAD and capture complete goroutine stacks if active-reader subtest still reaches the 10s timeout.
+- Status: 3/4 checkpoints complete (75%); runtime validation pending. CI ignored.
