@@ -2250,3 +2250,90 @@ func TestWALRetentionFailedQuarantineRenameSyncsRootAfterCleanupV1(t *testing.T)
 		}
 	}
 }
+
+
+func TestWALRetentionFinalizeV1RecoversSourceMovedAfterVerifiedReadBeforeIdentityRecheck(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	data, err := MarshalResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{
+		Sequence: 1, Payload: []byte("source moved between verified read and final identity recheck"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "recheck-disappeared", FileName: "recheck-disappeared.wal",
+		FirstSequence: 1, LastSequence: 1, FrameCount: 1,
+		ByteSize: uint64(len(data)), SHA256: sha256.Sum256(data), SealedAt: now,
+	}
+	writeRetentionSegmentForFinalizeTestV1(t, dir, segment, data)
+
+	manifest := NewResourceRecoveryTaskConsumerWALManifestV1()
+	manifest.Generation = 2
+	if err := store.persist(manifest); err != nil {
+		t.Fatal(err)
+	}
+	intent := ResourceRecoveryTaskConsumerWALRetentionIntentV1{
+		Version: resourceRecoveryTaskConsumerWALRetentionIntentVersionV1,
+		RetentionID: "ret-recheck-disappeared",
+		Phase: ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1,
+		StreamID: "stream", SourceManifestGeneration: 1, TargetManifestGeneration: 2,
+		CheckpointThroughSequence: 1, CheckpointRevision: 4, SnapshotRevision: 5,
+		ProofHash: [32]byte{9}, Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{segment},
+		CreatedAt: now, UpdatedAt: now,
+	}
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil {
+		t.Fatal(err)
+	}
+
+	sourcePath := filepath.Join(dir, segment.FileName)
+	var recheckCalls int
+	injectedLstat := func(path string) (os.FileInfo, error) {
+		if filepath.Clean(path) == filepath.Clean(sourcePath) {
+			recheckCalls++
+			if recheckCalls == 1 {
+				quarantineDir := filepath.Join(dir, ".wal-retention-quarantine-race")
+				if err := os.Mkdir(quarantineDir, 0700); err != nil {
+					t.Fatalf("create simulated crash quarantine: %v", err)
+				}
+				if err := os.Rename(sourcePath, filepath.Join(quarantineDir, segment.FileName)); err != nil {
+					t.Fatalf("move verified source into quarantine: %v", err)
+				}
+				return nil, os.ErrNotExist
+			}
+		}
+		return os.Lstat(path)
+	}
+	if err := finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsAndLstatV1(
+		ctx, dir, store, os.Rename, os.Remove, func(string) error { return nil }, nil, injectedLstat,
+	); err != nil {
+		t.Fatalf("finalizer did not recover source moved at identity-recheck boundary: %v", err)
+	}
+	if recheckCalls != 1 {
+		t.Fatalf("injected final source recheck calls=%d, want exactly one", recheckCalls)
+	}
+	got, err := LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Phase != ResourceRecoveryTaskConsumerWALRetentionCommittedV1 {
+		t.Fatalf("recovered intent phase=%q, want committed", got.Phase)
+	}
+	if _, err := os.Lstat(sourcePath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("original WAL source unexpectedly remains: %v", err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".wal-retention-quarantine-") {
+			t.Fatalf("quarantine directory remained after verified recovery: %q", entry.Name())
+		}
+	}
+}
