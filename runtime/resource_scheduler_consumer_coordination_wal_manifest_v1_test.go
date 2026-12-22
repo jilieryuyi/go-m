@@ -561,9 +561,15 @@ func TestWALManifestV1LockReleaseRefusesReplacedDirectory(t *testing.T) {
 		!strings.Contains(err.Error(), "ownership changed after close") {
 		t.Fatalf("release should refuse a replaced lock directory, got %v", err)
 	}
-	gotReplacement, readErr := os.ReadFile(lockPath)
-	if readErr != nil || !bytes.Equal(gotReplacement, replacement) {
-		t.Fatalf("replacement lock path was removed or changed: contents=%q err=%v", gotReplacement, readErr)
+	replacementInfo, statErr := os.Lstat(lockPath)
+	if statErr != nil {
+		t.Fatalf("replacement lock directory was removed: %v", statErr)
+	}
+	if replacementInfo.Mode()&os.ModeSymlink != 0 || !replacementInfo.IsDir() {
+		t.Fatalf("replacement lock path is not a real directory: mode=%v", replacementInfo.Mode())
+	}
+	if os.SameFile(ownedInfo, replacementInfo) {
+		t.Fatal("replacement lock directory unexpectedly has the original file identity")
 	}
 }
 
