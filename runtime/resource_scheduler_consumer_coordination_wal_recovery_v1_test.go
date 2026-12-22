@@ -446,6 +446,9 @@ func TestWALRecoveryV1RetentionProofRejectsMalformedUnrelatedSnapshotState(t *te
 	// Corrupt an unrelated registry entry. A proof scoped only to the target
 	// stream must still reject the snapshot as a whole rather than silently
 	// accepting a partially invalid coordination authority.
+	if snapshot.WALStreams == nil {
+		snapshot.WALStreams = make(map[string]ResourceRecoveryTaskConsumerWALStreamV1)
+	}
 	snapshot.WALStreams["invalid stream id"] = ResourceRecoveryTaskConsumerWALStreamV1{}
 	committer.Coordination = overriddenWALSnapshotCommitterV1{
 		ResourceRecoveryTaskConsumerWALFencedCommitterV1: coordination,
