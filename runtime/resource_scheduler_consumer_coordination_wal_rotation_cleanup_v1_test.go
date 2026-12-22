@@ -531,7 +531,14 @@ func TestRetireCompletedWALRotationCleanupV1RequiresSidecarRemovedAndExactManife
 		ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
 		if err != nil { t.Fatal(err) }
 		if err := os.Remove(ownerPath); err != nil { t.Fatal(err) }
-		if err := retireCompletedWALRotationCleanupUnderLifecycleLocksV1(ctx, dir, store); err != nil {
+		// This subtest verifies the completed-state authorization and unlink,
+		// not the platform directory-fsync boundary. Keep the exact Manifest
+		// load/digest checks and real unlink, while durability failures remain
+		// covered by the dedicated retirement-operation tests.
+		if err := retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, walRotationCleanupRetirementOpsV1{
+			remove: os.Remove,
+			syncDir: func(string) error { return nil },
+		}); err != nil {
 			t.Fatalf("failed to retire completed tombstone: %v", err)
 		}
 		if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir); !errors.Is(err, os.ErrNotExist) {
