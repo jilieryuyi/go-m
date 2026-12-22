@@ -4837,3 +4837,12 @@
 - [ ] Obtain the complete Windows timeout stack for `TestRunWALRotationCleanupV1UnlinksOnlyVerifiedSidecarAndAdvancesPhase`, including the active test goroutine and any goroutines in Manifest lock acquisition/release. The shown output ends inside goroutine 1 and does not expose the blocked operation; do not infer a lock deadlock from that excerpt.
 - [ ] Run the three focused tests and Windows `go test ./... -count=1 -v -timeout 10s` on the exact latest `main` checkout. This session has no Go runner; no test pass is claimed. Ignore CI.
 - Status: no speculative production change made this round; dispatch ownership and WAL lock wait remain under investigation.
+
+## P10-2925 — Isolate idempotent WAL cleanup retirement from lifecycle-lock setup (2026-12-22)
+
+- [x] Trace the reported test's work: it manually acquired the retention fence, reader gate, and rotation lock, then invoked the under-lock retirement helper; that helper separately called `store.Load`, which acquired the Manifest lock and performed lock-directory durability operations. The idempotence assertion does not need to retest this lock stack.
+- [x] Keep the test focused on the intended contract: use the fixture's already validated authoritative Manifest snapshot via the existing `loadManifest` injection, and a deterministic directory-sync callback; continue loading the real tombstone from disk, checking its inode and phase, unlinking it with the real filesystem remove, and replaying after absence.
+- [x] Remove redundant OS-backed lifecycle-lock acquisition from this single unit test. Lock ownership/serialization and cross-process convergence remain covered by the dedicated lifecycle and subprocess tests in the same file.
+- [ ] Run `TestRetireCompletedWALRotationCleanupV1IsIdempotentAfterDurableRemoval` and the full WAL cleanup test file on Windows; confirm the 10-second timeout is eliminated without weakening tombstone identity, phase, Manifest digest, or durable-removal replay assertions.
+- [ ] Continue tracing Group callback replay through the M closure dispatch path and TransformColumns iterator ownership. The reported Group count remains 2/1/2; the previous local-streaming fix did not demonstrate coverage of the failing `groupLazyIterator` path. No Go execution is available in this session; no pass is claimed. Ignore CI.
+- Status: WAL idempotence fixture isolated from unrelated lock/durability setup; Group and TransformColumns remain unresolved.
