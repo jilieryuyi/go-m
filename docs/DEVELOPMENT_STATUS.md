@@ -2398,3 +2398,16 @@
 - No production lock changes made: the cleanup executor acquires and releases the retention fence, reader gate, and rotation lock in reverse defer order; the SidecarRemoved branch only checks the sidecar and syncs the directory.
 - No local Go test/gofmt execution is available in this session; no test pass is claimed. CI results ignored as requested.
 - P10-2771: filesystem capability guard added; isolated Windows verification and broader timeout validation remain pending (2/3, 67%).
+
+
+## 2026-12-22 — P10-2772 WAL manifest replacement identity fixtures and anchor-size test cost
+
+- Fixed `TestWALManifestV1FailedAcquisitionCleanupPreservesReplacementDirectory`: the fixture previously deleted the owned directory before creating its replacement. On filesystems that quickly recycle directory file IDs, the replacement can appear to have the same identity. The fixture now renames the original directory aside and keeps it alive while creating the replacement, guaranteeing two simultaneously existing objects; it skips explicitly if the filesystem still cannot distinguish their identities.
+- Hardened `TestWALManifestLoadRejectsPathReplacementBetweenLstatAndOpen` with a precondition that the original and replacement files have distinguishable identities while both exist. This avoids asserting a replacement rejection on a filesystem whose identity reporting cannot distinguish the test objects. Production Lstat/Open identity checks remain unchanged.
+- Manifest test commit: `bbca3dba456b0ccc5633043c6e6b63ba6ee9b426`.
+- Refactored WAL retention anchor encoded-size validation through a limit-parameterized helper. The production entry point still uses the same 16 MiB cap; the boundary test now exercises exact/over-limit cases using a 32-byte test cap instead of allocating 16 MiB and 16 MiB + 1.
+- Anchor production/helper commit: `d2ebf437763f9df51be63b29664668f3e0a4de35`.
+- Anchor test commit: `76e0ef4fb594de2231c85ed6564d0976e002bac3`.
+- `TestWALRetentionAnchorEncodedSizeLimitV1` was reported as running for `0s` when the package-wide 10-second alarm fired. That is consistent with the suite deadline being exhausted before this test began, not evidence of a hang in the anchor test. Reducing its allocation cost helps suite runtime but cannot by itself establish the cause of all 50 failures.
+- No local Go test/gofmt execution is available in this session; no test pass is claimed. CI results ignored as requested.
+- P10-2772: two manifest identity fixtures and anchor-size test cost corrected; Windows execution and full-suite verification pending (3/4, 75%).
