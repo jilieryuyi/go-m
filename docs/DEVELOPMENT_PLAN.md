@@ -3890,3 +3890,12 @@
 - [x] Reuse the internal file-ops seam with a deterministic directory handle; retain actual temp-file creation, file Sync, close, atomic rename, reload and rejection assertions.
 - [ ] Run gofmt and focused/runtime tests on Windows/POSIX. No local Go test runner available in this GitHub editing session; execution is not claimed. CI ignored.
 - Status: test isolation committed; executable validation pending (3/4, 75%).
+
+
+## P10-2836 — WAL cleanup cancellation-before-unlink test isolation (2026-12-22)
+
+- [x] Reconfirm the two reported ResourceManager fixtures on main explicitly release their primary Lease before manager.Close; preserve active-lease protection and require the caller to sync its checkout before treating the repeated reports as current source failures.
+- [x] Trace `TestRetireCompletedWALRotationCleanupV1HonorsCancellationBeforeUnlink`: its injected pre-unlink `syncDir` called the real platform directory fsync before canceling the context, although the test targets cancellation ordering.
+- [x] Make the injected sync callback cancel the context and return success. The production path still checks `ctx.Err()` immediately after the pre-unlink durability boundary and before inode revalidation/unlink. Dedicated durability tests retain responsibility for real directory sync.
+- [ ] Run gofmt and focused/runtime tests on Windows/POSIX. No local Go test runner available in this GitHub editing session; execution is not claimed. CI ignored.
+- Status: test isolation committed; executable validation pending (3/4, 75%).
