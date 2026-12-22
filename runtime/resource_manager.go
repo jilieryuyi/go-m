@@ -675,7 +675,44 @@ func (m *ResourceManager) RetryFailedCleanups(ctx context.Context) ([]ResourceCl
 	}
 	releaseGate, gateErr := m.acquireLifecycleGate(ctx, ctx.Done() != nil)
 	if gateErr != nil {
-		return nil, gateErr
+		if !errors.Is(gateErr, ErrResourcePoolBusy) {
+			return nil, gateErr
+		}
+		// A targeted retry owns the lifecycle gate. Report its in-flight
+		// entries explicitly instead of returning an empty bulk result.
+		m.mu.Lock()
+		names := make([]string, 0, len(m.pools))
+		pools := make(map[string]*ResourcePool, len(m.pools))
+		for name, pool := range m.pools {
+			names = append(names, name)
+			pools[name] = pool
+		}
+		m.mu.Unlock()
+		sort.Strings(names)
+		var results []ResourceCleanupRetryResult
+		failures := []error{gateErr}
+		for _, name := range names {
+			pool := pools[name]
+			if pool == nil {
+				continue
+			}
+			pool.mu.Lock()
+			keys := make([]string, 0)
+			for key, entry := range pool.entries {
+				if entry != nil && (entry.creating || entry.releasing) {
+					keys = append(keys, key)
+				}
+			}
+			pool.mu.Unlock()
+			sort.Strings(keys)
+			for _, key := range keys {
+				busyErr := fmt.Errorf("resource %s/%s: %w", name, key, ErrResourcePoolBusy)
+				results = append(results, ResourceCleanupRetryResult{Pool: name, Key: key, Error: busyErr.Error()})
+				failures = append(failures, busyErr)
+				m.recordAudit("cleanup-retry", name, key, "manager-recovery", busyErr)
+			}
+		}
+		return results, errors.Join(failures...)
 	}
 	defer releaseGate()
 	if err := ctx.Err(); err != nil {
