@@ -146,6 +146,13 @@ func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) removeEmptyDirectory(
 	if errno != 0 {
 		return fmt.Errorf("remove empty WAL child directory relative to pinned parent: %w", errno)
 	}
+	// The namespace mutation is not durable until the pinned parent directory
+	// has been synchronized. An error is ambiguous: the entry may already be
+	// gone, so callers must retry by inspecting the directory rather than
+	// attempting an unsafe pathname-based rollback.
+	if err := h.sync(); err != nil {
+		return fmt.Errorf("empty WAL child directory removed but pinned parent sync failed; recovery state is ambiguous: %w", err)
+	}
 	return nil
 }
 
