@@ -4353,3 +4353,15 @@
 - [ ] Obtain the complete goroutine dump for `TestWALRotationIntentV1CleanupFailureJoinsPrimaryError`; inspect the exact blocked goroutine and frame before changing temp-file cleanup. Current source shows the intended sync-failure path closes the temp file, then identity-checks and attempts injected removal; supplied output omits the blocked stack.
 - [ ] Run the OnSort regression, nested-transform regression, WAL cleanup regression, then the complete requested Go test command on the synchronized Windows checkout. Ignore CI results.
 - Status: OnSort fixture correction committed; nested callback replay and WAL cleanup timeout remain unresolved (5/8, 62.5%).
+
+
+## P10-2882 — Commit nested M callback completion and align pipeline plan assertion (2026-12-22)
+
+- [x] Reconcile the new pipeline-plan failure: the current optimizer reports the projection node as `SelectColumns`, not the obsolete `Project` label. Update the existing end-to-end integration assertion to match the actual operation while preserving the expected Distinct → SelectColumns → Filter → TransformColumns shape.
+- [x] Trace nested cancellation through `transformColumnsTableIterator`, `invokeMFunction`, and `Closure.InvokeWithContext`. The stateful iterator already establishes a post-callback completion deferral, but the generic M callback dispatcher still used the ordinary closure completion path.
+- [x] Route M closures invoked inside a post-cancellation-deferred callback through `invokeWithContextForCompletionBoundary`. This lets an enclosing M callback finish and return its result after a nested native callback cancels the host context, allowing the owning iterator to commit the successful cell before reporting cancellation.
+- [x] Keep the regression in the existing `runtime/m_source_table_pipeline_integration_test.go`; no additional test file.
+- [ ] Run `TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation` and the pipeline-plan regression on Windows; confirm exactly-once callback behavior and the current plan shape.
+- [ ] Isolate `TestClearCommittedWALRotationIntentRemoveFailurePreservesIntent` with a full, untruncated goroutine dump. The supplied stack stops before the blocked test goroutine; do not infer a filesystem-lock defect or weaken intent/manifest durability from the truncated alarm stack.
+- [ ] Run the full requested `go test ./... -count=1 -v -timeout 10s` on the synchronized Windows checkout and record the complete failure set. Ignore CI results.
+- Status: M callback completion-boundary fix and plan assertion committed; WAL cleanup timeout and Windows test verification remain open (4/7, 57%).
