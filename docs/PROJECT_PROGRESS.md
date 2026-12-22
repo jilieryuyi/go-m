@@ -1982,3 +1982,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - WAL destination-alias rejection appears to close the opened temp file and leave the actual fixture temp path intact; a subtest reported as `(0s)` at the package-wide 10s timeout does not prove a subtest hang. Isolated run still required.
 - Three failures remain undisclosed. No Go tests/gofmt/vet/race run in this GitHub-only session; no pass claimed. CI ignored.
 - P10-2970: Group dispatch fix committed 1/1; Group focused verification 0/1; TransformColumns root cause 0/1 and focused verification 0/1; WAL isolated verification 0/1; omitted failures 0/3; full suite 0/1.
+
+## 2026-12-22 — P10-2971 nested callback replay and timeout triage
+
+- The TransformRows → lazy TransformColumns → validating iterator ownership chain is retained across transient cancellation, and TransformColumns commits the transformed field plus cursor before restoring cancellation. Despite this, the reported Gate count is already two at the first post-cancellation assertion; source-level root cause remains unresolved, so no assertion weakening or speculative patch was made.
+- ResourcePool Close uses a channel gate with a context cancellation select and cancellation rechecks; the test intentionally waits behind a cleanup held by another Close. The semantic deep test exercises depth 20,000, while assignability, equality, and fingerprint traversal use explicit worklists. Both timeout reports show the active test at `(0s)` under package-wide `-timeout 10s`; isolated runs are needed before attributing a hang.
+- Seven failures total; four are not named in the report. Need independent longer-timeout runs for the three visible tests, complete nested callback invocation stacks, and the omitted test names.
+- No Go tests/gofmt/vet/race run in this GitHub-only session; no test pass claimed. CI ignored.
+- P10-2971: nested replay root cause 0/1; ResourcePool isolated verification 0/1; semantic isolated verification 0/1; omitted failures 0/4; Group fix verification 0/1; full suite 0/1.
