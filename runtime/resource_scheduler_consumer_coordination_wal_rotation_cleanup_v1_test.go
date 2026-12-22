@@ -508,11 +508,11 @@ func TestRetireCompletedWALRotationCleanupV1RequiresSidecarRemovedAndExactManife
 		// dedicated tests above. Build that final logical snapshot directly to
 		// avoid repeating unrelated executor locks and directory syncs here.
 		record := ResourceRecoveryTaskConsumerWALRotationCleanupV1{
-			Version: walRotationCleanupRecordVersionV1,
-			RotationID: intent.RotationID,
-			Phase: ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1,
-			TargetGeneration: intent.TargetGeneration,
-			ActiveFileName: intent.NextActiveFileName,
+			Version:            walRotationCleanupRecordVersionV1,
+			RotationID:         intent.RotationID,
+			Phase:              ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1,
+			TargetGeneration:   intent.TargetGeneration,
+			ActiveFileName:     intent.NextActiveFileName,
 			ActiveCreationToken: intent.ActiveCreationToken,
 			TargetManifestHash: intent.TargetManifestHash,
 		}
