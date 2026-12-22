@@ -113,7 +113,8 @@ func acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(path string, ops fi
 	if err := ops.syncDirectory(filepath.Dir(path)); err != nil {
 		return fail(fmt.Errorf("sync WAL coordination lock directory: %w", err))
 	}
-	if err := releaseGate(); err != nil {
+	gateReleaseErr := releaseGate()
+	if gateReleaseErr != nil {
 		closeErr := file.Close()
 		lock.file = nil
 		var cleanupErr error
@@ -131,7 +132,7 @@ func acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(path string, ops fi
 				cleanupErr = ops.syncDirectory(filepath.Dir(path))
 			}
 		}
-		return nil, errors.Join(fmt.Errorf("release WAL writer lifecycle gate: %w", err), closeErr, cleanupErr)
+		return nil, errors.Join(fmt.Errorf("release WAL writer lifecycle gate: %w", gateReleaseErr), closeErr, cleanupErr)
 	}
 	return lock, nil
 }
