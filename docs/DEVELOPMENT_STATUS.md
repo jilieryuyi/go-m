@@ -3107,3 +3107,13 @@ The newest report again shows the AST and semantic test linkers unable to extend
 ## 2026-12-22 — P10-2956 follow-up: parser linker also hits disk-full
 
 The latest run reports linker truncation failures for `parser.test.exe` and `semantic.test.exe`, followed by a runtime archive write failure, all with the same Windows disk-full message. The affected test binary changed from AST to parser, which is consistent with shared temporary-volume exhaustion rather than a newly isolated parser defect. The two passing runtime lifecycle tests are partial output only; the overall command failed. No environment diagnostics were supplied, so effective temp paths and free space remain unverified. No source or test code changed; M callback replay and WAL investigations remain pending. CI ignored.
+
+
+
+## 2026-12-22 — P10-2957: lexer/semantic/runtime build blocked by Windows disk exhaustion
+
+- The latest `go test ./... -count=1 -v -timeout 10s` report fails while linking `lexer.test.exe` and `semantic.test.exe` (`resize output file failed ... There is not enough space on the disk`) and while compiling `runtime` (`write $WORK\\b150\\_pkg_.a: There is not enough space on the disk`). This is a shared build/temp-volume capacity failure, not evidence of a lexer, semantic, or runtime source regression. Partial PASS lines do not change the overall failed result.
+- No production or test code was changed; no test was weakened and no new test file was added. CI results remain explicitly ignored.
+- Status: diagnosis complete (1/3, 33%); environment remediation and exact full-suite rerun remain blocked pending local filesystem diagnostics.
+- Required next action on the Windows machine: in the same PowerShell session report `Get-PSDrive -PSProvider FileSystem`, `$env:TEMP`, `$env:TMP`, `$env:GOTMPDIR`, and `go env GOCACHE GOTMPDIR`. Move the Go temporary workspace (set `GOTMPDIR`, and preferably `TEMP`/`TMP`) to a volume with adequate free space, verify the effective path and available capacity, then rerun the exact command. A serial `-p 1` run can help diagnose peak concurrent space pressure but is not a substitute for sufficient free space.
+- Existing M callback replay and WAL cleanup investigations remain pending; resume them only after the full test command can build reliably. Keep related regressions in their existing module test files.
