@@ -3106,3 +3106,12 @@
 - [x] Reuse the existing `TestWALRetentionFinalizeV1RecoversSegmentStrandedInQuarantine` integration regression; keep related coverage in the existing Finalizer test file.
 - [ ] Run gofmt, focused Finalizer tests, Linux/non-Linux builds, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
 - Status: implementation committed; 3/4 checkpoints complete (75%). Executable validation remains pending.
+
+
+## P10-2725 — Persist failed WAL quarantine setup cleanup (2026-12-22)
+
+- [x] After a failed source-to-quarantine rename, retire the temporary quarantine directory and synchronize the WAL root before returning or treating ENOENT as an idempotent no-op.
+- [x] Join rename, temporary-directory cleanup, and WAL-root sync failures so no durability error is discarded.
+- [x] Add regression coverage to the existing WAL retention Finalizer test file for successful cleanup and injected root-sync failure.
+- [ ] Run gofmt, focused Finalizer tests, Linux/non-Linux builds, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
+- Status: implementation and regression committed; 3/4 checkpoints complete (75%). Executable validation remains pending.
