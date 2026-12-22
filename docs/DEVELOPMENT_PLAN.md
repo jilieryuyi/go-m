@@ -3475,3 +3475,13 @@
 - [ ] Run the two focused cleanup tests on Windows and Unix, then the Runtime package/full suite.
 - [ ] Obtain an isolated run and complete goroutine dump for `TestRetireCompletedWALRotationCleanupV1RequiresSidecarRemovedAndExactManifest/completed exact manifest` if it still times out; the supplied package timeout excerpt does not identify a blocking frame.
 - Status: deterministic fixture corrections committed; runtime validation pending. CI results intentionally ignored.
+
+
+## P10-2762 — Fix WAL Manifest Windows cleanup and lock ownership regressions (2026-12-22)
+
+- [x] Make the missing-temp-path test fixture close its opened Windows file handle before unlinking the temp pathname; preserve the injected Close error when production invokes Close after the path disappears.
+- [x] Harden WAL Manifest lock release to require the current pathname to remain a real, non-symlink directory as well as the same file identity, both before and after closing the owned handle.
+- [x] Keep both changes in the existing Manifest implementation and test files.
+- [ ] Run the two focused Manifest tests on Windows and Unix, then the full Runtime package.
+- [ ] Diagnose `TestWALReaderLeaseV1FenceAndGateOrdering` from an isolated run with complete goroutine stacks. The test body is short, but the supplied alarm stack is truncated before the blocking call; do not infer a lock-order defect without that frame.
+- Status: two deterministic fixes committed; reader-lease timeout unresolved pending complete stack and executable validation. CI results intentionally ignored.
