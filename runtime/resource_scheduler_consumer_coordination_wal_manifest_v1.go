@@ -205,6 +205,19 @@ func releaseWALManifestLockV1(
 	ownedInfo os.FileInfo,
 	closeOwned func() error,
 	removeLock func(string) error,
+) error {
+	return releaseWALManifestLockWithOpsV1(lockPath, ownedInfo, os.Lstat, closeOwned, removeLock)
+}
+
+// releaseWALManifestLockWithOpsV1 keeps filesystem identity observations
+// injectable so replacement races can be tested deterministically on platforms
+// whose directory FileInfo identity semantics differ.
+func releaseWALManifestLockWithOpsV1(
+	lockPath string,
+	ownedInfo os.FileInfo,
+	lstat func(string) (os.FileInfo, error),
+	closeOwned func() error,
+	removeLock func(string) error,
 ) (retErr error) {
 	closed := false
 	closeHandle := func() error {
@@ -218,7 +231,10 @@ func releaseWALManifestLockV1(
 		retErr = errors.Join(retErr, closeHandle())
 	}()
 
-	currentInfo, err := os.Lstat(lockPath)
+	if lstat == nil {
+		return fmt.Errorf("WAL manifest lock identity stat operation is not configured")
+	}
+	currentInfo, err := lstat(lockPath)
 	if err != nil {
 		return fmt.Errorf("inspect WAL manifest lock before release: %w", err)
 	}
@@ -232,7 +248,7 @@ func releaseWALManifestLockV1(
 	}
 	// Close is an external filesystem boundary: revalidate ownership before
 	// unlinking so a replacement installed during Close is never removed.
-	currentInfo, err = os.Lstat(lockPath)
+	currentInfo, err = lstat(lockPath)
 	if err != nil {
 		return fmt.Errorf("revalidate WAL manifest lock after close: %w", err)
 	}
