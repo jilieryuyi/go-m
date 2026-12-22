@@ -3835,3 +3835,13 @@
 - [ ] Reconcile the two ResourceManager race failures against the actual local checkout. Current main serializes Close with a per-manager token and publishes `closed` under the same mutex observed by Stats; both reported outcomes imply the test process is not executing this source revision or is observing a different manager instance.
 - [ ] Run gofmt and the focused WAL retirement and ResourceManager tests. No local Go runner is available in this editing session; execution is not claimed. CI ignored by request.
 - Status: WAL test isolation committed; ResourceManager checkout evidence and executable validation pending (2/4, 50%).
+
+
+## P10-2830 — ResourceManager dependency-close fixtures must release caller leases (2026-12-22)
+
+- [x] Reconcile the two reported dependency cleanup call-count failures against current main. Both tests discarded the primary ResourceLease returned by AcquireWithDependencies, leaving refs=1; ResourcePool.Close correctly skips entries with active references, so neither primary nor dependency cleanup could run (observed callback count 0).
+- [x] Retain the returned primary lease and explicitly release it before invoking ResourceManager.Close, asserting that the first release remains failed. This exercises the intended cleanup/retry sequence without changing the pool's active-lease safety contract.
+- [x] Update the persistent-failure expectation to four dependency callback attempts: initial dependency release, immediate retry, dependent-pool retry during manager Close, and dependency-pool Close. The progressing case still converges on the third callback.
+- [ ] Run gofmt and both focused ResourceManager tests, then the runtime package with a package-appropriate timeout. No local Go runner is available in this GitHub editing session; execution is not claimed. CI ignored by request.
+- [ ] Reconcile the supplied WAL replaced-tombstone timeout against latest main: P10-2828 already removed nested lifecycle-lock acquisition from that focused test, and P10-2829 isolated the completed-tombstone unit test. Re-run the exact focused test from the updated checkout before changing production locking.
+- Status: test fixture correction committed; executable validation and WAL timeout reproduction pending (3/5, 60%).
