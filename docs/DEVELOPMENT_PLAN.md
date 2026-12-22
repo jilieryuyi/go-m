@@ -3393,3 +3393,11 @@
 - [x] Inspect Anchor chmod failure injection and cleanup: chmod returns an immediate injected error; cleanup performs bounded local filesystem operations and contains no wait/retry loop. The supplied 0s subtest stack under package-wide 10s timeout is insufficient to establish a hang.
 - [ ] Run gofmt and focused Manifest lock-release/temp-replacement tests; isolate Anchor atomic-publication failure subtests with at least 60s timeout; then run Runtime/full suite with a suitable timeout. CI results intentionally ignored.
 - Status: code/test changes committed to main; executable validation pending.
+
+## P10-2753 — WAL retention regression report reconciliation (2026-12-22)
+
+- [x] Re-fetch current `main` and compare the three reported failures against the committed sources.
+- [x] Confirm the Anchor `AfterRemoval` fixture on `main` uses ordinary-file rename/move and directory recreation; it contains no symlink creation. The reported `symlink ... A required privilege is not held` stack therefore does not match the current `main` test body.
+- [x] Confirm the Committed-intent test on `main` persists the legal Prepared → ManifestPublished → FilesRemoved → Committed history before retirement. The reported initial-Committed failure likewise reflects stale source or an unsynchronized worktree.
+- [ ] Investigate `RejectsActiveWriterAndReleasesLifecycleLocks` only after obtaining its complete goroutine dump or isolated reproduction. The current path should detect the existing writer lock by Lstat and return contention; the truncated package timeout stack does not identify a blocking operation.
+- Status: no code change in this pass; synchronize local `main` before rerunning the two already-fixed tests. Active-writer timeout remains unresolved; CI ignored.
