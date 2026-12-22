@@ -418,16 +418,29 @@ func TestRunWALRotationCleanupV1HonorsLifecycleReadersAndRotationLock(t *testing
 	}
 }
 
+// runWALRotationCleanupWithoutDirectorySyncForTestV1 keeps this
+// ownership-state test focused on sidecar replay rather than host filesystem
+// directory-flush latency. Durability-specific tests use the production path.
+func runWALRotationCleanupWithoutDirectorySyncForTestV1(
+	ctx context.Context,
+	dir string,
+	store *FileResourceRecoveryTaskConsumerWALManifestStoreV1,
+) error {
+	return runFileResourceRecoveryTaskConsumerWALRotationCleanupWithDirectorySyncV1(
+		ctx, dir, store, func(string) error { return nil },
+	)
+}
+
 func TestRunWALRotationCleanupV1RejectsSidecarReappearingAfterRemoval(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
 	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
 	if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
-	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil { t.Fatal(err) }
+	if err := runWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, store); err != nil { t.Fatal(err) }
 	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
 	if err != nil { t.Fatal(err) }
 	if err := os.WriteFile(ownerPath, []byte(intent.ActiveCreationToken+"\n"), 0600); err != nil { t.Fatal(err) }
-	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err == nil {
+	if err := runWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, store); err == nil {
 		t.Fatal("executor deleted a sidecar recreated after SidecarRemoved")
 	}
 	if _, err := os.Stat(ownerPath); err != nil { t.Fatalf("reappeared sidecar was unexpectedly removed: %v", err) }
