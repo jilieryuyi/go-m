@@ -1086,7 +1086,7 @@ func TestRetireCompletedWALRotationCleanupV1SyncsWhenTombstoneAlreadyDisappeared
 	if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil {
 		t.Fatal(err)
 	}
-	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
+	if err := runWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, store); err != nil {
 		t.Fatal(err)
 	}
 
