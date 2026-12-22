@@ -4522,3 +4522,12 @@
 - [ ] Reproduce `TestWALManifestRetentionCASV1RejectsManifestDigestMismatch` in isolation with a longer timeout and complete goroutine stack. The test performs two negative digest checks then Load; determine whether it stalls acquiring/releasing the manifest lock or in directory sync. Do not bypass digest validation or weaken WAL durability.
 - [ ] After focused regressions are corrected, run affected runtime tests and the full requested command with the user's 10-second timeout.
 - Status: three new failures analyzed at source level; no production fix is committed in this checkpoint because the supplied stack truncation and unavailable local test execution do not yet identify safe change points. CI ignored.
+
+
+## P10-2895 — NestedJoin consumer isolation, nested transform completion, rotation cleanup timeout (2026-12-22)
+
+- [ ] Expand retry: trace the actual Table.Iterate factory returned for the expanded NestedJoin result and prove whether each outer iterator owns a distinct Expand iterator and each nested table owns a distinct row cursor. The failing sequence is deterministic: limited consumer fails a 47-byte working-set reservation, healthy consumer reads alpha/beta, limited consumer retries alpha, then its next call reports EOF instead of beta.
+- [ ] Do not assume the nested right-side Table is shared mutable state: NestedJoin constructs each nested table from a detached match-row slice using newTableWithContext. Inspect the downstream Expand iterator factory and any adapter that memoizes/caches the outer row or closes nested cursors.
+- [ ] TransformColumns: callback completion and fieldIndex are committed in transformColumnsTableIterator, but retry still calls GateAndCancelOnce twice. Trace the exact invokeMFunctionWithScopedBudgetedArg -> Closure -> evaluator -> lazy record field path; specifically determine which thunk/closure layer sees cancellation before the field value is memoized. Do not weaken exact-once assertions.
+- [ ] Rotation cleanup timeout: the test uses a helper that injects a no-op for the cleanup directory-sync boundary, but lock acquisition/release still use the production WAL writer lifecycle gate and directory syncs. The supplied goroutine dump is truncated and reports the test at 0s when the package alarm fires; obtain an isolated run with a longer timeout and complete stack before attributing the delay to cleanup logic.
+- Status: source inspection narrowed ownership boundaries; no safe production patch established. No test execution available in this session. CI ignored.

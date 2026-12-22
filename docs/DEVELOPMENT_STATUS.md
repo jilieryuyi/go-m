@@ -2912,3 +2912,13 @@ Latest user run: 8 failures, with the three visible cases being (1) independent 
 Source inspection confirms Expand keeps a pending nested row after successful nested Next and uses a retryable working-set owner, while TransformColumns advances fieldIndex after a successful callback. The continued failure therefore requires tracing iterator/factory identity and list-generator lifetime rather than adding another outer pending-row checkpoint. The WAL test's visible body rejects source and target digest mismatches and then reloads the manifest; the truncated stack does not identify whether lock acquisition/release or directory sync blocks.
 
 No production code or assertions changed in this checkpoint. Focused reproduction with complete stacks and local test execution are unavailable in this session; no passing tests claimed. CI ignored.
+
+
+## 2026-12-22 — P10-2895 latest failure follow-up
+
+Latest user run still reports:
+- NestedJoin/Expand: the constrained consumer correctly receives an initial byte-limit error with zero retained bytes, and after retry returns alpha, but the next read incorrectly reports EOF rather than beta.
+- Nested TransformColumns: GateAndCancelOnce still runs twice after cancellation, despite the transform iterator committing fieldIndex and completed row state.
+- WAL rotation cleanup: the package-level 10-second timeout fires while this test is reported at 0s; the supplied stack is truncated. The focused test helper bypasses the cleanup operation's explicit directory-sync callback, but lock lifecycle operations still use real filesystem synchronization.
+
+Inspection confirms NestedJoin constructs detached nested Table row storage, so the remaining Expand issue should be traced at the downstream iterator-factory/adapter boundary rather than assumed to be mutation of the right-side row slice. Transform callback replay remains unresolved at the closure/thunk memoization boundary. No production changes or assertion changes were made. No passing tests claimed. CI ignored.

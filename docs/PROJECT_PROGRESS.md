@@ -1926,3 +1926,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - TransformColumns regression: callback completion and field cursor are committed in the iterator, but the callback still repeats, pointing to an iterator recreation/lifetime boundary in the Table.Iterate -> TransformRows/ListItem path.
 - WAL retention digest mismatch timeout: negative digest validation should return before persistence; later manifest Load is a possible blocking boundary, but the truncated stack is insufficient to conclude. Need isolated test and complete stack.
 - No speculative production changes made. No Go test execution available; CI ignored.
+
+
+## 2026-12-22 — P10-2895
+
+- NestedJoin creates detached nested table row storage; investigate the Expand iterator factory/adapters that consume it to locate premature EOF for the budget-limited consumer.
+- TransformColumns still replays a committed callback; trace Closure/evaluator/lazy-record thunk publication, not just fieldIndex.
+- WAL cleanup's no-op test sync seam does not bypass real lock lifecycle directory syncs. Need isolated >10s reproduction and complete stack; package-level alarm at test age 0s is not evidence of a function-local deadlock.
+- No production code changes; test execution unavailable. CI ignored.
