@@ -175,14 +175,31 @@ func TestWALManifestV1RejectsSymlinkSegment(t *testing.T) {
 	}
 }
 
+type testWALSegmentProofAppenderV1 struct {
+	testWALAppenderV1
+	location string
+}
+
+func (a *testWALSegmentProofAppenderV1) WALIdentity() (string, error) {
+	return "segment-proof-instance", nil
+}
+
+func (a *testWALSegmentProofAppenderV1) WALLocation() string {
+	return a.location
+}
+
 func TestWALSegmentRetentionProofBindsManifestAndCoordination(t *testing.T) {
 	ctx := context.Background()
 	store, token := newV2OwnershipFixture(t)
 	coordination, err := NewResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2(store)
 	if err != nil { t.Fatal(err) }
 	if err := coordination.ActivateOwnership(ctx, token); err != nil { t.Fatal(err) }
-	committer, err := NewResourceRecoveryTaskConsumerWALCommitterV1(&testWALAppenderV1{}, coordination)
+	appender := &testWALSegmentProofAppenderV1{location: filepath.Join(t.TempDir(), "segment-proof.wal")}
+	committer, err := NewResourceRecoveryTaskConsumerWALCommitterForStreamV1(appender, coordination, "segment-stream")
 	if err != nil { t.Fatal(err) }
+	if err := coordination.ClaimWALStreamIdentity(ctx, token, "segment-stream", "segment-proof-instance", appender.location); err != nil {
+		t.Fatal(err)
+	}
 	recovery := &ResourceRecoveryTaskConsumerWALRecoveryV1{
 		Committer:committer,
 		Resolver:func(frame ResourceRecoveryTaskConsumerWALFrameV1) (ResourceRecoveryTaskConsumerWALReplayTargetV1, error) {
@@ -524,15 +541,24 @@ func (f walManifestPrimaryAndCloseFaultTempV1) Close() error {
 }
 
 func TestWALManifestV1LockReleaseRefusesReplacedDirectory(t *testing.T) {
-	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(t.TempDir(), "wal.manifest.json"))
-	if err != nil { t.Fatal(err) }
-	release, err := store.acquireLock(context.Background())
-	if err != nil { t.Fatal(err) }
-	lockPath := store.path + ".lock"
+	lockPath := filepath.Join(t.TempDir(), "wal.manifest.json.lock")
 	replacedPath := lockPath + ".original"
-	if err := os.Rename(lockPath, replacedPath); err != nil { t.Fatal(err) }
 	if err := os.Mkdir(lockPath, 0700); err != nil { t.Fatal(err) }
-	if err := release(); err == nil || !strings.Contains(err.Error(), "ownership changed") {
+	ownedDir, err := os.Open(lockPath)
+	if err != nil { t.Fatal(err) }
+	ownedInfo, err := ownedDir.Stat()
+	if err != nil { _ = ownedDir.Close(); t.Fatal(err) }
+
+	// Replace only after the owned directory handle is closed. Windows does
+	// not permit renaming an open directory; release must still revalidate
+	// after Close and refuse to remove a replacement installed at that edge.
+	closeAndReplace := func() error {
+		if err := ownedDir.Close(); err != nil { return err }
+		if err := os.Rename(lockPath, replacedPath); err != nil { return err }
+		return os.Mkdir(lockPath, 0700)
+	}
+	if err := releaseWALManifestLockV1(lockPath, ownedInfo, closeAndReplace, os.Remove); err == nil ||
+		!strings.Contains(err.Error(), "ownership changed after close") {
 		t.Fatalf("release should refuse a replaced lock directory, got %v", err)
 	}
 	if info, err := os.Stat(lockPath); err != nil || !info.IsDir() {
