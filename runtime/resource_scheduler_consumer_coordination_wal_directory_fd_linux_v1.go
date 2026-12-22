@@ -3,6 +3,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -112,8 +113,8 @@ func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) removeEmptyDirectoryW
 		return err
 	}
 	defer func() {
-		if err := h.unlockExclusive(); err != nil && resultErr == nil {
-			resultErr = err
+		if err := h.unlockExclusive(); err != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("unlock WAL directory after child removal: %w", err))
 		}
 	}()
 	if err := h.validatePrivateDirectory(uint32(os.Geteuid())); err != nil {
@@ -125,8 +126,8 @@ func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) removeEmptyDirectoryW
 	}
 	child := os.NewFile(uintptr(fd), name)
 	defer func() {
-		if err := child.Close(); err != nil && resultErr == nil {
-			resultErr = fmt.Errorf("close pinned WAL child directory: %w", err)
+		if err := child.Close(); err != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("close pinned WAL child directory: %w", err))
 		}
 	}()
 	info, err := child.Stat()
