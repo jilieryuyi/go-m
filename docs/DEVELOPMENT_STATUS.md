@@ -2567,3 +2567,5 @@
 - The committed-retry replaced subtest timeout remains unlocalized. Its 0s entry under the 10s package alarm is insufficient to identify a deadlock; isolated execution with a longer timeout and complete goroutine output is still required.
 - Go tests and gofmt were not run in this GitHub-only editing session; no pass is claimed. CI results intentionally ignored.
 - P10-2789: fixture changes committed; 3/5 checkpoints complete (60%), timeout localization and runtime validation pending.
+
+- Follow-up: updated the preserved-file assertion path after renaming the original quarantine directory aside, so the test checks the retained file at its actual new location.
