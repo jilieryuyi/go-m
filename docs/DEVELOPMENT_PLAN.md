@@ -4439,3 +4439,6 @@
 - [ ] Obtain the complete semantic timeout stack and the exact test source/triple set (the reported stack is truncated before useful worker frames); profile the structural-family associativity cases before changing merge semantics. Do not weaken associativity assertions or add speculative recursion/caching.
 - [ ] Continue the open Group materialization checkpoint and Nested TransformColumns outer-thunk replay work from P10-2887.
 - Status: retention-finalizer test compile mismatch corrected; semantic timeout remains unlocalized pending exact test body/full stack; Windows and full-suite verification pending (2/5, 40%).
+
+
+- Checkout reconciliation: latest `main` at `e4cc95f5be447956d77baff02cddda95f0798612` includes the correction from commit `588534714ec5800b1191e71dc73e2cd68d4a7254`. Both committed-retry test calls now use `finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsAndLstatV1(..., nil, os.Lstat, lockOps)`; the reported `WithOpsV1(..., lockOps)` calls are absent from this revision. Treat the supplied compiler output as originating from a pre-fix/stale checkout; synchronize to this `main` before making further edits. No local Go toolchain was available in this editing session, so Windows/package verification remains open.
