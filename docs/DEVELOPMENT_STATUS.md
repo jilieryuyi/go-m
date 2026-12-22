@@ -1944,3 +1944,11 @@
 - Linux adapter now attempts both sync operations and joins any errors. Added a regression that swaps the parent pathname inside the failing callback and verifies the original pinned directory is still the unlink target, with ambiguity reported.
 - Commits: `954c494` (implementation), `aa2d13f` (regression).
 - Exact-head CI status is tracked separately; no local Go validation is claimed.
+
+
+## 2026-12-22 — WAL retirement cleanup error aggregation
+
+- Linux empty-child retirement now joins errors from closing the pinned child descriptor and releasing the parent advisory lock with any primary unlink/sync error. Previously, a secondary cleanup failure could be hidden whenever a primary error already existed.
+- This preserves the primary error for errors.Is/errors.As while retaining cleanup diagnostics.
+- Commits: implementation `49d108c`; plan update `e8edffe`.
+- No local Go toolchain validation is claimed; exact-head CI remains to be checked.
