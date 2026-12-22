@@ -713,14 +713,14 @@ func TestWALCleanupRetirementSubprocessHelperV1(t *testing.T) {
 	// Competing retirement actors serialize on the same exclusive O_EXCL
 	// fences, so a losing process must retry instead of failing outright.
 	var fence *fileResourceRecoveryTaskConsumerWALLockV1
-	var err error
 	for deadline := time.Now().Add(10 * time.Second); ; {
-		fence, err = AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
-		if err == nil {
+		acquiredFence, acquireErr := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
+		if acquireErr == nil {
+			fence = acquiredFence
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("acquire retention fence: %v", err)
+			t.Fatalf("acquire retention fence: %v", acquireErr)
 		}
 		time.Sleep(time.Millisecond)
 	}
@@ -763,7 +763,7 @@ func TestRetireCompletedWALRotationCleanupV1ConvergesAcrossProcesses(t *testing.
 		Phase: ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1,
 		TargetGeneration: intent.TargetGeneration,
 		ActiveFileName: intent.NextActiveFileName,
-		ActiveCreationToken: intent.ActiveCreationToken,
+		ActiveCreationToken: func() string { return intent.ActiveCreationToken }(),
 		TargetManifestHash: intent.TargetManifestHash,
 	}
 	recordData, err := json.Marshal(record)
