@@ -129,12 +129,12 @@ func TestWALRetentionExecutorV1CommittedIntentRetirementRetriesDirectorySync(t *
 	}
 	intent.Phase = ResourceRecoveryTaskConsumerWALRetentionFilesRemovedV1
 	intent.UpdatedAt = intent.UpdatedAt.Add(time.Second)
-	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(context.Background(), dir, intent); err != nil {
+	if err := persistPhase(intent); err != nil {
 		t.Fatalf("advance retention intent to FilesRemoved: %v", err)
 	}
 	intent.Phase = ResourceRecoveryTaskConsumerWALRetentionCommittedV1
 	intent.UpdatedAt = intent.UpdatedAt.Add(time.Second)
-	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(context.Background(), dir, intent); err != nil {
+	if err := persistPhase(intent); err != nil {
 		t.Fatalf("advance retention intent to Committed: %v", err)
 	}
 	intentPath := filepath.Join(dir, ".wal-retention.intent.json")
