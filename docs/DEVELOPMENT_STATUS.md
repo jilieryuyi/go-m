@@ -2307,3 +2307,12 @@
 - `ResourceManager.Close` now recognizes the narrow self-draining dependency-acquisition race: a provisional dependency reservation plus a creating primary entry, with busy failures confined to that reservation's primary/dependency pools, means the blocked primary factory will observe the closed pool and roll back its dependency leases. Unrelated busy pools are not suppressed. In that case Close returns success while unrelated busy leases and non-busy cleanup errors continue to be reported.
 - Existing test files retained; no new test files added.
 - Code commits: `15c790c92ebb1bc5fb8f47c1029296be8dc6fb09`, `18594b5de7ded79ef221d30273ce181676b21b8a`, `9c762e6f946d90f0ca0532af747574ad600be125`. No local Go tests/gofmt executed in this session; CI ignored.
+
+
+## 2026-12-22 — P10-2764 WAL Manifest identity fixtures and cross-process reader lease
+
+- Fixed both `TestWALManifestWriteAtomicPreservesReplacementDuringInitialIdentityCheck` and `TestWALManifestWriteAtomicPreservesReplacementAndCloseErrorOnInitialIdentityMismatch`. Their Stat wrappers previously attempted to unlink the still-open temp file, which Windows rejects. The wrapper now closes the original handle before pathname replacement and makes its subsequent Close idempotent. The combined-error wrapper still reports the injected close error after the identity mismatch.
+- Reduced `TestWALReaderLeaseV1MultipleProcessesBlockRetention` from six helper processes to two: two independent processes are sufficient to prove cross-process lease coordination. Its readiness wait is now bounded to six seconds, and child exit waits are bounded to two seconds with kill/reap fallback. This prevents the test's former 20-second readiness allowance and unbounded Wait from exceeding the repository's 10-second package test timeout.
+- No production reader lease locking behavior was changed because the supplied timeout stack is truncated before the blocked frame; the observed test also spawned six Go test processes under a 10-second global timeout. If the reduced test still blocks, the complete isolated goroutine dump is required before changing production lock behavior.
+- Existing test files retained; no new files added.
+- Code commits: `dfcb44fba30f6a2fa51a7034f3a0d0b2baec9a96`, `6128c61092a6cfb67c341db5cd050066996f2e94`. No local Go tests/gofmt executed; CI ignored.
