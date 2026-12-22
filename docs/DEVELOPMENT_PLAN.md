@@ -4149,3 +4149,14 @@
 - Commits: `3e38e3cb`, `a8af40a2`.
 
 - Follow-up correction: explicitly declare `activeCreationToken` immediately before the terminal cleanup record fixture. Commit: `f489237a`.
+
+## P10-2863 — ResourceManager dependency retry retention and WAL intent sync timeout isolation (2026-12-22)
+
+- [x] Trace `TestResourceManagerSharedDependencyCleanupRetryDoesNotRepeatPrimaryCleanup`: dependency cleanup failure was being returned through a detached-cleanup marker, causing the already-cleaned primary retry handle to disappear before an explicit dependency retry. Keep the primary entry while any dependency cleanup is still failing; its guarded `primaryCleaned` callback prevents duplicate primary cleanup. A later successful dependency retry returns nil and removes the primary normally.
+- [x] Trace `TestResourceManagerCloseDoesNotHideFailedDependencyPool`: retaining the primary retry handle through failed dependency recovery keeps both the primary and dependency failure visible after manager Close, rather than reporting only the dependency pool.
+- [x] Add an optional WAL intent loader to the existing file-operation seam; production defaults to the public verified loader. The durability-uncertain test injects an absent initial intent and checks the post-rename bytes directly, isolating the directory-sync boundary from verified-open behavior.
+- [x] Reuse the same test directory for the WAL segment fixture and intent publication. Keep changes in existing ResourceManager and WAL intent test files; no new test files.
+- [ ] Run the two focused ResourceManager tests, the WAL directory-failure subtests, adjacent dependency retry tests, and full `go test ./... -count=1 -v -timeout 10s` on the user's Windows checkout.
+- [ ] Obtain the complete goroutine stack and remaining 16 failure names if the WAL sync subtest still times out or any omitted failures remain; do not infer causes from the truncated report.
+- Status: source fixes committed to main; executable verification unavailable in this GitHub editing session (4/6, 67%). CI results ignored.
+- Commits: `64f4217c`, `d2c818b8`, `6b36592d`.
