@@ -427,11 +427,29 @@ func TestWALRotationIntentV1RejectsManifestDigestMutation(t *testing.T) {
 func TestClearCommittedWALRotationIntentRequiresExactTargetDigest(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
-	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "wal.manifest.json"))
-	if err != nil { t.Fatal(err) }
 	// This test checks digest authorization, not platform directory-fsync
-	// behavior. Keep persistence publication deterministic on Windows.
-	store.syncDirectory = func(string) error { return nil }
+	// behavior. Construct a store with deterministic durability callbacks so
+	// neither initial manifest publication nor lock-directory syncing depends
+	// on Windows directory-handle semantics.
+	store := &FileResourceRecoveryTaskConsumerWALManifestStoreV1{
+		path: filepath.Join(dir, "wal.manifest.json"),
+		syncDirectory: func(string) error { return nil },
+		lockDirectorySync: func(string) error { return nil },
+		createTemp: func(directory, pattern string) (resourceRecoveryTaskConsumerWALManifestTempFileV1, error) {
+			return os.CreateTemp(directory, pattern)
+		},
+		renameFile: os.Rename,
+		removeFile: os.Remove,
+		removeLock: os.Remove,
+		openManifestFile: func(path string) (resourceRecoveryTaskConsumerWALManifestReaderV1, error) {
+			return os.Open(path)
+		},
+	}
+	store.persist = store.writeAtomic
+	if err := store.writeAtomic(NewResourceRecoveryTaskConsumerWALManifestV1()); err != nil {
+		t.Fatalf("initialize test WAL manifest: %v", err)
+	}
+	var err error
 	intentOps := defaultWALRotationIntentFileOpsV1()
 	intentOps.openDir = func(string) (walRotationIntentDirectoryV1, error) {
 		return walRotationIntentTestDirectoryV1{}, nil
