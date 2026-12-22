@@ -142,7 +142,7 @@ func TestResourceManagerClosePreservesEarlierPoolFailuresWhenCanceled(t *testing
 	}
 }
 
-func TestResourceManagerCloseRetriesUntouchedPendingCleanupAfterCancellation(t *testing.T) {
+func TestResourceManagerCloseRetriesUntouchedFailedCleanupAfterCancellation(t *testing.T) {
 	manager := NewResourceManager()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -192,8 +192,9 @@ func TestResourceManagerCloseRetriesUntouchedPendingCleanupAfterCancellation(t *
 		t.Fatalf("manager Close error = %v, want context.Canceled", err)
 	}
 	statuses := pool.ResourceStatuses()
-	if len(statuses) != 1 || statuses[0].Key != "zeta" || statuses[0].State != ResourcePoolEntryCleanupPending || !statuses[0].HasCleanup {
-		t.Fatalf("pool statuses after canceled manager Close = %+v, want zeta pending cleanup", statuses)
+	if len(statuses) != 1 || statuses[0].Key != "zeta" || statuses[0].State != ResourcePoolEntryCleanupFailed ||
+		!statuses[0].HasCleanup || statuses[0].Failure != "initial zeta cleanup failure" {
+		t.Fatalf("pool statuses after canceled manager Close = %+v, want untouched zeta failure retained", statuses)
 	}
 	if err := pool.Validate(); err != nil {
 		t.Fatalf("pool invariants after canceled manager Close: %v", err)
@@ -207,8 +208,8 @@ func TestResourceManagerCloseRetriesUntouchedPendingCleanupAfterCancellation(t *
 	if got := pendingCalls.Load(); got != 1 {
 		t.Fatalf("zeta cleanup calls = %d, want only initial failed attempt", got)
 	}
-	if stats := manager.Stats(); stats.Entries != 1 || stats.FailedCleanup != 0 {
-		t.Fatalf("manager stats after canceled Close = %+v, want one pending non-failed entry", stats)
+	if stats := manager.Stats(); stats.Entries != 1 || stats.FailedCleanup != 1 {
+		t.Fatalf("manager stats after canceled Close = %+v, want one untouched failed entry", stats)
 	}
 
 	if err := manager.Close(context.Background()); err != nil {

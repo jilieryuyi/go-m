@@ -4277,3 +4277,14 @@
 - [ ] Run the three named tests individually with `-timeout 30s`; capture the entire timeout output, especially the test goroutine stack after goroutine 1. Do not infer the WAL blocking operation from the truncated alarm stack.
 - [ ] After focused tests, run all ResourceManager tests and the full `go test ./... -count=1 -v -timeout 10s` suite on the Windows checkout. Record all 17 failure names; CI remains ignored.
 - Status: current-source mismatch established for the two ResourceManager diagnostics; WAL cleanup timeout inspected but not localized; no speculative production changes (3/6, 50%).
+
+## P10-2875 — Preserve the meaning of untouched cleanup failures after canceled Close (2026-12-22)
+
+- [x] Confirm `ResourcePool.Close` deliberately retains `entry.failed` for entries whose retry callback was not started because the Close context was canceled. The transition restores `CleanupFailed`, and `ResourcePoolStats.FailedCleanup` must continue to count it.
+- [x] Correct `TestResourceManagerCloseRetriesUntouchedPendingCleanupAfterCancellation`: zeta already failed during its explicit lease Release and is untouched by the canceled Close pass, so the correct state is `CleanupFailed` with the original failure retained, not `CleanupPending`/zero failures. Rename the test to describe this accurately.
+- [x] Keep production behavior unchanged: clearing a prior cleanup error without running a retry would discard the only diagnostic for an unresolved resource.
+- [ ] Run the renamed ResourceManager test and the complete ResourceManager test group on Windows.
+- [ ] Run `TestFileResourceRecoveryTaskConsumerWALV1RecoversPartialPayload` alone with a 30s timeout and capture its complete goroutine dump if it still times out; the current source path acquires the writer lock, syncs the identity sidecar directory, opens the WAL, truncates the torn frame, syncs the repaired file, and seeks to append. The 10s full-suite timeout alone does not identify a blocking step.
+- [ ] Locate and verify `TestDeepTypeGraphOperationsAreStackSafe` against the exact local HEAD; this test name is not present in the current `main` tree, so do not modify semantic algorithms based on the truncated report.
+- [ ] Re-run the full suite with the requested 10s timeout after focused tests; separately use a longer timeout to distinguish total-suite duration from a genuinely blocked test. CI remains ignored.
+- Status: ResourceManager test expectation corrected to preserve existing failure diagnostics; WAL and deep-type timeout localization pending (3/7, 43%).
