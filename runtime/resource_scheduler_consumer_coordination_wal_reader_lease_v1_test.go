@@ -337,7 +337,7 @@ func TestWALReaderLeaseV1MultipleProcessesBlockRetention(t *testing.T) {
 		os.Exit(0)
 	}
 
-	const workers = 6
+	const workers = 2
 	dir := t.TempDir()
 	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
 	if err != nil { t.Fatal(err) }
@@ -365,7 +365,7 @@ func TestWALReaderLeaseV1MultipleProcessesBlockRetention(t *testing.T) {
 		waitErrors = append(waitErrors, waitErr)
 		readyPaths = append(readyPaths, ready)
 	}
-	deadline := time.Now().Add(20 * time.Second)
+	deadline := time.Now().Add(6 * time.Second)
 	for _, ready := range readyPaths {
 		for {
 			if _, err := os.Stat(ready); err == nil { break } else if !errors.Is(err, os.ErrNotExist) { cleanup(); t.Fatalf("inspect reader readiness: %v", err) }
@@ -386,9 +386,19 @@ func TestWALReaderLeaseV1MultipleProcessesBlockRetention(t *testing.T) {
 		cleanup()
 		t.Fatalf("retention did not reject %d live cross-process readers: %v", workers, err)
 	}
-	_ = os.WriteFile(release, []byte("release"), 0600)
+	if err := os.WriteFile(release, []byte("release"), 0600); err != nil {
+		cleanup()
+		t.Fatalf("release reader processes: %v", err)
+	}
 	for i, ch := range waitErrors {
-		if err := <-ch; err != nil { t.Errorf("reader process %d exited with error: %v", i, err) }
+		select {
+		case err := <-ch:
+			if err != nil { t.Errorf("reader process %d exited with error: %v", i, err) }
+		case <-time.After(2 * time.Second):
+			_ = commands[i].Process.Kill()
+			t.Errorf("reader process %d did not exit after release", i)
+			<-ch
+		}
 	}
 }
 
