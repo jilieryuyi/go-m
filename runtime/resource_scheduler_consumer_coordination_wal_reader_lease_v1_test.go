@@ -596,9 +596,16 @@ func TestWALReaderLeaseV1ConcurrentReleaseRecoversSyncFailure(t *testing.T) {
 }
 
 
+// acquireWALReaderLeaseWithoutSetupDirectorySyncForTestV1 keeps the
+// replacement/quarantine test focused on inode ownership. The Release path
+// remains real; dedicated durability tests exercise production directory sync.
+func acquireWALReaderLeaseWithoutSetupDirectorySyncForTestV1(dir string) (*FileResourceRecoveryTaskConsumerWALReaderLeaseV1, error) {
+	return acquireFileResourceRecoveryTaskConsumerWALReaderLeaseWithSyncV1(dir, func(string) error { return nil })
+}
+
 func TestWALReaderLeaseV1ReleaseQuarantinePreservesReplacement(t *testing.T) {
  dir:=t.TempDir()
- lease,err:=AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(dir)
+ lease,err:=acquireWALReaderLeaseWithoutSetupDirectorySyncForTestV1(dir)
  if err!=nil{t.Fatal(err)}
  replacementPath:=filepath.Join(dir,"replacement.lease")
  replacement:=[]byte("replacement lease must not be unlinked")
