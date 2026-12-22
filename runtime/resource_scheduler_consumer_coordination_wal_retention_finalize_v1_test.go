@@ -471,7 +471,7 @@ func mustEncodeRetentionFrameForFinalizeTestV1(t *testing.T, sequence uint64, pa
 
 
 func TestWALRetentionFinalizeV1RecoversInjectedUnlinkAndDirectorySyncFailures(t *testing.T) {
-	for _, failurePoint := range []string{"second unlink", "directory sync", "quarantine directory cleanup"} {
+	for _, failurePoint := range []string{"second unlink", "directory sync", "quarantine directory cleanup", "directory retirement operation"} {
 		t.Run(failurePoint, func(t *testing.T) {
 			ctx := context.Background()
 			dir := t.TempDir()
@@ -540,8 +540,18 @@ func TestWALRetentionFinalizeV1RecoversInjectedUnlinkAndDirectorySyncFailures(t 
 				}
 				return syncResourceRecoveryTaskConsumerWALDirectoryV1(path)
 			}
+			var retirementOps []func(string, os.FileInfo, func(string) error) error
+			if failurePoint == "directory retirement operation" {
+				retirementOps = append(retirementOps, func(path string, expected os.FileInfo, syncDirectory func(string) error) error {
+					cleanupInjected = true
+					if !strings.HasPrefix(filepath.Base(path), ".wal-retention-quarantine-") || expected == nil || !expected.IsDir() {
+						t.Fatalf("unexpected directory retirement target path=%q expected=%v", path, expected)
+					}
+					return errors.New("injected directory retirement operation failure")
+				})
+			}
 			if err := finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1(
-				ctx, dir, store, os.Rename, remove, syncDir,
+				ctx, dir, store, os.Rename, remove, syncDir, retirementOps...,
 			); err == nil {
 				t.Fatal("injected finalization failure was ignored")
 			}
@@ -569,8 +579,8 @@ func TestWALRetentionFinalizeV1RecoversInjectedUnlinkAndDirectorySyncFailures(t 
 					t.Fatalf("first segment must remain recoverable in quarantine: matches=%v err=%v", matches, err)
 				}
 			}
-			if failurePoint == "quarantine directory cleanup" {
-				if !cleanupInjected || removeCalls != 1 {
+			if failurePoint == "quarantine directory cleanup" || failurePoint == "directory retirement operation" {
+				if !cleanupInjected || (failurePoint == "quarantine directory cleanup" && removeCalls != 1) || (failurePoint == "directory retirement operation" && removeCalls != 1) {
 					t.Fatalf("cleanup fault was not reached after exactly one segment unlink: injected=%v removeCalls=%d", cleanupInjected, removeCalls)
 				}
 				if _, err := os.Stat(firstPath); !errors.Is(err, os.ErrNotExist) {
