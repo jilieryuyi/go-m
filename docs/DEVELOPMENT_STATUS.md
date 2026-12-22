@@ -2335,3 +2335,13 @@
 - Inspected the durable rotation cleanup retirement path. Replay after tombstone removal performs a WAL-directory sync before returning idempotent success. The supplied timeout stack is truncated before the blocked frame, so the precise blocking boundary cannot yet be attributed safely.
 - P10-2766: source-level revalidation complete; reproducer/timeout stack required before a production change (1/3, 33%).
 - No test pass claimed; CI results ignored as requested.
+
+
+## 2026-12-22 — P10-2767 WAL retention fixture helper compile regression
+
+- Fixed the compile error in `runtime/resource_scheduler_consumer_coordination_wal_retention_finalize_v1_test.go`: the fixture helper was changed to return `error`, matching its existing call sites that assign and check the result.
+- The helper now returns wrapped errors for unsupported target phases and failed durable phase writes rather than terminating the test internally. Updated the remaining fire-and-forget call sites to check and fail on returned errors.
+- All fixture setup continues to persist `prepared` followed by each legal phase through the requested target; production transition validation remains unchanged.
+- Commit: `c3d28f5a8e71090b2d6504e6bedc4dd1d763239d`.
+- No local Go build/test execution is available in this session; compile success is not claimed. CI results ignored as requested.
+- P10-2767: source correction committed; compile verification pending (2/3, 67%).
