@@ -4180,3 +4180,14 @@
 - [ ] Re-run `go test ./... -count=1 -v -timeout 10s` after synchronization.
 - Status: main source verified corrected; local checkout mismatch suspected, execution pending (4/6, 67%).
 - Relevant code commit: `a28c429e`; verification blob: `a311e5e0`.
+
+## P10-2866 — Detach disposed ResourceManager parents and avoid WAL lock inversion (2026-12-22)
+
+- [x] Trace the shared-dependency retry count: after the primary cleanup callback succeeds, the primary resource is disposed even when releasing its dependency fails. Return a detached-cleanup error so ResourcePool removes the disposed parent while preserving the dependency error for the caller.
+- [x] Extend ResourceManager.RetryCleanup: when the requested primary entry is already detached, retry its still-retained dependency graph entries in deterministic pool/key order. Preserve direct primary retry behavior whenever the primary entry still exists.
+- [x] This lets `RetryCleanup("apps", "second")` recover the failed shared dependency without rerunning either primary callback or retaining a disposed primary pool entry.
+- [x] Isolate the WAL `reappeared_sidecar` retirement test from lock-order inversion: snapshot the authoritative Manifest before taking retention/reader/rotation locks, then inject that exact snapshot into the under-lock retirement operation. Keep the real sidecar reappearance check and assert tombstone preservation; no production durability boundary is weakened.
+- [ ] Run the two focused ResourceManager tests and the WAL sidecar-reappearance subtest on Windows; verify expected dependency cleanup counts and one retained failed dependency after first Close.
+- [ ] Run the full `go test ./... -count=1 -v -timeout 10s` suite and obtain the complete stack plus all failure names for the remaining reported failures; the user supplied only the latest three of 19.
+- Status: source and test changes committed to main; runtime verification pending (4/6, 67%). CI results intentionally ignored.
+- Commits: `a1035f0f`, `df841da5`.
