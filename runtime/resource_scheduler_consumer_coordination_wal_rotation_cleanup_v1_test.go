@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"context"
 	"errors"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -170,18 +171,14 @@ func committedTokenBoundRotationForCleanupTestV1(t *testing.T, dir string) (*Fil
 	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
 	if err != nil { t.Fatal(err) }
 	if err := os.WriteFile(ownerPath, []byte(intent.ActiveCreationToken+"\n"), 0600); err != nil { t.Fatal(err) }
-	intent.Phase = ResourceRecoveryTaskConsumerWALRotationPreparedV1
-	intentOps := defaultWALRotationIntentFileOpsV1()
-	intentOps.openDir = func(string) (walRotationIntentDirectoryV1, error) {
-		return noOpWALRotationIntentDirectoryForTestV1{}, nil
-	}
-	if err := saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, intent, intentOps); err != nil { t.Fatal(err) }
-	intent.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
-	intent.UpdatedAt = intent.CreatedAt.Add(time.Second)
-	if err := saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, intent, intentOps); err != nil { t.Fatal(err) }
+	// The test starts from a fully committed rotation. Persist only that
+	// final logical snapshot; phase-by-phase durable publication is covered by
+	// the intent writer's dedicated tests and is not under test here.
 	intent.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
 	intent.UpdatedAt = intent.CreatedAt.Add(2*time.Second)
-	if err := saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, intent, intentOps); err != nil { t.Fatal(err) }
+	intentData, err := json.Marshal(intent)
+	if err != nil { t.Fatal(err) }
+	if err := os.WriteFile(filepath.Join(dir, ".wal-rotation.intent.json"), intentData, 0600); err != nil { t.Fatal(err) }
 	return store, intent, target
 }
 
