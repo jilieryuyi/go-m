@@ -666,7 +666,7 @@ func saveWALRetentionFinalizeTestIntentV1(
 	intent ResourceRecoveryTaskConsumerWALRetentionIntentV1,
 ) {
 	t.Helper()
-	phases := []ResourceRecoveryTaskConsumerWALRetentionIntentPhaseV1{
+	phases := []ResourceRecoveryTaskConsumerWALRetentionPhaseV1{
 		ResourceRecoveryTaskConsumerWALRetentionPreparedV1,
 		ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1,
 		ResourceRecoveryTaskConsumerWALRetentionFilesRemovedV1,
