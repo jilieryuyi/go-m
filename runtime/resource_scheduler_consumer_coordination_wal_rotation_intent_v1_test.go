@@ -429,6 +429,16 @@ func TestClearCommittedWALRotationIntentRequiresExactTargetDigest(t *testing.T) 
 	dir := t.TempDir()
 	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "wal.manifest.json"))
 	if err != nil { t.Fatal(err) }
+	// This test checks digest authorization, not platform directory-fsync
+	// behavior. Keep persistence publication deterministic on Windows.
+	store.syncDirectory = func(string) error { return nil }
+	intentOps := defaultWALRotationIntentFileOpsV1()
+	intentOps.openDir = func(string) (walRotationIntentDirectoryV1, error) {
+		return walRotationIntentTestDirectoryV1{}, nil
+	}
+	saveIntent := func(next ResourceRecoveryTaskConsumerWALRotationIntentV1) error {
+		return saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, next, intentOps)
+	}
 	source, err := store.Load(ctx)
 	if err != nil { t.Fatal(err) }
 	intent := testWALRotationIntentV1(t)
@@ -450,10 +460,10 @@ func TestClearCommittedWALRotationIntentRequiresExactTargetDigest(t *testing.T) 
 	// Build the durable intent through every protocol phase. A first write
 	// directly at Committed is invalid even when the Manifest already moved.
 	intent.Phase = ResourceRecoveryTaskConsumerWALRotationPreparedV1
-	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	if err := saveIntent(intent); err != nil { t.Fatal(err) }
 	intent.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
 	intent.UpdatedAt = intent.CreatedAt.Add(time.Second)
-	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	if err := saveIntent(intent); err != nil { t.Fatal(err) }
 	intent.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
 	intent.UpdatedAt = intent.CreatedAt.Add(2 * time.Second)
 	intent.TargetManifestHash[0] ^= 0xff
@@ -462,7 +472,7 @@ func TestClearCommittedWALRotationIntentRequiresExactTargetDigest(t *testing.T) 
 	corruptBytes, err := json.Marshal(intent)
 	if err != nil { t.Fatal(err) }
 	if err := os.WriteFile(filepath.Join(dir, ".wal-rotation.intent.json"), corruptBytes, 0600); err != nil { t.Fatal(err) }
-	if err := ClearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, store); err == nil {
+	if err := clearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, store, intentOps); err == nil {
 		t.Fatal("committed rotation intent was cleared against a different target Manifest digest")
 	}
 	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir); err != nil {
