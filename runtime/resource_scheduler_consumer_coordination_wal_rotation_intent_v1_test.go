@@ -634,14 +634,28 @@ func TestClearCommittedWALRotationIntentPostUnlinkFailuresAreDurabilityUncertain
 			// barrier. The committed Manifest was validated during fixture setup;
 			// avoid reacquiring the Windows directory-backed Manifest lock for
 			// every stage, which otherwise obscures the injected Close boundary.
+			ops.loadIntent = func(ctx context.Context, directory string) (ResourceRecoveryTaskConsumerWALRotationIntentV1, error) {
+				t.Logf("[%s] load intent enter", stage)
+				value, loadErr := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory)
+				t.Logf("[%s] load intent exit err=%v", stage, loadErr)
+				return value, loadErr
+			}
 			ops.loadManifest = func(context.Context, *FileResourceRecoveryTaskConsumerWALManifestStoreV1) (ResourceRecoveryTaskConsumerWALManifestV1, error) {
+				t.Logf("[%s] load manifest fixture", stage)
 				return target, nil
 			}
+			ops.remove = func(path string) error {
+				t.Logf("[%s] unlink enter", stage)
+				err := os.Remove(path)
+				t.Logf("[%s] unlink exit err=%v", stage, err)
+				return err
+			}
 			ops.openDir = func(string) (walRotationIntentDirectoryV1, error) {
+				t.Logf("[%s] open directory", stage)
 				if stage == "open" { return nil, injected }
 				return walRotationIntentFaultDirV1{
-					syncErr: func() error { if stage == "sync" || stage == "sync-close" { return injected }; return nil }(),
-					closeErr: func() error { if stage == "close" || stage == "sync-close" { return injected }; return nil }(),
+					syncErr: func() error { t.Logf("[%s] directory Sync", stage); if stage == "sync" || stage == "sync-close" { return injected }; return nil }(),
+					closeErr: func() error { t.Logf("[%s] directory Close", stage); if stage == "close" || stage == "sync-close" { return injected }; return nil }(),
 				}, nil
 			}
 			t.Logf("post-unlink durability stage %q: invoking clear", stage)
