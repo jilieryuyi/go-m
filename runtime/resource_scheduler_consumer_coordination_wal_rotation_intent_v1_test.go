@@ -14,9 +14,12 @@ import (
 	"time"
 )
 
-func testWALRotationIntentV1(t *testing.T) ResourceRecoveryTaskConsumerWALRotationIntentV1 {
+func testWALRotationIntentV1(t *testing.T, directories ...string) ResourceRecoveryTaskConsumerWALRotationIntentV1 {
 	t.Helper()
 	dir := t.TempDir()
+	if len(directories) > 0 && directories[0] != "" {
+		dir = directories[0]
+	}
 	data := encodeWALRecoveryFramesForTest(t, ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 11, Payload: []byte("eleven")})
 	sealed, err := WriteSealedResourceRecoveryTaskConsumerWALSegmentV1(dir, "active-1", "active-1.wal", data)
 	if err != nil { t.Fatal(err) }
@@ -53,7 +56,12 @@ func TestWALRotationIntentV1DurablePhaseProgression(t *testing.T) {
 func TestWALRotationIntentV1RejectsRegressionAndIdentityMutation(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
-	intent := testWALRotationIntentV1(t)
+	intent := testWALRotationIntentV1(t, dir)
+	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(dir, ".wal-rotation.lock"))
+	if err != nil { t.Fatal(err) }
+	defer func() {
+		if err := lock.release(); err != nil { t.Errorf("release WAL rotation lock: %v", err) }
+	}()
 	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
 
 	regressed := intent
