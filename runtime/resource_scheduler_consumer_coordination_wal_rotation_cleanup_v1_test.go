@@ -1016,7 +1016,7 @@ func TestRetireCompletedWALRotationCleanupV1HonorsCancellationBeforeUnlink(t *te
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	dir := t.TempDir()
-	store, intent, _ := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
 
 	// Construct the already-durable terminal state directly. This test is
 	// specifically about the cancellation boundary between the pre-unlink
@@ -1049,6 +1049,12 @@ func TestRetireCompletedWALRotationCleanupV1HonorsCancellationBeforeUnlink(t *te
 
 	removed := false
 	ops := defaultWALRotationCleanupRetirementOpsV1()
+	// Manifest identity is already established by this durable fixture. Avoid
+	// taking the independent cross-process Manifest lock: this test targets
+	// cancellation after the pre-unlink sync and before tombstone removal.
+	ops.loadManifest = func(context.Context) (ResourceRecoveryTaskConsumerWALManifestV1, error) {
+		return manifest, nil
+	}
 	ops.syncDir = func(string) error {
 		// The assertion is that cancellation observed after the pre-unlink
 		// durability boundary prevents unlink. Directory fsync itself is
