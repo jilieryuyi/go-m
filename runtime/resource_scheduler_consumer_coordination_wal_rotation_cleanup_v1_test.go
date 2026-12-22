@@ -311,11 +311,20 @@ func TestRunWALRotationCleanupV1HonorsLifecycleReadersAndRotationLock(t *testing
 		if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
 		ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
 		if err != nil { t.Fatal(err) }
-		lease, err := AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(dir)
-		if err != nil { t.Fatal(err) }
+
+		// ReaderCount's on-disk contract is the presence of an entry in the
+		// private reader-lease directory. Install that marker directly so this
+		// refusal test does not spend its package-wide timeout budget acquiring,
+		// syncing, and releasing a second real lock/lease.
+		readerDir := filepath.Join(dir, resourceRecoveryTaskConsumerWALReaderDirectoryV1)
+		if err := os.MkdirAll(readerDir, 0700); err != nil { t.Fatal(err) }
+		readerPath := filepath.Join(readerDir, "reader-test.lease")
+		if err := os.WriteFile(readerPath, []byte("pid=fixture\n"), 0600); err != nil { t.Fatal(err) }
+
 		err = RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store)
 		if !errors.Is(err, ErrResourceRecoveryTaskConsumerWALActiveReadersV1) { t.Fatalf("cleanup ignored active reader: %v", err) }
-		if err := lease.Release(); err != nil { t.Fatal(err) }
+		if _, err := os.Lstat(readerPath); err != nil { t.Fatalf("active reader marker was modified: %v", err) }
+		if err := os.Remove(readerPath); err != nil { t.Fatal(err) }
 		if _, err := os.Lstat(ownerPath); err != nil { t.Fatalf("active reader caused sidecar mutation: %v", err) }
 	})
 	t.Run("rotation lock", func(t *testing.T) {
