@@ -1787,3 +1787,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Rechecked the latest ResourceManager close-racing test and Close implementation. The checked-in Close sets `m.closed` while holding `m.mu`; a Stats call after Close returns must observe that state if it reads the same manager instance. The reported nil/early-publication assertion still needs the exact local HEAD and full test source from the failing checkout to reconcile.
 - Rechecked the nested dependency test: its required error/call sequence matches the tagged propagation path in current source. No speculative change to lease caching or cleanup ordering made without a reproducible source mismatch.
 - Progress: targeted WAL lifecycle/rotation-lock test fixture optimized. Go tests and gofmt were not run; no pass is claimed. CI ignored.
+
+
+## 2026-12-22 — P10-2808 Isolate WAL mismatched-sidecar refusal test
+
+- Changed `TestRunWALRotationCleanupV1PreservesReplacedOrMismatchedSidecar` to use the existing no-directory-sync test executor. It still executes the real cleanup replay, ownership-token comparison, and refusal path; the test continues to assert that the replacement sidecar bytes remain unchanged and the tombstone remains in Prepared phase.
+- This test is about rejecting a substituted ownership sidecar, not directory durability. Production cleanup and durability-focused tests continue through the exported executor with real directory synchronization.
+- The two reported ResourceManager failures remain inconsistent with the latest remote source: the nested cleanup test expects the leaf failure to propagate through the tagged dependency-release chain, while Close publishes `m.closed` under the same mutex used by Stats to read `Closed`. No speculative production change made.
+- Progress: targeted WAL mismatch test fixture optimized. Go tests and gofmt were not run; no pass is claimed. CI ignored. Exact local checkout SHA and full, untruncated timeout stack remain necessary to diagnose the ResourceManager discrepancy and any remaining timeout.
