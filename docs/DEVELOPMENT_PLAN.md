@@ -3485,3 +3485,13 @@
 - [ ] Run the two focused Manifest tests on Windows and Unix, then the full Runtime package.
 - [ ] Diagnose `TestWALReaderLeaseV1FenceAndGateOrdering` from an isolated run with complete goroutine stacks. The test body is short, but the supplied alarm stack is truncated before the blocking call; do not infer a lock-order defect without that frame.
 - Status: two deterministic fixes committed; reader-lease timeout unresolved pending complete stack and executable validation. CI results intentionally ignored.
+
+
+## P10-2763 — ResourceManager shutdown/recovery races and ResourcePool wait observer (2026-12-22)
+
+- [x] Make the test context's wait-observation signal idempotent so repeated Context.Done calls cannot panic.
+- [x] When bulk cleanup cannot acquire the lifecycle gate, report each currently creating/releasing entry as a deterministic busy result rather than returning an empty result slice.
+- [x] Treat a Close pass as successful when its only busy entries are the dependencies held by an in-flight dependency acquisition that has a provisional reservation and a creating primary pool entry; that acquisition observes the closed primary pool and rolls its resources back. Preserve unrelated busy and non-busy failures.
+- [x] Keep tests in existing ResourcePool and ResourceManager test files.
+- [ ] Run the three focused tests and the full Runtime package on Windows and Unix.
+- Status: targeted code/test fixes committed; executable validation pending. CI results intentionally ignored.
