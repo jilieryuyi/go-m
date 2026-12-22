@@ -389,7 +389,17 @@ func invokeMFunction(function Value, arguments []Value, context *EvaluationConte
 		return Value{}, ErrTypeMismatch
 	}
 	if closure, ok := callable.(*Closure); ok {
-		result, callErr := closure.InvokeWithContext(arguments, context)
+		// Stateful lazy operators defer cancellation until a successfully
+		// completed callback result has been committed. Use the matching
+		// closure boundary so cancellation raised by a nested native call does
+		// not abort the enclosing M callback after user code has already run.
+		var result Value
+		var callErr error
+		if context != nil && context.postCancellationDeferred() {
+			result, callErr = closure.invokeWithContextForCompletionBoundary(arguments, context)
+		} else {
+			result, callErr = closure.InvokeWithContext(arguments, context)
+		}
 		if callErr != nil {
 			return Value{}, callErr
 		}
