@@ -3132,3 +3132,11 @@
 - [x] Reuse existing candidate preflight and immutable size/SHA-256 verification; keep tests grouped in the existing Finalizer test file.
 - [ ] Add deterministic branch-specific regression coverage; run gofmt, focused Finalizer tests, Linux/non-Linux builds, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
 - Status: implementation committed; 2/4 checkpoints complete (50%). Regression verification and executable validation remain pending.
+
+
+## P10-2727 — Recover WAL disappearance at the final identity recheck (2026-12-22 update)
+
+- [x] Add a narrow injectable final-path `Lstat` seam while preserving the existing public/internal operation signature through a wrapper; default production behavior remains `os.Lstat`.
+- [x] Add deterministic regression `TestWALRetentionFinalizeV1RecoversSourceMovedAfterVerifiedReadBeforeIdentityRecheck`: move the verified inode into a quarantine directory exactly at the final recheck, return `ENOENT`, and assert verified recovery removes it and commits the intent.
+- [ ] Run gofmt, focused Finalizer tests, Linux/non-Linux builds, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
+- Status: implementation and deterministic regression committed; 3/4 checkpoints complete (75%). Executable validation remains pending.
