@@ -5016,3 +5016,13 @@
 - [ ] After a stage is identified, add a focused regression/fix in the existing `runtime/resource_scheduler_consumer_coordination_wal_rotation_intent_v1_test.go` and existing M Group/TransformRows test files. No new per-case test files.
 - [ ] Run the focused Windows subtests, both callback tests, then `go test ./... -count=1 -v -timeout 10s` locally. No local Go runner is available in this session; no pass is claimed. Ignore CI.
 - Status: investigation only; no production or test code changed. Six failures remain per latest report. The `create` sentinel branch itself is synchronous; the timeout must be localized among preceding fixture/setup or teardown operations before changing production locking or persistence code.
+
+
+## P10-2940 — Isolate reconciliation conflict-test fixture from platform durability (2026-12-22)
+
+- [x] Refresh latest report: six failures remain; Group and nested TransformRows callback replay are unchanged; the visible WAL timeout moved to `TestWALRotationReconciliationV1RejectsImpossiblePhaseAndManifestPair`.
+- [x] Trace the exact subtest. Its fixture called `OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1`, which performs production initialization under a real on-disk lock and a platform directory durability barrier before the test reaches the intended impossible phase/Manifest assertion.
+- [x] Replace only the reconciliation test fixture's store construction with explicit deterministic directory-sync callbacks. Keep actual temp-file creation, file Sync, Lstat identity checks, Rename, Manifest reads/writes, and lock acquisition/release in place. This test is a reconciliation state-machine test, not a platform directory-fsync test.
+- [ ] Run the focused reconciliation test and the complete Windows suite to verify the fixture change. This session has no local Go runner; no test pass is claimed.
+- [ ] Continue exact callback-expression thunk ownership tracing for Group and nested TransformRows. Do not broaden cancellation deferral to arbitrary lazy fields or arguments.
+- Status: one targeted test-fixture change committed; callback failures remain unresolved. CI ignored.
