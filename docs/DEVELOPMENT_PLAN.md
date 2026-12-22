@@ -3234,3 +3234,12 @@
 - [x] Keep tests in runtime/resource_manager_test.go; no new test files.
 - [ ] Run gofmt and the focused ResourceManager Close/recovery tests, then the full Go test command locally. CI results are intentionally ignored.
 - Status: source and regression-fixture corrections committed; local executable validation remains pending.
+
+
+## P10-2736 — Remove quadratic work from deep generic mismatch regression (2026-12-22)
+
+- [x] Identify the 20,000-level mismatch-path regression's expected-value construction as quadratic: repeated `want +=` copies the growing string on every iteration.
+- [x] Replace the loop with `strings.Repeat` plus `strings.TrimSuffix`, keeping the same exact expected path while making test setup linear.
+- [x] Reuse `semantic/type_unify_graph_test.go`; no new test file.
+- [ ] Run gofmt and the focused `TestGenericConstraintMismatchPathHandlesDeepTypes` test, then the full Go test command locally. CI results are intentionally ignored.
+- Status: test-only performance correction committed; executable validation remains pending.

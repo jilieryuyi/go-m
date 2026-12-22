@@ -1548,3 +1548,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Limited same-pass retries to busy pools whose blockers may have been cleared by cross-pool progress; cleanup-only failures remain for a later explicit Close.
 - Fixed two existing cross-pool regression fixtures to establish failed-cleanup state before shutdown. No test files were added.
 - Local formatting and Go test execution remain pending; CI results are excluded from acceptance.
+
+
+## 2026-12-22 — P10-2736 deep generic mismatch test timeout
+
+- Removed quadratic expected-string construction from the 20,000-level generic mismatch-path test. `strings.Repeat` plus `strings.TrimSuffix` preserves the expected path without repeatedly copying the accumulated string.
+- Reused the existing semantic test file; no new test file.
+- The cross-pool ResourceManager test fixture correction is already present in main commit `fd3daea`. The reported busy result does not match that fixture's current source; ensure the local checkout includes this commit. The supplied truncated timeout stack is insufficient to diagnose an additional ResourceManager deadlock.
+- Local test execution remains pending; CI results are excluded from acceptance.

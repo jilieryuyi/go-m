@@ -2079,3 +2079,11 @@
 - Refined retry passes to retry only pools whose errors include ErrResourcePoolBusy after cross-pool progress. Cleanup-only failures remain recorded and retryable on the next Close rather than being immediately invoked again.
 - Corrected the two cross-pool regression fixtures so the trigger pool contains an actual failed-cleanup entry before Close; its retry callback then releases the lease in the other pool. Tests remain in the existing resource_manager_test.go.
 - Local gofmt and Go tests were not executable in this GitHub editing session; no test pass is claimed. CI results are intentionally ignored.
+
+
+## 2026-12-22 — P10-2736 deep generic mismatch test timeout
+
+- The deep mismatch-path test builds a 20,000-segment expected string with repeated concatenation, producing quadratic copying unrelated to the implementation under test. Replaced this with `strings.Repeat` and `strings.TrimSuffix` while preserving the exact expected value.
+- Kept the change in the existing `semantic/type_unify_graph_test.go`; no new test file.
+- The ResourceManager cross-pool fixtures were already corrected on main in P10-2735 (`fd3daea`). The reported `a-pool`/`b-pool` result is inconsistent with the committed fixture, which releases the trigger lease before Close; verify the local checkout includes `fd3daea` before interpreting that failure as a current-source regression. The truncated timeout does not include enough goroutine frames to identify a further runtime deadlock.
+- Local gofmt and Go tests were not executable in this GitHub editing session; no test pass is claimed. CI results are intentionally ignored.

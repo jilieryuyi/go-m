@@ -3,6 +3,7 @@ package semantic
 import (
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -263,11 +264,7 @@ func TestGenericConstraintMismatchPathHandlesDeepTypes(t *testing.T) {
 		right = Type{Kind: TypeList, Item: &r}
 	}
 	path := genericConstraintMismatchPath(left, right)
-	want := ""
-	for i := 0; i < depth; i++ {
-		if want != "" { want += "." }
-		want += "item"
-	}
+	want := strings.TrimSuffix(strings.Repeat("item.", depth), ".")
 	if path != want {
 		t.Fatalf("constraint mismatch path length = %d, want %d", len(path), len(want))
 	}
