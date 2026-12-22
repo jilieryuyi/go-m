@@ -554,7 +554,10 @@ func TestWALRetentionFinalizeV1RecoversInjectedUnlinkAndDirectorySyncFailures(t 
 				if failurePoint == "directory sync" {
 					return errors.New("injected directory sync failure")
 				}
-				return syncResourceRecoveryTaskConsumerWALDirectoryV1(path)
+				// This test exercises retry state transitions, not platform
+				// directory-fsync behavior. Dedicated durability tests cover
+				// the real filesystem sync implementation.
+				return nil
 			}
 			var retirementOps []func(string, os.FileInfo, func(string) error) error
 			if failurePoint == "directory retirement operation" {
@@ -625,7 +628,9 @@ func TestWALRetentionFinalizeV1RecoversInjectedUnlinkAndDirectorySyncFailures(t 
 			// and commit the exact same immutable transaction.
 			store, err = OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(manifestPath)
 			if err != nil { t.Fatal(err) }
-			if err := FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(ctx, dir, store); err != nil {
+			if err := finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1(
+				ctx, dir, store, os.Rename, os.Remove, func(string) error { return nil },
+			); err != nil {
 				t.Fatalf("restart retry failed: %v", err)
 			}
 			persisted, err = LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir)
