@@ -758,6 +758,7 @@ func TestRetireCompletedWALRotationCleanupV1ConvergesAcrossProcesses(t *testing.
 	// Start from a fully validated terminal tombstone. This test targets
 	// cross-process retirement serialization, not the earlier Prepare and
 	// SidecarRemoved transitions (covered by the cleanup state-machine tests).
+	activeCreationToken := intent.ActiveCreationToken
 	record := ResourceRecoveryTaskConsumerWALRotationCleanupV1{
 		Version: walRotationCleanupRecordVersionV1,
 		RotationID: intent.RotationID,
