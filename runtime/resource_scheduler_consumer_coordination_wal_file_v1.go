@@ -189,7 +189,7 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) loadOrCreateIdentityLocked() err
 		}
 		if openedInfo.Size() > resourceRecoveryTaskConsumerWALIdentityMaxBytesV1 {
 			_ = file.Close()
-			return fmt.Errorf("WAL identity sidecar exceeds maximum size of %d bytes", resourceRecoveryTaskConsumerWALIdentityMaxBytesV1)
+			return fmt.Errorf("WAL identity sidecar is malformed: exceeds maximum size of %d bytes", resourceRecoveryTaskConsumerWALIdentityMaxBytesV1)
 		}
 		if err := file.Chmod(0600); err != nil { _ = file.Close(); return fmt.Errorf("secure WAL identity sidecar: %w", err) }
 		// The descriptor may grow after Stat. Read one byte beyond the exact
@@ -200,7 +200,7 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) loadOrCreateIdentityLocked() err
 		if closeErr != nil { return fmt.Errorf("close WAL identity sidecar: %w", closeErr) }
 		if err := validateResourceRecoveryTaskConsumerWALIdentityPathV1(identityPath, openedInfo); err != nil { return err }
 		if int64(len(data)) > resourceRecoveryTaskConsumerWALIdentityMaxBytesV1 {
-			return fmt.Errorf("WAL identity sidecar exceeds maximum size of %d bytes", resourceRecoveryTaskConsumerWALIdentityMaxBytesV1)
+			return fmt.Errorf("WAL identity sidecar is malformed: exceeds maximum size of %d bytes", resourceRecoveryTaskConsumerWALIdentityMaxBytesV1)
 		}
 		if len(data) != int(resourceRecoveryTaskConsumerWALIdentityMaxBytesV1) || data[len(data)-1] != '\n' {
 			return fmt.Errorf("WAL identity sidecar is malformed")

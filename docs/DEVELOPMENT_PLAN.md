@@ -3534,3 +3534,12 @@
 - [ ] Obtain the complete goroutine dump from an isolated run of the Rotation test and execute both retention tests on the same Windows filesystem before changing identity semantics.
 - [ ] Run gofmt and focused tests; no Go execution environment is available in this session.
 - Status: stale test reference removed and static source consistency checked; runtime reproduction pending (4/6, 67%). CI results intentionally ignored.
+
+
+## P10-2784 — WAL sidecar error classification, lock race fixture, and manifest rename fault isolation (2026-12-22)
+
+- [x] Keep the 65-byte canonical identity limit and bounded read; classify overlong identity sidecars as malformed while retaining the explicit size-limit detail.
+- [x] Repair the lock cleanup race fixture: first `lstat` models the absent preflight path; the subsequent cleanup-time `lstat` models the substituted inode. This exercises chmod failure plus lost-ownership handling without weakening production preflight.
+- [x] Scope Manifest `rename` fault injection to the publication destination only. Temp-file quarantine cleanup now uses real `os.Rename`, isolating publication failure from cleanup mechanics.
+- [ ] Run the three focused tests and Runtime package with an appropriate timeout; inspect a complete goroutine dump if the isolated Manifest rename subtest still stalls.
+- Status: source and fixture corrections committed; runtime validation pending (4/5, 80%).

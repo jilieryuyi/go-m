@@ -662,7 +662,16 @@ func TestWALManifestV1AtomicWriterPreRenameFaultsPreserveCommittedSnapshot(t *te
 				file, createErr := os.CreateTemp(dir, pattern); if createErr != nil { return nil, createErr }
 				return failingWALManifestTempFileV1{resourceRecoveryTaskConsumerWALManifestTempFileV1:file, stage:stage, failure:wantErr}, nil
 			}
-			if stage == "rename" { store.renameFile = func(string, string) error { return wantErr } }
+			if stage == "rename" {
+				store.renameFile = func(oldPath, newPath string) error {
+					if filepath.Clean(newPath) == filepath.Clean(path) {
+						return wantErr
+					}
+					// Inject only publication failure; allow independent temp
+					// quarantine cleanup to use the real filesystem rename.
+					return os.Rename(oldPath, newPath)
+				}
+			}
 			next := initial; next.Generation++
 			err = store.CompareAndSwap(ctx, initial.Generation, next)
 			if err == nil { t.Fatal("injected pre-rename failure was ignored") }

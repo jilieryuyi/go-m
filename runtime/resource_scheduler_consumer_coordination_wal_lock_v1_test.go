@@ -417,7 +417,16 @@ func TestWALCoordinationLockV1AcquireDoesNotRemoveReplacedPathDuringCleanup(t *t
 		}
 		return &injectedWALLockFileV1{file: file, chmodErr: createErr}, nil
 	}
-	ops.lstat = func(string) (os.FileInfo, error) { return replacementInfo, nil }
+	var lstatCalls int
+	ops.lstat = func(string) (os.FileInfo, error) {
+		lstatCalls++
+		if lstatCalls == 1 {
+			// Acquisition preflight observes absence; cleanup revalidation
+			// observes the replacement installed after the injected failure.
+			return nil, os.ErrNotExist
+		}
+		return replacementInfo, nil
+	}
 	ops.remove = func(string) error {
 		removeCalls++
 		return nil

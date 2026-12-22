@@ -2517,3 +2517,13 @@
 - Rechecked `TestRunWALRotationCleanupV1RejectsManifestMismatchWithoutMutation`: it contains no wait or goroutine; executor acquires retention fence, reader gate, and rotation lock before reading tombstone and Manifest. The supplied stack is truncated before showing the blocked goroutine, so timeout origin remains unproven.
 - Validation limitation: no local Go toolchain/command runner in this session. `gofmt`, focused Windows/Unix tests, isolated Rotation test, and full `go test ./...` remain unexecuted. CI results intentionally ignored.
 - P10-2783: stale reference correction and static consistency review complete; runtime validation pending (4/6, 67%).
+
+
+## 2026-12-22 — P10-2784 WAL sidecar error classification, lock race fixture, and manifest rename fault isolation
+
+- Overlong WAL identity sidecars still fail closed at the 65-byte limit and remain unmodified, but now return an error containing `malformed` and the size-limit detail.
+- Corrected the lock cleanup race test seam: initial preflight returns `os.ErrNotExist`; cleanup revalidation returns the replacement inode. This reaches the injected chmod failure and verifies no replacement unlink.
+- Corrected Manifest `rename` injection to fail only when the destination is the committed Manifest path; quarantine cleanup renames use `os.Rename`.
+- The truncated 10-second timeout stack does not identify a blocked goroutine. Isolated execution with a full dump is still required before changing lock behavior.
+- No Go toolchain/runner is available in this session; gofmt, focused tests, and package/full-suite runs remain unexecuted. CI results intentionally ignored.
+- P10-2784: source/fixture corrections complete; runtime verification pending (4/5, 80%).
