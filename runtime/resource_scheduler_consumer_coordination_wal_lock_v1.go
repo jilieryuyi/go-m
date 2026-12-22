@@ -65,6 +65,15 @@ func acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(path string, ops fi
 		gateHeld = false
 		return gateRelease()
 	}
+	// Fast-path an existing pathname before O_EXCL. On Windows, opening an
+	// already-held lock can surface a sharing/permission error instead of
+	// os.ErrExist; callers need stable contention classification and must not
+	// wait behind the existing owner's handle.
+	if _, statErr := ops.lstat(path); statErr == nil {
+		return nil, errors.Join(&os.PathError{Op: "open", Path: path, Err: os.ErrExist}, releaseGate())
+	} else if !errors.Is(statErr, os.ErrNotExist) {
+		return nil, errors.Join(fmt.Errorf("inspect WAL coordination lock path: %w", statErr), releaseGate())
+	}
 	file, err := ops.openFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil { return nil, errors.Join(err, releaseGate()) }
 	lock := &fileResourceRecoveryTaskConsumerWALLockV1{path: path, file: file, ops: ops}
