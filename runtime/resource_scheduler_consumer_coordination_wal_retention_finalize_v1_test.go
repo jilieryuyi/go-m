@@ -2337,3 +2337,74 @@ func TestWALRetentionFinalizeV1RecoversSourceMovedAfterVerifiedReadBeforeIdentit
 		}
 	}
 }
+
+
+func TestWALRetentionFinalizeV1RejectsUnaccountedSourceDisappearanceAtIdentityRecheck(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	data, err := MarshalResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{
+		Sequence: 1, Payload: []byte("unaccounted source disappearance must not commit"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "recheck-unaccounted", FileName: "recheck-unaccounted.wal",
+		FirstSequence: 1, LastSequence: 1, FrameCount: 1,
+		ByteSize: uint64(len(data)), SHA256: sha256.Sum256(data), SealedAt: now,
+	}
+	writeRetentionSegmentForFinalizeTestV1(t, dir, segment, data)
+	manifest := NewResourceRecoveryTaskConsumerWALManifestV1()
+	manifest.Generation = 2
+	if err := store.persist(manifest); err != nil {
+		t.Fatal(err)
+	}
+	intent := ResourceRecoveryTaskConsumerWALRetentionIntentV1{
+		Version: resourceRecoveryTaskConsumerWALRetentionIntentVersionV1,
+		RetentionID: "ret-recheck-unaccounted",
+		Phase: ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1,
+		StreamID: "stream", SourceManifestGeneration: 1, TargetManifestGeneration: 2,
+		CheckpointThroughSequence: 1, CheckpointRevision: 4, SnapshotRevision: 5,
+		ProofHash: [32]byte{10}, Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{segment},
+		CreatedAt: now, UpdatedAt: now,
+	}
+	if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir, intent); err != nil {
+		t.Fatal(err)
+	}
+
+	sourcePath := filepath.Join(dir, segment.FileName)
+	var recheckCalls int
+	injectedLstat := func(path string) (os.FileInfo, error) {
+		if filepath.Clean(path) == filepath.Clean(sourcePath) {
+			recheckCalls++
+			if recheckCalls == 1 {
+				if err := os.Remove(sourcePath); err != nil {
+					t.Fatalf("simulate unaccounted source disappearance: %v", err)
+				}
+				return nil, os.ErrNotExist
+			}
+		}
+		return os.Lstat(path)
+	}
+	err = finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsAndLstatV1(
+		ctx, dir, store, os.Rename, os.Remove, func(string) error { return nil }, nil, injectedLstat,
+	)
+	if err == nil || !strings.Contains(err.Error(), "without a recoverable quarantine candidate") {
+		t.Fatalf("unaccounted source disappearance must stop finalization, got %v", err)
+	}
+	if recheckCalls != 1 {
+		t.Fatalf("injected final source recheck calls=%d, want exactly one", recheckCalls)
+	}
+	got, err := LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Phase != ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1 {
+		t.Fatalf("unaccounted disappearance advanced intent phase to %q", got.Phase)
+	}
+}
