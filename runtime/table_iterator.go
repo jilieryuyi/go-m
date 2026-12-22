@@ -810,11 +810,13 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 			keep = it.pendingKeep
 		}
 		for i := it.predicateCursor; !it.hasPendingKeep && i < len(it.predicates); i++ {
+			restoreCompletion := context.deferPostCancellationForCallback()
 			result, entered, invokeErr := invokeTableIteratorCallbackWithEntry(it.predicates[i], row, context, "Table.SelectRows predicate")
 			if entered && it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
 			}
 			if invokeErr != nil {
+				restoreCompletion()
 				wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr)
 				if isTransientEvaluationError(invokeErr) {
 					return Value{}, false, wrapped
@@ -823,10 +825,12 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 			}
 			value, valid := result.Logical()
 			if !valid {
+				restoreCompletion()
 				return Value{}, false, it.finish(fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.indexes[i], ErrTypeMismatch))
 			}
 			it.indexes[i]++
 			it.predicateCursor = i + 1
+			restoreCompletion()
 			if !value {
 				keep = false
 				it.pendingKeep = false
@@ -1034,11 +1038,13 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 			keep = it.pendingKeep
 		}
 		for i := it.predicateCursor; !it.hasPendingKeep && i < len(it.predicates); i++ {
+			restoreCompletion := context.deferPostCancellationForCallback()
 			result, entered, invokeErr := invokeTableIteratorCallbackWithEntry(it.predicates[i], projected, context, "Table.SelectRows projected predicate")
 			if entered && it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
 			}
 			if invokeErr != nil {
+				restoreCompletion()
 				wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr)
 				if isTransientEvaluationError(invokeErr) {
 					return Value{}, false, wrapped
@@ -1047,10 +1053,12 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 			}
 			value, valid := result.Logical()
 			if !valid {
+				restoreCompletion()
 				return Value{}, false, it.fail(fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.indexes[i], ErrTypeMismatch))
 			}
 			it.indexes[i]++
 			it.predicateCursor = i + 1
+			restoreCompletion()
 			if !value {
 				keep = false
 				it.pendingKeep = false
@@ -1240,11 +1248,13 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 			keep = it.pendingKeep
 		}
 		for i := it.predicateCursor; !it.hasPendingKeep && i < len(it.predicates); i++ {
+			restoreCompletion := context.deferPostCancellationForCallback()
 			result, entered, invokeErr := invokeTableIteratorCallbackWithEntry(it.predicates[i], row, context, "Table.SelectRows predicate")
 			if entered && it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
 			}
 			if invokeErr != nil {
+				restoreCompletion()
 				wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr)
 				if isTransientEvaluationError(invokeErr) {
 					return Value{}, false, wrapped
@@ -1253,10 +1263,12 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 			}
 			value, valid := result.Logical()
 			if !valid {
+				restoreCompletion()
 				return Value{}, false, it.finish(fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.indexes[i], ErrTypeMismatch))
 			}
 			it.indexes[i]++
 			it.predicateCursor = i + 1
+			restoreCompletion()
 			if !value {
 				keep = false
 				it.pendingKeep = false
