@@ -129,10 +129,13 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 			// observes cancellation. Defer the post-callback cancellation check
 			// so a completed transformation is not replayed on retry, the same
 			// way List.Generate publishes its computed state.
+			// Keep cancellation deferred through publication into pendingResult;
+			// the callback may return a lazy row whose inner iterator has already
+			// committed work that must not be replayed on the next ListItem.
 			restoreCompletion := callCtx.deferPostCancellationForCallback()
 			result, transformErr := invokeMFunctionWithBudgetedArg(transform, *pendingRow, callCtx, "Table.TransformRows")
-			restoreCompletion()
 			if transformErr != nil {
+				restoreCompletion()
 				// Host cancellation takes precedence over a simultaneous ordinary
 				// callback error. Keep the pending row for a fresh-context retry.
 				if contextErr := callCtx.HostContext().Err(); contextErr != nil {
@@ -149,6 +152,7 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 			}
 			pendingResult = result
 			hasPendingResult = true
+			restoreCompletion()
 		}
 		// A callback may return a valid value while canceling its caller.
 		// Retain the completed result so retry publishes it without invoking
