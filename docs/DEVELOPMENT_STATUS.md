@@ -2010,3 +2010,10 @@
 - The path now rechecks the original source with `Lstat`; only confirmed source absence, successful temporary-directory cleanup, and successful WAL-root sync produce an idempotent no-op. Source-inspection failures are joined with the rename/cleanup/sync diagnostics.
 - Expanded `TestWALRetentionFailedQuarantineRenameSyncsRootAfterCleanupV1` in the existing Finalizer test file to cover source-present ENOENT rejection, source-absent idempotent retry, and root-sync failure combinations. No new test file.
 - Commits: `6ccfaf6` implementation; `9cd4708` regression. P10-2726: 3/4 (75%). gofmt, focused tests, Linux/non-Linux compilation, full tests, Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain unverified.
+
+
+## 2026-12-22 — P10-2727 recover WAL disappearance at final identity recheck
+
+- Found a TOCTOU gap: after verified WAL content read, the source is re-Lstat'ed before quarantine. If it vanished in this interval, the old branch silently continued without checking whether the inode had instead moved into quarantine.
+- The recheck ENOENT branch now invokes `recoverQuarantinedWALRetentionSegmentV1`, which preflights candidate ambiguity and verifies quarantined content against immutable size and SHA-256. Recovery errors stop finalization.
+- Commit: `3439a60`. P10-2727: 2/4 (50%). Deterministic branch-specific regression and executable tests/CI remain pending.
