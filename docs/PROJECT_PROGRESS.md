@@ -1578,3 +1578,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Updated the manifest temp substitution test double to close the owned temp handle before pathname rename and to make its follow-up Close idempotent. This preserves the intended replacement-race coverage on Windows, where renaming an open temp file may fail with a sharing violation.
 - Diagnosed `TestWALReaderLeaseV1MultipleProcessesBlockRetention`: six helper processes plus a 20-second readiness deadline cannot be validated under `go test -timeout 10s`; the observed 3s test runtime at alarm is consistent with the package-wide timer and does not independently prove a lock hang. Rerun with `-timeout 60s` or higher.
 - Changes are in the existing manifest implementation/test files; no new test files. Local formatting/tests unavailable in this session; no success claimed. CI results ignored.
+
+## 2026-12-22 — P10-2749 retention-intent quarantine portability
+
+- Changed both quarantine substitution regressions to avoid renaming directories: the rename-failure test replaces an empty quarantine directory pathname with a regular file; the post-move test moves the owned quarantined file to a preserved sibling, replaces the emptied directory pathname, and verifies refusal plus byte preservation.
+- This avoids Windows-specific directory rename/symlink privilege behavior while preserving the tested security invariant: cleanup must not delete or follow a substituted quarantine pathname.
+- TestRetireCompletedWALRotationCleanupV1RequiresSidecarRemovedAndExactManifest/completed_exact_manifest is shown at 0s when the package-wide 10s alarm fires; this is insufficient to conclude that the test deadlocks. Isolate the retirement test and run with -timeout 60s or greater.
+- Change committed in the existing retention-intent test file only. Local gofmt/test execution unavailable; no pass claimed. CI results intentionally ignored.
