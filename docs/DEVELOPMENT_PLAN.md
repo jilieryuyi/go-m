@@ -4628,3 +4628,15 @@
 - [ ] Instrument or isolate the active-reader test's real filesystem stages (reader lease acquisition, retention fence, reader gate, ReaderCount, deferred lock/lease release). Current stack is truncated before the blocked frame; Windows writer gate is a no-op, but lock-file and directory filesystem operations remain real.
 - [ ] Run the three focused tests on Windows and the full requested Go command after changes. No local Go workspace is available in this session; no production code fix or passing test is claimed. Ignore CI.
 - Status: 3/6 checkpoints complete (50%); platform gate and test intent verified; exact replay/blocked frames remain unproven.
+
+
+## P10-2905 — Follow-up on M-source replay and intent-clear/open timeout (2026-12-22)
+
+- [x] Re-read the exact `ClearCommitted...PostUnlinkFailuresAreDurabilityUncertain` subtest. Its injected `openDir` returns immediately for stage `open`; the actual code reaches it only after intent load, manifest load/validation, optional tombstone preparation, and unlink. The timeout therefore cannot be attributed to the injected open callback without a complete stack.
+- [x] Confirmed the fixture initializes and updates the manifest through `store.Load` and `store.CompareAndSwap`; both acquire the manifest's on-disk `.lock` directory using `context.Background()` in the current test. The manifest lock acquisition retries existing lock directories until its context ends. This is a concrete possible hang boundary, not yet a proven cause.
+- [x] Re-read `Thunk.Force`: a canceled owner leaves the thunk pending unless the evaluation context has post-cancellation deferral active at publication. TransformColumns defers cancellation while materializing `pendingRow.FieldsWithContext`, then commits `fieldsReady`; the repeated callback implies that the exact thunk/row identity or completion boundary differs from the apparent retained iterator state.
+- [ ] Trace manifest lock directory ownership/release on Windows across fixture setup and determine whether `.lock` remains after `OpenStore`, `Load`, or `CompareAndSwap`. Add a bounded test context and stage-specific failure diagnostics only after identifying the exact operation.
+- [ ] Trace the lazy record field representation used by Table.FromRows and TransformColumns to identify why the transformed cell thunk is forced twice despite retained row/field cursor state.
+- [ ] Trace nested Expand's amount thunk identity across the Expand cancellation and Filter cancellation boundaries; ensure an interrupted force is retryable while a completed predicate remains committed.
+- [ ] Run focused Windows tests and `go test ./... -count=1 -v -timeout 10s`; no local Go workspace is available here, so no test result or production fix is claimed. Ignore CI.
+- Status: 3/6 checkpoints complete (50%); exact blocking operation and thunk identity transition remain unproven.
