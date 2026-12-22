@@ -3753,3 +3753,13 @@
 - [ ] Run gofmt and the three focused tests, then go test ./runtime -count=1 -timeout 2m and go test ./... -count=1 -timeout 5m against the resulting exact main SHA. This GitHub editing session has no local Go command runner; execution is not claimed.
 - [ ] If the ResourceManager failures recur, capture the failing workspace SHA and exact source at the reported line numbers. If WAL retirement still times out in isolation, capture the complete goroutine dump before changing lock behavior.
 - Status: source reconciliation and WAL fixture optimization committed; executable validation pending (4/6, 67%). CI results intentionally ignored per request.
+
+## P10-2821 — WAL retirement replay fixture cost and ResourceManager report reconciliation (2026-12-22)
+
+- [x] Inspect the current main ResourceManager validation fixture and implementation. The test explicitly sets dependencyCommitted=true for alpha/a and beta/b before Validate; the reported missing committed-owner diagnostic cannot arise from that exact fixture/source pair.
+- [x] Inspect the current main Close/Stats ordering. Close publishes m.closed=true under m.mu before pool shutdown; Stats refreshes Closed after pool snapshots. The reported nil-return-before-publication assertion is inconsistent with the fetched source. Do not weaken graph validation or alter lifecycle publication speculatively.
+- [x] Optimize TestRetireCompletedWALRotationCleanupV1IsIdempotentAfterDurableRemoval in the existing WAL cleanup test file. Build the validated SidecarRemoved tombstone and absent ownership-sidecar state directly, avoiding the unrelated prepare/executor lifecycle pass.
+- [x] Preserve the test's important behavior: call the real retirement function twice under retention fence, reader gate, and rotation lock; verify the tombstone is removed after the first durable retirement and the authoritative Manifest digest remains unchanged after replay.
+- [ ] Run gofmt and the focused idempotent-retirement test, then the two ResourceManager tests and full WAL cleanup test file with isolated timeouts. This GitHub editing session has no local Go command runner; execution is not claimed. CI ignored per request.
+- [ ] If ResourceManager failures persist, compare the failing workspace HEAD, dirty status, and exact test/source around reported lines with the current main snapshot before changing production code.
+- Status: WAL replay fixture optimization committed; ResourceManager source reconciliation complete; executable validation and exact-workspace reproduction pending (4/6, 67%).
