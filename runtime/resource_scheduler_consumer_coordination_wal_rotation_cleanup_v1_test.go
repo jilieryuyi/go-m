@@ -503,8 +503,25 @@ func TestRetireCompletedWALRotationCleanupV1RequiresSidecarRemovedAndExactManife
 	t.Run("completed exact manifest", func(t *testing.T) {
 		dir := t.TempDir()
 		store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-		if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
-		if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil { t.Fatal(err) }
+		// Retirement validates the already-completed on-disk state; the
+		// executor's Prepared -> SidecarRemoved transition is covered by its
+		// dedicated tests above. Build that final logical snapshot directly to
+		// avoid repeating unrelated executor locks and directory syncs here.
+		record := ResourceRecoveryTaskConsumerWALRotationCleanupV1{
+			Version: walRotationCleanupRecordVersionV1,
+			RotationID: intent.RotationID,
+			Phase: ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1,
+			TargetGeneration: intent.TargetGeneration,
+			ActiveFileName: intent.NextActiveFileName,
+			ActiveCreationToken: intent.ActiveCreationToken,
+			TargetManifestHash: intent.TargetManifestHash,
+		}
+		recordData, err := json.Marshal(record)
+		if err != nil { t.Fatal(err) }
+		if err := os.WriteFile(walRotationCleanupRecordPathV1(dir), recordData, 0600); err != nil { t.Fatal(err) }
+		ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+		if err != nil { t.Fatal(err) }
+		if err := os.Remove(ownerPath); err != nil { t.Fatal(err) }
 		fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
 		if err != nil { t.Fatal(err) }
 		defer fence.release()
