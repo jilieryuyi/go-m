@@ -3028,3 +3028,12 @@
 - [x] Add a colocated recovery regression proving directory-retirement failures are injectable and retry succeeds through the platform adapter.
 - [ ] Run gofmt, compile, focused WAL tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair all actionable failures.
 - Status update: Finalizer operation seam and platform adapters are wired; executable validation remains pending.
+
+
+## P10-2719 follow-up — pinned-parent durability integration (2026-12-22)
+
+- [x] Ensure the Linux finalizer adapter performs the injected sync barrier and then synchronizes the already-open parent descriptor; pathname replacement after open can no longer redirect the authoritative durability sync.
+- [x] Propagate parent-handle close errors from the Linux adapter.
+- [x] Add a Linux regression that renames/replaces the parent pathname during the injected barrier and verifies retirement occurred in the pinned original parent while the replacement remains untouched.
+- [ ] Validate gofmt, Linux/non-Linux builds, focused WAL tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: pinned-parent sync correction and regression committed; runner currently pending with no jobs exposed.
