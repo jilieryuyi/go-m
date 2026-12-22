@@ -1964,8 +1964,10 @@ func (f *replacePathOnWALManifestTempSyncV1) Sync() error {
 		return err
 	}
 	f.closed = true
-	owned := f.name + ".owned"
-	if err := os.Rename(f.name, owned); err != nil {
+	// Closing first avoids Windows sharing violations. Remove and recreate
+	// the pathname rather than renaming a just-closed temp file; this fixture
+	// exercises identity substitution, not rename semantics.
+	if err := os.Remove(f.name); err != nil {
 		return err
 	}
 	return os.WriteFile(f.name, f.replacement, 0600)
