@@ -533,3 +533,73 @@ func TestWALDirectoryHandleJoinsUnlockFailureWithRetirementSyncErrorV1(t *testin
 		t.Fatalf("directory unlink should remain visible after sync failure: %v", statErr)
 	}
 }
+
+
+func TestWALDirectoryRetirementRetriesPinnedParentSyncWhenChildIsAlreadyAbsentV1(t *testing.T) {
+	parent := t.TempDir()
+	child := filepath.Join(parent, "quarantine")
+	if err := os.Mkdir(child, 0700); err != nil {
+		t.Fatal(err)
+	}
+	expected, err := os.Lstat(child)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(child); err != nil {
+		t.Fatal(err)
+	}
+
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer handle.close()
+
+	syncCalls := 0
+	syncErr := errors.New("injected retry parent sync failure")
+	err = handle.removeEmptyDirectoryWithSync("quarantine", expected, func() error {
+		syncCalls++
+		return syncErr
+	})
+	if !errors.Is(err, syncErr) {
+		t.Fatalf("expected retry sync error, got %v", err)
+	}
+	if syncCalls != 1 {
+		t.Fatalf("expected one retry sync attempt, got %d", syncCalls)
+	}
+
+	err = handle.removeEmptyDirectoryWithSync("quarantine", expected, func() error {
+		syncCalls++
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("retry after already-absent quarantine directory: %v", err)
+	}
+	if syncCalls != 2 {
+		t.Fatalf("expected second pinned-parent sync attempt, got %d", syncCalls)
+	}
+}
+
+func TestWALDirectoryRetirementRejectsMissingSyncOperationBeforeMutationV1(t *testing.T) {
+	parent := t.TempDir()
+	child := filepath.Join(parent, "quarantine")
+	if err := os.Mkdir(child, 0700); err != nil {
+		t.Fatal(err)
+	}
+	expected, err := os.Lstat(child)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer handle.close()
+
+	if err := handle.removeEmptyDirectoryWithSync("quarantine", expected, nil); err == nil {
+		t.Fatal("accepted a nil parent sync operation")
+	}
+	if info, err := os.Lstat(child); err != nil || !os.SameFile(expected, info) {
+		t.Fatalf("nil sync operation must be rejected before mutation: info=%v err=%v", info, err)
+	}
+}
