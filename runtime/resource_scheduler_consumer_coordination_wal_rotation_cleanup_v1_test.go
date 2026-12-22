@@ -762,7 +762,9 @@ func TestWALCleanupRetirementSubprocessHelperV1(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 	defer lock.release()
-	if err := retireCompletedWALRotationCleanupUnderLifecycleLocksV1(ctx, dir, store); err != nil {
+	retirementOps := defaultWALRotationCleanupRetirementOpsV1()
+	retirementOps.syncDir = func(string) error { return nil }
+	if err := retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, retirementOps); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -859,11 +861,11 @@ func TestRetireCompletedWALRotationCleanupV1ConvergesAcrossProcesses(t *testing.
 	fence, err := acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(filepath.Join(dir, ".wal-retention.lock"), lockOps)
 	if err != nil { t.Fatalf("parent acquire retention fence: %v", err) }
 	gateLock, err := acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(filepath.Join(dir, resourceRecoveryTaskConsumerWALReaderGateV1), lockOps)
-	gate := &FileResourceRecoveryTaskConsumerWALReaderGateV1{directory: dir, lock: gateLock}
 	if err != nil {
 		_ = fence.release()
 		t.Fatalf("parent acquire reader gate: %v", err)
 	}
+	gate := &FileResourceRecoveryTaskConsumerWALReaderGateV1{directory: dir, lock: gateLock}
 	if count, countErr := gate.ReaderCount(); countErr != nil || count != 0 {
 		_ = gate.Release()
 		_ = fence.release()
@@ -875,7 +877,9 @@ func TestRetireCompletedWALRotationCleanupV1ConvergesAcrossProcesses(t *testing.
 		_ = fence.release()
 		t.Fatalf("parent acquire rotation lock: %v", err)
 	}
-	retireErr := retireCompletedWALRotationCleanupUnderLifecycleLocksV1(ctx, dir, store)
+	retirementOps := defaultWALRotationCleanupRetirementOpsV1()
+	retirementOps.syncDir = func(string) error { return nil }
+	retireErr := retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, retirementOps)
 	lockErr := lock.release()
 	gateErr := gate.Release()
 	fenceErr := fence.release()
