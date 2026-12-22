@@ -171,10 +171,14 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 			continue
 		}
 
+		// Keep the completion deferral active through the iterator-state
+		// commit, not merely through user callback return. The callback may
+		// complete while cancellation is racing; its value and advanced field
+		// cursor must become durable together before cancellation is observed.
 		restoreCompletion := context.deferPostCancellationForCallback()
 		value, err := invokeMFunctionWithScopedBudgetedArg(transform, field.Value, context, "Table.TransformColumns")
-		restoreCompletion()
 		if err != nil {
+			restoreCompletion()
 			// Cancellation wins over a simultaneous ordinary callback error.
 			// Keep this cell uncommitted so a fresh-context retry can decide it.
 			if contextErr := context.HostContext().Err(); contextErr != nil {
@@ -188,6 +192,7 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 		}
 		field.Value = value
 		it.fieldIndex++
+		restoreCompletion()
 		if err := context.HostContext().Err(); err != nil {
 			return Value{}, false, err
 		}
