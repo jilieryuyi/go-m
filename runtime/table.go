@@ -1845,9 +1845,22 @@ func (t *Table) groupMaterializedWithStatsAndResume(context *EvaluationContext, 
 				fields = append(fields, RecordField{Name:aggregation.Name, Value:cached})
 				continue
 			}
+			// Keep a successful aggregation callback inside the completion
+			// boundary until its value is recorded in the resume cache. A
+			// callback may cancel the host context while returning successfully;
+			// observing cancellation before this assignment would replay its
+			// side effects when the lazy Group is retried.
+			restoreCompletion := context.deferPostCancellationForCallback()
 			value, invokeErr := invokeTableAggregation(aggregation.Function, tableValueOwned(subtable), context, "Table.Group aggregation")
-			if invokeErr != nil { return nil, fmt.Errorf("Table.Group group %d aggregation %q: %w", groupIndex, aggregation.Name, invokeErr) }
-			if completed != nil { completed[key] = value }
+			if invokeErr == nil && completed != nil {
+				completed[key] = value
+			}
+			restoreCompletion()
+			if invokeErr != nil {
+				if contextErr := context.HostContext().Err(); contextErr != nil { return nil, contextErr }
+				return nil, fmt.Errorf("Table.Group group %d aggregation %q: %w", groupIndex, aggregation.Name, invokeErr)
+			}
+			if contextErr := context.HostContext().Err(); contextErr != nil { return nil, contextErr }
 			fields = append(fields, RecordField{Name:aggregation.Name, Value:value})
 		}
 		record, recordErr := RecordValue(fields...)
