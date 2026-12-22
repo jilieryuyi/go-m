@@ -657,6 +657,7 @@ func TestWALRetentionAnchorTempCleanupPreservesSubstitutedQuarantineAfterRemoval
 		if err := os.Rename(quarantineDir, displacedDir); err != nil {
 			return err
 		}
+		preservedPath = filepath.Join(displacedDir, filepath.Base(preservedPath))
 		return os.Mkdir(quarantineDir, 0700)
 	}
 
