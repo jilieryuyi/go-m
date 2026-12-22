@@ -805,8 +805,13 @@ func TestWALRetentionFinalizeV1RechecksDigestAfterQuarantineMove(t *testing.T) {
 func TestWALRetentionFinalizeV1CommittedRetryResyncsIntentDirectory(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
-	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
-	if err != nil { t.Fatal(err) }
+	// The Committed retry path validates the store's directory identity but
+	// does not read or mutate the Manifest. Construct the minimal store handle
+	// directly so this test isolates intent-directory resynchronization rather
+	// than paying for unrelated Manifest initialization and lock/fsync work.
+	store := &FileResourceRecoveryTaskConsumerWALManifestStoreV1{
+		path: filepath.Join(dir, "manifest.json"),
+	}
 	now := time.Now().UTC()
 	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
 		ID: "committed-retry", FileName: "committed-retry.wal",
