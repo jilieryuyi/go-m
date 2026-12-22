@@ -66,6 +66,11 @@ func TestWALCoordinationLockV1ReleaseDoesNotRemoveReplacedPath(t *testing.T) {
 func TestWALCoordinationLockV1ConcurrentExclusiveAcquisition(t *testing.T) {
 	const contenders = 32
 	path := filepath.Join(t.TempDir(), ".wal-rotation.lock")
+	// This test covers exclusive pathname ownership, not durability. Keep
+	// directory flushing out of the contention critical path; injected sync
+	// tests below cover persistence failures separately.
+	ops := defaultFileResourceRecoveryTaskConsumerWALLockOpsV1()
+	ops.syncDirectory = func(string) error { return nil }
 	start := make(chan struct{})
 	type outcome struct {
 		lock *fileResourceRecoveryTaskConsumerWALLockV1
@@ -75,7 +80,7 @@ func TestWALCoordinationLockV1ConcurrentExclusiveAcquisition(t *testing.T) {
 	for i := 0; i < contenders; i++ {
 		go func() {
 			<-start
-			lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(path)
+			lock, err := acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(path, ops)
 			results <- outcome{lock: lock, err: err}
 		}()
 	}
@@ -105,7 +110,7 @@ func TestWALCoordinationLockV1ConcurrentExclusiveAcquisition(t *testing.T) {
 	if err := winner.release(); err != nil {
 		t.Fatalf("release winning lock: %v", err)
 	}
-	next, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(path)
+	next, err := acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(path, ops)
 	if err != nil {
 		t.Fatalf("lock unavailable after winner release: %v", err)
 	}
