@@ -82,10 +82,19 @@ func quarantineAndRemoveVerifiedWALSegmentV1(
   if cleanupErr != nil {
    resultErr = errors.Join(resultErr, fmt.Errorf("remove unused quarantine directory %q: %w", quarantineDir, cleanupErr))
   }
+  sourceMissing := false
+  if errors.Is(err, os.ErrNotExist) {
+   _, sourceStatErr := os.Lstat(path)
+   if errors.Is(sourceStatErr, os.ErrNotExist) {
+    sourceMissing = true
+   } else if sourceStatErr != nil {
+    resultErr = errors.Join(resultErr, fmt.Errorf("inspect original WAL segment after failed quarantine: %w", sourceStatErr))
+   }
+  }
   if syncErr != nil {
    resultErr = errors.Join(resultErr, fmt.Errorf("sync WAL directory after failed quarantine: %w", syncErr))
   }
-  if errors.Is(err, os.ErrNotExist) && cleanupErr == nil && syncErr == nil { return false, nil }
+  if sourceMissing && cleanupErr == nil && syncErr == nil { return false, nil }
   return false, resultErr
  }
  quarantined,err := os.Lstat(quarantinePath)
