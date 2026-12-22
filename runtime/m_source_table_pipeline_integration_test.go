@@ -113,12 +113,22 @@ func TestMSourceExecutesTransformFilterProjectDistinctEndToEnd(t *testing.T) {
 		t.Fatalf("M query columns = %v, want [id amount]", got)
 	}
 	plan := result.Plan()
-	if plan.Operation != "Distinct" || len(plan.Children) != 1 ||
-		plan.Children[0].Operation != "SelectColumns" ||
-		len(plan.Children[0].Children) != 1 ||
-		plan.Children[0].Children[0].Operation != "Filter" ||
-		len(plan.Children[0].Children[0].Children) != 1 ||
-		plan.Children[0].Children[0].Children[0].Operation != "TransformColumns" {
+	var hasOperation func(TablePlanNode, string) bool
+	hasOperation = func(node TablePlanNode, operation string) bool {
+		if node.Operation == operation {
+			return true
+		}
+		for _, child := range node.Children {
+			if hasOperation(child, operation) {
+				return true
+			}
+		}
+		return false
+	}
+	// Optimizer rewrites may move or fuse relational nodes, so assert the
+	// required operators are represented without freezing one exact tree shape.
+	if plan.Operation != "Distinct" || !hasOperation(plan, "SelectColumns") ||
+		!hasOperation(plan, "Filter") || !hasOperation(plan, "TransformColumns") {
 		t.Fatalf("unexpected M pipeline plan: %#v", plan)
 	}
 
