@@ -210,6 +210,16 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) loadOrCreateIdentityLocked() err
 		if decodeErr != nil || len(decoded) != 32 || value != strings.ToLower(value) {
 			return fmt.Errorf("WAL identity sidecar is malformed")
 		}
+		// A previous create may have synced the sidecar but failed to sync
+		// its directory entry. Re-establish that durability barrier on every
+		// successful open before publishing the persisted identity.
+		syncDirectory := w.syncDirectory
+		if syncDirectory == nil {
+			syncDirectory = syncResourceRecoveryTaskConsumerWALDirectoryV1
+		}
+		if err := syncDirectory(filepath.Dir(identityPath)); err != nil {
+			return fmt.Errorf("sync existing WAL identity directory: %w", err)
+		}
 		w.instanceID = value
 		return nil
 	}
@@ -226,7 +236,11 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) loadOrCreateIdentityLocked() err
 		return errors.Join(fmt.Errorf("sync WAL identity sidecar: %w", err), file.Close())
 	}
 	if err := file.Close(); err != nil { return fmt.Errorf("close WAL identity sidecar: %w", err) }
-	if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(filepath.Dir(identityPath)); err != nil {
+	syncDirectory := w.syncDirectory
+	if syncDirectory == nil {
+		syncDirectory = syncResourceRecoveryTaskConsumerWALDirectoryV1
+	}
+	if err := syncDirectory(filepath.Dir(identityPath)); err != nil {
 		return fmt.Errorf("sync WAL identity directory: %w", err)
 	}
 	w.instanceID = value
