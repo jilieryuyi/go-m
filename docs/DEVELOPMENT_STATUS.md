@@ -1907,3 +1907,12 @@
 - Added a regression in the existing Linux directory-handle test file. It verifies the injected sync error is preserved, the error explicitly describes ambiguous recovery state, and the already-unlinked directory is not recreated.
 - Commits: implementation `e57986bdfe11dc2e69e2c052bcc082785408b69d`; test `60d0d7d756b8dac8eccc6739b25302ed9b269ac1`; import correction `2b103469b65e7c10c95a58c090b3db84fbd2f581`.
 - This validates the primitive's post-unlink durability semantics only; generic finalizer integration and portable fallback remain incomplete. No local Go toolchain was run.
+
+
+## 2026-12-22 continuation — WAL quarantine retirement seam integration
+
+- Added an optional `removeDirectory(path, expectedInfo, syncDirectory)` operation seam and threaded it through quarantine cleanup, recovery and finalizer orchestration while retaining compatibility with existing direct helper tests.
+- Public finalization now supplies a platform adapter. Linux opens and pins the parent directory, then uses the existing no-follow/inode-checked empty-child `unlinkat(AT_REMOVEDIR)` primitive and injected parent sync. Non-Linux uses a conservative Lstat/identity-check/Remove/parent-sync fallback; it does not claim descriptor-relative race resistance.
+- Added a colocated finalizer recovery test: an injected directory-retirement failure preserves the quarantine directory, and a retry through the platform adapter retires it.
+- Commits: operation seam `0102da692e4d24c3a160914029e12d1a9bf8b843`, call-site routing `dababa185d0a9350d7ed936f93dd388f26ca6f04`, Linux adapter `8532dcd9e98d7d269bc004bf35db069a5adacf0b`, portable fallback `5432e868da1706091716304d436dec07b0a2154c`, recovery regression `2998b56f5c3e099f23de287815bc4fd903bb5351`.
+- No local Go toolchain was run. Build tags, formatting, compilation, focused tests and broader CI remain to be validated on an allocated runner.
