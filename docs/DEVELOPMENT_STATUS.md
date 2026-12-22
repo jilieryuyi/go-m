@@ -3174,3 +3174,14 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - P10-2962 progress: classify reported failures 3/3 (100%); nested callback replay root-cause isolation 0/1; WAL timeout root-cause isolation 0/1; environment remediation 0/1; exact full-suite verification 0/1. The four additional failures omitted by the user's truncated summary remain unclassified.
 - Next evidence needed: (1) the complete goroutine stack for the WAL rotation timeout, especially all goroutines after the timer alarm; (2) PowerShell output for `Get-PSDrive -PSProvider FileSystem`, `$env:TEMP`, `$env:TMP`, `$env:GOTMPDIR`, and `go env GOCACHE GOTMPDIR`. Once the nested iterator ownership boundary is corrected, rerun the focused M regression on a volume with sufficient free space before the full suite.
 - Keep M regressions with the existing runtime M-source integration tests and WAL regressions with their existing WAL test files. M callback replay and WAL cleanup remain active work, not marked complete.
+
+
+
+## 2026-12-22 — P10-2963: runtime test binary linker disk exhaustion
+
+- The latest `go test ./... -count=1 -v -timeout 10s` attempt fails while the Windows linker truncates/extends `$WORK\\b149\\runtime.test.exe`; the operating system reports insufficient disk space. This is the same build-volume exhaustion already recorded in P10-2957 through P10-2962, now preventing even the runtime test binary from being produced.
+- This output contains no runtime test assertion, panic, or source-level diagnostic. It therefore provides no new evidence about the nested M callback replay or WAL timeout defects recorded in P10-2962.
+- No source or test code changed; no assertions were weakened; no new test file was created. CI results ignored as requested.
+- P10-2963 progress: classify recurrence 1/1 (100%); environment remediation 0/1; runtime-focused regression verification 0/1; exact full-suite verification 0/1. The requested PowerShell disk/temp diagnostics have still not been supplied, so no safe evidence-based source change or test validation is possible.
+- Unblocker: run `Get-PSDrive -PSProvider FileSystem`, print `$env:TEMP`, `$env:TMP`, `$env:GOTMPDIR`, and run `go env GOCACHE GOTMPDIR` in the same PowerShell session used for tests. Move `GOTMPDIR`, `TEMP`, and `TMP` to a volume with verified free capacity, then rerun the focused runtime regression and full suite. Do not repeatedly rerun the full suite while its work volume is full.
+- P10-2962 nested M callback replay and WAL timeout remain open; WAL retention fixture creation is also blocked by the same disk shortage. Continue keeping related tests in existing runtime test files.
