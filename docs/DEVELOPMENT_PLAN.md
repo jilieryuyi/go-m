@@ -3624,3 +3624,13 @@
 - [x] Recheck the Manifest regression: current `main` injects a comparator that always reports distinct identity and asserts it was called; the reported `<nil>` failure is inconsistent with the current checked-in test and implementation and likely came from a checkout predating commits `0427dbca` / `1eab2d3a`.
 - [ ] Run focused tests on the exact current `main` HEAD and capture complete goroutine stacks if active-reader subtest still reaches the 10s timeout.
 - Status: 3/4 checkpoints complete (75%); runtime validation pending. CI ignored.
+
+
+## P10-2794 ResourcePool pending-state semantics and WAL mismatch test budget (2026-12-22)
+
+- [x] Correct the impossible-lifecycle fixture: an orphaned zero-reference entry must have no cleanup callback; a zero-reference entry with a callback is the explicitly supported `CleanupPending` state.
+- [x] Extract the authoritative Manifest/tombstone generation, active filename, and digest binding check into a pure production helper used by the cleanup executor.
+- [x] Replace the timeout-prone end-to-end mismatch test setup with focused valid/mismatch cases for the exact pure guard, including generation, filename, and digest mismatches; verify inputs remain unchanged.
+- [x] Recheck the deterministic ResourcePool diagnostic fixture on current main: it includes a cleanup callback and asserts `HasCleanup`; the reported missing-callback output is from a source revision that does not match current main.
+- [ ] Run focused ResourcePool and WAL cleanup tests against the exact latest HEAD, then run Runtime package with sufficient timeout and gofmt.
+- Status: 4/5 checkpoints complete (80%); execution validation pending. CI ignored.
