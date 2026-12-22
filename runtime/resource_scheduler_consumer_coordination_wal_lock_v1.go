@@ -75,7 +75,17 @@ func acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(path string, ops fi
 		return nil, errors.Join(fmt.Errorf("inspect WAL coordination lock path: %w", statErr), releaseGate())
 	}
 	file, err := ops.openFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil { return nil, errors.Join(err, releaseGate()) }
+	if err != nil {
+		// The pathname can be claimed after the preflight Lstat. Windows may
+		// report a sharing/permission error for that O_EXCL race rather than
+		// os.ErrExist, so classify the winner by rechecking the path.
+		if _, statErr := ops.lstat(path); statErr == nil {
+			err = errors.Join(&os.PathError{Op: "open", Path: path, Err: os.ErrExist}, err)
+		} else if !errors.Is(statErr, os.ErrNotExist) {
+			err = errors.Join(err, fmt.Errorf("inspect WAL coordination lock after create failure: %w", statErr))
+		}
+		return nil, errors.Join(err, releaseGate())
+	}
 	lock := &fileResourceRecoveryTaskConsumerWALLockV1{path: path, file: file, ops: ops}
 	fail := func(cause error) (*fileResourceRecoveryTaskConsumerWALLockV1, error) {
 		owned, statErr := file.Stat()
