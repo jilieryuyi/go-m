@@ -4244,3 +4244,14 @@
 - [ ] Obtain the complete goroutine dump for `TestWALRotationIntentRetirementV1ReleasesAllLifecycleLocksOnSuccess`; current excerpt does not include the test goroutine's blocking frame. Do not add timeouts or bypass lock acquisition as a substitute for locating the block.
 - [ ] Run the full requested Go test command and record the complete failure list. CI results remain ignored.
 - Status: fixture/expectation correction committed; Windows execution and WAL deadlock localization pending (3/6, 50%).
+
+## P10-2872 — Reconcile stale ResourceManager test output and isolate WAL clear timeout (2026-12-22)
+
+- [x] Verify remote `main` HEAD is `fa0e9695cc764a9b5b5644b3a98bd61cb6a771da` and inspect the exact committed ResourceManager tests.
+- [x] Confirm the current committed `TestResourceManagerCloseRetriesSharedDependencyOnLaterCloseWithoutRepeatingParents` expects 3 cleanup attempts through the first Close and 4 after the second Close. The reported `want 4` for the first Close therefore comes from a checkout older than the current-main test fixture (or a different source revision); do not rewrite current assertions to match stale output.
+- [x] Confirm the current shared-dependency fixture fails its first two dependency cleanup attempts, then succeeds on the explicit RetryCleanup attempt; its expected retained-entry count is 1 after the failed final release.
+- [x] Trace `TestClearCommittedWALRotationIntentPostUnlinkFailuresAreDurabilityUncertain/sync-close`: after unlink, the injected `openDir` returns a fake directory whose `Sync` and `Close` methods return configured errors synchronously. The production clear path invokes both and joins their errors; no blocking operation is evident in this subtest body.
+- [ ] Synchronize the Windows checkout and report `git rev-parse HEAD` plus the exact source around resource_manager_test.go:1001 and :1356. Re-run the two focused ResourceManager tests before changing retry logic.
+- [ ] Capture the complete timeout goroutine dump for the WAL `sync-close` subtest. The provided excerpt ends in the timeout alarm and does not include the test goroutine's blocking frame; do not infer a deadlock from the truncated stack.
+- [ ] Re-run the full suite with the complete timeout output and all 19 failure names after focused verification. CI remains ignored.
+- Status: remote source and test-fixture audit complete; no speculative production or test changes made; Windows checkout identity and full WAL stack required (4/7, 57%).
