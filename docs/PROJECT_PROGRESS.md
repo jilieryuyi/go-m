@@ -1958,3 +1958,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Inspected callback dispatch and the visible WAL executor lock/finalizer handoff. The supplied timeout dump is truncated before the active blocking frame, so no WAL lock or filesystem operation is identified as the cause.
 - No speculative production changes, no weakened assertions, and no additional test files. Go tests/gofmt/vet/race were not executable through the available GitHub interface; no test pass is claimed. CI ignored.
 - P10-2967: operator-side checkpoint inspection 3/3; M callback context/thunk root cause 0/1; WAL blocking-frame isolation 0/1; omitted failures 0/3; fixes 0/3; focused verification 0/3; full-suite verification 0/1.
+
+## 2026-12-22 — P10-2968 retained iterator and Windows WAL inspection
+
+- Verified TransformRows retains one opened table iterator and preserves its cursor across transient cancellation; TransformColumns stores a completed cell and advances its field cursor before cancellation is returned. Group streaming/blocking paths both have result checkpoints before deferral restoration.
+- This narrows M replay to the callback returning cancellation before the operator's commit or an upstream owner/factory/context path that replaces the iterator; neither cause is yet established. No production patch made.
+- Inspected Windows WAL coordination: non-Linux lifecycle gate is no-op, O_EXCL lock release closes before unlink and revalidates identity; manifest locks are per-operation. No proven lock inversion from visible source; full goroutine frames remain required.
+- No tests, gofmt, vet, or race run; no passing result claimed. CI ignored.
+- P10-2968: source ownership/checkpoint inspection 4/4; M root cause 0/1; WAL wait-frame isolation 0/1; omitted failures 0/3; fixes 0/3; focused verification 0/3; full suite 0/1.
