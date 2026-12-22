@@ -4030,3 +4030,15 @@
 - [ ] Run the two ResourceManager regressions against the exact current-main source. The supplied “want 3 leases” result still does not match current main's explicit “want 4 leases” assertion; preserve dependency lease semantics until reproduced on the current checkout.
 - [ ] Run the full requested local Go test command after focused validation. Ignore CI outcomes as requested.
 - Status: operation seam and focused test fixture committed as `bea24ce5` and `dfcd0669`; execution remains unverified (4/7, 57%). CI ignored.
+
+## P10-2852 — WAL retirement concurrent tombstone disappearance fixture (2026-12-22)
+
+- [x] Trace the timeout in `TestRetireCompletedWALRotationCleanupV1SyncsWhenTombstoneAlreadyDisappeared`: it performed the full prepare and executor transition before installing retirement-operation fakes. Those helpers acquire the independent Manifest lock and run unrelated lifecycle transitions, which are outside the test's unlink-race assertion and can hang on Windows.
+- [x] Replace the helper-driven setup with a directly constructed, already-durable SidecarRemoved tombstone, matching the isolated fixture pattern used by adjacent retirement tests.
+- [x] Inject the fixture's validated Manifest through the existing `loadManifest` seam, preserving exact generation/name/digest validation in retirement.
+- [x] Simulate the competing actor removing the tombstone at the unlink boundary, return `os.ErrNotExist`, and assert both pre- and post-unlink directory sync requests plus final tombstone absence.
+- [x] Keep the regression in the existing WAL cleanup test file; no new test file and no production behavior change.
+- [ ] Run the focused test and neighboring WAL retirement tests on Windows; verify no 10-second timeout.
+- [ ] Reconcile the two ResourceManager failures against the exact current-main test file. Current main asserts four active leases for two primaries plus two shared-dependency references, while the supplied failure says the test expects three; do not alter correct lease accounting based on this mismatch.
+- [ ] Run the complete requested Go test command locally after focused verification. CI remains ignored.
+- Status: fixture correction committed as `9dda7f6d`; execution unverified (5/8, 63%).
