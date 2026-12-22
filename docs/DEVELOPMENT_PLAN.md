@@ -5276,3 +5276,15 @@
 - [ ] Isolate the WAL test by adding phase-level diagnostics or a bounded operation context only after identifying which lock/phase blocks; preserve the production timeout and durability semantics.
 - [ ] Classify the three omitted tests; fix confirmed causes; run focused tests and the exact full suite. Ignore CI.
 - Status: retained iterator/callback checkpoint inspection 4/4 (100%); M owner recreation/context root cause 0/1; WAL wait-frame isolation 0/1; omitted failures 0/3; confirmed fixes 0/3; focused verification 0/3; full-suite verification 0/1. No production changes or passing tests claimed.
+
+## P10-2969 — Retain equality child ownership after Close panic; classify 10s package timeouts (2026-12-22)
+
+- [x] Reconcile the new report: five failures total, three shown. One concrete Runtime assertion failure concerns equality cleanup; two visible failures are package test-timeout panics; two failures remain omitted.
+- [x] Trace `TestValueEqualityCloseRetriesPanicWithPendingChildOwnership`: equality cleanup delegates to `retainTableIteratorAfterCloseFailure`. The helper previously treated every Close panic as completed cleanup and detached the child without consulting its explicit `tableIteratorCleanupPending` contract.
+- [x] Fix `runtime/table_iterator.go`: after any Close failure, including a recovered panic, query the optional cleanup-state interface safely. A child reporting pending cleanup remains owned; a child reporting cleanup complete is detached. If the interface is absent or panics, retain ownership conservatively. The panic remains an attempt-local diagnostic.
+- [x] Preserve the sibling cleanup behavior: the equality close loop still attempts both child iterators; a panic with `pending=false` remains detached, while a panic with `pending=true` is retried on the next Close.
+- [x] Classify the two visible 10s panics correctly: Go's `-timeout 10s` is a package test-binary deadline, not an individual-test deadline. A test listed as running for `(0s)` when the package alarm fires does not establish that test itself hung. The current stack excerpts omit the blocked goroutines, so neither the waiter nor SCC solver is proven defective from this report.
+- [ ] Run focused equality tests, including both panic-with-completed-cleanup and panic-with-pending-cleanup cases.
+- [ ] Re-run the waiter-deadline and generated-DAG solver tests with a diagnostic timeout comfortably above 10s (for example 60s) and capture the complete goroutine dump if either still times out.
+- [ ] Classify the two omitted failures; apply only source-supported fixes; then run the exact full suite with a timeout appropriate to package-suite duration. Ignore CI.
+- Status: equality panic ownership fix committed 1/1; equality focused verification 0/2; waiter timeout classification 1/1; waiter focused verification 0/1; SCC timeout classification 1/1; SCC focused verification 0/1; omitted failures 0/2; full-suite verification 0/1. Production patch is committed; no test pass claimed.
