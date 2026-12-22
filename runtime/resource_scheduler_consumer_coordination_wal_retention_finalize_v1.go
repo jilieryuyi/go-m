@@ -295,6 +295,16 @@ func recoverQuarantinedWALRetentionSegmentV1(
 			// only after the current entry is gone and the directory is empty;
 			// otherwise preserve the remaining candidates for their own pass.
 			remaining, readErr := os.ReadDir(quarantineDir)
+			if errors.Is(readErr, os.ErrNotExist) {
+				// quarantineAndRemoveVerifiedWALSegmentV1 may already have
+				// retired this now-empty directory. The fallback retirement
+				// path does not own the parent sync, so keep this barrier even
+				// when the directory disappeared before this second check.
+				if err := syncDirectory(directory); err != nil {
+					return found, fmt.Errorf("sync directory after recovering quarantined WAL segment: %w", err)
+				}
+				continue
+			}
 			if readErr != nil {
 				return found, fmt.Errorf("inspect recovered WAL quarantine %q before cleanup: %w", quarantineDir, readErr)
 			}
