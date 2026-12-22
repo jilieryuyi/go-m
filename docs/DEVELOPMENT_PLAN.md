@@ -3132,7 +3132,7 @@
 - [x] Reuse existing candidate preflight and immutable size/SHA-256 verification; keep tests grouped in the existing Finalizer test file.
 - [x] Add deterministic branch-specific regression coverage for same-inode recovery and same-content/different-inode rejection; keep both cases in the existing Finalizer test file.
 - [ ] Run gofmt, focused Finalizer tests, Linux/non-Linux builds, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
-- Status: implementation committed; 2/4 checkpoints complete (50%). Regression verification and executable validation remain pending.
+- Status: implementation and branch-specific regressions committed; 3/4 checkpoints complete (75%). Formatting, executable tests and exact-HEAD CI remain pending.
 
 
 ## P10-2727 — Recover WAL disappearance at the final identity recheck (2026-12-22 update)
@@ -3147,5 +3147,6 @@
 
 - [x] Treat final source-path `ENOENT` differently from an initially absent source: after the same iteration already read and verified the file, recovery must report that the exact quarantined segment was found and removed. If no candidate is found, stop finalization instead of advancing the intent.
 - [x] Add `TestWALRetentionFinalizeV1RejectsUnaccountedSourceDisappearanceAtIdentityRecheck`, asserting an unaccounted disappearance leaves the intent at ManifestPublished.
+- [x] Require the quarantine candidate to be the same filesystem object as the previously verified source; add a same-content/different-inode rejection regression.
 - [ ] Run gofmt, focused tests, cross-platform builds, Runtime Unit/Race, Vet, configured fuzz/smoke checks and exact-HEAD CI.
 - P10-2727 implementation and deterministic race/error regressions are committed; validation remains outstanding.
