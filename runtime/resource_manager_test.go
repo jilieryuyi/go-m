@@ -960,7 +960,7 @@ func TestResourceManagerSharedDependencyCleanupRetryDoesNotRepeatPrimaryCleanup(
 		Factory: func(context.Context) (any, func(context.Context) error, error) {
 			dependencyFactoryCalls.Add(1)
 			return "shared", func(context.Context) error {
-				if dependencyCleanupCalls.Add(1) == 1 {
+				if dependencyCleanupCalls.Add(1) <= 2 {
 					return errors.New("shared dependency cleanup temporarily unavailable")
 				}
 				return nil
@@ -1308,10 +1308,9 @@ func TestResourceManagerCloseRetriesSharedDependencyOnLaterCloseWithoutRepeating
 			dependencyFactoryCalls.Add(1)
 			return "shared", func(context.Context) error {
 				// The final parent release attempts cleanup twice (the initial
-				// release and its immediate recovery). Keep the dependency
-				// failed through the first Close pass, then allow the next
-				// Close to recover it.
-				if dependencyCleanupCalls.Add(1) <= 4 {
+				// release and its immediate recovery). The first Close makes one
+				// further attempt; the next Close must then recover it.
+				if dependencyCleanupCalls.Add(1) <= 3 {
 					return errors.New("shared dependency cleanup temporarily unavailable")
 				}
 				return nil
@@ -1352,8 +1351,8 @@ func TestResourceManagerCloseRetriesSharedDependencyOnLaterCloseWithoutRepeating
 	if got := dependencyFactoryCalls.Load(); got != 1 {
 		t.Fatalf("shared dependency factory calls = %d, want 1", got)
 	}
-	if got := dependencyCleanupCalls.Load(); got != 4 {
-		t.Fatalf("shared dependency cleanup attempts through first Close = %d, want 4", got)
+	if got := dependencyCleanupCalls.Load(); got != 3 {
+		t.Fatalf("shared dependency cleanup attempts through first Close = %d, want 3", got)
 	}
 	if stats := manager.Stats(); stats.Entries != 1 || stats.FailedCleanup != 1 || stats.ActiveLeases != 0 {
 		t.Fatalf("manager stats after first Close = %+v, want only failed shared dependency retained", stats)
@@ -1371,8 +1370,8 @@ func TestResourceManagerCloseRetriesSharedDependencyOnLaterCloseWithoutRepeating
 	if got := secondPrimaryCleanupCalls.Load(); got != 1 {
 		t.Fatalf("second primary cleanup repeated during Close recovery = %d, want 1", got)
 	}
-	if got := dependencyCleanupCalls.Load(); got != 5 {
-		t.Fatalf("shared dependency cleanup attempts after recovery = %d, want 5", got)
+	if got := dependencyCleanupCalls.Load(); got != 4 {
+		t.Fatalf("shared dependency cleanup attempts after recovery = %d, want 4", got)
 	}
 	if stats := manager.Stats(); stats.Entries != 0 || stats.ActiveLeases != 0 || stats.FailedCleanup != 0 || stats.Releasing != 0 || !stats.Closed {
 		t.Fatalf("manager stats after second Close = %+v, want closed and fully drained", stats)

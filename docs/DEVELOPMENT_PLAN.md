@@ -4234,3 +4234,13 @@
 - [ ] Obtain the complete goroutine stack for TestWALRotationIntentRetirementV1ReleasesAllLifecycleLocksOnSuccess. The supplied excerpt ends before the blocking goroutine frames; static inspection confirms retirement acquires retention fence, reader gate, and rotation lock and releases them in reverse order, but cannot identify the blocked OS operation.
 - [ ] Run the complete requested Go test command on the synchronized Windows checkout and record all failing test names. CI results remain ignored.
 - Status: targeted source correction and colocated regression committed; runtime verification and WAL timeout localization pending (4/7, 57%). No speculative WAL lock changes.
+
+## P10-2871 — Align shared-dependency retry fixtures with actual retry boundaries (2026-12-22)
+
+- [x] Reconcile `TestResourceManagerSharedDependencyCleanupRetryDoesNotRepeatPrimaryCleanup`: the production contract intentionally performs one immediate recovery after the initial dependency Release failure. Make the fixture fail both attempts so the test genuinely exercises a retained failed dependency, then the explicit manager RetryCleanup performs the third successful attempt.
+- [x] Reconcile `TestResourceManagerCloseRetriesSharedDependencyOnLaterCloseWithoutRepeatingParents`: the final parent release performs two attempts; one later Close performs one dependency-pool attempt; the following Close performs the successful retry. Update the fixture threshold and exact attempt counts to reflect those three phases.
+- [x] Keep the tests in `runtime/resource_manager_test.go`; no production retry behavior or durability guarantees weakened.
+- [ ] Run both focused ResourceManager tests and the complete runtime package tests on Windows.
+- [ ] Obtain the complete goroutine dump for `TestWALRotationIntentRetirementV1ReleasesAllLifecycleLocksOnSuccess`; current excerpt does not include the test goroutine's blocking frame. Do not add timeouts or bypass lock acquisition as a substitute for locating the block.
+- [ ] Run the full requested Go test command and record the complete failure list. CI results remain ignored.
+- Status: fixture/expectation correction committed; Windows execution and WAL deadlock localization pending (3/6, 50%).
