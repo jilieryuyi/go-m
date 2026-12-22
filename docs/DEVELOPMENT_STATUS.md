@@ -2732,3 +2732,10 @@
 - Diagnosed the active-reader refusal path: finalizer acquires a durable retention fence and reader gate, then returns the expected active-reader error and releases both through defers. The test was exercising real directory fsync during lock creation/release and its gate-reacquisition postcondition, although it only intends to verify exactly-once lock release. Added optional instance-scoped lock filesystem ops to the deepest internal finalizer helper; the public API still selects production defaults. Focused test now uses a no-op directory sync for its reader lease, lock acquisition/release and reacquisition while retaining actual ownership and inode checks. Commits: 19c0077e, 9e2400a5, 8da6f5af, baa79749.
 - Reconfirmed both ResourceManager tests on current main retain and explicitly release the primary lease. The reported callback count 0 is stale-checkout evidence; current source expects 4 attempts for persistent failure and 3 for recovery. Sync local checkout to latest main before interpreting those two failures.
 - No Go tests/gofmt executed in this GitHub editing session. CI ignored. P10-2832: 3/4 checkpoints (75%).
+
+
+## 2026-12-22 — P10-2833 WAL rotation cleanup tombstone replacement timeout
+
+- Fixed `TestRetireCompletedWALRotationCleanupV1PreservesReplacedTombstone`: the test injects a tombstone replacement during the first directory-sync boundary and asserts the replacement survives the final inode check. It previously continued into the real platform directory fsync, which is unrelated to the ownership assertion and can stall on Windows. The injected sync now counts and performs the replacement but returns nil; real durability behavior remains assigned to dedicated tests. Commit: f5c8bcdb.
+- Reconfirmed both ResourceManager test fixtures in main explicitly release their acquired primary lease before `manager.Close`. The repeated `dependency cleanup calls = 0` and active app/infra pool report therefore still indicates the caller is running stale test source; sync local checkout to latest main.
+- No Go tests/gofmt executed in this GitHub editing session. CI ignored. P10-2833: 3/4 checkpoints (75%).
