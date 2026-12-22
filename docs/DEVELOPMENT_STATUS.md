@@ -1952,3 +1952,11 @@
 - This preserves the primary error for errors.Is/errors.As while retaining cleanup diagnostics.
 - Commits: implementation `49d108c`; plan update `e8edffe`.
 - No local Go toolchain validation is claimed; exact-head CI remains to be checked.
+
+
+## 2026-12-22 — P10-2720 WAL retirement error-aggregation regression
+
+- Added a regression to the existing Linux directory-handle test file. It injects a primary post-unlink sync failure and closes the pinned parent descriptor at that boundary to force the deferred advisory unlock to fail.
+- The test checks that `errors.Is` still finds the primary sync error and that both the ambiguous-state and secondary unlock diagnostics remain present. It also verifies the already-unlinked directory is not recreated.
+- No new test file or production behavior change. Commit: `b9d68fab8e15882e0ed8621d0db86aaa646d5507`.
+- Exact-HEAD formatting, compilation, focused/full tests, Race, Vet, Fuzz, Unicode, Runner-smoke and CI are not yet verified. P10-2720: 3/4 (75%).
