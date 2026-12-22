@@ -1667,3 +1667,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Modeled an active reader with the exact on-disk lease marker checked by `ReaderCount`, removing unnecessary lease creation/release sync overhead from the timeout-sensitive test. Refusal and non-mutation remain asserted.
 - Added explicit ResourcePool fixture `HasCleanup` verification. Manifest comparator hook and assertion are present in current main; the reported nil result appears inconsistent with current checked-in code.
 - No Go runtime/gofmt available for validation. Exact-HEAD focused tests remain pending; CI ignored.
+
+
+## 2026-12-22 — P10-2794 ResourcePool pending-state semantics and WAL test budget
+
+- Corrected the orphan lifecycle fixture: zero references plus a cleanup callback is a legitimate pending-cleanup state; the invalid orphan must lack the callback.
+- Extracted the WAL cleanup Manifest/tombstone binding guard and replaced expensive end-to-end setup in its mismatch test with focused pure validation cases for generation, active filename, and digest. Executor still calls the guard before sidecar mutation.
+- Current main's deterministic ResourcePool fixture has cleanup callback and asserts it; the reported callback diagnostic likely comes from a stale checkout.
+- Runtime tests and gofmt remain unverified in this session. CI ignored.
