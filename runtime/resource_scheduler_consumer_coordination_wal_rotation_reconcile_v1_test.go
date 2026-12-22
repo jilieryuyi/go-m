@@ -37,6 +37,9 @@ func prepareWALRotationReconciliationFixtureV1(t *testing.T, dir string) (
 		},
 	}
 	store.persist = store.writeAtomic
+	store.loadForReconciliation = func(context.Context) (ResourceRecoveryTaskConsumerWALManifestV1, error) {
+		return store.loadUnlocked()
+	}
 	if err := store.writeAtomic(NewResourceRecoveryTaskConsumerWALManifestV1()); err != nil {
 		t.Fatalf("initialize reconciliation fixture Manifest: %v", err)
 	}
