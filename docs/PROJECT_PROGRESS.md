@@ -1373,3 +1373,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 
 - Added an injectable sync boundary to the Linux descriptor-relative empty-directory retirement primitive and a colocated test for the post-unlink sync-failure/ambiguous-state behavior. Commits: `e57986bdfe11dc2e69e2c052bcc082785408b69d`, `60d0d7d756b8dac8eccc6739b25302ed9b269ac1`, `2b103469b65e7c10c95a58c090b3db84fbd2f581`.
 - The test preserves the actual syscall path and injects only the durability barrier; it does not yet establish generic finalizer integration. Portable fallback and operation-seam propagation remain open. No test pass is claimed.
+
+
+## 2026-12-22 — WAL quarantine directory retirement wired into finalizer
+
+- Threaded an explicit directory-retirement operation through recovery/finalizer helpers. The public finalizer now uses a Linux pinned-parent adapter and a conservative non-Linux fallback.
+- Added a recovery regression proving the operation seam can inject a retirement failure without losing the empty quarantine evidence, then retry through the platform adapter.
+- Linux uses no-follow openat, expected child inode verification, empty-directory validation, unlinkat and parent fsync. The non-Linux fallback performs path-based identity checks and parent sync and explicitly does not claim equivalent race resistance.
+- Commits: `0102da6`, `dababa1`, `8532dcd`, `5432e86`, `2998b56`. No local Go toolchain or successful test run is claimed.
