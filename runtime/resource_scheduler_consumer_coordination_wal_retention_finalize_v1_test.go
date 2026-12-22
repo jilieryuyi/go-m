@@ -2078,6 +2078,26 @@ func TestWALRetentionRecoveryStopsAtCorruptGroupedCandidateV1(t *testing.T) {
 }
 
 
+
+// renameWALTestFileAndRequireStableIdentityV1 checks the filesystem capability
+// required by quarantine recovery. Some Windows-compatible temporary filesystems
+// do not preserve an os.SameFile identity across a cross-directory rename; the
+// production path intentionally fails closed on those filesystems.
+func renameWALTestFileAndRequireStableIdentityV1(t *testing.T, oldPath, newPath string, expected os.FileInfo) error {
+	t.Helper()
+	if err := os.Rename(oldPath, newPath); err != nil {
+		return err
+	}
+	moved, err := os.Lstat(newPath)
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(expected, moved) {
+		t.Skipf("filesystem does not preserve os.SameFile identity across quarantine rename (%s -> %s); production correctly refuses unverifiable inode", oldPath, newPath)
+	}
+	return nil
+}
+
 func TestWALRetentionRecoveryRetriesAfterQuarantineUnlinkSyncFailureV1(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "post-unlink-sync.wal")
@@ -2103,8 +2123,11 @@ func TestWALRetentionRecoveryRetriesAfterQuarantineUnlinkSyncFailureV1(t *testin
 		}
 		return syncResourceRecoveryTaskConsumerWALDirectoryV1(directory)
 	}
+	renameWithIdentityCheck := func(oldPath, newPath string) error {
+		return renameWALTestFileAndRequireStableIdentityV1(t, oldPath, newPath, expected)
+	}
 	removed, err := quarantineAndRemoveVerifiedWALSegmentV1(
-		path, segment, expected, os.Rename, os.Remove, syncWithFailure,
+		path, segment, renameWithIdentityCheck, os.Remove, syncWithFailure,
 	)
 	if removed || !errors.Is(err, syncErr) {
 		t.Fatalf("post-unlink sync interruption returned removed=%v err=%v", removed, err)
@@ -2324,6 +2347,10 @@ func TestWALRetentionFinalizeV1RecoversSourceMovedAfterVerifiedReadBeforeIdentit
 	}
 
 	sourcePath := filepath.Join(dir, segment.FileName)
+	expectedSourceInfo, err := os.Lstat(sourcePath)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var recheckCalls int
 	injectedLstat := func(path string) (os.FileInfo, error) {
 		if filepath.Clean(path) == filepath.Clean(sourcePath) {
@@ -2333,7 +2360,9 @@ func TestWALRetentionFinalizeV1RecoversSourceMovedAfterVerifiedReadBeforeIdentit
 				if err := os.Mkdir(quarantineDir, 0700); err != nil {
 					t.Fatalf("create simulated crash quarantine: %v", err)
 				}
-				if err := os.Rename(sourcePath, filepath.Join(quarantineDir, segment.FileName)); err != nil {
+				if err := renameWALTestFileAndRequireStableIdentityV1(
+					t, sourcePath, filepath.Join(quarantineDir, segment.FileName), expectedSourceInfo,
+				); err != nil {
 					t.Fatalf("move verified source into quarantine: %v", err)
 				}
 				return nil, os.ErrNotExist
