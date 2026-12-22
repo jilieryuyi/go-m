@@ -3416,3 +3416,14 @@
 - [x] Make `TestWALRetentionIntentTempCleanupRequiresOwnedFile` deterministic: inject pathname substitution after the initial identity check and verify the replacement is preserved in quarantine, rather than relying on filesystem inode-number reuse behavior.
 - [ ] Diagnose `TestRetireCompletedWALRotationCleanupV1RequiresSidecarRemovedAndExactManifest` timeout from a current-main isolated run and complete goroutine dump. The reported subtest name `prepared_phase` differs from current main's `prepared phase`, indicating the local test source may not match main.
 - [ ] Run gofmt and focused/runtime/full Go tests. Validation pending; CI ignored.
+
+
+## P10-2756 — WAL retention/rotation failure report reconciliation (2026-12-22)
+
+- [x] Re-fetch the exact current `main` sources for all three reported tests and compare their fixtures with the supplied diagnostics.
+- [x] Confirm `TestWALRetentionFinalizeV1RejectsUnaccountedSourceDisappearanceAtIdentityRecheck` already persists Prepared → ManifestPublished via `saveWALRetentionFinalizeTestIntentV1`; the current source cannot produce the reported “initial phase ... manifest_published” failure unless the tested checkout differs from current `main`.
+- [x] Confirm `TestWALRetentionIntentTempCleanupRequiresOwnedFile` already injects a deterministic replacement between the identity check and quarantine rename, and asserts that the replacement is preserved. The supplied “cleanup removed a path whose file identity changed” diagnostic does not match this test body.
+- [x] Confirm `TestPrepareWALRotationCleanupV1BindsCommittedIntentAndIsIdempotent` and its fixture are present on current `main`; the reported 10-second package timeout has no complete goroutine stack or blocked frame, so it does not establish a deadlock in cleanup preparation.
+- [ ] Synchronize the failing local worktree to exact `main` HEAD `f18de9a2d810ce4309818583f04492d5e3025e38`, then run the three named tests individually with `-timeout 60s`. If the rotation test still blocks, capture the complete goroutine dump before changing lock ordering or cleanup semantics.
+- [ ] Run gofmt and the focused tests after synchronization; expand to Runtime/full unit tests only after focused results are attributable to the exact commit.
+- Status: source/report mismatch established for the two assertion failures; rotation timeout remains unlocalized. No speculative production change. CI results ignored as requested; local Go execution unavailable in this pass.
