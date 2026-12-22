@@ -687,9 +687,32 @@ func TestWALRotationIntentRetirementV1UsesLifecycleFences(t *testing.T) {
 	})
 
 	t.Run("rotation lock serializes retirement", func(t *testing.T) {
-		lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(dir, ".wal-rotation.lock"))
+		// This assertion is about lifecycle lock ordering and O_EXCL
+		// contention, not host directory-fsync latency. Keep real lock files,
+		// inode checks, and release semantics while making directory barriers
+		// deterministic on Windows.
+		lockOps := defaultFileResourceRecoveryTaskConsumerWALLockOpsV1()
+		lockOps.syncDirectory = func(string) error { return nil }
+		lockOps.acquireGate = func(string) (func() error, error) { return func() error { return nil }, nil }
+		acquireLock := func(path string) (*fileResourceRecoveryTaskConsumerWALLockV1, error) {
+			return acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(path, lockOps)
+		}
+		lifecycleOps := walRotationIntentRetirementLifecycleLockOpsV1{
+			acquireRetentionFence: func(directory string) (*fileResourceRecoveryTaskConsumerWALLockV1, error) {
+				return acquireLock(filepath.Join(directory, resourceRecoveryTaskConsumerWALRetentionFenceNameV1))
+			},
+			acquireReaderGate: func(directory string) (*FileResourceRecoveryTaskConsumerWALReaderGateV1, error) {
+				lock, err := acquireLock(filepath.Join(directory, resourceRecoveryTaskConsumerWALReaderGateV1))
+				if err != nil { return nil, err }
+				return &FileResourceRecoveryTaskConsumerWALReaderGateV1{directory: directory, lock: lock}, nil
+			},
+			acquireRotationLock: func(directory string) (*fileResourceRecoveryTaskConsumerWALLockV1, error) {
+				return acquireLock(filepath.Join(directory, ".wal-rotation.lock"))
+			},
+		}
+		lock, err := acquireLock(filepath.Join(dir, ".wal-rotation.lock"))
 		if err != nil { t.Fatal(err) }
-		err = RetireCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, store)
+		err = retireCommittedWALRotationIntentWithLifecycleLockOpsV1(ctx, dir, store, lifecycleOps)
 		if !errors.Is(err, os.ErrExist) {
 			t.Fatalf("retirement did not contend on shared rotation lock: %v", err)
 		}
