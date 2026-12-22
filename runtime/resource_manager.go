@@ -302,7 +302,11 @@ func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName,
 			cleanupMu.Unlock()
 			dependencyErr := releaseDependencies(cleanupCtx)
 			m.recordAudit("cleanup-finished", poolName, key, owner, dependencyErr)
-			return dependencyErr
+			// The primary resource has already been cleaned successfully.
+			// If releasing a dependency failed, propagate that failure without
+			// retaining the disposed primary entry; the dependency pool owns
+			// the retryable failed entry.
+			return detachedResourcePoolCleanupError(dependencyErr)
 		}
 		return value, cleanup, factoryErr
 	}
