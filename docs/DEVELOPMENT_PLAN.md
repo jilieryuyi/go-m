@@ -4075,3 +4075,13 @@
 - [ ] Obtain the executed checkout SHA and complete goroutine stack for the WAL timeout; reproduce against that exact revision before changing production locking or filesystem semantics.
 - [ ] Re-run the three focused tests and full test command from the same checkout as the reported failure. Do not alter correct lease accounting to satisfy an obsolete assertion.
 - Status: source comparison complete; root cause blocked by revision/stack mismatch (4/7, 57%).
+
+## P10-2856 — Investigate retention finalization Windows timeout (2026-12-22)
+
+- [x] Re-read current `main` ResourceManager implementation and both reported ResourceManager tests. The current shared-primary test expects 4 active leases, not 3; the current Close test explicitly expects the shared dependency cleanup error.
+- [x] Locate `TestWALRetentionFinalizeV1RecoversInjectedUnlinkAndDirectorySyncFailures` in the existing retention-finalize test file. Its `directory sync` case injects a failing sync callback, then reopens the manifest store and retries through the public finalizer.
+- [x] Trace the finalizer's lock boundaries: retention fence, reader gate, retention intent load, Manifest store load, quarantine rename/unlink, directory sync, and deferred lock releases. The truncated panic report does not identify which boundary blocks on Windows.
+- [ ] Capture the complete goroutine stack for this timeout and the exact executed checkout SHA. Do not infer a lock deadlock from the test name alone.
+- [ ] Isolate only the confirmed platform-sensitive lock/filesystem boundary in the existing test fixture; retain real quarantine identity checks, unlink behavior, and retry durability assertions.
+- [ ] Re-run the focused Windows retention-finalize test, the adjacent quarantine/recovery tests, and the full Go suite from the same checkout.
+- Status: source traced; root cause unconfirmed because stack is truncated and reported ResourceManager expectations still differ from current `main` (3/7, 43%).
