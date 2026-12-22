@@ -1705,4 +1705,6 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Preserved concurrent semantics: a successful caller commits the shared declaration while other in-flight callers retain their positive reservation count; a later failed caller cannot remove a committed declaration.
 - Existing regressions in `runtime/resource_manager_test.go` already cover concurrent identical acquisitions, shared release ownership, reservation rollback, and `Validate`; no new test file was added.
 - The reported Close-race assertion is inconsistent with the current implementation's shutdown publication path: `Close` sets `m.closed = true` under `m.mu` before either successful or busy return. Recheck exact source/checkout before changing this lifecycle behavior.
+- Progress: 75% — implementation is committed and existing regression coverage is mapped; exact-HEAD Go tests and gofmt validation remain pending.
+- Next: isolate the WAL rotation cleanup test at a longer timeout, then use the complete goroutine dump to identify any real blocking path before touching lock/phase semantics.
 - The WAL rotation timeout still needs an isolated reproduction with a longer timeout and complete goroutine stack; a package-wide 10s alarm alone does not identify a deadlock. CI ignored. Local Go execution/gofmt unavailable in this session; no test pass claimed.
