@@ -3495,3 +3495,13 @@
 - [x] Keep tests in existing ResourcePool and ResourceManager test files.
 - [ ] Run the three focused tests and the full Runtime package on Windows and Unix.
 - Status: targeted code/test fixes committed; executable validation pending. CI results intentionally ignored.
+
+
+## P10-2764 — WAL Manifest identity-race fixtures and cross-process lease test bounds (2026-12-22)
+
+- [x] Close the opened temp-file handle before the two initial-identity-mismatch fixtures replace the pathname, preserving replacement bytes on Windows.
+- [x] Make the wrapper's later Close idempotent and preserve the injected close error in the combined-error test.
+- [x] Keep the cross-process reader lease test genuinely multi-process while reducing worker count to the minimum of two and bounding readiness/exit waits for the repository's 10-second test timeout.
+- [x] Ensure child processes are killed and reaped on timeout paths.
+- [ ] Run both Manifest identity tests and the multiple-process reader lease test on Windows and Unix, then the full Runtime package.
+- Status: deterministic fixture and test-runtime corrections committed; executable validation pending. CI results intentionally ignored.
