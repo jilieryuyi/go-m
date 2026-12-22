@@ -593,6 +593,9 @@ func TestClearCommittedWALRotationIntentPostUnlinkFailuresAreDurabilityUncertain
 			source, err := store.Load(ctx)
 			if err != nil { t.Fatal(err) }
 			intent := testWALRotationIntentV1(t)
+			// Keep this test focused on post-unlink directory durability. The
+			// ownership tombstone protocol has separate lifecycle-lock coverage.
+			intent.ActiveCreationToken = ""
 			target := source
 			target.Generation = source.Generation + 1
 			target.Segments = append(append([]ResourceRecoveryTaskConsumerWALSegmentV1(nil), source.Segments...), intent.Sealed)
@@ -606,14 +609,17 @@ func TestClearCommittedWALRotationIntentPostUnlinkFailuresAreDurabilityUncertain
 			intent.TargetManifestHash, err = WALManifestDigestV1(target)
 			if err != nil { t.Fatal(err) }
 			if err := store.CompareAndSwap(ctx, source.Generation, target); err != nil { t.Fatal(err) }
+			saveIntent := func(next ResourceRecoveryTaskConsumerWALRotationIntentV1) error {
+				return saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, next, setupOps)
+			}
 			intent.Phase = ResourceRecoveryTaskConsumerWALRotationPreparedV1
-			if err := saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, intent, setupOps); err != nil { t.Fatal(err) }
+			if err := saveIntent(intent); err != nil { t.Fatal(err) }
 			intent.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
 			intent.UpdatedAt = intent.CreatedAt.Add(time.Second)
-			if err := saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, intent, setupOps); err != nil { t.Fatal(err) }
+			if err := saveIntent(intent); err != nil { t.Fatal(err) }
 			intent.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
 			intent.UpdatedAt = intent.CreatedAt.Add(2*time.Second)
-			if err := saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, intent, setupOps); err != nil { t.Fatal(err) }
+			if err := saveIntent(intent); err != nil { t.Fatal(err) }
 
 			injected := fmt.Errorf("injected %s failure", stage)
 			ops := defaultWALRotationIntentFileOpsV1()
