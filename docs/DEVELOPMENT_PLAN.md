@@ -3559,3 +3559,11 @@
 - [ ] Obtain a complete Windows/Cygwin goroutine dump for `TestRunWALRotationCleanupV1HonorsLifecycleReadersAndRotationLock/active_reader`; the truncated `testing.(*M).startAlarm` stack does not identify the blocked operation. Inspect lock acquisition, lease release, and directory sync based on the actual blocked stack before changing synchronization.
 - [ ] Run the focused rollback and active-reader tests independently, then the runtime package with a realistic aggregate timeout.
 - Status: rollback fixture adjusted; active-reader timeout remains unlocalized. Runtime validation pending. CI results intentionally ignored.
+
+## P10-2787 WAL retention fixture timestamps and rotation lock contention
+
+- [x] Stop advancing fixture intent timestamps into the future when persisting successive phases; use the transaction creation timestamp so immediate finalization respects the monotonic-time invariant without depending on wall-clock scheduling.
+- [x] Apply the existing post-rename inode identity guard to the rollback-both-directories test and skip only when the filesystem cannot prove stable identity.
+- [x] Make the rotation-lock refusal test model an already-owned lock path directly, isolating the executor's existing-path contention behavior from lock acquisition/release and directory-sync side effects.
+- [ ] Run focused retention recovery, rollback sync, and rotation-lock tests on Windows/Cygwin and Unix.
+- Status: test fixtures corrected; production safety checks unchanged; runtime validation pending. CI results intentionally ignored.

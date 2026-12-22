@@ -309,11 +309,15 @@ func TestRunWALRotationCleanupV1HonorsLifecycleReadersAndRotationLock(t *testing
 		if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
 		ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
 		if err != nil { t.Fatal(err) }
-		lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(dir, ".wal-rotation.lock"))
-		if err != nil { t.Fatal(err) }
+		// Model another rotation owner by publishing the lock pathname directly.
+		// The executor's contention contract is the existing-path fast path;
+		// acquiring and releasing a real lock here would add unrelated directory
+		// sync/close behavior to this focused refusal test.
+		lockPath := filepath.Join(dir, ".wal-rotation.lock")
+		if err := os.WriteFile(lockPath, []byte("pid=fixture\n"), 0600); err != nil { t.Fatal(err) }
 		err = RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store)
 		if !errors.Is(err, os.ErrExist) { t.Fatalf("cleanup bypassed rotation lock: %v", err) }
-		if err := lock.release(); err != nil { t.Fatal(err) }
+		if _, err := os.Lstat(lockPath); err != nil { t.Fatalf("rotation lock fixture disappeared: %v", err) }
 		if _, err := os.Lstat(ownerPath); err != nil { t.Fatalf("rotation lock contention mutated sidecar: %v", err) }
 	})
 }

@@ -2541,3 +2541,11 @@
 - The active-reader timeout remains unresolved because the supplied stack is truncated at the package test alarm and does not include the blocked goroutine. Static lock-path review shows retention fence -> reader gate -> rotation lock, with the active-reader branch returning before the rotation lock; the full stack is required to identify a filesystem call or other blockage.
 - Go tests were not run in this session (no local Go runner). CI results intentionally ignored.
 - P10-2786: rollback fixture correction complete; active-reader diagnosis and runtime verification pending.
+
+## 2026-12-22 — P10-2787 WAL retention fixture timestamps and rotation lock contention
+
+- Corrected retention fixture phase timestamps: no artificial +1s progression, which could place UpdatedAt ahead of the wall clock and cause the finalizer's next valid phase update to be rejected.
+- Added the existing post-rename stable-identity guard to the rollback-both-directories test; unsupported/inconsistent filesystem identity is skipped without weakening production checks.
+- Reworked the rotation-lock contention test to create the lock pathname directly and assert refusal/preservation, avoiding a real lock's acquire/release sync path in this focused test.
+- Go tests not run in this session (no local Go runner). CI results intentionally ignored.
+- P10-2787: fixture corrections committed; runtime validation pending.

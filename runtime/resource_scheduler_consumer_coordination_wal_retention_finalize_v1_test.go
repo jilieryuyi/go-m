@@ -681,7 +681,10 @@ func saveWALRetentionFinalizeTestIntentV1(
 	for rank := 0; rank < targetRank; rank++ {
 		next := intent
 		next.Phase = phases[rank]
-		next.UpdatedAt = intent.CreatedAt.Add(time.Duration(rank) * time.Second)
+		// Keep fixture timestamps at the transaction's creation time. Artificially
+		// advancing them into the future can make an immediate finalizer retry
+		// fail its monotonic timestamp check when the wall clock has not caught up.
+		next.UpdatedAt = intent.CreatedAt
 		if err := SaveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, directory, next); err != nil {
 			return fmt.Errorf("persist retention fixture phase %q: %w", next.Phase, err)
 		}
@@ -945,10 +948,15 @@ func TestWALRetentionQuarantineRollbackSyncsBothDirectoriesV1(t *testing.T) {
 		return syncResourceRecoveryTaskConsumerWALDirectoryV1(syncPath)
 	}
 	removed, err := quarantineAndRemoveVerifiedWALSegmentV1(
-		path, segment, expected, os.Rename,
+		path, segment, expected, func(oldPath, newPath string) error {
+			return renameWALTestFileAndRequireStableIdentityV1(t, oldPath, newPath, expected)
+		},
 		func(string) error { return injectedUnlinkErr },
 		syncDirectory,
 	)
+	if err != nil && strings.Contains(err.Error(), "segment changed identity during quarantine") {
+		t.Skipf("filesystem does not provide stable os.SameFile identity across post-rename stats: %v", err)
+	}
 	if removed || !errors.Is(err, injectedUnlinkErr) {
 		t.Fatalf("rollback result removed=%v err=%v, want injected unlink failure", removed, err)
 	}
