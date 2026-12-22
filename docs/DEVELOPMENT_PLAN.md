@@ -4461,3 +4461,12 @@
 - [ ] Verify the M-source regression, Group retry tests, and full runtime package on Windows. Go execution/gofmt unavailable in this session; no test pass claimed.
 - [ ] Continue nested TransformColumns/TransformRows callback replay trace. Current TransformColumns iterator commits its cell cursor under cancellation deferral; the duplicate invocation is still not explained at the enclosing lazy-field/thunk boundary.
 - Status: resumable Group source checkpoint implemented and regression expectations updated; execution verification and nested callback replay remain open (3/5, 60%).
+
+
+## P10-2889 — Commit lazy row normalization across cancellation (2026-12-22)
+
+- [x] Trace the nested TransformColumns replay to the outer `validatingTableIterator`: `normalizeTableRowWithIndexes` forces lazy record-field thunks after the TransformColumns iterator has returned. The thunk could complete and cancel the host, but the validator discarded its local normalized row before setting `pendingRowNormalized`; retry forced the completed callback again.
+- [x] Defer post-callback cancellation across row normalization and commit `pendingRow`, `pendingRowReservation`, and `pendingRowNormalized` together. If cancellation interrupts a later field, already-completed field thunks remain memoized; if it occurs on the final field, the complete normalized row is retained for retry.
+- [ ] Run `TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation` and confirm callback count stays one after recovery; then run the complete runtime package on Windows.
+- [ ] Run the SelectRows + Group exactly-once regression against the new retained Group source checkpoint and execute the WAL post-unlink fixture matrix.
+- Status: Group source checkpoint, WAL fixture isolation, and lazy normalization commit boundary implemented; all targeted/full-suite execution still pending because this editing session has no synchronized local checkout (4/6, 67%).

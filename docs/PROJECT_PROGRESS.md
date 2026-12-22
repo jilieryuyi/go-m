@@ -1880,3 +1880,9 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 
 - Implemented a retained materialization checkpoint in GroupLazy: source iterator, detached schema, row prefix, pending pulled row, and retained-byte reservation survive transient failures. Grouping consumes that snapshot directly, avoiding a second materialization and preserving the eager Group budget contract. Updated the existing source-retry test in place; no new test file.
 - Exact-once M-source and Group tests remain unexecuted in this environment. Nested TransformColumns replay and Windows/full runtime verification remain open; CI ignored.
+
+
+## 2026-12-22 — P10-2889 lazy row normalization cancellation commit
+
+- Fixed the nested TransformColumns/TransformRows replay boundary in `validatingTableIterator`: normalization may execute lazy field thunks, so it now defers post-callback cancellation until the normalized row and retained reservation are committed. The existing M-source integration test already checks exactly-once callback behavior.
+- GroupLazy source materialization is now resumable across transient cancellation, and the WAL intent retirement fixture has deterministic setup barriers. Targeted and full runtime tests remain unverified; the local environment has Go 1.23.2 but cannot resolve github.com to obtain a synchronized checkout. CI ignored.

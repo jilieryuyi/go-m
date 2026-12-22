@@ -528,8 +528,16 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 			it.columnIndexes = indexes
 		}
 		rowReservation := newRetainedByteReservation(context)
+		// Normalization can force lazy record-field thunks, including nested
+		// TransformColumns callbacks. Defer post-callback cancellation until
+		// the normalized row and its reservation owner are committed together;
+		// otherwise a successful final field callback can be replayed when the
+		// outer TransformRows demand retries after cancellation.
+		restoreCompletion := context.deferPostCancellationForCallback()
+		defer restoreCompletion()
 		normalized, err := normalizeTableRowWithIndexes(it.columns, it.columnIndexes, row, it.index, context, rowReservation)
 		if err != nil {
+			restoreCompletion()
 			if releaseErr := rowReservation.Release(); releaseErr != nil {
 				it.pendingRowReservation = rowReservation
 				it.pendingRowReleaseErr = fmt.Errorf("table row %d normalization rollback: %w", it.index, releaseErr)
@@ -548,6 +556,7 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 		publishedRow = normalized
 		it.pendingRow = publishedRow
 		it.pendingRowNormalized = true
+		restoreCompletion()
 	} else if it.pendingRowNormalized {
 		publishedRow = row
 	}
