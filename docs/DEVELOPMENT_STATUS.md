@@ -1960,3 +1960,12 @@
 - The test checks that `errors.Is` still finds the primary sync error and that both the ambiguous-state and secondary unlock diagnostics remain present. It also verifies the already-unlinked directory is not recreated.
 - No new test file or production behavior change. Commit: `b9d68fab8e15882e0ed8621d0db86aaa646d5507`.
 - Exact-HEAD formatting, compilation, focused/full tests, Race, Vet, Fuzz, Unicode, Runner-smoke and CI are not yet verified. P10-2720: 3/4 (75%).
+
+
+## 2026-12-22 — P10-2721 idempotent WAL quarantine retirement retry
+
+- Code review found a retry gap after a prior quarantine unlink succeeded but its parent-directory sync failed: on Linux, the next attempt treated the now-absent child as an error and could not complete the pinned-parent durability barrier. The non-Linux fallback also returned success on absence without retrying the parent sync.
+- Linux retirement now treats ENOENT as an idempotent retry and re-syncs the pinned parent before success. The portable fallback likewise syncs the parent when the child is already absent. A nil sync callback is rejected before locking or mutation.
+- Added two regressions to the existing Linux directory-handle test file: absent-child sync failure followed by successful retry, and nil-sync rejection preserving the child. No new test file.
+- Commits: Linux implementation `03a3d7b`; portable fallback `d5419be`; tests `69d226e`; plan `b910242`.
+- Exact-HEAD formatting, Linux/non-Linux compilation, focused/full tests, Race, Vet, Fuzz, Unicode, Runner-smoke and CI remain unverified. P10-2721: 3/4 (75%).
