@@ -1990,3 +1990,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Seven failures total; four are not named in the report. Need independent longer-timeout runs for the three visible tests, complete nested callback invocation stacks, and the omitted test names.
 - No Go tests/gofmt/vet/race run in this GitHub-only session; no test pass claimed. CI ignored.
 - P10-2971: nested replay root cause 0/1; ResourcePool isolated verification 0/1; semantic isolated verification 0/1; omitted failures 0/4; Group fix verification 0/1; full suite 0/1.
+
+## 2026-12-22 — P10-2972 materialized Group callback dispatch correction
+
+- Fixed the actual callback path used by the failing M Group regression. The lazy Group iterator materializes and resumes through `groupMaterializedWithStatsAndResume`, which calls `invokeTableAggregation`; that helper was still using the host dispatcher. It now uses the M-specific budgeted dispatcher, so closures inherit the completion-boundary behavior already used by the streaming Group path.
+- Nested TransformColumns/TransformRows both use M-specific dispatch and preserve their visible checkpoints, but the duplicate Gate call remains unresolved. No speculative patch.
+- The fresh-process WAL test's `(0s)` is not evidence of a ten-second test-local hang: `-timeout 10s` alarms the whole runtime package, and the test may have started as the package deadline expired. Retain the fresh-process recovery test and durability guarantees.
+- No Go tests/gofmt/vet/race run in this GitHub-only session; no test pass claimed. CI ignored.
+- P10-2972: Group code fix committed; Group focused verification pending; TransformColumns root cause and verification pending; WAL isolated verification pending; three omitted failures and full-suite verification pending.
