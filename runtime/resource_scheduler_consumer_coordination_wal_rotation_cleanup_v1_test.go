@@ -299,7 +299,7 @@ func TestRunWALRotationCleanupV1UnlinksOnlyVerifiedSidecarAndAdvancesPhase(t *te
 	if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
 	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
 	if err != nil { t.Fatal(err) }
-	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil { t.Fatal(err) }
+	if err := runWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, store); err != nil { t.Fatal(err) }
 	if _, err := os.Lstat(ownerPath); !errors.Is(err, os.ErrNotExist) { t.Fatalf("ownership sidecar remains after cleanup: %v", err) }
 	record, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir)
 	if err != nil { t.Fatal(err) }
