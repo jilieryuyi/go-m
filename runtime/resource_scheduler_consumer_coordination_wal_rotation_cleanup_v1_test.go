@@ -1008,13 +1008,43 @@ func TestRetireCompletedWALRotationCleanupV1HonorsCancellationBeforeUnlink(t *te
 func TestRetireCompletedWALRotationCleanupV1RetriesAfterTombstoneUnlinkFailure(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
-	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-	if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil {
-		t.Fatal(err)
+	store, intent, _ := committedTokenBoundRotationForCleanupTestV1(t, dir)
+
+	// Construct the already-durable terminal cleanup state directly. This
+	// test is about tombstone retirement retry, not the executor's independent
+	// Prepared -> SidecarRemoved transition.
+	record := ResourceRecoveryTaskConsumerWALRotationCleanupV1{
+		Version: walRotationCleanupRecordVersionV1,
+		RotationID: intent.RotationID,
+		Phase: ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1,
+		TargetGeneration: intent.TargetGeneration,
+		ActiveFileName: intent.NextActiveFileName,
+		ActiveCreationToken: intent.ActiveCreationToken,
+		TargetManifestHash: intent.TargetManifestHash,
 	}
-	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
-		t.Fatal(err)
+	recordData, err := json.Marshal(record)
+	if err != nil { t.Fatal(err) }
+	recordPath := walRotationCleanupRecordPathV1(dir)
+	if err := os.WriteFile(recordPath, recordData, 0600); err != nil { t.Fatal(err) }
+	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+	if err != nil { t.Fatal(err) }
+	if err := os.Remove(ownerPath); err != nil { t.Fatal(err) }
+
+	// Exercise retirement under the same lifecycle locks required by
+	// production callers. The first attempt must preserve the tombstone when
+	// unlink fails; the second attempt must durably retire that same record.
+	fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer fence.release()
+	readerGate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+	if err != nil { t.Fatal(err) }
+	defer readerGate.Release()
+	if readers, err := readerGate.ReaderCount(); err != nil || readers != 0 {
+		t.Fatalf("reader count=%d err=%v", readers, err)
 	}
+	rotationLock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(dir, ".wal-rotation.lock"))
+	if err != nil { t.Fatal(err) }
+	defer rotationLock.release()
 
 	unlinkErr := errors.New("injected tombstone unlink failure")
 	removeCalls := 0
@@ -1023,7 +1053,7 @@ func TestRetireCompletedWALRotationCleanupV1RetriesAfterTombstoneUnlinkFailure(t
 		removeCalls++
 		return unlinkErr
 	}
-	err := retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, ops)
+	err = retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, ops)
 	if !errors.Is(err, unlinkErr) {
 		t.Fatalf("expected injected unlink failure, got %v", err)
 	}
@@ -1039,12 +1069,8 @@ func TestRetireCompletedWALRotationCleanupV1RetriesAfterTombstoneUnlinkFailure(t
 	if err := retireCompletedWALRotationCleanupUnderLifecycleLocksV1(ctx, dir, store); err != nil {
 		t.Fatalf("retry after unlink failure did not complete: %v", err)
 	}
-	if _, err := os.Stat(walRotationCleanupRecordPathV1(dir)); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(recordPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("tombstone remains after successful retry: %v", err)
-	}
-	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
-	if err != nil {
-		t.Fatal(err)
 	}
 	if _, err := os.Lstat(ownerPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("retry unexpectedly recreated or retained ownership sidecar: %v", err)
