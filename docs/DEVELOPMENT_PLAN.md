@@ -3301,4 +3301,4 @@
 - [x] Add a bounded-reader limit seam and test declared-size, actual-growth, and exact-limit behavior with a small fixture limit instead of allocating a 16 MiB string for a unit boundary test. Production remains capped at 16 MiB.
 - [x] Reuse the existing retention-anchor test file; no new test files.
 - [ ] Run gofmt and the three focused retention-anchor tests, then local full Go suite. CI results are intentionally ignored.
-- Status: source and regression fixtures committed; executable validation pending.
+- Status: 4/5 checkpoints complete (80%); source and regression fixtures committed, executable validation pending.
