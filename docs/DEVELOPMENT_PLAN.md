@@ -4857,3 +4857,12 @@
 - [ ] Obtain the complete Windows timeout stack for `TestWALRetentionExecutorV1RunsTwoAnchoredFileBackedRoundsAcrossRestarts`, especially goroutines below goroutine 1 and any Manifest, retention-fence, reader-gate, and active-writer lock acquisition/release frames. Do not weaken lock ownership or durability based on the truncated stack.
 - [ ] Run focused callback tests, the two-round retention test, and `go test ./... -count=1 -v -timeout 10s` on Windows. No Go runner is available in this session; no pass is claimed. Ignore CI.
 - Status: no speculative production change. The callback replay is narrowed to nested M/thunk completion propagation; the WAL timeout remains unlocalized without its active goroutine stack.
+
+## P10-2927 — Fix lock inversion in reappeared-sidecar retirement test (2026-12-22)
+
+- [x] Reproduce the test's documented ordering discrepancy by inspection: `TestRetireCompletedWALRotationCleanupV1RequiresSidecarRemovedAndExactManifest/reappeared_sidecar` acquired retention fence, reader gate, and rotation lock before calling `store.Load(ctx)`, despite its comment requiring the Manifest snapshot before lifecycle locks. `store.Load` acquires the Manifest lock, creating the inverse lock order that can block the subtest until the global 10-second timeout.
+- [x] Move the authoritative Manifest snapshot load before acquiring all three lifecycle locks. The retirement call still receives the immutable snapshot through `loadManifest`; the reappeared ownership sidecar is still checked from disk and must still prevent tombstone unlink.
+- [ ] Run the focused `reappeared_sidecar` subtest and the complete WAL rotation cleanup test file on Windows. This environment has no Go runner; timeout elimination is not yet verified.
+- [ ] Continue diagnosing Group and TransformColumns callback replay. `groupLazyIterator` preserves its materialized snapshot and aggregation-result map across transient initialization errors, while TransformColumns commits each field value and cursor before restoring cancellation. Do not weaken `Thunk.Force`'s ordinary lazy-field cancellation contract; identify the precise nested M callback/thunk completion boundary first.
+- [ ] Run the focused callback tests and full `go test ./... -count=1 -v -timeout 10s` on Windows; no passing result is claimed. Ignore CI.
+- Status: fixed a concrete test-only Manifest/lifecycle lock-order inversion; production WAL lock and sidecar safety checks unchanged. Group and TransformColumns remain unresolved.
