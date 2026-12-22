@@ -3283,3 +3283,12 @@
 - [x] Keep tests in the existing WAL lock and manifest test files; no new test files.
 - [ ] Run gofmt and the three focused tests, then local full suite. CI results are intentionally ignored.
 - Status: 4/5 checkpoints complete (80%); fixture corrections committed, executable validation pending.
+
+
+## P10-2741 — Make WAL manifest temp and lock-path regressions portable (2026-12-22)
+
+- [x] Configure the temp-path disappearance test's required rename operation so writeAtomic reaches the injected missing-path and close-error boundary instead of returning its preflight configuration error.
+- [x] Inspect the lock pathname after every failed Mkdir before classifying the OS error. Reject regular files and symlinks immediately even when Windows reports a non-EEXIST errno; only an actual directory can be treated as lock contention.
+- [x] Render lock paths without quoted escaping in contention diagnostics so raw Windows backslashes remain searchable and useful for operator tooling.
+- [ ] Run gofmt and the three focused manifest-lock tests, then local full Go suite. CI results are intentionally ignored.
+- Status: implementation and regression fixture committed; executable validation pending.
