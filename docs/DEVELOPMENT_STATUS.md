@@ -2256,3 +2256,12 @@
 - Test remains in the existing Manifest test file; production code unchanged.
 - Commit: `aae23da5431df1a1cdabfbe29bf11525ba05522d`.
 - gofmt and Go tests not executed in this session; validation pending. CI results intentionally ignored.
+
+
+## 2026-12-22 — P10-2758 WAL Manifest test fixture corrections
+
+- Corrected the retention proof appender's WAL instance ID to a valid 64-character lowercase hexadecimal identity (256 bits).
+- Corrected the lock-release error aggregation test to submit a valid Manifest at generation 100 with expected generation 99, ensuring the primary error is the intended CAS conflict rather than the earlier next-generation argument validation.
+- Corrected the short-write aggregation case to expect `io.ErrShortWrite` as the primary failure and verify it remains joined with the injected temp-file Close error.
+- Commit: `f275438f4985aa14ef67a055bb191eff7024252e`.
+- Tests and gofmt were not run in this session; validation remains pending. CI results intentionally ignored.
