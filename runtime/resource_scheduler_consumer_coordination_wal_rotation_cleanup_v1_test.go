@@ -113,11 +113,21 @@ func TestWALRotationCleanupRecordV1HonorsCanceledContext(t *testing.T) {
 	}
 }
 
+type noOpWALRotationIntentDirectoryForTestV1 struct{}
+
+func (noOpWALRotationIntentDirectoryForTestV1) Sync() error { return nil }
+func (noOpWALRotationIntentDirectoryForTestV1) Close() error { return nil }
+
 func committedTokenBoundRotationForCleanupTestV1(t *testing.T, dir string) (*FileResourceRecoveryTaskConsumerWALManifestStoreV1, ResourceRecoveryTaskConsumerWALRotationIntentV1, ResourceRecoveryTaskConsumerWALManifestV1) {
 	t.Helper()
 	ctx := context.Background()
 	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "wal.manifest.json"))
 	if err != nil { t.Fatal(err) }
+	// This helper prepares durable logical state for cleanup tests. Keep its
+	// unrelated directory fsyncs out of the 10s package-wide test budget; the
+	// individual durability tests inject and assert their own sync failures.
+	store.syncDirectory = func(string) error { return nil }
+	store.lockDirectorySync = func(string) error { return nil }
 	source, err := store.Load(ctx)
 	if err != nil { t.Fatal(err) }
 	intent := testWALRotationIntentV1(t)
@@ -145,13 +155,17 @@ func committedTokenBoundRotationForCleanupTestV1(t *testing.T, dir string) (*Fil
 	if err := CreateActiveResourceRecoveryTaskConsumerWALSegmentV1(dir, intent.NextActiveSegmentID, intent.NextActiveFileName); err != nil { t.Fatal(err) }
 	if err := persistWALActiveCreationOwnerV1(dir, intent.NextActiveFileName, intent.ActiveCreationToken); err != nil { t.Fatal(err) }
 	intent.Phase = ResourceRecoveryTaskConsumerWALRotationPreparedV1
-	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	intentOps := defaultWALRotationIntentFileOpsV1()
+	intentOps.openDir = func(string) (walRotationIntentDirectoryV1, error) {
+		return noOpWALRotationIntentDirectoryForTestV1{}, nil
+	}
+	if err := saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, intent, intentOps); err != nil { t.Fatal(err) }
 	intent.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
 	intent.UpdatedAt = intent.CreatedAt.Add(time.Second)
-	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	if err := saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, intent, intentOps); err != nil { t.Fatal(err) }
 	intent.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
 	intent.UpdatedAt = intent.CreatedAt.Add(2*time.Second)
-	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	if err := saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, intent, intentOps); err != nil { t.Fatal(err) }
 	return store, intent, target
 }
 
