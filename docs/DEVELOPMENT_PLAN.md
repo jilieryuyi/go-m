@@ -5129,3 +5129,14 @@
 - [ ] Continue owner-scoped M callback publication work. The current evidence still shows the callback returns successfully after cancellation but a thunk at a lower evaluation boundary discards its result. A context-wide cancellation bypass remains explicitly disallowed.
 - [ ] Run the three targeted tests and full Windows suite locally. No local Go runner is available in this session; no pass is claimed. CI is ignored.
 - Status: added diagnostics only for the remaining WAL timeout; no assertion or production durability behavior changed. M callback replay remains unresolved.
+
+
+## P10-2950 — Wire the WAL clear-operation Intent loader seam (2026-12-22)
+
+- [x] Confirmed the previous timeout instrumentation was bypassed: `clearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1` called the package-level Intent loader directly instead of `ops.loadIntent`.
+- [x] Route Intent loading through the configured operation, retaining `LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1` as the production fallback.
+- [x] Change the post-unlink durability matrix to supply its already-validated committed Intent fixture. The matrix now isolates unlink plus directory Sync/Close and no longer performs unrelated Intent file opening/identity checks; those remain covered by the dedicated loader tests.
+- [ ] Run the four post-unlink subtests on Windows and confirm the `sync-close` path reaches both injected Sync and Close and returns the durability-uncertain error. No local Go runner is available here; no pass is claimed.
+- [ ] Continue tracing the two M callback replay failures. `Thunk.Force` intentionally continues to reject publication when its host context is canceled; callback deferral is documented as applying to the callback's direct result and owner-state commit, not nested argument/record-field thunks. The exact thunk owner responsible for the replay still needs to be identified before changing this boundary.
+- [ ] Run the full `go test ./... -count=1 -v -timeout 10s` locally. CI results remain ignored.
+- Status: WAL clear-operation loader injection is now actually honored; targeted fault test is isolated at the intended durability boundary. M replay remains unresolved.
