@@ -142,7 +142,12 @@ func TestWALRetentionFinalizeV1RecoversAfterUnlinkBeforeFilesRemovedPhase(t *tes
 	manifest.ActiveSegmentID = "active"
 	manifest.ActiveFileName = "active.wal"
 	manifest.ActiveFirstSequence = 2
-	if err := store.persist(manifest); err != nil { t.Fatal(err) }
+	// This fixture represents a crash state whose Manifest is already
+	// durable. Write the snapshot directly: this test targets recovery after
+	// unlink, not the Manifest writer's platform-specific directory fsync.
+	manifestData, err := json.Marshal(manifest)
+	if err != nil { t.Fatal(err) }
+	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), manifestData, 0600); err != nil { t.Fatal(err) }
 	intent := ResourceRecoveryTaskConsumerWALRetentionIntentV1{
 		Version: resourceRecoveryTaskConsumerWALRetentionIntentVersionV1,
 		RetentionID: "ret-crash-unlink", Phase: ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1,
@@ -153,7 +158,12 @@ func TestWALRetentionFinalizeV1RecoversAfterUnlinkBeforeFilesRemovedPhase(t *tes
 	}
 	if err := saveWALRetentionFinalizeTestIntentV1(t, ctx, dir, intent); err != nil { t.Fatal(err) }
 	// The segment is intentionally absent: unlink happened before the crash.
-	if err := FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(ctx, dir, store); err != nil {
+	lockOps := defaultFileResourceRecoveryTaskConsumerWALLockOpsV1()
+	lockOps.syncDirectory = func(string) error { return nil }
+	if err := finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsAndLstatV1(
+		ctx, dir, store, os.Rename, os.Remove, func(string) error { return nil },
+		nil, os.Lstat, lockOps,
+	); err != nil {
 		t.Fatalf("finalizer did not recover missing already-unlinked segment: %v", err)
 	}
 	got, err := LoadFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, dir)
