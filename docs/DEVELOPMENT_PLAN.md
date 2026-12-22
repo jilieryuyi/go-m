@@ -5081,3 +5081,14 @@
 - [ ] Run the focused reconciliation classification test and full Windows suite. No local Go runner; no pass claimed.
 - [ ] Implement the narrowly scoped thunk publication fix for M callback expression work. Preserve ordinary lazy thunk cancellation semantics and the `TestThunkDoesNotInheritCallbackCompletionDeferral` regression.
 - Status: removed real directory-fsync latency from the classification fixture; M callback replay remains unresolved. CI ignored.
+
+
+## P10-2946 — Isolate WAL retention finalization retry test from platform fsync (2026-12-22)
+
+- [x] Refresh report: M aggregation and nested transform callback replay remain; visible timeout is `TestWALRetentionFinalizeV1RecoversInjectedUnlinkAndDirectorySyncFailures/quarantine_directory_cleanup`.
+- [x] Trace test operations: the injected cleanup failure is reached only after a successful quarantine-directory sync; the test's sync hook still called the real Windows directory-sync implementation for all non-failure cases.
+- [x] Make successful syncs no-op in this fault-injection test and use the same injected operations for its restart retry. Keep the actual filesystem directory-sync behavior in dedicated durability tests.
+- [x] Change only the existing WAL retention finalization test file.
+- [ ] Run the focused WAL finalization test and full Windows suite. No local Go runner; no pass claimed.
+- [ ] Continue tracing the callback expression thunk ownership path and implement a narrow publication capability; ordinary lazy fields and argument thunks must remain cancellation-scoped.
+- Status: removed platform directory-fsync calls from the retry-state test. M callback failures remain unresolved. CI ignored.
