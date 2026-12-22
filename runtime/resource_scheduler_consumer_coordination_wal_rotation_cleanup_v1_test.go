@@ -1163,22 +1163,27 @@ func TestWALRotationCleanupV1DoesNotPublishOrRemoveReplacedTempFile(t *testing.T
 func TestRetireCompletedWALRotationCleanupV1PreservesReplacedTombstone(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
-	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-	if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
-	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil { t.Fatal(err) }
+	store, intent, _ := committedTokenBoundRotationForCleanupTestV1(t, dir)
 
-	fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
+	// Build the terminal tombstone directly: this test targets the final
+	// identity check around unlink, not executor or lifecycle-lock ordering.
+	record := ResourceRecoveryTaskConsumerWALRotationCleanupV1{
+		Version: walRotationCleanupRecordVersionV1,
+		RotationID: intent.RotationID,
+		Phase: ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1,
+		TargetGeneration: intent.TargetGeneration,
+		ActiveFileName: intent.NextActiveFileName,
+		ActiveCreationToken: intent.ActiveCreationToken,
+		TargetManifestHash: intent.TargetManifestHash,
+	}
+	recordData, err := json.Marshal(record)
 	if err != nil { t.Fatal(err) }
-	defer fence.release()
-	gate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
-	if err != nil { t.Fatal(err) }
-	defer gate.Release()
-	if count, err := gate.ReaderCount(); err != nil || count != 0 { t.Fatalf("reader count=%d err=%v", count, err) }
-	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(dir, ".wal-rotation.lock"))
-	if err != nil { t.Fatal(err) }
-	defer lock.release()
-
 	recordPath := walRotationCleanupRecordPathV1(dir)
+	if err := os.WriteFile(recordPath, recordData, 0600); err != nil { t.Fatal(err) }
+	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+	if err != nil { t.Fatal(err) }
+	if err := os.Remove(ownerPath); err != nil { t.Fatal(err) }
+
 	replacement := []byte("replacement tombstone owned by another actor")
 	ownedPath := recordPath + ".owned"
 	removeCalls := 0
