@@ -3253,3 +3253,13 @@
 - [x] Reuse existing manifest and reader-lease test files; no new files.
 - [ ] Run gofmt and focused manifest/reader tests, then the full Go test command locally. CI results are intentionally ignored.
 - Status: two reported failures corrected in source/tests; the third timeout remains unlocalized pending its full stack/current test source. Local execution remains pending.
+
+
+## P10-2738 — Retry WAL identity directory durability on reopen (2026-12-22)
+
+- [x] Trace the identity sidecar creation path: after file Sync/Close, a failed parent-directory Sync leaves the sidecar in place; a later open previously accepted it without retrying the directory durability barrier.
+- [x] Re-sync the identity sidecar's parent directory before publishing an existing persisted identity, so a retry after ambiguous directory-sync failure re-establishes durability.
+- [x] Route both existing-sidecar and newly-created-sidecar directory sync through the WAL's injectable sync operation.
+- [x] Add a colocated regression in the existing WAL file test file: inject the initial directory-sync failure, verify identity is not published, retry through the existing-sidecar path, and verify the same persisted identity is then published.
+- [ ] Run gofmt, focused identity/WAL file tests, Runtime Unit/Race and cross-platform builds locally. CI results are intentionally ignored.
+- Status: implementation and deterministic regression authored; executable validation pending.
