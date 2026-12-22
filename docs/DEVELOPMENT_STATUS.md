@@ -1916,3 +1916,6 @@
 - Added a colocated finalizer recovery test: an injected directory-retirement failure preserves the quarantine directory, and a retry through the platform adapter retires it.
 - Commits: operation seam `0102da692e4d24c3a160914029e12d1a9bf8b843`, call-site routing `dababa185d0a9350d7ed936f93dd388f26ca6f04`, Linux adapter `8532dcd9e98d7d269bc004bf35db069a5adacf0b`, portable fallback `5432e868da1706091716304d436dec07b0a2154c`, recovery regression `2998b56f5c3e099f23de287815bc4fd903bb5351`.
 - No local Go toolchain was run. Build tags, formatting, compilation, focused tests and broader CI remain to be validated on an allocated runner.
+
+
+- Exact-head validation follow-up: latest observed main-branch workflow run `50931215352` targeted the preceding documentation commit `88dc5674ebb68cdfdb797720882e6db93249b787`, was cancelled, and had no jobs. The final documentation HEAD `34f4f939e70000163d1aa3f3adfbc5b9e5583774` has no associated push run at inspection time. CI therefore provides no compile/test verdict for this integration.
