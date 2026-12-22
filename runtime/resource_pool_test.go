@@ -1473,6 +1473,7 @@ func TestResourcePoolValidateRejectsImpossibleLifecycleStates(t *testing.T) {
 		})
 	}
 	pool.entries = map[string]*resourcePoolEntry{
+		"valid-pending": {key: "valid-pending", cleanup: cleanup},
 		"valid-release": {key: "valid-release", releasing: true, cleanup: cleanup},
 		"valid-retry": {key: "valid-retry", releasing: true, failed: errors.New("previous cleanup failed"), cleanup: cleanup},
 	}
