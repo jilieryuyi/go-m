@@ -4390,3 +4390,15 @@
 - [ ] Run `TestMSourceExecutesTransformFilterProjectDistinctEndToEnd` and `TestClearCommittedWALRotationIntentRequiresExactTargetDigest` on Windows; confirm stable plan assertion and no directory-sync timeout.
 - [ ] Run `go test ./... -count=1 -v -timeout 10s` on the synchronized Windows checkout and record the complete failure set. Ignore CI results.
 - Status: field snapshot commit boundary, plan contract, and WAL digest-test isolation committed; focused and full Windows verification remain open (5/8, 62.5%).
+
+
+## P10-2885 — Commit filter and transformed-list decisions before cancellation; isolate WAL retry locks (2026-12-22)
+
+- [x] Trace the SelectRows/Group replay to the filter iterator's callback boundary. The shared callback helper restored cancellation deferral before the owning iterator persisted the predicate cursor and keep/reject decision. Add an owner-level deferral around predicate invocation and retain it through cursor/decision commit in fused, project-filter, and filter-project iterators.
+- [x] Extend Table.TransformRows cancellation deferral through publication of the completed callback value into `pendingResult`. The prior code restored cancellation immediately after callback return, before the list generator had retained the value.
+- [x] Isolate `TestWALRetentionFinalizeV1CommittedRetryResyncsIntentDirectory` from lock-directory durability and writer lifecycle-gate behavior. Inject deterministic lock operations while preserving the test's explicit first-sync failure and successful retry assertions for the WAL retention intent directory itself.
+- [ ] Run `TestMSourceSelectRowsGroupPipelineResumesCanceledPredicate`; confirm the completed predicate decision is retained and total calls equal the three source rows.
+- [ ] Re-run `TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation`. The TransformColumns field/cell commit boundary and TransformRows result publication are now protected, but the callback replay is still reported; if it persists, capture the complete iterator/thunk trace and isolate the exact owner that resets or re-forces the cell rather than weakening cancellation checks.
+- [ ] Run `TestWALRetentionFinalizeV1CommittedRetryResyncsIntentDirectory` on Windows; confirm the test reaches the injected directory-sync failure and then succeeds on retry without hanging in lock setup.
+- [ ] Run `go test ./... -count=1 -v -timeout 10s` on the synchronized Windows checkout and record the complete failure set. Ignore CI results.
+- Status: filter decision commit, TransformRows result publication, and WAL lock-fixture isolation committed; nested TransformColumns replay and Windows/full-suite verification remain open (3/7, 43%).
