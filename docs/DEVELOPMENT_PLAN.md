@@ -3322,3 +3322,12 @@
 - [x] Reuse existing retention-intent and lock test files; no new test files.
 - [ ] Run gofmt, focused retention-intent and rotation-cleanup lock tests, then local full Go suite. CI results are intentionally ignored.
 - Status: 4/5 checkpoints complete (80%); implementation and regression fixtures committed, executable validation pending.
+
+
+## P10-2745 — Normalize WAL lock create-race errors (2026-12-22)
+
+- [x] Recheck the lock pathname after an O_EXCL create failure; when another actor won the race, preserve the underlying platform error while also classifying it as `os.ErrExist`.
+- [x] Add a deterministic lock test that injects a Windows-style sharing error after another actor creates the path, and verifies the winner is preserved.
+- [x] Keep the regression in the existing WAL lock test file; no new test files.
+- [ ] Run gofmt, focused lock/rotation-cleanup tests, and local full Go suite with an adequate package timeout. CI results are intentionally ignored.
+- Status: implementation committed; executable validation pending.
