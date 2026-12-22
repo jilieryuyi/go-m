@@ -3062,3 +3062,12 @@
 - [x] Preserve errors.Is visibility for the primary injected durability error while retaining secondary cleanup diagnostics.
 - [ ] Run gofmt, Linux/non-Linux builds, focused WAL tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: error aggregation correction committed; executable validation remains pending.
+
+
+## P10-2720 — Verify WAL quarantine retirement cleanup-error aggregation (2026-12-22)
+
+- [x] Add a colocated Linux directory-handle regression that injects a primary retirement durability error and forces deferred advisory-unlock failure.
+- [x] Assert the returned joined error preserves the primary error through `errors.Is`, the ambiguous-state diagnostic, and the secondary lock-release diagnostic.
+- [x] Assert the already-unlinked quarantine directory is not recreated after the ambiguous durability result.
+- [ ] Run gofmt, Linux/non-Linux builds, focused WAL directory/finalizer tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: 3/4 checkpoints complete (75%); regression committed alongside the existing directory-handle tests, executable validation remains pending.
