@@ -673,10 +673,12 @@ func saveWALRetentionFinalizeTestIntentV1(
 		ResourceRecoveryTaskConsumerWALRetentionCommittedV1,
 	}
 	targetRank := walRetentionPhaseRankV1(intent.Phase)
-	if targetRank < 0 || targetRank >= len(phases) {
+	if targetRank < 1 || targetRank > len(phases) {
 		return fmt.Errorf("unsupported retention fixture target phase %q", intent.Phase)
 	}
-	for rank := 0; rank <= targetRank; rank++ {
+	// walRetentionPhaseRankV1 is one-based (Prepared=1); translate it
+	// to the zero-based fixture slice without persisting the next phase.
+	for rank := 0; rank < targetRank; rank++ {
 		next := intent
 		next.Phase = phases[rank]
 		next.UpdatedAt = intent.CreatedAt.Add(time.Duration(rank) * time.Second)
