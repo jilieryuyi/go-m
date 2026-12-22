@@ -5196,3 +5196,12 @@
 - [ ] Resolve the two M callback replay tests. Inspection confirms `Table.Group` only caches the callback value when `invokeTableAggregation` returns nil; the callback's internal M evaluation is still surfacing cancellation before the owner can cache the value. The actual evaluator/thunk ownership boundary remains to be identified; no speculative cancellation bypass was added.
 - [ ] Run `go test ./... -count=1 -v -timeout 10s` locally; ignore CI results.
 - Status: test isolation committed; Windows verification and M callback fix pending.
+
+
+## P10-2956 — Windows test-linker disk-space failure triage (2026-12-22)
+
+- [x] Classify the reported failure: `go test ./... -count=1 -v -timeout 10s` reaches the Windows linker, which fails to truncate `$WORK\\b149\\runtime.test.exe` because the disk has insufficient free space. This is an environment/storage failure, not a Go compile diagnostic, vet finding, failing assertion, or evidence of a runtime regression.
+- [ ] Restore adequate free space on the Windows volume hosting Go's temporary work directory (normally the system TEMP volume); remove stale Go temporary work directories only after confirming no Go process is using them.
+- [ ] Re-run the exact command after storage is available. If the linker still fails, capture the free-space status and effective TEMP/TMP paths; then distinguish temporary-volume exhaustion from filesystem quota or antivirus/file-lock interference.
+- [ ] Resume the outstanding M callback replay and WAL timeout investigations only after the test command can complete; do not mark prior unresolved failures fixed based on this infrastructure error.
+- Status: 1/4 checkpoints complete (25%); failure classified, source code intentionally unchanged pending a valid test execution.
