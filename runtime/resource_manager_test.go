@@ -997,8 +997,8 @@ func TestResourceManagerSharedDependencyCleanupRetryDoesNotRepeatPrimaryCleanup(
 		t.Fatalf("cleanup calls after failed final release: first=%d second=%d dependency=%d, want 1/1/2",
 			firstPrimaryCleanupCalls.Load(), secondPrimaryCleanupCalls.Load(), dependencyCleanupCalls.Load())
 	}
-	if stats := manager.Stats(); stats.Entries != 1 || stats.ActiveLeases != 0 || stats.FailedCleanup != 1 {
-		t.Fatalf("manager stats after shared dependency cleanup failure = %+v, want one failed dependency entry", stats)
+	if stats := manager.Stats(); stats.Entries != 2 || stats.ActiveLeases != 0 || stats.FailedCleanup != 2 {
+		t.Fatalf("manager stats after shared dependency cleanup failure = %+v, want retained primary and dependency failures", stats)
 	}
 	if err := manager.Validate(); err != nil {
 		t.Fatalf("manager validation after shared dependency cleanup failure: %v", err)

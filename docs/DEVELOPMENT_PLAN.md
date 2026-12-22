@@ -4202,3 +4202,14 @@
 - [ ] Run the full suite after the focused tests; the report still omits 16 of 19 failure names.
 - Status: source audit complete; no speculative code changes made; Windows runtime evidence required (3/6, 50%). CI results ignored.
 - Relevant current-main commits: ResourceManager `a1035f0f`; WAL intent implementation/test baseline `d2c818b8` / `6b36592d`.
+
+
+## P10-2868 — Retain ResourceManager parent retry handles and isolate WAL intent timeout (2026-12-22)
+
+- [x] Reconcile the new failures against the exact current branch head: the failing nested-chain and panic regressions are present in runtime/resource_manager_test.go, and both require the primary entry plus dependency entry to remain retryable after dependency cleanup fails.
+- [x] Correct the cleanup ownership contract in runtime/resource_manager.go: a successful primary callback does not complete the wrapper while it still owns dependency leases. Return the dependency failure normally so ResourcePool retains the primary retry handle; the guarded primaryCleaned flag prevents repeating the successful ancestor callback.
+- [x] Update the colocated shared-dependency regression to expect both the retained primary and failed dependency entries. Its explicit RetryCleanup continues through the primary wrapper and drains the dependency without repeating primary callbacks. No new test file.
+- [x] Trace TestWALRotationIntentV1DirectoryFailuresAreDurabilityUncertain/sync-close: its injected directory Sync/Close implementation returns the configured errors synchronously; the fixture writes the segment with os.WriteFile specifically to avoid an unrelated directory fsync. The production path still performs a real temp-file Sync before rename, but the supplied truncated stack does not show whether that call or package-wide accumulated runtime triggered the 10-second alarm.
+- [ ] Run the two ResourceManager regressions, the shared-dependency retry/Close tests, and the WAL intent directory-failure subtests on the same Windows checkout. Capture the complete goroutine stack if sync-close still times out; do not weaken the durability assertions or replace the real temp-file Sync without evidence.
+- [ ] Run go test ./... -count=1 -v -timeout 10s after focused tests; CI results are ignored. Capture all 22 failure names and the executed git rev-parse HEAD if failures remain.
+- Status: source/test correction and static WAL boundary trace complete; executable verification unavailable from this GitHub editing session (4/6, 67%). CI ignored.

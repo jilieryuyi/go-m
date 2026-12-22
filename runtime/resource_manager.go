@@ -303,14 +303,11 @@ func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName,
 			dependencyErr := releaseDependencies(cleanupCtx)
 			m.recordAudit("cleanup-finished", poolName, key, owner, dependencyErr)
 			// Keep the primary entry as the retry handle while any dependency
-			// cleanup is still failing. primaryCleaned prevents repeating its
-			// callback; once every dependency is released, returning nil lets
-			// the pool discard the completed primary entry.
-			// The primary resource is already disposed. Keep the dependency
-			// failure observable, but detach this completed primary entry; the
-			// manager retains the dependency edge so RetryCleanup on the primary
-			// key can still recover its failed dependency.
-			return detachedResourcePoolCleanupError(dependencyErr)
+			// cleanup is still failing. Although the primary callback has
+			// completed, this wrapper still owns the dependency leases and is
+			// responsible for releasing them. primaryCleaned prevents repeating
+			// the successful primary callback on a later retry.
+			return dependencyErr
 		}
 		return value, cleanup, factoryErr
 	}
