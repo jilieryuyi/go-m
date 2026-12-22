@@ -1029,8 +1029,18 @@ func TestWALManifestV1FailedAcquisitionCleanupPreservesReplacementDirectory(t *t
 	if err := os.Mkdir(lockPath, 0700); err != nil { t.Fatal(err) }
 	ownedInfo, err := os.Lstat(lockPath)
 	if err != nil { t.Fatal(err) }
-	if err := os.Remove(lockPath); err != nil { t.Fatal(err) }
+	// Keep the original directory alive under another name while installing
+	// the replacement. Removing it first can immediately recycle the native
+	// file ID on Windows-compatible filesystems, making SameFile report a
+	// false identity match for the replacement.
+	ownedPath := filepath.Join(parent, "manifest.lock.owned")
+	if err := os.Rename(lockPath, ownedPath); err != nil { t.Fatal(err) }
 	if err := os.Mkdir(lockPath, 0700); err != nil { t.Fatal(err) }
+	replacementInfo, err := os.Lstat(lockPath)
+	if err != nil { t.Fatal(err) }
+	if os.SameFile(ownedInfo, replacementInfo) {
+		t.Skip("filesystem does not distinguish simultaneously existing directory identities")
+	}
 	removeCalls := 0
 	got := removeOwnedWALManifestLockDirectoryV1(lockPath, ownedInfo, func(path string) error {
 		removeCalls++
@@ -1142,6 +1152,13 @@ func TestWALManifestLoadRejectsPathReplacementBetweenLstatAndOpen(t *testing.T) 
 	replacement := []byte(`{"version":1,"generation":99,"segments":[]}`)
 	if err := os.WriteFile(replacementPath, replacement, 0600); err != nil {
 		t.Fatal(err)
+	}
+	originalInfo, err := os.Lstat(path)
+	if err != nil { t.Fatal(err) }
+	replacementInfo, err := os.Lstat(replacementPath)
+	if err != nil { t.Fatal(err) }
+	if os.SameFile(originalInfo, replacementInfo) {
+		t.Skip("filesystem does not distinguish simultaneously existing manifest file identities")
 	}
 	store.openManifestFile = func(openPath string) (resourceRecoveryTaskConsumerWALManifestReaderV1, error) {
 		// Simulate another actor replacing the pathname after loadUnlocked's
