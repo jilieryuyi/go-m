@@ -2199,3 +2199,12 @@
 - The reappeared-sidecar case explicitly verifies refusal to retire the tombstone when the sidecar exists. Its 0s subtest duration at the package-wide 10s alarm is not a useful local stack; isolate that subtest with a 60s timeout to establish whether it independently blocks.
 - No production behavior changed in this triage step. CI results are ignored; no test pass is claimed.
 - P10-2750: report/source mismatch diagnosed; validation pending.
+
+## 2026-12-22 — P10-2751 anchor portability and committed-intent fixture
+
+- Reworked TestWALRetentionAnchorTempCleanupPreservesSubstitutedQuarantineOnRenameFailureV1 to remove the empty quarantine directory and create a regular-file replacement at the same path. It checks replacement contents and confirms the source temp remains intact.
+- Reworked TestWALRetentionAnchorTempCleanupPreservesSubstitutedQuarantineAfterRemovalV1 to move the quarantined owned file to a preserved sibling, replace the emptied directory path, and assert cleanup refuses the substituted path while preserving both replacement directory and original bytes. Both tests avoid Windows symlink privilege requirements and directory rename semantics.
+- Fixed TestWALRetentionExecutorV1CommittedIntentRetirementRetriesDirectorySync: Save rejects a Committed intent as the initial record by design. The fixture now durably advances through Prepared, ManifestPublished, FilesRemoved, and Committed, updating timestamps at each legal transition before testing unlink/sync retry behavior.
+- The two-round anchored file-backed test is reported only as a 10-second package timeout with a 0s stack entry. No test-local hang is established; isolate it with a longer timeout before changing its implementation.
+- Changes are limited to existing test files; no production behavior changed. CI results are ignored; local gofmt/tests were not executed here and no pass is claimed.
+- P10-2751: fixture repairs committed; validation pending.
