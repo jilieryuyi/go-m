@@ -741,7 +741,8 @@ func TestRetireCompletedWALRotationCleanupV1ConvergesAcrossProcesses(t *testing.
 				gate, gateErr := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
 				if gateErr == nil {
 					count, countErr := gate.ReaderCount()
-					if countErr == nil && count == 0 {
+					gateErr = countErr
+					if gateErr == nil && count == 0 {
 						lock, lockErr := acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(dir, ".wal-rotation.lock"))
 						if lockErr == nil {
 							retireErr := retireCompletedWALRotationCleanupUnderLifecycleLocksV1(ctx, dir, store)
@@ -751,6 +752,7 @@ func TestRetireCompletedWALRotationCleanupV1ConvergesAcrossProcesses(t *testing.
 							parentDone <- errors.Join(retireErr, releaseErr, gateErr, fenceErr)
 							return
 						}
+						gateErr = lockErr
 					}
 					gateErr = errors.Join(gateErr, gate.Release())
 				}
