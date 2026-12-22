@@ -360,8 +360,25 @@ func finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1(
 	removeFile func(string) error,
 	syncDirectory func(string) error,
 	removeDirectory ...func(string, os.FileInfo, func(string) error) error,
+) error {
+	return finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsAndLstatV1(
+		ctx, directory, store, renameFile, removeFile, syncDirectory, removeDirectory, os.Lstat,
+	)
+}
+
+// The final source-path identity recheck is injectable so the disappearance
+// race can be exercised deterministically without timing-dependent goroutines.
+func finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsAndLstatV1(
+	ctx context.Context,
+	directory string,
+	store *FileResourceRecoveryTaskConsumerWALManifestStoreV1,
+	renameFile func(string, string) error,
+	removeFile func(string) error,
+	syncDirectory func(string) error,
+	removeDirectory []func(string, os.FileInfo, func(string) error) error,
+	lstatPath func(string) (os.FileInfo, error),
 ) (retErr error) {
-	if renameFile == nil || removeFile == nil || syncDirectory == nil {
+	if renameFile == nil || removeFile == nil || syncDirectory == nil || lstatPath == nil {
 		return fmt.Errorf("WAL retention finalization operations are required")
 	}
 	if ctx == nil {
@@ -555,7 +572,7 @@ func finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1(
 		// directory, then verify the moved inode before unlinking it. A plain
 		// Lstat followed by Remove(path) has a TOCTOU window in which a
 		// replacement file could be deleted.
-		current, err := os.Lstat(path)
+		current, err := lstatPath(path)
 		if err != nil {
 			if errors.Is(err, os.ErrNotExist) {
 				// The pathname can disappear after the verified read but before
