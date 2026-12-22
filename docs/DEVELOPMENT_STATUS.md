@@ -2696,3 +2696,10 @@
 - The Prepared-phase retirement test is expected to return immediately after loading and validating the cleanup record because its phase is not SidecarRemoved. The package-wide 10-second timeout can expire as this subtest starts after earlier tests; run it alone with a 60-second timeout to distinguish total-suite budget from a true hang.
 - ResourceManager reports still contradict current main: reservation-aware Validate accepts the test's provisional node, and Close publishes Closed before returning. No speculative production change made.
 - No Go runner/gofmt available here; no test pass claimed; CI ignored. P10-2817: 3/5 checkpoints (60%).
+
+## 2026-12-22 — P10-2818 ResourceManager cancellation and WAL fixture corrections
+
+- Fixed a real bug in `ResourceManager.Close`: cancellable contexts were accidentally routed through a select containing `default`, so a caller waiting behind another Close immediately returned busy. Cancellable callers now block on the lifecycle gate or return their context error; background/non-cancellable callers retain the prior fail-fast behavior.
+- Updated the hand-built valid dependency graph test to mark both declarations committed. This preserves the invariant that every declaration is either committed or currently reserved, rather than weakening `Validate`.
+- Changed the WAL retention finalization test helper to persist only its requested, validated intent phase once. The helper previously wrote Prepared through each intermediate phase, creating unnecessary atomic temp-file/rename cycles for tests that only need a starting snapshot. Dedicated intent writer tests continue to cover phase publication and durability.
+- Go test execution and gofmt are unavailable in this session; no pass claimed. CI ignored. P10-2818: 3/4 checkpoints (75%).
