@@ -1101,6 +1101,17 @@ func TestResourcePoolConcurrentRetryTakesOverAfterFailure(t *testing.T) {
 	}
 }
 
+type resourcePoolDoneObservedContext struct {
+	context.Context
+	doneCalled chan struct{}
+	once sync.Once
+}
+
+func (c *resourcePoolDoneObservedContext) Done() <-chan struct{} {
+	c.once.Do(func() { close(c.doneCalled) })
+	return c.Context.Done()
+}
+
 func TestResourcePoolRetryWaitHonorsContextCancellation(t *testing.T) {
 	pool := NewResourcePool()
 	var calls atomic.Int32
@@ -1124,9 +1135,14 @@ func TestResourcePoolRetryWaitHonorsContextCancellation(t *testing.T) {
 		t.Fatal("first retry did not enter cleanup")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
+	waitCtx := &resourcePoolDoneObservedContext{Context: ctx, doneCalled: make(chan struct{})}
 	secondDone := make(chan error, 1)
-	go func() { secondDone <- pool.RetryCleanup(ctx, "retry-cancel") }()
-	time.Sleep(25 * time.Millisecond)
+	go func() { secondDone <- pool.RetryCleanup(waitCtx, "retry-cancel") }()
+	select {
+	case <-waitCtx.doneCalled:
+	case <-time.After(2 * time.Second):
+		t.Fatal("waiting retry did not reach the state-change wait")
+	}
 	cancel()
 	select {
 	case err := <-secondDone:
