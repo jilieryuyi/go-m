@@ -652,3 +652,52 @@ func TestWALCoordinationLockV1ClassifiesConcurrentCreateRaceAsExist(t *testing.T
 		t.Fatalf("concurrent winner path was modified: data=%q err=%v", data, readErr)
 	}
 }
+
+func TestWALCoordinationLockV1ExistingPathAvoidsPlatformOpenContention(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".wal-rotation.lock")
+	owner, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := owner.release(); err != nil {
+			t.Errorf("release owning lock: %v", err)
+		}
+	}()
+
+	ownerInfo, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantOpenErr := errors.New("injected Windows sharing violation")
+	openCalls := 0
+	ops := defaultFileResourceRecoveryTaskConsumerWALLockOpsV1()
+	ops.openFile = func(string, int, os.FileMode) (fileResourceRecoveryTaskConsumerWALLockFileV1, error) {
+		openCalls++
+		return nil, wantOpenErr
+	}
+
+	contender, err := acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(path, ops)
+	if contender != nil {
+		t.Fatal("contender acquired an already-owned lock")
+	}
+	if !errors.Is(err, os.ErrExist) {
+		t.Fatalf("existing lock error = %v, want os.ErrExist contention", err)
+	}
+	if errors.Is(err, wantOpenErr) {
+		t.Fatalf("existing-path preflight unexpectedly attempted platform open: %v", err)
+	}
+	if openCalls != 0 {
+		t.Fatalf("openFile calls = %d, want 0 for an existing lock path", openCalls)
+	}
+	currentInfo, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("owner lock path disappeared after contention: %v", err)
+	}
+	if !os.SameFile(ownerInfo, currentInfo) {
+		t.Fatal("contender changed the identity of the owning lock path")
+	}
+	if err := owner.verify(); err != nil {
+		t.Fatalf("original owner lost its lock after contention: %v", err)
+	}
+}
