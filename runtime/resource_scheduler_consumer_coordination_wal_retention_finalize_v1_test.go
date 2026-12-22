@@ -1737,9 +1737,10 @@ func TestWALRetentionQuarantineRehashRejectsInPlaceMutationAfterRenameV1(t *test
 
 func TestWALRetentionRecoveryPreservesCandidatesWhenDirectoryBecomesSymlinkV1(t *testing.T) {
 	dir := t.TempDir()
+	externalDir := filepath.Join(dir, "external-target")
+	requireWALRetentionTestSymlinkSupportV1(t, dir, externalDir)
 	quarantineDir := filepath.Join(dir, ".wal-retention-quarantine-race")
 	originalDir := filepath.Join(dir, "renamed-original-quarantine")
-	externalDir := filepath.Join(dir, "external-target")
 	if err := os.Mkdir(quarantineDir, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -1798,6 +1799,8 @@ func TestWALRetentionRecoveryPreservesCandidatesWhenDirectoryBecomesSymlinkV1(t 
 
 func TestWALRetentionQuarantineCleanupPreservesSubstitutedDirectoryV1(t *testing.T) {
 	dir := t.TempDir()
+	externalDir := t.TempDir()
+	requireWALRetentionTestSymlinkSupportV1(t, dir, externalDir)
 	path := filepath.Join(dir, "selected.wal")
 	original := []byte("verified WAL segment remains at source")
 	if err := os.WriteFile(path, original, 0600); err != nil {
@@ -1807,7 +1810,6 @@ func TestWALRetentionQuarantineCleanupPreservesSubstitutedDirectoryV1(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	externalDir := t.TempDir()
 	quarantineDir := ""
 	originalQuarantineDir := ""
 	swapped := false
