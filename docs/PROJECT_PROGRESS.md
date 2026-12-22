@@ -1540,3 +1540,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Unified manager Close, bulk failed-cleanup recovery, and targeted failed-cleanup retry behind the existing lifecycle gate to prevent overlapping cleanup callbacks.
 - Background bulk/targeted attempts now fail fast as busy; cancellable bulk attempts may wait but return cancellation without entering cleanup.
 - Implementation commits: a1096ef and 247cb80. No new test files; the three existing ResourceManager regressions cover the reported paths. Local executable validation remains pending; CI results are excluded.
+
+
+## 2026-12-22 — P10-2735 ResourceManager Close/recovery follow-up
+
+- Changed manager Close to fail fast when the lifecycle gate is owned by a recovery operation, while preserving shutdown state and an auditable ErrResourcePoolBusy result. A later Close resumes cleanup.
+- Limited same-pass retries to busy pools whose blockers may have been cleared by cross-pool progress; cleanup-only failures remain for a later explicit Close.
+- Fixed two existing cross-pool regression fixtures to establish failed-cleanup state before shutdown. No test files were added.
+- Local formatting and Go test execution remain pending; CI results are excluded from acceptance.

@@ -2071,3 +2071,11 @@
 - Added a shared gate helper. Background bulk and targeted retries fail fast with ErrResourcePoolBusy; cancellable bulk retry waits for the gate and honors cancellation. Close already uses the same gate.
 - The implementation is confined to runtime/resource_manager.go. Existing ResourceManager tests already cover the three reported cases; no test file was added.
 - Implementation commits: a1096ef (shared recovery gate) and 247cb80 (post-acquisition cancellation check). Local gofmt and Go tests were not executable in this GitHub editing session; no test pass is claimed. CI is intentionally ignored.
+
+
+## 2026-12-22 — P10-2735 ResourceManager Close/recovery follow-up
+
+- Fixed Close contention behavior: when another recovery owns the lifecycle gate, Close no longer waits indefinitely on a background context. It marks the manager closed, records busy in-flight pools, returns ErrResourcePoolBusy, and leaves a later Close to finish draining.
+- Refined retry passes to retry only pools whose errors include ErrResourcePoolBusy after cross-pool progress. Cleanup-only failures remain recorded and retryable on the next Close rather than being immediately invoked again.
+- Corrected the two cross-pool regression fixtures so the trigger pool contains an actual failed-cleanup entry before Close; its retry callback then releases the lease in the other pool. Tests remain in the existing resource_manager_test.go.
+- Local gofmt and Go tests were not executable in this GitHub editing session; no test pass is claimed. CI results are intentionally ignored.

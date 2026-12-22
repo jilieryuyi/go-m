@@ -275,6 +275,7 @@ func TestResourceManagerCloseStopsAfterPoolCleanupCancellation(t *testing.T) {
 func TestResourceManagerCloseRetriesPoolWithJoinedBusyAndCleanupFailure(t *testing.T) {
 	manager := NewResourceManager()
 	var failedCleanupCalls atomic.Int32
+	var triggerCalls atomic.Int32
 	failedLease, _, err := manager.Acquire(context.Background(), "a-pool", "failed", func(context.Context) (any, func(context.Context) error, error) {
 		return "failed", func(context.Context) error {
 			if failedCleanupCalls.Add(1) <= 2 {
@@ -292,12 +293,18 @@ func TestResourceManagerCloseRetriesPoolWithJoinedBusyAndCleanupFailure(t *testi
 		return "active", func(context.Context) error { return nil }, nil
 	})
 	if err != nil { t.Fatal(err) }
-	_, _, err = manager.Acquire(context.Background(), "b-pool", "release-trigger", func(context.Context) (any, func(context.Context) error, error) {
+	triggerLease, _, err := manager.Acquire(context.Background(), "b-pool", "release-trigger", func(context.Context) (any, func(context.Context) error, error) {
 		return "trigger", func(context.Context) error {
+			if triggerCalls.Add(1) == 1 {
+				return errors.New("temporary trigger cleanup failure")
+			}
 			return activeLease.Release(context.Background())
 		}, nil
 	})
 	if err != nil { t.Fatal(err) }
+	if err := triggerLease.Release(context.Background()); err == nil {
+		t.Fatal("initial trigger cleanup should fail")
+	}
 
 	if err := manager.Close(context.Background()); err != nil {
 		t.Fatalf("manager Close should retry the partially busy pool: %v", err)
@@ -336,19 +343,26 @@ func TestResourceManagerCloseDetectsCrossPoolLeaseReleaseWithCleanupFailure(t *t
 	}
 	triggerErr := errors.New("trigger cleanup failure")
 	var triggerCalls atomic.Int32
-	_, _, err = manager.Acquire(context.Background(), "b-pool", "release-trigger", func(context.Context) (any, func(context.Context) error, error) {
+	triggerLease, _, err := manager.Acquire(context.Background(), "b-pool", "release-trigger", func(context.Context) (any, func(context.Context) error, error) {
 		return "trigger", func(context.Context) error {
-			if triggerCalls.Add(1) == 1 {
+			switch triggerCalls.Add(1) {
+			case 1:
+				return errors.New("initial trigger cleanup failure")
+			case 2:
 				if err := activeLease.Release(context.Background()); err != nil {
 					return err
 				}
 				return triggerErr
+			default:
+				return nil
 			}
-			return nil
 		}, nil
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if err := triggerLease.Release(context.Background()); err == nil {
+		t.Fatal("initial trigger cleanup should fail")
 	}
 
 	closeErr := manager.Close(context.Background())

@@ -3224,3 +3224,13 @@
 - [x] Keep the implementation in runtime/resource_manager.go and reuse existing colocated ResourceManager tests; no new test file.
 - [ ] Run gofmt, the three reported focused tests, and the full go test ./... -count=1 -v -timeout 10s locally. CI results are intentionally ignored.
 - Status: lifecycle-gate serialization fix committed as a1096ef and 247cb80; executable Go validation remains pending.
+
+
+## P10-2735 — Preserve ResourceManager Close retry semantics (2026-12-22)
+
+- [x] Make manager Close fail fast with ErrResourcePoolBusy when a targeted or bulk recovery owns the lifecycle gate, while still marking the manager closed and auditing in-flight pool work. A later Close can finish recovery.
+- [x] Retry only pools whose Close error includes ErrResourcePoolBusy when another pool makes progress; preserve cleanup-only failures for the caller's next Close instead of invoking the same failing callback repeatedly in one pass.
+- [x] Correct the two cross-pool regression fixtures: explicitly transition the trigger resource into cleanup_failed before manager Close, then release the other pool's lease from its retry callback.
+- [x] Keep tests in runtime/resource_manager_test.go; no new test files.
+- [ ] Run gofmt and the focused ResourceManager Close/recovery tests, then the full Go test command locally. CI results are intentionally ignored.
+- Status: source and regression-fixture corrections committed; local executable validation remains pending.

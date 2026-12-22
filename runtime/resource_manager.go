@@ -886,6 +886,42 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 		defer func() { <-gate }()
 	case <-ctx.Done():
 		return ctx.Err()
+	default:
+		// A targeted or bulk recovery already owns the lifecycle gate. Do not
+		// wait indefinitely: mark the manager closed and report the in-flight
+		// pool operations as busy. Pool.Close will retry them on the next pass.
+		m.mu.Lock()
+		m.closed = true
+		m.recordAuditLocked("manager-close", "", "", "", nil)
+		order := m.poolCloseOrderLocked()
+		pools := make([]struct {
+			name string
+			pool *ResourcePool
+		}, 0, len(order))
+		for _, name := range order {
+			if pool := m.pools[name]; pool != nil {
+				pools = append(pools, struct {
+					name string
+					pool *ResourcePool
+				}{name: name, pool: pool})
+			}
+		}
+		m.mu.Unlock()
+
+		var busyFailures []error
+		for _, item := range pools {
+			stats := item.pool.Stats()
+			if stats.Releasing == 0 && stats.Creating == 0 {
+				continue
+			}
+			err := fmt.Errorf("pool %q: %w", item.name, ErrResourcePoolBusy)
+			m.recordAudit("pool-close-failed", item.name, "", "", err)
+			busyFailures = append(busyFailures, err)
+		}
+		if len(busyFailures) == 0 {
+			return ErrResourcePoolBusy
+		}
+		return errors.Join(busyFailures...)
 	}
 	// Cancellation can race with acquiring the gate. Recheck before changing
 	// manager state so a canceled waiter cannot start a shutdown pass.
@@ -960,10 +996,13 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 				}
 				return errors.Join(failures...)
 			}
-			// Retry failed cleanup as well as busy pools if another pool made
-			// progress. A dependency pool may have released the resource that
-			// caused an earlier dependent-pool cleanup to fail.
-			next = append(next, item)
+			// Retry pools that were busy: another pool may release a lease
+			// or finish an in-flight operation that blocked this pool. A
+			// cleanup-only failure remains retryable for the caller's next
+			// Close pass and must not be invoked repeatedly in this pass.
+			if errors.Is(err, ErrResourcePoolBusy) {
+				next = append(next, item)
+			}
 		}
 		progress := false
 		for pool, before := range passStats {
