@@ -648,7 +648,13 @@ func TestWALRetentionAnchorTempCleanupPreservesSubstitutedQuarantineAfterRemoval
 		if err := os.Rename(destination, preservedPath); err != nil {
 			return err
 		}
-		if err := os.Remove(quarantineDir); err != nil {
+		// Rename the emptied quarantine directory aside instead of removing
+		// it. Windows may retain directory handles/metadata long enough for
+		// Remove to fail even though its visible contents are empty.
+		// Installing a fresh directory at the original pathname models the
+		// substitution race without depending on directory unlink behavior.
+		displacedDir := quarantineDir + ".preserved"
+		if err := os.Rename(quarantineDir, displacedDir); err != nil {
 			return err
 		}
 		return os.Mkdir(quarantineDir, 0700)
