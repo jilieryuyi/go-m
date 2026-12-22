@@ -2111,3 +2111,11 @@
 - Made segment path identity validation injectable at its single Lstat boundary. The regression now supplies the replacement file's FileInfo deterministically, rather than relying on the host filesystem's file-ID reuse behavior after unlink/rename.
 - Added a 3-second context deadline to the cross-process reader-gate subprocess and skip that subprocess test on Windows compatibility runners, preventing an unbounded child from consuming the suite's global 10-second timeout.
 - Reused the existing WAL manifest and reader lease test files; no new test files. Local Go execution is unavailable through this GitHub editing session, so no pass is claimed. CI results are intentionally ignored.
+
+
+## 2026-12-22 — P10-2740 WAL lock and retention proof regression corrections
+
+- Corrected `TestWALCoordinationLockV1AcquireCleansOwnedPathWhenLifecycleGateReleaseFails`: the original callback returned nil on the only gate acquisition, so the asserted release failure was never injected. The test now returns the sentinel from the actual acquired gate release and verifies cleanup sync behavior.
+- Corrected `TestWALSegmentRetentionProofBindsManifestAndCoordination`: it previously used the legacy unnamed-stream committer, while the proof deliberately indexes authoritative effects by the requested stream ID. The fixture now supplies a stable named WAL identity and claims it before replay/checkpoint so effects are persisted under `segment-stream`.
+- Corrected `TestWALManifestV1LockReleaseRefusesReplacedDirectory`: Windows cannot rename an open directory. The test now uses the release helper's close boundary to install a replacement and verifies the post-close identity check refuses removal.
+- No production lock semantics weakened and no test files added. Local Go execution is unavailable through this GitHub editing session; no passing result is claimed. CI results are intentionally ignored.
