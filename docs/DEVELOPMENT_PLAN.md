@@ -3950,3 +3950,11 @@
 - [ ] Determine whether reported active leases are genuine outstanding lease IDs, a local checkout/test mismatch, or a dependency-release ownership/accounting defect. Fix production lifecycle code only after evidence identifies the faulty transition; preserve active-lease safety.
 - [ ] Run focused WAL rotation cleanup and ResourceManager tests, then the full requested Go test command on exact main. No Go runner available in this editing session; test execution is not claimed. Ignore CI.
 - Status: WAL cleanup test isolation committed; ResourceManager failure diagnosis and executable validation pending (1/4, 25%).
+
+## P10-2843 — WAL cleanup retirement timeout and ResourceManager failure observability (2026-12-22)
+
+- [x] Isolate `TestRetireCompletedWALRotationCleanupV1SyncsWhenTombstoneAlreadyDisappeared` fixture from the public cleanup executor's real platform directory-fsync path. Use the existing test helper that injects deterministic directory-sync behavior; retain the retirement operation's two injected sync-barrier assertions and tombstone unlink race behavior.
+- [x] Improve failure diagnostics in `TestResourceManagerDependencyCleanupFailureCanBeRetried` and `TestResourceManagerCloseRecoversSharedDependencyAfterAllParentsDrain`: include manager stats, outstanding lease diagnostics, dependency graph, audit history, and per-pool stats/status snapshots when recovery fails.
+- [ ] Re-run the two ResourceManager tests on the user's exact failing checkout and use the new snapshots to identify why all three pools report active leases. Current checked-in release path decrements lease references before cleanup callbacks, and successful immediate dependency retry should remove the dependency entry; do not weaken Busy protection without evidence.
+- [ ] Apply a production lifecycle fix only after the new diagnostics establish the faulty transition; run focused and full Go tests locally. Go execution unavailable in this editing session; test pass is not claimed. Ignore CI.
+- Status: WAL timeout fixture and ResourceManager diagnostics committed; production root cause and executable validation pending (2/4, 50%).
