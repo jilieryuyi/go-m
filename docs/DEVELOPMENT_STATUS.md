@@ -2237,3 +2237,13 @@
 - The intent-temp cleanup regression now injects a deterministic path substitution between preflight identity validation and quarantine rename. It asserts that the substituted replacement is retained in quarantine and the original inode is not deleted; this avoids depending on platform-specific file-ID reuse behavior.
 - Rotation cleanup retirement timeout is not modified without a useful stack: the reported `prepared_phase` subtest label does not match current main's `prepared phase`, suggesting a stale/different local test tree. Reproduce against current main and capture the complete goroutine dump.
 - No production code changed. No local Go test/gofmt execution available. CI ignored; validation pending.
+
+
+## 2026-12-22 — P10-2756 WAL retention/rotation failure report reconciliation
+
+- Re-fetched the exact `main` sources at base HEAD `f18de9a2d810ce4309818583f04492d5e3025e38`.
+- The finalizer identity-recheck test already calls `saveWALRetentionFinalizeTestIntentV1`, which persists Prepared before ManifestPublished. The supplied initial-phase failure is inconsistent with this committed test body.
+- The intent-temp cleanup test already injects deterministic pathname substitution after the identity preflight and verifies that the replacement remains preserved in quarantine. The supplied identity-change deletion failure is inconsistent with this committed test body.
+- The rotation cleanup idempotency test and its committed-token fixture are present. The provided 10-second timeout stack is truncated before a useful blocking frame; no lock-order or production change is justified from it.
+- Required next step: sync the local checkout to `f18de9a2d810ce4309818583f04492d5e3025e38`; run each named test separately with `-timeout 60s`; capture the complete goroutine dump if rotation cleanup still blocks.
+- No production/test code changed in this pass. No local gofmt or Go tests were executable through the GitHub editing connection; validation remains pending. CI results intentionally ignored.
