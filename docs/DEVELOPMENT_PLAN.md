@@ -3401,3 +3401,11 @@
 - [x] Confirm the Committed-intent test on `main` persists the legal Prepared → ManifestPublished → FilesRemoved → Committed history before retirement. The reported initial-Committed failure likewise reflects stale source or an unsynchronized worktree.
 - [ ] Investigate `RejectsActiveWriterAndReleasesLifecycleLocks` only after obtaining its complete goroutine dump or isolated reproduction. The current path should detect the existing writer lock by Lstat and return contention; the truncated package timeout stack does not identify a blocking operation.
 - Status: no code change in this pass; synchronize local `main` before rerunning the two already-fixed tests. Active-writer timeout remains unresolved; CI ignored.
+
+## P10-2754 — Finalizer fixture phase-history repair (2026-12-22)
+
+- [x] Add a shared test helper in the existing finalizer test file that persists Prepared and each subsequent durable phase through the requested target phase.
+- [x] Repair `TestWALRetentionFinalizeV1RecoversSegmentStrandedInQuarantine`, which previously attempted to create a ManifestPublished intent as the initial record.
+- [x] Repair `TestWALRetentionFinalizeV1CommittedRetryResyncsIntentDirectory` and all subcases of `TestWALRetentionFinalizeV1CommittedRetryRequiresMatchingAnchor`, which previously attempted to create Committed as the initial record.
+- [ ] Run gofmt and the three focused finalizer tests, then runtime/full suite with a timeout appropriate to the package. The reported 10s timeout is not sufficient to diagnose a hang without a full goroutine dump.
+- Status: test fixture repair committed; validation pending. CI ignored.
