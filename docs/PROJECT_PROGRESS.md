@@ -1564,3 +1564,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Made reader-lease diagnostics expectations platform-aware: unsupported process-identity platforms keep valid PID/time metadata but report process identity as unknown rather than requiring Linux boot-ID data.
 - The reported orphan/lock-artifact inspection test is not present in the current main tree and its timeout stack is truncated before the blocked goroutines. The exact local test source/path and full stack are required to diagnose it without guessing at lock semantics.
 - Reused existing tests; no new test files. Local Go validation remains pending; CI results are excluded from acceptance.
+
+## 2026-12-22 — P10-2747 WAL sidecar assertion and semantic path rendering
+
+- Corrected the WAL active-owner failed-install assertion to match the original injected write error within the joined error chain; kept the cleanup identity-refusal and replacement-content assertions intact.
+- Removed quadratic rendering from `genericUnificationTypeMismatchPath`: collected path segments are reversed in place and emitted with one `strings.Join`. The 20,000-level regression remains unchanged.
+- The WAL Append/RecoverTail report has only a package-timeout stack: the named test was at 0s when the package's 10s alarm fired. This is insufficient to claim a WAL deadlock; isolate that test with a larger timeout before changing recovery/locking semantics.
+- Changes: `bf8a880` (WAL assertion), `fa04ac1` (linear mismatch rendering). No new files. Local execution not available; no test pass claimed. CI results intentionally ignored.
