@@ -187,36 +187,55 @@ func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName,
 	}()
 
 	leases := make([]*ResourceLease, 0, len(deps))
+	// A lease caches its first Release result. Preserve a genuine dependency
+	// cleanup failure for the caller instead of immediately retrying it in the
+	// same parent cleanup pass. A later parent retry may then retry the exact
+	// retained entry; cancellation after successful cleanup is recognized by
+	// observing that the original entry has already disappeared.
+	dependencyReleaseAttempted := make([]bool, len(deps))
 	releaseDependencies := func(cleanupCtx context.Context) error {
 		var failures []error
 		for i := len(leases)-1; i >= 0; i-- {
 			dep := deps[i]
 			m.recordAudit("dependency-release-start", dep.PoolName, dep.Key, dep.Owner, nil)
-			if err := leases[i].Release(cleanupCtx); err != nil {
-				m.recordAudit("dependency-release-failed", dep.PoolName, dep.Key, dep.Owner, err)
-				// Release may report cancellation after its callback completed and
-				// removed the dependency. ResourceLease caches that first result,
-				// so a later parent-cleanup retry must recognize the absent entry
-				// instead of retrying a resource that no longer exists.
-				// Manager Close marks the manager closed before pool cleanup.
-				// Look up the already-registered pool directly: Pool() correctly
-				// rejects public access after shutdown and would hide this entry.
-				m.mu.Lock()
-				pool := m.pools[dep.PoolName]
-				m.mu.Unlock()
-				if pool == nil {
-					m.recordAudit("dependency-release-recovered", dep.PoolName, dep.Key, dep.Owner, nil)
+			if !dependencyReleaseAttempted[i] {
+				dependencyReleaseAttempted[i] = true
+				if err := leases[i].Release(cleanupCtx); err != nil {
+					m.recordAudit("dependency-release-failed", dep.PoolName, dep.Key, dep.Owner, err)
+					m.mu.Lock()
+					pool := m.pools[dep.PoolName]
+					m.mu.Unlock()
+					if pool == nil {
+						m.recordAudit("dependency-release-recovered", dep.PoolName, dep.Key, dep.Owner, nil)
+						continue
+					}
+					pool.mu.Lock()
+					retained := pool.entries[dep.Key] == leases[i].entry
+					pool.mu.Unlock()
+					if retained {
+						failures = append(failures, fmt.Errorf("dependency %s/%s: %w", dep.PoolName, dep.Key, err))
+					} else {
+						m.recordAudit("dependency-release-recovered", dep.PoolName, dep.Key, dep.Owner, nil)
+					}
 					continue
 				}
-				retryErr := pool.retryCleanup(cleanupCtx, dep.Key, leases[i].entry)
-				m.recordAudit("cleanup-retry", dep.PoolName, dep.Key, dep.Owner, retryErr)
-				if retryErr != nil {
-					failures = append(failures, fmt.Errorf("dependency %s/%s: %w", dep.PoolName, dep.Key, errors.Join(err, retryErr)))
-				} else {
-					m.recordAudit("dependency-release-recovered", dep.PoolName, dep.Key, dep.Owner, nil)
-				}
-			} else {
 				m.recordAudit("dependency-release-finished", dep.PoolName, dep.Key, dep.Owner, nil)
+				continue
+			}
+
+			m.mu.Lock()
+			pool := m.pools[dep.PoolName]
+			m.mu.Unlock()
+			if pool == nil {
+				m.recordAudit("dependency-release-recovered", dep.PoolName, dep.Key, dep.Owner, nil)
+				continue
+			}
+			retryErr := pool.retryCleanup(cleanupCtx, dep.Key, leases[i].entry)
+			m.recordAudit("cleanup-retry", dep.PoolName, dep.Key, dep.Owner, retryErr)
+			if retryErr != nil {
+				failures = append(failures, fmt.Errorf("dependency %s/%s: %w", dep.PoolName, dep.Key, retryErr))
+			} else {
+				m.recordAudit("dependency-release-recovered", dep.PoolName, dep.Key, dep.Owner, nil)
 			}
 		}
 		return errors.Join(failures...)
