@@ -4640,3 +4640,15 @@
 - [ ] Trace nested Expand's amount thunk identity across the Expand cancellation and Filter cancellation boundaries; ensure an interrupted force is retryable while a completed predicate remains committed.
 - [ ] Run focused Windows tests and `go test ./... -count=1 -v -timeout 10s`; no local Go workspace is available here, so no test result or production fix is claimed. Ignore CI.
 - Status: 3/6 checkpoints complete (50%); exact blocking operation and thunk identity transition remain unproven.
+
+
+## P10-2906 — Cross-process WAL cleanup timeout and M-source cancellation retries (2026-12-22)
+
+- [x] Re-read the cross-process cleanup test and its helper. The child writes its ready marker before acquiring the retention fence, reader gate, or rotation lock; therefore a timeout while the parent is polling for readiness is a subprocess-startup/early-test problem, not a cleanup-retirement lock deadlock. If readiness was reached, the parent instead waits for child completion after releasing stdin. The supplied truncated stack does not reveal which wait is active.
+- [x] Confirmed the child overrides directory sync and writer-gate callbacks, but still exercises real lock-file create/write/fsync/stat/close/unlink operations. Windows lock release closes the descriptor before unlink and revalidates identity. No specific blocking filesystem call is proven from the supplied stack.
+- [x] Re-read TransformColumns iterator: it retains the source row, field snapshot, field cursor, and committed result; cancellation is deferred while field snapshot/cell callback state is committed. A duplicate callback is therefore consistent with a new row/iterator/thunk identity upstream, but the present source evidence does not identify which boundary reconstructs it.
+- [x] Re-read the three-context test: Expand cancellation intentionally leaves the amount thunk retryable; Filter cancellation must re-force that payload while committing the predicate exactly once. Changing the expected counts or globally caching interrupted thunks would violate the tested contract.
+- [ ] Obtain the complete timeout dump, including goroutines blocked in the parent and child wait paths, to distinguish pre-ready process startup from post-release child lock/filesystem work. Keep child stage diagnostics distinct from the retirement code under test.
+- [ ] Trace list item caching and lazy record field identity through TransformRows -> TransformColumns, then trace the same nested payload thunk through Expand -> Filter. Add focused assertions in the existing M-source test files before changing production behavior.
+- [ ] Run focused tests and the full requested command on Windows. This session has no local Go workspace, so no production fix or passing test is claimed. Ignore CI.
+- Status: 4/7 checkpoints complete (57%); subprocess stage and thunk identity transition remain unproven.
