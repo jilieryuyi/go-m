@@ -3998,3 +3998,14 @@
 - [x] Replace scheduler-dependent simultaneous retry loops with a fresh-process retirement followed by parent-process replay under the real retention fence, reader gate, and rotation lock. This preserves cross-process state convergence and lock-path coverage while avoiding a two-actor contention loop that can consume the suite's 10-second timeout.
 - [ ] Run the focused WAL retirement/convergence tests and full Go suite on Windows; run focused ResourceManager tests after syncing the exact latest main checkout.
 - Status: test setup and deterministic cross-process replay authored; executable validation pending (3/4, 75%).
+
+## P10-2849 — Reconcile reported ResourceManager failures with current main (2026-12-22)
+
+- [x] Verify that the repository branch is `main` and inspect the current checked-in ResourceManager implementation and same-module regressions.
+- [x] Compare the supplied failure expectations with current `runtime/resource_manager_test.go`: current `TestResourceManagerDistinctPrimariesShareDependencyLease` explicitly expects four leases across three entries (two primary leases plus one dependency lease per parent), not three. The supplied failure's “want 3 leases” expectation is from a different/older test source.
+- [x] Confirm current `TestResourceManagerCloseRetriesSharedDependencyOnLaterCloseWithoutRepeatingParents` explicitly releases both caller-owned parent leases before calling manager Close; the reported Busy result must be reproduced against this exact test source before changing production lease safety.
+- [x] Inspect current manager close ordering and dependency retry behavior. Preserve the invariant that Close never revokes outstanding caller-owned leases; do not weaken ErrResourcePoolBusy based on a failure from a mismatched checkout.
+- [ ] Reproduce the WAL `completed_exact_manifest` timeout against the exact current-main checkout and capture the complete goroutine stack plus test helper/lock state. The supplied truncated stack is insufficient to identify a safe production or fixture change.
+- [ ] Sync the local checkout to current `main`, then run the two ResourceManager regressions and the WAL retirement subtest. Only change production code or test setup if the failure reproduces against current source; keep WAL tests in their existing module test file.
+- [ ] Run `go test ./... -count=1 -v -timeout 10s` locally after the focused repairs. CI outcomes are explicitly ignored.
+- Status: current-main source/test mismatch established for both reported ResourceManager expectations; no speculative lifecycle change made. WAL timeout and exact-checkout execution remain open (4/7, 57%).
