@@ -1088,9 +1088,11 @@ func TestRetireCompletedWALRotationCleanupV1SyncsWhenTombstoneAlreadyDisappeared
 		// and unlink. The post-operation directory barrier is still required.
 		return os.ErrNotExist
 	}
-	ops.syncDir = func(path string) error {
+	ops.syncDir = func(string) error {
+		// This test verifies that retirement requests both durability barriers;
+		// the platform-specific directory flush is covered by dedicated tests.
 		syncCalls++
-		return syncResourceRecoveryTaskConsumerWALDirectoryV1(path)
+		return nil
 	}
 	if err := retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, ops); err != nil {
 		t.Fatalf("retirement did not converge when tombstone was already absent: %v", err)
