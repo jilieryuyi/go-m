@@ -1532,7 +1532,8 @@ func TestResourceManagerDependencyCleanupFailureCanBeRetried(t *testing.T) {
 		t.Fatalf("cleanup calls after immediate recovery primary=%d dependency=%d; want 1 and 2", primaryCalls.Load(), dependencyCalls.Load())
 	}
 	if err := manager.RetryCleanup(context.Background(), "app", "service"); err != nil {
-		t.Fatalf("retry retained parent cleanup after dependency recovery: %v", err)
+		t.Fatalf("retry retained parent cleanup after dependency recovery: %v; stats=%+v leaks=%+v graph=%+v audit=%+v",
+			err, manager.Stats(), manager.Leaks(0), manager.DependencyGraph(), manager.AuditEvents(0))
 	}
 	if stats := manager.Stats(); stats.Entries != 0 || stats.ActiveLeases != 0 {
 		t.Fatalf("stats after dependency recovery = %+v", stats)
@@ -1751,7 +1752,15 @@ func TestResourceManagerCloseRecoversSharedDependencyAfterAllParentsDrain(t *tes
 		t.Fatalf("expected transient shared dependency cleanup failure after both parents drain, got %v", err)
 	}
 	if err := manager.Close(context.Background()); err != nil {
-		t.Fatalf("Close should recover the shared dependency after both parent leases drain: %v", err)
+		alphaPool, _ := manager.Pool("alpha")
+		betaPool, _ := manager.Pool("beta")
+		infraPool, _ := manager.Pool("infra")
+		t.Fatalf("Close should recover the shared dependency after both parent leases drain: %v; manager=%+v leaks=%+v alpha=%+v/%+v beta=%+v/%+v infra=%+v/%+v graph=%+v audit=%+v",
+			err, manager.Stats(), manager.Leaks(0),
+			alphaPool.Stats(), alphaPool.ResourceStatuses(),
+			betaPool.Stats(), betaPool.ResourceStatuses(),
+			infraPool.Stats(), infraPool.ResourceStatuses(),
+			manager.DependencyGraph(), manager.AuditEvents(0))
 	}
 	if got := alphaCleanupCalls.Load(); got != 1 {
 		t.Fatalf("alpha primary cleanup calls = %d, want 1", got)
