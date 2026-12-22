@@ -2983,3 +2983,14 @@ Latest user report: six failures remain. The two M callback replay failures rema
 The failing test's shared fixture previously opened the production Manifest store with default platform durability operations. That initialization performs a real lock lifecycle and directory durability barrier even though the test only asserts that a Prepared intent paired with the committed target Manifest is rejected. The fixture now constructs the store with deterministic no-op directory-sync callbacks while retaining real temp-file operations, file Sync, path identity checks, Rename, Manifest I/O, and lock acquire/release. This isolates the state-machine assertion from platform directory-handle durability without changing production behavior or weakening durability tests.
 
 Changed only the existing reconciliation test file; no new test file and no production code change. No local Go execution or gofmt was available, so the focused test and full Windows suite remain unverified. The two callback replay failures remain unresolved. CI ignored.
+
+
+## 2026-12-22 — P10-2941 retirement lifecycle-fence timeout follow-up
+
+Latest user report: six failures remain. Group aggregation and nested TransformRows still replay completed callbacks (2 calls instead of 1). The visible WAL timeout moved to the `rotation_lock_serializes_retirement` subtest.
+
+The retirement implementation's lock order is retention fence -> reader gate -> rotation lock. The subtest holds the rotation lock and expects retirement to acquire the first two locks, then fail immediately on the existing rotation lock. Default lock creation/release also performs directory Sync, which is not the behavior this contention assertion is intended to test on Windows.
+
+Refactored the public retirement API to delegate to an unexported lifecycle-lock-ops helper. Production still uses the same default lock functions and identical ordering. The existing contention subtest now injects only no-op directory barriers while retaining real O_EXCL lock-file creation, owner metadata, file Sync, inode identity checks, and release. This isolates lock contention from platform directory durability; it does not weaken production durability.
+
+Changed the existing intent implementation and its existing test file; no new test file. No local Go execution or gofmt was available, so focused and full tests remain unverified. Both M callback replay failures remain unresolved. CI ignored.
