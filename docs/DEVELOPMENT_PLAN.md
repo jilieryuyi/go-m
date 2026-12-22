@@ -4365,3 +4365,15 @@
 - [ ] Isolate `TestClearCommittedWALRotationIntentRemoveFailurePreservesIntent` with a full, untruncated goroutine dump. The supplied stack stops before the blocked test goroutine; do not infer a filesystem-lock defect or weaken intent/manifest durability from the truncated alarm stack.
 - [ ] Run the full requested `go test ./... -count=1 -v -timeout 10s` on the synchronized Windows checkout and record the complete failure set. Ignore CI results.
 - Status: M callback completion-boundary fix and plan assertion committed; WAL cleanup timeout and Windows test verification remain open (4/7, 57%).
+
+
+## P10-2883 — Commit transform cells inside cancellation boundary and isolate WAL write fault (2026-12-22)
+
+- [x] Reconcile the repeated pipeline-plan assertion failure: the optimizer's relational plan is not a stable exact tree contract. Change the existing end-to-end test to require the Distinct root and recursively verify SelectColumns, Filter, and TransformColumns are represented, without pinning their parent/child arrangement.
+- [x] Trace the remaining nested callback replay to the TransformColumns cell publication boundary. The previous code restored post-cancellation deferral immediately after callback return, before assigning the returned value and advancing `fieldIndex`. Keep the deferral active until both state updates are committed; restore it on both callback-error and success paths, then observe cancellation.
+- [x] Keep the nested cancellation regression in the existing `runtime/m_source_table_pipeline_integration_test.go`; no new test file.
+- [x] Isolate the WAL atomic fault matrix from unrelated intent reload/identity-opening work by supplying the already-validated fixture intent through `ops.loadIntent`. The matrix still verifies the on-disk committed bytes before/after each injected temp-file stage; its focus is now the selected create/chmod/write/short-write/sync/close/rename fault.
+- [ ] Run the nested cancellation regression and confirm the callback count remains one after the first canceled demand and retry.
+- [ ] Run the pipeline plan regression and the WAL atomic persistence fault matrix on Windows; confirm the write subtest no longer blocks and all injected causes remain preserved.
+- [ ] Run `go test ./... -count=1 -v -timeout 10s` on the synchronized Windows checkout and record the complete failure set. Ignore CI results.
+- Status: iterator commit boundary, plan assertion, and WAL fault-matrix isolation committed; focused and full Windows verification remain open (4/7, 57%).
