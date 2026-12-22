@@ -372,11 +372,44 @@ func clearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(
 // RetireCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1 serializes
 // intent retirement with both rotation and recovery. Unlike the low-level
 // Clear helper, this public operation acquires the rotation lock itself.
+type walRotationIntentRetirementLifecycleLockOpsV1 struct {
+	acquireRetentionFence func(string) (*fileResourceRecoveryTaskConsumerWALLockV1, error)
+	acquireReaderGate func(string) (*FileResourceRecoveryTaskConsumerWALReaderGateV1, error)
+	acquireRotationLock func(string) (*fileResourceRecoveryTaskConsumerWALLockV1, error)
+}
+
+func defaultWALRotationIntentRetirementLifecycleLockOpsV1() walRotationIntentRetirementLifecycleLockOpsV1 {
+	return walRotationIntentRetirementLifecycleLockOpsV1{
+		acquireRetentionFence: AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1,
+		acquireReaderGate: AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1,
+		acquireRotationLock: func(directory string) (*fileResourceRecoveryTaskConsumerWALLockV1, error) {
+			return acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(directory, ".wal-rotation.lock"))
+		},
+	}
+}
+
 func RetireCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(
 	ctx context.Context,
 	directory string,
 	store *FileResourceRecoveryTaskConsumerWALManifestStoreV1,
+) error {
+	return retireCommittedWALRotationIntentWithLifecycleLockOpsV1(
+		ctx, directory, store, defaultWALRotationIntentRetirementLifecycleLockOpsV1(),
+	)
+}
+
+// retireCommittedWALRotationIntentWithLifecycleLockOpsV1 preserves the
+// production lock order while allowing tests to isolate platform directory
+// durability from the contention/ownership behavior under test.
+func retireCommittedWALRotationIntentWithLifecycleLockOpsV1(
+	ctx context.Context,
+	directory string,
+	store *FileResourceRecoveryTaskConsumerWALManifestStoreV1,
+	lockOps walRotationIntentRetirementLifecycleLockOpsV1,
 ) (retErr error) {
+	if lockOps.acquireRetentionFence == nil || lockOps.acquireReaderGate == nil || lockOps.acquireRotationLock == nil {
+		return fmt.Errorf("incomplete WAL rotation retirement lifecycle lock operations")
+	}
 	if ctx == nil { return fmt.Errorf("nil WAL rotation retirement context") }
 	if err := ctx.Err(); err != nil { return err }
 	if store == nil { return fmt.Errorf("nil WAL manifest store") }
@@ -388,9 +421,8 @@ func RetireCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(
 	}
 
 	// Match the lock order used by Rotation and Recovery:
-	// retention fence -> reader gate -> rotation lock. This keeps intent
-	// retirement inside the same lifecycle exclusion domain as file mutation.
-	retentionFence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(absolute)
+	// retention fence -> reader gate -> rotation lock.
+	retentionFence, err := lockOps.acquireRetentionFence(absolute)
 	if err != nil {
 		if errors.Is(err, os.ErrExist) { return fmt.Errorf("WAL retention is in progress; intent retirement refused: %w", err) }
 		return fmt.Errorf("acquire WAL retention fence for intent retirement: %w", err)
@@ -401,7 +433,7 @@ func RetireCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(
 		}
 	}()
 
-	readerGate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(absolute)
+	readerGate, err := lockOps.acquireReaderGate(absolute)
 	if err != nil { return fmt.Errorf("acquire WAL lifecycle reader gate for intent retirement: %w", err) }
 	defer func() {
 		if releaseErr := readerGate.Release(); releaseErr != nil {
@@ -412,8 +444,7 @@ func RetireCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(
 	if err != nil { return fmt.Errorf("count WAL readers before intent retirement: %w", err) }
 	if readerCount > 0 { return fmt.Errorf("%w: %d", ErrResourceRecoveryTaskConsumerWALActiveReadersV1, readerCount) }
 
-	lockPath := filepath.Join(absolute, ".wal-rotation.lock")
-	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(lockPath)
+	lock, err := lockOps.acquireRotationLock(absolute)
 	if err != nil {
 		if errors.Is(err, os.ErrExist) { return fmt.Errorf("WAL rotation lock exists; intent retirement refused: %w", err) }
 		return fmt.Errorf("acquire durable WAL rotation retirement lock: %w", err)
