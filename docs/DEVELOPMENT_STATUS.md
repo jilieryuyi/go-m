@@ -2265,3 +2265,11 @@
 - Corrected the short-write aggregation case to expect `io.ErrShortWrite` as the primary failure and verify it remains joined with the injected temp-file Close error.
 - Commit: `f275438f4985aa14ef67a055bb191eff7024252e`.
 - Tests and gofmt were not run in this session; validation remains pending. CI results intentionally ignored.
+
+
+## 2026-12-22 — P10-2759 WAL retention proof identity fixture
+
+- Fixed the remaining invalid instance ID at the `ClaimWALStreamIdentity` call in `TestWALSegmentRetentionProofBindsManifestAndCoordination`. The earlier fixture correction changed the appender's reported identity but had left this independent claim argument unchanged; both now use the same 64-character hexadecimal identity.
+- The reported 10-second timeout excerpt for the atomic writer does not include a blocked goroutine frame. It may be the package-wide timeout expiring while this subtest is active; do not infer a deadlock without isolated execution and a complete goroutine dump.
+- Commit: `f103125a5f76f165438e58666499b255c376117b`.
+- Tests and gofmt were not run in this session; validation pending. CI results intentionally ignored.
