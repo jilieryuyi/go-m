@@ -2933,3 +2933,15 @@ Expand source inspection confirms: the nested row is retained before the 48-byte
 TransformColumns commits fieldIndex, but its callback is reached via a lazy record field thunk. Thunk.Force checks cancellation again while publishing the callback result. The likely missing link is whether the callback-deferral scope is shared with that thunk's EvaluationContext; this is a hypothesis, not a confirmed root cause.
 
 WAL cleanup acquires three coordination layers (retention fence, reader gate, rotation lock). Its test helper replaces only the cleanup directory sync, not filesystem syncs in lock lifecycle. The 0s test-age package timeout remains insufficient to identify a deadlock. No production/test assertion changes, no local test execution, no passing claims. CI ignored.
+
+
+## 2026-12-22 — P10-2897 follow-up
+
+Latest run retains the same Expand EOF and TransformColumns callback replay failures; the WAL timeout now occurs in the multi-segment retention executor test.
+
+New source facts:
+- Expand creates a fresh iterator in its NewLazyTable factory for each traversal. Table.Iterate invokes that factory independently. NestedJoin per-left-row nested tables are materialized tables built by newTableWithContext, so their default slice iterators are also independent. The simple hypothesis of a single captured Expand cursor is ruled out. The unresolved state boundary is row/table value ownership and normalization around the outer validating iterator.
+- TransformColumns has an active post-cancellation deferral across callback invocation and field-index commit. Thunk.Force only publishes after cancellation when the exact EvaluationContext passed to Force has a deferral active. Need trace the closure's lazy parameter thunk context handoff to see whether it is the same context.
+- The WAL test now exercises retention executor; its first operations include retention fence and reader gate acquisition, reader-count check, and directory sync. The 10s package-level timeout does not establish which operation stalls.
+
+No production/test changes and no local test execution in this pass. No passing claim. CI ignored.

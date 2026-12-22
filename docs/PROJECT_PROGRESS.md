@@ -1942,3 +1942,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Transform: callback result may be discarded by Thunk.Force publication because the thunk's context may not carry the active post-cancellation deferral. Verify context identity/handoff.
 - WAL: runner's lock/fence acquisition and release still use real filesystem operations despite injected cleanup sync. Need complete isolated stack to separate filesystem sync from lock gate contention.
 - No production change claimed. Existing tests/assertions remain intact. CI ignored.
+
+
+## 2026-12-22 — P10-2897
+
+- Expand's iterator factory and NestedJoin's materialized nested tables both create independent cursors; investigate outer validating iterator and row/table value ownership rather than assuming a shared factory cursor.
+- Transform callback deferral is active in TransformColumns, but Thunk publication depends on the context passed into Force. Trace closure/lazy-argument context propagation.
+- WAL timeout shifted to multi-segment retention executor. Need isolated run with a larger timeout and full stack; current package timeout does not prove deadlock.
+- No safe production patch established; no test assertions weakened; CI ignored.
