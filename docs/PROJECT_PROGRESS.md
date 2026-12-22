@@ -1831,3 +1831,9 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Corrected a real validation issue: provisional dependency nodes are published before lazy pool creation. `Validate` now accepts a missing pool only for the exact node with a positive uncommitted reservation; all other missing-pool graph references still fail. Commit `2ed39097baa7bd67cf5156bc2c7f9bf314b2827a`.
 - The shared rotation-cleanup fixture no longer runs unrelated durable segment and active-owner writers for every subtest. It writes the same validated frame bytes and ownership token directly, keeping cleanup/retirement assertions while removing repeated directory flushes on Windows. Commit `c44e332bd9541d8268dfe425313250d1a57d4bf0`.
 - Current cleanup-retry test source contains an explicit first-attempt error callback; failure output may be stale. No local Go runner/gofmt; CI ignored; execution remains unverified.
+
+## 2026-12-22 — P10-2815 ResourceManager report audit and WAL fixture optimization
+
+- Revalidated current `main`: Validate accepts the exact in-flight, uncommitted reserved declaration; Close sets Closed before any nil return, and Stats refreshes Closed after pool stats. The reported ResourceManager failures do not correspond to the current source snapshot; obtain the failing workspace HEAD and line contents before changing these paths again.
+- WAL rotation cleanup fixture now writes a single final Committed intent record instead of publishing Prepared, ActiveCreated, and Committed through the durable writer on every fixture setup. Dedicated intent writer tests continue to cover phase transitions. Commit `f54b23618807562a8ede80d6b10fb3a5fb6f7cec`.
+- Test execution/gofmt unavailable here; runtime verification pending, CI ignored.
