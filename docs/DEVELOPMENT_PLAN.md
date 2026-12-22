@@ -3990,3 +3990,11 @@
 - [ ] Sync local checkout to latest `main` and rerun the two ResourceManager tests. If Close still fails with current test source, capture the expanded diagnostic output before changing lifecycle code.
 - [ ] Run fresh-process WAL replay and full Go tests on Windows; inspect the complete goroutine stack if the subprocess test still reaches the 10-second timeout.
 - Status: fresh-process fixture path isolated from constructor/executor directory fsync; ResourceManager failure remains blocked by stale checkout evidence; executable verification pending (2/4, 50%).
+
+## P10-2848 — Deterministic cross-process WAL cleanup retirement convergence (2026-12-22)
+
+- [x] Build the retirement test fixture directly at the validated SidecarRemoved terminal state; avoid running unrelated cleanup preparation transitions before the cross-process assertion.
+- [x] Reconstruct the child process Manifest store from the persisted path and inject only directory-sync setup, avoiding constructor-time lock-directory fsync.
+- [x] Replace scheduler-dependent simultaneous retry loops with a fresh-process retirement followed by parent-process replay under the real retention fence, reader gate, and rotation lock. This preserves cross-process state convergence and lock-path coverage while avoiding a two-actor contention loop that can consume the suite's 10-second timeout.
+- [ ] Run the focused WAL retirement/convergence tests and full Go suite on Windows; run focused ResourceManager tests after syncing the exact latest main checkout.
+- Status: test setup and deterministic cross-process replay authored; executable validation pending (3/4, 75%).
