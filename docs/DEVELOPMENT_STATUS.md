@@ -2703,3 +2703,10 @@
 - Updated the hand-built valid dependency graph test to mark both declarations committed. This preserves the invariant that every declaration is either committed or currently reserved, rather than weakening `Validate`.
 - Changed the WAL retention finalization test helper to persist only its requested, validated intent phase once. The helper previously wrote Prepared through each intermediate phase, creating unnecessary atomic temp-file/rename cycles for tests that only need a starting snapshot. Dedicated intent writer tests continue to cover phase publication and durability.
 - Go test execution and gofmt are unavailable in this session; no pass claimed. CI ignored. P10-2818: 3/4 checkpoints (75%).
+
+## 2026-12-22 — P10-2819 cross-process WAL retirement test optimization
+
+- Reworked `TestRetireCompletedWALRotationCleanupV1ConvergesAcrossProcesses` to use one child test process and the parent test process as competing retirement actors, synchronized at a common release barrier. Both still acquire the real cross-process retention fence, reader gate, and rotation lock, and both must converge successfully. This removes one full Go test-binary startup from a package already constrained by a 10-second global timeout.
+- No production WAL code changed; tombstone absence and unchanged manifest digest remain asserted.
+- Rechecked the reported ResourceManager errors against current main: the manually built graph fixture has committed markers for alpha/a and beta/b; Close sets closed while holding manager mutex before shutdown work; Stats refreshes Closed after pool snapshots. Those exact failures are inconsistent with fetched main and should be checked against the failing checkout SHA and worktree diff.
+- Go tests/gofmt unavailable here; no pass claimed. CI ignored. P10-2819: 3/4 checkpoints (75%).
