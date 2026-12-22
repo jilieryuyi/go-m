@@ -346,9 +346,14 @@ func TestWALRotationIntentV1AtomicPersistenceFaultMatrix(t *testing.T) {
 func TestWALRotationIntentV1DirectoryFailuresAreDurabilityUncertain(t *testing.T) {
 	for _,stage:=range []string{"open","sync","close","sync-close"} {
 		t.Run(stage,func(t *testing.T) {
-			ctx:=context.Background(); dir:=t.TempDir(); intent:=testWALRotationIntentV1(t)
+			ctx:=context.Background(); dir:=t.TempDir(); intent:=testWALRotationIntentV1(t, dir)
 			openErr:=fmt.Errorf("open failure"); syncErr:=fmt.Errorf("sync failure"); closeErr:=fmt.Errorf("close failure")
 			ops:=defaultWALRotationIntentFileOpsV1()
+			// This test targets only the post-rename directory durability boundary.
+			// Keep the initial absent-intent lookup independent of verified-open behavior.
+			ops.loadIntent = func(context.Context, string) (ResourceRecoveryTaskConsumerWALRotationIntentV1, error) {
+				return ResourceRecoveryTaskConsumerWALRotationIntentV1{}, os.ErrNotExist
+			}
 			switch stage {
 			case "open": ops.openDir=func(string)(walRotationIntentDirectoryV1,error){return nil,openErr}
 			case "sync": ops.openDir=func(string)(walRotationIntentDirectoryV1,error){return walRotationIntentFaultDirV1{syncErr:syncErr},nil}
@@ -363,7 +368,12 @@ func TestWALRotationIntentV1DirectoryFailuresAreDurabilityUncertain(t *testing.T
 			case "close": if !errors.Is(got,closeErr){t.Fatalf("close cause lost: %v",got)}
 			case "sync-close": if !errors.Is(got,syncErr)||!errors.Is(got,closeErr){t.Fatalf("sync/close causes lost: %v",got)}
 			}
-			if _,err:=LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx,dir); err!=nil { t.Fatalf("renamed intent not visible after uncertain result: %v",err) }
+			installed, err := os.ReadFile(filepath.Join(dir, ".wal-rotation.intent.json"))
+			if err != nil { t.Fatalf("renamed intent not visible after uncertain result: %v", err) }
+			var persisted ResourceRecoveryTaskConsumerWALRotationIntentV1
+			if err := json.Unmarshal(installed, &persisted); err != nil { t.Fatalf("decode installed intent after uncertain result: %v", err) }
+			if err := ValidateResourceRecoveryTaskConsumerWALRotationIntentV1(persisted); err != nil { t.Fatalf("validate installed intent after uncertain result: %v", err) }
+			if persisted.RotationID != intent.RotationID || persisted.Phase != intent.Phase { t.Fatalf("installed intent identity/phase mismatch: %+v", persisted) }
 		})
 	}
 }
