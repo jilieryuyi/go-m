@@ -2298,3 +2298,12 @@
 - Hardened `releaseWALManifestLockWithOpsV1`: ownership validation now requires a real non-symlink directory, not merely `os.SameFile`, before and after closing the owned handle. This prevents a regular-file substitution at the lock pathname from being treated as the owned directory and preserves both the ownership refusal and handle-close error.
 - `TestWALReaderLeaseV1FenceAndGateOrdering` remains unresolved. Its body first acquires/releases a reader gate during lease admission, then writes the retention fence and attempts another lease. The supplied timeout stack does not include the blocking frame. Need an isolated run and complete goroutine dump before altering lock order or lifecycle gate behavior.
 - Code commits: `69527d759ef774c0a25ea4f4e769e79154e357ba`, `ed5e1d16bb70ae61e854514ac2d535804196dcdb`. No local Go tests/gofmt executed in this session; CI ignored.
+
+
+## 2026-12-22 — P10-2763 ResourceManager lifecycle race fixes
+
+- `resourcePoolWaitObservedContext.Done` now uses a shared `sync.Once` to close its observation channel exactly once. The same context can safely have Done queried repeatedly by the select loop and cancellation machinery.
+- `RetryFailedCleanups` now snapshots pools when the lifecycle gate is busy and returns one deterministic `ErrResourcePoolBusy` result for every currently creating/releasing entry. The aggregate error still includes the gate contention and per-entry busy errors. It no longer reports an empty result slice while a targeted retry is visibly in flight.
+- `ResourceManager.Close` now recognizes the narrow self-draining dependency-acquisition race: a provisional dependency reservation plus a creating pool entry, with only busy close failures, means the blocked primary factory will observe the closed pool and roll back its dependency leases. In that case Close returns success while unrelated busy leases and non-busy cleanup errors continue to be reported.
+- Existing test files retained; no new test files added.
+- Code commits: `15c790c92ebb1bc5fb8f47c1029296be8dc6fb09`, `18594b5de7ded79ef221d30273ce181676b21b8a`, `9c762e6f946d90f0ca0532af747574ad600be125`. No local Go tests/gofmt executed in this session; CI ignored.
