@@ -224,10 +224,11 @@ func (f walRotationIntentReplaceOnSyncTempV1) Sync() error {
 
 func (f walRotationIntentReplaceOnSyncTempV1) Close() error {
 	if err := f.walRotationIntentTempFileV1.Close(); err != nil { return err }
-	// Replace only after the original handle is closed: Windows does not
-	// permit renaming an open file. The saver checks path identity after Close.
-	owned := f.path+".owned"
-	if err := os.Rename(f.path, owned); err != nil { return err }
+	// Replace the directory entry only after the original handle is closed.
+	// Removing and recreating avoids Windows sharing-mode differences in
+	// os.Rename while still giving the saver a distinct file identity at the
+	// exact post-close ownership checkpoint.
+	if err := os.Remove(f.path); err != nil { return err }
 	return os.WriteFile(f.path, f.replacement, 0600)
 }
 
@@ -279,7 +280,12 @@ func TestWALRotationIntentV1AtomicPersistenceFaultMatrix(t *testing.T) {
 	for _, stage := range []string{"create","chmod","write","short-write","sync","close","rename"} {
 		t.Run(stage,func(t *testing.T) {
 			ctx:=context.Background(); dir:=t.TempDir(); intent:=testWALRotationIntentV1(t)
-			if err:=SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx,dir,intent); err!=nil { t.Fatal(err) }
+			// The initial durable record is fixture setup, not the fault under
+			// test. Keep its directory barrier deterministic so Windows directory
+			// Sync cannot block before the injected chmod/write/etc. operation.
+			setupOps:=defaultWALRotationIntentFileOpsV1()
+			setupOps.openDir=func(string)(walRotationIntentDirectoryV1,error){return walRotationIntentTestDirectoryV1{},nil}
+			if err:=saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx,dir,intent,setupOps); err!=nil { t.Fatal(err) }
 			path:=filepath.Join(dir,".wal-rotation.intent.json"); before,err:=os.ReadFile(path); if err!=nil { t.Fatal(err) }
 			failure:=fmt.Errorf("injected %s failure",stage); ops:=defaultWALRotationIntentFileOpsV1()
 			ops.createTemp=func(d,p string)(walRotationIntentTempFileV1,error){
