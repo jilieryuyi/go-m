@@ -5199,6 +5199,9 @@
 
 
 ## P10-2956 — Windows test-linker disk-space failure triage (2026-12-22)
+- [x] Record the repeated full-suite failure: linker cannot extend `semantic.test.exe` while compiler cannot write `runtime`'s `_pkg_.a`; the log also contains individual passing semantic tests, but the overall command remains failed. These failures affect multiple packages and both compiler/linker output stages, consistent with the same exhausted Go temporary-work volume.
+- [ ] Once the storage issue is actually remediated, rerun the exact full-suite command and review the complete, untruncated output; do not infer suite success from partial PASS lines.
+
 - [x] Incorporate the follow-up report: the failure now occurs earlier during compilation while writing `$WORK\\b150\\_pkg_.a` (`There is not enough space on the disk`). Together with the previous `link.exe` failure writing `runtime.test.exe`, this confirms the shared blocker is storage exhaustion on the Go build temporary volume, not a package-specific compiler/linker defect.
 - [ ] Before retrying, inspect free space on the volumes containing both `%TEMP%`/`%TMP%` and the Go build cache; identify the actual Go work directory with `go env GOCACHE` and the effective environment paths. Ensure sufficient headroom for concurrent package compilation and test binaries, not merely a few MB.
 
