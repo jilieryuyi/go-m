@@ -45,28 +45,40 @@ func TestWALRetentionIntentTempCleanupRequiresOwnedFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	originalPath := path + ".original"
-	if err := os.Rename(path, originalPath); err != nil {
-		t.Fatal(err)
-	}
 	replacement := []byte("replacement")
-	if err := os.WriteFile(path, replacement, 0600); err != nil {
-		t.Fatal(err)
+	replaceBeforeRename := func(source, destination string) error {
+		if err := os.Rename(source, originalPath); err != nil {
+			return err
+		}
+		if err := os.WriteFile(source, replacement, 0600); err != nil {
+			return err
+		}
+		return os.Rename(source, destination)
 	}
-	if err := removeWALRetentionIntentTempIfOwnedV1(path, ownedInfo); err == nil {
-		t.Fatal("cleanup removed a path whose file identity changed")
+	err = removeWALRetentionIntentTempIfOwnedWithRenameV1(path, ownedInfo, replaceBeforeRename)
+	if err == nil || !strings.Contains(err.Error(), "file was replaced") {
+		t.Fatalf("cleanup did not detect replacement between ownership check and quarantine rename: %v", err)
 	}
-	got, err := os.ReadFile(path)
+	const preservedMarker = "unexpected file preserved at "
+	index := strings.LastIndex(err.Error(), preservedMarker)
+	if index < 0 {
+		t.Fatalf("replacement preservation path missing from error: %v", err)
+	}
+	preservedPath := strings.TrimSpace(err.Error()[index+len(preservedMarker):])
+	got, err := os.ReadFile(preservedPath)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("replacement file was not preserved in quarantine: %v", err)
 	}
 	if string(got) != string(replacement) {
 		t.Fatalf("replacement file was modified: %q", got)
+	}
+	if got, err := os.ReadFile(originalPath); err != nil || string(got) != "original" {
+		t.Fatalf("original owned file was not preserved: data=%q err=%v", got, err)
 	}
 	if err := removeWALRetentionIntentTempIfOwnedV1(path, nil); err == nil {
 		t.Fatal("cleanup accepted a missing ownership identity")
 	}
 }
-
 func TestWALRetentionIntentV1RejectsSymlinkIntentFile(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(t.TempDir(), "intent.json")
