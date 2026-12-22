@@ -2127,3 +2127,11 @@
 - Changed lock acquisition to inspect the failed Mkdir path before errno classification. A regular file or symlink is rejected immediately even on Windows error mappings that do not satisfy os.ErrExist; an existing real directory remains contention and respects context cancellation.
 - Changed lock-path diagnostics from quoted formatting to raw paths, because Go's quoted Windows path doubles backslashes and breaks literal path matching and diagnostic consumers.
 - No new test files. Local Go execution is unavailable through this GitHub editing session; no pass is claimed. CI results are intentionally ignored.
+
+
+## 2026-12-22 — P10-2742 WAL retention-anchor regressions
+
+- Fixed the rename failure fixture so it fails only the final Anchor publication rename. The previous callback failed every rename, including the separate owned-temp quarantine rename used for cleanup, which correctly preserved but leaked the temp. Cleanup now gets its independent rename operation in this test.
+- Made replacement ownership validation deterministic across Windows/compatibility filesystems: the injected Lstat seam reports a distinct, concurrently existing file identity after replacing the temp path, avoiding reliance on file-ID reuse after rename. Assertions continue to require zero publication/owner rename and preservation of replacement bytes.
+- Added `readWALRetentionAnchorBytesWithLimitV1` for bounded-reader testing; the production wrapper still enforces the 16 MiB limit. Tests now use a 5-byte injected cap for declared size, growth-by-one, and exact-boundary checks, avoiding a needless 16 MiB allocation.
+- No new test files. Local Go execution is unavailable through this GitHub editing session; no test pass is claimed. CI results are intentionally ignored.
