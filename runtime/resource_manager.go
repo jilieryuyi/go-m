@@ -362,8 +362,13 @@ func (m *ResourceManager) reserveDependencyEdges(primary resourceNode, deps []Re
 func (m *ResourceManager) commitDependencyReservation(primary resourceNode) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.dependencyReservations[primary] > 0 {
-		m.dependencyReservations[primary]--
+	if reservations := m.dependencyReservations[primary]; reservations > 1 {
+		m.dependencyReservations[primary] = reservations - 1
+	} else {
+		// Do not retain a zero-valued reservation. A committed declaration is
+		// represented by dependencyCommitted; reservations count only callers
+		// that are still in flight.
+		delete(m.dependencyReservations, primary)
 	}
 	if m.dependencyCommitted == nil {
 		m.dependencyCommitted = make(map[resourceNode]bool)
@@ -376,15 +381,16 @@ func (m *ResourceManager) commitDependencyReservation(primary resourceNode) {
 func (m *ResourceManager) rollbackDependencyReservation(primary resourceNode) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.dependencyReservations[primary] > 0 {
-		m.dependencyReservations[primary]--
+	if reservations := m.dependencyReservations[primary]; reservations > 1 {
+		m.dependencyReservations[primary] = reservations - 1
+		return
 	}
-	if m.dependencyReservations[primary] != 0 || m.dependencyCommitted[primary] {
+	delete(m.dependencyReservations, primary)
+	if m.dependencyCommitted[primary] {
 		return
 	}
 	delete(m.dependencies, primary)
 	delete(m.dependencyDeclared, primary)
-	delete(m.dependencyReservations, primary)
 }
 
 func (m *ResourceManager) addDependencyEdges(primary resourceNode, deps []ResourceDependency) error {
