@@ -2482,3 +2482,13 @@
 - The prior rotation-cleanup replay timeout remains unconfirmed as a test-local hang; its truncated 10-second package alarm is insufficient to justify a production change. Focused execution still requires a Go test environment.
 - No local Go test/gofmt execution is available in this session; no test pass is claimed. CI results ignored as requested.
 - P10-2779: all WAL retention symlink fixtures are capability-aware; rotation-cleanup timeout remains pending focused verification (2/3, 67%).
+
+
+## 2026-12-22 — P10-2780 resource lifecycle cancellation determinism and aggregate timeout triage
+
+- Hardened `TestResourcePoolRetryWaitHonorsContextCancellation` in the existing `runtime/resource_pool_test.go`. The prior fixed 25ms sleep did not prove the second retry goroutine had actually reached the entry-change wait before cancellation. Added a small test-only context wrapper that signals when `RetryCleanup` calls `Done()`; the test now cancels only after the waiter has entered the blocking select. This preserves the original behavioral assertion while removing scheduler-timing dependence.
+- Test fix commit: `16dec857a4effed2b06caa74fbc174ba523d8865`.
+- Audited `ResourceManager.Close` against `TestResourceManagerCloseRacingDependencyAcquisitionRollsBackInFlightResources`. Both the normal close-gate path and the busy-gate fallback set `m.closed = true` while holding `m.mu` before returning; `Stats()` reads that field under the same mutex, and there is no false assignment. Therefore the reported nil-return-before-closed observation is inconsistent with the current `main` implementation and cannot be safely repaired by weakening the assertion. Re-run this exact test against the latest commit; if it reproduces, capture the complete stack and current commit SHA before changing the lifecycle contract.
+- Audited `TestGenericConstraintSolveIsInvariantUnderGeneratedEvidenceAndRelationPermutations`: 48 deterministic seeds, 36 variables per graph, and two independent Solve calls per seed. The report shows the test active for 2s when the package-wide 10s deadline fired; that is not proof of a solver hang. No solver optimization or coverage reduction was made without a focused profile.
+- The `-timeout 10s` alarm is package-binary-wide. Focused tests should be run separately with a larger deadline, then the complete suite with an appropriate aggregate timeout. No local Go test/gofmt execution is available in this session; no pass is claimed. CI results ignored as requested.
+- P10-2780: retry-wait cancellation fixture made deterministic; ResourceManager close observation and generated solver runtime remain pending focused reproduction/profile (1/3, 33%).
