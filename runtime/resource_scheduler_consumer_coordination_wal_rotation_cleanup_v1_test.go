@@ -575,7 +575,7 @@ func TestRetireCompletedWALRotationCleanupV1RequiresSidecarRemovedAndExactManife
 		dir := t.TempDir()
 		store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
 		if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil { t.Fatal(err) }
-		if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil { t.Fatal(err) }
+		if err := runWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, store); err != nil { t.Fatal(err) }
 		ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
 		if err != nil { t.Fatal(err) }
 		if err := os.WriteFile(ownerPath, []byte(intent.ActiveCreationToken+"\n"), 0600); err != nil { t.Fatal(err) }
