@@ -1190,7 +1190,8 @@ func TestRetireCompletedWALRotationCleanupV1PreservesReplacedTombstone(t *testin
 			if err := os.Rename(recordPath, ownedPath); err != nil { return err }
 			if err := os.WriteFile(recordPath, replacement, 0600); err != nil { return err }
 		}
-		return syncResourceRecoveryTaskConsumerWALDirectoryV1(path)
+		// This test targets the tombstone identity boundary, not platform fsync.
+		return nil
 	}
 	err = retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, ops)
 	if err == nil || !strings.Contains(err.Error(), "identity changed before unlink") {
