@@ -3102,3 +3102,8 @@ The newest report repeats the same disk-full errors: the linker cannot create/ex
 ## 2026-12-22 — P10-2956 follow-up: same disk-full failure repeated without environment diagnostics
 
 The newest report again shows the AST and semantic test linkers unable to extend their executables and the runtime compiler unable to write its package archive. A few runtime tests pass, but the full command fails. This is unchanged from prior runs and supplies no new code-level failure evidence. The requested PowerShell output for filesystem free space, TEMP/TMP/GOTMPDIR, and Go's effective GOCACHE/GOTMPDIR is still absent, so there is no confirmation that the temp workspace was redirected or that the full volume was relieved. No production or test code changed. The next actionable step remains environmental verification/remediation; repeated test retries without that change cannot resolve the disk-full condition. M callback and WAL issues remain pending; CI ignored.
+
+
+## 2026-12-22 — P10-2956 follow-up: parser linker also hits disk-full
+
+The latest run reports linker truncation failures for `parser.test.exe` and `semantic.test.exe`, followed by a runtime archive write failure, all with the same Windows disk-full message. The affected test binary changed from AST to parser, which is consistent with shared temporary-volume exhaustion rather than a newly isolated parser defect. The two passing runtime lifecycle tests are partial output only; the overall command failed. No environment diagnostics were supplied, so effective temp paths and free space remain unverified. No source or test code changed; M callback replay and WAL investigations remain pending. CI ignored.
