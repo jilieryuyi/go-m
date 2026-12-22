@@ -2974,3 +2974,12 @@ Source trace:
 - The callback publication issue remains unresolved. `Thunk.Force` deliberately resets canceled evaluations to Pending; its comment limits completion deferral to a callback's direct result and owner-state commit. The precise nested expression thunk and its owner still need to be identified.
 
 No production code, tests, or assertions changed in this checkpoint. No local Go execution or gofmt was possible; no test pass is claimed. CI ignored.
+
+
+## 2026-12-22 — P10-2940 reconciliation timeout follow-up
+
+Latest user report: six failures remain. The two M callback replay failures remain unchanged. The displayed WAL timeout moved to `TestWALRotationReconciliationV1RejectsImpossiblePhaseAndManifestPair`.
+
+The failing test's shared fixture previously opened the production Manifest store with default platform durability operations. That initialization performs a real lock lifecycle and directory durability barrier even though the test only asserts that a Prepared intent paired with the committed target Manifest is rejected. The fixture now constructs the store with deterministic no-op directory-sync callbacks while retaining real temp-file operations, file Sync, path identity checks, Rename, Manifest I/O, and lock acquire/release. This isolates the state-machine assertion from platform directory-handle durability without changing production behavior or weakening durability tests.
+
+Changed only the existing reconciliation test file; no new test file and no production code change. No local Go execution or gofmt was available, so the focused test and full Windows suite remain unverified. The two callback replay failures remain unresolved. CI ignored.
