@@ -78,23 +78,32 @@ func TestWALRotationIntentV1RejectsRegressionAndIdentityMutation(t *testing.T) {
 	defer func() {
 		if err := lock.release(); err != nil { t.Errorf("release WAL rotation lock: %v", err) }
 	}()
-	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	ops := defaultWALRotationIntentFileOpsV1()
+	// This test validates rejection rules, not platform directory fsync.
+	// Keep real atomic file publication while making the directory barrier deterministic.
+	ops.openDir = func(string) (walRotationIntentDirectoryV1, error) {
+		return walRotationIntentTestDirectoryV1{}, nil
+	}
+	save := func(next ResourceRecoveryTaskConsumerWALRotationIntentV1) error {
+		return saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, next, ops)
+	}
+	if err := save(intent); err != nil { t.Fatal(err) }
 
 	regressed := intent
 	regressed.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
 	regressed.UpdatedAt = intent.CreatedAt.Add(time.Second)
-	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, regressed); err != nil { t.Fatal(err) }
+	if err := save(regressed); err != nil { t.Fatal(err) }
 	regressed.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
 	regressed.UpdatedAt = intent.CreatedAt.Add(2 * time.Second)
-	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, regressed); err != nil { t.Fatal(err) }
+	if err := save(regressed); err != nil { t.Fatal(err) }
 	regressed.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
 	regressed.UpdatedAt = intent.CreatedAt.Add(3 * time.Second)
-	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, regressed); err == nil { t.Fatal("phase regression was accepted") }
+	if err := save(regressed); err == nil { t.Fatal("phase regression was accepted") }
 
 	mutated := regressed
 	mutated.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
 	mutated.NextActiveSegmentID = "forged-active"
-	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, mutated); err == nil { t.Fatal("intent identity mutation was accepted") }
+	if err := save(mutated); err == nil { t.Fatal("intent identity mutation was accepted") }
 }
 
 func TestWALRotationIntentV1SamePhaseRetryRequiresStableTimestamp(t *testing.T) {
