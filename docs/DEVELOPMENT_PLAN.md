@@ -4054,3 +4054,14 @@
 - [ ] Reconcile ResourceManager output against the exact source used by the failing test process. Current `main` has the 4-lease assertion (two primary leases plus two dependency references); the reported expected value of 3 is from a different test revision. The shared-dependency Close report also does not match the current source's retry/error contract and needs the full, untruncated output from the same checkout before changing production behavior.
 - [ ] Run `go test ./... -count=1 -v -timeout 10s` locally after focused verification. CI remains ignored.
 - Status: test fixture correction committed as `289f1478`; execution unverified (5/8, 63%).
+
+## P10-2854 — WAL replaced-tombstone identity test isolation (2026-12-22)
+
+- [x] Add optional `loadRecord` operation injection to the WAL retirement filesystem seam. Production defaults to `LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1`; behavior is unchanged when the seam is unused.
+- [x] In `TestRetireCompletedWALRotationCleanupV1PreservesReplacedTombstone`, inject the fixture's already-validated decoded record and exact Manifest, isolating this test from the platform-specific verified-open path.
+- [x] Keep initial and post-load `Lstat`, `os.SameFile` identity comparisons, post-sync identity recheck, and the real rename/replacement filesystem operations. Assert replacement tombstone is preserved and unlink is never called.
+- [x] Keep the regression in the existing WAL cleanup test file; no new test file.
+- [ ] Run focused test and adjacent WAL retirement tests on Windows; verify timeout is eliminated and identity refusal remains effective.
+- [ ] ResourceManager reports still require exact failure-checkout reconciliation: current main's shared dependency accounting expects four leases (two parent leases plus two dependency references), not three. Current Close test source expects a retained dependency cleanup sentinel after the final parent release; reported pool Busy errors are inconsistent with that exact source. Do not change lease accounting or weaken cleanup errors without a reproducible same-revision trace.
+- [ ] Run full `go test ./... -count=1 -v -timeout 10s` after focused verification. CI remains ignored.
+- Status: seam and focused fixture committed as `6dc01fc0` and `671f0406`; execution unverified (5/8, 63%).
