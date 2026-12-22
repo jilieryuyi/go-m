@@ -2673,3 +2673,11 @@
 - The cleanup-retry callback in current main explicitly fails on its first call; do not alter production retry logic based solely on a report that may come from stale source/build output.
 - No Go tests or gofmt were run in this GitHub editing session. CI ignored; no pass claimed. Next: focused tests and runtime package with a larger package timeout, then reconcile any failure against exact commit/source.
 - P10-2814: 4/6 checkpoints complete (67%).
+
+## 2026-12-22 — P10-2815 report reconciliation and rotation fixture optimization
+
+- Current `main` has the in-flight reservation exception in `ResourceManager.Validate`: it checks the exact graph node's positive reservation and rejects missing pools when unreserved or already committed. The reported failure is inconsistent with this code and the existing regression fixture.
+- Current `ResourceManager.Close` publishes `m.closed = true` under `m.mu` before returning in both the normal gate path and busy-gate path. `Stats` refreshes Closed after pool snapshots. A nil Close result observed before Closed is inconsistent with current source; verify tested revision/worktree before changing lifecycle code.
+- Optimized the shared WAL rotation cleanup fixture to write only the final Committed intent snapshot once, instead of invoking three sequential atomic phase publications. The production transition/durability behavior remains covered by dedicated intent writer tests. Commit: `f54b23618807562a8ede80d6b10fb3a5fb6f7cec`.
+- No Go runner/gofmt available in this GitHub editing session. No tests claimed as passing; CI ignored. Next: isolated focused tests with larger timeout and exact-HEAD reconciliation if failures persist.
+- P10-2815: 3/5 checkpoints complete (60%).
