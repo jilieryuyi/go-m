@@ -1461,3 +1461,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Closed a TOCTOU gap between verified WAL content read and final inode identity check. A source pathname disappearing at that boundary now triggers quarantine recovery rather than being silently treated as already removed.
 - Recovery requires unique candidate preflight and immutable size/SHA-256 verification; ambiguous or corrupt quarantine state remains preserved and aborts finalization.
 - Commit: `3439a60`. P10-2727: 2/4 (50%). Branch-specific regression and executable validation remain pending.
+
+
+## 2026-12-22 — P10-2727 deterministic final-recheck race regression
+
+- Added an injectable final-path identity check behind the unchanged existing operation wrapper, retaining `os.Lstat` as the production implementation.
+- Added a deterministic regression that moves the verified WAL inode into Quarantine exactly between content verification and final identity recheck, then verifies recovery completes and commits without leaving quarantine directories.
+- Commits: `b0e2871` seam; `da9398c` regression. P10-2727: 3/4 (75%). gofmt, executable tests and exact-HEAD CI remain pending.
