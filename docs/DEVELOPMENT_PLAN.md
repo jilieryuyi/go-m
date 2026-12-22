@@ -3652,3 +3652,12 @@
 - [x] Replace the three subtests' repeated temp store, durable manifest write, and retention-fence acquisition with direct matching/mismatch/legacy validator cases.
 - [ ] Run focused retention binding test and full Runtime package with a larger timeout on exact HEAD; inspect the two repeated stale-source failures after synchronization.
 - Status: 3/4 checkpoints complete (75%); execution validation pending. CI ignored.
+
+
+## P10-2797 WAL rotation cleanup refusal fixture reuse (2026-12-22)
+
+- [x] Reuse one committed rotation/Manifest/tombstone fixture for both active-reader and rotation-lock refusal assertions.
+- [x] Keep the reader marker and rotation lock as direct filesystem fixtures; verify both refusals preserve the ownership sidecar and lock/reader evidence.
+- [ ] Run the focused WAL cleanup test and Runtime package on exact HEAD with an appropriate timeout.
+- [ ] Re-run ResourceManager and ResourcePool failures after confirming local checkout matches main; supplied callback/Close observations still contradict current source.
+- Status: 2/4 checkpoints complete (50%). CI ignored.
