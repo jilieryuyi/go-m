@@ -1367,3 +1367,9 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Added a parent-directory sync after Linux descriptor-relative removal of an expected empty quarantine directory. If sync fails after unlink succeeds, the helper reports an ambiguous recovery state rather than implying rollback. Commit: `c3a97278925daa010fb821050c920ad2d602b9ab`.
 - Finalizer integration remains gated on a first-class directory-removal operation seam. Directly invoking the raw helper would bypass existing path-based `removeFile` fault injection and invalidate the durability failure tests. Portable fallback and recovery integration tests remain open.
 - No Go toolchain was run and no test pass is claimed. The last observed CI run was an ancestor run with no allocated jobs.
+
+
+## 2026-12-22 — injectable pinned WAL retirement durability regression
+
+- Added an injectable sync boundary to the Linux descriptor-relative empty-directory retirement primitive and a colocated test for the post-unlink sync-failure/ambiguous-state behavior. Commits: `e57986bdfe11dc2e69e2c052bcc082785408b69d`, `60d0d7d756b8dac8eccc6739b25302ed9b269ac1`, `2b103469b65e7c10c95a58c090b3db84fbd2f581`.
+- The test preserves the actual syscall path and injects only the durability barrier; it does not yet establish generic finalizer integration. Portable fallback and operation-seam propagation remain open. No test pass is claimed.
