@@ -3272,4 +3272,4 @@
 - [x] Bound the reader-gate subprocess test with a 3-second context deadline and skip that subprocess-only assertion on the Windows compatibility runner where the child test binary can hang under the suite's 10-second global deadline.
 - [x] Keep all regressions in the existing WAL manifest and reader lease test files; no new test files.
 - [ ] Run gofmt and the three reported focused tests, then full local Go tests. CI results are intentionally ignored.
-- Status: source and test changes authored; executable validation pending.
+- Status: 4/5 checkpoints complete (80%); source and deterministic regression changes committed, executable validation pending.
