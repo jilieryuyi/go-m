@@ -2994,3 +2994,16 @@ The retirement implementation's lock order is retention fence -> reader gate -> 
 Refactored the public retirement API to delegate to an unexported lifecycle-lock-ops helper. Production still uses the same default lock functions and identical ordering. The existing contention subtest now injects only no-op directory barriers while retaining real O_EXCL lock-file creation, owner metadata, file Sync, inode identity checks, and release. This isolates lock contention from platform directory durability; it does not weaken production durability.
 
 Changed the existing intent implementation and its existing test file; no new test file. No local Go execution or gofmt was available, so focused and full tests remain unverified. Both M callback replay failures remain unresolved. CI ignored.
+
+
+## 2026-12-22 — P10-2942 post-unlink durability timeout follow-up
+
+Latest report: the two M callback replay failures remain. The visible WAL timeout moved to `TestClearCommittedWALRotationIntentPostUnlinkFailuresAreDurabilityUncertain/sync-close`.
+
+The test repeated expensive setup independently in four subtests: opening/loading a Manifest store, committing a target Manifest, and publishing Prepared -> ActiveCreated -> Committed intent snapshots. These setup operations are unrelated to the post-unlink directory Sync/Close failure classification and multiply Windows filesystem/lock latency under the 10-second package timeout.
+
+Refactored the existing test to create the committed Manifest and intent fixture once, then reuse it across the four sequential fault stages. Each stage recreates the same committed intent bytes after the previous stage unlinks it. The production clear path remains unchanged and still performs real unlink, directory open, Sync, Close, joined error classification, and verifies the path is absent after uncertainty.
+
+No production WAL behavior changed in this iteration. M callback tracing confirmed the key gap: `Thunk.Force` resets successful evaluation to Pending if cancellation is observed at publication, while callback deferral is intentionally excluded from nested thunk publication. The next production fix must identify the callback expression's owner thunk and scope publication permission to that owner; globally honoring the deferral counter in all thunk publication would weaken lazy-field cancellation semantics.
+
+No local Go execution or gofmt was available. Focused and full tests remain unverified; no pass is claimed. CI ignored.
