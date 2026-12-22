@@ -475,7 +475,9 @@ func TestWALRetentionIntentTempCleanupPreservesSubstitutedQuarantineOnRenameFail
 		if err := os.Rename(quarantineDir, originalDir); err != nil {
 			return err
 		}
-		if err := os.Symlink(originalDir, quarantineDir); err != nil {
+		// A regular file is sufficient to model a substituted quarantine
+		// pathname and does not require symlink privileges on Windows.
+		if err := os.WriteFile(quarantineDir, []byte("substituted quarantine"), 0600); err != nil {
 			return err
 		}
 		return renameErr
@@ -485,8 +487,8 @@ func TestWALRetentionIntentTempCleanupPreservesSubstitutedQuarantineOnRenameFail
 	if !errors.Is(err, renameErr) {
 		t.Fatalf("cleanup error = %v, want injected rename error", err)
 	}
-	if info, err := os.Lstat(quarantineDir); err != nil || info.Mode()&os.ModeSymlink == 0 {
-		t.Fatalf("substituted quarantine symlink was not preserved: info=%v err=%v", info, err)
+	if info, err := os.Lstat(quarantineDir); err != nil || !info.Mode().IsRegular() {
+		t.Fatalf("substituted quarantine file was not preserved: info=%v err=%v", info, err)
 	}
 	if info, err := os.Lstat(originalDir); err != nil || !info.IsDir() {
 		t.Fatalf("original quarantine directory was not preserved: info=%v err=%v", info, err)
@@ -516,14 +518,16 @@ func TestWALRetentionIntentTempCleanupPreservesSubstitutedQuarantineAfterRemoval
 		if err := os.Rename(quarantineDir, originalDir); err != nil {
 			return err
 		}
-		return os.Symlink(originalDir, quarantineDir)
+		// Replace the quarantine pathname with a fresh directory. The helper
+		// must refuse to follow it and preserve the file in the moved original.
+		return os.Mkdir(quarantineDir, 0700)
 	}
 
-	if err := removeWALRetentionIntentTempIfOwnedWithRenameV1(path, owned, renameFile); err != nil {
-		t.Fatalf("cleanup after quarantining owned temp file: %v", err)
+	if err := removeWALRetentionIntentTempIfOwnedWithRenameV1(path, owned, renameFile); err == nil || !strings.Contains(err.Error(), "inspect quarantined") {
+		t.Fatalf("cleanup after quarantine path substitution = %v, want refusal", err)
 	}
-	if info, err := os.Lstat(quarantineDir); err != nil || info.Mode()&os.ModeSymlink == 0 {
-		t.Fatalf("substituted quarantine symlink was not preserved: info=%v err=%v", info, err)
+	if info, err := os.Lstat(quarantineDir); err != nil || !info.IsDir() {
+		t.Fatalf("substituted quarantine directory was not preserved: info=%v err=%v", info, err)
 	}
 	info, err := os.Lstat(originalDir)
 	if err != nil || !info.IsDir() {
@@ -533,8 +537,8 @@ func TestWALRetentionIntentTempCleanupPreservesSubstitutedQuarantineAfterRemoval
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 0 {
-		t.Fatalf("original quarantine directory is not empty after owned file removal: %v", entries)
+	if len(entries) != 1 || entries[0].Name() != filepath.Base(path) {
+		t.Fatalf("original quarantine file was not preserved after path substitution: %v", entries)
 	}
 	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("source temp path still exists after successful quarantine: %v", err)
