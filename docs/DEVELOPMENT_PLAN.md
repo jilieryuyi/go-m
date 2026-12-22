@@ -4019,3 +4019,14 @@
 - [ ] Run the focused `TestRetireCompletedWALRotationCleanupV1RequiresSidecarRemovedAndExactManifest/completed exact manifest` subtest and the full requested Go test command on Windows.
 - [ ] Sync the local checkout to current main and rerun the two ResourceManager regressions. Their supplied “want 3 leases” expectation still differs from current main's four-lease assertion; do not alter production lease accounting until the current test source reproduces a failure.
 - Status: deterministic retirement fixture correction committed as `68df6da2aefc656e99f92b3043e50dd9346a5113`; executable verification pending (4/6, 67%). CI ignored.
+
+## P10-2851 — Isolate WAL retirement cancellation boundary from Manifest locking (2026-12-22)
+
+- [x] Trace the current `TestRetireCompletedWALRotationCleanupV1HonorsCancellationBeforeUnlink` fixture: retirement synchronously calls `store.Load`, which acquires the separate cross-process Manifest lock even though this test is specifically about cancellation after pre-unlink directory sync.
+- [x] Add an optional `loadManifest` operation to the existing WAL retirement operation seam. Production callers retain the default authoritative `store.Load(ctx)`; no production durability or validation behavior is bypassed outside explicit test injection.
+- [x] Inject the already-persisted fixture Manifest in the cancellation-boundary test, while retaining the real tombstone read/identity checks, exact generation/name/digest validation, sidecar absence check, cancellation at the pre-unlink sync boundary, and assertion that unlink is not called.
+- [x] Keep the test in the existing WAL rotation cleanup test file; no new test file.
+- [ ] Run the focused cancellation test and adjacent retirement tests on the reported Windows environment; confirm the 10-second timeout is eliminated.
+- [ ] Run the two ResourceManager regressions against the exact current-main source. The supplied “want 3 leases” result still does not match current main's explicit “want 4 leases” assertion; preserve dependency lease semantics until reproduced on the current checkout.
+- [ ] Run the full requested local Go test command after focused validation. Ignore CI outcomes as requested.
+- Status: operation seam and focused test fixture committed as `bea24ce5` and `dfcd0669`; execution remains unverified (4/7, 57%). CI ignored.
