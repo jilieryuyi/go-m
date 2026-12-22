@@ -2718,3 +2718,10 @@
 - The reported WAL replaced-tombstone test was already refactored on current main by P10-2828 to avoid nested lifecycle locks; P10-2829 likewise removed redundant lock acquisition from the completed-tombstone test. No production WAL changes made without a current-source reproducer.
 - Go tests and gofmt were not run in this GitHub editing session; no pass is claimed. CI results ignored. Next: execute the two focused ResourceManager tests and the exact WAL test from the updated checkout, then continue with any reproducible failures.
 - P10-2830: 3/5 checkpoints complete (60%).
+
+
+## 2026-12-22 — P10-2831 WAL retirement test platform isolation
+
+- `TestRetireCompletedWALRotationCleanupV1SyncsWhenTombstoneAlreadyDisappeared` used a counting callback that also executed the real Windows directory flush. Its contract is to verify that both pre-unlink and post-unlink barriers are requested, not to test the platform flush itself. Changed the injected callback to count and return nil; the dedicated directory durability tests continue to exercise the actual sync implementation. Commit: 77927864f752157dcd00858b0268c9ba3d9b7040.
+- Verified current main still contains the P10-2830 ResourceManager fixture correction: both tests retain and explicitly release the primary lease; persistent-failure expects four dependency cleanup attempts, progress case expects three. The new report's zero callback count and active app/infra pools match the earlier pre-correction fixture, not the current committed test body. Ensure the failing local checkout has fetched current main before rerunning.
+- No Go tests or gofmt were run in this GitHub editing session. CI ignored. P10-2831: 3/4 checkpoints (75%).
