@@ -321,7 +321,11 @@ func TestRunWALRotationCleanupV1ReplaysAfterUnlinkBeforePhaseAdvance(t *testing.
 	if err != nil { t.Fatal(err) }
 	// Model a process crash after os.Remove and before directory sync/phase save.
 	if err := os.Remove(ownerPath); err != nil { t.Fatal(err) }
-	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
+	// This test covers the crash-replay state transition, not the host
+	// filesystem's directory-flush latency. Use the same injected lifecycle
+	// locks and no-op directory barrier as the adjacent ownership-state tests;
+	// production durability is covered by the dedicated sync tests.
+	if err := runWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, store); err != nil {
 		t.Fatalf("executor failed to replay an already-unlinked sidecar: %v", err)
 	}
 	record, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir)
