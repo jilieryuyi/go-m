@@ -2,17 +2,17 @@ package runtime
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"context"
-	"errors"
+	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"testing"
 	"strings"
+	"testing"
 	"time"
 )
 
