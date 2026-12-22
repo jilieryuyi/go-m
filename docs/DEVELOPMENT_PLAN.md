@@ -3606,3 +3606,12 @@
 - [x] Make committed-rotation cleanup fixture setup skip unrelated directory fsync work using existing sync seams/no-op test directory handle. The tombstone persistence operation under test remains real, and the injected intent unlink failure remains asserted.
 - [ ] Run focused Manifest, Anchor, and Rotation cleanup tests, then Runtime/full suite; run gofmt and record results.
 - Status: 3/4 checkpoints complete (75%); code/test changes committed, executable validation pending. CI results intentionally ignored.
+
+
+## P10-2792 ResourcePool diagnostics isolation, Manifest comparator assertion, and rotation executor timeout scope (2026-12-22)
+
+- [x] Isolate `TestResourcePoolStatusValidationFailuresAreDeterministic` by providing a valid cleanup callback; the test now checks reference-count and sorted lease-ID diagnostics without unintentionally asserting the separate missing-callback invariant.
+- [x] Strengthen the Manifest replacement regression to assert the injected identity comparator is actually consulted, in addition to requiring fail-closed rejection.
+- [x] Remove the redundant second executor invocation from the unlink/phase-advance test; replay behavior remains covered by dedicated replay tests, reducing duplicate lifecycle-lock and directory-sync work.
+- [ ] Run the three focused tests and the Runtime package; capture the complete timeout goroutine dump if the package-wide 10s timeout persists.
+- Status: 3/4 checkpoints complete (75%); executable test/gofmt validation pending. A timeout showing the test at 0s is treated as package-wide budget exhaustion, not evidence of a deadlock without blocked goroutine stacks. CI ignored.
