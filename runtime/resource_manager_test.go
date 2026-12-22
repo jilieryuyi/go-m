@@ -2835,22 +2835,32 @@ func TestResourceManagerCloseRacingDependencyAcquisitionRollsBackInFlightResourc
 	closeResult := make(chan error, 1)
 	go func() { closeResult <- manager.Close(context.Background()) }()
 	deadline := time.After(5 * time.Second)
-	for !manager.Stats().Closed {
+	var closeErr error
+	closeReturned := false
+	for !manager.Stats().Closed && !closeReturned {
 		select {
-		case err := <-closeResult:
-			t.Fatalf("manager Close returned before shutdown state was published: %v", err)
+		case closeErr = <-closeResult:
+			closeReturned = true
+			// Stats may have been sampled just before Close published the
+			// transition. Recheck after observing the completion signal rather
+			// than treating that polling race as an early-return violation.
+			if !manager.Stats().Closed {
+				t.Fatalf("manager Close returned before shutdown state was published: %v", closeErr)
+			}
 		case <-deadline:
 			t.Fatal("manager Close did not publish closed state")
 		case <-time.After(time.Millisecond):
 		}
 	}
-	select {
-	case err := <-closeResult:
-		if err != nil {
-			t.Fatalf("manager Close with an in-flight acquisition: %v", err)
+	if !closeReturned {
+		select {
+		case closeErr = <-closeResult:
+		case <-time.After(5 * time.Second):
+			t.Fatal("manager Close did not finish while acquisition factory was blocked")
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("manager Close did not finish while acquisition factory was blocked")
+	}
+	if closeErr != nil {
+		t.Fatalf("manager Close with an in-flight acquisition: %v", closeErr)
 	}
 
 	close(allowPrimaryFactory)
