@@ -3634,3 +3634,12 @@
 - [x] Recheck the deterministic ResourcePool diagnostic fixture on current main: it includes a cleanup callback and asserts `HasCleanup`; the reported missing-callback output is from a source revision that does not match current main.
 - [ ] Run focused ResourcePool and WAL cleanup tests against the exact latest HEAD, then run Runtime package with sufficient timeout and gofmt.
 - Status: 4/5 checkpoints complete (80%); execution validation pending. CI ignored.
+
+
+## P10-2795 Reconcile stale local test checkout with current main (2026-12-22)
+
+- [x] Verify current `main` ResourcePool orphan fixture has no cleanup callback; the reported failing fixture contains `cleanup: 0x...` and therefore is not the checked-in test.
+- [x] Verify current `main` WAL mismatch test is `TestValidateWALRotationCleanupManifestBindingRejectsMismatch`; the reported expensive `TestRunWALRotationCleanupV1RejectsManifestMismatchWithoutMutation` has been removed and replaced with pure binding-guard coverage.
+- [x] Audit current `ResourceManager.Close`: every non-nil-manager path returning nil occurs only after `m.closed = true` under `m.mu`; the reported early nil return cannot originate from this checked-in implementation.
+- [ ] User synchronizes local `main` to exact commit `2150b5ce85e1919055ecf4bae00308154934353d`, then reruns focused tests with a diagnostic timeout before the full suite.
+- Status: 3/4 checkpoints complete (75%); no source change justified until exact checkout is confirmed. CI ignored.
