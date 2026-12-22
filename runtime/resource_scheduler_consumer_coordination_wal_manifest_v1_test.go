@@ -1949,12 +1949,33 @@ type replacePathOnWALManifestTempSyncV1 struct {
 	resourceRecoveryTaskConsumerWALManifestTempFileV1
 	name string
 	replacement []byte
+	closed bool
 }
-func (f replacePathOnWALManifestTempSyncV1) Sync() error {
-	if err := f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Sync(); err != nil { return err }
+
+func (f *replacePathOnWALManifestTempSyncV1) Sync() error {
+	if err := f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Sync(); err != nil {
+		return err
+	}
+	// Windows does not permit renaming an open file without delete sharing.
+	// Close the owned handle before substituting the pathname, then make the
+	// wrapper's subsequent Close idempotent so writeAtomic reaches revalidation.
+	if err := f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Close(); err != nil {
+		return err
+	}
+	f.closed = true
 	owned := f.name + ".owned"
-	if err := os.Rename(f.name, owned); err != nil { return err }
+	if err := os.Rename(f.name, owned); err != nil {
+		return err
+	}
 	return os.WriteFile(f.name, f.replacement, 0600)
+}
+
+func (f *replacePathOnWALManifestTempSyncV1) Close() error {
+	if f.closed {
+		return nil
+	}
+	f.closed = true
+	return f.resourceRecoveryTaskConsumerWALManifestTempFileV1.Close()
 }
 
 func TestWALManifestWriteAtomicDoesNotPublishOrRemoveReplacedTempAfterSync(t *testing.T) {
@@ -1969,7 +1990,7 @@ func TestWALManifestWriteAtomicDoesNotPublishOrRemoveReplacedTempAfterSync(t *te
 		file, err := os.CreateTemp(dir, pattern)
 		if err != nil { return nil, err }
 		tempPath = file.Name()
-		return replacePathOnWALManifestTempSyncV1{resourceRecoveryTaskConsumerWALManifestTempFileV1:file, name:tempPath, replacement:replacement}, nil
+		return &replacePathOnWALManifestTempSyncV1{resourceRecoveryTaskConsumerWALManifestTempFileV1:file, name:tempPath, replacement:replacement}, nil
 	}
 	renameCalls := 0
 	store.renameFile = func(oldPath, newPath string) error {
