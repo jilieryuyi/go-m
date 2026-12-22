@@ -236,8 +236,7 @@ func TestGenericMismatchPathHandlesDeepTypes(t *testing.T) {
 		right = Type{Kind: TypeList, Item: &r}
 	}
 	path := genericUnificationTypeMismatchPath(left, right, "type")
-	want := "type"
-	for i := 0; i < depth; i++ { want += ".item" }
+	want := "type" + strings.Repeat(".item", depth)
 	if path != want {
 		t.Fatalf("mismatch path length = %d, want %d", len(path), len(want))
 	}
