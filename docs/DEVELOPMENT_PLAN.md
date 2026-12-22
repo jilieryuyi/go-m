@@ -3445,3 +3445,13 @@
 - [x] Model the short-write primary failure as `io.ErrShortWrite`, while still asserting that the injected temp Close failure is joined.
 - [ ] Run gofmt and the three focused tests, then the full Go test suite. CI results are intentionally ignored.
 - Status: test-fixture corrections committed to main; executable validation pending because no local Go runtime is available in this editing session.
+
+
+## P10-2759 — Fix remaining WAL retention proof identity fixture (2026-12-22)
+
+- [x] Trace the reported invalid WAL instance ID to the `ClaimWALStreamIdentity` call in `TestWALSegmentRetentionProofBindsManifestAndCoordination`.
+- [x] Use the same valid 256-bit hexadecimal identity as the test appender's `WALIdentity` result.
+- [x] Re-read the updated test file from main and verify the invalid literal is gone.
+- [ ] Execute the focused retention proof, lock-release aggregation, and atomic-writer error-join tests, then the full suite with a sufficiently long timeout.
+- [ ] If the atomic-writer case still hangs in isolation, capture the complete goroutine dump; the supplied truncated timeout excerpt does not identify a blocked frame.
+- Status: identity fixture fix committed to main; executable validation pending. CI results are intentionally ignored.
