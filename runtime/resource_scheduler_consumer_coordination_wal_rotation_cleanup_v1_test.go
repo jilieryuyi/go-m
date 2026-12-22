@@ -799,6 +799,11 @@ func TestRetireCompletedWALRotationCleanupV1ConvergesAcrossProcesses(t *testing.
 	ctx := context.Background()
 	dir := t.TempDir()
 	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
+	// The parent reopens the Manifest after the child has retired the
+	// tombstone. Keep that read on the same isolated directory-sync boundary
+	// as the explicit lifecycle locks below; durability barriers are covered
+	// by the dedicated Manifest and retirement tests.
+	store.lockDirectorySync = func(string) error { return nil }
 	// Start from a fully validated terminal tombstone. This test targets
 	// cross-process retirement serialization, not the earlier Prepare and
 	// SidecarRemoved transitions (covered by the cleanup state-machine tests).
