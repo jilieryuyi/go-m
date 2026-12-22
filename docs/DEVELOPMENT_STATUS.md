@@ -2557,3 +2557,13 @@
 - Pending-durability timeout is not yet diagnosed; supplied stack ends at the package timeout alarm. Requires isolated test execution and full goroutine dump if reproducible.
 - Go tests not run in this session (no local Go runner). CI results intentionally ignored.
 - P10-2788: two test fixes committed; timeout/runtime validation pending.
+
+
+## 2026-12-22 — P10-2789 WAL manifest and anchor cleanup fixture portability
+
+- Updated TestWALManifestLoadRejectsPathReplacementBetweenLstatAndOpen to obtain the fake opened reader's FileInfo from the replacement pathname after the rename, while retaining the simultaneously-existing distinct-inode precondition. This avoids relying on metadata captured before a Windows-compatible rename.
+- Updated TestWALRetentionAnchorTempCleanupPreservesSubstitutedQuarantineAfterRemovalV1 to rename the emptied quarantine directory aside before installing a replacement directory. The fixture no longer depends on os.Remove succeeding for a directory immediately after a child rename.
+- Both changes are confined to the existing WAL manifest and anchor test files. Production fail-closed identity checks remain unchanged; no test file was added.
+- The committed-retry replaced subtest timeout remains unlocalized. Its 0s entry under the 10s package alarm is insufficient to identify a deadlock; isolated execution with a longer timeout and complete goroutine output is still required.
+- Go tests and gofmt were not run in this GitHub-only editing session; no pass is claimed. CI results intentionally ignored.
+- P10-2789: fixture changes committed; 3/5 checkpoints complete (60%), timeout localization and runtime validation pending.
