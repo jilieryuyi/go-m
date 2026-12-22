@@ -2345,3 +2345,13 @@
 - Commit: `c3d28f5a8e71090b2d6504e6bedc4dd1d763239d`.
 - No local Go build/test execution is available in this session; compile success is not claimed. CI results ignored as requested.
 - P10-2767: source correction committed; compile verification pending (2/3, 67%).
+
+
+## 2026-12-22 — P10-2767 repeated compile report reconciliation
+
+- Re-fetched the current `main` version of `runtime/resource_scheduler_consumer_coordination_wal_retention_finalize_v1_test.go` after the repeated compiler report.
+- Confirmed the helper declaration returns `error`, and all 17 fixture-helper call sites now check the returned error; no bare call sites remain.
+- The reported diagnostic (`no value used as value`) therefore describes a source snapshot older than commit `c3d28f5a8e71090b2d6504e6bedc4dd1d763239d`, or a local checkout that has not incorporated that commit. No further source edit is justified against the current remote file.
+- Current test-file SHA: `12e40c4dede31fcf2040192117d5963c8a8dd699`.
+- Verification remains pending because this session cannot execute `go test`; CI is ignored as requested.
+- P10-2767: source and call-site audit complete; local checkout/build confirmation pending (2/3, 67%).
