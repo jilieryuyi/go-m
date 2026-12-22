@@ -1192,7 +1192,7 @@ func TestWALManifestLoadRejectsPathReplacementBetweenLstatAndOpen(t *testing.T) 
 		}
 		// Use the FileInfo captured while both paths existed. That snapshot
 		// proves the replacement is a distinct inode before the rename; a
-			// post-rename Lstat can report unstable file IDs on Windows/Cygwin.
+		// post-rename Lstat can report unstable file IDs on Windows/Cygwin.
 		return &fakeWALManifestReaderV1{
 			reader: bytes.NewReader(replacement),
 			info: replacementInfo,
