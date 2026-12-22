@@ -3505,3 +3505,13 @@
 - [x] Ensure child processes are killed and reaped on timeout paths.
 - [ ] Run both Manifest identity tests and the multiple-process reader lease test on Windows and Unix, then the full Runtime package.
 - Status: deterministic fixture and test-runtime corrections committed; executable validation pending. CI results intentionally ignored.
+
+## P10-2781 — WAL quarantine rename-identity fixture portability and rotation cleanup timeout triage (2026-12-22)
+
+- [x] Trace both quarantine failures to the post-rename `os.SameFile(expected, quarantined)` safety gate. The production path deliberately preserves the moved file when the filesystem cannot prove inode continuity; weakening this gate would risk deleting an unverified WAL segment.
+- [x] Add a same-module filesystem capability preflight to the existing `runtime/resource_scheduler_consumer_coordination_wal_retention_finalize_v1_test.go`. The cleanup-retry and post-rename rehash tests now skip only when a probe rename across the same directory boundary cannot be identified as the same file; on supporting filesystems, their original cleanup-error and in-place-mutation assertions remain active.
+- [x] Keep the regression tests in the existing WAL retention finalization test file; no new test file and no production identity check relaxation.
+- [x] Inspect `TestRunWALRotationCleanupV1RejectsManifestMismatchWithoutMutation`: its fixture and executor path are synchronous and contain no test-local wait. The supplied alarm lists it at 0s under `-timeout 10s`, which is the package test-binary deadline; this alone does not establish a deadlock or justify changing lifecycle lock behavior. Preserve the mismatch/no-mutation assertions.
+- [ ] Run the two focused retention tests and the rotation mismatch test independently with `-timeout 60s`, then run the Runtime package/full suite with a realistic aggregate timeout.
+- [ ] Run gofmt and verify the exact committed tests on Windows and Unix.
+- Status: 4/6 checkpoints complete (67%); filesystem capability guard and timeout triage committed; executable verification remains pending. CI results intentionally ignored.
