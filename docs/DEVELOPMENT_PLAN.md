@@ -4065,3 +4065,13 @@
 - [ ] ResourceManager reports still require exact failure-checkout reconciliation: current main's shared dependency accounting expects four leases (two parent leases plus two dependency references), not three. Current Close test source expects a retained dependency cleanup sentinel after the final parent release; reported pool Busy errors are inconsistent with that exact source. Do not change lease accounting or weaken cleanup errors without a reproducible same-revision trace.
 - [ ] Run full `go test ./... -count=1 -v -timeout 10s` after focused verification. CI remains ignored.
 - Status: seam and focused fixture committed as `6dc01fc0` and `671f0406`; execution unverified (5/8, 63%).
+
+## P10-2855 — Reconcile reported test failures with the executed checkout (2026-12-22)
+
+- [x] Re-fetch the current `main` versions of the ResourceManager tests/implementation and WAL retirement test/implementation.
+- [x] Confirm current `TestResourceManagerDistinctPrimariesShareDependencyLease` explicitly expects **4** active leases across 3 entries: two primary leases plus two independent shared-dependency references. The reported failure says the executed test expects 3, so it is not the same test revision.
+- [x] Confirm current `TestResourceManagerCloseRetriesSharedDependencyOnLaterCloseWithoutRepeatingParents` checks for the shared dependency cleanup error before retrying Close; the reported Busy-only result is inconsistent with this exact source.
+- [x] Confirm current replaced-tombstone test uses the committed `loadRecord` and `loadManifest` seams while retaining real filesystem identity checks. The report does not include enough of the timeout stack to identify the blocked operation.
+- [ ] Obtain the executed checkout SHA and complete goroutine stack for the WAL timeout; reproduce against that exact revision before changing production locking or filesystem semantics.
+- [ ] Re-run the three focused tests and full test command from the same checkout as the reported failure. Do not alter correct lease accounting to satisfy an obsolete assertion.
+- Status: source comparison complete; root cause blocked by revision/stack mismatch (4/7, 57%).
