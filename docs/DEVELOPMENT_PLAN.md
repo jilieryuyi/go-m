@@ -3465,3 +3465,13 @@
 - [x] Audit all `ClaimWALStreamIdentity` and `WALIdentity` references in the existing Manifest test file; the retention proof now has one consistent 64-character hexadecimal identity.
 - [ ] Run the short-write subtest alone with `-timeout 60s` and capture the complete goroutine dump if it still times out; then run the focused Manifest tests and full suite.
 - Status: static path audit complete; no speculative production change. Go is installed in the execution container, but the repository checkout could not be cloned because outbound DNS resolution for github.com is unavailable. CI results intentionally ignored.
+
+
+## P10-2761 — Fix WAL retention intent cleanup race-test fixtures (2026-12-22)
+
+- [x] Align the ownership-race test assertion with the production diagnostic, `path was replaced`, while retaining its checks that both the original and substituted files survive.
+- [x] Move the quarantined owned file to a sibling outside the quarantine directory before removing/recreating that directory; this makes the directory-substitution callback valid on Windows as well as Unix.
+- [x] Keep both regression cases in the existing WAL retention intent test file.
+- [ ] Run the two focused cleanup tests on Windows and Unix, then the Runtime package/full suite.
+- [ ] Obtain an isolated run and complete goroutine dump for `TestRetireCompletedWALRotationCleanupV1RequiresSidecarRemovedAndExactManifest/completed exact manifest` if it still times out; the supplied package timeout excerpt does not identify a blocking frame.
+- Status: deterministic fixture corrections committed; runtime validation pending. CI results intentionally ignored.
