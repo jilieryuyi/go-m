@@ -2190,3 +2190,12 @@
 - The reported TestRetireCompletedWALRotationCleanupV1RequiresSidecarRemovedAndExactManifest/completed_exact_manifest stack shows both the parent and subtest at 0s when the package-wide 10-second alarm fires. The report does not establish a test-local hang; rerun it alone and use a package timeout of at least 60 seconds to separate cumulative suite time from a lock/retirement defect.
 - No new test files; no production cleanup behavior weakened. Local gofmt/tests were not executed in this GitHub editing session; no pass is claimed. CI results are ignored.
 - P10-2749: test fixture repairs committed; validation pending.
+
+## 2026-12-22 — P10-2750 repeated failure report reconciliation
+
+- Verified main HEAD is ddb252ed23ba92c5fa4245d34ca245796cfddf22.
+- Inspected current main's two named retention-intent tests. Neither contains the old directory-to-`.original` rename nor an `os.Symlink` call. The rename-failure test now removes the empty quarantine directory and writes a regular replacement file; the after-removal test moves the owned file to a preserved sibling, removes the empty directory, and recreates the directory path. The production helper only calls the injected rename operation and does not create symlinks.
+- Therefore the reported `symlink ... .original ... quarantine` diagnostics cannot be produced by those current main test bodies. They indicate the Windows checkout/test source is older than the verified main commit or the command ran against another worktree. Synchronize and verify `git rev-parse HEAD` before interpreting another run.
+- The reappeared-sidecar case explicitly verifies refusal to retire the tombstone when the sidecar exists. Its 0s subtest duration at the package-wide 10s alarm is not a useful local stack; isolate that subtest with a 60s timeout to establish whether it independently blocks.
+- No production behavior changed in this triage step. CI results are ignored; no test pass is claimed.
+- P10-2750: report/source mismatch diagnosed; validation pending.
