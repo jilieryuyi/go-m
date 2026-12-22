@@ -3643,3 +3643,12 @@
 - [x] Audit current `ResourceManager.Close`: every non-nil-manager path returning nil occurs only after `m.closed = true` under `m.mu`; the reported early nil return cannot originate from this checked-in implementation.
 - [ ] User synchronizes local `main` to exact commit `2150b5ce85e1919055ecf4bae00308154934353d`, then reruns focused tests with a diagnostic timeout before the full suite.
 - Status: 3/4 checkpoints complete (75%); no source change justified until exact checkout is confirmed. CI ignored.
+
+
+## P10-2796 WAL retention Anchor/proof binding test cost (2026-12-22)
+
+- [x] Extract the Anchor WAL prefix digest, instance ID, and path binding into a pure production validator.
+- [x] Keep the validator on the real CompareAndSwapRetention path before lock acquisition or manifest I/O.
+- [x] Replace the three subtests' repeated temp store, durable manifest write, and retention-fence acquisition with direct matching/mismatch/legacy validator cases.
+- [ ] Run focused retention binding test and full Runtime package with a larger timeout on exact HEAD; inspect the two repeated stale-source failures after synchronization.
+- Status: 3/4 checkpoints complete (75%); execution validation pending. CI ignored.
