@@ -3773,3 +3773,13 @@
 - [ ] Run gofmt and the focused fresh-process replay test with -timeout 60s, then the full WAL cleanup test file and runtime package with suitable package-wide timeouts. No local Go command runner is available in this GitHub editing session; test execution is not claimed. CI ignored by request.
 - [ ] Reconcile the two ResourceManager failures against the exact failing checkout. Current main's dependency fixture explicitly commits alpha/a and beta/b, and Close/Stats publication ordering remains inconsistent with the supplied outcomes; require HEAD/status/source evidence before modifying production behavior.
 - Status: subprocess startup simplification committed; independent-process recovery and assertions preserved; executable validation and ResourceManager exact-checkout reproduction pending (4/6, 67%).
+
+## P10-2823 — Serialize concurrent ResourceManager Close and trim committed WAL retry fixture (2026-12-22)
+
+- [x] Separate the Close-only serialization channel from the shared lifecycle gate. Concurrent Close calls now queue behind one another (with context cancellation honored), while a background Close still fails fast when a targeted/bulk recovery owns the lifecycle gate.
+- [x] Preserve recovery concurrency policy: RetryFailedCleanups and targeted recovery continue to use the shared lifecycle gate; the new Close-only channel does not serialize or weaken their fail-fast behavior.
+- [x] Fix the dependency-acquisition/Close test's observation race: after receiving Close completion, re-read Stats before diagnosing early publication, because its prior poll may have happened immediately before the state transition.
+- [x] Trim TestWALRetentionFinalizeV1CommittedRetryResyncsIntentDirectory setup. The Committed retry path only needs a store handle whose path identifies the WAL directory; it does not read or mutate the Manifest, so construct the minimal handle instead of initializing and locking a real Manifest store.
+- [ ] Run gofmt and focused tests for concurrent Close, cancellable Close wait, Close racing dependency acquisition, and committed WAL retry; then run the ResourceManager and WAL finalization test files with isolated/package-appropriate timeouts. No local Go runner is available in this GitHub editing session; execution is not claimed. CI ignored by request.
+- [ ] Audit other Close/recovery overlap tests after execution to ensure the new Close-only queue preserves the documented lifecycle-gate busy semantics.
+- Status: implementation and fixture changes committed; executable validation pending (4/6, 67%).
