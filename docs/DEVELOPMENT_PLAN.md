@@ -4341,3 +4341,15 @@
 - [ ] Isolate `TestWALRetentionFinalizeV1CommittedRetryRequiresMatchingAnchor/later-unlinked` with a 30s timeout and full goroutine dump. Inspect both fence/reader-gate release and anchor read/validation. The current branch validates the later anchor before directory sync and defers reader-gate then fence release; do not weaken predecessor-hash validation or durability.
 - [ ] Run focused tests, then `go test ./... -count=1 -v -timeout 10s` on the synchronized Windows checkout; record the complete failure set. Ignore CI results.
 - Status: OnSort fixture now uses the correct constructor and is committed; nested-transform callback replay and WAL retry timeout remain open (3/7, 43%).
+
+
+## P10-2881 — Stabilize OnSort fallback fixture and continue nested callback/WAL cleanup diagnosis (2026-12-22)
+
+- [x] Reproduce the latest reported OnSort fixture failure from the exact main-branch source.
+- [x] Remove the invalid explicit table-type argument from `Table.FromColumns`; use ordinary `Table.FromRecords` inputs with distinct inferred column names (`id` versus `other`) so the handler result is unambiguously schema-incompatible without relying on unsupported/ambiguous constructor coercion.
+- [x] Commit the corrected regression in the existing `runtime/m_source_table_view_integration_test.go`; no new test file.
+- [x] Trace the nested cancellation path through `transformColumnsTableIterator.Next`, `tableTransformRows`, and `Thunk.Force`. Both iterators retain pending state and use post-callback completion deferral; the callback replay is not yet explained by the visible state transitions, so do not make a speculative production change.
+- [ ] Instrument or isolate the nested test at the iterator boundary to determine whether the duplicate callback originates from a repeated inner field force, a second TransformColumns iterator, or callback invocation validation. Preserve exactly-once semantics after a callback has returned successfully.
+- [ ] Obtain the complete goroutine dump for `TestWALRotationIntentV1CleanupFailureJoinsPrimaryError`; inspect the exact blocked goroutine and frame before changing temp-file cleanup. Current source shows the intended sync-failure path closes the temp file, then identity-checks and attempts injected removal; supplied output omits the blocked stack.
+- [ ] Run the OnSort regression, nested-transform regression, WAL cleanup regression, then the complete requested Go test command on the synchronized Windows checkout. Ignore CI results.
+- Status: OnSort fixture correction committed; nested callback replay and WAL cleanup timeout remain unresolved (5/8, 62.5%).
