@@ -1986,3 +1986,11 @@
 - Added a colocated Linux regression injecting a sync error after the atomic exchange and closing the pinned parent at that barrier to force unlock failure. It asserts `errors.Is` preserves the sync sentinel, both ambiguous-state and unlock diagnostics remain visible, and the exchange is not rolled back after an ambiguous sync failure.
 - Commits: implementation `9dd2ac2`; regression `2012529`; plan `fe4c03f`. No new test file.
 - Exact-HEAD gofmt, Linux/non-Linux compilation, focused/full tests, Race, Vet, Fuzz, Unicode, Runner-smoke and CI remain unverified. P10-2723: 3/4 (75%).
+
+
+## 2026-12-22 — P10-2724 idempotent post-retirement WAL quarantine recovery
+
+- Found a double-retirement interaction in `recoverQuarantinedWALRetentionSegmentV1`: the verified removal helper can already retire the empty quarantine directory, but the caller then unconditionally attempted `os.ReadDir` on that path and treated `ENOENT` as failure. This made a successfully removed stranded segment appear to have failed recovery.
+- The recovery caller now treats an absent quarantine directory as an idempotent completed cleanup state and still synchronizes the WAL root. The extra sync is intentional: the portable fallback retirement helper may not own that parent durability barrier.
+- Existing integration regression `TestWALRetentionFinalizeV1RecoversSegmentStrandedInQuarantine` exercises the production finalizer path; no new test file was added.
+- Implementation commit: `d635979`. Exact-HEAD formatting, focused tests, Linux/non-Linux compilation, full tests, Race, Vet, Fuzz, Unicode, Runner-smoke and CI remain unverified. P10-2724: 3/4 (75%).
