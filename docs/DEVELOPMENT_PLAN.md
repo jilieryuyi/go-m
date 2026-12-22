@@ -3376,3 +3376,12 @@
 - [x] Confirm the reappeared-sidecar retirement test already checks that the reappeared owner file prevents tombstone retirement; its 0s stack entry under a package-wide 10s timeout does not identify a test-local blocking operation.
 - [ ] Update the Windows working tree to the verified main HEAD, then run the two targeted retention tests and the isolated reappeared-sidecar subtest with `-timeout 60s`; only after these pass, run the package/full suite with a suitable timeout. CI results are intentionally ignored.
 - Status: source/report mismatch diagnosed; validation pending on the synchronized checkout.
+
+## P10-2751 — Repair WAL retention anchor portability and retirement fixture (2026-12-22)
+
+- [x] Replace both anchor quarantine substitution tests' directory rename plus symlink setup with Windows-portable regular-file/directory substitution; assert that substituted entries and original bytes remain preserved.
+- [x] Fix the committed-intent retirement regression fixture to persist the legal Prepared → ManifestPublished → FilesRemoved → Committed phase history instead of trying to install Committed as the initial intent.
+- [x] Keep changes in the existing anchor and executor test files; no new test files and no production security behavior changes.
+- [x] Classify the two-round anchored file-backed test's 10-second timeout as inconclusive from the supplied package-wide alarm stack; the report does not expose a blocking frame or test-local elapsed duration.
+- [ ] Run gofmt and the two focused anchor cleanup tests plus the committed-intent retirement test; isolate the two-round test with at least a 60-second timeout, then run the Runtime package/full suite with a suitable timeout. CI results are intentionally ignored.
+- Status: test fixtures corrected on main; executable validation pending.
