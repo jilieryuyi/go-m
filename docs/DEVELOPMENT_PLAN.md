@@ -4487,3 +4487,11 @@
 - [ ] Verify `TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation` and related TransformRows retry tests on Windows.
 - [ ] Diagnose `TestWALRotationIntentV1RetriesAfterDirectorySyncUncertainty` from a complete goroutine stack; keep the durability protocol unchanged until the blocking frame is known.
 - Status: Group and validator source-row handoff boundaries implemented; WAL retry timeout and execution verification remain open (2/4, 50%).
+
+
+## P10-2892 — WAL intent retry fixture directory-sync seam (2026-12-22)
+
+- [x] Make `TestWALRotationIntentV1RetriesAfterDirectorySyncUncertainty` deterministic across platforms: the initial publication and successful retry use the existing test directory-sync seam; only the intended uncertain publication injects an open-directory failure. This keeps the test focused on rename visibility, error classification, and exact same-phase retry instead of relying on host directory-handle Sync behavior.
+- [ ] Run the WAL retry test on Windows and inspect the complete timeout stack if it still hangs.
+- [ ] Verify the Group and nested TransformColumns exact-once regressions plus full runtime suite.
+- Status: fixture isolation implemented; execution verification remains pending (1/4, 25%).

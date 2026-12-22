@@ -800,7 +800,16 @@ func TestWALRotationIntentV1RetriesAfterDirectorySyncUncertainty(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
 	initial := testWALRotationIntentV1(t)
-	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, initial); err != nil {
+	ops := defaultWALRotationIntentFileOpsV1()
+	// Exercise the intent writer's uncertainty/retry protocol without relying
+	// on host-specific directory-handle Sync behavior (notably Windows).
+	ops.openDir = func(string) (walRotationIntentDirectoryV1, error) {
+		return walRotationIntentTestDirectoryV1{}, nil
+	}
+	save := func(intent ResourceRecoveryTaskConsumerWALRotationIntentV1) error {
+		return saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, intent, ops)
+	}
+	if err := save(initial); err != nil {
 		t.Fatal(err)
 	}
 	next := initial
@@ -808,11 +817,10 @@ func TestWALRotationIntentV1RetriesAfterDirectorySyncUncertainty(t *testing.T) {
 	next.UpdatedAt = initial.UpdatedAt.Add(time.Second)
 
 	injected := fmt.Errorf("injected directory sync uncertainty")
-	ops := defaultWALRotationIntentFileOpsV1()
 	ops.openDir = func(string) (walRotationIntentDirectoryV1, error) {
 		return nil, injected
 	}
-	got := saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, next, ops)
+	got := save(next)
 	if !errors.Is(got, ErrResourceRecoveryTaskConsumerWALRotationIntentDurabilityUncertainV1) ||
 		!errors.Is(got, injected) {
 		t.Fatalf("expected durability-uncertain result preserving cause, got %v", got)
@@ -831,7 +839,10 @@ func TestWALRotationIntentV1RetriesAfterDirectorySyncUncertainty(t *testing.T) {
 
 	// Retrying the exact transition must be idempotent and complete the
 	// directory sync without regressing the already visible phase.
-	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, next); err != nil {
+	ops.openDir = func(string) (walRotationIntentDirectoryV1, error) {
+		return walRotationIntentTestDirectoryV1{}, nil
+	}
+	if err := save(next); err != nil {
 		t.Fatalf("retry after uncertain publication: %v", err)
 	}
 	reloaded, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir)

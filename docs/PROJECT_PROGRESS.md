@@ -1898,3 +1898,9 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 
 - Validator now defers cancellation across its inner iterator Next call and commits the returned row into its pending-row checkpoint before restoring cancellation. This addresses the handoff before normalization, not only cancellation while normalizing lazy fields.
 - Existing M-source nested transform regression retained. WAL retry timeout still needs a complete stack to identify the blocking operation. No test execution claimed.
+
+
+## 2026-12-22 — P10-2892 WAL intent retry fixture determinism
+
+- WAL intent uncertainty test now isolates its state-machine behavior from platform-specific directory handle synchronization by injecting deterministic success/failure/success directory operations. Production durability code is unchanged.
+- Exact-once Group and nested TransformColumns tests and Windows/full runtime verification remain pending; CI ignored.

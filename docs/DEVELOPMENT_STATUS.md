@@ -2883,3 +2883,9 @@
 - Added post-callback cancellation deferral around `validatingTableIterator`'s upstream `Next` and committed the returned row to its pending-row state before restoring cancellation. This complements the normalization checkpoint: cancellation must not be surfaced between an inner transform's completed cell and the validator acquiring its row.
 - Existing nested TransformColumns/TransformRows exactly-once regression remains in `runtime/m_source_table_pipeline_integration_test.go`; no new test file. Runtime verification pending; CI ignored.
 - WAL directory-sync retry timeout remains under investigation; no production durability behavior changed.
+
+
+## 2026-12-22 — P10-2892 WAL intent retry fixture determinism
+
+- Updated the existing `TestWALRotationIntentV1RetriesAfterDirectorySyncUncertainty` to use `walRotationIntentTestDirectoryV1` for initial publication and the successful retry, while injecting the directory-open uncertainty only for the intermediate publication. The test still verifies the new phase is visible after rename, preserves the uncertainty sentinel, and succeeds on exact same-phase retry. This avoids platform-specific real directory Sync in a protocol test; dedicated directory durability tests continue to cover the OS boundary.
+- Group source callback handoff and validator upstream-row handoff fixes are committed. No Go tests run in this session; CI ignored.
