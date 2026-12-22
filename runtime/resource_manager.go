@@ -678,6 +678,9 @@ func (m *ResourceManager) RetryFailedCleanups(ctx context.Context) ([]ResourceCl
 		return nil, gateErr
 	}
 	defer releaseGate()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 
 	m.mu.Lock()
 	names := make([]string, 0, len(m.pools))
