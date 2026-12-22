@@ -4652,3 +4652,14 @@
 - [ ] Trace list item caching and lazy record field identity through TransformRows -> TransformColumns, then trace the same nested payload thunk through Expand -> Filter. Add focused assertions in the existing M-source test files before changing production behavior.
 - [ ] Run focused tests and the full requested command on Windows. This session has no local Go workspace, so no production fix or passing test is claimed. Ignore CI.
 - Status: 4/7 checkpoints complete (57%); subprocess stage and thunk identity transition remain unproven.
+
+
+## P10-2907 — WAL sidecar canonical whitespace validation (2026-12-22)
+
+- [x] Tightened `InspectResourceRecoveryTaskConsumerWALLockOwnerV1` metadata parsing: reject missing final newline and additional trailing blank lines instead of normalizing bytes with `strings.TrimSpace`.
+- [x] Added regression cases for trailing spaces/tabs and an extra trailing newline in `runtime/resource_scheduler_consumer_coordination_wal_lock_diagnostics_v1_test.go`.
+- [x] Confirmed the reported `TestFileResourceRecoveryTaskConsumerWALV1RejectsNonCanonicalIdentitySidecars` and `TestGenericConstraintMismatchPathHandlesDeepTypes` are not present in the current GitHub `main` tree under those names; they may be local/uncommitted or generated tests, so their exact fixtures and stack traces are not available here.
+- [ ] Trace the repeated TransformColumns callback across its source iterator and the lazy list generator. The existing iterator retains its pending row/field cursor, so identify whether the row/thunk is recreated upstream before changing cancellation semantics.
+- [ ] For the deep generic mismatch timeout, obtain the complete stack and exact test construction. The current mismatch-path walk and cycle check are iterative; do not assume recursion is the cause without the blocked frame.
+- [ ] Run the focused WAL diagnostic test, M-source cancellation test, semantic deep-mismatch test, and full `go test ./... -count=1 -v -timeout 10s` on Windows. This session cannot execute Go tests; no passing result is claimed. Ignore CI.
+- Status: WAL parser fix committed; M-source callback replay and deep semantic timeout remain unresolved.
