@@ -4096,3 +4096,13 @@
 - [ ] Diagnose `TestWALCleanupPreparedTombstoneReplaysInFreshProcessV1` using the complete timeout stack. The current report truncates before the subprocess goroutine and does not establish which cross-process lock or Windows directory-handle operation is blocked.
 - Status: ResourcePool/ResourceManager fixes committed; Windows focused and full-suite verification pending; fresh-process WAL timeout remains under investigation (4/6, 67%).
 - Commits: `4cae6339`, `e077ed17`, `3160c6f1`, `9e150679`, `79bebabbe`.
+
+## P10-2858 — WAL intent corruption fixture and ResourceManager dependency-retention regression (2026-12-22)
+
+- [x] Correct `TestClearCommittedWALRotationIntentRequiresExactTargetDigest`: preserve the production Save API's immutable-identity contract and simulate persisted corruption by altering the serialized fixture on disk before calling Clear.
+- [x] Decouple `TestClearCommittedWALRotationIntentRemoveFailurePreservesIntent` from ownership-tombstone preparation by using a valid tokenless legacy intent; this test now isolates the intent unlink boundary, while token-bound tombstone publication remains covered by its dedicated tests.
+- [x] Add a ResourcePool regression test proving a parent whose cleanup completed but whose dependency cleanup failed is detached, with the dependency error still returned to the caller.
+- [ ] Re-run the shared-dependency ResourceManager test and inspect per-pool statuses/audit events if it still retains both parent and dependency. The current test report is consistent with the parent retry not reaching the detached-cleanup path; Windows execution is required to confirm the exact branch.
+- [ ] Re-run the two WAL intent tests on Windows. The truncated timeout stack does not show whether the block occurs in intent publication, cleanup tombstone publication, manifest locking, or directory-handle release.
+- Status: two WAL test-fixture corrections and a focused detached-entry regression committed; ResourceManager integration and Windows timeout verification pending (3/5, 60%).
+- Commits: `ed7010f2`, `27ae9c57`.
