@@ -1969,3 +1969,11 @@
 - Added two regressions to the existing Linux directory-handle test file: absent-child sync failure followed by successful retry, and nil-sync rejection preserving the child. No new test file.
 - Commits: Linux implementation `03a3d7b`; portable fallback `d5419be`; tests `69d226e`; plan `b910242`.
 - Exact-HEAD formatting, Linux/non-Linux compilation, focused/full tests, Race, Vet, Fuzz, Unicode, Runner-smoke and CI remain unverified. P10-2721: 3/4 (75%).
+
+
+## 2026-12-22 — P10-2722 Linux WAL adapter absent-child retry regression
+
+- Added a subtest pair to the existing Linux directory-handle test file, exercising the actual `removeWALRetentionQuarantineDirectoryAtV1` adapter when the quarantine child is already absent.
+- The success case verifies the injected parent sync is invoked and retirement retry succeeds. The failure case renames/replaces the parent pathname during the injected sync, returns a sentinel error, and checks the adapter reports ambiguous durability while leaving the replacement parent untouched.
+- No production behavior change and no new test file. Test commit: `7666e669122635fa16233390264d0da17ded8cdd`; plan commit: `16a39484c241a044f1efbbd99795f569d895e0cd`.
+- Exact-HEAD gofmt, Linux/non-Linux compilation, focused/full tests, Race, Vet, Fuzz, Unicode, Runner-smoke and CI remain unverified. P10-2722: 2/3 (67%).
