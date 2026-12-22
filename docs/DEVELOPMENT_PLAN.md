@@ -3311,4 +3311,4 @@
 - [x] Remove quadratic string concatenation from `TestGenericMismatchPathHandlesDeepTypes` by constructing the expected suffix with `strings.Repeat`; preserve the 20,000-level assertion.
 - [x] Reuse existing WAL file/lock and semantic test files; no new test files.
 - [ ] Run gofmt and the three focused tests, then local full Go suite. CI results are intentionally ignored.
-- Status: source and deterministic regressions committed; executable validation pending.
+- Status: 4/5 checkpoints complete (80%); source and deterministic regressions committed, executable validation pending.
