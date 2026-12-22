@@ -675,6 +675,9 @@ func saveWALRetentionFinalizeTestIntentV1(
 	if walRetentionPhaseRankV1(intent.Phase) == 0 {
 		return fmt.Errorf("unsupported retention fixture target phase %q", intent.Phase)
 	}
+	if err := ValidateResourceRecoveryTaskConsumerWALRetentionIntentV1(intent); err != nil {
+		return fmt.Errorf("invalid retention fixture intent: %w", err)
+	}
 	// The finalization tests begin from a chosen durable logical phase; they
 	// do not test the intent writer's phase-by-phase publication protocol.
 	// Persist that snapshot once instead of rewriting Prepared, ManifestPublished,
