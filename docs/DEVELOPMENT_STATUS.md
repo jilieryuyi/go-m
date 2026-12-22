@@ -2273,3 +2273,12 @@
 - The reported 10-second timeout excerpt for the atomic writer does not include a blocked goroutine frame. It may be the package-wide timeout expiring while this subtest is active; do not infer a deadlock without isolated execution and a complete goroutine dump.
 - Commit: `f103125a5f76f165438e58666499b255c376117b`.
 - Tests and gofmt were not run in this session; validation pending. CI results intentionally ignored.
+
+
+## 2026-12-22 — P10-2760 WAL Manifest short-write timeout triage
+
+- Traced the test's short-write branch through CAS, atomic temp-file writing, close-error aggregation, deferred ownership verification/quarantine cleanup, and lock release. The injected writer returns a short count with nil error; production code immediately classifies it as `io.ErrShortWrite`. The test wrapper closes the underlying OS file before returning its injected close error.
+- No sleep/retry/wait loop exists in the inspected cleanup path. A package-wide `-timeout 10s` alarm with a subtest listed as running is insufficient to diagnose a deadlock; isolate it with a longer timeout and capture the complete goroutine dump.
+- Audited every `ClaimWALStreamIdentity` and `WALIdentity` reference in the Manifest test file: the retention proof uses the same valid 64-character hexadecimal identity at both sites.
+- No production or test code changed because the supplied timeout has no blocked frame and the static path review did not reveal a deterministic blocking operation. The container has Go 1.23.2, but `git clone https://github.com/jilieryuyi/go-m.git` failed because github.com DNS resolution is unavailable, so no local tests or gofmt were run. CI results intentionally ignored.
+- P10-2760: static triage complete; isolated runtime validation pending.
