@@ -2462,3 +2462,12 @@
 - Code commit: `a17ef170a51055c8efbe8c5ac1f565dd5e5b25d5`.
 - No local Go test/gofmt execution is available in this session; no test pass is claimed. CI results ignored as requested.
 - P10-2777: equality cleanup retry state corrected; timeout diagnosis documented, runtime and semantic package verification pending (2/3, 67%).
+
+
+## 2026-12-22 — P10-2778 remaining WAL quarantine symlink fixtures and rotation-cleanup replay timeout
+
+- Updated the two remaining symlink-substitution tests in `runtime/resource_scheduler_consumer_coordination_wal_retention_finalize_v1_test.go`: `TestWALRetentionRecoveryPreservesCandidatesWhenDirectoryBecomesSymlinkV1` and `TestWALRetentionQuarantineCleanupPreservesSubstitutedDirectoryV1`. Both now call the existing `requireWALRetentionTestSymlinkSupportV1` capability probe before any adversarial directory rename or symlink substitution. Hosts without symlink privilege skip before mutation; hosts with support continue to run the original preservation assertions. No production retention code was changed.
+- Test fix commit: `9441fbe677dee40b643388487ab93386b4af0385`.
+- `TestRunWALRotationCleanupV1ReplaysAfterUnlinkBeforePhaseAdvance` exercises durable intent/manifest setup, multiple lifecycle lock acquisitions, ownership-sidecar unlink, directory sync, and phase persistence. The reported `-timeout 10s` is a test-binary/package-wide deadline; a test listed as running at `0s` can simply be the test active when the package deadline expires, not proof that its own body ran for 10 seconds or deadlocked. The truncated stack contains no blocked goroutine detail. Keep the crash-replay assertions intact and diagnose independently with `go test ./runtime -run '^TestRunWALRotationCleanupV1ReplaysAfterUnlinkBeforePhaseAdvance$' -count=1 -v -timeout 60s`, followed by the full suite at a realistic timeout.
+- No local Go test/gofmt execution is available in this session; no test pass is claimed. CI results ignored as requested.
+- P10-2778: both remaining Windows symlink fixture setup paths made capability-aware; rotation replay timeout classified as unproven aggregate timeout pending focused verification (2/3, 67%).
