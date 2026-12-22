@@ -2166,3 +2166,11 @@
 - No production change was necessary: the current implementation already has the non-blocking existing-path preflight and retains O_EXCL as the race-safe final claim.
 - No new test file. Formatting and local Go tests were not executed in this GitHub editing session; no pass is claimed. CI results are intentionally ignored.
 - P10-2746: regression authored and committed; executable validation pending.
+
+## 2026-12-22 — P10-2747 WAL assertion and deep mismatch-path performance
+
+- Fixed `TestWALActiveCreationOwnerV1FailedInstallPreservesReplacementPath`: its previous substring `write sidecar` did not match the wrapped error text `write WAL active ownership sidecar: injected sidecar write failure`. The test now matches the injected failure text and retains the independent identity-change and replacement-preservation assertions.
+- Fixed `genericUnificationTypeMismatchPath` path rendering. The traversal already collected path segments iteratively, but rendering repeatedly appended to an immutable string, making a 20,000-level mismatch path quadratic. It now reverses the collected segments in place and joins them once.
+- The reported `TestFileResourceRecoveryTaskConsumerWALV1AppendAndRecoverTail` timeout shows the test starting at 0s at the package-wide 10s alarm. This alone does not establish a WAL deadlock; isolate the test and use a larger package timeout to distinguish cumulative suite runtime from a test-local hang.
+- No new test files. Local gofmt and Go tests were not executable in this GitHub editing session; no pass is claimed. CI results are ignored as requested.
+- P10-2747: implementation and assertion repair committed; local validation pending.
