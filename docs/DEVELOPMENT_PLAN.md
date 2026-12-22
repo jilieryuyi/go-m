@@ -5199,6 +5199,9 @@
 
 
 ## P10-2956 — Windows test-linker disk-space failure triage (2026-12-22)
+- [x] Incorporate the follow-up report: the failure now occurs earlier during compilation while writing `$WORK\\b150\\_pkg_.a` (`There is not enough space on the disk`). Together with the previous `link.exe` failure writing `runtime.test.exe`, this confirms the shared blocker is storage exhaustion on the Go build temporary volume, not a package-specific compiler/linker defect.
+- [ ] Before retrying, inspect free space on the volumes containing both `%TEMP%`/`%TMP%` and the Go build cache; identify the actual Go work directory with `go env GOCACHE` and the effective environment paths. Ensure sufficient headroom for concurrent package compilation and test binaries, not merely a few MB.
+
 
 - [x] Classify the reported failure: `go test ./... -count=1 -v -timeout 10s` reaches the Windows linker, which fails to truncate `$WORK\\b149\\runtime.test.exe` because the disk has insufficient free space. This is an environment/storage failure, not a Go compile diagnostic, vet finding, failing assertion, or evidence of a runtime regression.
 - [ ] Restore adequate free space on the Windows volume hosting Go's temporary work directory (normally the system TEMP volume); remove stale Go temporary work directories only after confirming no Go process is using them.
