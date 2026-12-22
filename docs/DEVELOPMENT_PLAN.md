@@ -3130,7 +3130,8 @@
 
 - [x] Close the TOCTOU gap where a verified WAL source vanishes between content verification and the final inode recheck: invoke quarantine recovery instead of silently continuing.
 - [x] Reuse existing candidate preflight and immutable size/SHA-256 verification; keep tests grouped in the existing Finalizer test file.
-- [ ] Add deterministic branch-specific regression coverage; run gofmt, focused Finalizer tests, Linux/non-Linux builds, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
+- [x] Add deterministic branch-specific regression coverage for same-inode recovery and same-content/different-inode rejection; keep both cases in the existing Finalizer test file.
+- [ ] Run gofmt, focused Finalizer tests, Linux/non-Linux builds, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
 - Status: implementation committed; 2/4 checkpoints complete (50%). Regression verification and executable validation remain pending.
 
 

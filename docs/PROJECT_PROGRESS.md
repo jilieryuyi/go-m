@@ -1475,3 +1475,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Closed a follow-on correctness gap: final-path disappearance after a successful read now requires a positively identified, verified quarantine candidate. An empty scan no longer silently counts an unexplained disappearance as completed deletion.
 - Added a negative regression proving the intent remains ManifestPublished when no quarantine evidence exists, complementing the positive moved-inode recovery regression.
 - Commits: `e5cb4b9`, `346e0e8`. Runtime test execution and exact-HEAD CI remain unverified.
+
+## 2026-12-22 — P10-2727 exact WAL inode recovery guard
+
+- Tightened final identity-recheck recovery: when a source pathname disappears after its contents were verified, a quarantine candidate must be the same filesystem object as the original FileInfo, in addition to matching immutable size and SHA-256.
+- Preserved the existing recovery entry point for other callers; introduced a narrow expected-identity variant used only by the final-recheck race path.
+- Added a colocated regression that moves the original inode aside and places byte-identical content under the quarantine candidate name. The finalizer rejects the different inode, preserves the candidate and original object, and leaves Intent at ManifestPublished. Existing positive same-inode and unexplained-disappearance tests remain adjacent.
+- Commits: 5a6e56c (identity guard), 8abf851 (regression). No new test file.
+- P10-2727 branch-specific recovery coverage is complete; formatting, focused tests, cross-platform builds, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI remain pending. No validation pass is claimed.
