@@ -3348,3 +3348,13 @@
 - [x] Diagnose the reported WAL Append/RecoverTail timeout as a package-wide 10-second test-binary deadline symptom: the test is shown starting at 0s when the alarm fires. Isolated execution is required before attributing a deadlock to WAL recovery.
 - [ ] Run gofmt and the three focused tests; run the complete suite with a package timeout appropriate to the repository's accumulated Runtime/Semantic tests. CI results are intentionally ignored.
 - Status: source/test fixes committed; executable validation pending.
+
+## P10-2748 — Make WAL manifest replacement regressions Windows-safe (2026-12-22)
+
+- [x] Make lock-release ownership-refusal plus handle-close-error coverage deterministic by injecting the pathname identity observation; use a regular-file replacement fixture so ownership differs across Windows and Unix filesystem identity implementations.
+- [x] Preserve and assert the replacement pathname bytes while verifying the close error remains discoverable through `errors.Is`.
+- [x] Make the manifest temp replacement fixture close its owned handle after Sync and before renaming the pathname; its wrapper Close is idempotent so production writeAtomic proceeds to its post-close identity revalidation. This models a replacement at the Sync boundary without relying on POSIX rename-open-file semantics.
+- [x] Keep all tests in the existing manifest test file; no new test files.
+- [x] Analyze the multi-process reader lease timeout: six helper processes are started and awaited under a test binary configured with a 10-second package-wide deadline; the test's own readiness deadline is 20 seconds. A 10-second global timeout is therefore incompatible with this regression under normal process startup load.
+- [ ] Run gofmt and focused manifest tests; run multi-process reader test and full suite with a package timeout exceeding its explicit 20-second readiness deadline (recommend at least 60s). CI results are intentionally ignored.
+- Status: cross-platform test fixtures committed; executable validation pending.
