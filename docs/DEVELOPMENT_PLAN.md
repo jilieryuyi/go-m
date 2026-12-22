@@ -3736,3 +3736,11 @@
 - [x] Reduce `saveWALRetentionFinalizeTestIntentV1` from up to four atomic phase publications to one validated final snapshot write. Phase-writer durability is tested separately; finalizer tests need only the requested persisted phase. This reduces lock/temp/fsync overhead on Windows.
 - [ ] Run the two focused ResourceManager tests and `TestWALRetentionCommittedRetryRejectsWrongImmediateAnchorPredecessorV1` individually with `-timeout 60s`; then run `go test ./runtime -count=1 -timeout 2m` and full suite with an adequate timeout.
 - Status: code and fixture corrections committed; execution pending (3/4, 75%).
+
+## P10-2819 — Reduce cross-process WAL retirement test startup cost (2026-12-22)
+
+- [x] Keep the retirement convergence test genuinely cross-process while replacing two child Go test binaries with one child plus the parent process as the competing actor. Both actors are released from a common barrier and contend on the real OS-backed retention fence, reader gate, and rotation lock.
+- [x] Preserve final assertions: tombstone absent, manifest digest unchanged, and both actors complete successfully. No production locking or retirement semantics changed.
+- [x] Re-audit the two reported ResourceManager failures against current main: the graph fixture sets committed markers for both declarations; Validate rejects only declarations with neither committed ownership nor reservations; Close publishes closed under manager mutex before pool close; Stats refreshes Closed after pool snapshots. These reports cannot be reproduced from the currently fetched source and likely come from a different checkout/commit. Do not weaken validation or duplicate lifecycle changes.
+- [ ] Verify exact checkout SHA/status from the failing environment, then run the two focused ResourceManager tests and WAL retirement test with `-timeout 60s`; package suite with `-timeout 2m`.
+- Status: implementation and source audit complete; runtime verification pending (3/4, 75%).
