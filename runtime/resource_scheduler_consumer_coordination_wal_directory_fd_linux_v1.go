@@ -263,16 +263,25 @@ func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) unlockExclusive() err
 // rename exchange and verifies the postcondition through fresh descriptor-
 // relative opens. A failed postcondition is reported without an unsafe
 // best-effort rollback: another writer may already have changed either name.
-func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) exchangeEntriesVerified(first, second string, expectedFirst, expectedSecond os.FileInfo) (resultErr error) {
+func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) exchangeEntriesVerified(first, second string, expectedFirst, expectedSecond os.FileInfo) error {
+	return h.exchangeEntriesVerifiedWithSync(first, second, expectedFirst, expectedSecond, h.sync)
+}
+
+// exchangeEntriesVerifiedWithSync keeps cleanup-error behavior testable while
+// retaining the production descriptor sync as the default durability barrier.
+func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) exchangeEntriesVerifiedWithSync(first, second string, expectedFirst, expectedSecond os.FileInfo, syncDirectory func() error) (resultErr error) {
 	if expectedFirst == nil || expectedSecond == nil {
 		return fmt.Errorf("verified WAL exchange requires both expected inode identities")
+	}
+	if syncDirectory == nil {
+		return fmt.Errorf("verified WAL exchange requires a directory sync operation")
 	}
 	if err := h.lockExclusive(); err != nil {
 		return err
 	}
 	defer func() {
-		if err := h.unlockExclusive(); err != nil && resultErr == nil {
-			resultErr = err
+		if err := h.unlockExclusive(); err != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("release WAL directory recovery lock after verified exchange: %w", err))
 		}
 	}()
 	if err := h.validatePrivateDirectory(uint32(os.Geteuid())); err != nil {
@@ -282,12 +291,20 @@ func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) exchangeEntriesVerifi
 	if err != nil {
 		return fmt.Errorf("verify first WAL entry before exchange: %w", err)
 	}
-	defer firstFile.Close()
+	defer func() {
+		if err := firstFile.Close(); err != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("close first pinned WAL entry after verified exchange: %w", err))
+		}
+	}()
 	secondFile, err := h.openRegularFile(second, expectedSecond)
 	if err != nil {
 		return fmt.Errorf("verify second WAL entry before exchange: %w", err)
 	}
-	defer secondFile.Close()
+	defer func() {
+		if err := secondFile.Close(); err != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("close second pinned WAL entry after verified exchange: %w", err))
+		}
+	}()
 
 	if err := h.exchangeEntries(first, second); err != nil {
 		return err
@@ -295,7 +312,7 @@ func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) exchangeEntriesVerifi
 	// Persist the namespace transition before reporting a successful exchange.
 	// A sync error is ambiguous: the exchange may already be visible, so do not
 	// attempt an automatic reverse exchange.
-	if err := h.sync(); err != nil {
+	if err := syncDirectory(); err != nil {
 		return fmt.Errorf("WAL entries exchanged but directory sync failed; recovery state is ambiguous: %w", err)
 	}
 	// Keep the original descriptors alive until both names have been checked.
@@ -303,11 +320,15 @@ func (h *resourceRecoveryTaskConsumerWALDirectoryHandleV1) exchangeEntriesVerifi
 	if err != nil {
 		return fmt.Errorf("WAL exchange postcondition failed at %q; manual recovery required: %w", first, err)
 	}
-	_ = firstAfter.Close()
+	if err := firstAfter.Close(); err != nil {
+		return fmt.Errorf("close first postcondition WAL entry after verified exchange: %w", err)
+	}
 	secondAfter, err := h.openRegularFile(second, expectedFirst)
 	if err != nil {
 		return fmt.Errorf("WAL exchange postcondition failed at %q; manual recovery required: %w", second, err)
 	}
-	_ = secondAfter.Close()
+	if err := secondAfter.Close(); err != nil {
+		return fmt.Errorf("close second postcondition WAL entry after verified exchange: %w", err)
+	}
 	return nil
 }
