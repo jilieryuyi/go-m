@@ -306,7 +306,11 @@ func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName,
 			// cleanup is still failing. primaryCleaned prevents repeating its
 			// callback; once every dependency is released, returning nil lets
 			// the pool discard the completed primary entry.
-			return dependencyErr
+			// The primary resource is already disposed. Keep the dependency
+			// failure observable, but detach this completed primary entry; the
+			// manager retains the dependency edge so RetryCleanup on the primary
+			// key can still recover its failed dependency.
+			return detachedResourcePoolCleanupError(dependencyErr)
 		}
 		return value, cleanup, factoryErr
 	}
@@ -907,7 +911,63 @@ func (m *ResourceManager) RetryCleanup(ctx context.Context, poolName, key string
 	if pool == nil {
 		return fmt.Errorf("resource pool %q does not exist", poolName)
 	}
-	err := pool.RetryCleanup(ctx, key)
+	primaryNode := resourceNode{pool: poolName, key: key}
+	var dependencies []resourceNode
+	m.mu.Lock()
+	for dependency := range m.dependencies[primaryNode] {
+		dependencies = append(dependencies, dependency)
+	}
+	m.mu.Unlock()
+	sort.Slice(dependencies, func(i, j int) bool {
+		if dependencies[i].pool == dependencies[j].pool {
+			return dependencies[i].key < dependencies[j].key
+		}
+		return dependencies[i].pool < dependencies[j].pool
+	})
+	// Prefer the primary retry handle when it still exists. A detached
+	// primary whose cleanup completed must not be recreated merely to retry
+	// a dependency; use its retained graph edges instead.
+	primaryExists := false
+	for _, status := range pool.ResourceStatuses() {
+		if status.Key == key {
+			primaryExists = true
+			break
+		}
+	}
+	if primaryExists {
+		err := pool.RetryCleanup(ctx, key)
+		m.recordAudit("cleanup-retry", poolName, key, "", err)
+		return err
+	}
+	if len(dependencies) == 0 {
+		err := pool.RetryCleanup(ctx, key)
+		m.recordAudit("cleanup-retry", poolName, key, "", err)
+		return err
+	}
+	var failures []error
+	for _, dependency := range dependencies {
+		m.mu.Lock()
+		dependencyPool := m.pools[dependency.pool]
+		m.mu.Unlock()
+		if dependencyPool == nil {
+			failures = append(failures, fmt.Errorf("dependency pool %q does not exist", dependency.pool))
+			continue
+		}
+		dependencyExists := false
+		for _, status := range dependencyPool.ResourceStatuses() {
+			if status.Key == dependency.key {
+				dependencyExists = true
+				break
+			}
+		}
+		if !dependencyExists {
+			continue
+		}
+		if retryErr := dependencyPool.RetryCleanup(ctx, dependency.key); retryErr != nil {
+			failures = append(failures, fmt.Errorf("dependency %s/%s: %w", dependency.pool, dependency.key, retryErr))
+		}
+	}
+	err := errors.Join(failures...)
 	m.recordAudit("cleanup-retry", poolName, key, "", err)
 	return err
 }
