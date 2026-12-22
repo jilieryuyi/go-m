@@ -5140,3 +5140,14 @@
 - [ ] Continue tracing the two M callback replay failures. `Thunk.Force` intentionally continues to reject publication when its host context is canceled; callback deferral is documented as applying to the callback's direct result and owner-state commit, not nested argument/record-field thunks. The exact thunk owner responsible for the replay still needs to be identified before changing this boundary.
 - [ ] Run the full `go test ./... -count=1 -v -timeout 10s` locally. CI results remain ignored.
 - Status: WAL clear-operation loader injection is now actually honored; targeted fault test is isolated at the intended durability boundary. M replay remains unresolved.
+
+
+## P10-2951 — Separate WAL cleanup replay-state test from filesystem durability (2026-12-22)
+
+- [x] Refresh the latest report: the visible WAL timeout moved to `TestRunWALRotationCleanupV1ReplaysAfterUnlinkBeforePhaseAdvance`; both M callback replay assertions remain unchanged.
+- [x] Confirmed the replay test manually unlinks the ownership sidecar and then called the public production executor, which acquired real Windows directory-backed lifecycle locks and performed a real directory Sync despite the test's purpose being only replay-state advancement.
+- [x] Route this test through the existing `runWALRotationCleanupWithoutDirectorySyncForTestV1` fixture, which injects lock acquisition and a no-op directory barrier. This matches adjacent ownership-state tests and keeps production durability behavior untouched.
+- [ ] Run the targeted replay test on Windows. Dedicated durability tests must continue exercising the production directory Sync path.
+- [ ] Continue tracing the M callback result through the compiled expression's owning thunk and the outer table/list iterator. Current confirmed behavior: the iterator records the completed cell while cancellation is deferred, but a surrounding thunk may still discard the successful evaluation at its publication lock; fix must be owner-scoped and must not globally bypass cancellation.
+- [ ] Run the full requested Go test command locally. No local Go runner is available in this session; no pass is claimed. CI results ignored.
+- Status: the replay-state test no longer depends on production directory-flush/lock latency; M callback replay remains unresolved.
