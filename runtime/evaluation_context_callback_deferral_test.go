@@ -361,3 +361,52 @@ func TestConcurrentPostCancellationDeferralRestoreIsSafe(t *testing.T) {
 	}
 }
 
+
+func TestEnclosingThunkPublishesCallbackCommitBeforeCancellation(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	evaluation := NewEvaluationContextWithContext(host)
+	calls := 0
+	thunk := NewThunk(func(context *EvaluationContext) (Value, error) {
+		calls++
+		restore := context.deferPostCancellationForCallback()
+		cancel()
+		value := NumberFromInt64(41)
+		restore()
+		return value, nil
+	})
+
+	got, err := thunk.Force(evaluation)
+	if err != nil || got.String() != "41" {
+		t.Fatalf("enclosing thunk result = %v, %v; want 41", got, err)
+	}
+	if calls != 1 || thunk.Status() != ThunkCompleted {
+		t.Fatalf("callback owner thunk calls/status = %d/%v, want 1/completed", calls, thunk.Status())
+	}
+	if err := checkInvocationCompletionContext(evaluation); !errors.Is(err, context.Canceled) {
+		t.Fatalf("consumer completion after owner commit = %v, want context.Canceled", err)
+	}
+}
+
+func TestThunkStartedInsideCallbackDeferralDoesNotInheritPublicationPermit(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	evaluation := NewEvaluationContextWithContext(host)
+	var inner *Thunk
+	outer := NewThunk(func(context *EvaluationContext) (Value, error) {
+		restore := context.deferPostCancellationForCallback()
+		defer restore()
+		inner = NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(43), nil
+		})
+		cancel()
+		return inner.Force(context)
+	})
+
+	if _, err := outer.Force(evaluation); !errors.Is(err, context.Canceled) {
+		t.Fatalf("nested thunk force error = %v, want context.Canceled", err)
+	}
+	if inner == nil || inner.Status() != ThunkPending {
+		t.Fatalf("nested lazy thunk status = %v, want pending", inner.Status())
+	}
+}
