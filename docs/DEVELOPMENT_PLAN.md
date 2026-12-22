@@ -3672,3 +3672,13 @@
 - [ ] Isolate the WAL test with a longer per-test timeout and complete goroutine dump; identify the exact blocked filesystem/lock operation before changing production synchronization or skipping durability work.
 - [ ] Run gofmt, the three focused tests, `go test ./runtime` and `go test ./...` with a realistic aggregate timeout on exact main. This session has no local Go command runner, so execution is not claimed. CI results are ignored by request.
 - Status: ResourceManager fixture correction committed; Close/Stats source reviewed; WAL timeout localization and executable validation pending (4/6, 67%).
+
+## P10-2812 — Committed WAL anchor retry fixture cost and stale ResourceManager failure reconciliation (2026-12-22)
+
+- [x] Recheck current `main` ResourceManager tests: the cleanup callback now fails deterministically on its first call and succeeds on the retry; `Close` publishes `closed` under the manager mutex and `Stats` refreshes it after pool snapshots. The two reported ResourceManager assertions are already addressed in committed source; do not duplicate changes.
+- [x] Inspect `TestWALRetentionFinalizeV1CommittedRetryRequiresMatchingAnchor`: all five modes exercise the finalizer's committed-anchor trust boundary. The original fixture used the production atomic anchor writer for setup, adding an unrelated temp-file publication and directory-sync cycle in every subtest.
+- [x] Replace only that fixture setup with direct serialization of the already-validated anchor and `os.WriteFile`. Production anchor writer behavior remains covered by its dedicated tests; the committed-retry integration still loads and validates the real on-disk anchor through the finalizer.
+- [x] Clarify timeout semantics: `go test -timeout 10s` is a timeout for the entire package test binary, not a fresh 10-second budget per test. A test shown running for 0s when the alarm fires may simply be the test active at the package-wide deadline; a truncated stack does not establish a lock deadlock.
+- [ ] Obtain a complete stack or reproduce the finalizer test in isolation with a larger package timeout before changing lock/fence production code.
+- [ ] Run focused and package Go tests on exact main with a suitable timeout; no local Go runner is available in this session, so execution is not claimed. CI results are ignored.
+- Status: source reconciliation and fixture optimization committed; isolated runtime verification pending (4/6, 67%).
