@@ -112,11 +112,13 @@ func TestWALRetentionFinalizeV1ReleasesLocksOnceWhenReaderIsActive(t *testing.T)
 	if err := lease.Release(); err != nil {
 		t.Fatal(err)
 	}
-	gate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+	gateLock, err := acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(
+		filepath.Join(dir, resourceRecoveryTaskConsumerWALReaderGateV1), lockOps,
+	)
 	if err != nil {
 		t.Fatalf("reader gate remained held after refusal: %v", err)
 	}
-	if err := gate.Release(); err != nil {
+	if err := gateLock.release(); err != nil {
 		t.Fatalf("release reacquired reader gate: %v", err)
 	}
 }
