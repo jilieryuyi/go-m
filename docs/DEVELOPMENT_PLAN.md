@@ -3974,3 +3974,11 @@
 - [ ] Re-run the two ResourceManager tests after syncing the local checkout to latest `main` (at minimum commit `7126eb541f2ec2f317690392c0c54e876e399803`, including the diagnostic test commit `52b0a7379d3c76b23aa89309e2d6d98bf8736414)); use the expanded failure snapshot before considering a production lifecycle change.
 - [ ] Run focused WAL intent and ResourceManager tests, then `go test ./... -count=1 -v -timeout 10s`. Go execution is unavailable in this editing session; no pass is claimed. Ignore CI.
 - Status: deterministic WAL fixture committed and checkout mismatch identified; ResourceManager production root cause remains unconfirmed (2/4, 50%).
+
+## P10-2846 — Shared dependency lease assertions and WAL retirement cancellation isolation (2026-12-22)
+
+- [x] Correct the distinct-primary shared-dependency lease expectation: two parent leases plus one dependency lease per distinct parent are four active leases over three entries. Preserve the single factory invocation and verify the dependency remains alive until the last parent releases.
+- [x] Correct the shared-dependency Close retry test to retain and explicitly release both caller-owned parent leases before Close. Exercise the intended path: first parent drains; final parent cleanup fails; first Close retries but retains the dependency failure; later Close succeeds without repeating either parent cleanup. Do not make Close revoke outstanding leases.
+- [x] Isolate the WAL retirement cancellation test by constructing the already-durable SidecarRemoved tombstone and removing its owner sidecar directly. Inject cancellation at the pre-unlink sync boundary and assert the tombstone remains; lifecycle/executor behavior remains covered elsewhere.
+- [ ] Run the three focused tests, then the full Go test suite on the reported Windows environment and inspect any new failures.
+- Status: test setup/expectations corrected and committed; executable verification pending (3/4, 75%).
