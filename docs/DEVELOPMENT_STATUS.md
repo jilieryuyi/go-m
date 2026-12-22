@@ -2290,3 +2290,11 @@
 - Corrected `TestWALRetentionIntentTempCleanupPreservesSubstitutedQuarantineAfterRemovalV1`: the test previously moved the quarantined file to a path inside the same directory, then attempted to remove that non-empty directory. It now moves the file to a sibling path outside the quarantine directory before removing and recreating the directory pathname. This exercises the intended substitution race without relying on non-portable directory behavior.
 - The completed-exact-manifest retirement timeout remains unlocalized. The visible retirement function performs bounded path checks, Manifest load, directory sync, identity recheck, unlink, and sync; the supplied 10-second alarm excerpt has no blocked frame. No speculative lock or production changes were made.
 - Code commit: `16ec59181b8914e5715232b1654a4483bac21682`. Documentation updates follow separately. No local Go tests/gofmt executed; CI ignored.
+
+
+## 2026-12-22 — P10-2762 WAL Manifest Windows cleanup and lock ownership
+
+- Fixed `TestWALManifestWriteAtomicJoinsMissingTempPathAndCloseFailures`: Windows refuses to remove an open temp file. Its injected Stat wrapper now closes the underlying handle before removing the path, tracks that close, and returns the injected close error exactly once when the production cleanup calls Close. This preserves the intended missing-path plus close-error aggregation test portably.
+- Hardened `releaseWALManifestLockWithOpsV1`: ownership validation now requires a real non-symlink directory, not merely `os.SameFile`, before and after closing the owned handle. This prevents a regular-file substitution at the lock pathname from being treated as the owned directory and preserves both the ownership refusal and handle-close error.
+- `TestWALReaderLeaseV1FenceAndGateOrdering` remains unresolved. Its body first acquires/releases a reader gate during lease admission, then writes the retention fence and attempts another lease. The supplied timeout stack does not include the blocking frame. Need an isolated run and complete goroutine dump before altering lock order or lifecycle gate behavior.
+- Code commits: `69527d759ef774c0a25ea4f4e769e79154e357ba`, `ed5e1d16bb70ae61e854514ac2d535804196dcdb`. No local Go tests/gofmt executed in this session; CI ignored.
