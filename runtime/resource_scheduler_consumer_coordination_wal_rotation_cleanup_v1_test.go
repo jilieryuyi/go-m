@@ -454,7 +454,7 @@ func TestRunWALRotationCleanupV1PreservesReplacedOrMismatchedSidecar(t *testing.
 	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
 	if err != nil { t.Fatal(err) }
 	if err := os.WriteFile(ownerPath, []byte("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\n"), 0600); err != nil { t.Fatal(err) }
-	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err == nil {
+	if err := runWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, store); err == nil {
 		t.Fatal("executor deleted a sidecar whose token no longer matches the tombstone")
 	}
 	data, err := os.ReadFile(ownerPath)
