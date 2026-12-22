@@ -4616,3 +4616,15 @@
 - [ ] Trace the exact thunk identity through TransformColumns normalization and TransformRows pendingResult publication; add a focused assertion for identity/commit state in the existing integration test.
 - [ ] Obtain the untruncated Windows timeout stack; add stage instrumentation or a narrowly scoped deterministic seam only after locating the blocked call. Then run all three focused tests, runtime package, and requested full command. Local Go workspace unavailable; no test result claimed. Ignore CI.
 - Status: 4/7 checkpoints complete (57%); relevant retry-state implementations and WAL fault double verified; no speculative production edit.
+
+
+## P10-2904 — Repeated M-source retry failures and Windows active-reader retirement hang (2026-12-22)
+
+- [x] Re-read the current exact test assertions and implementation paths. The Expand/Filter test intentionally expects the lazy right-side payload thunk to run again after cancellation during its first force (payload count 1 -> 2), while the Filter predicate itself is committed once. This is distinct from TransformColumns, whose completed cell transform must be committed once across cancellation.
+- [x] Confirmed `transformColumnsTableIterator.Next` commits `field.Value` and advances `fieldIndex` before observing post-callback cancellation; it also retains `pendingResult` and `fieldsReady`. Therefore the repeated TransformColumns callback is likely caused by the containing row/iterator/thunk being reconstructed or by the returned row's field thunk not being the committed value; changing this cursor's post-callback check would be unsafe.
+- [x] Confirmed Windows uses `acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1` as a no-op (build tag `!linux`), so the active-reader timeout is not waiting on the Linux flock recovery guard. The active-reader subtest creates a real reader lease, calls retirement, and expects ReaderCount to return the active lease before acquiring rotation lock.
+- [ ] Trace the Expand nested row's amount thunk through `Thunk.Force` and nested-row validation; preserve the intended distinction between an interrupted payload force (retryable) and a committed Filter predicate (not replayed).
+- [ ] Trace TransformRows' retained `pendingResult` into the list generator's item cache and then the lazy TransformColumns row's field thunk; verify whether the same iterator and thunk identities survive a second `ListItem` demand.
+- [ ] Instrument or isolate the active-reader test's real filesystem stages (reader lease acquisition, retention fence, reader gate, ReaderCount, deferred lock/lease release). Current stack is truncated before the blocked frame; Windows writer gate is a no-op, but lock-file and directory filesystem operations remain real.
+- [ ] Run the three focused tests on Windows and the full requested Go command after changes. No local Go workspace is available in this session; no production code fix or passing test is claimed. Ignore CI.
+- Status: 3/6 checkpoints complete (50%); platform gate and test intent verified; exact replay/blocked frames remain unproven.
