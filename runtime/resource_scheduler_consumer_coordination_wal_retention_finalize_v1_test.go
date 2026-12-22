@@ -1678,9 +1678,18 @@ func TestWALRetentionCommittedRetryRejectsWrongImmediateAnchorPredecessorV1(t *t
 	if err := os.WriteFile(filepath.Join(dir, ".wal-retention.anchor.json"), encoded, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(ctx, dir, store); err == nil ||
-		!strings.Contains(err.Error(), "does not extend committed intent anchor") {
-		t.Fatalf("committed retry accepted an immediate Anchor with the wrong predecessor: %v", err)
+	// This regression targets the committed Anchor predecessor check, not
+	// platform directory-fsync behavior. Keep filesystem sync deterministic
+	// while exercising the real lock, Manifest, and intent validation paths.
+	lockOps := defaultFileResourceRecoveryTaskConsumerWALLockOpsV1()
+	lockOps.syncDirectory = func(string) error { return nil }
+	finalizeErr := finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsAndLstatV1(
+		ctx, dir, store, os.Rename, os.Remove, func(string) error { return nil },
+		nil, os.Lstat, lockOps,
+	)
+	if finalizeErr == nil ||
+		!strings.Contains(finalizeErr.Error(), "does not extend committed intent anchor") {
+		t.Fatalf("committed retry accepted an immediate Anchor with the wrong predecessor: %v", finalizeErr)
 	}
 }
 
