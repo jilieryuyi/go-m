@@ -454,9 +454,35 @@ func runWALRotationCleanupWithoutDirectorySyncForTestV1(
 	dir string,
 	store *FileResourceRecoveryTaskConsumerWALManifestStoreV1,
 ) error {
-	return runFileResourceRecoveryTaskConsumerWALRotationCleanupWithDirectorySyncV1(
-		ctx, dir, store, func(string) error { return nil },
+	lockOps := defaultWALRotationCleanupLifecycleLockOpsV1()
+	lockOps.acquireRetentionFence = func(directory string) (*fileResourceRecoveryTaskConsumerWALLockV1, error) {
+		absolute, err := filepath.Abs(directory)
+		if err != nil { return nil, err }
+		if err := os.MkdirAll(absolute, 0700); err != nil { return nil, err }
+		if err := validateResourceRecoveryTaskConsumerWALRetentionDirectoryV1(absolute); err != nil { return nil, err }
+		return acquireTestWALCleanupLockWithoutDirectorySyncV1(filepath.Join(absolute, ".wal-retention.lock"))
+	}
+	lockOps.acquireReaderGate = func(directory string) (*FileResourceRecoveryTaskConsumerWALReaderGateV1, error) {
+		absolute, err := filepath.Abs(directory)
+		if err != nil { return nil, err }
+		if err := os.MkdirAll(absolute, 0700); err != nil { return nil, err }
+		lock, err := acquireTestWALCleanupLockWithoutDirectorySyncV1(filepath.Join(absolute, resourceRecoveryTaskConsumerWALReaderGateV1))
+		if err != nil { return nil, err }
+		return &FileResourceRecoveryTaskConsumerWALReaderGateV1{directory: absolute, lock: lock}, nil
+	}
+	lockOps.acquireRotationLock = func(directory string) (*fileResourceRecoveryTaskConsumerWALLockV1, error) {
+		return acquireTestWALCleanupLockWithoutDirectorySyncV1(filepath.Join(directory, ".wal-rotation.lock"))
+	}
+	return runFileResourceRecoveryTaskConsumerWALRotationCleanupWithOpsV1(
+		ctx, dir, store, func(string) error { return nil }, lockOps,
 	)
+}
+
+func acquireTestWALCleanupLockWithoutDirectorySyncV1(path string) (*fileResourceRecoveryTaskConsumerWALLockV1, error) {
+	ops := defaultFileResourceRecoveryTaskConsumerWALLockOpsV1()
+	ops.syncDirectory = func(string) error { return nil }
+	ops.acquireGate = func(string) (func() error, error) { return func() error { return nil }, nil }
+	return acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(path, ops)
 }
 
 func TestRunWALRotationCleanupV1RejectsSidecarReappearingAfterRemoval(t *testing.T) {
