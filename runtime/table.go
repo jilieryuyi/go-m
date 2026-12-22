@@ -1965,7 +1965,7 @@ func invokeTableAggregation(function, argument Value, context *EvaluationContext
 			resultErr = fmt.Errorf("%s panicked: %v", operation, recovered)
 		}
 	}()
-	return invokeHostFunctionWithBudgetedArg(function, argument, context, operation)
+	return invokeMFunctionWithBudgetedArg(function, argument, context, operation)
 }
 // SortCriterion identifies one stable table sort key.
 type SortCriterion struct {
