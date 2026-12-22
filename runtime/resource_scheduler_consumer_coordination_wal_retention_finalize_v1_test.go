@@ -666,32 +666,25 @@ func saveWALRetentionFinalizeTestIntentV1(
 	intent ResourceRecoveryTaskConsumerWALRetentionIntentV1,
 ) error {
 	t.Helper()
-	phases := []ResourceRecoveryTaskConsumerWALRetentionPhaseV1{
-		ResourceRecoveryTaskConsumerWALRetentionPreparedV1,
-		ResourceRecoveryTaskConsumerWALRetentionManifestPublishedV1,
-		ResourceRecoveryTaskConsumerWALRetentionFilesRemovedV1,
-		ResourceRecoveryTaskConsumerWALRetentionCommittedV1,
+	if ctx == nil {
+		return fmt.Errorf("nil WAL retention fixture context")
 	}
-	targetRank := walRetentionPhaseRankV1(intent.Phase)
-	if targetRank < 1 || targetRank > len(phases) {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if walRetentionPhaseRankV1(intent.Phase) == 0 {
 		return fmt.Errorf("unsupported retention fixture target phase %q", intent.Phase)
 	}
-	// walRetentionPhaseRankV1 is one-based (Prepared=1); translate it
-	// to the zero-based fixture slice without persisting the next phase.
-	for rank := 0; rank < targetRank; rank++ {
-		next := intent
-		next.Phase = phases[rank]
-		// Keep fixture timestamps at the transaction's creation time. Artificially
-		// advancing them into the future can make an immediate finalizer retry
-		// fail its monotonic timestamp check when the wall clock has not caught up.
-		next.UpdatedAt = intent.CreatedAt
-		// Finalization tests exercise the finalizer's durability boundary,
-		// not the fixture's four setup publications. Keep file writes and
-		// atomic replacement real while avoiding repeated parent-directory
-		// fsyncs that make the shared 10s package test budget platform-sensitive.
-		if err := saveFileResourceRecoveryTaskConsumerWALRetentionIntentV1(ctx, directory, next, func(string) error { return nil }); err != nil {
-			return fmt.Errorf("persist retention fixture phase %q: %w", next.Phase, err)
-		}
+	// The finalization tests begin from a chosen durable logical phase; they
+	// do not test the intent writer's phase-by-phase publication protocol.
+	// Persist that snapshot once instead of rewriting Prepared, ManifestPublished,
+	// FilesRemoved, and Committed in sequence for every fixture.
+	intentData, err := json.Marshal(intent)
+	if err != nil {
+		return fmt.Errorf("encode retention fixture intent: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, ".wal-retention.intent.json"), intentData, 0600); err != nil {
+		return fmt.Errorf("persist retention fixture phase %q: %w", intent.Phase, err)
 	}
 	return nil
 }
