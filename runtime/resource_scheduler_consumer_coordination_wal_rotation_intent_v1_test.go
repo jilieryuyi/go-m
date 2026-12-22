@@ -219,7 +219,13 @@ type walRotationIntentReplaceOnSyncTempV1 struct {
 	replacement []byte
 }
 func (f walRotationIntentReplaceOnSyncTempV1) Sync() error {
-	if err := f.walRotationIntentTempFileV1.Sync(); err != nil { return err }
+	return f.walRotationIntentTempFileV1.Sync()
+}
+
+func (f walRotationIntentReplaceOnSyncTempV1) Close() error {
+	if err := f.walRotationIntentTempFileV1.Close(); err != nil { return err }
+	// Replace only after the original handle is closed: Windows does not
+	// permit renaming an open file. The saver checks path identity after Close.
 	owned := f.path+".owned"
 	if err := os.Rename(f.path, owned); err != nil { return err }
 	return os.WriteFile(f.path, f.replacement, 0600)
@@ -229,7 +235,9 @@ func TestWALRotationIntentV1DoesNotPublishOrRemoveReplacedTempPath(t *testing.T)
 	ctx := context.Background()
 	dir := t.TempDir()
 	intent := testWALRotationIntentV1(t)
-	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	setupOps := defaultWALRotationIntentFileOpsV1()
+	setupOps.openDir = func(string) (walRotationIntentDirectoryV1, error) { return walRotationIntentTestDirectoryV1{}, nil }
+	if err := saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx, dir, intent, setupOps); err != nil { t.Fatal(err) }
 	path := filepath.Join(dir, ".wal-rotation.intent.json")
 	before, err := os.ReadFile(path)
 	if err != nil { t.Fatal(err) }
@@ -318,10 +326,11 @@ func TestWALRotationIntentV1DirectoryFailuresAreDurabilityUncertain(t *testing.T
 
 func TestWALRotationIntentV1CleanupFailureJoinsPrimaryError(t *testing.T) {
 	ctx:=context.Background(); dir:=t.TempDir(); intent:=testWALRotationIntentV1(t)
-	if err:=SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx,dir,intent); err!=nil { t.Fatal(err) }
+	ops:=defaultWALRotationIntentFileOpsV1()
+	ops.openDir=func(string)(walRotationIntentDirectoryV1,error){return walRotationIntentTestDirectoryV1{},nil}
+	if err:=saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx,dir,intent,ops); err!=nil { t.Fatal(err) }
 	path:=filepath.Join(dir,".wal-rotation.intent.json"); before,err:=os.ReadFile(path); if err!=nil { t.Fatal(err) }
 	primaryErr:=fmt.Errorf("primary sync failure"); cleanupErr:=fmt.Errorf("temp cleanup failure")
-	ops:=defaultWALRotationIntentFileOpsV1()
 	ops.createTemp=func(d,p string)(walRotationIntentTempFileV1,error) {
 		f,e:=os.CreateTemp(d,p); if e!=nil{return nil,e}
 		return walRotationIntentFaultTempV1{walRotationIntentTempFileV1:f,stage:"sync",failure:primaryErr},nil
