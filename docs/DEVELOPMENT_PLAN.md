@@ -3958,3 +3958,11 @@
 - [ ] Re-run the two ResourceManager tests on the user's exact failing checkout and use the new snapshots to identify why all three pools report active leases. Current checked-in release path decrements lease references before cleanup callbacks, and successful immediate dependency retry should remove the dependency entry; do not weaken Busy protection without evidence.
 - [ ] Apply a production lifecycle fix only after the new diagnostics establish the faulty transition; run focused and full Go tests locally. Go execution unavailable in this editing session; test pass is not claimed. Ignore CI.
 - Status: WAL timeout fixture and ResourceManager diagnostics committed; production root cause and executable validation pending (2/4, 50%).
+
+## P10-2844 — WAL retention Anchor retry timeout and ResourceManager lease-accounting diagnosis (2026-12-22)
+
+- [x] Change `TestWALRetentionCommittedRetryRejectsWrongImmediateAnchorPredecessorV1` to call the existing finalizer operation seam with deterministic no-op directory sync and lock-directory sync. Preserve real retention/reader lock acquisition, Manifest and intent validation, and the wrong-immediate-predecessor rejection assertion.
+- [x] Expand ResourceManager dependency-release failure output with the exact error type and sentinel match, per-pool Stats/ResourceStatuses, graph and audit events. In the shared-dependency case, assert that no active lease remains immediately after both parent Release calls, before invoking Close.
+- [ ] Use the new diagnostics on the exact failing local checkout to establish whether the reported failures come from a stale local main revision or an actual lease/accounting transition defect. Do not weaken active-lease protection or change production lifecycle code without reproduction evidence.
+- [ ] Run focused ResourceManager and WAL retention finalizer tests plus the full Go test command locally. Go execution is unavailable in this editing session; no test pass is claimed. Ignore CI.
+- Status: WAL timeout isolation and ResourceManager diagnostic assertions committed; production root cause and executable validation pending (2/4, 50%).
