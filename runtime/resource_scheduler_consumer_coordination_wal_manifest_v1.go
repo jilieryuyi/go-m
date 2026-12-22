@@ -146,6 +146,8 @@ type FileResourceRecoveryTaskConsumerWALManifestStoreV1 struct {
 	removeFile func(string) error
 	removeLock func(string) error
 	openManifestFile func(string) (resourceRecoveryTaskConsumerWALManifestReaderV1, error)
+	// loadForReconciliation is an optional state-machine test seam. Production stores leave it nil and use the locked Load path.
+	loadForReconciliation func(context.Context) (ResourceRecoveryTaskConsumerWALManifestV1, error)
 	// sameFile permits deterministic identity-race tests on filesystems whose
 	// FileInfo identity snapshots are unstable across rename operations.
 	// Production stores leave it nil and use os.SameFile.
