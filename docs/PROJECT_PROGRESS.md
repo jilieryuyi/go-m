@@ -1454,3 +1454,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - The implementation now verifies the source path is absent before allowing an idempotent no-op, while still requiring successful quarantine cleanup and WAL-root synchronization. Unexpected source inspection errors are preserved.
 - Expanded the existing Finalizer regression test with source-present and source-absent cases, including root-sync failures; no extra test file.
 - Commits: `6ccfaf6` implementation; `9cd4708` regression. P10-2726: 3/4 (75%). Executable validation and exact-HEAD CI remain pending; no pass is claimed.
+
+
+## 2026-12-22 — P10-2727 recover WAL disappearance at final identity recheck
+
+- Closed a TOCTOU gap between verified WAL content read and final inode identity check. A source pathname disappearing at that boundary now triggers quarantine recovery rather than being silently treated as already removed.
+- Recovery requires unique candidate preflight and immutable size/SHA-256 verification; ambiguous or corrupt quarantine state remains preserved and aborts finalization.
+- Commit: `3439a60`. P10-2727: 2/4 (50%). Branch-specific regression and executable validation remain pending.
