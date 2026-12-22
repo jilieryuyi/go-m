@@ -3682,3 +3682,12 @@
 - [ ] Obtain a complete stack or reproduce the finalizer test in isolation with a larger package timeout before changing lock/fence production code.
 - [ ] Run focused and package Go tests on exact main with a suitable timeout; no local Go runner is available in this session, so execution is not claimed. CI results are ignored.
 - Status: source reconciliation and fixture optimization committed; isolated runtime verification pending (4/6, 67%).
+
+## P10-2813 — WAL reader cross-process test budget and stale ResourceManager report (2026-12-22)
+
+- [x] Recheck the current `main` source for both reported ResourceManager assertions. The cleanup fixture returns its explicit first-attempt error before the retry; `Close` publishes `closed` under `m.mu`, and `Stats` refreshes it after collecting pool snapshots. No duplicate source edit is justified by a report that does not match these current assertions' expected behavior.
+- [x] Inspect `TestWALReaderLeaseV1MultipleProcessesBlockRetention`: it previously launched two copies of the complete Go test executable as children, while the parent only coordinated retention. This imposed two Windows test-binary startup costs on a package-wide 10-second budget.
+- [x] Keep the cross-process property with one lease held by the parent process and one by a child process. Assert the gate sees both leases, run retention and require active-reader rejection, then release both. This still exercises two independent processes and the production lock/retention path.
+- [ ] Run the focused reader-lease test and the full runtime package on Windows with an explicit larger package timeout; this GitHub editing environment has no local Go runner, so no test pass is claimed.
+- [ ] If the isolated test still blocks, obtain the complete goroutine dump and inspect child process exit / reader gate / retention fence transitions before changing production coordination.
+- Status: test startup optimization committed; runtime verification pending (3/5, 60%).
