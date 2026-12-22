@@ -5185,3 +5185,14 @@
 - [ ] Continue M callback replay investigation. The previous epoch-based Thunk publication change has not fixed the reported end-to-end regressions and remains unverified; do not treat synthetic tests as sufficient.
 - [ ] Run the full requested Go test command locally; CI results remain ignored.
 - Status: reconciliation read seam and fixture isolation committed; Windows verification and M callback fix pending.
+
+
+## P10-2955 — Isolate WAL lifecycle-lock release test from directory durability (2026-12-22)
+
+- [x] The latest timeout moved to `TestWALRotationIntentRetirementV1ReleasesAllLifecycleLocksOnSuccess`. The test exercises three real O_EXCL lock acquisitions and releases; each lock creation/removal also performs a directory Sync, conflating lock ownership/lifecycle with platform-specific directory durability.
+- [x] Keep real lock files, descriptor-pinned inode identity checks, close/revalidation/unlink, and lifecycle ordering in this test, while injecting a no-op directory Sync only for this test's lock operations.
+- [x] Continue to leave production defaults unchanged; dedicated lock durability tests retain coverage of directory Sync behavior.
+- [ ] Run the focused lifecycle-lock test on Windows and confirm it completes within 10 seconds.
+- [ ] Resolve the two M callback replay tests. Inspection confirms `Table.Group` only caches the callback value when `invokeTableAggregation` returns nil; the callback's internal M evaluation is still surfacing cancellation before the owner can cache the value. The actual evaluator/thunk ownership boundary remains to be identified; no speculative cancellation bypass was added.
+- [ ] Run `go test ./... -count=1 -v -timeout 10s` locally; ignore CI results.
+- Status: test isolation committed; Windows verification and M callback fix pending.
