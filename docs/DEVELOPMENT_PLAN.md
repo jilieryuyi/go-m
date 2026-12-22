@@ -4459,7 +4459,7 @@
 - [x] Make `groupLazyIterator` retain its source iterator, schema/row snapshot reservation, and any row already pulled but not yet charged. A transient cancellation/budget error now resumes the same iterator with reservation transfer to the fresh EvaluationContext instead of closing the source and reopening the SelectRows pipeline.
 - [x] Update the existing `runtime/table_group_lazy_source_retry_test.go` to assert source-iterator retention across a transient error. The M-source exactly-once predicate regression remains in the existing `runtime/m_source_nested_join_multi_expand_select_group_test.go`; no new test file.
 - [ ] Verify the M-source regression, Group retry tests, and full runtime package on Windows. Go 1.23.2 is installed, but no synchronized local checkout is available because this environment cannot resolve github.com; no gofmt/test pass is claimed.
-- [ ] Continue nested TransformColumns/TransformRows callback replay trace. Current TransformColumns iterator commits its cell cursor under cancellation deferral; the duplicate invocation is still not explained at the enclosing lazy-field/thunk boundary.
+- [x] Trace nested TransformColumns/TransformRows callback replay to the outer validatingTableIterator normalization boundary. Commit lazy field thunk results together with the normalized row and its retained reservation before observing cancellation.
 - Status: resumable Group source checkpoint and nested lazy-row normalization commit boundary implemented; targeted/full-suite execution verification remains open (4/5, 80%).
 
 
