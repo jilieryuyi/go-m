@@ -198,6 +198,7 @@ func saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx context.
 		loadIntent = LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1
 	}
 	current, err := loadIntent(ctx, directory)
+	retryDirectoryDurabilityOnly := false
 	if err == nil {
 		if current.RotationID != next.RotationID || current.SourceGeneration != next.SourceGeneration || current.TargetGeneration != next.TargetGeneration ||
 			!equalResourceRecoveryTaskConsumerWALSegmentV1(current.Sealed, next.Sealed) ||
@@ -212,13 +213,16 @@ func saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx context.
 		if next.UpdatedAt.Before(current.UpdatedAt) {
 			return fmt.Errorf("WAL rotation intent update timestamp cannot move backwards")
 		}
-		// A durable phase is an immutable snapshot. Retrying the same phase
-		// with the same timestamp is allowed (and deliberately republishes and
-		// directory-syncs the record after an uncertain prior result), but a
-		// timestamp-only rewrite would make one phase appear to have multiple
-		// durable identities without advancing the protocol.
-		if nextRank == currentRank && !next.UpdatedAt.Equal(current.UpdatedAt) {
-			return fmt.Errorf("WAL rotation intent timestamp may change only when advancing phase")
+		// An exact retry after a directory-sync uncertainty must sync the
+		// already-visible directory entry, not replace the same file again.
+		// Re-publishing is unnecessary and can fail on platforms whose rename
+		// replacement semantics differ; the original rename was the visibility
+		// point, and this retry exists solely to complete its durability barrier.
+		if nextRank == currentRank {
+			if !next.UpdatedAt.Equal(current.UpdatedAt) {
+				return fmt.Errorf("WAL rotation intent timestamp may change only when advancing phase")
+			}
+			retryDirectoryDurabilityOnly = true
 		}
 	} else if errors.Is(err, os.ErrNotExist) {
 		// A newly published intent is the durable start of the protocol.
@@ -232,6 +236,22 @@ func saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx context.
 		return err
 	}
 	if err := ctx.Err(); err != nil { return err }
+	if retryDirectoryDurabilityOnly {
+		if ops.openDir == nil { return fmt.Errorf("WAL rotation intent directory opener is not configured") }
+		dir, err := ops.openDir(directory)
+		if err != nil {
+			return fmt.Errorf("%w: open WAL rotation intent directory for retry: %w", ErrResourceRecoveryTaskConsumerWALRotationIntentDurabilityUncertainV1, err)
+		}
+		syncErr := directorySyncError(dir.Sync())
+		closeErr := dir.Close()
+		if isDirectorySyncUnsupported(syncErr) { syncErr = nil }
+		if syncErr != nil { syncErr = fmt.Errorf("sync WAL rotation intent directory on retry: %w", syncErr) }
+		if closeErr != nil { closeErr = fmt.Errorf("close WAL rotation intent directory on retry: %w", closeErr) }
+		if err := errors.Join(syncErr, closeErr); err != nil {
+			return fmt.Errorf("%w: %w", ErrResourceRecoveryTaskConsumerWALRotationIntentDurabilityUncertainV1, err)
+		}
+		return nil
+	}
 	data, err := json.Marshal(next)
 	if err != nil { return fmt.Errorf("encode WAL rotation intent: %w", err) }
 	if err := os.MkdirAll(directory, 0700); err != nil { return fmt.Errorf("create WAL rotation intent directory: %w", err) }
