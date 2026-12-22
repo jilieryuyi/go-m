@@ -1769,3 +1769,12 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Rechecked the current nested dependency cleanup implementation: the leaf's first failure is retried once, tagged and propagated through the middle cleanup, and the retained middle entry propagates the tagged error to the root. The reported nil root error is not reproduced by the current checked-in control flow; exact local HEAD/source remains necessary to reconcile it.
 - Rechecked `ResourceManager.Close`: current main publishes `closed` under the manager mutex before returning. The reported close-state assertion remains inconsistent with current source.
 - Progress: reader lease fixture setup optimized. Go tests and gofmt were not run; no pass is claimed. CI ignored.
+
+
+## 2026-12-22 — P10-2806 Reduce multi-process WAL reader test overhead
+
+- Updated the subprocess helper in `TestWALReaderLeaseV1MultipleProcessesBlockRetention` to acquire leases through the internal setup-sync seam. The child process still creates and writes a real lease, participates in the cross-process reader gate, and executes the real quarantine/unlink Release filesystem operations; only directory-sync callbacks are no-ops for this coordination-focused test. Production acquisition and release defaults remain unchanged.
+- Changed the two-child exit wait from a per-process timeout to one shared two-second deadline, avoiding a possible cumulative four-second wait after the release signal. On timeout, remaining children are killed and reaped.
+- The supplied timeout stack is truncated before the worker goroutine's blocking frame. The optimization removes unrelated child setup/release fsync latency and tightens teardown, but cannot establish that this is the only source of the timeout.
+- ResourceManager nested cleanup was re-traced through the current checked-in implementation and the exact test body. The error should propagate from the leaf through middle and root; the reported nil result remains inconsistent with the current remote source. The Close assertion likewise conflicts with the checked-in mutex-protected state publication. No speculative lifecycle changes made.
+- Progress: multi-process reader test fixture optimized. Go tests and gofmt were not run; no pass is claimed. CI ignored.
