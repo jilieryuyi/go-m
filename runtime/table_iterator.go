@@ -479,8 +479,6 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 			// Cancellation belongs to this caller; the iterator remains reusable.
 			return Value{}, false, err
 		}
-		var ok bool
-		var err error
 		// The child iterator owns completion of its callbacks and lazy fields.
 		// Deferring cancellation around its entire Next call would also commit
 		// unrelated nested thunks (for example, an Expand payload) when one of
