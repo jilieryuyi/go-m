@@ -5199,6 +5199,10 @@
 
 
 ## P10-2956 — Windows test-linker disk-space failure triage (2026-12-22)
+- [x] Record that the same three build outputs fail again (`lexer.test.exe`, `semantic.test.exe`, and `runtime/_pkg_.a`); no new source diagnostic is present. Repetition without evidence that TEMP/TMP/GOTMPDIR was moved or disk space reclaimed means the environmental blocker remains unchanged.
+- [ ] Stop repeating the full parallel test command until the actual Go temporary directory and free space are verified. Capture `Get-PSDrive -PSProvider FileSystem`, `$env:TEMP`, `$env:TMP`, and `go env GOCACHE`; redirect TEMP/TMP to a verified spacious volume (or reclaim space on the volume actually hosting `$WORK`).
+- [ ] After confirming the new temp path and adequate capacity, retry the requested full suite; if capacity is marginal, first use a serial diagnostic run (`go test -p 1 ./... -count=1 -v -timeout 10s`) to reduce concurrent build-output pressure, then rerun the exact requested command.
+
 - [x] Record another full-suite failure across three package build outputs: linker cannot extend `lexer.test.exe` and `semantic.test.exe`; compiler cannot write the `runtime` archive. Individual runtime test PASS lines do not change the command's failed status. This confirms the disk-space issue persists after the earlier recommendation to redirect TEMP/TMP; the effective temp location and available capacity have not yet been supplied, so successful migration cannot be assumed.
 - [ ] Before another retry, verify in the same PowerShell session that `$env:TEMP` and `$env:TMP` point to the intended alternate drive, that the drive has adequate free space, and that Go actually creates its work directory there (inspect `go env GOCACHE` and a verbose/build trace or the next explicit `$WORK` path). If the temp path remains on C:, correct the environment or free C: space first.
 - [ ] After verifying the effective temp volume has sufficient headroom, rerun the exact full-suite command and retain the complete output. Do not interpret partial PASS lines as a successful suite.
