@@ -1172,8 +1172,6 @@ func TestWALManifestLoadRejectsPathReplacementBetweenLstatAndOpen(t *testing.T) 
 	if err := os.WriteFile(replacementPath, replacement, 0600); err != nil {
 		t.Fatal(err)
 	}
-	originalInfo, err := os.Lstat(path)
-	if err != nil { t.Fatal(err) }
 	replacementInfo, err := os.Lstat(replacementPath)
 	if err != nil { t.Fatal(err) }
 	// Force the identity comparison to report the distinct replacement
