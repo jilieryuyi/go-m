@@ -1837,3 +1837,9 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Revalidated current `main`: Validate accepts the exact in-flight, uncommitted reserved declaration; Close sets Closed before any nil return, and Stats refreshes Closed after pool stats. The reported ResourceManager failures do not correspond to the current source snapshot; obtain the failing workspace HEAD and line contents before changing these paths again.
 - WAL rotation cleanup fixture now writes a single final Committed intent record instead of publishing Prepared, ActiveCreated, and Committed through the durable writer on every fixture setup. Dedicated intent writer tests continue to cover phase transitions. Commit `f54b23618807562a8ede80d6b10fb3a5fb6f7cec`.
 - Test execution/gofmt unavailable here; runtime verification pending, CI ignored.
+
+## 2026-12-22 — P10-2816 recurring failures re-audited
+
+- Confirmed the current main source still accepts the reserved, uncommitted dependency graph node and publishes ResourceManager Closed before Close can return. The two reported ResourceManager assertions are inconsistent with current main.
+- Audited the WAL lifecycle-reader/rotation-lock test: each run should reject by reader count or existing lock without waiting. The test's `(0s)` display under a 10-second package timeout may indicate the package timer expired just as this test started; increase the timeout for the full runtime suite and isolate the test before changing its logic.
+- No speculative production change. Exact failing workspace HEAD and dirty status are required to reconcile the recurring source mismatch. Go tests not executable in this session; CI ignored.
