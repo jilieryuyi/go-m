@@ -3214,3 +3214,13 @@
 - [x] Replace the unsupported `(*big.Rat).Int64()` call with an exact `RatString() == "2"` assertion.
 - [ ] Run gofmt and the full reported Go test command locally; investigate any subsequent failures. CI results remain excluded by request.
 - Status: reported compile error corrected in the existing Table.Sort test; local execution remains pending.
+
+
+## P10-2734 — Serialize ResourceManager cleanup recovery (2026-12-22)
+
+- [x] Identify the shared cause of the three reported failures: RetryFailedCleanups did not acquire the manager lifecycle gate, and targeted RetryCleanup did not coordinate with bulk recovery.
+- [x] Reuse closeGate to serialize manager Close, bulk failed-cleanup recovery, and targeted cleanup retry.
+- [x] Preserve contention semantics: background bulk retry and targeted retry fail fast with ErrResourcePoolBusy; cancellable bulk retry may wait and returns its context error if canceled while waiting.
+- [x] Keep the implementation in runtime/resource_manager.go and reuse existing colocated ResourceManager tests; no new test file.
+- [ ] Run gofmt, the three reported focused tests, and the full go test ./... -count=1 -v -timeout 10s locally. CI results are intentionally ignored.
+- Status: lifecycle-gate serialization fix authored; executable Go validation remains pending.

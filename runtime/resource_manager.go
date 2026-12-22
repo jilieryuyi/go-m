@@ -624,6 +624,35 @@ func (m *ResourceManager) Validate() error {
 	return errors.Join(failures...)
 }
 
+// acquireLifecycleGate serializes manager-wide and targeted cleanup recovery
+// with Close. Background and targeted retries fail fast; cancellable bulk
+// retries may wait and abandon the wait when their context is canceled.
+func (m *ResourceManager) acquireLifecycleGate(ctx context.Context, wait bool) (func(), error) {
+	if ctx == nil {
+		return nil, fmt.Errorf("nil resource lifecycle context")
+	}
+	m.mu.Lock()
+	if m.closeGate == nil {
+		m.closeGate = make(chan struct{}, 1)
+	}
+	gate := m.closeGate
+	m.mu.Unlock()
+	if wait {
+		select {
+		case gate <- struct{}{}:
+			return func() { <-gate }, nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	select {
+	case gate <- struct{}{}:
+		return func() { <-gate }, nil
+	default:
+		return nil, ErrResourcePoolBusy
+	}
+}
+
 // ResourceCleanupRetryResult reports one item processed by a manager-wide recovery pass.
 type ResourceCleanupRetryResult struct {
 	Pool string
@@ -644,6 +673,11 @@ func (m *ResourceManager) RetryFailedCleanups(ctx context.Context) ([]ResourceCl
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	releaseGate, gateErr := m.acquireLifecycleGate(ctx, ctx.Done() != nil)
+	if gateErr != nil {
+		return nil, gateErr
+	}
+	defer releaseGate()
 
 	m.mu.Lock()
 	names := make([]string, 0, len(m.pools))
@@ -755,6 +789,14 @@ func (m *ResourceManager) RetryCleanup(ctx context.Context, poolName, key string
 	if poolName == "" {
 		return fmt.Errorf("resource pool name must not be empty")
 	}
+	if ctx == nil {
+		return fmt.Errorf("nil resource cleanup context")
+	}
+	releaseGate, gateErr := m.acquireLifecycleGate(ctx, false)
+	if gateErr != nil {
+		return gateErr
+	}
+	defer releaseGate()
 	m.mu.Lock()
 	pool := m.pools[poolName]
 	m.mu.Unlock()

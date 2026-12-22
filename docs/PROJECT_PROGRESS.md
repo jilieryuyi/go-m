@@ -1533,3 +1533,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 
 - Updated the existing Table.Sort test to assert `RatString() == "2"`, matching the `*big.Rat` API returned by `Value.Number()`.
 - No new files or production behavior changes. Local test execution remains pending; CI results are excluded.
+
+
+## 2026-12-22 — P10-2734 ResourceManager cleanup recovery serialization
+
+- Unified manager Close, bulk failed-cleanup recovery, and targeted failed-cleanup retry behind the existing lifecycle gate to prevent overlapping cleanup callbacks.
+- Background bulk/targeted attempts now fail fast as busy; cancellable bulk attempts may wait but return cancellation without entering cleanup.
+- No new test files; the three existing ResourceManager regressions cover the reported paths. Local executable validation remains pending; CI results are excluded.
