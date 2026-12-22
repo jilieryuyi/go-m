@@ -3917,3 +3917,12 @@
 - [x] Remove unrelated real directory fsync from `committedTokenBoundRotationForCleanupTestV1`: initialize the test Manifest store directly around its already-written snapshot and install deterministic lock/directory-sync operations before any lock acquisition. This prevents the pre-sync-failure assertion from hanging during fixture setup on Windows.
 - [ ] Run gofmt and focused/runtime tests on Windows/POSIX. No local Go test runner available in this GitHub editing session; execution is not claimed. CI ignored.
 - Status: source/test fixes committed; executable validation pending (3/4, 75%).
+
+## P10-2839 — ResourceManager retry-state regression and WAL retention digest-mismatch timeout (2026-12-22)
+
+- [ ] Reproduce the current-main failure in `TestResourceManagerDependencyCleanupFailureCanBeRetried`; inspect the parent cleanup entry, dependency entry identity, lease state, and cleanup audit sequence across the initial release and explicit retry. The current test reaches the explicit `manager.RetryCleanup` call and reports the original dependency error again, despite the intended immediate dependency recovery.
+- [ ] Reproduce `TestResourceManagerCloseRecoversSharedDependencyAfterAllParentsDrain`; determine why Close reports active operations in alpha, beta, and infra after both parent leases were explicitly released. Preserve the contract that Close must not revoke active leases.
+- [ ] Locate and isolate `TestWALRetentionFinalizeV1RefusesReferencedOrCorruptFiles/digest_mismatch`; capture the complete goroutine stack and identify which lock, filesystem operation, or retry loop blocks. Keep real digest/reference validation assertions.
+- [ ] Apply the smallest production or fixture correction supported by the reproduced state; keep ResourceManager tests together in `runtime/resource_manager_test.go` and WAL retention tests in their existing module test file.
+- [ ] Run gofmt and focused tests, then `go test ./... -count=1 -v -timeout 10s` from a checkout of the exact updated main HEAD. No test execution is claimed until a Go runner is available. CI results are explicitly ignored.
+- Status: current-main source inspected; root causes and fixes pending (0/5, 0%).
