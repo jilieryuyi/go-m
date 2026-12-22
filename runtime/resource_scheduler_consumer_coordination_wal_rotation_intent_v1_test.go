@@ -326,10 +326,13 @@ func TestWALRotationIntentV1AtomicPersistenceFaultMatrix(t *testing.T) {
 			if err:=saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx,dir,intent,setupOps); err!=nil { t.Fatal(err) }
 			path:=filepath.Join(dir,".wal-rotation.intent.json"); before,err:=os.ReadFile(path); if err!=nil { t.Fatal(err) }
 			failure:=fmt.Errorf("injected %s failure",stage); ops:=defaultWALRotationIntentFileOpsV1()
-			// The fault matrix targets temp-file publication stages. Avoid
-			// reopening the already-verified fixture through the platform file
-			// identity path on Windows; the test separately checks the on-disk
-			// committed bytes remain unchanged after each injected failure.
+			// Every injected failure in this matrix occurs before publication.
+			// Keep the directory durability boundary isolated too, so an
+			// accidental fallthrough fails the assertion instead of blocking
+			// on Windows directory-handle Sync.
+			ops.openDir=func(string)(walRotationIntentDirectoryV1,error){return walRotationIntentTestDirectoryV1{},nil}
+			// Avoid reopening the already-verified fixture through the platform
+			// file identity path; committed bytes are checked below.
 			ops.loadIntent=func(context.Context,string)(ResourceRecoveryTaskConsumerWALRotationIntentV1,error){
 				return intent,nil
 			}
