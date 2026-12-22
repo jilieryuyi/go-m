@@ -3292,3 +3292,13 @@
 - [x] Render lock paths without quoted escaping in contention diagnostics so raw Windows backslashes remain searchable and useful for operator tooling.
 - [ ] Run gofmt and the three focused manifest-lock tests, then local full Go suite. CI results are intentionally ignored.
 - Status: implementation and regression fixture committed; executable validation pending.
+
+
+## P10-2742 — Repair WAL retention-anchor publication cleanup and bounded-read regressions (2026-12-22)
+
+- [x] Scope the injected rename failure to publication of `.wal-retention.anchor.json`, allowing the independent cleanup quarantine rename to run and remove the owned temp after a publication failure.
+- [x] Make temp-path replacement identity deterministic by returning the FileInfo of a simultaneously existing distinct file from the Lstat seam; retain assertions that the replacement is neither renamed, removed, nor published.
+- [x] Add a bounded-reader limit seam and test declared-size, actual-growth, and exact-limit behavior with a small fixture limit instead of allocating a 16 MiB string for a unit boundary test. Production remains capped at 16 MiB.
+- [x] Reuse the existing retention-anchor test file; no new test files.
+- [ ] Run gofmt and the three focused retention-anchor tests, then local full Go suite. CI results are intentionally ignored.
+- Status: source and regression fixtures committed; executable validation pending.
