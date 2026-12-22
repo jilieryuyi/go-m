@@ -464,6 +464,7 @@ var ErrResourceRecoveryTaskConsumerWALRotationCleanupRetirementDurabilityUncerta
 type walRotationCleanupRetirementOpsV1 struct {
 	remove        func(string) error
 	syncDir       func(string) error
+	loadRecord    func(context.Context, string) (ResourceRecoveryTaskConsumerWALRotationCleanupV1, error)
 	loadManifest  func(context.Context) (ResourceRecoveryTaskConsumerWALManifestV1, error)
 }
 
@@ -504,7 +505,11 @@ func retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(
 	if identityErr != nil && !errors.Is(identityErr, os.ErrNotExist) {
 		return fmt.Errorf("inspect WAL cleanup tombstone before retirement: %w", identityErr)
 	}
-	record, err := LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, directory)
+	loadRecord := ops.loadRecord
+	if loadRecord == nil {
+		loadRecord = LoadFileResourceRecoveryTaskConsumerWALRotationCleanupV1
+	}
+	record, err := loadRecord(ctx, directory)
 	if errors.Is(err, os.ErrNotExist) {
 		// Absence is not enough after an earlier unlink whose directory sync
 		// may have failed. Re-sync on every absent replay to establish the
