@@ -1652,3 +1652,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Made Anchor quarantine substitution deterministic through the existing Lstat seam and retained the original quarantined inode for preservation verification.
 - Reduced rotation-cleanup fixture setup sync overhead while preserving the real tombstone write and injected unlink failure behavior under test.
 - Existing WAL test files only; no Go runtime available for local test execution. Focused/full validation and gofmt remain pending. CI ignored.
+
+
+## 2026-12-22 — P10-2792 ResourcePool diagnostics isolation and WAL timeout follow-up
+
+- Added a valid cleanup callback to the ResourcePool diagnostics fixture to avoid the unrelated missing-callback invariant.
+- Asserted the Manifest identity comparator is called by the replacement-race regression.
+- Removed a redundant second rotation cleanup executor run from the phase-advance test; replay remains covered separately.
+- Focused tests, Runtime package, and gofmt remain unverified because no Go runtime is available in this session. The 0s test-timeout marker alone does not establish deadlock. CI ignored.
