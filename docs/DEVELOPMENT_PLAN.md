@@ -5238,3 +5238,15 @@
 - [ ] Re-run the exact command after storage is available. If the linker still fails, capture the free-space status and effective TEMP/TMP paths; then distinguish temporary-volume exhaustion from filesystem quota or antivirus/file-lock interference.
 - [ ] Resume the outstanding M callback replay and WAL timeout investigations only after the test command can complete; do not mark prior unresolved failures fixed based on this infrastructure error.
 - Status: 1/4 checkpoints complete (25%); failure classified, source code intentionally unchanged pending a valid test execution.
+
+## P10-2966 — M callback replay and WAL retention finalizer failure isolation (2026-12-22)
+
+- [x] Reconcile the latest reported failure family: Group aggregation callback replay, nested TransformColumns callback replay, and the WAL retention finalizer timeout. Three additional failures remain unnamed in the supplied summary.
+- [x] Confirm the lazy Group iterator retains its aggregation-result map across transient retries, keyed by stable group/aggregation indexes. The aggregation result is inserted only after `invokeTableAggregation` returns successfully; the post-cancellation deferral spans the callback and cache insertion. The existing checkpoint is therefore present, but the end-to-end M callback still returns through an unresolved invocation/context boundary or a different iterator owner.
+- [x] Confirm TransformColumns retains the pending source row, field snapshot, and field cursor; its callback deferral spans both transformed-value assignment and cursor advancement. The observed replay is not explained by a missing field-level checkpoint in this iterator.
+- [x] Trace the WAL finalizer test's relevant lifecycle: retention fence and reader gate acquisition, intent/manifest validation, verified quarantine/unlink, directory durability barriers, and FilesRemoved/Committed phase persistence. The available timeout report omits the active blocking frame, so no lock or filesystem operation can yet be named as the cause.
+- [ ] Obtain the complete Windows goroutine dump for `TestWALRetentionFinalizeV1RemovesOnlyUnreferencedVerifiedPrefix` and the names/first errors for the three omitted failures.
+- [ ] Trace the actual M closure invocation context and iterator identity through the Group and nested TransformColumns paths; change production behavior only after identifying the owner that loses a successful callback result.
+- [ ] Fix each confirmed root cause with regressions in the existing Runtime module test files; do not add a new test file unless a distinct module boundary requires one.
+- [ ] Run focused regressions and the exact `go test ./... -count=1 -v -timeout 10s` command on the resulting commit. Ignore CI results as requested.
+- Status: visible failure classification 3/3 (100%); root-cause isolation 0/3; omitted-failure classification 0/3; focused regression verification 0/3; exact full-suite verification 0/1. No production change or test pass is claimed in this investigation checkpoint.
