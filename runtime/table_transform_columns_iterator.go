@@ -131,15 +131,13 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 	}()
 
 	if !it.fieldsReady {
-		fields, err := func() ([]RecordField, error) {
-			// Field snapshot materialization is a completion boundary: retain
-			// materialized fields before observing cancellation so retry does
-			// not replay field thunks.
-			restoreCompletion := context.deferPostCancellationForCallback()
-			defer restoreCompletion()
-			return it.pendingRow.FieldsWithContext(context)
-		}()
+		// Field snapshot materialization may execute lazy transform callbacks.
+		// Keep cancellation deferred until the snapshot and its ready bit are
+		// committed together, otherwise a canceled retry replays those thunks.
+		restoreCompletion := context.deferPostCancellationForCallback()
+		fields, err := it.pendingRow.FieldsWithContext(context)
 		if err != nil {
+			restoreCompletion()
 			if contextErr := context.HostContext().Err(); contextErr != nil {
 				return Value{}, false, contextErr
 			}
@@ -154,6 +152,7 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 		}
 		it.fields = fields
 		it.fieldsReady = true
+		restoreCompletion()
 		if err := context.HostContext().Err(); err != nil {
 			return Value{}, false, err
 		}
