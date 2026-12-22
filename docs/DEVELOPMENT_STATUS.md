@@ -2002,3 +2002,11 @@
 - The failure path now synchronizes the WAL root after cleanup and joins rename, cleanup, and sync errors. ENOENT remains an idempotent no-op only when cleanup and root sync both succeed.
 - Added `TestWALRetentionFailedQuarantineRenameSyncsRootAfterCleanupV1` to the existing Finalizer test file; covers durable ENOENT no-op and retention of an injected root-sync error. No new test file.
 - Commits: `6b8cfcc` implementation; `47dd3cd` regression. P10-2725: 3/4 (75%). gofmt, focused tests, Linux/non-Linux compilation, full tests, Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain unverified.
+
+
+## 2026-12-22 — P10-2726 verify source absence before idempotent WAL rename recovery
+
+- A second edge case was found in the failed quarantine-rename path: `os.ErrNotExist` from `renameFile` does not by itself prove the original segment is gone. For example, the temporary quarantine target can disappear while the original source remains. Treating this as success could let finalization continue while the selected WAL segment is still present.
+- The path now rechecks the original source with `Lstat`; only confirmed source absence, successful temporary-directory cleanup, and successful WAL-root sync produce an idempotent no-op. Source-inspection failures are joined with the rename/cleanup/sync diagnostics.
+- Expanded `TestWALRetentionFailedQuarantineRenameSyncsRootAfterCleanupV1` in the existing Finalizer test file to cover source-present ENOENT rejection, source-absent idempotent retry, and root-sync failure combinations. No new test file.
+- Commits: `6ccfaf6` implementation; `9cd4708` regression. P10-2726: 3/4 (75%). gofmt, focused tests, Linux/non-Linux compilation, full tests, Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain unverified.
