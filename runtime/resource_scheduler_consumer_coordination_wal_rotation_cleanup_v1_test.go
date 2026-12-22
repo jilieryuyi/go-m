@@ -703,7 +703,27 @@ func TestWALCleanupRetirementSubprocessHelperV1(t *testing.T) {
 		store.removeFile = os.Remove
 		store.removeLock = os.Remove
 		store.openManifestFile = func(path string) (resourceRecoveryTaskConsumerWALManifestReaderV1, error) { return os.Open(path) }
-		if err := runFileResourceRecoveryTaskConsumerWALRotationCleanupWithDirectorySyncV1(ctx, dir, store, func(string) error { return nil }); err != nil {
+		// This subprocess validates durable Prepared-phase replay and exact
+		// sidecar/Manifest checks. Lifecycle lock ownership is exercised by
+		// separate cross-process tests; keep directory flushes deterministic
+		// here so Windows directory-handle latency cannot consume the test
+		// timeout before the replay assertions run.
+		fileLockOps := defaultFileResourceRecoveryTaskConsumerWALLockOpsV1()
+		fileLockOps.syncDirectory = func(string) error { return nil }
+		fileLockOps.acquireGate = func(string) (func() error, error) { return func() error { return nil }, nil }
+		lockOps := defaultWALRotationCleanupLifecycleLockOpsV1()
+		lockOps.acquireRetentionFence = func(directory string) (*fileResourceRecoveryTaskConsumerWALLockV1, error) {
+			return acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(filepath.Join(directory, ".wal-retention.lock"), fileLockOps)
+		}
+		lockOps.acquireReaderGate = func(directory string) (*FileResourceRecoveryTaskConsumerWALReaderGateV1, error) {
+			lock, err := acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(filepath.Join(directory, resourceRecoveryTaskConsumerWALReaderGateV1), fileLockOps)
+			if err != nil { return nil, err }
+			return &FileResourceRecoveryTaskConsumerWALReaderGateV1{directory: directory, lock: lock}, nil
+		}
+		lockOps.acquireRotationLock = func(directory string) (*fileResourceRecoveryTaskConsumerWALLockV1, error) {
+			return acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(filepath.Join(directory, ".wal-rotation.lock"), fileLockOps)
+		}
+		if err := runFileResourceRecoveryTaskConsumerWALRotationCleanupWithOpsV1(ctx, dir, store, func(string) error { return nil }, lockOps); err != nil {
 			t.Fatal(err)
 		}
 		return
