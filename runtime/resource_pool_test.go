@@ -1462,7 +1462,7 @@ func TestResourcePoolValidateRejectsImpossibleLifecycleStates(t *testing.T) {
 		{name: "releasing with lease", entry: &resourcePoolEntry{key: "bad-release-lease", refs: 1, releasing: true, cleanup: cleanup, leases: map[uint64]resourceLeaseInfo{1: {}}}},
 		{name: "releasing without cleanup", entry: &resourcePoolEntry{key: "bad-release-cleanup", releasing: true}},
 		{name: "failed while creating", entry: &resourcePoolEntry{key: "bad-failed-create", creating: true, refs: 1, failed: errors.New("cleanup failed"), cleanup: cleanup}},
-		{name: "orphaned zero-reference entry", entry: &resourcePoolEntry{key: "bad-orphan", cleanup: cleanup}},
+		{name: "orphaned zero-reference entry", entry: &resourcePoolEntry{key: "bad-orphan"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
