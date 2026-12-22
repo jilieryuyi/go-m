@@ -3302,3 +3302,13 @@
 - [x] Reuse the existing retention-anchor test file; no new test files.
 - [ ] Run gofmt and the three focused retention-anchor tests, then local full Go suite. CI results are intentionally ignored.
 - Status: 4/5 checkpoints complete (80%); source and regression fixtures committed, executable validation pending.
+
+
+## P10-2743 — Stabilize WAL identity/lock regressions and deep mismatch-path test (2026-12-22)
+
+- [x] Add an instance-level Lstat seam to WAL identity sidecar post-read validation and make the replacement test return a simultaneously existing distinct FileInfo, avoiding filesystem file-ID reuse assumptions.
+- [x] Make lifecycle-gate release failure observable in the lock regression by counting actual release callback invocations; simplify the production release branch to capture the callback result once and use that exact error in the returned error chain.
+- [x] Remove quadratic string concatenation from `TestGenericMismatchPathHandlesDeepTypes` by constructing the expected suffix with `strings.Repeat`; preserve the 20,000-level assertion.
+- [x] Reuse existing WAL file/lock and semantic test files; no new test files.
+- [ ] Run gofmt and the three focused tests, then local full Go suite. CI results are intentionally ignored.
+- Status: source and deterministic regressions committed; executable validation pending.
