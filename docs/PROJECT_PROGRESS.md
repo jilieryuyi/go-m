@@ -1675,3 +1675,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Extracted the WAL cleanup Manifest/tombstone binding guard and replaced expensive end-to-end setup in its mismatch test with focused pure validation cases for generation, active filename, and digest. Executor still calls the guard before sidecar mutation.
 - Current main's deterministic ResourcePool fixture has cleanup callback and asserts it; the reported callback diagnostic likely comes from a stale checkout.
 - Runtime tests and gofmt remain unverified in this session. CI ignored.
+
+
+## 2026-12-22 — P10-2795 Stale-checkout reconciliation
+
+- Rechecked current `main` against the supplied ResourceManager, ResourcePool, and WAL failure signatures.
+- The orphan fixture printed in the failure has a cleanup callback, unlike current main's invalid orphan fixture. The old end-to-end WAL mismatch test name is absent from current main and is replaced by pure binding-guard coverage. ResourceManager.Close publishes `closed` before any successful return.
+- All three signatures indicate the test run is not using current main source. No speculative code changes made. Exact-HEAD rerun is required; local Go execution unavailable in this session. CI ignored.
