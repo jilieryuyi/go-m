@@ -1636,3 +1636,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - No Go toolchain execution available in this session; focused/full tests and gofmt remain unverified. CI ignored.
 
 - Follow-up fixture correction: after renaming the original quarantine directory aside, the preserved-file assertion now follows that directory to its new path.
+
+
+## 2026-12-22 — P10-2790 WAL replacement fixtures and retirement retry isolation
+
+- Corrected Manifest identity fixture to compare the opened reader against the stable pre-rename replacement FileInfo, whose distinctness was checked while both paths existed.
+- Reworked Anchor quarantine substitution to replace the quarantined file itself rather than rename/remove its parent directory. This removes the Windows/Cygwin directory-removal dependency while preserving the security assertion.
+- Narrowed committed-intent retirement test setup to use injected no-op directory sync for phase-history persistence; the tested retirement operation still verifies unlink + failed sync, then idempotent retry + successful sync.
+- Production code unchanged; existing WAL test files only. No local Go runner; focused/package test and gofmt validation pending. CI ignored.
