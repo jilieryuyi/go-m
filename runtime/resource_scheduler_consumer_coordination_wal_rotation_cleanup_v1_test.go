@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"context"
 	"errors"
 	"fmt"
@@ -135,9 +136,20 @@ func committedTokenBoundRotationForCleanupTestV1(t *testing.T, dir string) (*Fil
 	// temporary directory. Recreate the exact bytes in this fixture's WAL
 	// directory so startup recovery can verify the manifest-referenced file.
 	sealedBytes := encodeWALRecoveryFramesForTest(t, ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 11, Payload: []byte("eleven")})
-	sealed, err := WriteSealedResourceRecoveryTaskConsumerWALSegmentV1(dir, intent.Sealed.ID, intent.Sealed.FileName, sealedBytes)
-	if err != nil { t.Fatal(err) }
-	intent.Sealed = sealed
+	frames, consumed, err := DecodeResourceRecoveryTaskConsumerWALFramesV1(sealedBytes)
+	if err != nil || consumed != len(sealedBytes) || len(frames) != 1 {
+		t.Fatalf("decode sealed fixture frames: frames=%d consumed=%d err=%v", len(frames), consumed, err)
+	}
+	// This shared fixture is not testing the segment writer's durability
+	// contract. Write the exact validated frame bytes directly so each cleanup
+	// subtest avoids an unrelated Windows directory-flush operation.
+	if err := os.WriteFile(filepath.Join(dir, intent.Sealed.FileName), sealedBytes, 0600); err != nil { t.Fatal(err) }
+	intent.Sealed = ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: intent.Sealed.ID, FileName: intent.Sealed.FileName,
+		FirstSequence: frames[0].Sequence, LastSequence: frames[len(frames)-1].Sequence,
+		FrameCount: uint64(len(frames)), ByteSize: uint64(len(sealedBytes)),
+		SHA256: sha256.Sum256(sealedBytes), SealedAt: time.Now().UTC(),
+	}
 	intent.SourceGeneration = source.Generation
 	intent.TargetGeneration = source.Generation + 1
 	intent.ActiveCreationToken = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
@@ -152,8 +164,12 @@ func committedTokenBoundRotationForCleanupTestV1(t *testing.T, dir string) (*Fil
 	intent.TargetManifestHash, err = WALManifestDigestV1(target)
 	if err != nil { t.Fatal(err) }
 	if err := store.CompareAndSwap(ctx, source.Generation, target); err != nil { t.Fatal(err) }
-	if err := CreateActiveResourceRecoveryTaskConsumerWALSegmentV1(dir, intent.NextActiveSegmentID, intent.NextActiveFileName); err != nil { t.Fatal(err) }
-	if err := persistWALActiveCreationOwnerV1(dir, intent.NextActiveFileName, intent.ActiveCreationToken); err != nil { t.Fatal(err) }
+	// The cleanup tests validate ownership and recovery transitions, not the
+	// independent active-segment/sidecar durability writers.
+	if err := os.WriteFile(filepath.Join(dir, intent.NextActiveFileName), nil, 0600); err != nil { t.Fatal(err) }
+	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+	if err != nil { t.Fatal(err) }
+	if err := os.WriteFile(ownerPath, []byte(intent.ActiveCreationToken+"\n"), 0600); err != nil { t.Fatal(err) }
 	intent.Phase = ResourceRecoveryTaskConsumerWALRotationPreparedV1
 	intentOps := defaultWALRotationIntentFileOpsV1()
 	intentOps.openDir = func(string) (walRotationIntentDirectoryV1, error) {
