@@ -1055,6 +1055,41 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 		}
 		pending = next
 	}
+	// A dependency acquisition may still be inside its primary factory after
+	// shutdown closes the pools. Its provisional reservation and Creating
+	// entry prove that any dependency leases reported busy by this pass are
+	// owned by work that will observe the closed primary pool and roll back.
+	// Do not report that expected, self-draining shutdown race as a Close
+	// failure; unrelated active leases and cleanup failures remain errors.
+	hasPendingDependencyAcquisition := false
+	m.mu.Lock()
+	for _, reservations := range m.dependencyReservations {
+		if reservations > 0 {
+			hasPendingDependencyAcquisition = true
+			break
+		}
+	}
+	m.mu.Unlock()
+	hasCreatingPoolEntry := false
+	if hasPendingDependencyAcquisition {
+		for _, item := range pools {
+			if item.pool.Stats().Creating > 0 {
+				hasCreatingPoolEntry = true
+				break
+			}
+		}
+	}
+	allFailuresBusy := true
+	for _, name := range poolOrder {
+		if err := latestFailures[name]; err != nil && !errors.Is(err, ErrResourcePoolBusy) {
+			allFailuresBusy = false
+			break
+		}
+	}
+	if hasPendingDependencyAcquisition && hasCreatingPoolEntry && allFailuresBusy {
+		return nil
+	}
+
 	var failures []error
 	for _, name := range poolOrder {
 		if err := latestFailures[name]; err != nil {
