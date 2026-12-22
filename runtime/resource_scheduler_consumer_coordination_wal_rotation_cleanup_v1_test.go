@@ -1143,29 +1143,45 @@ func TestRetireCompletedWALRotationCleanupV1SyncsWhenTombstoneAlreadyDisappeared
 	ctx := context.Background()
 	dir := t.TempDir()
 	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-	if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil {
-		t.Fatal(err)
+
+	// Construct the already-completed durable state directly. This test
+	// exercises the unlink race and both directory barriers, not the executor
+	// transition or its independent Manifest lock acquisition.
+	record := ResourceRecoveryTaskConsumerWALRotationCleanupV1{
+		Version: walRotationCleanupRecordVersionV1,
+		RotationID: intent.RotationID,
+		Phase: ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1,
+		TargetGeneration: intent.TargetGeneration,
+		ActiveFileName: intent.NextActiveFileName,
+		ActiveCreationToken: intent.ActiveCreationToken,
+		TargetManifestHash: intent.TargetManifestHash,
 	}
-	if err := runWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, store); err != nil {
-		t.Fatal(err)
-	}
+	recordData, err := json.Marshal(record)
+	if err != nil { t.Fatal(err) }
+	recordPath := walRotationCleanupRecordPathV1(dir)
+	if err := os.WriteFile(recordPath, recordData, 0600); err != nil { t.Fatal(err) }
+	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+	if err != nil { t.Fatal(err) }
+	if err := os.Remove(ownerPath); err != nil { t.Fatal(err) }
 
 	removeCalls, syncCalls := 0, 0
 	ops := defaultWALRotationCleanupRetirementOpsV1()
+	ops.loadManifest = func(context.Context) (ResourceRecoveryTaskConsumerWALManifestV1, error) {
+		return manifest, nil
+	}
 	ops.remove = func(string) error {
 		removeCalls++
-		// Model another actor removing the tombstone between validation
-		// and unlink. The post-operation directory barrier is still required.
+		// Another actor removes the validated tombstone just before unlink.
+		if err := os.Remove(recordPath); err != nil { return err }
 		return os.ErrNotExist
 	}
 	ops.syncDir = func(string) error {
-		// This test verifies that retirement requests both durability barriers;
-		// the platform-specific directory flush is covered by dedicated tests.
+		// Both pre- and post-unlink durability barriers must be requested.
 		syncCalls++
 		return nil
 	}
 	if err := retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, ops); err != nil {
-		t.Fatalf("retirement did not converge when tombstone was already absent: %v", err)
+		t.Fatalf("retirement did not converge when tombstone disappeared before unlink: %v", err)
 	}
 	if removeCalls != 1 {
 		t.Fatalf("remove called %d times, want 1", removeCalls)
@@ -1173,8 +1189,10 @@ func TestRetireCompletedWALRotationCleanupV1SyncsWhenTombstoneAlreadyDisappeared
 	if syncCalls != 2 {
 		t.Fatalf("directory sync called %d times, want pre- and post-unlink barriers", syncCalls)
 	}
+	if _, err := os.Stat(recordPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("tombstone remains after competing unlink: %v", err)
+	}
 }
-
 
 func TestWALRotationCleanupV1DoesNotPublishOrRemoveReplacedTempFile(t *testing.T) {
 	ctx := context.Background()
