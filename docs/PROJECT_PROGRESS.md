@@ -1430,3 +1430,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Added an injectable sync seam retaining the production pinned-descriptor sync default, plus a colocated Linux regression that forces a sync failure after the exchange and a secondary unlock failure. The test checks the primary sentinel, ambiguous-state diagnostic, unlock diagnostic and non-rollback of the already-visible exchange.
 - Commits: `9dd2ac2` (implementation), `2012529` (regression), `fe4c03f` (plan), `c368a46` (status). No new test file.
 - P10-2723: 3/4 (75%). Formatting, Linux/non-Linux compilation, focused/full tests, Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain pending; no validation pass is claimed.
+
+
+## 2026-12-22 — P10-2724 idempotent post-retirement WAL quarantine recovery
+
+- Fixed a recovery false-negative after verified segment deletion: the lower-level helper can already remove the now-empty quarantine directory, so the caller must accept `ENOENT` from its subsequent directory inspection rather than report recovery failure.
+- The absent-directory branch retains a WAL-root sync barrier. This remains necessary for the portable fallback path, whose retirement helper may not sync the parent itself.
+- Reused existing integration test `TestWALRetentionFinalizeV1RecoversSegmentStrandedInQuarantine`; no new test file.
+- Commit: `d635979` (implementation). P10-2724: 3/4 (75%). gofmt, focused tests, Linux/non-Linux builds, full tests, Race, Vet, Fuzz, Unicode, Runner-smoke and exact-HEAD CI remain pending; no validation pass is claimed.
