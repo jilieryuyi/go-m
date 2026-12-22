@@ -16,9 +16,11 @@ import (
 
 func testWALRotationIntentV1(t *testing.T, directories ...string) ResourceRecoveryTaskConsumerWALRotationIntentV1 {
 	t.Helper()
-	dir := t.TempDir()
+	dir := ""
 	if len(directories) > 0 && directories[0] != "" {
 		dir = directories[0]
+	} else {
+		dir = t.TempDir()
 	}
 	data := encodeWALRecoveryFramesForTest(t, ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 11, Payload: []byte("eleven")})
 	sealed, err := WriteSealedResourceRecoveryTaskConsumerWALSegmentV1(dir, "active-1", "active-1.wal", data)
