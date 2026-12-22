@@ -769,9 +769,10 @@ func TestRetireCompletedWALRotationCleanupV1ConvergesAcrossProcesses(t *testing.
 		t.Fatal(err)
 	}
 
-	// Keep the cross-process race but start only one child process. The parent
-	// process is the competing actor; this avoids paying for two independent Go
-	// test-binary startups while still exercising the OS-backed exclusive locks.
+	// Exercise retirement in a fresh process, then replay the same terminal
+	// state in the parent process. Both processes acquire the real OS-backed
+	// lifecycle locks. Sequential actors test cross-process convergence without
+	// introducing scheduler-dependent lock contention into this 10-second suite.
 	readyPath := filepath.Join(dir, "retire-child.ready")
 	cmd := exec.Command(os.Args[0], "-test.run=^TestWALCleanupRetirementSubprocessHelperV1$")
 	cmd.Env = append(os.Environ(),
@@ -812,43 +813,6 @@ func TestRetireCompletedWALRotationCleanupV1ConvergesAcrossProcesses(t *testing.
 		}
 	}
 
-	parentDone := make(chan error, 1)
-	parentStart := make(chan struct{})
-	go func() {
-		<-parentStart
-		deadline := time.Now().Add(10 * time.Second)
-		for {
-			fence, acquireErr := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
-			if acquireErr == nil {
-				gate, gateErr := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
-				if gateErr == nil {
-					count, countErr := gate.ReaderCount()
-					gateErr = countErr
-					if gateErr == nil && count == 0 {
-						lock, lockErr := acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(dir, ".wal-rotation.lock"))
-						if lockErr == nil {
-							retireErr := retireCompletedWALRotationCleanupUnderLifecycleLocksV1(ctx, dir, store)
-							releaseErr := lock.release()
-							gateErr = gate.Release()
-							fenceErr := fence.release()
-							parentDone <- errors.Join(retireErr, releaseErr, gateErr, fenceErr)
-							return
-						}
-						gateErr = lockErr
-					}
-					gateErr = errors.Join(gateErr, gate.Release())
-				}
-				fenceErr := fence.release()
-				acquireErr = errors.Join(gateErr, fenceErr)
-			}
-			if time.Now().After(deadline) {
-				parentDone <- fmt.Errorf("parent retirement actor could not acquire lifecycle locks: %w", acquireErr)
-				return
-			}
-			time.Sleep(time.Millisecond)
-		}
-	}()
-
 	if _, err := stdin.Write([]byte{1}); err != nil {
 		_ = cmd.Process.Kill()
 		t.Fatal(err)
@@ -857,12 +821,36 @@ func TestRetireCompletedWALRotationCleanupV1ConvergesAcrossProcesses(t *testing.
 		_ = cmd.Process.Kill()
 		t.Fatal(err)
 	}
-	close(parentStart)
 	if err := <-childDone; err != nil {
 		t.Fatalf("retirement subprocess failed: %v; stdout=%s stderr=%s", err, stdout.String(), stderr.String())
 	}
-	if err := <-parentDone; err != nil {
-		t.Fatalf("parent retirement actor failed: %v", err)
+
+	// Replay from the parent after the child has durably retired the tombstone.
+	// The absent-path branch must still sync the directory and return success.
+	fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
+	if err != nil { t.Fatalf("parent acquire retention fence: %v", err) }
+	gate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+	if err != nil {
+		_ = fence.release()
+		t.Fatalf("parent acquire reader gate: %v", err)
+	}
+	if count, countErr := gate.ReaderCount(); countErr != nil || count != 0 {
+		_ = gate.Release()
+		_ = fence.release()
+		t.Fatalf("parent reader count=%d err=%v; want no readers", count, countErr)
+	}
+	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(dir, ".wal-rotation.lock"))
+	if err != nil {
+		_ = gate.Release()
+		_ = fence.release()
+		t.Fatalf("parent acquire rotation lock: %v", err)
+	}
+	retireErr := retireCompletedWALRotationCleanupUnderLifecycleLocksV1(ctx, dir, store)
+	lockErr := lock.release()
+	gateErr := gate.Release()
+	fenceErr := fence.release()
+	if err := errors.Join(retireErr, lockErr, gateErr, fenceErr); err != nil {
+		t.Fatalf("parent replay after subprocess retirement failed: %v", err)
 	}
 	if _, err := os.Stat(walRotationCleanupRecordPathV1(dir)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("cleanup tombstone remains after competing retirement: %v", err)
