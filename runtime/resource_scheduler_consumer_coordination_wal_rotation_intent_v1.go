@@ -161,6 +161,7 @@ type walRotationIntentFileOpsV1 struct {
 	remove func(string) error
 	openDir func(string) (walRotationIntentDirectoryV1, error)
 	loadIntent func(context.Context, string) (ResourceRecoveryTaskConsumerWALRotationIntentV1, error)
+	loadManifest func(context.Context, *FileResourceRecoveryTaskConsumerWALManifestStoreV1) (ResourceRecoveryTaskConsumerWALManifestV1, error)
 }
 func defaultWALRotationIntentFileOpsV1() walRotationIntentFileOpsV1 {
 	return walRotationIntentFileOpsV1{
@@ -168,6 +169,9 @@ func defaultWALRotationIntentFileOpsV1() walRotationIntentFileOpsV1 {
 		rename: os.Rename, remove: os.Remove,
 		openDir: func(dir string) (walRotationIntentDirectoryV1, error) { return os.Open(dir) },
 		loadIntent: LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1,
+		loadManifest: func(ctx context.Context, store *FileResourceRecoveryTaskConsumerWALManifestStoreV1) (ResourceRecoveryTaskConsumerWALManifestV1, error) {
+			return store.Load(ctx)
+		},
 	}
 }
 
@@ -345,7 +349,13 @@ func clearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(
 	if errors.Is(err, os.ErrNotExist) { return nil }
 	if err != nil { return err }
 	if intent.Phase != ResourceRecoveryTaskConsumerWALRotationCommittedV1 { return fmt.Errorf("cannot clear an uncommitted WAL rotation intent") }
-	manifest, err := store.Load(ctx)
+	loadManifest := ops.loadManifest
+	if loadManifest == nil {
+		loadManifest = func(ctx context.Context, store *FileResourceRecoveryTaskConsumerWALManifestStoreV1) (ResourceRecoveryTaskConsumerWALManifestV1, error) {
+			return store.Load(ctx)
+		}
+	}
+	manifest, err := loadManifest(ctx, store)
 	if err != nil { return err }
 	if manifest.Generation != intent.TargetGeneration || manifest.ActiveSegmentID != intent.NextActiveSegmentID ||
 		manifest.ActiveFileName != intent.NextActiveFileName || len(manifest.Segments) == 0 ||
