@@ -985,10 +985,10 @@ func TestRetireCompletedWALRotationCleanupV1HonorsCancellationBeforeUnlink(t *te
 
 	removed := false
 	ops := defaultWALRotationCleanupRetirementOpsV1()
-	ops.syncDir = func(path string) error {
-		if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(path); err != nil {
-			return err
-		}
+	ops.syncDir = func(string) error {
+		// The assertion is that cancellation observed after the pre-unlink
+		// durability boundary prevents unlink. Directory fsync itself is
+		// covered by dedicated platform-specific durability tests.
 		cancel()
 		return nil
 	}
