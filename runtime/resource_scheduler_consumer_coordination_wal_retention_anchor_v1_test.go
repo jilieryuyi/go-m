@@ -629,40 +629,49 @@ func TestWALRetentionAnchorTempCleanupPreservesSubstitutedQuarantineOnRenameFail
 func TestWALRetentionAnchorTempCleanupPreservesSubstitutedQuarantineAfterRemovalV1(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "anchor.tmp")
+	decoyPath := filepath.Join(dir, "decoy.tmp")
 	if err := os.WriteFile(path, []byte("owned"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(decoyPath, []byte("replacement"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	owned, err := os.Lstat(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var quarantinedPath, preservedPath string
+	decoyInfo, err := os.Lstat(decoyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var quarantinedPath string
 	renameFile := func(source, destination string) error {
 		if err := os.Rename(source, destination); err != nil {
 			return err
 		}
 		quarantinedPath = destination
-		// Move the owned inode aside and install a different regular file at
-		// the exact quarantine pathname. This exercises the post-rename
-		// identity check without platform-dependent directory operations.
-		preservedPath = destination + ".preserved"
-		if err := os.Rename(destination, preservedPath); err != nil {
-			return err
+		return nil
+	}
+	lstatFile := func(candidate string) (os.FileInfo, error) {
+		if candidate == quarantinedPath {
+			// Report the identity of a distinct, simultaneously-existing file
+			// at the quarantine pathname. This models a substituted path while
+			// leaving the actual quarantined inode untouched for preservation.
+			return decoyInfo, nil
 		}
-		return os.WriteFile(destination, []byte("replacement"), 0600)
+		return os.Lstat(candidate)
 	}
 
-	err = removeWALRetentionAnchorTempIfOwnedWithOpsV1(path, owned, renameFile, os.Lstat)
+	err = removeWALRetentionAnchorTempIfOwnedWithOpsV1(path, owned, renameFile, lstatFile)
 	if err == nil || !strings.Contains(err.Error(), "temp path was replaced") {
 		t.Fatalf("cleanup after quarantine path substitution = %v, want refusal", err)
 	}
 	data, err := os.ReadFile(quarantinedPath)
-	if err != nil || string(data) != "replacement" {
-		t.Fatalf("replacement quarantine file was not preserved: data=%q err=%v", data, err)
-	}
-	data, err = os.ReadFile(preservedPath)
 	if err != nil || string(data) != "owned" {
 		t.Fatalf("original quarantined file was not preserved: data=%q err=%v", data, err)
+	}
+	if _, err := os.Lstat(decoyPath); err != nil {
+		t.Fatalf("replacement identity fixture was modified: %v", err)
 	}
 	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("source temp path still exists after quarantine: %v", err)
