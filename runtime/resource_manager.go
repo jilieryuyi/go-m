@@ -13,9 +13,11 @@ import (
 // ResourceManager coordinates named resource pools and provides one
 // lifecycle boundary for runtime-owned external resources.
 type ResourceManager struct {
-	// closeGate serializes manager-wide shutdown attempts while allowing a
-	// waiting caller to abandon its wait when its context is canceled.
+	// closeGate serializes shutdown with cleanup-recovery lifecycle passes.
 	closeGate chan struct{}
+	// closeSerial makes concurrent Close calls wait for one another without
+	// changing the fail-fast policy for Close racing a recovery pass.
+	closeSerial chan struct{}
 	mu sync.Mutex
 	pools map[string]*ResourcePool
 	dependencies map[resourceNode]map[resourceNode]struct{}
@@ -967,63 +969,32 @@ func (m *ResourceManager) Close(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	// Serialize Close calls independently from recovery. This lets a second
+	// Close wait for the first shutdown pass, while a background Close still
+	// fails fast if a targeted/bulk recovery owns the lifecycle gate.
 	m.mu.Lock()
-	if m.closeGate == nil {
-		m.closeGate = make(chan struct{}, 1)
+	if m.closeSerial == nil {
+		m.closeSerial = make(chan struct{}, 1)
 	}
-	gate := m.closeGate
+	closeSerial := m.closeSerial
 	m.mu.Unlock()
 	if ctx.Done() != nil {
-		// A cancellable Close is a waiter: it must wait for the current
-		// lifecycle pass to release the gate, while remaining interruptible.
 		select {
-		case gate <- struct{}{}:
-			defer func() { <-gate }()
+		case closeSerial <- struct{}{}:
+			defer func() { <-closeSerial }()
 		case <-ctx.Done():
 			return ctx.Err()
 		}
 	} else {
-		select {
-		case gate <- struct{}{}:
-			defer func() { <-gate }()
-		default:
-			// A non-cancellable Close must not wait indefinitely behind a
-			// targeted or bulk recovery. Mark the manager closed and report
-			// the in-flight pool operations as busy; a later Close retries.
-			m.mu.Lock()
-			m.closed = true
-			m.recordAuditLocked("manager-close", "", "", "", nil)
-			order := m.poolCloseOrderLocked()
-			pools := make([]struct {
-				name string
-				pool *ResourcePool
-			}, 0, len(order))
-			for _, name := range order {
-				if pool := m.pools[name]; pool != nil {
-					pools = append(pools, struct {
-						name string
-						pool *ResourcePool
-					}{name: name, pool: pool})
-				}
-			}
-			m.mu.Unlock()
-	
-			var busyFailures []error
-			for _, item := range pools {
-				stats := item.pool.Stats()
-				if stats.Releasing == 0 && stats.Creating == 0 {
-					continue
-				}
-				err := fmt.Errorf("pool %q: %w", item.name, ErrResourcePoolBusy)
-				m.recordAudit("pool-close-failed", item.name, "", "", err)
-				busyFailures = append(busyFailures, err)
-			}
-			if len(busyFailures) == 0 {
-				return ErrResourcePoolBusy
-			}
-			return errors.Join(busyFailures...)
-		}
+		closeSerial <- struct{}{}
+		defer func() { <-closeSerial }()
 	}
+
+	releaseLifecycle, err := m.acquireLifecycleGate(ctx, ctx.Done() != nil)
+	if err != nil {
+		return err
+	}
+	defer releaseLifecycle()
 	// Cancellation can race with acquiring the gate. Recheck before changing
 	// manager state so a canceled waiter cannot start a shutdown pass.
 	if err := ctx.Err(); err != nil {
