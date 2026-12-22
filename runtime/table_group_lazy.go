@@ -741,15 +741,22 @@ func (it *localGroupStreamingIterator) prepareGroupResult(context *EvaluationCon
 		aggregation := it.aggregations[it.aggregationIndex]
 		if !it.hasPendingAggregationValue {
 			if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{AggregationCalls: 1}) }
+			// The callback may cancel the consumer and still return a valid
+			// result. Keep cancellation deferred until the result is stored in
+			// this iterator's retry checkpoint; otherwise the callback is replayed
+			// when the caller retries with a fresh context.
+			restoreCompletion := context.deferPostCancellationForCallback()
 			value, err := invokeHostFunctionWithBudgetedArg(aggregation.Function, TableValue(it.aggregationSubtable), context, "Table.Group aggregation")
 			if err != nil {
+				restoreCompletion()
+				if contextErr := context.HostContext().Err(); contextErr != nil {
+					return contextErr
+				}
 				return fmt.Errorf("Table.Group group %d aggregation %q: %w", it.groupIndex, aggregation.Name, err)
 			}
-			// Keep a completed callback result before checking cancellation. A
-			// callback may have side effects; retry must publish this value rather
-			// than invoke the callback a second time.
 			it.pendingAggregationValue = value
 			it.hasPendingAggregationValue = true
+			restoreCompletion()
 		}
 		if err := context.HostContext().Err(); err != nil { return err }
 		it.aggregationFields = append(it.aggregationFields, RecordField{Name:aggregation.Name, Value:it.pendingAggregationValue})
