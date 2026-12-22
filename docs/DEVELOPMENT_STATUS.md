@@ -3072,3 +3072,8 @@ The newest report fails earlier than the prior linker error: the Go compiler can
 ## 2026-12-22 — P10-2956 follow-up: repeated multi-package disk exhaustion
 
 The latest full-suite report again shows storage exhaustion in the Go temporary workspace: the Windows linker cannot extend `semantic.test.exe`, while the compiler cannot write the `runtime` package archive `_pkg_.a`. Some semantic tests printed PASS, but the overall command failed and its output is truncated; this is not a passing suite or a source-level failure diagnosis. The repeated failures across packages and build stages strengthen the conclusion that the temporary build volume lacks space. No production or test code changed. P10-2956 remains blocked on inspecting/reclaiming storage and rerunning the exact command with complete output. Existing M callback and WAL issues remain unresolved; CI ignored.
+
+
+## 2026-12-22 — P10-2956 follow-up: Cygwin temporary volume identified
+
+The latest error explicitly names `C:\\cygwin64\\tmp\\go-build4073001052\\b149\\_testmain.go`: the Go tool cannot write the generated runtime test main because the disk is full. This pins the immediate storage bottleneck to the filesystem hosting `C:\\cygwin64\\tmp` (C:), consistent with the earlier compiler archive and linker executable failures. No source or test code changed. The next action is to free C: space or redirect the Go temporary directory to a volume with adequate capacity, verify the effective temp path, and rerun the exact full-suite command. Existing M callback and WAL issues remain unresolved; CI ignored.
