@@ -3728,3 +3728,11 @@
 - [ ] Run the focused retirement Prepared-phase test and the complete cleanup test file with a larger timeout, then the runtime package and full repository suite with package timeouts suitable for the workload.
 - [ ] If the two ResourceManager failures persist, compare failing workspace HEAD, dirty status, and exact source with main; current code and fixture make the reported outcomes contradictory.
 - Status: test fixture optimization committed; Go execution pending (3/5, 60%).
+
+## P10-2818 — Correct cancellable manager Close and align dependency graph fixture (2026-12-22)
+
+- [x] Fix `ResourceManager.Close` lifecycle-gate acquisition: contexts with a Done channel now wait on the gate with cancellation; non-cancellable contexts retain fail-fast behavior and report busy work. This addresses `TestResourceManagerCloseWaitCanBeCanceled`, which previously took the unconditional default branch and returned busy instead of observing cancellation.
+- [x] Correct `TestResourceManagerValidateChecksPoolsAndDependencyGraph` fixture: manually injected declarations now set `dependencyCommitted`, matching the valid committed graph state. Production validation remains strict about orphan declarations.
+- [x] Reduce `saveWALRetentionFinalizeTestIntentV1` from up to four atomic phase publications to one validated final snapshot write. Phase-writer durability is tested separately; finalizer tests need only the requested persisted phase. This reduces lock/temp/fsync overhead on Windows.
+- [ ] Run the two focused ResourceManager tests and `TestWALRetentionCommittedRetryRejectsWrongImmediateAnchorPredecessorV1` individually with `-timeout 60s`; then run `go test ./runtime -count=1 -timeout 2m` and full suite with an adequate timeout.
+- Status: code and fixture corrections committed; execution pending (3/4, 75%).
