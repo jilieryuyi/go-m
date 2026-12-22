@@ -3140,3 +3140,11 @@
 - [x] Add deterministic regression `TestWALRetentionFinalizeV1RecoversSourceMovedAfterVerifiedReadBeforeIdentityRecheck`: move the verified inode into a quarantine directory exactly at the final recheck, return `ENOENT`, and assert verified recovery removes it and commits the intent.
 - [ ] Run gofmt, focused Finalizer tests, Linux/non-Linux builds, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; fix actionable failures.
 - Status: implementation and deterministic regression committed; 3/4 checkpoints complete (75%). Executable validation remains pending.
+
+
+## P10-2727 follow-up — Require positive quarantine evidence
+
+- [x] Treat final source-path `ENOENT` differently from an initially absent source: after the same iteration already read and verified the file, recovery must report that the exact quarantined segment was found and removed. If no candidate is found, stop finalization instead of advancing the intent.
+- [x] Add `TestWALRetentionFinalizeV1RejectsUnaccountedSourceDisappearanceAtIdentityRecheck`, asserting an unaccounted disappearance leaves the intent at ManifestPublished.
+- [ ] Run gofmt, focused tests, cross-platform builds, Runtime Unit/Race, Vet, configured fuzz/smoke checks and exact-HEAD CI.
+- P10-2727 implementation and deterministic race/error regressions are committed; validation remains outstanding.
