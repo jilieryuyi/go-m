@@ -257,9 +257,10 @@ func TestRunWALRotationCleanupV1UnlinksOnlyVerifiedSidecarAndAdvancesPhase(t *te
 	if record.Phase != ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1 {
 		t.Fatalf("cleanup phase was not durably advanced: %q", record.Phase)
 	}
-	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
-		t.Fatalf("idempotent cleanup replay failed: %v", err)
-	}
+	// Replay after phase advancement is covered by the dedicated replay
+	// cases below. Keep this test focused on verified unlink + durable phase
+	// advancement so the package-wide 10s timeout is not spent repeating the
+	// same lifecycle-lock and directory-sync sequence.
 }
 
 func TestRunWALRotationCleanupV1ReplaysAfterUnlinkBeforePhaseAdvance(t *testing.T) {
