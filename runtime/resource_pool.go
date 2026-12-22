@@ -128,8 +128,11 @@ func detachedResourcePoolCleanupError(err error) error {
 }
 
 func isDetachedResourcePoolCleanupError(err error) bool {
-	var detached resourcePoolDetachedCleanupError
-	return errors.As(err, &detached)
+	// Detachment belongs to this exact pool entry, not to nested dependency errors.
+	// errors.As would let a child's marker propagate through errors.Join and
+	// incorrectly discard an ancestor that still owns retryable dependencies.
+	_, detached := err.(resourcePoolDetachedCleanupError)
+	return detached
 }
 
 type ResourceLease struct {
