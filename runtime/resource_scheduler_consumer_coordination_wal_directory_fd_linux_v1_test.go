@@ -494,3 +494,42 @@ func TestWALQuarantineRetirementAdapterAttemptsPinnedSyncAfterPathSyncFailureV1(
 		t.Fatalf("replacement parent should remain untouched: entries=%v err=%v", entries, err)
 	}
 }
+
+
+func TestWALDirectoryHandleJoinsUnlockFailureWithRetirementSyncErrorV1(t *testing.T) {
+	parent := t.TempDir()
+	child := filepath.Join(parent, "quarantine")
+	if err := os.Mkdir(child, 0700); err != nil {
+		t.Fatal(err)
+	}
+	expected, err := os.Lstat(child)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Closing the pinned parent from the injected barrier forces the deferred
+	// unlock to fail after the primary durability error has already occurred.
+	// This verifies errors.Join retains both independently observable failures.
+	syncErr := errors.New("injected retirement sync failure")
+	err = handle.removeEmptyDirectoryWithSync("quarantine", expected, func() error {
+		if closeErr := handle.file.Close(); closeErr != nil {
+			t.Fatalf("close pinned parent at injected barrier: %v", closeErr)
+		}
+		return syncErr
+	})
+	if !errors.Is(err, syncErr) {
+		t.Fatalf("primary sync error was lost: %v", err)
+	}
+	if !strings.Contains(err.Error(), "release WAL directory recovery lock") {
+		t.Fatalf("secondary unlock failure was lost: %v", err)
+	}
+	if !strings.Contains(err.Error(), "recovery state is ambiguous") {
+		t.Fatalf("primary ambiguous-state diagnostic was lost: %v", err)
+	}
+	if _, statErr := os.Lstat(child); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("directory unlink should remain visible after sync failure: %v", statErr)
+	}
+}
