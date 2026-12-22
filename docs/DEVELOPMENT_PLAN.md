@@ -4191,3 +4191,14 @@
 - [ ] Run the full `go test ./... -count=1 -v -timeout 10s` suite and obtain the complete stack plus all failure names for the remaining reported failures; the user supplied only the latest three of 19.
 - Status: source and test changes committed to main; runtime verification pending (4/6, 67%). CI results intentionally ignored.
 - Commits: `a1035f0f`, `df841da5`.
+
+## P10-2867 — Reconcile repeated shared-dependency failures and WAL intent-clear sync timeout (2026-12-22)
+
+- [x] Re-check current `main` after the repeated ResourceManager diagnostics. The committed implementation at `runtime/resource_manager.go` returns a detached cleanup error after the primary callback has succeeded, and `RetryCleanup` falls back to the retained dependency graph when the primary entry is absent.
+- [x] Confirm the colocated regression expects the failed primary to be detached and a later `RetryCleanup("apps", "second")` to retry the dependency exactly once; the reported `dependency=2` and two retained entries are inconsistent with the current-main implementation and strongly indicate the Windows checkout is not running the latest `a1035f0f` ResourceManager change.
+- [x] Confirm the new WAL failure is specifically in `TestClearCommittedWALRotationIntentPostUnlinkFailuresAreDurabilityUncertain/sync`; the supplied stack is truncated before the blocked goroutine frames, so it does not identify the lock or operation that stalled.
+- [ ] Synchronize the Windows checkout to current `main` and capture `git rev-parse HEAD`; re-run the two focused ResourceManager tests to distinguish stale checkout from a remaining regression.
+- [ ] Provide the complete timeout stack for the WAL `sync` subtest (from `panic: test timed out` through all goroutine frames), because the truncated stack does not identify the blocking call. Then isolate only that operation without weakening the durability assertion.
+- [ ] Run the full suite after the focused tests; the report still omits 16 of 19 failure names.
+- Status: source audit complete; no speculative code changes made; Windows runtime evidence required (3/6, 50%). CI results ignored.
+- Relevant current-main commits: ResourceManager `a1035f0f`; WAL intent implementation/test baseline `d2c818b8` / `6b36592d`.
