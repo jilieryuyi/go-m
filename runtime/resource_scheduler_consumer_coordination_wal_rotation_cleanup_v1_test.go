@@ -937,13 +937,27 @@ func TestRetireCompletedWALRotationCleanupV1ResyncsAfterUncertainUnlink(t *testi
 func TestRetireCompletedWALRotationCleanupV1DoesNotUnlinkWhenPreSyncFails(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
-	store, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
-	if err := prepareWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, intent, manifest); err != nil {
-		t.Fatal(err)
+	store, intent, _ := committedTokenBoundRotationForCleanupTestV1(t, dir)
+
+	// Construct the already-durable terminal state directly. This test
+	// verifies the pre-unlink directory barrier, not lifecycle lock ordering
+	// or the independent Prepared -> SidecarRemoved executor transition.
+	record := ResourceRecoveryTaskConsumerWALRotationCleanupV1{
+		Version: walRotationCleanupRecordVersionV1,
+		RotationID: intent.RotationID,
+		Phase: ResourceRecoveryTaskConsumerWALRotationCleanupSidecarRemovedV1,
+		TargetGeneration: intent.TargetGeneration,
+		ActiveFileName: intent.NextActiveFileName,
+		ActiveCreationToken: intent.ActiveCreationToken,
+		TargetManifestHash: intent.TargetManifestHash,
 	}
-	if err := RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store); err != nil {
-		t.Fatal(err)
-	}
+	recordData, err := json.Marshal(record)
+	if err != nil { t.Fatal(err) }
+	recordPath := walRotationCleanupRecordPathV1(dir)
+	if err := os.WriteFile(recordPath, recordData, 0600); err != nil { t.Fatal(err) }
+	ownerPath, err := walActiveCreationOwnerPathV1(dir, intent.NextActiveFileName)
+	if err != nil { t.Fatal(err) }
+	if err := os.Remove(ownerPath); err != nil { t.Fatal(err) }
 
 	syncErr := errors.New("injected pre-retirement directory sync failure")
 	removed := false
@@ -953,7 +967,7 @@ func TestRetireCompletedWALRotationCleanupV1DoesNotUnlinkWhenPreSyncFails(t *tes
 		removed = true
 		return os.Remove(path)
 	}
-	err := retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, ops)
+	err = retireCompletedWALRotationCleanupWithOpsUnderLifecycleLocksV1(ctx, dir, store, ops)
 	if !errors.Is(err, ErrResourceRecoveryTaskConsumerWALRotationCleanupRetirementDurabilityUncertainV1) || !errors.Is(err, syncErr) {
 		t.Fatalf("expected wrapped pre-sync durability error, got %v", err)
 	}
@@ -965,9 +979,6 @@ func TestRetireCompletedWALRotationCleanupV1DoesNotUnlinkWhenPreSyncFails(t *tes
 	}
 }
 
-// Cancellation after the pre-retirement directory barrier must leave the
-// tombstone in place. The cancellation check is deliberately between the
-// barrier and unlink so a caller can stop before the irreversible operation.
 func TestRetireCompletedWALRotationCleanupV1HonorsCancellationBeforeUnlink(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
