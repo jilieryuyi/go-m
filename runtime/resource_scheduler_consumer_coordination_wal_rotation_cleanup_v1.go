@@ -264,6 +264,27 @@ func prepareWALRotationCleanupForCommittedIntentV1(
 // ownership-sidecar unlink represented by the durable cleanup tombstone.
 // It uses the same lifecycle lock order as rotation/recovery/retirement:
 // retention fence -> reader gate -> rotation lock.
+// validateWALRotationCleanupManifestBindingV1 verifies that the authoritative
+// Manifest is exactly the one authorized by the durable cleanup tombstone.
+// Keep this check pure so its mismatch cases can be tested without acquiring
+// lifecycle locks or performing filesystem synchronization.
+func validateWALRotationCleanupManifestBindingV1(
+	manifest ResourceRecoveryTaskConsumerWALManifestV1,
+	record ResourceRecoveryTaskConsumerWALRotationCleanupV1,
+) error {
+	if manifest.Generation != record.TargetGeneration || manifest.ActiveFileName != record.ActiveFileName {
+		return fmt.Errorf("authoritative Manifest identity differs from cleanup tombstone; refusing sidecar unlink")
+	}
+	digest, err := WALManifestDigestV1(manifest)
+	if err != nil {
+		return fmt.Errorf("digest authoritative Manifest for WAL rotation cleanup: %w", err)
+	}
+	if digest != record.TargetManifestHash {
+		return fmt.Errorf("authoritative Manifest digest differs from cleanup tombstone; refusing sidecar unlink")
+	}
+	return nil
+}
+
 func RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(
 	ctx context.Context,
 	directory string,
@@ -307,13 +328,8 @@ func RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(
 	if err != nil { return fmt.Errorf("load durable WAL rotation cleanup tombstone: %w", err) }
 	manifest, err := store.Load(ctx)
 	if err != nil { return fmt.Errorf("load authoritative Manifest for WAL rotation cleanup: %w", err) }
-	if manifest.Generation != record.TargetGeneration || manifest.ActiveFileName != record.ActiveFileName {
-		return fmt.Errorf("authoritative Manifest identity differs from cleanup tombstone; refusing sidecar unlink")
-	}
-	digest, err := WALManifestDigestV1(manifest)
-	if err != nil { return fmt.Errorf("digest authoritative Manifest for WAL rotation cleanup: %w", err) }
-	if digest != record.TargetManifestHash {
-		return fmt.Errorf("authoritative Manifest digest differs from cleanup tombstone; refusing sidecar unlink")
+	if err := validateWALRotationCleanupManifestBindingV1(manifest, record); err != nil {
+		return err
 	}
 	ownerPath, err := walActiveCreationOwnerPathV1(absolute, record.ActiveFileName)
 	if err != nil { return fmt.Errorf("resolve WAL ownership sidecar path: %w", err) }
