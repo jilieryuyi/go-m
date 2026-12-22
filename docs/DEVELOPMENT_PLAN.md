@@ -3763,3 +3763,13 @@
 - [ ] Run gofmt and the focused idempotent-retirement test, then the two ResourceManager tests and full WAL cleanup test file with isolated timeouts. This GitHub editing session has no local Go command runner; execution is not claimed. CI ignored per request.
 - [ ] If ResourceManager failures persist, compare the failing workspace HEAD, dirty status, and exact test/source around reported lines with the current main snapshot before changing production code.
 - Status: WAL replay fixture optimization committed; ResourceManager source reconciliation complete; executable validation and exact-workspace reproduction pending (4/6, 67%).
+
+## P10-2822 — Fresh-process Prepared WAL replay startup overhead (2026-12-22)
+
+- [x] Inspect TestWALCleanupPreparedTombstoneReplaysInFreshProcessV1 and its subprocess helper. The parent fully prepares the crash-state directory and unlinks the ownership sidecar before starting the child; the replay child then waited for a ready-file/stdin handshake that provided no additional ordering guarantee for this test.
+- [x] Keep the fresh-process property: launch a separate copy of the Go test binary, open the same on-disk Manifest store in the child, run the real WAL cleanup executor, and verify the ownership sidecar is absent and the durable tombstone phase is SidecarRemoved.
+- [x] Remove only the redundant readiness/stdin barrier for replay-prepared mode. Preserve the readiness barrier and stdin release for the competing cross-process retirement test, where synchronized contention is required.
+- [x] Remove the now-unreachable duplicate replay branch from the subprocess helper.
+- [ ] Run gofmt and the focused fresh-process replay test with -timeout 60s, then the full WAL cleanup test file and runtime package with suitable package-wide timeouts. No local Go command runner is available in this GitHub editing session; test execution is not claimed. CI ignored by request.
+- [ ] Reconcile the two ResourceManager failures against the exact failing checkout. Current main's dependency fixture explicitly commits alpha/a and beta/b, and Close/Stats publication ordering remains inconsistent with the supplied outcomes; require HEAD/status/source evidence before modifying production behavior.
+- Status: subprocess startup simplification committed; independent-process recovery and assertions preserved; executable validation and ResourceManager exact-checkout reproduction pending (4/6, 67%).
