@@ -59,6 +59,8 @@ func resourceRollbackContext(ctx context.Context) context.Context {
 	return context.WithoutCancel(ctx)
 }
 
+var errResourceManagerDependencyCleanup = errors.New("resource manager dependency cleanup failed")
+
 type resourceNode struct {
 	pool string
 	key string
@@ -212,11 +214,24 @@ func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName,
 					pool.mu.Lock()
 					retained := pool.entries[dep.Key] == leases[i].entry
 					pool.mu.Unlock()
-					if retained {
-						failures = append(failures, fmt.Errorf("dependency %s/%s: %w", dep.PoolName, dep.Key, err))
-					} else {
+					if !retained {
 						m.recordAudit("dependency-release-recovered", dep.PoolName, dep.Key, dep.Owner, nil)
+						continue
 					}
+					if errors.Is(err, errResourceManagerDependencyCleanup) {
+						failures = append(failures, err)
+						continue
+					}
+					// Give this dependency one immediate recovery attempt, but
+					// never hide the original failure from the caller. Retaining
+					// that failure makes the parent cleanup retryable and prevents
+					// a successful retry from silently changing Release semantics.
+					retryErr := pool.retryCleanup(cleanupCtx, dep.Key, leases[i].entry)
+					m.recordAudit("cleanup-retry", dep.PoolName, dep.Key, dep.Owner, retryErr)
+					failures = append(failures, errors.Join(
+						errResourceManagerDependencyCleanup,
+						fmt.Errorf("dependency %s/%s: %w", dep.PoolName, dep.Key, errors.Join(err, retryErr)),
+					))
 					continue
 				}
 				m.recordAudit("dependency-release-finished", dep.PoolName, dep.Key, dep.Owner, nil)
@@ -233,7 +248,10 @@ func (m *ResourceManager) AcquireWithDependencies(ctx context.Context, poolName,
 			retryErr := pool.retryCleanup(cleanupCtx, dep.Key, leases[i].entry)
 			m.recordAudit("cleanup-retry", dep.PoolName, dep.Key, dep.Owner, retryErr)
 			if retryErr != nil {
-				failures = append(failures, fmt.Errorf("dependency %s/%s: %w", dep.PoolName, dep.Key, retryErr))
+				failures = append(failures, errors.Join(
+					errResourceManagerDependencyCleanup,
+					fmt.Errorf("dependency %s/%s: %w", dep.PoolName, dep.Key, retryErr),
+				))
 			} else {
 				m.recordAudit("dependency-release-recovered", dep.PoolName, dep.Key, dep.Owner, nil)
 			}
