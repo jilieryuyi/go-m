@@ -688,3 +688,57 @@ func TestWALQuarantineRetirementAdapterRetriesSyncWhenChildIsAlreadyAbsentV1(t *
 		}
 	})
 }
+
+
+func TestWALDirectoryHandleVerifiedExchangeJoinsUnlockFailureWithSyncErrorV1(t *testing.T) {
+	dir := t.TempDir()
+	first := filepath.Join(dir, "first")
+	second := filepath.Join(dir, "second")
+	if err := os.WriteFile(first, []byte("one"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(second, []byte("two"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	firstInfo, err := os.Lstat(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondInfo, err := os.Lstat(second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handle, err := openResourceRecoveryTaskConsumerWALDirectoryHandleV1(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	syncErr := errors.New("injected verified exchange sync failure")
+	err = handle.exchangeEntriesVerifiedWithSync("first", "second", firstInfo, secondInfo, func() error {
+		if closeErr := handle.file.Close(); closeErr != nil {
+			t.Fatalf("close pinned parent at sync barrier: %v", closeErr)
+		}
+		handle.file = nil
+		return syncErr
+	})
+	if !errors.Is(err, syncErr) {
+		t.Fatalf("primary exchange sync error was lost: %v", err)
+	}
+	if !strings.Contains(err.Error(), "release WAL directory recovery lock after verified exchange") {
+		t.Fatalf("secondary unlock error was lost: %v", err)
+	}
+	if !strings.Contains(err.Error(), "recovery state is ambiguous") {
+		t.Fatalf("ambiguous exchange diagnostic was lost: %v", err)
+	}
+	gotFirst, statErr := os.Lstat(first)
+	if statErr != nil {
+		t.Fatal(statErr)
+	}
+	gotSecond, statErr := os.Lstat(second)
+	if statErr != nil {
+		t.Fatal(statErr)
+	}
+	if !os.SameFile(secondInfo, gotFirst) || !os.SameFile(firstInfo, gotSecond) {
+		t.Fatal("exchange should remain visible after its ambiguous sync failure")
+	}
+}
