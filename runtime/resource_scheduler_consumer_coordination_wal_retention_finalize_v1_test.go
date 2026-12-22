@@ -1286,14 +1286,15 @@ func TestWALRetentionQuarantineRecoveryRejectsNonRegularCandidateV1(t *testing.T
 func TestWALRetentionQuarantineDirectoryDetectionUsesLstatV1(t *testing.T) {
 	dir := t.TempDir()
 	realDir := filepath.Join(dir, ".wal-retention-quarantine-real")
+	requireWALRetentionTestSymlinkSupportV1(t, dir, realDir)
 	if err := os.Mkdir(realDir, 0700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(realDir, filepath.Join(dir, ".wal-retention-quarantine-link")); err != nil {
-		t.Skipf("symlink creation unavailable: %v", err)
+		t.Fatalf("create quarantine directory symlink after capability probe: %v", err)
 	}
 	if err := os.Symlink(filepath.Join(dir, "missing-target"), filepath.Join(dir, ".wal-retention-quarantine-dangling")); err != nil {
-		t.Skipf("dangling symlink creation unavailable: %v", err)
+		t.Fatalf("create dangling quarantine symlink after capability probe: %v", err)
 	}
 	regularPath := filepath.Join(dir, ".wal-retention-quarantine-regular")
 	if err := os.WriteFile(regularPath, []byte("not a directory"), 0600); err != nil {
@@ -1358,6 +1359,7 @@ func TestWALRetentionQuarantineDirectoryDetectionIgnoresNilAndUnrelatedEntriesV1
 func TestWALRetentionQuarantineRecoveryRejectsSymlinkCandidateV1(t *testing.T) {
 	dir := t.TempDir()
 	quarantineDir := filepath.Join(dir, ".wal-retention-quarantine-symlink")
+	requireWALRetentionTestSymlinkSupportV1(t, dir, quarantineDir)
 	if err := os.Mkdir(quarantineDir, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -1368,7 +1370,7 @@ func TestWALRetentionQuarantineRecoveryRejectsSymlinkCandidateV1(t *testing.T) {
 	}
 	candidate := filepath.Join(quarantineDir, "selected.wal")
 	if err := os.Symlink(target, candidate); err != nil {
-		t.Skipf("symlink creation unavailable: %v", err)
+		t.Fatalf("create quarantine candidate symlink after capability probe: %v", err)
 	}
 	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
 		ID: "symlink-candidate", FileName: "selected.wal",
@@ -1394,6 +1396,7 @@ func TestWALRetentionQuarantineRecoveryRejectsSymlinkCandidateV1(t *testing.T) {
 func TestWALRetentionQuarantineRecoveryDoesNotFollowDirectorySymlinkV1(t *testing.T) {
 	dir := t.TempDir()
 	outsideDir := t.TempDir()
+	requireWALRetentionTestSymlinkSupportV1(t, dir, outsideDir)
 	targetData := []byte("external quarantined data must remain untouched")
 	target := filepath.Join(outsideDir, "selected.wal")
 	if err := os.WriteFile(target, targetData, 0600); err != nil {
@@ -1401,7 +1404,7 @@ func TestWALRetentionQuarantineRecoveryDoesNotFollowDirectorySymlinkV1(t *testin
 	}
 	link := filepath.Join(dir, ".wal-retention-quarantine-external")
 	if err := os.Symlink(outsideDir, link); err != nil {
-		t.Skipf("symlink creation unavailable: %v", err)
+		t.Fatalf("create quarantine directory symlink after capability probe: %v", err)
 	}
 	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
 		ID: "external-symlink-directory", FileName: "selected.wal",
