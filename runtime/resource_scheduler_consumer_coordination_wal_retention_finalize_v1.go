@@ -55,7 +55,14 @@ func quarantineAndRemoveVerifiedWALSegmentV1(
  path string, segment ResourceRecoveryTaskConsumerWALSegmentV1, expected os.FileInfo,
  renameFile func(string,string) error, removeFile func(string) error,
  syncDirectory func(string) error,
+ removeDirectory ...func(string, os.FileInfo, func(string) error) error,
 ) (bool,error) {
+ retireDirectory := func(path string, expected os.FileInfo) error {
+  if len(removeDirectory) > 0 && removeDirectory[0] != nil {
+   return removeDirectory[0](path, expected, syncDirectory)
+  }
+  return removeWALRetentionQuarantineDirectoryIfUnchangedV1(path, expected, removeFile)
+ }
  if syncDirectory == nil { return false, fmt.Errorf("WAL retention directory sync operation is required") }
  quarantineDir, err := os.MkdirTemp(filepath.Dir(path), ".wal-retention-quarantine-")
  if err != nil { return false, fmt.Errorf("create quarantine directory: %w",err) }
@@ -64,7 +71,7 @@ func quarantineAndRemoveVerifiedWALSegmentV1(
  if !quarantineDirInfo.IsDir() { return false, fmt.Errorf("new quarantine path %q is not a directory", quarantineDir) }
  quarantinePath := filepath.Join(quarantineDir, filepath.Base(path))
  if err := renameFile(path,quarantinePath); err != nil {
-  cleanupErr := removeWALRetentionQuarantineDirectoryIfUnchangedV1(quarantineDir, quarantineDirInfo, removeFile)
+  cleanupErr := retireDirectory(quarantineDir, quarantineDirInfo)
   if errors.Is(cleanupErr, os.ErrNotExist) { cleanupErr = nil }
   if errors.Is(err,os.ErrNotExist) && cleanupErr == nil { return false,nil }
   return false, errors.Join(fmt.Errorf("quarantine segment: %w",err), func() error {
@@ -184,7 +191,14 @@ func recoverQuarantinedWALRetentionSegmentV1(
  renameFile func(string, string) error,
  removeFile func(string) error,
  syncDirectory func(string) error,
+ removeDirectory ...func(string, os.FileInfo, func(string) error) error,
 ) (bool, error) {
+ retireDirectory := func(path string, expected os.FileInfo) error {
+  if len(removeDirectory) > 0 && removeDirectory[0] != nil {
+   return removeDirectory[0](path, expected, syncDirectory)
+  }
+  return removeWALRetentionQuarantineDirectoryIfUnchangedV1(path, expected, removeFile)
+ }
  if syncDirectory == nil { return false, fmt.Errorf("WAL retention directory sync operation is required") }
  entries, err := os.ReadDir(directory)
  if err != nil { return false, fmt.Errorf("read WAL directory for quarantined segment recovery: %w", err) }
@@ -272,7 +286,7 @@ func recoverQuarantinedWALRetentionSegmentV1(
 		if uint64(len(data)) != segment.ByteSize || sha256.Sum256(data) != segment.SHA256 {
 			return found, fmt.Errorf("quarantined WAL segment %q does not match immutable size and SHA-256", segment.ID)
 		}
-		removed, err := quarantineAndRemoveVerifiedWALSegmentV1(path, segment, info, renameFile, removeFile, syncDirectory)
+		removed, err := quarantineAndRemoveVerifiedWALSegmentV1(path, segment, info, renameFile, removeFile, syncDirectory, removeDirectory...)
 		if err != nil { return found, fmt.Errorf("finish quarantined WAL segment %q: %w", segment.ID, err) }
 		if removed {
 			found = true
@@ -304,6 +318,7 @@ func FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(
 ) error {
 	return finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1(
 		ctx, directory, store, os.Rename, os.Remove, syncResourceRecoveryTaskConsumerWALDirectoryV1,
+		removeWALRetentionQuarantineDirectoryAtV1,
 	)
 }
 
@@ -316,6 +331,7 @@ func finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1(
 	renameFile func(string, string) error,
 	removeFile func(string) error,
 	syncDirectory func(string) error,
+	removeDirectory ...func(string, os.FileInfo, func(string) error) error,
 ) (retErr error) {
 	if renameFile == nil || removeFile == nil || syncDirectory == nil {
 		return fmt.Errorf("WAL retention finalization operations are required")
@@ -493,7 +509,7 @@ func finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1(
 			// The previous process may have crashed after moving this file
 			// into quarantine but before unlinking it. Recover that exact
 			// selected file before treating the original name as removed.
-			if _, recoveryErr := recoverQuarantinedWALRetentionSegmentV1(absolute, segment, renameFile, removeFile, syncDirectory); recoveryErr != nil {
+			if _, recoveryErr := recoverQuarantinedWALRetentionSegmentV1(absolute, segment, renameFile, removeFile, syncDirectory, removeDirectory...); recoveryErr != nil {
 				return fmt.Errorf("recover quarantined retained WAL segment %q: %w", segment.ID, recoveryErr)
 			}
 			continue // absent at both original and verified quarantine paths.
@@ -519,7 +535,7 @@ func finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1(
 		if !os.SameFile(info, current) || !current.Mode().IsRegular() {
 			return fmt.Errorf("retained WAL segment %q changed identity before quarantine", segment.ID)
 		}
-		removed, quarantineErr := quarantineAndRemoveVerifiedWALSegmentV1(path, segment, info, renameFile, removeFile, syncDirectory)
+		removed, quarantineErr := quarantineAndRemoveVerifiedWALSegmentV1(path, segment, info, renameFile, removeFile, syncDirectory, removeDirectory...)
 		if quarantineErr != nil { return fmt.Errorf("finalize retained WAL segment %q: %w", segment.ID, quarantineErr) }
 		if !removed { continue }
 		removedAny = true
