@@ -3022,3 +3022,16 @@ Updated the existing retry test to inject failures for temp creation and Rename 
 M callback investigation: Group and TransformRows already wrap callback invocations in scoped post-cancellation deferral. The missing publication is inside a nested thunk; the explicit regression test `TestThunkDoesNotInheritCallbackCompletionDeferral` requires ordinary lazy thunks to remain retryable after cancellation. A valid fix must mark the actual stateful callback-owner thunk, not simply let every Force inherit the context deferral. That owner has not yet been conclusively identified; no M production change made.
 
 No local Go execution or gofmt was available. WAL retry and full Windows tests remain unverified. CI ignored.
+
+
+## 2026-12-22 — P10-2944 investigation update
+
+Latest report: `TestMSourceGroupAggregationRetriesCanceledNativeFunction` and `TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation` still replay callbacks. The visible WAL timeout is now `TestWALRetentionRecoveryStopsAtCorruptGroupedCandidateV1`.
+
+The nested M pipeline is now traced more narrowly. In the failing TransformColumns→TransformRows composition, TransformRows pulls a source row from the TransformColumns iterator. The inner TransformColumns callback has a direct owner-state commit (field value and field index), and its iterator already keeps post-callback cancellation deferred through that commit. However, a successful nested expression thunk can still be reset to Pending by `Thunk.Force` when cancellation is observed under its publication mutex. The ordinary lazy-field/argument contract intentionally remains cancellation-scoped, so a global Force change is unsafe. Next implementation must attach a narrowly scoped completion-publication capability to the exact thunk owned by the stateful TransformColumns callback, not to arbitrary thunks evaluated during a deferral.
+
+For Group, the same lower-level thunk publication behavior is implicated: the aggregation iterator retains its direct aggregation result, but the M closure's nested expression thunk is not durably published before cancellation is observed.
+
+The new WAL timeout's provided stack is truncated at the testing alarm and top-level test runner. The exact test name was not found in the visible WAL retention executor/recovery test files inspected, and the stack does not identify a blocking syscall or lock. The retention executor's sync-before-recovery and candidate proof flow were inspected; no speculative production change was made. Need the complete goroutine dump or exact fixture path before safely isolating the slow stage.
+
+No production code changed in this investigation pass. No local Go execution or gofmt is available; tests remain unverified. CI ignored.
