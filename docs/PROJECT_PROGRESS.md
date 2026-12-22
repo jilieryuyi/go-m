@@ -1446,3 +1446,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Error aggregation now preserves rename, temporary-directory cleanup, and root-sync failures.
 - Regression `TestWALRetentionFailedQuarantineRenameSyncsRootAfterCleanupV1` is grouped in the existing Finalizer test file and checks both successful root sync and injected sync failure.
 - Commits: `6b8cfcc` implementation; `47dd3cd` regression. P10-2725: 3/4 (75%). Executable validation and exact-HEAD CI remain pending; no pass is claimed.
+
+
+## 2026-12-22 — P10-2726 verify source absence before idempotent WAL rename recovery
+
+- Hardened failed source-to-quarantine rename handling: `ENOENT` is not sufficient evidence that the selected segment is absent, because the target quarantine path can disappear while the original source remains.
+- The implementation now verifies the source path is absent before allowing an idempotent no-op, while still requiring successful quarantine cleanup and WAL-root synchronization. Unexpected source inspection errors are preserved.
+- Expanded the existing Finalizer regression test with source-present and source-absent cases, including root-sync failures; no extra test file.
+- Commits: `6ccfaf6` implementation; `9cd4708` regression. P10-2726: 3/4 (75%). Executable validation and exact-HEAD CI remain pending; no pass is claimed.
