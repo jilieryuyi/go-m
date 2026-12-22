@@ -578,8 +578,15 @@ func finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsAndLstatV1(
 				// The pathname can disappear after the verified read but before
 				// quarantine. Do not treat that race as proof of deletion: the
 				// inode may have been moved into quarantine in the meantime.
-				if _, recoveryErr := recoverQuarantinedWALRetentionSegmentV1(absolute, segment, renameFile, removeFile, syncDirectory, removeDirectory...); recoveryErr != nil {
+				recovered, recoveryErr := recoverQuarantinedWALRetentionSegmentV1(absolute, segment, renameFile, removeFile, syncDirectory, removeDirectory...)
+				if recoveryErr != nil {
 					return fmt.Errorf("recover retained WAL segment %q after pathname disappeared: %w", segment.ID, recoveryErr)
+				}
+				if !recovered {
+					// This iteration already observed and verified the source file.
+					// Its subsequent disappearance must be accounted for by the
+					// exact quarantined inode, not silently accepted as deletion.
+					return fmt.Errorf("retained WAL segment %q disappeared before final identity recheck without a recoverable quarantine candidate", segment.ID)
 				}
 				continue
 			}
