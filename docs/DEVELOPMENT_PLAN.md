@@ -3054,3 +3054,11 @@
 - [x] Add a Linux regression that replaces the parent pathname during the failing path-sync callback and verifies unlink remains anchored to the original pinned parent while the operation reports ambiguous durability.
 - [ ] Run gofmt, Linux/non-Linux builds, focused WAL tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
 - Status: implementation and regression committed; CI result pending.
+
+
+## P10-2719 — Preserve WAL retirement cleanup errors (2026-12-22)
+
+- [x] Join pinned child descriptor close errors and parent advisory-unlock errors with the primary retirement/sync error instead of silently dropping cleanup failures.
+- [x] Preserve errors.Is visibility for the primary injected durability error while retaining secondary cleanup diagnostics.
+- [ ] Run gofmt, Linux/non-Linux builds, focused WAL tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI.
+- Status: error aggregation correction committed; executable validation remains pending.
