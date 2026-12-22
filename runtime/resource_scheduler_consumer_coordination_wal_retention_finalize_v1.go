@@ -394,6 +394,7 @@ func finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsAndLstatV1(
 	syncDirectory func(string) error,
 	removeDirectory []func(string, os.FileInfo, func(string) error) error,
 	lstatPath func(string) (os.FileInfo, error),
+	lockOpsOverride ...fileResourceRecoveryTaskConsumerWALLockOpsV1,
 ) (retErr error) {
 	if renameFile == nil || removeFile == nil || syncDirectory == nil || lstatPath == nil {
 		return fmt.Errorf("WAL retention finalization operations are required")
@@ -414,7 +415,12 @@ func finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsAndLstatV1(
 	if filepath.Clean(filepath.Dir(store.path)) != filepath.Clean(absolute) {
 		return fmt.Errorf("WAL retention directory must match Manifest directory")
 	}
-	fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(absolute)
+	lockOps := defaultFileResourceRecoveryTaskConsumerWALLockOpsV1()
+	if len(lockOpsOverride) > 0 {
+		lockOps = lockOpsOverride[0]
+	}
+	fencePath := filepath.Join(absolute, resourceRecoveryTaskConsumerWALRetentionFenceNameV1)
+	fence, err := acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(fencePath, lockOps)
 	if err != nil {
 		return fmt.Errorf("acquire WAL retention finalization fence: %w", err)
 	}
@@ -432,10 +438,13 @@ func finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsAndLstatV1(
 		}
 	}()
 
-	readerGate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(absolute)
+	readerGateLock, err := acquireFileResourceRecoveryTaskConsumerWALLockWithOpsV1(
+		filepath.Join(absolute, resourceRecoveryTaskConsumerWALReaderGateV1), lockOps,
+	)
 	if err != nil {
 		return fmt.Errorf("acquire WAL finalization reader gate: %w", err)
 	}
+	readerGate := &FileResourceRecoveryTaskConsumerWALReaderGateV1{directory: absolute, lock: readerGateLock}
 	readerGateHeld := true
 	releaseReaderGate := func() error {
 		if !readerGateHeld {
