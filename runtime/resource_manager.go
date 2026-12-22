@@ -649,7 +649,12 @@ func (m *ResourceManager) Validate() error {
 		failures = append(failures, fmt.Errorf("resource dependency graph contains a cycle: ordered %d of %d nodes", len(graph.TopologicalOrder), len(graph.Nodes)))
 	}
 	for _, node := range graph.Nodes {
-		if pools[node.Pool] == nil {
+		// A provisional dependency declaration is installed before its pool
+		// is created/acquired. During that interval Validate must accept the
+		// missing pool only while a live reservation owns the declaration.
+		reserved := m.dependencyReservations[resourceNode{pool: node.Pool, key: node.Key}] > 0
+		committed := m.dependencyCommitted[resourceNode{pool: node.Pool, key: node.Key}]
+		if pools[node.Pool] == nil && (!reserved || committed) {
 			failures = append(failures, fmt.Errorf("dependency graph references missing pool %q", node.Pool))
 		}
 	}
