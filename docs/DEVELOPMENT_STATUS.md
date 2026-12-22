@@ -2792,3 +2792,9 @@
 - Commit: 4406613fbb1564dabc920f1b770cbb8a28097233.
 - The ResourceManager shared-drain failure remains unresolved. Current source has the intended explicit parent lease releases; next diagnostic must capture per-pool ResourceStatuses/Stats and audit events after each release and each Close attempt. No production lifecycle semantics changed without this evidence.
 - No Go tests or gofmt executed in this GitHub editing session. CI ignored as requested. P10-2840: 2/4 checkpoints (50%).
+
+## 2026-12-22 — P10-2841 WAL retention recovery fixture and ResourceManager diagnosis
+
+- Fixed test setup for `TestWALRetentionFinalizeV1RecoversAfterUnlinkBeforeFilesRemovedPhase` in `runtime/resource_scheduler_consumer_coordination_wal_retention_finalize_v1_test.go`. The fixture now writes its already-durable target Manifest snapshot directly rather than invoking the production Manifest directory-fsync path, and calls the existing finalizer operation seam with deterministic no-op directory sync for its lock and unlink durability boundaries. The test still executes real fence/reader-gate lock-file handling, Manifest load and target digest validation, quarantine recovery, missing-source idempotency, and intent phase advancement. Commit: ecaa812daa752b5456eacdcfb5db86a701f0e6c3.
+- Re-read current main ResourceManager code and tests. Both leases are explicitly released before Close. Dependency cleanup is attempted once, then the exact failed dependency entry gets one immediate retry; the original failure remains visible, and parent cleanup can be retried without reusing a removed dependency entry. The reported all-pool busy state is not explained by this current checked-in sequence; avoid speculative production changes until the exact local HEAD and per-pool lifecycle snapshots are available.
+- No Go tests/gofmt executed in this GitHub editing session. CI ignored by request. P10-2841: 1/4 checkpoints (25%).
