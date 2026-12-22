@@ -1634,3 +1634,5 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Existing test files only; no new files. Changes committed directly to main.
 - The committed-retry replaced timeout remains open. A 0s subtest entry under the package-wide 10s alarm is not a sufficient blocking stack; isolate with a longer timeout and collect all goroutines.
 - No Go toolchain execution available in this session; focused/full tests and gofmt remain unverified. CI ignored.
+
+- Follow-up fixture correction: after renaming the original quarantine directory aside, the preserved-file assertion now follows that directory to its new path.
