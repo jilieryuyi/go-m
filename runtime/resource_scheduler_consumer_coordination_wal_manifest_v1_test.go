@@ -1096,7 +1096,9 @@ func TestReadWALManifestFileV1AggregatesReadAndCloseErrors(t *testing.T) {
 }
 
 func TestReadWALManifestFileV1ClosesAfterStatOrChmodFailure(t *testing.T) {
-	info, err := os.Stat(t.TempDir())
+	manifestPath := filepath.Join(t.TempDir(), "manifest.json")
+	if err := os.WriteFile(manifestPath, []byte("manifest"), 0600); err != nil { t.Fatal(err) }
+	info, err := os.Stat(manifestPath)
 	if err != nil { t.Fatal(err) }
 	statErr := errors.New("injected manifest stat error")
 	chmodErr := errors.New("injected manifest chmod error")
@@ -1144,6 +1146,12 @@ func TestWALManifestLoadRejectsPathReplacementBetweenLstatAndOpen(t *testing.T) 
 	store.openManifestFile = func(openPath string) (resourceRecoveryTaskConsumerWALManifestReaderV1, error) {
 		// Simulate another actor replacing the pathname after loadUnlocked's
 		// Lstat but before Open resolves it.
+		// Windows does not consistently allow Rename to replace an existing
+		// destination. Remove the old directory entry inside this deterministic
+		// Lstat/Open seam, then install the replacement before Open resolves it.
+		if err := os.Remove(openPath); err != nil {
+			return nil, err
+		}
 		if err := os.Rename(replacementPath, openPath); err != nil {
 			return nil, err
 		}
