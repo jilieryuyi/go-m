@@ -25,6 +25,8 @@ func TestInspectWALLockOwnerV1ClassifiesProcessIdentityWithoutMutation(t *testin
 		{name: "identity unavailable", metadata: "pid=42\nprocess_start_ticks=100\nprocess_boot_id=" + boot + "\n", identityErr: errors.New("procfs unavailable"), want: ResourceRecoveryTaskConsumerWALLockOwnerUnknownV1},
 		{name: "pid only", metadata: "pid=42\n", want: ResourceRecoveryTaskConsumerWALLockOwnerUnknownV1},
 		{name: "duplicate key", metadata: "pid=42\npid=43\n", want: ResourceRecoveryTaskConsumerWALLockOwnerMalformedV1},
+		{name: "trailing whitespace", metadata: "pid=42\n \t", want: ResourceRecoveryTaskConsumerWALLockOwnerMalformedV1},
+		{name: "extra trailing newline", metadata: "pid=42\n\n", want: ResourceRecoveryTaskConsumerWALLockOwnerMalformedV1},
 		{name: "invalid pid", metadata: "pid=0\n", want: ResourceRecoveryTaskConsumerWALLockOwnerMalformedV1},
 	}
 	for _, tt := range tests {
