@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"context"
 	"encoding/json"
 	"errors"
@@ -23,8 +24,23 @@ func testWALRotationIntentV1(t *testing.T, directories ...string) ResourceRecove
 		dir = t.TempDir()
 	}
 	data := encodeWALRecoveryFramesForTest(t, ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 11, Payload: []byte("eleven")})
-	sealed, err := WriteSealedResourceRecoveryTaskConsumerWALSegmentV1(dir, "active-1", "active-1.wal", data)
+	frames, consumed, err := DecodeResourceRecoveryTaskConsumerWALFramesV1(data)
 	if err != nil { t.Fatal(err) }
+	if consumed != len(data) || len(frames) == 0 { t.Fatal("test WAL segment fixture is incomplete") }
+	// This helper builds protocol fixtures, not a segment durability test.
+	// Avoid a real directory fsync here so tests that inject intent-directory
+	// open/sync failures do not block in unrelated fixture setup on Windows.
+	if err := os.WriteFile(filepath.Join(dir, "active-1.wal"), data, 0600); err != nil { t.Fatal(err) }
+	sealed := ResourceRecoveryTaskConsumerWALSegmentV1{
+		ID: "active-1", FileName: "active-1.wal",
+		FirstSequence: frames[0].Sequence, LastSequence: frames[len(frames)-1].Sequence,
+		FrameCount: uint64(len(frames)), ByteSize: uint64(len(data)),
+		SHA256: sha256.Sum256(data), SealedAt: time.Now().UTC(),
+	}
+	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(ResourceRecoveryTaskConsumerWALManifestV1{
+		Version: resourceRecoveryTaskConsumerWALManifestVersionV1,
+		Segments: []ResourceRecoveryTaskConsumerWALSegmentV1{sealed},
+	}); err != nil { t.Fatal(err) }
 	now := time.Now().UTC()
 	return ResourceRecoveryTaskConsumerWALRotationIntentV1{
 		Version: resourceRecoveryTaskConsumerWALRotationIntentVersionV1,
