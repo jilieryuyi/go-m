@@ -122,7 +122,6 @@ func (noOpWALRotationIntentDirectoryForTestV1) Close() error { return nil }
 
 func committedTokenBoundRotationForCleanupTestV1(t *testing.T, dir string) (*FileResourceRecoveryTaskConsumerWALManifestStoreV1, ResourceRecoveryTaskConsumerWALRotationIntentV1, ResourceRecoveryTaskConsumerWALManifestV1) {
 	t.Helper()
-	ctx := context.Background()
 	// Start from the canonical empty manifest value rather than opening and
 	// locking a store merely to read its just-initialized contents. This
 	// fixture tests cleanup behavior, not manifest initialization/CAS.
