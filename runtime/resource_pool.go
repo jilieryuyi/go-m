@@ -798,6 +798,12 @@ func (p *ResourcePool) Close(ctx context.Context) error {
 	}
 	p.closed = true
 	entries := make([]*resourcePoolEntry, 0, len(p.entries))
+	// Track entries skipped because a lease or lifecycle operation was still
+	// active. If one of those entries becomes cleanup-failed concurrently,
+	// Close must report Busy: that failure was not part of this Close pass.
+	// A cleanup failure produced by this pass is already returned directly
+	// and must not be mislabeled Busy (which would trigger manager retries).
+	skippedEntries := make(map[*resourcePoolEntry]struct{})
 	var invalidEntries []error
 	for key, entry := range p.entries {
 		if entry == nil {
@@ -814,6 +820,7 @@ func (p *ResourcePool) Close(ctx context.Context) error {
 		// dependency. Close every currently idle entry instead of letting
 		// one leased entry prevent unrelated cleanup in the same pool.
 		if entry.refs != 0 || entry.creating || entry.releasing {
+			skippedEntries[entry] = struct{}{}
 			continue
 		}
 		from := resourcePoolEntryState(entry)
@@ -886,9 +893,18 @@ func (p *ResourcePool) Close(ctx context.Context) error {
 		// A concurrent final lease release may fail after this Close pass
 		// skipped the still-leased or already-releasing entry. Treat the
 		// resulting failed cleanup as unfinished shutdown work, not success.
-		if entry.refs != 0 || entry.creating || entry.releasing || entry.failed != nil {
+		if entry.refs != 0 || entry.creating || entry.releasing {
 			busy = true
 			break
+		}
+		if entry.failed != nil {
+			if _, skipped := skippedEntries[entry]; skipped {
+				busy = true
+				break
+			}
+			// Cleanup failures attempted by this Close pass are already
+			// present in failures. Returning Busy as well would make callers
+			// mistake a completed failed callback for in-flight work.
 		}
 	}
 	p.mu.Unlock()
