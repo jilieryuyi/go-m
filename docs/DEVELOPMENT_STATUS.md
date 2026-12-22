@@ -2641,3 +2641,12 @@
 - The active reader remains represented by a real on-disk lease marker; rotation contention remains represented by the lock pathname. Both checks assert the ownership sidecar is preserved.
 - ResourceManager and ResourcePool failures still do not match current main source. Exact-HEAD test execution remains pending; Go/gofmt unavailable here. CI ignored.
 - P10-2797: 2/4 checkpoints complete (50%).
+
+
+## 2026-12-22 — P10-2810 ResourceManager fixture correction and anchored WAL timeout triage
+
+- Current main before this update contained a contradictory `later-resource` fixture: its cleanup callback always returned nil, while the setup loop required every initial `Release` to return an error. Corrected the callback in the existing `runtime/resource_manager_test.go` to fail deterministically on its first call and succeed during `RetryFailedCleanups`; updated the exact call-count expectation from one to two. Commit: `cab76ecf658fb5f6808b438d1de6473bde0de6a0`.
+- Confirmed the close-racing test and production implementation are both present on main. `ResourceManager.Close` publishes `closed` under `m.mu`; `Stats` refreshes the flag after pool-stat collection, so the stale snapshot window addressed by the earlier lifecycle fix is closed. No additional production synchronization change made.
+- Located the reported WAL test in `runtime/resource_scheduler_consumer_coordination_wal_retention_executor_v1_test.go`. It is a substantial end-to-end scenario with two retention executions, durable file-backed coordination and manifest stores, multiple restart reconstructions, and anchored suffix proof verification. The supplied truncated timeout stack does not identify the blocked operation. Keep its durability and restart assertions intact until an isolated full stack identifies the bottleneck.
+- No local Go runner is available in this GitHub editing session; gofmt and focused/full Go tests were not executed. No pass is claimed. CI results intentionally ignored.
+- P10-2810: 4/6 checkpoints complete (67%); fixture correction committed, WAL timeout localization and executable validation pending.
