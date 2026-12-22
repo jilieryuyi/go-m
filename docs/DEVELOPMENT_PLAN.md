@@ -4309,3 +4309,12 @@
 - [ ] Run `TestRetireCompletedWALRotationCleanupV1ConvergesAcrossProcesses` alone with a 30s timeout. Its child-process readiness barrier and OS-backed lock acquisition need an isolated run; the supplied 10s timeout excerpt omits the test goroutine and does not show whether child startup, lock acquisition, or directory sync is delayed.
 - [ ] Run the complete requested test suite and record all 14 failure names. CI remains ignored.
 - Status: OnGroup callback contract and lazy-field forcing test corrected; WAL cross-process timeout remains unlocalized (3/6, 50%).
+
+## P10-2878 — Support global grouping with an empty key list (2026-12-22)
+
+- [x] Remove the invalid non-empty-key restriction from blocking `Table.Group`, lazy `Table.Group`, and local streaming grouping. M permits an empty key list to request one global group; the existing grouping engine already compares zero-length key tuples as equal and retains one bucket for all input rows.
+- [x] Keep schema validation, aggregation validation, cancellation, row/byte accounting, and the lazy execution boundary unchanged.
+- [ ] Run `TestMSourceTableViewOnGroupPreservesEmptyKeyList`, `TestMSourceTableViewOnGroupReceivesAggregationDescriptors`, and the full Table.Group test group on Windows.
+- [ ] Run `TestWALRotationIntentRetirementV1UsesLifecycleFences` alone with `-timeout 30s` and capture the complete stack if it still blocks. The supplied stack contains only the alarm goroutine and goroutine 1; it cannot identify which lifecycle-lock acquisition is waiting.
+- [ ] Run the complete requested test suite and record all 13 failure names. CI remains ignored.
+- Status: empty-key grouping restriction removed at all three execution entry points; OnGroup descriptor behavior and WAL lifecycle timeout still require focused verification (2/5, 40%).

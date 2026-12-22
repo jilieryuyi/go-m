@@ -1673,7 +1673,6 @@ func tableGroupKeysEqual(left, right []Value, comparer Value, context *Evaluatio
 func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggregations []TableAggregation, kind GroupKind, stats *TableExecutionStats, comparer ...Value) (result *Table, resultErr error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
-	if len(keys) == 0 { return nil, fmt.Errorf("Table.Group requires at least one key column") }
 	if kind != GroupKindGlobal && kind != GroupKindLocal { return nil, fmt.Errorf("unsupported group kind %d", kind) }
 	materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
 	if err != nil { return nil, err }

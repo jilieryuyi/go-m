@@ -186,7 +186,6 @@ func (t *Table) GroupLazyWithComparerAndContext(context *EvaluationContext, keys
 		return nil, fmt.Errorf("Table.Group comparer must be a function or null")
 	}
 	if t == nil { return nil, fmt.Errorf("nil table") }
-	if len(keys) == 0 { return nil, fmt.Errorf("Table.Group requires at least one key column") }
 	if kind != GroupKindGlobal && kind != GroupKindLocal { return nil, fmt.Errorf("unsupported group kind %d", kind) }
 	columns := make([]TableColumn, 0, len(keys)+len(aggregations))
 	seen := make(map[string]struct{}, len(keys)+len(aggregations))
@@ -292,7 +291,6 @@ func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys 
 	if err := reserveTableColumnsSchema(staging, t.columns, "Table.GroupLocalStreaming input schema snapshot"); err != nil { return nil, err }
 	inputColumns := t.Columns()
 	if err := context.HostContext().Err(); err != nil { return nil, err }
-	if len(keys) == 0 { return nil, fmt.Errorf("Table.Group requires at least one key column") }
 	seen := make(map[string]struct{}, len(keys)+len(aggregations))
 	for _, key := range keys {
 		if tableColumnIndex(inputColumns, key) < 0 { return nil, fmt.Errorf("unknown group key column %q", key) }
