@@ -1752,3 +1752,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Updated only `TestRunWALRotationCleanupV1RejectsSidecarReappearingAfterRemoval` to use a no-op directory sync test seam. The test remains focused on rejecting a reappeared sidecar; production durability and directory-sync tests continue through the real executor path.
 - Rechecked the reported Close test: current `Close` sets `m.closed = true` under `m.mu` before either normal shutdown processing or contention return. The reported assertion that Close returned before publishing closed state is still not explained by current remote `main`; no speculative change made. Need the exact local HEAD SHA to reconcile this discrepancy.
 - Progress: ResourceManager nested cleanup retry ordering fixed in source; WAL sidecar replay fixture isolated from unrelated directory-fsync latency. Go tests and gofmt were not run in this session; no pass is claimed. CI ignored.
+
+
+### P10-2804 follow-up — preserve first failure while containing nested retries
+
+- Refined the dependency cleanup fix after tracing the nested test's required sequence: the failing leaf gets one immediate retry, but the original failure remains observable even if that retry succeeds. A tagged dependency-cleanup error prevents the parent level from immediately retrying an ancestor and consuming the next recovery attempt in the same Release call.
+- A later explicit parent RetryCleanup retries the retained ancestor callback; already-cleaned ancestor callbacks are not repeated, and the leaf lease's cached result is reconciled against the exact original pool entry.
+- This preserves the test's intended call ordering: root and middle cleanup once; leaf cleanup may be attempted twice during the first release and again during explicit recovery.
