@@ -3150,3 +3150,14 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - P10-2960 progress: recurrence classification 1/1 (100%); environment remediation 0/1; exact full-suite verification 0/1. The previously requested PowerShell volume and temp-directory diagnostics remain unavailable, so the effective location of Go's `$WORK` directory and its free capacity are still unverified.
 - Required next action remains to provide, from the same PowerShell session used for testing: `Get-PSDrive -PSProvider FileSystem`, the values of `$env:TEMP`, `$env:TMP`, `$env:GOTMPDIR`, and `go env GOCACHE GOTMPDIR`. Then move Go temporary work to a confirmed roomy volume, verify the effective path, and rerun the exact full-suite command. A serial `-p 1` run can reduce concurrent peak usage but cannot compensate for insufficient total free space.
 - M callback replay and WAL cleanup investigations remain pending until a full build/test run is possible. Keep related tests in their existing module test files.
+
+
+
+## 2026-12-22 — P10-2961: semantic/automation/runtime disk-full recurrence
+
+- The latest full-suite attempt again fails while creating build outputs on Windows: linker output for `semantic.test.exe` and `automation.test.exe` cannot be extended, and the runtime compiler archive under `$WORK` cannot be written. Each failure explicitly reports insufficient disk space.
+- Semantic and runtime failures recur, while the second linker failure moves between packages (automation this time). This is consistent with shared Go temporary/build-volume exhaustion; it does not establish a semantic or automation source defect. Partial passing semantic tests do not imply the full command passed.
+- No source or test code changed; no assertions were weakened; no new test file was created. CI results ignored as requested.
+- P10-2961 progress: recurrence classification 1/1 (100%); environment remediation 0/1; exact full-suite verification 0/1. The requested PowerShell disk-space and effective temp-path output has still not been supplied.
+- Required unblocker: provide output from the same PowerShell session used for testing for `Get-PSDrive -PSProvider FileSystem`, `$env:TEMP`, `$env:TMP`, `$env:GOTMPDIR`, and `go env GOCACHE GOTMPDIR`. After confirming a volume with adequate free capacity, move Go's temporary work there and verify the effective path before rerunning `go test ./... -count=1 -v -timeout 10s`. `-p 1` is only a peak-concurrency diagnostic, not a substitute for free disk space.
+- M callback replay and WAL cleanup remain pending behind this environment blocker. Keep related tests in their existing module test files.
