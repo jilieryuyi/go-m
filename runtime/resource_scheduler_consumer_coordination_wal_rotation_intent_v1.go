@@ -345,7 +345,11 @@ func clearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(
 	if ctx == nil { return fmt.Errorf("nil WAL rotation intent context") }
 	if err := ctx.Err(); err != nil { return err }
 	if store == nil { return fmt.Errorf("nil WAL manifest store") }
-	intent, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory)
+	loadIntent := ops.loadIntent
+	if loadIntent == nil {
+		loadIntent = LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1
+	}
+	intent, err := loadIntent(ctx, directory)
 	if errors.Is(err, os.ErrNotExist) { return nil }
 	if err != nil { return err }
 	if intent.Phase != ResourceRecoveryTaskConsumerWALRotationCommittedV1 { return fmt.Errorf("cannot clear an uncommitted WAL rotation intent") }
