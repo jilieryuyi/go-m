@@ -114,7 +114,7 @@ func TestMSourceExecutesTransformFilterProjectDistinctEndToEnd(t *testing.T) {
 	}
 	plan := result.Plan()
 	if plan.Operation != "Distinct" || len(plan.Children) != 1 ||
-		plan.Children[0].Operation != "Project" ||
+		plan.Children[0].Operation != "SelectColumns" ||
 		len(plan.Children[0].Children) != 1 ||
 		plan.Children[0].Children[0].Operation != "Filter" ||
 		len(plan.Children[0].Children[0].Children) != 1 ||
