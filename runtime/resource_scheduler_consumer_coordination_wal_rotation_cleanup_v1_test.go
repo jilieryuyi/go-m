@@ -386,7 +386,7 @@ func TestRunWALRotationCleanupV1HonorsLifecycleReadersAndRotationLock(t *testing
 	if err := os.WriteFile(readerPath, []byte("pid=fixture\\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	err = RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store)
+	err = runWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, store)
 	if !errors.Is(err, ErrResourceRecoveryTaskConsumerWALActiveReadersV1) {
 		t.Fatalf("cleanup ignored active reader: %v", err)
 	}
@@ -406,7 +406,7 @@ func TestRunWALRotationCleanupV1HonorsLifecycleReadersAndRotationLock(t *testing
 	if err := os.WriteFile(lockPath, []byte("pid=fixture\\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	err = RunFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, store)
+	err = runWALRotationCleanupWithoutDirectorySyncForTestV1(ctx, dir, store)
 	if !errors.Is(err, os.ErrExist) {
 		t.Fatalf("cleanup bypassed rotation lock: %v", err)
 	}
