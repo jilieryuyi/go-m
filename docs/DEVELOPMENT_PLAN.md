@@ -5199,6 +5199,10 @@
 
 
 ## P10-2956 — Windows test-linker disk-space failure triage (2026-12-22)
+- [x] Record the newest failure's explicit temporary path: Go cannot write `C:\\cygwin64\\tmp\\go-build4073001052\\b149\\_testmain.go` because the disk is full. This identifies the exhausted filesystem as the Cygwin temporary volume (`C:\\cygwin64\\tmp`), rather than merely inferring the location from the generic `$WORK` placeholder.
+- [ ] Inspect and reclaim space on the C: volume specifically, or redirect `TMP` and `TEMP` to a different volume with sufficient free space before rerunning. Confirm the effective path with PowerShell and Go's `TMPDIR`/Windows temp environment; avoid deleting active `go-build*` directories while Go processes are running.
+- [ ] Rerun `go test ./... -count=1 -v -timeout 10s` after the temp-volume issue is resolved; review the complete output and then resume code-level failures.
+
 - [x] Record the repeated full-suite failure: linker cannot extend `semantic.test.exe` while compiler cannot write `runtime`'s `_pkg_.a`; the log also contains individual passing semantic tests, but the overall command remains failed. These failures affect multiple packages and both compiler/linker output stages, consistent with the same exhausted Go temporary-work volume.
 - [ ] Once the storage issue is actually remediated, rerun the exact full-suite command and review the complete, untruncated output; do not infer suite success from partial PASS lines.
 
