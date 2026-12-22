@@ -3062,3 +3062,8 @@ No local Go execution or gofmt was available; focused and full Windows tests rem
 ## 2026-12-22 — P10-2956 Windows linker disk-space failure
 
 The latest supplied `go test ./... -count=1 -v -timeout 10s` output fails at the Windows link stage: `link.exe: resize output file failed: truncate $WORK\\b149\\runtime.test.exe: There is not enough space on the disk.` This is insufficient storage on the volume backing Go's temporary work directory, not a source compilation error, vet finding, or failing test assertion. No production/test code was changed for this report. The P10-2956 plan records the storage recovery and exact-command rerun as pending. Existing M callback replay and WAL timeout work remains unresolved and must not be treated as validated by this run. CI results ignored.
+
+
+## 2026-12-22 — P10-2956 follow-up: compiler temporary output also blocked
+
+The newest report fails earlier than the prior linker error: the Go compiler cannot write `$WORK\\b150\\_pkg_.a` because the disk is full. Combined with the earlier failure to create `runtime.test.exe`, both compiler and linker are unable to write into the Go temporary build workspace. This reinforces a shared storage-capacity blocker; it does not identify a source-level compile/vet defect. P10-2956 remains open: inspect free space for TEMP/TMP and the Go build cache, reclaim safe space, then rerun the exact command. No code or tests changed. Prior M callback and WAL issues remain unresolved; CI ignored.
