@@ -4805,3 +4805,13 @@
 - [ ] Diagnose `TestWALManifestV1RejectsDuplicateJSONKeysBeforeCanonicalDecode/duplicate_generation` timeout. The test's `Load(context.Background())` can wait indefinitely if the lock directory remains contended; obtain the complete active test goroutine stack and determine whether the stall is lock acquisition/release or file read/duplicate-key parsing. Do not bypass locking or weaken duplicate-key rejection.
 - [ ] Run the Group, TransformColumns, and WAL focused tests, then Windows `go test ./... -count=1 -v -timeout 10s`. This GitHub-only session cannot execute Go tests; no passing result is claimed. Ignore CI.
 - Status: Group production fix committed; runtime verification pending. Keep regression tests in existing module test files.
+
+## P10-2922 — Cover local streaming Group callback boundary; continue TransformColumns and WAL retention diagnosis (2026-12-22)
+
+- [x] Correct the scope of P10-2921: the failing M `Table.Group` path uses `localGroupStreamingIterator.prepareGroupResult`, not only the eager `groupMaterializedWithStatsAndResume` helper. The prior fix did not cover the active streaming implementation.
+- [x] Defer post-callback cancellation in `localGroupStreamingIterator.prepareGroupResult` until the successful aggregation value is saved to `pendingAggregationValue`. A canceled callback that returned successfully is now retained for retry in this path as well.
+- [ ] Verify the nested Join/Expand/Filter/Group test reaches aggregate callback count 1 after retry.
+- [ ] TransformColumns remains unresolved: the iterator currently commits `field.Value` and `fieldIndex` before returning cancellation, while the validating wrapper preserves transient child errors. Trace the concrete M invocation/iterator construction path and add a focused assertion to determine where iterator state is lost; do not add another redundant deferral without locating that boundary.
+- [ ] WAL retention `second unlink` still times out in the restart retry portion of `TestWALRetentionFinalizeV1RecoversInjectedUnlinkAndDirectorySyncFailures`. The supplied stack is truncated before the active test goroutine. Capture the full Windows stack before changing lock or unlink behavior; do not bypass finalization locks or alter durability checks.
+- [ ] Run focused Group, TransformColumns, and WAL retention tests, then Windows `go test ./... -count=1 -v -timeout 10s`. No local Go execution is available in this GitHub-only session; no passing result is claimed. Ignore CI.
+- Status: local streaming Group path updated; runtime verification pending. Keep tests in existing module test files.
