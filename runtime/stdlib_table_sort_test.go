@@ -158,7 +158,7 @@ func TestStandardLibraryTableSortAcceptsOptionalDefaultComparer(t *testing.T) {
 	if !found {
 		t.Fatal("sorted row is missing id field")
 	}
-	if got, _ := first.Number(); got.Int64() != 2 { t.Fatalf("first sorted id=%s, want 2", got.RatString()) }
+	if got, _ := first.Number(); got.RatString() != "2" { t.Fatalf("first sorted id=%s, want 2", got.RatString()) }
 }
 
 func TestStandardLibraryTableSortNullBeforeScalarValues(t *testing.T) {

@@ -1527,3 +1527,9 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 
 - Updated the existing Table.Sort test to consume the two return values from `Value.Field` and explicitly assert that the `id` field exists before checking its value.
 - No new test files and no production code changes. Local formatting/test validation remains pending; CI results are excluded.
+
+
+## 2026-12-22 — P10-2733 numeric test assertion alignment
+
+- Updated the existing Table.Sort test to assert `RatString() == "2"`, matching the `*big.Rat` API returned by `Value.Number()`.
+- No new files or production behavior changes. Local test execution remains pending; CI results are excluded.

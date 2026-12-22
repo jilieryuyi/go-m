@@ -2057,3 +2057,9 @@
 
 - Fixed the latest reported assignment mismatch: `Value.Field` returns `(Value, bool)`, not three values. The test now checks field presence and then validates the sorted ID.
 - Change stays in the existing Table.Sort test file; no new test file or production behavior change. Local Go test execution is not available through this GitHub editing session; no pass is claimed. CI status is intentionally ignored.
+
+
+## 2026-12-22 — P10-2733 Table.Sort rational assertion repair
+
+- Fixed the latest compile error: `Number()` returns `*big.Rat`, which has no `Int64` method. The existing Table.Sort test now compares the exact rational string to `"2"`.
+- No new test file or production change. Local Go tests were not executed in this GitHub editing session; no passing result is claimed. CI is intentionally ignored.

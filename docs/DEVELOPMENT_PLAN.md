@@ -3207,3 +3207,10 @@
 - [x] Assert the sorted row actually contains the requested `id` field before checking its value.
 - [ ] Run gofmt and `go test ./... -count=1 -v -timeout 10s` locally; investigate any subsequent errors. CI results remain excluded by request.
 - Status: reported compile error corrected in source; local execution remains pending.
+
+
+## P10-2733 — Fix rational number assertion in Table.Sort test (2026-12-22)
+
+- [x] Replace the unsupported `(*big.Rat).Int64()` call with an exact `RatString() == "2"` assertion.
+- [ ] Run gofmt and the full reported Go test command locally; investigate any subsequent failures. CI results remain excluded by request.
+- Status: reported compile error corrected in the existing Table.Sort test; local execution remains pending.
