@@ -4263,3 +4263,5 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Source/test changes committed 3/3; verified fixes 0/3; local verification 0/5.
 
 - Strengthened `TestTransformRowsSerializesConcurrentTerminalCleanupRetries` to wait for the second caller to register as a generator waiter before releasing the first Close attempt; this prevents the test from accidentally becoming sequential under scheduler variation. Commit: `582dd40c71bf8a0950b376dc86fc32363522c3b2`.
+
+- Nested cleanup deferral now also retains a cleanup-state probe error instead of silently ignoring it (`86fd1ca1589abb0f251614bc81b730e80b683ac5`).
