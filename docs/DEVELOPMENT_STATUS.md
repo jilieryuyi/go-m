@@ -3840,3 +3840,12 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Test commit: `c2d8bc73aea701d464eead4b4cf8fc37c12e4a8a`. Development-plan commit: `e622b1486e1615b4b45c8aeec37c1c8d4cccff8c`.
 - Local Go execution, gofmt, vet and race checks are unavailable in this GitHub-only editing session. No test pass is claimed; CI ignored.
 - P10-3104: diagnosis and fixture correction complete; execution verification pending (0/4).
+
+
+## 2026-12-25 — P10-3105 Table.Combine intermediate EOF cleanup retry
+
+- The child table's public iterator is a `validatingTableIterator`. On EOF it closes its own child; when that close is retryable, the wrapper returns the cleanup error while retaining the child handle. Combine previously classified this as a normal Next failure and called `finish`, which incorrectly populated `terminalErr` and performed cleanup through the generic terminal path.
+- Updated `runtime/table_combine.go` to recognize an iterator that explicitly reports pending cleanup after Next returns an error. Combine now remains logically closed without setting a terminal execution error, makes one further cleanup attempt, preserves any still-pending child ownership for a later explicit Close, and releases its table/schema references. Errors without pending cleanup retain the previous terminal behavior.
+- Production commits: `f113b0a1c1b79bdad39ba5be3cd35d54c22e6139`, `6c29adf86f8e3944959f8f20241de54c83bf814b`, and final predicate correction `c3c623955ce4b41c0cc814b442b47556800b04c1`. Plan commit: `911a523b759817cd059b9a7eecbd0833a87106a1`.
+- Reused `runtime/table_combine_test.go`; no new test file. Local Go execution, gofmt, vet and race checks are unavailable in this GitHub-only editing session. No test pass is claimed; CI ignored.
+- P10-3105: diagnosis and production correction complete; execution verification pending (0/4).
