@@ -4334,3 +4334,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - ReverseRowsLazy now reads a source row before admitting its retained slot, refunds the source row reservation and nested transient schema caches, then reserves the reverse-buffer slot. A row whose slot cannot be admitted remains pending for a fresh-context retry. Commit `9b22459721cb789294e3716148929275af4b3b4a`.
 - A validating iterator now releases nested transient caches when its own schema-index reservation fails, preventing a retryable schema-budget error from leaving the child cache charged. Commit `8f5978a373b7dc4c20554d372071d7a9892e9c51`.
 - Verification: not run locally. Focused tests 0/3, runtime package 0/1, full suite 0/1. CI ignored.
+
+
+### P10-3203 — projection/reorder/reverse budget regressions (2026-12-25)
+
+- Lazy-source `SelectColumnsWithContext` now materializes an owned input snapshot, applies the eager projection, and releases the temporary snapshot reservation; this retains the output snapshot's schema and row-validation charges rather than only a lazy output schema charge. Commits: `8dbd31ed0f17aeb09c0920e4ea9c90016c07b6cb`, `5556525391b6e37b5a29ec915fd7207c1dd00eac`.
+- `Table.ReorderColumns` now reads list items by index after reserving only the column-name vector, avoiding the oversized temporary backing-array charge from `ListWithContext`. Commit: `8a0fef781c56501546dd0727bcc03dc3d80a77f5`.
+- ReverseRowsLazy now detects known exhaustion in slice-backed iterator chains after consuming the final row and avoids a redundant EOF read that would recreate a schema cache after the reverse buffer consumes the full budget. Commit: `fcaa080331418f088cee600458966314a3bfa8ed`.
+- Verification: not run locally. Focused tests 0/3, runtime package 0/1, full suite 0/1. CI ignored.
