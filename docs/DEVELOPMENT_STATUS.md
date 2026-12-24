@@ -4290,3 +4290,12 @@ The reported `undefined: tableIteratorCloseAttempted` compile error was caused b
 ### P10-3188 — iterator close probe symbol (2026-12-25)
 
 The previous report repeated `undefined: tableIteratorCloseAttempted` even though the package-level helper existed in the fetched `main` source. Renamed the free function and call site to `hasTableIteratorCloseAttempted` (`508ea2447cc0917cb6ea03243c51d054f674a6ba`). Latest GitHub `main` content was re-fetched and confirms both declaration and call use the new name. Compilation remains unverified locally; CI ignored.
+
+
+### P10-3198 — local checkout reconciliation and Table verification gate (2026-12-25)
+
+- Read the mandatory repository development rules and confirmed the current workflow constraints.
+- Fetched the complete remote `runtime/table_iterator.go`; its blob is `61d986631ee73da468a5d5eb3e1726dcb0060da6`. The reported `releasePendingSourceRow`, `pendingSourceRowOwned`, and `pendingSourceRowReleaseErr` identifiers do not occur in the `projectFilterTableIterator` block. The previously attributed commit `a9c6cd7f` is an empty commit, so it is not a source fix.
+- P10-3189 work is carried forward as committed but unverified. No speculative production patch was made against diagnostics that do not match the fetched remote source.
+- Next required input is the failing checkout's `git rev-parse HEAD`, `git status --short`, and `git diff -- runtime/table_iterator.go runtime/table_expand_table_column_pending_close_test.go`. Then synchronize with remote main and run focused Table tests, Runtime tests, and the full non-CI suite.
+- Progress: triage/source reconciliation 3/3 (100%); local checkout identity 0/1; local verification 0/4. No Go command or gofmt was executed in this session. CI results are ignored.
