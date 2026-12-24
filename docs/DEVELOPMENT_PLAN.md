@@ -8055,3 +8055,14 @@
 - [ ] 本地同步最新 main 后执行该端到端回归、P10-3274 Close retry 回归、NestedJoin/ExpandTableColumn transient/cancel/Close retry、ExpandListColumn lifecycle/EOF/Close retry tests。
 - [ ] focused 通过后执行 go test ./runtime 和完整非 CI go test ./... -json -timeout=300s；忽略 CI。
 - Status: 静态 owner 链审查完成，未发现新的确定生产缺陷；端到端回归已提交，Go 验证待本地执行。
+
+
+### P10-3305 — Join lazy projection regression reproduction and validation (2026-12-25)
+
+- [x] 核对 main HEAD：2770913c518635fefa70588e1b9db890d64a60d2，确认 P10-3303 的 Join lazy-record 修复与二次正规化 marker 均已提交。
+- [x] 记录用户最新非 CI 全量测试报告：go test ./... -json -timeout=300s 超过约 5m15s 后退出 1，汇总 261 个失败用例；该聚合结果不足以区分真实断言失败、测试级超时及后续级联失败，不能据此归因于单一 Join 根因。CI 结果忽略。
+- [ ] 在精确 main HEAD 上单独重跑 P10-3303 三个 Join lazy projection 回归，保存每个测试完整输出与首个失败断言。
+- [ ] 若专项通过，运行 Join/Outer/Semi/Anti、Project/Filter、validating iterator 与 reservation accounting 回归，确认 marker 不绕过必要 schema 校验、row/byte budget 或清理责任。
+- [ ] 若专项失败，沿实际 thunk 调用栈定位，不根据全量汇总猜测；优先复用 runtime/table_join_filter_project_retry_test.go 和现有 Join 测试文件。
+- [ ] 专项与相邻回归通过后再执行 go test ./runtime 及完整非 CI go test ./... -json -timeout=300s；分别记录实际结果。CI 忽略。
+- Status: 2/6 checkpoints complete (33%). 当前仅完成 HEAD 与报告核对；本轮环境仅能通过 GitHub 文件 API 读写，不能执行 Go/gofmt，因此不声称测试通过。
