@@ -2854,3 +2854,15 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [x] Release iterator-local schema indexes at the owned-row consumption boundary.
 - [ ] Run the focused composed Expand retry test and the ExpandRecord/ExpandList/ExpandTable iterator ownership and cleanup regression set.
 - Status: 2/3 checkpoints complete (67%). Production change committed; Go test execution is not available in this GitHub-only environment, so no test pass is claimed. CI ignored as requested.
+
+
+### P10-3297 — Condition Window predicate transient-error classification（2026-12-25）
+
+- Failure: `TestConditionWindowResumesPredicateAfterTransientError` expected the first `Next` to return `context.Canceled`, but received `ErrTablePredicateInterrupted` at row 0.
+- Root cause: `conditionTableIterator.Next` classified every transient error returned by `invokeHostFunction` as an ambiguous callback outcome. That conflated a predicate explicitly returning `context.Canceled` while the host context remained live with a callback that canceled its host context during execution.
+- Fix: when a predicate returns a transient error, inspect the host context. If the context is still live, return the original transient error and preserve the pending row so the predicate can be retried. If the host context itself was canceled during the callback, preserve the existing terminal `ErrTablePredicateInterrupted` behavior to avoid replaying an invocation with an ambiguous side-effect outcome.
+- Compatibility: retain `TestConditionIteratorDoesNotReplayPredicateInterruptedByCancellation` and `TestConditionIteratorResumesFromCompletedPredicateResult` semantics; no test assertions weakened and no new test file created.
+- [x] Separate explicit callback-returned transient errors from cancellation of the host context during callback execution.
+- [x] Preserve pending row on a retryable callback-returned error.
+- [ ] Run `TestConditionWindowResumesPredicateAfterTransientError`, `TestConditionIteratorDoesNotReplayPredicateInterruptedByCancellation`, `TestConditionIteratorResumesFromCompletedPredicateResult`, and condition/window boundary regressions.
+- Status: 2/3 checkpoints complete (67%). Production change committed; Go tests are not executable in this GitHub-only environment, so no pass is claimed. CI ignored as requested.
