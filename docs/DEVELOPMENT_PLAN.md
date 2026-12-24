@@ -7476,3 +7476,12 @@
 - [ ] 请在包含最新 `main` HEAD `614ad294a4f1377c2bdbde4392569dee5dd814c2` 的工作树重新运行 focused tests；记录实际 HEAD SHA 和完整失败文本。
 - [ ] 只有在最新源码复现后，继续修改相应实现；不要根据旧版本断言反向修改已更新的测试或放宽预算契约。
 - Status: 本轮报告与当前 `main` 测试源码不一致，暂不能作为最新实现的回归结果；当前实现未获得本地执行验证。
+
+
+### P10-3228 follow-up：Table.Combine 编译错误与当前 main 源码核对 (2026-12-25)
+
+- [x] 重新从 `main` 获取 `runtime/table_combine.go`，确认 `tableCombine` 在列表物化分支前声明了函数级 `var err error`，后续 `ListWithContext`、`textList`、`tableColumnsFromTypeValue` 及 `NewTable` 的赋值均处于该变量作用域。
+- [x] 确认用户报告的 6 处 `undefined: err` 对应的直接缺陷在当前远端源码中已不存在；本轮没有重复改写实现，避免覆盖已有修复。
+- [x] 核对同模块已有测试集中在 `runtime/table_combine_lifecycle_test.go`，无需新增测试文件。
+- [ ] 在同步到最新 `main` 的本地工作树运行 `go test ./runtime -run '^Test.*Combine' -count=1`，再运行 `go test ./... -json -timeout=300s`；记录实际 HEAD 与输出。CI 结果忽略。
+- Status: 远端源码编译错误核对 3/3；本地 focused/全量测试 0/2。当前 GitHub 源码读取不能替代 Go 编译执行，未宣称测试通过。
