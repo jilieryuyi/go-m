@@ -6859,7 +6859,7 @@
 
 ## P10-3161 — TransformColumnNames plan-workspace publication budget (2026-12-25)
 
-- [x] Trace the 384-byte difference to charges already present in the caller context from invoking the name-generator callback; the aggregate context balance includes callback execution as well as the retained plan.
+- [x] Identify that the aggregate context balance is not a plan-only metric: it includes charges incurred while invoking the name-generator callback in the same evaluation context. Isolate that callback baseline before asserting operator-retained allocations.
 - [x] Update TestTransformColumnNamesRetainsPlanWorkspaceOnlyAfterPublication to measure the same generator's invocation charge independently through invokeMFunctionWithBudgetedArg, then assert the transform adds exactly 160 bytes of plan workspace, 96 bytes of lineage workspace, and 48 bytes of retained output schema.
 - [x] Keep the publication assertion exact and avoid treating callback evaluation charges as leaked plan workspace; retain the existing rollback-on-callback-failure test.
 - [ ] Run focused TransformColumnNames budget/publication tests and adjacent transform-column-name tests, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
