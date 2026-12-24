@@ -3630,3 +3630,11 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Reused `TestStreamJoinBuildSnapshotReservationTransfersAcrossRetry`, including its exact-once callback assertion and reservation ownership checks. No new test file.
 - Focused/adjacent/Runtime Go tests, gofmt, vet and race were not executed in this GitHub-only session; no pass claimed. CI ignored.
 - Production commit: bbf4845500e4f8e9ab99c19a2acf9e3d9ff96a9f; plan commit: b3981e8728e7e570d46209846b74672474a30553. Verification pending.
+
+
+## 2026-12-24 — P10-3070 Join cleanup diagnostic fixture isolation
+
+- Corrected the reservation-close regression fixture. The equality and output reservations previously shared an EvaluationContext, so the test's `releaseBytes(16)` fault injection could consume equality-owned aggregate accounting and still leave enough bytes for the output refund. The output reservation now uses an independent EvaluationContext; fault injection and restoration affect only that ledger, while equality cleanup retains its own budget.
+- Production Join Close aggregation was left unchanged; the test now independently exercises simultaneous equality-cleanup and output-refund failures, followed by successful refund recovery.
+- Reused `TestStreamJoinCachesEqualityRetryDiagnosticAcrossOutputReservationRecovery`; no new test file. Go tests, gofmt, vet and race were not executed in this GitHub-only session; no pass claimed. CI ignored.
+- Test commit: 9cc2821f7e3fadaf4b82ec267e2660c87c49e70c; plan commit: 311719260c65d10c065498d742998761a6aa4a28. Verification pending.
