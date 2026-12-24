@@ -434,7 +434,7 @@ func (it *filterThenProjectDistinctTableIterator) closedNextResult(context *Eval
 	// result; only an ordinary explicit Close turns subsequent Next calls into
 	// clean exhaustion.
 	if it.terminalErr != nil {
-		return joinTableIteratorCloseErrors(it.terminalErr, it.closeErr, it.pendingChildErr)
+		return joinTableIteratorCloseErrors(it.terminalErr, it.closedResultErr)
 	}
 	if context != nil {
 		return context.HostContext().Err()
@@ -460,6 +460,6 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 	// Retry the nested Distinct reservation refund without closing upstream twice.
 	resourceErr := it.distinct.releaseState()
-	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr)
+	aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
