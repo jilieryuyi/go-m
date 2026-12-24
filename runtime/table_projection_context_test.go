@@ -68,9 +68,18 @@ func TestLazyColumnAdaptersReleaseTemporaryInputSnapshot(t *testing.T) {
 	for _, operation := range operations {
 		t.Run(operation.name, func(t *testing.T) {
 			ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+			factory := source.iteratorFactory
+			if factory == nil { t.Fatal("blocking lazy source has no iterator factory") }
+			sourceOpened := false
+			source.iteratorFactory = func() (TableRowIterator, error) {
+				sourceOpened = true
+				return factory()
+			}
+			defer func() { source.iteratorFactory = factory }()
 			result, err := operation.run(ctx)
 			if err != nil { t.Fatal(err) }
 			if operation.name == "rename" || operation.name == "select" {
+				if sourceOpened { t.Fatalf("%s opened the lazy source during adapter construction", operation.name) }
 				// These adapters preserve the unopened lazy source. Source row
 				// validation is charged only when the returned iterator consumes
 				// rows, so construction retains only the output schema here.
@@ -81,6 +90,9 @@ func TestLazyColumnAdaptersReleaseTemporaryInputSnapshot(t *testing.T) {
 			// eager projection, so its source validation snapshot is part of
 			// the construction-time budget contract.
 			assertOnlyOutputTableBudget(t, ctx, source, result, operation.name)
+			if operation.name == "remove" && !sourceOpened {
+				t.Fatal("RemoveColumns did not open its lazy source before publishing the eager result")
+			}
 		})
 	}
 }
