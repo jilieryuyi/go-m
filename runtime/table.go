@@ -2736,6 +2736,27 @@ func (t *Table) Distinct(context *EvaluationContext) (result *Table, resultErr e
 	// as genuinely new keys are discovered: reserving by input row count makes
 	// duplicate-heavy tables pay for an index they never construct.
 	if err := reserveWorking(64); err != nil { return nil, fmt.Errorf("Table.Distinct working set: %w", err) }
+	// Lazy rows can execute user callbacks while their detached field vectors
+	// and a minimum index entry are being prepared. Admit that minimum
+	// per-lazy-row working set as one atomic reservation before forcing any
+	// field. Eager rows retain incremental charging so duplicate-heavy input
+	// does not pay for index entries it never creates.
+	const lazyRowAdmissionBytes int64 = 80
+	lazyRows := int64(0)
+	for _, candidate := range t.rows {
+		backing, ok := candidate.recordBackingValue()
+		if ok && backing.lazyFields != nil {
+			lazyRows++
+		}
+	}
+	if lazyRows > 0 {
+		if lazyRows > maxInt64/lazyRowAdmissionBytes {
+			return nil, fmt.Errorf("Table.Distinct lazy working-set size overflow")
+		}
+		if err := reserveWorking(lazyRows * lazyRowAdmissionBytes); err != nil {
+			return nil, fmt.Errorf("Table.Distinct initial working set: %w", err)
+		}
+	}
 	unique := make([]Value, 0)
 	hashes := make(map[string]struct{})
 	fallback := make(map[uint64][]int)
@@ -2749,8 +2770,12 @@ func (t *Table) Distinct(context *EvaluationContext) (result *Table, resultErr e
 		if reservedFields > maxInt64/24 {
 			return nil, fmt.Errorf("Table.Distinct row %d field vector size overflow", rowIndex)
 		}
-		if err := reserveWorking(reservedFields*24); err != nil {
-			return nil, fmt.Errorf("Table.Distinct row %d field vector: %w", rowIndex, err)
+		backing, isRecord := candidate.recordBackingValue()
+		lazyCandidate := isRecord && backing.lazyFields != nil
+		if !lazyCandidate {
+			if err := reserveWorking(reservedFields*24); err != nil {
+				return nil, fmt.Errorf("Table.Distinct row %d field vector: %w", rowIndex, err)
+			}
 		}
 		fields, err := candidate.FieldsWithContext(context)
 		if err != nil { return nil, err }
@@ -2758,8 +2783,10 @@ func (t *Table) Distinct(context *EvaluationContext) (result *Table, resultErr e
 		if fieldCount > maxInt64/24 {
 			return nil, fmt.Errorf("Table.Distinct row %d field vector size overflow", rowIndex)
 		}
+		var extraFieldBytes int64
 		if fieldCount > reservedFields {
-			if err := reserveWorking((fieldCount-reservedFields)*24); err != nil {
+			extraFieldBytes = (fieldCount - reservedFields) * 24
+			if err := reserveWorking(extraFieldBytes); err != nil {
 				return nil, fmt.Errorf("Table.Distinct row %d extra field vector: %w", rowIndex, err)
 			}
 		}
@@ -2783,8 +2810,19 @@ func (t *Table) Distinct(context *EvaluationContext) (result *Table, resultErr e
 			scratchFieldCount = fieldCount
 		}
 		rowFieldBytes := scratchFieldCount * 24
-		if err := workingSet.ReleaseBytes(rowFieldBytes); err != nil {
+		if lazyCandidate {
+			// The 80-byte admission slot covered this row's field vector;
+			// release it only after field forcing and key construction finish.
+			if err := workingSet.ReleaseBytes(lazyRowAdmissionBytes); err != nil {
+				return nil, fmt.Errorf("Table.Distinct row %d admission release: %w", rowIndex, err)
+			}
+		} else if err := workingSet.ReleaseBytes(rowFieldBytes); err != nil {
 			return nil, fmt.Errorf("Table.Distinct row %d field vector release: %w", rowIndex, err)
+		}
+		if extraFieldBytes > 0 {
+			if err := workingSet.ReleaseBytes(extraFieldBytes); err != nil {
+				return nil, fmt.Errorf("Table.Distinct row %d extra field vector release: %w", rowIndex, err)
+			}
 		}
 		if hashable {
 			if _, exists := hashes[key]; exists { continue }
