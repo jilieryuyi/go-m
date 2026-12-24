@@ -115,12 +115,21 @@ func TestTransformColumnNamesRollsBackPlanWorkspaceOnCallbackFailure(t *testing.
 			return Value{}, errors.New("generator failed")
 		},
 	})
+	// Callback invocation work is charged to the caller's context even
+	// when the callback fails. Measure that independent charge so this test
+	// checks only that the staged TransformColumnNames workspace is refunded.
+	callbackContext := NewEvaluationContextWithLimits(nil, 10, 1<<20)
+	if _, err := invokeMFunctionWithBudgetedArg(generator, TextValue("id"), callbackContext, "TransformColumnNames baseline failing generator"); err == nil {
+		t.Fatal("expected baseline name generator failure")
+	}
+	callbackBytes := callbackContext.BytesConsumed()
+
 	ctx := NewEvaluationContextWithLimits(nil, 10, 1<<20)
 	if _, err := tableTransformColumnNames([]Value{TableValue(table), generator}, ctx); err == nil {
 		t.Fatal("expected name generator failure")
 	}
-	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("bytes after callback failure = %d, want 0 after releasing staged plan workspace", got)
+	if got := ctx.BytesConsumed(); got != callbackBytes {
+		t.Fatalf("bytes after callback failure = %d, want callback charge %d after releasing staged plan workspace", got, callbackBytes)
 	}
 }
 
