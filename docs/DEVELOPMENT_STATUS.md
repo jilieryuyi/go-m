@@ -3923,3 +3923,12 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Production commit: `a3ecb5dcaeb8f1fdf886296915357255b8f6f91c`. Plan commit: `d438899574c573fc184db0a1cfee284d1e496918`.
 - Reused the existing one-retry and repeated-retry cases in `runtime/evaluator_table_equality_test.go`; no new test file and no weakened assertions. Local Go execution, gofmt, vet and race checks are unavailable in this GitHub-only editing session; no test pass is claimed. CI ignored as requested.
 - P10-3113: diagnosis, production correction and regression coverage complete; exact-HEAD execution verification pending (3/7 checkpoints).
+
+
+## 2026-12-25 — P10-3114 Table Equality retryable factory error with pending cleanup
+
+- Regression: `TestTableEqualityRetainsLeftCursorWhenRightFactoryCleanupNeedsRetry` showed that the P10-3113 condition incorrectly exempted factory errors classified as transient. The contract is broader: once factory creation fails and cleanup of the already-open left cursor also fails, a later successful Close must not resume comparison and erase the cleanup diagnostic.
+- Follow-up production fix in `runtime/evaluator.go`: persist `errors.Join(factoryErr, closeErr)` as `terminalErr` whenever `closeErr != nil`, without classifying the factory error. Factory retry remains possible when the failed attempt leaves no pending cleanup.
+- Production commit: `92728073a26649a159c452a54b2529051cb90d15`. Plan commit: `8371b3b45c7801a5129e28281a29f64c90d33809`.
+- Reused `TestTableEqualityRetainsLeftCursorWhenRightFactoryCleanupNeedsRetry` in the existing `runtime/evaluator_table_equality_test.go`; no new test file or weakened assertions. Local Go execution, gofmt, vet and race checks remain unavailable; no test pass is claimed. CI ignored.
+- P10-3114: diagnosis, production correction and regression coverage complete; exact-HEAD execution verification pending (3/7 checkpoints).
