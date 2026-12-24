@@ -5550,3 +5550,13 @@
 - [ ] Execute TestMetadataScopeAcrossJoinKindsAndUnmatchedRows and adjacent join metadata scope tests.
 - [ ] Execute Runtime package tests and the requested full local suite; ignore CI results.
 - Status: failure analysis 1/1 (100%); regression assertion correction 1/1 (100%); test organization retained 1/1 (100%); focused/package/full-suite execution 0/2. Go tests have not been executed in this GitHub editing session, so no pass is claimed.
+
+
+# P10-3007 — Isolate nested ExpandTable/ExpandList output-budget retry regression (2026-12-24)
+
+- [x] Trace the zero generator-call failure to the test's 200-byte budget being exhausted before the nested list producer was reached; the test therefore did not exercise its stated acquired-item/output-reservation boundary.
+- [x] Raise only the test's byte budget to 220 and document that the preceding ExpandTableColumn working set must fit, leaving the intended failure to occur in the subsequent ExpandListColumn output path.
+- [x] Preserve the assertion that the list generator runs exactly once and that a fresh-context retry returns the retained item without regenerating it; keep the regression in runtime/table_expand_table_column_test.go.
+- [ ] Execute TestNestedExpandTableThenListRetainsAcquiredItemAfterOutputBudgetFailure and adjacent nested ExpandTable/ExpandList budget-retry tests to confirm the calibrated budget reaches the intended boundary.
+- [ ] Execute Runtime package tests and the requested full local suite; ignore CI results.
+- Status: failure analysis 1/1 (100%); regression setup adjustment 1/1 (100%); test organization retained 1/1 (100%); focused/package/full-suite execution 0/2. Go tests have not been executed in this GitHub editing session, so the revised budget still requires local confirmation and no pass is claimed.
