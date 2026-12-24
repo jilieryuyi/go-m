@@ -7226,3 +7226,14 @@
 - [ ] Obtain a synchronized local checkout or a reproducible Go execution environment, run the three exact subtests against the fetched main SHA, and inspect the relevant helper implementations (`newBlockingOperatorLazyTable`, `assertOnlyOutputTableBudget`) plus `EvaluationContext.consumeRows`.
 - [ ] Only then make the narrowest code/test change. Do not weaken assertions or add another test file.
 - Status update: source/test path trace 3/3 (100%); root-cause confirmation 1/3 (33%); code fix 0/1; local focused verification 0/3; runtime package 0/1; full suite 0/1. No test result is claimed.
+
+
+### P10-3206 implementation-path audit (2026-12-25)
+
+- [x] Verified `NewLazyTable` stores a non-nil `iteratorFactory`, and `Table.Iterate` wraps it in `validatingTableIterator`; the lazy zero-column branch in `SelectColumnsWithContext` is therefore reachable for the exact test fixture as currently written. The observed constructor-time zero-column error is not explained by the current visible branch. Do not paper over it by relaxing `SelectColumnsLazy`'s eager schema validation, which is a separate public API contract.
+- [x] Verified eager Select's materialized path contains `context.consumeRows(1)` before each copied row, while the iterator-backed path intentionally returns a lazy adapter. The reported subtest's failure needs a direct runtime trace of the actual table shape and context counters; source inspection alone does not establish why the eager path returned nil.
+- [x] Verified the context-aware Rename iterator-backed path currently reserves only the lazy output schema at construction and delegates row work to `RenameColumnsLazy`. This is in tension with the supplied retained-budget expectation (480 bytes at return) and the P10-3205 repeatable-lazy contract. Keep both contracts explicit; do not silently switch the context-aware method to eager materialization without resolving the existing lazy API regression tests.
+- [ ] Trace the exact row/byte accounting helper and runtime table shape in a local Go checkout. Required evidence: `iteratorFactory != nil`, `len(rows)`, `RowsConsumed()`, and `BytesConsumed()` immediately before/after each operator; capture the exact HEAD used.
+- [ ] Apply the minimal compatible correction and add/adjust assertions in the existing projection test files only.
+- [ ] Run focused projection tests, adjacent iterator lifecycle/retry tests, Runtime package, and full suite locally. CI remains explicitly excluded.
+- Status: current-source path audit 3/3 (100%); runtime root-cause confirmation 0/3; production fix 0/1; focused verification 0/3; Runtime package 0/1; full suite 0/1. No tests executed and no passing status claimed.
