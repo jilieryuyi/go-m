@@ -4076,3 +4076,13 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Test commit: `130fad4c7a048e55114e4b72e75805e0a2440769`.
 - Local Go execution and gofmt/vet/race checks unavailable in this GitHub-only editing session; no test pass claimed. CI ignored.
 - P10-3138: diagnosis and fixture correction complete; exact-HEAD verification pending.
+
+
+## 2026-12-25 — P10-3139 Table.Sort no-input-snapshot budget fixture
+
+- Failure: `TestTableSortAvoidsDetachedInputRowSnapshotBudget` used 96 bytes per row for Sort's ranking row, key Value and output row slot, but the output constructor additionally stages each normalized row at 24 bytes per row. The test therefore failed at 544 bytes when the constructor requested the omitted 24-byte staging allocation.
+- Source inspection confirms eager Sort borrows the immutable input row slice and does not create a detached input-row snapshot. The extra charge is output-construction staging, not input snapshot storage.
+- Updated the existing `runtime/table_sort_budget_test.go` fixture to use 120 bytes per row and documented the distinct allocation categories. No production code changed; no new test file and no runtime budget relaxation.
+- Test commit: `e1c4e1ca9085fb523478a3ea5f73a0d587b9ad69`.
+- Local Go execution, gofmt, vet and race checks unavailable; no passing result claimed. CI ignored.
+- P10-3139: diagnosis and fixture correction complete; exact-HEAD verification pending.
