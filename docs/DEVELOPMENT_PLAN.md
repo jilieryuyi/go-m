@@ -7553,3 +7553,12 @@
 - [x] 沿用现有组合资源测试文件，没有新增测试文件，也没有更改生产实现。
 - [ ] 在同步后的 main 工作树运行组合回归与 Runtime 测试，确认真实运行时的 EOF/Close 字节值。
 - Status: 分阶段预算断言已提交；本地测试 0/1；CI 结果忽略。
+
+
+### P10-3236 Unpivot 行边界 source-row release 失败恢复回归 (2026-12-25)
+
+- [x] 审查 Unpivot 行边界：先释放当前行 working set，再释放 owned source row；释放失败时保留 owner，后续 Next 可重试。
+- [x] 在既有 `runtime/table_pipeline_resource_composition_test.go` 增加一次性 source-row release 故障注入：确认失败时不提前读取下一行、不丢失 owner，下一次 Next 成功重试并继续消费下一行。
+- [x] 验证后续 Close 释放第二行 owner，并断言临时预算归零；未新增测试文件，未改生产实现。
+- [ ] 在最新 main 本地执行新增回归、Unpivot 相关测试及 Expand → Unpivot → Combine 组合测试。
+- Status: 回归用例已提交；源码路径静态核对完成；本地测试 0/1；CI 忽略。
