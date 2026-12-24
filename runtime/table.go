@@ -1239,7 +1239,9 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		}
 		nestedRows := matches
 		if kind == JoinKindLeftAnti { nestedRows = nil }
-		nested, nestedErr := newTableWithContext(rightMaterialized.columns, nestedRows, context)
+		restoredRows, restoreErr := nestedJoinRowsRestoreOptionalAbsence(rightMaterialized.columns, nestedRows, context)
+		if restoreErr != nil { return nil, restoreErr }
+		nested, nestedErr := newTableWithContext(rightMaterialized.columns, restoredRows, context)
 		if nestedErr != nil { return nil, nestedErr }
 		// The per-left-row match slice is temporary staging. Account for its
 		// capacity while it is live, then release that charge once the nested
@@ -1269,7 +1271,9 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 			// A right-only match is represented by a synthetic left row whose
 			// nested column contains the unmatched right row.
 			
-			nested, nestedErr := newTableWithContext(rightMaterialized.columns, []Value{rightRow}, context)
+			restoredRows, restoreErr := nestedJoinRowsRestoreOptionalAbsence(rightMaterialized.columns, []Value{rightRow}, context)
+			if restoreErr != nil { return nil, restoreErr }
+			nested, nestedErr := newTableWithContext(rightMaterialized.columns, restoredRows, context)
 			if nestedErr != nil { return nil, nestedErr }
 			fields = append(fields, RecordField{Name: newColumn, Value: tableValueOwned(nested)})
 			row, rowErr := RecordValue(fields...)
@@ -1346,6 +1350,41 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		SourceInputIndex: 1, SourceColumns: rightColumnNames, Sources: rightSources,
 	})
 	return result, nil
+}
+
+// nestedJoinRowsRestoreOptionalAbsence reverses the NULL sentinel used by
+// materialized tables for omitted optional, non-nullable columns. NestedJoin
+// rebuilds right-side tables, so carrying that sentinel as an explicit value
+// would incorrectly fail the nested table's structural type check.
+func nestedJoinRowsRestoreOptionalAbsence(columns []TableColumn, rows []Value, context *EvaluationContext) ([]Value, error) {
+	optionalNonNullable := make(map[string]struct{})
+	for _, column := range columns {
+		if column.Optional && !tableColumnAcceptsNull(column) {
+			optionalNonNullable[column.Name] = struct{}{}
+		}
+	}
+	if len(optionalNonNullable) == 0 {
+		return rows, nil
+	}
+	restored := make([]Value, len(rows))
+	for rowIndex, row := range rows {
+		fields, err := row.FieldsWithContext(context)
+		if err != nil {
+			return nil, fmt.Errorf("Table.NestedJoin nested row %d fields: %w", rowIndex, err)
+		}
+		kept := make([]RecordField, 0, len(fields))
+		for _, field := range fields {
+			if _, optional := optionalNonNullable[field.Name]; optional && field.Value.Kind() == KindNull {
+				continue
+			}
+			kept = append(kept, field)
+		}
+		restored[rowIndex], err = RecordValue(kept...)
+		if err != nil {
+			return nil, fmt.Errorf("Table.NestedJoin nested row %d: %w", rowIndex, err)
+		}
+	}
+	return restored, nil
 }
 
 func tableColumnIndex(columns []TableColumn, name string) int {
