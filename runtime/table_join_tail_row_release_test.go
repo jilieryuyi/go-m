@@ -138,14 +138,14 @@ func TestRightTailJoinKindsReleaseRowsAndSnapshot(t *testing.T) {
 					}
 				}
 			}
+			if _, ok, err := iterator.Next(ctx); err != nil || ok {
+				t.Fatalf("final Next() = (ok=%t, err=%v), want EOF", ok, err)
+			}
 			if snapshot.rows != nil || iterator.rightRows != nil || iterator.materializedRight != nil {
 				t.Fatal("right-tail snapshot remains after all rows are committed")
 			}
 			if iterator.rightMatched != nil || iterator.materializedRightReservation != nil || iterator.matchTrackingReservation != nil {
 				t.Fatal("right-tail match state or reservations remain after final commit")
-			}
-			if _, ok, err := iterator.Next(ctx); err != nil || ok {
-				t.Fatalf("final Next() = (ok=%t, err=%v), want EOF", ok, err)
 			}
 		})
 	}
