@@ -4578,3 +4578,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Changed clearPending to stop before clearing row/list state when owner refund fails. The current Next returns the cleanup error, preserving the row, list cursor, and owner for retry. A defensive check also retries any retained owner before acquiring another source row.
 - Added TestExpandListColumnDoesNotAdvanceAfterEmptyListRowRefundFailure to the existing runtime/table_expand_list_column_lifecycle_test.go. It checks that a failed refund does not advance the source or discard the owner, and that a later successful refund allows clean EOF. No new test file.
 - Production fix and regression are committed. Local gofmt and Go tests remain unrun; focused and full non-CI verification are pending. CI ignored.
+
+
+## 2026-12-25 continuation — P10-3274 ExpandListColumn multi-owner Close retry
+
+- Audited the independent source-row, ListIterator, working-set, and child iterator owners across ExpandListColumn and ExpandTableColumn. ExpandTableColumn's source/outer/nested row owners are released independently and retained after failed refunds; cursor advancement is gated on successful retries.
+- Found a Close-path leak in ExpandListColumn: when the first Close could not refund the source-row owner, clearPending returned before closing the active ListIterator. A repeated Close retried only the owner token and never retried the rest of pending teardown.
+- Changed clearPending to attempt ListIterator.Close independently of source-row refund. It detaches the cursor even when the row owner remains pending, while preserving the row and owner for retry.
+- Changed Close to run the complete clearPending teardown on every attempt, not just retry the owner token.
+- Added TestExpandListColumnCloseRetriesCursorAfterSourceOwnerRefund to the existing runtime/table_expand_list_column_lifecycle_test.go. It verifies independent cursor closure on the first failed refund and successful owner/state cleanup on the next Close. No new test file.
+- Production fix and regression are committed. Local gofmt and Go tests were not run; focused and full non-CI verification remain pending. CI ignored.
