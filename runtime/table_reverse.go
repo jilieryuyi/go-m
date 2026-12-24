@@ -30,8 +30,6 @@ type reverseRowsTableIterator struct {
 	closeErr error
 	terminalErr error
 	reservation *retainedByteReservation
-	pendingRow Value
-	hasPendingRow bool
 }
 
 func (it *reverseRowsTableIterator) load(context *EvaluationContext) error {
@@ -40,24 +38,30 @@ func (it *reverseRowsTableIterator) load(context *EvaluationContext) error {
 	if it.reservation == nil { it.reservation = newRetainedByteReservation(context) }
 	if err := it.reservation.Transfer(context); err != nil { return err }
 	for {
-		if !it.hasPendingRow {
-			row, ok, err := it.inner.Next(context)
-			if err != nil {
-				if isTransientEvaluationError(err) { return err }
-				it.terminalErr = err
-				break
-			}
-			if !ok { break }
-			it.pendingRow = row
-			it.hasPendingRow = true
+		// Admit the next retained slot before advancing the source. If the
+		// budget rejects this slot, the source row remains unread and the
+		// context retains charges for only the rows already buffered.
+		if err := it.reservation.Reserve(distinctFallbackEntryBytes); err != nil {
+			return err
 		}
-		// Reserve the retained Value slot before growing the reverse buffer.
-		// Keep the pending row when admission fails so a fresh context can retry
-		// without losing the source row already consumed from the upstream iterator.
-		if err := it.reservation.Reserve(distinctFallbackEntryBytes); err != nil { return err }
-		it.rows = append(it.rows, it.pendingRow)
-		it.pendingRow = Value{}
-		it.hasPendingRow = false
+		row, ok, err := it.inner.Next(context)
+		if err != nil {
+			if refundErr := it.reservation.ReleaseBytes(distinctFallbackEntryBytes); refundErr != nil {
+				err = errors.Join(err, fmt.Errorf("%w: Table.ReverseRows tentative row reservation release: %w", ErrTableRetainedResourceCleanup, refundErr))
+			}
+			if isTransientEvaluationError(err) || errors.Is(err, ErrTableRetainedResourceCleanup) {
+				return err
+			}
+			it.terminalErr = err
+			break
+		}
+		if !ok {
+			if err := it.reservation.ReleaseBytes(distinctFallbackEntryBytes); err != nil {
+				return fmt.Errorf("%w: Table.ReverseRows EOF reservation release: %w", ErrTableRetainedResourceCleanup, err)
+			}
+			break
+		}
+		it.rows = append(it.rows, row)
 	}
 	if it.inner != nil {
 		closeErr := it.inner.Close()
@@ -99,8 +103,6 @@ func (it *reverseRowsTableIterator) Close() error {
 	if it.closed { return it.closeErr }
 	it.closed = true
 	it.rows = nil
-	it.pendingRow = Value{}
-	it.hasPendingRow = false
 	if it.reservation != nil { it.reservation.Release(); it.reservation = nil }
 	if it.inner != nil {
 		it.closeErr = it.inner.Close()
