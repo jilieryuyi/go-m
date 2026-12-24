@@ -74,6 +74,22 @@ func matchingRowEqual(left, right Value, columns []string, context *EvaluationCo
 // the completion boundary. A comparer may cancel the caller context after
 // computing its answer; the iterator must retain that answer before returning
 // cancellation so a later retry does not repeat user code.
+// invokeMatchingRowsKeySelector publishes a successful native selector result
+// before observing cancellation, allowing the iterator to resume between keys.
+func invokeMatchingRowsKeySelector(selector, row Value, context *EvaluationContext) (Value, error) {
+	if native, ok := selector.function.(*NativeFunction); ok && native != nil {
+		if context == nil {
+			context = NewEvaluationContext()
+		}
+		if err := reserveCallbackArgumentBytes(context, 1, "equationCriteria key selector"); err != nil {
+			return Value{}, err
+		}
+		arguments := [1]Value{row}
+		return native.invokeForCompletionBoundary(arguments[:], context)
+	}
+	return invokeHostFunctionWithBudgetedArg(selector, row, context, "equationCriteria key selector")
+}
+
 func invokeMatchingRowsComparer(comparer, left, right Value, context *EvaluationContext) (bool, error) {
 	var result Value
 	var err error
@@ -556,7 +572,7 @@ func (it *matchingRowsIterator) Next(context *EvaluationContext) (Value, bool, e
 				}
 				if arity == 1 {
 					if !it.hasPendingLeftKey {
-						it.pendingLeftKey, err = invokeHostFunctionWithBudgetedArg(*rule.comparer, it.pending, context, "equationCriteria key selector")
+						it.pendingLeftKey, err = invokeMatchingRowsKeySelector(*rule.comparer, it.pending, context)
 						if err != nil {
 							return Value{}, false, fmt.Errorf("source row %d rule %d equationCriteria key selector (source row): %w", it.rowIndex, it.ruleIndex, err)
 						}
@@ -566,7 +582,7 @@ func (it *matchingRowsIterator) Next(context *EvaluationContext) (Value, bool, e
 						}
 					}
 					if !it.hasPendingRightKey {
-						it.pendingRightKey, err = invokeHostFunctionWithBudgetedArg(*rule.comparer, *it.rules[it.ruleIndex-1].old, context, "equationCriteria key selector")
+						it.pendingRightKey, err = invokeMatchingRowsKeySelector(*rule.comparer, *it.rules[it.ruleIndex-1].old, context)
 						if err != nil {
 							return Value{}, false, fmt.Errorf("source row %d rule %d equationCriteria key selector (lookup row): %w", it.rowIndex, it.ruleIndex, err)
 						}

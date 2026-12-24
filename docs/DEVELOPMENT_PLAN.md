@@ -5499,3 +5499,14 @@
 - [ ] Execute TestMatchingRowsResumesNestedCompositeEqualityAfterCancellation and adjacent nested equality retry tests.
 - [ ] Execute Runtime package tests and the requested full local suite; ignore all CI results.
 - Status: failure analysis 1/1 (100%); assertion correction 1/1 (100%); existing regression retained 1/1 (100%); focused/package/full-suite execution 0/2. Tests were not executed in this GitHub editing session.
+
+
+# P10-3002 — Preserve unary key-selector completion across cancellation (2026-12-24)
+
+- [x] Trace the retry: native unary selectors used the ordinary budgeted invocation path, which surfaced cancellation before MatchingRows could store a successfully computed key.
+- [x] Add a MatchingRows-specific unary selector invocation path using NativeFunction's completion-boundary invocation and the existing callback-argument budget reservation.
+- [x] Store the returned source/lookup key in iterator state before checking the caller context; keep the generic fallback unchanged for non-native callables.
+- [x] Reuse TestMatchingRowsResumesUnaryKeySelectorBetweenArguments in runtime/table_matching_rows_cancel_boundary_test.go; no new test file.
+- [ ] Execute the focused selector-resume regression and adjacent comparer cancellation tests.
+- [ ] Execute Runtime package tests and the requested full local suite; ignore all CI results.
+- Status: root-cause analysis 1/1 (100%); completion-boundary selector integration 1/1 (100%); existing regression retained 1/1 (100%); focused/package/full-suite execution 0/2. Go tests were not run in this GitHub editing session.
