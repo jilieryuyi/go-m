@@ -1385,10 +1385,13 @@ func joinRecord(left, right Value, omitRightColumns map[string]struct{}, ctx *Ev
 // caller, a materialized remaining side can still be copied; forcing new lazy
 // work remains forbidden until a healthy retry.
 func joinRemainingFieldsWithContext(value Value, ctx *EvaluationContext) ([]RecordField, error) {
-	if ctx != nil && ctx.HostContext().Err() != nil && ctx.postCancellationDeferred() {
-		if fields, ok := value.Fields(); ok {
-			return fields, nil
-		}
+	// Materialized records need no evaluation budget or lazy callback. Copy
+	// their immutable fields even after a sibling callback canceled the host
+	// context; the enclosing Join performs the cancellation checkpoint before
+	// publishing the completed output. Lazy records still go through the
+	// context-aware path and cannot start new work after cancellation.
+	if fields, ok := value.Fields(); ok {
+		return fields, nil
 	}
 	return value.FieldsWithContext(ctx)
 }
