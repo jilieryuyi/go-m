@@ -6560,3 +6560,12 @@
 - [x] Reuse the deterministic nested-loop regression in `runtime/table_join_test.go`; preserve all row-count and pair-index assertions. No production behavior change, new test file, or weakened assertion.
 - [ ] Run the focused deterministic composite-key oracle test, adjacent Join kind/order and composite-key differential tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); oracle correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3128 — Isolate Join/Expand/Distinct semantics from row-budget thresholds (2026-12-25)
+
+- [x] Diagnose `TestTableJoinExpandDistinctCompositionPreservesRowsAndOrder`: the test imposed a 32-row cumulative evaluation limit despite asserting only composition semantics and output order. NestedJoin legitimately charges source materialization, matched nested rows, and outer output; ExpandTableColumn and Distinct then charge their own materialized/output rows. The fixed threshold was exhausted during expansion before the behavior under test could be reached.
+- [x] Use an ordinary evaluation context for this semantics/order regression. Dedicated shared-budget tests remain responsible for asserting row-limit behavior, including the adjacent Join-then-Group budget tests; no production budget accounting was changed.
+- [x] Reuse `runtime/table_join_test.go`; preserve the expected expanded/distinct row counts and exact first-seen output order assertions. No new test file or weakened semantic assertion.
+- [ ] Run the focused Join/Expand/Distinct composition test, dedicated Join row-budget tests, adjacent Expand/Distinct tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); test isolation correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
