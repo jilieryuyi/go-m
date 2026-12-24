@@ -1,3 +1,12 @@
+## 2026-12-25 continuation — NestedJoin deferred-validation contract audit
+
+- Re-read `newTableWithContext`: it retains the complete cloned schema, creates a temporary shallow validation schema only for the named deferred columns, normalizes rows against that view, then releases the temporary schema charge before publishing the table.
+- Confirmed `Table.NestedJoin` uses this mechanism only for the newly assembled outer `newColumn`; each nested right-side table is constructed and validated separately first. The corrected expected-output test now mirrors both construction boundaries, so its independent-context charge measures retained nested + outer output, not a second recursive payload validation.
+- Rechecked the standard-library comparer path: `Table.NestedJoin` reads joinKind from argument 5 and comparer list from argument 6; the focused composite-comparer tests explicitly pass `JoinKind.Inner`. No parameter-index production change is justified by current source.
+- Current main contains both Nested List output-charge expectations at 112 bytes; no remaining 72-byte assertion exists in that test file.
+- No production code change is justified by this static audit. No Go test was run; fresh exact-main test output is still required before claiming behavioral verification.
+- Next action: obtain focused test results from a worktree synced to current main, then address only failures reproduced against that source. Ignore CI outcomes.
+ 
 ## 2026-12-25 continuation — NestedJoin / Nested List budget assertions
 
 - Main HEAD at this checkpoint: `919d06df5f698475369bfcbdc14dcd6ffb89c859`.
