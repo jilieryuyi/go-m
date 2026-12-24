@@ -334,22 +334,19 @@ func (g TableLineageGraph) validateStructure() (map[string][]string, error) {
 	return adjacency, nil
 }
 
-// validateStoppingStates enforces the terminal/unresolved invariants, which
-// only a complete lineage result can satisfy: an incrementally patched graph
-// carries edges that still point at nodes a later patch has not updated yet.
+// validateStoppingStates enforces terminal-state invariants. An unresolved
+// node may still have outgoing edges: those edges describe dependencies that
+// were resolved successfully while at least one sibling dependency was stale.
+// Edge referential integrity is checked separately by validateStructure.
 func (g TableLineageGraph) validateStoppingStates() error {
-	// Terminal and unresolved nodes represent distinct stopping conditions.
-	// Neither may advertise outgoing dependencies; a node cannot be both.
 	outgoing := make(map[string]int, len(g.Nodes))
 	for _, edge := range g.Edges { outgoing[edge.From]++ }
 	for _, node := range g.Nodes {
 		if node.Terminal && node.Unresolved {
 			return fmt.Errorf("table lineage graph node %q cannot be both terminal and unresolved", node.ID)
 		}
-		if (node.Terminal || node.Unresolved) && outgoing[node.ID] > 0 {
-			state := "terminal"
-			if node.Unresolved { state = "unresolved" }
-			return fmt.Errorf("table lineage graph %s node %q has outgoing dependencies", state, node.ID)
+		if node.Terminal && outgoing[node.ID] > 0 {
+			return fmt.Errorf("table lineage graph terminal node %q has outgoing dependencies", node.ID)
 		}
 	}
 	return nil
