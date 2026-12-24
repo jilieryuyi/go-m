@@ -5748,3 +5748,11 @@
 - [x] Keep the regression alongside existing Record standard-library tests in `runtime/stdlib_record_test.go`; no new test file and no production-code change. The existing 143-byte rejection still verifies the retained-storage reservation rejects before consuming bytes.
 - [ ] Execute `TestRecordFromListChargesRetainedFieldAndThunkStorage`, related Record.FromList/ToList/FromTable allocation-budget tests, and Runtime package tests. Ignore CI results.
 - Status: root-cause analysis 1/1 (100%); exact-budget correction 1/1 (100%); test organization retained 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session; no pass is claimed.
+
+## P10-3028 — Record.FromTable provisional capacity rollback assertion (2026-12-24)
+
+- [x] Trace `TestRecordFromMaterializedTableReservesExactFieldCapacity`: the materialized-table fast path reserves 112 bytes of exact field capacity, then reserves the field-name bytes separately. With a 112-byte limit, capacity reservation succeeds but the one-byte field-name reservation fails.
+- [x] Align the test with the transactional ownership contract: because the record is not published and conversion returns an error, the deferred cleanup releases the provisional 112-byte reservation. Assert zero bytes remain consumed rather than expecting the temporary reservation to leak into the caller context.
+- [x] Preserve the 113-byte exact-budget success assertion and the adjacent lazy-row test that verifies rejected field storage does not force the Value thunk. Keep tests in `runtime/stdlib_record_test.go`; no production change or new file.
+- [ ] Execute the focused FromTable tests and Runtime package tests. Ignore CI results.
+- Status: root-cause analysis 1/1 (100%); rollback assertion correction 1/1 (100%); neighboring regression review 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session; no pass is claimed.
