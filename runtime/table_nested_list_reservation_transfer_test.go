@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 // P10-823: exercise reservation ownership through the real
 // Table -> nested Table -> List adapter chain. Each Next call uses a fresh
@@ -71,6 +74,39 @@ func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T
 	secondContext := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 	eofContext := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 
+	outerValidation, ok := cursor.(*validatingTableIterator)
+	if !ok { t.Fatalf("expanded-list cursor type=%T, want validatingTableIterator", cursor) }
+	expandList, ok := outerValidation.inner.(*expandListColumnIterator)
+	if !ok { t.Fatalf("expanded-list inner type=%T, want expandListColumnIterator", outerValidation.inner) }
+	expandedTableValidation, ok := expandList.inner.(*validatingTableIterator)
+	if !ok { t.Fatalf("expanded-table validator type=%T, want validatingTableIterator", expandList.inner) }
+	expandTable, ok := expandedTableValidation.inner.(*expandTableColumnIterator)
+	if !ok { t.Fatalf("ExpandTable inner type=%T, want expandTableColumnIterator", expandedTableValidation.inner) }
+	nestedValidation, nestedOK := expandTable.nested.(*validatingTableIterator)
+	outerSourceValidation, sourceOK := expandTable.outer.(*validatingTableIterator)
+	logReservations := func(stage string) {
+		for name, validation := range map[string]*validatingTableIterator{
+			"expanded-list": outerValidation,
+			"expanded-table": expandedTableValidation,
+		} {
+			if validation == nil { continue }
+			var indexBytes, pendingBytes, publishedBytes int64
+			if validation.indexReservation != nil { indexBytes = validation.indexReservation.bytes }
+			if validation.pendingRowReservation != nil { pendingBytes = validation.pendingRowReservation.bytes }
+			if validation.publishedRowReservation != nil { publishedBytes = validation.publishedRowReservation.bytes }
+			t.Logf("%s %s reservations: index=%d pending-row=%d published-row=%d", stage, name, indexBytes, pendingBytes, publishedBytes)
+		}
+		if nestedOK {
+			var indexBytes int64
+			if nestedValidation.indexReservation != nil { indexBytes = nestedValidation.indexReservation.bytes }
+			t.Logf("%s nested-table index reservation=%d", stage, indexBytes)
+		}
+		if sourceOK {
+			var indexBytes int64
+			if outerSourceValidation.indexReservation != nil { indexBytes = outerSourceValidation.indexReservation.bytes }
+			t.Logf("%s outer-source index reservation=%d", stage, indexBytes)
+		}
+	}
 	for i, test := range []struct {
 		ctx  *EvaluationContext
 		want string
@@ -82,6 +118,7 @@ func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T
 		if nextErr != nil || !hasRow {
 			t.Fatalf("Next #%d = (hasRow=%v, err=%v), want row", i+1, hasRow, nextErr)
 		}
+		logReservations(fmt.Sprintf("after Next #%d", i+1))
 		item, found, fieldErr := row.FieldWithContext("items", test.ctx)
 		if fieldErr != nil || !found || item.String() != test.want {
 			t.Fatalf("row #%d items=(%v, found=%v, err=%v), want %s", i+1, item, found, fieldErr, test.want)
