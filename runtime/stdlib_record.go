@@ -257,14 +257,34 @@ func transformRecordFields(args []Value, context *EvaluationContext) (Value, err
 	if err != nil {
 		return Value{}, err
 	}
-	operations, err := args[1].ListWithContext(context)
-	if err != nil {
-		return Value{}, err
+	if args[1].Kind() != KindList {
+		return Value{}, fmt.Errorf("Record.TransformFields operations must be a list")
 	}
-	// The two-element shorthand is the same single operation without
-	// materializing an intermediate []Value/ListValue wrapper.
-	shorthand := len(operations) == 2 && operations[0].Kind() == KindText && operations[1].Kind() == KindFunction
-	operationCount := len(operations)
+	operationCount64, known := args[1].ListLength()
+	if !known {
+		operationCount64, err = args[1].ListLengthWithContext(context)
+		if err != nil {
+			return Value{}, fmt.Errorf("Record.TransformFields operations: %w", err)
+		}
+	}
+	if operationCount64 > int64(int(^uint(0)>>1)) {
+		return Value{}, fmt.Errorf("Record.TransformFields operation list is too large")
+	}
+	operationCount := int(operationCount64)
+	// Inspect the two-element shorthand without materializing a temporary
+	// []Value. The same indexed path is used for each explicit operation pair.
+	shorthand := false
+	if operationCount == 2 {
+		first, itemErr := args[1].ListItem(context, 0)
+		if itemErr != nil {
+			return Value{}, fmt.Errorf("Record.TransformFields operation 0: %w", itemErr)
+		}
+		second, itemErr := args[1].ListItem(context, 1)
+		if itemErr != nil {
+			return Value{}, fmt.Errorf("Record.TransformFields operation 1: %w", itemErr)
+		}
+		shorthand = first.Kind() == KindText && second.Kind() == KindFunction
+	}
 	if shorthand {
 		operationCount = 1
 	}
@@ -296,17 +316,42 @@ func transformRecordFields(args []Value, context *EvaluationContext) (Value, err
 		if err := context.HostContext().Err(); err != nil {
 			return Value{}, err
 		}
-		var items []Value
+		var nameValue, transformValue Value
 		if shorthand {
-			items = operations
+			nameValue, err = args[1].ListItem(context, 0)
+			if err == nil {
+				transformValue, err = args[1].ListItem(context, 1)
+			}
+			if err != nil {
+				return Value{}, fmt.Errorf("Record.TransformFields shorthand: %w", err)
+			}
 		} else {
-			var itemErr error
-			items, itemErr = operations[i].ListWithContext(context)
-			if itemErr != nil || len(items) != 2 {
+			operation, itemErr := args[1].ListItem(context, int64(i))
+			if itemErr != nil {
+				return Value{}, fmt.Errorf("Record.TransformFields operation %d: %w", i, itemErr)
+			}
+			if operation.Kind() != KindList {
 				return Value{}, fmt.Errorf("Record.TransformFields operation %d must contain {fieldName, transformation}", i)
 			}
+			pairLength, pairKnown := operation.ListLength()
+			if !pairKnown {
+				pairLength, itemErr = operation.ListLengthWithContext(context)
+				if itemErr != nil {
+					return Value{}, fmt.Errorf("Record.TransformFields operation %d: %w", i, itemErr)
+				}
+			}
+			if pairLength != 2 {
+				return Value{}, fmt.Errorf("Record.TransformFields operation %d must contain {fieldName, transformation}", i)
+			}
+			nameValue, itemErr = operation.ListItem(context, 0)
+			if itemErr == nil {
+				transformValue, itemErr = operation.ListItem(context, 1)
+			}
+			if itemErr != nil {
+				return Value{}, fmt.Errorf("Record.TransformFields operation %d: %w", i, itemErr)
+			}
 		}
-		name, ok := items[0].Text()
+		name, ok := nameValue.Text()
 		if !ok {
 			return Value{}, fmt.Errorf("Record.TransformFields operation %d field name must be text", i)
 		}
@@ -314,13 +359,13 @@ func transformRecordFields(args []Value, context *EvaluationContext) (Value, err
 		if entry.hasOperation {
 			return Value{}, fmt.Errorf("Record.TransformFields: field %q has multiple operations", name)
 		}
-		if items[1].Kind() != KindFunction {
+		if transformValue.Kind() != KindFunction {
 			return Value{}, fmt.Errorf("Record.TransformFields operation %d transformation must be a function", i)
 		}
 		entry.operationIndex = len(orderedOperations)
 		entry.hasOperation = true
 		nameIndex[name] = entry
-		orderedOperations = append(orderedOperations, recordTransformOperation{fieldName: name, transform: items[1]})
+		orderedOperations = append(orderedOperations, recordTransformOperation{fieldName: name, transform: transformValue})
 	}
 	policy := "Error"
 	if len(args) > 2 && args[2].Kind() != KindNull {
