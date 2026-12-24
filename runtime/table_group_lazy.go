@@ -959,14 +959,16 @@ func (it *localGroupStreamingIterator) Close() error {
 		it.stats = nil
 		it.nodeID = ""
 	}
+	var reservationCleanupErr error
 	if it.retainedReservation != nil {
 		if err := it.retainedReservation.Release(); err == nil {
 			it.retainedReservation = nil
-			// Keep the first failed-release diagnostic as historical evidence.
-			// A successful retry resolves ownership, but must not erase the
-			// cleanup failure already reported to the caller.
 		} else {
-			it.reservationReleaseErr = appendTableIteratorCloseError(it.reservationReleaseErr, fmt.Errorf("%w: group retained reservation release: %w", ErrTableRetainedResourceCleanup, err))
+			// A retained reservation remains owned and retryable after a failed
+			// release. Keep this attempt's diagnostic local: once a later Close
+			// successfully releases the token, the repaired error must not be
+			// replayed as historical cleanup state.
+			reservationCleanupErr = fmt.Errorf("%w: group retained reservation release: %w", ErrTableRetainedResourceCleanup, err)
 		}
 	}
 	// A child that still owns cleanup keeps its failure attempt-local so a
@@ -985,5 +987,5 @@ func (it *localGroupStreamingIterator) Close() error {
 		}
 	}
 	it.pendingChildErr = childCleanupErr
-	return errors.Join(it.closeErr, equalityCleanupErr, childCleanupErr, it.reservationReleaseErr)
+	return errors.Join(it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
 }
