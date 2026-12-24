@@ -7283,3 +7283,12 @@
 - [ ] Trace TestLazyColumnAdaptersReleaseTemporaryInputSnapshot/select: constructor currently leaves 48 bytes (output schema) while the test expects 352 bytes (output plus row-validation charges). Do not add a guessed fixed reservation; identify the exact missing row/snapshot owner and its transfer boundary first.
 - [ ] Run the two Rename plan tests and the Select adapter budget test locally, then the Runtime package and full suite. CI remains excluded.
 - Status: Rename plan metadata fix committed; Select budget regression remains open; no local post-fix test execution is available or claimed.
+
+
+## P10-3212 — Detach complete Distinct output rows (2026-12-25)
+
+- [x] Trace `GroupIncremental -> Distinct` retained-byte mismatch to Distinct adopting the original source row values. The adoption constructor charges the output schema and row slots but does not charge independent record storage, while the composition assertion rebuilds a fully owned output table.
+- [x] Publish complete schema-shaped Distinct rows through `newTableWithContext`, which creates independently owned normalized output records and charges their retained storage. Preserve the existing adoption path for sparse/non-canonical rows so Distinct does not synthesize missing optional fields or reject upstream row shapes.
+- [ ] Run `TestGroupDistinctSortCompositionReleasesEachTemporaryWorkingSet`, Distinct sparse-row preservation tests, the Distinct budget suite, `go test ./runtime -count=1`, and `go test ./... -json -timeout=300s` locally against exact main. CI is ignored.
+- [ ] Continue resolving `TestLazyColumnAdaptersReleaseTemporaryInputSnapshot`: its expected source-validation charges conflict with the separate requirement that context-aware RenameColumns leave a generic lazy source unopened. Trace a principled source/adapter ownership contract before changing either behavior.
+- Status: source-level fix 1/1; local focused verification 0/1; Runtime package 0/1; full suite 0/1. No local Go tests were run or claimed passing. Commit: `bc98432c74f3269fc929c87ef451ac1d65d4cccd`.
