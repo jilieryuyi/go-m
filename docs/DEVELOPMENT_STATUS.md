@@ -3659,3 +3659,10 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Corrected `TestStreamJoinProbeCacheRollbackRefundRetriesBeforeReplacement`: the retry path had reached hash-key extraction with no `currentLeft` row, although the test's subject is reservation rollback/replacement. The fixture now selects `JoinStrategyNestedLoop`, exercising cache allocation directly; existing ownership and byte-accounting assertions are retained.
 - Reused `runtime/table_join_stream_test.go`; no production changes and no new test file. Go tests, gofmt, vet and race were not executed in this GitHub-only session; no pass claimed. CI ignored.
 - Test commit: daa84cc1caf479f41e0ebf0b5be2e1b911ddb17c; plan commit: f6cea0839107108a36d97c97994a22ed47070564. Verification pending.
+
+
+## 2026-12-24 — P10-3083 finite dynamic probe-key retry fixture
+
+- Corrected `TestStreamJoinProbeCandidateRetriesWithoutSkippingCandidate`: the right list generator returned the same matching item for every index after its first transient failure, making it infinite. The left list was finite, so equality correctly returned unequal at the length boundary; this was a fixture defect, not a skipped Join candidate. The generator now returns the matching value at index 0 after retry and EOF at index 1.
+- Reused `runtime/table_join_stream_test.go`; no production changes and no new test file. Go tests, gofmt, vet and race were not executed in this GitHub-only session; no pass claimed. CI ignored.
+- Test commit: 5017f5a9aede6df7b945c302e186482c68c77a27; plan commit: 88657c69156e415d30fc2cf9b330f951dc1004ad. Verification pending.
