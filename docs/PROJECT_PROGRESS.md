@@ -2194,3 +2194,12 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [ ] Re-run the three supplied focused tests and the full non-CI Go suite on exact main; local Go execution is unavailable in this GitHub-only session.
 - [ ] Investigate `TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches`: after EOF the canceled owner's ledger is 112 bytes instead of the expected 240. Trace the 128-byte delta through nested validating iterator row-reservation ownership before changing accounting; do not weaken the assertion without proving the intended lifetime.
 - Status: two source/test corrections committed; focused execution 0/3, full-suite execution 0/1; multicontext EOF accounting remains open.
+
+
+### P10-3192 — reconcile TransformColumns EOF budget ownership (2026-12-25)
+
+- [x] Trace the 128-byte delta in `TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches` to the validating iterator's two-column schema lookup reservation: `ReserveSchema` charges 64 bytes per column (128 total).
+- [x] Confirm `validatingTableIterator.Close` releases `indexReservation` at EOF while the already-published normalized source row charge remains detached in its publishing context.
+- [x] Correct the post-EOF assertion to expect 112 bytes (240 normalized-row-plus-index bytes before EOF, less the 128-byte iterator-owned index); retain the pre-EOF assertion at 240 so row ownership is still tested.
+- [ ] Execute the multicontext lifecycle test, the working-set cleanup failure test, the ToList schema snapshot budget test, and the full non-CI suite against exact `main`. Local Go execution is unavailable in this session; CI remains ignored.
+- Status: accounting ownership traced and assertion corrected; runtime verification pending.
