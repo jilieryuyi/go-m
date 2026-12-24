@@ -4413,3 +4413,10 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Commits: `b81f1a3153f0f87292ac935d2c476ad3bb42dff5`, `1754f5f3a33d8a94c78878cc550e26c802be122c`, docs `2a80f552cff1b376d099b5888ddadccd75829b22`, `5863ef43596104fc9993c2a6c05ffa70b0443da4`.
 - Local Go tests are unavailable in this GitHub-only session. No test pass is claimed; CI ignored.
 - P10-3248 source fixes 2/2; existing regression coverage 2/2; local verification pending.
+
+
+## 2026-12-25 — P10-3248 repeated failures: verify local checkout
+
+- Repeated user output is byte-for-byte consistent with the pre-fix behavior. Verified remote ancestry and patches: `b81f1a3153f0f87292ac935d2c476ad3bb42dff5` (parent `0d8496acbd4b9897480b1c442ef2fa55b599fdc3`) adds successful-retry reset of `closeRetryErr`; `1754f5f3a33d8a94c78878cc550e26c802be122c` removes unmatched-left synthetic all-NULL nested rows.
+- Current remote `main` HEAD remains `4d594b50033a966a152b0451b9136a22cd1b9c47` and its source contains both changes. Local checkout SHA is unknown; stale local source is the leading hypothesis but is not claimed as certain.
+- No duplicate production patch was made. Next required evidence is local `git rev-parse HEAD`, followed by a fast-forward sync to origin/main and rerun of the two focused tests. No test pass claimed; CI ignored.
