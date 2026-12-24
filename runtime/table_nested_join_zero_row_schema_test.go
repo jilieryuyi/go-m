@@ -273,6 +273,21 @@ func TestStandardLibraryNestedJoinKeyEqualityComparersValidateArityAndResult(t *
 }
 
 
+func TestStandardLibraryNestedJoinCompositeComparerInnerExcludesUnmatchedLeftRows(t *testing.T) {
+	value := evalWithStandardLibrary(t, `Table.RowCount(Table.NestedJoin(
+		Table.FromRecords({[k1 = "A", k2 = 1], [k1 = "B", k2 = 2]}),
+		{"k1", "k2"},
+		Table.FromRecords({[other1 = "a", other2 = 1, value = "first"], [other1 = "A", other2 = 2, value = "second"]}),
+		{"other1", "other2"},
+		"matches",
+		JoinKind.Inner,
+		{Comparer.OrdinalIgnoreCase, (x, y) => if x = y then 0 else 1}
+	))`)
+	if got, want := value.String(), "1"; got != want {
+		t.Fatalf("composite NestedJoin Inner outer row count = %s, want %s", got, want)
+	}
+}
+
 func TestStandardLibraryNestedJoinKeyEqualityComparersCompositeKeys(t *testing.T) {
 	value := evalWithStandardLibrary(t, `Table.ToRows(Table.ExpandTableColumn(
 		Table.NestedJoin(
