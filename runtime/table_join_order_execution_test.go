@@ -53,6 +53,62 @@ func TestBuildJoinOrderExecutionStepsRejectsMalformedOrders(t *testing.T) {
 	}
 }
 
+func TestBuildJoinOrderExecutionStepsRejectsInvalidRelationAndPredicateEndpoints(t *testing.T) {
+	validRelations := []JoinOrderRelation{{Name: "a"}, {Name: "b"}}
+	validPredicate := JoinOrderPredicate{
+		LeftRelation: 0, RightRelation: 1,
+		LeftKey: "a_id", RightKey: "b_id",
+	}
+	plan := JoinOrderPlan{RelationOrder: []int{0, 1}}
+
+	tests := []struct {
+		name       string
+		relations  []JoinOrderRelation
+		predicates []JoinOrderPredicate
+	}{
+		{
+			name: "empty relation name",
+			relations: []JoinOrderRelation{{Name: ""}, {Name: "b"}},
+			predicates: []JoinOrderPredicate{validPredicate},
+		},
+		{
+			name: "negative predicate endpoint",
+			relations: validRelations,
+			predicates: []JoinOrderPredicate{{
+				LeftRelation: -1, RightRelation: 1,
+				LeftKey: "a_id", RightKey: "b_id",
+			}},
+		},
+		{
+			name: "out of range predicate endpoint",
+			relations: validRelations,
+			predicates: []JoinOrderPredicate{{
+				LeftRelation: 0, RightRelation: 2,
+				LeftKey: "a_id", RightKey: "b_id",
+			}},
+		},
+		{
+			name: "self relation predicate",
+			relations: validRelations,
+			predicates: []JoinOrderPredicate{{
+				LeftRelation: 0, RightRelation: 0,
+				LeftKey: "a_id", RightKey: "b_id",
+			}},
+		},
+		{
+			name: "missing connecting predicate",
+			relations: validRelations,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if _, err := BuildJoinOrderExecutionSteps(test.relations, test.predicates, plan); err == nil {
+				t.Fatal("expected invalid relation or predicate metadata to be rejected")
+			}
+		})
+	}
+}
+
 func TestBuildJoinOrderExecutionStepsRejectsInvalidPredicate(t *testing.T) {
 	relations := []JoinOrderRelation{{Name: "a"}, {Name: "b"}}
 	plan := JoinOrderPlan{RelationOrder: []int{0, 1}}
