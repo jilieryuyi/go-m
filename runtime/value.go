@@ -874,9 +874,7 @@ func (g *listGeneratorData) itemWithCacheBudgetMode(ctx *EvaluationContext, inde
 		switch state := g.lifecycleStateLocked(); state {
 		case listGeneratorFailed:
 			err := g.err
-			if waitedForProduction && g.retryCleanupStableError != nil {
-				err = g.retryCleanupStableError
-			}
+			stableWaiterErr := g.retryCleanupStableError
 			records := g.records
 			retryCleanup := g.retryCleanup
 			g.mu.Unlock()
@@ -892,6 +890,12 @@ func (g *listGeneratorData) itemWithCacheBudgetMode(ctx *EvaluationContext, inde
 				if cleanupErr := records.retryPendingClose(); cleanupErr != nil {
 					return Value{}, joinTableIteratorCloseErrors(err, fmt.Errorf("Table.ToRecords iterator close retry: %w", cleanupErr))
 				}
+			}
+			// Select the waiter-specific diagnostic only after the serialized
+			// cleanup retry has completed. The producer's cached error remains
+			// unchanged for later sequential reads.
+			if waitedForProduction && stableWaiterErr != nil {
+				return Value{}, stableWaiterErr
 			}
 			return Value{}, err
 		case listGeneratorExhausted:
