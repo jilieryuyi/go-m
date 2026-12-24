@@ -2934,3 +2934,20 @@ go test -count=1 -run='^TestConsumerGroupStateMemoryCASAndDetachedSnapshots$' -v
 ```bash
 go test -count=1 -run='^(TestJoinProjectFilterContinuesAcrossRepeatedRowDependencyCancellations|TestJoinBuildBudgetFailureRetainsSourcesAndRetriesWithFreshContext|TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts)$' -v -parallel=1 -timeout=1m .
 ```
+
+
+### P10-3302 — Durable consumer rebalance lost-response acknowledgement retry（2026-12-25）
+
+- 静态复核 P10-3300 后发现内存 rebalance 已支持重复 revoke ack，但 durable coordinator 的幂等路径只在调用者提供最新 revision 时生效：如果第一次 acknowledgement 的 CAS 已提交、响应却丢失，客户端以原 expectedRevision 重试，会先被 `loadExpected` 的 revision 检查拒绝，尚未检查 acknowledged set。
+- 修复 `runtime/resource_scheduler_consumer_group_coordinator.go`：`AcknowledgeRevoke` 先加载当前 group state 并核对 group/epoch/rebalance identity；若 revision 已变化，只在 rebalance 仍非 terminal 且同一 member/task 已存在于 durable `AcknowledgedRevocations` 时返回当前 detached state，不再推进 revision；其他 stale revision 仍返回 conflict。terminal rebalance 不接受重复 ack。
+- 复用 `runtime/resource_scheduler_consumer_group_coordinator_test.go` 新增 `TestDurableRebalanceDuplicateAckWithStaleRevisionIsIdempotent`：模拟首次 CAS 成功但响应丢失，以旧 revision 重试；验证 revision 不再递增、ack snapshot 保留记录，并验证修改返回的 snapshot 不会污染 store。
+- [x] 识别 durable duplicate ack 与 stale expected revision 交互缺口。
+- [x] 使同一已提交 ack 的 stale-revision 重试幂等，同时保留 terminal/stale/unknown 操作拒绝。
+- [x] 在现有 coordinator 测试文件补充丢失响应模拟和 detached snapshot 回归。
+- [ ] 在本地运行 durable coordinator rebalance 全部专项及相关 CAS 测试。
+- Status: 3/4 checkpoints complete (75%). 生产代码与测试已提交 main；当前 GitHub-only 环境无法运行 Go 测试，未声称通过。CI 结果忽略。
+
+建议验证：
+```bash
+go test -count=1 -run='^(TestDurableRebalanceDuplicateAckWithStaleRevisionIsIdempotent|TestDurableRebalanceSurvivesRestartAndCommitsAfterRevokes|TestDurableRebalanceCASConflictAndAbort|TestDurableRebalanceRejectsConcurrentBeginAndStaleEpoch)$' -v -parallel=1 -timeout=1m .
+```
