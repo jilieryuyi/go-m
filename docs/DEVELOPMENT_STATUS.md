@@ -3808,3 +3808,11 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Updated `runtime/table.go`: optional typed columns now accept canonical null values on subsequent normalization passes; non-null values remain structurally type-checked. No new test file; the existing `runtime/table_test.go` regression exercises selection, rename and removal while preserving type/optional metadata.
 - Production commit: `26318f4de61fcb0ec63eae6c5735301b4fbfe046`. Plan commit: `efa1694297b2b83a102b7c13ca920eab5210c60d`.
 - Local Go tests, gofmt, vet and race checks were not run in this GitHub-only editing session. Verification pending (0/4); no pass claimed. CI ignored as requested.
+
+
+## 2026-12-24 — P10-3102 Table.ColumnsOfType requested snapshot accounting
+
+- `TestTableColumnsOfTypeReservesExactOutputBeforeAllocation` exposed that the requested-type snapshot allocation was not reflected as a separate retained charge when the later output reservation was rejected.
+- Updated `runtime/stdlib_table_schema.go`: known concrete input lists now reserve the exact Value-slot snapshot charge before copying; list views/generated lists retain the context-aware materialization path. Output sizing and reservation still happen before allocating the result slice.
+- Production commit: `99d5a0af03f08a8ba620ab0ce95d1d15be725697`. Plan commit: `0bd920c349eb51d663d29173eb2cd3486e2f9d45`.
+- Local Go tests, gofmt, vet and race checks were not run in this GitHub-only editing session. Verification pending (0/4); no pass claimed. CI ignored as requested.
