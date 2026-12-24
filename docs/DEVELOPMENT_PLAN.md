@@ -7613,4 +7613,5 @@
 - [x] 静态复核 `fail` 首次合并 operation 与 child cleanup 错误、retry Close 重试 child、成功后清空 attempt-local pending error；两组测试均保留 child 调用次数与 ownership 断言。
 - [x] 在两组既有回归中追加 cleanup retry 成功后的 `Next` replay 断言：永久 operation error 仍被重放，已成功清理的 child cleanup error 不再重放；再次 Close 必须幂等且不能重复调用 child。
 - [x] 将 cleanup retry 后的 `Next` replay 扩展为连续两次调用，验证 terminal error 稳定回放、已清理 child 不重新执行；再次 Close 仍保持幂等。
+- [x] 对照后续测试报告复核远端 `main`：报告中的旧断言文案 `want only the persistent operation cause` / `want preserved operation error` 已不存在；当前 `table_pipeline_fusion_test.go` 第 321 行要求 retry Close 返回 nil，第 382 行已是 cleanup state 赋值。该报告与远端源码版本不一致，未据此回退契约或修改生产代码；需要在同步到 `52fe7bc9fbfd929927e908d4d526ef2f6e02ef07` 或更新提交后重跑专项测试。
 - Status: 两组过时的 Close 断言已按 cleanup-only 契约修正并提交 main；静态核对完成；本地 Go 测试 0/1。
