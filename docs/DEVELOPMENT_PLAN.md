@@ -5614,3 +5614,14 @@
 - [ ] Execute `TestNestedJoinMarksSynthesizedLeftColumnsNullable` and adjacent NestedJoin schema tests.
 - [ ] Execute Runtime package tests; ignore CI results.
 - Status: root-cause analysis 1/1 (100%); assertion correction 1/1 (100%); test organization 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session, so no pass is claimed.
+
+
+# P10-3013 — Account deferred NestedJoin schema metadata (2026-12-24)
+
+- [x] Trace `TestNestedJoinReleasesInvocationLocalIndexAfterSuccess`: the final NestedJoin constructor temporarily removed the nested column's structural Type to avoid recursively validating nested payload rows, then restored the Type after construction. The constructor therefore charged an incomplete retained schema (632 bytes versus the independently rebuilt output's 1019 bytes).
+- [x] Extend the internal table constructor with an explicit deferred-type-validation column list. It reserves and retains the complete typed schema, while using a temporary shallow validation schema with only the selected payload Type omitted.
+- [x] Account for and release the temporary validation-schema slice before detaching the final output reservation.
+- [x] Route NestedJoin through the deferred-validation constructor path; remove the post-construction schema mutation that bypassed accounting.
+- [ ] Execute `TestNestedJoinReleasesInvocationLocalIndexAfterSuccess`, NestedJoin initialization/retry tests, and nested payload lazy-validation regressions.
+- [ ] Execute Runtime package tests; ignore CI results.
+- Status: root-cause analysis 1/1 (100%); constructor accounting correction 1/1 (100%); deferred validation preservation 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session, so no pass is claimed.
