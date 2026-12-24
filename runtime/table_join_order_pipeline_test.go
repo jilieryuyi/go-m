@@ -57,6 +57,56 @@ func TestBuildInnerJoinPipelineRejectsUnsupportedResidualAndAmbiguousColumns(t *
 	}
 }
 
+func TestBuildInnerJoinPipelineRejectsNilTablesAndMalformedCompositeKeys(t *testing.T) {
+	left, err := NewTable([]TableColumn{{Name: "left_a"}, {Name: "left_b"}}, []Value{
+		mustRecord(t,
+			RecordField{Name: "left_a", Value: NumberFromInt64(1)},
+			RecordField{Name: "left_b", Value: NumberFromInt64(2)},
+		),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := NewTable([]TableColumn{{Name: "right_a"}, {Name: "right_b"}}, []Value{
+		mustRecord(t,
+			RecordField{Name: "right_a", Value: NumberFromInt64(1)},
+			RecordField{Name: "right_b", Value: NumberFromInt64(2)},
+		),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	relations := []JoinOrderRelation{{Name: "left"}, {Name: "right"}}
+	plan := JoinOrderPlan{RelationOrder: []int{0, 1}}
+	valid := []JoinOrderPredicate{{
+		LeftRelation: 0, RightRelation: 1,
+		LeftKeys: []string{"left_a", "left_b"},
+		RightKeys: []string{"right_a", "right_b"},
+	}}
+
+	if _, err := BuildInnerJoinPipeline([]*Table{left, nil}, relations, valid, plan); err == nil {
+		t.Fatal("expected nil input table to be rejected")
+	}
+
+	mismatchedKeyCounts := []JoinOrderPredicate{{
+		LeftRelation: 0, RightRelation: 1,
+		LeftKeys: []string{"left_a", "left_b"},
+		RightKeys: []string{"right_a"},
+	}}
+	if _, err := BuildInnerJoinPipeline([]*Table{left, right}, relations, mismatchedKeyCounts, plan); err == nil {
+		t.Fatal("expected unequal composite key counts to be rejected")
+	}
+
+	emptyKeyComponent := []JoinOrderPredicate{{
+		LeftRelation: 0, RightRelation: 1,
+		LeftKeys: []string{"left_a", ""},
+		RightKeys: []string{"right_a", "right_b"},
+	}}
+	if _, err := BuildInnerJoinPipeline([]*Table{left, right}, relations, emptyKeyComponent, plan); err == nil {
+		t.Fatal("expected empty composite key component to be rejected")
+	}
+}
+
 func TestBuildInnerJoinPipelineRejectsKeysOwnedByWrongRelation(t *testing.T) {
 	left, err := NewTable([]TableColumn{{Name:"left_id"}}, []Value{mustRecord(t, RecordField{Name:"left_id",Value:NumberFromInt64(1)})})
 	if err != nil { t.Fatal(err) }
