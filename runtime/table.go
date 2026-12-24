@@ -2643,7 +2643,7 @@ func (t *Table) SelectColumnsWithContext(context *EvaluationContext, names []str
 			return &transformTableIterator{
 				inner: inner,
 				label: "Table.SelectColumns",
-				transform: func(row Value, rowContext *EvaluationContext) (Value, error) {
+				transformWithWorkingSet: func(row Value, rowContext *EvaluationContext, workingSet *tableWorkingSet) (Value, error) {
 					// The eager projection path rejects a zero-column projection
 					// when at least one row exists. A lazy source cannot know its
 					// cardinality until iteration, so defer the same error until
@@ -2651,7 +2651,7 @@ func (t *Table) SelectColumnsWithContext(context *EvaluationContext, names []str
 					if len(outputNames) == 0 {
 						return Value{}, fmt.Errorf("cannot select zero columns from a non-empty table")
 					}
-					if fieldErr := reserveLazyProjectionRow(rowContext, len(outputNames), "Table.SelectColumns"); fieldErr != nil {
+					if fieldErr := reserveLazyProjectionRowInWorkingSet(workingSet, len(outputNames), "Table.SelectColumns"); fieldErr != nil {
 						return Value{}, fieldErr
 					}
 					fields := make([]RecordField, len(outputNames))
