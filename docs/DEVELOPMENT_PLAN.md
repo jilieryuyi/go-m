@@ -7119,3 +7119,9 @@
 
 - [x] Add the package-level `tableIteratorCloseAttempted(TableRowIterator)` type-assertion helper used by `validatingTableIterator.finish`; the method existed but the free function was missing, causing the reported compile failure. Commit: `a5a9971336d3d4abe2d4418b3695ce83696b9d44`.
 - [ ] Re-run `go test ./... -json -timeout=300s`; compilation and behavioral verification remain pending because tests cannot be executed locally. CI ignored.
+
+
+### P10-3188 — disambiguate iterator close probe symbol (2026-12-25)
+
+- [x] Rename the package-level probe helper to `hasTableIteratorCloseAttempted` and update its call site, avoiding the reported unresolved identifier even though the prior helper was present in the fetched `main` source. Commit: `508ea2447cc0917cb6ea03243c51d054f674a6ba`.
+- [ ] Re-run the package build and focused tests. The latest fetched `main` file contains both the renamed call and declaration; no local Go compiler is available, so verification remains pending. CI ignored.
