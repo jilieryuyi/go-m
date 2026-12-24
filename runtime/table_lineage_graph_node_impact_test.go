@@ -9,9 +9,9 @@ func TestImpactSubgraphForNodesBatchesChangedSources(t *testing.T) {
 	graph := TableLineageGraph{
 		Roots: []TableLineageRoot{{OutputName: "out_a", NodeID: "root_a"}, {OutputName: "out_b", NodeID: "root_b"}, {OutputName: "out_c", NodeID: "root_c"}},
 		Nodes: []ColumnLineageGraphNode{
-			{ID: "root_a", PlanNodeID: "p0", Operation: "Project", Column: "a"},
-			{ID: "root_b", PlanNodeID: "p1", Operation: "Project", Column: "b"},
-			{ID: "root_c", PlanNodeID: "p2", Operation: "Project", Column: "c"},
+			{ID: "root_a", PlanNodeID: "p0", Operation: "Project", Column: "out_a"},
+			{ID: "root_b", PlanNodeID: "p1", Operation: "Project", Column: "out_b"},
+			{ID: "root_c", PlanNodeID: "p2", Operation: "Project", Column: "out_c"},
 			{ID: "shared", PlanNodeID: "p3", Operation: "Join", Column: "shared"},
 			{ID: "source_a", PlanNodeID: "p4", Operation: "Source", Column: "a", Terminal: true},
 			{ID: "source_b", PlanNodeID: "p5", Operation: "Source", Column: "b", Terminal: true},
