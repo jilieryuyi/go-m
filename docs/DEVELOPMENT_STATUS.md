@@ -4170,3 +4170,14 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Production commit: `220114f8005825b85d89feea73cbabdd298d1fad`. Plan commit: `b6a2b1e914ef1f0bc7695c57d2435b68ebe1c95b`.
 - Local Go execution/gofmt/vet/race unavailable in this GitHub-only editing session; no passing result claimed. CI ignored.
 - P10-3173: diagnosis and production correction complete; exact-HEAD verification pending (3/8 checkpoints; 38%).
+
+
+## 2026-12-25 — P10-3174 Window/Filter pre-read cancellation cleanup
+
+- Failure: `TestWindowFilterPipelinePropagatesCancellationAndClosesSource` returned the expected `context.Canceled` but observed zero source Close calls.
+- Root cause: `filterTableIterator.Next` returned an already-canceled caller context before consuming a row, even though the child iterator chain had already been opened and was owned by the filter. No pending row or callback result existed to resume.
+- Updated `runtime/table_iterator.go`: when cancellation is observed before any row, predicate decision, or precharged callback tuple is pending, the filter now uses its terminal `finish` path to close the child chain. Cancellation after acquiring a row or committing a predicate remains retryable and retains its pending state.
+- Reused `TestWindowFilterPipelinePropagatesCancellationAndClosesSource` in `runtime/table_pipeline_composition_acceptance_test.go`; neighboring repeated-cancellation and explicit-close-after-cancellation tests remain unchanged. No new test file.
+- Production commit: `33731ec3447d55330de554c6a45e432ae106b310`. Plan commit: `7a17e4f941cf2e5b844cac1b9da6ed9082b2c2f6`.
+- Local Go execution/gofmt/vet/race unavailable in this GitHub-only editing session; no passing result claimed. CI ignored.
+- P10-3174: diagnosis and production correction complete; exact-HEAD verification pending (3/8 checkpoints; 38%).
