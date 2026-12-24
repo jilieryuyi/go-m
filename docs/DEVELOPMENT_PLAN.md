@@ -5780,3 +5780,11 @@
 - [x] Keep the regression in the existing `runtime/stdlib_record_table_ownership_test.go`; no production change and no new test file.
 - [ ] Execute the focused ownership tests and Runtime package tests. Ignore CI results.
 - Status: ownership-boundary analysis 1/1 (100%); baseline isolation/assertion 1/1 (100%); test organization 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session; no pass is claimed.
+
+## P10-3032 — Record.FromTable releases consumed iterator-row reservations (2026-12-24)
+
+- [x] Trace `TestRecordFromTableReleasesReservationsWhenIteratorCloseFails`: the validating iterator publishes each normalized row with an owned retained-byte reservation. `Record.FromTable` consumes the row into its independent output Record, but using ordinary `Next` detached the temporary row reservation into the caller context. A subsequent source Close failure correctly rolled back output reservations but exposed the leaked 112-byte consumed-row charge.
+- [x] Switch `Record.FromTable` to `invokeTableIteratorNextOwned` and release the published row reservation after extracting Name/Value. The release is deferred within per-row processing, so malformed rows, duplicate names, budget failures, Value lookup errors, and success all attempt the same cleanup; release errors are joined with the row error.
+- [x] Keep regression coverage in the existing Record tests; production fix is confined to `runtime/stdlib_record.go`, with no new test file.
+- [ ] Execute the focused close-failure/rollback tests and Runtime package tests. Ignore CI results.
+- Status: ownership leak analysis 1/1 (100%); owned-row consumption/release fix 1/1 (100%); error-path cleanup review 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session; no pass is claimed.
