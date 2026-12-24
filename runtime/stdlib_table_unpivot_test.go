@@ -136,8 +136,9 @@ func TestTableUnpivotTreatsMissingOptionalFieldsAsNull(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if materialized.RowCount() != 1 { t.Fatalf("unpivot rows = %d, want 1", materialized.RowCount()) }
 	key, found, err := materialized.rows[0].FieldWithContext("key", NewEvaluationContext())
-	if err != nil || !found || key.String() != "present" {
-		t.Fatalf("remaining row key = %v, found=%v, err=%v", key, found, err)
+	keyText, isText := key.Text()
+	if err != nil || !found || !isText || keyText != "present" {
+		t.Fatalf("remaining row key = %v, found=%v, text=%v, err=%v", key, found, isText, err)
 	}
 }
 
