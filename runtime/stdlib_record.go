@@ -469,7 +469,7 @@ func (it *recordTableIterator) Next(context *EvaluationContext) (Value, bool, er
 	// A ToTable row retains two RecordField slots and a two-entry name
 	// index. Reserve the complete row before forcing the source field: a
 	// budget rejection must not execute a lazy field that cannot be retained.
-	if err := reserveRecordOperationStorage(context, "Record.ToTable row", 2, 176); err != nil {
+	if err := reserveRecordOperationStorage(context, "Record.ToTable row", 1, 176); err != nil {
 		return Value{}, false, err
 	}
 	value, found, err := it.record.FieldWithContext(name, context)
