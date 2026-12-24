@@ -2123,3 +2123,12 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Corrected the cancellation test checkpoint threshold (`9e7c9fbf9754c99e2b127d07eec27e5485fd4156`).
 - Remaining open issue: concurrent waiter result still needs to exclude a recovered attempt-local close error without changing sequential cached-terminal diagnostics.
 - Source changes are committed but unverified. Local Go tests unavailable; CI ignored.
+
+
+### P10-3185 — nested cleanup follow-up (2026-12-25)
+
+- Deterministic cancellation test now cancels inside the source's first successful Next instead of relying on a guessed Err() call count.
+- Nested validating iterators now defer retry of child cleanup already attempted during terminal Next propagation, preventing duplicate same-demand Close calls.
+- List generator distinguishes callers that waited for terminal publication and returns a stable innermost source error to those waiters after cleanup recovers, without changing sequential terminal diagnostics.
+- Commits: `f66dc2742fa97ce12aeed9700ca75208b52a39fe`, `da2dca9ff80af04f49629b3d813b1ca1fe01dc0c`, `108d334cc4c3e37107a962e681a7eba735bf188b`, `14ce1565fd0c9ff7d1085c77e320911dc9e3fefb`, `ee02fe7ed0b14a022e6604c7fdcab8dc4d67aeb0`, `66f8fbf4b1b52b0a2027306cadfd0c5a250c6ccf`, `3cb902334f35627ae192fb20f216bf573589d4b2`.
+- Verification pending: no local Go test execution; CI ignored. Source/test changes committed 3/3; verified fixes 0/3.
