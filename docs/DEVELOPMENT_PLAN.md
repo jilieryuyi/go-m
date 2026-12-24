@@ -5694,3 +5694,13 @@
 - [ ] Execute `TestNewTableFromNormalizedRowsAdoptsRecordsWithoutRechargingSlots`, `TestNewTableFromNormalizedRowsReusesValidationBitmapBudgetAcrossRows`, and neighboring normalized-constructor rollback tests.
 - [ ] Execute Runtime package tests. Ignore CI results.
 - Status: root-cause and implementation 2/2 (100%); focused/package execution 0/2. Tests have not been run in this GitHub editing session; no pass is claimed.
+
+
+## P10-3021 — Align concurrent prefix predicate expectation with Skip semantics (2026-12-24)
+
+- [x] Compare the failing concurrency assertion with the existing `TestListPrefixPredicateAdaptersConcurrentConsumersShareProgress` and cancellation/retry coverage: Skip/RemoveFirstN must evaluate the first false predicate result to identify the retained boundary.
+- [x] Correct the new shared-generation regression to expect exactly three calls (two skipped values plus the first retained value), including after EOF; retain its concurrent mixed-index consumer assertions.
+- [x] Keep the test in `runtime/stdlib_list_prefix_concurrency_test.go`; no production changes and no new test file.
+- [ ] Execute `TestPrefixPredicateAdaptersShareConcurrentGeneration`, `TestPrefixPredicateAdapterCanceledWaiterDoesNotCancelProducer`, and adjacent prefix concurrency/retry tests.
+- [ ] Execute Runtime package tests. Ignore CI results.
+- Status: semantic cross-check 1/1 (100%); regression expectation correction 1/1 (100%); focused/package execution 0/2. Go tests have not been run in this GitHub editing session; no pass is claimed.
