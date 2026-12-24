@@ -567,14 +567,16 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 		row = it.pendingRow
 	} else {
 		if err := context.HostContext().Err(); err != nil {
-			// A context canceled before the first source read has no checkpoint
-			// to preserve. Close the already-open pipeline so every child cursor
-			// releases its resources. Once a child or this wrapper owns retryable
-			// work, cancellation remains local to the caller.
-			if it.hasPendingRow || tableIteratorHasRetryableNextError(it.inner) {
-				return Value{}, false, err
+			// Preserve the general iterator contract: caller cancellation is
+			// retryable. A Filter pipeline explicitly terminates when canceled
+			// before acquiring its first row; let the outer validator honor that
+			// policy instead of masking it with this preflight check.
+			if !it.hasPendingRow &&
+				!tableIteratorHasRetryableNextError(it.inner) &&
+				tableIteratorShouldCloseOnPreCanceledContext(it.inner) {
+				return Value{}, false, it.finish(err)
 			}
-			return Value{}, false, it.finish(err)
+			return Value{}, false, err
 		}
 		// The child iterator owns completion of its callbacks and lazy fields.
 		// Deferring cancellation around its entire Next call would also commit
@@ -3290,6 +3292,51 @@ func tableColumnNameList(columns []TableColumn) []string {
 		names[i] = column.Name
 	}
 	return names
+}
+
+// tableIteratorShouldCloseOnPreCanceledContext reports whether a composed
+// pipeline contains an operator whose contract treats cancellation before any
+// row/callback work as terminal. It deliberately does not make cancellation
+// terminal for arbitrary source iterators or for pipelines with a saved retry
+// checkpoint.
+func tableIteratorShouldCloseOnPreCanceledContext(iterator TableRowIterator) bool {
+	if iterator == nil {
+		return false
+	}
+	switch it := iterator.(type) {
+	case *validatingTableIterator:
+		return !it.hasPendingRow &&
+			!tableIteratorHasRetryableNextError(it.inner) &&
+			tableIteratorShouldCloseOnPreCanceledContext(it.inner)
+	case *windowTableIterator:
+		return !it.closed && !it.hasPendingRow &&
+			!tableIteratorHasRetryableNextError(it.inner) &&
+			tableIteratorShouldCloseOnPreCanceledContext(it.inner)
+	case *transformTableIterator:
+		return !it.closed && !it.hasPendingRow && !it.hasPendingResult &&
+			!tableIteratorHasRetryableNextError(it.inner) &&
+			tableIteratorShouldCloseOnPreCanceledContext(it.inner)
+	case *filterTableIterator:
+		if it.closed || it.hasPendingRow || it.hasPendingKeep || it.pendingCallbackArgumentCharged ||
+			tableIteratorHasRetryableNextError(it.inner) {
+			return false
+		}
+		return true
+	case *projectFilterTableIterator:
+		return !it.closed && !it.hasPendingRow && !it.hasPendingProjected && !it.hasPendingKeep &&
+			!tableIteratorHasRetryableNextError(it.inner) &&
+			tableIteratorShouldCloseOnPreCanceledContext(it.inner)
+	case *filterProjectTableIterator:
+		return !it.closed && !it.hasPendingRow && !it.hasPendingKeep &&
+			!tableIteratorHasRetryableNextError(it.inner) &&
+			tableIteratorShouldCloseOnPreCanceledContext(it.inner)
+	case *fusedFilterTableIterator:
+		return !it.closed && !it.hasPendingRow && !it.hasPendingKeep &&
+			!tableIteratorHasRetryableNextError(it.inner) &&
+			tableIteratorShouldCloseOnPreCanceledContext(it.inner)
+	default:
+		return false
+	}
 }
 
 func tableIteratorHasRetryableNextError(iterator TableRowIterator) bool {
