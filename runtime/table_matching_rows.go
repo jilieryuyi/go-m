@@ -383,7 +383,7 @@ func prepareMatchingRowRulesFromList(columns []TableColumn, entries Value, crite
 		// Keep a pointer into that immutable cached prefix instead of copying
 		// three large Value headers into every rule slot.
 		oldRef := &old
-		if entries.listGenerator != nil {
+		if !replace && entries.listGenerator != nil {
 			entries.listGenerator.mu.Lock()
 			if index >= 0 && index < int64(len(entries.listGenerator.items)) {
 				oldRef = &entries.listGenerator.items[index]
