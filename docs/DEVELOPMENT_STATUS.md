@@ -3574,3 +3574,11 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Updated the existing `runtime/table_combine_test.go` regression to call `Materialize(NewEvaluationContext(), 0)` before reading rows. Kept the explicit schema order/type checks and expected two-row content unchanged; the materialization path exercises typed row validation.
 - No production change and no new test file. Focused regression, adjacent Combine tests, Runtime package tests, gofmt, vet and race were not run in this GitHub-only session; no pass is claimed. CI ignored.
 - Test correction commit: 00f64c1c5d364ce083100effdd0e850531c775ea; plan update commit: bf8bc41af8545f29ac2d9546745749dc9dcfe382. Verification pending.
+
+
+## 2026-12-24 — P10-3063 Table.Combine repeatability and iterator ownership
+
+- Fixed a production ownership bug in the lazy Table.Combine iterator factory. The factory previously handed every iterator the same captured `tables` slice; normal EOF processing nils consumed entries to release source-table references, so one completed traversal corrupted later traversals. The next pass then failed with `Table.Combine input 0: nil table`, with a secondary ToRecords close diagnostic.
+- The factory now allocates and copies a per-iterator table-pointer slice. Iterator-local early release remains intact, while the factory snapshot and other active/repeated iterators remain unaffected. Underlying Table values are still shared as immutable inputs.
+- Reused the existing repeatable/plan regression in `runtime/table_combine_test.go`; no new test file and no assertion weakening. Focused, adjacent Combine, Runtime, gofmt, vet and race validation were not run in this GitHub-only session; no pass claimed. CI ignored.
+- Production commit: 577d08abbcd76a74d2b9bc992e0c9dcad8baadf4; plan commit: 92399b3521a2473250bcbec79ec27806a88aaa67. Verification pending.
