@@ -656,34 +656,41 @@ func (it *statsTableIterator) Next(context *EvaluationContext) (Value, bool, err
 	if err != nil && isTransientEvaluationError(err) {
 		// Budget, cancellation and deadline failures are retryable: the wrapped
 		// iterator keeps its checkpoint so the caller can resume it with a fresh
-		// context. Closing here would destroy that checkpoint before the retry.
+	// context. Closing here would destroy that checkpoint before the retry.
 		return row, ok, err
 	}
 	if err != nil || !ok {
 		// The validating iterator closes itself on every terminal path. Calling
 		// Close again is safe by contract and lets us observe a close failure
 		// separately from the primary iteration error.
-		closeErr := it.inner.Close()
-		// The validating wrapper returns the aggregate terminal diagnostic
-		// (primary Next error plus cleanup failures) from Close. CloseError is
-		// specifically the source iterator's Close failure, so record its
-		// dedicated field rather than the aggregate returned to the caller.
-		if validating, ok := it.inner.(*validatingTableIterator); ok {
-			closeErr = validating.closeErr
-		}
-		it.stats.finish(closeErr)
+		_ = it.inner.Close()
+		it.stats.finish(tableIteratorStatsCloseError(it.inner, err))
 	}
 	return row, ok, err
 }
 
 func (it *statsTableIterator) Close() error {
 	err := it.inner.Close()
-	closeErr := err
-	if validating, ok := it.inner.(*validatingTableIterator); ok {
-		closeErr = validating.closeErr
-	}
-	it.stats.finish(closeErr)
+	it.stats.finish(tableIteratorStatsCloseError(it.inner, err))
 	return err
+}
+
+// tableIteratorStatsCloseError separates cleanup diagnostics from the terminal
+// Next error. A validating wrapper can retain child cleanup failures separately
+// from its own Close attempt; both contribute to the public CloseError field.
+func tableIteratorStatsCloseError(iterator TableRowIterator, fallback error) error {
+	validating, ok := iterator.(*validatingTableIterator)
+	if !ok {
+		return fallback
+	}
+	closeErr := removeTableIteratorCloseCause(validating.closeErr, validating.terminalErr)
+	childErr := removeTableIteratorCloseCause(validating.pendingChildErr, validating.terminalErr)
+	return joinTableIteratorCloseErrors(
+		closeErr,
+		childErr,
+		validating.indexReleaseErr,
+		validating.pendingRowReleaseErr,
+	)
 }
 
 // IterateWithStats opens an independent traversal and returns its iterator
