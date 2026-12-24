@@ -61,6 +61,41 @@ func TestBuildJoinOrderExecutionStepsGroupsMultiplePredicatesInSourceOrder(t *te
 	}
 }
 
+func TestJoinOrderExecutionDescriptorDetachesNestedSlices(t *testing.T) {
+	plan := JoinOrderPlan{RelationOrder: []int{2, 0, 1}}
+	steps := []JoinOrderExecutionStep{
+		{Ordinal: 1, RelationIndex: 0, PredicateIndexes: []int{3, 1}},
+		{Ordinal: 2, RelationIndex: 1, PredicateIndexes: []int{0, 2}},
+	}
+	nodeIDs := []string{"join-1", "join-2"}
+	descriptor, err := newJoinOrderExecutionDescriptor(plan, steps, nodeIDs)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	plan.RelationOrder[0] = 99
+	steps[0].PredicateIndexes[0] = 99
+	nodeIDs[0] = "mutated"
+	if descriptor.RelationOrder[0] != 2 ||
+		descriptor.Steps[0].PredicateIndexes[0] != 3 ||
+		descriptor.JoinNodeIDsInExecutionOrder[0] != "join-1" {
+		t.Fatalf("descriptor aliases constructor inputs: %+v", descriptor)
+	}
+
+	clone := cloneJoinOrderExecutionDescriptor(descriptor)
+	clone.RelationOrder[0] = 88
+	clone.Steps[1].PredicateIndexes[0] = 88
+	clone.JoinNodeIDsInExecutionOrder[0] = "clone-mutated"
+	if descriptor.RelationOrder[0] != 2 ||
+		descriptor.Steps[1].PredicateIndexes[0] != 0 ||
+		descriptor.JoinNodeIDsInExecutionOrder[0] != "join-1" {
+		t.Fatalf("cloned descriptor aliases source slices: source=%+v clone=%+v", descriptor, clone)
+	}
+	if cloneJoinOrderExecutionDescriptor(nil) != nil {
+		t.Fatal("cloning a nil descriptor must return nil")
+	}
+}
+
 func TestBuildJoinOrderExecutionStepsRejectsMalformedOrders(t *testing.T) {
 	relations := []JoinOrderRelation{{Name: "a"}, {Name: "b"}, {Name: "c"}}
 	predicates := []JoinOrderPredicate{
