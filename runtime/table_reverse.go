@@ -42,9 +42,19 @@ func tableIteratorKnownExhausted(iterator TableRowIterator) bool {
 	case *sliceTableIterator:
 		return len(current.rows) == 0
 	case *validatingTableIterator:
+		if current.closed || current.terminalErr != nil || current.closeErr != nil ||
+			current.pendingChildErr != nil || current.skipChildCloseOnce ||
+			current.hasPendingRow || current.pendingRowNormalized {
+			return false
+		}
 		return tableIteratorKnownExhausted(current.inner)
 	case *transformTableIterator:
-		return !current.hasPendingRow && !current.hasPendingResult && tableIteratorKnownExhausted(current.inner)
+		if current.closed || current.terminalErr != nil || current.closeErr != nil ||
+			current.pendingChildErr != nil || current.hasPendingRow ||
+			current.hasPendingResult || current.pendingSourceRowOwned {
+			return false
+		}
+		return tableIteratorKnownExhausted(current.inner)
 	default:
 		return false
 	}
