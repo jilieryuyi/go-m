@@ -6824,3 +6824,11 @@
 - [x] Keep the regression in its existing same-module test file; no production change, no new test file, and no weakened budget assertion.
 - [ ] Run the focused nested partial-transfer regression and adjacent LocalGroup nested transfer/cleanup lifecycle tests; run gofmt and Runtime package tests on exact main HEAD. CI results are ignored.
 - Status: diagnosis 1/1 (100%); fixture correction 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing does not provide local Go execution; no test pass is claimed.
+
+## P10-3157 — Three nested LocalGroup independent-owner refund retry (2026-12-25)
+
+- [x] Trace the failure to the middle Group token's retryable full-release path: the first Close correctly retains the token when its owner's aggregate byte ledger is deficient; outer and inner tokens are independently released.
+- [x] Make the fault injection target exactly the middle token's byte charge and assert the middle owner contains no unrelated charges, avoiding accidental corruption of another allocation's accounting.
+- [x] After restoring the owner ledger, assert its aggregate balance exactly matches the still-owned reservation and that token ownership remains with the middle context before retrying Close.
+- [ ] Run the focused independent-owner refund regression and adjacent nested LocalGroup close/refund retry tests on exact main HEAD. If retry still fails despite the verified ledger equality, trace and fix the close retry chain rather than weakening the assertion. CI results ignored.
+- Status: regression instrumentation 3/3 (100%); runtime root-cause verification 0/1; exact-HEAD Go verification 0/3. GitHub-only editing provides no local Go execution; no test pass is claimed.
