@@ -7184,3 +7184,11 @@
 - [x] Let ReverseRowsLazy detect exhaustion of a known slice-backed source after its final row, avoiding a second schema-index allocation just to observe EOF when the reverse buffer exactly fills the caller budget. Guard the shortcut against closed/terminal iterators and pending rows/results or deferred child cleanup. Commits: `fcaa080331418f088cee600458966314a3bfa8ed`, `3909b8a09020b4b0a3e919c27b46574954d619f2`.
 - [ ] Run the three supplied focused regressions, adjacent projection/reorder/reverse iterator lifecycle tests, `go test ./runtime -count=1`, and `go test ./... -json -timeout=300s` locally against exact `main`. CI is ignored.
 - Status: source changes 3/3 (100%); local focused verification 0/3; runtime package 0/1; full suite 0/1. No local Go execution is available in this session; do not mark tests passed.
+
+
+## P10-3204 — Align lazy RenameColumns with owned snapshot adapters (2026-12-25)
+
+- [x] Change `RenameColumnsWithContext` for iterator-backed tables to admit the input schema before opening the source, materialize an owned snapshot, run the eager rename path, and release the temporary input snapshot. This retains the published output's normalized row-validation charges instead of leaving only the lazy output schema reservation. Commit: `b632a9e722c631ff4aa3f0f9d1478d3e9b8efdf1`.
+- [ ] Re-run the three supplied regressions against the exact latest `main` commit. The reported `ReorderColumns columns ... requested 768` error text corresponds to the prior list-materialization path, whereas current `main` reads the known-length list by indexed access; the reported SelectColumns 48-byte result also needs reproduction against the current materialize-before-project implementation.
+- [ ] Run `go test ./runtime -count=1` and `go test ./... -json -timeout=300s` locally. CI is ignored.
+- Status: source change 1/1; focused verification 0/3; runtime package 0/1; full suite 0/1. Local Go tests were not run in this session.
