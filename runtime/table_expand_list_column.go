@@ -345,6 +345,10 @@ func (it *expandListColumnIterator) Close() error {
 			}
 		} else {
 			it.inner = nil
+			// A successful retry resolves the prior attempt-local cleanup
+			// failure. Do not keep replaying that stale diagnostic from a
+			// subsequently clean closed iterator.
+			it.closeRetryErr = nil
 		}
 	}
 	_ = it.releaseWorkingSet("close cleanup")
