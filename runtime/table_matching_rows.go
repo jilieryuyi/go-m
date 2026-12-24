@@ -286,21 +286,24 @@ func prepareMatchingRowRulesFromList(columns []TableColumn, entries Value, crite
 		if err := context.HostContext().Err(); err != nil {
 			return nil, err
 		}
-		// Reserve the next retained rule slot before asking a lazy list
-		// generator to produce the corresponding entry.
-		if knownCount < 0 {
-			var capacityErr error
-			rules, capacityErr = ensureMatchingRowRuleCapacity(context, rules)
-			if capacityErr != nil {
-				return nil, capacityErr
-			}
-		}
 		entry, ok, nextErr := iterator.NextWithContext(context)
 		if nextErr != nil {
 			return nil, fmt.Errorf("Table matching rows entry %d: %w", index, nextErr)
 		}
 		if !ok {
 			break
+		}
+		// Let the list iterator enforce the caller's row budget before
+		// reserving storage for a generated item. A row-limit rejection must
+		// take precedence over a speculative capacity-growth byte charge.
+		// The generator may memoize the rejected item, but it is never retained
+		// as a matching rule when the storage reservation cannot be satisfied.
+		if knownCount < 0 {
+			var capacityErr error
+			rules, capacityErr = ensureMatchingRowRuleCapacity(context, rules)
+			if capacityErr != nil {
+				return nil, capacityErr
+			}
 		}
 		if err := context.HostContext().Err(); err != nil {
 			return nil, err

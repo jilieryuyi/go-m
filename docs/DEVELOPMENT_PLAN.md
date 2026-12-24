@@ -5456,3 +5456,14 @@
 - [ ] Execute the focused regression and adjacent matching-row comparer/cancellation tests.
 - [ ] Execute Runtime package tests and the requested full local suite; ignore all CI results.
 - Status: failure-path analysis 1/1 (100%); retry propagation fix 1/1 (100%); existing regression coverage 1/1 (100%); focused/package/full-suite execution 0/2. Test pass is not claimed because this GitHub editing session does not provide Go execution.
+
+
+# P10-2998 — Prioritize generated-rule row budget over speculative capacity bytes (2026-12-24)
+
+- [x] Trace the failure: geometric capacity growth reserved four rule slots before requesting the third generated entry, exhausting the byte budget before ListIterator could report the configured row limit.
+- [x] Request the next list item first so ListIterator enforces row limits before generated-rule capacity is grown.
+- [x] Retain the capacity reservation before storing any successfully produced entry; document that a rejected item may be memoized by the generator but is not retained as a rule.
+- [x] Reuse TestMatchingRowsGeneratedOuterRulesStopAtRowBudget in runtime/table_matching_rows_lazy_test.go; no new test file.
+- [ ] Execute the focused regression and adjacent generated-rule capacity/budget tests.
+- [ ] Execute Runtime package tests and the requested full local suite; ignore all CI results.
+- Status: failure-path analysis 1/1 (100%); production fix 1/1 (100%); existing focused regression coverage 1/1 (100%); focused/package/full-suite execution 0/2. Test pass is not claimed because this GitHub editing session does not provide Go execution.
