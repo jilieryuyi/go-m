@@ -8043,3 +8043,15 @@
 - [ ] 本地同步最新 main 后执行新增 Close retry regression、empty-list refund retry、全部 ExpandListColumn*、ExpandTableColumn owner/Close retry tests，以及 NestedJoin / ExpandTableColumn / ExpandListColumn 组合专项。
 - [ ] focused 通过后执行 go test ./runtime 和完整非 CI go test ./... -json -timeout=300s；忽略 CI。
 - Status: Close 时 cursor 泄漏缺陷已修复并添加同文件回归；未运行 gofmt/Go 测试，验证待本地完成。
+
+
+### P10-3275 NestedJoin → ExpandTableColumn → ExpandListColumn end-to-end ownership chain (2026-12-25)
+
+- [x] 复核 NestedJoin eager materialization / invocation-local index 的临时 reservation 在返回前释放；发布的 nested table row storage 由嵌套 Table 承载，不继续借用 join invocation-local index。
+- [x] 复核 ExpandTableColumn 从 outer iterator 取得 source row 后，将 source owner 转交给 pendingOuterOwner；nested row 由 pendingNestedOwner 持有；发布 detached output 前按顺序释放 nested row owner 与 outer owner，失败时保留可重试状态。
+- [x] 复核 ExpandListColumn 从 ExpandTableColumn 输出迭代器取得 owned row 后保留 pendingRowOwner；每个 list item 发布后保留 source row 直到该行 list 消费完毕；行结束时先退款 owner，再推进 outer cursor。
+- [x] 复核 validatingTableIterator.releasePublishedRowReservation 先释放当前 published-row reservation，再递归释放 inner owner chain；若 inner refund 失败，当前 token 已置 nil、inner owner 仍保留，重试不会重复退款已成功 token。
+- [x] 在既有 runtime/m_source_nested_join_pipeline_test.go 增加 TestMSourceNestedJoinExpandTableThenExpandListOwnershipPipeline，覆盖 NestedJoin 产生多条 nested matches、ExpandTableColumn 提取 list payload、ExpandListColumn 完整展开并保持顺序。
+- [ ] 本地同步最新 main 后执行该端到端回归、P10-3274 Close retry 回归、NestedJoin/ExpandTableColumn transient/cancel/Close retry、ExpandListColumn lifecycle/EOF/Close retry tests。
+- [ ] focused 通过后执行 go test ./runtime 和完整非 CI go test ./... -json -timeout=300s；忽略 CI。
+- Status: 静态 owner 链审查完成，未发现新的确定生产缺陷；端到端回归已提交，Go 验证待本地执行。
