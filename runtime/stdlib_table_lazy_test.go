@@ -60,6 +60,7 @@ func TestStandardLibraryTableFromRecordsConsumesDynamicListsLazily(t *testing.T)
 		{`Table.RowCount(Table.FromRecords({[id = 1], [other = 2]}, {"id"}, MissingField.UseNull))`, "2"},
 		{`Table.ColumnNames(Table.FromRecords({[id = 1, ignored = 2]}, {"id"}))`, `{"id"}`},
 		{`Table.ColumnNames(Table.FromRecords({[id = 1]}, type table [id = number, label = nullable text], MissingField.UseNull))`, `{"id", "label"}`},
+		{`Table.ToRecords(Table.FromRecords({[id = 1]}, type table [id = number, label = nullable text], MissingField.UseNull))`, `{[id = 1, label = null]}`},
 	}
 	for _, test := range cases {
 		program, diagnostics := parser.Parse(test.expression)
