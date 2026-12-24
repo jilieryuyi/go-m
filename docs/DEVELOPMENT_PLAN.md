@@ -6989,7 +6989,7 @@
 - [x] Preserve the source row already pulled when the next 24-byte ring-slot reservation is rejected; retry consumes that pending row rather than silently skipping it. Explicit Close drops the pending reference.
 - [x] Mark `sliceTableIterator` output as already normalized: materialized rows crossed the `NewTable` validation/normalization boundary and must not acquire a duplicate schema index when consumed by a lazy operator.
 - [x] Keep the LastN budget regression in `runtime/table_window_lastn_test.go`; preserve exact 24/48-byte limits and release/transfer assertions. No new test file or weakened budget assertion.
-- [ ] Reproduce and trace `TestRemoveLastNResumesAfterTransientReadError` through the nested validating/RemoveLastN EOF path; do not relax its source-close-after-EOF assertion. This third reported failure remains open pending a root-cause correction.
+- [x] Reconcile the stale test name against current `main`: the matching regression is `TestLastNResumesSourceAfterTransientReadError` in `runtime/table_iterator_test.go`. It retries a transient source read, checks the retained suffix, and asserts the underlying source is closed after EOF; the test remains in the existing iterator test file.
 - [ ] Run the focused LastN and RemoveLastN regressions, adjacent Table window tests, gofmt, and Runtime package tests on exact main HEAD. Ignore CI results.
 - Status: LastN diagnosis 1/1 (100%); LastN production corrections 2/2 (100%); regression/adjacent contract review 1/1 (100%); RemoveLastN EOF-close diagnosis 0/1; exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
 
@@ -7042,3 +7042,12 @@
 - [x] Confirm both corrective commits are present in the repository history: `d25b8eab` (Distinct constant scope) and `bbf4666f` (unused test import).
 - [ ] Obtain a fresh local `go test ./... -json -timeout=300s` result against the current `main` HEAD. The supplied diagnostics match the pre-fix source state and do not reproduce in the current fetched blobs; do not make duplicate source edits based on stale line locations. Ignore CI results.
 - Status: current-source reconciliation 3/3 (100%); fresh exact-HEAD Go verification 0/1. GitHub-only editing provides no local Go execution; no compile or test pass is claimed.
+
+
+## P10-3183 — Audit LastN transient-read retry and EOF source cleanup (2026-12-25)
+
+- [x] Locate the current regression in `runtime/table_iterator_test.go`: `TestLastNResumesSourceAfterTransientReadError` (the older plan label `TestRemoveLastNResumesAfterTransientReadError` does not match the current test name).
+- [x] Trace retry ownership: `lastNTableIterator.load` returns transient source errors without terminalizing the ring; the subsequent retry continues reading from the same child iterator.
+- [x] Trace EOF cleanup: after the child reports EOF, `lastNTableIterator.load` explicitly calls `it.inner.Close()` and clears the child reference. The source's validating wrapper also closes its child on EOF, with idempotent close handling. The existing regression asserts `sourceIterator.closed` after the retried suffix is emitted.
+- [ ] Run `TestLastNResumesSourceAfterTransientReadError`, the LastN budget regression, adjacent iterator lifecycle tests, and `go test ./... -json -timeout=300s` locally against exact `main` HEAD. Ignore CI results.
+- Status: stale test-name reconciliation 1/1 (100%); source retry/EOF cleanup static trace 2/2 (100%); exact-HEAD Go verification 0/4. No production change is justified by the current source trace; no test pass is claimed.
