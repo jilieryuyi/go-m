@@ -2690,3 +2690,17 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [x] 在既有测试文件覆盖 nil 与显式空 Edges 的 no-op 场景。
 - [ ] 在当前 main HEAD 执行 `TestApplyGraphSnapshotWithImpactNoopHasEmptyImpact`、相关 graph clone/snapshot 测试及 Runtime 包测试。
 - Status: 3/4 checkpoints complete (75%); 源码与回归用例已提交，Go 测试尚未执行，不能宣称通过。CI 结果忽略。
+
+
+### P10-3288 — BlendJoinExecutionCalibration application-policy timeout triage（2026-12-25）
+
+- 用户提供 `TestBlendJoinExecutionCalibrationValidatesApplicationPolicy` 专项超时日志：命令为 `go test -count=1 -run=^TestBlendJoinExecutionCalibrationValidatesApplicationPolicy$ -v -parallel=1 -timeout=1m0s .`，外层约 65 秒后 context deadline exceeded；输出为空，没有 `=== RUN`、断言或 panic 信息。
+- 核对 main 中测试位置为 `runtime/table_join_execution_calibration_blend_test.go`，测试包含两个子用例：MaxObservedWeightPercent=101 与 WeightSampleCap=0，均预期立即返回 application-policy validation error。当前 `BlendJoinExecutionCalibration` 在调用 `AssessJoinExecutionCalibration`、遍历 stage 或创建 big.Int 前，分别对这两个非法值直接返回；该函数没有等待、递归或循环路径。因此现有证据不支持把超时归因于 calibration blend 的策略计算。
+- 当前 main 的该测试文件历史记录显示测试最初于 2026-12-08 加入，近期没有针对该测试的源码变更。用户日志开始于 07:09（+08:00），而当前 main HEAD `07802dfe7dc4301d622f217b857d756d9350550f` 的最近提交时间为 07:15（+08:00）；日志并未提供实际测试 HEAD。
+- `-v` 输出中完全没有 `=== RUN`，说明测试函数尚未开始报告执行；可能阻塞在 Go 测试二进制构建或包初始化/测试启动阶段。仅凭空输出和外层超时，不能区分编译耗时、包初始化阻塞或 runner 在测试启动前终止；不得修改简单的策略校验逻辑来“修复”该超时。
+- 当前 GitHub 远端读写接口可核对源码和提交，但不能在本会话执行 Go 命令。本轮未运行测试，未修改生产代码，也未将该测试标记为通过。
+- [x] 核对 BlendJoin application-policy 的两个非法输入分支均在 assessment 和 blending 之前直接返回。
+- [x] 核对失败日志没有 `=== RUN`，将排查范围限定为测试函数启动之前。
+- [ ] 获取与失败日志一致的 main HEAD，在可执行工作树中分别执行 `go test -x -count=1 -run=^TestBlendJoinExecutionCalibrationValidatesApplicationPolicy$ -v -parallel=1 -timeout=2m .` 与 `go test -c -x .`，区分构建阶段与测试二进制启动阶段；不依赖 CI。
+- [ ] 若独立构建成功，再运行 `GODEBUG=inittrace=1 go test ...` 观察包初始化；定位并修复真实启动阻塞后，在既有 `table_join_execution_calibration_blend_test.go` 保留回归覆盖，不新增测试文件。
+- Status: 2/4 checkpoints complete (50%); 策略校验源码审查完成，超时层级已初步缩小到测试启动前；根因和本地复测待有 Go 执行环境后确认。CI 结果忽略。
