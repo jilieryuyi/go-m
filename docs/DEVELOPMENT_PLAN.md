@@ -1,3 +1,10 @@
+### P10-3250 NestedJoin 空右侧语义与 Nested List 行 reservation 诊断 (2026-12-25)
+
+- [x] 修复 `NestedJoin`：仅当右侧实际存在行时，左/全外连接才合成全 NULL 占位嵌套行；右侧为空时保留 schema，但每个左侧行的嵌套表为空。覆盖已有 `TestNestedJoinPreservesSchemaWhenExactlyOneInputIsEmpty/empty_right/full_outer`。
+- [x] 扩展既有 Nested List early-close 测试：Close 后检查四层 validator 的 `pendingRowReservation` 与 `publishedRowReservation`，输出残留 token 的实际字节数；此前只检查了 schema index reservation，无法定位 40-byte 差额。
+- [ ] 运行 `TestNestedJoinPreservesSchemaWhenExactlyOneInputIsEmpty` 及两项 Nested List reservation 测试，确认外连接语义修复并从新增断言定位 40-byte owner。
+- [ ] 继续根据失败 owner 修改 reservation 转移/释放逻辑，再执行 Runtime 与全量 Go 测试。当前无本地 Go 工作树，未执行测试；忽略 CI 结果。
+
 ### P10-3249 嵌套 schema reservation owner 诊断断言 (2026-12-25)
 
 - [x] 在既有 `runtime/table_nested_list_reservation_transfer_test.go` 的 early-close 回归中，沿实际包装链捕获 expanded-list、expanded-table、nested-table 与 outer-source 的 `validatingTableIterator`。
