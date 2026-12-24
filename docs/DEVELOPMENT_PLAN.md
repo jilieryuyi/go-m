@@ -5571,3 +5571,14 @@
 - [ ] Execute TestNestedExpandTableThenListRetainsOuterRowWhenOutputFieldCancels and adjacent ExpandTableColumn cancellation/resumption tests.
 - [ ] Execute Runtime package tests and the requested full local suite; ignore CI results.
 - Status: failure analysis 1/1 (100%); callback-result retention implementation 1/1 (100%); ExpandTableColumn integration 1/1 (100%); test organization retained 1/1 (100%); focused/package/full-suite execution 0/2. Go tests have not been executed in this GitHub editing session, so no pass is claimed.
+
+
+# P10-3009 — Retain list-generator output completed during ExpandList cancellation (2026-12-24)
+
+- [x] Trace the extra generator invocation to listGeneratorData.itemWithCacheBudget discarding a successful callback result whenever the consumer context is canceled before publication; ListIterator consequently retries the same index and reruns the producer.
+- [x] Add a scoped list-item retrieval path for resumable consumers that commits a successfully returned generator callback result to the shared prefix before the canceled consumer observes context cancellation. Ordinary ListItem/ListIterator retrieval retains its existing canceled-owner non-publication behavior.
+- [x] Add ListIterator.NextWithContextCommitCallbackResult and use it only from ExpandListColumn, whose iterator retains its pending row/item and can retry safely after cancellation.
+- [x] Keep the regression in runtime/table_expand_list_column_test.go; no new test file.
+- [ ] Execute TestNestedExpandTableThenListRetriesItemProducedDuringCancellation and adjacent list-generator canceled-owner/publication and ExpandListColumn retry tests.
+- [ ] Execute Runtime package tests and the requested full local suite; ignore CI results.
+- Status: failure analysis 1/1 (100%); scoped generator-result commit implementation 1/1 (100%); ListIterator/ExpandListColumn integration 1/1 (100%); existing ordinary cancellation contract retained by separate path 1/1 (100%); focused/package/full-suite execution 0/2. Go tests have not been executed in this GitHub editing session, so no pass is claimed.
