@@ -173,7 +173,24 @@ func TestCollectTableJoinStatisticsDeltaUsesActualInsertedAndDeletedRows(t *test
 	if len(delta.AddedKeyFrequencyByValue[composite]) != 1 || len(delta.RemovedKeyFrequencyByValue[composite]) != 1 {
 		t.Fatalf("composite key delta missing: %+v", delta)
 	}
-	updated, err := ApplyTableJoinStatisticsDelta(deltaFixture(), delta)
+	baseRows, err := NewTable(columns, []Value{
+		mustRecord(t,
+			RecordField{Name: "key", Value: TextValue("A")},
+			RecordField{Name: "tenant", Value: TextValue("tenant-A")},
+			RecordField{Name: "account", Value: TextValue("account-1")}),
+		mustRecord(t,
+			RecordField{Name: "key", Value: TextValue("A")},
+			RecordField{Name: "tenant", Value: TextValue("tenant-A")},
+			RecordField{Name: "account", Value: TextValue("account-1")}),
+		mustRecord(t,
+			RecordField{Name: "key", Value: TextValue("B")},
+			RecordField{Name: "tenant", Value: TextValue("tenant-B")},
+			RecordField{Name: "account", Value: TextValue("account-2")}),
+	})
+	if err != nil { t.Fatal(err) }
+	current, err := CollectTableJoinStatistics(baseRows, "events", vectors, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	updated, err := ApplyTableJoinStatisticsDelta(current, delta)
 	if err != nil { t.Fatal(err) }
 	if updated.Relation.Rows != 4 || updated.Relation.DistinctKeys[key] != 3 || updated.Relation.DistinctKeys[composite] != 3 {
 		t.Fatalf("collected delta did not produce expected exact statistics: %+v", updated.Relation)
