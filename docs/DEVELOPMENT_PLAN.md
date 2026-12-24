@@ -6286,3 +6286,12 @@
 - [x] Complete the fixture schema with `leftColumns: id, payload`, keeping both cancellation phases, callback-count assertions, retained-row checks, and candidate cursor assertions intact. Reuse the existing `runtime/table_join_cancel_close_retry_test.go`; no production code change and no new test file. Fixture commit: ac2ca3420d476497a7533564619e8cce2c7f69a8.
 - [ ] Run the targeted combined-cancellation test, adjacent pending-output/probe-key retry tests, and Runtime package tests. CI ignored.
 - Status: fixture diagnosis/correction 1/1 (100%); Go verification 0/3. Go tests, gofmt, vet, and race checks were not executed in this GitHub-only editing session; resolution remains pending execution.
+
+
+## P10-3097 — Consume lazy AddColumn results in declared-type regressions (2026-12-24)
+
+- [x] Trace the reported nil error to the test boundary: `Table.ToRecordsWithContext` creates a lazy List and does not consume the table iterator. The previous assertion therefore checked construction, not generated-row validation.
+- [x] Update `TestTableAddColumnTypedSchemaIsValidatedByDirectIteratorConsumption` to call `ListWithContext` on the returned List, forcing iterator consumption and asserting the declared-number mismatch is surfaced.
+- [x] Correct the adjacent non-nullable-null regression to consume its returned List as well; retain the nullable-null success assertion. Reuse `runtime/table_add_column_test.go`; no production change, no new test file, and no weakened assertions.
+- [ ] Run the focused typed AddColumn tests, adjacent AddColumn tests, Runtime package tests, gofmt, vet and race checks on the exact resulting HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); test-boundary correction 1/1 (100%); Go verification 0/4. GitHub-only editing does not provide a local Go execution environment; no test pass is claimed.
