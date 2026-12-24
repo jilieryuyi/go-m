@@ -4006,3 +4006,13 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Production commit: `4a8e02be599e611f307790b32f71d117d6f32bd8`. Plan commit: `b49405eb4c3585e2b2f76331846d731f4a04e315`.
 - Reused the regression in `runtime/table_window_lastn_test.go`; no new test file and no budget relaxation. Local Go execution, gofmt, vet and race checks are unavailable in this GitHub-only editing session; no test pass is claimed. CI ignored as requested.
 - P10-3131: diagnosis and production correction complete; exact-HEAD verification pending (3/8 checkpoints; 38%).
+
+
+## 2026-12-25 — P10-3132 Table.Materialize rollback byte accounting assertion
+
+- Failure: `TestTableMaterializeBudgetsOwnedSchemaAndRowSlots` expected the limited context to retain 64 bytes after an 87-byte Materialize attempt. The operation reserves the 64-byte detached schema, then rejects the additional 24-byte result slot; because no snapshot is published, `materializeWithReservationAndStats` rolls back the entire reservation before returning.
+- This matches the existing transactional contract: failed Materialize must not retain schema or row-slot charges for an unpublished result. The 88-byte success boundary remains unchanged and still checks the exact 64 + 24 allocation.
+- Corrected only the post-failure assertion to expect zero outstanding bytes in `runtime/table_iterator_test.go`. No production change, new test file, or budget relaxation.
+- Test commit: `baf1247a7d66d12dae7bb3a16bd71e8378457197`. Plan commit: `67e8f5a5e6fba82ee5b9966df124bc04dd6e12c2`.
+- Local Go execution, gofmt, vet and race checks unavailable; no test pass claimed. CI ignored.
+- P10-3132: diagnosis and assertion correction complete; exact-HEAD verification pending (3/8 checkpoints; 38%).
