@@ -244,3 +244,42 @@ func TestExpandWrappersKeepNestedNextCleanupFailureRetryable(t *testing.T) {
 	})
 }
 
+func TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable(t *testing.T) {
+	nextErr := errors.New("nested join expansion EOF cleanup diagnostic")
+	closeErr := errors.New("nested join expansion child close retry")
+	leaf := &p3276CleanupNextRetryIterator{
+		nextErr: nextErr, closeErr: closeErr, closeFailures: 2, pending: true,
+	}
+	expandTable := &expandTableColumnIterator{nested: leaf}
+	expandList := &expandListColumnIterator{inner: expandTable}
+
+	_, ok, firstErr := expandList.Next(NewEvaluationContext())
+	if ok || firstErr == nil {
+		t.Fatalf("first three-layer Next() = (ok=%v, err=%v), want nested cleanup error", ok, firstErr)
+	}
+	if expandList.terminalErr != nil || expandTable.terminalErr != nil {
+		t.Fatalf("cleanup-only failure promoted to terminal errors: list=%v table=%v", expandList.terminalErr, expandTable.terminalErr)
+	}
+	if expandList.inner != expandTable || expandTable.nested != leaf {
+		t.Fatal("three-layer pipeline lost nested iterator ownership after cleanup failure")
+	}
+	if !expandList.tableIteratorCleanupPending() || !expandTable.tableIteratorCleanupPending() {
+		t.Fatal("three-layer pipeline did not retain cleanup-pending state")
+	}
+	if leaf.nextCalls != 1 || leaf.closeCalls != 2 {
+		t.Fatalf("after Next: leaf Next=%d Close=%d, want 1/2", leaf.nextCalls, leaf.closeCalls)
+	}
+
+	if err := expandList.Close(); err != nil {
+		t.Fatalf("Close retry = %v, want successful cleanup", err)
+	}
+	if expandList.inner != nil || expandTable.nested != nil {
+		t.Fatal("successful cleanup retry left nested ownership attached")
+	}
+	if expandList.tableIteratorCleanupPending() || expandTable.tableIteratorCleanupPending() {
+		t.Fatal("successful cleanup retry left pending resources")
+	}
+	if leaf.closeCalls != 3 {
+		t.Fatalf("leaf Close calls=%d, want 3 including successful retry", leaf.closeCalls)
+	}
+}
