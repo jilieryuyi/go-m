@@ -3905,3 +3905,12 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Production commit: `125d4cdffa096472417aac41f60b79a056b16a18`. Plan commit: `7b3fb1699a4fbe4da796ca65f0baae7a077dee5e`.
 - Reused `runtime/table_distinct_budget_test.go`; no new test file and no weakened assertions. Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no test pass is claimed. CI ignored.
 - P10-3111: diagnosis and row-budget correction complete; execution verification pending (0/4).
+
+
+## 2026-12-25 — P10-3112 Table.ToRows nested-value budget ownership
+
+- Regression: `TestTableEagerConversionsDoNotDoubleChargeNestedValues/ToRows` reported 176 retained bytes instead of the 136 bytes required for the newly allocated outer row list and row value slots. Nested record/list/text values are already owned by the source row and must be shared, not cloned or charged again.
+- Root cause: `tableToRows` called `Table.Columns()`, which returns a detached schema clone. This conversion only reads the immutable table schema; `tableToColumns` already uses `table.columns` directly for the same reason. Updated ToRows to read the owned schema directly and removed the unnecessary schema-staging reservation. Declared column order and output ownership are unchanged.
+- Production commit: `7db4bcd8f64bb65d3ff75f6ed3daaaba1fa39bb6`. Plan commit: `78f1726673fda50ef7e8fbc3be0ae263098f3be7`.
+- Reused the existing regression in `runtime/stdlib_table_rows_columns_test.go`; no new test file and no weakened assertions. Local Go execution, gofmt, vet and race checks are unavailable in this GitHub-only editing session; no test pass is claimed. CI ignored as requested.
+- P10-3112: diagnosis and production correction complete; exact-HEAD execution verification pending (3/7 checkpoints).
