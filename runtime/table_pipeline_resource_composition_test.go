@@ -85,10 +85,18 @@ func TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets(t *testing.
 	}
 	if rows != 4 { t.Fatalf("composed row count=%d, want 4", rows) }
 	t.Logf("after composed pipeline EOF: bytes=%d rows=%d", ctx.BytesConsumed(), ctx.RowsConsumed())
-	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("temporary bytes after composed pipeline EOF=%d, want 0", got)
+	// ExpandListColumn retains its two-column lazy output schema reservation
+	// (48 bytes per column) for the lifetime of the returned table. The
+	// iterator's temporary working sets and owned rows must be gone at EOF,
+	// while that table-level schema charge remains unchanged.
+	wantRetainedSchemaBytes := int64(len(expanded.columns)) * 48
+	if got := ctx.BytesConsumed(); got != wantRetainedSchemaBytes {
+		t.Fatalf("temporary bytes after composed pipeline EOF=%d, want only retained Expand schema bytes %d", got, wantRetainedSchemaBytes)
 	}
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if got := ctx.BytesConsumed(); got != wantRetainedSchemaBytes {
+		t.Fatalf("bytes after explicit iterator Close=%d, want retained Expand schema bytes %d", got, wantRetainedSchemaBytes)
+	}
 	t.Logf("after explicit iterator Close: bytes=%d rows=%d", ctx.BytesConsumed(), ctx.RowsConsumed())
 }
 
