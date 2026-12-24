@@ -64,20 +64,28 @@ func TestStreamJoinAllKindsPreserveMultiplicityAndOrder(t *testing.T) {
 				t.Fatalf("rows = %d; want %d", got.RowCount(), test.wantRows)
 			}
 			for i, row := range got.rows {
-				leftTag, found, err := row.FieldWithContext("left_tag", NewEvaluationContext())
-				if err != nil || !found {
-					t.Fatalf("row %d left_tag: found=%v err=%v", i, found, err)
-				}
-				rightTag, found, err := row.FieldWithContext("right_tag", NewEvaluationContext())
-				if err != nil || !found {
-					t.Fatalf("row %d right_tag: found=%v err=%v", i, found, err)
-				}
 				gotLeft, gotRight := "", ""
-				if leftTag.Kind() != KindNull {
-					gotLeft, _ = leftTag.Text()
+				if test.kind != JoinKindRightAnti {
+					leftTag, found, fieldErr := row.FieldWithContext("left_tag", NewEvaluationContext())
+					if fieldErr != nil || !found {
+						t.Fatalf("row %d left_tag: found=%v err=%v", i, found, fieldErr)
+					}
+					if leftTag.Kind() != KindNull {
+						gotLeft, _ = leftTag.Text()
+					}
+				} else if _, found, fieldErr := row.FieldWithContext("left_tag", NewEvaluationContext()); fieldErr != nil || found {
+					t.Fatalf("right anti row %d unexpectedly exposes left_tag: found=%v err=%v", i, found, fieldErr)
 				}
-				if rightTag.Kind() != KindNull {
-					gotRight, _ = rightTag.Text()
+				if test.kind != JoinKindLeftAnti {
+					rightTag, found, fieldErr := row.FieldWithContext("right_tag", NewEvaluationContext())
+					if fieldErr != nil || !found {
+						t.Fatalf("row %d right_tag: found=%v err=%v", i, found, fieldErr)
+					}
+					if rightTag.Kind() != KindNull {
+						gotRight, _ = rightTag.Text()
+					}
+				} else if _, found, fieldErr := row.FieldWithContext("right_tag", NewEvaluationContext()); fieldErr != nil || found {
+					t.Fatalf("left anti row %d unexpectedly exposes right_tag: found=%v err=%v", i, found, fieldErr)
 				}
 				if gotLeft != test.wantLeftTags[i] || gotRight != test.wantRightTags[i] {
 					t.Fatalf("row %d = (%q, %q); want (%q, %q)", i, gotLeft, gotRight, test.wantLeftTags[i], test.wantRightTags[i])
