@@ -6291,7 +6291,7 @@
 ## P10-3097 — Consume lazy AddColumn results in declared-type regressions (2026-12-24)
 
 - [x] Trace the reported nil error to the test boundary: `Table.ToRecordsWithContext` creates a lazy List and does not consume the table iterator. The previous assertion therefore checked construction, not generated-row validation.
-- [x] Update `TestTableAddColumnTypedSchemaIsValidatedByDirectIteratorConsumption` to call `ListWithContext` on the returned List, forcing iterator consumption and asserting the declared-number mismatch is surfaced.
+- [x] Update `TestTableAddColumnTypedSchemaIsValidatedByDirectIteratorConsumption` to call `result.Iterate()` and `Next` directly, asserting the declared-number mismatch is surfaced before any invalid row is emitted.
 - [x] Correct the adjacent non-nullable-null regression to consume its returned List as well; retain the nullable-null success assertion. Reuse `runtime/table_add_column_test.go`; no production change, no new test file, and no weakened assertions.
 - [ ] Run the focused typed AddColumn tests, adjacent AddColumn tests, Runtime package tests, gofmt, vet and race checks on the exact resulting HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); test-boundary correction 1/1 (100%); Go verification 0/4. GitHub-only editing does not provide a local Go execution environment; no test pass is claimed.
