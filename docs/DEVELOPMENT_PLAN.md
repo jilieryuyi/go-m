@@ -5855,3 +5855,12 @@
 - [x] Preserve one-byte-short atomic rejection, exact-budget success, and null-value assertions in the existing shape test file.
 - [ ] Run the focused test and RenameFields/SelectFields shape tests. Ignore CI results.
 - Status: diagnosis 1/1 (100%); budget-oracle update 1/1 (100%); verification 0/1. No local Go execution is available in this GitHub editing session; no pass claimed.
+
+
+## P10-3040 — Empty lazy record backing invariant (2026-12-24)
+
+- [x] Trace the zero-field differential failure: `lazyRecordValue` used `append([]LazyRecordField(nil), fields...)`, which leaves `lazyFields == nil` when the valid field set is empty.
+- [x] Allocate the lazy-field backing with `make` and `copy` so empty lazy records retain a non-nil representation marker, consistent with non-empty lazy records.
+- [x] Keep the deterministic differential test grouped in `runtime/stdlib_record_reorder_fields_property_test.go`; no new test file.
+- [ ] Run focused ReorderFields and record shape tests, then Runtime package tests. Ignore CI results.
+- Status: diagnosis 1/1 (100%); representation fix 1/1 (100%); verification 0/2. No local Go execution is available in this GitHub editing session; no test pass claimed.

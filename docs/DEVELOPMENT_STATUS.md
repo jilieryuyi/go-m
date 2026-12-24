@@ -3469,3 +3469,11 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Updated the test to measure a successful baseline and subtract the exact 96-byte missing-output reservation. One-byte-short rejection must retain precisely the measured pre-append budget; exact-budget success and null output remain asserted.
 - No production code changed and no new test file was added. Focused tests not run in this GitHub-only session; CI ignored and no pass claimed.
 - P10-3039 progress: diagnosis 1/1; oracle update 1/1; verification 0/1.
+
+
+## P10-3040 — 2026-12-24 Empty lazy record backing invariant
+
+- The zero-field ReorderFields case returned a valid record, but `lazyRecordValue` copied an empty slice with append-to-nil, leaving `lazyFields == nil`. Internal tests and backing detection use nil to distinguish lazy from non-lazy storage, so the valid empty lazy record appeared non-lazy.
+- Changed the constructor to allocate/copy the field slice, preserving a non-nil empty lazy backing. No ReorderFields ordering or missing-field behavior changed; no new test file.
+- Focused and Runtime package tests were not run in this GitHub-only session; CI ignored and no pass claimed.
+- P10-3040 progress: diagnosis 1/1; fix 1/1; verification 0/2.

@@ -1056,7 +1056,10 @@ func numericRangeValueStep(start, step *big.Int, length int64) Value {
 }
 
 func lazyRecordValue(fields []LazyRecordField) Value {
-	copied := append([]LazyRecordField(nil), fields...)
+	// Keep an allocated empty slice for empty records. A nil lazyFields slice
+	// is the representation discriminator for records without lazy backing.
+	copied := make([]LazyRecordField, len(fields))
+	copy(copied, fields)
 	indexByName := make(map[string]int, len(copied))
 	for index, field := range copied {
 		if _, exists := indexByName[field.Name]; !exists {
