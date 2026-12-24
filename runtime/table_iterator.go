@@ -2959,6 +2959,25 @@ func tableIteratorHasRetryableNextError(iterator TableRowIterator) bool {
 	return ok && owner.tableIteratorNextErrorIsRetryable()
 }
 
+type ownedTableIterator interface {
+	nextOwned(*EvaluationContext) (Value, bool, error)
+	releasePublishedRowReservation() error
+}
+
+func invokeTableIteratorNextOwned(iterator TableRowIterator, context *EvaluationContext) (Value, bool, error) {
+	if owned, ok := iterator.(ownedTableIterator); ok {
+		return owned.nextOwned(context)
+	}
+	return invokeTableIteratorNext(iterator, context)
+}
+
+func releaseOwnedTableIteratorRow(iterator TableRowIterator) error {
+	if owned, ok := iterator.(ownedTableIterator); ok {
+		return owned.releasePublishedRowReservation()
+	}
+	return nil
+}
+
 // invokeTableIteratorNext contains panics raised by a source iterator and
 // converts them into ordinary errors. Wrappers then apply their normal
 // terminal/transient-error policy and run their existing Close path.
