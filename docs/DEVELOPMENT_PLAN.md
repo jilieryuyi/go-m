@@ -7125,3 +7125,14 @@
 
 - [x] Rename the package-level probe helper to `hasTableIteratorCloseAttempted` and update its call site, avoiding the reported unresolved identifier even though the prior helper was present in the fetched `main` source. Commit: `508ea2447cc0917cb6ea03243c51d054f674a6ba`.
 - [ ] Re-run the package build and focused tests. The latest fetched `main` file contains both the renamed call and declaration; no local Go compiler is available, so verification remains pending. CI ignored.
+
+
+## P10-3198 — Reconcile local checkout with remote main and close Table validation gate (2026-12-25)
+
+- [x] Read `AGENTS.md` and `docs/DEVELOPMENT_RULES.md`; preserve direct-main development, colocated module tests, exact-HEAD verification, and CI-ignore constraints.
+- [x] Reconcile the latest compile-error report against the remote source: `runtime/table_iterator.go` on fetched `main` has blob `61d986631ee73da468a5d5eb3e1726dcb0060da6`; the reported transform-only owner identifiers are absent from the complete `projectFilterTableIterator` implementation. The prior claimed code-fix commit `a9c6cd7f` is empty; do not attribute a production change to it.
+- [x] Carry forward P10-3189's schema nullability, lazy projection ownership, TransformColumns fixture, ReverseRows close-retry, and Expand pending-owner changes as committed-but-unverified work; do not duplicate patches or create test files.
+- [ ] Obtain the user's failing checkout identity: `git rev-parse HEAD`, `git status --short`, and `git diff -- runtime/table_iterator.go runtime/table_expand_table_column_pending_close_test.go`; compare against remote `main` before editing source. The latest reported compile errors are not reproducible from the fetched remote blob.
+- [ ] On a synchronized clean checkout, run `gofmt -w` only on changed Go files, then focused Table schema/iterator/Expand regressions, `go test ./runtime -count=1`, and `go test ./... -json -timeout=300s`; report local outcomes only and ignore CI.
+- [ ] Resume unresolved P10-3184 Join regressions and P10-3185 TransformRows cleanup only after obtaining a fresh exact-HEAD local failure set.
+- Status: repository rules/source reconciliation 3/3 (100%); exact local checkout identity 0/1; exact-HEAD Go verification 0/4. No local Go test or formatting command was run in this GitHub-only session; no passing result is claimed.
