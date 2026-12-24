@@ -6970,3 +6970,13 @@
 - [x] Reuse the existing Window/Filter composition acceptance test and retain the separate repeated-cancellation and explicit-close retry contracts for already-acquired rows. No new test file and no weakened assertions.
 - [ ] Run the focused Window/Filter cancellation regression, adjacent filter/project cancellation retry tests, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
 - Status: lifecycle diagnosis 1/1 (100%); pre-read versus pending-work distinction implemented 1/1 (100%); existing regression/neighboring lifecycle contracts reviewed 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3175 — LastN retained-buffer budget fixture declares normalized rows (2026-12-25)
+
+- [x] Trace `TestTableLastNEnforcesRetainedBufferByteBudget`: its `lastNCountingIterator` yields immutable records built by the test fixture, but did not implement the existing `tableRowsAlreadyNormalized` contract. The source validating wrapper therefore attempted an unrelated 64-byte schema-index reservation before LastN could retain its first 24-byte ring slot.
+- [x] Mark only this test iterator as already normalized. This keeps the test focused on LastN's own bounded-buffer reservation and context-transfer behavior; production validation for ordinary lazy sources is unchanged.
+- [x] Keep the regression in the existing `runtime/table_window_lastn_test.go`; retain the 24-byte partial-buffer, retry-context transfer, row order, and final release assertions. No new test file and no weakened budget assertions.
+- [x] Cross-check the other two reported failures against existing main-branch fixes: P10-3131 marks LastN output normalized to avoid duplicate schema-index charging; P10-3047 probes EOF before asserting RemoveLastN source closure. No duplicate production changes required.
+- [ ] Run the focused LastN budget tests, RemoveLastN transient-read test, adjacent Table window tests, gofmt, and Runtime package tests on exact main HEAD. Ignore CI results.
+- Status: diagnosis 1/1 (100%); fixture contract correction 1/1 (100%); adjacent existing-fix review 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
