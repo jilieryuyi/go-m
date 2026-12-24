@@ -402,7 +402,7 @@ func TestGroupIncrementalRejectsReusedChannelAccumulatorAcrossGroups(t *testing.
 
 func TestTableAccumulatorSliceAddressRangeRejectsMultiplicationOverflow(t *testing.T) {
 	maxInt := int(^uint(0) >> 1)
-	_, _, ok, err := tableAccumulatorSliceAddressRange(1, maxInt, 2)
+	_, _, ok, err := tableAccumulatorSliceAddressRange(1, maxInt, 3)
 	if err == nil || ok {
 		t.Fatalf("range result ok=%v err=%v, want multiplication overflow", ok, err)
 	}
