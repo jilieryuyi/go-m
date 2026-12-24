@@ -264,11 +264,13 @@ func (it *expandListColumnIterator) clearPending() {
 	it.listInitialized = false
 	if it.items != nil {
 		// ListIterator owns references to the source list and its construction
-		// context. Expansion may stop before list EOF (for example, explicit
-		// Close or a later permanent row error), so release that cursor here
-		// rather than relying on garbage collection.
-		_ = it.items.Close()
-		it.items = nil
+		// context. Keep the cursor reachable when Close cannot release its
+		// retained resources; a later adapter Close must be able to retry it.
+		if err := it.items.Close(); err != nil {
+			it.closeRetryErr = appendTableIteratorCloseError(it.closeRetryErr, err)
+		} else {
+			it.items = nil
+		}
 	}
 	it.itemIndex = 0
 	it.pendingItem = Value{}
@@ -326,6 +328,16 @@ func (it *expandListColumnIterator) Close() error {
 		} else {
 			it.pendingRowOwner = nil
 			it.pendingRowReleaseErr = nil
+		}
+	}
+	// A failed ListIterator cleanup remains independently owned after the
+	// first Close attempt. Retry it only on a later explicit Close call.
+	if wasClosed && it.items != nil {
+		it.closeRetryErr = nil
+		if err := it.items.Close(); err != nil {
+			it.closeRetryErr = appendTableIteratorCloseError(it.closeRetryErr, err)
+		} else {
+			it.items = nil
 		}
 	}
 	// Closing the wrapper is terminal, but a failed child cleanup remains
