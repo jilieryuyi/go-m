@@ -2569,3 +2569,17 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [ ] 获取同一 HEAD 的本地专项测试结果；逐 stage 记录 Build/Probe/Matches/RowsOut，确认第一个输出为 0 的 Join。
 - [ ] 对已定位的多列 Join 或级联 probe 缺陷实施最小修复，并复用现有 pipeline 测试文件添加回归。
 - Status: 2/4 checkpoints complete (50%); 本轮未改动 Join 生产逻辑，避免对已有正确的键方向映射做猜测性修改。
+
+
+### P10-3280 — 修正循环 Join Pipeline 回归夹具（2026-12-25）
+
+- 重新逐行核对两个 0 行失败测试的输入数据与三条等值谓词。确认根因在测试夹具：谓词 B-C 使用 `b_c = c_b`，但 C 表第二列原数据 `{1,1,2,3,4}` 实际复制的是 B 表的 `b_a`，与 `b_c` 不对应。
+- 这使测试中的三条边不可能形成预期结果：首组重复键的 B-C 条件为 10 != 1，第三组为 30 != 3；因此执行器返回 0 行符合原始输入，而断言却期待 9 行/2 行。
+- 修正 `runtime/table_join_order_pipeline_property_test.go` 和 `runtime/table_join_order_pipeline_test.go` 的 C 表夹具，将 `c_b` 改为 `{10,10,2,30,4}`（property 测试重复首组），保持第二组 `99 != 2`，使期望结果确为 8 个重复匹配加 1 个 distinct match；普通 permutation 测试则得到 2 行。
+- 未修改 Join 生产代码；两项修复均在原有测试文件内完成，无新增文件。
+- 提交：`b3b0fa4ab7d9c98fcb3cdf3ecc409a4a5128413`、`da4b64da29045247610a2cdfcd731bd3d29d7f8c`。
+- [x] 核对 predicate 与各关系输入列的实际值。
+- [x] 修正 property 与普通 pipeline 两处错误夹具。
+- [ ] 在同一 main HEAD 执行两个失败用例及全部 Join Pipeline 测试，确认修复。
+- [ ] 继续验证 Group reservation handoff 的 88-byte 用例，并按用户要求忽略 CI 结果。
+- Status: 2/4 checkpoints complete (50%); 根因已由测试输入与谓词值直接证明，测试尚未运行，待本地验证。
