@@ -473,8 +473,10 @@ func (it *validatingTableIterator) finish(err error) error {
 	// pending cleanup while propagating the terminal Next error up the wrapper
 	// stack; keep ownership here for the next explicit cleanup demand.
 	if tableIteratorCloseAttempted(it.inner) {
-		if pending, _ := tableIteratorCleanupPendingSafely(it.inner); pending {
+		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+		if pending || stateErr != nil {
 			it.skipChildCloseOnce = true
+			it.pendingChildErr = stateErr
 		}
 	}
 	return it.Close()
