@@ -2277,3 +2277,13 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - Rechecked GitHub commit ancestry and patches. `b81f1a3153f0f87292ac935d2c476ad3bb42dff5` (parent `0d8496acbd4b9897480b1c442ef2fa55b599fdc3`) adds `it.closeRetryErr = nil` after successful child cleanup. `1754f5f3a33d8a94c78878cc550e26c802be122c` removes the synthetic all-NULL nested row for unmatched left rows.
 - The newly repeated ExpandList retry diagnostic and NestedJoin row counts match the behavior before those commits. Current remote `main` contains both fixes. The local test checkout SHA has not been supplied, so stale local source is the leading explanation, not a proven fact.
 - No additional production change made; local focused tests remain unverified. CI ignored.
+
+
+### P10-3255 — NestedJoin 参数映射与 Nested List 预算契约复核（2026-12-25）
+
+- 静态核对 `runtime/stdlib.go`：`Table.NestedJoin` 的 joinKind 来自第六个位置参数 `a[5]`，keyEqualityComparers 来自第七个位置参数 `a[6]`；`stdlibFunctionWithOptional` 仅设置 Optional 标记，`NativeFunction.Invoke` 对 Contextual 实现保留原始位置参数，没有发现参数压缩或错位。
+- 现有复合 comparer 隔离测试显式传入 `JoinKind.Inner` 并要求外层 RowCount 为 1；展开测试同样显式传入 Inner 并只要求匹配记录。之前传 null 的表达式按默认 LeftOuter 保留 unmatched-left 行，不是 Inner 参数映射失败的证据。
+- 对照当前 `runtime/table_nested_list_reservation_transfer_test.go`：first/second context 的已发布两列输出行费用均为 112 bytes（64 + 2×24），EOF context 为 0；EarlyClose 也保留 112 bytes。旧日志以 72 bytes 为基准得到的 40-byte 差额与当前 main 的预算契约不一致。
+- 未修改生产代码；保留现有 owner 诊断测试，不新增测试文件。当前会话无法执行本地 Go 测试，CI 忽略。
+- 下一步：以用户本地 `git rev-parse HEAD` 确认 checkout，再运行两个 NestedJoin comparer 专项和两项 Nested List reservation 专项；只有当前源码仍失败且日志指向具体 owner 时才做生产修改。
+- 状态：参数映射静态核对完成；旧 40-byte/72-byte 基准差额已校正；本地验证待完成。
