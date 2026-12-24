@@ -5732,3 +5732,11 @@
 - [x] Keep the regression in `runtime/table_incremental_execution_ready_index_test.go`; no production change and no new test file.
 - [ ] Execute `TestReadyIndexRemovesFailedDescendants`, related Ready-index ordering/failure propagation tests, and Runtime package tests. Ignore CI results.
 - Status: root-cause analysis 1/1 (100%); regression fixture correction 1/1 (100%); existing test organization retained 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session; no pass is claimed.
+
+## P10-3026 — Ready-index empty-slice assertion semantics (2026-12-24)
+
+- [x] Trace `TestReadyIndexTracksClaimsCompletionAndCancellation`: after cancellation both the authoritative ready set and the maintained index are empty, but the helper compared a nil copied index with a non-nil zero-length expected slice using `reflect.DeepEqual`. These have identical elements but different nil-ness, producing a false failure.
+- [x] Compare Ready-index entries by length and element values, preserving sorted-order verification while treating nil and empty slices as the same empty index.
+- [x] Keep the helper and all Ready-index transition tests in `runtime/table_incremental_execution_ready_index_test.go`; remove the now-unneeded reflect import. No production-code change and no new test file.
+- [ ] Execute `TestReadyIndexTracksClaimsCompletionAndCancellation`, all Ready-index focused tests, and Runtime package tests. Ignore CI results.
+- Status: root-cause analysis 1/1 (100%); assertion helper correction 1/1 (100%); test organization retained 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session; no pass is claimed.
