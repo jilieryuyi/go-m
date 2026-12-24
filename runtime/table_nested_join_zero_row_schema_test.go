@@ -78,8 +78,12 @@ func TestNestedJoinPreservesNestedRowSchemaForZeroRowInputs(t *testing.T) {
 			if fields[1].Type.String() != nullableNumber.String() || fields[1].Optional {
 				t.Fatalf("required nullable field metadata = %#v", fields[1])
 			}
-			if fields[2].Type.String() != textType.String() || !fields[2].Optional {
-				t.Fatalf("optional text field metadata = %#v", fields[2])
+			wantOptionalTextType := textType
+			if tc.kind == JoinKindLeftOuter || tc.kind == JoinKindFullOuter {
+				wantOptionalTextType = semantic.NullableType(textType)
+			}
+			if fields[2].Type.String() != wantOptionalTextType.String() || !fields[2].Optional {
+				t.Fatalf("optional text field metadata = %#v; want type %s and Optional=true", fields[2], wantOptionalTextType.String())
 			}
 			if columns[1].TypeName != nestedType.String() {
 				t.Fatalf("legacy nested TypeName = %q; want %q", columns[1].TypeName, nestedType.String())
