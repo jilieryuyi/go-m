@@ -2749,6 +2749,15 @@ func (t *Table) Distinct(context *EvaluationContext) (result *Table, resultErr e
 	unique := make([]Value, 0)
 	hashes := make(map[string]struct{})
 	fallback := make(map[uint64][]int)
+	// Complete rows can be detached into the output table's own normalized
+	// record storage. Sparse or non-canonical rows must retain their original
+	// shape: Distinct is row-preserving and must not synthesize optional fields
+	// or reject fields that an upstream adopting operator intentionally kept.
+	schemaNames := make(map[string]struct{}, len(t.columns))
+	for _, column := range t.columns {
+		schemaNames[column.Name] = struct{}{}
+	}
+	hasNonCanonicalRows := false
 	for rowIndex, candidate := range t.rows {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
 		// Reserve the schema-sized field vector before forcing or allocating
@@ -2768,6 +2777,16 @@ func (t *Table) Distinct(context *EvaluationContext) (result *Table, resultErr e
 		fields, err := candidate.FieldsWithContext(context)
 		if err != nil { return nil, err }
 		fieldCount := int64(len(fields))
+		if fieldCount != int64(len(t.columns)) {
+			hasNonCanonicalRows = true
+		} else {
+			for _, field := range fields {
+				if _, exists := schemaNames[field.Name]; !exists {
+					hasNonCanonicalRows = true
+					break
+				}
+			}
+		}
 		if fieldCount > maxInt64/24 {
 			return nil, fmt.Errorf("Table.Distinct row %d field vector size overflow", rowIndex)
 		}
@@ -2845,5 +2864,12 @@ func (t *Table) Distinct(context *EvaluationContext) (result *Table, resultErr e
 		fallback[fingerprint] = append(fallback[fingerprint], rowIndex)
 		unique = append(unique, candidate)
 	}
-	return newTableAdoptingRowsWithContext(t.columns, unique, context)
+	if hasNonCanonicalRows {
+		return newTableAdoptingRowsWithContext(t.columns, unique, context)
+	}
+	// For complete schema-shaped rows, Distinct publishes independent output
+	// records rather than sharing the upstream row payload. The normalizing
+	// constructor charges each detached record and preserves the exact same
+	// schema-order contract as other materialized table outputs.
+	return newTableWithContext(t.columns, unique, context)
 }
