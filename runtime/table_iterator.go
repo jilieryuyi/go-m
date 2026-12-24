@@ -1566,7 +1566,8 @@ type transformTableIterator struct {
 	// The upstream cursor has already advanced when a row transformation
 	// fails. Keep that row until the callback succeeds so transient context
 	// failures can be retried with a fresh EvaluationContext without dropping
-	// input. The source row is charged only by the upstream iterator.
+	// input. When the source supports owned-row publication, this iterator
+	// retains and refunds that row reservation around the transform attempt.
 	pendingRow           Value
 	hasPendingRow        bool
 	pendingResult        Value
