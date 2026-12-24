@@ -7860,7 +7860,7 @@
 
 ### P10-3256 Lineage source-path validation 与 MatchingRows unary selector 下标修复 (2026-12-25)
 
-- [x] 修复 TableLineageGraph.validateStructure：节点和边的 SourcePath 均拒绝空字符串段，错误包含 empty source-path segment；移除“空字符串是有效路径段”的相反注释。空路径（nil/零长度）仍合法。
+- [~] P10-3256 曾尝试让 TableLineageGraph.validateStructure 拒绝节点和边 SourcePath 的空字符串段；该假设与现有反向查询保真契约冲突，已在 P10-3258 撤销。空字符串段和 nil/零长度路径均按输入保留。
 - [x] 修复 matchingRowsIterator.Next unary key-selector lookup 行访问：使用当前 rule.old，不再用 it.rules[it.ruleIndex-1].old。首条规则的 ruleIndex == 0 时原表达式必然访问 -1；同一缺陷导致 cancellation-resume 与 lookup-selector-error 两项回归 panic。
 - [x] 复用现有回归：TestTableLineageGraphValidateRejectsEmptySourcePathSegment；TestMatchingRowsResumesUnaryKeySelectorBetweenArguments；TestMatchingRowsRetainsSuccessfulKeySelectorWhenLookupSelectorErrors。未新增测试文件、未弱化断言。
 - [ ] 在当前 main checkout 运行上述三个 focused tests，确认 cancellation 后 source key 不重算、lookup callback 错误可重试且已成功的 source key 保留。

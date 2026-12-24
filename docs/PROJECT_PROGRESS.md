@@ -2291,7 +2291,7 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 
 ### P10-3256 — Lineage source-path 与 MatchingRows unary selector（2026-12-25）
 
-- 用户提供 294 个全仓失败中的三个末尾用例。静态核对确认 Lineage 的 TableLineageGraph.validateStructure 原先注释并允许空 SourcePath 段；现新增统一校验，覆盖节点与边路径，nil/空路径仍可用。复用既有 TestTableLineageGraphValidateRejectsEmptySourcePathSegment。
+- 用户提供 294 个全仓失败中的三个末尾用例。P10-3256 曾基于错误假设新增 SourcePath 空段拒绝逻辑；该逻辑已由 P10-3258 撤销，因为既有反向查询测试要求空段保真。MatchingRows unary selector 修复仍保留。
 - 两项 MatchingRows unary selector 回归共享一个 panic 根因：查找 key 时通过 it.rules[it.ruleIndex-1].old 取 lookup row，首条规则索引为 0，触发 index -1。改为当前 rule.old，保留成功 source key 的 pending 状态与 callback retry 行为。
 - 复用既有 TestMatchingRowsResumesUnaryKeySelectorBetweenArguments 和 TestMatchingRowsRetainsSuccessfulKeySelectorWhenLookupSelectorErrors，没有新建测试文件或修改测试期望。
 - 生产提交：7d7048c（Lineage source-path validation）；61aa68d（MatchingRows current-rule lookup row）。

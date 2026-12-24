@@ -4433,7 +4433,7 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 
 ## 2026-12-25 continuation — P10-3256 Lineage and MatchingRows regressions
 
-- Fixed TableLineageGraph validation to reject empty segments in node and edge SourcePath values while preserving nil/empty paths. The prior comment explicitly treated empty segments as valid, contradicting the existing regression contract.
+- P10-3256 initially changed TableLineageGraph validation to reject empty node/edge SourcePath segments. P10-3258 reconciled this with the existing reverse-query preservation test and removed that over-restrictive check; empty path segments remain valid data.
 - Fixed unary MatchingRows lookup-key selection to read the current rule's old row. The prior ruleIndex-1 expression panicked on the first rule (index -1), explaining both the cancellation-resume and lookup-selector-error failures.
 - Reused all three existing focused regressions; no test file added and no expectation weakened.
 - Source commits: 7d7048c (lineage path validation), 61aa68d (MatchingRows current-rule row).
