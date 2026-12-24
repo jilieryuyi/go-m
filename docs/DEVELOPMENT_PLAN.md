@@ -6319,3 +6319,11 @@
 - [x] Mark `delayedBufferIterator` as `tableRowsAlreadyNormalized`, matching the established iterator contract. Snapshot storage remains charged to the context that successfully materializes it; later readers do not repeat normalization allocations. Preserve row-budget accounting and the existing reader B/C assertions.
 - [ ] Run the focused concurrent takeover test, `TestTableBufferDelayedSnapshotBytesChargedOnlyToMaterializingContext`, `TestTableBufferDelayedTransientFailureCanRetryAndPublishSnapshot`, adjacent delayed Buffer tests, Runtime package tests and gofmt/vet/race checks. CI ignored.
 - Status: charge-path diagnosis 1/1 (100%); production correction 1/1 (100%); Go verification 0/4. No test pass claimed.
+
+
+## P10-3101 — Preserve optional typed nulls through schema transforms (2026-12-24)
+
+- [x] Trace `TestTableColumnMetadataSurvivesSchemaTransforms`: the source constructor canonicalizes an absent optional column to `null`, but a later schema normalization pass incorrectly revalidated that canonical null against the non-null primitive type (`text`).
+- [x] Update `normalizeTableRowWithIndexes` to accept `null` for optional typed columns while continuing to validate every non-null value against its declared structural type. This preserves optionality across select/rename/remove and repeated validation boundaries.
+- [ ] Run the focused metadata transform test, adjacent optional typed-column and schema transform tests, Runtime package tests, and gofmt/vet/race checks. CI ignored.
+- Status: diagnosis 1/1 (100%); production correction 1/1 (100%); Go verification 0/4. No test pass claimed.
