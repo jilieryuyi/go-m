@@ -4034,3 +4034,14 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Updated only the repeated-close assertion in the existing `runtime/table_iterator_test.go` to require the cached diagnostic. Kept the assertion that source Close is called exactly once. No production change or new test file.
 - Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no test pass claimed. CI ignored.
 - P10-3134: diagnosis and test correction complete; exact-HEAD verification pending.
+
+
+## 2026-12-25 — P10-3135 Table.FromRows/FromColumns schema-staging refund
+
+- Failure: `TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging` reported 528 retained bytes for both FromRows and FromColumns, while the expected retained result balance was 532.
+- Root cause: `tableColumnsFromArgument` charged schema staging with `ReserveSchema` (64 bytes per column) but computed the later refund using a separate `tableSchemaColumnBudgetBytes` estimate. For two columns, the refund was 4 bytes larger than the reservation actually acquired.
+- Updated `runtime/stdlib_table_rows_columns.go` to snapshot the reservation balance before and after `ReserveSchema` and return the exact charged delta as `schemaStagingBytes`. Both constructors now refund the actual staging charge rather than a duplicated estimate.
+- Reused the existing `runtime/stdlib_table_rows_columns_test.go`; no new test file. This is a production accounting correction, not a relaxed expectation.
+- Production commit: `0d5df7e1f50affc13e40e06f109568a952538b16`.
+- Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no test pass claimed. CI ignored.
+- P10-3135: diagnosis and production correction complete; exact-HEAD verification pending.
