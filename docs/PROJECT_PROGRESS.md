@@ -2479,3 +2479,10 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - 验证首次失败不关闭 ListIterator、不丢失 pending row/upstream owner、不重复请求源行；重试复用已缓存项（generator 调用次数保持 1），且仅在发布准备成功后释放源行 owner。
 - 使用 `isTransientEvaluationError` 验证预算失败的可重试属性，避免依赖具体错误 sentinel 名称；复用现有生命周期测试文件，没有新增测试文件。
 - P10-3276：3/4（75%）；组合链路和两类列表恢复测试均已提交，尚未执行 gofmt/Go 测试；待验证后完成验收。
+
+### P10-3276 follow-up — ExpandListColumn EOF/Close cursor contract review（2026-12-25）
+
+- 复核 `expandListColumnIterator.Next/clearPending/commitPendingOutput/Close` 的 EOF、显式关闭与 owner refund 重试顺序。
+- 进一步核对 `runtime/list_iterator.go`：`ListIterator.Close` 是幂等、无失败返回的本地引用释放，不会关闭共享 ListGenerator；因此 `clearPending` 忽略其返回值不会造成 child cleanup 错误丢失。此前怀疑的 Close 错误吞噬风险不成立，不做无依据的生产修改或重复测试。
+- 确认 source row owner refund 失败时仍保留 owner 句柄，cursor 被独立关闭；下一次 Close/Next 在推进 source 前重试 owner refund。pending output 的 working-set cleanup 失败也保留输出 checkpoint，下一次 Next 先重试释放。
+- 本轮为静态契约审查，无源码改动；P10-3276 仍为 3/4（75%），Go 测试/gofmt 待本地验证。
