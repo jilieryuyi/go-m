@@ -104,9 +104,9 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 			pendingRow = &row
 		}
 		// Next may successfully yield a row while canceling the consumer.
-		// Retain the row and defer charging/callback execution until retry.
-		if err := callCtx.HostContext().Err(); err != nil { return Value{}, false, err }
-
+		// Attempt row-budget admission before checking cancellation: if both
+		// fail, the host cancellation below takes precedence and the yielded
+		// row remains pending for a fresh-context retry.
 		if !pendingRowCharged {
 			if err := callCtx.consumeRows(1); err != nil {
 				// Cancellation may race with row-budget admission. Do not turn
