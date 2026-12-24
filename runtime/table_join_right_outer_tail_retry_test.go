@@ -52,7 +52,7 @@ func TestStreamRightOuterTailRetrySkipsMatchedRowsBetweenEmissions(t *testing.T)
 		t.Fatalf("first tail row = (ok=%t, err=%v), want first unmatched row", ok, err)
 	}
 	firstPayload, found, err := firstRow.FieldWithContext("payload", NewEvaluationContext())
-	if err != nil || !found || firstPayload.String() != "first" {
+	if err != nil || !found || firstPayload.String() != `"first"` {
 		t.Fatalf("first payload = (%v, found=%t, err=%v), want first", firstPayload, found, err)
 	}
 	if iterator.rightTailIndex != 1 {
@@ -72,7 +72,7 @@ func TestStreamRightOuterTailRetrySkipsMatchedRowsBetweenEmissions(t *testing.T)
 		t.Fatalf("healthy retry = (ok=%t, err=%v), want final unmatched row", ok, err)
 	}
 	retryPayload, found, err := retryRow.FieldWithContext("payload", NewEvaluationContext())
-	if err != nil || !found || retryPayload.String() != "last" {
+	if err != nil || !found || retryPayload.String() != `"last"` {
 		t.Fatalf("retry payload = (%v, found=%t, err=%v), want last", retryPayload, found, err)
 	}
 	if iterator.rightTailIndex != 3 || iterator.hasPendingOutput || payloadCalls != 1 {
