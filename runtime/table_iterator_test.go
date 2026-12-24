@@ -3141,6 +3141,7 @@ type retryOnceTableIterator struct {
 	index int
 	failed bool
 	closed bool
+	closeCalls int
 }
 func (it *retryOnceTableIterator) Next(_ *EvaluationContext) (Value, bool, error) {
 	if !it.failed { it.failed = true; return Value{}, false, context.Canceled }
@@ -3149,7 +3150,11 @@ func (it *retryOnceTableIterator) Next(_ *EvaluationContext) (Value, bool, error
 	it.index++
 	return row, true, nil
 }
-func (it *retryOnceTableIterator) Close() error { it.closed = true; return nil }
+func (it *retryOnceTableIterator) Close() error {
+	it.closed = true
+	it.closeCalls++
+	return nil
+}
 
 func (it *retryOnceTableIterator) tableIteratorCleanupPending() bool { return false }
 
@@ -3198,6 +3203,9 @@ func TestLastNResumesSourceAfterTransientReadError(t *testing.T) {
 		if number.Num().Int64() != want { t.Fatalf("LastN row %d = %s, want %d", i, number.RatString(), want) }
 	}
 	if !sourceIterator.closed { t.Fatal("LastN did not close source after successful retry") }
+	if sourceIterator.closeCalls != 1 {
+		t.Fatalf("LastN source Close calls = %d, want exactly once", sourceIterator.closeCalls)
+	}
 }
 
 func TestConditionWindowResumesPredicateAfterTransientError(t *testing.T) {
