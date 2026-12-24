@@ -2793,3 +2793,16 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [ ] 在既有 `table_join_group_streaming_handoff_test.go` 增加 reservation-owner 分阶段诊断，定位第二 context 的 88 bytes 后实施最小修复。
 - [ ] 在同一 main HEAD 执行三个专项与 Join/Group 生命周期相关测试；随后执行 Runtime 包测试。忽略 CI 结果。
 - Status: 1/5 checkpoints complete (20%); 仅第一项分类兜底已提交，另外两项资源生命周期问题仍需执行时 owner 证据。当前连接不能运行 Go 命令，本轮未执行测试。
+
+
+### P10-3293 — Dynamic List independent cursor close regression（2026-12-25）
+
+- 用户提供 `TestClosingOneDynamicListCursorDoesNotCancelAnother` 失败：`generator calls=1, want 2 generated items`。测试已成功让 active cursor 的首项生成阻塞，并在阻塞期间关闭另一个 idle cursor；随后 active cursor 能取得首项并继续调用 `Next`，但最终计数断言失败。
+- 根因是同一测试的计数器只在 `index == 0` 时执行 `calls.Add(1)`：第二项（index 1）虽被 generator 正常调用，却没有计入 calls。因此断言将“生成回调调用数”错误地等同于“index 0 的首次生产数”。这不是 cursor Close 取消共享 generator 的生产问题。
+- 修复既有 `runtime/table_cursor_concurrency_test.go`：每次进入 generator callback 都先 `calls.Add(1)`，再仅对 index 0 的第一次调用执行阻塞同步。保持测试的两个独立 cursor、并发交错与最终计数断言，不新增测试文件，不修改生产代码。
+- 提交：`ed727d98d1c78d4d01da89be01d8a91934995684`（`test(runtime): count every dynamic list generator call`）。
+- [x] 核对失败断言与 generator callback 的计数条件，确认 index 1 调用漏计。
+- [x] 修复计数器，使每个生成回调调用均计数，同时保留 index 0 的阻塞时序。
+- [ ] 在当前 main 执行 `go test -count=1 -run=^TestClosingOneDynamicListCursorDoesNotCancelAnother$ -v -parallel=1 -timeout=1m0s .`。
+- [ ] 执行 `go test -count=1 -run='Test(LazyTableConcurrentIndependentCursors|DynamicListConcurrentIndependentIterators|ClosingOneDynamicListCursorDoesNotCancelAnother)$' -race -parallel=1 .`，验证独立 cursor 与 generator 并发隔离。
+- Status: 2/4 checkpoints complete (50%); 测试 fixture 计数缺陷已修正并提交，尚未执行 Go 测试，不能宣称通过。CI 结果忽略。
