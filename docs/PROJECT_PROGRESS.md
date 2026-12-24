@@ -3070,3 +3070,13 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - [x] 确认本轮两处测试修正符合生产契约，不需要放宽生产校验或修改 Join 生产逻辑。
 - [ ] Go 环境下执行两个精确专项及相邻回归；静态审查不能替代测试验收。
 - Status: 5/7 checkpoints complete (71%). 本轮无新增生产改动、无新增测试文件；Go 测试/gofmt 未执行。CI 忽略。
+
+
+### P10-3306 重复失败报告版本对齐（2026-12-25）
+
+- [x] 核对本次 288 项报告中的 Join 断言与当前 main：当前测试公式包含 `inputNullable := name == "rightNullable"`，因此 RightOuter/RightAnti 下 `rightNullable` 的期望值是 true，不是报告中的 false。
+- [x] 核对 Lineage fixture：当前 root_a/root_b/root_c 的 Column 已分别修正为 out_a/out_b/out_c；报告中的 Column `a` 是旧 fixture 的错误特征。
+- [x] 确认当前 main HEAD `7739bd63507bde2e22c161bfc30a2421cc16b8d7` 已包含两个修复。该报告重复的是修复前的诊断，不能据此重复修改代码。
+- [ ] 用户本地先同步 main 至上述 SHA，再执行两个精确专项；若仍失败，提供本地 HEAD、工作区状态和完整输出，确认是否有新问题。
+- [ ] 精确专项通过后继续 Join/Lineage 邻近回归，并按新失败逐项推进。
+- 本轮没有代码修改；GitHub-only 环境未执行 Go 测试/gofmt。CI 忽略。
