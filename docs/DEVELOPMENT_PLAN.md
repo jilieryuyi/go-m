@@ -6396,3 +6396,13 @@
 - [x] Reuse `runtime/table_distinct_budget_test.go`; no new test file and no weakened assertions.
 - [ ] Run the focused initial-admission test, lazy/eager Distinct budget and retry tests, Distinct semantics/lifecycle tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); admission correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3110 — Table.Distinct preserves sparse source rows (2026-12-25)
+
+- [x] Diagnose `TestTableDistinctRefundsFullSchemaScratchReservation`: Distinct passed unchanged source rows to `newTableWithContext`, which normalizes records against the complete schema and rejects a source row missing a required schema column. Distinct is a row-preserving operator and must not reconstruct or strengthen source row shape.
+- [x] Add `newTableAdoptingRowsWithContext` in `runtime/table.go`: validate schema names, reserve and clone the detached schema and output row slots, and adopt the already-owned unique-row slice without normalizing/revalidating row field presence. Release the temporary schema lookup-map reservation before publishing the table.
+- [x] Route eager `Table.Distinct` output through the row-adoption helper; retain the existing field-vector scratch refunds and lazy-row admission behavior.
+- [x] Reuse `runtime/table_distinct_budget_test.go`; no new test file and no weakened assertions.
+- [ ] Run the focused sparse-row test, Distinct budget/semantics/lifecycle tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); row-adoption correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
