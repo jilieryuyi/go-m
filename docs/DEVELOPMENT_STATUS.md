@@ -4278,3 +4278,5 @@ The latest user-provided run still reports all three TransformRows follow-up fai
 - TransformColumns now retains a separate budget reservation for its constructed output record, transfers it when resuming under a different EvaluationContext, detaches it only at publication, and releases it during Close if still pending (`93108102856d018e6751055cd49d1369054921de`, `f66dc728c6979fa074b53f1b5c1574d1cfd72040`).
 - Concurrent List Generator waiters now select the stable waiter diagnostic after the serialized cleanup retry; sequential readers continue to use the cached terminal error (`2a83fcd3ae4a79b2491a80e1155ea4d53319b755`).
 - Latest user report has 343 failing tests and still includes the concurrent TransformRows cleanup test. The previous duplicate-Close and cancellation tests are not in the retained three, but no independent passing result is available. No local Go tests run; CI ignored.
+
+- The TransformColumns cleanup-pending probe now includes its pending output-record reservation, preserving ownership if Close cannot refund it (`4f5e56b864ddb0d54dd00915f23ffdd4d231b693`).
