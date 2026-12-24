@@ -405,5 +405,10 @@ func TestTableFillUpCloseReleasesAllRetainedReservationsExactlyOnce(t *testing.T
 		t.Fatal("Close did not clear retained row/output state")
 	}
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
-	if err := ctx.consumeBytes(512); err != nil { t.Fatalf("repeated Close changed released budget: %v", err) }
+	// The first consume exhausted the budget. A second Close must not
+	// release the same retained reservation again, which would incorrectly
+	// make additional budget available.
+	if err := ctx.consumeBytes(1); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("repeated Close changed released budget: consume after full budget = %v, want byte budget failure", err)
+	}
 }
