@@ -3701,3 +3701,10 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Fixed `joinRecordWithNullRight` to assemble left-side lazy fields through `joinFieldsWithCallbackCompletion`, matching the already-correct right-tail/null-left path. A successful payload thunk that cancels its host context is now memoized and the unmatched output row is fully assembled before the outer cancellation checkpoint; the iterator retains that row for a healthy retry instead of returning early with `pending=false`.
 - Production commit: be608dfc21e2e1fba1669ffead4a017085053854. Reused the existing Join implementation and `runtime/table_join_cancel_close_retry_test.go`; no new test file and no assertion weakening.
 - Targeted test, neighboring cancellation/retry tests, Runtime package tests, gofmt, vet and race were not executed in this GitHub-only session. Fix is committed but verification remains pending. CI ignored.
+
+
+## 2026-12-24 — P10-3089 right-outer tail callback boundary
+
+- Removed the redundant outer post-cancellation deferral wrapper from unmatched right-tail row construction. The constructor already forces lazy build-side fields through `ForceWithCallbackCompletion` via `joinFieldsWithCallbackCompletion`; the extra wrapper obscured the intended boundary between a successful field callback, assembling/storing `pendingOutput`, and the Join's explicit cancellation checkpoint. The tail now uses that callback-completing constructor directly, then stores the completed row before checking host cancellation.
+- Production commit: b0357dca52939b669b66215477771dc8a1cfe4ce. Reused `runtime/table_join_stream.go` and the existing `runtime/table_join_full_outer_tail_retry_test.go`; no new test file and no assertion weakening.
+- Targeted RightOuter test, FullOuter sibling test, remaining right-tail retry tests, Runtime package tests, gofmt, vet and race were not executed in this GitHub-only session. This boundary adjustment is committed but remains unverified. CI ignored.
