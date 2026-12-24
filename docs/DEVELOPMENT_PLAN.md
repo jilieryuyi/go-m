@@ -6872,3 +6872,11 @@
 - [x] Preserve the rollback requirement: all staged input-schema, plan and lineage workspace charges must be released when the callback fails; do not weaken the assertion to accept an arbitrary residual balance.
 - [ ] Run focused TransformColumnNames rollback/publication budget tests and adjacent transform-column-name tests, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
 - Status: failure-balance diagnosis 1/1 (100%); rollback regression expectation correction 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+## P10-3163 — Retain TransformColumns field snapshot across final-thunk cancellation (2026-12-25)
+
+- [x] Trace the repeated field evaluation to the iterator's use of ordinary `FieldsWithContext`, which discarded the partially built snapshot when the final lazy field completed while canceling the host context.
+- [x] Reuse `fieldsWithContextCommitCallbackResults` so each successfully completed field thunk is committed before post-callback cancellation is observed; the iterator then publishes the completed snapshot before returning cancellation.
+- [x] Keep the existing regression asserting the field thunk runs once, the transform callback does not run before cancellation, and retry transforms the retained value exactly once.
+- [ ] Run the focused cancellation-boundary regression and adjacent TransformColumns iterator/cancellation tests, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
+- Status: retry duplication diagnosis 1/1 (100%); iterator commit-boundary correction 1/1 (100%); regression coverage 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
