@@ -6506,3 +6506,12 @@
 - [x] Reuse the existing cancellation/conversion regression file; no new test file.
 - [ ] Run focused test, adjacent Table.FromList dynamic/cancellation/row-budget tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1; streaming implementation 1/1; transactional dynamic row-buffer accounting 1/1; Go verification 0/4.
+
+
+## P10-3122 — Table.FromList late CSV splitter error regression input (2026-12-25)
+
+- [x] Diagnose `TestTableFromListRollsBackAfterLateSplitterError`: its second M string literal was `"unterminated"`, which evaluates to plain text without a CSV quote. The default CSV splitter correctly accepted it, so the test's expected unterminated-quoted-field error could never occur.
+- [x] Correct the existing test input to `"""unterminated"`, whose M string value begins with a literal CSV quote and has no closing CSV quote. Preserve the late-row placement and the zero-byte rollback assertion.
+- [x] Reuse `runtime/stdlib_conversion_budget_test.go`; no new test file and no production behavior change.
+- [ ] Run the focused regression, adjacent Table.FromList rollback/splitter/budget tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); regression-input correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
