@@ -161,3 +161,50 @@ func TestDurableRebalanceFencedCommitStopsWhenActivationFails(t *testing.T) {
 	state,ok,err:=store.Load(ctx,"g"); if err!=nil || !ok { t.Fatalf("load state: %v %v",ok,err) }
 	if state.Rebalance.Phase!=ResourceRecoveryTaskConsumerRebalanceReady || state.Assignment.Epoch!=1 { t.Fatalf("assignment published despite activation failure: %+v",state) }
 }
+
+
+// A lost response after the durable CAS must not turn a retry of the same
+// revoke acknowledgement into a revision-conflict failure.
+func TestDurableRebalanceDuplicateAckWithStaleRevisionIsIdempotent(t *testing.T) {
+	ctx := context.Background()
+	store := NewMemoryResourceRecoveryTaskConsumerGroupStateStore()
+	coordinator, err := NewResourceRecoveryTaskConsumerGroupCoordinator(store)
+	if err != nil { t.Fatal(err) }
+	initial := ResourceRecoveryTaskConsumerGroupState{
+		GroupID: "g", Revision: 1, Epoch: 1,
+		Members: map[string]ResourceRecoveryTaskConsumerGroupMember{},
+		Assignment: ResourceRecoveryTaskConsumerAssignment{
+			GroupID: "g", Epoch: 1,
+			TasksByConsumer: map[string][]string{"a": {"t1", "t2"}},
+		},
+	}
+	if err := store.CompareAndSwap(ctx, 0, initial); err != nil { t.Fatal(err) }
+	started, err := coordinator.Begin(ctx, 1, coordinatorTestPlan(t))
+	if err != nil { t.Fatal(err) }
+	var memberID, taskID string
+	for member, tasks := range started.Rebalance.PendingRevocations {
+		if len(tasks) > 0 { memberID, taskID = member, tasks[0]; break }
+	}
+	if memberID == "" { t.Fatal("test plan has no pending revoke") }
+
+	committed, err := coordinator.AcknowledgeRevoke(ctx, started.Revision, "g", memberID, taskID, 2)
+	if err != nil { t.Fatal(err) }
+	revisionAfterAck := committed.Revision
+	retried, err := coordinator.AcknowledgeRevoke(ctx, started.Revision, "g", memberID, taskID, 2)
+	if err != nil { t.Fatalf("duplicate acknowledgement with stale revision: %v", err) }
+	if retried.Revision != revisionAfterAck {
+		t.Fatalf("duplicate acknowledgement advanced revision to %d, want unchanged %d", retried.Revision, revisionAfterAck)
+	}
+	acknowledged := retried.Rebalance.AcknowledgedRevocations[memberID]
+	found := false
+	for _, id := range acknowledged { if id == taskID { found = true } }
+	if !found { t.Fatalf("durable snapshot acknowledgements for %q = %v, want %q", memberID, acknowledged, taskID) }
+
+	// Returned snapshots must remain detached from the durable store.
+	acknowledged[0] = "caller-corruption"
+	reloaded, ok, err := coordinator.Load(ctx, "g")
+	if err != nil || !ok { t.Fatalf("reload state: ok=%t err=%v", ok, err) }
+	for _, id := range reloaded.Rebalance.AcknowledgedRevocations[memberID] {
+		if id == "caller-corruption" { t.Fatal("mutating returned acknowledgement snapshot changed stored state") }
+	}
+}
