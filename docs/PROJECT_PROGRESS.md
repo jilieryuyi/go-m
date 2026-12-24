@@ -3061,3 +3061,12 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - [ ] 分别运行两个精确失败测试，再运行 Join schema 与 indexed lineage subgraph 邻近回归。
 - [ ] 依据最新完整失败集继续修复，并执行 Runtime/完整非 CI Go 测试；忽略 CI。
 - Status: 4/6 checkpoints complete (67%). 两处测试修正已提交 main；未执行 gofmt/Go 测试，不能视为验收通过。
+
+
+### P10-3306 静态契约复核（2026-12-25）
+
+- [x] 确认 `nullableJoinColumns` 对结构化 Nullable 类型幂等，outer side 新增 nullable 时同步 TypeName，并清除由输入 Optional 继承而不再成立的 Optional 标记。
+- [x] 确认 `TableLineageGraph.Validate` 明确要求 root node Column 与 root OutputName 相同，且 indexed subgraph extraction 在返回前执行完整 Validate；现有 indexed-subgraph 有效 fixture 也遵循该约定。
+- [x] 确认本轮两处测试修正符合生产契约，不需要放宽生产校验或修改 Join 生产逻辑。
+- [ ] Go 环境下执行两个精确专项及相邻回归；静态审查不能替代测试验收。
+- Status: 5/7 checkpoints complete (71%). 本轮无新增生产改动、无新增测试文件；Go 测试/gofmt 未执行。CI 忽略。
