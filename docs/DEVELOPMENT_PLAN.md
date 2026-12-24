@@ -1,3 +1,12 @@
+### P10-3252 Nested Join 与 Nested List 失败输出增强 (2026-12-25)
+
+- [x] 重新核对 `NestedJoin` 的空右侧路径：`rightMaterialized.rows` 为空时不会进入全 NULL placeholder 分支；随后用零行 `matches` 构造嵌套表。远端 main 已包含该条件修复（`b1e5a102`）。用户再次报告同一断言失败，需确认执行工作树确实包含此提交；当前无法据失败文本判断本地源码版本。
+- [x] 扩展跨 Context 预算失败信息：在总预算差额断言中直接打印四层 validator 的 index/pending/published token 字节数，避免仅靠 `-v` 的 t.Log。
+- [x] 扩展 early-close 失败信息：额外打印 ExpandList/ExpandTable working-set reservation 的剩余字节数，覆盖此前未纳入诊断的两个工作集 owner。
+- [ ] 同步最新提交后重跑 NestedJoin 单测；若仍失败，检查 `rightEmpty.RowCount()` 与 `rightMaterialized` 的实际行数，继续追踪 materialization/iterator 行来源，不重复盲改 placeholder 条件。
+- [ ] 重跑两项 Nested List 测试，依据新失败信息定位具体 owner；若所有 owner token 均为 nil 但总额仍多 40 bytes，沿共享 EvaluationContext 的其它保留对象继续排查。
+- [ ] 执行 Runtime 与全量 Go 测试。当前没有本地 Go 工作树，未执行测试；忽略 CI 结果。
+
 ### P10-3251 Nested List 跨 Context 40-byte 残留定位 (2026-12-25)
 
 - [x] 静态核对 `validatingTableIterator.next`：schema lookup reservation 在首次规范化时创建，并按当前实现保留到 Close；行 reservation 则随发布上下文转移。这解释了需要区分“游标 schema token”与“输出行 token”，但尚不能仅凭静态代码确定本用例中具体哪一层持有 40 bytes。
