@@ -6406,3 +6406,12 @@
 - [x] Reuse `runtime/table_distinct_budget_test.go`; no new test file and no weakened assertions.
 - [ ] Run the focused sparse-row test, Distinct budget/semantics/lifecycle tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); row-adoption correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3111 — Table.Distinct caller row-budget accounting (2026-12-25)
+
+- [x] Diagnose `TestTableDistinctUsesCallerRowBudgetForOutput`: eager Distinct accumulated unique rows and handed them to the byte-accounted adoption helper without charging the caller's shared row traversal/output budget. The helper's 24-byte-per-slot reservation does not enforce `EvaluationContext.maxRows`.
+- [x] Charge `context.consumeRows(1)` for each genuinely unique hashable or fallback row, after its working-set byte reservation succeeds and before publishing its index entry or appending it to output. Duplicates do not consume output-row budget. A row-limit error leaves the current row unpublished and deferred working-set cleanup refunds temporary bytes.
+- [x] Reuse `runtime/table_distinct_budget_test.go`; no new test file and no weakened assertions.
+- [ ] Run the focused caller-row-budget test, Distinct duplicate/fallback/lazy budget and retry tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); row-budget correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
