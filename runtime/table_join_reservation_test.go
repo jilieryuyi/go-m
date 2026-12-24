@@ -44,8 +44,8 @@ func TestStreamJoinCloseReleasesBuildSnapshotAndIndexReservations(t *testing.T) 
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("repeated Close: %v", err)
 	}
-	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("bytes after repeated Close = %d; want 0", got)
+	if got := ctx.BytesConsumed(); got != 72 {
+		t.Fatalf("bytes after repeated Close = %d; want escaped output charge to remain 72", got)
 	}
 }
 
