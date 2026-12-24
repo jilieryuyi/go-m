@@ -227,6 +227,10 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 				it.pendingSourceRow = NullValue()
 				it.hasPendingSourceRow = false
 				it.pendingOuter = NullValue()
+				if it.pendingSourceOwner != nil {
+					if releaseErr := releaseOwnedTableIteratorRow(it.pendingSourceOwner); releaseErr != nil { return Value{}, false, releaseErr }
+					it.pendingSourceOwner = nil
+				}
 				continue
 			}
 			return Value{}, false, it.finish(fmt.Errorf("source row is missing required column %q", it.column))
@@ -249,6 +253,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 		nestedIterator, err := nestedTable.Iterate()
 		if err != nil {
 			if isTransientEvaluationError(err) { return Value{}, false, err }
+			if it.pendingSourceOwner != nil { _ = releaseOwnedTableIteratorRow(it.pendingSourceOwner); it.pendingSourceOwner = nil }
 			return Value{}, false, it.finish(fmt.Errorf("nested iterator open: %w", err))
 		}
 		// Publish ownership of the newly opened iterator before checking
@@ -280,7 +285,7 @@ func (it *expandTableColumnIterator) finish(err error) error {
 }
 
 func (it *expandTableColumnIterator) tableIteratorCleanupPending() bool {
-	return it.workingSet != nil || it.nested != nil || it.outer != nil
+	return it.workingSet != nil || it.nested != nil || it.outer != nil || it.pendingNestedOwner != nil || it.pendingSourceOwner != nil || it.pendingOuterOwner != nil
 }
 
 // closeOwnedIterator preserves an iterator whose Close failed while cleanup
@@ -347,6 +352,10 @@ func (it *expandTableColumnIterator) Close() error {
 		if it.pendingSourceOwner != nil {
 			_ = releaseOwnedTableIteratorRow(it.pendingSourceOwner)
 			it.pendingSourceOwner = nil
+		}
+		if it.pendingOuterOwner != nil {
+			_ = releaseOwnedTableIteratorRow(it.pendingOuterOwner)
+			it.pendingOuterOwner = nil
 		}
 		it.hasPendingSourceRow = false
 		it.pendingOuter = Value{}
