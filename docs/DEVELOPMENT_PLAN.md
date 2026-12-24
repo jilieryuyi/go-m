@@ -5756,3 +5756,11 @@
 - [x] Preserve the 113-byte exact-budget success assertion and the adjacent lazy-row test that verifies rejected field storage does not force the Value thunk. Keep tests in `runtime/stdlib_record_test.go`; no production change or new file.
 - [ ] Execute the focused FromTable tests and Runtime package tests. Ignore CI results.
 - Status: root-cause analysis 1/1 (100%); rollback assertion correction 1/1 (100%); neighboring regression review 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session; no pass is claimed.
+
+## P10-3029 — Record.FromTable lazy iterator peak-budget accounting (2026-12-24)
+
+- [x] Trace `TestRecordFromTableChargesRetainedFieldBeforeAppend`: this test uses a lazy table, so its validating iterator first reserves a two-column schema lookup index (128 bytes) before `Record.FromTable` reserves 113 bytes for the retained field and name. A 113-byte limit fails at schema lookup, before reaching the behavior the test intends to cover.
+- [x] Set the success peak budget to 241 bytes (128 temporary schema-index bytes + 113 retained record bytes) and the one-byte-short budget to 240 bytes. Continue asserting 113 bytes remain after successful iterator Close (the schema reservation is temporary), and zero bytes remain after failed conversion rollback.
+- [x] Keep the regression adjacent to the other `Record.FromTable` cases in `runtime/stdlib_record_test.go`; no production change and no new test file.
+- [ ] Execute the focused `Record.FromTable` tests and Runtime package tests. Ignore CI results.
+- Status: root-cause analysis 1/1 (100%); peak-budget correction 1/1 (100%); retained/temporary ownership assertions reviewed 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session; no pass is claimed.
