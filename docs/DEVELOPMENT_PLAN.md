@@ -7644,3 +7644,13 @@
 - [x] 静态复核新增测量 helper，修正成功读取但未使用的 row 局部变量，避免 Go 编译器因 unused local 拒绝测试包。
 - [ ] 同步最新 main 后执行预算专项及 Close replay 专项；随后运行融合相关 Runtime 专项、go test ./runtime 与 go test ./... -json -timeout=300s。忽略 CI 结果。
 - Status: 预算回归改为实测费用边界并已提交 main；Close 失败确认为旧源码报告；本地 Go 测试 0/1。
+
+### P10-3245 组合迭代器 Close 统计、错误 cause 过滤与重试预算修正 (2026-12-25)
+
+- [x] 定位 TestWindowFilterProjectPreservesSourceAndCloseErrorChain：statsTableIterator 原先只读取 validatingTableIterator.closeErr，遗漏其 pendingChildErr 中由 Window/Filter/Project 子链保存的清理错误；统计关闭结果现在合并直接 Close、子级待处理清理及本地 reservation 释放错误，并从终止 Next 诊断中过滤已交付的 terminal causes。
+- [x] 定位 TestRemoveTableIteratorCloseCausePreservesContextualMultiError：sameTableIteratorCloseCauses 对保留为单个诊断叶子的自定义多错误包装调用 errors.Is，导致包装只要包含 terminal cause 就被误判为等价并整体删除。cause set 已展开普通单 cause wrapper，匹配阶段改为错误身份或完整消息相等，不再用 errors.Is 穿透保留的上下文多错误。
+- [x] 定位 Project→Filter 重试失败：callback Value tuple 实际预算请求为 384 bytes，原测试 retry 上限固定为 128 bytes；测试现从独立成功执行中测量实际 callback tuple 费用，并为重试上下文留足预算。
+- [x] 校准成功重试后的 BytesConsumed：Project→Filter 在重试上下文中执行 predicate，保留 callback tuple 费用；Filter→Project 的 predicate 已在首次上下文提交，重试上下文只承担可释放的 projection working set。
+- [x] 复用 runtime/table_stats.go、runtime/table_iterator.go、runtime/table_pipeline_fusion_budget_test.go 及既有失败回归用例；未新增测试文件。
+- [ ] 同步最新 main 后执行三项专项测试，再运行 Window/Filter/Project 组合测试、融合 cleanup/budget 专项、go test ./runtime 与 go test ./... -json -timeout=300s。忽略 CI 结果。
+- Status: 两项生产错误及一项预算测试假设已按源码修正并提交 main；Go 测试 0/1，等待本地验证。
