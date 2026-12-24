@@ -339,8 +339,6 @@ func (it *expandListColumnIterator) Close() error {
 		} else {
 			it.items = nil
 		}
-	} else {
-		it.closeRetryErr = nil
 	}
 	if it.inner != nil {
 		if err := invokeTableIteratorClose(it.inner); err != nil {
