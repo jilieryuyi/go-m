@@ -5997,3 +5997,5 @@
 - [x] Keep the existing regression TestSelectColumnsRetriesPendingRowAcrossEvaluationContexts in table_select_columns_test.go; no new test file. Preserve the iterator's pending-row retry behavior and release of the per-row working set.
 - [ ] Run the focused retry test, SelectColumns/column budget tests, and Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); implementation 1/1 (100%); focused/package verification 0/3. GitHub-only editing session; Go tests were not executed and no pass is claimed. Implementation committed on main as 0a59257905ff9877fafab8df7f52eeba32db0e42.
+
+- [x] Corrected the same regression's per-field expected-value assertion: the id and label checks now compare against their own expected strings (previously both compared against the label value), so the retry test validates both output fields accurately. Test-only follow-up commit: 80881b28a8199ae03e50aef5827e77053e371e4c.
