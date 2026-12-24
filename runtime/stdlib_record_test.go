@@ -927,18 +927,31 @@ func TestRecordFromTableReleasesUnpublishedReservationsOnMalformedRow(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	table, err := NewTable([]TableColumn{{Name: "Name"}, {Name: "Value"}}, []Value{first, second})
+	table, err := NewLazyTable(
+		[]TableColumn{{Name: "Name", TypeName: "text"}, {Name: "Value", TypeName: "any"}},
+		func() (TableRowIterator, error) {
+			return &sliceTableIterator{rows: []Value{first, second}}, nil
+		},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	// The source Records own their field views. Keep those input allocations
+	// outside the unpublished Record.FromTable output transaction.
+	for _, row := range []Value{first, second} {
+		if _, fieldErr := row.FieldsWithContext(ctx); fieldErr != nil {
+			t.Fatalf("prepare source row fields: %v", fieldErr)
+		}
+	}
+	inputBytes := ctx.BytesConsumed()
 	_, err = recordFromTable([]Value{TableValue(table)}, ctx)
 	if err == nil {
 		t.Fatal("Record.FromTable succeeded with a row missing Value")
 	}
-	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("failed conversion retained %d budget bytes, want 0", got)
+	if got := ctx.BytesConsumed(); got != inputBytes {
+		t.Fatalf("failed conversion retained %d bytes, want input-owned baseline %d", got, inputBytes)
 	}
 }
 

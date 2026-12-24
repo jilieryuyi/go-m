@@ -3408,3 +3408,14 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - No Go test, gofmt, vet, or race test was executed in this GitHub-only session. The fixture now matches the documented rounding contract, but focused/full test passes are not claimed. CI results remain ignored as requested.
 - P10-2984 progress: failure reconciliation 1/1; rounding contract confirmed 1/1; boundary fixture correction committed 1/1; focused verification 0/1; full-suite verification 0/1.
 - Next: run `go test -count=1 -run=^TestAssessJoinExecutionCalibrationSpreadHandlesUint64Bounds$ -parallel=1 -timeout=1m0s github.com/jilieryuyi/go-m/runtime`, then `go test ./... -count=1 -v -timeout 10s`. Continue the outstanding verification items tracked under P10-2978 and P10-2980 through P10-2983.
+
+
+## P10-3033 — 2026-12-24 Record.FromTable malformed-row rollback fixture
+
+- The supplied failure points to `stdlib_record_test.go:925` and reports `table row 1 is missing required column "Value"`. Inspection shows this error is returned by `NewTable` while constructing the test fixture: materialized `NewTable` validates all rows eagerly, so the test never reaches `recordFromTable`.
+- Corrected the existing regression to use `NewLazyTable` backed by `sliceTableIterator`. This defers row normalization/required-column validation until `Record.FromTable` requests rows, exercising the intended failure and rollback path.
+- Pre-materialized the two input Records' field views and captured their byte-accounting baseline. The assertion now verifies failed conversion releases unpublished output and iterator reservations while preserving input-owned field-view allocations.
+- No production code changed; no new test file was added. Existing Record tests remain grouped in `runtime/stdlib_record_test.go`.
+- Focused test, adjacent Record.FromTable ownership/rollback tests, Runtime package tests, gofmt, vet, and race tests were not run in this GitHub-only session. No pass is claimed. CI ignored as requested.
+- P10-3033 progress: root-cause/fixture diagnosis 1/1; fixture correction 1/1; ownership baseline correction 1/1; test organization 1/1; focused and package verification 0/3.
+- Next: run `go test -count=1 -run='^TestRecordFromTable(ReleasesUnpublishedReservationsOnMalformedRow|ReleasesUnpublishedReservationsOnDuplicateName|ReleasesUnpublishedReservationsOnLazyValueFailure|ReleasesReservationsWhenIteratorCloseFails|FailureRollsBackAllOutputReservations|MissingValueRollsBackMaterializedReservation)$' -parallel=1 -timeout=1m0s github.com/jilieryuyi/go-m/runtime`, then the Runtime package suite. Continue the next reported failure in the Record/table ownership chain.

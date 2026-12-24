@@ -5788,3 +5788,13 @@
 - [x] Keep regression coverage in the existing Record tests; production fix is confined to `runtime/stdlib_record.go`, with no new test file.
 - [ ] Execute the focused close-failure/rollback tests and Runtime package tests. Ignore CI results.
 - Status: ownership leak analysis 1/1 (100%); owned-row consumption/release fix 1/1 (100%); error-path cleanup review 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session; no pass is claimed.
+
+
+## P10-3033 — Record.FromTable malformed-row rollback fixture reaches the conversion boundary (2026-12-24)
+
+- [x] Trace `TestRecordFromTableReleasesUnpublishedReservationsOnMalformedRow`: the test used `NewTable`, whose eager materialized-table constructor validates every row immediately. The second row missing `Value` was rejected during fixture construction, before `recordFromTable` ran; the reported line-925 failure was therefore a test-fixture setup failure, not an observed rollback failure in `Record.FromTable`.
+- [x] Build the same malformed rows with `NewLazyTable` and `sliceTableIterator`, so the missing-column error is raised by the validating iterator while `Record.FromTable` consumes the table.
+- [x] Materialize both source Records' field views before measuring the transaction baseline. Assert failed conversion returns to that input-owned baseline, rather than incorrectly requiring source-owned allocations to disappear.
+- [x] Keep the regression in the existing `runtime/stdlib_record_test.go`; no production change and no new test file.
+- [ ] Run the malformed-row test, adjacent Record.FromTable rollback/ownership tests, and Runtime package tests. Ignore CI results.
+- Status: failure/fixture root cause 1/1 (100%); lazy malformed-row fixture 1/1 (100%); input/output reservation boundary assertion 1/1 (100%); test organization 1/1 (100%); focused/package verification 0/3. This GitHub editing session cannot execute local Go commands; no test pass is claimed.
