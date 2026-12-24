@@ -2400,3 +2400,14 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - 已核对 EOF/Close 独立清理 working set、row owners 与 nested/outer iterator；仍待清理的资源保留以供重试。
 - 测试继续集中在既有 M-source NestedJoin/Expand 与 nullable-schema 测试文件，没有新增测试文件。
 - 未发现确定的新增生产缺陷；本轮仅完成静态审查，gofmt/Go 测试未执行，状态仍为待验证。
+
+
+### P10-3270 — ExpandListColumn / NestedTableList 清理重试（2026-12-25）
+
+- 基准 main HEAD：`c520a3ae173e8c9536935aa605907265202b748d`。
+- 已审查 ExpandListColumn 的 source row、dynamic ListIterator、pending item/output、working set 与 row reservation；取消和预算失败时保留 checkpoint。
+- 已审查 Table.ColumnValues / memoized list generator 的 iterator 所有权交接、跨 context 缓存前缀重放及 EOF 清理。
+- 发现并修复确定缺陷：`tableColumnListState.closeIterator` 在 child Close 失败但 cleanup 仍 pending 时仍清空 iterator，导致后续无法重试清理。
+- 现在保留仍待清理的 child；后续 terminal list read 仅重试 Close，不重新打开或推进数据。清理成功后保留原始 terminal diagnostic。
+- 在既有 `runtime/table_column_list_lifecycle_test.go` 增加 `TestTableColumnListRetriesChildCloseWhileCleanupPending`；没有新增测试文件。
+- 生产修复与回归测试已提交；gofmt/Go 测试未执行，状态仍待本地验证。
