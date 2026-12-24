@@ -2486,3 +2486,10 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - 进一步核对 `runtime/list_iterator.go`：`ListIterator.Close` 是幂等、无失败返回的本地引用释放，不会关闭共享 ListGenerator；因此 `clearPending` 忽略其返回值不会造成 child cleanup 错误丢失。此前怀疑的 Close 错误吞噬风险不成立，不做无依据的生产修改或重复测试。
 - 确认 source row owner refund 失败时仍保留 owner 句柄，cursor 被独立关闭；下一次 Close/Next 在推进 source 前重试 owner refund。pending output 的 working-set cleanup 失败也保留输出 checkpoint，下一次 Next 先重试释放。
 - 本轮为静态契约审查，无源码改动；P10-3276 仍为 3/4（75%），Go 测试/gofmt 待本地验证。
+
+### P10-3276 follow-up — ExpandTableColumn nested EOF/Close owner ordering review（2026-12-25）
+
+- 复核 `expandTableColumnIterator.Next/Close/closeExpandOwnedIterator`：nested EOF 时先关闭 nested child，再释放 pending outer/source owners；child Close 仍 pending 时保留 child 句柄并进入 cleanup-only 路径。
+- 显式 Close 对 nested/source/outer row owners、working set、nested child 和 outer child 分别独立尝试；退款失败保留对应 owner，child cleanup pending 保留 iterator，重复 Close 可重试。成功关闭后才 detach child；已完成 child 的历史诊断不会导致重复 Close。
+- 与 P10-3275 的 NestedJoin → ExpandTableColumn → ExpandListColumn owner 链覆盖交叉核对，未发现新的确定状态丢失或游标提前推进缺陷；不增加重复测试、不做推测性生产修改。
+- 本轮仅静态审查；P10-3276 仍为 3/4（75%），本地 gofmt/Go 测试未执行，待可用 checkout 上验证。
