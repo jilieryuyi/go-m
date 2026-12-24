@@ -131,7 +131,7 @@ func TestStreamRightOuterTailBudgetRetryAfterMatchedRows(t *testing.T) {
 		t.Fatalf("healthy retry = (ok=%t, err=%v), want unmatched tail row", ok, err)
 	}
 	payload, found, err := row.FieldWithContext("payload", retry)
-	if err != nil || !found || payload.String() != "unmatched" {
+	if err != nil || !found || payload.String() != `"unmatched"` {
 		t.Fatalf("payload = (%v, found=%t, err=%v), want unmatched", payload, found, err)
 	}
 	if iterator.rightTailIndex != 2 || iterator.hasPendingOutput {
