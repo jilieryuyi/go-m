@@ -2921,7 +2921,7 @@ go test -count=1 -run='^TestConsumerGroupStateMemoryCASAndDetachedSnapshots$' -v
 ### P10-3301 — Reconcile repeated Join failure report with current main（2026-12-25）
 
 - 用户再次提供三项 Join 失败日志。逐项对照当前 `main` 后，发现这些日志与当前已提交源码不一致，不能据此再次修改生产逻辑：
-  - `TestJoinProjectFilterContinuesAcrossRepeatedRowDependencyCancellations`：当前 `runtime/value.go` 已在 stateful callback-completion scope 中通过 `ForceWithCallbackCompletion` memoize 成功完成的嵌套 lazy field；对应生产修复提交为 `93c4097`（短 SHA）。本轮仍需在当前 HEAD 实测确认其行为。
+  - `TestJoinProjectFilterContinuesAcrossRepeatedRowDependencyCancellations`：当前 `runtime/value.go` 已在 stateful callback-completion scope 中通过 `ForceWithCallbackCompletion` memoize 成功完成的嵌套 lazy field；对应生产修复提交为 `93cb4097`（短 SHA）。本轮仍需在当前 HEAD 实测确认其行为。
   - `TestJoinBuildBudgetFailureRetainsSourcesAndRetriesWithFreshContext`：当前 `runtime/table_join_group_pipeline_test.go` 已为 immutable、schema-conforming fixture 提供 `tableRowsAlreadyNormalized()` marker，并用等价 source 的完整 materialization 成本测量 snapshot budget；当前文件 SHA 为 `c50482b7c46a408699aa0546aed0a5b5796874cd`。
   - `TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts`：用户日志报告 nil Join child 仍触发“want validatingTableIterator”，但当前 `runtime/table_join_group_streaming_handoff_test.go` 已明确允许 EOF cleanup 后 `groupIterator.inner == nil`；当前文件 SHA 为 `1f8008407b2daafc2efccc3b4907040670fef713`。该日志与当前测试断言直接矛盾，属于旧源码/旧测试运行结果。
 - 因此不重复修改已修复的逻辑，也不放宽语义断言。先要求在当前 `main` HEAD 上重跑专项测试，避免基于过期结果回归。
