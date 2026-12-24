@@ -3324,16 +3324,13 @@ func tableIteratorShouldCloseOnPreCanceledContext(iterator TableRowIterator) boo
 		return true
 	case *projectFilterTableIterator:
 		return !it.closed && !it.hasPendingRow && !it.hasPendingProjected && !it.hasPendingKeep &&
-			!tableIteratorHasRetryableNextError(it.inner) &&
-			tableIteratorShouldCloseOnPreCanceledContext(it.inner)
+			!tableIteratorHasRetryableNextError(it.inner)
 	case *filterProjectTableIterator:
 		return !it.closed && !it.hasPendingRow && !it.hasPendingKeep &&
-			!tableIteratorHasRetryableNextError(it.inner) &&
-			tableIteratorShouldCloseOnPreCanceledContext(it.inner)
+			!tableIteratorHasRetryableNextError(it.inner)
 	case *fusedFilterTableIterator:
 		return !it.closed && !it.hasPendingRow && !it.hasPendingKeep &&
-			!tableIteratorHasRetryableNextError(it.inner) &&
-			tableIteratorShouldCloseOnPreCanceledContext(it.inner)
+			!tableIteratorHasRetryableNextError(it.inner)
 	default:
 		return false
 	}
