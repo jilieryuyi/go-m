@@ -4265,3 +4265,8 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Strengthened `TestTransformRowsSerializesConcurrentTerminalCleanupRetries` to wait for the second caller to register as a generator waiter before releasing the first Close attempt; this prevents the test from accidentally becoming sequential under scheduler variation. Commit: `582dd40c71bf8a0950b376dc86fc32363522c3b2`.
 
 - Nested cleanup deferral now also retains a cleanup-state probe error instead of silently ignoring it (`86fd1ca1589abb0f251614bc81b730e80b683ac5`).
+
+
+### P10-3185 re-evaluation (2026-12-25)
+
+The latest user-provided run still reports all three TransformRows follow-up failures. Earlier nested cleanup and waiter-aware changes therefore must not be treated as verified fixes. The cancellation test setup has now been revised again: it starts with one row of budget, consumes that allowance inside the simulated upstream source stage, and cancels before the outer validating iterator's publication charge (`8959924167e879303d73171a2af8ed603ecb7438`). Duplicate Close and concurrent waiter diagnostic isolation remain unresolved. No local Go test run is available; CI is ignored.
