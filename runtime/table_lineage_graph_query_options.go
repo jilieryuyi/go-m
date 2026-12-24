@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"fmt"
 )
 
@@ -183,7 +184,15 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithContextAndOptions(
 			},
 			&workspace,
 		)
-		if err != nil { return nil, fmt.Errorf("reverse lineage query for output %q: %w", name, err) }
+		if err != nil {
+			// Cancellation is a control-flow result, not a lineage diagnostic.
+			// Preserve its identity for callers that compare ctx.Err() directly;
+			// retain output context for traversal limits and graph errors.
+			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+				return nil, err
+			}
+			return nil, fmt.Errorf("reverse lineage query for output %q: %w", name, err)
+		}
 
 		sources := make([]TableColumnDependencySource, 0)
 		clear(sourceSeen)
