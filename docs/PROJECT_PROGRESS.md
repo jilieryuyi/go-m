@@ -2260,3 +2260,13 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - Extended the existing `runtime/table_nested_list_reservation_transfer_test.go` early-close regression with an owner snapshot covering validating index/pending/published tokens, both operator working sets, pending row owners, child attachment, and generator cache len/cap. No new test file and no change to the 112-byte caller-owned output assertion.
 - Exact-main local execution is unavailable in this GitHub-only session. The extra 40-byte owner is still unconfirmed; no production fix or passing test is claimed. CI ignored.
 - P10-3247: diagnostic coverage 3/4 (75%); owner identification 0/1; production correction 0/1; local verification 0/1.
+
+
+### P10-3248 — ExpandList retry cleanup and NestedJoin nested semantics (2026-12-25)
+
+- Fixed `expandListColumnIterator.Close`: after a retained child successfully closes on a later retry, clear the stale attempt-local `closeRetryErr` so subsequent Close returns success. The first failed Close still reports the original cleanup error, and closed Next remains stable until cleanup is retried.
+- Fixed `Table.NestedJoin` unmatched-left behavior: retain an empty nested table instead of manufacturing an all-NULL right row. Expanding the empty nested table emits no right-side row; FullOuter right-only rows continue to be emitted through unmatched-right tracking.
+- Reused existing colocated regressions: `TestExpandListRetainsRetryableChildCleanupAcrossClosedNext` in `runtime/table_multi_source_iterator_lifecycle_test.go` and `TestNestedJoinExpandPreservesNullableAndOptionalSchemaAcrossJoinKinds` in `runtime/table_nested_join_expand_nullable_schema_test.go`. No new test files and no assertion weakening.
+- Commits: `b81f1a3` (ExpandList retry diagnostic reset), `1754f5f` (NestedJoin empty nested side), `2a80f55` (plan update).
+- Local Go tests not run in this GitHub-only session. CI ignored; no passing result claimed.
+- P10-3248: source fixes 2/2 (100%); existing regression coverage 2/2 (100%); local verification 0/1.
