@@ -234,6 +234,13 @@ func removeTableIteratorCloseCause(result, excluded error) error {
 	if result == nil || excluded == nil {
 		return result
 	}
+	// A custom multi-error may carry an operation-specific message in
+	// addition to its child causes. Never compare it as a flat cause set or
+	// split it: even if one child equals excluded, the wrapper is itself the
+	// cleanup diagnostic that callers need to retain.
+	if _, many := result.(interface{ Unwrap() []error }); many && !isTableIteratorJoinedError(result) {
+		return result
+	}
 	if sameTableIteratorCloseCauses(result, excluded) {
 		return nil
 	}
