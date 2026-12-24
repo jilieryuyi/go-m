@@ -2438,3 +2438,13 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - 已修复 clearPending：refund 失败即停止清理并保留当前行、ListIterator 和 owner；Next 返回错误，后续请求重试。获取下一源行前另行确认没有遗留 owner。
 - 在既有 runtime/table_expand_list_column_lifecycle_test.go 增加 TestExpandListColumnDoesNotAdvanceAfterEmptyListRowRefundFailure，验证失败时不推进源、保留 owner，重试释放成功后才到 EOF。
 - 生产修复和回归测试已提交；尚未运行 gofmt/Go 测试，等待本地验证。
+
+
+### P10-3274 — ExpandListColumn 多 owner Close 重试与 cursor 清理（2026-12-25）
+
+- 审查 ExpandListColumn / ExpandTableColumn 的 source、outer、nested row owner 与 ListIterator、working set 的多层释放链。ExpandTableColumn 当前独立尝试 owner 释放，失败 owner 保留，并在 cursor 推进前重试；未发现确定新增缺陷。
+- 发现 ExpandListColumn 显式 Close 的缺陷：源行 owner 首次退款失败导致 clearPending 提前返回，活动 ListIterator 未关闭；重复 Close 仅重试 owner，没有重试完整清理。
+- 已修改 clearPending：ListIterator.Close 与 owner refund 独立尝试；refund 失败时关闭 cursor，但保留源行和 owner 状态。
+- 已修改 Close：每次调用均重试完整 clearPending。
+- 在既有 runtime/table_expand_list_column_lifecycle_test.go 增加 TestExpandListColumnCloseRetriesCursorAfterSourceOwnerRefund，验证首次失败时 cursor 仍关闭、owner 保留，第二次 Close 成功释放并清理状态。
+- 生产修复与回归测试已提交；尚未运行 gofmt/Go 测试，等待本地验证。
