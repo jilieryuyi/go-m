@@ -942,10 +942,21 @@ func newTableFromNormalizedRowsWithContext(columns []TableColumn, rows []Value, 
 				continue
 			}
 		}
-		if err := reservation.Reserve(int64(len(columnCopy))); err != nil {
-			return nil, fmt.Errorf("table row %d validation bitmap: %w", rowIndex, err)
+		// Keep small presence bitmaps in fixed local storage: they are
+		// bounded scratch space, not retained constructor state. Larger schemas
+		// use a heap bitmap and must reserve its bytes before allocation.
+		var localPresence [64]bool
+		var present []bool
+		bitmapBytes := int64(0)
+		if len(columnCopy) <= len(localPresence) {
+			present = localPresence[:len(columnCopy)]
+		} else {
+			bitmapBytes = int64(len(columnCopy))
+			if err := reservation.Reserve(bitmapBytes); err != nil {
+				return nil, fmt.Errorf("table row %d validation bitmap: %w", rowIndex, err)
+			}
+			present = make([]bool, len(columnCopy))
 		}
-		present := make([]bool, len(columnCopy))
 		for _, field := range fields {
 			index, exists := indexes[field.Name]
 			if !exists {
@@ -977,8 +988,10 @@ func newTableFromNormalizedRowsWithContext(columns []TableColumn, rows []Value, 
 		// The presence bitmap is temporary validation storage, not part of the
 		// adopted table. Release its budget before validating the next row so
 		// memory accounting reflects peak live storage rather than total rows.
-		if err := reservation.ReleaseBytes(int64(len(columnCopy))); err != nil {
-			return nil, fmt.Errorf("table row %d validation bitmap release: %w", rowIndex, err)
+		if bitmapBytes > 0 {
+			if err := reservation.ReleaseBytes(bitmapBytes); err != nil {
+				return nil, fmt.Errorf("table row %d validation bitmap release: %w", rowIndex, err)
+			}
 		}
 	}
 	reservation.Detach()
