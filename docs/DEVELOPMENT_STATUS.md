@@ -4261,3 +4261,5 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Added generator waiter-aware terminal error selection and innermost stable source-error extraction. Concurrent waiters can receive the stable read error after cleanup recovers, while sequential reads preserve the original terminal diagnostic (`14ce1565fd0c9ff7d1085c77e320911dc9e3fefb`, `ee02fe7ed0b14a022e6604c7fdcab8dc4d67aeb0`, `3cb902334f35627ae192fb20f216bf573589d4b2`).
 - All changes are committed to main. Go tests have not been run locally, so none are marked verified. CI ignored.
 - Source/test changes committed 3/3; verified fixes 0/3; local verification 0/5.
+
+- Strengthened `TestTransformRowsSerializesConcurrentTerminalCleanupRetries` to wait for the second caller to register as a generator waiter before releasing the first Close attempt; this prevents the test from accidentally becoming sequential under scheduler variation. Commit: `582dd40c71bf8a0950b376dc86fc32363522c3b2`.
