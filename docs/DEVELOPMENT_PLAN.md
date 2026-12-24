@@ -6295,3 +6295,11 @@
 - [x] Correct the adjacent non-nullable-null regression to consume its returned List as well; retain the nullable-null success assertion. Reuse `runtime/table_add_column_test.go`; no production change, no new test file, and no weakened assertions.
 - [ ] Run the focused typed AddColumn tests, adjacent AddColumn tests, Runtime package tests, gofmt, vet and race checks on the exact resulting HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); test-boundary correction 1/1 (100%); Go verification 0/4. GitHub-only editing does not provide a local Go execution environment; no test pass is claimed.
+
+
+## P10-3098 — Align Table.Buffer plan assertion with Materialize contract (2026-12-24)
+
+- [x] Trace `Table.Buffer` to `Table.Materialize`; confirm `materializeWithReservationAndStats` deliberately publishes plan operation `Materialize` and detached source-plan metadata.
+- [x] Correct the stale assertion in the existing `runtime/table_buffer_semantics_test.go` from `Materialized` to `Materialize`. Preserve the snapshot independence, single source-open/close, and repeatable-read assertions. No production change and no new test file.
+- [ ] Run the focused Buffer semantics test and adjacent Buffer/Materialize plan tests, then Runtime package tests and gofmt/vet/race checks. CI ignored.
+- Status: contract diagnosis 1/1 (100%); assertion correction 1/1 (100%); Go verification 0/4. No test pass claimed.
