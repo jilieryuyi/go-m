@@ -440,6 +440,15 @@ func tableExpandTableColumn(args []Value, ctx *EvaluationContext) (Value, error)
 	}
 	sourceIndex := tableColumnIndex(table.columns, columnName)
 	if sourceIndex < 0 { return Value{}, fmt.Errorf("Table.ExpandTableColumn: column %q not found", columnName) }
+	// The expanded source column is replaced by the selected nested fields.
+	// Reusing its name for one of those fields is rejected just like a
+	// collision with any other output column; otherwise the replacement
+	// silently shadows the source column's identity in the output schema.
+	for _, name := range newNames {
+		if name == columnName {
+			return Value{}, fmt.Errorf("Table.ExpandTableColumn output column %q conflicts with expanded source column", name)
+		}
+	}
 	seenFields := make(map[string]struct{}, len(fields))
 	for _, name := range fields {
 		if name == "" { return Value{}, fmt.Errorf("Table.ExpandTableColumn field name must not be empty") }
