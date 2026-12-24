@@ -3887,3 +3887,12 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Production commit: `24b5757785b0de91ad7afcdfddabe75530dd6fa9`. Plan commit: `c1855bfef8aeab1e4b09983e1ddeb2f5d1d2bb0f`.
 - Reused `runtime/table_distinct_budget_test.go`; no new test file. Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no test pass is claimed. CI ignored.
 - P10-3109: diagnosis and admission correction complete; execution verification pending (0/4).
+
+
+## 2026-12-25 — P10-3110 Distinct sparse-row preservation
+
+- Regression: `TestTableDistinctRefundsFullSchemaScratchReservation` supplied a table whose declared schema included a required column absent from its materialized records. Distinct's previous output path called `newTableWithContext`, which re-normalized each row and rejected that sparse source row. Distinct should preserve selected source rows, not reconstruct them against schema-required presence.
+- Added `newTableAdoptingRowsWithContext` in `runtime/table.go`: it validates schema identifiers, accounts for and clones the schema, accounts for the adopted output row slice, and transfers the already-owned unique rows without rewriting or rejecting their field presence. Its temporary lookup-map reservation is released before publication. Eager Distinct now uses this helper.
+- Production commits: `25e2b1a15a8a36f48d013bafa04f64d0e33f4140` (row adoption) and `0d3e1c96d1227e4f0588c2a106b12eef36ef66cf` (temporary lookup reservation release). Plan commit: `b7171f1f81a194d9af47a3345e74898b54b84c08`.
+- Reused `runtime/table_distinct_budget_test.go`; no new test file and no weakened assertions. Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no test pass is claimed. CI ignored.
+- P10-3110: diagnosis and row-adoption correction complete; execution verification pending (0/4).
