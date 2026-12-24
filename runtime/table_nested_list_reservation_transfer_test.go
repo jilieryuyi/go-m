@@ -291,6 +291,27 @@ func TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations(t *testing.T) {
 	if !ok { t.Fatalf("ExpandTable inner type=%T, want expandTableColumnIterator", expandedTableValidation.inner) }
 	nestedValidation, nestedOK := expandTable.nested.(*validatingTableIterator)
 	outerSourceValidation, sourceOK := expandTable.outer.(*validatingTableIterator)
+	cursorOwnerSummary := func() string {
+		validationState := func(validation *validatingTableIterator) string {
+			if validation == nil { return "nil" }
+			var indexBytes, pendingBytes, publishedBytes int64
+			if validation.indexReservation != nil { indexBytes = validation.indexReservation.bytes }
+			if validation.pendingRowReservation != nil { pendingBytes = validation.pendingRowReservation.bytes }
+			if validation.publishedRowReservation != nil { publishedBytes = validation.publishedRowReservation.bytes }
+			return fmt.Sprintf("index=%d pending=%d published=%d child=%T", indexBytes, pendingBytes, publishedBytes, validation.inner)
+		}
+		var listWorkingBytes, tableWorkingBytes int64
+		if expandList.workingSet != nil && expandList.workingSet.reservation != nil { listWorkingBytes = expandList.workingSet.reservation.bytes }
+		if expandTable.workingSet != nil && expandTable.workingSet.reservation != nil { tableWorkingBytes = expandTable.workingSet.reservation.bytes }
+		generator.mu.Lock()
+		cacheLen, cacheCap, pendingCache := len(generator.items), cap(generator.items), generator.hasPendingValue
+		generator.mu.Unlock()
+		return fmt.Sprintf("bytes=%d generatorCache=%d/%d pendingCache=%t list(items=%t,pendingOwner=%t,working=%d) table(nested=%t,outer=%t,sourceOwner=%t,outerOwner=%t,nestedOwner=%t,working=%d) validators[list:{%s},table:{%s},nested:{%s},source:{%s}]",
+			ctx.BytesConsumed(), cacheLen, cacheCap, pendingCache,
+			expandList.items != nil, expandList.pendingRowOwner != nil, listWorkingBytes,
+			expandTable.nested != nil, expandTable.outer != nil, expandTable.pendingSourceOwner != nil, expandTable.pendingOuterOwner != nil, expandTable.pendingNestedOwner != nil, tableWorkingBytes,
+			validationState(outerValidation), validationState(expandedTableValidation), validationState(nestedValidation), validationState(outerSourceValidation))
+	}
 
 	if err := cursor.Close(); err != nil {
 		t.Fatalf("early Close: %v", err)
@@ -329,8 +350,8 @@ func TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations(t *testing.T) {
 		var listWorkingBytes, tableWorkingBytes int64
 		if expandList.workingSet != nil && expandList.workingSet.reservation != nil { listWorkingBytes = expandList.workingSet.reservation.bytes }
 		if expandTable.workingSet != nil && expandTable.workingSet.reservation != nil { tableWorkingBytes = expandTable.workingSet.reservation.bytes }
-		t.Fatalf("bytes after early Close=%d, want only caller-owned output charge %d; ExpandList working set=%d ExpandTable working set=%d nested validator present=%v source validator present=%v",
-			got, emittedRowBytes, listWorkingBytes, tableWorkingBytes, nestedOK, sourceOK)
+		t.Fatalf("bytes after early Close=%d, want only caller-owned output charge %d; cursor owners: %s (nested validator present=%v source validator present=%v)",
+			got, emittedRowBytes, cursorOwnerSummary(), nestedOK, sourceOK)
 	}
 	if generatorCalls != 1 {
 		t.Fatalf("early Close advanced the generator: calls=%d, want 1", generatorCalls)
