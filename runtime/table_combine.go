@@ -55,6 +55,17 @@ func tableCombine(args []Value, context *EvaluationContext) (Value, error) {
 			}
 		}
 	}
+	// Empty materialized inputs contribute declared names and types, but
+	// must not make a column optional merely because they contain no rows.
+	// Lazy inputs are treated as potentially populated because their cardinality
+	// is not known without consuming them.
+	hasPopulatedInputs := false
+	for _, table := range tables {
+		if table.iteratorFactory != nil || len(table.rows) > 0 {
+			hasPopulatedInputs = true
+			break
+		}
+	}
 	columns := make([]TableColumn, len(names))
 	for i, name := range names {
 		columns[i] = TableColumn{Name:name, TypeName:"any", Type:&semantic.Type{Kind:semantic.TypeAny}, Optional:true}
@@ -67,9 +78,12 @@ func tableCombine(args []Value, context *EvaluationContext) (Value, error) {
 		allPresent := len(tables) > 0
 		optional := false
 		for _, table := range tables {
+			presenceRelevant := !hasPopulatedInputs || table.iteratorFactory != nil || len(table.rows) > 0
 			index := tableColumnIndex(table.columns, name)
 			if index < 0 {
-				allPresent = false
+				if presenceRelevant {
+					allPresent = false
+				}
 				continue
 			}
 			candidate := table.columns[index]
