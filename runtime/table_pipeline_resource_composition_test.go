@@ -141,11 +141,22 @@ type unpivotOwnedRowTestIterator struct {
 	rows []Value
 	index int
 	releases int
+	ownedNextCalls int
+	unownedNextCalls int
 	closed bool
 	releaseFailure error
 }
 
 func (it *unpivotOwnedRowTestIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.unownedNextCalls++
+	if it.index >= len(it.rows) { return Value{}, false, nil }
+	row := it.rows[it.index]
+	it.index++
+	return row, true, nil
+}
+
+func (it *unpivotOwnedRowTestIterator) nextOwned(ctx *EvaluationContext) (Value, bool, error) {
+	it.ownedNextCalls++
 	if it.index >= len(it.rows) { return Value{}, false, nil }
 	row := it.rows[it.index]
 	it.index++
@@ -206,6 +217,9 @@ func TestUnpivotReleasesEachOwnedSourceRow(t *testing.T) {
 	}
 	if source.releases != 2 {
 		t.Fatalf("source-row releases=%d, want 2", source.releases)
+	}
+	if source.ownedNextCalls != 2 || source.unownedNextCalls != 0 {
+		t.Fatalf("source Next calls: owned=%d unowned=%d; want 2 owned and 0 unowned", source.ownedNextCalls, source.unownedNextCalls)
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("temporary bytes after Unpivot EOF=%d, want 0", got)
