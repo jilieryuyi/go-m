@@ -67,12 +67,18 @@ func TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts(t *testing.T
 	if groupIterator.retainedReservation != nil {
 		t.Fatalf("final Group checkpoint reservation still owned: %d bytes", groupIterator.retainedReservation.Bytes())
 	}
-	joinInputValidator, ok := groupIterator.inner.(*validatingTableIterator)
-	if !ok {
-		t.Fatalf("Join input type=%T, want validatingTableIterator", groupIterator.inner)
-	}
-	if joinInputValidator.publishedRowReservation != nil {
-		t.Fatalf("Group did not release its owned Join input row: %d bytes", joinInputValidator.publishedRowReservation.Bytes())
+	// The second group is the final group. Group detects source EOF before
+	// publishing it and closes/detaches its Join child immediately, so a nil
+	// child is the expected fully-cleaned state (rather than a live validator
+	// whose published-row token can still be inspected).
+	if groupIterator.inner != nil {
+		joinInputValidator, ok := groupIterator.inner.(*validatingTableIterator)
+		if !ok {
+			t.Fatalf("Join input type=%T, want validatingTableIterator or nil after EOF", groupIterator.inner)
+		}
+		if joinInputValidator.publishedRowReservation != nil {
+			t.Fatalf("Group did not release its owned Join input row: %d bytes", joinInputValidator.publishedRowReservation.Bytes())
+		}
 	}
 	secondOutputBytes := secondContext.BytesConsumed()
 	if secondOutputBytes <= 0 {
