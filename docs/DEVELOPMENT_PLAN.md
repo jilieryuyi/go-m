@@ -1,3 +1,12 @@
+### P10-3262 用户测试日志与 main 测试源码版本不一致 (2026-12-25)
+
+- [x] 对照用户报告的 `NestedJoin retained bytes = 875; want 1019` 与当前 main 的 `runtime/table_nested_join_initialization_retry_test.go`：main 已将 expected outer table 构造改为 `newTableWithContext(..., expectedContext, "matches")`，与生产 `NestedJoin` 的 deferred validation 边界一致；用户日志中的 1019 是未包含该修正的旧 expected 构造结果。
+- [x] 对照用户报告的 Nested List `want ... 72` 与当前 main 的 `runtime/table_nested_list_reservation_transfer_test.go`：main 两处期望均为 `64 + 2*24 = 112`。这进一步证明日志来自未同步此前测试修正的工作树。
+- [x] 复核当前 main 的两个文件源码，确认以上修正仍存在；不对生产代码或断言作重复/猜测性修改。
+- [ ] 将用户测试工作树同步到当前 main HEAD 后，重跑三个专项用例并提供新结果；旧日志不能验证这些已修正测试。
+- [ ] 取得同步后完整失败集，继续处理其余 Runtime 失败。
+- Status: 3/5 checkpoints complete (60%); 本轮确认是源码版本错位，不代表测试通过；本环境未执行 Go 测试。
+
 ### P10-3261 Nested List schema reservation 估算注释与构造边界复核 (2026-12-25)
 
 - [x] 复核 `retainedByteReservation.ReserveSchema`：当前每列 schema lookup reservation 为 64 bytes；两列 validator 的 index token 因此按 128 bytes 计，不是 40 bytes/列。
