@@ -110,8 +110,12 @@ func (it *retryableTransformRowsCloseIterator) Next(*EvaluationContext) (Value, 
 func (it *retryableTransformRowsCloseIterator) Close() error {
 	it.closeCalls++
 	if it.pending {
+		// A failed close keeps ownership pending; only a later successful
+		// attempt completes cleanup and allows the caller to detach the source.
+		if it.closeCalls == 1 {
+			return it.closeFailure
+		}
 		it.pending = false
-		return it.closeFailure
 	}
 	return nil
 }

@@ -6904,3 +6904,11 @@
 - [x] Raise only the healthy retry context's byte ceiling to 2,048 bytes and document the 384 + 768 byte accounting beside the assertion.
 - [ ] Run the focused outer/inner TransformMany retry tests, adjacent nested adapter retry tests, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
 - Status: byte-budget diagnosis 1/1 (100%); focused fixture correction 1/1 (100%); production behavior review 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+## P10-3167 — TransformRows terminal pending-close retry fixture (2026-12-25)
+
+- [x] Trace the missing second Close call to the regression iterator clearing its pending-cleanup flag before returning the first Close error; production cleanup correctly detached an iterator that reported cleanup complete.
+- [x] Correct the existing test iterator so the first failed Close retains pending ownership and the second Close succeeds and clears it.
+- [x] Preserve assertions for stable terminal read/close diagnostics, single source open/Next, no transform invocation, and no additional Close after cleanup recovery.
+- [ ] Run the focused terminal-publication retry test, adjacent TransformRows terminal/cleanup concurrency tests, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
+- Status: cleanup-state diagnosis 1/1 (100%); fixture lifecycle correction 1/1 (100%); production ownership contract reviewed 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
