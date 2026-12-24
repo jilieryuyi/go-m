@@ -7033,3 +7033,12 @@
 - [x] Remove the unused `unsafe` import from `runtime/stdlib_record_shape_test.go`; exact-file inspection found no `unsafe` references in that test file.
 - [ ] Run `gofmt`, compile `./runtime`, run the affected Distinct and Record shape tests, then `go test ./... -json -timeout=300s` locally against the exact resulting `main` SHA. Ignore CI results.
 - Status: Distinct declaration-scope diagnosis 1/1 (100%); declaration relocation 1/1 (100%); unused-import diagnosis/removal 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no compile or test pass is claimed.
+
+
+## P10-3182 — Reconcile repeated Distinct/import compile report with current main (2026-12-25)
+
+- [x] Re-fetch the exact current `main` blobs after the repeated report. `runtime/table.go` now declares `maxInt64` at line 2810, before every `Table.Distinct` use (including the reported guard and later field-vector overflow checks).
+- [x] Re-fetch the complete `runtime/stdlib_record_shape_test.go`; it contains no `unsafe` import or references.
+- [x] Confirm both corrective commits are present in the repository history: `d25b8eab` (Distinct constant scope) and `bbf4666f` (unused test import).
+- [ ] Obtain a fresh local `go test ./... -json -timeout=300s` result against the current `main` HEAD. The supplied diagnostics match the pre-fix source state and do not reproduce in the current fetched blobs; do not make duplicate source edits based on stale line locations. Ignore CI results.
+- Status: current-source reconciliation 3/3 (100%); fresh exact-HEAD Go verification 0/1. GitHub-only editing provides no local Go execution; no compile or test pass is claimed.
