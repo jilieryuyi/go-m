@@ -307,8 +307,20 @@ func (r *TableIncrementalExecutionRun) setTaskStateLocked(index int, state Table
 // authoritative snapshot. It is used only at construction and restoration;
 // ordinary transitions maintain the counters incrementally.
 func (r *TableIncrementalExecutionRun) rebuildTaskStateCountsLocked() {
-	r.stateCounts = make(map[TableIncrementalTaskState]int, 7)
-	for _, status := range r.snapshot.Tasks { r.stateCounts[status.State]++ }
+	// Keep a stable seven-state shape even when a state has no tasks. This
+	// makes counter snapshots directly comparable across lifecycle phases.
+	r.stateCounts = map[TableIncrementalTaskState]int{
+		TableIncrementalTaskPending: 0,
+		TableIncrementalTaskReady: 0,
+		TableIncrementalTaskRunning: 0,
+		TableIncrementalTaskSucceeded: 0,
+		TableIncrementalTaskFailed: 0,
+		TableIncrementalTaskSkipped: 0,
+		TableIncrementalTaskCancelled: 0,
+	}
+	for _, status := range r.snapshot.Tasks {
+		r.stateCounts[status.State]++
+	}
 }
 
 func (r *TableIncrementalExecutionRun) rebuildReadyIndexLocked() {
