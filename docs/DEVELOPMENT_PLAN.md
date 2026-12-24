@@ -1,3 +1,14 @@
+### P10-3255 NestedJoin Inner 参数传递与 Nested List 40-byte 残留追踪 (2026-12-25)
+
+- [x] 核对最新 main 的 `runtime/table_nested_join_zero_row_schema_test.go`：复合 comparer 用例已经显式传入 `JoinKind.Inner`，不是旧版本的 null/default joinKind；不再把该失败归因于测试断言与参数不一致。
+- [x] 核对 `runtime/table.go` 的 `(*Table).NestedJoin`：Inner 分支只保留 `len(matches) > 0` 的左行；未匹配左行被排除。因此用户报告的第二行 null 嵌套值表明标准库调用层传入的 JoinKind 与表达式参数不一致，下一步应追踪标准库参数解码/位置映射，而不是修改底层 Join 的 Inner 语义。
+- [x] 核对 Nested List 当前失败特征：context-transfer 测试观察到两个外层 validating iterator 各有 128-byte schema-index reservation；最终第一 context 112 bytes，相比 caller-owned output 72 bytes 多 40 bytes。EarlyClose 同样多 40 bytes。已确认 `validatingTableIterator.Close` 会独立释放 index/pending/published token，ExpandTable/ExpandList Close 会释放各自 working set 和 owned row；尚无证据证明剩余 40 bytes 属于其中任一已检查 token。
+- [ ] 定位 `Table.NestedJoin` 的标准库包装函数，逐个核实参数索引：joinKind 是否来自第六参数、comparer list 是否来自第七参数；增加/修正既有 `runtime/table_nested_join_zero_row_schema_test.go` 回归断言，确保显式 Inner 不生成 unmatched left row。
+- [ ] 沿 `tableRecordsListState`、`listGeneratorData` 及其 retained-byte owner 路径追踪额外 40 bytes；检查 Next 成功、EOF、Close 三个边界的 reservation 创建/转移/释放，避免仅按总差额释放。
+- [ ] 在现有 `runtime/table_nested_list_reservation_transfer_test.go` 中补充必要 owner 诊断（不新建测试文件），确认 FollowContexts 的 first/second/eof owner 与 EarlyClose 全部持有者；按精确 owner 修复。
+- [ ] 执行两个 NestedJoin comparer 专项、两项 Nested List 专项、Runtime 和全量 Go 测试。当前通过 GitHub 远端文件接口检查源码，未运行本地 Go 测试；忽略 CI 结果。
+- Status: 3/6 checkpoints complete (50%); 已明确 NestedJoin 问题应在标准库参数适配层定位，Nested List 的 40-byte 具体 owner 仍未确定。
+
 ### P10-3254 Nested List reservation owner context tracing (2026-12-25)
 
 - [x] 再次核对 `validatingTableIterator.Close`：它会独立释放 published/pending row token 和 schema index token；`ExpandListColumn.Close` 也会关闭其 inner validator、释放 pending owned row 和 working set。当前静态路径未发现可直接确认的漏释放点。
