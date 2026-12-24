@@ -7623,3 +7623,13 @@
 - [x] 沿用融合清理测试文件，不新增文件；生产代码未改动。
 - [ ] 在本地执行 go test ./runtime -run '^TestRemoveTableIteratorCloseCausePreservesContextualMultiError$' -count=1，随后执行融合 cleanup/terminal 专项、Runtime 与全量 Go 测试；忽略 CI 结果。
 - Status: 回归用例已提交 main；实现边界静态核对完成；本地测试 0/1，尚未宣称通过。
+
+### P10-3243 融合 Filter→Project 预算回归与显式 Close 错误回放断言校准 (2026-12-25)
+
+- [x] 根据 TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume 失败定位：63-byte 限额不足以容纳单个 callback Value 槽位，回调在进入 predicate 前已被预算拒绝；原测试没有真正触发后续 64-byte projection working-set 失败。
+- [x] 将预算设置为 callback 参数槽位大小加 63 bytes：Project→Filter 在投影预留处失败且 predicate 未执行；Filter→Project 先执行 predicate，随后投影预留失败，参数槽位费用保留、工作集预留回滚；重试复用已提交 predicate 结果，不重复调用。
+- [x] 校准测试对 BytesConsumed 的断言：Project→Filter 失败后为 0；Filter→Project 失败后只保留已进入回调的 Value 参数槽位费用。
+- [x] 根据 TestFusedPipelineCloseIsIdempotentAndReplaysError 失败确认：生产实现按 P10-3238 在显式 Close 后 Next 回放缓存 cleanup error；旧测试要求 clean exhaustion 与既定契约冲突。更新两种融合顺序的断言为连续两次 Next 稳定回放 source Close error，并确认不重新调用 source Next/Close。
+- [x] 两项修改均复用现有 runtime 测试文件；未修改生产代码，未新增测试文件。
+- [ ] 在本地执行两项专项测试，再执行融合预算/Close 专项、Runtime 与完整 go test；记录本地 HEAD 和真实输出，CI 结果忽略。
+- Status: 两项失败的根因已静态定位；回归断言修正已提交 main；本地测试 0/1，未宣称通过。
