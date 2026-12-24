@@ -401,7 +401,7 @@ func prepareMatchingRowRulesFromList(columns []TableColumn, entries Value, crite
 		oldRef := &old
 		if !replace && entries.listGenerator != nil {
 			entries.listGenerator.mu.Lock()
-			if index >= 0 && index < int64(len(entries.listGenerator.items)) {
+			if index >= 0 && index < len(entries.listGenerator.items) {
 				oldRef = &entries.listGenerator.items[index]
 			}
 			entries.listGenerator.mu.Unlock()
