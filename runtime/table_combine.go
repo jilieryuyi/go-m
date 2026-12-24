@@ -94,12 +94,12 @@ func tableCombine(args []Value, context *EvaluationContext) (Value, error) {
 		if err != nil { return Value{}, err }
 		return tableValueOwned(empty), nil
 	}
+	// Keep a dedicated immutable snapshot for the reusable iterator factory.
+	// Every Iterate call gets its own mutable slice because the iterator clears
+	// consumed entries as it advances to release source-table references.
+	factoryTables := append([]*Table(nil), tables...)
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
-		// Each iterator owns its input slice: Next nils consumed entries to
-		// release source tables, and must not mutate the factory's reusable
-		// snapshot or another iterator's view of the inputs.
-		iteratorTables := make([]*Table, len(tables))
-		copy(iteratorTables, tables)
+		iteratorTables := append([]*Table(nil), factoryTables...)
 		return &tableCombineIterator{tables:iteratorTables, columns:columns}, nil
 	})
 	if err != nil { return Value{}, err }
