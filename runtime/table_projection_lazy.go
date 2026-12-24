@@ -134,10 +134,21 @@ func (t *Table) SelectColumnsLazy(names []string) (*Table, error) {
 	result.projectionSource = source
 	result.projectionNames = append([]string(nil), sourceNames...)
 	sourceOperation := source.planNode().Operation
+	lineageByOutput := make(map[string]ColumnLineage, len(t.columnLineage))
+	for _, item := range t.columnLineage {
+		lineageByOutput[item.OutputName] = item
+	}
 	result.columnLineage = make([]ColumnLineage, len(names))
 	for i, name := range names {
-		result.columnLineage[i] = ColumnLineage{OutputName: name, SourceName: sourceNames[i], SourceOperation: sourceOperation}
+		if item, exists := lineageByOutput[name]; exists {
+			item.OutputName = name
+			item.SourceName = sourceNames[i]
+			result.columnLineage[i] = item
+		} else {
+			result.columnLineage[i] = directColumnLineage(name, sourceNames[i], sourceOperation)
+		}
 	}
+	result.columnLineage = cloneColumnLineage(result.columnLineage)
 	return result, nil
 }
 
@@ -274,15 +285,29 @@ func (t *Table) RenameColumnsLazy(renames [][2]string) (*Table, error) {
 	result.renameSource = renameSource
 	result.renameNames = make(map[string]string, len(columns))
 	sourceOperation := renameSource.planNode().Operation
+	lineageByOutput := make(map[string]ColumnLineage, len(t.columnLineage))
+	for _, item := range t.columnLineage {
+		lineageByOutput[item.OutputName] = item
+	}
 	result.columnLineage = make([]ColumnLineage, len(columns))
 	for i, column := range columns {
 		sourceName := outputToSource[column.Name]
 		result.renameNames[column.Name] = sourceName
-		result.columnLineage[i] = ColumnLineage{
-			OutputName: column.Name,
-			SourceName: sourceName,
-			SourceOperation: sourceOperation,
+		originalName := column.Name
+		for oldName, newName := range renameMap {
+			if newName == column.Name {
+				originalName = oldName
+				break
+			}
+		}
+		if item, exists := lineageByOutput[originalName]; exists {
+			item.OutputName = column.Name
+			item.SourceName = sourceName
+			result.columnLineage[i] = item
+		} else {
+			result.columnLineage[i] = directColumnLineage(column.Name, sourceName, sourceOperation)
 		}
 	}
+	result.columnLineage = cloneColumnLineage(result.columnLineage)
 	return result, nil
 }
