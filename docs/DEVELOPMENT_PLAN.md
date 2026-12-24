@@ -7079,3 +7079,12 @@
 - [x] Correct the cancellation-precedence test's threshold. The prior `cancelAt: 5` canceled in the validating iterator before source Next. The revised threshold targets the cancellation check after the failed row-budget admission; commit `9e7c9fbf9754c99e2b127d07eec27e5485fd4156`.
 - [ ] Resolve concurrent waiter semantics: after the first Close attempt fails and a concurrent retry succeeds, the waiter must receive the stable source-read error without retaining the recovered attempt-local close error. The sequential retry test intentionally still expects its cached first-attempt diagnostic.
 - Verification remains pending: this environment cannot run Go tests. These changes are committed, not test-verified.
+
+
+### P10-3185 follow-up — nested cleanup and deterministic cancellation (2026-12-25)
+
+- [x] Replace the fragile threshold-count cancellation fixture with a source iterator that cancels its host context from inside its first successful `Next`. This deterministically tests cancellation after source acquisition and keeps the yielded row retryable. Commit: `f66dc2742fa97ce12aeed9700ca75208b52a39fe`.
+- [x] Prevent nested validating wrappers from immediately retrying a child's already-attempted pending Close while propagating a terminal Next error. The outer validator skips one child Close and retains ownership for a later cleanup demand. Commits: `da2dca9ff80af04f49629b3d813b1ca1fe01dc0c`, `108d334cc4c3e37107a962e681a7eba735bf188b`.
+- [x] Separate the stable innermost terminal read error from attempt-local Close diagnostics. A caller that waited for the failing production receives the stable error after serialized cleanup retry; sequential later reads retain the published terminal diagnostic. Commits: `14ce1565fd0c9ff7d1085c77e320911dc9e3fefb`, `ee02fe7ed0b14a022e6604c7fdcab8dc4d67aeb0`, `3cb902334f35627ae192fb20f216bf573589d4b2`.
+- [ ] Run all three focused TransformRows tests, adjacent iterator lifecycle tests, race test for concurrent cleanup, and full `go test ./... -json -timeout=300s`. No local Go execution is available in this session; source changes are committed but unverified.
+- Status: source/test changes committed 3/3; verified fixes 0/3; local verification 0/5.
