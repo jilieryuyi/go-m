@@ -83,7 +83,7 @@ func TestLazyColumnAdaptersReleaseTemporaryInputSnapshot(t *testing.T) {
 				// These adapters preserve the unopened lazy source. Source row
 				// validation is charged only when the returned iterator consumes
 				// rows, so construction retains only the output schema here.
-				assertOnlyOutputTableBudget(t, ctx, result, operation.name)
+				assertOnlyOutputTableBudget(t, ctx, source, result, operation.name)
 				return
 			}
 			// RemoveColumns materializes its lazy input before applying the
