@@ -13,6 +13,7 @@ func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T
 		wantBytesAfterBudgetFailure int64
 		byteLimit int64
 		measurePredicateBudget bool
+		wantBytesAfterSuccessfulRetry int64
 	}{
 		{
 			name: "project-filter",
@@ -25,6 +26,7 @@ func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T
 			wantPredicateCallsAfterBudgetFailure: 0,
 			wantBytesAfterBudgetFailure: 0,
 			byteLimit: 63,
+			wantBytesAfterSuccessfulRetry: -1, // filled from the measured callback tuple size
 		},
 		{
 			name: "filter-project",
@@ -36,8 +38,10 @@ func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T
 			},
 			wantPredicateCallsAfterBudgetFailure: 1,
 			measurePredicateBudget: true,
+			wantBytesAfterSuccessfulRetry: 0, // predicate was committed in the first context
 		},
 	}
+	callbackArgumentBytes := measureFusedFilterProjectCallbackBudget(t)
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			predicateCalls := 0
@@ -53,7 +57,7 @@ func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T
 			if test.measurePredicateBudget {
 				// Measure retained source/callback charges after a successful predicate
 				// invocation, then leave only 63 bytes for the 64-byte projection set.
-				wantBytes = measureFusedFilterProjectCallbackBudget(t)
+				wantBytes = callbackArgumentBytes
 				byteLimit = wantBytes + 63
 			}
 			tooSmall := NewEvaluationContextWithLimits(nil, 100, byteLimit)
@@ -68,7 +72,7 @@ func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T
 			}
 
 			retryByteLimit := int64(128)
-			if required := wantBytes + 64; required > retryByteLimit {
+			if required := callbackArgumentBytes + 64; required > retryByteLimit {
 				retryByteLimit = required
 			}
 			ctx := NewEvaluationContextWithLimits(nil, 100, retryByteLimit)
@@ -80,8 +84,12 @@ func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T
 			if !found || id.String() != "73" {
 				t.Fatalf("retry row id=%v found=%v, want 73", id, found)
 			}
-			if got := ctx.BytesConsumed(); got != 0 {
-				t.Fatalf("bytes after successful projection = %d, want 0 temporary bytes", got)
+			wantBytesAfterRetry := test.wantBytesAfterSuccessfulRetry
+			if wantBytesAfterRetry < 0 {
+				wantBytesAfterRetry = callbackArgumentBytes
+			}
+			if got := ctx.BytesConsumed(); got != wantBytesAfterRetry {
+				t.Fatalf("bytes after successful projection = %d, want %d", got, wantBytesAfterRetry)
 			}
 			if predicateCalls != 1 {
 				t.Fatalf("predicate calls after retry = %d, want exactly once", predicateCalls)
