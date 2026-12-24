@@ -664,6 +664,13 @@ func (it *statsTableIterator) Next(context *EvaluationContext) (Value, bool, err
 		// Close again is safe by contract and lets us observe a close failure
 		// separately from the primary iteration error.
 		closeErr := it.inner.Close()
+		// The validating wrapper returns the aggregate terminal diagnostic
+		// (primary Next error plus cleanup failures) from Close. CloseError is
+		// specifically the source iterator's Close failure, so record its
+		// dedicated field rather than the aggregate returned to the caller.
+		if validating, ok := it.inner.(*validatingTableIterator); ok {
+			closeErr = validating.closeErr
+		}
 		it.stats.finish(closeErr)
 	}
 	return row, ok, err
@@ -671,7 +678,11 @@ func (it *statsTableIterator) Next(context *EvaluationContext) (Value, bool, err
 
 func (it *statsTableIterator) Close() error {
 	err := it.inner.Close()
-	it.stats.finish(err)
+	closeErr := err
+	if validating, ok := it.inner.(*validatingTableIterator); ok {
+		closeErr = validating.closeErr
+	}
+	it.stats.finish(closeErr)
 	return err
 }
 
