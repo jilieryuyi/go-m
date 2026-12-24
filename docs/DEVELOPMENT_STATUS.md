@@ -4005,4 +4005,4 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Production fix in `runtime/table_window.go`: implement the existing `tableRowsAlreadyNormalized()` marker on `lastNTableIterator`. The output validating wrapper continues to charge the caller's row budget but skips redundant schema-index allocation and row normalization. LastN's retained ring reservation and per-row release behavior remain unchanged.
 - Production commit: `4a8e02be599e611f307790b32f71d117d6f32bd8`. Plan commit: `b49405eb4c3585e2b2f76331846d731f4a04e315`.
 - Reused the regression in `runtime/table_window_lastn_test.go`; no new test file and no budget relaxation. Local Go execution, gofmt, vet and race checks are unavailable in this GitHub-only editing session; no test pass is claimed. CI ignored as requested.
-- P10-3131: diagnosis and production correction complete; exact-HEAD verification pending (2/7 checkpoints).
+- P10-3131: diagnosis and production correction complete; exact-HEAD verification pending (3/8 checkpoints; 38%).
