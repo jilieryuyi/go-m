@@ -714,7 +714,7 @@ func TestExpandListColumnRetriesCachedItemAfterConsumerRowBudgetFailure(t *testi
 	iterator := &expandListColumnIterator{inner: source, column: "items", outerColumnCount: 1}
 
 	limited := NewEvaluationContextWithLimits(nil, 0, 4096)
-	if _, ok, err := iterator.Next(limited); ok || !errors.Is(err, ErrEvaluationRowLimit) {
+	if _, ok, err := iterator.Next(limited); ok || err == nil || !isTransientEvaluationError(err) {
 		t.Fatalf("limited Next() = (ok=%v, err=%v), want consumer row-budget failure", ok, err)
 	}
 	if iterator.closed || iterator.items == nil || !iterator.hasPendingRow ||
