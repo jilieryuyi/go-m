@@ -315,3 +315,58 @@ func TestTransformColumnsClosedNextPreservesPendingChildCleanupDiagnostic(t *tes
 			child.calls, iterator.inner, iterator.tableIteratorCleanupPending())
 	}
 }
+
+
+func TestTransformColumnsClosePreservesPendingResultReleaseFailure(t *testing.T) {
+	pendingContext := NewEvaluationContextWithLimits(nil, 10, 256)
+	workingContext := NewEvaluationContextWithLimits(nil, 10, 256)
+
+	pendingReservation := newRetainedByteReservation(pendingContext)
+	if err := pendingReservation.Reserve(64); err != nil {
+		t.Fatalf("reserve pending output: %v", err)
+	}
+	if !pendingContext.releaseBytes(64) {
+		t.Fatal("failed to create pending-output accounting mismatch")
+	}
+
+	workingSet := newTableWorkingSet(workingContext)
+	if err := workingSet.Reserve(64); err != nil {
+		t.Fatalf("reserve working set: %v", err)
+	}
+	iterator := &transformColumnsTableIterator{
+		workingSet:             workingSet,
+		pendingResult:          mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(1)}),
+		hasPendingResult:       true,
+		pendingResultReservation: pendingReservation,
+	}
+
+	firstErr := iterator.Close()
+	if firstErr == nil || !strings.Contains(firstErr.Error(), "pending output record release") {
+		t.Fatalf("first Close error = %v, want pending output release failure", firstErr)
+	}
+	if iterator.pendingResultReservation != pendingReservation {
+		t.Fatal("failed pending-output reservation was discarded")
+	}
+	if iterator.workingSet != nil {
+		t.Fatal("successfully released working set remains attached")
+	}
+	if iterator.pendingResultReleaseErr == nil {
+		t.Fatal("pending-output cleanup error was cleared by working-set cleanup")
+	}
+
+	if err := pendingContext.consumeBytes(64); err != nil {
+		t.Fatalf("repair pending-output ledger: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("retry Close = %v, want successful cleanup", err)
+	}
+	if iterator.pendingResultReservation != nil || iterator.pendingResultReleaseErr != nil {
+		t.Fatal("pending-output cleanup owner or diagnostic remains after retry")
+	}
+	if got := pendingContext.BytesConsumed(); got != 0 {
+		t.Fatalf("pending context bytes after retry = %d, want 0", got)
+	}
+	if got := workingContext.BytesConsumed(); got != 0 {
+		t.Fatalf("working context bytes after close = %d, want 0", got)
+	}
+}
