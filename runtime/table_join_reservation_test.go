@@ -150,7 +150,15 @@ func TestStreamJoinIndexReservationUsesOwnedToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	// This test exercises ownership of the hash-index token, so bypass the
+	// cost-based chooser that may select nested-loop for this one-row fixture.
+	joined, err := left.JoinLazyWithPhysicalPlan(right, []string{"id"}, []string{"key"}, JoinPhysicalPlan{
+		Kind:               JoinKindInner,
+		BuildSide:          JoinBuildSideRight,
+		PreferredStrategy:  JoinStrategyHash,
+		ExecutableStrategy: JoinStrategyHash,
+		Executable:         true,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,15 +166,22 @@ func TestStreamJoinIndexReservationUsesOwnedToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	joinIterator := streamJoinIteratorForTest(t, iterator)
 	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
 	if _, hasRow, err := iterator.Next(ctx); err != nil || !hasRow {
 		t.Fatalf("Next = (hasRow=%v, err=%v), want one joined row", hasRow, err)
+	}
+	if joinIterator.indexReservation == nil || joinIterator.indexReservation.Bytes() == 0 {
+		t.Fatal("Join did not retain its hash-index reservation token before Close")
 	}
 	if got := ctx.BytesConsumed(); got <= 72 {
 		t.Fatalf("bytes before Close = %d, want index/snapshot reservation plus emitted output", got)
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatal(err)
+	}
+	if joinIterator.indexReservation != nil {
+		t.Fatal("Join retained its hash-index reservation token after Close")
 	}
 	if got := ctx.BytesConsumed(); got != 72 {
 		t.Fatalf("bytes after Close = %d, want escaped output charge only", got)
