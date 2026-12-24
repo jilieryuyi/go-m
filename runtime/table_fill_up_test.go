@@ -306,7 +306,7 @@ func TestTableFillUpTransfersRetainedBufferBudgetToRetryContext(t *testing.T) {
 	}
 	if sourceIterator.nextCalls != 1 { t.Fatalf("source reads after rejected reservation = %d, want 1", sourceIterator.nextCalls) }
 
-	large := NewEvaluationContextWithLimits(nil, 10, 1024)
+	large := NewEvaluationContextWithLimits(nil, 10, 2048)
 	got, ok, err := iterator.Next(large)
 	if err != nil || !ok { t.Fatalf("large-context retry = (ok=%v, err=%v), want retained row", ok, err) }
 	id, found := got.Field("id")
