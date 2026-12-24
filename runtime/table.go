@@ -2578,10 +2578,14 @@ func (t *Table) SelectColumnsWithContext(context *EvaluationContext, names []str
 			result.planSourceNodes = []TablePlanNode{t.Plan()}
 			return result, nil
 		}
+		projected, err := t.SelectColumnsLazy(names)
+		if err != nil {
+			return nil, err
+		}
 		if err := reserveLazyProjectionSchema(context, len(names), "Table.SelectColumns"); err != nil {
 			return nil, err
 		}
-		return t.SelectColumnsLazy(names)
+		return projected, nil
 	}
 
 	columnsByName := make(map[string]TableColumn, len(t.columns))
