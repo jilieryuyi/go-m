@@ -1,3 +1,10 @@
+## 2026-12-25 continuation — Nested List schema estimate audit
+
+- Corrected a stale comment in the existing early-close regression: `ReserveSchema` currently charges 64 bytes per column, so a two-column schema index reservation is 128 bytes. The previous “40-byte-per-column” comment did not match the implementation.
+- Re-audited the NestedJoin nested-table and outer-table construction boundaries; the expected-output reconstruction now mirrors the production deferred-validation boundary.
+- No runtime ownership code or test expectation was changed. No Go tests were executed in this environment; exact-main focused results remain outstanding.
+- Commit: `1fe329bf25bff502c575feb047d14bb870fa098d`.
+
 ## 2026-12-25 continuation — NestedJoin deferred-validation contract audit
 
 - Re-read `newTableWithContext`: it retains the complete cloned schema, creates a temporary shallow validation schema only for the named deferred columns, normalizes rows against that view, then releases the temporary schema charge before publishing the table.
