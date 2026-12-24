@@ -7294,3 +7294,12 @@
 - Status: source-level fix 1/1; local focused verification 0/1; Runtime package 0/1; full suite 0/1. No local Go tests were run or claimed passing. Commit: `bc98432c74f3269fc929c87ef451ac1d65d4cccd`.
 
 - Follow-up hardening: choose the sparse-row adoption path based only on rows actually retained by Distinct. A sparse duplicate filtered out by the index no longer forces otherwise complete output rows onto the under-accounted adoption path. Commit: `8b3c2d5ad9dc72cc34ffef96f445146186406eb5`.
+
+### P10-3212 follow-up verification ledger (2026-12-25)
+
+- [x] Record the retained-row-only sparse fallback hardening from commit `8b3c2d5ad9dc72cc34ffef96f445146186406eb5`: a sparse duplicate discarded by the distinct index must not force complete retained output rows onto the sparse-row adoption path.
+- [x] Confirm latest main includes the source fix and this ledger entry at the current revision before further edits.
+- [ ] Run `TestGroupDistinctSortCompositionReleasesEachTemporaryWorkingSet`, Distinct sparse/non-canonical preservation tests, and the Distinct budget tests against the exact current main HEAD.
+- [ ] Run `go test ./runtime -count=1`, then `go test ./... -json -timeout=300s` locally. Ignore CI results entirely.
+- [ ] Resume P10-3211 only after obtaining the exact local failure and tracing the lazy adapter's source-open and row-validation ownership contract; do not change the generic lazy-source unopened behavior or add a guessed fixed reservation.
+- Status: Distinct source changes 2/2 (100%); focused local verification 0/3; Runtime package 0/1; full suite 0/1. CI ignored. No local Go test result is claimed.
