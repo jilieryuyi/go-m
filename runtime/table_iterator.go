@@ -513,12 +513,6 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 		// publishes; if it returns a transient error, retry its own state.
 		var ok bool
 		var err error
-		// Keep a single cancellation boundary immediately before advancing
-		// the child. Pending reservation rollback and schema transfer above
-		// are cleanup/ownership work and must not add a second poll.
-		if err := context.HostContext().Err(); err != nil {
-			return Value{}, false, err
-		}
 		row, ok, err = invokeTableIteratorNext(it.inner, context)
 		if err != nil {
 			if isTransientEvaluationError(err) || tableIteratorHasRetryableNextError(it.inner) {
