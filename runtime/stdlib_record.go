@@ -953,10 +953,9 @@ func recordCombine(args []Value, context *EvaluationContext) (Value, error) {
 	return combineRecordValues(records, context)
 }
 
-// combineRecordValues merges records in order: later fields replace earlier
-// values while retaining the position of the first occurrence. Field values
-// remain lazy, and callers can share this implementation with the '&' operator
-// without materializing an intermediate list.
+// combineRecordValues merges records while rejecting duplicate field names.
+// Field values remain lazy, and callers can share this implementation with the
+// '&' operator without materializing an intermediate list.
 func combineRecordValues(records []Value, context *EvaluationContext) (Value, error) {
 	if context == nil {
 		context = NewEvaluationContext()
@@ -988,9 +987,8 @@ func combineRecordValues(records []Value, context *EvaluationContext) (Value, er
 			return Value{}, fmt.Errorf("Record.Combine item %d: %w", recordIndex, fieldErr)
 		}
 		for _, field := range recordFields {
-			if position, exists := positions[field.Name]; exists {
-				fields[position] = field
-				continue
+			if _, exists := positions[field.Name]; exists {
+				return Value{}, fmt.Errorf("Record.Combine duplicate field name %q", field.Name)
 			}
 			positions[field.Name] = len(fields)
 			fields = append(fields, field)
