@@ -948,10 +948,20 @@ func NewStandardLibrary() (map[string]Value, error) {
 					return Value{}, fmt.Errorf("Table.FromRecords records: %w", ErrTypeMismatch)
 				}
 				var columns []string
+				var typedColumns []TableColumn
 				explicitColumns := false
+				typedSchema := false
 				if len(a) > 1 && a[1].Kind() != KindNull {
 					var err error
-					columns, err = textList(a[1], ctx)
+					switch a[1].Kind() {
+					case KindList:
+						columns, err = textList(a[1], ctx)
+					case KindType:
+						typedColumns, err = tableColumnsFromTypeValueWithContext(a[1], ctx)
+						typedSchema = err == nil
+					default:
+						err = fmt.Errorf("%w: expected a list of names or a table type", ErrTypeMismatch)
+					}
 					if err != nil {
 						return Value{}, fmt.Errorf("Table.FromRecords columns: %w", err)
 					}
@@ -965,7 +975,13 @@ func NewStandardLibrary() (map[string]Value, error) {
 					}
 					missingField = number.Num().Int64()
 				}
-				table, err := TableFromRecordsValueWithOptions(a[0], columns, explicitColumns, missingField, ctx)
+				var table *Table
+				var err error
+				if typedSchema {
+					table, err = TableFromRecordsValueWithSchema(a[0], typedColumns, explicitColumns, missingField, ctx)
+				} else {
+					table, err = TableFromRecordsValueWithOptions(a[0], columns, explicitColumns, missingField, ctx)
+				}
 				if err != nil {
 					return Value{}, err
 				}
