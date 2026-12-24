@@ -2429,3 +2429,12 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - 已改为 invokeTableIteratorNextOwned；正常列值读取在字段提取后释放 row reservation，prefix replay 对每个跳过行也执行 owned-read/release。当前公开 index 仅在当前值和 owner 释放成功后推进。
 - 在既有 runtime/table_column_list_lifecycle_test.go 增加 TestTableColumnListReleasesOwnedRowsAfterColumnRead 与 TestTableColumnListReleasesOwnedRowsWhileReplayingCachedPrefix；没有新增测试文件。
 - 生产修复与回归测试已提交；尚未执行 gofmt/Go 测试，等待本地验证。
+
+
+### P10-3273 — ExpandListColumn 空列表源行 owner 退款失败恢复（2026-12-25）
+
+- 审查 Table.ColumnValues owned-row refund 与 ExpandListColumn 的交接，覆盖空列表 EOF 和显式 Close。
+- 发现空列表耗尽分支在源行 owner refund 失败后仍清理 pending 状态并继续推进，可能覆盖仍待释放的 owner。
+- 已修复 clearPending：refund 失败即停止清理并保留当前行、ListIterator 和 owner；Next 返回错误，后续请求重试。获取下一源行前另行确认没有遗留 owner。
+- 在既有 runtime/table_expand_list_column_lifecycle_test.go 增加 TestExpandListColumnDoesNotAdvanceAfterEmptyListRowRefundFailure，验证失败时不推进源、保留 owner，重试释放成功后才到 EOF。
+- 生产修复和回归测试已提交；尚未运行 gofmt/Go 测试，等待本地验证。
