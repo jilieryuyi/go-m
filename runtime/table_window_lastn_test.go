@@ -229,6 +229,10 @@ func (it *lastNCountingIterator) Close() error {
 
 func (it *lastNCountingIterator) tableIteratorCleanupPending() bool { return false }
 
+// The fixture rows are immutable records already constructed for the declared
+// table schema; do not charge the source validator for rebuilding its index.
+func (it *lastNCountingIterator) tableRowsAlreadyNormalized() {}
+
 func TestTableLastNEnforcesRetainedBufferByteBudget(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
