@@ -277,8 +277,8 @@ func TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations(t *testing.T) {
 		t.Fatalf("generator calls before early Close=%d, want 1 (do not prefetch the next item)", generatorCalls)
 	}
 
-	// Capture each validating wrapper that can own a 40-byte-per-column
-	// schema lookup reservation. The outer chain is deliberately nested:
+	// Capture each validating wrapper that can own a 64-byte-per-column
+	// schema lookup reservation (ReserveSchema's current accounting unit). The outer chain is deliberately nested:
 	// expanded-list validator -> ExpandList -> expanded-table validator ->
 	// ExpandTable -> nested/outer source validators.
 	outerValidation, ok := cursor.(*validatingTableIterator)
