@@ -4308,3 +4308,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - ReverseRows now releases its source schema cache when its retained-slot admission or source read fails transiently. Commit `40083b27ea5f025f7d3a9bb45a05e0d9f98aab38`.
 - Existing regressions cover the three supplied cases in `runtime/table_resource_test.go`, `runtime/table_reverse_lazy_test.go`, and `runtime/table_select_columns_test.go`; no test files added.
 - Runtime tests have not been executed locally. Status: source-level changes 4/4 (100%); focused tests 0/3; runtime package 0/1; full suite 0/1. Do not report passing until run against exact main. CI ignored.
+
+
+### P10-3200 — nested iterator reservation ownership correction (2026-12-25)
+
+- The unchanged P10-3199 failure output showed the initial cache-release implementation only released the outer validating iterator. Nested validating/projection wrappers retained the actual schema or published-row reservation.
+- Updated row release to use the narrow `releasePublishedRowReservation` capability and recurse through validating/transform wrappers. Updated transient cache release to recurse through the same wrapper chain. `nextOwned` dispatch remains unchanged.
+- Adjusted negative-estimate geometric growth to add one more capacity step when the normal growth result leaves no more than two spare slots; the byte estimate still saturates at `MaxInt64`.
+- Commits: `4bc28429211c93c86400105c16512a7a613b2e68` (`table_resource.go`), `3703d5757367cae4655e0c99e981bc6a21630a4f` (`table_iterator.go`).
+- Verification: not run locally. Focused tests 0/3, runtime package 0/1, full suite 0/1. CI ignored.
