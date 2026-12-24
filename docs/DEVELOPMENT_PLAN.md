@@ -6515,3 +6515,12 @@
 - [x] Reuse `runtime/stdlib_conversion_budget_test.go`; no new test file and no production behavior change.
 - [ ] Run the focused regression, adjacent Table.FromList rollback/splitter/budget tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); regression-input correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3123 — Global Table.Group hash-path key assertion semantics (2026-12-25)
+
+- [x] Diagnose `TestTableGroupGlobalHashPathRetainsKeysAndFirstSeenOrder`: the first grouped text key was correctly retained as `TextValue("A")`; `Value.String()` is a display/debug representation and includes quotes, while the assertion compared it with the unquoted payload.
+- [x] Read the text key through `Value.Text()` and compare its underlying payload with the expected team name. Keep the numeric region check and all six expected group positions unchanged, preserving the first-seen-order regression coverage.
+- [x] Reuse `runtime/table_group_test.go`; no new test file and no production hash/grouping changes.
+- [ ] Run the focused hash-path test, adjacent Group key/order/comparer/fallback tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); assertion correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
