@@ -329,7 +329,7 @@ func TestTableLineageGraphValidateRejectsTerminalOutgoingEdges(t *testing.T) {
 	}
 }
 
-func TestTableLineageGraphValidateRejectsUnresolvedOutgoingEdges(t *testing.T) {
+func TestTableLineageGraphValidateAllowsResolvedEdgesOnPartiallyUnresolvedNodes(t *testing.T) {
 	graph := TableLineageGraph{
 		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "out"}},
 		Nodes: []ColumnLineageGraphNode{
@@ -338,8 +338,14 @@ func TestTableLineageGraphValidateRejectsUnresolvedOutgoingEdges(t *testing.T) {
 		},
 		Edges: []ColumnLineageGraphEdge{{From: "out", To: "child", SourceInputIndex: 0}},
 	}
-	if err := graph.Validate(); err == nil || !strings.Contains(err.Error(), "unresolved node") {
-		t.Fatalf("expected unresolved outgoing-edge error, got %v", err)
+	if err := graph.Validate(); err != nil {
+		t.Fatalf("partially resolved graph with a valid dependency is valid: %v", err)
+	}
+	dependencies := graph.DependencyMatrix()
+	if len(dependencies) != 1 || !dependencies[0].Unresolved ||
+		len(dependencies[0].SourceReferences) != 1 ||
+		dependencies[0].SourceReferences[0].ColumnName != "child" {
+		t.Fatalf("partial dependency summary lost its resolved source or unresolved state: %#v", dependencies)
 	}
 }
 
