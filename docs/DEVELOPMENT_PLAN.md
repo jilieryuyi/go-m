@@ -7564,11 +7564,11 @@
 - Status: 回归用例已提交；源码路径静态核对完成；本地测试 0/1；CI 忽略。
 
 
-### P10-3229 修复融合 Filter/Project/Distinct 终止错误与 Close 语义 (2026-12-25)
+### P10-3237 融合 Filter/Project/Distinct Close 与终止错误通道核对 (2026-12-25)
 
-- [x] 复核 `TestFusedFilterProjectDistinctShortCircuitAndPermanentErrors`：永久谓词错误应由 `Next` 稳定返回；显式 `Close` 只报告资源清理错误，不应再次把已交付的终止执行错误当作清理失败。
-- [x] 修复 `runtime/table_pipeline_fusion.go` 中 Project→Filter→Distinct 与 Filter→Project→Distinct 两种融合迭代器：`fail` 将终止错误与清理结果合并返回给当前 `Next`；`Close` 只缓存清理诊断；关闭后的 `Next` 仍重放终止错误及清理诊断。
-- [x] 复用现有 `runtime/table_pipeline_fusion_cleanup_test.go` 回归覆盖，不新增测试文件。
-- [x] 核对 `TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets` 当前 main 版本：ExpandListColumn 的 96 bytes 是两列输出 schema 的生命周期保留预算；EOF 断言已要求只保留该 96 bytes。用户报告中的“want 0”与当前 main 测试源码不一致，暂不修改正确的 schema 生命周期断言。
-- [ ] 在可用 Go 工作树运行融合错误专项测试及 Expand/Unpivot/Combine 组合专项测试；再运行 Runtime 包测试和 `go test ./... -json -timeout=300s`。忽略 CI 结果。
-- Status: 4/5 checkpoints complete (80%); 修复已直接提交 main，Go 测试尚未执行，资源组合失败需以当前 main 同步后的测试结果重新确认。
+- [x] 对照既有 P10-3232 与 `runtime/table_pipeline_fusion_terminal_error_test.go`：永久谓词错误由 `Next` 返回并回放；显式 `Close` 只返回 child/resource cleanup 诊断，不能把已交付的 predicate terminal error 再当作 Close 错误。
+- [x] 修正 `runtime/table_pipeline_fusion.go` 中 Project→Filter→Distinct 与 Filter→Project→Distinct 两种融合迭代器：`fail` 保留原始 terminal error 并把本次 Close 清理诊断合并到当前 Next 结果；Close 聚合 child/resource cleanup 错误但不聚合 terminal error；关闭后的 Next 通过 terminal error 与缓存的 Close 结果重放完整诊断。
+- [x] 静态核对两种融合迭代器均保留 terminal error、cleanup-only Close 和 terminal+cleanup Next replay；现有 `runtime/table_pipeline_fusion_cleanup_test.go` 与 `runtime/table_pipeline_fusion_terminal_error_test.go` 已覆盖对应边界，不新增测试文件。
+- [x] 核对 Expand→Unpivot→Combine 当前组合测试：96 bytes 来自 Expand 输出两列 schema 的 retained reservation；EOF/显式 iterator Close 断言保留该 schema 预算，用户报告中的 want 0 属于旧测试契约，不应释放仍由输出表拥有的 schema 预算。
+- [ ] 在可用 Go 工作树运行 `TestFusedFilterProjectDistinctShortCircuitAndPermanentErrors`、`TestFusedDistinctIteratorsCloseOnPermanentPredicateFailure`、`TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets`，再运行 Runtime 与完整 Go 测试；忽略 CI 结果。
+- Status: 源码语义核对与修复提交 4/5；本地 Go 测试 0/1，未宣称通过。
