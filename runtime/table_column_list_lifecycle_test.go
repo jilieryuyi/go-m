@@ -198,3 +198,62 @@ func TestTableColumnListCleanEOFRemainsEOFForCanceledCaller(t *testing.T) {
 		t.Fatalf("source close calls = %d, want exactly one", iterator.closeCalls)
 	}
 }
+
+
+type retryPendingColumnListCloseIterator struct {
+	closeCalls int
+	closeErr error
+	pending bool
+}
+
+func (*retryPendingColumnListCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *retryPendingColumnListCloseIterator) Close() error {
+	it.closeCalls++
+	if it.closeCalls == 1 {
+		it.pending = true
+		return it.closeErr
+	}
+	it.pending = false
+	return nil
+}
+
+func (it *retryPendingColumnListCloseIterator) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+// P10-3270: a table-column list adapter must retain a child whose Close failed
+// while cleanup is still pending, and retry that cleanup on a later list read.
+func TestTableColumnListRetriesChildCloseWhileCleanupPending(t *testing.T) {
+	closeErr := errors.New("column child cleanup pending")
+	iterator := &retryPendingColumnListCloseIterator{closeErr: closeErr}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return iterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := &tableColumnListState{table: table, column: "id"}
+
+	if _, ok, err := state.next(NewEvaluationContext(), 0); ok || !errors.Is(err, closeErr) {
+		t.Fatalf("first EOF=(ok=%t, err=%v), want pending child close error", ok, err)
+	}
+	if state.iterator != iterator || !state.closed || !state.tableIteratorCleanupPending() {
+		t.Fatal("adapter discarded child while its cleanup remained pending")
+	}
+	if iterator.closeCalls != 1 {
+		t.Fatalf("first child Close calls=%d, want 1", iterator.closeCalls)
+	}
+
+	if _, ok, err := state.next(NewEvaluationContext(), 0); ok || !errors.Is(err, closeErr) {
+		t.Fatalf("terminal retry=(ok=%t, err=%v), want stable original close diagnostic", ok, err)
+	}
+	if state.iterator != nil || state.tableIteratorCleanupPending() || iterator.pending {
+		t.Fatal("successful cleanup retry retained child ownership")
+	}
+	if iterator.closeCalls != 2 {
+		t.Fatalf("child Close calls=%d, want 2", iterator.closeCalls)
+	}
+}
