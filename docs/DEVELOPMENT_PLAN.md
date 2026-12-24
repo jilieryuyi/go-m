@@ -7332,3 +7332,11 @@
 - [ ] Add explicit unopened-source assertions to the existing projection-context test only after confirming the fixture's iterator factory semantics; preserve row-validation reservations if the fixture actually opens/consumes rows.
 - [ ] Resume Distinct/Group local reproduction only when local Go execution is available; inspect canonicality and retained-row representation before modifying production paths.
 - Status: sorted text assertion corrected 1/1; focused local verification 0/1; projection helper ownership 0/1; Distinct local reproduction 0/1; production changes 0/2; Runtime/full suite 0/2. CI ignored; no local Go tests executed or claimed passing.
+### P10-3216 align projection budget oracle with lazy execution (2026-12-25)
+
+- [x] Trace the historical budget-contract changes: 2026-12-04 commit 7141d098 changed the lazy-adapter test to include source validation bytes; 2026-12-24 commit b632a9e temporarily materialized lazy Rename input; commit c5e6c6c then deliberately restored lazy row production for Rename and Select.
+- [x] Confirm the current context-aware Rename path reserves output schema and delegates to RenameColumnsLazy; Select validates/builds a lazy projection and reserves output schema without opening the source iterator factory. Per-row working-set admission is deferred until result consumption.
+- [x] Update runtime/table_projection_context_test.go so Rename and Select assert output-schema-only budget at construction, while Remove retains the source-aware assertion because its context-aware path materializes the lazy input.
+- [ ] Add/confirm a focused assertion that Rename/Select construction leaves the source iterator factory unopened; the current budget assertion is consistent with this but is not itself a direct factory-open counter.
+- [ ] Run TestLazyColumnAdaptersReleaseTemporaryInputSnapshot and TestGroupDistinctSortCompositionReleasesEachTemporaryWorkingSet locally; then run runtime and full Go suites.
+- Status: historical root-cause audit 1/1; projection budget oracle aligned 1/1; direct unopened-factory assertion 0/1; focused local verification 0/2; Runtime/full suite 0/2. CI ignored; no local tests executed or claimed passing.
