@@ -7582,3 +7582,13 @@
 - [x] 两种融合顺序共用现有 `runtime/table_pipeline_fusion_cleanup_test.go` 与 `runtime/table_pipeline_fusion_terminal_error_test.go`，未新增测试文件。
 - [ ] 在本地工作树执行 `go test ./runtime -run '^(TestFusedFilterProjectDistinctClosesSourceAtEOF|TestFusedFilterProjectDistinctShortCircuitAndPermanentErrors|TestFusedDistinctIteratorsCloseOnPermanentPredicateFailure)$' -count=1`；再运行 Runtime 与全量 Go 测试，CI 结果忽略。
 - Status: 针对 2 类失败的实现修正已提交 main；源码静态核对完成；本地 Go 测试 0/1，尚未宣称通过。
+
+
+### P10-3239 融合终止错误与复合 Close 诊断按 cause 精确去重 (2026-12-25)
+
+- [x] 继续审查 P10-3238 的 terminal/Close 去重边界，发现仅在 child-close 聚合与 terminal cause 集合完全相同时整体清空，会错误丢弃同一个 errors.Join 中与 terminal 无关的独立资源清理失败。
+- [x] 在 `runtime/table_iterator.go` 增加 `removeTableIteratorCloseCause`：只剔除与已交付 terminal error 等价的 cause；对真实 `errors.Join` 逐项递归，保留其它独立清理错误；非 Join 的上下文包装仅在整体等价时移除，避免破坏诊断上下文。
+- [x] 将两种 Filter/Project/Distinct 融合迭代器 Close 中的 whole-error equality 清空改为按 cause 过滤，覆盖已缓存 child close error 与本次 pending child error。
+- [x] 扩展既有 `TestFusedFilterProjectDistinctShortCircuitAndPermanentErrors` permanent-error 子用例：Next 必须同时返回 predicate 与独立 cleanup error；显式 Close 只返回 cleanup error，不能重复返回 predicate error。沿用原测试文件。
+- [ ] 在本地工作树运行融合 EOF、永久 predicate/cleanup、terminal replay 三组专项测试，再运行 `go test ./runtime` 与 `go test ./... -json -timeout=300s`；忽略 CI 结果。
+- Status: cause 级过滤实现与回归断言已提交 main；静态核对 4/4；本地 Go 测试 0/1，未宣称通过。
