@@ -2231,3 +2231,13 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [x] Made the working-set cleanup failure fixture deterministic: direct the reservation to a zero-budget owner and inflate its claimed refund to 65 bytes, forcing a refund underflow regardless of unrelated aggregate charges. Restore the original owner and exact 64-byte token before retry.
 - [ ] Run the typed lazy-row test, both TransformColumns lifecycle/cleanup tests, the Table.ToList budget regression, and the full non-CI Go suite on exact `main`. Runtime execution remains unavailable in this GitHub-only session; CI is ignored.
 - Status: three reported regressions addressed at source/assertion/fixture level; runtime verification pending.
+
+
+### P10-3196 — retain delayed Buffer child ownership after Close failure (2026-12-25)
+
+- [x] Audited the delayed Buffer reader lifecycle and found `closeLocked` detached `inner` before attempting Close. A retryable child cleanup failure therefore became unreachable and could not be retried by the delayed reader or an outer validating iterator.
+- [x] Route child cleanup through `closeTableIteratorOnceAttempt`: retain the child while its cleanup state remains pending, detach only after cleanup succeeds or the child reports cleanup complete, and preserve completed close diagnostics.
+- [x] Implement `tableIteratorCleanupPending` so outer iterator wrappers retain the delayed reader when its child still owns pending cleanup.
+- [x] Added `TestTableBufferDelayedCloseRetriesPendingChildCleanup` to the existing `runtime/stdlib_table_buffer_delayed_test.go`, covering failed first Close, retained ownership, successful retry, and idempotent repeated Close.
+- [ ] Run the focused delayed Buffer cleanup test and the non-CI runtime suite on exact `main`. Local Go execution remains unavailable in this GitHub-only session; CI is ignored.
+- Status: source and colocated regression committed; runtime verification pending.
