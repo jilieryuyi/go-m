@@ -90,10 +90,19 @@ func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T
 		appendState := func(name string, validation *validatingTableIterator) {
 			if validation == nil { return }
 			var indexBytes, pendingBytes, publishedBytes int64
-			if validation.indexReservation != nil { indexBytes = validation.indexReservation.bytes }
+			indexOwner := "none"
+			if validation.indexReservation != nil {
+				indexBytes = validation.indexReservation.bytes
+				switch validation.indexReservation.Context() {
+				case firstContext: indexOwner = "first"
+				case secondContext: indexOwner = "second"
+				case eofContext: indexOwner = "eof"
+				default: indexOwner = "other"
+				}
+			}
 			if validation.pendingRowReservation != nil { pendingBytes = validation.pendingRowReservation.bytes }
 			if validation.publishedRowReservation != nil { publishedBytes = validation.publishedRowReservation.bytes }
-			parts = append(parts, fmt.Sprintf("%s(index=%d,pending=%d,published=%d)", name, indexBytes, pendingBytes, publishedBytes))
+			parts = append(parts, fmt.Sprintf("%s(index=%d@%s,pending=%d,published=%d)", name, indexBytes, indexOwner, pendingBytes, publishedBytes))
 		}
 		appendState("expanded-list", outerValidation)
 		appendState("expanded-table", expandedTableValidation)
@@ -102,7 +111,24 @@ func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T
 		var listWorkingBytes, tableWorkingBytes int64
 		if expandList.workingSet != nil && expandList.workingSet.reservation != nil { listWorkingBytes = expandList.workingSet.reservation.bytes }
 		if expandTable.workingSet != nil && expandTable.workingSet.reservation != nil { tableWorkingBytes = expandTable.workingSet.reservation.bytes }
-		parts = append(parts, fmt.Sprintf("ExpandListWorkingSet=%d ExpandTableWorkingSet=%d", listWorkingBytes, tableWorkingBytes))
+		listOwner, tableOwner := "none", "none"
+		if expandList.workingSet != nil && expandList.workingSet.reservation != nil {
+			switch expandList.workingSet.reservation.Context() {
+			case firstContext: listOwner = "first"
+			case secondContext: listOwner = "second"
+			case eofContext: listOwner = "eof"
+			default: listOwner = "other"
+			}
+		}
+		if expandTable.workingSet != nil && expandTable.workingSet.reservation != nil {
+			switch expandTable.workingSet.reservation.Context() {
+			case firstContext: tableOwner = "first"
+			case secondContext: tableOwner = "second"
+			case eofContext: tableOwner = "eof"
+			default: tableOwner = "other"
+			}
+		}
+		parts = append(parts, fmt.Sprintf("ExpandListWorkingSet=%d@%s ExpandTableWorkingSet=%d@%s", listWorkingBytes, listOwner, tableWorkingBytes, tableOwner))
 		return strings.Join(parts, " ")
 	}
 	logReservations := func(stage string) {
