@@ -2404,26 +2404,12 @@ func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][
 	for i := range columns { if replacement, exists := renameMap[columns[i].Name]; exists { columns[i].Name = replacement } }
 	if err := context.HostContext().Err(); err != nil { return nil, err }
 	if t.iteratorFactory != nil {
-		// Column adapters return an owned eager snapshot. Materialize the
-		// lazy input first so the output retains normalized row-validation
-		// charges instead of publishing only a detached schema.
-		materialized, snapshotReservation, materializeErr := t.materializeWithReservation(context, 0)
-		if materializeErr != nil {
-			return nil, materializeErr
+		// Preserve lazy row production for iterator-backed tables. The
+		// adapter owns per-row projection reservations as rows are consumed.
+		if err := reserveLazyProjectionSchema(context, len(columns), "Table.RenameColumns"); err != nil {
+			return nil, err
 		}
-		defer func() {
-			if cleanupErr := snapshotReservation.Release(); cleanupErr != nil {
-				resultErr = errors.Join(resultErr, fmt.Errorf("Table.RenameColumns snapshot release: %w", cleanupErr))
-				result = nil
-			}
-		}()
-		// The input schema was admitted above before opening the iterator.
-		// Release that staging token before the recursive eager path takes
-		// its own schema snapshot, avoiding overlapping duplicate charges.
-		if cleanupErr := staging.Release(); cleanupErr != nil {
-			return nil, fmt.Errorf("Table.RenameColumns schema staging release before materialization: %w", cleanupErr)
-		}
-		return materialized.RenameColumnsWithContext(context, renames)
+		return t.RenameColumnsLazy(renames)
 	}
 	workingSet := newTableWorkingSet(context)
 	defer func() {
@@ -2436,6 +2422,7 @@ func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][
 	rows := make([]Value, len(t.rows))
 	for i, row := range t.rows {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
+		if err := context.consumeRows(1); err != nil { return nil, err }
 		fields, _ := row.Fields()
 		fields = tablePreserveOptionalAbsence(fields, columns)
 		for j := range fields { if replacement, exists := renameMap[fields[j].Name]; exists { fields[j].Name = replacement } }
@@ -2524,6 +2511,7 @@ func (t *Table) RemoveColumnsWithContext(context *EvaluationContext, names []str
 	rows := make([]Value, len(t.rows))
 	for i, row := range t.rows {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
+		if err := context.consumeRows(1); err != nil { return nil, err }
 		fields, _ := row.Fields()
 		kept := make([]RecordField, 0, len(columns))
 		for _, field := range fields {
@@ -2566,17 +2554,35 @@ func (t *Table) SelectColumnsWithContext(context *EvaluationContext, names []str
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if t.iteratorFactory != nil {
-		materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
-		if err != nil { return nil, err }
-		defer func() {
-			if cleanupErr := snapshotReservation.Release(); cleanupErr != nil {
-				resultErr = errors.Join(resultErr, fmt.Errorf("Table.SelectColumns snapshot release: %w", cleanupErr))
-				result = nil
+		if len(names) == 0 {
+			// Defer the zero-column error until a row is actually observed:
+			// an empty lazy source has a valid empty projection.
+			result, err := NewLazyTable(nil, func() (TableRowIterator, error) {
+				inner, openErr := t.Iterate()
+				if openErr != nil {
+					return nil, openErr
+				}
+				return &transformTableIterator{
+					inner: inner,
+					label: "Table.SelectColumns",
+					transform: func(Value, *EvaluationContext) (Value, error) {
+						return Value{}, fmt.Errorf("cannot select zero columns from a non-empty table")
+					},
+				}, nil
+			})
+			if err != nil {
+				return nil, err
 			}
-		}()
-		return materialized.SelectColumnsWithContext(context, names)
+			result.planOperation = "SelectColumns"
+			result.planDetails = "columns=[]"
+			result.planSourceNodes = []TablePlanNode{t.Plan()}
+			return result, nil
+		}
+		if err := reserveLazyProjectionSchema(context, len(names), "Table.SelectColumns"); err != nil {
+			return nil, err
+		}
+		return t.SelectColumnsLazy(names)
 	}
-
 
 	columnsByName := make(map[string]TableColumn, len(t.columns))
 	for _, column := range t.columns { columnsByName[column.Name] = column }
@@ -2602,6 +2608,7 @@ func (t *Table) SelectColumnsWithContext(context *EvaluationContext, names []str
 	rows := make([]Value, len(t.rows))
 	for i, row := range t.rows {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
+		if err := context.consumeRows(1); err != nil { return nil, err }
 		fields := make([]RecordField, len(names))
 		for j, name := range names {
 			value, found := row.Field(name)
