@@ -3932,3 +3932,12 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Production commit: `92728073a26649a159c452a54b2529051cb90d15`. Plan commit: `8371b3b45c7801a5129e28281a29f64c90d33809`.
 - Reused `TestTableEqualityRetainsLeftCursorWhenRightFactoryCleanupNeedsRetry` in the existing `runtime/evaluator_table_equality_test.go`; no new test file or weakened assertions. Local Go execution, gofmt, vet and race checks remain unavailable; no test pass is claimed. CI ignored.
 - P10-3114: diagnosis, production correction and regression coverage complete; exact-HEAD execution verification pending (3/7 checkpoints).
+
+
+## 2026-12-25 — P10-3115 ExpandTableColumn output-name collision validation
+
+- Regression: `TestTableExpandTableColumnRejectsInvalidArguments` passed a source column named `nested` and explicit expanded output name `nested`. Since the source column is removed before output columns are assembled, the generic duplicate-output check did not identify this self-collision.
+- Production fix in `runtime/table_expand_table_column.go`: reject any `newNames` entry equal to `columnName` immediately after resolving the source column. Existing duplicate detection still handles collisions with other output columns.
+- Production commit: `094c890050103cc324a20f9b30717e2f9f4840ac`. Plan commit: `2dc147a5a0fa5cd527db9a3cb178a66bd22f853e`.
+- Reused the existing invalid-argument regression case in `runtime/table_expand_table_column_test.go`; no new test file and no weakened assertions. Local Go execution, gofmt, vet and race checks remain unavailable; no test pass is claimed. CI ignored.
+- P10-3115: diagnosis, production correction and regression coverage complete; exact-HEAD execution verification pending (3/7 checkpoints).
