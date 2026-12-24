@@ -3049,3 +3049,15 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - [ ] 运行 Join/Outer/Semi/Anti、Project/Filter、validating iterator 与 reservation accounting 回归。
 - [ ] focused 通过后再运行 go test ./runtime 与完整非 CI go test ./... -json -timeout=300s。
 - Status: 2/6 checkpoints complete (33%). 当前仅完成 GitHub 源码/提交核对；本环境未执行 gofmt 或 Go 测试。CI 结果忽略。
+
+
+### P10-3306 — Join nullable schema 与 indexed lineage impact fixture 修正（2026-12-25）
+
+- 用户报告全量非 CI 测试失败 275 项；最近可见失败为 Join zero-row schema 的 right_outer/right_anti，以及 indexed Lineage impact batch test。该聚合数不能说明 275 项均为独立根因。
+- Join 失败属于测试期望错误：右输入 `rightNullable` 本身就是 nullable text；RightOuter 只新增左侧 nullability，RightAnti 也必须保留右输入已有 nullable 声明。输出 nullable 应为输入声明 nullable 与 outer-join null synthesis 的并集；Optional 独立处理。
+- [x] 修正既有 `runtime/table_join_zero_row_schema_conformance_test.go` 的 nullable 期望公式；未改生产 Join 语义。
+- Lineage 失败属于 fixture contract 错误：Roots `out_a/out_b/out_c` 指向 root nodes，但 node.Column 填成 `a/b/c`，导致 indexed extracted subgraph 的严格 Validate 拒绝 root-column 不一致。
+- [x] 修正既有 `runtime/table_lineage_graph_node_impact_test.go` 三个 root node Column 为对应输出名；不改节点依赖边，不新增文件。
+- [ ] 分别运行两个精确失败测试，再运行 Join schema 与 indexed lineage subgraph 邻近回归。
+- [ ] 依据最新完整失败集继续修复，并执行 Runtime/完整非 CI Go 测试；忽略 CI。
+- Status: 4/6 checkpoints complete (67%). 两处测试修正已提交 main；未执行 gofmt/Go 测试，不能视为验收通过。
