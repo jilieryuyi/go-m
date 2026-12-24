@@ -2915,7 +2915,76 @@ func tableColumnNameList(columns []TableColumn) []string {
 
 // tableIteratorHasRetryableNextError asks an iterator owner whether its most
 // recent Next error left its state open for a caller retry.
+// tableIteratorNextErrorIsRetryable propagates retry ownership through
+// validating wrappers. Without this, an outer validator may terminalize an
+// inner MatchingRows callback error even though the inner iterator retained
+// its pending key-selector state for a retry.
+func (it *validatingTableIterator) tableIteratorNextErrorIsRetryable() bool {
+	return it != nil && !it.closed && tableIteratorHasRetryableNextError(it.inner)
+}
+
 func tableIteratorHasRetryableNextError(iterator TableRowIterator) bool {
+	owner, ok := iterator.(interface {
+		tableIteratorNextErrorIsRetryable() bool
+	})
+	return ok && owner.tableIteratorNextErrorIsRetryable()
+}
+
+// invokeTableIteratorNext contains panics raised by a source iterator and
+// converts them into ordinary errors. Wrappers then apply their normal
+// terminal/transient-error policy and run their existing Close path.
+func invokeTableIteratorNext(iterator TableRowIterator, context *EvaluationContext) (row Value, ok bool, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			row = Value{}
+			ok = false
+			err = fmt.Errorf("table iterator Next panicked: %v", recovered)
+		}
+	}()
+	return iterator.Next(context)
+}
+
+// invokeTableIteratorClose contains cleanup panics. Callers mark ownership
+// closed before invoking it, so even a panic cannot cause a second Close.
+func invokeTableIteratorClose(iterator TableRowIterator) (err error) {
+	if iterator == nil {
+		return nil
+	}
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = tableIteratorClosePanicError{recovered: recovered}
+		}
+	}()
+	return iterator.Close()
+}
+
+// tableIteratorClosePanicError marks a Close callback that panicked. The call
+// already aborted, so the failure is a historical diagnostic and must not be
+// replayed against the same child.
+type tableIteratorClosePanicError struct{ recovered any }
+
+func (e tableIteratorClosePanicError) Error() string {
+	return fmt.Sprintf("table iterator Close panicked: %v", e.recovered)
+}
+
+func isTableIteratorClosePanic(err error) bool {
+	var panicErr tableIteratorClosePanicError
+	return errors.As(err, &panicErr)
+}
+
+// invokeTableIteratorFactory contains panics raised while opening a lazy source.
+// A panic is surfaced as a construction error; no iterator is available to
+// close unless the factory returned one normally.
+func invokeTableIteratorFactory(factory TableIteratorFactory) (iterator TableRowIterator, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			iterator = nil
+			err = fmt.Errorf("table iterator factory panicked: %v", recovered)
+		}
+	}()
+	return factory()
+}
+
 	owner, ok := iterator.(interface {
 		tableIteratorNextErrorIsRetryable() bool
 	})
