@@ -707,7 +707,16 @@ func (it *localGroupStreamingIterator) clearActiveGroup() {
 	// The completed group's rows are no longer retained once its result has
 	// been published. A charged lookahead candidate and its key vector belong
 	// to the next group and remain reserved; refund only this group's rows and keys.
-	if it.retainedReservation != nil && (len(it.activeRows) > 0 || it.activeKeyBytes > 0) {
+	// At source EOF there is no lookahead checkpoint. Release the reservation as
+	// a whole rather than relying on reconstructed row/key byte totals: the
+	// final group is the last owner of every byte charged by this iterator.
+	if it.retainedReservation != nil && it.sourceDone && !it.hasCandidate {
+		if err := it.retainedReservation.Release(); err != nil {
+			it.terminalErr = errors.Join(it.terminalErr, fmt.Errorf("%w: final group reservation release: %w", ErrTableRetainedResourceCleanup, err))
+		} else {
+			it.retainedReservation = nil
+		}
+	} else if it.retainedReservation != nil && (len(it.activeRows) > 0 || it.activeKeyBytes > 0) {
 		released, cleanupErr := tableRetainedRowBytes(len(it.activeRows))
 		if cleanupErr == nil {
 			released, cleanupErr = addIncrementalGroupReservationBytes(released, it.activeKeyBytes)
@@ -728,6 +737,7 @@ func (it *localGroupStreamingIterator) clearActiveGroup() {
 			it.terminalErr = errors.Join(it.terminalErr, fmt.Errorf("%w: group completed reservation release: %w", ErrTableRetainedResourceCleanup, cleanupErr))
 		}
 	}
+
 	it.active = false
 	it.groupBoundary = false
 	it.activeKeys = nil
