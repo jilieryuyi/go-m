@@ -1,3 +1,12 @@
+### P10-3253 NestedJoin 复合 comparer 测试语义与 Nested List 诊断同步 (2026-12-25)
+
+- [x] 分析 `TestStandardLibraryNestedJoinKeyEqualityComparersCompositeKeys`：实际返回第一条复合键匹配记录，以及第二条未匹配左行的 NULL 嵌套值；该表达式把 `joinKind` 传为 null，按默认 LeftOuter 语义应保留未匹配左行。原测试却只断言 Inner 结果，属于测试参数与断言不一致。
+- [x] 将该 comparer 专项测试的 joinKind 显式设为 `JoinKind.Inner`，使其只验证两列 comparer 的逐列相等语义，不改变 NestedJoin 的默认 LeftOuter 行为。
+- [x] 重新核对 Nested List 诊断：当前 main 的 context-transfer 断言已在第 160–165 行输出 validator 和两个 working-set reservation 摘要；early-close 断言在第 296–303 行输出 ExpandList/ExpandTable 工作集字节数。用户本次报告行号 103/240 与当前文件行号不一致，表明其执行源码未包含这些诊断提交，需同步后重跑才能定位 40-byte owner。
+- [ ] 同步最新 main 后执行复合 comparer 专项测试，确认显式 Inner 后只返回匹配行。
+- [ ] 同步后执行两项 Nested List 专项测试，收集失败信息中的四层 validator index/pending/published token，以及 ExpandList/ExpandTable working-set bytes；再按实际 owner 修复，不盲目释放。
+- [ ] 执行 Runtime 与全量 Go 测试。当前环境没有本地 Go 工作树，未执行测试；忽略 CI 结果。
+
 ### P10-3252 Nested Join 与 Nested List 失败输出增强 (2026-12-25)
 
 - [x] 重新核对 `NestedJoin` 的空右侧路径：`rightMaterialized.rows` 为空时不会进入全 NULL placeholder 分支；随后用零行 `matches` 构造嵌套表。远端 main 已包含该条件修复（`b1e5a102`）。用户再次报告同一断言失败，需确认执行工作树确实包含此提交；当前无法据失败文本判断本地源码版本。
