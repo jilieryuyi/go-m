@@ -6251,3 +6251,12 @@
 - [x] Reuse `runtime/table_join_stream_test.go`; no production changes or new test file. Commit: daa84cc1caf479f41e0ebf0b5be2e1b911ddb17c.
 - [ ] Run `TestStreamJoinProbeCacheRollbackRefundRetriesBeforeReplacement`, adjacent probe-cache reservation retry tests, then Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); fixture correction 1/1 (100%); Go verification 0/3. Go tests, gofmt, vet, and race checks were not executed in this GitHub-only editing session.
+
+
+## P10-3083 — Bound the dynamic probe-key generator in candidate retry coverage (2026-12-24)
+
+- [x] Trace the unexpected no-row retry: the test generator returned the matching value for every index after its first transient error, so it represented an infinite list. Equality correctly observed the eager left list end while the right generator continued and returned unequal; the candidate cursor was not skipped.
+- [x] Make the fixture deterministic and finite by returning the matching value only at index 0 (after the one-shot transient error) and EOF at index 1. This tests retry of the same candidate and the same first dynamic item, not infinite-list length mismatch.
+- [x] Reuse `runtime/table_join_stream_test.go`; no production change or new test file. Commit: 5017f5a9aede6df7b945c302e186482c68c77a27.
+- [ ] Run `TestStreamJoinProbeCandidateRetriesWithoutSkippingCandidate`, adjacent candidate/equality retry tests, then Runtime package tests. CI ignored.
+- Status: diagnosis 1/1 (100%); fixture correction 1/1 (100%); Go verification 0/3. Go tests, gofmt, vet, and race checks were not executed in this GitHub-only editing session.
