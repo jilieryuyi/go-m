@@ -3878,3 +3878,12 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Production commit: `fa3004e9bfeace6f7413188adad56a8e88a57a7c`. Plan commit: `40a1a8a92d256a2403b6be56550248ac556e417d`.
 - Reused `runtime/table_combine_test.go`; no new test file. Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no test pass is claimed. CI ignored.
 - P10-3108: diagnosis and schema correction complete; execution verification pending (0/4).
+
+
+## 2026-12-25 — P10-3109 Distinct lazy working-set admission
+
+- Regression: `TestTableDistinctInitialWorkingSetBudgetFailsBeforeForcingRows` observed a lazy field callback before the complete minimum working set could be reserved. The 64-byte fixed metadata plus two 80-byte lazy-row admission slots requires 224 bytes; a 223-byte budget must fail before invoking callbacks.
+- Production fix in `runtime/table.go`: pre-scan record backing values without forcing them, atomically reserve 80 bytes per lazy row, and release each slot after that row's fields/key are prepared. Eager rows continue using incremental reservations, preserving duplicate-heavy budget behavior; extra field vectors remain accounted separately. The existing deferred working-set cleanup handles errors and cancellation.
+- Production commit: `24b5757785b0de91ad7afcdfddabe75530dd6fa9`. Plan commit: `c1855bfef8aeab1e4b09983e1ddeb2f5d1d2bb0f`.
+- Reused `runtime/table_distinct_budget_test.go`; no new test file. Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no test pass is claimed. CI ignored.
+- P10-3109: diagnosis and admission correction complete; execution verification pending (0/4).
