@@ -14,11 +14,12 @@ func TestApplyTableJoinStatisticsDeltaCopyOnWriteDetachesChangedVector(t *testin
 		RowsRemoved: 1,
 		AddedKeyFrequencyByValue: map[string]map[string]uint64{
 			key: {"C": 1},
-			composite: {},
+			// The row replacement keeps this complete vector's value unchanged.
+			composite: {"tenant-A/account-1": 1},
 		},
 		RemovedKeyFrequencyByValue: map[string]map[string]uint64{
 			key: {"B": 1},
-			composite: {},
+			composite: {"tenant-A/account-1": 1},
 		},
 	}
 	updated, err := applyTableJoinStatisticsDelta(current, delta, true)
