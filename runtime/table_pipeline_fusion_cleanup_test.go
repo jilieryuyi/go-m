@@ -1585,3 +1585,34 @@ func TestFusedProjectFilterDistinctClearTransientChildCloseErrors(t *testing.T) 
 		})
 	}
 }
+
+type p103242ContextualMultiError struct {
+	message string
+	causes []error
+}
+
+func (err *p103242ContextualMultiError) Error() string { return err.message }
+
+func (err *p103242ContextualMultiError) Unwrap() []error { return err.causes }
+
+// P10-3242: only errors.Join aggregates may be split while removing a
+// terminal cause. A contextual multi-error must retain its diagnostic wrapper.
+func TestRemoveTableIteratorCloseCausePreservesContextualMultiError(t *testing.T) {
+	terminalErr := errors.New("predicate terminal failure")
+	cleanupErr := errors.New("independent cleanup failure")
+	wrapped := &p103242ContextualMultiError{
+		message: "source close context: predicate and cleanup failed",
+		causes: []error{terminalErr, cleanupErr},
+	}
+
+	got := removeTableIteratorCloseCause(wrapped, terminalErr)
+	if got != wrapped {
+		t.Fatalf("filtered contextual error=%v, want original contextual wrapper", got)
+	}
+	if !errors.Is(got, terminalErr) || !errors.Is(got, cleanupErr) {
+		t.Fatalf("contextual wrapper lost causes: %v", got)
+	}
+	if got.Error() != wrapped.message {
+		t.Fatalf("contextual message=%q, want %q", got.Error(), wrapped.message)
+	}
+}
