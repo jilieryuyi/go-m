@@ -86,13 +86,13 @@ func TestReadyIndexRemovesFailedDescendants(t *testing.T) {
 	run,err:=NewTableIncrementalExecutionRun("ready-index-failure",TableIncrementalExecutionSchedule{
 		UniqueTaskCount:3,
 		Stages:[]TableIncrementalExecutionStage{{Index:0,Tasks:[]TableIncrementalExecutionTask{
-			{PlanNodeID:"root"},{PlanNodeID:"child",DependsOn:[]string{"root"}},{PlanNodeID:"independent"},
+			{PlanNodeID:"a-root"},{PlanNodeID:"b-child",DependsOn:[]string{"a-root"}},{PlanNodeID:"z-independent"},
 		}}},
 	})
 	if err!=nil { t.Fatal(err) }
-	_,ok,err:=run.ClaimReadyTask()
-	if err!=nil||!ok { t.Fatalf("claim ok=%v err=%v",ok,err) }
-	if err:=run.CompleteTask("root",errors.New("boom"));err!=nil { t.Fatal(err) }
+	first,ok,err:=run.ClaimReadyTask()
+	if err!=nil||!ok||first.PlanNodeID!="a-root" { t.Fatalf("claim=%#v ok=%v err=%v, want a-root",first,ok,err) }
+	if err:=run.CompleteTask("a-root",errors.New("boom"));err!=nil { t.Fatal(err) }
 	assertReadyIndexMatchesSnapshot(t,run)
 }
 
