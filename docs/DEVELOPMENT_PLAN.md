@@ -5355,3 +5355,13 @@
 - [ ] Execute the focused validation regression and adjacent pipeline rejection tests on the resulting main SHA.
 - [ ] Execute Runtime package tests and the requested full local suite with appropriate timeouts; ignore CI results.
 - Status: validation review 1/1 (100%); regression authored 1/1 (100%); focused and package/full-suite execution 0/2. Test pass is not claimed; local Go execution remains unavailable because this environment cannot resolve github.com and the connected GitHub interface does not provide remote shell execution.
+
+
+## P10-2988 — Join execution relation and predicate metadata boundaries (2026-12-24)
+
+- [x] Review `BuildJoinOrderExecutionSteps` validation branches for relation names, predicate endpoint ranges, self-relation edges, and per-stage connectivity.
+- [x] Add `TestBuildJoinOrderExecutionStepsRejectsInvalidRelationAndPredicateEndpoints` to the existing `runtime/table_join_order_execution_test.go`; cover empty relation names, negative and out-of-range endpoints, self-relation predicates, and a missing connecting predicate.
+- [x] Reuse the existing Join execution test file; no new test file and no production-code change.
+- [ ] Execute the focused metadata-boundary regression and adjacent execution-step tests on the resulting main SHA.
+- [ ] Execute Runtime package tests and the requested full local suite with appropriate timeouts; ignore CI results.
+- Status: validation review 1/1 (100%); regression authored 1/1 (100%); focused and package/full-suite execution 0/2. Test pass is not claimed; local Go execution remains unavailable because this environment cannot resolve github.com and the connected GitHub interface does not provide remote shell execution.
