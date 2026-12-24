@@ -36,6 +36,20 @@ type reverseRowsTableIterator struct {
 	pendingSourceRowReleaseErr error
 }
 
+
+func tableIteratorKnownExhausted(iterator TableRowIterator) bool {
+	switch current := iterator.(type) {
+	case *sliceTableIterator:
+		return len(current.rows) == 0
+	case *validatingTableIterator:
+		return tableIteratorKnownExhausted(current.inner)
+	case *transformTableIterator:
+		return !current.hasPendingRow && !current.hasPendingResult && tableIteratorKnownExhausted(current.inner)
+	default:
+		return false
+	}
+}
+
 func (it *reverseRowsTableIterator) load(context *EvaluationContext) error {
 	if it.loaded { return it.terminalErr }
 	if context == nil { context = NewEvaluationContext() }
@@ -81,6 +95,20 @@ func (it *reverseRowsTableIterator) load(context *EvaluationContext) error {
 		it.rows = append(it.rows, it.pendingSourceRow)
 		it.pendingSourceRow = Value{}
 		it.hasPendingSourceRow = false
+		// A materialized slice source clears its row slice when it returns
+		// the final row. Avoid a second Next solely to discover EOF: that
+		// would rebuild a schema cache after the reverse buffer has consumed
+		// the entire byte budget.
+		if tableIteratorKnownExhausted(it.inner) {
+			if it.inner != nil {
+				if closeErr := it.inner.Close(); closeErr != nil {
+					it.terminalErr = closeErr
+					break
+				}
+				it.inner = nil
+			}
+			break
+		}
 	}
 	if it.inner != nil {
 		closeErr := it.inner.Close()
