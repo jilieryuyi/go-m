@@ -33,7 +33,7 @@ func TestTableTransformRowsCancellationPrecedesRowBudgetFailure(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	source.cancel = cancel
-	limited := NewEvaluationContextWithLimits(host, 0, 1<<20)
+	limited := NewEvaluationContextWithLimits(host, 1, 1<<20)
 	if _, err := result.ListItem(limited, 0); !errors.Is(err, context.Canceled) {
 		t.Fatalf("limited demand error=%v, want context.Canceled", err)
 	}
@@ -57,9 +57,15 @@ type p10889RowBudgetSource struct {
 	cancel context.CancelFunc
 }
 
-func (it *p10889RowBudgetSource) Next(*EvaluationContext) (Value, bool, error) {
+func (it *p10889RowBudgetSource) Next(context *EvaluationContext) (Value, bool, error) {
 	it.nextCalls++
 	if it.nextCalls == 1 {
+		// Model an upstream iterator stage consuming the caller's only row
+		// allowance. The enclosing validating iterator will then fail its own
+		// publication charge; cancellation must win that race.
+		if err := context.consumeRows(1); err != nil {
+			return Value{}, false, err
+		}
 		if it.cancel != nil {
 			it.cancel()
 		}
