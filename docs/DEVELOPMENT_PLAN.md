@@ -7071,3 +7071,11 @@
 - [ ] Keep all TransformRows regressions grouped in the existing `runtime/table_transform_rows_terminal_followup_test.go` and `runtime/table_transform_rows_budget_cancel_precedence_test.go`; do not add more test files for this module.
 - [ ] Run the three focused tests, adjacent TransformRows/list-generator lifecycle tests, `go test -race` for the concurrent cleanup case where practical, and `go test ./... -json -timeout=300s` against exact main HEAD. Ignore CI results.
 - Status: supplied failure triage 3/3 (100%); verified implementation fixes 0/3; exact-HEAD local Go verification 0/5. GitHub-only source access in this session does not provide local Go execution; no passing result is claimed.
+
+
+### P10-3185 implementation follow-up (2026-12-25)
+
+- [x] Prevent TransformRows from immediately retrying a child Close that the validating iterator already attempted while terminalizing its permanent Next error. Added `tableIteratorCloseAttempted` to `validatingTableIterator`; TransformRows now preserves the first terminal diagnostic and leaves retained cleanup ownership for the generator's later retry. Commits: `e5ef6c9509077bd120387ddd288769eabbc5b11c`, `6c00b134ccd04b88e63da37512ac482bcf25f6eb`.
+- [x] Correct the cancellation-precedence test's threshold. The prior `cancelAt: 5` canceled in the validating iterator before source Next. The revised threshold targets the cancellation check after the failed row-budget admission; commit `9e7c9fbf9754c99e2b127d07eec27e5485fd4156`.
+- [ ] Resolve concurrent waiter semantics: after the first Close attempt fails and a concurrent retry succeeds, the waiter must receive the stable source-read error without retaining the recovered attempt-local close error. The sequential retry test intentionally still expects its cached first-attempt diagnostic.
+- Verification remains pending: this environment cannot run Go tests. These changes are committed, not test-verified.
