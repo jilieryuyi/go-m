@@ -1181,7 +1181,9 @@ func (it *projectFilterTableIterator) Close() error {
 			it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, fmt.Errorf("%w: Table.SelectColumns working set close cleanup: %w", ErrTableWorkingSetCleanup, err))
 		} else {
 			it.workingSet = nil
-			it.workingSetReleaseErr = nil
+			// Keep the first failed Close diagnostic after a successful retry.
+			// Cleanup ownership is released, but repeated Close calls must
+			// continue to report the original failed-close outcome.
 		}
 	}
 	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
