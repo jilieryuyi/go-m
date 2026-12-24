@@ -51,7 +51,11 @@ func TestJoinLazyPreservesDeclaredSchemaForZeroRowInputs(t *testing.T) {
 				index := tableColumnIndex(columns, name)
 				if index < 0 { continue }
 				column := columns[index]
-				wantNullable := (name == "id" || name == "leftOptional") && tc.leftNullable ||
+				// Preserve nullability declared by the input schema, then add
+				// nullability when an outer join can synthesize a missing side.
+				inputNullable := name == "rightNullable"
+				wantNullable := inputNullable ||
+					(name == "id" || name == "leftOptional") && tc.leftNullable ||
 					(name == "key" || name == "rightNullable" || name == "rightOptional") && tc.rightNullable
 				if column.Type == nil { t.Fatalf("%s lost structural type", name) }
 				if got := column.Type.Kind == semantic.TypeNullable; got != wantNullable {
