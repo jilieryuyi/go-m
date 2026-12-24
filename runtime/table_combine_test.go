@@ -74,7 +74,13 @@ func TestStandardLibraryTableCombineAcceptsExplicitTableType(t *testing.T) {
 	if columns[0].TypeName != "text" || columns[1].TypeName != "number" {
 		t.Fatalf("declared types were not preserved: %#v", columns)
 	}
-	rows := table.Rows()
+	// Table.Combine is lazy: Rows exposes only an already-materialized
+	// backing slice. Consume the table through Materialize before inspecting it.
+	materialized, err := table.Materialize(NewEvaluationContext(), 0)
+	if err != nil {
+		t.Fatalf("materialize explicitly typed Combine result: %v", err)
+	}
+	rows := materialized.Rows()
 	if got, want := ListValue(rows...).String(), `{{"a", 1}, {"b", 2}}`; got != want {
 		t.Fatalf("rows = %s, want %s", got, want)
 	}
