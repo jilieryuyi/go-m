@@ -5365,3 +5365,13 @@
 - [ ] Execute the focused metadata-boundary regression and adjacent execution-step tests on the resulting main SHA.
 - [ ] Execute Runtime package tests and the requested full local suite with appropriate timeouts; ignore CI results.
 - Status: validation review 1/1 (100%); regression authored 1/1 (100%); focused and package/full-suite execution 0/2. Test pass is not claimed; local Go execution remains unavailable because this environment cannot resolve github.com and the connected GitHub interface does not provide remote shell execution.
+
+
+## P10-2989 — Stable grouping of multiple Join predicates per execution stage (2026-12-24)
+
+- [x] Review `BuildJoinOrderExecutionSteps`: predicates are assigned to the later endpoint's stage while iterating the original predicate slice, so same-stage predicate order is intended to remain stable.
+- [x] Add `TestBuildJoinOrderExecutionStepsGroupsMultiplePredicatesInSourceOrder` to the existing `runtime/table_join_order_execution_test.go`; cover multiple predicates between the same relation pairs, predicates assigned to an earlier stage, and preservation of original predicate indexes/order.
+- [x] Reuse the existing execution-step test file; no new test file and no production-code change.
+- [ ] Execute the focused grouping regression and adjacent execution-step tests on the resulting main SHA.
+- [ ] Execute Runtime package tests and the requested full local suite with appropriate timeouts; ignore CI results.
+- Status: behavior review 1/1 (100%); regression authored 1/1 (100%); focused and package/full-suite execution 0/2. Test pass is not claimed; local Go execution remains unavailable because this environment cannot resolve github.com and the connected GitHub interface does not provide remote shell execution.
