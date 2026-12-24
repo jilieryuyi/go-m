@@ -660,6 +660,11 @@ func (it *validatingTableIterator) tableIteratorCloseAttempted() bool {
 	return it != nil && it.closed
 }
 
+func tableIteratorCloseAttempted(iterator TableRowIterator) bool {
+	owner, ok := iterator.(interface{ tableIteratorCloseAttempted() bool })
+	return ok && owner.tableIteratorCloseAttempted()
+}
+
 // tableIteratorStableTerminalError returns the original terminal Next error,
 // preferring the innermost validating wrapper so attempt-local Close failures
 // do not become part of the stable source-read diagnostic.
