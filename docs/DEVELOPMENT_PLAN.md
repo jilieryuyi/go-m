@@ -5964,3 +5964,12 @@
 - [x] Keep the regression in the existing iterator test file; no new test file and no production behavior change.
 - [ ] Run `TestReverseThenRemoveRowsResumesAcrossContextsWithoutSkippingRows`, adjacent RemoveRows/ReverseRows tests, and Runtime package tests. Ignore CI results.
 - Status: diagnosis 1/1 (100%); test correction 1/1 (100%); focused/package verification 0/3. Go tests were not executed in this GitHub editing session; no pass is claimed. Test correction committed on `main` as `668e0d59b6ef1708e8e85adce6e7fb495e7556e2`.
+
+
+## P10-3052 — Right Anti tail-row text assertions use typed accessors (2026-12-24)
+
+- [x] Diagnose `TestRightAntiReleasesBuildRowsAsTailEntriesCommit`: the emitted payload was present and found, but `Value.String()` is a diagnostic formatter that quotes text values (for example, `"first"`). Comparing it with the unquoted source text incorrectly reported a mismatch; this was an assertion defect, not a Right Anti tail-row emission failure.
+- [x] Update both Right Anti and related right-tail join-kind assertions in the existing `runtime/table_join_tail_row_release_test.go` to use `Value.Text()`, and verify both the KindText type and underlying text.
+- [x] Keep coverage in the existing join-tail test file; no new test file and no production code change.
+- [ ] Run `TestRightAntiReleasesBuildRowsAsTailEntriesCommit`, related right-tail join tests, and Runtime package tests. Ignore CI results.
+- Status: diagnosis 1/1 (100%); assertion correction 1/1 (100%); focused/package verification 0/3. Go tests were not executed in this GitHub editing session; no pass is claimed. Test correction committed on `main` as `5591bdb9bcc3094a5a50e33382bd51448459d84b`.
