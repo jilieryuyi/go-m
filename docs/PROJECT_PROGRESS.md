@@ -2531,3 +2531,14 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - 在既有 runtime/table_expand_table_column_nested_eof_cleanup_test.go 增加 TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable，覆盖 ExpandListColumn → ExpandTableColumn → leaf 三层传播；断言 leaf Next 只调用一次、前两次 Close 失败期间两层 wrapper 均不 terminalize 且保留 ownership，第三次 Close 成功后逐层 detach。
 - 复用既有测试文件，无新增文件。已提交生产修复和回归测试；未执行本地 gofmt/Go 测试，不能据此宣称测试通过；CI 结果忽略。
 - P10-3276 的设计覆盖仍为 4/4（100%）；该项状态为代码与回归用例已提交、待本地验证。
+
+
+### P10-3277 — nested Expand cleanup retry verification handoff（2026-12-25）
+
+- [x] 核对当前 main HEAD：`ca0f0c2ce28a9f2d27ce9abdac4b308a859b295b`，最近提交为 P10-3276 三层 nested Next cleanup retry 修复及对应测试/进度记录。
+- [x] 复核 `ExpandTableColumn.Next` 的 nested 与 outer child error 分支：均先区分 transient evaluation error，再识别 child 的 cleanup-pending 状态；cleanup-only 错误走 `finishCleanup`，不写入 `terminalErr`。
+- [x] 复核 `finishCleanup`、`closeExpandOwnedIterator` 与 `Close`：失败且仍 pending 的 child 保留句柄；已完成清理的 child detach 并保留历史诊断；各 row owner、working set、nested/outer child 独立尝试释放。
+- [x] 复核既有 `runtime/table_expand_table_column_nested_eof_cleanup_test.go` 已覆盖双层两种包装方向、三层 NestedJoin ExpandList→ExpandTable→leaf 的 Next cleanup retry，以及 nested ExpandList owner refund retry；测试集中在既有文件，无新增文件。
+- [ ] 在同步该 HEAD 的本地 Go 工作树执行上述文件的全部测试及 Runtime 包测试；当前 GitHub 远端读写接口不能执行 Go 测试，本轮不宣称测试通过。
+- [ ] 取得与该 HEAD 一致的最新本地失败日志后，优先处理仍可复现的真实 Runtime 缺陷；对用户先前提供的不同源码版本日志不做猜测性修改。完成专项验证后执行 `go test ./... -json -timeout=300s`，忽略 CI 运行结果。
+- Status: 4/6 checkpoints complete (67%); 本轮完成当前实现/回归覆盖静态审计并记录验证交接，未修改生产代码、未运行本地 Go 测试。
