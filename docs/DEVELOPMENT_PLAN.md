@@ -6569,3 +6569,12 @@
 - [x] Reuse `runtime/table_join_test.go`; preserve the expected expanded/distinct row counts and exact first-seen output order assertions. No new test file or weakened semantic assertion.
 - [ ] Run the focused Join/Expand/Distinct composition test, dedicated Join row-budget tests, adjacent Expand/Distinct tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); test isolation correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3129 — NestedJoin hash-index byte-budget rollback assertion (2026-12-25)
+
+- [x] Diagnose `TestTableJoinHashIndexRespectsByteBudget`: the constrained 100-byte context correctly rejects a NestedJoin hash-index reservation. The test then incorrectly expected `BytesConsumed()` to stay positive, although this counter reports outstanding retained bytes, not cumulative attempted allocations. NestedJoin's deferred cleanup releases its index working set and both materialized input snapshots on failure, so the correct post-return balance is zero.
+- [x] Replace the stale positive-counter assertion with an exact zero-outstanding-bytes assertion after the expected `ErrEvaluationByteLimit`. Preserve the 100-byte limit and error check, so budget enforcement remains directly covered and rollback is additionally verified.
+- [x] Reuse `runtime/table_join_test.go`; no production behavior change, new test file, or weakened budget assertion.
+- [ ] Run the focused hash-index budget test, adjacent Join hash-index/match-staging/byte-budget rollback tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); rollback assertion correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
