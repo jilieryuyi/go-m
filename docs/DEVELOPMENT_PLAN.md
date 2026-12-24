@@ -6856,3 +6856,11 @@
 - [x] Replace the obsolete unresolved-outgoing rejection test with coverage that validates a partially unresolved node with a valid outgoing dependency and checks `DependencyMatrix` preserves both the resolved source reference and unresolved flag.
 - [ ] Run the focused stale-branch regression, table-lineage graph validation/serialization/dependency-matrix tests, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
 - Status: root-cause diagnosis 1/1 (100%); production validation correction 1/1 (100%); regression coverage 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+## P10-3161 — TransformColumnNames plan-workspace publication budget (2026-12-25)
+
+- [x] Trace the 384-byte difference to charges already present in the caller context from invoking the name-generator callback; the aggregate context balance includes callback execution as well as the retained plan.
+- [x] Update TestTransformColumnNamesRetainsPlanWorkspaceOnlyAfterPublication to measure the same generator's invocation charge independently through invokeMFunctionWithBudgetedArg, then assert the transform adds exactly 160 bytes of plan workspace, 96 bytes of lineage workspace, and 48 bytes of retained output schema.
+- [x] Keep the publication assertion exact and avoid treating callback evaluation charges as leaked plan workspace; retain the existing rollback-on-callback-failure test.
+- [ ] Run focused TransformColumnNames budget/publication tests and adjacent transform-column-name tests, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
+- Status: accounting diagnosis 1/1 (100%); regression expectation correction 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
