@@ -44,7 +44,7 @@ func listRemoveNullsValue(list Value, context *EvaluationContext) (Value, error)
 		return Value{}, fmt.Errorf("List.RemoveNulls: %w", err)
 	}
 	var sourceIndex int64
-	generator := &listGeneratorData{}
+	generator := &listGeneratorData{budgetStage: true}
 	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
 		for {
 			item, ok, nextErr := iterator.NextWithContext(callContext)
