@@ -5322,3 +5322,14 @@
 - [ ] Instrument/isolate nested TransformColumns to determine why Gate executes twice before the first demand returns; obtain complete output for the other three omitted failures.
 - [ ] Run the fresh-process WAL test alone with an extended timeout and the full runtime package with a package-appropriate timeout; then run the full requested suite. Ignore CI.
 - Status: Group dispatcher correction committed 1/1; Group focused verification 0/1; TransformColumns root cause 0/1 and verification 0/1; WAL package-timeout classification 1/1 and isolated verification 0/1; omitted failures 0/3; full-suite verification 0/1. No test pass claimed.
+
+
+## P10-2985 — Inner Join pipeline key orientation across optimizer orders (2026-12-24)
+
+- [x] Reproduce the reported failure contract from the colocated runtime/table_join_order_pipeline_test.go: the forward order returns the expected two rows, while the reverse order previously returned zero.
+- [x] Trace BuildInnerJoinPipeline step construction and confirm the key-side inversion when the newly added relation is JoinOrderPredicate.LeftRelation: Table.JoinLazy receives accumulated-result keys first and newly joined table keys second, but the builder supplied the predicate's left keys to the accumulated result in this case.
+- [x] Correct the mapping in runtime/table_join_order_pipeline.go: when the newly joined relation is the predicate's left side, use predicate-right keys for the accumulated result and predicate-left keys for the new table; preserve the existing mapping when the new relation is the predicate's right side.
+- [x] Reuse the existing same-module regression TestBuildInnerJoinPipelineDifferentOrdersProduceEquivalentRows; no new test file or duplicate test was added.
+- [ ] Run the focused regression: go test -count=1 -run=^TestBuildInnerJoinPipelineDifferentOrdersProduceEquivalentRows$ -parallel=1 -timeout=1m0s github.com/jilieryuyi/go-m/runtime on the resulting main commit.
+- [ ] Run the Runtime package tests and the requested full local test command with an appropriate package timeout; ignore all CI results.
+- Status: root-cause isolation 1/1 (100%); production fix committed 1/1 (100%); existing regression reuse 1/1 (100%); focused verification 0/1; Runtime/full-suite verification 0/2. Overall 3/5 checkpoints complete (60%); test pass is not claimed because repository-file editing does not execute Go tests.
