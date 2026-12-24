@@ -39,8 +39,9 @@ func TestRightAntiReleasesBuildRowsAsTailEntriesCommit(t *testing.T) {
 		row, ok, err := iterator.Next(ctx)
 		if err != nil || !ok { t.Fatalf("tail row %d = (ok=%t, err=%v)", i, ok, err) }
 		payload, found, err := row.FieldWithContext("payload", ctx)
-		if err != nil || !found || payload.String() != want {
-			t.Fatalf("tail row %d payload=(%v, found=%t, err=%v), want %q", i, payload, found, err, want)
+		text, isText := payload.Text()
+		if err != nil || !found || !isText || text != want {
+			t.Fatalf("tail row %d payload=(%v, found=%t, text=%t, err=%v), want %q", i, payload, found, isText, err, want)
 		}
 		if snapshot.rows != nil && snapshot.rows[i].Kind() != KindInvalid {
 			t.Fatalf("snapshot row %d still retains kind %v after commit", i, snapshot.rows[i].Kind())
@@ -126,8 +127,9 @@ func TestRightTailJoinKindsReleaseRowsAndSnapshot(t *testing.T) {
 				row, ok, err := iterator.Next(ctx)
 				if err != nil || !ok { t.Fatalf("Next() = (ok=%t, err=%v)", ok, err) }
 				payload, found, err := row.FieldWithContext("payload", ctx)
-				if err != nil || !found || payload.String() != tc.wantPayload {
-					t.Fatalf("payload=(%v, found=%t, err=%v), want %q", payload, found, err, tc.wantPayload)
+				text, isText := payload.Text()
+				if err != nil || !found || !isText || text != tc.wantPayload {
+					t.Fatalf("payload=(%v, found=%t, text=%t, err=%v), want %q", payload, found, isText, err, tc.wantPayload)
 				}
 				if tc.wantNullLeft {
 					left, found, err := row.FieldWithContext("left", ctx)
