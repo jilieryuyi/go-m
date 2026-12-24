@@ -122,6 +122,22 @@ func reserveLazyProjectionRow(context *EvaluationContext, fieldCount int, operat
 	return nil
 }
 
+ // reserveLazyProjectionRowInWorkingSet keeps the temporary row allocation
+ // owned by the transform iterator so a failed projection can refund it when
+ // the iterator retries or closes.
+func reserveLazyProjectionRowInWorkingSet(workingSet *tableWorkingSet, fieldCount int, operation string) error {
+	if int64(fieldCount) > (int64(^uint64(0)>>1)-24)/24 {
+		return fmt.Errorf("%s row size overflow", operation)
+	}
+	if workingSet == nil {
+		return fmt.Errorf("%s row allocation has no working-set owner", operation)
+	}
+	if err := workingSet.Reserve(24 + int64(fieldCount)*24); err != nil {
+		return fmt.Errorf("%s row allocation: %w", operation, err)
+	}
+	return nil
+}
+
 func tableMissingFieldMode(value Value, label string) (int64, error) {
 	if value.Kind() == KindNull || value.Kind() == KindInvalid { return 0, nil }
 	number, ok := value.Number()
