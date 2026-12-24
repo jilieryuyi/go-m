@@ -2842,3 +2842,15 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [ ] 追踪 Join build snapshot/hash-index 阶段边界，修复预算失败后重复打开 right source；保留同一模块现有测试文件。
 - [ ] 在当前 main 精确 HEAD 运行三项专项测试，再执行 Join/Filter/Project/Group 相关回归。
 - Status: 3/6 checkpoints complete (50%)，当前为失败归因与控制流定位阶段；本轮未修改生产逻辑，未声称测试通过。CI 结果忽略。
+
+
+### P10-3296 — Composed Expand iterator schema-cache lifetime（2026-12-25）
+
+- Failure: `TestComposedExpandOperatorsReleaseWorkingSetsAndRetry` reports 824 bytes remaining in the fresh context after the first composed ExpandRecordColumn → ExpandListColumn row is emitted; the failed small-context attempt correctly rolls back to zero.
+- Root cause: `validatingTableIterator.releasePublishedRowReservation` refunded the published row and recursively released the owned row chain, but retained each validator's schema lookup index reservation until iterator Close. In a composed expansion chain, those iterator-local caches accumulated in the consuming context even though the parent had finished consuming the row.
+- Fix: when an owned row is explicitly released by its parent, also release that validator's schema index reservation and clear `columnIndexes`, then continue releasing the nested owned-row chain. The next row lazily rebuilds the lookup index under its active EvaluationContext. Preserve the reservation token if Release fails so cleanup can be retried.
+- Regression coverage: reuse existing `runtime/table_expand_list_column_test.go` test `TestComposedExpandOperatorsReleaseWorkingSetsAndRetry`; no new test file and no weakened byte assertions.
+- [x] Trace composed expansion row ownership and identify retained schema-cache reservations.
+- [x] Release iterator-local schema indexes at the owned-row consumption boundary.
+- [ ] Run the focused composed Expand retry test and the ExpandRecord/ExpandList/ExpandTable iterator ownership and cleanup regression set.
+- Status: 2/3 checkpoints complete (67%). Production change committed; Go test execution is not available in this GitHub-only environment, so no test pass is claimed. CI ignored as requested.
