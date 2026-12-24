@@ -7175,3 +7175,12 @@
 - [x] When validating-iterator schema-index admission fails, release nested transient caches before returning the retryable error. This covers a nested source cache that otherwise remains charged after the outer schema reservation cannot fit. Commit: `8f5978a373b7dc4c20554d372071d7a9892e9c51`.
 - [ ] Run the three supplied focused regressions, adjacent iterator retry/ownership/cancellation tests, `go test ./runtime -count=1`, and `go test ./... -json -timeout=300s` locally against exact `main`. CI is ignored.
 - Status: source fixes 3/3 (100%); local focused verification 0/3; runtime package 0/1; full suite 0/1. No local Go execution is available in this session; do not mark tests passed.
+
+
+## P10-3203 — Correct projection snapshots, reorder argument budgeting, and reverse EOF handling (2026-12-25)
+
+- [x] Make lazy-source `Table.SelectColumnsWithContext` use the same owned materialization snapshot lifecycle as the other eager column adapters: release the temporary input snapshot after publishing the selected output, retaining only output schema/row storage. Commit: `8dbd31ed0f17aeb09c0920e4ea9c90016c07b6cb`; follow-up cleanup commit: `5556525391b6e37b5a29ec915fd7207c1dd00eac`.
+- [x] Decode `Table.ReorderColumns` list arguments by indexed reads instead of `ListWithContext` full materialization, avoiding the extra full backing-array charge while preserving explicit column-name storage accounting. Commit: `8a0fef781c56501546dd0727bcc03dc3d80a77f5`.
+- [x] Let ReverseRowsLazy detect exhaustion of a known slice-backed source after its final row, avoiding a second schema-index allocation just to observe EOF when the reverse buffer exactly fills the caller budget. Commit: `fcaa080331418f088cee600458966314a3bfa8ed`.
+- [ ] Run the three supplied focused regressions, adjacent projection/reorder/reverse iterator lifecycle tests, `go test ./runtime -count=1`, and `go test ./... -json -timeout=300s` locally against exact `main`. CI is ignored.
+- Status: source changes 3/3 (100%); local focused verification 0/3; runtime package 0/1; full suite 0/1. No local Go execution is available in this session; do not mark tests passed.
