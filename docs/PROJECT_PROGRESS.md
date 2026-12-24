@@ -2250,3 +2250,13 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [x] Added `TestExpandCloseRetainsEachPendingRowOwnerUntilRefundSucceeds` to the existing `runtime/table_expand_table_column_pending_close_test.go`. It injects one failing refund while verifying the other two owners are released independently, then retries only the failed owner and checks idempotency.
 - [ ] Run the focused Expand pending-row-owner cleanup test, related Expand lifecycle tests, and the non-CI Go suite on exact `main`. Runtime execution is unavailable in this GitHub-only session; CI is ignored.
 - Status: source fix and colocated regression committed; runtime verification pending.
+
+
+### P10-3247 — Nested List early-Close owner diagnostics (2026-12-25)
+
+- Rechecked `retainedByteReservation.ReserveSchema`: the current per-column schema-index estimate is 64 bytes, so the earlier 40-byte schema-index hypothesis was incorrect.
+- Confirmed `ListIterator.Close` releases only the cursor's references; it intentionally does not close the shared `listGeneratorData`, whose memoized prefix may be read by independent consumers.
+- Re-audited the ExpandList → validating wrapper → ExpandTable → nested/outer Close chain. ExpandTable independently closes both child iterators and keeps children attached while cleanup remains pending.
+- Extended the existing `runtime/table_nested_list_reservation_transfer_test.go` early-close regression with an owner snapshot covering validating index/pending/published tokens, both operator working sets, pending row owners, child attachment, and generator cache len/cap. No new test file and no change to the 112-byte caller-owned output assertion.
+- Exact-main local execution is unavailable in this GitHub-only session. The extra 40-byte owner is still unconfirmed; no production fix or passing test is claimed. CI ignored.
+- P10-3247: diagnostic coverage 3/4 (75%); owner identification 0/1; production correction 0/1; local verification 0/1.
