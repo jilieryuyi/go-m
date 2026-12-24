@@ -2517,3 +2517,9 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - 在既有 runtime/table_expand_table_column_nested_eof_cleanup_test.go 增加 TestExpandListColumnCloseRetriesNestedExpandTableChild，验证 ExpandListColumn 包裹 ExpandTableColumn、后者再持有 cleanup-pending nested child 的反向组合。
 - 首次最外层 Close 时模拟 ExpandTableColumn 的 nested child Close 失败且 cleanup 仍 pending；验证 ExpandListColumn 保留 ExpandTableColumn 句柄，ExpandTableColumn 保留 leaf child；第二次 Close 成功后逐层 detach。
 - 复用已有测试文件，无新增文件；与前一轮 ExpandTableColumn → ExpandListColumn 方向的 owner refund 重试测试形成双向组合覆盖。P10-3276 设计覆盖仍为 4/4（100%），本地 gofmt/Go 测试待验证。
+
+### P10-3276 follow-up — nested Next cleanup retry propagation（2026-12-25）
+
+- 在既有 runtime/table_expand_table_column_nested_eof_cleanup_test.go 增加 TestExpandWrappersKeepNestedNextCleanupFailureRetryable，分别覆盖 ExpandListColumn → ExpandTableColumn → child 与 ExpandTableColumn → ExpandListColumn → child 两种 Next 错误传播方向。
+- child Next 返回 cleanup-only 错误且标记 cleanup pending；前两次 child Close 均失败并保持 pending，验证两层 wrapper 均不把错误升级为 terminalErr，且仍保留完整 child 句柄链；显式再次 Close 后第三次 child Close 成功，逐层释放。
+- 复用已有测试文件，无新增文件。该用例聚焦 Next 返回 cleanup-only 错误后的多层传播和重复失败恢复；本地 gofmt/Go 测试尚未执行，状态待验证。
