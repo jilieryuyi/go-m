@@ -125,6 +125,7 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 				if !ok { return Value{}, false, it.finish(nil) }
 			}
 			workingSet := newTableWorkingSet(ctx)
+			it.workingSet = workingSet
 			if err := workingSet.Reserve(48); err != nil {
 				it.pendingRow = row
 				it.hasPendingRow = true
@@ -137,7 +138,7 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 			}
 			fields, err := row.FieldsWithContext(ctx)
 			if err != nil {
-				workingSet.Release()
+				if releaseErr := it.releaseWorkingSet("field extraction cleanup"); releaseErr != nil { return Value{}, false, errors.Join(err, releaseErr) }
 				if isTransientEvaluationError(err) {
 					it.pendingRow = row
 					it.hasPendingRow = true
@@ -147,19 +148,18 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 			}
 			if len(fields) > it.sourceColumnCount {
 				if err := workingSet.ReserveItems(len(fields)-it.sourceColumnCount, 24); err != nil {
-					workingSet.Release()
+					releaseErr := it.releaseWorkingSet("dynamic field cleanup")
 					it.pendingRow = row
 					it.hasPendingRow = true
-					return Value{}, false, fmt.Errorf("Table.Unpivot dynamic field working set: %w", err)
+					return Value{}, false, errors.Join(fmt.Errorf("Table.Unpivot dynamic field working set: %w", err), releaseErr)
 				}
 			}
 			if err := workingSet.ReserveItems(len(fields), 32); err != nil {
-				workingSet.Release()
+				releaseErr := it.releaseWorkingSet("field index cleanup")
 				it.pendingRow = row
 				it.hasPendingRow = true
-				return Value{}, false, fmt.Errorf("Table.Unpivot field index working set: %w", err)
+				return Value{}, false, errors.Join(fmt.Errorf("Table.Unpivot field index working set: %w", err), releaseErr)
 			}
-			it.workingSet = workingSet
 			it.pendingRow = Value{}
 			it.hasPendingRow = false
 			it.current = fields
@@ -205,10 +205,6 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 			)
 			record, err := RecordValue(out...)
 			if err != nil { return Value{}, false, it.finish(err) }
-			// Once the final selected column has been emitted, the source row
-			// and its field index are no longer needed. Release them before
-			// returning the last output row rather than waiting for a future
-			// Next call (which may never happen when the consumer stops here).
 			return record, true, nil
 		}
 		it.current = nil
