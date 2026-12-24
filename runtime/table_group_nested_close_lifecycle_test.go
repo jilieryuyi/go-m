@@ -275,8 +275,10 @@ func TestThreeNestedLocalGroupsRecoverFromPartialBudgetTransfer(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	outer := iterator.(*validatingTableIterator).inner.(*localGroupStreamingIterator)
-	middle := outer.inner.(*validatingTableIterator).inner.(*localGroupStreamingIterator)
+	outerValidator := iterator.(*validatingTableIterator)
+	outer := outerValidator.inner.(*localGroupStreamingIterator)
+	middleValidator := outer.inner.(*validatingTableIterator)
+	middle := middleValidator.inner.(*localGroupStreamingIterator)
 	inner := middle.inner.(*validatingTableIterator).inner.(*localGroupStreamingIterator)
 
 	origin := NewEvaluationContext()
@@ -297,17 +299,36 @@ func TestThreeNestedLocalGroupsRecoverFromPartialBudgetTransfer(t *testing.T) {
 		total += reservation.Bytes()
 	}
 	outerBytes := outer.retainedReservation.Bytes()
-	originBaseline := origin.BytesConsumed() - total
+	outerSchemaBytes := int64(0)
+	if outerValidator.indexReservation != nil {
+		outerSchemaBytes = outerValidator.indexReservation.Bytes()
+	}
+	middleSchemaBytes := int64(0)
+	if middleValidator.indexReservation != nil {
+		middleSchemaBytes = middleValidator.indexReservation.Bytes()
+	}
+	innerValidator := middle.inner.(*validatingTableIterator)
+	innerSchemaBytes := int64(0)
+	if innerValidator.indexReservation != nil {
+		innerSchemaBytes = innerValidator.indexReservation.Bytes()
+	}
+	schemaBytes := outerSchemaBytes + middleSchemaBytes + innerSchemaBytes
+	originBaseline := origin.BytesConsumed() - total - schemaBytes
 	if originBaseline < 0 {
-		t.Fatalf("origin total charge=%d is smaller than retained reservations=%d", origin.BytesConsumed(), total)
+		t.Fatalf("origin total charge=%d is smaller than retained group/schema reservations=%d", origin.BytesConsumed(), total+schemaBytes)
 	}
 	if total <= outerBytes {
 		t.Fatalf("nested reservation total=%d, outer-only=%d; need inner reservations", total, outerBytes)
 	}
+	if outerSchemaBytes <= 0 || middleSchemaBytes <= 0 || innerSchemaBytes <= 0 {
+		t.Fatalf("schema reservations=(%d,%d,%d), want positive reservations at all validation layers", outerSchemaBytes, middleSchemaBytes, innerSchemaBytes)
+	}
 
-	// The outer transfer can commit, but the inner transfer cannot fit after
-	// that charge has been applied to this context.
-	partial := NewEvaluationContextWithLimits(nil, 100, outerBytes)
+	// The outer validation schema and Group reservations, followed by the
+	// middle validation schema reservation, fit. The middle Group transfer
+	// itself must fail, leaving its and the inner layer's ownership unchanged.
+	partialBytes := outerSchemaBytes + outerBytes + middleSchemaBytes
+	partial := NewEvaluationContextWithLimits(nil, 100, partialBytes)
 	if _, ok, err := iterator.Next(partial); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("partial transfer Next=(%t,%v), want byte-limit error", ok, err)
 	}
@@ -317,11 +338,12 @@ func TestThreeNestedLocalGroupsRecoverFromPartialBudgetTransfer(t *testing.T) {
 	if middle.retainedReservation.Context() != origin || inner.retainedReservation.Context() != origin {
 		t.Fatal("failed nested transfer changed an inner reservation owner")
 	}
-	if got := partial.BytesConsumed(); got != outerBytes {
-		t.Fatalf("partial context charge=%d, want committed outer charge %d", got, outerBytes)
+	if got := partial.BytesConsumed(); got != partialBytes {
+		t.Fatalf("partial context charge=%d, want committed outer schema/group and middle schema charge %d", got, partialBytes)
 	}
-	if got := origin.BytesConsumed(); got != originBaseline+total-outerBytes {
-		t.Fatalf("origin charge after partial transfer=%d, want baseline plus remaining inner charge %d", got, originBaseline+total-outerBytes)
+	originAfterPartial := originBaseline + (total - outerBytes) + innerSchemaBytes
+	if got := origin.BytesConsumed(); got != originAfterPartial {
+		t.Fatalf("origin charge after partial transfer=%d, want baseline plus remaining inner group/schema charge %d", got, originAfterPartial)
 	}
 
 	retry := NewEvaluationContext()
