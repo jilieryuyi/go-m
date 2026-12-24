@@ -6524,3 +6524,12 @@
 - [x] Reuse `runtime/table_group_test.go`; no new test file and no production hash/grouping changes.
 - [ ] Run the focused hash-path test, adjacent Group key/order/comparer/fallback tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); assertion correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3124 — Table.Group hash-index byte-budget rollback assertion (2026-12-25)
+
+- [x] Diagnose `TestTableGroupHashIndexRespectsByteBudget`: the test correctly observed `ErrEvaluationByteLimit`, but then incorrectly expected `BytesConsumed()` to remain positive. The byte counter reports currently retained/reserved bytes, not cumulative attempted allocation; failed transactional hash-index reservation is rolled back before Group returns.
+- [x] Replace the stale positive-counter assertion with an exact zero-outstanding-bytes assertion after the rejected reservation. Keep the constrained 100-byte budget and the required `errors.Is(err, ErrEvaluationByteLimit)` check, so the test still verifies budget enforcement and now also verifies rollback.
+- [x] Reuse `runtime/table_group_test.go`; no new test file and no production code change.
+- [ ] Run the focused hash-index budget test, adjacent Group byte-budget/rollback tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); assertion correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
