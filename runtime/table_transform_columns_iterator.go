@@ -27,6 +27,7 @@ type transformColumnsTableIterator struct {
 	closedResultErr      error
 	workingSet           *tableWorkingSet
 	workingSetReleaseErr error
+	pendingResultReservation *retainedByteReservation
 }
 
 func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (result Value, resultOK bool, resultErr error) {
@@ -42,6 +43,13 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 	}
 	// A previous call may have failed to refund its temporary working set.
 	// Retry that exact owner before admitting another row or allocating a new one.
+	if it.pendingResultReservation != nil {
+		if err := it.pendingResultReservation.Release(); err != nil {
+			it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, fmt.Errorf("Table.TransformColumns pending output record release: %w", err))
+		} else {
+			it.pendingResultReservation = nil
+		}
+	}
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
 			return Value{}, false, fmt.Errorf("%w: Table.TransformColumns row %d working set cleanup retry: %w", ErrTableWorkingSetCleanup, it.index, err)
@@ -53,6 +61,13 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 	// refund. Publish that exact result after the owner is successfully
 	// released; do not rerun transforms or reconstruct the row.
 	if it.hasPendingResult {
+		if it.pendingResultReservation != nil {
+			if err := it.pendingResultReservation.Transfer(context); err != nil {
+				return Value{}, false, err
+			}
+			it.pendingResultReservation.Detach()
+			it.pendingResultReservation = nil
+		}
 		result := it.pendingResult
 		it.pendingResult = Value{}
 		it.hasPendingResult = false
@@ -228,8 +243,28 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 	}
 
 	if !it.hasPendingResult {
+		// RecordValue retains both the field slice and its name index. Keep
+		// that allocation distinct from the later normalized table-row
+		// reservation, and transfer it with a pending result if publication
+		// is interrupted by cancellation.
+		const recordValueBaseBytes int64 = 232
+		const recordFieldBytes int64 = 24
+		if int64(len(it.fields)) > (int64(^uint64(0)>>1)-recordValueBaseBytes)/recordFieldBytes {
+			return Value{}, false, fmt.Errorf("Table.TransformColumns row %d output record size overflow", it.index)
+		}
+		outputBytes := recordValueBaseBytes + int64(len(it.fields))*recordFieldBytes
+		reservation := newRetainedByteReservation(context)
+		if err := reservation.Reserve(outputBytes); err != nil {
+			if contextErr := context.HostContext().Err(); contextErr != nil {
+				return Value{}, false, contextErr
+			}
+			return Value{}, false, err
+		}
 		result, err := RecordValue(it.fields...)
 		if err != nil {
+			if releaseErr := reservation.Release(); releaseErr != nil {
+				err = errors.Join(err, releaseErr)
+			}
 			if contextErr := context.HostContext().Err(); contextErr != nil {
 				return Value{}, false, contextErr
 			}
@@ -237,11 +272,19 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 		}
 		it.pendingResult = result
 		it.hasPendingResult = true
+		it.pendingResultReservation = reservation
 	}
 	if err := context.HostContext().Err(); err != nil {
 		return Value{}, false, err
 	}
 
+	if it.pendingResultReservation != nil {
+		if err := it.pendingResultReservation.Transfer(context); err != nil {
+			return Value{}, false, err
+		}
+		it.pendingResultReservation.Detach()
+		it.pendingResultReservation = nil
+	}
 	result = it.pendingResult
 	it.pendingResult = Value{}
 	it.hasPendingResult = false
