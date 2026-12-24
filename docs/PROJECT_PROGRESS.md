@@ -2159,3 +2159,8 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 ### P10-3187 — compile fix (2026-12-25)
 
 Added the missing package-level iterator close-attempt probe helper used by `validatingTableIterator.finish` (`a5a9971336d3d4abe2d4418b3695ce83696b9d44`). Verification pending; no local Go test run, CI ignored.
+
+
+### P10-3188 — iterator close probe symbol (2026-12-25)
+
+Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted` and updated its caller (`508ea2447cc0917cb6ea03243c51d054f674a6ba`). Latest `main` source re-fetched and checked; build/test verification pending. CI ignored.
