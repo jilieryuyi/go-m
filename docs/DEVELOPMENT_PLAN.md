@@ -7660,3 +7660,9 @@
 - [x] Project→Filter 与 Filter→Project 分别使用同构迭代器成功路径测量重试预算，不再把 Filter→Project 的较小预算误用于 Project→Filter。
 - [ ] 重新同步 main 后确认三项原失败回归均运行于本轮提交；再执行组合、融合、Runtime 和全仓 Go 测试。忽略 CI 结果。
 - Status: 针对同一失败摘要补充了更深层修复；尚无本地 Go 测试执行证据，等待同步验证。
+
+- [x] P10-3245 后续根因收敛：确认 Window 在子 validating iterator 已将 source terminal 与 source Close failure 合并后，又把完整聚合错误同时存入 `terminalErr` 与 `closeErr`；统计层按相同 cause 集过滤时因此把独立 Close failure 一并剔除。
+- [x] 修正 `windowTableIterator.finish`：在关闭子迭代器前读取最内层稳定 terminal cause；将子级 Close 返回值中的 terminal cause 分离，仅把 cleanup 部分存入 `closeErr`；Next 的首次及后续终止结果仍同时回放 terminal 与 cleanup causes。
+- [x] 修正预算测试中重构遗留的局部变量引用：Filter→Project 首次失败预算直接调用对应的成功路径测量 helper，避免引用已删除的共享测量变量。
+- [ ] 同步最新 main 后重跑三项失败回归，重点确认 Window 的 CloseError 精确为 source close failure；再执行融合预算与 cleanup 专项、Runtime 和全仓测试。忽略 CI 结果。
+- Status: Window terminal/cleanup 分离及预算测试静态引用问题已提交；未在当前环境执行 Go 测试。
