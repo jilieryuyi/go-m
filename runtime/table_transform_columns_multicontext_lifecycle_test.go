@@ -98,9 +98,11 @@ func TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches(t *te
 	}
 	// The source row was normalized before the callback canceled its caller.
 	// Its retained constructor charge stays with the context that validated
-	// the row; the temporary TransformColumns working set (64 bytes) must not.
-	if got := canceledOwner.BytesConsumed(); got != 392 {
-		t.Fatalf("canceled context retained %d bytes, want 392 for the normalized source row only", got)
+	// the row. Both the 64-byte TransformColumns working set and the scoped
+	// callback argument slot are temporary and must be refunded.
+	const normalizedSourceRowBytes int64 = 240
+	if got := canceledOwner.BytesConsumed(); got != normalizedSourceRowBytes {
+		t.Fatalf("canceled context retained %d bytes, want %d for the normalized source row only", got, normalizedSourceRowBytes)
 	}
 	if got := canceledOwner.RowsConsumed(); got != 1 {
 		t.Fatalf("canceled context consumed %d rows, want 1 published source row", got)
@@ -141,7 +143,7 @@ func TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches(t *te
 		want int64
 	}{
 		"undersized": {undersized, 0},
-		"canceled":   {canceledOwner, 392},
+		"canceled":   {canceledOwner, normalizedSourceRowBytes},
 		"retry":      {retryOwner, 520},
 		"final":      {finalOwner, 0},
 	} {
