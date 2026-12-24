@@ -5988,3 +5988,12 @@
 - [x] Keep the regression in the existing WAL rotation test group; no new test file and no change to manifest publication or corrupt-file preservation semantics.
 - [ ] Run TestRotateFileWALV1RejectsCorruptActiveWithoutPublishing, adjacent rotation tests, and Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); implementation 1/1 (100%); focused/package verification 0/3. GitHub-only editing session; Go tests were not executed and no pass is claimed. Fix committed on main as ebd1aa1a2b11fdb7693cee5b18911b3e49626210.
+
+
+## P10-3054 — SelectColumns construction budget and retry across contexts (2026-12-24)
+
+- [x] Diagnose construction-time byte exhaustion: parsing the requested list used ListWithContext, allocating and charging a full []Value copy (768 bytes for the two-item test representation) in addition to name storage. Construction workspace was also charged permanently even though it is discarded before the lazy table is returned.
+- [x] Read requested names by indexed ListItem instead of materializing a second []Value slice. Charge the temporary names and lookup workspace to a retained scratch reservation; refund it before charging the output schema. Keep the schema charge retained by the lazy result.
+- [x] Keep the existing regression TestSelectColumnsRetriesPendingRowAcrossEvaluationContexts in table_select_columns_test.go; no new test file. Preserve the iterator's pending-row retry behavior and release of the per-row working set.
+- [ ] Run the focused retry test, SelectColumns/column budget tests, and Runtime package tests. CI ignored.
+- Status: diagnosis 1/1 (100%); implementation 1/1 (100%); focused/package verification 0/3. GitHub-only editing session; Go tests were not executed and no pass is claimed. Implementation committed on main as 0a59257905ff9877fafab8df7f52eeba32db0e42.
