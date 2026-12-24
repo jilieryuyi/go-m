@@ -345,19 +345,9 @@ func (it *expandTableColumnIterator) Close() error {
 		it.closed = true
 		it.pendingNestedRow = Value{}
 		it.hasPendingNestedRow = false
-		if it.pendingNestedOwner != nil {
-			_ = releaseOwnedTableIteratorRow(it.pendingNestedOwner)
-			it.pendingNestedOwner = nil
-		}
+		// Row-reservation owners are released below, independently. Do not
+		// discard these handles here: a failed refund must remain retryable.
 		it.pendingSourceRow = Value{}
-		if it.pendingSourceOwner != nil {
-			_ = releaseOwnedTableIteratorRow(it.pendingSourceOwner)
-			it.pendingSourceOwner = nil
-		}
-		if it.pendingOuterOwner != nil {
-			_ = releaseOwnedTableIteratorRow(it.pendingOuterOwner)
-			it.pendingOuterOwner = nil
-		}
 		it.hasPendingSourceRow = false
 		it.pendingOuter = Value{}
 		it.fields = nil
