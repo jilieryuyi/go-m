@@ -6478,3 +6478,12 @@
 - [x] Reuse the existing test in `runtime/table_fill_up_test.go`; no production behavior change or new test file.
 - [ ] Run focused test, adjacent FillUp retry/cleanup tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1; test budget calibration 1/1; Go verification 0/4.
+
+
+## P10-3119 — FillUp retained-buffer retry budget calibration (2026-12-25)
+
+- [x] Diagnose `TestTableFillUpTransfersRetainedBufferBudgetToRetryContext`: the 1024-byte retry context was insufficient for the complete resumed path; after 266 bytes of schema/row work, a subsequent 1536-byte retained allocation was correctly rejected. The failure is a test budget ceiling, not evidence that reservation ownership failed to transfer.
+- [x] Increase only the successful retry context to 2048 bytes, above the observed 266 + 1536 requirement. Keep the 1-byte context as the rejection checkpoint and retain assertions that source reads are not duplicated and the retained row is delivered.
+- [x] Reuse the existing regression in `runtime/table_fill_up_test.go`; no production change and no new test file.
+- [ ] Run focused test, adjacent FillUp retry/reservation tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1; test budget calibration 1/1; Go verification 0/4.
