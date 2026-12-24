@@ -2672,6 +2672,7 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 ### P10-3287 — ApplyGraphSnapshotWithImpact no-op snapshot identity（2026-12-25）
 
 - 用户提供当前 Runtime 专项失败：`TestApplyGraphSnapshotWithImpactNoopHasEmptyImpact` 在 `reflect.DeepEqual(next.Graph(), graph)` 处失败。
+- 时间线复核：该失败日志开始于 2026-12-25 07:05（+08:00），而修复提交 `4ed4aad4`、`458c9887`、`04dce97f` 分别于约 07:10（+08:00）进入 main；因此用户提供的是修复提交之前的测试结果。当前 main 的 `cloneTableLineageGraph` 已显式保留 Roots/Nodes/Edges 及嵌套 SourcePath/References 的 nil/empty 状态，现有回归测试也已覆盖 nil Edges 与显式空 Edges。
 - 根因已定位到 `runtime/table_lineage_graph_query.go` 的 `cloneTableLineageGraph`：原实现对 `Edges` 使用 `make([]T, len(...))`，nil 输入会被克隆成非 nil 空 slice；Roots、节点/边的 SourcePath 和边 References 也使用 `append([]T(nil), ...)`，会把显式空 slice 归一化成 nil。这样 NewTableLineageGraphIndex 存储的快照已经不同于输入，ApplyGraphSnapshot 的 no-op 快速路径虽返回原 index，Graph() 仍无法与原 snapshot DeepEqual。
 - 修复 clone：对 Roots、Nodes、Edges 以及嵌套 SourcePath/References，均保留 nil 与显式空 slice 的区别，同时继续深拷贝底层数据。该修复保持快照隔离，不改变图的拓扑或影响范围计算。
 - 在既有 `runtime/table_lineage_graph_apply_impact_test.go` 扩展 no-op 测试，分别覆盖 nil Edges 与显式空 Edges，均要求 Graph() 精确等于输入，且 impact 为空；未新增测试文件。
