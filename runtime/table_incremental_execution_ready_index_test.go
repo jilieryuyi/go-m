@@ -2,7 +2,6 @@ package runtime
 
 import (
 	"errors"
-	"reflect"
 	"sort"
 	"testing"
 	"time"
@@ -19,7 +18,10 @@ func assertReadyIndexMatchesSnapshot(t *testing.T, run *TableIncrementalExecutio
 	run.mu.Lock()
 	got := append([]string(nil), run.readyTaskIDs...)
 	run.mu.Unlock()
-	if !reflect.DeepEqual(got, want) { t.Fatalf("ready index=%v, want %v", got, want) }
+	if len(got) != len(want) { t.Fatalf("ready index=%v, want %v", got, want) }
+	for i := range want {
+		if got[i] != want[i] { t.Fatalf("ready index=%v, want %v", got, want) }
+	}
 }
 
 func TestReadyIndexTracksClaimsCompletionAndCancellation(t *testing.T) {
