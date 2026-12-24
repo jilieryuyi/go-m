@@ -820,6 +820,13 @@ func (it *streamJoinIterator) commitRightTailRow(index int) {
 		if err := releaseJoinReservation(&it.matchTrackingReservation, "join match tracking tail release"); err != nil {
 			it.resourceCleanupErr = errors.Join(it.resourceCleanupErr, err)
 		}
+		// The final tail row is the last consumer of every build/probe index
+		// structure. Normally probe EOF has already released this state, but
+		// make the tail's terminal ownership boundary self-contained as well:
+		// no index reservation may outlive the snapshot it indexes.
+		if err := it.releaseProbeIndexState(); err != nil {
+			it.resourceCleanupErr = errors.Join(it.resourceCleanupErr, err)
+		}
 	}
 }
 
