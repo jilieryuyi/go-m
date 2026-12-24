@@ -6815,3 +6815,12 @@
 - [x] Reuse `TestTaskStateCountersRandomizedTransitionsMatchSnapshot` and its strict `reflect.DeepEqual` check; do not weaken expected counters.
 - [ ] Run focused task-state counter lifecycle/randomized tests, related incremental-execution tests, Runtime tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); production correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+## P10-3156 — Three nested LocalGroup partial budget transfer fixture (2026-12-25)
+
+- [x] Diagnose why the outer Group reservation did not transfer: each validatingTableIterator retains a schema-index reservation and transfers it before invoking its child. The previous fixture budgeted only the outer Group token, so validation metadata consumed the budget first.
+- [x] Extend the existing regression in runtime/table_group_nested_close_lifecycle_test.go to inspect the outer, middle and inner validation schema reservations and establish the exact baseline excluding all retained Group/schema tokens.
+- [x] Set the partial destination budget to admit the outer validation schema, outer Group reservation, and middle validation schema; the middle Group reservation must still fail. Assert exact destination/origin balances before and after recovery, including the still-origin-owned inner schema reservation.
+- [x] Keep the regression in its existing same-module test file; no production change, no new test file, and no weakened budget assertion.
+- [ ] Run the focused nested partial-transfer regression and adjacent LocalGroup nested transfer/cleanup lifecycle tests; run gofmt and Runtime package tests on exact main HEAD. CI results are ignored.
+- Status: diagnosis 1/1 (100%); fixture correction 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing does not provide local Go execution; no test pass is claimed.
