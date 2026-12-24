@@ -7257,3 +7257,13 @@
 - [ ] Run both nested-list reservation transfer tests, list-expansion cancellation/retry tests, and iterator close/release lifecycle tests locally.
 - [ ] Run the Runtime package and full Go suite locally; CI remains excluded.
 - Status: ownership path traced and source fix committed 1/1; local verification 0/3 focused groups; Runtime package 0/1; full suite 0/1. The previously supplied failures are baseline only; no post-fix test execution is claimed.
+
+
+### P10-3209 ExpandTableColumn outer-row reservation transfer (2026-12-25)
+
+- [x] The repeated 496-byte result shows the prior ExpandListColumn-only release was insufficient: the upstream ExpandTableColumn cursor retained its outer published-row owner while producing nested rows.
+- [x] Once an expanded output row has detached the outer fields, release the retained outer-row reservation rather than holding it for the lifetime of the nested cursor. The immutable outer snapshot remains available for later nested rows; per-output working-set accounting covers those copies.
+- [x] If releasing that reservation fails after the nested cursor advances, restore the consumed nested row as pending so the next call can retry without skipping or regenerating it.
+- [ ] Re-run both nested-list reservation transfer tests and the adjacent ExpandTableColumn/ExpandListColumn close, cancellation, and refund-retry tests locally.
+- [ ] Investigate the still-reported lazy lineage panic against the exact local revision; the committed SelectColumnsLazy/RenameColumnsLazy metadata-copy path is present on main, but the reported panic has not been reproduced here.
+- Status: additional outer-row ownership fix committed 2/2; focused local verification 0/3; Runtime package 0/1; full suite 0/1. No post-fix test execution is claimed; CI remains excluded.
