@@ -6843,7 +6843,7 @@
 
 ## P10-3159 — Three nested LocalGroup retained-budget transfer across retries (2026-12-25)
 
-- [x] Trace the remaining 880-byte old-context balance to allocations backing the already-published first result, which are not iterator-owned reservation tokens and therefore do not move with the retained checkpoint.
+- [x] Trace the remaining 880-byte old-context balance to non-reservation allocations retained by the first evaluation; these are not iterator-owned reservation tokens and do not move with the retained checkpoint.
 - [x] In TestThreeNestedLocalGroupsTransferRetainedBudgetAcrossRetries, enumerate the three Group checkpoint tokens and all initialized validating-iterator schema tokens, then calculate the published-value baseline separately from transferable ownership.
 - [x] Assert each iterator-owned token transfers to the retry context while published-value allocations remain with the original context; preserve that baseline through Close and retain the existing zero-balance checks for the rejected destination and successful retry context.
 - [ ] Run focused nested Group transfer/retry tests and adjacent LocalGroup retained-budget tests on exact main HEAD; gofmt and Runtime package verification. CI ignored.
