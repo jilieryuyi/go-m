@@ -7136,3 +7136,14 @@
 - [ ] On a synchronized clean checkout, run `gofmt -w` only on changed Go files, then focused Table schema/iterator/Expand regressions, `go test ./runtime -count=1`, and `go test ./... -json -timeout=300s`; report local outcomes only and ignore CI.
 - [ ] Resume unresolved P10-3184 Join regressions and P10-3185 TransformRows cleanup only after obtaining a fresh exact-HEAD local failure set.
 - Status: repository rules/source reconciliation 3/3 (100%); exact local checkout identity 0/1; exact-HEAD Go verification 0/4. No local Go test or formatting command was run in this GitHub-only session; no passing result is claimed.
+
+
+## P10-3199 — Fix slice growth overflow and transient Table iterator cache retention (2026-12-25)
+
+- [x] Fix `tableSliceGrowthSlack`: compute geometric capacity before handling a negative element-size estimate; preserve the required growth capacity and return saturated `MaxInt64`. Keep the no-growth negative-estimate behavior at the current capacity with saturated bytes. Existing regression remains in `runtime/table_resource_test.go`. Commit: `05f5b1e56f6d9e0524b243e663b080744d901350`.
+- [x] Add a narrow transient-cache release contract for validating iterators. It releases only the schema lookup reservation and map, preserving the cursor, pending normalized row, and owned-row reservation. The lookup cache is rebuilt on the next demand.
+- [x] Invoke transient-cache release at retryable source-read and transform working-set/projection failures, so abandoned evaluation contexts do not retain schema-index charges. Commit: `f660f193890d9b5cf6f1c6c98cf8a2aa3aa44cb8`, follow-up `cd85e5272f95cbbd65ca250c80c81cec92a4bf28`.
+- [x] Apply the same cache release when ReverseRows cannot admit its next retained slot or its source read fails transiently. Existing regression remains in `runtime/table_reverse_lazy_test.go`. Commit: `40083b27ea5f025f7d3a9bb45a05e0d9f98aab38`.
+- [x] Keep RenameColumns coverage in `runtime/table_select_columns_test.go`; no new test files created.
+- [ ] Run the three supplied focused regressions, adjacent iterator/projection lifecycle tests, `go test ./runtime -count=1`, and `go test ./... -json -timeout=300s` locally against exact `main`. CI results are explicitly ignored.
+- Status: source-level fixes 4/4 (100%); focused local execution 0/3; runtime package execution 0/1; full-suite execution 0/1. Changes are committed but not test-verified in this GitHub-only session.
