@@ -26,6 +26,7 @@ type expandListColumnIterator struct {
 	terminalErr           error
 	workingSet            *tableWorkingSet
 	workingSetReleaseErr  error
+	pendingRowReleaseErr error
 	pendingOutput         Value
 	hasPendingOutput      bool
 	workingSetRowPrepared bool
@@ -224,8 +225,12 @@ func (it *expandListColumnIterator) withValue(value Value, ctx *EvaluationContex
 
 func (it *expandListColumnIterator) clearPending() {
 	if it.pendingRowOwner != nil {
-		_ = releaseOwnedTableIteratorRow(it.pendingRowOwner)
-		it.pendingRowOwner = nil
+		if err := releaseOwnedTableIteratorRow(it.pendingRowOwner); err != nil {
+			it.pendingRowReleaseErr = appendTableIteratorCloseError(it.pendingRowReleaseErr, err)
+		} else {
+			it.pendingRowOwner = nil
+			it.pendingRowReleaseErr = nil
+		}
 	}
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
@@ -273,7 +278,7 @@ func (it *expandListColumnIterator) finish(err error) error {
 }
 
 func (it *expandListColumnIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.items != nil || it.workingSet != nil
+	return it.inner != nil || it.items != nil || it.workingSet != nil || it.pendingRowOwner != nil
 }
 
 func (it *expandListColumnIterator) Close() error {
@@ -306,7 +311,7 @@ func (it *expandListColumnIterator) Close() error {
 		}
 	}
 	_ = it.releaseWorkingSet("close cleanup")
-	return joinTableIteratorCloseErrors(it.closeErr, it.closeRetryErr, it.workingSetReleaseErr)
+	return joinTableIteratorCloseErrors(it.closeErr, it.closeRetryErr, it.workingSetReleaseErr, it.pendingRowReleaseErr)
 }
 
 func tableExpandListColumn(args []Value, ctx *EvaluationContext) (Value, error) {
