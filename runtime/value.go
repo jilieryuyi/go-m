@@ -506,6 +506,21 @@ func (v Value) ListItem(context *EvaluationContext, index int64) (Value, error) 
 // listItemWithContextMode serves indexed reads. Traversal mode skips generator
 // cache budget charges because iterator row accounting owns that budget; the
 // direct ListItem API keeps exact cache-allocation accounting.
+// listItemWithContextCommitCallbackResult is reserved for resumable consumers
+// that can retain a produced item before surfacing post-callback cancellation.
+func (v Value) listItemWithContextCommitCallbackResult(context *EvaluationContext, index int64) (Value, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, err
+	}
+	if v.kind == KindList && v.listGenerator != nil {
+		return v.listGenerator.itemWithCacheBudgetMode(context, index, true, true)
+	}
+	return v.listItemWithContextMode(context, index, true)
+}
+
 func (v Value) listItemWithContextMode(context *EvaluationContext, index int64, traversal bool) (Value, error) {
 	if context == nil {
 		context = NewEvaluationContext()
@@ -544,7 +559,7 @@ func (v Value) listItemWithContextMode(context *EvaluationContext, index int64, 
 		return v.listConcat.segments[segment].listItemWithContextMode(context, index-start, traversal)
 	}
 	if v.listGenerator != nil {
-		return v.listGenerator.itemWithCacheBudget(context, index, !traversal)
+		return v.listGenerator.itemWithCacheBudgetMode(context, index, !traversal, false)
 	}
 	if v.listZip != nil {
 		if index >= v.listZip.length {
@@ -807,6 +822,10 @@ func (g *listGeneratorData) item(ctx *EvaluationContext, index int64) (Value, er
 }
 
 func (g *listGeneratorData) itemWithCacheBudget(ctx *EvaluationContext, index int64, chargeCache bool) (Value, error) {
+	return g.itemWithCacheBudgetMode(ctx, index, chargeCache, false)
+}
+
+func (g *listGeneratorData) itemWithCacheBudgetMode(ctx *EvaluationContext, index int64, chargeCache, commitCallbackResult bool) (Value, error) {
 	if index < 0 {
 		return Value{}, ErrListIndexOutOfRange
 	}
@@ -922,7 +941,7 @@ func (g *listGeneratorData) itemWithCacheBudget(ctx *EvaluationContext, index in
 		// supplied by an extension and may ignore its context. Recheck the
 		// owner's cancellation while holding the publication mutex so a
 		// canceled evaluation cannot publish a value or permanent error.
-		if contextErr := ctx.HostContext().Err(); contextErr != nil {
+		if contextErr := ctx.HostContext().Err(); contextErr != nil && !commitCallbackResult {
 			if produceErr == nil || !errors.Is(produceErr, contextErr) {
 				value = Value{}
 				ok = false
