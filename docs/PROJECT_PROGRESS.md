@@ -2968,3 +2968,26 @@ go test -count=1 -run='^(TestDurableRebalanceDuplicateAckWithStaleRevisionIsIdem
 - [ ] 仅在 Join 输出契约已满足时跳过 validator 的 eager normalization；否则调整 validator 以验证 schema 而不强制未访问的 lazy fields。
 - [ ] 在既有 `runtime/table_join_filter_project_retry_test.go` 增加/保留 Join → Filter → Project 和 Join → Project → Filter 的惰性回归，并运行三个专项与 Join/Project/Filter 回归。
 - Status: 2/5 checkpoints complete (40%). 本轮仅完成控制流定位和根因候选确认，未提交生产代码；GitHub-only 环境无法执行 Go 测试，未声称通过。CI 结果忽略。
+
+
+### P10-3304 — DateTime wall-clock test timeout triage（2026-12-25）
+
+- 用户报告 `TestDateTimeUsesWallClockRatherThanHostOffset` 在单测级命令下运行超过 1m，进程无 stdout/stderr，最终被外部 context deadline 终止；这不是断言失败，也没有 goroutine stack，不能据此推断为时区计算错误或死锁。
+- 对照当前 main：
+  - 当前递归 Git tree 中没有名为 `TestDateTimeUsesWallClockRatherThanHostOffset` 的已提交测试；当前相关回归集中在 `runtime/temporal_conversion_context_test.go`、`runtime/temporal_test.go`。
+  - `NewDateTime` 明确从输入提取 Year/Month/Day/Hour/Minute/Second/Nanosecond，再以 UTC 重新构造 wall-clock 值；不会把 host offset 应用到字段。
+  - `convertColumnValueWithContext` 对普通 DateTime 输入直接将其 Time() 交给 `NewDateTime`；仅当源类型是 DateTimeZone 时才按显式 `TemporalConversionContext` 转换到目标本地位置。这与“DateTime 不携带 host offset”的语义一致。
+  - `DateTimeZoneFromTemporal` 与 `resolveLocalDateTimeZone` 的 zone-resolution 扫描只用于需要附加时区的转换；当前 DateTime 构造路径不会调用该 48 小时 offset 采样逻辑。
+- 因此目前没有证据支持修改生产代码。无输出超时需要 goroutine dump 才能区分测试自身阻塞、测试环境全局时区修改与 runtime 初始化/锁等待。
+- [x] 核对当前 main 是否包含该测试及其相关测试文件。
+- [x] 静态审查 DateTime 构造和类型转换路径，确认 wall-clock 字段不会应用 host offset。
+- [ ] 获取当前 main HEAD 的完整测试源码及超时 goroutine dump，定位具体阻塞点。
+- [ ] 若 dump 指向 runtime 代码，再做最小修复并复用现有 `runtime/temporal_conversion_context_test.go`；不新增测试文件。
+- [ ] 运行 DateTime/DateTimeZone conversion 专项及相关回归。
+- Status: 2/4 checkpoints complete (50%). 本轮未修改生产代码或测试；当前 GitHub-only 环境无法运行 Go 测试。CI 结果忽略。
+
+建议在出现问题的同一工作树执行（超时会输出 goroutine 栈）：
+```bash
+go test -count=1 -run='^TestDateTimeUsesWallClockRatherThanHostOffset$' -v -parallel=1 -timeout=15s -blockprofile=block.out -mutexprofile=mutex.out .
+```
+如果测试仍卡住，另一个终端对测试进程发送 SIGQUIT（Windows 可使用任务管理器/调试器抓取 goroutine dump），并提供完整堆栈；不要只提供外层 1 分钟 timeout 摘要。
