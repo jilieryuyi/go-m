@@ -191,7 +191,9 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 }
 func (it *filterProjectDistinctTableIterator) fail(err error) error {
 	it.terminalErr = err
-	return it.Close()
+	// Keep the execution failure on the Next path; Close reports only cleanup
+	// diagnostics so an explicit Close after a terminal Next error is clean.
+	return joinTableIteratorCloseErrors(err, it.Close())
 }
 
 func (it *filterProjectDistinctTableIterator) closedNextResult(context *EvaluationContext) error {
@@ -200,7 +202,7 @@ func (it *filterProjectDistinctTableIterator) closedNextResult(context *Evaluati
 	// result; only an ordinary explicit Close turns subsequent Next calls into
 	// clean exhaustion.
 	if it.terminalErr != nil {
-		return joinTableIteratorCloseErrors(it.terminalErr, it.closeErr, it.pendingChildErr)
+		return joinTableIteratorCloseErrors(it.terminalErr, it.closedResultErr)
 	}
 	if context != nil {
 		return context.HostContext().Err()
@@ -226,7 +228,7 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 	// Retry the nested Distinct reservation refund without closing upstream twice.
 	resourceErr := it.distinct.releaseState()
-	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr)
+	aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
@@ -421,7 +423,9 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 }
 func (it *filterThenProjectDistinctTableIterator) fail(err error) error {
 	it.terminalErr = err
-	return it.Close()
+	// Keep the execution failure on the Next path; Close reports only cleanup
+	// diagnostics so an explicit Close after a terminal Next error is clean.
+	return joinTableIteratorCloseErrors(err, it.Close())
 }
 
 func (it *filterThenProjectDistinctTableIterator) closedNextResult(context *EvaluationContext) error {
