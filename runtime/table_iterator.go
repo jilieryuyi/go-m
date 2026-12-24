@@ -1967,6 +1967,18 @@ func (t *Table) AddColumnTypedLazy(name string, columnType *semantic.Type, gener
 			if err != nil {
 				return Value{}, err
 			}
+			// Enforce the declared output contract at the generator boundary.
+			// In particular, a non-nullable primitive must not silently accept
+			// an explicit NullValue merely because the row is assembled lazily.
+			if column.Type != nil {
+				matches, typeErr := valueMatchesType(value, *column.Type, context)
+				if typeErr != nil {
+					return Value{}, fmt.Errorf("Table.AddColumn column %q: %w", name, typeErr)
+				}
+				if !matches {
+					return Value{}, fmt.Errorf("Table.AddColumn column %q: value does not conform to %s: %w", name, column.Type.String(), ErrTypeMismatch)
+				}
+			}
 			fields, err := row.FieldsWithContext(context)
 			if err != nil {
 				return Value{}, err
