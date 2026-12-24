@@ -93,6 +93,19 @@ func (s *MemoryTableIncrementalExecutionCheckpointStore) saveCheckpointLocked(ch
 	if err := validateIncrementalRunSnapshot(checkpoint.Run); err != nil {
 		return err
 	}
+	// Fence attempts to rebind an already-persisted RunID before validating
+	// the incoming run/revision pair. Otherwise a modified revision identity
+	// is reported as an internal pair mismatch instead of the stable conflict
+	// sentinel promised by the checkpoint-store contract.
+	if previous, exists := s.items[checkpoint.Run.RunID]; exists {
+		if previous.Run.ScheduleFingerprint != checkpoint.Run.ScheduleFingerprint ||
+			previous.Run.BeforeVersionID != checkpoint.Run.BeforeVersionID ||
+			previous.Run.AfterVersionID != checkpoint.Run.AfterVersionID ||
+			previous.Revision.ExecutionContext != checkpoint.Revision.ExecutionContext ||
+			previous.Revision.Generation != checkpoint.Revision.Generation {
+			return ErrTableIncrementalExecutionCheckpointConflict
+		}
+	}
 	if checkpoint.Run.RevisionExecutionContext != checkpoint.Revision.ExecutionContext ||
 		checkpoint.Run.RevisionGeneration != checkpoint.Revision.Generation {
 		return fmt.Errorf("run and revision checkpoint identities do not match")
@@ -117,13 +130,6 @@ func (s *MemoryTableIncrementalExecutionCheckpointStore) saveCheckpointLocked(ch
 	copy := cloneTableIncrementalExecutionCheckpoint(checkpoint)
 
 	if previous, exists := s.items[checkpoint.Run.RunID]; exists {
-		if previous.Run.ScheduleFingerprint != checkpoint.Run.ScheduleFingerprint ||
-			previous.Run.BeforeVersionID != checkpoint.Run.BeforeVersionID ||
-			previous.Run.AfterVersionID != checkpoint.Run.AfterVersionID ||
-			previous.Revision.ExecutionContext != checkpoint.Revision.ExecutionContext ||
-			previous.Revision.Generation != checkpoint.Revision.Generation {
-			return ErrTableIncrementalExecutionCheckpointConflict
-		}
 		if !validTableLineageRevisionCheckpointTransition(previous.Revision.State, checkpoint.Revision.State) {
 			return fmt.Errorf("%w: revision state %s -> %s", ErrTableIncrementalExecutionCheckpointConflict, previous.Revision.State, checkpoint.Revision.State)
 		}
