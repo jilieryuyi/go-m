@@ -3582,3 +3582,11 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - The factory now allocates and copies a per-iterator table-pointer slice. Iterator-local early release remains intact, while the factory snapshot and other active/repeated iterators remain unaffected. Underlying Table values are still shared as immutable inputs.
 - Reused the existing repeatable/plan regression in `runtime/table_combine_test.go`; no new test file and no assertion weakening. Focused, adjacent Combine, Runtime, gofmt, vet and race validation were not run in this GitHub-only session; no pass claimed. CI ignored.
 - Production commit: 577d08abbcd76a74d2b9bc992e0c9dcad8baadf4; plan commit: 92399b3521a2473250bcbec79ec27806a88aaa67. Verification pending.
+
+
+## 2026-12-24 — P10-3064 Table.FromList columns argument conformance
+
+- The failing case used `Table.FromList({1}, null, 42)` and expected an error. The implementation intentionally accepts a positive integer as the requested output column count (alongside a list of column names); 42 is therefore valid and must not be rejected.
+- Corrected the unsupported-shape regression to use zero, which violates the positive-count constraint. Added a positive M-source case for a two-column count and verified in the test expectation that the missing second value is represented as null. Production implementation unchanged.
+- Reused `runtime/stdlib_test.go`; no new test file. Focused and package Go tests, gofmt, vet and race were not run in this GitHub-only session; no pass claimed. CI ignored.
+- Test commit: 0c5043f647896f177b9f52bb3e62746e3d1c7d44; plan commit: 99a135cf358ae1956cbea3ef6b658ae590548e13. Verification pending.
