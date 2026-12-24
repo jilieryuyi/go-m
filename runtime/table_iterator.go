@@ -298,6 +298,12 @@ func tableIteratorCleanupPendingSafely(iterator TableRowIterator) (pending bool,
 // just as for an ordinary error. Without that signal, retain ownership
 // conservatively so a later Close can finish cleanup.
 func retainTableIteratorAfterCloseFailure(iterator TableRowIterator, closeErr error) (bool, error) {
+	// A panic aborts the Close callback and is explicitly a one-shot
+	// diagnostic. Never call back into the same iterator to ask whether
+	// cleanup is pending: that optional probe may itself execute user code.
+	if isTableIteratorClosePanic(closeErr) {
+		return false, nil
+	}
 	return tableIteratorCleanupPendingSafely(iterator)
 }
 
