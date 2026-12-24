@@ -6278,3 +6278,11 @@
 - [x] Reuse `runtime/table_join_stream.go`; no new test file. Production commit: b3d621bfe07e18916e90f94c0449ab900d9eaa17.
 - [ ] Run the targeted probe-row cancellation test, adjacent probe-key retry tests, and Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); production correction 1/1 (100%); Go verification 0/3. Go tests, gofmt, vet, and race checks were not executed in this GitHub-only editing session.
+
+
+## P10-3086 — Declare probe schema in combined key/output cancellation fixture (2026-12-24)
+
+- [x] Inspect `TestStreamJoinRetriesAcrossProbeKeyAndPendingOutputCancellations`: the hand-built `streamJoinIterator` omitted `leftColumns` although its probe row contains `id` and `payload`. `outputFieldCount()` derives the provisional output reservation from `leftColumns` plus right columns, so the fixture under-declared the joined row shape (one field reserved instead of three), unlike production-initialized iterators and the neighboring pending-output cancellation regression.
+- [x] Complete the fixture schema with `leftColumns: id, payload`, keeping both cancellation phases, callback-count assertions, retained-row checks, and candidate cursor assertions intact. Reuse the existing `runtime/table_join_cancel_close_retry_test.go`; no production code change and no new test file. Fixture commit: ac2ca3420d476497a7533564619e8cce2c7f69a8.
+- [ ] Run the targeted combined-cancellation test, adjacent pending-output/probe-key retry tests, and Runtime package tests. CI ignored.
+- Status: fixture diagnosis/correction 1/1 (100%); Go verification 0/3. Go tests, gofmt, vet, and race checks were not executed in this GitHub-only editing session; resolution remains pending execution.
