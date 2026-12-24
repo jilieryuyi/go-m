@@ -7166,3 +7166,12 @@
 - [x] Keep coverage in the existing `runtime/table_select_columns_test.go` regression; no new test file.
 - [ ] Run the three supplied regressions, adjacent retry/cancellation lifecycle tests, `go test ./runtime -count=1`, and `go test ./... -json -timeout=300s` locally against exact `main`. CI is ignored.
 - Status: source-level fix 1/1 (100%); focused local verification 0/3; runtime package 0/1; full suite 0/1. Commit: `1f83e203c6bef01e1f243faeb00b94e1fa9821b4`. Do not mark tests passed until local execution.
+
+
+## P10-3202 — Fix remaining retry-budget regressions (2026-12-25)
+
+- [x] Correct negative slice-estimate growth: when growth is required, advance one additional geometric step whenever integer capacity permits; preserve the no-growth case and saturated `MaxInt64` byte estimate. Commit: `cd3f1fd3c2eb69d1903f85999e56ff75b005e167`.
+- [x] Reorder ReverseRowsLazy source admission: acquire a source row, release its owned-row and transient schema-cache charges, then reserve the retained reverse-buffer slot. Keep an uncharged pending row across slot-admission failure so retry with a fresh context does not need to reread or double-charge it. Commit: `9b22459721cb789294e3716148929275af4b3b4a`.
+- [x] When validating-iterator schema-index admission fails, release nested transient caches before returning the retryable error. This covers a nested source cache that otherwise remains charged after the outer schema reservation cannot fit. Commit: `8f5978a373b7dc4c20554d372071d7a9892e9c51`.
+- [ ] Run the three supplied focused regressions, adjacent iterator retry/ownership/cancellation tests, `go test ./runtime -count=1`, and `go test ./... -json -timeout=300s` locally against exact `main`. CI is ignored.
+- Status: source fixes 3/3 (100%); local focused verification 0/3; runtime package 0/1; full suite 0/1. No local Go execution is available in this session; do not mark tests passed.
