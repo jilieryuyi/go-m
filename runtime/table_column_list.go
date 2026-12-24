@@ -38,6 +38,14 @@ func (s *tableColumnListState) fail(err error) error {
 	closeErr := s.closeIterator()
 	if closeErr != nil {
 		err = errors.Join(err, closeErr)
+		// If the child remains attached, its Close reported pending cleanup.
+		// Do not resume Next on an iterator that is still being torn down.
+		// The terminal read path will retry Close without reopening the source.
+		if s.iterator != nil {
+			s.closed = true
+			s.terminalErr = err
+			return err
+		}
 	}
 	if closeErr == nil && isTransientEvaluationError(err) {
 		// The cached list prefix is still valid. A later consumer context can
