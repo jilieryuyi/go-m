@@ -2597,3 +2597,17 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [ ] 在包含上述提交的同一 main HEAD 运行 Group handoff 与 Join Pipeline 两个专项用例；根据快照定位第一个 RowsOut=0 的 stage。
 - [ ] 对定位出的 Join 执行缺陷实施最小生产修复，并完成 runtime / 全量测试。
 - Status: 3/5 checkpoints complete (60%); Group EOF cleanup 和诊断已提交，均未本地执行 Go 测试；Join Pipeline 根因仍待同一 HEAD 的阶段快照确认。CI 结果忽略。
+
+
+### P10-3282 — 核对失败日志与 main 测试源码版本（2026-12-25）
+
+- 本轮收到的两个 Join Pipeline 失败日志没有打印 P10-3281 已加入的 `execution snapshot = ...` 后缀；当前 main 的 `TestBuildInnerJoinPipelineGeneratedPermutationEquivalence` 失败断言已包含该后缀。因此这份日志对应的测试源码不是当前 main 的最新版本，不能用它判断 P10-3280 的修正是否仍然失败，也不能据此猜测 Join 生产逻辑。
+- 远端 main 当前已包含：修正后的 C.c_b 测试夹具、逐阶段 stats snapshot 诊断、Group EOF final reservation Release。逐文件核验通过。
+- 评估了让 streamJoinIterator 也实现 owned output row reservation 的方案；但现有 `TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts` 明确约定 Join 输出分配 detached 给调用方，Group 只转移自己的 checkpoint。该改动会改变此所有权契约，故已撤回，不保留生产代码行为变化。撤回提交 `51dcb7083612abb53fca2336fbed0d450b644f59`。
+- 本轮未对 Join Pipeline 生产代码作猜测性修改。用户提供的 Group 88 bytes 日志同样未标注 HEAD；P10-3281 EOF release 已在 main，仍需在同步后的 HEAD 复测。
+- [x] 对照失败断言文本与当前 main 测试源码，确认 Join property 日志版本落后于诊断提交。
+- [x] 核验 main 中 fixture、stats snapshot 与 Group EOF release 均存在。
+- [x] 撤回会改变 Join detached-output 所有权语义的试探性改动。
+- [ ] 同步 `main` 至 `51dcb7083612abb53fca2336fbed0d450b644f59` 后重跑两个 Join Pipeline 专项；如果仍失败，收集新增 stage snapshot。
+- [ ] 同步同一 HEAD 重跑 Group handoff 专项；根据实际 `BytesConsumed` 与阶段状态定位 88 bytes 来源，再做最小修复。
+- Status: 3/5 checkpoints complete (60%); 已完成日志版本核对和所有权契约复审；测试仍待同一 HEAD 本地执行。CI 结果忽略。
