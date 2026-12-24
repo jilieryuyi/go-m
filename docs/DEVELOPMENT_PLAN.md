@@ -7982,3 +7982,15 @@
 - [ ] 本地精确同步 `d729a2112ec32b4e4a04509243949d75d191617c` 后执行这些 M-source NestedJoin/Expand 测试与 ExpandTable lifecycle follow-up 专项；通过后执行 ExpandList/NestedList 组合专项及 `go test ./runtime`。
 - [ ] Runtime 通过后执行完整非 CI `go test ./... -json -timeout=300s`；CI 忽略。
 - Status: 算子交接与现有回归覆盖静态审查完成；未执行 gofmt/Go 测试，不能标记验证完成。未发现确定的新增生产缺陷。
+
+
+### P10-3270 ExpandListColumn / NestedTableList cleanup retry audit (2026-12-25)
+
+- [x] 审查 `ExpandListColumn` 的 pending source row、dynamic list cursor、pending item/output、working set 与 source row reservation 生命周期；确认取消/预算失败保留 cursor checkpoint，成功发布后才推进 item index。
+- [x] 审查 `NestedTableList` / `Table.ColumnValues` 的 table iterator 到 memoized list generator 交接、跨 EvaluationContext 重放缓存前缀与 EOF 清理。
+- [x] 发现并修复 `tableColumnListState.closeIterator` 的确定性所有权缺陷：child Close 返回错误且仍报告 cleanup pending 时，旧实现仍将 iterator 置 nil，丢失后续清理机会。
+- [x] 修复后保留仍待清理的 child iterator；terminal list read 不会重开或推进数据，但会重试 Close。清理完成后仍保留原始 terminal diagnostic。
+- [x] 在既有 `runtime/table_column_list_lifecycle_test.go` 增加 `TestTableColumnListRetriesChildCloseWhileCleanupPending`，覆盖首次 Close 失败且 cleanup pending、后续 list read 重试成功、原始诊断稳定及 child ownership 最终清空；未新增测试文件。
+- [ ] 本地精确同步 `c520a3ae173e8c9536935aa605907265202b748d` 后执行 Table.ColumnValues / NestedTableList / ExpandListColumn 生命周期专项测试。
+- [ ] 专项通过后执行 ExpandListColumn 与 NestedJoin/ExpandTable 组合测试、`go test ./runtime`，最后执行完整非 CI `go test ./... -json -timeout=300s`；CI 忽略。
+- Status: 已提交针对确定缺陷的生产修复及同文件回归测试；未执行 gofmt/Go 测试，验证仍待本地完成。
