@@ -571,7 +571,7 @@ func NewTable(columns []TableColumn, rows []Value) (*Table, error) {
 
 // newTableWithContext validates and normalizes rows using the caller's shared
 // evaluation context so nested type checks cannot escape cancellation or budgets.
-func newTableWithContext(columns []TableColumn, rows []Value, context *EvaluationContext) (_ *Table, resultErr error) {
+func newTableWithContext(columns []TableColumn, rows []Value, context *EvaluationContext, deferredTypeValidationColumns ...string) (_ *Table, resultErr error) {
 	if context == nil {
 		context = NewEvaluationContext()
 	}
@@ -625,16 +625,45 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 		}
 	}
 
+	// Some operators publish a fully typed schema while deliberately deferring
+	// validation of a nested payload until it is consumed. Keep the complete
+	// schema in the retained table and account for it above, but validate rows
+	// against a shallow schema view with only those payload types omitted.
+	validationColumns := columnCopy
+	var validationSchemaBytes int64
+	if len(deferredTypeValidationColumns) > 0 {
+		if int64(len(columnCopy)) > int64(^uint64(0)>>1)/24 {
+			return nil, fmt.Errorf("Table constructor deferred validation schema size overflow")
+		}
+		validationSchemaBytes = int64(len(columnCopy)) * 24
+		if err := reservation.Reserve(validationSchemaBytes); err != nil {
+			return nil, fmt.Errorf("Table constructor deferred validation schema: %w", err)
+		}
+		validationColumns = append([]TableColumn(nil), columnCopy...)
+		for _, name := range deferredTypeValidationColumns {
+			index, exists := indexes[name]
+			if !exists {
+				return nil, fmt.Errorf("Table constructor deferred validation column %q does not exist", name)
+			}
+			validationColumns[index].Type = nil
+		}
+	}
+
 	rowCopy := make([]Value, len(rows))
 	for rowIndex, row := range rows {
 		if err := context.HostContext().Err(); err != nil {
 			return nil, fmt.Errorf("table row %d: %w", rowIndex, err)
 		}
-		normalized, normalizeErr := normalizeTableRowWithIndexes(columnCopy, indexes, row, rowIndex, context, reservation)
+		normalized, normalizeErr := normalizeTableRowWithIndexes(validationColumns, indexes, row, rowIndex, context, reservation)
 		if normalizeErr != nil {
 			return nil, normalizeErr
 		}
 		rowCopy[rowIndex] = normalized
+	}
+	if validationSchemaBytes > 0 {
+		if err := reservation.ReleaseBytes(validationSchemaBytes); err != nil {
+			return nil, fmt.Errorf("Table constructor deferred validation schema release: %w", err)
+		}
 	}
 	reservation.Detach()
 	published = true
@@ -1341,12 +1370,8 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	// and force unrelated lazy payload fields during NestedJoin itself. Keep
 	// the structural type in the published schema, but defer its value check
 	// until a consumer actually reads or expands the nested table.
-	nestedColumnIndex := len(columns) - 1
-	columns[nestedColumnIndex].Type = nil
-	result, resultErr = newTableWithContext(columns, outputRows, context)
-	columns[nestedColumnIndex].Type = &nestedType
+	result, resultErr = newTableWithContext(columns, outputRows, context, newColumn)
 	if resultErr != nil { return nil, resultErr }
-	result.columns[nestedColumnIndex].Type = &nestedType
 
 	// NestedJoin is an eager, blocking operator, but it still participates in
 	// the table plan graph. Preserve both inputs so downstream expansion can
