@@ -2808,3 +2808,8 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - Status: 2/4 checkpoints complete (50%); 测试 fixture 计数缺陷已修正并提交，尚未执行 Go 测试，不能宣称通过。CI 结果忽略。
 
 - 后续静态复核：`NewListIterator` 为每个 cursor 单独创建 `ListIterator`，只复制共享不可变 `Value` 引用；`ListIterator.Close` 仅将当前 cursor 的 `list/context` 清空并标记自身 closed，不调用或关闭 `listGenerator`。`Next` 通过共享 generator 的 memoized index 读取，因而测试中 idle cursor Close 不应影响 active cursor 的 index 0/1 生产。修正后的 callback 计数器覆盖两次真实 generator callback，与最终 `calls == 2` 断言一致。生产路径与修复后的测试契约相符，仍需执行专项和 race 验证。
+
+
+- 追加结论（Join → Group 88-byte handoff）：沿 `localGroupStreamingIterator` 的 `chargeCandidate` / `rechargeRetainedRows` / `clearActiveGroup` 路径核对后，Group 对 Join 输入行使用 `invokeTableIteratorNextOwned`，候选行成功计入 Group checkpoint 后通过 `releaseOwnedTableIteratorRow` 释放 child validating iterator 的 published-row reservation；该 release 会递归经过 validating wrapper 链。另一方面，公共 `grouped.Iterate().Next` 返回的最终 Group 输出行走非 owned publication 路径，外层 validating iterator 会将该输出的 normalized allocation reservation Detach 给调用方。该输出费用留在第二个 context 是正确的外部结果所有权，不等同于 Group checkpoint 泄漏；88 bytes 与该最终输出记录的 normalized allocation 相符。原测试在 `secondContext.BytesConsumed()==0` 的断言把“Group 内部 checkpoint 已释放”错误扩大成“公开返回给调用方的输出也必须不计费”。
+- 修正既有 `runtime/table_join_group_streaming_handoff_test.go`：不再要求第二 context 总余额归零；改为直接断言 Group 的 `retainedReservation` 已释放、Join 输入 validating wrapper 的 `publishedRowReservation` 已释放，并验证最终公开输出的 detached charge 在 EOF 与 Close 后保持不变。未修改生产代码、未新增测试文件。
+- 提交：`2c85df810e5784df0a5de48232b2287e3d77c1de`（`test(runtime): distinguish group checkpoint from published output charge`）。此结论来自静态控制流审阅，仍待在用户本地运行专项确认；没有 Go 执行结果。
