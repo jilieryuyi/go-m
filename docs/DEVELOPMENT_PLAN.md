@@ -7275,3 +7275,11 @@
 - [ ] Run TestSchemaProjectionClonesLineageOnceWithoutAliasing plus lazy projection/rename lineage and schema-order tests locally.
 - [ ] Run the two nested-list reservation-transfer tests after the ExpandTableColumn ownership change; then run the Runtime package and full suite locally. CI remains excluded.
 - Status: source fixes committed; no local post-fix tests executed or claimed passing.
+
+
+### P10-3211 Lazy Rename plan metadata and Select budget regression (2026-12-25)
+
+- [x] Restore the explicit RenameColumns plan operation/details/source node in RenameColumnsLazy so context-aware and direct lazy rename APIs expose the same plan identity as eager RenameColumns.
+- [ ] Trace TestLazyColumnAdaptersReleaseTemporaryInputSnapshot/select: constructor currently leaves 48 bytes (output schema) while the test expects 352 bytes (output plus row-validation charges). Do not add a guessed fixed reservation; identify the exact missing row/snapshot owner and its transfer boundary first.
+- [ ] Run the two Rename plan tests and the Select adapter budget test locally, then the Runtime package and full suite. CI remains excluded.
+- Status: Rename plan metadata fix committed; Select budget regression remains open; no local post-fix test execution is available or claimed.
