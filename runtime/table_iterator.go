@@ -806,7 +806,9 @@ func (it *filterTableIterator) finish(err error) error {
 	it.terminalErr = err
 	return it.Close()
 }
-func (it *filterTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil }
+func (it *filterTableIterator) tableIteratorCleanupPending() bool {
+	return it.inner != nil || it.pendingCallbackArgumentCharged
+}
 
 func (it *filterTableIterator) Close() error {
 	if !it.closed {
