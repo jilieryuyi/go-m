@@ -2523,3 +2523,11 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - 在既有 runtime/table_expand_table_column_nested_eof_cleanup_test.go 增加 TestExpandWrappersKeepNestedNextCleanupFailureRetryable，分别覆盖 ExpandListColumn → ExpandTableColumn → child 与 ExpandTableColumn → ExpandListColumn → child 两种 Next 错误传播方向。
 - child Next 返回 cleanup-only 错误且标记 cleanup pending；前两次 child Close 均失败并保持 pending，验证两层 wrapper 均不把错误升级为 terminalErr，且仍保留完整 child 句柄链；显式再次 Close 后第三次 child Close 成功，逐层释放。
 - 复用已有测试文件，无新增文件。该用例聚焦 Next 返回 cleanup-only 错误后的多层传播和重复失败恢复；本地 gofmt/Go 测试尚未执行，状态待验证。
+
+### P10-3276 follow-up — three-layer nested Next cleanup retry（2026-12-25）
+
+- 对照 ExpandListColumn.Next 与 ExpandTableColumn.Next 的 child-error 分支，发现 ExpandListColumn 已识别 child cleanup-pending 并走 finishCleanup，但 ExpandTableColumn 的 nested-child 分支遗漏了同样判断；nested child 在 EOF 清理失败时会被错误提升为 terminal evaluation error。
+- 修复 ExpandTableColumn：当 nested child 返回非 transient 错误且仍报告 cleanup pending 时，走 finishCleanup，保留 cleanup diagnostic、避免写入 terminalErr，并保留 child 句柄供后续 Close 重试。
+- 在既有 runtime/table_expand_table_column_nested_eof_cleanup_test.go 增加 TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable，覆盖 ExpandListColumn → ExpandTableColumn → leaf 三层传播；断言 leaf Next 只调用一次、前两次 Close 失败期间两层 wrapper 均不 terminalize 且保留 ownership，第三次 Close 成功后逐层 detach。
+- 复用既有测试文件，无新增文件。已提交生产修复和回归测试；未执行本地 gofmt/Go 测试，不能据此宣称测试通过；CI 结果忽略。
+- P10-3276 的设计覆盖仍为 4/4（100%）；该项状态为代码与回归用例已提交、待本地验证。
