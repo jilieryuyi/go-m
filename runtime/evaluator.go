@@ -946,12 +946,13 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				if err != nil {
 					pair.leftTableIterator = leftIterator
 					closeErr := closeValueEqualityPairTableIterators(pair, &state.cleanupErr)
-					// A permanent factory failure combined with incomplete cursor
-					// cleanup is terminal: the caller has already observed both
-					// diagnostics, so a later successful Close must not restart
-					// either factory or turn this comparison into a success.
-					// Transient factory failures remain resumable after cleanup.
-					if closeErr != nil && !isTransientEvaluationError(err) {
+					// Any factory failure combined with incomplete cursor cleanup
+					// is terminal for this comparison: the caller has already
+					// observed the failed attempt and retained resource ownership.
+					// Even if the factory error is otherwise retryable, resuming
+					// after cleanup would restart work and erase the cleanup
+					// diagnostic already returned to the caller.
+					if closeErr != nil {
 						state.terminalErr = errors.Join(err, closeErr)
 					}
 					return false, errors.Join(err, closeErr)
