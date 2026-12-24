@@ -4429,3 +4429,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Verified the current Nested List context-transfer and early-close contracts retain 112 bytes per emitted two-column output row (64 + 2×24), with zero bytes in the EOF context. The earlier 72-byte baseline and resulting 40-byte delta do not match current main's assertions.
 - No speculative production change. Existing owner diagnostics remain in the colocated tests; no new test file. Local Go tests were not run; CI ignored.
 - Next: obtain the user's local checkout SHA and current focused-test output. If current-main focused tests still fail, use the printed owner diagnostics before changing reservation ownership.
+
+
+## 2026-12-25 continuation — P10-3256 Lineage and MatchingRows regressions
+
+- Fixed TableLineageGraph validation to reject empty segments in node and edge SourcePath values while preserving nil/empty paths. The prior comment explicitly treated empty segments as valid, contradicting the existing regression contract.
+- Fixed unary MatchingRows lookup-key selection to read the current rule's old row. The prior ruleIndex-1 expression panicked on the first rule (index -1), explaining both the cancellation-resume and lookup-selector-error failures.
+- Reused all three existing focused regressions; no test file added and no expectation weakened.
+- Source commits: 7d7048c (lineage path validation), 61aa68d (MatchingRows current-rule row).
+- Local Go tests not run through GitHub file APIs; no pass claimed. CI ignored. Awaiting local focused verification.
