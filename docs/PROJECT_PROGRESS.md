@@ -2107,3 +2107,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - No source fix or test pass is claimed in this entry. The prior tests are retained and their behavioral assertions remain required.
 - Local Go execution is unavailable in this session because the shell cannot resolve GitHub to obtain a checkout. CI is ignored.
 - P10-3184R: failure triage 3/3 (100%); verified implementation 0/3; exact-HEAD Go verification 0/4 (0%).
+
+
+## 2026-12-25 — P10-3185 TransformRows cancellation and cleanup follow-up
+
+- Added a new tracked work item from the latest user-supplied local run (346 failing tests; latest three all TransformRows): cancellation threshold currently trips before source Next; pending source cleanup is attempted twice on the first terminal read; concurrent cleanup retry leaks a recovered attempt-local close error to a second reader.
+- Kept the existing TransformRows test files as the canonical locations; no additional test file created. No speculative production patch or passing test claim.
+- Local Go execution is unavailable in this GitHub-only session; CI results are ignored.
+- P10-3185: triage 3/3 (100%); verified fixes 0/3; exact-HEAD local Go verification 0/5 (0%).
