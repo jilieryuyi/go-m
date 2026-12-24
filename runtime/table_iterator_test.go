@@ -6603,8 +6603,9 @@ func TestTableRecordsListStateContainsIteratorClosePanic(t *testing.T) {
 	if source.closeCalls != 1 {
 		t.Fatalf("source Close calls=%d, want 1", source.closeCalls)
 	}
-	if repeated := state.closeIterator(); repeated != nil {
-		t.Fatalf("repeated closeIterator error=%v, want nil", repeated)
+	if repeated := state.closeIterator(); repeated == nil ||
+		!strings.Contains(repeated.Error(), "table iterator Close panicked: source close exploded") {
+		t.Fatalf("repeated closeIterator error=%v, want cached close panic diagnostic", repeated)
 	}
 	if source.closeCalls != 1 {
 		t.Fatalf("source Close calls after repeat=%d, want 1", source.closeCalls)
