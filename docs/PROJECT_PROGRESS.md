@@ -2465,3 +2465,10 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - 未新增测试文件；复用现有 M-source pipeline 测试模块。
 - 测试已提交，尚未执行 gofmt 或本地 Go 测试；不以 CI 结果作为验收依据。
 - P10-3276：1/3（33%）；待执行目标测试、检查失败并按实际结果修复，再完成 Runtime 相关验证。
+
+### P10-3276 follow-up — ExpandListColumn fresh-context item retry（2026-12-25）
+
+- 在既有 `runtime/table_expand_list_column_lifecycle_test.go` 增加 `TestExpandListColumnRetriesTransientItemFailureWithFreshContext`：列表生成器首次返回 `ErrEvaluationByteLimit`，随后使用新的 EvaluationContext 重试并产出原列表项。
+- 验证 transient failure 不关闭 iterator、不丢失 list cursor/pending row/upstream owner，也不提前释放 owner；恢复后生成器只重试一次、上游不重复 Next，source row owner 仅释放一次。
+- 复用现有 ExpandList 生命周期测试文件，没有新增测试文件；本轮静态检查未发现需要同步修改的生产代码缺陷。
+- P10-3276：2/3（67%）；测试已提交但尚未执行 gofmt/Go 测试，待本地验证并完成组合链路验收。
