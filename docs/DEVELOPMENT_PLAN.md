@@ -1,3 +1,14 @@
+### P10-3257 NestedJoin 外连接嵌套字段可空类型与 Nested List 残留预算继续追踪 (2026-12-25)
+
+- [x] 根据 `TestNestedJoinPreservesNestedRowSchemaForZeroRowInputs/full_outer` 核对 `Table.NestedJoin` 的 schema 规则：LeftOuter/FullOuter 的嵌套右侧字段必须提升为 nullable，因为左侧未匹配行可对应空/合成 NULL 记录；字段的 `Optional` 属性仍独立保留。
+- [x] 修正既有 `runtime/table_nested_join_zero_row_schema_test.go` 的 optionalText 断言：LeftOuter/FullOuter 期望 `semantic.NullableType(textType)` 且 `Optional=true`，Inner/RightOuter/Anti 仍期望原始 text 类型；不修改生产 schema 语义、不新增测试文件。
+- [x] 对照 `runtime/table_expand_list_column.go`：ListIterator 的 `Close` 只清除 cursor 引用，不持有 byte reservation；ExpandList `clearPending` 会尝试释放 source row owner，并由 iterator Close 释放 working set 与 child。40-byte 残留不能归因于 ListIterator generator cache。
+- [x] 对照 `runtime/table_expand_table_column.go` 与 `runtime/table_iterator.go`：ExpandTable Close 分别释放 pending row owner、working set、nested/outer child；validating iterator Close 释放 published/pending row 与 schema index reservation。当前测试诊断覆盖四个 validating owner，但尚未找到未归属的 40-byte token。
+- [ ] 在既有 `runtime/table_nested_list_reservation_transfer_test.go` 增加更完整的 owner 追踪：输出 nested/outer validators 的 token context 与 bytes，并检查 ExpandTable/ExpandList Close 前后的 token 变化；特别区分 output row reservation 与 schema snapshot/constructor reservation。
+- [ ] 沿 `NewLazyTable`、`reserveLazyProjectionSchema`、`Table.Iterate` 及 iterator factory 的 schema 预留转移路径查找 40-byte 来源；避免将 40-byte 总差额直接等同于某个 64-byte/128-byte schema index token。
+- [ ] 在可用本地 Go 工作树运行 NestedJoin zero-row schema 专项、Nested List reservation-transfer/early-close 专项；再执行 Runtime 与 `go test ./... -json -timeout=300s`。忽略 CI 结果。
+- Status: 4/7 checkpoints complete (57%); NestedJoin schema 测试断言已按 outer-join nullable 语义修正并提交；Nested List 40-byte owner 尚未定位，未修改资源释放生产代码。
+
 ### P10-3256 NestedJoin 复合 comparer Inner 语义隔离验证 (2026-12-25)
 
 - [x] 核对 `runtime/stdlib.go`：`Table.NestedJoin` 声明参数顺序为 table1/key1/table2/key2/newColumnName/joinKind/keyEqualityComparers，JoinKind 从 `a[5]` 读取、comparer 从 `a[6]` 读取；`JoinKind.Inner` 在标准库模块中绑定为 `NumberFromInt64(int64(JoinKindInner))`。
