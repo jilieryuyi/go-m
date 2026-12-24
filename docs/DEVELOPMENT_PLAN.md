@@ -6343,3 +6343,11 @@
 - [x] On the first EOF cleanup failure, mark the Combine iterator logically closed, preserve the child ownership and pending diagnostic, release schema/table references, and return without an implicit second child Close. Subsequent explicit Close calls each perform exactly one cleanup attempt.
 - [ ] Include `TestTableCombineEOFRetriesRetryableChildCloseBeforeTerminalizing` in the verification matrix. Its report started at 2026-12-24 09:56:21 +08:00, before the production fix commit at 2026-12-25 00:01:37 +08:00; rerun against the fixed HEAD together with the focused EOF cleanup retry test, adjacent Combine lifecycle/closed-next tests, Runtime package tests, and gofmt/vet/race checks. CI ignored.
 - Status: diagnosis 1/1 (100%); production correction 1/1 (100%); Go verification 0/4. No test pass claimed.
+
+
+## P10-3104 — Table.Combine explicit Close test respects lazy input opening (2026-12-25)
+
+- [x] Trace `TestTableCombineExplicitCloseReleasesAndReplaysFailure`: it called `Close()` immediately after `Iterate()`, before the lazy Combine iterator had opened any input. A clean nil result is correct when no child iterator is owned; the fixture's `closeErr` was therefore unreachable.
+- [x] Reuse `runtime/table_combine_lifecycle_test.go`. Retrieve the existing Combine iterator through the public wrapper and install the already-open test child before explicit Close, matching the neighboring ownership-injection lifecycle tests. Preserve the first-close error, repeated Next diagnostic replay, repeated Close replay, and exactly-once child close assertions. No production change and no new test file.
+- [ ] Run the focused explicit-Close test, adjacent Combine close/EOF/pending-cleanup tests, Runtime package tests, gofmt, vet and race checks on the resulting exact main SHA. CI ignored.
+- Status: diagnosis 1/1 (100%); test-fixture correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
