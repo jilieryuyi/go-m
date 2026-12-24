@@ -7357,3 +7357,9 @@
 - [ ] Run the focused composition test on the exact current main HEAD and use the stage deltas to identify which iterator first retains the 1,856 bytes. Preserve all cleanup errors and owner handles; do not add a global refund or guessed byte adjustment.
 - [ ] After root-cause confirmation, add the narrow retry-safe fix in the existing implementation/test files, then run the focused Expand/Unpivot/Combine EOF and close-retry tests, Runtime package, and full suite locally. CI remains ignored.
 - Status: static ownership trace 3/3; diagnostic instrumentation committed; normal-path source localization 0/1; production correction 0/1; focused local tests 0/1; Runtime/full suite 0/2. No local Go tests executed or claimed passing.
+### P10-3219 repair lazy projection budget assertion arity (2026-12-25)
+
+- [x] Trace the reported compile error to the Rename/Select branch in `runtime/table_projection_context_test.go`: it called `assertOnlyOutputTableBudget` with four arguments while the shared helper requires `(t, context, source, result, operation)`.
+- [x] Pass the source table to the shared helper for Rename/Select as well as Remove. This restores the common helper contract while the separate `sourceOpened == false` assertion continues to verify that lazy Rename/Select do not open the source iterator during construction.
+- [ ] Run `go test ./runtime -count=1 -parallel=1 -run '^TestLazyColumnAdaptersReleaseTemporaryInputSnapshot$' -timeout=120s` on the latest main, then rerun the Expand → Unpivot → Combine diagnostic test.
+- Status: compile-error source fix committed; local focused tests 0/2; Runtime/full suite 0/2. No local Go tests executed or claimed passing; CI ignored.
