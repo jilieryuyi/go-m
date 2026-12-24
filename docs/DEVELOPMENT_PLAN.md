@@ -5999,3 +5999,12 @@
 - Status: diagnosis 1/1 (100%); implementation 1/1 (100%); focused/package verification 0/3. GitHub-only editing session; Go tests were not executed and no pass is claimed. Implementation committed on main as 0a59257905ff9877fafab8df7f52eeba32db0e42.
 
 - [x] Corrected the same regression's per-field expected-value assertion: the id and label checks now compare against their own expected strings (previously both compared against the label value), so the retry test validates both output fields accurately. Test-only follow-up commit: 80881b28a8199ae03e50aef5827e77053e371e4c.
+
+
+## P10-3055 — Shared lease claim regression fixture history (2026-12-24)
+
+- [x] Trace the failing snapshot validation to the synthetic `alpha-expired` running task in `TestSharedLeaseClaimUsesIndexedExpiredThenReadyCandidates`.
+- [x] Initialize `StartedAt` for the synthetic prior attempt. Running task snapshots require `Attempt > 0`, non-nil `StartedAt`, and nil `FinishedAt`; the fixture had the attempt and lease metadata but omitted its start timestamp.
+- [x] Preserve strict snapshot validation and the shared-store behavior that skips an expired local candidate while another executor holds its authoritative lease, then claims the ready candidate.
+- [ ] Run the focused shared-lease test and neighboring lease/index tests, then Runtime package tests. CI ignored.
+- Status: diagnosis 1/1 (100%); fixture correction 1/1 (100%); Go verification 0/3. GitHub-only editing session; tests not executed and no pass is claimed. Test commit: e9fe0a5c65ae4937a27e34257aa22385146072e2.
