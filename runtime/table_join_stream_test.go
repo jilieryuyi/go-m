@@ -252,7 +252,8 @@ func TestStreamJoinProbeCandidateRetriesWithoutSkippingCandidate(t *testing.T) {
 			}
 			return Value{}, false, nil
 		},
-	}}
+	},
+	}
 	rightRow := mustRecord(t, RecordField{Name: "other", Value: rightKey})
 	source := &countingJoinIterator{rows: []Value{leftRow}}
 	iterator := &streamJoinIterator{
