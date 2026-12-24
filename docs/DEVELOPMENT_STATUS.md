@@ -4066,3 +4066,13 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Test commit: `2b187619870c4c767f00979b91cd1f63e8833f1f`. No production code changed, no assertion weakened, and no new test file added.
 - Local Go execution and gofmt/vet/race checks unavailable in this GitHub-only editing session; no test pass claimed. CI ignored.
 - P10-3137: diagnosis and regression-input correction complete; exact-HEAD verification pending.
+
+
+## 2026-12-25 — P10-3138 Snapshot exact-capacity test fixture validity
+
+- Failure: `TestTableSnapshotsUseExactBackingCapacity` failed during `NewTable` with `table row 0 is missing required column "b"`.
+- Root cause: the test declared required columns `a`, `b`, and `c`, but each of its three rows contained only one distinct field. The constructor correctly rejected the sparse fixture before snapshot methods were exercised.
+- Updated `runtime/table_snapshot_budget_test.go` to provide two complete records, each containing all three columns. Kept exact backing-capacity assertions unchanged. No production code changed and no new test file was added.
+- Test commit: `130fad4c7a048e55114e4b72e75805e0a2440769`.
+- Local Go execution and gofmt/vet/race checks unavailable in this GitHub-only editing session; no test pass claimed. CI ignored.
+- P10-3138: diagnosis and fixture correction complete; exact-HEAD verification pending.
