@@ -902,7 +902,10 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 			return
 		}
 		_ = it.Close()
-		it.terminalErr = errors.Join(primaryErr, it.closeErr)
+		it.terminalErr = primaryErr
+		if it.closeErr != nil {
+			it.terminalErr = errors.Join(primaryErr, it.closeErr)
+		}
 		aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, it.closeCleanupErr)
 		resultErr = cacheTableIteratorResult(&it.closedResultErr, aggregate)
 	}()
