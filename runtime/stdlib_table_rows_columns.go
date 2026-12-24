@@ -535,9 +535,14 @@ func tableColumnsFromArgument(value Value, ctx *EvaluationContext, reservation *
 	}
 	if length == 0 { return nil, 0, fmt.Errorf("%s schema must contain at least one column", function) }
 	if length > int64(int(^uint(0)>>1)) { return nil, 0, ErrListTooLarge }
+	stagingBytesBefore := reservation.Bytes()
 	if err := reservation.ReserveSchema(length, function+" schema staging"); err != nil {
 		return nil, 0, err
 	}
+	// Report the exact amount charged by ReserveSchema. Keep release accounting
+	// coupled to the reservation implementation rather than duplicating its
+	// per-column estimate in tableSchemaColumnBudgetBytes.
+	schemaStagingBytes := reservation.Bytes() - stagingBytesBefore
 	columns := make([]TableColumn, int(length))
 	for i := int64(0); i < length; i++ {
 		if err := ctx.HostContext().Err(); err != nil { return nil, 0, fmt.Errorf("%s column name %d: %w", function, i, err) }
@@ -552,5 +557,5 @@ func tableColumnsFromArgument(value Value, ctx *EvaluationContext, reservation *
 	}
 	// Read the schema list by index rather than materializing []Value and
 	// []string intermediates. Only the owned TableColumn staging is charged.
-	return columns, int64(len(columns)) * tableSchemaColumnBudgetBytes, nil
+	return columns, schemaStagingBytes, nil
 }
