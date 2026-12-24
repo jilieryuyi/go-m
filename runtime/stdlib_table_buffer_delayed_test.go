@@ -1871,3 +1871,69 @@ func TestTableBufferDelayedPlanSnapshotDoesNotRetainSourceTable(t *testing.T) {
 		t.Fatalf("mutating a returned Plan changed the stored snapshot: %+v", repeated.Children[0])
 	}
 }
+
+
+// delayedBufferCloseRetryIterator models a child whose first Close fails
+// while cleanup remains pending, then succeeds on the next attempt.
+type delayedBufferCloseRetryIterator struct {
+	closeCalls int
+	pending    bool
+}
+
+func (it *delayedBufferCloseRetryIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *delayedBufferCloseRetryIterator) Close() error {
+	it.closeCalls++
+	if it.closeCalls == 1 {
+		it.pending = true
+		return errors.New("temporary delayed-buffer child close failure")
+	}
+	it.pending = false
+	return nil
+}
+
+func (it *delayedBufferCloseRetryIterator) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+func TestTableBufferDelayedCloseRetriesPendingChildCleanup(t *testing.T) {
+	inner := &delayedBufferCloseRetryIterator{}
+	reader := &delayedBufferIterator{
+		state: newDelayedBufferState(),
+		inner: inner,
+	}
+
+	if err := reader.Close(); err == nil {
+		t.Fatal("first Close succeeded, want child cleanup failure")
+	}
+	if !reader.closed {
+		t.Fatal("reader remains open after Close attempt")
+	}
+	if reader.inner != inner {
+		t.Fatal("reader discarded child with pending cleanup")
+	}
+	if !reader.tableIteratorCleanupPending() {
+		t.Fatal("reader did not report pending child cleanup")
+	}
+
+	if err := reader.Close(); err != nil {
+		t.Fatalf("retry Close: %v", err)
+	}
+	if reader.inner != nil {
+		t.Fatal("reader retained child after successful cleanup retry")
+	}
+	if reader.tableIteratorCleanupPending() {
+		t.Fatal("reader still reports pending cleanup after successful retry")
+	}
+	if inner.closeCalls != 2 {
+		t.Fatalf("child Close calls=%d, want 2", inner.closeCalls)
+	}
+	if err := reader.Close(); err != nil {
+		t.Fatalf("repeated Close after cleanup: %v", err)
+	}
+	if inner.closeCalls != 2 {
+		t.Fatalf("repeated Close invoked child again: calls=%d, want 2", inner.closeCalls)
+	}
+}
