@@ -8005,3 +8005,16 @@
 - [ ] 本地同步 main 精确 SHA 后执行两个 Table.ColumnList cleanup retry regressions、其余 TestTableColumnList*、NestedTableList reservation handoff 与 ExpandListColumn cancellation/EOF/Close 专项。
 - [ ] focused 通过后执行 go test ./runtime 和完整非 CI go test ./... -json -timeout=300s；忽略 CI。
 - Status: 确定状态机缺陷已修复并提交回归测试；未运行 gofmt/Go 测试，验证待本地完成。
+
+
+### P10-3272 Three-level ListGenerator / Table.ColumnValues owned-row handoff (2026-12-25)
+
+- [x] 审查三层 ListGenerator 的逐层 byte-budget handoff：内层 cache 已发布、中层 pending、外层 pending 时，各新 EvaluationContext 只承担本层 cache admission，不重复执行已提交的内/中层 producer。
+- [x] 审查三层取消边界：外层 owner 在中层 cache 已提交后取消时，内层与中层 cache 保持提交状态，只有外层 callback 在后续请求重试；既有 TestThreeLevelListGeneratorCanceledOuterOwnerPreservesCommittedMiddleCache 覆盖此边界。
+- [x] 审查 nested transient failure、共享 generator 的 prefix/cache 读取与 ListIterator 独立 cursor；已有专项测试覆盖三层预算 handoff、transient error retry、独立 cursor 与并发 waiter。
+- [x] 发现 Table.ColumnValues 所有权缺陷：普通 Next 读取绕过 owned-row publication contract；正常列值读取和缓存前缀重放都未显式释放 validating iterator 发布的 row reservation。
+- [x] 修复为 owned Next + release：当前行提取目标字段后释放 published-row reservation；恢复时重放缓存前缀也逐行 owned-read 并释放，不推进 ColumnValues 的公开 index，直到当前值读取和释放完成。
+- [x] 在既有 runtime/table_column_list_lifecycle_test.go 增加 TestTableColumnListReleasesOwnedRowsAfterColumnRead 与 TestTableColumnListReleasesOwnedRowsWhileReplayingCachedPrefix，验证正常读取和 prefix replay 的 owned Next/release 配对；未新增测试文件。
+- [ ] 本地精确同步当前 main SHA 后执行两个 owned-row regressions、全部 TestTableColumnList*、三层 ListGenerator budget/cancellation/transient 专项与 ExpandListColumn cancellation/EOF/Close 专项。
+- [ ] focused 通过后执行 go test ./runtime 和完整非 CI go test ./... -json -timeout=300s；忽略 CI。
+- Status: 发现的 owned-row reservation 缺口已修复并添加同文件回归；尚未运行 gofmt/Go 测试，验证待本地完成。
