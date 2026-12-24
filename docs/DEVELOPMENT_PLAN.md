@@ -6551,3 +6551,12 @@
 - [x] Reuse `runtime/table_stats_test.go`; preserve the assertions that Next reports both source and close errors and that close is invoked exactly once. No new test file or weakened assertion.
 - [ ] Run the focused stats error/close test, adjacent iterator stats and close lifecycle tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); statistics correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3127 — Correct the LeftOuter nested-loop oracle ordering (2026-12-25)
+
+- [x] Diagnose `TestTableJoinCompositeKeysMatchDeterministicNestedLoopOracle`: the production LeftOuter iterator emits rows in left-input order, but the oracle first appended all matched pairs and only afterward appended unmatched left rows. This incorrectly modeled LeftOuter as an inner-result prefix plus an unmatched-left tail; the failure at trial 2/kind 1 exposed that ordering mismatch.
+- [x] Build `leftPairs` in the per-left-row loop: append that row's right matches, or immediately append its single unmatched-left pair when no match exists. Keep `innerPairs`, `rightPairs`, and `leftAntiPairs` semantics unchanged.
+- [x] Reuse the deterministic nested-loop regression in `runtime/table_join_test.go`; preserve all row-count and pair-index assertions. No production behavior change, new test file, or weakened assertion.
+- [ ] Run the focused deterministic composite-key oracle test, adjacent Join kind/order and composite-key differential tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); oracle correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
