@@ -231,12 +231,8 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 	// A child may replay the same terminal Next error from its own Close.
 	// That is not a cleanup failure at this layer: Next already delivered it.
 	if it.terminalErr != nil {
-		if sameTableIteratorCloseCauses(it.closeErr, it.terminalErr) {
-			it.closeErr = nil
-		}
-		if sameTableIteratorCloseCauses(it.pendingChildErr, it.terminalErr) {
-			it.pendingChildErr = nil
-		}
+		it.closeErr = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
+		it.pendingChildErr = removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr)
 	}
 	// Retry the nested Distinct reservation refund without closing upstream twice.
 	resourceErr := it.distinct.releaseState()
@@ -475,12 +471,8 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 	// A child may replay the same terminal Next error from its own Close.
 	// That is not a cleanup failure at this layer: Next already delivered it.
 	if it.terminalErr != nil {
-		if sameTableIteratorCloseCauses(it.closeErr, it.terminalErr) {
-			it.closeErr = nil
-		}
-		if sameTableIteratorCloseCauses(it.pendingChildErr, it.terminalErr) {
-			it.pendingChildErr = nil
-		}
+		it.closeErr = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
+		it.pendingChildErr = removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr)
 	}
 	// Retry the nested Distinct reservation refund without closing upstream twice.
 	resourceErr := it.distinct.releaseState()
