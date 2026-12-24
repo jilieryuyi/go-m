@@ -115,6 +115,7 @@ type lastNTableIterator struct {
 	terminalErr error
 	context *EvaluationContext
 	retainedBytes int64
+	retryableNextErr bool
 }
 
 func (it *lastNTableIterator) load(context *EvaluationContext) error {
@@ -158,7 +159,13 @@ func (it *lastNTableIterator) load(context *EvaluationContext) error {
 		if !ok { break }
 		if len(it.rows) < it.count {
 			if err := context.consumeBytes(24); err != nil {
-				if isTransientEvaluationError(err) { return err }
+				// A caller byte-budget rejection does not invalidate rows already
+				// retained in the ring. Keep their reservation and source iterator
+				// alive so a later context with sufficient capacity can resume.
+				if isTransientEvaluationError(err) || errors.Is(err, ErrEvaluationByteLimit) {
+					it.retryableNextErr = true
+					return err
+				}
 				it.terminalErr = fmt.Errorf("Table.LastN row %d buffer: %w", rowIndex, err)
 				break
 			}
@@ -201,6 +208,7 @@ func (it *lastNTableIterator) releaseRows() {
 }
 
 func (it *lastNTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	it.retryableNextErr = false
 	if it.closed {
 		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
 		return Value{}, false, it.closeErr
@@ -252,6 +260,13 @@ func (it *lastNTableIterator) Close() error {
 // output boundary would allocate a second schema index while the bounded ring
 // is still retained, needlessly charging the same immutable schema twice.
 func (it *lastNTableIterator) tableRowsAlreadyNormalized() {}
+
+// tableIteratorNextErrorIsRetryable preserves the ring after a caller's byte
+// budget rejects another retained slot. The outer validating wrapper must not
+// terminalize and close this iterator for that retryable admission failure.
+func (it *lastNTableIterator) tableIteratorNextErrorIsRetryable() bool {
+	return it.retryableNextErr
+}
 
 // SliceRowsLazy returns a repeatable lazy window over the table. offset rows
 // are discarded and, when limit is non-negative, at most limit rows are
