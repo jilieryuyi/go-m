@@ -10,23 +10,27 @@ func TestTransformColumnsIteratorPropagatesWorkingSetReleaseFailure(t *testing.T
 	row := mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(1)})
 	secondRow := mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(2)})
 	context := NewEvaluationContextWithLimits(nil, 10, 4096)
+	mismatchedOwner := NewEvaluationContextWithLimits(nil, 10, 4096)
 	callbackCalls := 0
+	var iterator *transformColumnsTableIterator
 	transform := FunctionValue(&NativeFunction{
 		Name:       "CorruptWorkingSetAccounting",
 		Parameters: []NativeParameter{{Name: "value"}},
 		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
 			callbackCalls++
 			// Next reserves 64 bytes for its row working set before invoking
-			// this callback. Corrupt that owning context's aggregate ledger,
-			// rather than the callback's scoped child budget, so the working-set
-			// owner's subsequent refund must report the inconsistency.
-			if callbackCalls == 1 && !context.releaseBytes(64) {
-				return Value{}, ErrEvaluationByteLimit
+			// this callback. Redirect that exact token to an empty owner to model
+			// a lost owner ledger. The pending output reservation is charged
+			// separately to context and must not mask this cleanup failure.
+			if callbackCalls == 1 {
+				iterator.workingSet.reservation.mu.Lock()
+				iterator.workingSet.reservation.context = mismatchedOwner
+				iterator.workingSet.reservation.mu.Unlock()
 			}
 			return args[0], nil
 		},
 	})
-	iterator := &transformColumnsTableIterator{
+	iterator = &transformColumnsTableIterator{
 		inner: &sliceTableIterator{rows: []Value{row, secondRow}},
 		operations: map[string]TableColumnTransform{
 			"value": {Column: "value", Function: transform},
@@ -53,8 +57,11 @@ func TestTransformColumnsIteratorPropagatesWorkingSetReleaseFailure(t *testing.T
 	}
 	// Repair the aggregate ledger and retry the same owner. The pending result
 	// must be published without invoking the transformation callback again.
+	iterator.workingSet.reservation.mu.Lock()
+	iterator.workingSet.reservation.context = context
+	iterator.workingSet.reservation.mu.Unlock()
 	if err := context.consumeBytes(64); err != nil {
-		t.Fatalf("repair aggregate ledger: %v", err)
+		t.Fatalf("restore working-set owner balance: %v", err)
 	}
 	value, ok, err = iterator.Next(context)
 	if err != nil || !ok {
@@ -63,6 +70,12 @@ func TestTransformColumnsIteratorPropagatesWorkingSetReleaseFailure(t *testing.T
 	firstValue, found := value.Field("value")
 	if !found || firstValue.String() != "1" {
 		t.Fatalf("recovered first row value=%v found=%t, want 1", firstValue, found)
+	}
+	// This direct iterator test has no validating wrapper to adopt the
+	// returned record's retained allocation, so release the caller-owned
+	// output charge after inspecting the row.
+	if !context.releaseBytes(256) {
+		t.Fatal("failed to release first returned record allocation")
 	}
 	if iterator.workingSet != nil {
 		t.Fatal("working-set owner remains after successful retry")
@@ -77,6 +90,9 @@ func TestTransformColumnsIteratorPropagatesWorkingSetReleaseFailure(t *testing.T
 	secondValue, found := value.Field("value")
 	if !found || secondValue.String() != "2" {
 		t.Fatalf("second row value=%v found=%t, want 2", secondValue, found)
+	}
+	if !context.releaseBytes(256) {
+		t.Fatal("failed to release second returned record allocation")
 	}
 	if callbackCalls != 2 {
 		t.Fatalf("transform callback calls after next row=%d, want 2", callbackCalls)
