@@ -148,7 +148,10 @@ func TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches(t *te
 	}{
 		"undersized": {undersized, 0},
 		"canceled":   {canceledOwner, normalizedSourceRowBytes - sourceSchemaIndexBytes},
-		"retry":      {retryOwner, 520},
+		// EOF closes the outer validating iterator too, releasing its
+		// two-column schema lookup index from the retry context. The output
+		// row remains retained, while the temporary 128-byte index does not.
+		"retry":      {retryOwner, 520 - sourceSchemaIndexBytes},
 		"final":      {finalOwner, 0},
 	} {
 		if got := tc.ctx.BytesConsumed(); got != tc.want {
