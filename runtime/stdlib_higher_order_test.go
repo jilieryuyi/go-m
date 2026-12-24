@@ -139,7 +139,9 @@ func TestTransformManyResumesOuterItemAfterCollectionBudgetFailure(t *testing.T)
 		t.Fatalf("first item error = %v, want row budget failure", err)
 	}
 
-	healthy := NewEvaluationContextWithLimits(nil, 10, 1024)
+	// The collection callback retains its one-argument tuple charge (384 bytes),
+	// and the result callback needs a two-argument tuple (768 bytes).
+	healthy := NewEvaluationContextWithLimits(nil, 10, 2048)
 	first, err := value.ListItem(healthy, 0)
 	if err != nil || first.String() != "11" {
 		t.Fatalf("retried first TransformMany item = %s, err=%v; want 11", first.String(), err)

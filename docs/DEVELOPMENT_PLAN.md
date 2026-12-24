@@ -6896,3 +6896,11 @@
 - [x] Preserve the scenario: first result succeeds, the next result callback exhausts the limited context, and a fresh context resumes the pending inner item without losing it.
 - [ ] Run the focused TransformMany inner/outer retry tests, nested adapter retry tests, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
 - Status: failure-path diagnosis 1/1 (100%); regression fixture correction 1/1 (100%); retry assertions preserved 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+## P10-3166 — TransformMany outer-item collection-budget retry byte allowance (2026-12-25)
+
+- [x] Trace the retry failure to the recovery context's 1,024-byte ceiling: the retained collection callback argument tuple consumes 384 bytes, while the two-argument result callback requires another 768 bytes (1,152 bytes total).
+- [x] Keep the production retry/ownership behavior unchanged; the regression specifically exercises a collection callback row-budget failure and should provide enough byte budget for both callback tuples on recovery.
+- [x] Raise only the healthy retry context's byte ceiling to 2,048 bytes and document the 384 + 768 byte accounting beside the assertion.
+- [ ] Run the focused outer/inner TransformMany retry tests, adjacent nested adapter retry tests, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
+- Status: byte-budget diagnosis 1/1 (100%); focused fixture correction 1/1 (100%); production behavior review 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
