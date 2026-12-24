@@ -7,6 +7,7 @@ import (
 	"math/rand"
 	"sync/atomic"
 	"testing"
+	"unsafe"
 
 	"github.com/jilieryuyi/go-m/parser"
 )
@@ -737,13 +738,14 @@ func TestRecordFromListChargesRetainedFieldAndThunkStorage(t *testing.T) {
 	// FromList also materializes the one-element name list through
 	// ListWithContext, which owns a Value-sized temporary slot (384 bytes).
 	// The operation's retained field/index/thunk reservation is 144 bytes.
-	allowed := NewEvaluationContextWithLimits(nil, 10, 528)
+	exactBudget := int64(144) + int64(unsafe.Sizeof(Value{}))
+	allowed := NewEvaluationContextWithLimits(nil, 10, exactBudget)
 	result, err := recordFromList(args, allowed)
 	if err != nil {
 		t.Fatalf("exact-budget FromList: %v", err)
 	}
-	if got := allowed.BytesConsumed(); got != 528 {
-		t.Fatalf("FromList consumed %d bytes, want 528", got)
+	if got := allowed.BytesConsumed(); got != exactBudget {
+		t.Fatalf("FromList consumed %d bytes, want %d", got, exactBudget)
 	}
 	if value, found, fieldErr := result.FieldWithContext("a", NewEvaluationContext()); fieldErr != nil || !found || value.String() != "7" {
 		t.Fatalf("FromList field = %v found=%v err=%v", value, found, fieldErr)
