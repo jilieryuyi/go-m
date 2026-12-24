@@ -178,6 +178,17 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 				}
 				it.pendingNestedOwner = nil
 			}
+			// The output row is detached from both input rows. Keep the
+			// immutable outer snapshot for subsequent nested rows, but release
+			// its upstream published-row reservation after the first output
+			// has captured the outer fields. Per-output working-set accounting
+			// covers each later copy of those fields.
+			if it.pendingOuterOwner != nil {
+				if releaseErr := releaseOwnedTableIteratorRow(it.pendingOuterOwner); releaseErr != nil {
+					return Value{}, false, fmt.Errorf("outer row reservation release: %w", releaseErr)
+				}
+				it.pendingOuterOwner = nil
+			}
 			return row, true, nil
 		}
 
