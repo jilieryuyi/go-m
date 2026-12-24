@@ -419,6 +419,12 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 			result = Value{}
 		})
 	}()
+	// Match the validating iterator's temporary schema lookup index as well
+	// as the detached deep schema clone. Both allocations happen before the
+	// source iterator is opened.
+	if err := staging.ReserveSchema(int64(len(table.columns)), "Table.ToList schema lookup"); err != nil {
+		return Value{}, err
+	}
 	if err := reserveTableColumnsSchema(staging, table.columns, "Table.ToList input schema snapshot"); err != nil {
 		return Value{}, err
 	}
