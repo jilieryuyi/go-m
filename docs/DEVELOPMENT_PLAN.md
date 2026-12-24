@@ -6667,3 +6667,13 @@
 - [x] Correct only the existing test's exact budget from 96 to 120 bytes per row and clarify the accounting comment. Preserve the no-detached-input-snapshot assertion and all runtime budget enforcement; no production code change or new test file.
 - [ ] Run the focused Sort budget test, adjacent Sort lazy-field/retry/stable-order tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); fixture correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3140 — Table.ToColumns temporary lazy-row reservation ownership (2026-12-25)
+
+- [x] Trace `TestTableToColumnsLazySourceBudgetsActualRetainedCapacity`: the expected retained output is 112 bytes for the outer list plus 4×2×24 = 192 bytes for the two inner columns' actual capacity, total 304 bytes.
+- [x] Identify the excess 336 bytes as three normalized lazy input rows retained by `validatingTableIterator` (112 bytes per row: row slot plus two field slots). ToColumns copies only each cell Value into its own output columns; the normalized row is temporary input and must not remain charged as retained output.
+- [x] Consume rows through `invokeTableIteratorNextOwned` and release each validating iterator's published row reservation immediately after extracting/appending its cells. Iterator Close remains the fallback owner on any early return, preserving cleanup/error propagation.
+- [x] Reuse the existing `runtime/stdlib_table_rows_columns_test.go` exact-capacity regression; no new test file and no expected-value relaxation.
+- [ ] Run focused ToColumns budget test, adjacent ToColumns/ToRows conversion and iterator retry/cleanup tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); production ownership correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
