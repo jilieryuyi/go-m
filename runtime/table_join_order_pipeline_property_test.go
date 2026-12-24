@@ -54,7 +54,7 @@ func TestBuildInnerJoinPipelineGeneratedPermutationEquivalence(t *testing.T) {
 
 	order := []int{0, 1, 2}
 	var expected [][]string
-	var lastJoinPipelineSnapshot TableExecutionStatsSnapshot
+	var joinPipelineSnapshots []TableExecutionStatsSnapshot
 	permutations := 0
 	var visit func(int)
 	visit = func(position int) {
@@ -93,7 +93,7 @@ func TestBuildInnerJoinPipelineGeneratedPermutationEquivalence(t *testing.T) {
 			if err := iterator.Close(); err != nil {
 				t.Fatalf("order %v close: %v", selectedOrder, err)
 			}
-			lastJoinPipelineSnapshot = stats.Snapshot()
+			joinPipelineSnapshots = append(joinPipelineSnapshots, stats.Snapshot())
 			sort.Slice(actual, func(i, j int) bool {
 				return strings.Join(actual[i], "|") < strings.Join(actual[j], "|")
 			})
@@ -116,7 +116,7 @@ func TestBuildInnerJoinPipelineGeneratedPermutationEquivalence(t *testing.T) {
 		t.Fatalf("executed %d relation orders, want 6", permutations)
 	}
 	if len(expected) != 9 {
-		t.Fatalf("result multiplicity = %d rows, want 9 (8 duplicate-key matches plus 1 distinct match); execution snapshot = %+v", len(expected), lastJoinPipelineSnapshot)
+		t.Fatalf("result multiplicity = %d rows, want 9 (8 duplicate-key matches plus 1 distinct match); per-order execution snapshots = %+v", len(expected), joinPipelineSnapshots)
 	}
 }
 
