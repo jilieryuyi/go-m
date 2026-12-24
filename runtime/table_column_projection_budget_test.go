@@ -58,3 +58,46 @@ func TestLazyProjectionReservationHelpersRejectOverflow(t *testing.T) {
 		t.Fatal("expected row size overflow")
 	}
 }
+
+
+func TestLazyRecordProjectionRefundsWorkingSetBeforeRetry(t *testing.T) {
+	row := mustRecord(t,
+		RecordField{Name: "id", Value: NumberFromInt64(1)},
+		RecordField{Name: "value", Value: TextValue("one")},
+	)
+	source, err := NewTable([]TableColumn{{Name: "id"}, {Name: "value"}}, []Value{row})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inner, err := source.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator := newLazyRecordProjectionIterator(inner, "test projection", 2, func(row Value, context *EvaluationContext) ([]RecordField, error) {
+		return row.FieldsWithContext(context)
+	})
+	defer iterator.Close()
+
+	// The transform's 64-byte base workspace fits, but the additional
+	// 72-byte row allocation does not. Both reservations belong to the
+	// iterator working set, so the failed attempt must refund the base charge.
+	first := NewEvaluationContextWithLimits(nil, 10, 64+71)
+	if _, ok, err := iterator.Next(first); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first Next = (ok=%t, err=%v), want transient byte-limit failure", ok, err)
+	}
+	if got := first.BytesConsumed(); got != 0 {
+		t.Fatalf("first context retained %d bytes after failed projection; want 0", got)
+	}
+
+	retry := NewEvaluationContextWithLimits(nil, 10, 4096)
+	got, ok, err := iterator.Next(retry)
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%t, err=%v), want pending projected row", ok, err)
+	}
+	if value, found, fieldErr := got.FieldWithContext("value", retry); fieldErr != nil || !found || value.String() != TextValue("one").String() {
+		t.Fatalf("retried projected field = %v found=%t err=%v; want one", value, found, fieldErr)
+	}
+	if _, ok, err := iterator.Next(retry); err != nil || ok {
+		t.Fatalf("post-retry Next = (ok=%t, err=%v), want clean exhaustion", ok, err)
+	}
+}
