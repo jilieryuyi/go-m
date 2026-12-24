@@ -51,21 +51,44 @@ func TestStandardLibraryGenerateAndTransformManyRejectInvalidResults(t *testing.
 
 func TestTransformManyResumesInnerItemAfterResultBudgetFailure(t *testing.T) {
 	env := NewEnvironment(nil)
-	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+	collection := &NativeFunction{
+		Name:       "Collection",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			// Return an already-materialized collection so this regression
+			// isolates result-callback row-budget failure rather than lazy
+			// collection-element thunk evaluation.
+			return ListValue(NumberFromInt64(10), NumberFromInt64(20)), nil
+		},
+	}
 	retry := &NativeFunction{
-		Name: "Retry",
+		Name:       "Retry",
 		Parameters: []NativeParameter{{Name: "value"}},
 		Contextual: func(arguments []Value, ctx *EvaluationContext) (Value, error) {
-			if err := ctx.consumeRows(1); err != nil { return Value{}, err }
+			if err := ctx.consumeRows(1); err != nil {
+				return Value{}, err
+			}
 			return arguments[0], nil
 		},
 	}
-	if err := env.Define("Retry", FunctionValue(retry)); err != nil { t.Fatal(err) }
+	if err := env.Define("Collection", FunctionValue(collection)); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.Define("Retry", FunctionValue(retry)); err != nil {
+		t.Fatal(err)
+	}
 
-	program, diagnostics := parser.Parse(`List.TransformMany({1}, each {10, 20}, (x, y) => Retry(y))`)
-	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	program, diagnostics := parser.Parse(`List.TransformMany({1}, each Collection(_), (x, y) => Retry(y))`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
 	value, err := NewEvaluator().Evaluate(program.Expression, env)
-	if err != nil { t.Fatalf("evaluate: %v", err) }
+	if err != nil {
+		t.Fatalf("evaluate: %v", err)
+	}
 
 	limited := NewEvaluationContextWithLimits(nil, 1, 1024)
 	first, err := value.ListItem(limited, 0)
