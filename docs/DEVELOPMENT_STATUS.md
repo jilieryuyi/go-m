@@ -4392,3 +4392,14 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 
 
 - Follow-up hardening: lazy SelectColumns now validates the requested columns before reserving output schema bytes, preventing a failed projection from retaining a charge. Commit: `ccbf2484a472b3bf88f61428c8caa2fd934b715a`.
+
+
+## 2026-12-25 continuation — P10-3247 Nested List early-Close owner diagnostics
+
+- Current main received two colocated-test commits: `080e508` adds a diagnostic snapshot to `TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations`; `d6eb878` removes unused diagnostic locals. The existing 112-byte caller-owned output expectation is unchanged and no new test file was created.
+- Static audit corrected a prior incorrect hypothesis: `retainedByteReservation.ReserveSchema(1)` charges 64 bytes, not 40. It cannot explain a 40-byte residual as previously assumed.
+- `ListIterator.Close` only drops its cursor references and does not close the shared `listGeneratorData`; the generator cache may outlive one cursor and must not be destroyed by a cursor-local cleanup path.
+- Rechecked the close chain: ExpandList clears its pending list cursor/row and closes its inner validating iterator; that wrapper closes ExpandTable; ExpandTable independently closes nested and outer iterators while retaining any child whose cleanup remains pending.
+- Added failure-only state reporting for every reachable validating reservation token, ExpandList/ExpandTable working sets, pending row owners, child attachment, and generator cache len/cap. This is intended to identify the actual 40-byte owner on the next local reproduction rather than guess at a release path.
+- Documentation commits: `b52ff99` (plan correction), `c13ae37` (progress entry). Current local Go execution remains unavailable in this GitHub-only session. No test pass or production fix is claimed; CI ignored.
+- P10-3247: diagnostic coverage 3/4 (75%); actual owner identification 0/1; production correction 0/1; local verification 0/1.
