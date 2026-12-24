@@ -4181,3 +4181,13 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Production commit: `33731ec3447d55330de554c6a45e432ae106b310`. Plan commit: `7a17e4f941cf2e5b844cac1b9da6ed9082b2c2f6`.
 - Local Go execution/gofmt/vet/race unavailable in this GitHub-only editing session; no passing result claimed. CI ignored.
 - P10-3174: diagnosis and production correction complete; exact-HEAD verification pending (3/8 checkpoints; 38%).
+
+
+### P10-3175 — LastN retained-buffer budget fixture declares normalized rows (2026-12-25)
+
+- Root cause: `TestTableLastNEnforcesRetainedBufferByteBudget` uses `lastNCountingIterator` to return immutable records constructed for the test schema, but the fixture omitted the existing `tableRowsAlreadyNormalized` marker. The source validator consequently tried to reserve its 64-byte schema lookup index before LastN could reserve and retain the expected 24-byte ring-buffer slot.
+- Updated the existing test helper in `runtime/table_window_lastn_test.go` to declare that its fixture rows are already normalized. The test continues to exercise partial-buffer retention, transfer to a retry EvaluationContext, output ordering, and release after draining; no production behavior or budget assertions were weakened.
+- Reviewed the other reported failures against existing main-branch changes: P10-3131 adds the LastN output normalization marker, and P10-3047 ensures RemoveLastN reads terminal EOF before asserting source closure. No duplicate changes were made.
+- Test fixture commit: `76e5647b745f5d02509301cda35b371a47b41a83`. Plan commit: `be8e27c434c2dbac12b448d906ce400e8c384070`.
+- Local Go execution/gofmt/vet/race unavailable in this GitHub-only editing session; no passing result claimed. CI ignored.
+- P10-3175: diagnosis, fixture correction, and adjacent-fix review complete; exact-HEAD verification pending (3/8 checkpoints; 38%).
