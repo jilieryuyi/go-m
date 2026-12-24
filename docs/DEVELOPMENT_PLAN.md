@@ -7443,6 +7443,14 @@
 - Status: Combine eager-list temporary materialization fix committed; owned output consumption and nested validating ownership regression committed; Rename/Select schema-only assertion correction committed; local focused tests 0/7; Runtime/full tests 0/2. The exact post-fix 1,856-byte outcome remains unverified until local execution.
 
 
+### P10-3227 Fused Close 后续 Next 语义与 owned-row 文本断言 (2026-12-25)
+
+- [x] 修复 Filter->Project->Distinct 两种融合 iterator：显式 Close 的清理诊断仍由 Close 返回并缓存；关闭后的 Next 不再重复播放 closeErr/pendingChildErr/resourceReleaseErr，而返回终止执行错误或干净耗尽。
+- [x] 修正嵌套 validating owned-row 回归断言：KindText 应使用 `Value.Text()` 比较原始文本；`Value.String()` 是诊断格式，会包含引号。
+- [x] 在组合管线资源测试中记录 Combine 前的即时预算基线，以及 EOF 后显式 Close 的预算值，辅助定位 864 bytes 残留发生在 EOF 清理还是显式 Close 清理。
+- [ ] 重新执行 `TestFusedPipelineCloseIsIdempotentAndReplaysError`、`TestValidatingIteratorPropagatesOwnedRowToNestedIterator` 与 `TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets`，根据实际 baseline/EOF/Close 三阶段数据定位 864 bytes。
+- Status: 两项确定性缺陷已修复并增加诊断日志；组合管线预算残留仍未定位，尚未执行 Go 测试。
+
 ### P10-3226 Expand/Unpivot/Combine owned-row 生命周期静态复核 (2026-12-25)
 
 - [x] 复核 ExpandListColumn：输入行通过 `invokeTableIteratorNextOwned` 获取；输出快照建立后释放输入行 owner；working set、ListIterator、待发布输出及 Close 重试均有明确清理路径。
