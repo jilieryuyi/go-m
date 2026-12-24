@@ -5414,3 +5414,13 @@
 - [ ] Run Runtime package tests and the requested full local test command with an appropriate package timeout; ignore CI results.
 - Status: ownership-boundary review 1/1 (100%); regression authored 1/1 (100%); focused and package/full-suite execution 0/2. Test pass is not claimed because repository-file editing does not execute Go tests.
 
+
+
+## P10-2994 — Validate Join snapshot predicate assignments (2026-12-24)
+
+- [x] Review the snapshot validator against the invariants enforced by BuildJoinOrderExecutionSteps: every physical Join stage must have at least one connecting predicate, predicate indexes must be non-negative, and each source predicate must be assigned to only one stage.
+- [x] Harden ValidateJoinOrderExecutionSnapshot to reject empty stage assignments, negative predicate indexes, and duplicate predicate indexes even when the supplied descriptor fingerprint is internally recomputed.
+- [x] Add TestValidateJoinOrderExecutionSnapshotRejectsMalformedPredicateAssignments to the existing runtime/table_join_order_pipeline_test.go; cover empty, negative, and duplicate assignments without adding a test file.
+- [ ] Run the focused malformed-assignment regression and adjacent Join descriptor/snapshot tests.
+- [ ] Run Runtime package tests and the requested full local suite; ignore all CI results.
+- Status: invariant review 1/1 (100%); production validation 1/1 (100%); regression authored 1/1 (100%); focused and package/full-suite execution 0/2. Test pass is not claimed because this GitHub editing session has no Go execution environment.
