@@ -389,6 +389,12 @@ func prepareMatchingRowRulesFromList(columns []TableColumn, entries Value, crite
 				oldRef = &entries.listGenerator.items[index]
 			}
 			entries.listGenerator.mu.Unlock()
+		} else {
+			// Static-list and replacement-pair rows are not addressable through
+			// the generated cache, so account for the escaped Value copy.
+			if err := reserveMatchingRowStorage(context, 1, unsafe.Sizeof(Value{}), "Table matching rows rule value reference"); err != nil {
+				return nil, err
+			}
 		}
 		var replacementRef *Value
 		if replace {
