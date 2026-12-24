@@ -142,7 +142,7 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 			} else {
 				var ok bool
 				var err error
-				row, ok, err = it.inner.Next(ctx)
+				row, ok, err = invokeTableIteratorNextOwned(it.inner, ctx)
 				if err == nil && ok { it.pendingRowOwner = it.inner }
 				if err != nil {
 					if isTransientEvaluationError(err) { return Value{}, false, err }
