@@ -1337,39 +1337,17 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 			}
 			continue
 		}
-		var nested *Table
-		var nestedErr error
-		if (kind == JoinKindLeftOuter || kind == JoinKindFullOuter) && len(matches) == 0 && len(rightMaterialized.rows) > 0 {
-			// An outer expansion must preserve its unmatched left row. Represent the
-			// nested side as one synthetic all-NULL row; the published nested
-			// schema below makes these fields nullable for expansion.
-			placeholderFields := make([]RecordField, len(rightMaterialized.columns))
-			validationColumns := cloneTableColumns(rightMaterialized.columns)
-			for columnIndex, column := range validationColumns {
-				placeholderFields[columnIndex] = RecordField{Name: column.Name, Value: NullValue()}
-				// Validate only the row shape here. The placeholder is an outer-
-				// join artifact, not a value from the right input's declared type.
-				validationColumns[columnIndex].Type = nil
-			}
-			placeholder, placeholderErr := RecordValue(placeholderFields...)
-			if placeholderErr != nil { return nil, placeholderErr }
-			nested, nestedErr = newTableWithContext(validationColumns, []Value{placeholder}, context)
-			if nestedErr != nil { return nil, nestedErr }
-			for columnIndex, column := range rightMaterialized.columns {
-				if column.Type != nil {
-					typeCopy := cloneType(*column.Type)
-					nested.columns[columnIndex].Type = &typeCopy
-					nested.columns[columnIndex].TypeName = typeCopy.String()
-				}
-			}
-		} else {
-			nestedRows := matches
-			if kind == JoinKindLeftAnti { nestedRows = nil }
-			restoredRows, restoreErr := nestedJoinRowsRestoreOptionalAbsence(rightMaterialized.columns, nestedRows, context)
-			if restoreErr != nil { return nil, restoreErr }
-			nested, nestedErr = newTableWithContext(rightMaterialized.columns, restoredRows, context)
-			if nestedErr != nil { return nil, nestedErr }
-		}
+		// NestedJoin keeps unmatched left rows with an empty nested table.
+		// Expanding that table therefore emits no right-side row; synthesizing
+		// an all-NULL right row here would turn NestedJoin into a flat outer
+		// join and change the established nested-table contract.
+		nestedRows := matches
+		if kind == JoinKindLeftAnti { nestedRows = nil }
+		restoredRows, restoreErr := nestedJoinRowsRestoreOptionalAbsence(rightMaterialized.columns, nestedRows, context)
+		if restoreErr != nil { return nil, restoreErr }
+		nested, nestedErr := newTableWithContext(rightMaterialized.columns, restoredRows, context)
+		if nestedErr != nil { return nil, nestedErr }
+
 		// The per-left-row match slice is temporary staging. Account for its
 		// capacity while it is live, then release that charge once the nested
 		// Table has adopted its own detached row storage.
