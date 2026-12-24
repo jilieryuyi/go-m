@@ -4559,3 +4559,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Fixed the transition: when Close leaves the child attached, the adapter becomes terminal and subsequent reads retry only Close. The source is neither reopened nor advanced. If Close completed and detached the child, the existing transient cached-prefix replay behavior remains.
 - Added TestTableColumnListDoesNotResumeReadWhileChildCleanupPending to the existing runtime/table_column_list_lifecycle_test.go. No new test file.
 - Regression source and production fix committed. Local gofmt and Go tests remain unrun; focused, runtime, and full non-CI verification are still required. CI ignored.
+
+
+## 2026-12-25 continuation — P10-3272 three-level list handoff and owned-row release
+
+- Audited three-level ListGenerator cache admission across fresh EvaluationContexts: already committed inner/middle cache entries are reused without re-running callbacks or charging their cache allocation again. Existing coverage includes the three-level budget handoff and cancellation after middle-cache publication.
+- Audited nested transient failures, independent ListIterator cursors, and shared-generator prefix replay; existing tests cover retry and concurrent waiter boundaries.
+- Found a concrete Table.ColumnValues ownership gap: it used ordinary Next rather than the owned-row contract. Both normal column extraction and cached-prefix replay could leave a validating iterator's published row reservation unreleased.
+- Fixed both paths to use owned Next and release each published row after extracting or skipping it. The current public index advances only after the requested row's field read and ownership release succeed.
+- Added TestTableColumnListReleasesOwnedRowsAfterColumnRead and TestTableColumnListReleasesOwnedRowsWhileReplayingCachedPrefix to the existing runtime/table_column_list_lifecycle_test.go. No new test file.
+- Production fix and regression tests are committed. Local gofmt and Go tests were not run; focused, runtime, and full non-CI verification remain required. CI ignored.
