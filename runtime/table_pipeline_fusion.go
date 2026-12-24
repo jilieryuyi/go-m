@@ -197,12 +197,14 @@ func (it *filterProjectDistinctTableIterator) fail(err error) error {
 }
 
 func (it *filterProjectDistinctTableIterator) closedNextResult(context *EvaluationContext) error {
-	// A permanent execution failure is terminal together with the cleanup
-	// diagnostics produced while handling it. Keep replaying that complete
-	// result; only an ordinary explicit Close turns subsequent Next calls into
-	// clean exhaustion.
+	// Preserve a cleanup failure observed while reaching EOF or during an
+	// explicit Close. A terminal execution failure is replayed together with
+	// that cleanup result, but is never itself reported by Close.
 	if it.terminalErr != nil {
 		return joinTableIteratorCloseErrors(it.terminalErr, it.closedResultErr)
+	}
+	if it.closedResultErr != nil {
+		return it.closedResultErr
 	}
 	if context != nil {
 		return context.HostContext().Err()
@@ -226,6 +228,16 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 
 	}
 	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	// A child may replay the same terminal Next error from its own Close.
+	// That is not a cleanup failure at this layer: Next already delivered it.
+	if it.terminalErr != nil {
+		if sameTableIteratorCloseCauses(it.closeErr, it.terminalErr) {
+			it.closeErr = nil
+		}
+		if sameTableIteratorCloseCauses(it.pendingChildErr, it.terminalErr) {
+			it.pendingChildErr = nil
+		}
+	}
 	// Retry the nested Distinct reservation refund without closing upstream twice.
 	resourceErr := it.distinct.releaseState()
 	aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
@@ -429,12 +441,14 @@ func (it *filterThenProjectDistinctTableIterator) fail(err error) error {
 }
 
 func (it *filterThenProjectDistinctTableIterator) closedNextResult(context *EvaluationContext) error {
-	// A permanent execution failure is terminal together with the cleanup
-	// diagnostics produced while handling it. Keep replaying that complete
-	// result; only an ordinary explicit Close turns subsequent Next calls into
-	// clean exhaustion.
+	// Preserve a cleanup failure observed while reaching EOF or during an
+	// explicit Close. A terminal execution failure is replayed together with
+	// that cleanup result, but is never itself reported by Close.
 	if it.terminalErr != nil {
 		return joinTableIteratorCloseErrors(it.terminalErr, it.closedResultErr)
+	}
+	if it.closedResultErr != nil {
+		return it.closedResultErr
 	}
 	if context != nil {
 		return context.HostContext().Err()
@@ -458,6 +472,16 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 
 	}
 	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	// A child may replay the same terminal Next error from its own Close.
+	// That is not a cleanup failure at this layer: Next already delivered it.
+	if it.terminalErr != nil {
+		if sameTableIteratorCloseCauses(it.closeErr, it.terminalErr) {
+			it.closeErr = nil
+		}
+		if sameTableIteratorCloseCauses(it.pendingChildErr, it.terminalErr) {
+			it.pendingChildErr = nil
+		}
+	}
 	// Retry the nested Distinct reservation refund without closing upstream twice.
 	resourceErr := it.distinct.releaseState()
 	aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
