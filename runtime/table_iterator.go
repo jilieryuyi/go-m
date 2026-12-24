@@ -432,6 +432,10 @@ type validatingTableIterator struct {
 	pendingChildErr  error
 	closedResultErr  error
 	closedResultIgnoresContext bool
+	// skipChildCloseOnce defers cleanup when the child already attempted
+	// Close while terminalizing its own Next error. The parent retains child
+	// ownership and retries it on a later demand.
+	skipChildCloseOnce bool
 
 	// Keep a source row when a downstream validation/budget step fails
 	// transiently. The inner iterator has already advanced, so dropping this
@@ -464,6 +468,13 @@ func (it *validatingTableIterator) tableIteratorNextErrorIsRetryable() bool {
 
 func (it *validatingTableIterator) finish(err error) error {
 	it.terminalErr = err
+	// A nested validating iterator may already have attempted its child's
+	// Close and retained it for retry. Do not immediately retry that same
+	// pending cleanup while propagating the terminal Next error up the wrapper
+	// stack; keep ownership here for the next explicit cleanup demand.
+	if tableIteratorCloseAttempted(it.inner) && tableIteratorCleanupPendingSafely(it.inner) {
+		it.skipChildCloseOnce = true
+	}
 	return it.Close()
 }
 
@@ -645,6 +656,27 @@ func (it *validatingTableIterator) tableIteratorCloseAttempted() bool {
 	return it != nil && it.closed
 }
 
+// tableIteratorStableTerminalError returns the original terminal Next error,
+// preferring the innermost validating wrapper so attempt-local Close failures
+// do not become part of the stable source-read diagnostic.
+func (it *validatingTableIterator) tableIteratorStableTerminalError() error {
+	if it == nil {
+		return nil
+	}
+	if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+		return childErr
+	}
+	return it.terminalErr
+}
+
+func tableIteratorStableTerminalError(iterator TableRowIterator) error {
+	owner, ok := iterator.(interface{ tableIteratorStableTerminalError() error })
+	if !ok {
+		return nil
+	}
+	return owner.tableIteratorStableTerminalError()
+}
+
 func (it *validatingTableIterator) tableIteratorCleanupPending() bool {
 	// A parent wrapper owns this iterator until both its child and every local
 	// reservation have been released. Close may successfully close the child
@@ -691,7 +723,11 @@ func (it *validatingTableIterator) Close() error {
 			it.indexReservation = nil
 		}
 	}
-	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	if it.skipChildCloseOnce {
+		it.skipChildCloseOnce = false
+	} else {
+		it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	}
 	aggregate := aggregateTableIteratorClosedResult(
 		it.terminalErr,
 		it.closeErr,
