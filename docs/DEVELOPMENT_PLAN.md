@@ -5936,3 +5936,12 @@
 - [x] Keep the regression in the existing `runtime/table_incremental_execution_result_scan_resume_test.go`; no new test file and no production behavior change.
 - [ ] Run `TestResumeScanTableIncrementalTaskResultsContinuesAtSavedPage`, adjacent incremental scan tests, and Runtime package tests. Ignore CI results.
 - Status: diagnosis 1/1 (100%); test correction 1/1 (100%); resume-boundary assertions 1/1 (100%); focused/package verification 0/3. Go tests were not executed in this GitHub editing session; no pass is claimed. Test fix committed on `main` as `95bb4719cc987581d6e793fb7f745213becbbc9c`.
+
+
+## P10-3049 — Local Group retryable reservation close diagnostics (2026-12-24)
+
+- [x] Trace `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics/local-group`: `localGroupStreamingIterator.Close` appended a failed retained-reservation release to `reservationReleaseErr`, permanently replaying the accounting error even after a later Close successfully released the token.
+- [x] Keep reservation-release failure attempt-local while retaining the reservation token for retry. A successful retry clears ownership without adding the repaired error to historical `closeErr` / `reservationReleaseErr`; completed child-close diagnostics remain stable and historical.
+- [x] Reuse the existing iterator diagnostic regression matrix in `runtime/table_iterator_test.go`; no new test file.
+- [ ] Run `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics`, adjacent local Group close/retry tests, and Runtime package tests. Ignore CI results.
+- Status: diagnosis 1/1 (100%); implementation 1/1 (100%); regression coverage 1/1 (100%); focused/package verification 0/3. Go tests were not executed in this GitHub editing session; no pass is claimed. Fix committed on `main` as `e86ec9ff4b2f6e56cc255205ba97b1264cb9a929`.
