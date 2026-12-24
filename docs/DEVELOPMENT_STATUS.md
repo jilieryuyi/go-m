@@ -3687,3 +3687,10 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Corrected the manually assembled `streamJoinIterator` fixture to declare its actual left schema (`id`, `payload`). The omitted `leftColumns` made `outputFieldCount()` reserve for only the right-side field, under-declaring the pending joined row compared with production initialization. Both independent cancellation turns and all retry/cursor/callback assertions are retained.
 - Test-fixture commit: ac2ca3420d476497a7533564619e8cce2c7f69a8; plan commit: 6d1d0bef197a9ee50e3a83c18778f0873ee57b8a. No production changes or new test files.
 - Targeted test, adjacent tests, Runtime package tests, gofmt, vet and race were not executed in this GitHub-only session. The fixture correction is committed but test resolution remains unverified. CI ignored.
+
+
+## 2026-12-24 — P10-3087 final right-tail reservation boundary
+
+- Made the final right-tail commit explicitly release any remaining probe/index state after dropping the build snapshot and match-tracking bitmap. This makes the last tail row a self-contained terminal ownership boundary: index reservations cannot outlive the snapshot they index, even if the earlier probe-EOF cleanup path did not complete.
+- Production commit: d17e3ea48e03143bcfd6528fa555873ac935e190. Reused `runtime/table_join_stream.go`; no new test file and no assertion weakening.
+- Targeted test, adjacent Join reservation tests, Runtime package tests, gofmt, vet and race were not executed in this GitHub-only session. The reported 496-byte accounting failure is addressed by the additional terminal release path but remains unverified. CI ignored.
