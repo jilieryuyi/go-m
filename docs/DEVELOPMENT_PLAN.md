@@ -7313,3 +7313,13 @@
 - [ ] Add regression assertions in the existing `runtime/table_pipeline_resource_composition_test.go` and `runtime/table_projection_context_test.go`; do not add new test files.
 - [ ] Run the three focused tests locally, then Runtime and full Go suite. Ignore CI completely.
 - Status: remote source-path audit 2/2 (100%); local branch/fixture reproduction 0/2; production changes 0/2; regression tests 0/2; local focused verification 0/3; Runtime 0/1; full suite 0/1. No tests executed or claimed passing.
+
+### P10-3214 lazy projection budget ownership boundary (2026-12-25)
+
+- [x] Inspect `runtime/table_select_columns.go`: the stdlib SelectColumns path releases argument/workspace scratch before publishing the result schema; it charges the output schema at construction and charges a temporary output-row working set only when the iterator consumes a row through `newLazyRecordProjectionIterator`.
+- [x] Inspect `runtime/table_column_operations.go`: the stdlib RenameColumns and RemoveColumns paths similarly reserve the output schema at construction and defer output-row working-set admission to row consumption. The adapter factory opens the source only when the result iterator is opened.
+- [x] Confirm the existing `TestLazyColumnAdaptersReleaseTemporaryInputSnapshot` invokes the public context-aware methods and asserts against `assertOnlyOutputTableBudget`; it does not consume the result iterator. Therefore a row-validation charge cannot be justified merely by the output adapter's per-row transform reservation. The fixture/helper's source-side retained reservation is the missing evidence needed to decide whether ownership must be transferred or the oracle corrected.
+- [ ] Retrieve and inspect the exact definitions of `newBlockingOperatorLazyTable`, `blockingOperatorValidationBytes`, and `assertOnlyOutputTableBudget`; establish whether source schema validation is retained before iterator open and which context owns it.
+- [ ] Add a companion assertion to the existing projection-context test that the source iterator factory remains unopened after adapter construction; then assert exact source + output schema reservation ownership without materializing rows.
+- [ ] Continue P10-3212 by adding temporary diagnostic assertions to the existing composition test (row field names/count, row representation, canonicality) only after local execution is available; do not change the Distinct constructor branch based on inference.
+- Status: adapter implementation audit 2/2 (100%); source fixture ownership audit 0/1; Distinct local reproduction 0/1; production fix 0/2; regression assertions 0/2; local focused verification 0/3; Runtime/full suite 0/2. CI ignored; no local tests executed or claimed passing.
