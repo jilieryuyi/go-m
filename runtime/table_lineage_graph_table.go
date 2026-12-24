@@ -295,9 +295,21 @@ func (g TableLineageGraph) Validate() error {
 
 // validateStructure checks referential and state integrity without requiring
 // the graph to be complete. It returns the adjacency map it derived.
+func validateTableLineageSourcePath(path []string, owner string) error {
+	for index, segment := range path {
+		if segment == "" {
+			return fmt.Errorf("table lineage %s contains empty source-path segment at index %d", owner, index)
+		}
+	}
+	return nil
+}
+
 func (g TableLineageGraph) validateStructure() (map[string][]string, error) {
 	nodes := make(map[string]ColumnLineageGraphNode, len(g.Nodes))
 	for _, node := range g.Nodes {
+		if err := validateTableLineageSourcePath(node.SourcePath, fmt.Sprintf("node %q", node.ID)); err != nil {
+			return nil, err
+		}
 		if node.ID == "" {
 			return nil, fmt.Errorf("table lineage graph contains a node with an empty ID")
 		}
@@ -321,8 +333,9 @@ func (g TableLineageGraph) validateStructure() (map[string][]string, error) {
 		roots[root.OutputName] = true
 	}
 	for _, edge := range g.Edges {
-		// Empty strings are valid path segments: they are distinct from an
-		// absent path and must survive graph indexing and reverse queries.
+		if err := validateTableLineageSourcePath(edge.SourcePath, fmt.Sprintf("edge %q -> %q", edge.From, edge.To)); err != nil {
+			return nil, err
+		}
 		if edge.SourceInputIndex < 0 {
 			return nil, fmt.Errorf("table lineage edge %q -> %q has negative source input index %d", edge.From, edge.To, edge.SourceInputIndex)
 		}
