@@ -249,7 +249,7 @@ func (it *tableCombineIterator) Next(context *EvaluationContext) (value Value, o
 		} else {
 			var ok bool
 			var err error
-			row, ok, err = invokeTableIteratorNext(it.current, context)
+			row, ok, err = invokeTableIteratorNextOwned(it.current, context)
 			if err != nil {
 				wrapped := fmt.Errorf("Table.Combine input %d: %w", it.index, err)
 				if isTransientEvaluationError(err) { return Value{}, false, wrapped }
@@ -306,7 +306,15 @@ func (it *tableCombineIterator) Next(context *EvaluationContext) (value Value, o
 		fields, err := row.FieldsWithContext(context)
 		if err != nil {
 			wrapped := fmt.Errorf("Table.Combine input %d row conversion: %w", it.index, err)
-			if isTransientEvaluationError(err) { return Value{}, false, wrapped }
+			if isTransientEvaluationError(err) {
+				// The row is checkpointed in pendingRow, so the child no longer
+				// needs to retain its published-row budget while a lazy field is
+				// retried. Release the owned row charge before returning control.
+				if releaseErr := releaseOwnedTableIteratorRow(it.current); releaseErr != nil {
+					return Value{}, false, errors.Join(wrapped, fmt.Errorf("Table.Combine input %d row release: %w", it.index, releaseErr))
+				}
+				return Value{}, false, wrapped
+			}
 			return Value{}, false, it.finish(wrapped)
 		}
 		if len(fields) > len(it.columns) {
@@ -333,6 +341,11 @@ func (it *tableCombineIterator) Next(context *EvaluationContext) (value Value, o
 		}
 		result, err := RecordValue(ordered...)
 		if err != nil { return Value{}, false, it.finish(err) }
+		// The projected Combine record is now independent of the child's
+		// temporary row reservation. Release it before publishing the result.
+		if err := releaseOwnedTableIteratorRow(it.current); err != nil {
+			return Value{}, false, fmt.Errorf("Table.Combine input %d row release: %w", it.index, err)
+		}
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
 		return result, true, nil
