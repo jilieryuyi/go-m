@@ -6605,3 +6605,11 @@
 - [x] Reuse `runtime/table_iterator_test.go`; no new test file.
 - [ ] Run the focused test, adjacent Materialize reservation rollback/schema/row-slot tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: rollback diagnosis 1/1 (100%); assertion correction 1/1 (100%); exact-HEAD Go verification 0/5. Overall checkpoint completion: 3/8 (38%). GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3133 — Table plan Explain column-lineage expectation (2026-12-25)
+
+- [x] Diagnose `TestTablePlanDescribesProjectionAndFusedFilters`: projection plan nodes intentionally carry identity column lineage; `Explain` renders that metadata as `{lineage: id<-id}`. The test's exact expected string omitted the newly exposed lineage annotation, while the plan structure and projection behavior were correct.
+- [x] Strengthen the existing test to assert the projected output/source lineage fields and update the exact Explain expectation to include the annotation. Preserve the source schema, fused-filter count, projection schema, and tree shape assertions.
+- [ ] Run the focused plan test, adjacent plan/lineage Explain tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); regression expectation correction 1/1 (100%); Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
