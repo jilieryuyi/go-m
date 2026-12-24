@@ -6115,3 +6115,12 @@
 - [x] Reuse existing FullOuter matched-output and unmatched-tail cancellation retry tests; no new test file and no assertion relaxation.
 - [ ] Run both reported tests, adjacent RightOuter/FullOuter tail retry tests, and Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); implementation 1/1 (100%); existing regression coverage 2/2 (100%); Go verification 0/4. GitHub-only editing session; tests/gofmt/vet/race were not executed and no pass is claimed. Production commit: 9bb61447db16475dfb0e854817509ffe91d31a0d.
+
+
+## P10-3068 — Align anti-join assertions with preserved-side schemas (2026-12-24)
+
+- [x] Trace failure to the shared all-kinds test requiring both `left_tag` and `right_tag` on every result row, although anti joins intentionally project only their preserved side.
+- [x] Keep production behavior unchanged: LeftAnti outputs only left columns; RightAnti outputs only right columns. Update the semantics test to assert the preserved-side value and explicitly assert the opposite-side field is absent. Multiplicity, order, and row-count expectations remain unchanged.
+- [x] Reuse `runtime/table_join_stream_semantics_test.go`; no new test file.
+- [ ] Run the focused all-kinds test, semi/anti schema tests, and Runtime package tests. CI ignored.
+- Status: diagnosis 1/1 (100%); regression correction 1/1 (100%); Go verification 0/3. GitHub-only editing session; tests/gofmt/vet/race were not executed and no pass is claimed. Test commit: 2b0425b38c58ed8da97a23dac97645343d233b81.
