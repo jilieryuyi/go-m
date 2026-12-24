@@ -582,7 +582,7 @@ func (it *matchingRowsIterator) Next(context *EvaluationContext) (Value, bool, e
 						}
 					}
 					if !it.hasPendingRightKey {
-						it.pendingRightKey, err = invokeMatchingRowsKeySelector(*rule.comparer, *it.rules[it.ruleIndex-1].old, context)
+						it.pendingRightKey, err = invokeMatchingRowsKeySelector(*rule.comparer, *rule.old, context)
 						if err != nil {
 							return Value{}, false, fmt.Errorf("source row %d rule %d equationCriteria key selector (lookup row): %w", it.rowIndex, it.ruleIndex, err)
 						}
