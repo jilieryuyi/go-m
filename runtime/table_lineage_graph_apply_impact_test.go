@@ -60,6 +60,21 @@ func TestApplyGraphSnapshotWithImpactNoopHasEmptyImpact(t *testing.T) {
 	if len(impact.AffectedOutputs) != 0 || len(impact.Before.Roots) != 0 || len(impact.After.Roots) != 0 {
 		t.Fatalf("no-op transition should have empty impact: %#v", impact)
 	}
+
+	// An explicitly empty edge slice is distinct from a nil edge slice in an
+	// immutable snapshot. The clone/index/no-op path must preserve both forms.
+	emptyEdgesGraph := graph
+	emptyEdgesGraph.Edges = []ColumnLineageGraphEdge{}
+	emptyEdgesBase, err := NewTableLineageGraphIndex(emptyEdgesGraph)
+	if err != nil { t.Fatal(err) }
+	emptyEdgesNext, emptyEdgesImpact, err := emptyEdgesBase.ApplyGraphSnapshotWithImpact(emptyEdgesGraph)
+	if err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(emptyEdgesNext.Graph(), emptyEdgesGraph) {
+		t.Fatalf("no-op snapshot changed explicitly empty edge slice: %#v", emptyEdgesNext.Graph())
+	}
+	if len(emptyEdgesImpact.AffectedOutputs) != 0 || len(emptyEdgesImpact.Before.Roots) != 0 || len(emptyEdgesImpact.After.Roots) != 0 {
+		t.Fatalf("explicit-empty no-op transition should have empty impact: %#v", emptyEdgesImpact)
+	}
 }
 
 func TestApplyGraphSnapshotWithImpactRejectsInvalidReceiver(t *testing.T) {
