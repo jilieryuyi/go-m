@@ -2885,3 +2885,21 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [ ] Run `TestJoinProjectFilterContinuesAcrossRepeatedRowDependencyCancellations`, `TestJoinBuildBudgetFailureRetainsSourcesAndRetriesWithFreshContext`, and `TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts` on the current main HEAD.
 - [ ] Run Join → Project → Filter repeated-cancellation, Join build budget retry, and Join → Group streaming handoff lifecycle regressions.
 - Status: 3/5 checkpoints complete (60%). Code and fixture/test corrections committed; Go tests are not executable in this GitHub-only environment, so no pass is claimed. CI ignored as requested.
+
+
+### P10-3299 — Consumer group memory CAS timeout diagnosis（2026-12-25）
+
+- 用户提供 `TestConsumerGroupStateMemoryCASAndDetachedSnapshots` 超时：命令运行 65 秒后被外层终止，stdout/stderr 均无输出；未获得 Go test timeout panic 或 goroutine stack。
+- 静态检查 `runtime/resource_scheduler_consumer_group_state.go`：Memory Store 的 `Load` 在读取 map 后释放 RLock，再执行深拷贝；`CompareAndSwap` 在写锁保护下检查 revision、递增约束并存储深拷贝，锁由 defer 释放。状态深拷贝递归复制 Members、Assignment 的 task slices 和可选 Rebalance snapshot 的 maps/slices。
+- 现有测试覆盖首次 CAS、Load 返回快照隔离、stale CAS 拒绝，以及 16 个并发写入者中仅一个 CAS 成功。静态代码没有显示可确认的自锁或无界循环；仅凭“无输出”无法区分测试卡住、包初始化/测试启动阻塞或外层执行环境提前终止。
+- 未修改生产代码或放宽测试；复用既有 `runtime/resource_scheduler_consumer_group_state_test.go`，不新增测试文件。
+- [x] 对照测试步骤检查 Memory Store CAS/Load 的锁边界和快照复制路径。
+- [ ] 使用更短的 Go 测试内部 timeout 获取完整 goroutine dump，确认阻塞栈及具体阶段。
+- [ ] 根据栈信息修复唯一根因，并在既有测试文件补充最小回归覆盖（如确有必要）。
+- [ ] 运行该专项及 consumer group state/coordinator CAS 与 detached snapshot 回归。
+- Status: 1/4 checkpoints complete (25%); 根因未确认，未提交代码修复，Go 测试未能在当前 GitHub-only 环境执行。CI 结果忽略。
+
+诊断命令建议：
+```bash
+go test -count=1 -run='^TestConsumerGroupStateMemoryCASAndDetachedSnapshots$' -v -parallel=1 -timeout=15s .
+```
