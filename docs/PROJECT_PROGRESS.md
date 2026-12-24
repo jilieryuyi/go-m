@@ -2379,3 +2379,13 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - indexed subgraph tombstone fixture 已校正 root 列名、可达性及逐次 Roots 更新。
 - 用户报告的旧失败不能替代精确最新 SHA 的复测；下一步先同步本地 checkout 并记录 HEAD/status，再执行 focused tests。
 - 静态核对完成；Go 测试/gofmt 未执行，不报告通过；未新增测试文件，CI 忽略。
+
+
+### P10-3268 — NestedJoin invocation-local index 生命周期审查（2026-12-25）
+
+- 基准 main HEAD：`621f25189559ef230920733a5978080674db4801`。
+- 已静态核对 NestedJoin 输入快照、临时索引 working set、right match tracking、comparer candidate ordinal、scalar hash buckets/composite fallback、逐左行 match staging 的 reservation 归属与逆序清理。
+- 确认清理失败会与操作错误合并并使未发布 result 失效；Anti join 丢弃行先退款再推进，正常输出行在 nested table 构建后退款 staging。
+- 相关回归已集中在现有 NestedJoin 初始化/重试、comparer 取消、多层 schema、nullable schema 测试文件中；不新增测试文件。
+- 当前静态审查未发现足以支持推测性生产代码修改的确定缺陷。Go 测试/gofmt 未执行，验证状态仍为待验证。
+- 下一步：精确 SHA focused NestedJoin 测试 -> NestedJoin/Expand pipeline -> `go test ./runtime` -> 完整非 CI `go test ./... -json -timeout=300s`；CI 忽略。
