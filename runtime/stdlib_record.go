@@ -565,52 +565,66 @@ func recordFromTable(args []Value, context *EvaluationContext) (result Value, re
 		if err := context.HostContext().Err(); err != nil {
 			return Value{}, err
 		}
-		row, more, nextErr := iterator.Next(context)
+		row, more, nextErr := invokeTableIteratorNextOwned(iterator, context)
 		if nextErr != nil {
 			return Value{}, fmt.Errorf("Record.FromTable row %d: %w", rowIndex, nextErr)
 		}
 		if !more {
 			break
 		}
-		nameValue, found, fieldErr := row.FieldWithContext("Name", context)
-		if fieldErr != nil {
-			return Value{}, fmt.Errorf("Record.FromTable row %d Name: %w", rowIndex, fieldErr)
-		}
-		if !found {
-			return Value{}, fmt.Errorf("Record.FromTable row %d is missing Name", rowIndex)
-		}
-		name, ok := nameValue.Text()
-		if !ok {
-			return Value{}, fmt.Errorf("Record.FromTable row %d Name must be text", rowIndex)
-		}
-		if _, duplicate := seen[name]; duplicate {
-			return Value{}, fmt.Errorf("Record.FromTable duplicate field name %q", name)
-		}
-		// Reserve retained field/name storage before forcing Value. Keep a
-		// transaction total so any later failure releases all unpublished
-		// output storage, including earlier rows.
-		var reservation int64
-		if materialized {
-			reservation = int64(len(name))
-		} else {
-			reservation, err = recordOperationStorageBytes("Record.FromTable field", 1, 112, 1, int64(len(name)))
-			if err != nil {
-				return Value{}, err
+		field, rowErr := func() (field RecordField, rowErr error) {
+			// FromTable consumes each normalized row into its own output. The
+			// iterator's published-row reservation is therefore temporary input
+			// storage and must be released on every success and failure path.
+			defer func() {
+				if releaseErr := releaseOwnedTableIteratorRow(iterator); releaseErr != nil {
+					rowErr = errors.Join(rowErr, fmt.Errorf("Record.FromTable row %d release: %w", rowIndex, releaseErr))
+				}
+			}()
+			nameValue, found, fieldErr := row.FieldWithContext("Name", context)
+			if fieldErr != nil {
+				return RecordField{}, fmt.Errorf("Record.FromTable row %d Name: %w", rowIndex, fieldErr)
 			}
+			if !found {
+				return RecordField{}, fmt.Errorf("Record.FromTable row %d is missing Name", rowIndex)
+			}
+			name, ok := nameValue.Text()
+			if !ok {
+				return RecordField{}, fmt.Errorf("Record.FromTable row %d Name must be text", rowIndex)
+			}
+			if _, duplicate := seen[name]; duplicate {
+				return RecordField{}, fmt.Errorf("Record.FromTable duplicate field name %q", name)
+			}
+			// Reserve retained field/name storage before forcing Value. Keep a
+			// transaction total so any later failure releases all unpublished
+			// output storage, including earlier rows.
+			var reservation int64
+			if materialized {
+				reservation = int64(len(name))
+			} else {
+				reservation, err = recordOperationStorageBytes("Record.FromTable field", 1, 112, 1, int64(len(name)))
+				if err != nil {
+					return RecordField{}, err
+				}
+			}
+			if err := context.consumeBytes(reservation); err != nil {
+				return RecordField{}, fmt.Errorf("Record.FromTable row %d field %q allocation: %w", rowIndex, name, err)
+			}
+			reservedBytes += reservation
+			value, found, fieldErr := row.FieldWithContext("Value", context)
+			if fieldErr != nil {
+				return RecordField{}, fmt.Errorf("Record.FromTable row %d Value: %w", rowIndex, fieldErr)
+			}
+			if !found {
+				return RecordField{}, fmt.Errorf("Record.FromTable row %d is missing Value", rowIndex)
+			}
+			seen[name] = struct{}{}
+			return RecordField{Name: name, Value: value}, nil
+		}()
+		if rowErr != nil {
+			return Value{}, rowErr
 		}
-		if err := context.consumeBytes(reservation); err != nil {
-			return Value{}, fmt.Errorf("Record.FromTable row %d field %q allocation: %w", rowIndex, name, err)
-		}
-		reservedBytes += reservation
-		value, found, fieldErr := row.FieldWithContext("Value", context)
-		if fieldErr != nil {
-			return Value{}, fmt.Errorf("Record.FromTable row %d Value: %w", rowIndex, fieldErr)
-		}
-		if !found {
-			return Value{}, fmt.Errorf("Record.FromTable row %d is missing Value", rowIndex)
-		}
-		seen[name] = struct{}{}
-		fields = append(fields, RecordField{Name: name, Value: value})
+		fields = append(fields, field)
 	}
 	result, resultErr = recordValueOwned(fields)
 	if resultErr == nil {
