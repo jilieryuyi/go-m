@@ -5405,3 +5405,12 @@
 - [ ] Execute the focused snapshot-isolation regression and adjacent built-plan descriptor/snapshot validation tests on the resulting main SHA.
 - [ ] Execute Runtime package tests and the requested full local suite with appropriate timeouts; ignore all CI results.
 - Status: snapshot ownership review 1/1 (100%); regression authored 1/1 (100%); focused and package/full-suite execution 0/2. Test pass is not claimed; repository-file editing does not execute Go tests, and local Go execution remains unavailable because this environment cannot resolve github.com.
+
+## P10-2993 — Join pipeline retains an isolated optimizer plan descriptor (2026-12-24)
+
+- [x] Review the builder-to-descriptor ownership boundary: the execution descriptor is retained on the built Table and later compared against the caller-supplied optimizer plan.
+- [x] Add `TestBuildInnerJoinPipelineDetachesOptimizerPlanSlices` to the existing `runtime/table_join_order_pipeline_test.go`; mutate the caller-owned relation-order and estimated-cardinality slices after pipeline construction, then verify execution and snapshot validation still use the original descriptor.
+- [ ] Run the focused ownership regression and adjacent Join pipeline descriptor/snapshot tests on the resulting main SHA.
+- [ ] Run Runtime package tests and the requested full local test command with an appropriate package timeout; ignore CI results.
+- Status: ownership-boundary review 1/1 (100%); regression authored 1/1 (100%); focused and package/full-suite execution 0/2. Test pass is not claimed because repository-file editing does not execute Go tests.
+
