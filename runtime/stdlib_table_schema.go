@@ -103,9 +103,33 @@ func tableColumnsOfType(args []Value, ctx *EvaluationContext) (Value, error) {
 	if err := ctx.HostContext().Err(); err != nil {
 		return Value{}, err
 	}
-	requested, err := args[1].ListWithContext(ctx)
-	if err != nil {
-		return Value{}, fmt.Errorf("Table.ColumnsOfType types: %w", err)
+	// Snapshot a concrete list only after charging its exact retained slice.
+	// ListWithContext also materializes known-length lists, but its temporary
+	// allocation accounting is not suitable here: the requested type snapshot
+	// remains live while the output is counted and reserved, including when
+	// that later output reservation is rejected.
+	var requested []Value
+	if length, known := args[1].ListLength(); known {
+		if length > int64(int(^uint(0)>>1)) {
+			return Value{}, ErrListTooLarge
+		}
+		if values, ok := args[1].List(); ok {
+			const valueSlotBytes int64 = 24
+			if length > int64(^uint64(0)>>1)/valueSlotBytes {
+				return Value{}, fmt.Errorf("Table.ColumnsOfType requested type snapshot size overflow")
+			}
+			if err := ctx.consumeBytes(length * valueSlotBytes); err != nil {
+				return Value{}, fmt.Errorf("Table.ColumnsOfType types: %w", err)
+			}
+			requested = values
+		}
+	}
+	if requested == nil {
+		var err error
+		requested, err = args[1].ListWithContext(ctx)
+		if err != nil {
+			return Value{}, fmt.Errorf("Table.ColumnsOfType types: %w", err)
+		}
 	}
 	for i, value := range requested {
 		if _, ok := value.TypeInfo(); !ok {
