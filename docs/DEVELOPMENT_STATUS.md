@@ -4512,3 +4512,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Cross-checked the existing ExpandTable regressions for retry-before-cursor-advance, repeated refund failures retaining the same working-set owner and pending row, and Close attempting working-set and child iterator cleanup independently. Existing tests already cover ledger repair followed by successful repeated Close.
 - No additional production defect was established, so no speculative state-machine change or duplicate test was added.
 - Local gofmt and Go tests were not run; no pass claimed. CI ignored.
+
+## 2026-12-25 continuation — P10-3267 Lineage failure report checked against latest main
+
+- Latest observed main commit: `69601f4e1cbd3bc346a000a83d8b293c87bcaac3`.
+- Re-read the current Lineage table source and existing tests: the obsolete empty-SourcePath-segment rejection helper is absent; the colocated validation regression accepts leading, middle, and trailing empty segments for node and edge paths.
+- Re-read the indexed subgraph patch fixtures: root columns match output names, tombstone spare nodes are reachable, and roots are updated with each patch.
+- The user's latest retained failure name, `TestSourcesDependingOnOutputsWithOptionsPreservesEmptyPathSegments`, is not sufficient evidence that this latest main checkout still fails. P10-3260's earlier SHA is stale.
+- Next: sync local checkout to the exact SHA above, record `git rev-parse HEAD` and `git status --short`, then rerun the focused SourcePath and tombstone tests. Expand only after focused tests pass.
+- Static source audit complete; local gofmt/Go tests not run. No pass claimed. CI ignored. No new test file or speculative source edit.
