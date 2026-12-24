@@ -5772,3 +5772,11 @@
 - [x] Keep the lifecycle/ownership regression in the existing `runtime/stdlib_record_table_ownership_test.go`; no production change and no new test file.
 - [ ] Execute the focused ownership tests and Runtime package tests. Ignore CI results.
 - Status: ownership-boundary analysis 1/1 (100%); regression isolation/assertion 1/1 (100%); test organization 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session; no pass is claimed.
+
+## P10-3031 — Record.FromTable missing-value rollback ownership baseline (2026-12-24)
+
+- [x] Trace the 112-byte remainder in `TestRecordFromTableMissingValueRollsBackMaterializedReservation`: materializing source Record field views can create retained lookup/index storage owned by the input rows. That storage is outside the unpublished output transaction and must survive conversion failure.
+- [x] Pre-materialize both source rows' field views in the test context, record the input-owned byte baseline, and assert the failed conversion returns to that baseline rather than requiring the shared context to become empty.
+- [x] Keep the regression in the existing `runtime/stdlib_record_table_ownership_test.go`; no production change and no new test file.
+- [ ] Execute the focused ownership tests and Runtime package tests. Ignore CI results.
+- Status: ownership-boundary analysis 1/1 (100%); baseline isolation/assertion 1/1 (100%); test organization 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session; no pass is claimed.
