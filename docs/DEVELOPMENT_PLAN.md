@@ -7237,3 +7237,13 @@
 - [ ] Apply the minimal compatible correction and add/adjust assertions in the existing projection test files only.
 - [ ] Run focused projection tests, adjacent iterator lifecycle/retry tests, Runtime package, and full suite locally. CI remains explicitly excluded.
 - Status: current-source path audit 3/3 (100%); runtime root-cause confirmation 0/3; production fix 0/1; focused verification 0/3; Runtime package 0/1; full suite 0/1. No tests executed and no passing status claimed.
+
+
+### P10-3207 nested-list ownership and lazy-lineage regression (2026-12-25)
+
+- [x] Fixed lazy `SelectColumnsLazy` lineage propagation: preserve the selected source entry's nested dependency metadata, update output/source names, and deep-clone the result to prevent aliasing.
+- [x] Fixed lazy `RenameColumnsLazy` lineage propagation: map each renamed output back to its original lineage entry, preserve nested metadata, and deep-clone the result.
+- [x] Fixed `listItemWithContextCommitCallbackResult` so resumable cursor traversal does not charge the persistent generator memoization cache to the transient consumer context. The enclosing table iterator remains responsible for the emitted output-row charge.
+- [ ] Run `TestSchemaProjectionClonesLineageOnceWithoutAliasing`, both nested-list reservation-transfer tests, and adjacent list-generator retry/cancellation tests locally.
+- [ ] Run Runtime package and full Go suite locally; CI remains excluded.
+- Status: source-level fixes committed 3/3; local verification 0/3 focused groups; Runtime package 0/1; full suite 0/1. The supplied failing test output is the baseline only; no post-fix test execution is claimed.
