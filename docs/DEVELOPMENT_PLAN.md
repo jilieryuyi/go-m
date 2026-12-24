@@ -5385,3 +5385,13 @@
 - [ ] Execute the focused descriptor ownership regression and adjacent descriptor/snapshot validation tests on the resulting main SHA.
 - [ ] Execute Runtime package tests and the requested full local suite with appropriate timeouts; ignore CI results.
 - Status: ownership review 1/1 (100%); regression authored 1/1 (100%); focused and package/full-suite execution 0/2. Test pass is not claimed; local Go execution remains unavailable because this environment cannot resolve github.com and the connected GitHub interface does not provide remote shell execution.
+
+
+## P10-2991 — Join execution snapshot step tampering boundaries (2026-12-24)
+
+- [x] Review `ValidateJoinOrderExecutionSnapshot`: step ordinal and relation identity are checked explicitly, while predicate-index contents are included in the descriptor fingerprint.
+- [x] Extend the existing `TestBuiltJoinStatsRejectsMissingOrTamperedDescriptor` in `runtime/table_join_order_pipeline_test.go` with independent tampering cases for step ordinal, relation index, and predicate index; each case starts from a fresh builder-produced snapshot.
+- [x] Reuse the existing pipeline test file; no new test file and no production-code change.
+- [ ] Execute the focused snapshot-tampering regression and adjacent built-plan descriptor validation tests on the resulting main SHA.
+- [ ] Execute Runtime package tests and the requested full local suite with appropriate timeouts; ignore CI results.
+- Status: validation-path review 1/1 (100%); tamper regressions authored 1/1 (100%); focused and package/full-suite execution 0/2. Test pass is not claimed; local Go execution remains unavailable because this environment cannot resolve github.com and the connected GitHub interface does not provide remote shell execution.
