@@ -471,12 +471,16 @@ type expandTableReleaseRetryIterator struct {
 	releaseCalls int
 	closeCalls int
 	releaseErr error
+	cancel context.CancelFunc
 }
 
 func (it *expandTableReleaseRetryIterator) Next(*EvaluationContext) (Value, bool, error) {
 	it.nextCalls++
 	if it.empty { return Value{}, false, nil }
-	if it.nextCalls == 1 { return it.row, true, nil }
+	if it.nextCalls == 1 {
+		if it.cancel != nil { it.cancel() }
+		return it.row, true, nil
+	}
 	return Value{}, false, nil
 }
 
@@ -637,5 +641,49 @@ func TestExpandTableColumnRetainsNestedRowWhenReservationRefundFails(t *testing.
 	}
 	if owner.releaseCalls != 2 {
 		t.Fatalf("nested owner release calls=%d, want 2", owner.releaseCalls)
+	}
+}
+
+
+func TestExpandTableColumnResumesNestedRowAfterCancellation(t *testing.T) {
+	nestedRow := mustRecord(t, RecordField{Name: "value", Value: TextValue("resumed-value")})
+	nested := &expandTableReleaseRetryIterator{row: nestedRow}
+	host, cancel := context.WithCancel(context.Background())
+	nested.cancel = cancel
+	iterator := &expandTableColumnIterator{
+		nested: nested,
+		column: "nested",
+		fields: []string{"value"},
+		outputNames: []string{"expanded"},
+		outerColumnCount: 2,
+		pendingOuter: mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(11)},
+			RecordField{Name: "nested", Value: NullValue()},
+		),
+	}
+	_, ok, err := iterator.Next(NewEvaluationContextWithContext(host))
+	if ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled Next = (ok=%v, err=%v), want context cancellation", ok, err)
+	}
+	if !iterator.hasPendingNestedRow || iterator.pendingNestedOwner == nil {
+		t.Fatal("cancellation discarded the acquired nested row or owner")
+	}
+	if nested.nextCalls != 1 {
+		t.Fatalf("nested Next calls after cancellation=%d, want 1", nested.nextCalls)
+	}
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("resumed Next = (ok=%v, err=%v), want output row", ok, err)
+	}
+	expanded, found, err := row.FieldWithContext("expanded", NewEvaluationContext())
+	if err != nil || !found || expanded.String() != "resumed-value" {
+		t.Fatalf("resumed output field=(%v, found=%v, err=%v), want resumed-value", expanded, found, err)
+	}
+	if nested.nextCalls != 1 {
+		t.Fatalf("nested cursor advanced %d times, want exactly once", nested.nextCalls)
+	}
+	if iterator.hasPendingNestedRow || iterator.pendingNestedOwner != nil || nested.releaseCalls != 1 {
+		t.Fatalf("resume cleanup state: pending=%v owner=%v releases=%d", iterator.hasPendingNestedRow, iterator.pendingNestedOwner != nil, nested.releaseCalls)
 	}
 }

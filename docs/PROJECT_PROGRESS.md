@@ -2348,3 +2348,11 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - 改为先退款，成功后才清空 pending row；失败保留 row 快照和 owner，后续 Next 重试同一输出。
 - 在既有 ExpandTable 生命周期测试文件增加退款失败/重试回归，验证原 nested 值不丢失、owner 最终释放；未新增测试文件。
 - 本地 gofmt/Go 测试未执行，不报告通过；CI 忽略。
+
+
+### P10-3264 — ExpandTable nested row 取消恢复回归（2026-12-25）
+
+- 复核 nested iterator 成功交付 row 后的取消交接：实现会先提交 row/owner checkpoint，再返回 context cancellation；新 context 应恢复同一 row，不重复推进 nested cursor。
+- 在既有生命周期 follow-up 测试中增加回归：mock 交付 row 后取消首个 context，验证 row/owner 保留；新 context 输出原值，nested.Next 仅调用一次，owner 释放一次。
+- 扩展现有退款重试 mock 的可选取消回调，未新增测试文件。
+- 本地 gofmt/Go 测试未执行，不报告通过；CI 忽略。

@@ -7923,3 +7923,12 @@
 - [x] 在既有 `runtime/table_expand_table_column_lifecycle_followup_test.go` 增加首轮退款失败、第二轮成功的回归，断言失败后 row/owner 保留，重试返回原 nested 值且 owner 最终释放。未新增测试文件。
 - [ ] 本地执行 P10-3261/3262/3263 focused regressions、ExpandTable 生命周期与 Close 重试专项、`go test ./runtime` 和完整非 CI Go 测试。CI 忽略。
 - Status: 代码和测试已提交；本地 gofmt/Go 测试未执行，不声称通过。
+
+
+### P10-3264 ExpandTable nested-row cancellation resume regression (2026-12-25)
+
+- [x] 审查 nested iterator 成功交付 row 后发生 context cancellation 的状态交接：实现先将 row 与 owner 写入 pending checkpoint，再检查取消；fresh context 应直接恢复该 row，不重复调用 nested.Next。
+- [x] 在既有 `runtime/table_expand_table_column_lifecycle_followup_test.go` 增加取消恢复回归，验证取消后 row/owner 保留，恢复后输出原 nested 值，nested cursor 只推进一次且 owner 释放。
+- [x] 扩展现有退款重试 mock 的可选取消回调；不新增测试文件。
+- [ ] 本地执行 P10-3261 至 P10-3264 focused regressions、ExpandTable cancellation/Close/lifecycle 专项、`go test ./runtime` 和完整非 CI Go 测试。CI 忽略。
+- Status: 取消交接静态审查与回归源码已提交；本地 gofmt/Go 测试未执行，不声称通过。

@@ -4489,3 +4489,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - The iterator now refunds the nested row owner first and clears the pending row only after successful release. Failed refunds preserve both the exact row snapshot and owner for a subsequent retry.
 - Added regression coverage to the existing `runtime/table_expand_table_column_lifecycle_followup_test.go`, asserting the first refund failure preserves the row/owner and the next call returns the original nested output after the refund succeeds. No new test file.
 - Local gofmt and Go tests were not run; no pass claimed. CI ignored.
+
+
+## 2026-12-25 continuation — P10-3264 ExpandTable nested-row cancellation resume regression
+
+- Reviewed the cancellation handoff after a nested iterator successfully yields a row. The implementation commits the row and its owner before checking the caller context, allowing a fresh context to resume without advancing the nested cursor again.
+- Added a regression to the existing ExpandTable lifecycle follow-up test file: the nested mock cancels the first caller after yielding; the first call returns cancellation with the row/owner retained; a fresh context emits the original output and the nested cursor remains at one call. The owner is released exactly once.
+- Extended the existing refund-retry mock with an optional cancellation callback. No new test file.
+- Local gofmt and Go tests were not run; no pass claimed. CI ignored.
