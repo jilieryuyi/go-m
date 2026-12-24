@@ -5908,3 +5908,12 @@
 - [x] Keep regression coverage in the existing `runtime/stdlib_record_test.go`; no new test file.
 - [ ] Run `TestRecordTransformFieldsReservesCombinedWorkspaceAtomically`, TransformFields behavior/laziness tests, and Runtime package tests. Ignore CI results.
 - Status: diagnosis 1/1 (100%); indexed parsing implementation 1/1 (100%); test organization 1/1 (100%); focused/package verification 0/3. Go tests were not executed in this GitHub editing session; no pass is claimed. Fix committed on `main` as `b35140a54e056cdc0ff2d91fd2da8e8b2f3417f2`.
+
+
+## P10-3046 — Isolate Record transformation lazy-thunk regression fixtures (2026-12-24)
+
+- [x] Trace `TestRecordTransformationsPreserveLazyFieldThunks`: the test reused one source record across RemoveFields, SelectFields, RenameFields, and Combine. Reading B in RemoveFields memoized its source thunk; resetting only the atomic counter did not reset the thunk cache, so the later SelectFields read correctly returned the cached value without incrementing the counter.
+- [x] Introduce a fresh lazy source-record factory and create an independent source for each transformation assertion. This preserves production thunk memoization semantics while making per-operation force counts meaningful.
+- [x] Keep the regression in the existing `runtime/stdlib_record_test.go`; no new test file.
+- [ ] Run `TestRecordTransformationsPreserveLazyFieldThunks`, adjacent Record shape/laziness tests, and Runtime package tests. Ignore CI results.
+- Status: diagnosis 1/1 (100%); regression fixture correction 1/1 (100%); test organization 1/1 (100%); focused/package verification 0/3. Go tests were not executed in this GitHub editing session; no pass is claimed. Test fix committed on `main` as `d7d517f7f472756d93779523ee7baa638524ae09`.
