@@ -7548,7 +7548,8 @@
 ### P10-3235 Expand → Unpivot → Combine 临时工作集预算断言校准 (2026-12-25)
 
 - [x] 将 EOF 后字节预算从“必须为 0”校准为“仅保留 Expand 输出 schema reservation”，其大小由实际输出列数乘以 48 bytes 得出。
+- [x] 在 Expand 构造后与 Unpivot 构造后分别断言 schema charge 精确为 `len(expanded.columns)*48`，证明该预算在 Expand 阶段产生且不会被 Unpivot 构造重复计费。
 - [x] 显式 iterator Close 后再次断言该 schema reservation 不变，确保关闭迭代器不会误释放仍由结果表持有的 schema 预算。
 - [x] 沿用现有组合资源测试文件，没有新增测试文件，也没有更改生产实现。
 - [ ] 在同步后的 main 工作树运行组合回归与 Runtime 测试，确认真实运行时的 EOF/Close 字节值。
-- Status: 测试契约修正已提交；本地测试 0/1；CI 结果忽略。
+- Status: 分阶段预算断言已提交；本地测试 0/1；CI 结果忽略。
