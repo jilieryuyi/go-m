@@ -2494,6 +2494,7 @@ func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][
 	for i, row := range t.rows {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
 		fields, _ := row.Fields()
+		fields = tablePreserveOptionalAbsence(fields, columns)
 		for j := range fields { if replacement, exists := renameMap[fields[j].Name]; exists { fields[j].Name = replacement } }
 		var err error
 		rows[i], err = RecordValue(fields...)
@@ -2585,6 +2586,7 @@ func (t *Table) RemoveColumnsWithContext(context *EvaluationContext, names []str
 		for _, field := range fields {
 			if _, drop := remove[field.Name]; !drop { kept = append(kept, field) }
 		}
+		kept = tablePreserveOptionalAbsence(kept, columns)
 		var err error
 		rows[i], err = RecordValue(kept...)
 		if err != nil { return nil, err }
@@ -2593,6 +2595,26 @@ func (t *Table) RemoveColumnsWithContext(context *EvaluationContext, names []str
 }
 
 // SelectColumns projects columns in the caller-specified order.
+// tablePreserveOptionalAbsence drops normalized null placeholders for optional,
+// non-nullable columns before a schema-preserving operator rebuilds a Table.
+// Constructors use null as the public representation of an omitted optional
+// field, but that placeholder must not be reinterpreted as an explicit null
+// during a subsequent projection or rename.
+func tablePreserveOptionalAbsence(fields []RecordField, columns []TableColumn) []RecordField {
+	if len(fields) != len(columns) {
+		return fields
+	}
+	kept := make([]RecordField, 0, len(fields))
+	for index, field := range fields {
+		column := columns[index]
+		if column.Optional && !tableColumnAcceptsNull(column) && field.Value.Kind() == KindNull {
+			continue
+		}
+		kept = append(kept, field)
+	}
+	return kept
+}
+
 func (t *Table) SelectColumns(names []string) (*Table, error) {
 	return t.SelectColumnsWithContext(NewEvaluationContext(), names)
 }
@@ -2695,6 +2717,7 @@ func (t *Table) SelectColumnsWithContext(context *EvaluationContext, names []str
 			if !found { return nil, fmt.Errorf("table row %d is missing column %q", i, name) }
 			fields[j] = RecordField{Name: name, Value: value}
 		}
+		fields = tablePreserveOptionalAbsence(fields, columns)
 		var err error
 		rows[i], err = RecordValue(fields...)
 		if err != nil { return nil, err }
