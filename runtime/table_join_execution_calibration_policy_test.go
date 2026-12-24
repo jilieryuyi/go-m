@@ -80,7 +80,7 @@ func TestAssessJoinExecutionCalibrationRejectsMalformedEvidence(t *testing.T) {
 func TestAssessJoinExecutionCalibrationSpreadHandlesUint64Bounds(t *testing.T) {
 	calibration := JoinExecutionCalibration{
 		PlanID: "p", SampleCount: 2, ExecutionIDs: []string{"a", "b"},
-		MedianRowsAfterStep: []uint64{^uint64(0) / 2},
+		MedianRowsAfterStep: []uint64{^uint64(0)/2 + 1},
 		MinRowsAfterStep: []uint64{0},
 		MaxRowsAfterStep: []uint64{^uint64(0)},
 	}
