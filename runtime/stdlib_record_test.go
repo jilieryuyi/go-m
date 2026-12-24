@@ -440,16 +440,19 @@ func TestRecordTransformationsPreserveLazyFieldThunks(t *testing.T) {
 		return result
 	}
 	var callsA, callsB atomic.Int32
-	source := lazyRecordValue([]LazyRecordField{
-		{Name: "A", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
-			callsA.Add(1)
-			return NumberFromInt64(1), nil
-		})},
-		{Name: "B", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
-			callsB.Add(1)
-			return NumberFromInt64(2), nil
-		})},
-	})
+	newSource := func() Value {
+		return lazyRecordValue([]LazyRecordField{
+			{Name: "A", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+				callsA.Add(1)
+				return NumberFromInt64(1), nil
+			})},
+			{Name: "B", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+				callsB.Add(1)
+				return NumberFromInt64(2), nil
+			})},
+		})
+	}
+	source := newSource()
 	assertUnforced := func(operation string) {
 		t.Helper()
 		if callsA.Load() != 0 || callsB.Load() != 0 {
@@ -472,7 +475,8 @@ func TestRecordTransformationsPreserveLazyFieldThunks(t *testing.T) {
 	}
 
 	callsA.Store(0)
-	callsB.Store(0)
+	callsB.Store(0)source = newSource()
+	
 	removed := invoke("RemoveFields", source, TextValue("A"))
 	assertUnforced("Record.RemoveFields")
 	assertField(removed, "B", "2")
@@ -481,7 +485,8 @@ func TestRecordTransformationsPreserveLazyFieldThunks(t *testing.T) {
 	}
 
 	callsA.Store(0)
-	callsB.Store(0)
+	callsB.Store(0)source = newSource()
+	
 	selected := invoke("SelectFields", source, ListValue(TextValue("B")))
 	assertUnforced("Record.SelectFields")
 	assertField(selected, "B", "2")
@@ -490,7 +495,8 @@ func TestRecordTransformationsPreserveLazyFieldThunks(t *testing.T) {
 	}
 
 	callsA.Store(0)
-	callsB.Store(0)
+	callsB.Store(0)source = newSource()
+	
 	renamed := invoke("RenameFields", source, ListValue(ListValue(TextValue("A"), TextValue("Renamed"))))
 	assertUnforced("Record.RenameFields")
 	assertField(renamed, "Renamed", "1")
@@ -499,7 +505,8 @@ func TestRecordTransformationsPreserveLazyFieldThunks(t *testing.T) {
 	}
 
 	callsA.Store(0)
-	callsB.Store(0)
+	callsB.Store(0)source = newSource()
+	
 	combined := invoke("Combine", ListValue(source))
 	assertUnforced("Record.Combine")
 	assertField(combined, "B", "2")
