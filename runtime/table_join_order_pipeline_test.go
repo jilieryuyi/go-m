@@ -200,6 +200,20 @@ func TestBuildInnerJoinPipelineBindsExecutionDescriptorToStats(t *testing.T) {
 	if _, _, err := pipeline.IterateWithBuiltJoinPlanStats(wrongPlan); err == nil {
 		t.Fatal("expected mismatched optimizer order to be rejected")
 	}
+
+	// Each public snapshot must own every descriptor slice, including the
+	// nested predicate indexes, rather than sharing storage with later reads.
+	baseline := stats.Snapshot()
+	firstSnapshot := stats.Snapshot()
+	firstSnapshot.JoinOrderRelationOrder[0] = 99
+	firstSnapshot.JoinOrderExecutionSteps[0].PredicateIndexes[0] = 99
+	firstSnapshot.JoinOrderJoinNodeIDsInExecutionOrder[0] = "forged-node"
+	secondSnapshot := stats.Snapshot()
+	if !reflect.DeepEqual(secondSnapshot.JoinOrderRelationOrder, baseline.JoinOrderRelationOrder) ||
+		!reflect.DeepEqual(secondSnapshot.JoinOrderExecutionSteps, baseline.JoinOrderExecutionSteps) ||
+		!reflect.DeepEqual(secondSnapshot.JoinOrderJoinNodeIDsInExecutionOrder, baseline.JoinOrderJoinNodeIDsInExecutionOrder) {
+		t.Fatalf("mutating one snapshot changed a later snapshot: baseline=%+v later=%+v", baseline, secondSnapshot)
+	}
 }
 
 func TestBuiltJoinStatsRejectsMissingOrTamperedDescriptor(t *testing.T) {
