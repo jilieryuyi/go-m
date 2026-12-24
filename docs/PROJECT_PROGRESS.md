@@ -2652,3 +2652,18 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [ ] 在当前 main HEAD 运行该专项测试，确认首次失败后 BytesConsumed 为 0，且同 context 重试成功。
 - [ ] 继续执行 Join permutation 和 Join→Group handoff 专项，分别收集六组阶段快照与资源余额。
 - Status: 2/4 checkpoints complete (50%); 已完成源码级所有权核对与测试预期修正，尚未运行 Go 测试。CI 结果忽略。
+
+
+### P10-3286 — Join/Group cancellation、预算重试与跨 Context 余额复核（2026-12-25）
+
+- 用户在 main HEAD `e3d5bfd7ba1c529eabb0e9194dcbe07ecde7bb45` 上报告三个失败：Join→Filter→Project→Group 取消后 close count 为 left=0/right=1；Join build budget retry 首行后 right close count 为 2；Join→Group 跨 context 最终残留 88 bytes。
+- 取消用例与现有可重试取消契约冲突：`streamJoinIterator.Next` 将 context cancellation 视为 transient，保留 probe cursor；右侧 build source 在 Join 初始化物化后已关闭，左侧 probe source 则应保持打开，直到消费者显式 Close 或恢复迭代。相邻的 `TestJoinThenGroupRetriesCompletedAggregationWithoutReplayingPipeline` 和 `TestJoinGroupFilterProjectRetriesCompletedFilterDecision` 也明确验证取消后 left=0/right=1，之后可以用新 context 恢复。
+- 因此修正既有 `runtime/table_join_group_pipeline_test.go`：取消返回时断言 left=0/right=1；显式 Close 后再断言 left=1/right=1。未改生产 Join/Filter/Group 取消语义，没有新增测试文件。
+- 提交：`88d9548a8429a5757d2124f77d9ad1cf475265b6`（`test(runtime): align join cancellation lifecycle expectation`）。
+- Join build retry 的 right close count 在首次失败后为 1、重试成功后增至 2，说明 63-byte 初始预算很可能在 build snapshot 物化阶段失败，导致重试重新打开 build source；这与测试注释“snapshot 已完整物化，仅 index header 失败”不一致。需要精确核算 snapshot reservation 与 index admission，再调整测试预算或修复真实 snapshot 保留问题；当前不把该推断当成已证实根因。
+- Join→Group 的 88 bytes 尚未定位到具体 reservation owner。已确认 Group final EOF 路径会释放自身 retained reservation，Join 输出 reservation 则按既有契约 detached 给调用方；不改变该契约，需增加/利用分阶段余额观测定位 88 bytes 的实际 owner。
+- [x] 对照取消恢复契约并修正 close-count 断言，验证显式 Close 才关闭 probe source。
+- [ ] 核算 Join build snapshot 最低保留预算与 hash-index admission，修正 retry 测试的初始预算，使首次失败确实发生在 index 阶段。
+- [ ] 定位跨 context 88 bytes 的 reservation owner，必要时在既有 handoff 测试中增加阶段余额断言并实施最小修复。
+- [ ] 在同步后的 main HEAD 运行三个专项测试及相关 Join/Group 生命周期测试；随后再执行 Runtime 和完整 Go 测试。
+- Status: 1/4 checkpoints complete (25%); 已提交取消测试契约修正；预算重试和 88-byte 余额问题仍待进一步定位。当前环境不能执行 Go 测试，未宣称测试通过；CI 结果忽略。
