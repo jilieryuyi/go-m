@@ -175,6 +175,13 @@ func joinKindName(kind JoinKind) string {
 	}
 }
 
+// tableRowsAlreadyNormalized marks Join output as schema-ordered and validated.
+// Both inputs cross their own validating Table iterator/materialization boundary
+// before the Join consumes them. Join only concatenates those validated fields
+// (or inserts the schema-defined nulls for outer joins), so running the outer
+// validating wrapper again would needlessly force every lazy payload field.
+func (*streamJoinIterator) tableRowsAlreadyNormalized() {}
+
 type streamJoinIterator struct {
 	left                TableRowIterator
 	right               *Table
