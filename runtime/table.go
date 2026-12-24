@@ -2634,70 +2634,7 @@ func (t *Table) SelectColumnsWithContext(context *EvaluationContext, names []str
 		return materialized.SelectColumnsWithContext(context, names)
 	}
 
-		columnsByName := make(map[string]TableColumn, len(t.columns))
-		for _, column := range t.columns { columnsByName[column.Name] = column }
-		columns := make([]TableColumn, len(names))
-		outputNames := append([]string(nil), names...)
-		seen := make(map[string]struct{}, len(names))
-		for i, name := range outputNames {
-			column, exists := columnsByName[name]
-			if !exists { return nil, fmt.Errorf("unknown column %q", name) }
-			if _, duplicate := seen[name]; duplicate { return nil, fmt.Errorf("duplicate selected column %q", name) }
-			seen[name] = struct{}{}
-			columns[i] = column
-		}
-		if err := context.HostContext().Err(); err != nil { return nil, err }
-		if err := reserveLazyProjectionSchema(context, len(columns), "Table.SelectColumns"); err != nil { return nil, err }
-		result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
-			inner, openErr := t.Iterate()
-			if openErr != nil { return nil, openErr }
-			return &transformTableIterator{
-				inner: inner,
-				label: "Table.SelectColumns",
-				transformWithWorkingSet: func(row Value, rowContext *EvaluationContext, workingSet *tableWorkingSet) (Value, error) {
-					// The eager projection path rejects a zero-column projection
-					// when at least one row exists. A lazy source cannot know its
-					// cardinality until iteration, so defer the same error until
-					// the first row is observed instead of emitting empty records.
-					if len(outputNames) == 0 {
-						return Value{}, fmt.Errorf("cannot select zero columns from a non-empty table")
-					}
-					if fieldErr := reserveLazyProjectionRowInWorkingSet(workingSet, len(outputNames), "Table.SelectColumns"); fieldErr != nil {
-						return Value{}, fieldErr
-					}
-					fields := make([]RecordField, len(outputNames))
-					for i, name := range outputNames {
-						value, found, fieldErr := row.FieldWithContext(name, rowContext)
-						if fieldErr != nil { return Value{}, fieldErr }
-						if !found { return Value{}, fmt.Errorf("source row is missing column %q", name) }
-						fields[i] = RecordField{Name: name, Value: value}
-					}
-					return RecordValue(fields...)
-				},
-			}, nil
-		})
-		if err != nil { return nil, err }
-		result.planOperation = "SelectColumns"
-		result.planDetails = fmt.Sprintf("columns=%v", outputNames)
-		result.planSources = []*Table{t}
-		lineageByOutput := make(map[string]ColumnLineage, len(t.columnLineage))
-		for _, item := range t.columnLineage { lineageByOutput[item.OutputName] = item }
-		sourceOperation := ""
-		sourceOperationKnown := false
-		for _, name := range outputNames {
-			if item, exists := lineageByOutput[name]; exists {
-				result.columnLineage = append(result.columnLineage, item)
-			} else {
-				if !sourceOperationKnown {
-					sourceOperation = t.planNode().Operation
-					sourceOperationKnown = true
-				}
-				result.columnLineage = append(result.columnLineage, directColumnLineage(name, name, sourceOperation))
-			}
-		}
-		result.columnLineage = cloneColumnLineage(result.columnLineage)
-		return result, nil
-	}
+
 	columnsByName := make(map[string]TableColumn, len(t.columns))
 	for _, column := range t.columns { columnsByName[column.Name] = column }
 	columns := make([]TableColumn, len(names))
