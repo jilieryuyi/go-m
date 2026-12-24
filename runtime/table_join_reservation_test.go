@@ -117,11 +117,14 @@ func TestStreamJoinCloseErrorStillReleasesAllRetainedBuildState(t *testing.T) {
 	}
 
 	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
-	if _, ok, err := iterator.Next(ctx); err != nil || ok {
-		t.Fatalf("Next = (ok=%v, err=%v), want clean exhaustion before explicit Close", ok, err)
+	// Probe EOF closes the exhausted source immediately. Its completed Close
+	// diagnostic is surfaced by Next, while Join still releases every retained
+	// build/index reservation during the same EOF cleanup path.
+	if _, ok, err := iterator.Next(ctx); ok || !errors.Is(err, closeFailure) {
+		t.Fatalf("Next = (ok=%v, err=%v), want EOF with the probe-source close diagnostic", ok, err)
 	}
-	if got := ctx.BytesConsumed(); got == 0 {
-		t.Fatal("Join did not retain build snapshot/index reservations before Close")
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after EOF cleanup = %d, want all build/index reservations released", got)
 	}
 
 	for attempt := 1; attempt <= 2; attempt++ {
