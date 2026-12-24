@@ -3461,3 +3461,11 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Added a combined pre-admission reservation for both workspaces. Already-materialized pair lists use `List()` after admission; lazy pair lists retain contextual materialization and now preserve its underlying errors.
 - No new test file. Focused tests and Runtime package tests were not run in this GitHub-only session; CI ignored and no pass claimed.
 - P10-3038 progress: diagnosis 1/1; implementation 2/2; verification 0/3.
+
+
+## P10-3039 — 2026-12-24 RenameFields UseNull appended-field budget regression
+
+- The test's fixed pre-append byte formula omitted 32 bytes of pair-value workspace now explicitly reserved by P10-3038. The implementation's additional reservation is intentional; the failure was a stale test baseline, not a partial reservation leak.
+- Updated the test to measure a successful baseline and subtract the exact 96-byte missing-output reservation. One-byte-short rejection must retain precisely the measured pre-append budget; exact-budget success and null output remain asserted.
+- No production code changed and no new test file was added. Focused tests not run in this GitHub-only session; CI ignored and no pass claimed.
+- P10-3039 progress: diagnosis 1/1; oracle update 1/1; verification 0/1.

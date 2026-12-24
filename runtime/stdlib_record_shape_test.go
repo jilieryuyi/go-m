@@ -172,17 +172,24 @@ func TestRecordRenameFieldsUseNullBudgetsAppendedField(t *testing.T) {
 	source := lazyRecordValue(nil)
 	renames := ListValue(ListValue(TextValue("missing"), TextValue("added")))
 	args := []Value{source, renames, TextValue("UseNull")}
-	valueBytes := int64(unsafe.Sizeof(Value{}))
-	baseBytes := 3*valueBytes + 32 + 64 + 32
-	limited := NewEvaluationContextWithLimits(nil, 20, baseBytes+95)
+	baseline := NewEvaluationContextWithLimits(nil, 20, 1<<20)
+	if _, err := recordRenameFields(args, baseline); err != nil {
+		t.Fatalf("baseline RenameFields UseNull: %v", err)
+	}
+	const appendedFieldBytes = int64(96)
+	preAppendBytes := baseline.BytesConsumed() - appendedFieldBytes
+	if preAppendBytes < 0 {
+		t.Fatalf("baseline consumed fewer than the %d-byte appended-field reservation: %d", appendedFieldBytes, baseline.BytesConsumed())
+	}
+	limited := NewEvaluationContextWithLimits(nil, 20, preAppendBytes+appendedFieldBytes-1)
 	if _, err := recordRenameFields(args, limited); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("one-byte-short missing-field reservation error = %v, want byte limit", err)
 	}
-	if got := limited.BytesConsumed(); got != baseBytes {
-		t.Fatalf("bytes consumed after rejected append = %d, want pre-append reservation %d", got, baseBytes)
+	if got := limited.BytesConsumed(); got != preAppendBytes {
+		t.Fatalf("bytes consumed after rejected append = %d, want pre-append reservation %d", got, preAppendBytes)
 	}
 
-	allowed := NewEvaluationContextWithLimits(nil, 20, baseBytes+96)
+	allowed := NewEvaluationContextWithLimits(nil, 20, preAppendBytes+appendedFieldBytes)
 	result, err := recordRenameFields(args, allowed)
 	if err != nil {
 		t.Fatalf("exact-budget missing-field rename: %v", err)
@@ -191,8 +198,8 @@ func TestRecordRenameFieldsUseNullBudgetsAppendedField(t *testing.T) {
 	if err != nil || !found || field.Kind() != KindNull {
 		t.Fatalf("added field = %v, found=%v, err=%v; want null", field, found, err)
 	}
-	if got := allowed.BytesConsumed(); got != baseBytes+96 {
-		t.Fatalf("bytes consumed = %d, want %d", got, baseBytes+96)
+	if got := allowed.BytesConsumed(); got != preAppendBytes+appendedFieldBytes {
+		t.Fatalf("bytes consumed = %d, want %d", got, preAppendBytes+appendedFieldBytes)
 	}
 }
 

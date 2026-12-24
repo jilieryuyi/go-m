@@ -5846,3 +5846,12 @@
 - [x] Keep regression coverage in `runtime/stdlib_record_shape_test.go`; no new test file.
 - [ ] Run the atomic workspace test, focused RenameFields tests, and Runtime package tests. Ignore CI results.
 - Status: diagnosis 1/1 (100%); atomic eager workspace admission 1/1 (100%); error preservation/fallback 1/1 (100%); verification 0/3. No local Go execution is available in this GitHub editing session; no pass claimed.
+
+
+## P10-3039 — RenameFields UseNull appended-field budget regression (2026-12-24)
+
+- [x] Trace the 32-byte accounting delta to the newly explicit pair-processing workspace reservation introduced by P10-3038; the old test hard-coded a pre-append total that predates that workspace.
+- [x] Rebase the test's pre-append expectation on a successful baseline invocation minus the exact 96-byte missing-output reservation, matching the established SelectFields budget-test pattern.
+- [x] Preserve one-byte-short atomic rejection, exact-budget success, and null-value assertions in the existing shape test file.
+- [ ] Run the focused test and RenameFields/SelectFields shape tests. Ignore CI results.
+- Status: diagnosis 1/1 (100%); budget-oracle update 1/1 (100%); verification 0/1. No local Go execution is available in this GitHub editing session; no pass claimed.

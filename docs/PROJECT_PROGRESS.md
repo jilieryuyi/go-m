@@ -2073,3 +2073,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Added atomic admission for normalized rename-pair and eager pair-value workspaces; fixed contextual pair-materialization errors being misreported as malformed input. Existing shape tests remain grouped together.
 - Verification remains pending; CI ignored.
 - P10-3038: implementation 3/3 (100%); verification 0/3.
+
+
+## 2026-12-24 — P10-3039 RenameFields UseNull budget assertion
+
+- Refreshed the stale RenameFields UseNull budget test to include current pair-processing workspace accounting by deriving pre-append bytes from a successful baseline. Kept atomic failure and exact-budget success checks.
+- Verification pending; CI ignored.
+- P10-3039: implementation 2/2 (100%); verification 0/1.
