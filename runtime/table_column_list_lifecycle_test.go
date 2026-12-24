@@ -2,7 +2,7 @@ package runtime
 
 import (
 	"context"
-	"errors"
+	"errors"\n\t"fmt"
 	"testing"
 )
 
@@ -249,5 +249,58 @@ func TestTableColumnListRetriesChildCloseWhileCleanupPending(t *testing.T) {
 	}
 	if iterator.closeCalls != 2 {
 		t.Fatalf("child Close calls=%d, want 2", iterator.closeCalls)
+	}
+}
+
+
+type transientReadPendingCloseColumnIterator struct {
+	nextCalls int
+	closeCalls int
+	closeErr error
+	pending bool
+}
+
+func (it *transientReadPendingCloseColumnIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	return Value{}, false, fmt.Errorf("transient column read: %w", ErrEvaluationRowLimit)
+}
+
+func (it *transientReadPendingCloseColumnIterator) Close() error {
+	it.closeCalls++
+	if it.closeCalls == 1 {
+		it.pending = true
+		return it.closeErr
+	}
+	it.pending = false
+	return nil
+}
+
+func (it *transientReadPendingCloseColumnIterator) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+// P10-3271: a transient read must not resume on a child whose failed Close
+// still owns pending cleanup. The terminal retry may only retry Close.
+func TestTableColumnListDoesNotResumeReadWhileChildCleanupPending(t *testing.T) {
+	closeErr := errors.New("column iterator cleanup pending after transient read")
+	iterator := &transientReadPendingCloseColumnIterator{closeErr: closeErr}
+	state := &tableColumnListState{column: "id", iterator: iterator}
+
+	_, ok, firstErr := state.next(NewEvaluationContext(), 0)
+	if ok || !errors.Is(firstErr, ErrEvaluationRowLimit) || !errors.Is(firstErr, closeErr) {
+		t.Fatalf("first read=(ok=%t, err=%v), want transient read and pending cleanup errors", ok, firstErr)
+	}
+	if !state.closed || state.iterator != iterator || iterator.nextCalls != 1 || iterator.closeCalls != 1 {
+		t.Fatalf("after first read: closed=%t child-retained=%t next=%d close=%d",
+			state.closed, state.iterator == iterator, iterator.nextCalls, iterator.closeCalls)
+	}
+
+	_, ok, retryErr := state.next(NewEvaluationContext(), 0)
+	if ok || !errors.Is(retryErr, ErrEvaluationRowLimit) || !errors.Is(retryErr, closeErr) {
+		t.Fatalf("cleanup retry=(ok=%t, err=%v), want original read and cleanup causes", ok, retryErr)
+	}
+	if state.iterator != nil || iterator.pending || iterator.nextCalls != 1 || iterator.closeCalls != 2 {
+		t.Fatalf("after cleanup retry: child-retained=%t pending=%t next=%d close=%d",
+			state.iterator == iterator, iterator.pending, iterator.nextCalls, iterator.closeCalls)
 	}
 }
