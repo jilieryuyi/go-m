@@ -1,3 +1,12 @@
+### P10-3260 NestedJoin 输出预算重建需遵守延迟嵌套列验证边界 (2026-12-25)
+
+- [x] 分析 `TestNestedJoinReleasesInvocationLocalIndexAfterSuccess` 的 875 vs 1019 差额：测试重建 expected outer table 时没有传入 NestedJoin 使用的 `deferredTypeValidationColumns`（`newColumn`），导致 `newTableWithContext` 对嵌套 table-valued 列再次递归物化/计费；实际 NestedJoin 已在右输入快照边界验证该 payload，并通过 `newTableWithContext(..., newColumn)` 延迟外层重复验证。
+- [x] 修正 `runtime/table_nested_join_initialization_retry_test.go`：expected outer output 使用相同的 deferred validation 参数 `"matches"`，同时检查重建错误。该差额属于测试预算模型不一致，不修改 NestedJoin 生产释放逻辑。
+- [x] 复核 Nested List reservation-transfer 测试的两个预算断言在最新 main 均为 112 bytes（64 + 2×24）；用户本轮日志仍显示旧的 72-byte 期望，表明其测试工作树未包含此前提交 `01c2ab3` 的修改。
+- [ ] 同步最新 main 后运行 `TestNestedJoinReleasesInvocationLocalIndexAfterSuccess`、Nested List 两个专项测试；确认用户报告是否来自落后于 main 的工作树。
+- [ ] 继续处理最新完整失败集中的真实生产缺陷；运行本地 Go 测试验证，不使用 CI 结果作为判定。
+- Status: 3/5 checkpoints complete (60%); NestedJoin 期望预算边界已对齐并提交，等待专项测试实测。
+
 ### P10-3259 Nested List 40-byte 差额核算与测试预算期望修正 (2026-12-25)
 
 - [x] 定位 Nested List 两项用例的 112-byte 结果：这不是残留 40-byte token，而是顶层 `validatingTableIterator` 将两列输出行正规化并发布时，按 `reserveTableConversionBytesWithReservation` 的统一预算公式计费：64-byte row overhead + 2 × 24-byte field slots = 112 bytes。
