@@ -317,8 +317,8 @@ func TestFusedDistinctClosePreservesIndependentOperationAndChildCauses(t *testin
 			if !iterator.(tableIteratorCleanupState).tableIteratorCleanupPending() {
 				t.Fatal("pending child ownership was lost")
 			}
-			if retryErr := iterator.Close(); !errors.Is(retryErr, operationErr) || errors.Is(retryErr, childErr) {
-				t.Fatalf("retry Close=%v, want only the persistent operation cause", retryErr)
+			if retryErr := iterator.Close(); retryErr != nil {
+				t.Fatalf("retry Close=%v, want nil after retryable child cleanup succeeds; operation error was already returned by fail", retryErr)
 			}
 			if child.calls != 2 || iterator.(tableIteratorCleanupState).tableIteratorCleanupPending() {
 				t.Fatalf("cleanup calls=%d pending=%t", child.calls, iterator.(tableIteratorCleanupState).tableIteratorCleanupPending())
@@ -378,11 +378,8 @@ func TestFusedDistinctFailurePreservesRetryableChildCleanupError(t *testing.T) {
 				t.Fatalf("child Close calls=%d, want 1", child.calls)
 			}
 			retryErr := iterator.Close()
-			if !errors.Is(retryErr, operationErr) {
-				t.Fatalf("retry Close=%v, want preserved operation error", retryErr)
-			}
-			if errors.Is(retryErr, childErr) {
-				t.Fatalf("successful retry retained transient child error: %v", retryErr)
+			if retryErr != nil {
+				t.Fatalf("successful retry Close=%v, want nil after child cleanup succeeds; operation error was already returned by fail", retryErr)
 			}
 			if state.tableIteratorCleanupPending() {
 				t.Fatal("successful retry retained child ownership")
