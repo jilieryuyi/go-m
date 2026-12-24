@@ -3566,3 +3566,11 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Fixed `Record.Combine({[a = 1], [a = 2]})` silently succeeding. `combineRecordValues` previously replaced the first field thunk with the later one; it now returns a duplicate-field error instead.
 - Field values remain lazy; non-conflicting records retain their existing field order and values. Existing conflict coverage in `runtime/stdlib_test.go` is reused; no new test file.
 - Focused/related Go tests were not executed in this GitHub-only session; no pass claimed. CI ignored. Code commit: bee2f7cd1d8cb36fc86d2be153f45f7161916653.
+
+
+## 2026-12-24 — P10-3062 Table.Combine explicit table type regression
+
+- The supplied assertion observed `table.Rows()` on the lazy Table.Combine result. `Rows()` returns only the eager backing slice; it does not iterate or materialize a lazy table, so the empty slice was a test-consumption error rather than dropped Combine rows.
+- Updated the existing `runtime/table_combine_test.go` regression to call `Materialize(NewEvaluationContext(), 0)` before reading rows. Kept the explicit schema order/type checks and expected two-row content unchanged; the materialization path exercises typed row validation.
+- No production change and no new test file. Focused regression, adjacent Combine tests, Runtime package tests, gofmt, vet and race were not run in this GitHub-only session; no pass is claimed. CI ignored.
+- Test correction commit: 00f64c1c5d364ce083100effdd0e850531c775ea; plan update commit: bf8bc41af8545f29ac2d9546745749dc9dcfe382. Verification pending.
