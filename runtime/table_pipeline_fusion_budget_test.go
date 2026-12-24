@@ -13,6 +13,7 @@ func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T
 		build func(TableRowIterator, Value) TableRowIterator
 		wantPredicateCallsAfterBudgetFailure int
 		wantBytesAfterBudgetFailure int64
+		byteLimit int64
 	}{
 		{
 			name: "project-filter",
@@ -24,6 +25,7 @@ func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T
 			},
 			wantPredicateCallsAfterBudgetFailure: 0,
 			wantBytesAfterBudgetFailure: 0,
+			byteLimit: 63,
 		},
 		{
 			name: "filter-project",
@@ -35,6 +37,7 @@ func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T
 			},
 			wantPredicateCallsAfterBudgetFailure: 1,
 			wantBytesAfterBudgetFailure: callbackArgumentBytes,
+			byteLimit: callbackArgumentBytes + 63,
 		},
 	}
 	for _, test := range tests {
@@ -47,9 +50,10 @@ func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T
 			iterator := test.build(&sliceTableIterator{rows: []Value{retryTestRow(73)}}, predicate)
 			defer iterator.Close()
 
-			// Leave room for the predicate callback tuple but not the subsequent 64-byte
-			// projection working set. The callback tuple remains charged after entry.
-			tooSmall := NewEvaluationContextWithLimits(nil, 100, callbackArgumentBytes+63)
+			// Use a limit that fails at the first unaffordable stage for each order:
+			// Project→Filter cannot reserve its working set; Filter→Project can enter
+			// the predicate but cannot reserve the later projection working set.
+			tooSmall := NewEvaluationContextWithLimits(nil, 100, test.byteLimit)
 			if _, ok, err := iterator.Next(tooSmall); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 				t.Fatalf("first Next = (ok=%v, err=%v), want working-set budget error", ok, err)
 			}
