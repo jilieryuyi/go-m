@@ -104,6 +104,11 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 					wrapped = fmt.Errorf("Table.TransformRows row %d: %w", index, nextErr)
 				}
 				terminalErr = wrapped
+				if stableErr := tableIteratorStableTerminalError(iterator); stableErr != nil {
+					generator.retryCleanupStableError = fmt.Errorf("Table.TransformRows row %d: %w", index, stableErr)
+				} else {
+					generator.retryCleanupStableError = wrapped
+				}
 				return Value{}, false, terminalErr
 			}
 			if !ok {
