@@ -110,7 +110,7 @@ func (it *ListIterator) nextWithContext(context *EvaluationContext, commitCallba
 	// their own work; only charge an iterator row when the producer did not.
 	// If the budget rejects it, keep the cursor unchanged so a later evaluation
 	// context can retry this item.
-	if context.RowsConsumed() == beforeRows {
+	if context.RowsConsumed() == beforeRows || (it.dynamic && it.list.listGenerator != nil && it.list.listGenerator.budgetStage) {
 		if err := context.consumeRows(1); err != nil {
 			return Value{}, false, fmt.Errorf("list item %d: %w", it.index, err)
 		}
