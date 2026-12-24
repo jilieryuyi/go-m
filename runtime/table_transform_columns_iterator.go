@@ -25,10 +25,10 @@ type transformColumnsTableIterator struct {
 	terminalErr          error
 	pendingChildErr      error
 	closedResultErr      error
-	workingSet           *tableWorkingSet
-	workingSetReleaseErr error
-	pendingResultReservation *retainedByteReservation
-	pendingResultReleaseErr error
+	workingSet                *tableWorkingSet
+	workingSetReleaseErr      error
+	pendingResultReservation  *retainedByteReservation
+	pendingResultReleaseErr   error
 }
 
 func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (result Value, resultOK bool, resultErr error) {
