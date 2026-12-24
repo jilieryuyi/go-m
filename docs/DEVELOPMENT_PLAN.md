@@ -7201,3 +7201,6 @@
 - [x] Charge one caller row-budget unit for each row copied by eager RenameColumns, RemoveColumns, and SelectColumns context-aware methods. Commit: `c5e6c6c999f6eb06eec1f56c7a63481829529e77`.
 - [ ] Re-run the focused projection regressions, runtime package, and full suite locally. CI is ignored.
 - Status: source change 3/3; focused verification 0/3; runtime package 0/1; full suite 0/1. Local Go tests were not run in this session.
+
+
+- Follow-up hardening: validate lazy SelectColumns names before charging the published output schema, so invalid-column construction cannot leak a schema reservation. Commit: `ccbf2484a472b3bf88f61428c8caa2fd934b715a`.
