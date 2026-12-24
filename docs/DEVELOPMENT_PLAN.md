@@ -6378,3 +6378,12 @@
 - [x] Reuse `runtime/table_combine_test.go`; no new test file and no weakened assertions.
 - [ ] Run the focused working-set retry test, adjacent Combine working-set and transient retry tests, Combine lifecycle/metadata tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); ownership correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3108 — Table.Combine optionality with empty inputs (2026-12-25)
+
+- [x] Diagnose `TestTableCombineSchemaIncludesEmptyInputsAndSurvivesMaterialization`: empty materialized inputs correctly contribute declared column names and types, but were incorrectly counted as evidence that a column was absent from a populated input. This made a required `id` column optional when a later empty input lacked it.
+- [x] Update `runtime/table_combine.go`: when at least one input is known populated, calculate schema presence across populated inputs only; continue merging declared types and explicit Optional metadata from every input. Lazy inputs count as potentially populated because their row count cannot be known without consuming them. If all inputs are empty materialized tables, retain the prior all-input presence behavior.
+- [x] Reuse `runtime/table_combine_test.go`; no new test file and no weakened assertions.
+- [ ] Run the focused empty-input schema/materialization test, adjacent Combine schema/type/optionality tests, Combine lifecycle and metadata tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); schema correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
