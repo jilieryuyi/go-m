@@ -6026,3 +6026,12 @@
 - [x] Reuse `TestSourcesDependingOnOutputsWithOptionsPreservesEmptyPathSegments` in the existing `runtime/table_lineage_graph_query_options_test.go`; no new test file. The length-prefixed `lineageSourcePathKey` already preserves empty segments unambiguously.
 - [ ] Run the focused regression, adjacent lineage graph validation/query tests, and Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); implementation 1/1 (100%); Go verification 0/3. Tests not executed in this GitHub-only session; no pass claimed. Implementation commit: ad83e5df956b5fea0ac5d1848b52ed12dcc209c9.
+
+
+## P10-3058 — Exercise Distinct comparer logical-result validation (2026-12-24)
+
+- [x] Trace the false-negative test to a one-row fixture: the first row is retained without invoking the comparer, so a non-logical callback result is never observed.
+- [x] Change the existing `TestStandardLibraryDistinctComparerMustReturnLogical` fixture from one row to two distinct rows, forcing the comparer to execute during duplicate detection.
+- [x] Preserve `invokeTableDistinctComparer`'s strict `Logical()` result check and keep the test in `runtime/stdlib_table_distinct_test.go`; no production relaxation and no new test file.
+- [ ] Run the focused test, adjacent Table.Distinct comparer tests, and Runtime package tests. CI ignored.
+- Status: diagnosis 1/1 (100%); fixture repair 1/1 (100%); Go verification 0/3. Tests not executed in this GitHub-only session; no pass claimed. Test commit: 52d6cea9b023e59651f86a9378cc225f75a818aa.
