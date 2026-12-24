@@ -51,6 +51,16 @@ func (it *ListIterator) Next() (Value, bool, error) {
 // This is important for lazy iterator adapters: a list may be constructed in
 // one evaluation and consumed later under a different cancellation/budget scope.
 func (it *ListIterator) NextWithContext(context *EvaluationContext) (Value, bool, error) {
+	return it.nextWithContext(context, false)
+}
+
+// NextWithContextCommitCallbackResult is for resumable consumers that retain
+// completed producer output before reporting cancellation to their caller.
+func (it *ListIterator) NextWithContextCommitCallbackResult(context *EvaluationContext) (Value, bool, error) {
+	return it.nextWithContext(context, true)
+}
+
+func (it *ListIterator) nextWithContext(context *EvaluationContext, commitCallbackResult bool) (Value, bool, error) {
 	if it == nil {
 		return Value{}, false, nil
 	}
@@ -73,7 +83,13 @@ func (it *ListIterator) NextWithContext(context *EvaluationContext) (Value, bool
 		return Value{}, false, nil
 	}
 	beforeRows := context.RowsConsumed()
-	value, err := it.list.listItemWithContextMode(context, it.index, true)
+	var value Value
+	var err error
+	if commitCallbackResult {
+		value, err = it.list.listItemWithContextCommitCallbackResult(context, it.index)
+	} else {
+		value, err = it.list.listItemWithContextMode(context, it.index, true)
+	}
 	// A generator can be cancelled while producing an item. Do not publish the
 	// value or advance this cursor under a cancelled consumer context; the
 	// memoized item can be retried by a later context.
