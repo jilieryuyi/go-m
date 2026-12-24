@@ -815,6 +815,11 @@ type listGeneratorData struct {
 	budgetStage     bool
 	records         *tableRecordsListState
 	retryCleanup    func() error
+	// retryCleanupStableError is returned to callers that were already waiting
+	// for terminal publication when a cleanup attempt was in flight. Such
+	// callers should observe the stable producer failure, not a recovered
+	// attempt-local cleanup diagnostic retained for later sequential reads.
+	retryCleanupStableError error
 }
 
 // item returns a memoized item, allowing exactly one producer callback at a
@@ -835,6 +840,7 @@ func (g *listGeneratorData) itemWithCacheBudgetMode(ctx *EvaluationContext, inde
 	if ctx == nil {
 		ctx = NewEvaluationContext()
 	}
+	waitedForProduction := false
 	growCache := func(values []Value) ([]Value, error) {
 		if chargeCache {
 			return growBudgetedValueSlice(values, ctx, "List generator cache")
@@ -868,6 +874,9 @@ func (g *listGeneratorData) itemWithCacheBudgetMode(ctx *EvaluationContext, inde
 		switch state := g.lifecycleStateLocked(); state {
 		case listGeneratorFailed:
 			err := g.err
+			if waitedForProduction && g.retryCleanupStableError != nil {
+				err = g.retryCleanupStableError
+			}
 			records := g.records
 			retryCleanup := g.retryCleanup
 			g.mu.Unlock()
@@ -922,6 +931,7 @@ func (g *listGeneratorData) itemWithCacheBudgetMode(ctx *EvaluationContext, inde
 			g.waiters++
 			g.cond.Wait()
 			g.waiters--
+			waitedForProduction = true
 			stopCancellationWake()
 			if err := hostContext.Err(); err != nil {
 				g.mu.Unlock()
