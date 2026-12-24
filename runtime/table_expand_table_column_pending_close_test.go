@@ -134,20 +134,17 @@ func TestExpandCloseRetainsEachPendingRowOwnerUntilRefundSucceeds(t *testing.T) 
 	nested := &p103196ExpandRowReservationOwner{firstErr: refundFailure}
 	source := &p103196ExpandRowReservationOwner{}
 	outer := &p103196ExpandRowReservationOwner{}
-	nestedHandle := TableRowIterator(nested)
-	sourceHandle := TableRowIterator(source)
-	outerHandle := TableRowIterator(outer)
 	iterator := &expandTableColumnIterator{
-		pendingNestedOwner: &nestedHandle,
-		pendingSourceOwner: &sourceHandle,
-		pendingOuterOwner:  &outerHandle,
+		pendingNestedOwner: nested,
+		pendingSourceOwner: source,
+		pendingOuterOwner:  outer,
 	}
 
 	firstErr := iterator.Close()
 	if !errors.Is(firstErr, refundFailure) {
 		t.Fatalf("first Close=%v, want nested row refund failure", firstErr)
 	}
-	if iterator.pendingNestedOwner == nil || *iterator.pendingNestedOwner != nested {
+	if iterator.pendingNestedOwner == nil || iterator.pendingNestedOwner != nested {
 		t.Fatal("first Close discarded nested row owner after failed refund")
 	}
 	if iterator.pendingSourceOwner != nil || iterator.pendingOuterOwner != nil {
