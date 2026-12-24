@@ -6,6 +6,11 @@ import (
 	"fmt"
 )
 
+func tableIteratorCloseAlreadyAttempted(iterator TableRowIterator) bool {
+	owner, ok := iterator.(interface{ tableIteratorCloseAttempted() bool })
+	return ok && owner.tableIteratorCloseAttempted()
+}
+
 // tableTransformRows implements Table.TransformRows as a memoized lazy list.
 // The source iterator is opened on first demand, not when the expression is
 // evaluated. Generator memoization makes indexed reads repeatable.
@@ -90,7 +95,15 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 				if isTransientEvaluationError(nextErr) {
 					return Value{}, false, wrapped
 				}
-				terminalErr = errors.Join(wrapped, closeIterator())
+				// validatingTableIterator terminalizes itself on a permanent
+				// child Next error and performs the first Close attempt before
+				// returning that error. Do not retry the same cleanup in this
+				// demand; listGenerator.retryCleanup owns the later retry.
+				if !tableIteratorCloseAlreadyAttempted(iterator) {
+					nextErr = errors.Join(nextErr, closeIterator())
+					wrapped = fmt.Errorf("Table.TransformRows row %d: %w", index, nextErr)
+				}
+				terminalErr = wrapped
 				return Value{}, false, terminalErr
 			}
 			if !ok {
