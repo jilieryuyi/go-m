@@ -7008,3 +7008,11 @@
 - [x] Remove the orphaned fragment and duplicate 61-line tail, retaining the earlier complete declarations and the existing retryability helper.
 - [ ] Run `gofmt`, compile `./runtime`, and execute the reported full test command on exact main HEAD. Ignore CI results.
 - Status: source diagnosis 1/1 (100%); source correction 1/1 (100%); exact-HEAD local verification 0/2. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3179 — Relocate validating iterator retryability method (2026-12-25)
+
+- [x] Re-check the reported parser location against the current GitHub file. The method `(*validatingTableIterator).tableIteratorNextErrorIsRetryable` was syntactically balanced and top-level in the fetched revision, so the reported line/column did not reproduce against that exact blob.
+- [x] Move the method directly beside the `validatingTableIterator` type declaration (after the struct) without changing its body or retryability semantics. This removes the repeatedly reported late-file declaration as a potential parser-location hotspot and keeps receiver methods adjacent to their owner type.
+- [ ] Re-run `gofmt` and compile `./runtime` against the exact updated main commit; if the parser error persists, obtain the failing commit/blob because the supplied line location does not match the previously fetched source. Ignore CI results.
+- Status: source inspection 1/1 (100%); relocation 1/1 (100%); exact-HEAD compile verification 0/2. No local Go execution available; no compile/test pass claimed.
