@@ -3831,3 +3831,12 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Reviewed `TestTableCombineEOFRetriesRetryableChildCloseBeforeTerminalizing` (reported start: 2026-12-24 09:56:21 +08:00). The production change `ac868a7c80a69e3eb4a0042806428b01af800f66` was created at 2026-12-25 00:01:37 +08:00, so this failure predates the caller-driven EOF cleanup fix and is not evidence of a post-fix regression.
 - Added the test to P10-3103's explicit verification list. No additional production change; focused test and package verification remain pending.
 - Plan update commit: `c341cab429ad890dd26acb1320d8c2232312d667`.
+
+
+## 2026-12-25 — P10-3104 Table.Combine explicit Close test fixture
+
+- The failure was caused by a test setup mismatch: `Table.Combine` opens input iterators lazily on the first `Next()`. Calling `Close()` before that point owns no child and correctly returns nil; the configured source Close error cannot occur.
+- Updated the existing `runtime/table_combine_lifecycle_test.go` test to install its already-open child iterator into the unwrapped Combine iterator before calling Close. This exercises explicit cleanup and diagnostic replay while preserving the lazy-open contract and all call-count assertions. No production change and no new test file.
+- Test commit: `c2d8bc73aea701d464eead4b4cf8fc37c12e4a8a`. Development-plan commit: `e622b1486e1615b4b45c8aeec37c1c8d4cccff8c`.
+- Local Go execution, gofmt, vet and race checks are unavailable in this GitHub-only editing session. No test pass is claimed; CI ignored.
+- P10-3104: diagnosis and fixture correction complete; execution verification pending (0/4).
