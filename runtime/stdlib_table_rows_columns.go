@@ -187,7 +187,12 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 		if ctx != nil {
 			if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
 		}
-		row, ok, nextErr := iterator.Next(ctx)
+		// The validating iterator's normalized row is temporary input: the
+		// conversion copies only its cell Values into the retained columns.
+		// Keep its row reservation owned until extraction completes, then
+		// release it instead of charging every transient normalized record to
+		// the result's retained-byte budget.
+		row, ok, nextErr := invokeTableIteratorNextOwned(iterator, ctx)
 		if nextErr != nil { return Value{}, fmt.Errorf("Table.ToColumns row %d: %w", rowIndex, nextErr) }
 		if !ok { break }
 		if !materialized && rowIndex == dynamicCapacity {
@@ -230,6 +235,9 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 				}
 			}
 			values[i] = append(values[i], value)
+		}
+		if err := releaseOwnedTableIteratorRow(iterator); err != nil {
+			return Value{}, fmt.Errorf("Table.ToColumns row %d release normalized input: %w", rowIndex, err)
 		}
 	}
 	columnLists := make([]Value, len(columns))
