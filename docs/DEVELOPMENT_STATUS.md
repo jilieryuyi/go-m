@@ -3722,3 +3722,10 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Corrected the successful retry assertion in `TestStreamRightOuterTailBudgetRetryAfterMatchedRows`: `Value.String()` for a text value includes its quoted textual representation, so the expected value is now the same representation (`"unmatched"`) used by neighboring right-tail tests. The reported mismatch was an incorrect test expectation, not a row-content or cursor defect; the actual value was the expected text.
 - Test commit: a6df9f65cfd9b1f5366872cbe45317dad5ea4009. Reused `runtime/table_join_right_outer_tail_retry_test.go`; no production change and no new test file.
 - Targeted test and adjacent right-tail tests were not executed in this GitHub-only session; assertion correction is committed but unverified. CI ignored.
+
+
+## 2026-12-24 — P10-3092 right-tail multi-field assembly cancellation scope
+
+- Restored the right-tail constructor's outer callback-completion deferral scope while keeping the inner per-field `ForceWithCallbackCompletion` and completed-value fallback. The outer scope covers the complete row-assembly operation, including any subsequent lazy/materialized field work after a callback cancels the host context; it is restored before the iterator's explicit checkpoint, so `pendingOutput` is retained and the tail cursor is not advanced in the canceled turn.
+- Production commit: fb6d7265d8425fb0b4464bb7ff7729d98e271b74. Reused `runtime/table_join_stream.go` and existing right-tail retry tests; no new test file and no assertion weakening.
+- Targeted `TestStreamRightOuterTailRetryResumesAfterEarlierEmission`, neighboring RightOuter/FullOuter retry tests and runtime package tests were not executed in this GitHub-only session. The adjustment is committed but unverified. CI ignored.
