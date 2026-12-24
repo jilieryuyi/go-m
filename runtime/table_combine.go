@@ -12,8 +12,19 @@ func tableCombine(args []Value, context *EvaluationContext) (Value, error) {
 	if len(args) < 1 || args[0].Kind() != KindList {
 		return Value{}, fmt.Errorf("Table.Combine tables: %w", ErrTypeMismatch)
 	}
-	values, err := args[0].ListWithContext(context)
-	if err != nil { return Value{}, fmt.Errorf("Table.Combine tables: %w", err) }
+	var values []Value
+	list := args[0]
+	if list.listBackingValid() && list.lazyList == nil && list.listRange == nil &&
+		list.listView == nil && list.listConcat == nil && list.listZip == nil && list.listGenerator == nil {
+		// The eager immutable backing slice already is the argument snapshot.
+		// Reuse it instead of materializing a second Value slice through
+		// ListWithContext, which charges temporary bytes/rows that Combine
+		// cannot retain or refund after extracting the table pointers.
+		values = list.list
+	} else {
+		values, err = list.ListWithContext(context)
+		if err != nil { return Value{}, fmt.Errorf("Table.Combine tables: %w", err) }
+	}
 	tables := make([]*Table, len(values))
 	for i, value := range values {
 		if value.Kind() != KindTable || value.table == nil {
