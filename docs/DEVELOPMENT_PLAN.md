@@ -5520,3 +5520,13 @@
 - [ ] Execute the focused lookup-selector retry regression plus nested validating-wrapper and cancellation regressions.
 - [ ] Execute Runtime package tests and the requested full local suite; ignore all CI results.
 - Status: root-cause analysis 1/1 (100%); wrapper retryability propagation 1/1 (100%); existing regression retained 1/1 (100%); focused/package/full-suite execution 0/2. Go tests were not run in this GitHub editing session.
+
+
+# P10-3004 — Advance task-result fencing owner on committed replay (2026-12-24)
+
+- [x] Trace the reported memory-store failure: Begin replayed a committed result without advancing the stored worker/token, so the former owner still matched Commit credentials and received AlreadyCommitted instead of Fenced.
+- [x] Apply the same fencing transition to memory and file result stores: reject older/equal-conflicting credentials, allow a newer lease to replay the immutable committed payload, and persist the newer worker/token as the current fencing owner.
+- [x] Extend the existing runtime/table_incremental_execution_result_store_test.go regressions to assert replay owner/token advancement and stale-lease Commit fencing for both memory and file stores; no new test file.
+- [ ] Execute TestMemoryTaskResultStoreCommitReplayAndFencing and the adjacent task-result store tests.
+- [ ] Execute Runtime package tests and the requested full local suite; ignore CI results.
+- Status: root-cause analysis 1/1 (100%); memory/file implementation 1/1 (100%); consolidated regression coverage 1/1 (100%); focused/package/full-suite execution 0/2. Go tests have not been executed in this GitHub editing session, so no pass is claimed.
