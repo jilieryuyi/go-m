@@ -6,25 +6,54 @@ import (
 )
 
 // recordShapeNames validates and snapshots a scalar or list of field names.
-// The output slice is charged before textList materializes the list.
+// It indexes the source list directly instead of materializing an intermediate
+// []Value, so the single reservation covers the retained []string snapshot.
 func recordShapeNames(value Value, context *EvaluationContext, operation string) ([]string, error) {
 	if context == nil {
 		context = NewEvaluationContext()
 	}
-	count := int64(1)
-	if value.Kind() == KindList {
+	if err := context.HostContext().Err(); err != nil {
+		return nil, err
+	}
+	if name, ok := value.Text(); ok {
+		if err := reserveRecordOperationStorage(context, operation+" field-name snapshot", 1, 16); err != nil {
+			return nil, err
+		}
+		return []string{name}, nil
+	}
+	if value.Kind() != KindList {
+		return nil, fmt.Errorf("%s fields must be text or a list of text", operation)
+	}
+	count, known := value.ListLength()
+	if !known {
 		var err error
 		count, err = value.ListLengthWithContext(context)
 		if err != nil {
 			return nil, fmt.Errorf("%s fields: %w", operation, err)
 		}
-	} else if _, ok := value.Text(); !ok {
-		return nil, fmt.Errorf("%s fields must be text or a list of text", operation)
+	}
+	if count > int64(int(^uint(0)>>1)) {
+		return nil, fmt.Errorf("%s field-name snapshot is too large", operation)
 	}
 	if err := reserveRecordOperationStorage(context, operation+" field-name snapshot", count, 16); err != nil {
 		return nil, err
 	}
-	return textListOrSingle(value, context)
+	names := make([]string, int(count))
+	for index := int64(0); index < count; index++ {
+		if err := context.HostContext().Err(); err != nil {
+			return nil, err
+		}
+		item, err := value.ListItem(context, index)
+		if err != nil {
+			return nil, fmt.Errorf("%s field %d: %w", operation, index, err)
+		}
+		name, ok := item.Text()
+		if !ok {
+			return nil, fmt.Errorf("%w: expected text at list index %d", ErrTypeMismatch, index)
+		}
+		names[index] = name
+	}
+	return names, nil
 }
 
 // recordRemoveFields returns a lazy record containing all fields not named by
