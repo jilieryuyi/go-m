@@ -195,11 +195,12 @@ func (it *filterProjectDistinctTableIterator) fail(err error) error {
 }
 
 func (it *filterProjectDistinctTableIterator) closedNextResult(context *EvaluationContext) error {
-	// Close reports and caches cleanup diagnostics to its caller. Once the
-	// iterator is closed, Next represents exhaustion and must not replay a
-	// historical Close failure as an execution error.
+	// A permanent execution failure is terminal together with the cleanup
+	// diagnostics produced while handling it. Keep replaying that complete
+	// result; only an ordinary explicit Close turns subsequent Next calls into
+	// clean exhaustion.
 	if it.terminalErr != nil {
-		return it.terminalErr
+		return joinTableIteratorCloseErrors(it.terminalErr, it.closeErr, it.pendingChildErr)
 	}
 	if context != nil {
 		return context.HostContext().Err()
@@ -424,11 +425,12 @@ func (it *filterThenProjectDistinctTableIterator) fail(err error) error {
 }
 
 func (it *filterThenProjectDistinctTableIterator) closedNextResult(context *EvaluationContext) error {
-	// Close reports and caches cleanup diagnostics to its caller. Once the
-	// iterator is closed, Next represents exhaustion and must not replay a
-	// historical Close failure as an execution error.
+	// A permanent execution failure is terminal together with the cleanup
+	// diagnostics produced while handling it. Keep replaying that complete
+	// result; only an ordinary explicit Close turns subsequent Next calls into
+	// clean exhaustion.
 	if it.terminalErr != nil {
-		return it.terminalErr
+		return joinTableIteratorCloseErrors(it.terminalErr, it.closeErr, it.pendingChildErr)
 	}
 	if context != nil {
 		return context.HostContext().Err()
