@@ -347,9 +347,6 @@ func TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations(t *testing.T) {
 	// 64 bytes of row overhead plus 24 bytes per field.
 	const emittedRowBytes int64 = 64 + 2*24
 	if got := ctx.BytesConsumed(); got != emittedRowBytes {
-		var listWorkingBytes, tableWorkingBytes int64
-		if expandList.workingSet != nil && expandList.workingSet.reservation != nil { listWorkingBytes = expandList.workingSet.reservation.bytes }
-		if expandTable.workingSet != nil && expandTable.workingSet.reservation != nil { tableWorkingBytes = expandTable.workingSet.reservation.bytes }
 		t.Fatalf("bytes after early Close=%d, want only caller-owned output charge %d; cursor owners: %s (nested validator present=%v source validator present=%v)",
 			got, emittedRowBytes, cursorOwnerSummary(), nestedOK, sourceOK)
 	}
