@@ -67,7 +67,11 @@ func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T
 				t.Fatalf("predicate calls after failed reservation = %d, want %d", predicateCalls, test.wantPredicateCallsAfterBudgetFailure)
 			}
 
-			ctx := NewEvaluationContextWithLimits(nil, 100, 128)
+			retryByteLimit := int64(128)
+			if required := wantBytes + 64; required > retryByteLimit {
+				retryByteLimit = required
+			}
+			ctx := NewEvaluationContextWithLimits(nil, 100, retryByteLimit)
 			row, ok, err := iterator.Next(ctx)
 			if err != nil || !ok {
 				t.Fatalf("retry Next = (ok=%v, err=%v), want projected row", ok, err)
@@ -101,6 +105,7 @@ func measureFusedFilterProjectCallbackBudget(t *testing.T) int64 {
 		inner: &sliceTableIterator{rows: []Value{retryTestRow(73)}},
 		names: []string{"id"}, predicates: []Value{predicate}, indexes: []int{0},
 	}
+	defer iterator.Close()
 	context := NewEvaluationContext()
 	row, ok, err := iterator.Next(context)
 	if err != nil || !ok {
