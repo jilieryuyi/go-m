@@ -679,18 +679,80 @@ func (it *statsTableIterator) Close() error {
 // Next error. A validating wrapper can retain child cleanup failures separately
 // from its own Close attempt; both contribute to the public CloseError field.
 func tableIteratorStatsCloseError(iterator TableRowIterator, fallback error) error {
-	validating, ok := iterator.(*validatingTableIterator)
-	if !ok {
-		return fallback
+	if cleanupErr := tableIteratorNestedStatsCloseError(iterator); cleanupErr != nil {
+		return cleanupErr
 	}
-	closeErr := removeTableIteratorCloseCause(validating.closeErr, validating.terminalErr)
-	childErr := removeTableIteratorCloseCause(validating.pendingChildErr, validating.terminalErr)
-	return joinTableIteratorCloseErrors(
-		closeErr,
-		childErr,
-		validating.indexReleaseErr,
-		validating.pendingRowReleaseErr,
-	)
+	if validating, ok := iterator.(*validatingTableIterator); ok {
+		// Next may already have published terminal and cleanup causes together.
+		// Keep only the cleanup portion for the dedicated CloseError field.
+		return removeTableIteratorCloseCause(fallback, validating.terminalErr)
+	}
+	return fallback
+}
+
+// tableIteratorNestedStatsCloseError walks the iterator wrappers that own
+// independent cleanup state. The public validating wrapper can defer a child
+// Close retry after a terminal Next error, so its own closeErr may be empty
+// while a Window/Filter/Project descendant still owns the source Close error.
+func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
+	if iterator == nil {
+		return nil
+	}
+	var local error
+	var child TableRowIterator
+	switch it := iterator.(type) {
+	case *validatingTableIterator:
+		local = joinTableIteratorCloseErrors(
+			removeTableIteratorCloseCause(it.closeErr, it.terminalErr),
+			removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr),
+			it.indexReleaseErr,
+			it.pendingRowReleaseErr,
+		)
+		child = it.inner
+	case *windowTableIterator:
+		local = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
+		child = it.inner
+	case *filterTableIterator:
+		local = joinTableIteratorCloseErrors(
+			removeTableIteratorCloseCause(it.closeErr, it.terminalErr),
+			removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr),
+		)
+		child = it.inner
+	case *transformTableIterator:
+		local = joinTableIteratorCloseErrors(
+			removeTableIteratorCloseCause(it.closeErr, it.terminalErr),
+			removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr),
+			it.workingSetReleaseErr,
+			it.pendingSourceRowReleaseErr,
+		)
+		child = it.inner
+	case *projectFilterTableIterator:
+		local = joinTableIteratorCloseErrors(
+			removeTableIteratorCloseCause(it.closeErr, it.terminalErr),
+			removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr),
+			it.workingSetReleaseErr,
+		)
+		child = it.inner
+	case *filterProjectTableIterator:
+		local = joinTableIteratorCloseErrors(
+			removeTableIteratorCloseCause(it.closeErr, it.terminalErr),
+			removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr),
+			it.workingSetReleaseErr,
+		)
+		child = it.inner
+	case *fusedFilterTableIterator:
+		local = joinTableIteratorCloseErrors(
+			removeTableIteratorCloseCause(it.closeErr, it.terminalErr),
+			removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr),
+		)
+		child = it.inner
+	case *lastNTableIterator:
+		local = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
+		child = it.inner
+	default:
+		return nil
+	}
+	return appendTableIteratorCloseError(local, tableIteratorNestedStatsCloseError(child))
 }
 
 // IterateWithStats opens an independent traversal and returns its iterator
