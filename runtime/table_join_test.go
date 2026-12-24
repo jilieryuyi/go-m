@@ -475,7 +475,8 @@ func TestTableJoinThenGroupCompletesWithSharedBudget(t *testing.T) {
 	if err != nil { t.Fatalf("Group with shared budget: %v", err) }
 	if grouped.RowCount() != 1 { t.Fatalf("group count = %d, want 1", grouped.RowCount()) }
 	key, found := grouped.rows[0].Field("key")
-	if !found || key.String() != "A" { t.Fatalf("group key = %v, found=%t", key, found) }
+	keyText, isText := key.Text()
+	if !found || !isText || keyText != "A" { t.Fatalf("group key = %v, found=%t, text=%t", key, found, isText) }
 }
 
 
