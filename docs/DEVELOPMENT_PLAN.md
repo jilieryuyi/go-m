@@ -6961,3 +6961,12 @@
 - [x] Reuse the existing regression in `runtime/evaluator_value_equality_staggered_cleanup_test.go`; preserve the exact one-Close/zero-probe assertion, peer retry behavior, and retained-reservation ownership checks. No new test file and no weakened assertion.
 - [ ] Run the focused Equality panic regression, adjacent Equality nested cleanup/retry tests, iterator Close-panic tests, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
 - Status: root-cause diagnosis 1/1 (100%); shared cleanup-policy correction 1/1 (100%); existing regression contract reviewed 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3174 — Window → Filter pre-read cancellation closes opened source (2026-12-25)
+
+- [x] Trace `TestWindowFilterPipelinePropagatesCancellationAndClosesSource`: the filter iterator returned a pre-existing caller cancellation directly before acquiring a row, leaving its already-open child/window/source iterator chain owned and unclosed.
+- [x] In `filterTableIterator.Next`, distinguish cancellation before any row/callback state exists from cancellation after a row or predicate decision is pending. The former has no resumable work and now follows the terminal `finish`/Close path; the latter remains retryable and preserves the pending row/callback state.
+- [x] Reuse the existing Window/Filter composition acceptance test and retain the separate repeated-cancellation and explicit-close retry contracts for already-acquired rows. No new test file and no weakened assertions.
+- [ ] Run the focused Window/Filter cancellation regression, adjacent filter/project cancellation retry tests, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
+- Status: lifecycle diagnosis 1/1 (100%); pre-read versus pending-work distinction implemented 1/1 (100%); existing regression/neighboring lifecycle contracts reviewed 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
