@@ -5945,3 +5945,13 @@
 - [x] Reuse the existing iterator diagnostic regression matrix in `runtime/table_iterator_test.go`; no new test file.
 - [ ] Run `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics`, adjacent local Group close/retry tests, and Runtime package tests. Ignore CI results.
 - Status: diagnosis 1/1 (100%); implementation 1/1 (100%); regression coverage 1/1 (100%); focused/package verification 0/3. Go tests were not executed in this GitHub editing session; no pass is claimed. Fix committed on `main` as `e86ec9ff4b2f6e56cc255205ba97b1264cb9a929`.
+
+
+## P10-3050 — ReverseRows retained-slot admission ordering (2026-12-24)
+
+- [x] Diagnose the over-retention window in `reverseRowsTableIterator.load`: it advanced the source and stored a pending row before reserving that row's retained slot. Under a tight budget, the iterator therefore held an extra row checkpoint while reporting the retained-buffer accounting boundary.
+- [x] Reserve one retained Value slot before calling upstream `Next`. A rejected reservation now leaves the source cursor unchanged and the context charged only for rows already admitted to the reverse buffer.
+- [x] Refund the tentative slot when upstream reports EOF or an error; preserve successful rows and their reservations across transient failures and fresh-context transfer.
+- [x] Keep the implementation in `runtime/table_reverse.go` and existing ReverseRows test coverage in `runtime/stdlib_table_reverse_test.go`; no additional test file.
+- [ ] Run `TestReverseRowsLazyBudgetsRetainedRowsAndRetriesWithFreshContext`, adjacent ReverseRows tests, and Runtime package tests. Ignore CI results.
+- Status: diagnosis 1/1 (100%); implementation 1/1 (100%); focused/package verification 0/3. Go tests were not executed in this GitHub editing session; no pass is claimed. Fix committed on `main` as `245f0104f5c2d1ea9c3defa89dd7cec95e112d13`.
