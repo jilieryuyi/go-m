@@ -3524,3 +3524,10 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - The reported failure was caused by an invalid synthetic fixture, not by candidate selection or lease acquisition: `alpha-expired` was manually transitioned to Running with `Attempt=1` and lease metadata but had no `StartedAt`. Snapshot validation correctly rejects a running task without execution start history.
 - Added a prior-attempt `StartedAt` timestamp to the existing `TestSharedLeaseClaimUsesIndexedExpiredThenReadyCandidates` fixture. Kept snapshot validation strict and retained the test in the existing lease-store test file; no new test file.
 - Focused/shared lease and Runtime tests were not executed in this GitHub-only session; no pass claimed. CI ignored. Commit: e9fe0a5c65ae4937a27e34257aa22385146072e2.
+
+
+## 2026-12-24 — P10-3056 Lineage cancellation error identity
+
+- Fixed in-traversal cancellation identity in reverse lineage queries. The BFS walker error was wrapped with `reverse lineage query for output ...`, making `err != context.Canceled` despite cancellation being the cause. The query now returns `context.Canceled` and `context.DeadlineExceeded` directly; non-cancellation traversal/budget errors retain output-specific wrapping.
+- Reused the existing cancellation regression in `runtime/table_lineage_graph_query_options_test.go`; no new test file and no assertion weakening. Pre-cancelled, in-traversal cancellation, nil-context rejection, and successful-query assertions remain intact.
+- Focused/adjacent/Runtime Go tests were not executed in this GitHub-only session; no pass claimed. CI ignored. Implementation commit: e4db21a46b457cca9b49a36e7043be2f64531373.
