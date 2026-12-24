@@ -6089,3 +6089,12 @@
 - [x] Reuse the existing Table.FromList cases in `runtime/stdlib_test.go`; no new test file and no weakened production contract.
 - [ ] Run the focused rejection test, Table.FromList constructor tests, and Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); regression correction 1/1 (100%); Go verification 0/3. GitHub-only editing session; tests/gofmt/vet/race were not executed and no pass is claimed. Test commit: 0c5043f647896f177b9f52bb3e62746e3d1c7d44.
+
+
+## P10-3065 — Support explicit table-type schemas in Table.FromRecords (2026-12-24)
+
+- [x] Trace the failure to the M intrinsic adapter: `Table.FromRecords` treated every non-null second argument as a list of column names and passed a valid `type table [...]` value to `textList`, causing a type mismatch before lazy table construction.
+- [x] Dispatch the second argument by kind: preserve list-of-names handling and convert `KindType` table schemas with the existing `tableColumnsFromTypeValueWithContext` helper. Route typed schemas through `TableFromRecordsValueWithSchema` so field types, optionality and column order are retained.
+- [x] Extend the existing `runtime/stdlib_table_lazy_test.go` coverage to assert both typed schema column names and the materialized missing nullable field value under `MissingField.UseNull`. No new test file.
+- [ ] Run the focused lazy interoperability test, adjacent FromRecords schema tests, and Runtime package tests. CI ignored.
+- Status: diagnosis 1/1 (100%); implementation 1/1 (100%); regression coverage 1/1 (100%); Go verification 0/3. GitHub-only editing session; tests/gofmt/vet/race were not executed and no pass is claimed. Implementation commit: 4de6103b7eecc156d56d21eaf5b423b725e351b8; test commit: 93571cd303cc707dbfff58f1503948ca30845acb.
