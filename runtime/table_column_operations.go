@@ -82,14 +82,18 @@ func columnLineageAllPassThrough(lineage []ColumnLineage) bool {
  // newLazyRecordProjectionIterator centralizes cancellation, row-budget
  // reservation, and Record construction for schema-only table operators.
  // The reservation happens before the output field slice is allocated.
+ // newLazyRecordProjectionIterator centralizes cancellation, row-budget
+ // reservation, and Record construction for schema-only table operators.
+ // The transform iterator owns the temporary row reservation so transient
+ // callback failures can refund it before retrying the retained source row.
  func newLazyRecordProjectionIterator(inner TableRowIterator, operation string, outputFieldCount int, build func(Value, *EvaluationContext) ([]RecordField, error)) TableRowIterator {
  	return &transformTableIterator{
  		inner: inner,
  		label: operation,
- 		transform: func(row Value, context *EvaluationContext) (Value, error) {
+ 		transformWithWorkingSet: func(row Value, context *EvaluationContext, workingSet *tableWorkingSet) (Value, error) {
  			if context == nil { context = NewEvaluationContext() }
  			if err := context.HostContext().Err(); err != nil { return Value{}, err }
- 			if err := reserveLazyProjectionRow(context, outputFieldCount, operation); err != nil { return Value{}, err }
+ 			if err := reserveLazyProjectionRowInWorkingSet(workingSet, outputFieldCount, operation); err != nil { return Value{}, err }
  			fields, err := build(row, context)
  			if err != nil { return Value{}, err }
  			if len(fields) != outputFieldCount {
@@ -218,9 +222,9 @@ func tableRemoveColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	}
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		inner, openErr := table.Iterate(); if openErr != nil { return nil, openErr }
-		return &transformTableIterator{inner:inner, label:"Table.RemoveColumns", transform:func(row Value, rowContext *EvaluationContext)(Value,error){
+		return &transformTableIterator{inner:inner, label:"Table.RemoveColumns", transformWithWorkingSet:func(row Value, rowContext *EvaluationContext, workingSet *tableWorkingSet)(Value,error){
+			if fieldErr := reserveLazyProjectionRowInWorkingSet(workingSet, len(columns), "Table.RemoveColumns"); fieldErr != nil { return Value{}, fieldErr }
 			fields, fieldErr := row.FieldsWithContext(rowContext); if fieldErr != nil { return Value{}, fieldErr }
-			if fieldErr = reserveLazyProjectionRow(rowContext, len(columns), "Table.RemoveColumns"); fieldErr != nil { return Value{}, fieldErr }
 			out := make([]RecordField, 0, len(columns))
 			for _, field := range fields { if _, found := remove[field.Name]; !found { out = append(out, field) } }
 			return RecordValue(out...)
@@ -329,13 +333,13 @@ func tableDuplicateColumn(args []Value, ctx *EvaluationContext) (result Value, r
 	columns = outputColumns
 	lazy, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		inner, openErr := table.Iterate(); if openErr != nil { return nil, openErr }
-		return &transformTableIterator{inner:inner, label:"Table.DuplicateColumn", transform:func(row Value, rowContext *EvaluationContext)(Value,error){
+		return &transformTableIterator{inner:inner, label:"Table.DuplicateColumn", transformWithWorkingSet:func(row Value, rowContext *EvaluationContext, workingSet *tableWorkingSet)(Value,error){
+			if fieldErr := reserveLazyProjectionRowInWorkingSet(workingSet, len(table.columns)+1, "Table.DuplicateColumn"); fieldErr != nil { return Value{}, fieldErr }
 			fields, fieldErr := row.FieldsWithContext(rowContext); if fieldErr != nil { return Value{}, fieldErr }
 			var value Value
 			found := false
 			for _, field := range fields { if field.Name == sourceName { value, found = field.Value, true; break } }
 			if !found { return Value{}, fmt.Errorf("source row is missing column %q", sourceName) }
-			if fieldErr = reserveLazyProjectionRow(rowContext, len(fields)+1, "Table.DuplicateColumn"); fieldErr != nil { return Value{}, fieldErr }
 			fields = append(fields, RecordField{Name:newName, Value:value})
 			return RecordValue(fields...)
 		}}, nil
