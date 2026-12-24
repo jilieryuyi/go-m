@@ -196,9 +196,18 @@ func TestJoinBuildBudgetFailureRetainsSourcesAndRetriesWithFreshContext(t *testi
 	}
 	defer iterator.Close()
 
-	// The right side can be materialized, but the initial hash-index header
-	// cannot fit. The completed build snapshot must survive for the retry.
-	ctx := NewEvaluationContextWithLimits(nil, 100, 63)
+	// Measure the exact retained cost of materializing an equivalent build
+	// source. The retry budget must admit that complete snapshot but leave no
+	// room for the 64-byte hash-index header. A tiny fixed budget can fail in
+	// the snapshot schema stage and would legitimately reopen the build source
+	// on retry, so it does not exercise retained-snapshot retry behavior.
+	_, budgetProbe := joinGroupPipelineTables(t, nil, nil)
+	baselineContext := NewEvaluationContext()
+	if _, err := budgetProbe.Materialize(baselineContext, 0); err != nil {
+		t.Fatalf("measure build snapshot budget: %v", err)
+	}
+	snapshotBytes := baselineContext.BytesConsumed()
+	ctx := NewEvaluationContextWithLimits(nil, 100, snapshotBytes)
 	_, ok, firstErr := iterator.Next(ctx)
 	if ok || !errors.Is(firstErr, ErrEvaluationByteLimit) {
 		t.Fatalf("first Next: ok=%v err=%v, want byte budget error", ok, firstErr)
