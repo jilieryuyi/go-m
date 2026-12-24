@@ -2134,3 +2134,5 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Verification pending: no local Go test execution; CI ignored. Source/test changes committed 3/3; verified fixes 0/3.
 
 - Concurrent TransformRows cleanup test now synchronizes on the generator waiter count before releasing the first blocked Close attempt (`582dd40c71bf8a0950b376dc86fc32363522c3b2`).
+
+- Preserved cleanup-state probe diagnostics during deferred nested Close retry (`86fd1ca1589abb0f251614bc81b730e80b683ac5`).
