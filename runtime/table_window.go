@@ -116,6 +116,8 @@ type lastNTableIterator struct {
 	context *EvaluationContext
 	retainedBytes int64
 	retryableNextErr bool
+	pendingRow Value
+	hasPendingRow bool
 }
 
 func (it *lastNTableIterator) load(context *EvaluationContext) error {
@@ -148,21 +150,30 @@ func (it *lastNTableIterator) load(context *EvaluationContext) error {
 			it.terminalErr = err
 			break
 		}
-		row, ok, err := it.inner.Next(context)
-		if err != nil {
-			// A transient failure must not discard the rows already retained
-			// in the ring or close the upstream iterator.
-			if isTransientEvaluationError(err) { return err }
-			it.terminalErr = err
-			break
+		var row Value
+		if it.hasPendingRow {
+			row = it.pendingRow
+		} else {
+			var ok bool
+			var err error
+			row, ok, err = it.inner.Next(context)
+			if err != nil {
+				// A transient failure must not discard the rows already retained
+				// in the ring or close the upstream iterator.
+				if isTransientEvaluationError(err) { return err }
+				it.terminalErr = err
+				break
+			}
+			if !ok { break }
 		}
-		if !ok { break }
 		if len(it.rows) < it.count {
 			if err := context.consumeBytes(24); err != nil {
-				// A caller byte-budget rejection does not invalidate rows already
-				// retained in the ring. Keep their reservation and source iterator
-				// alive so a later context with sufficient capacity can resume.
+				// The source has already advanced. Keep this row as well as the
+				// partially retained ring so a larger caller budget can resume
+				// without silently skipping the rejected row.
 				if isTransientEvaluationError(err) || errors.Is(err, ErrEvaluationByteLimit) {
+					it.pendingRow = row
+					it.hasPendingRow = true
 					it.retryableNextErr = true
 					return err
 				}
@@ -171,6 +182,8 @@ func (it *lastNTableIterator) load(context *EvaluationContext) error {
 			}
 			it.retainedBytes += 24
 			it.rows = append(it.rows, row)
+			it.pendingRow = Value{}
+			it.hasPendingRow = false
 			continue
 		}
 		it.rows[it.cursor] = row
@@ -248,6 +261,8 @@ func (it *lastNTableIterator) Close() error {
 	if it.closed { return it.closeErr }
 	it.closed = true
 	it.releaseRows()
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
 	if it.inner != nil {
 		it.closeErr = it.inner.Close()
 		it.inner = nil
