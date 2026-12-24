@@ -6649,3 +6649,12 @@
 - [x] Reuse `runtime/table_resource_test.go`; no new test file and no production behavior change.
 - [ ] Run the focused test and adjacent slice-growth/resource accounting tests, gofmt, Runtime package tests, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); regression-boundary correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3138 — Snapshot exact-capacity test fixture validity (2026-12-25)
+
+- [x] Diagnose `TestTableSnapshotsUseExactBackingCapacity`: the fixture declared three required schema columns but supplied three sparse records, each containing only one different field. Public `NewTable` correctly rejects row 0 because required column `b` is missing; snapshot capacity behavior was never reached.
+- [x] Replace the invalid fixture with two complete records containing all declared columns. Keep the schema and row snapshot exact-capacity assertions unchanged.
+- [x] Reuse `runtime/table_snapshot_budget_test.go`; no new test file and no production code change.
+- [ ] Run the focused snapshot test, adjacent snapshot budget tests, gofmt, Runtime package tests, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); fixture correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
