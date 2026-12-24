@@ -2638,3 +2638,17 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [ ] 在当前 main HEAD 运行两个 Join permutation 专项，核对是否能稳定输出六组阶段统计，并按首个 RowsOut=0 的 stage 定位根因。
 - [ ] 在同一 HEAD 运行 Join→Group handoff 专项，确认最终 Group reservation 归零；若仍失败，继续定位具体 owner。
 - Status: 2/4 checkpoints complete (50%); 诊断控制流修正已提交，Go 测试未执行，不能宣称通过。CI 结果忽略。
+
+### P10-3285 — AggregateTableColumn transient-failure rollback expectation（2026-12-25）
+
+- 根据用户提供的专项失败日志，定位到 `runtime/table_aggregate_test.go` 的 `TestAggregateTableColumnRollsBackTemporaryWorkingSetAfterTransientFailure`。
+- 复核 `AggregateTableColumn` 的资源所有权：`materializeWithReservation` 创建的 detached schema/row-slot snapshot 由本次调用独占；`workingSet` 也仅用于本次阻塞式构造。两者均通过 defer 在成功/失败退出时释放。瞬时字段 thunk 的重试状态保留在原始 source table 的 lazy value 中，而不是已丢弃的局部 materialized snapshot。
+- 因此，失败后要求当前 context 保留 152 bytes 的测试预期与实现的所有权模型不符：152 是一次独立 Materialize 快照的估算值，不是调用方输入表在当前 context 中持有的 reservation。保留它反而会让已不可达的局部快照留下无 owner 的预算占用。
+- 修正原测试：移除独立 baseline Materialize 的字节数比较；瞬时失败后断言本次调用的 snapshot reservation 与 working-set reservation 全部归还（BytesConsumed 为 0），随后仍使用原 source 的 lazy thunk 在同一 context 重试，并验证只重新求值一次。
+- 仅修改既有 `runtime/table_aggregate_test.go`，未增加测试文件，未修改生产代码。
+- 提交：`3f3fd6b77ac0b9519cd2dea69c8def4457fbd7b1`。
+- [x] 对照失败断言与 AggregateTableColumn 的 snapshot / working-set 双重 defer 生命周期。
+- [x] 修正测试，使失败后字节断言与 invocation-local reservation 所有权一致。
+- [ ] 在当前 main HEAD 运行该专项测试，确认首次失败后 BytesConsumed 为 0，且同 context 重试成功。
+- [ ] 继续执行 Join permutation 和 Join→Group handoff 专项，分别收集六组阶段快照与资源余额。
+- Status: 2/4 checkpoints complete (50%); 已完成源码级所有权核对与测试预期修正，尚未运行 Go 测试。CI 结果忽略。
