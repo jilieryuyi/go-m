@@ -6224,3 +6224,12 @@
 - [x] Commit: `8da6769be9d0c6742ad43037d81bdbc87b83a003`.
 - [ ] Run the focused test and adjacent Join reservation tests. CI ignored.
 - Status: diagnosis 1/1 (100%); fixture correction 1/1 (100%); Go verification 0/2. Go tests, gofmt, vet, and race checks were not executed in this GitHub-only editing session.
+
+
+## P10-3080 — Retain pending Join output when a lazy field cancels during construction (2026-12-24)
+
+- [x] Trace the failed lifecycle assertion: the first-side lazy payload correctly committed through `ForceWithCallbackCompletion`, but the already-materialized opposite-side record was then read through `FieldsWithContext`. That read observed the now-canceled host context and aborted before `pendingOutput` could be published into iterator state.
+- [x] Reuse `joinRemainingFieldsWithContext` from `joinFieldsWithCallbackCompletion` for the non-lazy/materialized side. Within the enclosing cancellation-deferral boundary, completed fields can now finish assembling the pending row; the outer Join cancellation checkpoint still withholds emission and preserves the provisional output reservation for retry.
+- [x] Production fix in `runtime/table_join_stream.go`; no new test file. Commit: dd2cdb578def5642e0440b6158053d535ff32580.
+- [ ] Run `TestStreamJoinPendingOutputReservationSurvivesRepeatedFailedTransfers`, adjacent pending-output cancellation/transfer tests, then Runtime package tests. CI ignored.
+- Status: diagnosis 1/1 (100%); production correction 1/1 (100%); Go verification 0/3. Go tests, gofmt, vet, and race checks were not executed in this GitHub-only editing session.
