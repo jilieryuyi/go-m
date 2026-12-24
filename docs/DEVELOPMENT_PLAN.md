@@ -5827,3 +5827,12 @@
 - [x] Preserve Combine semantics: later duplicate fields replace earlier values while retaining first-seen field position; field thunks remain lazy. Keep the existing regression grouped with Record field/operator tests.
 - [ ] Run focused record merge/operator tests and Runtime package tests. Ignore CI results.
 - Status: failure diagnosis 1/1 (100%); shared merge implementation 1/1 (100%); operator dispatch 1/1 (100%); focused/package verification 0/2. No local Go execution is available in this GitHub editing session; no test pass is claimed.
+
+
+## P10-3037 — RenameFields randomized UseNull differential oracle (2026-12-24)
+
+- [x] Trace iteration 0: the implementation creates a missing renamed field with a null thunk under `MissingField.UseNull`, but the randomized test oracle appended integer zero to `wantValues`.
+- [x] Change the oracle to store rendered expected values, retaining numeric expectations for source fields and using `"null"` for fields synthesized from missing source names.
+- [x] Keep the randomized seed, operation generation, order/name assertions, and laziness assertion unchanged; reuse `runtime/stdlib_record_shape_test.go`.
+- [ ] Run the randomized differential test and focused RenameFields tests, then Runtime package tests. Ignore CI results.
+- Status: failure diagnosis 1/1 (100%); oracle correction 1/1 (100%); focused/package verification 0/2. No local Go execution is available in this GitHub editing session; no test pass is claimed.

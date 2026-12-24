@@ -815,8 +815,8 @@ func TestRecordRenameFieldsRandomizedMissingPolicyDifferential(t *testing.T) {
 		}
 		pairs := make([]Value, 0, operationCount)
 		wantNames := append([]string(nil), sourceNames...)
-		wantValues := make([]int64, fieldCount)
-		for i := range wantValues { wantValues[i] = int64(i + 100) }
+		wantValues := make([]string, fieldCount)
+		for i := range wantValues { wantValues[i] = strconv.FormatInt(int64(i+100), 10) }
 		seenOld := make(map[string]bool, operationCount)
 		for i := 0; i < operationCount; i++ {
 			oldName := "absent_" + strconv.Itoa(rng.Intn(60))
@@ -835,7 +835,7 @@ func TestRecordRenameFieldsRandomizedMissingPolicyDifferential(t *testing.T) {
 			}
 			if !found && iteration%2 == 0 {
 				wantNames = append(wantNames, newName)
-				wantValues = append(wantValues, 0)
+				wantValues = append(wantValues, "null")
 			}
 		}
 		policy := "Ignore"
@@ -850,7 +850,7 @@ func TestRecordRenameFieldsRandomizedMissingPolicyDifferential(t *testing.T) {
 			field, fieldErr := result.RecordFieldAtWithContext(int64(i), NewEvaluationContext())
 			if fieldErr != nil { t.Fatalf("iteration %d field %d: %v", iteration, i, fieldErr) }
 			if field.Name != wantName { t.Fatalf("iteration %d field %d name=%q, want %q", iteration, i, field.Name, wantName) }
-			if got, want := field.Value.String(), strconv.FormatInt(wantValues[i], 10); got != want {
+			if got, want := field.Value.String(), wantValues[i]; got != want {
 				t.Fatalf("iteration %d field %d value=%s, want %s", iteration, i, got, want)
 			}
 		}

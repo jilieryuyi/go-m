@@ -2059,3 +2059,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Implemented record-record `&` concatenation using the same merge path as `Record.Combine`: later duplicate fields overwrite earlier values without changing first declaration position, and values remain lazy. Avoided an intermediate list allocation by sharing `combineRecordValues`.
 - Existing Record test grouping retained; no new test file. Focused and Runtime package tests remain unexecuted; CI ignored.
 - P10-3036: implementation 3/3 (100%); verification 0/2.
+
+
+## 2026-12-24 — P10-3037 RenameFields randomized UseNull differential oracle
+
+- Corrected the randomized RenameFields oracle: missing source names under `UseNull` produce destination fields whose value is `null`, not numeric zero. Existing source values remain numeric. Kept all randomized coverage and the existing test file.
+- Focused and Runtime package tests remain unexecuted; CI ignored.
+- P10-3037: test oracle correction 2/2 (100%); verification 0/2.

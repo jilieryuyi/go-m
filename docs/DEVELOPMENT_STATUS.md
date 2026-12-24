@@ -3445,3 +3445,11 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Updated the incompatible-operand error wording. No new test file was added.
 - Focused operator/Record tests, Runtime package tests, gofmt, vet, and race tests were not run in this GitHub-only session. CI ignored; no pass claimed.
 - P10-3036 progress: diagnosis 1/1; shared helper 1/1; evaluator integration 1/1; verification 0/2.
+
+
+## P10-3037 — 2026-12-24 RenameFields randomized UseNull differential oracle
+
+- The failure showed `value=null, want 0` for a field synthesized from a missing source name. `MissingField.UseNull` correctly creates that destination field with a null value; the randomized oracle incorrectly modeled it as numeric zero.
+- Updated the oracle's expected values to strings: existing source fields retain their numeric renderings and newly synthesized fields expect `null`. Randomized generation, ordering checks, duplicate-name behavior, and source-thunk laziness remain unchanged.
+- No production code changed and no new test file was added. Focused and Runtime package tests were not run in this GitHub-only session; CI ignored and no pass claimed.
+- P10-3037 progress: diagnosis 1/1; oracle correction 1/1; verification 0/2.
