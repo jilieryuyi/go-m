@@ -55,7 +55,9 @@ func TestTableFromColumnsConsumesNestedDynamicLists(t *testing.T) {
 		{
 			name: "dynamic columns round trip through rows",
 			source: `Table.ToColumns(Table.FromRows(Table.ToRows(Table.FromColumns(List.Transform({1, 2}, (x) => {x, x + 10})))))`,
-			want: `{{1, 2}, {11, 12}}`,
+			// ToColumns returns column-major data. The two rows are
+			// {1, 2} and {11, 12}, so the columns are {1, 11} and {2, 12}.
+			want: `{{1, 11}, {2, 12}}`,
 		},
 	}
 	for _, test := range tests {
