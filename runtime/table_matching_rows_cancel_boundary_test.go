@@ -215,7 +215,8 @@ func TestMatchingRowsResumesNestedCompositeEqualityAfterCancellation(t *testing.
 		t.Fatalf("retry Next=(ok=%v, err=%v), want replacement", ok, err)
 	}
 	value, found, err := got.FieldWithContext("key", NewEvaluationContext())
-	if err != nil || !found || value.String() != "replaced" {
+	text, isText := value.Text()
+	if err != nil || !found || !isText || text != "replaced" {
 		t.Fatalf("replacement key=%v found=%v err=%v", value, found, err)
 	}
 	if firstCalls != 1 || secondCalls != 2 {

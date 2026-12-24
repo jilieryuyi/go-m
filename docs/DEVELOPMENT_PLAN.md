@@ -5489,3 +5489,13 @@
 - [ ] Execute the focused cancellation regression and adjacent lazy-field/thunk tests.
 - [ ] Execute Runtime package tests and the requested full local suite; ignore all CI results.
 - Status: root-cause analysis 1/1 (100%); opt-in thunk publication and MatchingRows integration 1/1 (100%); existing regression reuse 1/1 (100%); focused/package/full-suite execution 0/2. Go tests were not run in this GitHub editing session.
+
+
+# P10-3001 — Correct nested composite equality regression assertion (2026-12-24)
+
+- [x] Inspect the reported failure: MatchingRows returns the expected replacement text value; the test compares diagnostic `Value.String()` (which quotes text) against an unquoted payload.
+- [x] Change the assertion to use the typed `Value.Text()` accessor and verify both text kind and payload.
+- [x] Keep the regression in runtime/table_matching_rows_cancel_boundary_test.go; no new test file and no production behavior change.
+- [ ] Execute TestMatchingRowsResumesNestedCompositeEqualityAfterCancellation and adjacent nested equality retry tests.
+- [ ] Execute Runtime package tests and the requested full local suite; ignore all CI results.
+- Status: failure analysis 1/1 (100%); assertion correction 1/1 (100%); existing regression retained 1/1 (100%); focused/package/full-suite execution 0/2. Tests were not executed in this GitHub editing session.
