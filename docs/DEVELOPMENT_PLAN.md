@@ -5645,3 +5645,13 @@
 - [ ] Execute `TestNestedJoinRightOuterExpandAllUnmatchedRowsAndNullableSchema` and adjacent right-outer expansion tests.
 - [ ] Execute Runtime package tests; ignore CI results.
 - Status: root-cause analysis 1/1 (100%); typed fixture correction 1/1 (100%); regression assertions 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session, so no pass is claimed.
+
+
+# P10-3016 — Charge each nested List.Select pipeline stage (2026-12-24)
+
+- [x] Trace `TestNestedListSelectBudgetAccountsForEachPipelineStage`: nested lazy List.Select adapters delegated to their source iterators, and the outer iterator suppressed its own row charge whenever a nested source had already consumed a row. This undercounted adapter-stage work.
+- [x] Mark List.Select generators as separately budgeted pipeline stages and charge one row when their iterator publishes an item, even when source production also consumed rows. Failed stage charges leave the iterator cursor unchanged; memoized generated output is retained for retry.
+- [x] Preserve generic generator accounting: only explicitly marked List.Select adapters receive the additional stage charge.
+- [ ] Execute `TestNestedListSelectBudgetAccountsForEachPipelineStage`, `TestListSelectRetainsGeneratedOutputWhenOuterIteratorBudgetRejectsIt`, and adjacent List.Select retry/budget tests.
+- [ ] Execute Runtime package tests; ignore CI results.
+- Status: root-cause analysis 1/1 (100%); per-stage budget accounting 1/1 (100%); retry/cursor preservation 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session, so no pass is claimed.
