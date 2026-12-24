@@ -4210,3 +4210,11 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - No algorithm or budget behavior changed. This correction addresses the reported package compilation blocker; the earlier LastN budget and RemoveLastN lifecycle issues remain separate items pending executable verification/continued diagnosis.
 - Local `gofmt`, Go compilation, and tests unavailable in this GitHub-only editing session. No passing result claimed; CI ignored.
 - P10-3177: diagnosis and source correction complete; local verification pending (2/4 checkpoints; 50%).
+
+
+### P10-3178 — Remove malformed duplicate iterator helper tail (2026-12-25)
+
+- Repaired `runtime/table_iterator.go`. The valid helper declarations already existed earlier in the file; a later orphaned method-body fragment and duplicate panic-safe Next/Close/factory helper declarations had been appended after the completed factory function. Removed that malformed 61-line tail, preserving the first complete implementations. Commit: `b63187d464fdd08691bfeefc688142274788a50d`.
+- This removes the stray top-level statements and duplicate declarations. The report's exact parser location may differ if the test was run against a different main revision; verify against the current HEAD.
+- Local `gofmt`, Go compilation, and tests unavailable in this GitHub-only editing session. No passing result claimed; CI ignored.
+- P10-3178: diagnosis and source correction complete; local verification pending (2/4 checkpoints; 50%).
