@@ -65,9 +65,10 @@ func TestTransformColumnsIteratorPropagatesWorkingSetReleaseFailure(t *testing.T
 	iterator.workingSet.reservation.context = context
 	iterator.workingSet.reservation.bytes = 64
 	iterator.workingSet.reservation.mu.Unlock()
-	if err := context.consumeBytes(64); err != nil {
-		t.Fatalf("restore working-set owner balance: %v", err)
-	}
+	// The original 64-byte charge is still present in context: the failed
+	// refund only redirected the reservation token, it did not remove that
+	// charge. Reattaching the token restores ownership; charging another 64
+	// bytes here would manufacture a leak after the successful refund.
 	value, ok, err = iterator.Next(context)
 	if err != nil || !ok {
 		t.Fatalf("retry Next = (%v, %t, %v), want successful pending row", value, ok, err)
