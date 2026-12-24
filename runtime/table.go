@@ -2623,6 +2623,17 @@ func (t *Table) SelectColumnsWithContext(context *EvaluationContext, names []str
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if t.iteratorFactory != nil {
+		materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
+		if err != nil { return nil, err }
+		defer func() {
+			if cleanupErr := snapshotReservation.Release(); cleanupErr != nil {
+				resultErr = errors.Join(resultErr, fmt.Errorf("Table.SelectColumns snapshot release: %w", cleanupErr))
+				result = nil
+			}
+		}()
+		return materialized.SelectColumnsWithContext(context, names)
+	}
+
 		columnsByName := make(map[string]TableColumn, len(t.columns))
 		for _, column := range t.columns { columnsByName[column.Name] = column }
 		columns := make([]TableColumn, len(names))
