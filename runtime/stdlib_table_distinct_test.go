@@ -291,7 +291,7 @@ func TestStandardLibraryDistinctSupportsComparerFunction(t *testing.T) {
 }
 
 func TestStandardLibraryDistinctComparerMustReturnLogical(t *testing.T) {
-	value := evalWithStandardLibrary(t, `Table.Distinct(Table.FromRows({{1}}, {"id"}), (x, y) => 1)`)
+	value := evalWithStandardLibrary(t, `Table.Distinct(Table.FromRows({{1}, {2}}, {"id"}), (x, y) => 1)`)
 	table, ok := value.Table()
 	if !ok { t.Fatalf("result kind = %v, want table", value.Kind()) }
 	_, err := table.Materialize(NewEvaluationContext(), 0)
