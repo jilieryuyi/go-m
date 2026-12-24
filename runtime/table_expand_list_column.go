@@ -330,8 +330,8 @@ func (it *expandListColumnIterator) Close() error {
 			it.pendingRowReleaseErr = nil
 		}
 	}
-	// A failed ListIterator cleanup remains independently owned after the
-	// first Close attempt. Retry it only on a later explicit Close call.
+	// Closing the wrapper is terminal, but a failed child cleanup remains
+	// owned and must be retried by a later Close call.
 	if wasClosed && it.items != nil {
 		it.closeRetryErr = nil
 		if err := it.items.Close(); err != nil {
@@ -339,10 +339,9 @@ func (it *expandListColumnIterator) Close() error {
 		} else {
 			it.items = nil
 		}
+	} else {
+		it.closeRetryErr = nil
 	}
-	// Closing the wrapper is terminal, but a failed child cleanup remains
-	// owned and must be retried by a later Close call.
-	it.closeRetryErr = nil
 	if it.inner != nil {
 		if err := invokeTableIteratorClose(it.inner); err != nil {
 			stillPending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, err)
