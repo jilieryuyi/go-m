@@ -4149,3 +4149,13 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Test commit: `bbcd335f21801871de147b31c0e9b810a80bbba3`.
 - Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no passing result claimed. CI ignored.
 - P10-3145: diagnosis and fixture correction complete; exact-HEAD verification pending.
+
+
+## 2026-12-25 — P10-3146 Table.ToRecords terminal close diagnostics
+
+- `TestTableToRecordsCloseFailureIsTerminal` showed that the initial source-error/EOF calls correctly surfaced close failures, but the next call replayed the cached close diagnostic.
+- Root cause: the closed adapter path unconditionally called `closeIterator`; after a completed cleanup failure the child had already been detached, and `closeIterator` returned the cached diagnostic again.
+- Updated `runtime/table_iterator.go`: the closed path retries cleanup only when `s.iterator != nil` (an owned child remains because cleanup is pending). When the child is detached, subsequent calls return terminal EOF without replaying the prior error. Pending cleanup remains retryable.
+- Production commit: `67553d1f144ca216075f956f21db435d6aff9f47`. Existing lifecycle test retained; no new test file.
+- Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no passing result claimed. CI ignored.
+- P10-3146: diagnosis and production correction complete; exact-HEAD verification pending.
