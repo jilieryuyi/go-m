@@ -1,3 +1,10 @@
+### P10-3251 Nested List 跨 Context 40-byte 残留定位 (2026-12-25)
+
+- [x] 静态核对 `validatingTableIterator.next`：schema lookup reservation 在首次规范化时创建，并按当前实现保留到 Close；行 reservation 则随发布上下文转移。这解释了需要区分“游标 schema token”与“输出行 token”，但尚不能仅凭静态代码确定本用例中具体哪一层持有 40 bytes。
+- [x] 在既有 `TestNestedTableListReservationsFollowContextsAndReleaseOnClose` 中捕获 expanded-list、expanded-table、nested-table、outer-source validators，并在每次 Next 后记录 index/pending-row/published-row reservation 的字节数，直接定位首次持有者及跨 Context 变化。
+- [ ] 执行两项 Nested List 专项测试，依据日志确认 40 bytes 对应的 validator 和生命周期；再决定是修正 token 所有权/转移，还是修正测试所假设的预算边界。不得仅凭总额对生产代码做猜测性释放。
+- [ ] 验证 NestedJoin 空右侧回归、Nested List 两项回归、Runtime 和全量 Go 测试。当前没有本地 Go 工作树，未执行测试；忽略 CI 结果。
+
 ### P10-3250 NestedJoin 空右侧语义与 Nested List 行 reservation 诊断 (2026-12-25)
 
 - [x] 修复 `NestedJoin`：仅当右侧实际存在行时，左/全外连接才合成全 NULL 占位嵌套行；右侧为空时保留 schema，但每个左侧行的嵌套表为空。覆盖已有 `TestNestedJoinPreservesSchemaWhenExactlyOneInputIsEmpty/empty_right/full_outer`。
