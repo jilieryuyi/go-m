@@ -541,6 +541,12 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 		row, ok, err = invokeTableIteratorNext(it.inner, context)
 		if err != nil {
 			if isTransientEvaluationError(err) || tableIteratorHasRetryableNextError(it.inner) {
+				// A retry may use a different evaluation context. Drop this
+				// wrapper's schema index as well as nested transient caches;
+				// the pending child state remains owned by its iterator.
+				if cacheErr := it.releaseTransientCaches(); cacheErr != nil {
+					return Value{}, false, errors.Join(err, cacheErr)
+				}
 				return Value{}, false, err
 			}
 			return Value{}, false, it.finish(err)
@@ -555,6 +561,9 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 	// An upstream iterator may acquire a row and cancel the consumer before
 	// returning it. Retain the row, but do not publish it to the canceled turn.
 	if err := context.HostContext().Err(); err != nil {
+		if cacheErr := it.releaseTransientCaches(); cacheErr != nil {
+			return Value{}, false, errors.Join(err, cacheErr)
+		}
 		return Value{}, false, err
 	}
 
@@ -599,6 +608,9 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 			}
 			wrapped := fmt.Errorf("table row %d: %w", it.index, err)
 			if isTransientEvaluationError(err) {
+				if cacheErr := it.releaseTransientCaches(); cacheErr != nil {
+					return Value{}, false, errors.Join(wrapped, cacheErr)
+				}
 				return Value{}, false, wrapped
 			}
 			return Value{}, false, it.finish(wrapped)
