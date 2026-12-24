@@ -54,6 +54,15 @@ func TestRecordFromTableFailureRollsBackAllOutputReservations(t *testing.T) {
 	}
 
 	ctx := NewEvaluationContext()
+	// Build each source record's field lookup index before measuring the
+	// conversion transaction. These indexes belong to the input rows, not to
+	// the output Record, and remain charged independently of output rollback.
+	for _, row := range []Value{first, duplicate} {
+		if _, found, fieldErr := row.FieldWithContext("Name", ctx); fieldErr != nil || !found {
+			t.Fatalf("prepare source row Name lookup: found=%v err=%v", found, fieldErr)
+		}
+	}
+	inputBytes := ctx.BytesConsumed()
 	_, err = recordFromTable([]Value{TableValue(table)}, ctx)
 	if err == nil || !errors.Is(err, closeErr) {
 		t.Fatalf("Record.FromTable error = %v, want duplicate-name and close errors", err)
@@ -64,8 +73,8 @@ func TestRecordFromTableFailureRollsBackAllOutputReservations(t *testing.T) {
 	if source.closeCalls != 1 {
 		t.Fatalf("source Close calls = %d, want exactly one", source.closeCalls)
 	}
-	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("failed conversion retained %d bytes, want complete rollback", got)
+	if got := ctx.BytesConsumed(); got != inputBytes {
+		t.Fatalf("failed conversion retained %d bytes, want input-owned baseline %d after output rollback", got, inputBytes)
 	}
 }
 
