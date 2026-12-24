@@ -6139,6 +6139,15 @@
 
 - [x] Trace the missing output-refund diagnostic to test fixture accounting, not Join Close aggregation: the equality and output reservations shared one EvaluationContext. Releasing 16 bytes to inject the output refund fault could debit the aggregate balance contributed by the equality reservation, leaving enough aggregate bytes for the output refund to succeed.
 - [x] Give the pending output reservation its own EvaluationContext and inject/restore the 16-byte accounting fault only on that ledger. Keep the equality reservation on its original context. This independently exercises simultaneous equality-cleanup and output-refund failures and preserves production Close behavior.
-- [x] Reuse `TestStreamJoinCachesEqualityRetryDiagnosticAcrossOutputReservationRecovery` in the existing reservation-close test file; no new test file.
+- [x] Reuse `TestStreamJoinCachesEqualityRetryDiagnosticAcrossOutputReservationRecovery` and `TestStreamJoinCachesSourceAndEqualityRetryDiagnosticsAcrossOutputReservationRecovery` in the existing reservation-close test file; isolate each output-refund fault on its own `EvaluationContext`, with Equality retaining its independent ledger. No new test file.
 - [ ] Run the focused diagnostic retry test, adjacent Join reservation-close tests, and Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); fixture correction 1/1 (100%); Go verification 0/3. GitHub-only editing session; tests/gofmt/vet/race were not executed and no pass is claimed. Test commit: 9cc2821f7e3fadaf4b82ec267e2660c87c49e70c.
+
+
+## P10-3071 — Isolate stream Join source/Equality cleanup refund recovery (2026-12-24)
+
+- [x] Reproduced the reported first-Close mismatch in the source + nested Equality diagnostic test. Its 24-byte output-refund fault was injected into the same aggregate evaluation ledger as the Equality reservation, so the output refund could be masked by unrelated retained bytes.
+- [x] Give the output reservation a dedicated `EvaluationContext`; keep the Equality reservation on its own context. Restore output accounting only on the output ledger and assert both ledgers are fully refunded after recovery. This is a test-fixture correction; Join cleanup aggregation and production behavior remain unchanged.
+- [x] Reuse the existing `runtime/table_join_reservation_close_retry_test.go`; no new test file and no relaxed assertions. Commit: d312a006f07c6c54bae7ce0b158cbb8a708922bf.
+- [ ] Run the reported test, adjacent Join reservation-close retry tests, and Runtime package tests. CI ignored.
+- Status: diagnosis 1/1 (100%); fixture correction 1/1 (100%); Go verification 0/3. This GitHub-only session did not execute Go tests, gofmt, vet, or race checks; no local pass is claimed.
