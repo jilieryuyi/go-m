@@ -861,6 +861,57 @@ func tableColumnsRequireMaterialization(columns []TableColumn) bool {
 // each retained row slot and Record allocation before appending it; this helper
 // owns only the detached schema snapshot and validates row shape/types without
 // rebuilding the records.
+// newTableAdoptingRowsWithContext publishes rows already owned by an eager
+// operator. Unlike the public constructors, it does not normalize or revalidate
+// source records against required-column presence: row-preserving operators
+// such as Distinct must not rewrite or reject sparse source records.
+func newTableAdoptingRowsWithContext(columns []TableColumn, rows []Value, context *EvaluationContext) (_ *Table, resultErr error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	reservation := newRetainedByteReservation(context)
+	published := false
+	defer func() {
+		if !published {
+			releaseReservationAndJoin(reservation, "Table row adoption rollback", &resultErr)
+		}
+	}()
+	if err := context.HostContext().Err(); err != nil {
+		return nil, err
+	}
+	if len(columns) == 0 && len(rows) != 0 {
+		return nil, fmt.Errorf("table with rows requires at least one column")
+	}
+	if err := reservation.ReserveSchema(int64(len(columns)), "Table row adoption schema lookup"); err != nil {
+		return nil, err
+	}
+	if err := reserveTableColumnsSchema(reservation, columns, "Table row adoption schema snapshot"); err != nil {
+		return nil, err
+	}
+	indexes := make(map[string]int, len(columns))
+	for index, column := range columns {
+		if column.Name == "" {
+			return nil, fmt.Errorf("table column name must not be empty")
+		}
+		if _, exists := indexes[column.Name]; exists {
+			return nil, fmt.Errorf("duplicate table column %q", column.Name)
+		}
+		indexes[column.Name] = index
+	}
+	if err := reserveTableResultSlotsWithReservation(reservation, int64(len(rows)), "Table row adoption rows"); err != nil {
+		return nil, err
+	}
+	columnCopy := cloneTableColumns(columns)
+	for index := range columnCopy {
+		if columnCopy[index].Type != nil {
+			columnCopy[index].TypeName = columnCopy[index].Type.String()
+		}
+	}
+	reservation.Detach()
+	published = true
+	return &Table{columns: columnCopy, rows: rows}, nil
+}
+
 func newTableFromNormalizedRowsWithContext(columns []TableColumn, rows []Value, context *EvaluationContext) (_ *Table, resultErr error) {
 	if context == nil {
 		context = NewEvaluationContext()
@@ -2848,5 +2899,5 @@ func (t *Table) Distinct(context *EvaluationContext) (result *Table, resultErr e
 		fallback[fingerprint] = append(fallback[fingerprint], rowIndex)
 		unique = append(unique, candidate)
 	}
-	return newTableWithContext(t.columns, unique, context)
+	return newTableAdoptingRowsWithContext(t.columns, unique, context)
 }
