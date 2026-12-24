@@ -3645,3 +3645,10 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Fixed premature abort during joined-record construction after a lazy field successfully completed while canceling its host context. The materialized opposite-side record is now copied within the existing post-cancellation completion boundary, allowing the iterator to retain the pending output row and its provisional reservation; the outer cancellation checkpoint still prevents publication until a healthy retry.
 - Reused the existing `runtime/table_join_pending_output_transfer_retry_test.go` regression; no new test file. No test execution, gofmt, vet, or race verification was performed in this GitHub-only session; no pass claimed. CI ignored.
 - Production commit: dd2cdb578def5642e0440b6158053d535ff32580; plan/status updated in the same workstream. Verification pending.
+
+
+## 2026-12-24 — P10-3081 staggered Join cleanup diagnostic fixture isolation
+
+- Corrected `TestStreamJoinPreservesCompletedSourceDiagnosticAcrossStaggeredEqualityAndOutputRetries`: the Equality reservation and pending output reservation had shared one EvaluationContext, allowing the output refund to consume the Equality charge and masking the intended output refund failure. The test now uses independent ledgers, injects/restores the output deficit only on the output context, and verifies both ledgers independently reach zero.
+- Reused the existing `runtime/table_join_reservation_close_retry_test.go`; no production change and no new test file. Go tests, gofmt, vet and race were not executed in this GitHub-only session; no pass claimed. CI ignored.
+- Test commit: 09a6c399a59ea94eaecea336c49ba64c62e94804; plan commit: 63d6ae226c5f42f02d71c52751be909a2fe7572e. Verification pending.
