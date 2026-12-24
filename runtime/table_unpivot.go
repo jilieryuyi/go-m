@@ -188,9 +188,22 @@ func commonUnpivotColumnType(columns []TableColumn, names []string) (string, *se
 			}
 			currentType = &copied
 			currentName = copied.String()
-		} else if strings.HasSuffix(currentName, "?") {
-			// Legacy schemas may carry only the canonical TypeName.
+		} else {
+			// Legacy schemas may carry only the canonical TypeName. Recover
+			// primitive annotations after removing the nullable suffix so
+			// the generated value column exposes the same semantic metadata
+			// as schemas that already carry a structured Type.
 			currentName = strings.TrimSuffix(currentName, "?")
+			switch currentName {
+			case "any":
+				currentType = &semantic.Type{Kind: semantic.TypeAny}
+			case "unknown":
+				currentType = &semantic.Type{Kind: semantic.TypeUnknown}
+			case "null":
+				currentType = &semantic.Type{Kind: semantic.TypeNull}
+			case "number", "text", "logical", "date", "time", "datetime", "datetimezone", "duration", "binary":
+				currentType = &semantic.Type{Kind: semantic.TypePrimitive, Name: currentName}
+			}
 		}
 		if !initialized {
 			typeName, typ, initialized = currentName, currentType, true
