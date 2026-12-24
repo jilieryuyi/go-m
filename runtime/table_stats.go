@@ -682,12 +682,16 @@ func tableIteratorStatsCloseError(iterator TableRowIterator, fallback error) err
 	if cleanupErr := tableIteratorNestedStatsCloseError(iterator); cleanupErr != nil {
 		return cleanupErr
 	}
-	if validating, ok := iterator.(*validatingTableIterator); ok {
-		// Next may already have published terminal and cleanup causes together.
-		// Keep only the cleanup portion for the dedicated CloseError field.
-		return removeTableIteratorCloseCause(fallback, validating.terminalErr)
+	// Next may already have published terminal and cleanup causes together.
+	// Use the innermost stable source error rather than the outer validating
+	// wrapper's terminalErr, which can itself contain the child's Close error.
+	terminalErr := tableIteratorStableTerminalError(iterator)
+	if terminalErr == nil {
+		if validating, ok := iterator.(*validatingTableIterator); ok {
+			terminalErr = validating.terminalErr
+		}
 	}
-	return fallback
+	return removeTableIteratorCloseCause(fallback, terminalErr)
 }
 
 // tableIteratorNestedStatsCloseError walks the iterator wrappers that own
