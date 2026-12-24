@@ -2115,3 +2115,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Kept the existing TransformRows test files as the canonical locations; no additional test file created. No speculative production patch or passing test claim.
 - Local Go execution is unavailable in this GitHub-only session; CI results are ignored.
 - P10-3185: triage 3/3 (100%); verified fixes 0/3; exact-HEAD local Go verification 0/5 (0%).
+
+
+### P10-3185 follow-up (2026-12-25)
+
+- Committed two production-file changes to avoid duplicate same-demand Close attempts after validating iterator terminalization (`e5ef6c9509077bd120387ddd288769eabbc5b11c`, `6c00b134ccd04b88e63da37512ac482bcf25f6eb`).
+- Corrected the cancellation test checkpoint threshold (`9e7c9fbf9754c99e2b127d07eec27e5485fd4156`).
+- Remaining open issue: concurrent waiter result still needs to exclude a recovered attempt-local close error without changing sequential cached-terminal diagnostics.
+- Source changes are committed but unverified. Local Go tests unavailable; CI ignored.
