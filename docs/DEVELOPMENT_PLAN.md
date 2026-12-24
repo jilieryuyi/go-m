@@ -6433,3 +6433,12 @@
 - [x] Reuse existing cases in `runtime/evaluator_table_equality_test.go`, including one- and two-retry cleanup coverage; no new test file or weakened assertions.
 - [ ] Run focused repeated-cleanup and adjacent Table Equality retry/cancellation/Close tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); production correction 1/1 (100%); regression coverage 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3114 — Table Equality retryable factory error with pending cleanup (2026-12-25)
+
+- [x] Diagnose `TestTableEqualityRetainsLeftCursorWhenRightFactoryCleanupNeedsRetry`: the previous P10-3113 guard only terminalized cleanup failures when the factory error was classified as non-transient. This ordinary factory error is retryable by classification, but the test contract requires a failed factory attempt plus still-pending cursor cleanup to preserve the already-returned cleanup diagnostic.
+- [x] Terminalize the comparison whenever right-factory creation fails and closing the already-created left cursor also fails, regardless of the factory error's retry classification. Keep factory retries available when cleanup completes successfully; once cleanup is pending, do not reopen either factory.
+- [x] Reuse the existing single-retry test in `runtime/evaluator_table_equality_test.go`; no new test file or weakened assertions.
+- [ ] Run both Table Equality cleanup regression tests and adjacent retry/cancellation/Close tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); production correction 1/1 (100%); regression coverage 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
