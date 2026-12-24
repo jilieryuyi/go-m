@@ -77,10 +77,26 @@ func (c *ResourceRecoveryTaskConsumerGroupCoordinator) Begin(ctx context.Context
 // AcknowledgeRevoke durably records one completed revoke. Duplicate acknowledgments
 // are idempotent, including after the group process has restarted.
 func (c *ResourceRecoveryTaskConsumerGroupCoordinator) AcknowledgeRevoke(ctx context.Context, expectedRevision uint64, groupID, memberID, taskID string, epoch uint64) (ResourceRecoveryTaskConsumerGroupState, error) {
-	state, err := c.loadExpected(ctx, expectedRevision, groupID, epoch)
+	if c == nil || c.store == nil { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("nil consumer group coordinator") }
+	state, exists, err := c.store.Load(ctx, groupID)
 	if err != nil { return ResourceRecoveryTaskConsumerGroupState{}, err }
+	if !exists { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("consumer group %q does not exist", groupID) }
+	if state.Epoch != epoch { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("consumer group epoch %d does not match %d", state.Epoch, epoch) }
 	snapshot := state.Rebalance
-	if snapshot == nil { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("consumer group has no rebalance") }
+	if snapshot == nil || snapshot.Epoch != epoch { return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("rebalance epoch mismatch") }
+	// A caller may have lost the CAS response after the acknowledgement was
+	// durably committed. Recognize that exact operation before enforcing the
+	// expected revision so retrying with its original revision is idempotent.
+	if state.Revision != expectedRevision {
+		if snapshot.Phase != ResourceRecoveryTaskConsumerRebalanceCommitted &&
+			snapshot.Phase != ResourceRecoveryTaskConsumerRebalanceAborted {
+			for _, acknowledged := range snapshot.AcknowledgedRevocations[memberID] {
+				if acknowledged == taskID { return cloneResourceRecoveryTaskConsumerGroupState(state), nil }
+				}
+		}
+		return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("consumer group revision conflict: expected %d, actual %d", expectedRevision, state.Revision)
+	}
+
 	if snapshot.Phase == ResourceRecoveryTaskConsumerRebalanceCommitted || snapshot.Phase == ResourceRecoveryTaskConsumerRebalanceAborted {
 		return ResourceRecoveryTaskConsumerGroupState{}, fmt.Errorf("rebalance is terminal")
 	}
