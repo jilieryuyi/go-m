@@ -473,6 +473,10 @@ type localGroupStreamingIterator struct {
 	candidate Value
 	hasCandidate bool
 	candidateCharged bool
+	// The upstream iterator may publish a row with a reservation of its own.
+	// Keep that ownership checkpoint until this Group has charged its retained
+	// candidate slot, then release it before advancing the child.
+	candidateSourceRowPendingRelease bool
 	candidateKeys []Value
 	candidateKeyBytes int64
 	candidateKeyIndex int
@@ -572,7 +576,7 @@ func (it *localGroupStreamingIterator) prepareCandidateKeys(context *EvaluationC
 
 func (it *localGroupStreamingIterator) pullCandidate(context *EvaluationContext) error {
 	if it.hasCandidate || it.sourceDone { return nil }
-	row, ok, err := it.inner.Next(context)
+	row, ok, err := invokeTableIteratorNextOwned(it.inner, context)
 	if err != nil {
 		// A streaming child can observe EOF and close itself in the same
 		// call. Its cleanup diagnostic must not discard the final group
@@ -595,6 +599,7 @@ func (it *localGroupStreamingIterator) pullCandidate(context *EvaluationContext)
 	it.candidate = row
 	it.hasCandidate = true
 	it.candidateCharged = false
+	it.candidateSourceRowPendingRelease = true
 	it.candidateKeys = nil
 	it.candidateKeyBytes = 0
 	it.candidateKeyIndex = 0
@@ -613,22 +618,31 @@ func (it *localGroupStreamingIterator) chargeCandidate(context *EvaluationContex
 		if it.resourceContext != context {
 			if err := it.rechargeRetainedRows(context); err != nil { return err }
 		}
-		return nil
+	} else {
+		if it.retainedReservation == nil {
+			it.retainedReservation = newRetainedByteReservation(context)
+		}
+		if err := it.retainedReservation.Reserve(24); err != nil {
+			return err
+		}
+		if it.stats != nil {
+			it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{
+				GroupRetainedBytes: 24,
+				GroupRetainedRows: 1,
+			})
+		}
+		it.candidateCharged = true
+		it.resourceContext = context
 	}
-	if it.retainedReservation == nil {
-		it.retainedReservation = newRetainedByteReservation(context)
+	// A successful owned read transfers retention responsibility to Group.
+	// Do not advance the source or lose the candidate if the upstream refund
+	// fails; the next call retries this exact release.
+	if it.candidateSourceRowPendingRelease {
+		if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+			return fmt.Errorf("%w: group source row reservation release: %w", ErrTableRetainedResourceCleanup, err)
+		}
+		it.candidateSourceRowPendingRelease = false
 	}
-	if err := it.retainedReservation.Reserve(24); err != nil {
-		return err
-	}
-	if it.stats != nil {
-		it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{
-			GroupRetainedBytes: 24,
-			GroupRetainedRows: 1,
-		})
-	}
-	it.candidateCharged = true
-	it.resourceContext = context
 	return nil
 }
 
@@ -680,6 +694,7 @@ func (it *localGroupStreamingIterator) activateCandidate(context *EvaluationCont
 	it.candidate = Value{}
 	it.hasCandidate = false
 	it.candidateCharged = false
+	it.candidateSourceRowPendingRelease = false
 	it.candidateKeys = nil
 	it.candidateKeyIndex = 0
 	it.candidateKeysReady = false
@@ -935,6 +950,7 @@ func (it *localGroupStreamingIterator) Close() error {
 		it.candidate = Value{}
 		it.hasCandidate = false
 		it.candidateCharged = false
+		it.candidateSourceRowPendingRelease = false
 		it.candidateKeys = nil
 		it.candidateKeyBytes = 0
 		it.candidateKeyIndex = 0
