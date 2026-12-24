@@ -6335,3 +6335,11 @@
 - [x] For known concrete lists, charge the exact Value-slot snapshot before copying with `List()`; retain the context-aware materialization path for views and generated lists. Output reservation remains after the schema count pass.
 - [ ] Run the focused budget test, adjacent ColumnsOfType tests, Runtime package tests, and gofmt/vet/race checks. CI ignored.
 - Status: diagnosis 1/1 (100%); production correction 1/1 (100%); Go verification 0/4. No test pass claimed.
+
+
+## P10-3103 — Keep Combine EOF cleanup retries caller-driven (2026-12-24)
+
+- [x] Trace `TestTableCombineEOFCleanupRetryDoesNotBecomeTerminalError`: EOF handling attempted child Close once, then called the parent `Close()`, which immediately attempted the same pending child cleanup a second time before the caller could retry.
+- [x] On the first EOF cleanup failure, mark the Combine iterator logically closed, preserve the child ownership and pending diagnostic, release schema/table references, and return without an implicit second child Close. Subsequent explicit Close calls each perform exactly one cleanup attempt.
+- [ ] Run the focused EOF cleanup retry test, adjacent Combine lifecycle/closed-next tests, Runtime package tests, and gofmt/vet/race checks. CI ignored.
+- Status: diagnosis 1/1 (100%); production correction 1/1 (100%); Go verification 0/4. No test pass claimed.
