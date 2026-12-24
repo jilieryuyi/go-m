@@ -5655,3 +5655,13 @@
 - [ ] Execute `TestNestedListSelectBudgetAccountsForEachPipelineStage`, `TestListSelectRetainsGeneratedOutputWhenOuterIteratorBudgetRejectsIt`, and adjacent List.Select retry/budget tests.
 - [ ] Execute Runtime package tests; ignore CI results.
 - Status: root-cause analysis 1/1 (100%); per-stage budget accounting 1/1 (100%); retry/cursor preservation 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session, so no pass is claimed.
+
+
+# P10-3017 — Release intermediate rows owned by nested table expansion (2026-12-24)
+
+- [x] Trace both nested-list reservation failures to the table iterator publication boundary: every validating iterator detached normalized-row reservations as caller-owned, including rows consumed internally by parent expansion iterators.
+- [x] Add an internal owned-row path for parent iterators. Public iterator calls continue to detach output charges; internal expansion consumers retain the exact child reservation and refund it after consuming the intermediate row.
+- [x] Apply owned-row consumption to ExpandTableColumn outer/nested inputs and ExpandListColumn source rows, preserving output-row charges and existing shared-list cursor isolation.
+- [ ] Execute `TestNestedTableListReservationsFollowContextsAndReleaseOnClose` and `TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations`.
+- [ ] Execute adjacent nested expansion lifecycle, cancellation, context-transfer, and cleanup-retry tests; then Runtime package tests. Ignore CI results.
+- Status: root-cause analysis 1/1 (100%); owned-row publication/release path 1/1 (100%); nested expansion integration 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session, so no pass is claimed.
