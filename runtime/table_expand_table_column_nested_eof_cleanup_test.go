@@ -147,3 +147,100 @@ func TestExpandListColumnCloseRetriesNestedExpandTableChild(t *testing.T) {
 	}
 }
 
+type p3276CleanupNextRetryIterator struct {
+	nextErr error
+	closeErr error
+	closeFailures int
+	nextCalls int
+	closeCalls int
+	pending bool
+}
+
+func (it *p3276CleanupNextRetryIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	return Value{}, false, it.nextErr
+}
+
+func (it *p3276CleanupNextRetryIterator) Close() error {
+	it.closeCalls++
+	if it.closeCalls <= it.closeFailures {
+		it.pending = true
+		return it.closeErr
+	}
+	it.pending = false
+	return nil
+}
+
+func (it *p3276CleanupNextRetryIterator) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+func TestExpandWrappersKeepNestedNextCleanupFailureRetryable(t *testing.T) {
+	nextErr := errors.New("nested iterator EOF cleanup diagnostic")
+	closeErr := errors.New("nested iterator Close retry failure")
+
+	t.Run("expand-list-over-expand-table", func(t *testing.T) {
+		leaf := &p3276CleanupNextRetryIterator{
+			nextErr: nextErr, closeErr: closeErr, closeFailures: 1,
+		}
+		expandTable := &expandTableColumnIterator{nested: leaf}
+		expandList := &expandListColumnIterator{inner: expandTable}
+
+		_, ok, firstErr := expandList.Next(NewEvaluationContext())
+		if ok || firstErr == nil {
+			t.Fatalf("first Next() = (ok=%v, err=%v), want nested cleanup error", ok, firstErr)
+		}
+		if expandList.terminalErr != nil || expandTable.terminalErr != nil {
+			t.Fatalf("cleanup-only failure promoted to terminal errors: list=%v table=%v", expandList.terminalErr, expandTable.terminalErr)
+		}
+		if expandList.inner != expandTable || expandTable.nested != leaf || !expandList.tableIteratorCleanupPending() {
+			t.Fatal("nested cleanup ownership was lost after transient child Close failure")
+		}
+		if leaf.closeCalls != 1 {
+			t.Fatalf("leaf Close calls=%d, want 1 after failed cleanup attempt", leaf.closeCalls)
+		}
+
+		if err := expandList.Close(); err != nil {
+			t.Fatalf("Close retry=%v, want successful cleanup", err)
+		}
+		if expandList.inner != nil || expandTable.nested != nil || expandList.tableIteratorCleanupPending() {
+			t.Fatal("successful retry left nested ownership pending")
+		}
+		if leaf.closeCalls != 2 {
+			t.Fatalf("leaf Close calls=%d, want 2", leaf.closeCalls)
+		}
+	})
+
+	t.Run("expand-table-over-expand-list", func(t *testing.T) {
+		leaf := &p3276CleanupNextRetryIterator{
+			nextErr: nextErr, closeErr: closeErr, closeFailures: 1,
+		}
+		expandList := &expandListColumnIterator{inner: leaf}
+		expandTable := &expandTableColumnIterator{outer: expandList}
+
+		_, ok, firstErr := expandTable.Next(NewEvaluationContext())
+		if ok || firstErr == nil {
+			t.Fatalf("first Next() = (ok=%v, err=%v), want nested cleanup error", ok, firstErr)
+		}
+		if expandTable.terminalErr != nil || expandList.terminalErr != nil {
+			t.Fatalf("cleanup-only failure promoted to terminal errors: table=%v list=%v", expandTable.terminalErr, expandList.terminalErr)
+		}
+		if expandTable.outer != expandList || expandList.inner != leaf || !expandTable.tableIteratorCleanupPending() {
+			t.Fatal("nested cleanup ownership was lost after transient child Close failure")
+		}
+		if leaf.closeCalls != 1 {
+			t.Fatalf("leaf Close calls=%d, want 1 after failed cleanup attempt", leaf.closeCalls)
+		}
+
+		if err := expandTable.Close(); err != nil {
+			t.Fatalf("Close retry=%v, want successful cleanup", err)
+		}
+		if expandTable.outer != nil || expandList.inner != nil || expandTable.tableIteratorCleanupPending() {
+			t.Fatal("successful retry left nested ownership pending")
+		}
+		if leaf.closeCalls != 2 {
+			t.Fatalf("leaf Close calls=%d, want 2", leaf.closeCalls)
+		}
+	})
+}
+
