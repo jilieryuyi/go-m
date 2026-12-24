@@ -23,7 +23,12 @@ func TestConsumerRebalanceRequiresAllRevocationsBeforeGrant(t *testing.T) {
 			if err := rebalance.AcknowledgeRevoke("g", member, task, 2); err != nil { t.Fatalf("duplicate ack %s/%s: %v", member, task, err) }
 		}
 	}
-	if got := rebalance.Snapshot().Phase; got != ResourceRecoveryTaskConsumerRebalanceReady { t.Fatalf("phase=%v, want ready", got) }
+	readySnapshot := rebalance.Snapshot()
+	if readySnapshot.Phase != ResourceRecoveryTaskConsumerRebalanceReady { t.Fatalf("phase=%v, want ready", readySnapshot.Phase) }
+	for member, tasks := range snapshot.PendingRevocations {
+		got := readySnapshot.AcknowledgedRevocations[member]
+		if !reflect.DeepEqual(got, tasks) { t.Fatalf("acknowledged revocations for %s = %v, want %v", member, got, tasks) }
+	}
 	assignment, err := rebalance.Commit("g", 2)
 	if err != nil { t.Fatal(err) }
 	if !reflect.DeepEqual(assignment.TasksByConsumer, plan.Assignment.TasksByConsumer) { t.Fatalf("assignment=%v, want %v", assignment.TasksByConsumer, plan.Assignment.TasksByConsumer) }
