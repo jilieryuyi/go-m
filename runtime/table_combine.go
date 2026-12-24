@@ -95,7 +95,12 @@ func tableCombine(args []Value, context *EvaluationContext) (Value, error) {
 		return tableValueOwned(empty), nil
 	}
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
-		return &tableCombineIterator{tables:tables, columns:columns}, nil
+		// Each iterator owns its input slice: Next nils consumed entries to
+		// release source tables, and must not mutate the factory's reusable
+		// snapshot or another iterator's view of the inputs.
+		iteratorTables := make([]*Table, len(tables))
+		copy(iteratorTables, tables)
+		return &tableCombineIterator{tables:iteratorTables, columns:columns}, nil
 	})
 	if err != nil { return Value{}, err }
 	result.planOperation = "Combine"
