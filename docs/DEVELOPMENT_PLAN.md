@@ -6017,3 +6017,12 @@
 - [x] Reuse `TestSourcesDependingOnOutputsWithContextHonorsCancellation` in `runtime/table_lineage_graph_query_options_test.go`; no new test file and no weakened assertion.
 - [ ] Run the focused cancellation test, adjacent lineage query/options tests, and Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); implementation 1/1 (100%); Go verification 0/3. GitHub-only editing session; tests not executed and no pass is claimed. Implementation commit: e4db21a46b457cca9b49a36e7043be2f64531373.
+
+
+## P10-3057 — Preserve empty lineage path segments (2026-12-24)
+
+- [x] Trace index-construction rejection to `TableLineageGraph.validateStructure`; it incorrectly treated an empty string inside `SourcePath` as malformed even though path segments are opaque values and empty differs from an absent path.
+- [x] Remove only the empty-segment rejection. Keep node/root/edge referential checks, negative input-index checks, duplicate-edge checks, and cycle validation unchanged.
+- [x] Reuse `TestSourcesDependingOnOutputsWithOptionsPreservesEmptyPathSegments` in the existing `runtime/table_lineage_graph_query_options_test.go`; no new test file. The length-prefixed `lineageSourcePathKey` already preserves empty segments unambiguously.
+- [ ] Run the focused regression, adjacent lineage graph validation/query tests, and Runtime package tests. CI ignored.
+- Status: diagnosis 1/1 (100%); implementation 1/1 (100%); Go verification 0/3. Tests not executed in this GitHub-only session; no pass claimed. Implementation commit: ad83e5df956b5fea0ac5d1848b52ed12dcc209c9.
