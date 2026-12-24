@@ -5716,3 +5716,11 @@
 - [x] Preserve the partial projection checkpoint: the completed first lazy field is evaluated once, the failed second field is retried, and the source row is consumed only once. Keep coverage in `runtime/table_iterator_test.go`; no new test file and no production-code change.
 - [ ] Execute `TestProjectDistinctResumesPartialProjectionAcrossContextSwitch`, related Project/Distinct reservation-transfer and partial-projection retry tests, and the Runtime package tests. Ignore CI results.
 - Status: contract/root-cause review 1/1 (100%); assertion correction 1/1 (100%); test organization retained 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session; no pass is claimed.
+
+## P10-3024 — Project/Filter working-set Close retry diagnostic stability (2026-12-24)
+
+- [x] Trace `TestProjectFilterCloseRetriesFailedWorkingSetCleanup`: the first Close correctly retains the working-set owner and records the cleanup failure, but the successful second Release cleared the historical Close diagnostic, causing repeated Close to return nil.
+- [x] Preserve the first failed-Close cleanup diagnostic after a later successful Release while clearing the working-set owner. This separates resource ownership (released) from the stable outcome of the original Close attempt (still reportable).
+- [x] Keep the regression in `runtime/table_project_filter_working_set_retry_test.go`; no new test file. Do not change FilterProject's distinct retry contract.
+- [ ] Execute `TestProjectFilterCloseRetriesFailedWorkingSetCleanup`, adjacent ProjectFilter/FilterProject working-set cleanup and repeated-Close tests, and Runtime package tests. Ignore CI results.
+- Status: root-cause analysis 1/1 (100%); production fix 1/1 (100%); existing regression retained 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session; no pass is claimed.
