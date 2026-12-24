@@ -59,7 +59,7 @@ func listTransformPipelineValue(source Value, transforms []Value) Value {
 		}
 
 		if !pending {
-			item, ok, nextErr := iterator.NextWithContext(context)
+			item, ok, nextErr := iterator.NextWithContextWithoutRowCharge(context)
 			if nextErr != nil {
 				wrapped := fmt.Errorf("List.Transform source item %d: %w", sourceIndex, nextErr)
 				if isTransientEvaluationError(nextErr) {
