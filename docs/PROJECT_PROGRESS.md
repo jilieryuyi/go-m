@@ -2611,3 +2611,17 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [ ] 同步 `main` 至 `51dcb7083612abb53fca2336fbed0d450b644f59` 后重跑两个 Join Pipeline 专项；如果仍失败，收集新增 stage snapshot。
 - [ ] 同步同一 HEAD 重跑 Group handoff 专项；根据实际 `BytesConsumed` 与阶段状态定位 88 bytes 来源，再做最小修复。
 - Status: 3/5 checkpoints complete (60%); 已完成日志版本核对和所有权契约复审；测试仍待同一 HEAD 本地执行。CI 结果忽略。
+
+
+### P10-3283 — 六种 Join 顺序逐阶段快照覆盖（2026-12-25）
+
+- 继续静态追踪 Join Pipeline 执行路径：`BuildInnerJoinPipeline` 为每个逻辑阶段构造一个 `JoinLazy`；统计包装器按物理迭代树的 root-to-left-child 顺序绑定 Join node ID，构建描述符则记录逻辑执行顺序。当前代码检查未发现足以证明生产 Join 键映射错误的证据，因此不修改 Join 生产实现。
+- 改进 `runtime/table_join_order_pipeline_property_test.go`：不再只保留最后一个排列的 stats snapshot，而是保存六种关系排列各自的完整 `TableExecutionStatsSnapshot`。若最终行数不是 9，失败信息同时输出所有排列的阶段统计；保留原测试与数据，不新增文件。
+- 改进 `runtime/table_join_order_pipeline_test.go`：六种排列全部通过 `IterateWithBuiltJoinPlanStats` 执行；每种排列在失败时输出当前阶段快照，最终行数不符时输出六种排列的完整快照。仍复用原测试文件。
+- 提交：`48933b8e00828fd6eb97cc47728be6112be4da6b`（property test snapshots）、`41a1e961d2df91a372b5041f90060bf7ee063851`（regular test stage stats）、`4af4fc8e978e92d6cb30a4905900932e39733b28`（all-order snapshots）。
+- [x] 复核 Join Pipeline 每阶段构造与统计节点的物理/逻辑顺序映射。
+- [x] 为生成式测试保存全部六种排列的执行快照。
+- [x] 为普通 permutation 测试增加每种排列的执行统计和最终失败快照。
+- [ ] 在最新 main HEAD 运行两个 Join Pipeline 专项，按首个 `RowsOut=0` 的 stage 确定是否存在生产缺陷。
+- [ ] 在同一 HEAD 运行 Join→Group handoff 测试，确认第二 context 的 88 bytes 是否已由 Group EOF release 消除；如仍存在，区分 Group token 与 Join child 内部 reservation。
+- Status: 3/5 checkpoints complete (60%); 诊断覆盖已提交，未执行本地 Go 测试。CI 结果忽略。
