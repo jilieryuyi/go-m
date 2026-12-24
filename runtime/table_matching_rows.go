@@ -254,11 +254,10 @@ func prepareMatchingRowRulesFromList(columns []TableColumn, entries Value, crite
 				return nil, fmt.Errorf("Table matching rows equationCriteria: %w", lengthErr)
 			}
 		}
-		if criteria.Kind() == KindList {
-			if err := reserveMatchingRowStorage(context, columnCount, unsafe.Sizeof(Value{}), "Table matching rows criteria values"); err != nil {
-				return nil, err
-			}
-		}
+		// matchingCriteria materializes list criteria through ListWithContext,
+		// which reserves its Value backing storage before allocation. Do not
+		// reserve the same slots here as that would charge the materialization
+		// twice and reject an otherwise exact combined budget.
 		if err := reserveMatchingRowStorage(context, columnCount, unsafe.Sizeof(""), "Table matching rows comparison columns"); err != nil {
 			return nil, err
 		}

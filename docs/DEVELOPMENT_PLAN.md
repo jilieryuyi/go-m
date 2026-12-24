@@ -5424,3 +5424,13 @@
 - [ ] Run the focused malformed-assignment regression and adjacent Join descriptor/snapshot tests.
 - [ ] Run Runtime package tests and the requested full local suite; ignore all CI results.
 - Status: invariant review 1/1 (100%); production validation 1/1 (100%); regression authored 1/1 (100%); focused and package/full-suite execution 0/2. Test pass is not claimed because this GitHub editing session has no Go execution environment.
+
+
+# P10-2995 — Fix explicit list criteria double-charged materialization budget (2026-12-24)
+
+- [x] Trace the failing exact-budget path: prepareMatchingRowRulesFromList pre-reserved criteria Value slots, then matchingCriteria materialized the same list through ListWithContext, which independently reserves the output backing array before allocation.
+- [x] Remove the duplicate criteria-slot reservation and retain ListWithContext as the single owner of materialization admission; keep the separate comparison-column and rule-storage reservations intact.
+- [x] Reuse TestMatchingRowsBudgetsExplicitListCriteriaMaterialization in runtime/table_callback_budget_test.go; it asserts success at the exact combined criteria-value, column, and rule-storage budget and verifies the final byte charge.
+- [ ] Execute the focused failing test and adjacent matching-row callback-budget tests.
+- [ ] Execute the Runtime package tests and requested full local suite; ignore all CI results.
+- Status: failure-path analysis 1/1 (100%); production fix 1/1 (100%); existing focused regression coverage 1/1 (100%); focused/package/full-suite execution 0/2. Test pass is not claimed because this GitHub editing session does not provide Go execution.
