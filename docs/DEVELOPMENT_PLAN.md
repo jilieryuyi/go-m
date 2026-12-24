@@ -6053,3 +6053,12 @@
 - [x] Preserve demand-driven validation for generated/lazy outer lists; no eager forcing of lazy inputs. Reuse `runtime/stdlib_list_test.go` coverage; no new test file.
 - [ ] Run the focused invalid-argument test, List set-operation tests, and Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); implementation 1/1 (100%); Go verification 0/3. Tests not executed in this GitHub-only session; no pass claimed. Code commit: a872e3ae3654a80def3f82570c827d7f0fac8394.
+
+
+## P10-3061 — Reject duplicate fields in Record.Combine (2026-12-24)
+
+- [x] Trace the conflict test to `combineRecordValues`; duplicate names were silently overwritten by later records.
+- [x] Reject a repeated field name instead of replacing the earlier field thunk; keep field values lazy and preserve existing valid combine behavior.
+- [x] Reuse `runtime/stdlib_test.go` conflict coverage; no new test file.
+- [ ] Run the focused record-conflict test and related Record tests. CI ignored.
+- Status: diagnosis 1/1 (100%); implementation 1/1 (100%); Go verification 0/2. Tests not executed in this GitHub-only session; no pass claimed. Code commit: bee2f7cd1d8cb36fc86d2be153f45f7161916653.
