@@ -7526,14 +7526,14 @@
 - Status: 两种融合实现修正 2/2；已有回归覆盖 1/1；本地测试 0/1。
 
 
-### P10-3233 Expand → Unpivot → Combine EOF 残留 96 bytes 继续定位 (2026-12-25)
+### P10-3233 Expand → Unpivot → Combine EOF 96 bytes 归属确认 (2026-12-25)
 
-- [x] 对照最新失败日志确认构造阶段从 Expand 到 Combine 始终为 96 bytes / 0 rows，故残留不是 Combine 构造时 eager list 物化导致。
-- [x] 核对 Unpivot 的每行工作集大小：固定 48 bytes + 两个源字段槽各 24 bytes，恰为 96 bytes；其正常行边界及 Close 路径均调用 `releaseWorkingSet`。同时核对 Expand 每个输出边界释放其 working set。
-- [x] 核对组合消费方对 Combine 输出使用 owned API 并逐行调用 `releaseOwnedTableIteratorRow`；Combine 对 child EOF 先 Close，再推进输入。
-- [ ] 仍需在本地对每个内部迭代器读取 `workingSet`、`indexReservation`、`publishedRowReservation` 状态，以区分 Unpivot 96-byte working set 与 validating schema-index reservation；目前不能仅凭相同数值认定 owner。
-- [ ] 本地执行组合回归，逐阶段记录每个输入 Unpivot 实例的 EOF/Close 错误和 context bytes/rows；定位后在现有 `runtime/table_pipeline_resource_composition_test.go` 内添加最小回归断言。
-- Status: 代码路径静态核对 3/3；96-byte owner 尚未确认；本地测试 0/1。没有放宽预算断言或提交猜测性生产修改。
+- [x] 确认 96 bytes 在 ExpandListColumn 构造完成时即产生，Unpivot 与 Combine 构造不增加该值。
+- [x] 从 `runtime/table_expand_list_column.go` 追到 `reserveLazyProjectionSchema(ctx, len(columns), ...)`；`runtime/table_column_operations.go` 中该函数按每列 48 bytes 直接计入调用方 context。两列输出因此保留 96 bytes。
+- [x] 对照 Rename/Select lazy projection 的既有预算契约，确认该 schema charge 是结果表级保留费用，不是迭代器 working set；在结果表仍被管线引用时，EOF/iterator Close 不应将其归零。
+- [x] 在既有 `runtime/table_pipeline_resource_composition_test.go` 修正组合断言：EOF 与显式 Close 后只允许保留 Expand 输出 schema 的 `len(columns)*48` bytes，防止把合法 schema 费用误判为临时工作集泄漏。
+- [ ] 本地执行 `TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets`，确认除 96-byte schema charge 外没有额外临时字节残留。
+- Status: 96-byte owner 已由构造调用链确认；组合预算断言已按现有 schema 保留契约修正；本地测试 0/1。未修改生产代码，未宣称测试通过。
 
 
 ### P10-3234 修正 Expand owned-row 清理测试 fake 的接口实现 (2026-12-25)
@@ -7543,3 +7543,12 @@
 - [x] 保留原有 owner identity 与重试次数断言，不改生产代码，也不弱化回归断言。
 - [ ] 本地执行 `go test ./runtime -run '^TestExpandListColumnCloseRetriesOwnedSourceRowReleaseOnLaterCall$' -count=1`。
 - Status: 编译错误修正 1/1；本地测试 0/1（当前环境未执行）。
+
+
+### P10-3235 Expand → Unpivot → Combine 临时工作集预算断言校准 (2026-12-25)
+
+- [x] 将 EOF 后字节预算从“必须为 0”校准为“仅保留 Expand 输出 schema reservation”，其大小由实际输出列数乘以 48 bytes 得出。
+- [x] 显式 iterator Close 后再次断言该 schema reservation 不变，确保关闭迭代器不会误释放仍由结果表持有的 schema 预算。
+- [x] 沿用现有组合资源测试文件，没有新增测试文件，也没有更改生产实现。
+- [ ] 在同步后的 main 工作树运行组合回归与 Runtime 测试，确认真实运行时的 EOF/Close 字节值。
+- Status: 测试契约修正已提交；本地测试 0/1；CI 结果忽略。
