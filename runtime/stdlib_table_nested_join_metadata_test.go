@@ -637,9 +637,10 @@ func TestNestedJoinRightOuterEmptyInputBoundaries(t *testing.T) {
 				t.Fatalf("RightOuter rows = %d; want %d", joined.RowCount(), tc.wantRows)
 			}
 			columns := joined.Columns()
-			if len(columns) != 3 || columns[0].Name != "id" || columns[0].Type == nil ||
-				columns[0].Type.String() != "number?" {
-				t.Fatalf("RightOuter empty-boundary schema = %#v; want nullable number id", columns)
+			if len(columns) != 3 ||
+				columns[0].Name != "id" || columns[0].Type == nil || columns[0].Type.String() != "number?" || columns[0].Optional ||
+				columns[1].Name != "key" || columns[1].Type == nil || columns[1].Type.String() != "text?" || columns[1].Optional {
+				t.Fatalf("RightOuter empty-boundary schema = %#v; want required nullable number id and text key", columns)
 			}
 			if len(joined.Plan().Children) != 2 {
 				t.Fatalf("RightOuter plan children = %d; want 2", len(joined.Plan().Children))
