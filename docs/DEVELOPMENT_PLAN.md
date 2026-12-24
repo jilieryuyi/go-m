@@ -5926,3 +5926,13 @@
 - [x] Keep coverage in the existing `runtime/table_window_remove_test.go`; no new test file.
 - [ ] Run `TestRemoveLastNResumesAfterTransientReadError`, adjacent RemoveLastN window tests, and Runtime package tests. Ignore CI results.
 - Status: diagnosis 1/1 (100%); regression assertion correction 1/1 (100%); test organization 1/1 (100%); focused/package verification 0/3. Go tests were not executed in this GitHub editing session; no pass is claimed. Test fix committed on `main` as `d074a78f1e59c44722fc58fa57d9a0f47c11fc9b`.
+
+
+## P10-3048 — Incremental task-result scan resume test uses a real page boundary (2026-12-24)
+
+- [x] Diagnose the failed continuation assertion: the test first called the full scan with a successful visitor, which correctly consumed all three pages and returned an empty `NextCursor`; it then incorrectly expected continuation state from that completed scan.
+- [x] Rework the fixture to obtain the first page directly from the pager and persist its non-empty snapshot/cursor as the resume boundary.
+- [x] Verify interruption semantics: stop on the second visitor callback, assert one record was committed to the summary and the cursor remains at the last fully consumed page boundary; then resume and verify the remaining three records are visited.
+- [x] Keep the regression in the existing `runtime/table_incremental_execution_result_scan_resume_test.go`; no new test file and no production behavior change.
+- [ ] Run `TestResumeScanTableIncrementalTaskResultsContinuesAtSavedPage`, adjacent incremental scan tests, and Runtime package tests. Ignore CI results.
+- Status: diagnosis 1/1 (100%); test correction 1/1 (100%); resume-boundary assertions 1/1 (100%); focused/package verification 0/3. Go tests were not executed in this GitHub editing session; no pass is claimed. Test fix committed on `main` as `95bb4719cc987581d6e793fb7f745213becbbc9c`.
