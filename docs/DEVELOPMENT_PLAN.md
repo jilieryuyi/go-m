@@ -5818,3 +5818,12 @@
 - [x] Keep the regression in `runtime/stdlib_record_test.go`; no new test file.
 - [ ] Run focused HasFields tests and Runtime package tests. Ignore CI results.
 - Status: budget failure diagnosis 1/1 (100%); temporary-vs-retained cost separation 1/1 (100%); exact-budget test correction 1/1 (100%); focused/package verification 0/2. No local Go execution is available in this GitHub editing session; no test pass is claimed.
+
+
+## P10-3036 — Record concatenation operator overwrite semantics (2026-12-24)
+
+- [x] Trace `TestRecordMergeOperatorMatchesCombineOverwriteSemantics`: the evaluator's `&` branch supported only text and list operands, although the runtime already implements lazy, ordered record merging through `Record.Combine`.
+- [x] Add record-like operand handling to `&` and share the merge implementation through `combineRecordValues`, avoiding construction/materialization of an intermediate list for the binary operator.
+- [x] Preserve Combine semantics: later duplicate fields replace earlier values while retaining first-seen field position; field thunks remain lazy. Keep the existing regression grouped with Record field/operator tests.
+- [ ] Run focused record merge/operator tests and Runtime package tests. Ignore CI results.
+- Status: failure diagnosis 1/1 (100%); shared merge implementation 1/1 (100%); operator dispatch 1/1 (100%); focused/package verification 0/2. No local Go execution is available in this GitHub editing session; no test pass is claimed.

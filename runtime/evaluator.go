@@ -359,10 +359,13 @@ func (e *Evaluator) evaluateBinary(expression *ast.BinaryExpr, environment *Envi
 		if left.Kind() == KindList && right.Kind() == KindList {
 			return concatListValues(left, right, context)
 		}
+		if left.IsRecordLike() && right.IsRecordLike() {
+			return combineRecordValues([]Value{left, right}, context)
+		}
 		l, lok := left.Text()
 		r, rok := right.Text()
 		if !lok || !rok {
-			return Value{}, fmt.Errorf("%w: '&' requires text operands", ErrTypeMismatch)
+			return Value{}, fmt.Errorf("%w: '&' requires operands of the same supported concatenation type", ErrTypeMismatch)
 		}
 		return TextValue(l + r), nil
 	case token.Assign, token.NotEqual:

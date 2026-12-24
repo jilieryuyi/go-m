@@ -3436,3 +3436,12 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Updated the exact-budget test to account for both costs: 80 retained operation bytes plus `unsafe.Sizeof(Value{})` temporary list materialization. Kept the existing 79-byte rejection assertion and zero-consumption check.
 - No production code changed; no test file added. Focused HasFields and Runtime package tests were not run in this GitHub-only session. CI ignored; no pass claimed.
 - P10-3035 progress: diagnosis 1/1; cost separation 1/1; test correction 1/1; verification 0/2.
+
+
+## P10-3036 — 2026-12-24 Record concatenation operator overwrite semantics
+
+- The failure was a production behavior gap: `evaluateBinary` routed `&` only to list concatenation or text concatenation, rejecting record operands. The Record.Combine implementation already defines the required overwrite/first-position semantics.
+- Added a shared `combineRecordValues` implementation and routed record-like `&` operands through it directly, without allocating an intermediate list. Existing `Record.Combine` now delegates to the same helper. This preserves lazy field thunks and last-record-wins behavior.
+- Updated the incompatible-operand error wording. No new test file was added.
+- Focused operator/Record tests, Runtime package tests, gofmt, vet, and race tests were not run in this GitHub-only session. CI ignored; no pass claimed.
+- P10-3036 progress: diagnosis 1/1; shared helper 1/1; evaluator integration 1/1; verification 0/2.

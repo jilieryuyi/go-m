@@ -905,7 +905,17 @@ func recordCombine(args []Value, context *EvaluationContext) (Value, error) {
 	if err != nil {
 		return Value{}, fmt.Errorf("Record.Combine records: %w", err)
 	}
+	return combineRecordValues(records, context)
+}
 
+// combineRecordValues merges records in order: later fields replace earlier
+// values while retaining the position of the first occurrence. Field values
+// remain lazy, and callers can share this implementation with the '&' operator
+// without materializing an intermediate list.
+func combineRecordValues(records []Value, context *EvaluationContext) (Value, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	totalFields := int64(0)
 	for index, record := range records {
 		backing, ok := record.recordBackingValue()

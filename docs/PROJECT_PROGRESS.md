@@ -2052,3 +2052,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Corrected the HasFields exact-budget fixture to include the 384-byte temporary `Value` slot charged when materializing the requested-name list, in addition to 80 bytes for the record index and requested-name buffer. Existing 79-byte rejection assertion remains unchanged.
 - Existing Record test file reused; no production code or file proliferation. Focused and Runtime package tests remain unexecuted; CI ignored.
 - P10-3035: implementation/test adjustment 3/3 (100%); verification 0/2.
+
+
+## 2026-12-24 — P10-3036 Record concatenation operator overwrite semantics
+
+- Implemented record-record `&` concatenation using the same merge path as `Record.Combine`: later duplicate fields overwrite earlier values without changing first declaration position, and values remain lazy. Avoided an intermediate list allocation by sharing `combineRecordValues`.
+- Existing Record test grouping retained; no new test file. Focused and Runtime package tests remain unexecuted; CI ignored.
+- P10-3036: implementation 3/3 (100%); verification 0/2.
