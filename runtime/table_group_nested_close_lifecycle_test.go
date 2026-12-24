@@ -568,6 +568,12 @@ func TestThreeNestedLocalGroupsReleaseIndependentOwnersAroundRefundFailure(t *te
 	if err := owners[1].consumeBytes(middleCharge); err != nil {
 		t.Fatalf("restore middle owner ledger: %v", err)
 	}
+	if got := owners[1].BytesConsumed(); got != middle.retainedReservation.Bytes() {
+		t.Fatalf("middle owner ledger after repair=%d, reservation still owns %d bytes", got, middle.retainedReservation.Bytes())
+	}
+	if middle.retainedReservation.Context() != owners[1] {
+		t.Fatal("middle reservation changed owner while its refund was pending")
+	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("Close after middle ledger repair: %v", err)
 	}
