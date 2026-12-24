@@ -195,6 +195,38 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 		}
 	}
 
+	// MissingField.UseNull creates a real input cell, not an omitted
+	// optional field. Validate its transformed output against the declared
+	// operation type here: the table normalizer intentionally accepts the
+	// canonical null sentinel used for absent optional fields, but that
+	// exception must not make an explicitly produced null satisfy a
+	// non-nullable output annotation.
+	for _, name := range it.missingNames {
+		operation, ok := it.operations[name]
+		if !ok || operation.Type == nil {
+			continue
+		}
+		for _, field := range it.fields {
+			if field.Name != name {
+				continue
+			}
+			matches, typeErr := valueMatchesType(field.Value, *operation.Type, context)
+			if typeErr != nil {
+				if contextErr := context.HostContext().Err(); contextErr != nil {
+					return Value{}, false, contextErr
+				}
+				if isTransientEvaluationError(typeErr) {
+					return Value{}, false, typeErr
+				}
+				return Value{}, false, it.finish(fmt.Errorf("Table.TransformColumns row %d column %q output validation: %w", it.index, name, typeErr))
+			}
+			if !matches {
+				return Value{}, false, it.finish(fmt.Errorf("Table.TransformColumns row %d column %q: value does not conform to %s: %w", it.index, name, operation.Type.String(), ErrTypeMismatch))
+			}
+			break
+		}
+	}
+
 	if !it.hasPendingResult {
 		result, err := RecordValue(it.fields...)
 		if err != nil {
