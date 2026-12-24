@@ -451,6 +451,17 @@ type validatingTableIterator struct {
 	pendingRowReleaseErr  error
 }
 
+// tableIteratorHasRetryableNextError asks an iterator owner whether its most
+// recent Next error left its state open for a caller retry.
+// tableIteratorNextErrorIsRetryable propagates retry ownership through
+// validating wrappers. Without this, an outer validator may terminalize an
+// inner MatchingRows callback error even though the inner iterator retained
+// its pending key-selector state for a retry.
+func (it *validatingTableIterator) tableIteratorNextErrorIsRetryable() bool {
+	return it != nil && !it.closed && tableIteratorHasRetryableNextError(it.inner)
+}
+
+
 func (it *validatingTableIterator) finish(err error) error {
 	it.terminalErr = err
 	return it.Close()
@@ -3025,16 +3036,6 @@ func tableColumnNameList(columns []TableColumn) []string {
 		names[i] = column.Name
 	}
 	return names
-}
-
-// tableIteratorHasRetryableNextError asks an iterator owner whether its most
-// recent Next error left its state open for a caller retry.
-// tableIteratorNextErrorIsRetryable propagates retry ownership through
-// validating wrappers. Without this, an outer validator may terminalize an
-// inner MatchingRows callback error even though the inner iterator retained
-// its pending key-selector state for a retry.
-func (it *validatingTableIterator) tableIteratorNextErrorIsRetryable() bool {
-	return it != nil && !it.closed && tableIteratorHasRetryableNextError(it.inner)
 }
 
 func tableIteratorHasRetryableNextError(iterator TableRowIterator) bool {
