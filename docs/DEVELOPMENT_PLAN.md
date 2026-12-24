@@ -7654,3 +7654,9 @@
 - [x] 复用 runtime/table_stats.go、runtime/table_iterator.go、runtime/table_pipeline_fusion_budget_test.go 及既有失败回归用例；未新增测试文件。
 - [ ] 同步最新 main 后执行三项专项测试，再运行 Window/Filter/Project 组合测试、融合 cleanup/budget 专项、go test ./runtime 与 go test ./... -json -timeout=300s。忽略 CI 结果。
 - Status: 两项生产错误及一项预算测试假设已按源码修正并提交 main；Go 测试 0/1，等待本地验证。
+
+- [x] P10-3245 复核重复失败报告后进一步收紧实现：统计层现在递归收集 validating、Window、Filter、Transform、融合 Project/Filter 迭代器及 LastN 的独立清理状态，覆盖外层 validating 延迟子级 Close 的情形。
+- [x] 自定义 `Unwrap() []error` 上下文错误在过滤入口处直接保留，只有标准库 `errors.Join` 才允许 cause-set 比较和拆分；避免依赖单纯相等判断来保护诊断包装。
+- [x] Project→Filter 与 Filter→Project 分别使用同构迭代器成功路径测量重试预算，不再把 Filter→Project 的较小预算误用于 Project→Filter。
+- [ ] 重新同步 main 后确认三项原失败回归均运行于本轮提交；再执行组合、融合、Runtime 和全仓 Go 测试。忽略 CI 结果。
+- Status: 针对同一失败摘要补充了更深层修复；尚无本地 Go 测试执行证据，等待同步验证。
