@@ -4285,3 +4285,8 @@ The latest user-provided run still reports all three TransformRows follow-up fai
 ### P10-3187 — compile fix (2026-12-25)
 
 The reported `undefined: tableIteratorCloseAttempted` compile error was caused by a method existing on `validatingTableIterator` without the package-level interface-dispatch helper called by `finish`. Added that helper in `runtime/table_iterator.go` (`a5a9971336d3d4abe2d4418b3695ce83696b9d44`). Compilation and tests still require user-side verification; no local Go execution, CI ignored.
+
+
+### P10-3188 — iterator close probe symbol (2026-12-25)
+
+The previous report repeated `undefined: tableIteratorCloseAttempted` even though the package-level helper existed in the fetched `main` source. Renamed the free function and call site to `hasTableIteratorCloseAttempted` (`508ea2447cc0917cb6ea03243c51d054f674a6ba`). Latest GitHub `main` content was re-fetched and confirms both declaration and call use the new name. Compilation remains unverified locally; CI ignored.
