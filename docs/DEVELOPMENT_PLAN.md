@@ -6696,3 +6696,12 @@
 - [x] This removes the redundant 128-byte schema clone from ToList. The independent lazy-row/CSV scratch peak in `TestTableToListCSVQuotePeakScratchBudgetBoundary` is not claimed fixed by this change and remains an explicit follow-up verification item.
 - [ ] Run focused ToList retained-item, CSV quote peak, schema-snapshot, cancellation/cleanup tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); production schema-ownership correction 1/1 (100%); existing fixture recalibration 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3143 — Table.ToList releases normalized source-row ownership after extraction (2026-12-25)
+
+- [x] Diagnose `TestTableToListDefaultCombinerReleasesScratchBudget`: lazy validating iterators detached each normalized input-row reservation on ordinary `Next`, leaving 112 bytes charged after the default combiner had copied the selected Values. On Close failure, that detached row charge was no longer owned by the iterator and could not be rolled back.
+- [x] Read rows through `invokeTableIteratorNextOwned` and explicitly call `releaseOwnedTableIteratorRow` immediately after extracting the selected column Values. This keeps the normalized row charge retry/Close-owned during extraction, releases it before CSV/default-combiner scratch and retained output accounting, and preserves cleanup on early returns.
+- [x] Reuse the existing `TestTableToListDefaultCombinerReleasesScratchBudget` cases; preserve its 36-byte success retained-output assertion and zero-byte close-failure rollback assertion. No new test file and no weakened budget expectation.
+- [ ] Run focused default-combiner scratch, retained-result item, CSV quote peak, iterator Close/retry and Runtime package tests; run gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); production ownership correction 1/1 (100%); existing regression coverage 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
