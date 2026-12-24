@@ -4540,3 +4540,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Reviewed EOF/Close cleanup: working set, row owners, nested iterator, and outer iterator are attempted independently; still-pending resources remain attached for retry.
 - Existing coverage is colocated in the M-source NestedJoin/Expand cancellation and behavior tests plus NestedJoin nullable-schema tests. No new test file.
 - No deterministic new production defect established. Static audit only; local gofmt and Go tests were not run. Next: run these focused tests and ExpandTable lifecycle follow-ups at the exact SHA, then broader runtime and full non-CI tests. CI ignored.
+
+
+## 2026-12-25 continuation — P10-3270 ExpandListColumn / NestedTableList cleanup retry
+
+- Audited ExpandListColumn's pending source row, dynamic ListIterator, pending item/output, working set, and source-row reservation. Cancellation and budget failures retain the cursor checkpoint; item advancement occurs only after output commit.
+- Audited the Table.ColumnValues / memoized-list adapter handoff, including cross-context cached-prefix replay and EOF cleanup.
+- Found and fixed a concrete ownership bug in `tableColumnListState.closeIterator`: a child Close error with cleanup still pending was followed by unconditional detachment (`iterator = nil`), making later cleanup retry impossible.
+- The adapter now retains a child while cleanup remains pending. A subsequent terminal list read retries Close without reopening or advancing the source; the original terminal diagnostic remains stable after successful cleanup.
+- Added `TestTableColumnListRetriesChildCloseWhileCleanupPending` to the existing `runtime/table_column_list_lifecycle_test.go`; no new test file.
+- Production and regression changes are committed. Local gofmt and Go tests were not run; focused Table.ColumnValues/NestedTableList/ExpandListColumn tests remain required, followed by runtime and full non-CI tests. CI ignored.
