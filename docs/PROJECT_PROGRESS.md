@@ -2916,3 +2916,21 @@ go test -count=1 -run='^TestConsumerGroupStateMemoryCASAndDetachedSnapshots$' -v
 - [x] Expose detached, deterministic acknowledged-revocation snapshots.
 - [ ] Run `TestConsumerRebalanceRequiresAllRevocationsBeforeGrant`, `TestConsumerRebalanceRejectsWrongIdentityAndUnexpectedAck`, `TestConsumerRebalanceAbortIsTerminal`, and consumer group coordinator rebalance regressions.
 - Status: 3/4 checkpoints complete (75%). Production fix committed; Go tests are not executable in this GitHub-only environment, so no pass is claimed. CI ignored as requested.
+
+
+### P10-3301 — Reconcile repeated Join failure report with current main（2026-12-25）
+
+- 用户再次提供三项 Join 失败日志。逐项对照当前 `main` 后，发现这些日志与当前已提交源码不一致，不能据此再次修改生产逻辑：
+  - `TestJoinProjectFilterContinuesAcrossRepeatedRowDependencyCancellations`：当前 `runtime/value.go` 已在 stateful callback-completion scope 中通过 `ForceWithCallbackCompletion` memoize 成功完成的嵌套 lazy field；对应生产修复提交为 `93c4097`（短 SHA）。本轮仍需在当前 HEAD 实测确认其行为。
+  - `TestJoinBuildBudgetFailureRetainsSourcesAndRetriesWithFreshContext`：当前 `runtime/table_join_group_pipeline_test.go` 已为 immutable、schema-conforming fixture 提供 `tableRowsAlreadyNormalized()` marker，并用等价 source 的完整 materialization 成本测量 snapshot budget；当前文件 SHA 为 `c50482b7c46a408699aa0546aed0a5b5796874cd`。
+  - `TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts`：用户日志报告 nil Join child 仍触发“want validatingTableIterator”，但当前 `runtime/table_join_group_streaming_handoff_test.go` 已明确允许 EOF cleanup 后 `groupIterator.inner == nil`；当前文件 SHA 为 `1f8008407b2daafc2efccc3b4907040670fef713`。该日志与当前测试断言直接矛盾，属于旧源码/旧测试运行结果。
+- 因此不重复修改已修复的逻辑，也不放宽语义断言。先要求在当前 `main` HEAD 上重跑专项测试，避免基于过期结果回归。
+- [x] 对照当前 main 的生产实现、budget fixture 和 streaming handoff 断言。
+- [ ] 在当前 main HEAD 运行三个 Join 专项测试并核实运行时结果。
+- [ ] 若第一项仍失败，获取该测试的完整 callback/Thunk 调用路径并定位新的根因；不得把旧提交当作已验证通过。
+- Status: 1/3 checkpoints complete (33%). 本轮未改生产代码；当前 GitHub-only 环境无法运行 Go 测试。CI 结果忽略。
+
+建议在更新到当前 `main` 后执行：
+```bash
+go test -count=1 -run='^(TestJoinProjectFilterContinuesAcrossRepeatedRowDependencyCancellations|TestJoinBuildBudgetFailureRetainsSourcesAndRetriesWithFreshContext|TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts)$' -v -parallel=1 -timeout=1m .
+```
