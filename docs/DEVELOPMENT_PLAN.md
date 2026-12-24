@@ -6178,3 +6178,12 @@
 - [x] Keep the correction in `runtime/table_join_output_retry_budget_test.go`; no production change and no new test file. Test commit: feab48716088051fafe7fbabbede3ba8d2dcb4eb.
 - [ ] Run all focused tests in `table_join_output_retry_budget_test.go`, adjacent output retry/close tests, then Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); fixture correction 1/1 (100%); Go verification 0/3. Go tests, gofmt, vet, and race checks were not executed in this GitHub-only editing session.
+
+
+## P10-3075 — Exercise Join Close while build reservations are live (2026-12-24)
+
+- [x] Trace the zero-byte assertion failure to the test reaching probe EOF: streaming Join now closes itself and releases build snapshot/index reservations as part of EOF cleanup, before the caller's explicit `Close`.
+- [x] Change the close-reservation tests to produce a matching row and call `Close` before probe exhaustion. Assert that the pre-close charge includes retained build/index state plus the emitted row, and post-close retains only the escaped 72-byte output charge.
+- [x] Update both `TestStreamJoinCloseReleasesBuildSnapshotAndIndexReservations` and the adjacent `TestStreamJoinIndexReservationUsesOwnedToken` in the existing `runtime/table_join_reservation_test.go`. No production change or new test file. Test commit: 68a6cd82cbbf1765cd50e83b259ff95aeaddf80a.
+- [ ] Run both focused tests and the related Join reservation/close retry tests, then Runtime package tests. CI ignored.
+- Status: diagnosis 1/1 (100%); regression assertions 2/2 (100%); Go verification 0/3. Go tests, gofmt, vet, and race checks were not executed in this GitHub-only editing session.
