@@ -70,9 +70,9 @@ func (it *sliceTableIterator) Close() error {
 	return nil
 }
 
-// Materialized Table rows were validated and normalized by NewTable; iterating
-// their immutable slice must not rebuild and charge a duplicate schema index.
-func (it *sliceTableIterator) tableRowsAlreadyNormalized() {}
+// Materialized tables bypass row normalization in Table.Iterate based on
+// their nil iteratorFactory. A slice iterator returned by a lazy factory is
+// still an arbitrary source and must pass through schema/type validation.
 
 // invokeTableIteratorCallback converts panics from lazy table callbacks into
 // ordinary evaluation errors. Iterator wrappers can then run their existing
