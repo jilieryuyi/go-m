@@ -125,3 +125,26 @@ func TestMSourceJoinSortDistinctGroupPipeline(t *testing.T) {
 		t.Fatalf("Join/Sort/Distinct/Group pipeline result=%s, want %s", got, want)
 	}
 }
+
+
+// P10-3275 composes the complete NestedJoin -> ExpandTableColumn ->
+// ExpandListColumn ownership chain. The nested-table cursor must release each
+// published row before the list expansion advances, while the list cursor
+// preserves every item from every matching nested row.
+func TestMSourceNestedJoinExpandTableThenExpandListOwnershipPipeline(t *testing.T) {
+	source := `let
+		left = Table.FromRecords({[id = 1]}),
+		right = Table.FromRecords({
+			[key = 1, tags = {"a", "b"}],
+			[key = 1, tags = {"c"}]
+		}),
+		nested = Table.NestedJoin(left, {"id"}, right, {"key"}, "matches", JoinKind.LeftOuter),
+		expandedNested = Table.ExpandTableColumn(nested, "matches", {"tags"}, {"tags"}),
+		expandedLists = Table.ExpandListColumn(expandedNested, "tags")
+	in
+		Table.ToRows(expandedLists)`
+	value := evalWithStandardLibrary(t, source)
+	if got, want := value.String(), `{{1, "a"}, {1, "b"}, {1, "c"}}`; got != want {
+		t.Fatalf("NestedJoin/ExpandTableColumn/ExpandListColumn result=%s, want %s", got, want)
+	}
+}
