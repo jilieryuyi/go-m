@@ -62,7 +62,11 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 		if ctx != nil {
 			if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
 		}
-		row, ok, err := iterator.Next(ctx)
+		// The validating iterator's normalized row is temporary input: this
+		// conversion retains only the extracted cell Values. Keep its staging
+		// reservation attached until extraction completes, then release it
+		// rather than charging the normalized record a second time.
+		row, ok, err := invokeTableIteratorNextOwned(iterator, ctx)
 		if err != nil { return Value{}, fmt.Errorf("Table.ToRows row %d: %w", rowIndex, err) }
 		if !ok { break }
 		if err := reserveTableConversionBytesWithReservation(reservation, 1, int64(len(columns)), "Table.ToRows"); err != nil { return Value{}, fmt.Errorf("row %d: %w", rowIndex, err) }
@@ -78,6 +82,9 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 				}
 			}
 			values[i] = value
+		}
+		if err := releaseOwnedTableIteratorRow(iterator); err != nil {
+			return Value{}, fmt.Errorf("Table.ToRows row %d release normalized input: %w", rowIndex, err)
 		}
 		// values is newly owned by this conversion; transfer it directly
 		// rather than copying the complete row through ListValue.
