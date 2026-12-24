@@ -7267,3 +7267,11 @@
 - [ ] Re-run both nested-list reservation transfer tests and the adjacent ExpandTableColumn/ExpandListColumn close, cancellation, and refund-retry tests locally.
 - [ ] Investigate the still-reported lazy lineage panic against the exact local revision; the committed SelectColumnsLazy/RenameColumnsLazy metadata-copy path is present on main, but the reported panic has not been reproduced here.
 - Status: additional outer-row ownership fix committed 2/2; focused local verification 0/3; Runtime package 0/1; full suite 0/1. No post-fix test execution is claimed; CI remains excluded.
+
+
+### P10-3210 Lazy projection lineage compatibility fallback (2026-12-25)
+
+- [x] Hardened SelectColumnsLazy and RenameColumnsLazy lineage lookup: prefer the explicit OutputName mapping, then fall back to the established schema-order mapping when a complete lineage slice exists. This prevents legacy/stale output labels from dropping nested Sources/Path metadata during lazy projection.
+- [ ] Run TestSchemaProjectionClonesLineageOnceWithoutAliasing plus lazy projection/rename lineage and schema-order tests locally.
+- [ ] Run the two nested-list reservation-transfer tests after the ExpandTableColumn ownership change; then run the Runtime package and full suite locally. CI remains excluded.
+- Status: source fixes committed; no local post-fix tests executed or claimed passing.
