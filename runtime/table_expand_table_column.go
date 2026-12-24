@@ -369,6 +369,16 @@ func (it *expandTableColumnIterator) Close() error {
 
 	// Attempt every owner independently. One failed refund/Close must never
 	// prevent another resource or iterator from releasing its resources.
+	var rowReleaseErr error
+	for _, owner := range []*TableRowIterator{&it.pendingNestedOwner, &it.pendingSourceOwner, &it.pendingOuterOwner} {
+		if *owner != nil {
+			if err := releaseOwnedTableIteratorRow(*owner); err != nil {
+				rowReleaseErr = errors.Join(rowReleaseErr, err)
+			} else {
+				*owner = nil
+			}
+		}
+	}
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
 			it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr,
@@ -396,7 +406,7 @@ func (it *expandTableColumnIterator) Close() error {
 	} else if it.outerCloseErr != nil {
 		outerErr = fmt.Errorf("outer iterator close: %w", it.outerCloseErr)
 	}
-	composed := joinTableIteratorCloseErrors(workingSetErr, nestedErr, outerErr)
+	composed := joinTableIteratorCloseErrors(workingSetErr, nestedErr, outerErr, rowReleaseErr)
 	// Repeated Close calls rebuild equivalent diagnostics from the retained
 	// per-owner fields. Replay the cached aggregate while the causes match so
 	// callers comparing repeated Close results still see one identity; a retry
