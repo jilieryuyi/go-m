@@ -1,3 +1,12 @@
+### P10-3261 Nested List schema reservation 估算注释与构造边界复核 (2026-12-25)
+
+- [x] 复核 `retainedByteReservation.ReserveSchema`：当前每列 schema lookup reservation 为 64 bytes；两列 validator 的 index token 因此按 128 bytes 计，不是 40 bytes/列。
+- [x] 修正既有 `runtime/table_nested_list_reservation_transfer_test.go` early-close 诊断注释，将过期的“40-byte-per-column”改为准确的“64-byte-per-column”，不改变任何断言或资源所有权行为。
+- [x] 再核对 NestedJoin 的两层构造：每个 nested table 由已验证的右侧快照行独立构造；outer table 通过 `newTableWithContext(..., newColumn)` 延迟重复验证嵌套列。expected output 的重建边界与之相符。
+- [ ] 在最新 main 工作树运行 NestedJoin 初始化预算、Nested List context-transfer/early-close 三项专项测试；再根据新日志决定是否存在生产资源缺陷。
+- [ ] 获得同步最新 main 的完整失败集，继续修复真实 Runtime 缺陷并运行 `go test ./... -json -timeout=300s`；忽略 CI 结果。
+- Status: 3/5 checkpoints complete (60%); 本轮只修正诊断注释并完成静态边界复核，未执行 Go 测试，行为验证仍待本地结果。
+
 ### P10-3260 NestedJoin 输出预算重建需遵守延迟嵌套列验证边界 (2026-12-25)
 
 - [x] 分析 `TestNestedJoinReleasesInvocationLocalIndexAfterSuccess` 的 875 vs 1019 差额：测试重建 expected outer table 时没有传入 NestedJoin 使用的 `deferredTypeValidationColumns`（`newColumn`），导致 `newTableWithContext` 对嵌套 table-valued 列再次递归物化/计费；实际 NestedJoin 已在右输入快照边界验证该 payload，并通过 `newTableWithContext(..., newColumn)` 延迟外层重复验证。
