@@ -7875,3 +7875,5 @@
 - [x] 测试仍放在既有 Lineage graph table 测试文件中；不新增文件、不弱化原断言。
 - [ ] 在本地精确 main checkout 执行该 focused test，再执行 Lineage graph/MatchingRows 相关专项、go test ./runtime 与 go test ./... -json -timeout=300s；CI 结果忽略。
 - Status: 源码静态复核完成，边路径校验已存在；节点/边/空路径回归已补强并提交；本地 Go 验证待执行。
+
+- [x] 将空段回归扩展为 leading/middle/trailing 三个位置，并对 node/edge 两类 owner 分别执行，防止校验仅覆盖尾部空段。

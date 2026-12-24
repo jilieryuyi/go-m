@@ -4446,3 +4446,5 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Expanded that same test in runtime/table_lineage_graph_table_test.go to cover empty segments in node paths and edge paths independently, and to ensure nil/zero-length paths remain valid. No production code change and no new test file.
 - Static inspection only. Local Go execution is unavailable through the GitHub repository interface; no test pass is claimed. CI ignored.
 - P10-3257: source audit 1/1; colocated regression cases 3/3 authored; local verification 0/1.
+
+- Extended the colocated regression to cover leading, middle, and trailing empty segments independently for both node and edge paths; nil and zero-length paths remain explicitly accepted.

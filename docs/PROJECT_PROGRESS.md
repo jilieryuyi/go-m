@@ -2305,3 +2305,5 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - 在既有 runtime/table_lineage_graph_table_test.go 扩展同一测试，分别覆盖节点空段、边空段，以及 nil/零长度路径合法；未新增测试文件、未改生产代码。
 - 仅完成 GitHub 源码静态核对，未运行 gofmt 或 Go 测试；不得标记验证通过。CI 忽略。
 - P10-3257：源码核对 1/1；回归场景编写 3/3；本地验证 0/1。
+
+- 回归进一步覆盖节点/边路径的首段、中间段、尾段空字符串位置，避免仅验证尾部；nil/空路径合法性断言保留。

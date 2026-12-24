@@ -362,21 +362,30 @@ func TestTableLineageGraphValidateRejectsEmptySourcePathSegment(t *testing.T) {
 		}
 	}
 
-	t.Run("node path", func(t *testing.T) {
-		graph := baseGraph()
-		graph.Nodes[0].SourcePath = []string{"nested", ""}
-		if err := graph.Validate(); err == nil || !strings.Contains(err.Error(), "empty source-path segment") {
-			t.Fatalf("expected empty node source-path segment error, got %v", err)
-		}
-	})
-
-	t.Run("edge path", func(t *testing.T) {
-		graph := baseGraph()
-		graph.Edges[0].SourcePath = []string{"nested", ""}
-		if err := graph.Validate(); err == nil || !strings.Contains(err.Error(), "empty source-path segment") {
-			t.Fatalf("expected empty edge source-path segment error, got %v", err)
-		}
-	})
+	invalidPaths := []struct {
+		name string
+		path []string
+	}{
+		{name: "leading", path: []string{"", "nested"}},
+		{name: "middle", path: []string{"outer", "", "inner"}},
+		{name: "trailing", path: []string{"nested", ""}},
+	}
+	for _, testCase := range invalidPaths {
+		t.Run("node path/"+testCase.name, func(t *testing.T) {
+			graph := baseGraph()
+			graph.Nodes[0].SourcePath = testCase.path
+			if err := graph.Validate(); err == nil || !strings.Contains(err.Error(), "empty source-path segment") {
+				t.Fatalf("expected empty node source-path segment error, got %v", err)
+			}
+		})
+		t.Run("edge path/"+testCase.name, func(t *testing.T) {
+			graph := baseGraph()
+			graph.Edges[0].SourcePath = testCase.path
+			if err := graph.Validate(); err == nil || !strings.Contains(err.Error(), "empty source-path segment") {
+				t.Fatalf("expected empty edge source-path segment error, got %v", err)
+			}
+		})
+	}
 
 	t.Run("empty paths remain valid", func(t *testing.T) {
 		for _, path := range [][]string{nil, {}} {
