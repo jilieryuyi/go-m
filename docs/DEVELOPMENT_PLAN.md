@@ -6303,3 +6303,11 @@
 - [x] Correct the stale assertion in the existing `runtime/table_buffer_semantics_test.go` from `Materialized` to `Materialize`. Preserve the snapshot independence, single source-open/close, and repeatable-read assertions. No production change and no new test file.
 - [ ] Run the focused Buffer semantics test and adjacent Buffer/Materialize plan tests, then Runtime package tests and gofmt/vet/race checks. CI ignored.
 - Status: contract diagnosis 1/1 (100%); assertion correction 1/1 (100%); Go verification 0/4. No test pass claimed.
+
+
+## P10-3099 — Inspect delayed Buffer iterator beneath schema validator (2026-12-24)
+
+- [x] Trace `Table.Iterate`: every public iterator is wrapped in `validatingTableIterator`; delayed Buffer remains the wrapper's inner iterator.
+- [x] Update the existing `TestTableBufferDelayedCanceledGateWaiterLeavesGateAvailable` to assert the public validating wrapper, then inspect its inner `delayedBufferIterator` and shared state. Keep the canceled waiter, gate-token restoration, successful retry, single source-open, and snapshot-publication assertions unchanged.
+- [ ] Run the focused canceled-gate test and adjacent delayed Buffer retry/concurrency tests, then Runtime package tests and gofmt/vet/race checks. CI ignored.
+- Status: wrapper diagnosis 1/1 (100%); test adaptation 1/1 (100%); Go verification 0/4. No test pass claimed.
