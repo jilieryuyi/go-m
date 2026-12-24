@@ -22,19 +22,30 @@ type windowTableIterator struct {
 }
 
 func (it *windowTableIterator) finish(err error) error {
-	if err != nil { it.terminalErr = err }
-	closeErr := it.Close()
 	if err != nil {
-		if closeErr != nil { return errors.Join(err, fmt.Errorf("window iterator close: %w", closeErr)) }
-		return err
+		// A child validating iterator may already have combined its terminal
+		// Next error with a failed Close. Retain the innermost stable terminal
+		// cause separately so this wrapper does not later mistake that aggregate
+		// for a cleanup-only Close result.
+		it.terminalErr = tableIteratorStableTerminalError(it.inner)
+		if it.terminalErr == nil {
+			it.terminalErr = err
+		}
 	}
-	return closeErr
+	closeErr := it.Close()
+	// Keep CloseError independent from the terminal Next cause. This matters
+	// when the child Close result itself contains both (for example, a
+	// validating source iterator that terminalized and failed to close).
+	it.closeErr = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
+	if err != nil {
+		return appendTableIteratorCloseError(err, it.closeErr)
+	}
+	return it.closeErr
 }
 
 func (it *windowTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if it.closed {
-		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
-		return Value{}, false, it.closeErr
+		return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr)
 	}
 	if it.inner == nil { return Value{}, false, nil }
 	if context == nil { context = NewEvaluationContext() }
