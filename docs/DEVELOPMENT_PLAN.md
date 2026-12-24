@@ -6760,3 +6760,13 @@
 - [x] Reuse `TestTableToRowsMaterializedSourceUsesExactRetainedCapacity` in the existing rows/columns test file; no new test file and no altered expectation.
 - [ ] Run focused materialized/lazy ToRows capacity tests, adjacent ToColumns tests, Runtime tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); production correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3150 — Table.TransformRows cancellation vs row-budget precedence (2026-12-25)
+
+- [x] Diagnose the failed source-call assertion: the validating iterator polled the host context twice before its child Next (including a redundant entry poll before rollback/ownership transfer), so the threshold cancellation fired before the source row was yielded.
+- [x] Consolidate the validating iterator cancellation boundary to one poll immediately before child advancement, after pending rollback and schema ownership transfer.
+- [x] In TransformRows, attempt row-budget admission after a yielded row before checking host cancellation. If both row admission and cancellation fail, return cancellation without terminalizing the generator or invoking the callback; retain the pending row for retry.
+- [x] Reuse `TestTableTransformRowsCancellationPrecedesRowBudgetFailure` in its existing test file; no new test file and no changed expectation.
+- [ ] Run the focused cancellation/budget test, related validating-iterator cancellation tests, Runtime tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); production correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
