@@ -221,7 +221,9 @@ func TestBuildInnerJoinPipelineDifferentOrdersProduceEquivalentRows(t *testing.T
 		{LeftRelation:0,RightRelation:2,LeftKey:"a_c",RightKey:"c_a"},
 		{LeftRelation:1,RightRelation:2,LeftKey:"b_c",RightKey:"c_b"},
 	}
-	orders := [][]int{{0,1,2},{2,1,0}}
+	// Exercise every optimizer permutation so each predicate can encounter either
+	// endpoint as the newly joined relation, including multi-edge accumulated joins.
+	orders := [][]int{{0,1,2},{0,2,1},{1,0,2},{1,2,0},{2,0,1},{2,1,0}}
 	var canonical [][]string
 	for orderIndex, order := range orders {
 		pipeline, err := BuildInnerJoinPipeline(tables, relations, predicates, JoinOrderPlan{RelationOrder:order})
