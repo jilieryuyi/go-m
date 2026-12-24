@@ -224,19 +224,24 @@ func (it *delayedBufferIterator) Close() error {
 // closeLocked requires nextMu. Keeping the state transition and underlying
 // iterator release in one critical section prevents Close from racing Next.
 func (it *delayedBufferIterator) closeLocked() error {
-	if it.closed {
+	// Closed prevents further reads, but an underlying iterator whose Close
+	// failed with pending cleanup remains owned and must be retried.
+	if it.closed && it.inner == nil {
 		return it.closeErr
 	}
 	it.closed = true
 	// A reader closed before first Next must not retain the source table graph.
 	it.source = nil
 	// The shared state owns the published snapshot; a closed cursor no longer
-	// needs to keep that state (and its retained snapshot reservation) reachable.
+	// needs that state (and its retained snapshot reservation) reachable.
 	it.state = nil
-	if it.inner != nil {
-		inner := it.inner
-		it.inner = nil
-		it.closeErr = invokeTableIteratorClose(inner)
-	}
-	return it.closeErr
+	attemptErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	return cacheTableIteratorResult(&it.closedResultErr, joinTableIteratorCloseErrors(it.closeErr, attemptErr))
 }
+
+// tableIteratorCleanupPending keeps this wrapper attached to an outer owner
+// while a failed child Close still has retryable resources.
+func (it *delayedBufferIterator) tableIteratorCleanupPending() bool {
+	return it != nil && it.inner != nil
+}
+
