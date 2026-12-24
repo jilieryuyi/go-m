@@ -100,3 +100,50 @@ func TestExpandTableColumnCloseRetriesNestedExpandListOwnerRefund(t *testing.T) 
 	}
 }
 
+type p3276NestedCloseRetryIterator struct {
+	closeCalls int
+}
+
+func (it *p3276NestedCloseRetryIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *p3276NestedCloseRetryIterator) Close() error {
+	it.closeCalls++
+	if it.closeCalls == 1 {
+		return errors.New("nested table child close retry")
+	}
+	return nil
+}
+
+func (it *p3276NestedCloseRetryIterator) tableIteratorCleanupPending() bool {
+	return it.closeCalls == 1
+}
+
+func TestExpandListColumnCloseRetriesNestedExpandTableChild(t *testing.T) {
+	leaf := &p3276NestedCloseRetryIterator{}
+	expandTable := &expandTableColumnIterator{nested: leaf}
+	expandList := &expandListColumnIterator{inner: expandTable}
+
+	firstErr := expandList.Close()
+	if firstErr == nil || !strings.Contains(firstErr.Error(), "nested table child close retry") {
+		t.Fatalf("first ExpandListColumn Close() = %v, want nested ExpandTableColumn child close failure", firstErr)
+	}
+	if expandList.inner != expandTable || expandTable.nested != leaf {
+		t.Fatal("ExpandListColumn detached ExpandTableColumn while its nested child cleanup was pending")
+	}
+	if leaf.closeCalls != 1 || !expandTable.tableIteratorCleanupPending() {
+		t.Fatalf("after first Close: leaf close calls=%d cleanup pending=%t, want 1/true", leaf.closeCalls, expandTable.tableIteratorCleanupPending())
+	}
+
+	if err := expandList.Close(); err != nil {
+		t.Fatalf("second ExpandListColumn Close() = %v, want successful nested cleanup retry", err)
+	}
+	if expandList.inner != nil || expandTable.nested != nil || expandTable.tableIteratorCleanupPending() {
+		t.Fatal("successful retry left nested ExpandTableColumn ownership attached")
+	}
+	if leaf.closeCalls != 2 {
+		t.Fatalf("leaf Close calls=%d, want 2", leaf.closeCalls)
+	}
+}
+
