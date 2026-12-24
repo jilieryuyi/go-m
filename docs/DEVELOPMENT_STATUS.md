@@ -3351,3 +3351,14 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Verification limitation: this GitHub-only session cannot execute the isolated Go test, gofmt, vet, race tests, or `go test ./... -count=1 -v -timeout 10s`. The reported failure is diagnosed and patched, but no test pass is claimed. CI results remain ignored as requested.
 - P10-2979 progress: failure reconciliation 1/1; early-return root cause 1/1; production fix committed 1/1; focused verification 0/1; full-suite verification 0/1.
 - Next: run the reported isolated test, then the exact full-suite command; continue tracking the separate P10-2978 AggregateTableColumn reservation-lifecycle failure.
+
+
+## P10-2980 — 2026-12-24 graph snapshot impact fixture root consistency
+
+- New isolated user report: `TestApplyGraphSnapshotWithImpactMatchesStandaloneImpact` fails in `ApplyGraphSnapshotWithImpact` while diffing the receiver snapshot: root `out_a` points to node `root_a`, whose column is `a`.
+- Confirmed graph contract in `runtime/table_lineage_graph_table.go`: `TableLineageGraph.Validate` requires each root's referenced node column to equal the root's `OutputName`. The error is correct; relaxing this invariant would admit malformed lineage snapshots.
+- Confirmed test-fixture defect in `runtime/table_lineage_graph_apply_impact_test.go`: both before/after snapshots used `OutputName: out_a/out_b` with root node columns `a/b`. Corrected those four root-node column values to `out_a/out_b`; source leaf columns and expected affected output remain unchanged. No production behavior or validation was weakened.
+- Production code unchanged. Test-only commit: `14a2262f76051cb3baa1a59ec673bb898bef883e`.
+- Verification limitation: this GitHub-only session cannot execute the isolated Go test or the full suite. The fixture now satisfies the explicit root-column invariant, but no test pass is claimed. CI results remain ignored as requested.
+- P10-2980 progress: failure reconciliation 1/1; root validation contract confirmed 1/1; fixture correction committed 1/1; focused verification 0/1; full-suite verification 0/1.
+- Next: run `go test -count=1 -run=^TestApplyGraphSnapshotWithImpactMatchesStandaloneImpact$ -parallel=1 -timeout=1m0s github.com/jilieryuyi/go-m/runtime`, then `go test ./... -count=1 -v -timeout 10s`. Continue the separately tracked P10-2978 reservation-ownership investigation.
