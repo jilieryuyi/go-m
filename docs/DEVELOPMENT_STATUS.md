@@ -4299,3 +4299,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - P10-3189 work is carried forward as committed but unverified. No speculative production patch was made against diagnostics that do not match the fetched remote source.
 - Next required input is the failing checkout's `git rev-parse HEAD`, `git status --short`, and `git diff -- runtime/table_iterator.go runtime/table_expand_table_column_pending_close_test.go`. Then synchronize with remote main and run focused Table tests, Runtime tests, and the full non-CI suite.
 - Progress: triage/source reconciliation 3/3 (100%); local checkout identity 0/1; local verification 0/4. No Go command or gofmt was executed in this session. CI results are ignored.
+
+
+### P10-3199 — slice growth and transient iterator cache accounting (2026-12-25)
+
+- Fixed negative element estimates in `tableSliceGrowthSlack`: geometric capacity is now computed first, while the invalid byte estimate saturates to `MaxInt64`. Commit `05f5b1e56f6d9e0524b243e663b080744d901350`.
+- Added `releaseTableIteratorTransientCaches` and a validating-iterator implementation that releases only the schema lookup cache reservation/map at retryable budget boundaries. Pending rows, cursor state, and published-row ownership remain intact. Commits `f660f193890d9b5cf6f1c6c98cf8a2aa3aa44cb8` and `cd85e5272f95cbbd65ca250c80c81cec92a4bf28`.
+- ReverseRows now releases its source schema cache when its retained-slot admission or source read fails transiently. Commit `40083b27ea5f025f7d3a9bb45a05e0d9f98aab38`.
+- Existing regressions cover the three supplied cases in `runtime/table_resource_test.go`, `runtime/table_reverse_lazy_test.go`, and `runtime/table_select_columns_test.go`; no test files added.
+- Runtime tests have not been executed locally. Status: source-level changes 4/4 (100%); focused tests 0/3; runtime package 0/1; full suite 0/1. Do not report passing until run against exact main. CI ignored.
