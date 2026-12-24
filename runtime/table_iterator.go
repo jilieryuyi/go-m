@@ -1114,11 +1114,6 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 	if err := context.HostContext().Err(); err != nil {
 		return Value{}, false, err
 	}
-	// A prior projection may have completed but failed to refund its temporary
-	// workspace. Retry the same owner before reading another source row.
-	if err := it.releasePendingSourceRow(); err != nil {
-		return Value{}, false, err
-	}
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
 			cleanupErr := fmt.Errorf("%w: Table.SelectColumns working set cleanup retry: %w", ErrTableWorkingSetCleanup, err)
@@ -1277,7 +1272,7 @@ func (it *projectFilterTableIterator) fail(err error) error {
 }
 
 func (it *projectFilterTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.workingSet != nil || it.pendingSourceRowOwned
+	return it.inner != nil || it.workingSet != nil
 }
 
 func (it *projectFilterTableIterator) Close() error {
@@ -1309,14 +1304,8 @@ func (it *projectFilterTableIterator) Close() error {
 			// continue to report the original failed-close outcome.
 		}
 	}
-	if releaseErr := it.releasePendingSourceRow(); releaseErr != nil {
-		it.pendingSourceRowReleaseErr = releaseErr
-	}
 	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
-	if it.inner == nil && it.closeErr == nil {
-		it.pendingSourceRowOwned = false
-	}
-	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, errors.Join(it.pendingChildErr, it.pendingSourceRowReleaseErr), it.workingSetReleaseErr)
+	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, it.workingSetReleaseErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
@@ -1658,7 +1647,6 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 			return Value{}, false, it.Close()
 		}
 		it.pendingSourceRowOwned = true
-		it.pendingSourceRowOwned = true
 		it.pendingRow = row
 		it.hasPendingRow = true
 		if it.stats != nil && it.label == "Table.SelectColumns" {
@@ -1733,19 +1721,6 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 	}
 	return result, true, nil
 }
-func (it *transformTableIterator) releasePendingSourceRow() error {
-	if it == nil || !it.pendingSourceRowOwned {
-		return nil
-	}
-	if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
-		it.pendingSourceRowReleaseErr = fmt.Errorf("%s source row reservation release: %w", it.label, err)
-		return it.pendingSourceRowReleaseErr
-	}
-	it.pendingSourceRowOwned = false
-	it.pendingSourceRowReleaseErr = nil
-	return nil
-}
-
 func (it *transformTableIterator) releasePendingSourceRow() error {
 	if it == nil || !it.pendingSourceRowOwned {
 		return nil
