@@ -7602,3 +7602,11 @@
 - [x] 在原有 `runtime/table_pipeline_fusion_cleanup_test.go` 增加重复 cause 多重集比较回归，不新增测试文件。
 - [ ] 在本地 Go 工作树运行 cause 多重集测试、EOF 回放测试、两种融合顺序的 terminal+cleanup 测试，再运行 `go test ./runtime` 和 `go test ./... -json -timeout=300s`；忽略 CI 结果。
 - Status: 复合 Join 回归、cause 多重集修正已提交 main；静态核对待完成；本地 Go 测试 0/1，尚未宣称通过。
+
+### P10-3241 融合迭代器 retry Close 断言与 cleanup-only 契约对齐 (2026-12-25)
+
+- [x] 根据最新失败定位两组旧回归断言：`TestFusedDistinctClosePreservesIndependentOperationAndChildCauses` 与 `TestFusedDistinctFailurePreservesRetryableChildCleanupError` 在首次 `fail` 返回 operation+child cleanup 后，要求后续显式 Close 在 child cleanup 已成功时继续返回 operation error。
+- [x] 对照 P10-3237/P10-3238 的终止错误通道约定：operation/terminal error 已由 `fail` 返回给 Next 调用方；显式 Close 只报告本次及已缓存的资源清理诊断。child 的 retryable cleanup 成功后，后续 Close 应返回 nil，而不是重新发布已交付的 operation error。
+- [x] 将上述两处 retry Close 断言更新为“cleanup 成功后返回 nil”，保留首次 fail 同时包含 operation 与 child cleanup 两种 cause、child 保持 ownership 并实际重试成功的断言；未改生产代码，未新增测试文件。
+- [ ] 在本地 Go 工作树运行两组专项用例、融合 terminal/cleanup 回归，再运行 `go test ./runtime` 和 `go test ./... -json -timeout=300s`；忽略 CI 结果。
+- Status: 两组过时的 Close 断言已按 cleanup-only 契约修正并提交 main；静态核对待完成；本地 Go 测试 0/1。
