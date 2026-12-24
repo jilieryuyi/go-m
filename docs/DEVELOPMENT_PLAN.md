@@ -7411,3 +7411,20 @@
 - [ ] Execute the three new Unpivot tests and the Expand → Unpivot → Combine composition test locally. Confirm exact EOF byte/row counters.
 - [ ] If the 1,856-byte delta remains, inspect Combine/validating wrapper row ownership next; do not infer success from static code review or CI.
 - Status: source correction committed; regression coverage committed; local tests 0/4; Runtime/full tests 0/2. CI ignored.
+
+
+### P10-3222 Unpivot owned-row consumption boundary (2026-12-25)
+
+- [x] Reconcile the reported 1,856-byte EOF failure against the current Unpivot iterator. `Next` tracked `it.inner` as a source-row owner and later called `releaseOwnedTableIteratorRow`, but fetched rows with plain `it.inner.Next(ctx)`. A validating child therefore detached its published reservation instead of transferring it to the parent; the later release call had no owned token to refund.
+- [x] Change Unpivot to fetch source rows with `invokeTableIteratorNextOwned(it.inner, ctx)`, matching the ownership contract used by ExpandListColumn and Combine.
+- [x] Strengthen the existing grouped source-row regression fake to implement both `nextOwned` and `releasePublishedRowReservation`; assert Unpivot uses the owned path for both source rows and the final EOF probe, never the unowned `Next` path.
+- [ ] Re-run `TestUnpivotReleasesEachOwnedSourceRow`, `TestUnpivotCloseReleasesPartiallyConsumedSourceRow`, `TestUnpivotCloseRetriesSourceRowRelease`, and `TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets` locally. Compare the stage/EOF byte counters with the reported 1,856-byte baseline.
+- [ ] If bytes remain after the owned-fetch correction, instrument each boundary (Expand output, Unpivot input/output, Combine input/output, outer validating wrapper) and follow the exact reservation owner chain before changing another adapter.
+- Status: ownership bug confirmed by source-level contract mismatch; fix committed; owned-path regression committed; local focused tests 0/4; Runtime/full suite 0/2. The supplied 1,856-byte run predates this correction; no local test pass is claimed.
+
+### P10-3223 Rename/Select lazy projection budget assertion reconciliation (2026-12-25)
+
+- [x] Re-read `runtime/table_projection_context_test.go`: Rename/Select explicitly assert that lazy source factories remain unopened and document construction-time retention as output-schema-only.
+- [ ] Locate and reconcile the helper expectation reported as 480 bytes with the current `main` test source and the `reserveLazyProjectionSchema` implementation. Do not increase construction-time reservations or weaken assertions until the intended boundary (schema-only versus source validation snapshot) is proven.
+- [ ] Run the focused Rename/Select subtests locally after reconciling the helper and verify source factory invocation count and exact bytes.
+- Status: reported actuals 96 bytes (Rename) and 48 bytes (Select); current test comments/source-open contract describe schema-only construction, while the supplied failure says expected output plus row-validation charges (480/352). Helper definition not yet located in current `main` tree; test result/source discrepancy unresolved. No local test execution or passing result claimed.
