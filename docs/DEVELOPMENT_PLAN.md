@@ -998,7 +998,6 @@
 - [ ] Run gofmt, focused Table.View tests, Runtime Unit, full Unit, Vet, Race, configured Fuzz, Unicode and Runner-smoke on exact HEAD; inspect CI jobs/logs and fix actionable failures.
 - Status: 2/3 checkpoints complete (67%); regression and tracking committed, exact-HEAD validation pending.
 
-
 ## P10-2492 — Table.View OnGroup empty-key argument contract (2026-12-22)
 
 - [x] Compare existing OnGroup M-source tests and identify that normalized non-empty key lists and aggregation descriptors were covered, but the global-group (empty key list) callback contract was not pinned.
@@ -1997,8 +1996,7 @@
 
 - [x] Add a deterministic context seam proving the waiter has entered the in-flight wait before cancellation.
 - [x] Verify the canceled waiter returns before the factory panics, does not invoke its fallback factory, and panic recovery removes the creating entry.
-- [ ] Run gofmt, focused ResourcePool tests, Runtime Unit/Race and exact-HEAD CI.
-- Status: 3/4 checkpoints complete (75%); regression authored, execution pending.
+- [ ] Run gofmt, focused ResourcePool tests, Runtime Unit/Race and exact-HEAD CI.- Status: 3/4 checkpoints complete (75%); regression authored, execution pending.
 
 
 ## P10-2608 — Deterministic ResourcePool multi-waiter panic synchronization (2026-12-22)
@@ -2997,8 +2995,7 @@
 
 ## P10-2718 — Retry grouped WAL recovery after post-unlink quarantine sync failure (2026-12-22)
 
-- [x] Add a colocated regression that injects a directory-sync failure specifically after a verified quarantined segment has been unlinked.
-- [x] Assert the interrupted pass reports failure, leaves the empty quarantine directory as durable-recovery evidence, and does not recreate the removed segment.
+- [x] Add a colocated regression that injects a directory-sync failure specifically after a verified quarantined segment has been unlinked.- [x] Assert the interrupted pass reports failure, leaves the empty quarantine directory as durable-recovery evidence, and does not recreate the removed segment.
 - [x] Retry recovery and verify it synchronizes and retires the empty quarantine directory without falsely reporting another segment removal.
 - [x] Inject a second failure at the recovery-time empty-directory sync barrier; assert the empty quarantine remains available and a subsequent retry retires it.
 - [ ] Run focused WAL retention tests, Runtime Unit/Race, Vet, configured Fuzz/Unicode/Runner-smoke and exact-HEAD CI; repair actionable failures.
@@ -3998,7 +3995,6 @@
 - [x] Replace scheduler-dependent simultaneous retry loops with a fresh-process retirement followed by parent-process replay under the real retention fence, reader gate, and rotation lock. This preserves cross-process state convergence and lock-path coverage while avoiding a two-actor contention loop that can consume the suite's 10-second timeout.
 - [ ] Run the focused WAL retirement/convergence tests and full Go suite on Windows; run focused ResourceManager tests after syncing the exact latest main checkout.
 - Status: test setup and deterministic cross-process replay authored; executable validation pending (3/4, 75%).
-
 ## P10-2849 — Reconcile reported ResourceManager failures with current main (2026-12-22)
 
 - [x] Verify that the repository branch is `main` and inspect the current checked-in ResourceManager implementation and same-module regressions.
@@ -4997,8 +4993,7 @@
 - [x] Inspect the exact WAL test and clear helper. The test injects an immediate `ops.remove` error and expects the original intent bytes to remain. The production helper must return on that unlink error before opening/syncing the directory; the injected remove callback itself contains no blocking operation.
 - [x] Trace the WAL fixture setup: Manifest store open, initial Load, Manifest CompareAndSwap, and three durable intent phase writes all precede the injected clear operation. The test already overrides both Manifest directory-sync callbacks and uses a deterministic intent-directory implementation for setup. The timeout therefore cannot be attributed to the injected unlink callback; the truncated stack does not identify which preceding fixture operation or lock lifecycle stage is blocked.
 - [x] Confirm Manifest Load and CompareAndSwap each acquire the store mutex and on-disk lock directory, perform unlocked manifest reading/writing, then defer lock release. Do not change lock acquisition/release or durability semantics without the complete goroutine dump or a stage-specific reproduction.
-- [x] Reconfirm the M publication gap: `Thunk.Force` intentionally refuses to publish when its host context is canceled; its deferral comment explicitly limits the current callback exception to a direct callback result and owner-state commit. Closure body evaluation is direct, while compiled/interpreted body evaluation can force nested expression thunks. The exact expression-thunk ownership handoff is still unproven; no context-wide bypass is safe.
-- [ ] Obtain the complete Windows timeout dump or rerun the exact WAL test with a shorter, stage-labelled diagnostic timeout around OpenStore, Load, CompareAndSwap, each intent Save, intent Load, Manifest Load, and injected Remove. Include lock acquire/release entry/exit and child goroutine stacks. Keep the injected Remove failure immediate and assert intent bytes unchanged.
+- [x] Reconfirm the M publication gap: `Thunk.Force` intentionally refuses to publish when its host context is canceled; its deferral comment explicitly limits the current callback exception to a direct callback result and owner-state commit. Closure body evaluation is direct, while compiled/interpreted body evaluation can force nested expression thunks. The exact expression-thunk ownership handoff is still unproven; no context-wide bypass is safe.- [ ] Obtain the complete Windows timeout dump or rerun the exact WAL test with a shorter, stage-labelled diagnostic timeout around OpenStore, Load, CompareAndSwap, each intent Save, intent Load, Manifest Load, and injected Remove. Include lock acquire/release entry/exit and child goroutine stacks. Keep the injected Remove failure immediate and assert intent bytes unchanged.
 - [ ] Trace the exact evaluator/thunk created for `GateAndCancelOnce(_)` in Group and nested TransformRows. Identify a narrow owner capability that allows only the completed callback-expression thunk to publish before the enclosing iterator commits its checkpoint; ordinary lazy field and argument thunks must remain cancellation-sensitive.
 - [ ] Add production fixes and focused regressions only after the blocked WAL stage and callback thunk owner are established. Keep tests in existing Group/TransformRows and WAL rotation intent test files; do not create per-case test files.
 - [ ] Run both callback tests, the WAL unlink-failure test, and `go test ./... -count=1 -v -timeout 10s` locally on Windows. This session has no synchronized local Go runner; no test pass is claimed. Ignore CI.
@@ -5713,3 +5708,11 @@
 - [x] Preserve production behavior and existing same-module test organization; no new test file.
 - [ ] Execute `TestProjectDistinctPendingFallbackDecisionSurvivesCancellationAndContextTransfer`, related Distinct context-transfer tests, and Runtime package tests. Ignore CI results.
 - Status: contract/root-cause verification 1/1 (100%); regression assertion correction 1/1 (100%); focused/package execution 0/2. Go tests have not been run in this GitHub editing session; no pass is claimed.
+
+## P10-3023 — Project/Distinct partial-projection reservation transfer assertion (2026-12-24)
+
+- [x] Trace `TestProjectDistinctResumesPartialProjectionAcrossContextSwitch` to the existing zero-byte rebind contract: `reserveResource(context, ..., 0)` transfers the original retained-byte reservation token in place, preserving its byte balance while changing its owning EvaluationContext.
+- [x] Correct the regression to assert exact token identity, retry-context ownership, and a zero remaining byte balance on the original EvaluationContext. Do not require the transferred token's own `Bytes()` value to become zero.
+- [x] Preserve the partial projection checkpoint: the completed first lazy field is evaluated once, the failed second field is retried, and the source row is consumed only once. Keep coverage in `runtime/table_iterator_test.go`; no new test file and no production-code change.
+- [ ] Execute `TestProjectDistinctResumesPartialProjectionAcrossContextSwitch`, related Project/Distinct reservation-transfer and partial-projection retry tests, and the Runtime package tests. Ignore CI results.
+- Status: contract/root-cause review 1/1 (100%); assertion correction 1/1 (100%); test organization retained 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session; no pass is claimed.
