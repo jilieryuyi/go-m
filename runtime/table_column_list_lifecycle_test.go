@@ -305,3 +305,81 @@ func TestTableColumnListDoesNotResumeReadWhileChildCleanupPending(t *testing.T) 
 			state.iterator == iterator, iterator.pending, iterator.nextCalls, iterator.closeCalls)
 	}
 }
+
+
+type ownedColumnListSourceIterator struct {
+	rows []Value
+	index int
+	ownedNextCalls int
+	releaseCalls int
+	closeCalls int
+}
+
+func (it *ownedColumnListSourceIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
+	return it.nextOwned(ctx)
+}
+
+func (it *ownedColumnListSourceIterator) nextOwned(*EvaluationContext) (Value, bool, error) {
+	if it.index >= len(it.rows) {
+		return Value{}, false, nil
+	}
+	row := it.rows[it.index]
+	it.index++
+	it.ownedNextCalls++
+	return row, true, nil
+}
+
+func (it *ownedColumnListSourceIterator) releasePublishedRowReservation() error {
+	it.releaseCalls++
+	return nil
+}
+
+func (it *ownedColumnListSourceIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
+func TestTableColumnListReleasesOwnedRowsAfterColumnRead(t *testing.T) {
+	source := &ownedColumnListSourceIterator{rows: []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(31)}),
+	}}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := &tableColumnListState{table: table, column: "id"}
+
+	value, ok, err := state.next(NewEvaluationContext(), 0)
+	if err != nil || !ok || value.String() != "31" {
+		t.Fatalf("column read=(%v,%t,%v), want 31", value, ok, err)
+	}
+	if source.ownedNextCalls != 1 || source.releaseCalls != 1 {
+		t.Fatalf("source owned Next/release calls=%d/%d, want 1/1",
+			source.ownedNextCalls, source.releaseCalls)
+	}
+}
+
+func TestTableColumnListReleasesOwnedRowsWhileReplayingCachedPrefix(t *testing.T) {
+	source := &ownedColumnListSourceIterator{rows: []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(41)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(42)}),
+	}}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := &tableColumnListState{table: table, column: "id", index: 1}
+
+	value, ok, err := state.next(NewEvaluationContext(), 1)
+	if err != nil || !ok || value.String() != "42" {
+		t.Fatalf("replayed column read=(%v,%t,%v), want 42", value, ok, err)
+	}
+	if source.ownedNextCalls != 2 || source.releaseCalls != 2 {
+		t.Fatalf("source owned Next/release calls=%d/%d, want 2/2 including cached-prefix replay",
+			source.ownedNextCalls, source.releaseCalls)
+	}
+}
