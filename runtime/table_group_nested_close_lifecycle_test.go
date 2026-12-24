@@ -439,6 +439,29 @@ func TestThreeNestedLocalGroupsRetryAllReservationsAfterCloseFailure(t *testing.
 	if baseline < 0 {
 		t.Fatalf("owner usage=%d smaller than retained total=%d", owner.BytesConsumed(), total)
 	}
+	// The validating iterators around each Group (including the leaf source
+	// validator) independently retain schema-index reservations. They are
+	// part of the same nested Close cleanup, not unrelated baseline usage.
+	validators := []*validatingTableIterator{
+		iterator.(*validatingTableIterator),
+		outer.inner.(*validatingTableIterator),
+		middle.inner.(*validatingTableIterator),
+		inner.inner.(*validatingTableIterator),
+	}
+	var schemaTotal int64
+	for i, validator := range validators {
+		if validator.indexReservation == nil || validator.indexReservation.Bytes() <= 0 {
+			t.Fatalf("validation layer %d has no schema reservation", i)
+		}
+		if validator.indexReservation.Context() != owner {
+			t.Fatalf("validation layer %d schema owner=%p, want shared owner %p", i, validator.indexReservation.Context(), owner)
+		}
+		schemaTotal += validator.indexReservation.Bytes()
+	}
+	if schemaTotal > baseline {
+		t.Fatalf("schema reservation total=%d exceeds non-Group baseline=%d", schemaTotal, baseline)
+	}
+	unrelatedBaseline := baseline - schemaTotal
 
 	// Make every token's refund fail without mutating token ownership.
 	if !owner.releaseBytes(owner.BytesConsumed()) {
@@ -471,8 +494,13 @@ func TestThreeNestedLocalGroupsRetryAllReservationsAfterCloseFailure(t *testing.
 			t.Fatalf("layer %d retained a token after successful retry", i)
 		}
 	}
-	if got := owner.BytesConsumed(); got != baseline {
-		t.Fatalf("owner usage after nested cleanup retry=%d, want unrelated baseline %d", got, baseline)
+	if got := owner.BytesConsumed(); got != unrelatedBaseline {
+		t.Fatalf("owner usage after nested cleanup retry=%d, want unrelated baseline after releasing %d schema bytes: %d", got, schemaTotal, unrelatedBaseline)
+	}
+	for i, validator := range validators {
+		if validator.indexReservation != nil {
+			t.Fatalf("validation layer %d retained schema reservation after successful nested cleanup", i)
+		}
 	}
 	if source.closeCalls != 1 {
 		t.Fatalf("leaf source Close calls after retry=%d, want exactly 1", source.closeCalls)
