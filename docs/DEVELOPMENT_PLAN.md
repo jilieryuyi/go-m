@@ -6071,3 +6071,12 @@
 - [x] Reuse `runtime/table_combine_test.go`; no production change and no new test file. Preserve lazy construction semantics.
 - [ ] Run the focused regression, adjacent Table.Combine tests, and Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); regression correction 1/1 (100%); Go verification 0/3. GitHub-only editing session; Go tests/gofmt/vet/race were not executed and no pass is claimed. Test commit: 00f64c1c5d364ce083100effdd0e850531c775ea.
+
+
+## P10-3063 — Isolate repeatable Table.Combine iterator input ownership (2026-12-24)
+
+- [x] Diagnose repeat-consumption failure: each Combine iterator shared the factory-captured `tables` slice. The iterator intentionally nils consumed entries to release source tables, so the first traversal corrupted the next traversal's inputs and produced a nil-table error.
+- [x] Copy the source table pointer slice inside the lazy iterator factory. Each traversal now owns its mutable slice while retaining the existing early-release behavior; table objects remain shared and immutable.
+- [x] Reuse `TestStandardLibraryTableCombineLazyRepeatableAndPlan` in `runtime/table_combine_test.go`; no new test file and no weakened assertion.
+- [ ] Run the focused repeatability test, adjacent Table.Combine tests, and Runtime package tests. CI ignored.
+- Status: diagnosis 1/1 (100%); implementation 1/1 (100%); Go verification 0/3. GitHub-only editing session; tests/gofmt/vet/race were not executed and no pass is claimed. Production commit: 577d08abbcd76a74d2b9bc992e0c9dcad8baadf4.
