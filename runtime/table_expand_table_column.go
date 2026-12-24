@@ -19,8 +19,10 @@ type expandTableColumnIterator struct {
 	outerColumnCount int
 	pendingOuter Value
 	pendingSourceRow Value
+	pendingSourceOwner TableRowIterator
 	hasPendingSourceRow bool
 	pendingNestedRow Value
+	pendingNestedOwner TableRowIterator
 	hasPendingNestedRow bool
 	nested TableRowIterator
 	nestedClosePending bool
@@ -51,7 +53,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 	for {
 		if it.nested != nil {
 			if !it.hasPendingNestedRow {
-				nestedRow, ok, err := it.nested.Next(ctx)
+				nestedRow, ok, err := invokeTableIteratorNextOwned(it.nested, ctx)
 				if err != nil {
 					// Context-scoped failures do not consume the logical nested row.
 					// Keep the iterator open so its own retryable cursor can resume.
@@ -64,6 +66,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 				}
 				if ok {
 					it.pendingNestedRow = nestedRow
+					it.pendingNestedOwner = it.nested
 					it.hasPendingNestedRow = true
 					// Commit the nested cursor result before surfacing cancellation.
 					// A fresh context can then resume this exact row without
@@ -73,7 +76,15 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 					}
 				} else {
 					if err := it.closeNested(); err != nil { return Value{}, false, it.finishCleanup(fmt.Errorf("nested iterator close: %w", err)) }
+					if it.pendingSourceOwner != nil {
+						if releaseErr := releaseOwnedTableIteratorRow(it.pendingSourceOwner); releaseErr != nil { return Value{}, false, releaseErr }
+						it.pendingSourceOwner = nil
+					}
 					it.pendingOuter = NullValue()
+					if it.pendingSourceOwner != nil {
+						_ = releaseOwnedTableIteratorRow(it.pendingSourceOwner)
+						it.pendingSourceOwner = nil
+					}
 					continue
 				}
 			}
@@ -159,11 +170,17 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 			if err := ctx.HostContext().Err(); err != nil { return Value{}, false, err }
 			it.pendingNestedRow = Value{}
 			it.hasPendingNestedRow = false
+			if it.pendingNestedOwner != nil {
+				if releaseErr := releaseOwnedTableIteratorRow(it.pendingNestedOwner); releaseErr != nil {
+					return Value{}, false, fmt.Errorf("nested row reservation release: %w", releaseErr)
+				}
+				it.pendingNestedOwner = nil
+			}
 			return row, true, nil
 		}
 
 		if !it.hasPendingSourceRow {
-			outerRow, ok, err := it.outer.Next(ctx)
+			outerRow, ok, err := invokeTableIteratorNextOwned(it.outer, ctx)
 			if err != nil {
 				if isTransientEvaluationError(err) { return Value{}, false, err }
 				if state, ok := it.outer.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
@@ -182,6 +199,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 				return Value{}, false, nil
 			}
 			it.pendingSourceRow = outerRow
+			it.pendingSourceOwner = it.outer
 			it.hasPendingSourceRow = true
 			// Retain a successfully read outer row before checking cancellation.
 			// This keeps the upstream cursor and expansion state in sync.
@@ -216,6 +234,10 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 			it.pendingSourceRow = NullValue()
 			it.hasPendingSourceRow = false
 			it.pendingOuter = NullValue()
+			if it.pendingSourceOwner != nil {
+				_ = releaseOwnedTableIteratorRow(it.pendingSourceOwner)
+				it.pendingSourceOwner = nil
+			}
 			continue
 		}
 		if nestedValue.Kind() != KindTable {
@@ -233,6 +255,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 		it.pendingOuter = outerRow
 		it.pendingSourceRow = Value{}
 		it.hasPendingSourceRow = false
+		it.pendingSourceOwner = nil // ownership moves to pendingOuter until nested EOF
 		it.nested = nestedIterator
 		if err := ctx.HostContext().Err(); err != nil {
 			return Value{}, false, err
@@ -314,7 +337,15 @@ func (it *expandTableColumnIterator) Close() error {
 		it.closed = true
 		it.pendingNestedRow = Value{}
 		it.hasPendingNestedRow = false
+		if it.pendingNestedOwner != nil {
+			_ = releaseOwnedTableIteratorRow(it.pendingNestedOwner)
+			it.pendingNestedOwner = nil
+		}
 		it.pendingSourceRow = Value{}
+		if it.pendingSourceOwner != nil {
+			_ = releaseOwnedTableIteratorRow(it.pendingSourceOwner)
+			it.pendingSourceOwner = nil
+		}
 		it.hasPendingSourceRow = false
 		it.pendingOuter = Value{}
 		it.fields = nil
