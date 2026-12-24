@@ -7611,4 +7611,5 @@
 - [x] 将上述两处 retry Close 断言更新为“cleanup 成功后返回 nil”，保留首次 fail 同时包含 operation 与 child cleanup 两种 cause、child 保持 ownership 并实际重试成功的断言；未改生产代码，未新增测试文件。
 - [ ] 在本地 Go 工作树运行两组专项用例、融合 terminal/cleanup 回归，再运行 `go test ./runtime` 和 `go test ./... -json -timeout=300s`；忽略 CI 结果。
 - [x] 静态复核 `fail` 首次合并 operation 与 child cleanup 错误、retry Close 重试 child、成功后清空 attempt-local pending error；两组测试均保留 child 调用次数与 ownership 断言。
+- [x] 在两组既有回归中追加 cleanup retry 成功后的 `Next` replay 断言：永久 operation error 仍被重放，已成功清理的 child cleanup error 不再重放；再次 Close 必须幂等且不能重复调用 child。
 - Status: 两组过时的 Close 断言已按 cleanup-only 契约修正并提交 main；静态核对完成；本地 Go 测试 0/1。
