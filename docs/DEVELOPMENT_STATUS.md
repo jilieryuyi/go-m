@@ -3362,3 +3362,14 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Verification limitation: this GitHub-only session cannot execute the isolated Go test or the full suite. The fixture now satisfies the explicit root-column invariant, but no test pass is claimed. CI results remain ignored as requested.
 - P10-2980 progress: failure reconciliation 1/1; root validation contract confirmed 1/1; fixture correction committed 1/1; focused verification 0/1; full-suite verification 0/1.
 - Next: run `go test -count=1 -run=^TestApplyGraphSnapshotWithImpactMatchesStandaloneImpact$ -parallel=1 -timeout=1m0s github.com/jilieryuyi/go-m/runtime`, then `go test ./... -count=1 -v -timeout 10s`. Continue the separately tracked P10-2978 reservation-ownership investigation.
+
+
+## P10-2981 — 2026-12-24 no-op lineage graph snapshot representation preservation
+
+- New isolated user report: `TestApplyGraphSnapshotWithImpactNoopHasEmptyImpact` fails because `next.Graph()` is not deeply equal to the exact input graph after applying an identical snapshot.
+- Confirmed call path: `ApplyGraphSnapshotWithImpact` delegates reconciliation to `ApplyGraphSnapshot`, then builds impact from the resulting index and diff. `ApplyGraphSnapshot` previously derived an empty change set and still sent it through `ApplyChanges`; that reconstruction path is unnecessary for an identical immutable snapshot and can alter representation details even when graph content is unchanged.
+- Production fix: after `DiffTableLineageGraphs` validates the target, `ApplyGraphSnapshot` now checks exact snapshot equality with `reflect.DeepEqual(i.graph, target)` and returns the existing immutable index plus the validated empty diff on a true no-op. This preserves the exact graph representation, avoids needless copy-on-write work, and leaves impact construction to produce the empty transition. Non-identical targets continue through the existing patch/rebuild logic.
+- Production commits: `4195090631b59a6e2fb00244b02e6daccee6f76f` (fast path); `1940d4bbc2d17595c15cc2cfd5ad759769743e11` (comment clarification).
+- No additional test file was created; the supplied regression remains in `runtime/table_lineage_graph_apply_impact_test.go`. No Go test, gofmt, vet, or race test was executed in this GitHub-only session. The failure is patched but no test pass is claimed. CI results remain ignored as requested.
+- P10-2981 progress: isolated failure reconciliation 1/1; snapshot reconciliation path identified 1/1; no-op fast path committed 1/1; focused verification 0/1; full-suite verification 0/1.
+- Next: run `go test -count=1 -run=^TestApplyGraphSnapshotWithImpactNoopHasEmptyImpact$ -parallel=1 -timeout=1m0s github.com/jilieryuyi/go-m/runtime`, then the exact full-suite command. Continue tracking P10-2978 reservation ownership and P10-2980 focused/full verification.
