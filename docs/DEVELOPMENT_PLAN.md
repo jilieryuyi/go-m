@@ -6369,3 +6369,12 @@
 - [x] Reuse `runtime/table_combine_metadata_test.go`; no new test file and no weakened assertions.
 - [ ] Run the focused repeated-materialization metadata test, adjacent Combine metadata tests, Combine lifecycle tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); factory isolation hardening 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3107 — Release Combine child-row budget after transient field failure (2026-12-25)
+
+- [x] Trace `TestTableCombineReleasesRowWorkingSetAfterTransientFieldFailure`: Combine consumed a validating child through ordinary `Next`, which detached the child's published row reservation into the evaluation context. When a lazy field then failed transiently during Combine projection, the parent retained the row checkpoint but had no ownership token to release the child's 152-byte charge.
+- [x] Update `runtime/table_combine.go` to consume child rows with `invokeTableIteratorNextOwned`. The Combine iterator now releases the owned child-row reservation after transient field conversion failure (the row is already checkpointed locally) and after successful output projection. A failed release remains surfaced and the pending row is retained for retry.
+- [x] Reuse `runtime/table_combine_test.go`; no new test file and no weakened assertions.
+- [ ] Run the focused working-set retry test, adjacent Combine working-set and transient retry tests, Combine lifecycle/metadata tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); ownership correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
