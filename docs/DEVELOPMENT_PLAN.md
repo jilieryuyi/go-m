@@ -1,3 +1,13 @@
+### P10-3259 Nested List 40-byte 差额核算与测试预算期望修正 (2026-12-25)
+
+- [x] 定位 Nested List 两项用例的 112-byte 结果：这不是残留 40-byte token，而是顶层 `validatingTableIterator` 将两列输出行正规化并发布时，按 `reserveTableConversionBytesWithReservation` 的统一预算公式计费：64-byte row overhead + 2 × 24-byte field slots = 112 bytes。
+- [x] 对照 `runtime/table.go` 中 `normalizeTableRowWithIndexes` 与 `runtime/table_reservation.go` 中 `reserveTableConversionBytesWithReservation`：该 reservation 在顶层 `Next` 发布时转移给调用方；`releasePublishedRowReservation` 只释放仍归 iterator 所有的行，不应退款已发布给调用方的输出行。因此 early Close 后保留 112 bytes 是正确的所有权行为。
+- [x] 修正既有 `runtime/table_nested_list_reservation_transfer_test.go` 两处期望：把原先按裸 `RecordValue` 的 24 + 2×24 = 72 估算，改为表行验证边界的 64 + 2×24 = 112。中间 nested/source/index/working-set reservations 仍须独立归零；没有修改生产资源释放逻辑。
+- [x] 移除临时分段诊断日志，保留测试原有的 context-transfer、EOF 和 early-Close 所有权检查。
+- [ ] 同步最新 main 后运行 Nested List reservation-transfer/early-close 专项，确认两个测试不再把已发布的 112-byte row charge 误判为泄漏；同时核对 NestedJoin nullable 断言已同步到结构化版本。
+- [ ] 继续根据最新失败集处理剩余 Runtime 测试，再运行 `go test ./... -json -timeout=300s`；忽略 CI 结果。
+- Status: 4/6 checkpoints complete (67%); Nested List 112-byte charge 已定位为合法输出行 reservation，测试期望已修正并提交；尚待本地 Go 测试验证。
+
 ### P10-3258 NestedJoin nullable schema断言结构化与 Nested List 40-byte 归属继续定位 (2026-12-25)
 
 - [x] 复核最新失败报告中的 `optional text field metadata = ...`：该错误文案与当前 `main` 上 P10-3257 的断言文案不一致；报告中 `Type.Kind=0x4` 对应 `semantic.TypeNullable`。NestedJoin 实现明确对 LeftOuter/FullOuter 的右侧嵌套字段调用 `semantic.NullableType`，生产 schema 逻辑与报告展示的 Kind 一致。
