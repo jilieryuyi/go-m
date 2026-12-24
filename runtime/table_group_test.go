@@ -107,7 +107,9 @@ func TestTableGroupHashIndexRespectsByteBudget(t *testing.T) {
 	if _, err := input.Group(ctx, []string{"key"}, nil, GroupKindGlobal); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("expected group hash-index byte budget error, got %v", err)
 	}
-	if ctx.BytesConsumed() <= 0 { t.Fatal("group hash-index allocations were not charged") }
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed after rejected hash-index reservation = %d, want 0 after rollback", got)
+	}
 }
 
 func TestTableGroupLazyDefersBlockingWorkAndCanRepeat(t *testing.T) {
