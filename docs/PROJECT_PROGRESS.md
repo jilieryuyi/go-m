@@ -2761,3 +2761,19 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [ ] 为 88-byte handoff 残留增加同文件分阶段余额与 reservation-owner 诊断，定位唯一未释放 token 后再实施最小修复。
 - [ ] 在已确认的 main HEAD 执行三个专项及相关 Join/Group 生命周期测试；随后执行 Runtime 包测试。CI 结果忽略。
 - Status: 3/6 checkpoints complete (50%); 两条 Join 失败与当前 main 源码路径存在可验证矛盾，handoff 88 bytes 仍未定位；未执行 Go 测试。
+
+
+### P10-3292 — Call binder explicit-null test startup timeout triage（2026-12-25）
+
+- 用户提供 TestCallBindersMaterializeExplicitNullAndOmittedOptionalAsNull 专项超时：go test -count=1 -run=^TestCallBindersMaterializeExplicitNullAndOmittedOptionalAsNull$ -v -parallel=1 -timeout=1m0s .，外层约 65 秒 context deadline exceeded，stdout/stderr 完全为空，没有 === RUN、测试断言、panic 或 Go test timeout stack。
+- 核对当前 main 的 runtime/call_binding_test.go：该测试只声明两个参数（一个 required、一个 optional），分别调用 bindCallArguments 验证显式 NullValue() 与省略 optional 都 materialize 为 KindNull。无循环、并发、sleep、外部 I/O、递归或大规模 fixture。
+- 核对 runtime/call_binding.go：测试调用路径为 bindCallArguments → bindCallArgumentsWithPresence → bindArgumentPositions；工作量仅为参数数量上的 map 构建与线性遍历。显式 null 是正常 Value，省略 optional 在 ordered slice 中补 NullValue()。静态路径没有可解释一分钟挂起的等待或无界循环。
+- 该测试文件包含多个 binder 单元测试，但用户日志中没有任何 === RUN，说明连目标测试函数都尚未报告开始。与前述 P10-3288、P10-3291 的空输出超时特征相同，当前证据应优先排查 test binary build/link、package initialization 或 runner 在测试启动前阻塞；不能把超时归因于 binder 语义，也不应修改参数绑定生产代码。
+- 当前 GitHub 连接可审阅 main 源码与提交，但本会话没有 Go 命令执行能力；本轮未运行测试、未修改 call_binding.go 或测试文件。
+- [x] 核对目标测试只覆盖显式 null 与省略 optional 两个常量规模输入。
+- [x] 核对 binder 调用链为有限线性工作，未发现等待/无界循环。
+- [x] 根据空输出且无 === RUN，将本次问题分类为测试函数启动前超时，而非 binder 断言失败。
+- [ ] 获取失败日志精确 HEAD，在该 SHA 执行 go test -x -count=1 -run=^TestCallBindersMaterializeExplicitNullAndOmittedOptionalAsNull$ -v -parallel=1 -timeout=2m .，记录最后一个 build/link/startup 动作。
+- [ ] 执行 go test -c -x . 独立验证 test binary 构建；若成功，直接运行生成的测试二进制并配合 GODEBUG=inittrace=1，确定是否卡在 package initialization。
+- [ ] 定位启动阶段根因后再修复，并在既有 runtime/call_binding_test.go 保留回归；不新增测试文件。
+- Status: 3/6 checkpoints complete (50%); 测试体和 binder 调用链静态审查完成，启动前阻塞尚未定位。未执行 Go 测试。CI 结果忽略。
