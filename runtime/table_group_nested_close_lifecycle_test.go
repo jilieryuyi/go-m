@@ -198,6 +198,39 @@ func TestThreeNestedLocalGroupsTransferRetainedBudgetAcrossRetries(t *testing.T)
 		t.Fatalf("first context retained bytes=%d, want a retained lookahead checkpoint", firstCharge)
 	}
 
+	// Only iterator-owned checkpoints transfer to the next EvaluationContext.
+	// Materialized values already published by the first Next remain charged
+	// to their original owner for their lifetime; they are not transferable
+	// iterator state and must not be mistaken for leaked reservations.
+	outer := iterator.(*validatingTableIterator).inner.(*localGroupStreamingIterator)
+	middleValidator := outer.inner.(*validatingTableIterator)
+	middle := middleValidator.inner.(*localGroupStreamingIterator)
+	innerValidator := middle.inner.(*validatingTableIterator)
+	inner := innerValidator.inner.(*localGroupStreamingIterator)
+	validators := []*validatingTableIterator{
+		iterator.(*validatingTableIterator), middleValidator, innerValidator,
+		inner.inner.(*validatingTableIterator),
+	}
+	reservations := []*retainedByteReservation{
+		outer.retainedReservation, middle.retainedReservation, inner.retainedReservation,
+	}
+	for _, validator := range validators {
+		if validator.indexReservation != nil {
+			reservations = append(reservations, validator.indexReservation)
+		}
+	}
+	var transferableBytes int64
+	for i, reservation := range reservations {
+		if reservation == nil || reservation.Context() != firstContext {
+			t.Fatalf("transfer reservation %d is nil or not owned by first context", i)
+		}
+		transferableBytes += reservation.Bytes()
+	}
+	if transferableBytes > firstCharge {
+		t.Fatalf("transferable reservation bytes=%d exceed first context charge=%d", transferableBytes, firstCharge)
+	}
+	publishedBaseline := firstCharge - transferableBytes
+
 	tooSmall := NewEvaluationContextWithLimits(nil, 100, 0)
 	if _, ok, err := iterator.Next(tooSmall); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("undersized transfer Next=(%t,%v), want byte-limit error", ok, err)
@@ -217,8 +250,13 @@ func TestThreeNestedLocalGroupsTransferRetainedBudgetAcrossRetries(t *testing.T)
 	if key, found := second.Field("key"); !found || key.String() != `"K01"` {
 		t.Fatalf("second group key=%v found=%t, want K01", key, found)
 	}
-	if got := firstContext.BytesConsumed(); got != 0 {
-		t.Fatalf("old context after successful transfer=%d, want 0", got)
+	if got := firstContext.BytesConsumed(); got != publishedBaseline {
+		t.Fatalf("old context after successful transfer=%d, want published-value baseline %d after transferring %d iterator-owned bytes", got, publishedBaseline, transferableBytes)
+	}
+	for i, reservation := range reservations {
+		if reservation.Context() != retryContext {
+			t.Fatalf("reservation %d owner after successful transfer=%p, want retry context %p", i, reservation.Context(), retryContext)
+		}
 	}
 	if got := retryContext.BytesConsumed(); got <= 0 {
 		t.Fatalf("retry context retained bytes=%d, want next lookahead checkpoint", got)
@@ -227,8 +265,8 @@ func TestThreeNestedLocalGroupsTransferRetainedBudgetAcrossRetries(t *testing.T)
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("Close after budget transfer: %v", err)
 	}
-	if got := firstContext.BytesConsumed(); got != 0 {
-		t.Fatalf("first context after Close=%d, want 0", got)
+	if got := firstContext.BytesConsumed(); got != publishedBaseline {
+		t.Fatalf("first context after Close=%d, want published-value baseline %d", got, publishedBaseline)
 	}
 	if got := retryContext.BytesConsumed(); got != 0 {
 		t.Fatalf("retry context after Close=%d, want 0", got)
