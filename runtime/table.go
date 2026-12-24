@@ -2003,8 +2003,16 @@ func (t *Table) groupMaterializedWithStatsAndResume(context *EvaluationContext, 
 	rows := make([]Value, 0, len(groups))
 	for groupIndex, group := range groups {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
-		subtable, tableErr := newTableWithContext(materialized.columns, group.rows, context)
-		if tableErr != nil { return nil, tableErr }
+		// A per-group input table is needed only when an aggregation callback
+		// will consume it. Constructing one for key-only grouping creates
+		// temporary schema/row charges that have no consumer and outlive the
+		// grouping working set.
+		var subtable *Table
+		if len(aggregations) > 0 {
+			var tableErr error
+			subtable, tableErr = newTableWithContext(materialized.columns, group.rows, context)
+			if tableErr != nil { return nil, tableErr }
+		}
 		fields := make([]RecordField, 0, len(columns))
 		for i, key := range keys { fields = append(fields, RecordField{Name:key, Value:group.keyValues[i]}) }
 		for aggregationIndex, aggregation := range aggregations {
