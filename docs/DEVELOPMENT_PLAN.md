@@ -6992,3 +6992,11 @@
 - [ ] Reproduce and trace `TestRemoveLastNResumesAfterTransientReadError` through the nested validating/RemoveLastN EOF path; do not relax its source-close-after-EOF assertion. This third reported failure remains open pending a root-cause correction.
 - [ ] Run the focused LastN and RemoveLastN regressions, adjacent Table window tests, gofmt, and Runtime package tests on exact main HEAD. Ignore CI results.
 - Status: LastN diagnosis 1/1 (100%); LastN production corrections 2/2 (100%); regression/adjacent contract review 1/1 (100%); RemoveLastN EOF-close diagnosis 0/1; exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3177 — Fix generated matching-row cache index type mismatch (2026-12-25)
+
+- [x] Diagnose the package compile error in `prepareMatchingRowRulesFromList`: the loop index is Go `int`, but the generated-cache slice length was converted to `int64`; Go does not permit comparing those different integer types.
+- [x] Compare the index directly with `len(entries.listGenerator.items)`, preserving the slice's native `int` index/length types and the existing non-negative guard. The later cache access already uses `items[index]`, so no conversion or behavior change is needed.
+- [ ] Run `gofmt` and compile/test the Runtime package, then the reported focused tests, on exact main HEAD. Ignore CI results.
+- Status: diagnosis 1/1 (100%); source correction 1/1 (100%); local verification 0/2. GitHub-only editing provides no local Go execution; no compile or test pass is claimed.
