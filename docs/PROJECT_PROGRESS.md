@@ -2717,3 +2717,18 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [ ] 在当前 main HEAD 运行 `TestBuildTableIncrementalExecutionSchedule` 全部子测试，确认验证通过后进入 DAG 去重/环检测逻辑。
 - [ ] 运行相关 Lineage Graph 与 Incremental Execution Schedule 测试，确认没有其它手工构造图遗漏必需身份字段。
 - Status: 2/4 checkpoints complete (50%); fixture 根因和修正已提交，尚未执行 Go 测试，不能宣称通过。CI 结果忽略。
+
+
+### P10-3290 — Join retained cleanup typing 与 Join→Group reservation handoff 复核（2026-12-25）
+
+- 用户提供 `go test ./...` 超时日志（CI 结果忽略），其中保留的三个 Runtime 失败均能在当前 main 测试源码中找到对应断言：`TestJoinGroupDistinctRetriesMultipleRetainedReservations`、`TestJoinBuildBudgetFailureRetainsSourcesAndRetriesWithFreshContext`、`TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts`。本轮按当前 main 代码继续处理，不将它们归为旧日志。
+- `TestJoinGroupDistinctRetriesMultipleRetainedReservations` 的第二次 Close 已释放 Group reservation 并正确保留 Join index reservation，但 Join 自身 `Close` 对 retained reservation 释放错误只返回普通包装错误，没有 `ErrTableRetainedResourceCleanup`。测试通过 `errors.Is` 判断可重试 cleanup，因此错误分类契约不完整。
+- 修复 `runtime/table_join_stream.go`：当 Join 自身 retained cleanup 返回错误时，统一以 `ErrTableRetainedResourceCleanup` 包装 `closeCleanupErr`，保留原始错误链和操作上下文。只改变错误分类，不改变 reservation owner、释放顺序或重试行为。
+- 提交：`51b25a095de1bd497d74b8dea876d86e0d9901f7`（`fix(runtime): classify join reservation cleanup failures`）。
+- `TestJoinBuildBudgetFailureRetainsSourcesAndRetriesWithFreshContext` 当前 main 测试已动态测量 snapshot reservation，并设置恰好无法容纳 64-byte hash-index base 的预算；失败日志在 retry 首行后观察到 build source close count=2。`streamJoinIterator.initialize` 的正常路径在 snapshot 成功后设置 `materializedRight` 并清空 `right`，重试应直接复用 snapshot。源码静态路径与计数结果存在矛盾，需在可执行工作树进一步记录 `materializedRight != nil`、`materializedRightReservation.Bytes()`、`it.right == nil` 及 source factory/Close 次数，确认是测试日志 HEAD 不同、上游迭代器重复 Close，还是 snapshot checkpoint 丢失；本轮不猜测性修改 build 算法。
+- `TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts` 的第二 context 残留 88 bytes。当前 Group checkpoint 由 retainedReservation 同时持有 row slot 与 key-vector 预算；跨 context 通过 Transfer 移交，最终 EOF 分支 `clearActiveGroup` 应释放完整 token。88 bytes 目前尚不能归属到 Group token、上游 validating row reservation 或其它 owner；需要在 candidate acquisition、`chargeCandidate`、`releaseOwnedTableIteratorRow`、`clearActiveGroup` 和 EOF Close 之后分别记录 reservation.Bytes 与 context.BytesConsumed，定位最后持有者。不得改变 Join 输出 reservation detached 到调用方的既有所有权契约。
+- [x] 将 Join 自身 retained reservation cleanup 错误统一分类为 `ErrTableRetainedResourceCleanup`，保留原始 cause。
+- [ ] 在最新 main 运行 `TestJoinGroupDistinctRetriesMultipleRetainedReservations`，确认第二次 Close 的 `errors.Is` 识别及第三次恢复释放。
+- [ ] 追踪 Join snapshot retry 中 build source 的第二次 Close，确认 snapshot 是否复用以及是否存在上游重复 Close。
+- [ ] 定位跨 Context 残留 88 bytes 的具体 reservation owner，并在既有 handoff 测试文件中增加最小阶段诊断/回归断言。
+- Status: 1/4 checkpoints complete (25%); cleanup 错误分类修复已提交，另外两项资源生命周期失败已缩小到可观测的所有权边界但根因未证实。未执行 Go 测试。CI 结果忽略。
