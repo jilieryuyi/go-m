@@ -170,7 +170,6 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 				it.currentByName = nil
 				if it.workingSet != nil {
 					if releaseErr := it.workingSet.Release(); releaseErr != nil {
-						it.workingSet = nil
 						return Value{}, false, fmt.Errorf("Table.Unpivot source row working-set release: %w", releaseErr)
 					}
 					it.workingSet = nil
