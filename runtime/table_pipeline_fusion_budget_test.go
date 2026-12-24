@@ -107,7 +107,7 @@ func measureFusedFilterProjectCallbackBudget(t *testing.T) int64 {
 	}
 	defer iterator.Close()
 	context := NewEvaluationContext()
-	row, ok, err := iterator.Next(context)
+	_, ok, err := iterator.Next(context)
 	if err != nil || !ok {
 		t.Fatalf("measure predicate budget Next = (ok=%v, err=%v), want projected row", ok, err)
 	}
