@@ -70,6 +70,10 @@ func (it *sliceTableIterator) Close() error {
 	return nil
 }
 
+// Materialized Table rows were validated and normalized by NewTable; iterating
+// their immutable slice must not rebuild and charge a duplicate schema index.
+func (it *sliceTableIterator) tableRowsAlreadyNormalized() {}
+
 // invokeTableIteratorCallback converts panics from lazy table callbacks into
 // ordinary evaluation errors. Iterator wrappers can then run their existing
 // terminal-error and upstream Close paths instead of leaking retained state.
