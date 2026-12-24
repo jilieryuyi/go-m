@@ -92,16 +92,19 @@ func (s *tableColumnListState) next(context *EvaluationContext, requested int64)
 		// source cursor and skip that prefix when recovering from a transient
 		// context/budget failure.
 		for replayed := int64(0); replayed < s.index; replayed++ {
-			_, ok, replayErr := s.iterator.Next(context)
+			_, ok, replayErr := invokeTableIteratorNextOwned(s.iterator, context)
 			if replayErr != nil {
 				return Value{}, false, s.fail(replayErr)
 			}
 			if !ok {
 				return Value{}, false, s.fail(fmt.Errorf("Table.Column source ended while replaying cached row %d", replayed))
 			}
+			if releaseErr := releaseOwnedTableIteratorRow(s.iterator); releaseErr != nil {
+				return Value{}, false, s.fail(fmt.Errorf("Table.Column replay row %d release: %w", replayed, releaseErr))
+			}
 		}
 	}
-	row, ok, err := s.iterator.Next(context)
+	row, ok, err := invokeTableIteratorNextOwned(s.iterator, context)
 	if err != nil {
 		return Value{}, false, s.fail(err)
 	}
@@ -120,6 +123,9 @@ func (s *tableColumnListState) next(context *EvaluationContext, requested int64)
 	}
 	if !found {
 		return Value{}, false, s.fail(fmt.Errorf("Table.Column row %d is missing column %q", s.index, s.column))
+	}
+	if err := releaseOwnedTableIteratorRow(s.iterator); err != nil {
+		return Value{}, false, s.fail(fmt.Errorf("Table.Column row %d release: %w", s.index, err))
 	}
 	s.index++
 	return value, true, nil
