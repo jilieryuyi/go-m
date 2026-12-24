@@ -48,6 +48,9 @@ func ValidateTableChangeSetAgainstTables(change *TableChangeSet, base, final *Ta
 		if !matched {
 			return fmt.Errorf("removed row %d does not exist in base Table multiset", index)
 		}
+		// removeMatchingTableRow compacts the backing slice; shrink the visible
+		// multiset as well so removed rows do not remain in the expected count.
+		expected = expected[:len(expected)-1]
 	}
 	expected = append(expected, change.AddedRows...)
 	actual := final.Rows()

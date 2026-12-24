@@ -6920,3 +6920,11 @@
 - [x] Preserve the regression's contract: first reader observes read and first-close failures; concurrent retry reader observes only the stable terminal read failure once cleanup recovers; source opens/Next remain 1 and Close attempts remain 2.
 - [ ] Run focused concurrent cleanup test, terminal follow-up tests, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
 - Status: stale diagnostic root cause 1/1 (100%); cleanup retry error isolation 1/1 (100%); synchronization/ownership review 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+## P10-3169 — composed ChangeSet endpoint row-count validation (2026-12-25)
+
+- [x] Trace the false row-count mismatch to removeMatchingTableRow compacting and zeroing the matched row without shortening the caller's expected-row slice.
+- [x] Shrink the expected multiset after each successful removal before appending composed added rows; preserve duplicate-row matching and content comparison.
+- [x] Keep the composed-chain regression that inserts a row and then replaces an existing row, validating the aggregate delta against both endpoint snapshots.
+- [ ] Run focused endpoint-snapshot composition test, ChangeSet consistency/compose tests, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
+- Status: row-count root cause 1/1 (100%); validator fix 1/1 (100%); duplicate/multiset behavior review 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
