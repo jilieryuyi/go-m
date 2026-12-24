@@ -2499,3 +2499,9 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - 扩展既有 `TestExpandListColumnRetriesCachedItemAfterConsumerRowBudgetFailure`：同一缓存列表项连续遭遇两个独立 EvaluationContext 的零行预算失败，第三个上下文才允许发布。
 - 每次失败后都检查 iterator 未关闭、缓存 items 与 pending row owner 未丢失、source Next/release 计数不变、generator 仍只调用一次；最终成功后才释放 source owner。
 - 复用现有生命周期测试，不新增测试文件；P10-3276 的设计覆盖项完成（4/4，100%），但验收仍待本地 gofmt 和 Go 测试。
+
+### P10-3276 follow-up — repeated transient list-generator failures（2026-12-25）
+
+- 扩展既有 `TestExpandListColumnRetriesTransientItemFailureWithFreshContext`：同一个 ListIterator 连续两次遇到独立调用中的 `ErrEvaluationByteLimit`，第三次使用可用上下文才成功产出列表项。
+- 断言两次失败之间 cursor 指针、pending row 和 upstream owner 均保持不变，source 不重复 Next、不提前释放；成功后生成器调用三次、source row owner 仅释放一次。
+- 与连续 consumer row-budget failure 用例配套，覆盖列表项生成失败和输出发布失败两种重试边界；复用现有生命周期测试文件，不新增测试文件。设计覆盖维持 4/4（100%），本地 gofmt/Go 测试仍待执行。
