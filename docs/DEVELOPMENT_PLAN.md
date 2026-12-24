@@ -7932,3 +7932,11 @@
 - [x] 扩展现有退款重试 mock 的可选取消回调；不新增测试文件。
 - [ ] 本地执行 P10-3261 至 P10-3264 focused regressions、ExpandTable cancellation/Close/lifecycle 专项、`go test ./runtime` 和完整非 CI Go 测试。CI 忽略。
 - Status: 取消交接静态审查与回归源码已提交；本地 gofmt/Go 测试未执行，不声称通过。
+
+
+### P10-3265 ExpandTable repeated Close owner refund retry (2026-12-25)
+
+- [x] 审查 `Close` 的三类 reservation owner（nested/source/outer）：退款失败时句柄保持，且每个 owner 独立尝试，不因前一个失败阻断其余 owner。
+- [x] 在既有生命周期 follow-up 测试文件增加三类 owner 同时首次退款失败、第二次 Close 全部成功的回归；断言首次 Close 后 owner 仍保留、row snapshot 已按 closed 状态丢弃、child Close 不重复调用，第二次 Close 清空全部 owner。
+- [ ] 本地执行 P10-3261 至 P10-3265 focused regressions、ExpandTable Close/EOF/cancellation 生命周期专项、`go test ./runtime` 和完整非 CI Go 测试。CI 忽略。
+- Status: 重复 Close 清理重试回归源码已提交；本地 gofmt/Go 测试未执行，不声称通过。

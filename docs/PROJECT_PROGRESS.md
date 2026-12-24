@@ -2356,3 +2356,10 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - 在既有生命周期 follow-up 测试中增加回归：mock 交付 row 后取消首个 context，验证 row/owner 保留；新 context 输出原值，nested.Next 仅调用一次，owner 释放一次。
 - 扩展现有退款重试 mock 的可选取消回调，未新增测试文件。
 - 本地 gofmt/Go 测试未执行，不报告通过；CI 忽略。
+
+
+### P10-3265 — ExpandTable 重复 Close 的 owner 退款重试（2026-12-25）
+
+- 审查 nested/source/outer 三类 reservation owner：Close 分别尝试退款，失败 owner 句柄保留，后续 Close 可重试；某一 owner 失败不会阻止其他 owner。
+- 在既有生命周期测试文件增加三类 owner 首轮退款失败、第二次 Close 成功的回归，覆盖 owner 保留/清空、closed 状态快照释放及 child Close 不重复调用。
+- 本地 gofmt/Go 测试未执行，不报告通过；CI 忽略。

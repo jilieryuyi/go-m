@@ -687,3 +687,64 @@ func TestExpandTableColumnResumesNestedRowAfterCancellation(t *testing.T) {
 		t.Fatalf("resume cleanup state: pending=%v owner=%v releases=%d", iterator.hasPendingNestedRow, iterator.pendingNestedOwner != nil, nested.releaseCalls)
 	}
 }
+
+
+func TestExpandTableColumnCloseRetriesAllRowOwnerRefunds(t *testing.T) {
+	releaseErr := errors.New("row reservation refund failed")
+	nestedOwner := &expandTableReleaseRetryIterator{releaseErr: releaseErr}
+	sourceOwner := &expandTableReleaseRetryIterator{releaseErr: releaseErr}
+	outerOwner := &expandTableReleaseRetryIterator{releaseErr: releaseErr}
+	nested := &expandTableReleaseRetryIterator{}
+	outer := &expandTableReleaseRetryIterator{}
+	iterator := &expandTableColumnIterator{
+		nested: nested,
+		outer: outer,
+		pendingNestedOwner: nestedOwner,
+		pendingSourceOwner: sourceOwner,
+		pendingOuterOwner: outerOwner,
+		hasPendingNestedRow: true,
+		pendingNestedRow: TextValue("pending nested row"),
+		hasPendingSourceRow: true,
+		pendingSourceRow: TextValue("pending source row"),
+		pendingOuter: TextValue("pending outer row"),
+	}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, releaseErr) {
+		t.Fatalf("first Close() = %v, want row-owner refund failure", firstErr)
+	}
+	for name, owner := range map[string]*expandTableReleaseRetryIterator{
+		"nested": nestedOwner, "source": sourceOwner, "outer": outerOwner,
+	} {
+		if owner.releaseCalls != 1 {
+			t.Errorf("%s owner refund calls=%d, want 1", name, owner.releaseCalls)
+		}
+	}
+	if iterator.pendingNestedOwner == nil || iterator.pendingSourceOwner == nil || iterator.pendingOuterOwner == nil {
+		t.Fatal("first Close discarded a row owner whose refund failed")
+	}
+	if iterator.hasPendingNestedRow || iterator.hasPendingSourceRow {
+		t.Fatal("Close retained row snapshots after transitioning to closed")
+	}
+	if nested.closeCalls != 1 || outer.closeCalls != 1 {
+		t.Fatalf("first Close child calls nested=%d outer=%d, want 1/1", nested.closeCalls, outer.closeCalls)
+	}
+
+	secondErr := iterator.Close()
+	if secondErr != nil {
+		t.Fatalf("second Close() = %v, want successful cleanup retry", secondErr)
+	}
+	for name, owner := range map[string]*expandTableReleaseRetryIterator{
+		"nested": nestedOwner, "source": sourceOwner, "outer": outerOwner,
+	} {
+		if owner.releaseCalls != 2 {
+			t.Errorf("%s owner refund calls=%d, want 2", name, owner.releaseCalls)
+		}
+	}
+	if iterator.pendingNestedOwner != nil || iterator.pendingSourceOwner != nil || iterator.pendingOuterOwner != nil {
+		t.Fatal("successful repeated Close retained a row owner")
+	}
+	if nested.closeCalls != 1 || outer.closeCalls != 1 {
+		t.Fatalf("repeated Close child calls nested=%d outer=%d, want exactly 1/1", nested.closeCalls, outer.closeCalls)
+	}
+}

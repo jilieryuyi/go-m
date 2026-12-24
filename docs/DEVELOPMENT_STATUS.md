@@ -4497,3 +4497,10 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Added a regression to the existing ExpandTable lifecycle follow-up test file: the nested mock cancels the first caller after yielding; the first call returns cancellation with the row/owner retained; a fresh context emits the original output and the nested cursor remains at one call. The owner is released exactly once.
 - Extended the existing refund-retry mock with an optional cancellation callback. No new test file.
 - Local gofmt and Go tests were not run; no pass claimed. CI ignored.
+
+
+## 2026-12-25 continuation — P10-3265 ExpandTable repeated Close owner refund retry
+
+- Reviewed the repeated-Close path for nested, source, and outer row-reservation owners. Close attempts each owner independently and retains any owner whose refund fails, while child iterators are closed through their own retry-aware ownership path.
+- Added a regression to the existing lifecycle follow-up test file with all three owner refunds failing once and succeeding on the second Close. It checks independent first-attempt refunds, retained owner handles, closed-state row snapshot disposal, and exactly-once child Close callbacks.
+- Local gofmt and Go tests were not run; no pass claimed. CI ignored.
