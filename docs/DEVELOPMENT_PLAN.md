@@ -7856,3 +7856,13 @@
 - [ ] 获取用户本地 `git rev-parse HEAD` 并确认其包含 `1754f5f3a33d8a94c78878cc550e26c802be122c`（其历史也包含 `b81f1a3`）；同步后重跑两个 focused tests。
 - [ ] 若在包含这两笔提交的本地 HEAD 上仍失败，再按该确切源码状态追踪，不再复用旧假设或重复提交相同补丁。
 - Status: 远程补丁存在已核实；本地执行提交点未核实；不得声称通过。
+
+
+### P10-3256 Lineage source-path validation 与 MatchingRows unary selector 下标修复 (2026-12-25)
+
+- [x] 修复 TableLineageGraph.validateStructure：节点和边的 SourcePath 均拒绝空字符串段，错误包含 empty source-path segment；移除“空字符串是有效路径段”的相反注释。空路径（nil/零长度）仍合法。
+- [x] 修复 matchingRowsIterator.Next unary key-selector lookup 行访问：使用当前 rule.old，不再用 it.rules[it.ruleIndex-1].old。首条规则的 ruleIndex == 0 时原表达式必然访问 -1；同一缺陷导致 cancellation-resume 与 lookup-selector-error 两项回归 panic。
+- [x] 复用现有回归：TestTableLineageGraphValidateRejectsEmptySourcePathSegment；TestMatchingRowsResumesUnaryKeySelectorBetweenArguments；TestMatchingRowsRetainsSuccessfulKeySelectorWhenLookupSelectorErrors。未新增测试文件、未弱化断言。
+- [ ] 在当前 main checkout 运行上述三个 focused tests，确认 cancellation 后 source key 不重算、lookup callback 错误可重试且已成功的 source key 保留。
+- [ ] 执行 MatchingRows/Lineage 相关专项、go test ./runtime 和完整非 CI Go 测试。当前 GitHub 文件接口不能运行本地 Go 测试；忽略 CI 结果。
+- Status: 两处生产缺陷已提交；本地测试验证待执行，不声称通过。
