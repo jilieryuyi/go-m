@@ -2154,3 +2154,8 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Latest report: 343 failing tests; concurrent TransformRows cleanup remains among the retained failures. Verification pending, no local Go test execution, CI ignored.
 
 - Added pending output-record reservation to TransformColumns cleanup-pending state (`4f5e56b864ddb0d54dd00915f23ffdd4d231b693`).
+
+
+### P10-3187 — compile fix (2026-12-25)
+
+Added the missing package-level iterator close-attempt probe helper used by `validatingTableIterator.finish` (`a5a9971336d3d4abe2d4418b3695ce83696b9d44`). Verification pending; no local Go test run, CI ignored.
