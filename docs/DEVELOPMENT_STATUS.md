@@ -4108,13 +4108,13 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - P10-3141: diagnosis and production correction complete; exact-HEAD verification pending.
 
 
-## 2026-12-25 — P10-3142 Table.ToList schema staging lifetime and result-item budgets
+## 2026-12-25 — P10-3142 Table.ToList schema ownership and result-item budgets
 
-- Failure: `TestTableToListChargesEachRetainedResultItem` observed `BytesConsumed() == 0` after an expected byte-limit error, while its old assertion expected 248. The conversion owns transactional output reservations and releases them on failure, so zero is the correct post-failure state; the old comment described intermediate peak usage as if it were retained after rollback.
-- Additional root cause: ToList retained the detached schema snapshot reservation until the entire conversion returned, even though the cloned `columns` slice was sufficient for all subsequent row processing. This overlapped schema staging with iterator normalization and per-row CSV scratch, inflating the peak and causing premature budget rejection.
-- Updated `runtime/stdlib_table_conversion.go` to release the exact schema staging bytes immediately after `table.Columns()` creates the independent schema snapshot, before opening the row iterator. Deferred token cleanup remains as a fallback; the cancellation check still occurs before source iteration.
-- Updated the existing `runtime/stdlib_conversion_budget_test.go` one-row and two-row boundary cases. They now assert exact 171-byte and 198-byte peaks respectively, the exact rejected 32-byte scratch reservation, and zero remaining bytes after transactional rollback. No new test file and no production budget relaxation.
-- The same staging-lifetime correction removes the 128-byte overlap implicated by `TestTableToListCSVQuotePeakScratchBudgetBoundary`; that test is included in pending exact-HEAD verification.
-- Production commit: `550ec1e9f3c2895707842e04f0b7fbf00f6e4698`. Test commit: `efdcddb4852fe09c52623e10b2447907b5ce20d8`.
+- Failure: `TestTableToListChargesEachRetainedResultItem` observed `BytesConsumed() == 0` after an expected byte-limit error, while its old assertion expected 248. ToList releases its transactional reservations on failure, so zero is the correct post-failure state; the old assertion confused intermediate peak usage with retained usage after rollback.
+- Root cause: ToList called `Table.Columns()` and allocated a detached schema copy even though this read-only conversion only needs to inspect the immutable table-owned schema. The unnecessary schema snapshot overlapped row normalization and CSV scratch, inflating peak budget use.
+- Current production implementation borrows `table.columns` directly, matching the established Table.ToRows pattern. An intermediate attempt to release the clone's charge before its final use was superseded; the final code no longer allocates that clone, so no live schema memory is left uncharged.
+- Updated the existing `runtime/stdlib_conversion_budget_test.go` one-row and two-row boundaries to assert exact 171-byte and 198-byte peaks, the rejected 32-byte scratch reservation, and complete rollback to zero. No new test file and no budget-limit relaxation.
+- This schema-ownership correction also removes the redundant 128-byte clone implicated by `TestTableToListCSVQuotePeakScratchBudgetBoundary`; that test remains in pending exact-HEAD verification.
+- Production commits: `550ec1e9f3c2895707842e04f0b7fbf00f6e4698` (intermediate staging-lifetime attempt), `cc47ca44fc248df5ef3487dc5756ff2c6fc1ce73` (final direct-schema correction). Test commit: `efdcddb4852fe09c52623e10b2447907b5ce20d8`.
 - Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no passing result claimed. CI ignored.
-- P10-3142: diagnosis, production correction and fixture recalibration complete; exact-HEAD verification pending.
+- P10-3142: diagnosis, final production correction and fixture recalibration complete; exact-HEAD verification pending.
