@@ -322,6 +322,7 @@ func TestBuildInnerJoinPipelineDifferentOrdersProduceEquivalentRows(t *testing.T
 	// endpoint as the newly joined relation, including multi-edge accumulated joins.
 	orders := [][]int{{0,1,2},{0,2,1},{1,0,2},{1,2,0},{2,0,1},{2,1,0}}
 	var canonical [][]string
+	var executionSnapshots []TableExecutionStatsSnapshot
 	for orderIndex, order := range orders {
 		pipeline, err := BuildInnerJoinPipeline(tables, relations, predicates, JoinOrderPlan{RelationOrder:order})
 		if err != nil { t.Fatalf("order %v: %v", order, err) }
@@ -342,11 +343,12 @@ func TestBuildInnerJoinPipelineDifferentOrdersProduceEquivalentRows(t *testing.T
 		if err := iterator.Close(); err != nil { t.Fatalf("order %v close: %v", order, err) }
 		sort.Slice(rows, func(i,j int) bool { return strings.Join(rows[i],"|") < strings.Join(rows[j],"|") })
 		snapshot := stats.Snapshot()
+		executionSnapshots = append(executionSnapshots, snapshot)
 		if orderIndex == 0 { canonical = rows } else if !reflect.DeepEqual(canonical, rows) {
 			t.Fatalf("different optimizer orders produced different rows: order=%v first=%v second=%v; execution snapshot=%+v", order, canonical, rows, snapshot)
 		}
 	}
-	if len(canonical) != 2 { t.Fatalf("result rows = %d, want 2: %v", len(canonical), canonical) }
+	if len(canonical) != 2 { t.Fatalf("result rows = %d, want 2: %v; per-order execution snapshots = %+v", len(canonical), canonical, executionSnapshots) }
 }
 
 func TestBuiltJoinStatsObserveZeroRowsAtEveryStage(t *testing.T) {
