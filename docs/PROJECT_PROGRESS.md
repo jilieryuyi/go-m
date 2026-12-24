@@ -2991,3 +2991,28 @@ go test -count=1 -run='^(TestDurableRebalanceDuplicateAckWithStaleRevisionIsIdem
 go test -count=1 -run='^TestDateTimeUsesWallClockRatherThanHostOffset$' -v -parallel=1 -timeout=15s -blockprofile=block.out -mutexprofile=mutex.out .
 ```
 如果测试仍卡住，另一个终端对测试进程发送 SIGQUIT（Windows 可使用任务管理器/调试器抓取 goroutine dump），并提供完整堆栈；不要只提供外层 1 分钟 timeout 摘要。
+
+
+#### P10-3303 implementation update（2026-12-25）
+
+- 已定位真正的提前求值点：`runtime/table_join_stream.go` 的 `joinRecord` 在每个匹配行输出时调用 `joinFieldsWithCallbackCompletion`，该 helper 对左右两侧调用 `Thunk.ForceWithCallbackCompletion`，因此即使下游 Filter 只读取 `keep/id`，Join 也会先强制所有 `payload` 字段。之前怀疑的 validating wrapper 并非这三项失败的直接根因（对无结构类型声明的 schema，它已经走 `normalizeLazyTableRowWithIndexes` 惰性分支）。
+- 修复 `runtime/table_join_stream.go`：
+  - Join 输入任一侧是 lazy record 时，输出改为组合 lazy record，直接复用原字段 thunk；物化侧字段用常量 thunk 包装，不执行源端回调。
+  - 右侧同名 join key 省略时只省略对应 thunk，不强制字段。
+  - Left/Full outer unmatched-left 和 Right/Full outer unmatched-right 的 null 补列路径也保留 lazy 字段；coalesced key 复用右侧字段 thunk。
+  - 两侧均为物化 record 时保留既有 eager RecordValue 行为，限制语义变化范围。
+  - Join key 仍由原有 key extraction/comparison 路径按需求值；只延迟非依赖字段。
+- 复用现有 `runtime/table_join_filter_project_retry_test.go` 中已存在的三个精确回归断言；未新增测试文件、未改变预期计数或放宽断言。
+- [x] 定位 Join 输出构造时强制全部字段的直接根因。
+- [x] Join 输出保留两侧 lazy field thunks，并覆盖 outer-join null 补列。
+- [x] 保持纯物化输入的原有 eager 输出路径。
+- [ ] 在本地运行三个惰性投影专项、Join outer/semi/anti 以及相关 pipeline 回归；检查完整测试结果。
+- [ ] 根据专项结果处理可能暴露的兼容性或资源生命周期问题。
+- Status: 3/5 checkpoints complete (60%). 生产修复已提交 main；本环境无法执行 Go 测试，尚未宣称通过。CI 结果忽略。
+
+生产提交：`40bd2e0c6ba1f17532dc937b15e9c1e9b25831b4`
+建议验证：
+```bash
+go test -count=1 -run='^(TestJoinFilterProjectDoesNotForceProjectedFieldsForRejectedRows|TestJoinFilterProjectSkipsRejectedPayloadAcrossMultipleRows|TestJoinProjectFilterKeepsPredicateDependenciesLazy)$' -v -parallel=1 -timeout=1m .
+go test -count=1 -run='Join|NestedJoin|Project|Filter' -parallel=1 -timeout=5m ./runtime
+```
