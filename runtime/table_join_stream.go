@@ -1463,22 +1463,46 @@ func nullableJoinColumns(columns []TableColumn) []TableColumn {
 		// Required even when the input-side field was Optional.
 		column.Optional = false
 		if column.Type != nil {
-			if column.Type.Kind != semantic.TypeNullable {
-				inner := cloneType(*column.Type)
-				wrapped := semantic.Type{Kind: semantic.TypeNullable, Item: &inner}
-				column.Type = &wrapped
-			}
+			column.Type = typePointer(semantic.NullableType(*column.Type))
 			// Structural metadata is authoritative when present. This also
 			// repairs stale legacy names on already-nullable columns.
 			column.TypeName = column.Type.String()
 			continue
 		}
-		// Tables created by older APIs may only carry TypeName. Preserve that
-		// information instead of silently claiming the outer-join column is
-		// non-nullable. The suffix operation is idempotent.
+		// Older table constructors may retain only the legacy TypeName. Recover
+		// structural metadata for primitive M types so downstream schema
+		// consumers see the same nullable type as callers using typed columns.
+		if inferred, ok := legacyJoinColumnType(column.TypeName); ok {
+			nullable := semantic.NullableType(inferred)
+			column.Type = &nullable
+			column.TypeName = nullable.String()
+			continue
+		}
+		// Preserve unknown legacy type spellings without inventing a structural
+		// shape. The suffix operation is idempotent.
 		if column.TypeName != "" && !strings.HasSuffix(column.TypeName, "?") {
 			column.TypeName += "?"
 		}
 	}
 	return result
+}
+
+
+// legacyJoinColumnType reconstructs the primitive subset of a legacy column
+// type name. Complex and user-defined type spellings remain descriptive only.
+func legacyJoinColumnType(typeName string) (semantic.Type, bool) {
+	name := strings.TrimSpace(typeName)
+	name = strings.TrimSuffix(name, "?")
+	switch strings.ToLower(name) {
+	case "any":
+		return semantic.AnyType(), true
+	case "unknown":
+		return semantic.UnknownType(), true
+	case "null":
+		return semantic.Type{Kind: semantic.TypeNull}, true
+	case "number", "text", "logical", "date", "time", "datetime", "datetimezone", "duration", "binary":
+		return semantic.Type{Kind: semantic.TypePrimitive, Name: strings.ToLower(name)}, true
+	default:
+		return semantic.Type{}, false
+	}
 }
