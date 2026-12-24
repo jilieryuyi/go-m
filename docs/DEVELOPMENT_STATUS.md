@@ -3784,3 +3784,12 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Test commit: `f8ad56a8f8df5e8398429836b491b98a6ced607a`. Plan updated in `docs/DEVELOPMENT_PLAN.md`.
 - Local Go execution, gofmt, vet and race checks are unavailable in this GitHub-only editing session. No test pass claimed; CI ignored as requested.
 - P10-3099: diagnosis and test adaptation complete; execution verification pending (0/4).
+
+
+## 2026-12-24 — P10-3100 delayed Buffer concurrent takeover snapshot accounting
+
+- The concurrent takeover test reached successful publication by reader B, but reader C was charged 264 bytes. The delayed iterator yields rows from the private materialized snapshot, which already crossed the source's validating iterator during publication. The outer public validator did not know this and redundantly normalized/charged every row for each reader.
+- Added the `tableRowsAlreadyNormalized` marker to `delayedBufferIterator`. This keeps per-reader row-count accounting while preventing repeated normalization allocations; only the successful materializing context owns the retained snapshot charge. Existing reader B/C assertions remain unchanged.
+- Production commit: `e66744a79dc80842306429f0b33b83dad7af5ec1`. Plan updated in `docs/DEVELOPMENT_PLAN.md`.
+- Local Go execution, gofmt, vet and race checks are unavailable in this GitHub-only editing session. No test pass claimed; CI ignored as requested.
+- P10-3100: diagnosis and production correction complete; execution verification pending (0/4).
