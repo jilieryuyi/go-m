@@ -516,7 +516,11 @@ func (v Value) listItemWithContextCommitCallbackResult(context *EvaluationContex
 		return Value{}, err
 	}
 	if v.kind == KindList && v.listGenerator != nil {
-		return v.listGenerator.itemWithCacheBudgetMode(context, index, true, true)
+		// Commit callback results for resumable cursors without charging the
+		// generator's persistent memoization cache to the transient consumer.
+		// The enclosing iterator owns the published output-row reservation;
+		// ordinary traversal follows the same cache-accounting policy.
+		return v.listGenerator.itemWithCacheBudgetMode(context, index, false, true)
 	}
 	return v.listItemWithContextMode(context, index, true)
 }
