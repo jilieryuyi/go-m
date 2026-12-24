@@ -2866,3 +2866,22 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [x] Preserve pending row on a retryable callback-returned error.
 - [ ] Run `TestConditionWindowResumesPredicateAfterTransientError`, `TestConditionIteratorDoesNotReplayPredicateInterruptedByCancellation`, `TestConditionIteratorResumesFromCompletedPredicateResult`, and condition/window boundary regressions.
 - Status: 2/3 checkpoints complete (67%). Production change committed; Go tests are not executable in this GitHub-only environment, so no pass is claimed. CI ignored as requested.
+
+
+### P10-3298 — Join callback completion and retry-fixture isolation（2026-12-25）
+
+- User-provided failures:
+  - `TestJoinProjectFilterContinuesAcrossRepeatedRowDependencyCancellations`: after a nested lazy field completed and canceled the host context, retry re-entered the predicate and reevaluated the field thunk.
+  - `TestJoinBuildBudgetFailureRetainsSourcesAndRetriesWithFreshContext`: the retry fixture's byte limit was reached while the source validator's temporary schema lookup reservation was live, before Join reached the intended 64-byte hash-index admission boundary. Materialization therefore did not publish a reusable snapshot and correctly reopened the source on retry; the test's budget setup did not isolate the intended phase.
+  - `TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts`: after the final group is computed, `localGroupStreamingIterator.Next` detects source EOF and closes/detaches its Join child before returning the final row. The test incorrectly required the already-closed child validator to remain reachable.
+- Fixes:
+  - `runtime/value.go`: when a lazy record field is forced inside an active stateful callback-completion scope, use `ForceWithCallbackCompletion`. A successfully completed nested field is memoized before the outer Filter/Project state machine observes cancellation and commits its predicate cursor/result. Ordinary field reads outside such a callback retain the existing cancellation behavior.
+  - `runtime/table_join_group_pipeline_test.go`: mark the fixture's immutable `mustRecord` rows as already normalized. This removes unrelated per-row schema-normalization workspace from the budget test, allowing its measured snapshot reservation to fit while the subsequent 64-byte Join index reservation fails as intended. The fixture remains schema-conforming.
+  - `runtime/table_join_group_streaming_handoff_test.go`: accept a nil Join child after the final group because EOF cleanup has already closed it; if the child remains live, continue checking its published-row reservation.
+- No new test files and no weakened semantic/call-count or resource-accounting expectations.
+- [x] Commit nested lazy field results within active callback-completion scopes.
+- [x] Isolate the Join build-snapshot/hash-index budget boundary from unrelated validator normalization charges.
+- [x] Align final-group handoff assertion with the Group iterator's eager EOF cleanup lifecycle.
+- [ ] Run `TestJoinProjectFilterContinuesAcrossRepeatedRowDependencyCancellations`, `TestJoinBuildBudgetFailureRetainsSourcesAndRetriesWithFreshContext`, and `TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts` on the current main HEAD.
+- [ ] Run Join → Project → Filter repeated-cancellation, Join build budget retry, and Join → Group streaming handoff lifecycle regressions.
+- Status: 3/5 checkpoints complete (60%). Code and fixture/test corrections committed; Go tests are not executable in this GitHub-only environment, so no pass is claimed. CI ignored as requested.
