@@ -64,3 +64,36 @@ func TestApplyTableJoinStatisticsDeltaCopyOnWriteNoOpStillValidatesShape(t *test
 		})
 	}
 }
+
+func TestApplyTableJoinStatisticsDeltaNoOpPreservesEmptyHistogramRepresentation(t *testing.T) {
+	key := joinOrderKeyName([]string{"key"})
+	current := TableJoinStatistics{
+		Relation: JoinOrderRelation{
+			Name: "empty",
+			Rows: 0,
+			DistinctKeys: map[string]uint64{key: 0},
+			MaxKeyFrequency: map[string]uint64{key: 0},
+			KeyFrequencyHistogram: map[string][]uint64{key: make([]uint64, 0)},
+			KeyFrequencyByValue: map[string]map[string]uint64{key: {}},
+		},
+		CompleteKeyVectors: [][]string{{"key"}},
+	}
+	delta := TableJoinStatisticsDelta{
+		AddedKeyFrequencyByValue: map[string]map[string]uint64{key: {}},
+		RemovedKeyFrequencyByValue: map[string]map[string]uint64{key: {}},
+	}
+
+	updated, err := ApplyTableJoinStatisticsDelta(current, delta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(updated, current) {
+		t.Fatalf("no-op delta changed empty statistics representation:\n got: %#v\nwant: %#v", updated, current)
+	}
+	if updated.Relation.KeyFrequencyHistogram[key] == nil {
+		t.Fatal("no-op delta converted a non-nil empty histogram to nil")
+	}
+	if reflect.ValueOf(updated.Relation.KeyFrequencyHistogram).Pointer() == reflect.ValueOf(current.Relation.KeyFrequencyHistogram).Pointer() {
+		t.Fatal("public no-op delta shared the mutable histogram map")
+	}
+}
