@@ -4056,3 +4056,13 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Production commits: `aabc2eba558ae31d85a74ca13e3fe3c1fa481ceb`, `184644b51229d4fd0302a4d3b2cdb19e35282cac`, `fef73b01df457b663f6d1607b91f581e343048da`.
 - Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no test pass claimed. CI ignored.
 - P10-3136: diagnosis and production correction complete; exact-HEAD verification pending.
+
+
+## 2026-12-25 — P10-3137 Slice growth slack overflow regression boundary
+
+- Failure: `TestTableSliceGrowthSlackSaturatesOnByteOverflow` reported capacity `2305843009213693952`, equal to required length, while the test expected a larger geometric capacity.
+- Root cause: `maxInt/4+1` is exactly a power-of-two capacity for the tested architecture. Starting at capacity 1, the existing geometric-growth algorithm correctly reached that exact capacity, leaving zero unused slots. The test therefore never reached slack-byte multiplication and its strict greater-than assertion was invalid for that input.
+- Corrected the test input in `runtime/table_resource_test.go` to `maxInt/4-1` for both positive and negative element estimates. This leaves at least two slack slots after geometric growth; multiplying by `MaxInt64` now exercises saturation on byte overflow.
+- Test commit: `2b187619870c4c767f00979b91cd1f63e8833f1f`. No production code changed, no assertion weakened, and no new test file added.
+- Local Go execution and gofmt/vet/race checks unavailable in this GitHub-only editing session; no test pass claimed. CI ignored.
+- P10-3137: diagnosis and regression-input correction complete; exact-HEAD verification pending.
