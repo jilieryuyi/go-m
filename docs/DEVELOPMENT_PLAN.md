@@ -7356,12 +7356,16 @@
 - [x] Add stage-level byte/row counter diagnostics to the existing `TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets` after Expand construction, Unpivot construction, Combine construction, and EOF. No new test file.
 - [ ] Run the focused composition test on the exact current main HEAD and use the stage deltas to identify which iterator first retains the 1,856 bytes. Preserve all cleanup errors and owner handles; do not add a global refund or guessed byte adjustment.
 - [ ] After root-cause confirmation, add the narrow retry-safe fix in the existing implementation/test files, then run the focused Expand/Unpivot/Combine EOF and close-retry tests, Runtime package, and full suite locally. CI remains ignored.
+- [x] Re-inspect `runtime/table_unpivot.go` on current main: the iterator's `Close`, row-boundary cleanup, final-column cleanup, and output-loop cleanup all call `workingSet.Release()` without consistently preserving the error; `Close` also clears the owner pointer regardless of release outcome. This is a concrete cleanup-error/ownership gap, but it is not yet proven to cause the normal-path 1,856-byte EOF delta.
+- [ ] Compare `tableWorkingSet.Release` semantics and the established retry-safe iterator pattern (for example ExpandListColumn) before changing Unpivot. Preserve a failed working-set owner for retry; propagate cleanup errors from Next/Close; ensure a failed release cannot silently discard the only owner handle.
+- [ ] Add Unpivot-specific normal EOF and injected release-failure/Close-retry coverage to the existing Unpivot or pipeline resource-composition test file; keep tests grouped with the existing runtime module tests.
+- [ ] Run the focused Unpivot/Expand composition tests, then Runtime and full Go suite locally. CI remains ignored.
 - Status: static ownership trace 3/3; diagnostic instrumentation committed; normal-path source localization 0/1; production correction 0/1; focused local tests 0/1; Runtime/full suite 0/2. No local Go tests executed or claimed passing.
 ### P10-3219 repair lazy projection budget assertion arity (2026-12-25)
 
 - [x] Trace the reported compile error to the Rename/Select branch in `runtime/table_projection_context_test.go`: it called `assertOnlyOutputTableBudget` with four arguments while the shared helper requires `(t, context, source, result, operation)`.
 - [x] Pass the source table to the shared helper for Rename/Select as well as Remove. This restores the common helper contract while the separate `sourceOpened == false` assertion continues to verify that lazy Rename/Select do not open the source iterator during construction.
-- [ ] Run `go test ./runtime -count=1 -parallel=1 -run '^TestLazyColumnAdaptersReleaseTemporaryInputSnapshot -timeout=120s` on the latest main, then rerun the Expand → Unpivot → Combine diagnostic test.
+- [ ] Run `go test ./runtime -count=1 -parallel=1 -run '^TestLazyColumnAdaptersReleaseTemporaryInputSnapshot on the latest main, then rerun the Expand → Unpivot → Combine diagnostic test.
 - [x] Reconcile the follow-up compiler report against exact `main`: `runtime/table_projection_context_test.go` now passes all five required arguments to `assertOnlyOutputTableBudget`; the correction is commit `5debfff247b6bfbc2dc78a2cca734355073d788a`.
 - Status: compile-error source fix committed and confirmed present on main; local focused tests 0/2; Runtime/full suite 0/2. The supplied compile report predates the correction. No local Go tests executed or claimed passing; CI ignored.
 
@@ -7372,3 +7376,24 @@
 - [ ] Re-run the focused projection test on the synchronized latest `main`; the GitHub source inspection environment cannot execute Go tests, so no local pass is claimed.
 - [ ] Continue with the first fresh runtime failure. For the existing Expand → Unpivot → Combine diagnostic, capture the newly added stage byte/row logs before changing any production ownership path.
 - Status: remote compile-path reconciliation 2/2; local focused test 0/1; Runtime/full suite 0/2. CI ignored.
+ -timeout=120s` on the latest main, then rerun the Expand → Unpivot → Combine diagnostic test.
+- [x] Reconcile the follow-up compiler report against exact `main`: `runtime/table_projection_context_test.go` now passes all five required arguments to `assertOnlyOutputTableBudget`; the correction is commit `5debfff247b6bfbc2dc78a2cca734355073d788a`.
+- Status: compile-error source fix committed and confirmed present on main; local focused tests 0/2; Runtime/full suite 0/2. The supplied compile report predates the correction. No local Go tests executed or claimed passing; CI ignored.
+
+### P10-3219 follow-up source reconciliation (2026-12-25)
+
+- [x] Re-fetch `runtime/table_projection_context_test.go` from `main` and verify the Rename/Select helper call is `assertOnlyOutputTableBudget(t, ctx, source, result, operation.name)`, matching the five-argument helper definition in the same module test file.
+- [x] Verify the source-open assertion remains in place, so the compile fix does not change the lazy adapter contract.
+- [ ] Re-run the focused projection test on the synchronized latest `main`; the GitHub source inspection environment cannot execute Go tests, so no local pass is claimed.
+- [ ] Continue with the first fresh runtime failure. For the existing Expand → Unpivot → Combine diagnostic, capture the newly added stage byte/row logs before changing any production ownership path.
+- Status: remote compile-path reconciliation 2/2; local focused test 0/1; Runtime/full suite 0/2. CI ignored.
+
+
+### P10-3220 Unpivot working-set cleanup retryability audit (2026-12-25)
+
+- [x] Re-fetch the current `main` sources for `runtime/table_unpivot.go`, `runtime/table_expand_list_column.go`, and the existing `runtime/table_pipeline_resource_composition_test.go`.
+- [x] Confirm Unpivot currently discards several `Release()` errors and unconditionally nils the working-set owner during `Close`; ExpandListColumn demonstrates the repository's safer pattern of retaining the owner and recording cleanup errors when release fails.
+- [ ] Inspect the exact `tableWorkingSet.Release` contract and the closest existing failure-injection test before implementing the Unpivot retry state machine.
+- [ ] Add grouped regression coverage for Unpivot EOF cleanup and failed-release retry, then validate the existing Expand → Unpivot → Combine byte counters to determine whether this defect explains the reported normal-path leak.
+- [ ] Run focused local tests, Runtime package, and full `go test ./... -json -timeout=300s`; ignore all CI results.
+- Status: static source audit 2/2; release-contract audit 0/1; root-cause confirmation for 1,856-byte EOF retention 0/1; implementation 0/1; regression tests 0/1; local focused/Runtime/full tests 0/3. No local test execution or passing result claimed.
