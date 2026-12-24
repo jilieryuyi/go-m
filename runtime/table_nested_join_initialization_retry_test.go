@@ -144,7 +144,11 @@ func TestNestedJoinReleasesInvocationLocalIndexAfterSuccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := newTableWithContext(result.columns, []Value{expectedRow}, expectedContext); err != nil {
+	if _, err := // NestedJoin deliberately defers validation of the nested table-valued
+	// column: the right-side table was already validated at its own boundary.
+	// Mirror that boundary here so the expected budget does not recursively
+	// materialize and charge a second copy of the nested payload.
+	newTableWithContext(result.columns, []Value{expectedRow}, expectedContext, "matches"); err != nil {
 		t.Fatalf("rebuild expected outer output: %v", err)
 	}
 
