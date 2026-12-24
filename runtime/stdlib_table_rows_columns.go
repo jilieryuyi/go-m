@@ -49,6 +49,7 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 	materialized := table.iteratorFactory == nil &&
 		table.distinctSource == nil && table.filterSource == nil &&
 		table.projectionSource == nil && table.renameSource == nil && table.windowSource == nil
+	const rowSlotBytes int64 = 24
 	rowCapacity := 0
 	if materialized {
 		rowCapacity = len(table.rows)
@@ -63,7 +64,6 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 		}
 	}
 	rows := make([]Value, 0, rowCapacity)
-	const rowSlotBytes int64 = 24
 	for rowIndex := 0; ; rowIndex++ {
 		if ctx != nil {
 			if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
