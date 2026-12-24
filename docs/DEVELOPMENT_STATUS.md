@@ -4139,3 +4139,13 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Test commit: `606853dce5326bd2006b61fcbcf5179ad5a7045b`.
 - Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no passing result claimed. CI ignored.
 - P10-3144: diagnosis and fixture correction complete; exact-HEAD verification pending.
+
+
+## 2026-12-25 — P10-3145 materialized Table.ToList capacity fixture
+
+- Failure occurred before retained-capacity assertions: `TestTableToListMaterializedSourceUsesExactRetainedCapacity` supplied `NumberFromInt64` cells to the default text combiner, which correctly returned a type mismatch.
+- Changed only the three fixture cells to `TextValue("1")`, `TextValue("2")`, and `TextValue("3")`. Kept the expected output, exact outer capacity of three, and exact retained charge unchanged: 3 text bytes + 3 × 24-byte Value slots = 75 bytes.
+- This is the materialized-source counterpart to the adjacent lazy capacity fixture. No production code change, no new test file, and no budget relaxation.
+- Test commit: `bbcd335f21801871de147b31c0e9b810a80bbba3`.
+- Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no passing result claimed. CI ignored.
+- P10-3145: diagnosis and fixture correction complete; exact-HEAD verification pending.
