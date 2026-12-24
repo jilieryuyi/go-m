@@ -2270,3 +2270,10 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - Commits: `b81f1a3` (ExpandList retry diagnostic reset), `1754f5f` (NestedJoin empty nested side), `2a80f55` (plan update).
 - Local Go tests not run in this GitHub-only session. CI ignored; no passing result claimed.
 - P10-3248: source fixes 2/2 (100%); existing regression coverage 2/2 (100%); local verification 0/1.
+
+
+### P10-3248 verification checkout discrepancy (2026-12-25)
+
+- Rechecked GitHub commit ancestry and patches. `b81f1a3153f0f87292ac935d2c476ad3bb42dff5` (parent `0d8496acbd4b9897480b1c442ef2fa55b599fdc3`) adds `it.closeRetryErr = nil` after successful child cleanup. `1754f5f3a33d8a94c78878cc550e26c802be122c` removes the synthetic all-NULL nested row for unmatched left rows.
+- The newly repeated ExpandList retry diagnostic and NestedJoin row counts match the behavior before those commits. Current remote `main` contains both fixes. The local test checkout SHA has not been supplied, so stale local source is the leading explanation, not a proven fact.
+- No additional production change made; local focused tests remain unverified. CI ignored.
