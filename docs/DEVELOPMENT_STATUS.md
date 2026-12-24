@@ -4252,3 +4252,12 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Corrected the cancellation threshold from 5 to 9 because threshold 5 canceled at validating iterator entry, before source Next; commit `9e7c9fbf9754c99e2b127d07eec27e5485fd4156`.
 - Concurrent cleanup test remains unresolved: a waiter still receives the initial close failure after its retry recovers. Need preserve the sequential test's cached diagnostic while separating it for a concurrent waiter.
 - No Go tests executed; no pass claimed. CI ignored.
+
+
+### P10-3185 follow-up — committed changes (2026-12-25)
+
+- Replaced cancellation-count guessing with cancellation triggered inside the source's first successful Next; this avoids assumptions about nested context-check counts (`f66dc2742fa97ce12aeed9700ca75208b52a39fe`).
+- Added a one-demand deferred child cleanup transition to nested validating iterators so a child Close failure is not retried immediately by its parent while propagating the same terminal Next error (`da2dca9ff80af04f49629b3d813b1ca1fe01dc0c`, `108d334cc4c3e37107a962e681a7eba735bf188b`).
+- Added generator waiter-aware terminal error selection and innermost stable source-error extraction. Concurrent waiters can receive the stable read error after cleanup recovers, while sequential reads preserve the original terminal diagnostic (`14ce1565fd0c9ff7d1085c77e320911dc9e3fefb`, `ee02fe7ed0b14a022e6604c7fdcab8dc4d67aeb0`, `3cb902334f35627ae192fb20f216bf573589d4b2`).
+- All changes are committed to main. Go tests have not been run locally, so none are marked verified. CI ignored.
+- Source/test changes committed 3/3; verified fixes 0/3; local verification 0/5.
