@@ -6469,3 +6469,12 @@
 - [x] Keep the test in `runtime/table_fill_up_test.go`; no new file and no production behavior change.
 - [ ] Run the focused Close test, adjacent FillUp cleanup/reservation lifecycle tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); regression assertion correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3118 — FillUp reverse-scratch budget test calibration (2026-12-25)
+
+- [x] Diagnose why `TestTableFillUpReverseScratchBudgetTransfersOnRetry` observed an open source iterator: its 250-byte limit was too small for the retained row, one-slot row backing buffer, and reverse carry state together. The failure occurred during buffering/capacity reservation, before source EOF cleanup; it therefore never reached the reverse-scratch checkpoint the test intended to exercise.
+- [x] Raise only the test's constrained context limit to 300 bytes. This leaves room for retained buffering/carry state while remaining below the additional reverse scratch reservation; the test continues to assert the source is closed before retry and that retry transfers retained charges.
+- [x] Reuse the existing test in `runtime/table_fill_up_test.go`; no production behavior change or new test file.
+- [ ] Run focused test, adjacent FillUp retry/cleanup tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1; test budget calibration 1/1; Go verification 0/4.
