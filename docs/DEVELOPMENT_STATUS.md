@@ -1,3 +1,10 @@
+## 2026-12-25 continuation — user test log is from an older source revision
+
+- Compared the reported `875 vs 1019` with current `main`: the expected outer NestedJoin table now passes `"matches"` to `newTableWithContext`, matching production deferred nested-column validation. The reported 1019 expectation corresponds to the pre-fix reconstruction that recursively charged the nested table again.
+- Compared both reported Nested List `72` expectations with current `main`: the test now expects `64 + 2*24 = 112` in both cases. The supplied logs therefore do not come from the current test source revision.
+- No code change was appropriate for this report; all three diagnostics are from tests that have since been corrected on main. No Go tests were executed here, so this is not a pass result.
+- Required next verification: sync the test worktree to current main HEAD and rerun the three focused tests before using any further failure output.
+
 ## 2026-12-25 continuation — Nested List schema estimate audit
 
 - Corrected a stale comment in the existing early-close regression: `ReserveSchema` currently charges 64 bytes per column, so a two-column schema index reservation is 128 bytes. The previous “40-byte-per-column” comment did not match the implementation.
