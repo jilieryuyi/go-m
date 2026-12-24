@@ -3396,3 +3396,15 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - No Go test, gofmt, vet, or race test was executed in this GitHub-only session. The reported failure is patched and a focused regression is added, but neither focused nor randomized differential verification is claimed. CI results remain ignored as requested.
 - P10-2983 progress: failure reconciliation 1/1; clone-path root cause 1/1; nilness-preserving production fix 1/1; focused regression 1/1; focused verification 0/1; randomized differential verification 0/1; full-suite verification 0/1.
 - Next: run `go test -count=1 -run='^(TestApplyTableJoinStatisticsDeltaNoOpPreservesEmptyHistogramRepresentation|TestApplyTableJoinStatisticsDeltaRandomizedAgainstFullRebuild)$' -parallel=1 -timeout=1m0s github.com/jilieryuyi/go-m/runtime`, then the exact full-suite command `go test ./... -count=1 -v -timeout 10s`. Continue tracking the still-open verification items in P10-2978 and P10-2980 through P10-2982.
+
+
+## P10-2984 — 2026-12-24 join calibration uint64 spread rounding boundary fixture
+
+- New isolated user report: `TestAssessJoinExecutionCalibrationSpreadHandlesUint64Bounds` expected 200% but received 201%.
+- Confirmed production contract in `runtime/table_join_execution_calibration_policy.go`: relative spread is `(max-min)/max(median,1)` expressed as an integer percentage rounded **up**. The implementation uses `math/big.Int` to avoid overflow in multiplication and division.
+- The original fixture used `median = MaxUint64/2`, `min = 0`, and `max = MaxUint64`. Since `MaxUint64 = 2*(MaxUint64/2)+1`, the exact ratio is slightly greater than 200%; upward rounding to 201% is correct. This is a test-input boundary mismatch, not a production arithmetic defect.
+- Corrected only the existing test fixture to use `median = MaxUint64/2 + 1`. The exact ratio is then slightly below 200%, and the documented ceiling rule yields 200%. No production code changed and no new test file was added.
+- Test-only commit: `8a2043584e0cc587ddf3045001b161634ec9a0a4`.
+- No Go test, gofmt, vet, or race test was executed in this GitHub-only session. The fixture now matches the documented rounding contract, but focused/full test passes are not claimed. CI results remain ignored as requested.
+- P10-2984 progress: failure reconciliation 1/1; rounding contract confirmed 1/1; boundary fixture correction committed 1/1; focused verification 0/1; full-suite verification 0/1.
+- Next: run `go test -count=1 -run=^TestAssessJoinExecutionCalibrationSpreadHandlesUint64Bounds$ -parallel=1 -timeout=1m0s github.com/jilieryuyi/go-m/runtime`, then `go test ./... -count=1 -v -timeout 10s`. Continue the outstanding verification items tracked under P10-2978 and P10-2980 through P10-2983.
