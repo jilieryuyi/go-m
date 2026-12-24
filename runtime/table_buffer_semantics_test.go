@@ -58,8 +58,8 @@ func TestTableBufferCreatesIndependentRepeatableSnapshot(t *testing.T) {
 	if buffered.iteratorFactory != nil || len(buffered.rows) != 2 {
 		t.Fatalf("buffer did not produce eager snapshot: factory=%t rows=%d", buffered.iteratorFactory != nil, len(buffered.rows))
 	}
-	if got := buffered.Plan().Operation; got != "Materialized" {
-		t.Fatalf("buffer plan operation = %q, want Materialized", got)
+	if got := buffered.Plan().Operation; got != "Materialize" {
+		t.Fatalf("buffer plan operation = %q, want Materialize", got)
 	}
 
 	for pass := 0; pass < 2; pass++ {
