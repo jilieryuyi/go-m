@@ -261,7 +261,16 @@ func TestStreamJoinCloseAfterTransientIndexAdmissionFailureReleasesBuildSnapshot
 	if err != nil {
 		t.Fatal(err)
 	}
-	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	// This regression targets hash-index admission, not the cost-based
+	// strategy chooser. Force the hash implementation so a one-row fixture
+	// cannot silently select nested-loop and bypass the index reservation.
+	joined, err := left.JoinLazyWithPhysicalPlan(right, []string{"id"}, []string{"key"}, JoinPhysicalPlan{
+		Kind: JoinKindInner,
+		BuildSide: JoinBuildSideRight,
+		PreferredStrategy: JoinStrategyHash,
+		ExecutableStrategy: JoinStrategyHash,
+		Executable: true,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
