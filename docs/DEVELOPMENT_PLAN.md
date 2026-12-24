@@ -6098,3 +6098,11 @@
 - [x] Extend the existing `runtime/stdlib_table_lazy_test.go` coverage to assert both typed schema column names and the materialized missing nullable field value under `MissingField.UseNull`. No new test file.
 - [ ] Run the focused lazy interoperability test, adjacent FromRecords schema tests, and Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); implementation 1/1 (100%); regression coverage 1/1 (100%); Go verification 0/3. GitHub-only editing session; tests/gofmt/vet/race were not executed and no pass is claimed. Implementation commit: 4de6103b7eecc156d56d21eaf5b423b725e351b8; test commit: 93571cd303cc707dbfff58f1503948ca30845acb.
+
+
+## P10-3066 — Correct lazy Table.SplitColumn error regression (2026-12-24)
+
+- [x] Trace the failure to a test that expected a row-level ExtraValues.Error to occur during expression evaluation. `Table.SplitColumn` deliberately returns a lazy table; the splitter is invoked only when rows are consumed, so constructing the table must not raise the excess-values error.
+- [x] Change the negative regression expression to wrap the transform in `Table.RowCount`, forcing row iteration and therefore exercising the intended error path. Production lazy behavior is unchanged; no assertion was weakened and no new test file was added.
+- [ ] Run the focused rejection test, SplitColumn behavior/repeatability tests, and Runtime package tests. CI ignored.
+- Status: diagnosis 1/1 (100%); regression correction 1/1 (100%); Go verification 0/3. GitHub-only editing session; tests/gofmt/vet/race were not executed and no pass is claimed. Test commit: ef92e979b34f28ee3ae7e63e28749b1f9d742001.
