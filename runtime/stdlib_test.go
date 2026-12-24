@@ -680,6 +680,7 @@ func TestStandardLibraryTableFromList(t *testing.T) {
 		{`Table.ToRecords(Table.FromList({1, 2, 3}))`, `{[Column1 = 1], [Column1 = 2], [Column1 = 3]}`},
 		{`Table.ToRecords(Table.FromList({1, null, 3}, null, {"value"}))`, `{[value = 1], [value = null], [value = 3]}`},
 		{`Table.ColumnNames(Table.FromList({1}, null, {"item"}))`, `{"item"}`},
+		{`Table.ToRecords(Table.FromList({1}, null, 2))`, `{[Column1 = 1, Column2 = null]}`},
 		{`Table.RowCount(Table.FromList({}))`, `0`},
 	}
 	for _, test := range tests {
@@ -693,7 +694,7 @@ func TestStandardLibraryTableFromListRejectsUnsupportedShapes(t *testing.T) {
 	for _, source := range []string{
 		`Table.FromList("not a list")`,
 		`Table.FromList({1}, null, "")`,
-			`Table.FromList({1}, null, 42)`,
+		`Table.FromList({1}, null, 0)`,
 			`Table.FromList({1}, null, "value")`,
 	} {
 		program, diagnostics := parser.Parse(source)
