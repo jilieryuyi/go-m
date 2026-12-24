@@ -5434,3 +5434,14 @@
 - [ ] Execute the focused failing test and adjacent matching-row callback-budget tests.
 - [ ] Execute the Runtime package tests and requested full local suite; ignore all CI results.
 - Status: failure-path analysis 1/1 (100%); production fix 1/1 (100%); existing focused regression coverage 1/1 (100%); focused/package/full-suite execution 0/2. Test pass is not claimed because this GitHub editing session does not provide Go execution.
+
+
+# P10-2996 — Preserve matching-rows clean Close result across later cancellation (2026-12-24)
+
+- [x] Trace the failure to the outer validatingTableIterator: its generic clean-close policy rechecks the later caller context before returning EOF, masking matchingRowsIterator's stable closed result.
+- [x] Add an explicit internal iterator capability for owners whose completed Close result is independent of subsequent caller cancellation.
+- [x] Capture that capability when validatingTableIterator closes its child and suppress only the later context check for that marked child; retain existing cancellation behavior for all other iterator types.
+- [x] Mark matchingRowsIterator as using stable close-result semantics; keep TestMatchingRowsClosedResultPrecedesLaterCancellation in the existing cancellation-boundary test file.
+- [ ] Execute the focused regression and adjacent matching-row cancellation/close tests.
+- [ ] Execute Runtime package tests and the requested full local suite; ignore all CI results.
+- Status: failure-path analysis 1/1 (100%); targeted lifecycle fix 1/1 (100%); existing regression coverage 1/1 (100%); focused/package/full-suite execution 0/2. Test pass is not claimed because this GitHub editing session does not provide Go execution.

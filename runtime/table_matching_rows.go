@@ -406,6 +406,10 @@ type matchingRowsIterator struct {
 	hasPendingRightKey   bool
 }
 
+// tableIteratorClosedResultIgnoresContext marks explicit Close as a stable
+// terminal result: a later caller cancellation must not replace the clean EOF.
+func (*matchingRowsIterator) tableIteratorClosedResultIgnoresContext() {}
+
 func (it *matchingRowsIterator) clearPendingRuleState() {
 	it.pendingRuleDone = false
 	it.pendingRuleMatched = false

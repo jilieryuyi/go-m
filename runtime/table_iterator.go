@@ -436,7 +436,11 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 		context = NewEvaluationContext()
 	}
 	if it.closed {
-		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, errors.Join(it.indexReleaseErr, it.pendingRowReleaseErr), &it.closedResultErr)
+		closedContext := context
+		if it.closedResultIgnoresContext {
+			closedContext = nil
+		}
+		err, _ := tableIteratorClosedNextResult(closedContext, true, it.terminalErr, it.closeErr, it.pendingChildErr, errors.Join(it.indexReleaseErr, it.pendingRowReleaseErr), &it.closedResultErr)
 		return Value{}, false, err
 	}
 	// Cancellation takes precedence over open iterator state.
@@ -604,6 +608,9 @@ func (it *validatingTableIterator) tableIteratorCleanupPending() bool {
 
 func (it *validatingTableIterator) Close() error {
 	if !it.closed {
+		_, it.closedResultIgnoresContext = it.inner.(interface {
+			tableIteratorClosedResultIgnoresContext()
+		})
 		it.closed = true
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
@@ -2630,6 +2637,7 @@ type projectDistinctTableIterator struct {
 	terminalErr      error
 	pendingChildErr  error
 	closedResultErr  error
+	closedResultIgnoresContext bool
 }
 
 func (it *projectDistinctTableIterator) resetPending() {
