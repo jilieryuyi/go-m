@@ -243,7 +243,7 @@ func (it *tableCombineIterator) Next(context *EvaluationContext) (value Value, o
 				// close fails but retains ownership, Next returns the cleanup
 				// diagnostic. Give the child wrapper one explicit cleanup attempt
 				// here, then leave any remaining retry to the caller's Close.
-				if it.tableIteratorCleanupPending() {
+				if tableIteratorHasRetryableNextError(it.current) && it.tableIteratorCleanupPending() {
 					it.closed = true
 					if closeErr := closeTableIteratorOnceAttempt(&it.current, &it.closeErr); closeErr != nil {
 						it.pendingChildErr = fmt.Errorf("Table.Combine input %d close: %w", it.index, closeErr)
