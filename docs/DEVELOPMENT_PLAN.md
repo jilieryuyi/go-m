@@ -7706,3 +7706,7 @@
 
 - [ ] 继续追踪 `TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations` 多出的 40 bytes。当前定位到 `ExpandListColumn` 的 pending source row owner 与生成式 List cursor 的生命周期交界；不改变测试期望的 caller-owned 72 bytes，也不提前消费下一项来规避泄漏。
 - Status: 尚未修复；需要确认 40-byte reservation 的实际 owner，再做最小范围的释放/转移修复。
+
+- [x] 静态追踪 40-byte 候选 owner：`validatingTableIterator.next` 对单列 nested table schema 调用 `ReserveSchema(1)`，其费用正好对应 40 bytes；该 token 应由 nested validating iterator 的 `Close` 释放，而不是由 `ListIterator.Close` 释放。
+- [x] 核对关闭链：`expandListColumnIterator.Close` → source validating iterator.Close → `expandTableColumnIterator.Close` → `closeNested` → nested validating iterator.Close；`expandTableColumnIterator.Close` 会保留 nested owner 并显式关闭它。因此仅凭静态路径尚不能解释为何该 40-byte token 留存，不能把猜测当成修复。
+- [ ] 下一步在同一既有回归中检查 Close 前后 nested validating iterator 的 `indexReservation`、`inner` 和 `tableIteratorCleanupPending` 状态，确定是否发生 owner 提前 detach 或 Close 未触达；再按实际 owner 修复，不改变 caller-owned 72-byte 输出费用。
