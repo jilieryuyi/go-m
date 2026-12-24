@@ -147,15 +147,19 @@ func TestTableToListChargesRetainedResultItems(t *testing.T) {
 	program, diagnostics := parser.Parse("Table.ToList(input)")
 	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
 
-	ctx := NewEvaluationContextWithLimits(nil, 100, 247)
+	ctx := NewEvaluationContextWithLimits(nil, 100, 170)
 	_, err := NewEvaluator().EvaluateWithContext(program.Expression, env, ctx)
 	if !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("error = %v, want byte limit for retained result-list item", err)
 	}
-	// The two-column Value slice and text-combiner scratch are admitted
-	// (112 bytes each); the 24-byte output-list slot is rejected before append.
-	if got := ctx.BytesConsumed(); got != 224 {
-		t.Fatalf("bytes consumed = %d, want 224", got)
+	// The 24-byte result capacity, 3-byte joined text and 112-byte row-value
+	// scratch are admitted. The 32-byte text-parts scratch reaches a 171-byte
+	// peak and is rejected. The failed conversion rolls back all reservations.
+	if !strings.Contains(err.Error(), "limit 170, already consumed 139, requested 32") {
+		t.Fatalf("error = %v, want exact 171-byte peak boundary", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed = %d, want 0 after failed conversion rollback", got)
 	}
 }
 
@@ -167,15 +171,19 @@ func TestTableToListChargesEachRetainedResultItem(t *testing.T) {
 	program, diagnostics := parser.Parse("Table.ToList(input)")
 	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
 
-	ctx := NewEvaluationContextWithLimits(nil, 100, 260)
+	ctx := NewEvaluationContextWithLimits(nil, 100, 197)
 	_, err := NewEvaluator().EvaluateWithContext(program.Expression, env, ctx)
 	if !errors.Is(err, ErrEvaluationByteLimit) {
-		t.Fatalf("error = %v, want byte limit on second result-list item", err)
+		t.Fatalf("error = %v, want byte limit while processing second result-list item", err)
 	}
-	// First row + first result item: 112 + 24. The second row is admitted,
-	// but its result-list item is rejected: 112 + 24 + 112 = 248.
-	if got := ctx.BytesConsumed(); got != 248 {
-		t.Fatalf("bytes consumed = %d, want 248", got)
+	// The two-slot result capacity and first joined string remain retained.
+	// On row two, its 112-byte values slice and 3-byte output are admitted;
+	// adding 32-byte text-parts scratch reaches a 198-byte peak and is rejected.
+	if !strings.Contains(err.Error(), "limit 197, already consumed 166, requested 32") {
+		t.Fatalf("error = %v, want exact 198-byte second-item peak boundary", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed = %d, want 0 after failed conversion rollback", got)
 	}
 }
 
