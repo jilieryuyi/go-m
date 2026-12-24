@@ -1,3 +1,11 @@
+## P10-3230 — Window.finish unused local compile blocker (2026-12-25)
+
+- [x] Inspect `windowTableIterator.finish`: it assigned `it.Close()` to a local `closeErr` that was never read, while all subsequent filtering and return paths correctly use the persisted `it.closeErr` field populated by `Close()`.
+- [x] Remove only the unused local binding; preserve the CloseError/terminal-cause separation logic and the actual close side effect.
+- [ ] Run `gofmt` and compile Runtime, then run the focused Window→Filter cancellation and Window→Filter→Project CloseError regressions.
+- [ ] Continue P10-3229: locate the exact 40-byte nested-list reservation owner and fix Window/Filter/Project CloseError semantics if the focused regressions still fail; run full Runtime and `go test ./... -json -timeout=300s`. Ignore CI outcomes.
+- Status: compile-source correction committed; Go compilation and tests are not executed/verified in this environment.
+
 ## P10-3229 — Nested List early-close and pipeline terminal cleanup (2026-12-25)
 
 - [x] Reproduce and classify the three current Runtime failures from the supplied exact assertions: nested ExpandListColumn reservation remains 40 bytes above the caller-owned 72-byte output; pre-canceled Window→Filter does not close its source; Window→Filter→Project reports the read cause in public CloseError.
