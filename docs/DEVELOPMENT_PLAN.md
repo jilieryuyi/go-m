@@ -7000,3 +7000,11 @@
 - [x] Compare the index directly with `len(entries.listGenerator.items)`, preserving the slice's native `int` index/length types and the existing non-negative guard. The later cache access already uses `items[index]`, so no conversion or behavior change is needed.
 - [ ] Run `gofmt` and compile/test the Runtime package, then the reported focused tests, on exact main HEAD. Ignore CI results.
 - Status: diagnosis 1/1 (100%); source correction 1/1 (100%); local verification 0/2. GitHub-only editing provides no local Go execution; no compile or test pass is claimed.
+
+
+## P10-3178 — Remove malformed duplicate iterator helper tail (2026-12-25)
+
+- [x] Inspect `runtime/table_iterator.go` around the reported parser location and the file tail. The file contained a complete, valid set of iterator helper declarations followed by a stray fragment beginning with a method-body statement, then duplicate definitions of `invokeTableIteratorNext`, `invokeTableIteratorClose`, `tableIteratorClosePanicError`, and `invokeTableIteratorFactory`.
+- [x] Remove the orphaned fragment and duplicate 61-line tail, retaining the earlier complete declarations and the existing retryability helper.
+- [ ] Run `gofmt`, compile `./runtime`, and execute the reported full test command on exact main HEAD. Ignore CI results.
+- Status: source diagnosis 1/1 (100%); source correction 1/1 (100%); exact-HEAD local verification 0/2. GitHub-only editing provides no local Go execution; no test pass is claimed.
