@@ -146,6 +146,13 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 					if it.optionalColumns[keep] { continue }
 					return Value{}, false, it.finish(fmt.Errorf("unpivot source row is missing key column %q", keep))
 				}
+				// The validating table iterator canonicalizes an omitted
+				// optional field to null. Keep Unpivot's sparse-row behavior:
+				// an optional retained key with that canonical null is still
+				// absent from the emitted record.
+				if it.optionalColumns[keep] && keepValue.Kind() == KindNull {
+					continue
+				}
 				out = append(out, RecordField{Name: keep, Value: keepValue})
 			}
 			out = append(out,
