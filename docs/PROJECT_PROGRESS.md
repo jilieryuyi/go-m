@@ -2420,3 +2420,12 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - 已修复：child 仍附着时 adapter 转为 terminal，后续只重试 Close；Close 已完成并 detach 时，原有 transient 缓存前缀重放逻辑保持不变。
 - 在既有 runtime/table_column_list_lifecycle_test.go 增加 TestTableColumnListDoesNotResumeReadWhileChildCleanupPending，覆盖 read/close 调用次数、错误原因及所有权状态；未新增测试文件。
 - 生产修复和回归测试已提交。尚未运行 gofmt/Go 测试，验证待本地执行。
+
+
+### P10-3272 — 三层 ListGenerator 与 Table.ColumnValues owned-row handoff（2026-12-25）
+
+- 已复核三层 ListGenerator 的 cache admission、取消后的 committed middle cache 保留、transient failure 重试及独立 ListIterator cursor；已有三层预算/取消专项覆盖关键状态转换。
+- 发现 Table.ColumnValues 的 owned-row contract 缺口：正常读取和缓存前缀重放均使用普通 Next，没有显式释放 validating iterator 发布行的 reservation。
+- 已改为 invokeTableIteratorNextOwned；正常列值读取在字段提取后释放 row reservation，prefix replay 对每个跳过行也执行 owned-read/release。当前公开 index 仅在当前值和 owner 释放成功后推进。
+- 在既有 runtime/table_column_list_lifecycle_test.go 增加 TestTableColumnListReleasesOwnedRowsAfterColumnRead 与 TestTableColumnListReleasesOwnedRowsWhileReplayingCachedPrefix；没有新增测试文件。
+- 生产修复与回归测试已提交；尚未执行 gofmt/Go 测试，等待本地验证。
