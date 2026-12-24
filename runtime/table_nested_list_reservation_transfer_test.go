@@ -161,15 +161,13 @@ func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T
 		{ctx: firstContext, want: "11"},
 		{ctx: secondContext, want: "22"},
 	} {
-		bytesBeforeNext := test.ctx.BytesConsumed()
 		row, hasRow, nextErr := cursor.Next(test.ctx)
 		if nextErr != nil || !hasRow {
 			t.Fatalf("Next #%d = (hasRow=%v, err=%v), want row", i+1, hasRow, nextErr)
 		}
-		t.Logf("after Next #%d bytes=%d (delta=%d)", i+1, test.ctx.BytesConsumed(), test.ctx.BytesConsumed()-bytesBeforeNext)
 		logReservations(fmt.Sprintf("after Next #%d", i+1))
 		item, found, fieldErr := row.FieldWithContext("items", test.ctx)
-		t.Logf("after FieldWithContext #%d bytes=%d", i+1, test.ctx.BytesConsumed())
+
 		if fieldErr != nil || !found || item.String() != test.want {
 			t.Fatalf("row #%d items=(%v, found=%v, err=%v), want %s", i+1, item, found, fieldErr, test.want)
 		}
@@ -183,9 +181,11 @@ func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T
 	}
 
 	// The two emitted records have escaped to their respective callers.
-	// Their row charges are 24 bytes of record overhead plus 24 bytes per
-	// field. All intermediate/nested cursor reservations must be reclaimed.
-	const emittedRowBytes int64 = 24 + 2*24
+	// The validating table boundary accounts each published normalized row
+	// with the shared conversion estimate: 64 bytes of row overhead plus
+	// 24 bytes per field. Intermediate/nested cursor reservations are separate
+	// and must be reclaimed.
+	const emittedRowBytes int64 = 64 + 2*24
 	if got := firstContext.BytesConsumed(); got != emittedRowBytes {
 		t.Fatalf("first context bytes before Close=%d, want emitted row charge %d; reservations: %s", got, emittedRowBytes, reservationSummary())
 	}
@@ -213,18 +213,6 @@ func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T
 	}
 }
 
-
-
-func describePublishedRowOwner(iterator TableRowIterator) string {
-	if iterator == nil { return "none" }
-	validation, ok := iterator.(*validatingTableIterator)
-	if !ok { return fmt.Sprintf("%T", iterator) }
-	describe := func(reservation *retainedByteReservation) string {
-		if reservation == nil { return "none" }
-		return fmt.Sprintf("%d bytes", reservation.bytes)
-	}
-	return fmt.Sprintf("validator(pending=%s,published=%s,index=%s)", describe(validation.pendingRowReservation), describe(validation.publishedRowReservation), describe(validation.indexReservation))
-}
 
 func TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations(t *testing.T) {
 	generator := &listGeneratorData{}
@@ -304,10 +292,6 @@ func TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations(t *testing.T) {
 	nestedValidation, nestedOK := expandTable.nested.(*validatingTableIterator)
 	outerSourceValidation, sourceOK := expandTable.outer.(*validatingTableIterator)
 
-	if expandTable.pendingNestedOwner != nil { t.Logf("before early Close pendingNestedOwner=%T", expandTable.pendingNestedOwner) }
-	if expandTable.pendingSourceOwner != nil { t.Logf("before early Close pendingSourceOwner=%T", expandTable.pendingSourceOwner) }
-	if expandTable.pendingOuterOwner != nil { t.Logf("before early Close pendingOuterOwner=%T", expandTable.pendingOuterOwner) }
-	t.Logf("before early Close owner reservations: nested=%s source=%s outer=%s", describePublishedRowOwner(expandTable.pendingNestedOwner), describePublishedRowOwner(expandTable.pendingSourceOwner), describePublishedRowOwner(expandTable.pendingOuterOwner))
 	if err := cursor.Close(); err != nil {
 		t.Fatalf("early Close: %v", err)
 	}
@@ -338,7 +322,9 @@ func TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations(t *testing.T) {
 		if outerSourceValidation.pendingRowReservation != nil { t.Errorf("outer-source validator retained pending row reservation (%d bytes) after Close", outerSourceValidation.pendingRowReservation.bytes) }
 		if outerSourceValidation.publishedRowReservation != nil { t.Errorf("outer-source validator retained published row reservation (%d bytes) after Close", outerSourceValidation.publishedRowReservation.bytes) }
 	}
-	const emittedRowBytes int64 = 24 + 2*24
+	// A normalized two-column table row retains the table conversion estimate:
+	// 64 bytes of row overhead plus 24 bytes per field.
+	const emittedRowBytes int64 = 64 + 2*24
 	if got := ctx.BytesConsumed(); got != emittedRowBytes {
 		var listWorkingBytes, tableWorkingBytes int64
 		if expandList.workingSet != nil && expandList.workingSet.reservation != nil { listWorkingBytes = expandList.workingSet.reservation.bytes }
