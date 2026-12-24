@@ -7247,3 +7247,13 @@
 - [ ] Run `TestSchemaProjectionClonesLineageOnceWithoutAliasing`, both nested-list reservation-transfer tests, and adjacent list-generator retry/cancellation tests locally.
 - [ ] Run Runtime package and full Go suite locally; CI remains excluded.
 - Status: source-level fixes committed 3/3; local verification 0/3 focused groups; Runtime package 0/1; full suite 0/1. The supplied failing test output is the baseline only; no post-fix test execution is claimed.
+
+
+### P10-3208 ExpandListColumn intermediate-row ownership (2026-12-25)
+
+- [x] Traced the 424-byte excess in the supplied 496-byte observation to the upstream owned row retained by `ExpandListColumn` while it expands multiple list items. The output row is already detached and separately charged, so retaining the upstream row reservation across the consumer boundary double-counts intermediate storage.
+- [x] After constructing each detached expanded output row, reuse that immutable output as the cursor's next source snapshot and release the upstream published-row reservation. The output remains caller-owned and its 72-byte charge is not refunded.
+- [x] Preserve retryability: if the upstream reservation refund fails, keep its owner handle and let the next attempt rebuild/retry before publishing the pending output; Close still retries the owner.
+- [ ] Run both nested-list reservation transfer tests, list-expansion cancellation/retry tests, and iterator close/release lifecycle tests locally.
+- [ ] Run the Runtime package and full Go suite locally; CI remains excluded.
+- Status: ownership path traced and source fix committed 1/1; local verification 0/3 focused groups; Runtime package 0/1; full suite 0/1. The previously supplied failures are baseline only; no post-fix test execution is claimed.
