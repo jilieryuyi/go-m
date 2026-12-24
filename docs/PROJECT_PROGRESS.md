@@ -2779,3 +2779,17 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - Status: 3/6 checkpoints complete (50%); 测试体和 binder 调用链静态审查完成，启动前阻塞尚未定位。未执行 Go 测试。CI 结果忽略。
 
 - 追加核查：仓库 go.mod 仅声明 module 与 Go 1.22，没有第三方 module requirement；binder 测试文件导入 ast/parser/semantic，但测试包本身仍需编译 runtime 整个 package 与全部同包测试源文件。因此目标测试逻辑规模很小并不能排除测试包编译/链接阶段被大型同包测试集拖慢。当前 runtime 包含大量测试源文件；下一步应以 go test -x 和 go test -c 将“编译全部测试源文件”与“运行测试”分开，而不是只针对 binder 函数做局部改动。
+
+
+### P10-3290 follow-up — 2026-12-25 latest Runtime failure batch
+
+- 用户再次提供 `go test ./... -json -timeout=300s` 超时汇总（CI 结果忽略），其中三个 Join/Group 生命周期用例仍失败：`TestJoinGroupDistinctRetriesMultipleRetainedReservations`、`TestJoinBuildBudgetFailureRetainsSourcesAndRetriesWithFreshContext`、`TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts`。
+- 针对第一项再次沿 `streamJoinIterator.Close` 核对：本地 `closeCleanupErr` 虽已使用 `ErrTableRetainedResourceCleanup` 包装，但最终聚合还会合并 child/历史 close diagnostics。为使公共 Close 返回值在“仍持有 retained reservation”时稳定满足可重试清理分类，新增最终聚合兜底：若 `tableIteratorCleanupPending()` 仍为 true 且 aggregate 尚不包含 sentinel，则对最终 aggregate 再包装 `ErrTableRetainedResourceCleanup`。不改变 reservation 释放/转移顺序。代码提交：`e137e106c698696f9c50371326bda6abc57c260b`。
+- 第二项仍未修复：当前 `initialize` 在 build snapshot materialize 成功后设置 `materializedRight`、保存 snapshot reservation 并置 `right=nil`，所以日志中的 right source close count=2 仍与当前可见的正常 retry 分支不符。需要失败执行 HEAD 和阶段性 source factory/Close 计数，不能通过修改测试期望掩盖。
+- 第三项进一步确认 Group 的跨 Context 预算由 `rechargeRetainedRows` 将 active/candidate row 与 key-vector 的总 reservation Transfer；最终组在 `sourceDone && !hasCandidate` 时由 `clearActiveGroup` 整体 Release。测试观察到的 88 bytes 与一个 retained row slot 加一个 key-vector 预算的合计规模相符，但仅凭总余额不能证明这 88 bytes 仍由 Group token 持有，也可能来自 Join 输出行经 validating wrapper 发布的 row reservation。下一步应在同一测试既有文件中分别观察 Group `retainedReservation.Bytes()`、Join output reservation、validating iterator `publishedRowReservation` 和两个 context 的余额，确定唯一 owner 后再修复。
+- [x] 强化 Join Close 最终聚合：只要 Join 仍持有 retained reservation，返回错误就包含 `ErrTableRetainedResourceCleanup`。
+- [ ] 在当前 main 对 `TestJoinGroupDistinctRetriesMultipleRetainedReservations` 运行专项，确认第二次 Close 分类和第三次恢复释放。
+- [ ] 定位 retry 时 build source 重复 Close 的实际调用路径；确认 snapshot 是否复用，不能只依据当前正常分支推断执行事实。
+- [ ] 在既有 `table_join_group_streaming_handoff_test.go` 增加 reservation-owner 分阶段诊断，定位第二 context 的 88 bytes 后实施最小修复。
+- [ ] 在同一 main HEAD 执行三个专项与 Join/Group 生命周期相关测试；随后执行 Runtime 包测试。忽略 CI 结果。
+- Status: 1/5 checkpoints complete (20%); 仅第一项分类兜底已提交，另外两项资源生命周期问题仍需执行时 owner 证据。当前连接不能运行 Go 命令，本轮未执行测试。
