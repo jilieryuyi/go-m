@@ -7572,3 +7572,13 @@
 - [x] 核对 Expand→Unpivot→Combine 当前组合测试：96 bytes 来自 Expand 输出两列 schema 的 retained reservation；EOF/显式 iterator Close 断言保留该 schema 预算，用户报告中的 want 0 属于旧测试契约，不应释放仍由输出表拥有的 schema 预算。
 - [ ] 在可用 Go 工作树运行 `TestFusedFilterProjectDistinctShortCircuitAndPermanentErrors`、`TestFusedDistinctIteratorsCloseOnPermanentPredicateFailure`、`TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets`，再运行 Runtime 与完整 Go 测试；忽略 CI 结果。
 - Status: 源码语义核对与修复提交 4/5；本地 Go 测试 0/1，未宣称通过。
+
+
+### P10-3238 融合迭代器 EOF 清理错误回放与 terminal/Close 去重 (2026-12-25)
+
+- [x] 根据最新失败 `TestFusedFilterProjectDistinctClosesSourceAtEOF` 定位：两种 Filter/Project/Distinct 融合迭代器在 EOF 时首次 `Next` 调用 `Close` 并缓存 `closedResultErr`，但关闭后的 `Next` 在没有 `terminalErr` 时忽略该缓存，导致第二次 Next 错误丢失。
+- [x] 修复两种融合迭代器的 `closedNextResult`：永久终止时重放 terminal+cleanup；EOF/普通显式关闭时重放缓存的 cleanup 错误；无缓存错误时仍遵循调用方 context cancellation。
+- [x] 根据 `TestFusedFilterProjectDistinctShortCircuitAndPermanentErrors` 定位：上游迭代器的 Close 可能重放与下游已交付 terminal error 相同的错误。Close 现在只从 child-close 诊断中剔除与 terminal 完全等价的 cause，保留独立 cleanup error；不改变 Next 的 terminal+cleanup 聚合。
+- [x] 两种融合顺序共用现有 `runtime/table_pipeline_fusion_cleanup_test.go` 与 `runtime/table_pipeline_fusion_terminal_error_test.go`，未新增测试文件。
+- [ ] 在本地工作树执行 `go test ./runtime -run '^(TestFusedFilterProjectDistinctClosesSourceAtEOF|TestFusedFilterProjectDistinctShortCircuitAndPermanentErrors|TestFusedDistinctIteratorsCloseOnPermanentPredicateFailure)$' -count=1`；再运行 Runtime 与全量 Go 测试，CI 结果忽略。
+- Status: 针对 2 类失败的实现修正已提交 main；源码静态核对完成；本地 Go 测试 0/1，尚未宣称通过。
