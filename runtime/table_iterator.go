@@ -720,7 +720,7 @@ func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, er
 	for {
 		// Admit the callback tuple before asking the source for another row.
 		// If this fails, no source schema/row budget has been consumed yet.
-		if !it.pendingCallbackArgumentCharged {
+		if !it.hasPendingKeep && !it.pendingCallbackArgumentCharged {
 			if err := reserveCallbackArgumentBytes(context, 1, "Table.SelectRows predicate"); err != nil {
 				return Value{}, false, err
 			}
@@ -794,11 +794,11 @@ func (it *filterTableIterator) releasePendingCallbackArgument() error {
 		return nil
 	}
 	context := it.pendingCallbackContext
-	it.pendingCallbackArgumentCharged = false
-	it.pendingCallbackContext = nil
 	if context == nil || !context.releaseBytes(int64(unsafe.Sizeof(Value{}))) {
 		return fmt.Errorf("Table.SelectRows predicate arguments: temporary callback tuple release failed")
 	}
+	it.pendingCallbackArgumentCharged = false
+	it.pendingCallbackContext = nil
 	return nil
 }
 
