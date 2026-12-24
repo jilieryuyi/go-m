@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -84,6 +85,22 @@ func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T
 	if !ok { t.Fatalf("ExpandTable inner type=%T, want expandTableColumnIterator", expandedTableValidation.inner) }
 	nestedValidation, nestedOK := expandTable.nested.(*validatingTableIterator)
 	outerSourceValidation, sourceOK := expandTable.outer.(*validatingTableIterator)
+	reservationSummary := func() string {
+		parts := make([]string, 0, 4)
+		appendState := func(name string, validation *validatingTableIterator) {
+			if validation == nil { return }
+			var indexBytes, pendingBytes, publishedBytes int64
+			if validation.indexReservation != nil { indexBytes = validation.indexReservation.bytes }
+			if validation.pendingRowReservation != nil { pendingBytes = validation.pendingRowReservation.bytes }
+			if validation.publishedRowReservation != nil { publishedBytes = validation.publishedRowReservation.bytes }
+			parts = append(parts, fmt.Sprintf("%s(index=%d,pending=%d,published=%d)", name, indexBytes, pendingBytes, publishedBytes))
+		}
+		appendState("expanded-list", outerValidation)
+		appendState("expanded-table", expandedTableValidation)
+		if nestedOK { appendState("nested-table", nestedValidation) }
+		if sourceOK { appendState("outer-source", outerSourceValidation) }
+		return strings.Join(parts, " ")
+	}
 	logReservations := func(stage string) {
 		for name, validation := range map[string]*validatingTableIterator{
 			"expanded-list": outerValidation,
@@ -137,10 +154,10 @@ func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T
 	// field. All intermediate/nested cursor reservations must be reclaimed.
 	const emittedRowBytes int64 = 24 + 2*24
 	if got := firstContext.BytesConsumed(); got != emittedRowBytes {
-		t.Fatalf("first context bytes before Close=%d, want emitted row charge %d", got, emittedRowBytes)
+		t.Fatalf("first context bytes before Close=%d, want emitted row charge %d; reservations: %s", got, emittedRowBytes, reservationSummary())
 	}
 	if got := secondContext.BytesConsumed(); got != emittedRowBytes {
-		t.Fatalf("second context bytes before Close=%d, want emitted row charge %d", got, emittedRowBytes)
+		t.Fatalf("second context bytes before Close=%d, want emitted row charge %d; reservations: %s", got, emittedRowBytes, reservationSummary())
 	}
 	if got := eofContext.BytesConsumed(); got != 0 {
 		t.Fatalf("EOF context retained %d bytes, want 0", got)
