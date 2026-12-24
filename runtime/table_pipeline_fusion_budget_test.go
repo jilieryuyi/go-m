@@ -59,7 +59,7 @@ func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T
 			if test.measurePredicateBudget {
 				// Measure retained source/callback charges after a successful predicate
 				// invocation, then leave only 63 bytes for the 64-byte projection set.
-				wantBytes = callbackArgumentBytes
+				wantBytes = measureFusedFilterProjectCallbackBudget(t)
 				byteLimit = wantBytes + 63
 			}
 			tooSmall := NewEvaluationContextWithLimits(nil, 100, byteLimit)
