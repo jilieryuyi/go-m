@@ -326,7 +326,13 @@ func cloneJoinOrderRelation(source JoinOrderRelation) JoinOrderRelation {
 	if source.KeyFrequencyHistogram != nil {
 		result.KeyFrequencyHistogram = make(map[string][]uint64, len(source.KeyFrequencyHistogram))
 		for key, values := range source.KeyFrequencyHistogram {
-			result.KeyFrequencyHistogram[key] = append([]uint64(nil), values...)
+			if values == nil {
+				result.KeyFrequencyHistogram[key] = nil
+					continue
+			}
+			copied := make([]uint64, len(values))
+			copy(copied, values)
+			result.KeyFrequencyHistogram[key] = copied
 		}
 	}
 	if source.KeyFrequencyByValue != nil {
