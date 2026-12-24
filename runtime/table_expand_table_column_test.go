@@ -835,7 +835,9 @@ func TestNestedExpandTableThenListRetainsAcquiredItemAfterOutputBudgetFailure(t 
 	iterator, err := listExpanded.Iterate()
 	if err != nil { t.Fatal(err) }
 
-	tooSmall := NewEvaluationContextWithLimits(nil, 100, 200)
+	// Leave enough room for the nested ExpandTableColumn working set; the
+	// failure should occur only after ExpandListColumn has acquired its item.
+	tooSmall := NewEvaluationContextWithLimits(nil, 100, 220)
 	if _, ok, err := iterator.Next(tooSmall); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("budget-limited Next = (ok=%v, err=%v), want byte limit", ok, err)
 	}
