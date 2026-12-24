@@ -7204,3 +7204,15 @@
 
 
 - Follow-up hardening: validate lazy SelectColumns names before charging the published output schema, so invalid-column construction cannot leak a schema reservation. Commit: `ccbf2484a472b3bf88f61428c8caa2fd934b715a`.
+
+
+
+## P10-3206 — Reconcile remaining context-aware projection regressions (2026-12-25)
+
+- [x] Re-fetch the reported tests and production sources from exact `main`; confirm the failures are still present in the supplied regression files.
+- [x] Trace the three contracts to the current implementation: eager Rename/Remove/Select row admission in `runtime/table.go`; lazy Select zero-column deferral in `SelectColumnsWithContext`; lazy Rename row production and output schema ownership in `runtime/table_projection_lazy.go`.
+- [x] Confirm the current source already contains explicit eager Select row admission and a lazy zero-column deferral branch. The observed failures therefore require checking the exact execution branch and iterator factory/validation path before applying another broad patch; do not duplicate the P10-3205 implementation or weaken the regression assertions.
+- [ ] Reproduce each supplied failure on a synchronized local checkout and capture the exact current HEAD, status, and focused test output. In particular, establish why eager Select bypasses its visible per-row `consumeRows(1)` call, why the zero-column lazy call reaches the eager/legacy rejection path, and which reservation owner accounts for the missing 384 retained bytes in Rename.
+- [ ] Apply the smallest shared-module fix after branch/ownership tracing; keep regressions in `runtime/table_projection_context_test.go` and `runtime/table_select_columns_test.go`.
+- [ ] Run the three focused tests, adjacent lazy projection/schema/cancellation tests, `go test ./runtime -count=1`, and `go test ./... -json -timeout=300s` locally against the exact resulting main SHA. CI results are ignored.
+- Status: source/test reconciliation 3/3 (100%); exact-branch reproduction 0/3; production fix 0/1; focused local verification 0/3; Runtime package 0/1; full suite 0/1. No local Go execution is available in this GitHub-only session; no passing result is claimed.
