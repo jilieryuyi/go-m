@@ -5635,3 +5635,13 @@
 - [ ] Execute `TestNestedJoinRightOuterEmptyInputBoundaries` and adjacent NestedJoin nullable-schema tests.
 - [ ] Execute Runtime package tests; ignore CI results.
 - Status: root-cause analysis 1/1 (100%); structural metadata recovery 1/1 (100%); regression coverage 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session, so no pass is claimed.
+
+
+# P10-3015 — Declare typed inputs in RightOuter expansion schema regression (2026-12-24)
+
+- [x] Trace `TestNestedJoinRightOuterExpandAllUnmatchedRowsAndNullableSchema`: its `TableFromRecords` fixtures intentionally infer legacy `any` columns, while the assertion expected a declared `number?` type. The test mixed inferred and explicitly declared schema contracts.
+- [x] Construct both fixtures with explicit semantic column types so the regression verifies preservation and nullable widening of declared left-side metadata rather than expecting runtime value inference that `TableFromRecords` does not promise.
+- [x] Extend assertions to cover both left-side columns, Required semantics, and structural nullable types; keep the test in `runtime/stdlib_table_nested_join_metadata_test.go`.
+- [ ] Execute `TestNestedJoinRightOuterExpandAllUnmatchedRowsAndNullableSchema` and adjacent right-outer expansion tests.
+- [ ] Execute Runtime package tests; ignore CI results.
+- Status: root-cause analysis 1/1 (100%); typed fixture correction 1/1 (100%); regression assertions 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session, so no pass is claimed.
