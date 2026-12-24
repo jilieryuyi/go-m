@@ -262,26 +262,29 @@ func (it *expandListColumnIterator) releasePendingRowOwner() error {
 }
 
 func (it *expandListColumnIterator) clearPending() error {
+	var ownerErr error
 	if it.pendingRowOwner != nil {
 		if err := releaseOwnedTableIteratorRow(it.pendingRowOwner); err != nil {
 			it.pendingRowReleaseErr = appendTableIteratorCloseError(it.pendingRowReleaseErr, err)
-			return err
+			ownerErr = err
+		} else {
+			it.pendingRowOwner = nil
+			it.pendingRowReleaseErr = nil
 		}
-		it.pendingRowOwner = nil
-		it.pendingRowReleaseErr = nil
+	}
+	if it.items != nil {
+		// Cursor cleanup is independent of the source-row refund. Even when
+		// the owner remains pending, do not retain the list generator/context.
+		_ = it.items.Close()
+		it.items = nil
+	}
+	if ownerErr != nil {
+		return ownerErr
 	}
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.workingSetRowPrepared = false
 	it.listInitialized = false
-	if it.items != nil {
-		// ListIterator owns references to the source list and its construction
-		// context. Expansion may stop before list EOF (for example, explicit
-		// Close or a later permanent row error), so release that cursor here
-		// rather than relying on garbage collection.
-		_ = it.items.Close()
-		it.items = nil
-	}
 	it.itemIndex = 0
 	it.pendingItem = Value{}
 	it.hasPendingItem = false
