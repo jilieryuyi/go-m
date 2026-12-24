@@ -6848,3 +6848,11 @@
 - [x] Assert each iterator-owned token transfers to the retry context while published-value allocations remain with the original context; preserve that baseline through Close and retain the existing zero-balance checks for the rejected destination and successful retry context.
 - [ ] Run focused nested Group transfer/retry tests and adjacent LocalGroup retained-budget tests on exact main HEAD; gofmt and Runtime package verification. CI ignored.
 - Status: ownership diagnosis 1/1 (100%); regression expectation correction 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+## P10-3160 — Preserve valid dependencies in partially unresolved table lineage graphs (2026-12-25)
+
+- [x] Trace the validation failure to `TableLineageGraph.validateStoppingStates`: it rejected every outgoing edge from an unresolved node, although the tracer intentionally retains successfully resolved sibling dependencies when another declared branch is stale.
+- [x] Permit outgoing edges from unresolved nodes while retaining the mutually exclusive terminal/unresolved state check and the prohibition on outgoing edges from terminal nodes. Edge targets and references remain subject to structural validation.
+- [x] Replace the obsolete unresolved-outgoing rejection test with coverage that validates a partially unresolved node with a valid outgoing dependency and checks `DependencyMatrix` preserves both the resolved source reference and unresolved flag.
+- [ ] Run the focused stale-branch regression, table-lineage graph validation/serialization/dependency-matrix tests, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
+- Status: root-cause diagnosis 1/1 (100%); production validation correction 1/1 (100%); regression coverage 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
