@@ -408,6 +408,7 @@ type validatingTableIterator struct {
 	terminalErr      error
 	pendingChildErr  error
 	closedResultErr  error
+	closedResultIgnoresContext bool
 
 	// Keep a source row when a downstream validation/budget step fails
 	// transiently. The inner iterator has already advanced, so dropping this
