@@ -7303,3 +7303,13 @@
 - [ ] Run `go test ./runtime -count=1`, then `go test ./... -json -timeout=300s` locally. Ignore CI results entirely.
 - [ ] Resume P10-3211 only after obtaining the exact local failure and tracing the lazy adapter's source-open and row-validation ownership contract; do not change the generic lazy-source unopened behavior or add a guessed fixed reservation.
 - Status: Distinct source changes 2/2 (100%); focused local verification 0/3; Runtime package 0/1; full suite 0/1. CI ignored. No local Go test result is claimed.
+
+### P10-3213 retained-byte expectation and canonical-row audit (2026-12-25)
+
+- [x] Re-read the current Distinct path and GroupIncremental producer on main. GroupIncremental constructs each output record in key-then-aggregation schema order and publishes through `newTableWithContext`; Distinct selects row adoption only when a retained row is detected as non-canonical. The supplied 352-byte delta is exactly two per-row output-record charges in the two-row composition, but the current remote source inspection does not establish why the grouped records reach the adoption branch in the failing local run.
+- [x] Re-read the lazy projection adapters. `RenameColumnsWithContext` and `SelectColumnsWithContext` route iterator-backed tables to `RenameColumnsLazy` / `SelectColumnsLazy`, which return a new lazy table without opening the source factory. The current Select adapter construction reserves output schema only; it does not consume source rows or retain row-validation reservations. Therefore the 304/384-byte expected deltas must be reconciled with the test fixture's source-open contract, not added as arbitrary constructor charges.
+- [ ] Reproduce the Distinct branch locally and record, for each retained grouped row, schema names, `FieldsWithContext` names/count, row representation, and `rowNonCanonical`; fix only the demonstrated producer/consumer mismatch.
+- [ ] Inspect `newBlockingOperatorLazyTable` and `assertOnlyOutputTableBudget` definitions; update the existing projection-context test to assert the intended unopened-lazy-source behavior and exact output-schema budget, or preserve row-validation charges only if the fixture demonstrably opens/consumes its source.
+- [ ] Add regression assertions in the existing `runtime/table_pipeline_resource_composition_test.go` and `runtime/table_projection_context_test.go`; do not add new test files.
+- [ ] Run the three focused tests locally, then Runtime and full Go suite. Ignore CI completely.
+- Status: remote source-path audit 2/2 (100%); local branch/fixture reproduction 0/2; production changes 0/2; regression tests 0/2; local focused verification 0/3; Runtime 0/1; full suite 0/1. No tests executed or claimed passing.
