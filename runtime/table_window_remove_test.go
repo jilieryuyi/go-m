@@ -66,6 +66,9 @@ func TestRemoveLastNResumesAfterTransientReadError(t *testing.T) {
 		number, _ := value.Number()
 		if number.Num().Int64() != want { t.Fatalf("row %d = %s, want %d", i, number.RatString(), want) }
 	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("terminal Next: ok=%v err=%v, want EOF", ok, err)
+	}
 	if !sourceIterator.closed { t.Fatal("source was not closed after EOF") }
 }
 
