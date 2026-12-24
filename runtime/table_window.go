@@ -247,6 +247,12 @@ func (it *lastNTableIterator) Close() error {
 	return it.closeErr
 }
 
+// Rows retained by LastN have already crossed the source table's validating
+// iterator (or came from an eagerly validated table). Revalidating them at the
+// output boundary would allocate a second schema index while the bounded ring
+// is still retained, needlessly charging the same immutable schema twice.
+func (it *lastNTableIterator) tableRowsAlreadyNormalized() {}
+
 // SliceRowsLazy returns a repeatable lazy window over the table. offset rows
 // are discarded and, when limit is non-negative, at most limit rows are
 // exposed. A negative limit means no upper bound. No source rows are consumed
