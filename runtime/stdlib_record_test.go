@@ -475,8 +475,9 @@ func TestRecordTransformationsPreserveLazyFieldThunks(t *testing.T) {
 	}
 
 	callsA.Store(0)
-	callsB.Store(0)source = newSource()
-	
+	callsB.Store(0)
+	source = newSource()
+
 	removed := invoke("RemoveFields", source, TextValue("A"))
 	assertUnforced("Record.RemoveFields")
 	assertField(removed, "B", "2")
@@ -485,8 +486,9 @@ func TestRecordTransformationsPreserveLazyFieldThunks(t *testing.T) {
 	}
 
 	callsA.Store(0)
-	callsB.Store(0)source = newSource()
-	
+	callsB.Store(0)
+	source = newSource()
+
 	selected := invoke("SelectFields", source, ListValue(TextValue("B")))
 	assertUnforced("Record.SelectFields")
 	assertField(selected, "B", "2")
@@ -495,8 +497,9 @@ func TestRecordTransformationsPreserveLazyFieldThunks(t *testing.T) {
 	}
 
 	callsA.Store(0)
-	callsB.Store(0)source = newSource()
-	
+	callsB.Store(0)
+	source = newSource()
+
 	renamed := invoke("RenameFields", source, ListValue(ListValue(TextValue("A"), TextValue("Renamed"))))
 	assertUnforced("Record.RenameFields")
 	assertField(renamed, "Renamed", "1")
@@ -505,8 +508,9 @@ func TestRecordTransformationsPreserveLazyFieldThunks(t *testing.T) {
 	}
 
 	callsA.Store(0)
-	callsB.Store(0)source = newSource()
-	
+	callsB.Store(0)
+	source = newSource()
+
 	combined := invoke("Combine", ListValue(source))
 	assertUnforced("Record.Combine")
 	assertField(combined, "B", "2")
