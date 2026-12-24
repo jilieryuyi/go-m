@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func TestDistinctSortCompositionDoesNotLeakTemporaryWorkingSet(t *testing.T) {
 	source, err := TableFromRecords([]Value{
@@ -139,6 +142,7 @@ type unpivotOwnedRowTestIterator struct {
 	index int
 	releases int
 	closed bool
+	releaseFailure error
 }
 
 func (it *unpivotOwnedRowTestIterator) Next(*EvaluationContext) (Value, bool, error) {
@@ -155,6 +159,11 @@ func (it *unpivotOwnedRowTestIterator) Close() error {
 
 func (it *unpivotOwnedRowTestIterator) releasePublishedRowReservation() error {
 	it.releases++
+	if it.releaseFailure != nil {
+		err := it.releaseFailure
+		it.releaseFailure = nil
+		return err
+	}
 	return nil
 }
 
@@ -234,5 +243,41 @@ func TestUnpivotCloseReleasesPartiallyConsumedSourceRow(t *testing.T) {
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("temporary bytes after partial Unpivot Close=%d, want 0", got)
+	}
+}
+
+
+func TestUnpivotCloseRetriesSourceRowRelease(t *testing.T) {
+	failure := errors.New("injected Unpivot source-row release failure")
+	row := mustRecord(t,
+		RecordField{Name: "a", Value: TextValue("a1")},
+		RecordField{Name: "b", Value: TextValue("b1")},
+	)
+	source := &unpivotOwnedRowTestIterator{rows: []Value{row}, releaseFailure: failure}
+	iterator := &unpivotTableIterator{
+		inner: source,
+		unpivotColumns: []string{"a", "b"},
+		attributeName: "attribute",
+		valueName: "value",
+		sourceColumnCount: 2,
+	}
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	if _, ok, err := iterator.Next(ctx); err != nil || !ok {
+		t.Fatalf("first Next = (ok=%t, err=%v), want row", ok, err)
+	}
+	if err := iterator.Close(); !errors.Is(err, failure) {
+		t.Fatalf("first Close=%v, want injected release failure", err)
+	}
+	if iterator.pendingRowOwner == nil || source.releases != 1 {
+		t.Fatalf("first Close lost source-row ownership: owner=%v releases=%d", iterator.pendingRowOwner, source.releases)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("retry Close=%v, want successful release", err)
+	}
+	if iterator.pendingRowOwner != nil || source.releases != 2 {
+		t.Fatalf("retry Close did not finish source-row release: owner=%v releases=%d", iterator.pendingRowOwner, source.releases)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("temporary bytes after retry Close=%d, want 0", got)
 	}
 }
