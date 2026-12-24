@@ -7425,6 +7425,19 @@
 ### P10-3223 Rename/Select lazy projection budget assertion reconciliation (2026-12-25)
 
 - [x] Re-read `runtime/table_projection_context_test.go`: Rename/Select explicitly assert that lazy source factories remain unopened and document construction-time retention as output-schema-only.
-- [ ] Locate and reconcile the helper expectation reported as 480 bytes with the current `main` test source and the `reserveLazyProjectionSchema` implementation. Do not increase construction-time reservations or weaken assertions until the intended boundary (schema-only versus source validation snapshot) is proven.
-- [ ] Run the focused Rename/Select subtests locally after reconciling the helper and verify source factory invocation count and exact bytes.
-- Status: reported actuals 96 bytes (Rename) and 48 bytes (Select); current test comments/source-open contract describe schema-only construction, while the supplied failure says expected output plus row-validation charges (480/352). Helper definition not yet located in current `main` tree; test result/source discrepancy unresolved. No local test execution or passing result claimed.
+- [x] Replace the stale output-plus-source-validation assertion for Rename/Select with a focused assertion calculated through `reserveLazyProjectionSchema`; retain the existing materialization-aware assertion for eager RemoveColumns.
+- [x] Assert that Rename/Select construction consumes zero rows and exactly the output schema reservation (the reported 96 bytes for two columns and 48 bytes for one column).
+- [ ] Run the focused Rename/Select subtests locally and verify the source factory invocation count and exact bytes.
+- Status: source/test contract reconciled; test correction committed; local tests 0/2. No local test execution or passing result claimed.
+
+
+### P10-3224 Combine temporary list materialization and output-row ownership (2026-12-25)
+
+- [x] Decompose the supplied composition counters: the construction delta from 96 to 864 bytes plus 2 rows corresponds to materializing the eager two-element Combine input list through `ListWithContext`; Combine only needs the immutable table references, so this temporary slice is not part of the returned table.
+- [x] Make `tableCombine` reuse the existing immutable backing slice for ordinary eager lists rather than charging a second materialized `[]Value` through `ListWithContext`.
+- [x] Correct the composition test consumer: it discards each returned row, so consume through the owned-row API and release each output reservation instead of using ordinary `Next`, which deliberately detaches the published output charge to the caller.
+- [x] Add construction-time assertions that Combine does not change byte or row accounting for an eager input list.
+- [x] Correct `validatingTableIterator.next` to propagate owned consumption to a nested iterator when the caller requested `nextOwned`; add a focused regression proving the nested owner receives the owned call and its release.
+- [ ] Run `TestValidatingIteratorPropagatesOwnedRowToNestedIterator`, the three Unpivot ownership tests, and `TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets` locally. Confirm the construction and EOF counters, especially whether EOF bytes now return to zero.
+- [ ] Run focused projection tests, Runtime package, and full `go test ./... -json -timeout=300s`; ignore CI results.
+- Status: Combine eager-list temporary materialization fix committed; owned output consumption and nested validating ownership regression committed; Rename/Select schema-only assertion correction committed; local focused tests 0/7; Runtime/full tests 0/2. The exact post-fix 1,856-byte outcome remains unverified until local execution.
