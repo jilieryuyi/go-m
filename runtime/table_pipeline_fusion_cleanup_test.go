@@ -1280,8 +1280,9 @@ func TestFusedFilterProjectDistinctShortCircuitAndPermanentErrors(t *testing.T) 
 
 		t.Run(builder.name+"/permanent-error", func(t *testing.T) {
 			sourceErr := errors.New("permanent predicate failure")
+			cleanupErr := errors.New("independent source cleanup failure")
 			row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)})
-			source := &scriptedFusionSource{rows: []Value{row}}
+			source := &scriptedFusionSource{rows: []Value{row}, closeErr: cleanupErr}
 			predicateCalls := 0
 			predicate := FunctionValue(&NativeFunction{
 				Name: "PermanentFailure",
@@ -1294,15 +1295,15 @@ func TestFusedFilterProjectDistinctShortCircuitAndPermanentErrors(t *testing.T) 
 			stats := newTableExecutionStats()
 			iterator := builder.build(source, []Value{predicate}, stats)
 			for attempt := 1; attempt <= 2; attempt++ {
-				if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, sourceErr) {
-					t.Fatalf("Next attempt %d = (ok=%t, err=%v), want cached permanent predicate error", attempt, ok, err)
+				if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, sourceErr) || !errors.Is(err, cleanupErr) {
+					t.Fatalf("Next attempt %d = (ok=%t, err=%v), want cached predicate and cleanup errors", attempt, ok, err)
 				}
 			}
 			if predicateCalls != 1 || source.nextCalls != 1 || source.closeCalls != 1 {
 				t.Fatalf("predicate calls=%d source=(%d,%d), want 1 and (1,1)", predicateCalls, source.nextCalls, source.closeCalls)
 			}
-			if err := iterator.Close(); err != nil {
-				t.Fatalf("Close after terminal error: %v", err)
+			if err := iterator.Close(); !errors.Is(err, cleanupErr) || errors.Is(err, sourceErr) {
+				t.Fatalf("Close after terminal error: %v, want only independent cleanup error", err)
 			}
 			if source.closeCalls != 1 {
 				t.Fatalf("source Close calls after repeated Close=%d, want 1", source.closeCalls)
