@@ -3803,7 +3803,9 @@ func TestReverseThenRemoveRowsResumesAcrossContextsWithoutSkippingRows(t *testin
 		t.Fatalf("first composed Next = (ok=%v, err=%v), want transient cancellation", ok, err)
 	}
 	healthy := NewEvaluationContext()
-	for index, want := range []int64{2, 1} {
+	// RemoveRowsLazy(1, 1) removes only the second row of the reversed
+	// sequence. The prefix row (id=4) remains part of the result.
+	for index, want := range []int64{4, 2, 1} {
 		row, ok, err := iterator.Next(healthy)
 		if err != nil || !ok { t.Fatalf("composed row %d: ok=%v err=%v", index, ok, err) }
 		value, found, err := row.FieldWithContext("id", NewEvaluationContext())
@@ -3812,6 +3814,9 @@ func TestReverseThenRemoveRowsResumesAcrossContextsWithoutSkippingRows(t *testin
 		if !valid || number.Num().Int64() != want {
 			t.Fatalf("composed row %d id = %v, want %d", index, value, want)
 		}
+	}
+	if _, ok, err := iterator.Next(healthy); err != nil || ok {
+		t.Fatalf("composed terminal Next: ok=%v err=%v, want clean exhaustion", ok, err)
 	}
 	if sourceIterator.index != len(rows) {
 		t.Fatalf("source consumed %d rows, want %d", sourceIterator.index, len(rows))
