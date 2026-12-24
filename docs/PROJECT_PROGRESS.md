@@ -2746,3 +2746,18 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [ ] 在可执行工作树记录失败日志对应的精确 HEAD，运行 `go test -x -count=1 -run=^TestBuildTableLineageGraphIndexImpactSubgraphMatchesReference$ -v -parallel=1 -timeout=2m .`，判断停在 compile/link/package startup/test execution 的哪一步。
 - [ ] 独立执行 `go test -c -x .`；若测试二进制成功构建，再执行二进制并配合 `GODEBUG=inittrace=1` 定位启动或包初始化阻塞。定位真实原因后，在既有 `table_lineage_graph_impact_indexed_test.go` 中增加必要回归，不新建测试文件。
 - Status: 2/4 checkpoints complete (50%); 测试体和调用链审阅完成，当前证据指向测试启动前阶段但尚未区分编译、包初始化与 runner 阻塞。未执行 Go 测试。CI 结果忽略。
+
+
+### P10-3290 follow-up — 2026-12-25 failure-log/source reconciliation
+
+- 复核用户本轮保留的三个失败用例与 main 源码，发现前两条日志和当前源码行为不一致，不能据此再做猜测性生产修改：
+  - `streamJoinIterator.Close` 当前已将 `closeCleanupErr` 中任一 retained reservation refund 错误包装为 `ErrTableRetainedResourceCleanup`，并保留底层 `join hash index reservation release` 错误链。因此若 `errors.Is(secondErr, ErrTableRetainedResourceCleanup)` 仍失败，需先确认执行测试的二进制确实包含提交 `51b25a095de1bd497d74b8dea876d86e0d9901f7` 及其后续 main，而不是再次修改同一包装逻辑。
+  - `streamJoinIterator.initialize` 在 build snapshot 成功后立即保存 `materializedRight`、保存其 reservation，并将 `it.right=nil`；后续 index admission 失败时会回滚局部 index reservation，但不会丢弃 snapshot。重试命中 `materializedRight != nil` 分支并 Transfer snapshot reservation，不会再次调用 build source 的 `Materialize`。因此 retry 首行后 right close count=2 与当前正常控制流矛盾，需要失败 HEAD、执行二进制 SHA 以及阶段观测才能区分测试进程陈旧、fixture 变化或实际不同调用路径。
+- 第三条 `TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts` 的 88-byte 残留仍与当前测试断言一致，尚未定位 owner；没有证据证明它已修复。后续应在既有 `runtime/table_join_group_streaming_handoff_test.go` 中按 first Next、second Next、EOF Next、Close 四个边界记录两个 context 的余额，并在 Group checkpoint release 前后记录其 retained reservation bytes；同时观测 Join child 自身 reservation，禁止将 Join 输出 detached reservation 错误归还给 Group context。
+- 本轮只完成源码与失败日志一致性复核；没有 Go 执行环境，未运行测试，也未修改生产代码或增加测试文件。
+- [x] 复核当前 `Close` 错误分类已包含 `ErrTableRetainedResourceCleanup`，将第二次 Close 日志列为待核对执行 HEAD 的不一致证据。
+- [x] 复核 build snapshot 成功后会保留 `materializedRight` 并清空 `right`，将 retry close count=2 列为待核对执行路径的不一致证据。
+- [ ] 获取上述失败日志对应的精确 commit SHA，并确认测试二进制由该 SHA 构建；在相同 SHA 单独重跑两个 Join retry/cleanup 专项。
+- [ ] 为 88-byte handoff 残留增加同文件分阶段余额与 reservation-owner 诊断，定位唯一未释放 token 后再实施最小修复。
+- [ ] 在已确认的 main HEAD 执行三个专项及相关 Join/Group 生命周期测试；随后执行 Runtime 包测试。CI 结果忽略。
+- Status: 3/6 checkpoints complete (50%); 两条 Join 失败与当前 main 源码路径存在可验证矛盾，handoff 88 bytes 仍未定位；未执行 Go 测试。
