@@ -7666,3 +7666,17 @@
 - [x] 修正预算测试中重构遗留的局部变量引用：Filter→Project 首次失败预算直接调用对应的成功路径测量 helper，避免引用已删除的共享测量变量。
 - [ ] 同步最新 main 后重跑三项失败回归，重点确认 Window 的 CloseError 精确为 source close failure；再执行融合预算与 cleanup 专项、Runtime 和全仓测试。忽略 CI 结果。
 - Status: Window terminal/cleanup 分离及预算测试静态引用问题已提交；未在当前环境执行 Go 测试。
+
+### P10-3246 组合管线预取消清理与稳定终止原因 (2026-12-25)
+
+- [x] 定位 `TestWindowFilterPipelinePropagatesCancellationAndClosesSource`：外层 validating iterator 的预取消检查先于 Filter 执行，直接返回 cancellation，绕过 Filter 对“尚无 pending row/callback”的终止清理策略。
+- [x] 预取消清理现在按组合管线的 Filter 语义处理：只有管线确实包含尚未开始工作的 Filter/融合 Filter 阶段，且整条子链没有 pending row、callback 或其他可重试 checkpoint 时，才在 validating 边界终止并关闭；普通 source iterator 仍保留 caller cancellation 可重试语义。
+- [x] 扩展 retryable checkpoint 探测，递归识别 validating、Window、Filter、Transform、融合 Project/Filter、LastN、ExpandList 和 ExpandTable 的待处理状态，避免重复使用已取消 context 时误关闭已保留的行。
+- [x] 定位 `CloseError=""` 的统计过滤风险：外层 validating 的 `terminalErr` 可能已包含子级 Close cause，直接用它过滤 fallback 会把整个聚合结果删除。稳定 terminal cause 现在递归穿透已知 Window/Filter/Transform/融合迭代器，统计层按最内层 source terminal 过滤。
+- [ ] 同步最新 main 后验证预取消关闭、source-side cancellation 重试、Window/Filter/Project CloseError 三项回归；再执行 Runtime 与全仓 Go 测试。忽略 CI 结果。
+- Status: 预取消语义与 CloseError 根因修复已提交 main；尚未执行 Go 测试。
+
+### P10-3247 嵌套 List 游标提前关闭 reservation 归属 (2026-12-25)
+
+- [ ] 继续追踪 `TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations` 多出的 40 bytes。当前定位到 `ExpandListColumn` 的 pending source row owner 与生成式 List cursor 的生命周期交界；不改变测试期望的 caller-owned 72 bytes，也不提前消费下一项来规避泄漏。
+- Status: 尚未修复；需要确认 40-byte reservation 的实际 owner，再做最小范围的释放/转移修复。
