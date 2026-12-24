@@ -4045,3 +4045,14 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Production commit: `0d5df7e1f50affc13e40e06f109568a952538b16`.
 - Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no test pass claimed. CI ignored.
 - P10-3135: diagnosis and production correction complete; exact-HEAD verification pending.
+
+
+## 2026-12-25 — P10-3136 SelectRows predicate argument admission ordering
+
+- Failure: `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback` reported 152 bytes consumed after predicate argument admission failed, though the callback was not entered.
+- Root cause: `filterTableIterator.Next` read/published a source row before reserving the predicate's one-Value callback tuple. The upstream validating iterator therefore charged its schema index and normalized row before the callback argument budget rejection.
+- Updated `runtime/table_iterator.go`: reserve the predicate tuple before advancing the source; pass the precharged tuple to the callback helper; refund it if source iteration ends/errors or cancellation prevents callback entry; retain and report cleanup ownership if refund fails. A completed predicate decision is not charged twice on retry.
+- Reused the existing `runtime/table_iterator_test.go` regression; no new test file. No assertion was weakened.
+- Production commits: `aabc2eba558ae31d85a74ca13e3fe3c1fa481ceb`, `184644b51229d4fd0302a4d3b2cdb19e35282cac`, `fef73b01df457b663f6d1607b91f581e343048da`.
+- Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no test pass claimed. CI ignored.
+- P10-3136: diagnosis and production correction complete; exact-HEAD verification pending.
