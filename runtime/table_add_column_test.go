@@ -109,7 +109,13 @@ func TestTableAddColumnTypedSchemaIsValidatedByDirectIteratorConsumption(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := result.ToRecordsWithContext(NewEvaluationContext()); err == nil || !strings.Contains(err.Error(), "does not conform to number") {
+	records, err := result.ToRecordsWithContext(NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// ToRecordsWithContext constructs a lazy List; consuming it is what drives
+	// the table iterator and exercises the declared output-type boundary.
+	if _, err := records.ListWithContext(NewEvaluationContext()); err == nil || !strings.Contains(err.Error(), "does not conform to number") {
 		t.Fatalf("direct iterator consumption error = %v; want declared number type mismatch", err)
 	}
 }
@@ -151,7 +157,11 @@ func TestTableAddColumnNullableTypeAcceptsNullAndRejectsNonNullableType(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := nonNullable.ToRecordsWithContext(NewEvaluationContext()); err == nil {
+	nonNullableRows, err := nonNullable.ToRecordsWithContext(NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := nonNullableRows.ListWithContext(NewEvaluationContext()); err == nil {
 		t.Fatal("non-nullable AddColumn type must reject generated null")
 	}
 }
