@@ -2806,3 +2806,5 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [ ] 在当前 main 执行 `go test -count=1 -run=^TestClosingOneDynamicListCursorDoesNotCancelAnother$ -v -parallel=1 -timeout=1m0s .`。
 - [ ] 执行 `go test -count=1 -run='Test(LazyTableConcurrentIndependentCursors|DynamicListConcurrentIndependentIterators|ClosingOneDynamicListCursorDoesNotCancelAnother)$' -race -parallel=1 .`，验证独立 cursor 与 generator 并发隔离。
 - Status: 2/4 checkpoints complete (50%); 测试 fixture 计数缺陷已修正并提交，尚未执行 Go 测试，不能宣称通过。CI 结果忽略。
+
+- 后续静态复核：`NewListIterator` 为每个 cursor 单独创建 `ListIterator`，只复制共享不可变 `Value` 引用；`ListIterator.Close` 仅将当前 cursor 的 `list/context` 清空并标记自身 closed，不调用或关闭 `listGenerator`。`Next` 通过共享 generator 的 memoized index 读取，因而测试中 idle cursor Close 不应影响 active cursor 的 index 0/1 生产。修正后的 callback 计数器覆盖两次真实 generator callback，与最终 `calls == 2` 断言一致。生产路径与修复后的测试契约相符，仍需执行专项和 race 验证。
