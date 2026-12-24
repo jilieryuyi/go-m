@@ -81,7 +81,18 @@ func invokeTableIteratorCallback(function, argument Value, context *EvaluationCo
 // invokeTableIteratorCallbackWithEntry also reports whether the callback
 // crossed budget admission. Statistics must only count actual evaluations,
 // while a rejected argument tuple never entered the user callback.
-func invokeTableIteratorCallbackWithEntry(function, argument Value, context *EvaluationContext, operation string) (result Value, entered bool, resultErr error) {
+func invokeTableIteratorCallbackWithEntry(function, argument Value, context *EvaluationContext, operation string) (Value, bool, error) {
+	return invokeTableIteratorCallbackWithEntryBudget(function, argument, context, operation, false)
+}
+
+// invokeTableIteratorCallbackWithEntryPrecharged consumes a callback tuple
+// whose budget was admitted before the upstream iterator advanced. This keeps
+// a rejected predicate argument from retaining source schema/row charges.
+func invokeTableIteratorCallbackWithEntryPrecharged(function, argument Value, context *EvaluationContext, operation string) (Value, bool, error) {
+	return invokeTableIteratorCallbackWithEntryBudget(function, argument, context, operation, true)
+}
+
+func invokeTableIteratorCallbackWithEntryBudget(function, argument Value, context *EvaluationContext, operation string, precharged bool) (result Value, entered bool, resultErr error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			result = Value{}
@@ -99,8 +110,10 @@ func invokeTableIteratorCallbackWithEntry(function, argument Value, context *Eva
 		context = NewEvaluationContext()
 	}
 	arguments := [1]Value{argument}
-	if err := reserveCallbackArgumentBytes(context, 1, operation); err != nil {
-		return Value{}, false, err
+	if !precharged {
+		if err := reserveCallbackArgumentBytes(context, 1, operation); err != nil {
+			return Value{}, false, err
+		}
 	}
 	entered = true
 	result, resultErr = invokeHostFunction(function, arguments[:], context)
@@ -678,6 +691,8 @@ type filterTableIterator struct {
 	inner           TableRowIterator
 	predicate       Value
 	index           int
+	pendingCallbackArgumentCharged bool
+	pendingCallbackContext *EvaluationContext
 	pendingRow      Value
 	hasPendingRow   bool
 	pendingKeep     bool
@@ -703,27 +718,47 @@ func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, er
 	}
 
 	for {
+		// Admit the callback tuple before asking the source for another row.
+		// If this fails, no source schema/row budget has been consumed yet.
+		if !it.pendingCallbackArgumentCharged {
+			if err := reserveCallbackArgumentBytes(context, 1, "Table.SelectRows predicate"); err != nil {
+				return Value{}, false, err
+			}
+			it.pendingCallbackArgumentCharged = true
+			it.pendingCallbackContext = context
+		}
 		if !it.hasPendingRow {
 			row, ok, err := invokeTableIteratorNext(it.inner, context)
 			if err != nil {
+				if refundErr := it.releasePendingCallbackArgument(); refundErr != nil {
+					err = errors.Join(err, refundErr)
+				}
 				if isTransientEvaluationError(err) {
 					return Value{}, false, err
 				}
 				return Value{}, false, it.finish(err)
 			}
 			if !ok {
+				if err := it.releasePendingCallbackArgument(); err != nil {
+					return Value{}, false, it.finish(err)
+				}
 				return Value{}, false, it.Close()
 			}
 			it.pendingRow = row
 			it.hasPendingRow = true
 		}
-		// The source may cancel the consumer while producing a row. Retain the
-		// row, but do not invoke user predicates under an already-canceled context.
+		// The source may cancel the consumer while producing a row. No user
+		// callback has started, so refund the pre-admitted tuple and retry later.
 		if err := context.HostContext().Err(); err != nil {
+			if refundErr := it.releasePendingCallbackArgument(); refundErr != nil {
+				return Value{}, false, errors.Join(err, refundErr)
+			}
 			return Value{}, false, err
 		}
 		if !it.hasPendingKeep {
-			result, err := invokeTableIteratorCallback(it.predicate, it.pendingRow, context, "Table.SelectRows predicate")
+			result, _, err := invokeTableIteratorCallbackWithEntryPrecharged(it.predicate, it.pendingRow, context, "Table.SelectRows predicate")
+			it.pendingCallbackArgumentCharged = false
+			it.pendingCallbackContext = nil
 			if err != nil {
 				wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.index, err)
 				if isTransientEvaluationError(err) {
@@ -753,6 +788,20 @@ func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, er
 		}
 	}
 }
+
+func (it *filterTableIterator) releasePendingCallbackArgument() error {
+	if !it.pendingCallbackArgumentCharged {
+		return nil
+	}
+	context := it.pendingCallbackContext
+	it.pendingCallbackArgumentCharged = false
+	it.pendingCallbackContext = nil
+	if context == nil || !context.releaseBytes(int64(unsafe.Sizeof(Value{}))) {
+		return fmt.Errorf("Table.SelectRows predicate arguments: temporary callback tuple release failed")
+	}
+	return nil
+}
+
 func (it *filterTableIterator) finish(err error) error {
 	it.terminalErr = err
 	return it.Close()
@@ -768,7 +817,10 @@ func (it *filterTableIterator) Close() error {
 		it.hasPendingKeep = false
 		it.predicate = Value{}
 	}
-	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	if releaseErr := it.releasePendingCallbackArgument(); releaseErr != nil {
+		it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, releaseErr)
+	}
+	it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, closeTableIteratorOnceAttempt(&it.inner, &it.closeErr))
 	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, nil)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
