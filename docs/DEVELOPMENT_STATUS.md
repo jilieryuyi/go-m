@@ -3851,3 +3851,12 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - P10-3105: diagnosis and production correction complete; execution verification pending (0/4).
 
 - Follow-up review caught and corrected an initial placement mistake: the retryable-cleanup branch belongs on the child `Next()` error path (the validating iterator reports its EOF-close failure there), not on the table iterator factory error path. Final production commit: `9a72e852089e7fd86f2e2e3c10c66269480d1642`.
+
+
+## 2026-12-25 — P10-3106 Table.Combine repeated materialization
+
+- Regression: `TestTableCombinePreservesPerInputCellMetadataAcrossHeterogeneousSchemas` materializes the same Combine value twice. The later pass failed opening input 0 with `nil table`.
+- Hardened the lazy iterator factory to capture a dedicated `factoryTables` snapshot and make a fresh mutable slice for each iterator invocation. Per-iterator consumption can clear its entries without writing through the factory's captured input snapshot. Existing heterogeneous-schema cell metadata projection is unchanged.
+- Production commit: `bffd4647f6184a798a2adb217c8c05aded1afdb7`. Plan commit: `167932d9ffa23bb04f04ef48e5456b24ed53bcac`.
+- Reused `runtime/table_combine_metadata_test.go`; no additional test file. Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no test pass is claimed. CI ignored.
+- P10-3106: diagnosis and factory isolation hardening complete; execution verification pending (0/4).
