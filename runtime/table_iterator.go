@@ -1599,7 +1599,10 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 	}
 	// Pending/closed diagnostics take precedence over caller cancellation.
 	if it.closed {
-		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, it.workingSetReleaseErr, &it.closedResultErr)
+		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, errors.Join(it.workingSetReleaseErr, it.pendingSourceRowReleaseErr), &it.closedResultErr)
+		return Value{}, false, err
+	}
+	if err := it.releasePendingSourceRow(); err != nil {
 		return Value{}, false, err
 	}
 	if err := context.HostContext().Err(); err != nil {
@@ -1654,6 +1657,7 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 		if !ok {
 			return Value{}, false, it.Close()
 		}
+		it.pendingSourceRowOwned = true
 		it.pendingSourceRowOwned = true
 		it.pendingRow = row
 		it.hasPendingRow = true
@@ -1742,6 +1746,19 @@ func (it *transformTableIterator) releasePendingSourceRow() error {
 	return nil
 }
 
+func (it *transformTableIterator) releasePendingSourceRow() error {
+	if it == nil || !it.pendingSourceRowOwned {
+		return nil
+	}
+	if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+		it.pendingSourceRowReleaseErr = fmt.Errorf("%s source row reservation release: %w", it.label, err)
+		return it.pendingSourceRowReleaseErr
+	}
+	it.pendingSourceRowOwned = false
+	it.pendingSourceRowReleaseErr = nil
+	return nil
+}
+
 func (it *transformTableIterator) fail(err error) error {
 	if isTransientEvaluationError(err) {
 		return err
@@ -1753,7 +1770,7 @@ func (it *transformTableIterator) finish(err error) error {
 	return it.Close()
 }
 func (it *transformTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.workingSet != nil
+	return it.inner != nil || it.workingSet != nil || it.pendingSourceRowOwned
 }
 
 func (it *transformTableIterator) Close() error {
@@ -1780,8 +1797,14 @@ func (it *transformTableIterator) Close() error {
 			it.workingSetReleaseErr = nil
 		}
 	}
+	if releaseErr := it.releasePendingSourceRow(); releaseErr != nil {
+		it.pendingSourceRowReleaseErr = releaseErr
+	}
 	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
-	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, it.workingSetReleaseErr)
+	if it.inner == nil && it.closeErr == nil {
+		it.pendingSourceRowOwned = false
+	}
+	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, errors.Join(it.pendingChildErr, it.pendingSourceRowReleaseErr), it.workingSetReleaseErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 func NewLazyTable(columns []TableColumn, factory TableIteratorFactory) (*Table, error) {
