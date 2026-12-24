@@ -4218,3 +4218,11 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - This removes the stray top-level statements and duplicate declarations. The report's exact parser location may differ if the test was run against a different main revision; verify against the current HEAD.
 - Local `gofmt`, Go compilation, and tests unavailable in this GitHub-only editing session. No passing result claimed; CI ignored.
 - P10-3178: diagnosis and source correction complete; local verification pending (2/4 checkpoints; 50%).
+
+
+### P10-3179 — Relocate validating iterator retryability method (2026-12-25)
+
+- Moved `(*validatingTableIterator).tableIteratorNextErrorIsRetryable` from the helper section near the end of `runtime/table_iterator.go` to immediately after the `validatingTableIterator` struct. Its implementation is unchanged; the helper `tableIteratorHasRetryableNextError` remains in the shared helper section. Commit: `a8b99919050641957e3c2fb487b08a2fda8a85a6`.
+- The fetched pre-change blob had balanced top-level braces around the reported location, so the reported parser error could not be reproduced from that exact source. Relocation makes the receiver method's placement unambiguous but is not a substitute for compilation against the test runner's exact commit.
+- Local `gofmt` and Go compilation/tests remain unavailable. No pass claimed; CI ignored.
+- P10-3179: inspection and relocation complete; verification pending (2/4 checkpoints; 50%).
