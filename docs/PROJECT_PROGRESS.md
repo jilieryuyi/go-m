@@ -2164,3 +2164,13 @@ Added the missing package-level iterator close-attempt probe helper used by `val
 ### P10-3188 — iterator close probe symbol (2026-12-25)
 
 Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted` and updated its caller (`508ea2447cc0917cb6ea03243c51d054f674a6ba`). Latest `main` source re-fetched and checked; build/test verification pending. CI ignored.
+
+
+### P10-3189 — reconcile iterator close-probe compile diagnostic with current main (2026-12-25)
+
+- [x] Re-fetch the current `main` source for `runtime/table_iterator.go` (blob `bed9e9c584336a89324480ba81a7948c0c42e9cf`). The reported call at line 475 is `hasTableIteratorCloseAttempted(it.inner)`.
+- [x] Confirm the same file defines `hasTableIteratorCloseAttempted(TableRowIterator)` at line 663 and its interface assertion targets the existing `tableIteratorCloseAttempted() bool` method. Go permits a package-level function to be declared after its call site; this source does not contain the reported undefined symbol at current main.
+- [x] Cross-check the adjacent TransformRows helper independently: `runtime/table_transform_rows.go` defines `tableIteratorCloseAlreadyAttempted` and its call site uses that exact name; it is not the missing declaration behind the line-475 diagnostic.
+- [ ] Obtain the exact failing commit/SHA and complete compiler diagnostic if the same error recurs; compare that blob with current main before editing. Do not add duplicate helpers or rename symbols speculatively.
+- [ ] Run `gofmt`, compile `./runtime`, and execute the supplied full Go test command against exact current main locally. Local Go execution is unavailable in this GitHub-only session; CI results are explicitly ignored.
+- Status: source reconciliation 3/3 (100%); exact-SHA local compile/test verification 0/2 (0%). No source change is justified by the current fetched blobs; no passing build/test is claimed.
