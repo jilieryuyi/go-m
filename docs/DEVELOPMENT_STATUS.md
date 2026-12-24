@@ -3666,3 +3666,10 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Corrected `TestStreamJoinProbeCandidateRetriesWithoutSkippingCandidate`: the right list generator returned the same matching item for every index after its first transient failure, making it infinite. The left list was finite, so equality correctly returned unequal at the length boundary; this was a fixture defect, not a skipped Join candidate. The generator now returns the matching value at index 0 after retry and EOF at index 1.
 - Reused `runtime/table_join_stream_test.go`; no production changes and no new test file. Go tests, gofmt, vet and race were not executed in this GitHub-only session; no pass claimed. CI ignored.
 - Test commit: 5017f5a9aede6df7b945c302e186482c68c77a27; plan commit: 88657c69156e415d30fc2cf9b330f951dc1004ad. Verification pending.
+
+
+## 2026-12-24 — P10-3084 Join pre-publish cancellation
+
+- Fixed `joinRemainingFieldsWithContext` to copy fields from an already-materialized immutable record without requiring a live host context. A sibling lazy callback may cancel while returning a valid value; Join can now finish constructing and retain the output row, then its existing cancellation checkpoint prevents publication/candidate commit. Non-materialized/lazy records still use context-aware field evaluation.
+- Production commit: a41f26c5a3f6e6f4cecc65e330fc2a356507e47b; plan commit: cc79f784944d04767245b5ee6dd7b2e24855f70a. No new test file and no weakened assertion.
+- Targeted test, adjacent tests, package tests, gofmt, vet and race were not executed in this GitHub-only session; verification pending. CI ignored.
