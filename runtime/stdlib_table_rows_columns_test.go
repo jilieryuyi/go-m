@@ -1041,10 +1041,12 @@ func TestTableToListMaterializedSourceUsesExactRetainedCapacity(t *testing.T) {
 
 
 func TestTableToListLazySourceBudgetsActualRetainedCapacity(t *testing.T) {
+	// The default ToList combiner joins text values; keep this capacity
+	// fixture focused on lazy retained storage rather than numeric coercion.
 	rows := []Value{
-		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
-		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
-		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}),
+		mustRecord(t, RecordField{Name: "id", Value: TextValue("1")}),
+		mustRecord(t, RecordField{Name: "id", Value: TextValue("2")}),
+		mustRecord(t, RecordField{Name: "id", Value: TextValue("3")}),
 	}
 	iterator := &conversionErrorIterator{rows: rows}
 	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
