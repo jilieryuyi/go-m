@@ -734,13 +734,16 @@ func TestRecordFromListChargesRetainedFieldAndThunkStorage(t *testing.T) {
 	if got := limited.BytesConsumed(); got != 0 {
 		t.Fatalf("rejected FromList consumed %d bytes, want 0", got)
 	}
-	allowed := NewEvaluationContextWithLimits(nil, 10, 144)
+	// FromList also materializes the one-element name list through
+	// ListWithContext, which owns a Value-sized temporary slot (384 bytes).
+	// The operation's retained field/index/thunk reservation is 144 bytes.
+	allowed := NewEvaluationContextWithLimits(nil, 10, 528)
 	result, err := recordFromList(args, allowed)
 	if err != nil {
 		t.Fatalf("exact-budget FromList: %v", err)
 	}
-	if got := allowed.BytesConsumed(); got != 144 {
-		t.Fatalf("FromList consumed %d bytes, want 144", got)
+	if got := allowed.BytesConsumed(); got != 528 {
+		t.Fatalf("FromList consumed %d bytes, want 528", got)
 	}
 	if value, found, fieldErr := result.FieldWithContext("a", NewEvaluationContext()); fieldErr != nil || !found || value.String() != "7" {
 		t.Fatalf("FromList field = %v found=%v err=%v", value, found, fieldErr)
