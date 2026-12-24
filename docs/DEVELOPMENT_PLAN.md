@@ -6205,3 +6205,12 @@
 - [x] No production changes and no new test file. Test commit: `5e038cbec1be13dd476bc99956ac0ab2c4693aec`.
 - [ ] Run the focused test and neighboring suspended-fallback/Join output reservation Close tests, then Runtime package tests. CI ignored.
 - Status: fixture diagnosis 1/1 (100%); correction 1/1 (100%); Go verification 0/3. Go tests, gofmt, vet, and race checks were not executed in this GitHub-only editing session.
+
+
+## P10-3078 — Preserve successful lazy build-key callback results across cancellation (2026-12-24)
+
+- [x] Trace the retry: the build-key path uses `ForceWithCallbackCompletion`, but the thunk publication gate still rejected its successful direct callback result when the host context had been canceled. The thunk returned `context.Canceled` while remaining pending, so rebuilding the unpublished index invoked the same user callback a second time.
+- [x] Honor the explicit `commitCallbackResult` contract at the thunk publication mutex: successful direct callback results are memoized even when that callback canceled its host context. Ordinary thunks retain the cancellation/epoch guard; nested thunk work still observes its own context. Updated the adjacent implementation comment.
+- [x] Production fix in `runtime/thunk.go`; no new files. Commits: `290b59202f1e307550b27a72d2c6b139b4f84674`, `802dcb3af3934216cecdf7c7ac29f706c40839d2`.
+- [ ] Run the focused build-cancel retry test, related thunk callback-completion/cancellation tests, and Runtime package tests. CI ignored.
+- Status: diagnosis 1/1 (100%); production correction 1/1 (100%); Go verification 0/3. Go tests, gofmt, vet, and race checks were not executed in this GitHub-only editing session.
