@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"sync/atomic"
 	"testing"
-	"unsafe"
 
 	"github.com/jilieryuyi/go-m/parser"
 )
