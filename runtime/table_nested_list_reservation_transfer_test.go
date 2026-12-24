@@ -190,11 +190,40 @@ func TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations(t *testing.T) {
 		t.Fatalf("generator calls before early Close=%d, want 1 (do not prefetch the next item)", generatorCalls)
 	}
 
+	// Capture each validating wrapper that can own a 40-byte-per-column
+	// schema lookup reservation. The outer chain is deliberately nested:
+	// expanded-list validator -> ExpandList -> expanded-table validator ->
+	// ExpandTable -> nested/outer source validators.
+	outerValidation, ok := cursor.(*validatingTableIterator)
+	if !ok { t.Fatalf("expanded-list cursor type=%T, want validatingTableIterator", cursor) }
+	expandList, ok := outerValidation.inner.(*expandListColumnIterator)
+	if !ok { t.Fatalf("expanded-list inner type=%T, want expandListColumnIterator", outerValidation.inner) }
+	expandedTableValidation, ok := expandList.inner.(*validatingTableIterator)
+	if !ok { t.Fatalf("expanded-table validator type=%T, want validatingTableIterator", expandList.inner) }
+	expandTable, ok := expandedTableValidation.inner.(*expandTableColumnIterator)
+	if !ok { t.Fatalf("ExpandTable inner type=%T, want expandTableColumnIterator", expandedTableValidation.inner) }
+	nestedValidation, nestedOK := expandTable.nested.(*validatingTableIterator)
+	outerSourceValidation, sourceOK := expandTable.outer.(*validatingTableIterator)
+
 	if err := cursor.Close(); err != nil {
 		t.Fatalf("early Close: %v", err)
 	}
 	if err := cursor.Close(); err != nil {
 		t.Fatalf("repeated Close: %v", err)
+	}
+	for name, validation := range map[string]*validatingTableIterator{
+		"expanded-list": outerValidation,
+		"expanded-table": expandedTableValidation,
+	} {
+		if validation.indexReservation != nil {
+			t.Errorf("%s validator retained schema index reservation after Close", name)
+		}
+	}
+	if nestedOK && nestedValidation.indexReservation != nil {
+		t.Errorf("nested-table validator retained schema index reservation after Close")
+	}
+	if sourceOK && outerSourceValidation.indexReservation != nil {
+		t.Errorf("outer-source validator retained schema index reservation after Close")
 	}
 	const emittedRowBytes int64 = 24 + 2*24
 	if got := ctx.BytesConsumed(); got != emittedRowBytes {
