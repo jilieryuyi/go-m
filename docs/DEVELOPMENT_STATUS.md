@@ -3959,3 +3959,12 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Test commit: `1d1305727fe1437ba57236cf54b3366b6e353191`. Plan commit: `8d75cbbb12ee73d8ae6f0fdf75eef2061ca2023e`.
 - No production code changed; reused the existing lifecycle test. Local Go execution, gofmt, vet and race checks remain unavailable; no test pass is claimed. CI ignored.
 - P10-3117: diagnosis and assertion correction complete; exact-HEAD execution verification pending (2/6 checkpoints).
+
+
+## 2026-12-25 — P10-3118 FillUp reverse-scratch budget test calibration
+
+- Failure: `TestTableFillUpReverseScratchBudgetTransfersOnRetry` expected the source iterator to be closed before a reverse-scratch budget failure, but its 250-byte context limit could fail earlier while reserving the retained row/capacity/carry state. Thus EOF was not reached and source cleanup had not run.
+- Changed the test's small context limit from 250 to 300 bytes so buffering and carry-state reservations fit, while the subsequent reverse scratch reservation remains over budget. This preserves the test's intended cleanup/retry coverage and changes no production code.
+- Test commit: `bc5e61d81c6e2310334ea4092c7cfafcbf36e6be`; plan commit: `920773763b1ad6a05a87fdbf0f64dcf79db3b535`.
+- Local Go test/gofmt/vet/race execution is unavailable; no passing result is claimed. CI ignored.
+- P10-3118: diagnosis and test calibration complete; exact-HEAD verification pending.
