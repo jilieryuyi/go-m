@@ -1263,8 +1263,8 @@ func TestMetadataAndDeclaredTypeCoexistAcrossReplacement(t *testing.T) {
 		t.Run(source, func(t *testing.T) {
 			value := evalTypeLibrary(t, source)
 			metadata, found := value.Metadata()
-			if !found || metadata.String() != `[Origin = "host"]` {
-				t.Fatalf("metadata = %v, found=%v", metadata, found)
+			if !found || materializedDiagnostic(t, metadata) != `[Origin = "host"]` {
+				t.Fatalf("metadata = %v, found=%v", materializedDiagnostic(t, metadata), found)
 			}
 			declared, found := value.DeclaredType()
 			if !found || declared.String() != "number" {
