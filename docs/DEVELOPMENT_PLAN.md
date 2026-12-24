@@ -5625,3 +5625,13 @@
 - [ ] Execute `TestNestedJoinReleasesInvocationLocalIndexAfterSuccess`, NestedJoin initialization/retry tests, and nested payload lazy-validation regressions.
 - [ ] Execute Runtime package tests; ignore CI results.
 - Status: root-cause analysis 1/1 (100%); constructor accounting correction 1/1 (100%); deferred validation preservation 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session, so no pass is claimed.
+
+
+# P10-3014 — Reconstruct nullable primitive schema for legacy NestedJoin inputs (2026-12-24)
+
+- [x] Trace `TestNestedJoinRightOuterEmptyInputBoundaries`: `NewTable` accepts legacy columns with only `TypeName`; `nullableJoinColumns` added the nullable suffix but left `Type` nil, so right-outer outputs exposed inconsistent legacy and structural schema metadata.
+- [x] Reconstruct structural semantic types for recognized primitive M type names before applying nullable widening; preserve descriptive-only behavior for unknown/complex legacy type spellings.
+- [x] Keep the regression in `runtime/stdlib_table_nested_join_metadata_test.go` and assert both synthesized left columns retain structural nullable types and Required field semantics; no new test file.
+- [ ] Execute `TestNestedJoinRightOuterEmptyInputBoundaries` and adjacent NestedJoin nullable-schema tests.
+- [ ] Execute Runtime package tests; ignore CI results.
+- Status: root-cause analysis 1/1 (100%); structural metadata recovery 1/1 (100%); regression coverage 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session, so no pass is claimed.
