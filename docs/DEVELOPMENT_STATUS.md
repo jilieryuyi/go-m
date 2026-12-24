@@ -3652,3 +3652,10 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Corrected `TestStreamJoinPreservesCompletedSourceDiagnosticAcrossStaggeredEqualityAndOutputRetries`: the Equality reservation and pending output reservation had shared one EvaluationContext, allowing the output refund to consume the Equality charge and masking the intended output refund failure. The test now uses independent ledgers, injects/restores the output deficit only on the output context, and verifies both ledgers independently reach zero.
 - Reused the existing `runtime/table_join_reservation_close_retry_test.go`; no production change and no new test file. Go tests, gofmt, vet and race were not executed in this GitHub-only session; no pass claimed. CI ignored.
 - Test commit: 09a6c399a59ea94eaecea336c49ba64c62e94804; plan commit: 63d6ae226c5f42f02d71c52751be909a2fe7572e. Verification pending.
+
+
+## 2026-12-24 — P10-3082 probe-cache rollback retry fixture
+
+- Corrected `TestStreamJoinProbeCacheRollbackRefundRetriesBeforeReplacement`: the retry path had reached hash-key extraction with no `currentLeft` row, although the test's subject is reservation rollback/replacement. The fixture now selects `JoinStrategyNestedLoop`, exercising cache allocation directly; existing ownership and byte-accounting assertions are retained.
+- Reused `runtime/table_join_stream_test.go`; no production changes and no new test file. Go tests, gofmt, vet and race were not executed in this GitHub-only session; no pass claimed. CI ignored.
+- Test commit: daa84cc1caf479f41e0ebf0b5be2e1b911ddb17c; plan commit: f6cea0839107108a36d97c97994a22ed47070564. Verification pending.
