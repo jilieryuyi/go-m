@@ -5890,3 +5890,12 @@
 - [x] Keep the exact-budget and one-byte-short regression in the existing `runtime/stdlib_record_shape_test.go`; no new test file.
 - [ ] Run `TestRecordShapeNameSnapshotReservesBeforeMaterialization`, the focused Record shape tests, and Runtime package tests. Ignore CI results.
 - Status: failure diagnosis 1/1 (100%); direct indexed snapshot implementation 1/1 (100%); test organization 1/1 (100%); focused/package verification 0/3. GitHub editing does not execute Go tests; no pass is claimed. Implementation committed on `main` as `2570c85f263ebabbc425e2439108ea468a732b1d`.
+
+
+## P10-3044 — Record.ToTable row workspace reservation multiplier (2026-12-24)
+
+- [x] Trace `TestRecordToTableReservesRowBeforeForcingLazyField`: the row reservation helper accepts count/bytes-per-item pairs. The implementation passed `(2, 176)`, charging 352 bytes, although 176 bytes is already the complete combined workspace for the two-field Name/Value row and its lookup index.
+- [x] Change the reservation to `(1, 176)`, admitting the complete row workspace atomically before forcing the lazy source field. Preserve the existing under-budget no-force/retry regression and its exact 176-byte boundary.
+- [x] Keep coverage in the existing `runtime/stdlib_record_test.go`; no new test file.
+- [ ] Run `TestRecordToTableReservesRowBeforeForcingLazyField`, adjacent Record.ToTable ownership/budget tests, and Runtime package tests. Ignore CI results.
+- Status: failure diagnosis 1/1 (100%); reservation multiplier correction 1/1 (100%); test organization 1/1 (100%); focused/package verification 0/3. Go tests were not executed in this GitHub editing session; no pass is claimed. Fix committed on `main` as `3cb9b248b792475ace6b799943cb481405f0cf38`.
