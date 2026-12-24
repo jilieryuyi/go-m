@@ -8077,3 +8077,12 @@
 - [ ] 在最新 main 分别运行 `TestJoinLazyPreservesDeclaredSchemaForZeroRowInputs` 与 `TestImpactSubgraphForNodesBatchesChangedSources`，再运行 Join schema 和 lineage indexed-subgraph 邻近回归。
 - [ ] 根据完整专项输出处理剩余真实失败；通过后运行 Runtime 与完整非 CI Go 测试。CI 结果忽略。
 - Status: 4/6 checkpoints complete (67%). 两处均为测试期望/fixture 与既有 schema/graph contract 不一致；本轮只修正测试，不修改生产代码。当前 GitHub-only 环境未执行 gofmt 或 Go 测试，不声称通过。
+
+
+### P10-3306 follow-up — static contract review（2026-12-25）
+
+- [x] 静态核对 `nullableJoinColumns`：对已有 `semantic.TypeNullable` 不重复嵌套包装；对外连接新增 nullable 时同步 `TypeName`，并将输出 `Optional` 置为 false。P10-3306 的 nullable 期望公式覆盖“输入预先 nullable”与“外连接补 null”两种来源。
+- [x] 静态核对 `TableLineageGraph.Validate`：完整图契约明确要求每个 root node 的 `Column == root.OutputName`；`subgraphForOutputsIndexed` 在返回前调用 `result.Validate()`。因此将 fixture root node Column 改为输出名是正确修复，不应放宽生产验证。
+- [x] 对照 `runtime/table_lineage_graph_subgraph_indexed_test.go` 现有有效 fixture，确认其 root node 同样使用与 OutputName 一致的 Column。
+- [ ] 仍需在 Go 环境执行 P10-3306 两个专项及邻近回归；静态审查不替代运行时验收。
+- Status: 5/7 checkpoints complete (71%). 当前未发现需要追加的生产代码修改；Go 测试/gofmt 尚未执行。CI 忽略。
