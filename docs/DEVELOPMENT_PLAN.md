@@ -7323,3 +7323,12 @@
 - [ ] Add a companion assertion to the existing projection-context test that the source iterator factory remains unopened after adapter construction; then assert exact source + output schema reservation ownership without materializing rows.
 - [ ] Continue P10-3212 by adding temporary diagnostic assertions to the existing composition test (row field names/count, row representation, canonicality) only after local execution is available; do not change the Distinct constructor branch based on inference.
 - Status: adapter implementation audit 2/2 (100%); source fixture ownership audit 0/1; Distinct local reproduction 0/1; production fix 0/2; regression assertions 0/2; local focused verification 0/3; Runtime/full suite 0/2. CI ignored; no local tests executed or claimed passing.
+### P10-3215 sorted text assertion and latest failure triage (2026-12-25)
+
+- [x] Reconcile the latest TestGroupDistinctSortCompositionReleasesEachTemporaryWorkingSet failure: Value.String() intentionally returns a quoted diagnostic representation for KindText (via strconv.Quote), so comparing it to unquoted "a"/"b" is an invalid test assertion. The production sort output is consistent with the expected text value.
+- [x] Fix the existing assertion in runtime/table_pipeline_resource_composition_test.go to use Value.Text() and compare the underlying text, also checking the kind accessor succeeds.
+- [ ] Re-run the focused composition test locally; verify the next assertion/error rather than treating the static correction as a passing test.
+- [ ] Continue tracing the exact definitions and ownership contract for newBlockingOperatorLazyTable, blockingOperatorValidationBytes, and assertOnlyOutputTableBudget. Current supplied failures show the output-schema-only charges (96 B Rename, 48 B Select); do not infer that source validation must be retained without inspecting the fixture/helper.
+- [ ] Add explicit unopened-source assertions to the existing projection-context test only after confirming the fixture's iterator factory semantics; preserve row-validation reservations if the fixture actually opens/consumes rows.
+- [ ] Resume Distinct/Group local reproduction only when local Go execution is available; inspect canonicality and retained-row representation before modifying production paths.
+- Status: sorted text assertion corrected 1/1; focused local verification 0/1; projection helper ownership 0/1; Distinct local reproduction 0/1; production changes 0/2; Runtime/full suite 0/2. CI ignored; no local Go tests executed or claimed passing.
