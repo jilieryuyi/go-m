@@ -43,13 +43,6 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 	}
 	// A previous call may have failed to refund its temporary working set.
 	// Retry that exact owner before admitting another row or allocating a new one.
-	if it.pendingResultReservation != nil {
-		if err := it.pendingResultReservation.Release(); err != nil {
-			it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, fmt.Errorf("Table.TransformColumns pending output record release: %w", err))
-		} else {
-			it.pendingResultReservation = nil
-		}
-	}
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
 			return Value{}, false, fmt.Errorf("%w: Table.TransformColumns row %d working set cleanup retry: %w", ErrTableWorkingSetCleanup, it.index, err)
@@ -329,6 +322,13 @@ func (it *transformColumnsTableIterator) Close() error {
 		it.operations = nil
 		it.defaultTransform = Value{}
 		it.missingNames = nil
+	}
+	if it.pendingResultReservation != nil {
+		if err := it.pendingResultReservation.Release(); err != nil {
+			it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, fmt.Errorf("Table.TransformColumns pending output record release: %w", err))
+		} else {
+			it.pendingResultReservation = nil
+		}
 	}
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
