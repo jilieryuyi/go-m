@@ -4550,3 +4550,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - The adapter now retains a child while cleanup remains pending. A subsequent terminal list read retries Close without reopening or advancing the source; the original terminal diagnostic remains stable after successful cleanup.
 - Added `TestTableColumnListRetriesChildCloseWhileCleanupPending` to the existing `runtime/table_column_list_lifecycle_test.go`; no new test file.
 - Production and regression changes are committed. Local gofmt and Go tests were not run; focused Table.ColumnValues/NestedTableList/ExpandListColumn tests remain required, followed by runtime and full non-CI tests. CI ignored.
+
+
+## 2026-12-25 continuation — P10-3271 transient read with pending child cleanup
+
+- Continued the Table.ColumnValues / NestedTableList handoff audit and found a second deterministic state-machine issue in tableColumnListState.fail.
+- If child Next returned a retryable error but the subsequent Close failed while cleanup remained pending, the adapter previously remained readable because the combined error still matched the transient-error classifier. A later request could call Next again on a child that was still being torn down.
+- Fixed the transition: when Close leaves the child attached, the adapter becomes terminal and subsequent reads retry only Close. The source is neither reopened nor advanced. If Close completed and detached the child, the existing transient cached-prefix replay behavior remains.
+- Added TestTableColumnListDoesNotResumeReadWhileChildCleanupPending to the existing runtime/table_column_list_lifecycle_test.go. No new test file.
+- Regression source and production fix committed. Local gofmt and Go tests remain unrun; focused, runtime, and full non-CI verification are still required. CI ignored.
