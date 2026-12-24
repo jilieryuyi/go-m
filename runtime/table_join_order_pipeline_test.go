@@ -310,7 +310,7 @@ func TestBuildInnerJoinPipelineDifferentOrdersProduceEquivalentRows(t *testing.T
 	tables := []*Table{
 		makeTable([]string{"a_b","a_c"}, [][]int64{{1,10},{2,20},{3,30}}),
 		makeTable([]string{"b_a","b_c"}, [][]int64{{1,10},{2,99},{3,30},{4,40}}),
-		makeTable([]string{"c_a","c_b"}, [][]int64{{10,1},{20,2},{30,3},{40,4}}),
+		makeTable([]string{"c_a","c_b"}, [][]int64{{10,10},{20,2},{30,30},{40,4}}),
 	}
 	relations := []JoinOrderRelation{{Name:"A"},{Name:"B"},{Name:"C"}}
 	predicates := []JoinOrderPredicate{
