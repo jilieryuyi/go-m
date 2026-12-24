@@ -4349,3 +4349,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Iterator-backed `RenameColumnsWithContext` now materializes the input after admitting its schema, releases the initial schema staging token, applies the eager rename implementation, and releases the temporary input snapshot reservation. The output therefore retains its normalized row-validation charges, consistent with the eager snapshot adapter contract. Commit: `b632a9e722c631ff4aa3f0f9d1478d3e9b8efdf1`.
 - The latest supplied SelectColumns and ReorderColumns diagnostics need reproduction against the current `main`: current SelectColumns already materializes before projecting, and current ReorderColumns reads known-length lists by indexed access rather than full ListWithContext materialization.
 - Verification: not run locally. Focused tests 0/3, runtime package 0/1, full suite 0/1. CI ignored.
+
+
+### P10-3205 — lazy column adapter semantics and row budgets (2026-12-25)
+
+- Iterator-backed `RenameColumnsWithContext` and `SelectColumnsWithContext` now remain lazy and charge the output schema before returning. Rename delegates to the lazy rename adapter; Select delegates to lazy projection. Zero-column Select defers its error until row consumption, so an empty lazy source remains valid.
+- Eager context-aware RenameColumns, RemoveColumns, and SelectColumns now consume one caller row-budget unit per copied row.
+- Commit: `c5e6c6c999f6eb06eec1f56c7a63481829529e77`.
+- Verification not run locally. Focused tests 0/3, runtime package 0/1, full suite 0/1. CI ignored.
