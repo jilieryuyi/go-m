@@ -289,7 +289,20 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 	// The probe-key cache is retained across transient failures just like the
 	// output/equality cursors. When a caller retries with another context, move
 	// its budget ownership before reusing the cached Values or ready flags.
-	if it.fallbackLeftKeyValuesReservation != nil {
+	// A newly allocated cache has no retained probe values yet. Keep its
+	// original reservation owner while the first comparison populates slots;
+	// transfer ownership only when a retry is about to reuse a completed
+	// prefix. This avoids moving the charge away from the context that paid
+	// for the cache during an initial, potentially transient field lookup.
+	cacheHasRetainedValues := false
+	for _, ready := range it.fallbackLeftKeyValueReady {
+		if ready {
+			cacheHasRetainedValues = true
+			break
+		}
+	}
+	if cacheHasRetainedValues && it.fallbackLeftKeyValuesReservation != nil &&
+		it.fallbackLeftKeyValuesReservation.Context() != context {
 		if err := it.fallbackLeftKeyValuesReservation.Transfer(context); err != nil {
 			return false, err
 		}
