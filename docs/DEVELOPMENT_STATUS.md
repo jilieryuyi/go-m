@@ -3950,3 +3950,12 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Production commit: `99ff01fc2be4bba105ced21e9adb57ba6d379b9f`. Plan commit: `885690801229eaad45f9e3eafde53e4b93137f7f`.
 - Reused the existing regression in `runtime/table_fill_up_test.go`; no new test file and no weakened assertions. Local Go execution, gofmt, vet and race checks remain unavailable; no test pass is claimed. CI ignored.
 - P10-3116: diagnosis, production correction and regression coverage complete; exact-HEAD execution verification pending (3/7 checkpoints).
+
+
+## 2026-12-25 — P10-3117 FillUp repeated-Close reservation assertion
+
+- Regression report: `TestTableFillUpCloseReleasesAllRetainedReservationsExactlyOnce` failed on its second 512-byte consume. The first 512-byte consume had already filled the test context's 512-byte budget, so expecting another identical consume to succeed contradicted the budget semantics; it did not indicate a production double-release.
+- Test correction in `runtime/table_fill_up_test.go`: after confirming all budget is available following the first Close, call Close again and assert that consuming one additional byte still fails with `ErrEvaluationByteLimit`. This proves repeated Close did not release the retained reservation a second time.
+- Test commit: `1d1305727fe1437ba57236cf54b3366b6e353191`. Plan commit: `8d75cbbb12ee73d8ae6f0fdf75eef2061ca2023e`.
+- No production code changed; reused the existing lifecycle test. Local Go execution, gofmt, vet and race checks remain unavailable; no test pass is claimed. CI ignored.
+- P10-3117: diagnosis and assertion correction complete; exact-HEAD execution verification pending (2/6 checkpoints).
