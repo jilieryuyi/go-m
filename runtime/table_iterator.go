@@ -576,6 +576,13 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 		if it.columnIndexes == nil {
 			reservation := newRetainedByteReservation(context)
 			if err := reservation.ReserveSchema(int64(len(it.columns)), "Table iterator schema lookup"); err != nil {
+				// A nested source validator may already own a schema cache from
+				// an earlier successful row. If this layer cannot admit its own
+				// index, release that nested transient cache so a fresh-context
+				// retry does not inherit an otherwise unreachable charge.
+				if cacheErr := it.releaseTransientCaches(); cacheErr != nil {
+					return Value{}, false, errors.Join(err, cacheErr)
+				}
 				return Value{}, false, err
 			}
 			// Attach ownership before building the index so even an invalid
