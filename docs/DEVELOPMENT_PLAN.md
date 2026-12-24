@@ -5665,3 +5665,13 @@
 - [ ] Execute `TestNestedTableListReservationsFollowContextsAndReleaseOnClose` and `TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations`.
 - [ ] Execute adjacent nested expansion lifecycle, cancellation, context-transfer, and cleanup-retry tests; then Runtime package tests. Ignore CI results.
 - Status: root-cause analysis 1/1 (100%); owned-row publication/release path 1/1 (100%); nested expansion integration 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session, so no pass is claimed.
+
+
+# P10-3018 — Nested List.TransformMany intermediate row budgets (2026-12-24)
+
+- [x] Trace the nested adapter failure: each TransformMany stage charged its source/collection cursor rows before the final result callback, so a one-row budget could be exhausted by intermediate rows before producing the first output.
+- [x] Add an explicit ListIterator read mode for adapter-owned intermediate cursors that preserves evaluation, cancellation, memoization, and retry semantics while suppressing only that cursor's row charge.
+- [x] Use the uncharged cursor mode for TransformMany source and collection iterators. Published outputs remain budgeted by the enclosing consumer, and explicit callback work (such as Retry) continues to consume rows normally.
+- [ ] Execute `TestNestedTransformManyResumesAcrossBothAdapters` and adjacent TransformMany cancellation/retry/budget tests.
+- [ ] Execute the Runtime package tests. Ignore CI results.
+- Status: root-cause analysis 1/1 (100%); iterator mode 1/1 (100%); TransformMany integration 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session; no pass is claimed.
