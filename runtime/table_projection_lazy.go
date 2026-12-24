@@ -324,5 +324,8 @@ func (t *Table) RenameColumnsLazy(renames [][2]string) (*Table, error) {
 		}
 	}
 	result.columnLineage = cloneColumnLineage(result.columnLineage)
+	result.planOperation = "RenameColumns"
+	result.planDetails = fmt.Sprintf("renames=%v", renames)
+	result.planSourceNodes = []TablePlanNode{t.Plan()}
 	return result, nil
 }
