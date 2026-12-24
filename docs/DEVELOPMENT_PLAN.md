@@ -7052,3 +7052,12 @@
 - [x] Strengthen the existing retry fixture to count `Close` calls and assert the underlying source is closed exactly once after EOF, not merely that its closed flag became true. Keep the regression in `runtime/table_iterator_test.go` to avoid another test file.
 - [ ] Run `TestLastNResumesSourceAfterTransientReadError`, the LastN budget regression, adjacent iterator lifecycle tests, and `go test ./... -json -timeout=300s` locally against exact `main` HEAD. Ignore CI results.
 - Status: stale test-name reconciliation 1/1 (100%); source retry/EOF cleanup static trace and close-count regression 3/3 (100%); exact-HEAD Go verification 0/4. No production change is justified by the current source trace; no test pass is claimed.
+
+
+## P10-3184 — Fix three Join regression failures from latest full test run (2026-12-25)
+
+- [x] Fix TestCollectTableJoinStatisticsDeltaUsesActualInsertedAndDeletedRows: build the baseline snapshot with CollectTableJoinStatistics from actual rows instead of hand-written display strings. Delta tokens are canonical encoded row-key tokens (for example, scalar text A is stored as t1:A), so the previous synthetic fixture was not a valid collector-produced snapshot. Keep the existing delta fixture for unit tests that intentionally exercise manually supplied maps.
+- [x] Fix TestRightTailJoinKindsReleaseRowsAndSnapshot: the right-semi case emits its matched row before it has visited the later unmatched build row. Advance once more to EOF before asserting all tail rows and retained snapshot state have been committed; this tests the stated after-all-rows-committed boundary rather than after only the emitted row.
+- [x] Fix TestTableNestedJoinKindsAndExpansion: FullOuter NestedJoin now uses the same synthetic all-NULL nested row for an unmatched left row as LeftOuter. Without it, ExpandTableColumn drops that left row because its nested table is empty, causing the full-outer expansion to omit one row.
+- [ ] Run the three reported focused tests and go test ./... -json -timeout=300s locally against exact main HEAD; ignore CI results.
+- Status: source/test corrections 3/3 (100%); exact-HEAD local Go verification 0/4. No local test pass is claimed.
