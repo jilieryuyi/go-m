@@ -634,7 +634,7 @@ func (it *streamJoinIterator) prepareLeftKey(ctx *EvaluationContext) error {
 		it.leftKeyPending = false
 		return nil
 	}
-	key, canHash, err := tableRowKeyWithCancellationDeferral(it.currentLeft, it.leftKeys, ctx)
+	key, canHash, err := tableRowKeyWithCallbackCompletion(it.currentLeft, it.leftKeys, ctx)
 	if err != nil {
 		return fmt.Errorf("Table.Join left row %d: %w", it.leftIndex-1, err)
 	}
