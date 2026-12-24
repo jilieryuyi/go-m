@@ -1132,6 +1132,40 @@ func (v Value) FieldsWithContext(context *EvaluationContext) ([]RecordField, err
 }
 
 // FieldWithContext evaluates only the requested field of a record.
+// fieldsWithContextCommitCallbackResults materializes lazy fields while
+// retaining each successful field callback result if that callback cancels
+// the consumer. Resumable operators can retry the remaining fields without
+// repeating already completed user callbacks.
+func (v Value) fieldsWithContextCommitCallbackResults(context *EvaluationContext) ([]RecordField, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return nil, err
+	}
+	if v.kind == KindEmbeddedDocument {
+		if v.embeddedDocument == nil || v.embeddedDocument.document == nil {
+			return nil, ErrInvalidEmbeddedDocument
+		}
+		return v.embeddedDocument.document.exports.fieldsWithContextCommitCallbackResults(context)
+	}
+	if v.kind != KindRecord {
+		return nil, ErrTypeMismatch
+	}
+	if v.lazyFields == nil {
+		return append([]RecordField(nil), v.record...), nil
+	}
+	fields := make([]RecordField, len(v.lazyFields))
+	for i, field := range v.lazyFields {
+		value, err := field.Thunk.ForceWithCallbackCompletion(context)
+		if err != nil {
+			return nil, err
+		}
+		fields[i] = RecordField{Name: field.Name, Value: value}
+	}
+	return fields, nil
+}
+
 func (v Value) FieldWithContext(name string, context *EvaluationContext) (Value, bool, error) {
 	return v.fieldWithContext(name, context, false)
 }
