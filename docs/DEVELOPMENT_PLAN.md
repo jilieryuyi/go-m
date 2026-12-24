@@ -6952,3 +6952,12 @@
 - [x] Preserve Close-time release of both iterator-owned schema and pending-row reservations.
 - [ ] Run TestValidatingIteratorNormalizesBeforeChargingPublishedRow, TestValidatingIteratorRetriesRejectedPendingRowTransfer, related validating-iterator reservation tests, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
 - Status: reservation ownership distinction 1/1 (100%); transfer-path correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3173 — Equality nested cursor Close panic must bypass cleanup probe (2026-12-25)
+
+- [x] Trace `TestValueEqualityCloseDetachesPanickingNestedCursor`: Equality delegates to `retainTableIteratorAfterCloseFailure`, which unconditionally queried the optional `tableIteratorCleanupPending` callback after recovering a Close panic. The test cursor intentionally panics in that probe, producing the observed `Close=1 probe=1` instead of `1/0`.
+- [x] Update `runtime/table_iterator.go`: recognize the typed `tableIteratorClosePanicError` before consulting optional cleanup state and immediately classify the child as completed/detachable. A panicking Close is a one-shot historical diagnostic; invoking another method on the same cursor is unsafe and unnecessary.
+- [x] Reuse the existing regression in `runtime/evaluator_value_equality_staggered_cleanup_test.go`; preserve the exact one-Close/zero-probe assertion, peer retry behavior, and retained-reservation ownership checks. No new test file and no weakened assertion.
+- [ ] Run the focused Equality panic regression, adjacent Equality nested cleanup/retry tests, iterator Close-panic tests, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
+- Status: root-cause diagnosis 1/1 (100%); shared cleanup-policy correction 1/1 (100%); existing regression contract reviewed 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
