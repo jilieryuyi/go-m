@@ -51,12 +51,15 @@ func TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets(t *testing.
 	if err != nil { t.Fatalf("ExpandListColumn: %v", err) }
 	expanded, ok := expandedValue.Table()
 	if !ok { t.Fatal("ExpandListColumn did not return a table") }
+	t.Logf("after ExpandListColumn construction: bytes=%d rows=%d", ctx.BytesConsumed(), ctx.RowsConsumed())
 	unpivoted, err := expanded.UnpivotLazy([]string{"items"}, "attribute", "value", false)
 	if err != nil { t.Fatalf("Unpivot: %v", err) }
+	t.Logf("after Unpivot construction: bytes=%d rows=%d", ctx.BytesConsumed(), ctx.RowsConsumed())
 	combinedValue, err := tableCombine([]Value{ListValue(TableValue(unpivoted), TableValue(unpivoted))}, ctx)
 	if err != nil { t.Fatalf("Combine: %v", err) }
 	combined, ok := combinedValue.Table()
 	if !ok { t.Fatal("Combine did not return a table") }
+	t.Logf("after Combine construction: bytes=%d rows=%d", ctx.BytesConsumed(), ctx.RowsConsumed())
 	iterator, err := combined.Iterate()
 	if err != nil { t.Fatal(err) }
 	rows := 0
@@ -67,6 +70,7 @@ func TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets(t *testing.
 		rows++
 	}
 	if rows != 4 { t.Fatalf("composed row count=%d, want 4", rows) }
+	t.Logf("after composed pipeline EOF: bytes=%d rows=%d", ctx.BytesConsumed(), ctx.RowsConsumed())
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("temporary bytes after composed pipeline EOF=%d, want 0", got)
 	}
