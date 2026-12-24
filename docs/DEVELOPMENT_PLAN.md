@@ -5724,3 +5724,11 @@
 - [x] Keep the regression in `runtime/table_project_filter_working_set_retry_test.go`; no new test file. Do not change FilterProject's distinct retry contract.
 - [ ] Execute `TestProjectFilterCloseRetriesFailedWorkingSetCleanup`, adjacent ProjectFilter/FilterProject working-set cleanup and repeated-Close tests, and Runtime package tests. Ignore CI results.
 - Status: root-cause analysis 1/1 (100%); production fix 1/1 (100%); existing regression retained 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session; no pass is claimed.
+
+## P10-3025 — Ready-index failed-descendant regression uses claimed root (2026-12-24)
+
+- [x] Trace `TestReadyIndexRemovesFailedDescendants`: ready tasks are intentionally selected in lexical PlanNodeID order, but the fixture named the independent task `independent`, which sorts before `root`. The test claimed that task, then attempted to complete the still-ready root and correctly received a state-transition error.
+- [x] Rename fixture IDs to `a-root`, `b-child`, and `z-independent`; explicitly assert the claimed task is `a-root` before failing it. This preserves the scheduler's lexical ordering contract and makes the test exercise descendant removal rather than an invalid completion.
+- [x] Keep the regression in `runtime/table_incremental_execution_ready_index_test.go`; no production change and no new test file.
+- [ ] Execute `TestReadyIndexRemovesFailedDescendants`, related Ready-index ordering/failure propagation tests, and Runtime package tests. Ignore CI results.
+- Status: root-cause analysis 1/1 (100%); regression fixture correction 1/1 (100%); existing test organization retained 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session; no pass is claimed.
