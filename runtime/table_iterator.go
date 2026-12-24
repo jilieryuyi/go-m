@@ -567,8 +567,14 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 		row = it.pendingRow
 	} else {
 		if err := context.HostContext().Err(); err != nil {
-			// Cancellation belongs to this caller; the iterator remains reusable.
-			return Value{}, false, err
+			// A context canceled before the first source read has no checkpoint
+			// to preserve. Close the already-open pipeline so every child cursor
+			// releases its resources. Once a child or this wrapper owns retryable
+			// work, cancellation remains local to the caller.
+			if it.hasPendingRow || tableIteratorHasRetryableNextError(it.inner) {
+				return Value{}, false, err
+			}
+			return Value{}, false, it.finish(err)
 		}
 		// The child iterator owns completion of its callbacks and lazy fields.
 		// Deferring cancellation around its entire Next call would also commit
@@ -741,6 +747,55 @@ func (it *validatingTableIterator) tableIteratorStableTerminalError() error {
 }
 
 func tableIteratorStableTerminalError(iterator TableRowIterator) error {
+	if iterator == nil {
+		return nil
+	}
+	// Walk known operator wrappers instead of stopping at the first wrapper
+	// that lacks the optional diagnostic method. Their terminalErr may contain
+	// child Close failures as part of the propagated Next result; prefer the
+	// innermost source terminal so stats can separate those causes again.
+	switch it := iterator.(type) {
+	case *validatingTableIterator:
+		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+			return childErr
+		}
+		return it.terminalErr
+	case *windowTableIterator:
+		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+			return childErr
+		}
+		return it.terminalErr
+	case *filterTableIterator:
+		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+			return childErr
+		}
+		return it.terminalErr
+	case *transformTableIterator:
+		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+			return childErr
+		}
+		return it.terminalErr
+	case *projectFilterTableIterator:
+		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+			return childErr
+		}
+		return it.terminalErr
+	case *filterProjectTableIterator:
+		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+			return childErr
+		}
+		return it.terminalErr
+	case *fusedFilterTableIterator:
+		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+			return childErr
+		}
+		return it.terminalErr
+	case *lastNTableIterator:
+		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+			return childErr
+		}
+		return it.terminalErr
+	}
 	owner, ok := iterator.(interface{ tableIteratorStableTerminalError() error })
 	if !ok {
 		return nil
