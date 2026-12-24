@@ -1,3 +1,13 @@
+### P10-3258 NestedJoin nullable schema断言结构化与 Nested List 40-byte 归属继续定位 (2026-12-25)
+
+- [x] 复核最新失败报告中的 `optional text field metadata = ...`：该错误文案与当前 `main` 上 P10-3257 的断言文案不一致；报告中 `Type.Kind=0x4` 对应 `semantic.TypeNullable`。NestedJoin 实现明确对 LeftOuter/FullOuter 的右侧嵌套字段调用 `semantic.NullableType`，生产 schema 逻辑与报告展示的 Kind 一致。
+- [x] 将既有 `runtime/table_nested_join_zero_row_schema_test.go` 的 outer-join nullable 检查从整体 `Type.String()` 比较改为结构检查：必须是 `TypeNullable`、Item 非 nil 且 Item 等于原始 text 类型；其它 JoinKind 仍要求原始 text 类型；Optional=true 独立检查。这样失败信息能区分 nullable wrapper 与内部类型。
+- [x] 再次静态核对 Nested List Close 链：`ExpandList.Close` → expanded-table validating.Close → `ExpandTable.Close` → nested/outer Close；`validatingTableIterator.Close` 释放 index/pending/published row reservations，`releasePublishedRowReservation` 还递归释放直接 child 的 owned row reservation。
+- [x] 核对 ListIterator 的 generator 路径：`NextWithContextCommitCallbackResult` 使用 `listItemWithContextCommitCallbackResult`，generator cache 通过 `growUnbudgetedValueSlice` 增长，不会直接解释额外的 40-byte budget charge。
+- [ ] 40-byte 仍未归属到当前测试显式检查的四个 validating iterator token；下一步需要在既有测试中按 Close 链分段采样 `BytesConsumed`，并检查 ExpandTable 的 pendingNestedOwner/pendingOuterOwner/pendingSourceOwner 与 generator callback 状态，确定是未追踪 token 还是额外 callback/row charge。禁止按数值直接退款。
+- [ ] 同步本轮 main 后运行 `TestNestedJoinPreservesNestedRowSchemaForZeroRowInputs`、两个 NestedTableList reservation 专项，再执行 Runtime 与 `go test ./... -json -timeout=300s`；忽略 CI 结果。
+- Status: 4/6 checkpoints complete (67%); NestedJoin 测试断言已结构化并提交；Nested List 的 40-byte 根因仍未定位，未修改生产释放逻辑。
+
 ### P10-3257 NestedJoin 外连接嵌套字段可空类型与 Nested List 残留预算继续追踪 (2026-12-25)
 
 - [x] 根据 `TestNestedJoinPreservesNestedRowSchemaForZeroRowInputs/full_outer` 核对 `Table.NestedJoin` 的 schema 规则：LeftOuter/FullOuter 的嵌套右侧字段必须提升为 nullable，因为左侧未匹配行可对应空/合成 NULL 记录；字段的 `Optional` 属性仍独立保留。
