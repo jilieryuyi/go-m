@@ -153,6 +153,8 @@ func TestSharedLeaseClaimUsesIndexedExpiredThenReadyCandidates(t *testing.T) {
 	alpha := &run.snapshot.Tasks[run.taskIndex["alpha-expired"]]
 	run.setTaskStateLocked(run.taskIndex["alpha-expired"], TableIncrementalTaskRunning)
 	alpha.Attempt = 1
+	startedAt := now.Add(-2 * time.Minute)
+	alpha.StartedAt = &startedAt
 	alpha.LeaseOwner = "local-stale-worker"
 	alpha.LeaseToken = 1
 	expiredAt := now.Add(-time.Second)
