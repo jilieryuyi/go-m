@@ -312,7 +312,14 @@ func TestThreeNestedLocalGroupsRecoverFromPartialBudgetTransfer(t *testing.T) {
 	if innerValidator.indexReservation != nil {
 		innerSchemaBytes = innerValidator.indexReservation.Bytes()
 	}
-	schemaBytes := outerSchemaBytes + middleSchemaBytes + innerSchemaBytes
+	// The leaf source validator is below the innermost Group. It is not
+	// reached by the deliberately failing partial transfer, but its schema
+	// reservation is part of the origin baseline and moves on the full retry.
+	var sourceSchemaBytes int64
+	if sourceValidator, ok := inner.inner.(*validatingTableIterator); ok && sourceValidator.indexReservation != nil {
+		sourceSchemaBytes = sourceValidator.indexReservation.Bytes()
+	}
+	schemaBytes := outerSchemaBytes + middleSchemaBytes + innerSchemaBytes + sourceSchemaBytes
 	originBaseline := origin.BytesConsumed() - total - schemaBytes
 	if originBaseline < 0 {
 		t.Fatalf("origin total charge=%d is smaller than retained group/schema reservations=%d", origin.BytesConsumed(), total+schemaBytes)
@@ -341,7 +348,7 @@ func TestThreeNestedLocalGroupsRecoverFromPartialBudgetTransfer(t *testing.T) {
 	if got := partial.BytesConsumed(); got != partialBytes {
 		t.Fatalf("partial context charge=%d, want committed outer schema/group and middle schema charge %d", got, partialBytes)
 	}
-	originAfterPartial := originBaseline + (total - outerBytes) + innerSchemaBytes
+	originAfterPartial := originBaseline + (total - outerBytes) + innerSchemaBytes + sourceSchemaBytes
 	if got := origin.BytesConsumed(); got != originAfterPartial {
 		t.Fatalf("origin charge after partial transfer=%d, want baseline plus remaining inner group/schema charge %d", got, originAfterPartial)
 	}
