@@ -1463,7 +1463,8 @@ func nullableJoinColumns(columns []TableColumn) []TableColumn {
 		// Required even when the input-side field was Optional.
 		column.Optional = false
 		if column.Type != nil {
-			column.Type = typePointer(semantic.NullableType(*column.Type))
+			nullable := semantic.NullableType(*column.Type)
+			column.Type = &nullable
 			// Structural metadata is authoritative when present. This also
 			// repairs stale legacy names on already-nullable columns.
 			column.TypeName = column.Type.String()
