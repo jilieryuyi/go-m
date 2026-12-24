@@ -6797,3 +6797,12 @@
 - [x] Reuse `TestTableUnpivotReleasesWorkingSetAfterTransientFieldFailureAndCompletedRow` in `runtime/stdlib_table_unpivot_test.go`; no new test file and no changed assertion.
 - [ ] Run focused Unpivot working-set retry/release tests, related Unpivot tests, Runtime tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); production correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3154 — Table.Unpivot missing optional field regression assertion (2026-12-25)
+
+- [x] Diagnose that the implementation already omits the row whose selected optional field is absent/null; the remaining row contains the expected text value `present`.
+- [x] Correct the regression test to inspect text with `Value.Text()` rather than compare the diagnostic `Value.String()` representation, which intentionally quotes text values. The expected semantic value remains unchanged.
+- [x] Reuse `TestTableUnpivotTreatsMissingOptionalFieldsAsNull` in `runtime/stdlib_table_unpivot_test.go`; no new test file.
+- [ ] Run focused missing-optional Unpivot tests and related Unpivot tests, Runtime tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); test correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
