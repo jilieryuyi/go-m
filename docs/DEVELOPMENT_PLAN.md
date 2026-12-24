@@ -5764,3 +5764,11 @@
 - [x] Keep the regression adjacent to the other `Record.FromTable` cases in `runtime/stdlib_record_test.go`; no production change and no new test file.
 - [ ] Execute the focused `Record.FromTable` tests and Runtime package tests. Ignore CI results.
 - Status: root-cause analysis 1/1 (100%); peak-budget correction 1/1 (100%); retained/temporary ownership assertions reviewed 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session; no pass is claimed.
+
+## P10-3030 — Record.FromTable output rollback ownership boundary (2026-12-24)
+
+- [x] Trace `TestRecordFromTableFailureRollsBackAllOutputReservations`: the two lazy source Records build and retain their own field-lookup indexes when `Name` is selected. Those input-owned allocations account for the 224 bytes remaining in the shared evaluation context; they are not output Record reservations and must not be treated as transaction leaks.
+- [x] Warm both source-row Name indexes before invoking `recordFromTable`, record the input-owned byte baseline, and assert the failed conversion returns to that baseline. This directly verifies rollback of output reservations while preserving allocations owned by the input rows.
+- [x] Keep the lifecycle/ownership regression in the existing `runtime/stdlib_record_table_ownership_test.go`; no production change and no new test file.
+- [ ] Execute the focused ownership tests and Runtime package tests. Ignore CI results.
+- Status: ownership-boundary analysis 1/1 (100%); regression isolation/assertion 1/1 (100%); test organization 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session; no pass is claimed.
