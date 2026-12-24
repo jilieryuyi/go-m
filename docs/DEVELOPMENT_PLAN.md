@@ -6035,3 +6035,12 @@
 - [x] Preserve `invokeTableDistinctComparer`'s strict `Logical()` result check and keep the test in `runtime/stdlib_table_distinct_test.go`; no production relaxation and no new test file.
 - [ ] Run the focused test, adjacent Table.Distinct comparer tests, and Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); fixture repair 1/1 (100%); Go verification 0/3. Tests not executed in this GitHub-only session; no pass claimed. Test commit: 52d6cea9b023e59651f86a9378cc225f75a818aa.
+
+
+## P10-3059 — Fix Distinct composite-key test expression parsing (2026-12-24)
+
+- [x] Trace the failure to the test's `Table.FromRows` row literal: a record-valued first cell followed by another cell is rejected by the current parser in this nested record/list form, before Distinct is evaluated.
+- [x] Re-express the same three records and labels as two columns using the supported `Table.FromColumns` constructor. Keep the selected `{"key"}` equation criteria, nested record/list key shapes, expected two-row result, and first-occurrence label assertion unchanged.
+- [x] Reuse `TestStandardLibraryDistinctCompositeEquationCriteriaIgnoresOtherColumns` in `runtime/stdlib_table_distinct_test.go`; no new test file and no production parser/Distinct behavior change.
+- [ ] Run the focused regression, adjacent Distinct equation-criteria tests, and Runtime package tests. CI ignored.
+- Status: diagnosis 1/1 (100%); fixture rewrite 1/1 (100%); Go verification 0/3. Tests not executed in this GitHub-only session; no pass claimed. Test commit: 54af7c899caf7425693f83152dac4eb5b69d5ac3.
