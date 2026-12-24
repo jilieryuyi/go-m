@@ -1,6 +1,7 @@
 ﻿package runtime
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/jilieryuyi/go-m/semantic"
