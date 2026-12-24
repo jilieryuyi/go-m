@@ -34,6 +34,10 @@ func (it *joinGroupLifecycleIterator) Close() error {
 	return nil
 }
 
+// The fixture emits immutable records that are already normalized against
+// the table schema. Avoid charging a second normalization workspace when a
+// test measures only the Join build snapshot and hash-index reservation.
+func (it *joinGroupLifecycleIterator) tableRowsAlreadyNormalized() {}
 func (it *joinGroupLifecycleIterator) tableIteratorCleanupPending() bool { return false }
 
 func joinGroupCountAggregation() TableAggregation {
