@@ -7949,3 +7949,13 @@
 - [x] 未发现需要修改生产逻辑的新增缺陷；避免为已有覆盖重复添加测试或改动状态机。
 - [ ] 本地执行 ExpandTable working-set retry/Close 专项、`go test ./runtime` 和完整非 CI Go 测试。CI 忽略。
 - Status: 本轮为源码与现有回归覆盖审查；本地 gofmt/Go 测试未执行，不声称通过。
+
+### P10-3267 Lineage failure report reconciled against latest main (2026-12-25)
+
+- [x] 以最新已观察到的 main 提交 `69601f4e1cbd3bc346a000a83d8b293c87bcaac3` 为基准重新核对 Lineage 源码与既有测试；`runtime/table_lineage_graph_table.go` 不含旧的 `validateTableLineageSourcePath` 拒绝逻辑。
+- [x] 确认 `runtime/table_lineage_graph_table_test.go` 已包含 `TestTableLineageGraphValidatePreservesEmptySourcePathSegments`，覆盖 node/edge 的 leading/middle/trailing 空段；SourcePath 空字符串段属于有效路径数据，不得拒绝或归一化。
+- [x] 重新核对 `runtime/table_lineage_graph_subgraph_patch_test.go`：root_a/root_b 的 Column 与输出名匹配，tombstone spare 节点有 root 可达，patch 时同步更新 Roots。既有模块测试文件足够，不新增文件。
+- [x] 对照用户最近一次报告的 `TestSourcesDependingOnOutputsWithOptionsPreservesEmptyPathSegments`：该报告不能证明最新 main 仍存在失败；此前 P10-3260 锚定的 SHA `13923e42...` 已不是本次核对的最新提交。
+- [ ] 用户本地 checkout 同步到上述精确 main SHA 后，先运行 SourcePath 反向查询/Validate 保真测试及两个 indexed subgraph tombstone 测试；同时记录 `git rev-parse HEAD` 与 `git status --short`。
+- [ ] focused tests 通过后，再执行 Lineage graph 专项、`go test ./runtime` 和完整非 CI `go test ./... -json -timeout=300s`。CI 忽略。
+- Status: 最新 main 静态复核完成；未在 GitHub 文件 API 环境执行 gofmt 或 Go 测试，不声称通过。若精确 SHA 上仍失败，必须依据完整新输出继续定位，不对已修复代码做推测性重复修改。
