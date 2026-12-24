@@ -1,6 +1,10 @@
 package runtime
 
-import "testing"
+import (
+	"errors"
+	"reflect"
+	"testing"
+)
 
 func TestMSourceNestedJoinExpandFilterGroupPipeline(t *testing.T) {
 	source := `let
