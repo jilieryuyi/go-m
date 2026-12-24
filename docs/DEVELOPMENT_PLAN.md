@@ -7024,3 +7024,12 @@
 - [x] Correct the nested composite literal in the existing `runtime/table_join_stream_test.go`: close `listGeneratorData` as the field value, include the required trailing comma for the multiline outer `Value` literal, then close `Value`; preserve retry assertions and keep Stream Join tests consolidated in the same file.
 - [ ] Run `gofmt`, the focused probe-candidate retry test, adjacent Stream Join retry/lifecycle tests, and `go test ./... -json -timeout=300s` locally against the exact resulting `main` SHA. Ignore CI results.
 - Status: syntax diagnosis 1/1 (100%); nested composite literal correction 1/1 (100%); exact-HEAD Go verification 0/4. Two prior delimiter edits were incomplete; this correction adds the missing outer-field trailing comma. GitHub file editing does not provide local Go execution; no compile/test pass is claimed.
+
+
+## P10-3181 — Fix Distinct overflow-bound scope and record-shape test import (2026-12-25)
+
+- [x] Trace the `Table.Distinct` compile error: `maxInt64` was declared later inside the same function body, so the earlier lazy-row admission overflow guard referenced it before its declaration.
+- [x] Move the function-local `maxInt64` constant above the first use, retaining the same signed-64-bit maximum and all existing overflow checks.
+- [x] Remove the unused `unsafe` import from `runtime/stdlib_record_shape_test.go`; exact-file inspection found no `unsafe` references in that test file.
+- [ ] Run `gofmt`, compile `./runtime`, run the affected Distinct and Record shape tests, then `go test ./... -json -timeout=300s` locally against the exact resulting `main` SHA. Ignore CI results.
+- Status: Distinct declaration-scope diagnosis 1/1 (100%); declaration relocation 1/1 (100%); unused-import diagnosis/removal 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no compile or test pass is claimed.
