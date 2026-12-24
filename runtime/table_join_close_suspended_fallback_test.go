@@ -138,6 +138,7 @@ func TestStreamJoinCloseWhileOutputRowIsPending(t *testing.T) {
 		leftKeys:    []string{"id"},
 		rightKeys:   []string{"key"},
 		kind:        JoinKindInner,
+		strategy:    JoinStrategyHash,
 		leftColumns: []TableColumn{{Name: "id"}, {Name: "payload"}},
 		initialized: true,
 		rightRows:   &Table{columns: []TableColumn{{Name: "key"}}, rows: []Value{rightRow}},
