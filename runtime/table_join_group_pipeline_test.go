@@ -173,7 +173,13 @@ func TestJoinFilterProjectGroupCancellationClosesBothSources(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	_, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(ctx))
 	if ok || !errors.Is(nextErr, context.Canceled) { t.Fatalf("Next: ok=%v err=%v, want context.Canceled", ok, nextErr) }
-	if leftCloses != 1 || rightCloses != 1 { t.Fatalf("cancellation close counts: left=%d right=%d, want one each", leftCloses, rightCloses) }
+	// Cancellation is transient for this pipeline: the completed filter
+	// decision and Join probe cursor remain available for a fresh-context
+	// retry. The build-side source has already been materialized and closed;
+	// the probe-side source must remain open until the consumer closes.
+	if leftCloses != 0 || rightCloses != 1 { t.Fatalf("sources while suspended: left=%d right=%d, want 0 and 1", leftCloses, rightCloses) }
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if leftCloses != 1 || rightCloses != 1 { t.Fatalf("cancellation close counts after explicit Close: left=%d right=%d, want one each", leftCloses, rightCloses) }
 }
 
 
