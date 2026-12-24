@@ -6578,3 +6578,12 @@
 - [x] Reuse `runtime/table_join_test.go`; no production behavior change, new test file, or weakened budget assertion.
 - [ ] Run the focused hash-index budget test, adjacent Join hash-index/match-staging/byte-budget rollback tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); rollback assertion correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3130 — Shared-budget Join/Group text-key assertion semantics (2026-12-25)
+
+- [x] Diagnose `TestTableJoinThenGroupCompletesWithSharedBudget`: Join and Group completed under the shared 32-row budget and produced the expected single group. The test compared `Value.String()` with the unquoted text payload `A`, but String() is a display/debug representation that quotes text values; the observed `"A"` is correct.
+- [x] Read the grouped key through `Value.Text()` and compare its underlying payload to `A`. Preserve the shared evaluation context, 32-row budget, Join/Group completion checks, and exact one-group assertion.
+- [x] Reuse `runtime/table_join_test.go`; no production change, new test file, or weakened budget/semantic assertion.
+- [ ] Run the focused shared-budget Join/Group test, adjacent Join-then-Group budget tests, Group key/order tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); assertion correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
