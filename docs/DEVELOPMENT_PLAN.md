@@ -7831,9 +7831,10 @@
 
 ### P10-3247 嵌套 List 游标提前关闭 reservation 归属 (2026-12-25)
 
-- [ ] 继续追踪 `TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations` 多出的 40 bytes。当前定位到 `ExpandListColumn` 的 pending source row owner 与生成式 List cursor 的生命周期交界；不改变测试期望的 caller-owned 72 bytes，也不提前消费下一项来规避泄漏。
-- Status: 尚未修复；需要确认 40-byte reservation 的实际 owner，再做最小范围的释放/转移修复。
-
-- [x] 静态追踪 40-byte 候选 owner：`validatingTableIterator.next` 对单列 nested table schema 调用 `ReserveSchema(1)`，其费用正好对应 40 bytes；该 token 应由 nested validating iterator 的 `Close` 释放，而不是由 `ListIterator.Close` 释放。
-- [x] 核对关闭链：`expandListColumnIterator.Close` → source validating iterator.Close → `expandTableColumnIterator.Close` → `closeNested` → nested validating iterator.Close；`expandTableColumnIterator.Close` 会保留 nested owner 并显式关闭它。因此仅凭静态路径尚不能解释为何该 40-byte token 留存，不能把猜测当成修复。
-- [ ] 下一步在同一既有回归中检查 Close 前后 nested validating iterator 的 `indexReservation`、`inner` 和 `tableIteratorCleanupPending` 状态，确定是否发生 owner 提前 detach 或 Close 未触达；再按实际 owner 修复，不改变 caller-owned 72-byte 输出费用。
+- [x] 核对 `ReserveSchema` 的当前实现：单列 schema lookup reservation 是 64 bytes，不是此前推测的 40 bytes；因此不能把 40-byte 差额直接归因于 nested validator 的 schema index。
+- [x] 核对 `ListIterator.Close`：只释放游标对 List 与构造 context 的引用，不关闭共享 `listGeneratorData`；Generator 缓存可被同一 List 的其它消费者继续读取，不能由单个 ExpandList cursor 擅自销毁。
+- [x] 沿真实关闭链复核 `expandListColumnIterator.Close` → expanded-table validating wrapper → `expandTableColumnIterator.Close` → `closeNested` / `closeOuter`；ExpandTable 会独立关闭 nested/outer iterator，并保留仍有 cleanup 的 owner。
+- [x] 在现有 `runtime/table_nested_list_reservation_transfer_test.go` 的提前关闭回归中加入失败诊断快照：记录所有可达 validating wrapper 的 index/pending/published token、ExpandList/ExpandTable working set、pending row owners、nested/outer iterator attach 状态，以及共享 Generator cache 的 len/cap；未新增测试文件，未改变 112-byte caller-owned output 期望。
+- [ ] 在同步后的本地 main 工作树运行 `TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations`，用新增 owner 快照确认额外 40 bytes 的实际来源；只在定位到具体 token 后修改生产释放/转移逻辑或校准测试契约。
+- [ ] 再运行 Nested List context-transfer、ExpandList/ExpandTable Close 生命周期专项、`go test ./runtime` 与完整非 CI Go 测试。忽略 CI 结果。
+- Status: schema-index 40-byte 假设已纠正；关闭链静态核对完成；诊断回归已提交；实际 40-byte owner 尚未确认，生产修复 0/1，本地验证 0/1。
