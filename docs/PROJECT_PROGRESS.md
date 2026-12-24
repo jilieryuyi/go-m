@@ -2093,3 +2093,9 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 
 - Corrected the ReorderFields workspace test's accounting to include request-list snapshot storage, making the exact successful total 608 bytes and the atomic one-byte-short boundary 607 bytes.
 - Verification pending; CI ignored.
+
+
+## 2026-12-24 — P10-3042 SelectFields budget oracle
+
+- Rebased the SelectFields workspace test on measured successful reservation accounting instead of a stale hard-coded total, retaining the one-byte-short boundary and lazy-field non-forcing checks.
+- Verification pending; CI ignored.

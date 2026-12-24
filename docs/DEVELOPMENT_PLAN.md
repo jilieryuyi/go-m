@@ -5872,3 +5872,12 @@
 - [x] Update the existing focused test's one-byte-short and exact-budget limits to 607/608 bytes, preserving the assertion that a rejected workspace reservation does not partially charge it.
 - [ ] Run the focused ReorderFields workspace and differential tests. Ignore CI results.
 - Status: diagnosis 1/1 (100%); test oracle update 1/1 (100%); verification 0/1. No local Go execution is available in this GitHub editing session; no pass claimed.
+
+
+## P10-3042 — SelectFields exact workspace budget oracle (2026-12-24)
+
+- [x] Trace the stale 240-byte ceiling: SelectFields first reserves a 16-byte field-name snapshot, then its list conversion requires a 384-byte owned-list reservation before field snapshot and workspace accounting can proceed.
+- [x] Replace the brittle fixed 239/240-byte expectation with a successful high-budget baseline and a one-byte-short/exact-budget boundary derived from `BytesConsumed()`.
+- [x] Preserve assertions that neither rejected nor successful SelectFields forces source field thunks.
+- [ ] Run the focused SelectFields workspace and shape tests. Ignore CI results.
+- Status: diagnosis 1/1 (100%); test oracle update 1/1 (100%); verification 0/1. No local Go execution is available in this GitHub editing session; no pass claimed.

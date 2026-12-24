@@ -3484,3 +3484,10 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - The 224-byte test budget omitted the 384-byte request-list snapshot performed by `textList`. The operation's total successful accounting is 32 bytes for the lazy field snapshot + 384 bytes for the request list + 192 bytes for the combined index/workspace = 608 bytes.
 - Updated the existing test to assert atomic rejection at 607 bytes and exact-budget success at 608 bytes. Production behavior is unchanged; no new test file.
 - Focused verification remains pending; CI ignored.
+
+
+## P10-3042 — 2026-12-24 SelectFields budget oracle
+
+- The fixed 240-byte test budget predates the additional 384-byte owned-list reservation incurred while converting the requested names. The failure occurs before SelectFields reaches its own combined workspace reservation.
+- Updated the existing test to derive the exact successful byte total from a high-budget baseline, then assert atomic rejection one byte below it and success at the exact boundary. The no-thunk-forcing assertions remain.
+- Focused verification pending; CI ignored.

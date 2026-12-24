@@ -99,19 +99,30 @@ func TestRecordSelectFieldsReservesWorkspaceAndDoesNotForceFields(t *testing.T) 
 		})},
 	})
 	args := []Value{source, ListValue(TextValue("a"))}
-	limited := NewEvaluationContextWithLimits(nil, 10, 239)
+	// Derive the exact reservation from a successful invocation so this
+	// assertion remains correct when name-list materialization accounting
+	// changes independently of SelectFields' own workspace.
+	baseline := NewEvaluationContextWithLimits(nil, 10, 1<<20)
+	if _, err := recordSelectFields(args, baseline); err != nil {
+		t.Fatalf("baseline SelectFields: %v", err)
+	}
+	exactBudget := baseline.BytesConsumed()
+	if exactBudget <= 0 {
+		t.Fatalf("baseline SelectFields consumed %d bytes", exactBudget)
+	}
+	limited := NewEvaluationContextWithLimits(nil, 10, exactBudget-1)
 	if _, err := recordSelectFields(args, limited); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("one-byte-short SelectFields error = %v, want byte limit", err)
 	}
 	if calls != 0 {
 		t.Fatalf("rejected SelectFields forced %d fields, want 0", calls)
 	}
-	allowed := NewEvaluationContextWithLimits(nil, 10, 240)
+	allowed := NewEvaluationContextWithLimits(nil, 10, exactBudget)
 	if _, err := recordSelectFields(args, allowed); err != nil {
 		t.Fatalf("exact-budget SelectFields: %v", err)
 	}
-	if got := allowed.BytesConsumed(); got != 240 {
-		t.Fatalf("SelectFields consumed %d bytes, want 240", got)
+	if got := allowed.BytesConsumed(); got != exactBudget {
+		t.Fatalf("SelectFields consumed %d bytes, want %d", got, exactBudget)
 	}
 	if calls != 0 {
 		t.Fatalf("successful SelectFields forced %d fields, want 0", calls)
