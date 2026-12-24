@@ -225,6 +225,7 @@ func TestStreamJoinRetriesAcrossProbeKeyAndPendingOutputCancellations(t *testing
 		rightKeys:   []string{"key"},
 		kind:        JoinKindInner,
 		initialized: true,
+		leftColumns: []TableColumn{{Name: "id"}, {Name: "payload"}},
 		rightRows:   &Table{columns: []TableColumn{{Name: "key"}}, rows: []Value{rightRow}},
 		buckets:     map[string][]int{key: {0}},
 		hashable:    true,
