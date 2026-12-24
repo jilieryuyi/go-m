@@ -108,7 +108,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 			if err := workingSet.ReserveItems(it.outerColumnCount, 24); err != nil {
 				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn outer fields working set: %w", err))
 			}
-			outerFields, err := it.pendingOuter.FieldsWithContext(ctx)
+			outerFields, err := it.pendingOuter.fieldsWithContextCommitCallbackResults(ctx)
 			if err != nil { return Value{}, false, it.fail(err) }
 			if len(outerFields) > it.outerColumnCount {
 				if err := workingSet.ReserveItems(len(outerFields)-it.outerColumnCount, 24); err != nil {
