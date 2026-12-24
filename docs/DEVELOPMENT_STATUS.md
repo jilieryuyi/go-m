@@ -3545,3 +3545,10 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Fixed `TestStandardLibraryDistinctComparerMustReturnLogical`: its original one-row table never invokes a comparer because there is no earlier row to compare against. Changed the fixture to two distinct rows so materialization reaches the callback and observes its invalid numeric result.
 - Production behavior remains strict: `invokeTableDistinctComparer` already rejects any comparer result for which `Value.Logical()` is false. No production code changed, no assertion weakened, and no new test file added.
 - Focused/adjacent/Runtime Go tests were not executed in this GitHub-only session; no pass claimed. CI ignored. Test commit: 52d6cea9b023e59651f86a9378cc225f75a818aa.
+
+
+## 2026-12-24 — P10-3059 Distinct composite equation-criteria fixture parsing
+
+- Rewrote the failing test's input from `Table.FromRows` with a nested record as the first cell of each multi-column row to `Table.FromColumns` with the same nested records in the `key` column and the same labels in the `label` column. The parser rejected the former expression before evaluation; the latter uses the existing supported column-construction API.
+- Preserved the semantic coverage: nested record/list keys, three input rows, two distinct keys, `{"key"}` as equation criteria, and first-occurrence retention of `"first"`. No production code or parser behavior changed; test remains in `runtime/stdlib_table_distinct_test.go`.
+- Focused/adjacent/Runtime Go tests were not executed in this GitHub-only session; no pass claimed. CI ignored. Test commit: 54af7c899caf7425693f83152dac4eb5b69d5ac3.
