@@ -52,8 +52,31 @@ func TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts(t *testing.T
 	if bucket, found := second.Field("bucket"); !found {
 		t.Fatal("second group has no bucket")
 	} else if got, _ := bucket.Text(); got != "B" { t.Fatalf("second bucket=%q, want B", got) }
-	if got := secondContext.BytesConsumed(); got != 0 {
-		t.Fatalf("second context retained %d bytes after final group; want 0", got)
+	// The final Group checkpoint must be released, and the owned Join
+	// input row must have been returned to its source. The public iterator
+	// publishes the B result to this caller, however, so its normalized output
+	// allocation remains charged to secondContext after Next returns.
+	outerValidator, ok := iterator.(*validatingTableIterator)
+	if !ok {
+		t.Fatalf("group iterator type=%T, want validatingTableIterator", iterator)
+	}
+	groupIterator, ok := outerValidator.inner.(*localGroupStreamingIterator)
+	if !ok {
+		t.Fatalf("group child type=%T, want localGroupStreamingIterator", outerValidator.inner)
+	}
+	if groupIterator.retainedReservation != nil {
+		t.Fatalf("final Group checkpoint reservation still owned: %d bytes", groupIterator.retainedReservation.Bytes())
+	}
+	joinInputValidator, ok := groupIterator.inner.(*validatingTableIterator)
+	if !ok {
+		t.Fatalf("Join input type=%T, want validatingTableIterator", groupIterator.inner)
+	}
+	if joinInputValidator.publishedRowReservation != nil {
+		t.Fatalf("Group did not release its owned Join input row: %d bytes", joinInputValidator.publishedRowReservation.Bytes())
+	}
+	secondOutputBytes := secondContext.BytesConsumed()
+	if secondOutputBytes <= 0 {
+		t.Fatal("second context should retain the published final Group output allocation")
 	}
 	if got := firstContext.BytesConsumed(); got <= 0 {
 		t.Fatal("transferring Group's checkpoint must not refund Join output allocations owned by first context")
@@ -66,7 +89,7 @@ func TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts(t *testing.T
 	if got := firstContext.BytesConsumed(); got <= 0 {
 		t.Fatal("closing downstream Group must not refund detached Join output allocations")
 	}
-	if got := secondContext.BytesConsumed(); got != 0 {
-		t.Fatalf("second context bytes after Close=%d, want 0", got)
+	if got := secondContext.BytesConsumed(); got != secondOutputBytes {
+		t.Fatalf("second context bytes after EOF/Close=%d, want unchanged published output charge %d", got, secondOutputBytes)
 	}
 }
