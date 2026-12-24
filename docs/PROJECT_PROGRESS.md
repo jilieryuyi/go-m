@@ -2132,3 +2132,5 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - List generator distinguishes callers that waited for terminal publication and returns a stable innermost source error to those waiters after cleanup recovers, without changing sequential terminal diagnostics.
 - Commits: `f66dc2742fa97ce12aeed9700ca75208b52a39fe`, `da2dca9ff80af04f49629b3d813b1ca1fe01dc0c`, `108d334cc4c3e37107a962e681a7eba735bf188b`, `14ce1565fd0c9ff7d1085c77e320911dc9e3fefb`, `ee02fe7ed0b14a022e6604c7fdcab8dc4d67aeb0`, `66f8fbf4b1b52b0a2027306cadfd0c5a250c6ccf`, `3cb902334f35627ae192fb20f216bf573589d4b2`.
 - Verification pending: no local Go test execution; CI ignored. Source/test changes committed 3/3; verified fixes 0/3.
+
+- Concurrent TransformRows cleanup test now synchronizes on the generator waiter count before releasing the first blocked Close attempt (`582dd40c71bf8a0950b376dc86fc32363522c3b2`).
