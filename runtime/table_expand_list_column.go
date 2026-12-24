@@ -142,6 +142,9 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (result Value, 
 					continue
 				}
 				it.clearPending()
+				if it.closeRetryErr != nil {
+					return Value{}, false, it.closeRetryErr
+				}
 				if err := it.releaseWorkingSet("empty-list working set cleanup"); err != nil {
 					return Value{}, false, err
 				}
