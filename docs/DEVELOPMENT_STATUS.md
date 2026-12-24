@@ -4530,3 +4530,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Anti-join discarded staging is refunded before advancing; included-row staging is refunded only after nested table construction. Refund failure aborts the operation.
 - Existing tests are colocated in the NestedJoin initialization/retry, comparer cancellation/retry, multi-level schema, and nullable-schema test files. Existing coverage includes success release, build failure rollback, cancellation retry, comparer cancellation, anti-join staging refund, and schema preservation. No test file added.
 - No deterministic defect justified a speculative code change. Static audit only; gofmt and local Go tests were not run. Next: run focused NestedJoin tests at the exact SHA, then NestedJoin/Expand pipeline tests, runtime suite, and full non-CI Go suite. Ignore CI.
+
+
+## 2026-12-25 continuation — P10-3269 NestedJoin -> ExpandTableColumn ownership handoff audit
+
+- Audited the eager NestedJoin result handoff to lazy ExpandTableColumn at main HEAD `d729a2112ec32b4e4a04509243949d75d191617c`. NestedJoin releases invocation-local input snapshots/index reservations before returning; the published result and nested tables carry the data needed by downstream iteration.
+- Reviewed ExpandTableColumn's outer source-row owner, retained outer-row owner, nested published-row owner, and per-output working set. Successful consumption refunds at the appropriate boundary; failed refunds retain the owner/checkpoint and block cursor advancement until retry.
+- Reviewed cancellation checkpoints across source-row acquisition, nested-row publication, and lazy nested payload access. Existing M-source regressions cover transient payload retry, repeated cancellation across two rows, and cancellation/resume across Expand, Filter, and Group.
+- Reviewed EOF/Close cleanup: working set, row owners, nested iterator, and outer iterator are attempted independently; still-pending resources remain attached for retry.
+- Existing coverage is colocated in the M-source NestedJoin/Expand cancellation and behavior tests plus NestedJoin nullable-schema tests. No new test file.
+- No deterministic new production defect established. Static audit only; local gofmt and Go tests were not run. Next: run these focused tests and ExpandTable lifecycle follow-ups at the exact SHA, then broader runtime and full non-CI tests. CI ignored.
