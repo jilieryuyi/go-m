@@ -7101,3 +7101,13 @@
 - [ ] Concurrent waiter still receives attempt-local Close error; the prior waiter-aware selection and test synchronization did not change the observed result.
 - [ ] Re-run the three focused tests and the full suite. No local Go execution is available; no test is marked verified.
 - Status: one test-fixture correction committed; two production failures remain open; verification pending.
+
+
+### P10-3186 — TransformColumns output ownership and typed UseNull validation (2026-12-25)
+
+- [x] Validate the transformed value of a MissingField.UseNull-added column against its declared output type. This preserves the ability for a callback to convert the inserted null to a valid value, while rejecting an explicit null returned for a non-nullable annotation. Commit: `7f9231a3967d8f1b14b58096657dbc9270835c65`.
+- [x] Add a retained reservation for the constructed TransformColumns output record, transfer it across retry contexts, detach it only when the row is published, and release it on Close if publication never happens. Commits: `93108102856d018e6751055cd49d1369054921de`, `f66dc728c6979fa074b53f1b5c1574d1cfd72040`.
+- [x] Move pending-output reservation cleanup out of the start of Next and into Close, so a pending output survives retries. Commit: `f66dc728c6979fa074b53f1b5c1574d1cfd72040`.
+- [x] Move concurrent waiter diagnostic selection after serialized cleanup retry while preserving the producer's cached terminal error for sequential callers. Commit: `2a83fcd3ae4a79b2491a80e1155ea4d53319b755`.
+- [ ] Re-run the TransformColumns multicontext lifecycle test, both typed UseNull tests, and the concurrent TransformRows cleanup test. No local Go execution is available; verification pending.
+- Latest user report: 343 failing tests; concurrent TransformRows cleanup remains in the retained failures. The two prior TransformRows failures are absent from this report's retained three, but are not independently verified.
