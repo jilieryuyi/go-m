@@ -7393,7 +7393,21 @@
 
 - [x] Re-fetch the current `main` sources for `runtime/table_unpivot.go`, `runtime/table_expand_list_column.go`, and the existing `runtime/table_pipeline_resource_composition_test.go`.
 - [x] Confirm Unpivot currently discards several `Release()` errors and unconditionally nils the working-set owner during `Close`; ExpandListColumn demonstrates the repository's safer pattern of retaining the owner and recording cleanup errors when release fails.
-- [ ] Inspect the exact `tableWorkingSet.Release` contract and the closest existing failure-injection test before implementing the Unpivot retry state machine.
-- [ ] Add grouped regression coverage for Unpivot EOF cleanup and failed-release retry, then validate the existing Expand → Unpivot → Combine byte counters to determine whether this defect explains the reported normal-path leak.
-- [ ] Run focused local tests, Runtime package, and full `go test ./... -json -timeout=300s`; ignore all CI results.
-- Status: static source audit 2/2; release-contract audit 0/1; root-cause confirmation for 1,856-byte EOF retention 0/1; implementation 0/1; regression tests 0/1; local focused/Runtime/full tests 0/3. No local test execution or passing result claimed.
+- [x] Inspect `runtime/table_resource.go`: `tableWorkingSet.Release` delegates to `retainedByteReservation.Release`; callers must keep the owner when it reports an error. Confirm the established validating-iterator API `releaseOwnedTableIteratorRow` is the required way for a parent adapter to refund the child row reservation.
+- [x] Fix Unpivot's missing child-row ownership release: retain the source iterator as the current row owner and release its published row reservation at the source-row boundary, EOF, or explicit Close. The previous implementation consumed rows via `inner.Next` but never called `releaseOwnedTableIteratorRow(inner)`, allowing each consumed input row's reservation to remain charged.
+- [x] Make Unpivot working-set cleanup retain its owner and diagnostic on failed release; Close now retries source-row, working-set, and child cleanup rather than dropping handles.
+- [x] Add grouped regressions to `runtime/table_pipeline_resource_composition_test.go` for source-row release at EOF, partially consumed Close, and retry after an injected source-row release failure.
+- [ ] Run the focused Unpivot tests and `TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets` locally; use stage counters to verify whether the reported 1,856-byte EOF retention is resolved.
+- [ ] Run focused Runtime tests, `go test ./runtime -count=1`, and full `go test ./... -json -timeout=300s`; ignore all CI results.
+- Status: release-contract/source-row ownership audit 3/3; implementation committed 1/1; grouped regression tests committed 3/3; local focused tests 0/4; Runtime/full tests 0/2. The source-row reservation leak is confirmed by the missing ownership-release call in the prior implementation; whether it accounts for the entire reported 1,856-byte delta remains pending local execution. No local test execution or passing result claimed.
+
+
+### P10-3221 Unpivot source-row reservation ownership correction (2026-12-25)
+
+- [x] Commit the Unpivot source-row owner tracking and explicit `releaseOwnedTableIteratorRow` call at row boundaries/Close; preserve the owner when release fails.
+- [x] Make `Close` retryable for source-row reservations, temporary working sets, and child iterator cleanup, following the established ExpandListColumn pattern.
+- [x] Add three grouped regression scenarios in the existing composition test file: release every source row by EOF, release a partially consumed row on Close, and retry an injected release failure without losing the owner.
+- [x] Keep the test additions in the existing module-level composition test file; no new test file created.
+- [ ] Execute the three new Unpivot tests and the Expand → Unpivot → Combine composition test locally. Confirm exact EOF byte/row counters.
+- [ ] If the 1,856-byte delta remains, inspect Combine/validating wrapper row ownership next; do not infer success from static code review or CI.
+- Status: source correction committed; regression coverage committed; local tests 0/4; Runtime/full tests 0/2. CI ignored.
