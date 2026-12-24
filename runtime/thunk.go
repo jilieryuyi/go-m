@@ -820,6 +820,7 @@ func (t *Thunk) force(evalContext *EvaluationContext, commitCallbackResult bool)
 		if commitCallbackResult {
 			finishCallback = evalContext.deferPostCancellationForCallback()
 		}
+		defer finishCallback()
 		var value Value
 		var err error
 		if t.propagatePanic {
