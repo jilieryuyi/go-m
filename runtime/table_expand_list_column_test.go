@@ -778,6 +778,10 @@ func (it *expandListColumnOwnedRowReleaseFailure) Next(*EvaluationContext) (Valu
 	return Value{}, false, nil
 }
 
+func (it *expandListColumnOwnedRowReleaseFailure) Close() error {
+	return nil
+}
+
 func (it *expandListColumnOwnedRowReleaseFailure) releasePublishedRowReservation() error {
 	it.calls++
 	if it.calls == 1 {
