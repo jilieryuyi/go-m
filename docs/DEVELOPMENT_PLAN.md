@@ -6169,3 +6169,12 @@
 - [x] Keep the regression in `runtime/table_join_reservation_test.go`; no production change and no new test file. Test commit: 81762cc68ae2e7c5120809cc7d84424d4872ce14.
 - [ ] Run focused EOF-close and retained-build cleanup regressions, then Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); assertion correction 1/1 (100%); Go verification 0/3. Go tests, gofmt, vet, and race checks were not executed in this GitHub-only editing session.
+
+
+## P10-3074 — Correct Join output reservation fixture schema (2026-12-24)
+
+- [x] Trace the 48-byte charge to `outputFieldCount`: the hand-built iterator fixture omitted the two left-side schema columns and the right join-key omission metadata, so the implementation correctly reserved one field (24 + 1×24) instead of the two emitted fields (24 + 2×24).
+- [x] Complete `newJoinOutputRetryFixture` with the left `id`/`payload` columns and omitted right `key`, matching the joined output record and preserving the 72-byte reservation/refund assertions across the related retry tests.
+- [x] Keep the correction in `runtime/table_join_output_retry_budget_test.go`; no production change and no new test file. Test commit: feab48716088051fafe7fbabbede3ba8d2dcb4eb.
+- [ ] Run all focused tests in `table_join_output_retry_budget_test.go`, adjacent output retry/close tests, then Runtime package tests. CI ignored.
+- Status: diagnosis 1/1 (100%); fixture correction 1/1 (100%); Go verification 0/3. Go tests, gofmt, vet, and race checks were not executed in this GitHub-only editing session.
