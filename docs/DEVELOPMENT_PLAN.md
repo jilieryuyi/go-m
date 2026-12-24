@@ -7443,6 +7443,16 @@
 - Status: Combine eager-list temporary materialization fix committed; owned output consumption and nested validating ownership regression committed; Rename/Select schema-only assertion correction committed; local focused tests 0/7; Runtime/full tests 0/2. The exact post-fix 1,856-byte outcome remains unverified until local execution.
 
 
+### P10-3226 Expand/Unpivot/Combine owned-row 生命周期静态复核 (2026-12-25)
+
+- [x] 复核 ExpandListColumn：输入行通过 `invokeTableIteratorNextOwned` 获取；输出快照建立后释放输入行 owner；working set、ListIterator、待发布输出及 Close 重试均有明确清理路径。
+- [x] 复核 Unpivot：输入行通过 owned API 获取；跨多个输出列保留 source-row owner；行边界、EOF、Close 和释放失败重试均保留 owner 句柄。
+- [x] 复核 Combine：输入行通过 owned API 获取；投影输出独立构造后释放 child row；EOF/Close 对待清理 child 保留可重试引用。
+- [x] 复核 validating iterator：owned 请求向内层传播；释放 published row 时递归释放内层 owner 链。
+- [ ] 在最新 main 工作树执行 P10-3224 中列出的 6 个 focused tests，并记录组合管线各阶段 bytes/rows 与 EOF bytes。
+- [ ] focused tests 通过后执行 Runtime 包测试和完整 `go test ./... -json -timeout=300s`；忽略 CI 结果。
+- Status: 完成源码级生命周期复核，未发现足以支持进一步改动的确定性缺陷；未执行 Go 测试，不能据此判定修复通过。
+
 ### P10-3225 回归结果与 main 源码版本核对 (2026-12-25)
 
 - [x] 对照用户本轮 Unpivot 失败断言与当前 `main`：当前 `TestUnpivotReleasesEachOwnedSourceRow` 已明确断言 3 次 owned 调用（2 行 + 1 次 EOF 探测），而报告仍显示期望 2 次，说明该测试输出对应旧测试版本。
