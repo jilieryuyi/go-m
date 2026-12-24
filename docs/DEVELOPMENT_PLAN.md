@@ -7216,3 +7216,13 @@
 - [ ] Apply the smallest shared-module fix after branch/ownership tracing; keep regressions in `runtime/table_projection_context_test.go` and `runtime/table_select_columns_test.go`.
 - [ ] Run the three focused tests, adjacent lazy projection/schema/cancellation tests, `go test ./runtime -count=1`, and `go test ./... -json -timeout=300s` locally against the exact resulting main SHA. CI results are ignored.
 - Status: source/test reconciliation 3/3 (100%); exact-branch reproduction 0/3; production fix 0/1; focused local verification 0/3; Runtime package 0/1; full suite 0/1. No local Go execution is available in this GitHub-only session; no passing result is claimed.
+
+
+### P10-3206 investigation update (2026-12-25)
+
+- [x] Re-read the exact regression bodies and current implementations. The row-budget regression creates a materialized two-row `NewTable`, gives each operator a fresh one-row context, and specifically fails only the `select` subtest. The visible eager Select loop does call `context.consumeRows(1)` per row, so changing that loop blindly would duplicate existing logic and is not justified by source inspection alone.
+- [x] Confirm the lazy zero-column regression constructs its source with `NewLazyTable` and expects construction not to open the source; current `SelectColumnsWithContext` has a dedicated iterator-backed zero-column factory branch. The reported construction error cannot be explained by the displayed branch alone; reproduce the exact HEAD before changing the branch.
+- [x] Confirm the Rename retained-byte mismatch is consistent with the current iterator-backed `RenameColumnsWithContext` returning a lazy adapter after charging only its output schema. The regression expects the completed output snapshot's row-validation charges to remain while temporary input snapshot charges are released. Reconcile this with the earlier P10-3205 lazy-adapter requirement before choosing the public context-aware adapter contract; preserve `RenameColumnsLazy` as the explicit lazy API.
+- [ ] Obtain a synchronized local checkout or a reproducible Go execution environment, run the three exact subtests against the fetched main SHA, and inspect the relevant helper implementations (`newBlockingOperatorLazyTable`, `assertOnlyOutputTableBudget`) plus `EvaluationContext.consumeRows`.
+- [ ] Only then make the narrowest code/test change. Do not weaken assertions or add another test file.
+- Status update: source/test path trace 3/3 (100%); root-cause confirmation 1/3 (33%); code fix 0/1; local focused verification 0/3; runtime package 0/1; full suite 0/1. No test result is claimed.
