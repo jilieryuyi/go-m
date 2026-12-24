@@ -104,11 +104,24 @@ func ValidateJoinOrderExecutionSnapshot(plan JoinOrderPlan, snapshot TableExecut
 		Steps: make([]JoinOrderExecutionStep, len(snapshot.JoinOrderExecutionSteps)),
 		JoinNodeIDsInExecutionOrder: append([]string(nil), snapshot.JoinOrderJoinNodeIDsInExecutionOrder...),
 	}
+	seenPredicateIndexes := make(map[int]struct{})
 	for i, step := range snapshot.JoinOrderExecutionSteps {
+		if len(step.PredicateIndexes) == 0 {
+			return fmt.Errorf("execution snapshot Join execution step %d has no predicates", i+1)
+		}
 		descriptor.Steps[i] = step
 		descriptor.Steps[i].PredicateIndexes = append([]int(nil), step.PredicateIndexes...)
 		if step.Ordinal != i+1 || step.RelationIndex != plan.RelationOrder[i+1] {
 			return fmt.Errorf("execution snapshot Join execution step %d does not match optimizer order", i+1)
+		}
+		for _, predicateIndex := range step.PredicateIndexes {
+			if predicateIndex < 0 {
+				return fmt.Errorf("execution snapshot Join execution step %d has a negative predicate index", i+1)
+			}
+			if _, exists := seenPredicateIndexes[predicateIndex]; exists {
+				return fmt.Errorf("execution snapshot repeats predicate index %d", predicateIndex)
+			}
+			seenPredicateIndexes[predicateIndex] = struct{}{}
 		}
 	}
 	expected, err := newJoinOrderExecutionDescriptor(plan, descriptor.Steps, descriptor.JoinNodeIDsInExecutionOrder)

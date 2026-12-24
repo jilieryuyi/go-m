@@ -452,3 +452,39 @@ func TestBuildInnerJoinPipelineDetachesOptimizerPlanSlices(t *testing.T) {
 	}
 }
 
+
+func TestValidateJoinOrderExecutionSnapshotRejectsMalformedPredicateAssignments(t *testing.T) {
+	plan := JoinOrderPlan{RelationOrder: []int{0, 1}}
+	validSteps := []JoinOrderExecutionStep{{
+		Ordinal: 1, RelationIndex: 1, PredicateIndexes: []int{0},
+	}}
+	for _, tc := range []struct {
+		name string
+		indexes []int
+	}{
+		{name: "empty assignment", indexes: nil},
+		{name: "negative predicate index", indexes: []int{-1}},
+		{name: "duplicate predicate index", indexes: []int{0, 0}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			steps := []JoinOrderExecutionStep{{
+				Ordinal: validSteps[0].Ordinal,
+				RelationIndex: validSteps[0].RelationIndex,
+				PredicateIndexes: append([]int(nil), tc.indexes...),
+			}}
+			descriptor, err := newJoinOrderExecutionDescriptor(plan, steps, []string{"join-node"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			snapshot := TableExecutionStatsSnapshot{
+				JoinOrderExecutionFingerprint: descriptor.Fingerprint,
+				JoinOrderRelationOrder: descriptor.RelationOrder,
+				JoinOrderExecutionSteps: descriptor.Steps,
+				JoinOrderJoinNodeIDsInExecutionOrder: descriptor.JoinNodeIDsInExecutionOrder,
+			}
+			if err := ValidateJoinOrderExecutionSnapshot(plan, snapshot); err == nil {
+				t.Fatalf("expected malformed predicate assignment %v to be rejected", tc.indexes)
+			}
+		})
+	}
+}
