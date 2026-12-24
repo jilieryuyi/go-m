@@ -6196,3 +6196,12 @@
 - [x] Keep the change in the existing `runtime/table_join_snapshot_reservation_transfer_test.go`; no production change or new test file. Test commit: `a9365ace2b77927e30418d839f9fb6f14b83f7a0`.
 - [ ] Run the focused snapshot reservation transfer tests, related Join Close refund retry tests, then Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); test repair 1/1 (100%); Go verification 0/3. Go tests, gofmt, vet, and race checks were not executed in this GitHub-only editing session.
+
+
+## P10-3077 — Make pending-output Close test use the intended hash-join path (2026-12-24)
+
+- [x] Trace the fixture mismatch: the test pre-populated a hash bucket and marked the index hashable, but left `strategy` at its zero value (`JoinStrategyNestedLoop`). The iterator therefore prepared a nested-loop probe-key cache instead of consuming the prebuilt hash bucket, so the test did not isolate the intended pending-output lifecycle.
+- [x] Set `strategy: JoinStrategyHash` in the existing `TestStreamJoinCloseWhileOutputRowIsPending` fixture. Probe-key preparation now derives the exact scalar-key candidate bucket before output construction; the cancellation remains injected by the payload thunk after provisional output reservation.
+- [x] No production changes and no new test file. Test commit: `5e038cbec1be13dd476bc99956ac0ab2c4693aec`.
+- [ ] Run the focused test and neighboring suspended-fallback/Join output reservation Close tests, then Runtime package tests. CI ignored.
+- Status: fixture diagnosis 1/1 (100%); correction 1/1 (100%); Go verification 0/3. Go tests, gofmt, vet, and race checks were not executed in this GitHub-only editing session.
