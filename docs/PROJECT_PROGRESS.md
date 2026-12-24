@@ -2903,3 +2903,16 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 ```bash
 go test -count=1 -run='^TestConsumerGroupStateMemoryCASAndDetachedSnapshots$' -v -parallel=1 -timeout=15s .
 ```
+
+
+### P10-3300 — In-memory consumer rebalance duplicate revoke acknowledgements（2026-12-25）
+
+- Failure: `TestConsumerRebalanceRequiresAllRevocationsBeforeGrant` failed on the second acknowledgement of the same revoke (`task "t4" is not pending revocation`).
+- Root cause: the in-memory rebalance tracked only the pending set. The first acknowledgement deleted the task, but no acknowledged set was retained, so the documented idempotent retry path could not distinguish a duplicate acknowledgement from an unexpected task.
+- Fix in `runtime/resource_scheduler_consumer_rebalance.go`: track acknowledged revocations per member; return success for a repeated acknowledgement while the rebalance remains non-terminal; continue rejecting unknown tasks and acknowledgements after commit/abort. Populate the detached Snapshot's `AcknowledgedRevocations` from the actual acknowledged set in sorted order instead of returning empty slices.
+- Reused existing `runtime/resource_scheduler_consumer_rebalance_test.go`; the failing test already exercises duplicate acknowledgements. No new test file and no weakened assertions.
+- [x] Preserve acknowledged revoke identities after removing them from pending.
+- [x] Make duplicate acknowledgements idempotent without accepting unknown tasks or bypassing terminal-state checks.
+- [x] Expose detached, deterministic acknowledged-revocation snapshots.
+- [ ] Run `TestConsumerRebalanceRequiresAllRevocationsBeforeGrant`, `TestConsumerRebalanceRejectsWrongIdentityAndUnexpectedAck`, `TestConsumerRebalanceAbortIsTerminal`, and consumer group coordinator rebalance regressions.
+- Status: 3/4 checkpoints complete (75%). Production fix committed; Go tests are not executable in this GitHub-only environment, so no pass is claimed. CI ignored as requested.
