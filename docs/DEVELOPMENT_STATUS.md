@@ -3736,3 +3736,10 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Corrected the two remaining `Value.String()` expectations in `TestStreamRightOuterTailRetrySkipsMatchedRowsBetweenEmissions`: TextValue string representations include quotes, so the expected values are now raw literals `\`"first"\`` and `\`"last"\``. This aligns with the neighboring right-tail budget/retry assertions and does not weaken behavior checks.
 - Test-only commit: 8546fc1cf84c96c54481573eddb28b5953857146. Reused `runtime/table_join_right_outer_tail_retry_test.go`; no new test file and no production code changes.
 - Targeted and adjacent right-tail retry tests were not executed in this GitHub-only session. Fix committed, verification pending. CI ignored.
+
+
+## 2026-12-24 — P10-3094 reuse completed probe-key thunk after cancellation
+
+- Fixed `tableRowKeyWithCallbackCompletion`: when a lazy probe-key thunk returns a context cancellation/deadline error but has already atomically published its successful value, the key extractor now consumes `CompletedValue()` rather than treating the callback as incomplete. The enclosing `prepareLeftKey` cancellation checkpoint still prevents candidate/match publication in the canceled turn; the healthy retry reuses the memoized key and does not rerun the selector.
+- Production commit: 71717eb275824682b0e4ce3bd98e44e8e3a3d6e9. Reuses existing `runtime/table_join_right_semi_retry_test.go`; no new test file and no weakened assertion.
+- Targeted `TestStreamRightSemiRetriesCanceledProbeKeyBeforePublishingMatch`, related probe-key cancellation tests and runtime package tests were not executed in this GitHub-only session. Fix committed, verification pending. CI ignored.
