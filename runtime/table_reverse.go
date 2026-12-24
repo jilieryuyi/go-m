@@ -113,12 +113,13 @@ func (it *reverseRowsTableIterator) finish(err error) error {
 }
 
 func (it *reverseRowsTableIterator) Close() error {
-	if it.closed { return it.closeErr }
-	it.closed = true
-	it.rows = nil
+	if !it.closed {
+		it.closed = true
+		it.rows = nil
+	}
 	if it.reservation != nil {
 		if err := it.reservation.Release(); err != nil {
-			it.closeErr = errors.Join(it.closeErr, fmt.Errorf("Table.ReverseRows retained rows release: %w", err))
+			it.closeErr = appendTableIteratorCloseError(it.closeErr, fmt.Errorf("Table.ReverseRows retained rows release: %w", err))
 		} else {
 			it.reservation = nil
 		}
@@ -126,13 +127,18 @@ func (it *reverseRowsTableIterator) Close() error {
 	if it.inner != nil {
 		if it.pendingSourceRowOwned {
 			if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
-				it.closeErr = errors.Join(it.closeErr, fmt.Errorf("Table.ReverseRows source row reservation release: %w", err))
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, fmt.Errorf("Table.ReverseRows source row reservation release: %w", err))
 			} else {
 				it.pendingSourceRowOwned = false
 			}
 		}
-		it.closeErr = errors.Join(it.closeErr, it.inner.Close())
-		it.inner = nil
+		childErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+		if childErr != nil {
+			it.closeErr = appendTableIteratorCloseError(it.closeErr, childErr)
+		}
+		if it.inner == nil {
+			it.pendingSourceRowOwned = false
+		}
 	}
 	return it.closeErr
 }
