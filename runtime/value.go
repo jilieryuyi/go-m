@@ -940,6 +940,10 @@ func (g *listGeneratorData) itemWithCacheBudgetMode(ctx *EvaluationContext, inde
 			continue
 		}
 
+		// If this caller waited for an earlier production but now claims
+		// a new one itself, a later failure belongs to this caller's attempt,
+		// not to the production it previously waited on.
+		waitedForProduction = false
 		next, generatingIndex, beginErr := g.beginProductionLocked()
 		if beginErr != nil {
 			g.mu.Unlock()
