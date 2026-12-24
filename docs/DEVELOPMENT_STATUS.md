@@ -3824,3 +3824,10 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Updated `runtime/table_combine.go`: EOF cleanup failure now marks the iterator logically closed, retains the pending child handle and diagnostic, releases table/schema references, and returns without retrying. Each subsequent explicit Close performs one attempt; a later success clears the pending diagnostic.
 - Production commit: `ac868a7c80a69e3eb4a0042806428b01af800f66`. Plan commit: `47e82e5e9c89a8eac16b8afee31429ce784532cc`.
 - Local Go tests, gofmt, vet and race checks were not run in this GitHub-only editing session. Verification pending (0/4); no pass claimed. CI ignored as requested.
+
+
+## Follow-up — P10-3103 pre-fix report classification
+
+- Reviewed `TestTableCombineEOFRetriesRetryableChildCloseBeforeTerminalizing` (reported start: 2026-12-24 09:56:21 +08:00). The production change `ac868a7c80a69e3eb4a0042806428b01af800f66` was created at 2026-12-25 00:01:37 +08:00, so this failure predates the caller-driven EOF cleanup fix and is not evidence of a post-fix regression.
+- Added the test to P10-3103's explicit verification list. No additional production change; focused test and package verification remain pending.
+- Plan update commit: `c341cab429ad890dd26acb1320d8c2232312d667`.
