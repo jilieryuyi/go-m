@@ -12,6 +12,7 @@ type expandListColumnIterator struct {
 	column                string
 	outerColumnCount      int
 	pendingRow            Value
+	pendingRowOwner       TableRowIterator
 	hasPendingRow         bool
 	listInitialized       bool
 	items                 *ListIterator
@@ -142,7 +143,7 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (result Value, 
 			it.clearPending()
 			continue
 		}
-		row, hasRow, err := it.inner.Next(ctx)
+		row, hasRow, err := invokeTableIteratorNextOwned(it.inner, ctx)
 		if err != nil {
 			if isTransientEvaluationError(err) {
 				return Value{}, false, err
@@ -162,6 +163,7 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (result Value, 
 			return Value{}, false, nil
 		}
 		it.pendingRow, it.hasPendingRow = row, true
+		it.pendingRowOwner = it.inner
 		if err := ctx.HostContext().Err(); err != nil {
 			return Value{}, false, err
 		}
@@ -221,6 +223,10 @@ func (it *expandListColumnIterator) withValue(value Value, ctx *EvaluationContex
 }
 
 func (it *expandListColumnIterator) clearPending() {
+	if it.pendingRowOwner != nil {
+		_ = releaseOwnedTableIteratorRow(it.pendingRowOwner)
+		it.pendingRowOwner = nil
+	}
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.workingSetRowPrepared = false
