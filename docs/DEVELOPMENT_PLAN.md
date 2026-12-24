@@ -6184,6 +6184,6 @@
 
 - [x] Trace the zero-byte assertion failure to the test reaching probe EOF: streaming Join now closes itself and releases build snapshot/index reservations as part of EOF cleanup, before the caller's explicit `Close`.
 - [x] Change the close-reservation tests to produce a matching row and call `Close` before probe exhaustion. Assert that the pre-close charge includes retained build/index state plus the emitted row, and post-close retains only the escaped 72-byte output charge.
-- [x] Update both `TestStreamJoinCloseReleasesBuildSnapshotAndIndexReservations` and the adjacent `TestStreamJoinIndexReservationUsesOwnedToken` in the existing `runtime/table_join_reservation_test.go`. No production change or new test file. Test commit: 68a6cd82cbbf1765cd50e83b259ff95aeaddf80a.
+- [x] Update both `TestStreamJoinCloseReleasesBuildSnapshotAndIndexReservations` and the adjacent `TestStreamJoinIndexReservationUsesOwnedToken` in the existing `runtime/table_join_reservation_test.go`. No production change or new test file. Test commits: `68a6cd82cbbf1765cd50e83b259ff95aeaddf80a` and `7914382a2a1ca5cff567743460140615a8ddb90e`. Repeated Close also preserves the escaped output charge (72 bytes).
 - [ ] Run both focused tests and the related Join reservation/close retry tests, then Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); regression assertions 2/2 (100%); Go verification 0/3. Go tests, gofmt, vet, and race checks were not executed in this GitHub-only editing session.
