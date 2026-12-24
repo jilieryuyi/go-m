@@ -8086,3 +8086,13 @@
 - [x] 对照 `runtime/table_lineage_graph_subgraph_indexed_test.go` 现有有效 fixture，确认其 root node 同样使用与 OutputName 一致的 Column。
 - [ ] 仍需在 Go 环境执行 P10-3306 两个专项及邻近回归；静态审查不替代运行时验收。
 - Status: 5/7 checkpoints complete (71%). 当前未发现需要追加的生产代码修改；Go 测试/gofmt 尚未执行。CI 忽略。
+
+
+### P10-3306 — stale test report reconciliation（2026-12-25）
+
+- [x] 将用户本次 288 项失败报告与当前 `main` 源码逐项核对：报告中的 Join 断言 `rightNullable ... want false` 对应旧版期望；当前 `runtime/table_join_zero_row_schema_conformance_test.go` 已显式设置 `inputNullable := name == "rightNullable"`，RightOuter/RightAnti 下期望均为 true。
+- [x] 核对当前 `runtime/table_lineage_graph_node_impact_test.go`：`root_a/root_b/root_c` 的 Column 已分别为 `out_a/out_b/out_c`，与 Roots 一致。报告中的 `Column "a"` 同样对应修复前 fixture。
+- [x] 确认当前 main HEAD `7739bd63507bde2e22c161bfc30a2421cc16b8d7` 包含两处修复；本次报告没有证明修复后的 main 仍失败，较可能是测试运行时未同步该 HEAD 或运行在旧工作树/旧提交。
+- [ ] 将本地工作树 fast-forward 到上述 main SHA 后，分别重跑两个精确用例；若仍失败，提交 `git rev-parse HEAD`、`git status --short` 和完整专项输出，以便对齐源码版本。
+- [ ] 精确用例通过后运行 Join schema 与 indexed lineage subgraph 邻近回归，再处理新出现的独立失败。不要按 288 聚合数量重复修改已修正的测试。
+- Status: stale-report reconciliation complete; execution on user's local checkout pending. 本环境未执行 Go 测试/gofmt，CI 忽略。
