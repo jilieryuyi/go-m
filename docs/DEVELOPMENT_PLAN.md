@@ -5582,3 +5582,14 @@
 - [ ] Execute TestNestedExpandTableThenListRetriesItemProducedDuringCancellation and adjacent list-generator canceled-owner/publication and ExpandListColumn retry tests.
 - [ ] Execute Runtime package tests and the requested full local suite; ignore CI results.
 - Status: failure analysis 1/1 (100%); scoped generator-result commit implementation 1/1 (100%); ListIterator/ExpandListColumn integration 1/1 (100%); existing ordinary cancellation contract retained by separate path 1/1 (100%); focused/package/full-suite execution 0/2. Go tests have not been executed in this GitHub editing session, so no pass is claimed.
+
+
+# P10-3010 — Preserve optional absence when rebuilding NestedJoin payloads (2026-12-24)
+
+- [x] Trace the failure to NestedJoin rebuilding right-side nested tables from materialized rows: optional non-nullable columns use NULL as the materialized absence sentinel, which is invalid when revalidated as an explicit value against the non-nullable declared type.
+- [x] Before rebuilding either matched or right-only nested payload tables, restore absence by omitting NULL fields for optional non-nullable columns. Keep NULL values for nullable columns and all required columns unchanged.
+- [x] Reuse the existing tableColumnAcceptsNull schema rule so optional nullable columns retain explicit NULL values.
+- [x] Keep the regression in runtime/table_nested_join_zero_row_schema_test.go; no new test file.
+- [ ] Execute TestNestedJoinExpandPreservesOptionalAndNullableRightFieldTypes and related NestedJoin optional/nullable schema and ExpandTableColumn optional-field tests.
+- [ ] Execute Runtime package tests and the requested full local suite; ignore CI results.
+- Status: root-cause analysis 1/1 (100%); matched and right-only payload normalization 1/1 (100%); existing test organization retained 1/1 (100%); focused/package/full-suite execution 0/2. Go tests have not been executed in this GitHub editing session, so no pass is claimed.
