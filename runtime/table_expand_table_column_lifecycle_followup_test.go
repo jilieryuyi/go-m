@@ -628,7 +628,7 @@ func TestExpandTableColumnRetainsNestedRowWhenReservationRefundFails(t *testing.
 	if err != nil || !ok {
 		t.Fatalf("retry Next = (ok=%v, err=%v), want retained output row", ok, err)
 	}
-	expanded, found, err := row.Field("expanded")
+	expanded, found, err := row.FieldWithContext("expanded", NewEvaluationContext())
 	if err != nil || !found || expanded.String() != "nested-value" {
 		t.Fatalf("retry output field=(%v, found=%v, err=%v), want nested-value", expanded, found, err)
 	}
