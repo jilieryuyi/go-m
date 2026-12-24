@@ -6621,3 +6621,12 @@
 - [x] Correct the repeated-close assertion to require the cached panic diagnostic, matching `TestLazyTableIteratorClosePanicIsReturnedAndNotRetried` and the shared iterator-close contract. Preserve the one-call assertion; no production change or new test file.
 - [ ] Run the focused test, adjacent ToRecords/iterator close panic and retry tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); regression expectation correction 1/1 (100%); Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3135 — Table.FromRows/FromColumns exact schema-staging refund (2026-12-25)
+
+- [x] Diagnose `TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging`: both constructors reserve schema staging through `retainedByteReservation.ReserveSchema` (64 bytes per column), but the list-schema helper reported its release amount using a separate per-column estimate. For the two-column case, the reported refund exceeded the actual schema reservation by 4 bytes, leaving 528 bytes instead of the expected 532.
+- [x] Make `tableColumnsFromArgument` derive the staging refund from the reservation's before/after byte balance. The release amount now exactly matches what `ReserveSchema` charged and cannot drift when its estimate changes.
+- [x] Reuse the existing `runtime/stdlib_table_rows_columns_test.go` regression; no new test file.
+- [ ] Run the focused FromRows/FromColumns test, adjacent schema staging rollback/retry tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); production correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
