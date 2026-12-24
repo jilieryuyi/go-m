@@ -142,9 +142,6 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (result Value, 
 					continue
 				}
 				it.clearPending()
-				if it.closeRetryErr != nil {
-					return Value{}, false, it.closeRetryErr
-				}
 				if err := it.releaseWorkingSet("empty-list working set cleanup"); err != nil {
 					return Value{}, false, err
 				}
@@ -267,13 +264,11 @@ func (it *expandListColumnIterator) clearPending() {
 	it.listInitialized = false
 	if it.items != nil {
 		// ListIterator owns references to the source list and its construction
-		// context. Keep the cursor reachable when Close cannot release its
-		// retained resources; a later adapter Close must be able to retry it.
-		if err := it.items.Close(); err != nil {
-			it.closeRetryErr = appendTableIteratorCloseError(it.closeRetryErr, err)
-		} else {
-			it.items = nil
-		}
+		// context. Expansion may stop before list EOF (for example, explicit
+		// Close or a later permanent row error), so release that cursor here
+		// rather than relying on garbage collection.
+		_ = it.items.Close()
+		it.items = nil
 	}
 	it.itemIndex = 0
 	it.pendingItem = Value{}
@@ -335,14 +330,6 @@ func (it *expandListColumnIterator) Close() error {
 	}
 	// Closing the wrapper is terminal, but a failed child cleanup remains
 	// owned and must be retried by a later Close call.
-	if wasClosed && it.items != nil {
-		it.closeRetryErr = nil
-		if err := it.items.Close(); err != nil {
-			it.closeRetryErr = appendTableIteratorCloseError(it.closeRetryErr, err)
-		} else {
-			it.items = nil
-		}
-	}
 	if it.inner != nil {
 		if err := invokeTableIteratorClose(it.inner); err != nil {
 			stillPending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, err)
