@@ -853,7 +853,7 @@ func (t *Thunk) force(evalContext *EvaluationContext, commitCallbackResult bool)
 		// apply only to the callback's direct result and owner-state commit;
 		// nested thunk work remains scoped to this evaluator's host context.
 		if contextErr := evalContext.HostContext().Err(); contextErr != nil &&
-			evalContext.postCancellationCompletionEpoch() == completionEpoch {
+			!commitCallbackResult && evalContext.postCancellationCompletionEpoch() == completionEpoch {
 			err = contextErr
 			value = Value{}
 		}
