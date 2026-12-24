@@ -1,3 +1,11 @@
+### P10-3248 Window.finish 编译错误重复报告核验 (2026-12-25)
+
+- [x] 重新读取远端 main 的 `runtime/table_window.go`：当前文件第 35 行已经不是 `closeErr := it.Close()`，而是直接调用 `it.Close()`；因此用户提供的编译日志对应旧工作树/未同步源码，不能据此判断当前 main 仍有该声明。
+- [x] 将调用明确写为 `_ = it.Close()`，显式表达忽略 Close 返回值，避免旧局部变量版本残留造成误判；保留后续对字段 `it.closeErr` 的过滤及 Next 返回语义。
+- [ ] 同步到提交 `f616d6f` 后确认本地 `runtime/table_window.go:35` 为 `_ = it.Close()`，执行 `gofmt`、Runtime 编译及三项 Window/Nested List 专项测试。
+- [ ] 继续 P10-3247 精确追踪嵌套 List 多出的 40 bytes reservation；完成后运行 Runtime 与 `go test ./... -json -timeout=300s`。忽略 CI 结果。
+- Status: 远端 main 已明确消除未使用局部变量；本轮仍未执行本地 Go 编译/测试，不能标记验证通过。
+
 ## P10-3230 — Window.finish unused local compile blocker (2026-12-25)
 
 - [x] Inspect `windowTableIterator.finish`: it assigned `it.Close()` to a local `closeErr` that was never read, while all subsequent filtering and return paths correctly use the persisted `it.closeErr` field populated by `Close()`.
