@@ -140,7 +140,18 @@ func (t *Table) SelectColumnsLazy(names []string) (*Table, error) {
 	}
 	result.columnLineage = make([]ColumnLineage, len(names))
 	for i, name := range names {
-		if item, exists := lineageByOutput[name]; exists {
+		item, exists := lineageByOutput[name]
+		// Column lineage is maintained in schema order throughout the table
+		// operators. Fall back to that stable positional contract when older
+		// producers leave OutputName blank or stale; otherwise a projection
+		// would silently replace rich multi-source metadata with a direct edge.
+		if !exists {
+			if sourceIndex, found := schemaIndexes[name]; found &&
+				sourceIndex < len(t.columnLineage) && len(t.columnLineage) == len(t.columns) {
+				item, exists = t.columnLineage[sourceIndex], true
+			}
+		}
+		if exists {
 			item.OutputName = name
 			item.SourceName = sourceNames[i]
 			result.columnLineage[i] = item
@@ -300,7 +311,11 @@ func (t *Table) RenameColumnsLazy(renames [][2]string) (*Table, error) {
 				break
 			}
 		}
-		if item, exists := lineageByOutput[originalName]; exists {
+		item, exists := lineageByOutput[originalName]
+		if !exists && i < len(t.columnLineage) && len(t.columnLineage) == len(t.columns) {
+			item, exists = t.columnLineage[i], true
+		}
+		if exists {
 			item.OutputName = column.Name
 			item.SourceName = sourceName
 			result.columnLineage[i] = item
