@@ -360,13 +360,13 @@ func TestRecordFromTableChargesRetainedFieldBeforeAppend(t *testing.T) {
 	}
 
 	table, iterator := newTable()
-	ctx := NewEvaluationContextWithLimits(nil, 10, 113)
+	ctx := NewEvaluationContextWithLimits(nil, 10, 241)
 	result, err := recordFromTable([]Value{TableValue(table)}, ctx)
 	if err != nil {
 		t.Fatalf("exact-budget conversion failed: %v", err)
 	}
 	if got := ctx.BytesConsumed(); got != 113 {
-		t.Fatalf("bytes consumed = %d, want 113", got)
+		t.Fatalf("bytes consumed = %d, want 113 retained record bytes after iterator close", got)
 	}
 	if got, found, fieldErr := result.FieldWithContext("a", NewEvaluationContext()); fieldErr != nil || !found || got.String() != "1" {
 		t.Fatalf("converted field = %v, found=%v, err=%v", got, found, fieldErr)
@@ -376,7 +376,7 @@ func TestRecordFromTableChargesRetainedFieldBeforeAppend(t *testing.T) {
 	}
 
 	table, iterator = newTable()
-	ctx = NewEvaluationContextWithLimits(nil, 10, 112)
+	ctx = NewEvaluationContextWithLimits(nil, 10, 240)
 	if _, err := recordFromTable([]Value{TableValue(table)}, ctx); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("one-byte-short conversion error = %v, want byte-limit error", err)
 	}
