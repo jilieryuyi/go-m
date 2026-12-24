@@ -4598,3 +4598,14 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Audited validatingTableIterator.releasePublishedRowReservation: it releases the current published-row token and then recursively releases the inner owner chain. If the inner refund fails, the already released outer token is nilled and only the still-pending inner owner is retried, avoiding a duplicate refund.
 - Added TestMSourceNestedJoinExpandTableThenExpandListOwnershipPipeline to the existing runtime/m_source_nested_join_pipeline_test.go. It covers multiple NestedJoin matches, nested table expansion, and list expansion preserving all output items and order. No new test file.
 - No additional deterministic production defect found in this pass. Local gofmt and Go tests were not run; focused and full non-CI verification remain pending. CI ignored.
+
+
+## 2026-12-25 continuation — P10-3305 Join lazy projection regression reproduction
+
+- Latest observed main HEAD before this documentation update: 2770913c518635fefa70588e1b9db890d64a60d2.
+- The user reported go test ./... -json -timeout=300s exceeded approximately 5m15s and exited 1, with 261 failing tests in the aggregate and only the latest three retained. The first retained case was runtime.TestJoinFilterProjectDoesNotForceProjectedFieldsForRejectedRows.
+- An aggregate timeout/failure count does not establish that all 261 cases are independent failures or that the Join lazy-output change caused them. No assertion detail or complete per-test output was available in the report, so no additional production edit is justified yet.
+- Confirmed P10-3303's production changes are already on main: lazy Join output records and the normalized-output marker. The existing three targeted tests remain the correct first reproduction gate.
+- Next: rerun the three Join lazy projection tests individually on the exact main SHA with verbose output; then run Join/Outer/Semi/Anti, Project/Filter, validating-iterator and budget/cleanup regressions. Expand to Runtime/full suite only after the focused boundary is understood.
+- Reuse existing Join test files; no new test file. No CI results considered.
+- GitHub-only inspection/editing environment: no gofmt or Go tests executed in this batch; no validation pass claimed.
