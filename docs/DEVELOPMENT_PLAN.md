@@ -7088,3 +7088,5 @@
 - [x] Separate the stable innermost terminal read error from attempt-local Close diagnostics. A caller that waited for the failing production receives the stable error after serialized cleanup retry; sequential later reads retain the published terminal diagnostic. Commits: `14ce1565fd0c9ff7d1085c77e320911dc9e3fefb`, `ee02fe7ed0b14a022e6604c7fdcab8dc4d67aeb0`, `3cb902334f35627ae192fb20f216bf573589d4b2`.
 - [ ] Run all three focused TransformRows tests, adjacent iterator lifecycle tests, race test for concurrent cleanup, and full `go test ./... -json -timeout=300s`. No local Go execution is available in this session; source changes are committed but unverified.
 - Status: source/test changes committed 3/3; verified fixes 0/3; local verification 0/5.
+
+- [x] Make the concurrent cleanup regression deterministic by waiting until the second ListItem is registered as a list-generator waiter before releasing the first Close attempt. Commit: `582dd40c71bf8a0950b376dc86fc32363522c3b2`.
