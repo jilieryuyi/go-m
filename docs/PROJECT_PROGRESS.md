@@ -2535,10 +2535,24 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 
 ### P10-3277 — nested Expand cleanup retry verification handoff（2026-12-25）
 
-- [x] 核对当前 main HEAD：`ca0f0c2ce28a9f2d27ce9abdac4b308a859b295b`，最近提交为 P10-3276 三层 nested Next cleanup retry 修复及对应测试/进度记录。
+- [x] 核对代码基准 HEAD：`ca0f0c2ce28a9f2d27ce9abdac4b308a859b295b`；本计划记录提交后 main HEAD 为 `542c813ec00affd9f90eb1d5b89aac3ebc37f1ae`，最近提交为 P10-3276 三层 nested Next cleanup retry 修复及对应测试/进度记录。
 - [x] 复核 `ExpandTableColumn.Next` 的 nested 与 outer child error 分支：均先区分 transient evaluation error，再识别 child 的 cleanup-pending 状态；cleanup-only 错误走 `finishCleanup`，不写入 `terminalErr`。
 - [x] 复核 `finishCleanup`、`closeExpandOwnedIterator` 与 `Close`：失败且仍 pending 的 child 保留句柄；已完成清理的 child detach 并保留历史诊断；各 row owner、working set、nested/outer child 独立尝试释放。
 - [x] 复核既有 `runtime/table_expand_table_column_nested_eof_cleanup_test.go` 已覆盖双层两种包装方向、三层 NestedJoin ExpandList→ExpandTable→leaf 的 Next cleanup retry，以及 nested ExpandList owner refund retry；测试集中在既有文件，无新增文件。
 - [ ] 在同步该 HEAD 的本地 Go 工作树执行上述文件的全部测试及 Runtime 包测试；当前 GitHub 远端读写接口不能执行 Go 测试，本轮不宣称测试通过。
 - [ ] 取得与该 HEAD 一致的最新本地失败日志后，优先处理仍可复现的真实 Runtime 缺陷；对用户先前提供的不同源码版本日志不做猜测性修改。完成专项验证后执行 `go test ./... -json -timeout=300s`，忽略 CI 运行结果。
 - Status: 4/6 checkpoints complete (67%); 本轮完成当前实现/回归覆盖静态审计并记录验证交接，未修改生产代码、未运行本地 Go 测试。
+
+
+### P10-3278 — Join → Group owned-row handoff 与 Join-order 结果回归（2026-12-25）
+
+- 本轮失败日志对应 main HEAD：`542c813ec00affd9f90eb1d5b89aac3ebc37f1ae`；报告包含 273 个失败用例和全量测试超时，忽略 CI 结果。
+- 已确认 `TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts` 的 88 bytes 泄漏边界：`localGroupStreamingIterator.pullCandidate` 原先直接调用 child `Next`，没有使用 owned-read/release 协议；Join child 发布行 reservation 后，Group 仅建立自身 checkpoint，却未释放 child 当前发布行的 owner。
+- 已修复 `runtime/table_group_lazy.go`：Group 通过 `invokeTableIteratorNextOwned` 读取；candidate retained slot 成功计费后释放 child published-row reservation；退款失败保留 candidate 和 pending-release 标记，重试时不重复读取 child；Close 清理该标记。复用用户现有失败测试，无新增测试文件。
+- 已提交修复：`277293d549d7373cd2d8f08bd74ae4745829e2bd`（`fix(runtime): release owned rows after group checkpoint admission`）。
+- 两个 Join Pipeline 测试仍需独立定位：`TestBuildInnerJoinPipelineGeneratedPermutationEquivalence` 与 `TestBuildInnerJoinPipelineDifferentOrdersProduceEquivalentRows` 均为 0 行；已审查 `BuildInnerJoinPipeline` 与 `BuildJoinOrderExecutionSteps` 的阶段/键方向映射，静态检查尚不足以确认根因，禁止据此猜测性修改。
+- [x] 当前 main HEAD 与失败测试/实现文件核对。
+- [x] 修复 Join → Group owned-row reservation handoff。
+- [ ] 在同一 HEAD 执行该 Group 测试及相关 Group/Join 生命周期测试，验证第二 context 最终为 0 bytes。
+- [ ] 为 Join Pipeline 的六种关系顺序逐步定位第一个产生 0 行的 Join stage，修复并在既有 Join Pipeline 测试文件补充最小回归；随后运行 Runtime 与完整 Go 测试。
+- Status: 2/4 checkpoints complete (50%); 代码已提交，未运行 gofmt/Go 测试，验证状态待本地执行；CI 忽略。
