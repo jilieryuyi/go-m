@@ -334,9 +334,9 @@ func TestTransformColumnsClosePreservesPendingResultReleaseFailure(t *testing.T)
 		t.Fatalf("reserve working set: %v", err)
 	}
 	iterator := &transformColumnsTableIterator{
-		workingSet:             workingSet,
-		pendingResult:          mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(1)}),
-		hasPendingResult:       true,
+		workingSet:               workingSet,
+		pendingResult:            mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(1)}),
+		hasPendingResult:         true,
 		pendingResultReservation: pendingReservation,
 	}
 
