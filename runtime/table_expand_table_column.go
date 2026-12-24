@@ -20,6 +20,7 @@ type expandTableColumnIterator struct {
 	pendingOuter Value
 	pendingSourceRow Value
 	pendingSourceOwner TableRowIterator
+	pendingOuterOwner TableRowIterator
 	hasPendingSourceRow bool
 	pendingNestedRow Value
 	pendingNestedOwner TableRowIterator
@@ -76,9 +77,9 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 					}
 				} else {
 					if err := it.closeNested(); err != nil { return Value{}, false, it.finishCleanup(fmt.Errorf("nested iterator close: %w", err)) }
-					if it.pendingSourceOwner != nil {
-						if releaseErr := releaseOwnedTableIteratorRow(it.pendingSourceOwner); releaseErr != nil { return Value{}, false, releaseErr }
-						it.pendingSourceOwner = nil
+					if it.pendingOuterOwner != nil {
+						if releaseErr := releaseOwnedTableIteratorRow(it.pendingOuterOwner); releaseErr != nil { return Value{}, false, releaseErr }
+						it.pendingOuterOwner = nil
 					}
 					it.pendingOuter = NullValue()
 					if it.pendingSourceOwner != nil {
@@ -255,7 +256,8 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 		it.pendingOuter = outerRow
 		it.pendingSourceRow = Value{}
 		it.hasPendingSourceRow = false
-		it.pendingSourceOwner = nil // ownership moves to pendingOuter until nested EOF
+		it.pendingOuterOwner = it.pendingSourceOwner // retain outer row charge while nested rows are expanded
+		it.pendingSourceOwner = nil
 		it.nested = nestedIterator
 		if err := ctx.HostContext().Err(); err != nil {
 			return Value{}, false, err
