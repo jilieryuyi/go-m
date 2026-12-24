@@ -3606,3 +3606,11 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Production implementation remains unchanged; laziness is preserved. Reused `runtime/table_split_column_test.go`; no new test file.
 - Focused/adjacent/Runtime Go tests, gofmt, vet and race were not executed in this GitHub-only session; no pass claimed. CI ignored.
 - Test commit: ef92e979b34f28ee3ae7e63e28749b1f9d742001; plan commit: 131703df415e4d67bcda13672c6f96938db8b245. Verification pending.
+
+
+## 2026-12-24 — P10-3067 lazy FullOuter join output cancellation
+
+- Fixed lazy joined-record field forcing: matched output and unmatched-right tail output now use a join-local helper that calls `Thunk.ForceWithCallbackCompletion` for lazy record fields. A successful field thunk can commit its result even if its own callback cancels the host context; the enclosing join still checks cancellation before publishing the output or advancing match/candidate/tail state.
+- This addresses the shared mechanism behind `TestStreamFullOuterJoinCommitsRightMatchOnlyAfterRetryPublishes` and `TestStreamFullOuterJoinRetainsUnmatchedRightTailAcrossCancellation`. Existing tests retained; no new test file.
+- Focused and adjacent Go tests, gofmt, vet and race were not executed in this GitHub-only session; no pass claimed. CI ignored.
+- Production commit: 9bb61447db16475dfb0e854817509ffe91d31a0d; plan commit: 375c104605072387d917541a849684ad87d158ca. Verification pending.
