@@ -6214,3 +6214,13 @@
 - [x] Production fix in `runtime/thunk.go`; no new files. Commits: `290b59202f1e307550b27a72d2c6b139b4f84674`, `802dcb3af3934216cecdf7c7ac29f706c40839d2`.
 - [ ] Run the focused build-cancel retry test, related thunk callback-completion/cancellation tests, and Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); production correction 1/1 (100%); Go verification 0/3. Go tests, gofmt, vet, and race checks were not executed in this GitHub-only editing session.
+
+
+## P10-3079 — Make hash-index reservation ownership test deterministic (2026-12-24)
+
+- [x] Root cause: `TestStreamJoinIndexReservationUsesOwnedToken` used `JoinLazy` with a one-row fixture. The cost-based chooser may select `JoinStrategyNestedLoop`, which correctly retains no hash-index reservation token; the test then incorrectly assumed hash execution from its fixture size.
+- [x] Force `JoinStrategyHash` through `JoinLazyWithPhysicalPlan`, consistent with the neighboring transient-index-admission regression test.
+- [x] Strengthen the assertion to inspect the iterator's owned index reservation token before Close and verify the token is cleared after Close. Kept the test in the existing `runtime/table_join_reservation_test.go`; no new files or production changes.
+- [x] Commit: `8da6769be9d0c6742ad43037d81bdbc87b83a003`.
+- [ ] Run the focused test and adjacent Join reservation tests. CI ignored.
+- Status: diagnosis 1/1 (100%); fixture correction 1/1 (100%); Go verification 0/2. Go tests, gofmt, vet, and race checks were not executed in this GitHub-only editing session.
