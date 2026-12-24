@@ -3016,3 +3016,23 @@ go test -count=1 -run='^TestDateTimeUsesWallClockRatherThanHostOffset$' -v -para
 go test -count=1 -run='^(TestJoinFilterProjectDoesNotForceProjectedFieldsForRejectedRows|TestJoinFilterProjectSkipsRejectedPayloadAcrossMultipleRows|TestJoinProjectFilterKeepsPredicateDependenciesLazy)$' -v -parallel=1 -timeout=1m .
 go test -count=1 -run='Join|NestedJoin|Project|Filter' -parallel=1 -timeout=5m ./runtime
 ```
+
+
+#### P10-3303 follow-up：Join 输出避免二次 schema 物化（2026-12-25）
+
+- 用户在上一版 Join lazy-record 修复后重跑，三个既有惰性投影测试仍然失败，计数完全未变化，说明提前求值发生在 Join 输出构造之后。
+- 根因进一步定位到 `Table.Iterate` 的外层 `validatingTableIterator`：Join 输入左侧通过各自的 validating iterator 规范化，右侧 build snapshot 通过 Materialize 验证；Join 输出已经按左字段、右字段的 schema 顺序拼接。但外层 validating wrapper 仍会根据合并 schema 再次调用 `normalizeTableRowWithIndexes`。只要合并 schema 中存在结构类型列，该函数便走 `tableColumnsRequireMaterialization` 分支，对 Join 输出的 lazy record 调用 `FieldsWithContext`，从而提前强制所有 payload thunks。
+- 修复 `runtime/table_join_stream.go`：为 `streamJoinIterator` 实现 `tableRowsAlreadyNormalized()` marker。Join 输出只组合已经通过输入边界验证的字段，或按 outer-join schema 插入 null；无需再进行一次会物化 lazy 字段的 schema 重建。外层 validating wrapper 仍保留 row-budget、关闭和迭代器生命周期管理，只跳过重复正规化。
+- 该 marker 同时覆盖 Inner/Outer/Semi/Anti 的输出路径：Semi/Anti 直接返回已验证输入行；Inner/Outer 输出由已验证输入字段拼接或补 null。没有更改测试预期。
+- [x] 定位二次 schema 正规化导致的 payload 强制求值。
+- [x] Join iterator 声明输出已按 schema 顺序验证，避免二次物化。
+- [ ] 重新运行三个惰性投影专项，确认 payload 计数恢复预期。
+- [ ] 运行 Join/Outer/Semi/Anti 与 iterator validation 回归，确认 marker 不跳过任何未验证输入。
+- Status: 5/7 checkpoints complete (71%). 两个生产修复已提交 main；Go 测试仍待本地执行，本环境未运行测试。CI 结果忽略。
+
+本次生产提交：`63a1478d0658d24c382542e9784802cc92b60259`
+建议验证：
+```bash
+go test -count=1 -run='^(TestJoinFilterProjectDoesNotForceProjectedFieldsForRejectedRows|TestJoinFilterProjectSkipsRejectedPayloadAcrossMultipleRows|TestJoinProjectFilterKeepsPredicateDependenciesLazy)$' -v -parallel=1 -timeout=1m .
+go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -timeout=5m ./runtime
+```
