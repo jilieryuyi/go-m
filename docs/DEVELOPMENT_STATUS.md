@@ -3622,3 +3622,11 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - No production code change; anti-join projection in `runtime/table_join_stream.go` already matched the intended semantics. Reused the existing Join semantics test file.
 - Focused/adjacent/Runtime Go tests, gofmt, vet and race were not executed in this GitHub-only session; no pass claimed. CI ignored.
 - Test commit: 2b0425b38c58ed8da97a23dac97645343d233b81; plan commit: 74faf4b23f05a6549c125792cd455e86e76a6ab2. Verification pending.
+
+
+## 2026-12-24 — P10-3069 lazy Join build-key callback retry
+
+- Fixed replay of a successfully returned lazy right-side key when its callback cancels the host context during hash-index construction. Added a Join-build key extractor that commits each lazy field through `Thunk.ForceWithCallbackCompletion`; the existing cancellation checkpoint still prevents index mutation/publication in the canceled attempt. The completed build snapshot and committed field result are then reused by a healthy retry.
+- Reused `TestStreamJoinBuildSnapshotReservationTransfersAcrossRetry`, including its exact-once callback assertion and reservation ownership checks. No new test file.
+- Focused/adjacent/Runtime Go tests, gofmt, vet and race were not executed in this GitHub-only session; no pass claimed. CI ignored.
+- Production commit: bbf4845500e4f8e9ab99c19a2acf9e3d9ff96a9f; plan commit: b3981e8728e7e570d46209846b74672474a30553. Verification pending.
