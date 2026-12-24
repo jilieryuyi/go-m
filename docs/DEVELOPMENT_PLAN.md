@@ -6327,3 +6327,11 @@
 - [x] Update `normalizeTableRowWithIndexes` to accept `null` for optional typed columns while continuing to validate every non-null value against its declared structural type. This preserves optionality across select/rename/remove and repeated validation boundaries.
 - [ ] Run the focused metadata transform test, adjacent optional typed-column and schema transform tests, Runtime package tests, and gofmt/vet/race checks. CI ignored.
 - Status: diagnosis 1/1 (100%); production correction 1/1 (100%); Go verification 0/4. No test pass claimed.
+
+
+## P10-3102 — Account requested-type snapshot in Table.ColumnsOfType (2026-12-24)
+
+- [x] Trace `TestTableColumnsOfTypeReservesExactOutputBeforeAllocation`: the requested type list is copied before output sizing, but the metadata operation did not preserve the requested-list snapshot charge as a distinct live allocation when the later output reservation failed.
+- [x] For known concrete lists, charge the exact Value-slot snapshot before copying with `List()`; retain the context-aware materialization path for views and generated lists. Output reservation remains after the schema count pass.
+- [ ] Run the focused budget test, adjacent ColumnsOfType tests, Runtime package tests, and gofmt/vet/race checks. CI ignored.
+- Status: diagnosis 1/1 (100%); production correction 1/1 (100%); Go verification 0/4. No test pass claimed.
