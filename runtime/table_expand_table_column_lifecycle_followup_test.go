@@ -462,3 +462,85 @@ func TestExpandTableColumnCleanClosedNextObservesCancellation(t *testing.T) {
 		t.Fatalf("closed Next() = (ok=%v, err=%v), want caller cancellation after clean close", ok, err)
 	}
 }
+
+
+type expandTableReleaseRetryIterator struct {
+	row Value
+	nextCalls int
+	releaseCalls int
+	closeCalls int
+	releaseErr error
+}
+
+func (it *expandTableReleaseRetryIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if it.nextCalls == 1 { return it.row, true, nil }
+	return Value{}, false, nil
+}
+
+func (it *expandTableReleaseRetryIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
+func (it *expandTableReleaseRetryIterator) tableIteratorCleanupPending() bool { return false }
+
+func (it *expandTableReleaseRetryIterator) releasePublishedRowReservation() error {
+	it.releaseCalls++
+	if it.releaseCalls == 1 { return it.releaseErr }
+	return nil
+}
+
+func TestExpandTableColumnRetriesSourceRowReleaseBeforeAdvancing(t *testing.T) {
+	releaseErr := errors.New("source row reservation refund failed")
+	tests := []struct {
+		name string
+		row Value
+		optional bool
+	}{
+		{
+			name: "null nested value",
+			row: mustRecord(t, RecordField{Name: "nested", Value: NullValue()}),
+		},
+		{
+			name: "missing optional nested value",
+			row: mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+			optional: true,
+		},
+	}
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			source := &expandTableReleaseRetryIterator{row: testCase.row, releaseErr: releaseErr}
+			iterator := &expandTableColumnIterator{
+				outer: source,
+				column: "nested",
+				columnOptional: testCase.optional,
+			}
+
+			_, ok, err := iterator.Next(NewEvaluationContext())
+			if ok || !errors.Is(err, releaseErr) {
+				t.Fatalf("first Next = (ok=%v, err=%v), want source-row release failure", ok, err)
+			}
+			if source.nextCalls != 1 || source.releaseCalls != 1 {
+				t.Fatalf("after failed release: Next calls=%d release calls=%d, want 1/1", source.nextCalls, source.releaseCalls)
+			}
+			if !iterator.hasPendingSourceRow || iterator.pendingSourceOwner == nil {
+				t.Fatal("failed release discarded the pending source row or its owner")
+			}
+
+			_, ok, err = iterator.Next(NewEvaluationContext())
+			if err != nil || ok {
+				t.Fatalf("retry Next = (ok=%v, err=%v), want clean exhaustion", ok, err)
+			}
+			if source.nextCalls != 2 || source.releaseCalls != 2 {
+				t.Fatalf("after retry: Next calls=%d release calls=%d, want 2/2", source.nextCalls, source.releaseCalls)
+			}
+			if iterator.pendingSourceOwner != nil || iterator.hasPendingSourceRow {
+				t.Fatal("successful retry retained the source row owner")
+			}
+			if source.closeCalls != 1 {
+				t.Fatalf("source Close calls=%d, want 1", source.closeCalls)
+			}
+		})
+	}
+}

@@ -7895,3 +7895,13 @@
 - [ ] 用户需先将本地工作树同步到上述 main SHA，再重跑三个 focused tests。若仍失败，请提供该 checkout 的 `git rev-parse HEAD` 和完整 focused-test 输出；旧错误文本不能代表当前 main 的源码状态。
 - [ ] focused tests 通过后再跑 Lineage graph 专项、`go test ./runtime` 和完整非 CI Go 测试。CI 忽略。
 - Status: 远端源码静态核对完成；本地同步及测试结果待用户提供，未声称测试通过。
+
+
+### P10-3261 ExpandTableColumn source-row reservation refund retry (2026-12-25)
+
+- [x] 修复 ExpandTableColumn 在 nested 值为 null 或 optional field 缺失时先清空 pending source row、再释放上游 published-row reservation 的状态顺序。释放失败时保留原 row 与 owner，重试同一行，成功退款后才清空 checkpoint。
+- [x] 对 nested EOF 后遗留的 source owner 增加推进 outer cursor 前的退款重试；避免错误路径忽略退款错误并丢弃 owner。
+- [x] nested iterator 打开失败时不再手动忽略 source owner 退款结果；交由统一 Close 路径释放并保留失败 owner，允许后续 Close 重试。
+- [x] 在既有 `runtime/table_expand_table_column_lifecycle_followup_test.go` 增加 null 和 optional-missing 两种首轮退款失败、第二轮成功的回归；断言 source cursor 不提前推进且 owner 最终释放。未新增测试文件。
+- [ ] 本地执行新回归、ExpandTable Close/EOF/取消重试专项，再执行 Nested List/ExpandList/ExpandTable 生命周期专项、`go test ./runtime` 和完整非 CI Go 测试。CI 忽略。
+- Status: 生产状态机修复和回归用例已静态编写；本地 Go 测试及 gofmt 未执行，不声称通过。

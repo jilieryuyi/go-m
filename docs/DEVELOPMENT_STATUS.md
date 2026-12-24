@@ -4465,3 +4465,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - The current subgraph patch fixtures already contain the corrected root_a/root_b column names, an initial spare root, and a complete `Roots` replacement on every repeated tombstone patch. These exact states are visible in the committed source.
 - The user's repeated failure snippets show the pre-fix values and error message, so they are stale relative to current main. No additional production/test edit is justified without a fresh run against the current SHA.
 - Next: synchronize local checkout to the exact SHA, rerun the three focused tests, then expand to Lineage/runtime/full non-CI tests. Local execution unavailable here; no pass claimed. CI ignored.
+
+
+## 2026-12-25 continuation — P10-3261 ExpandTableColumn source-row refund retry
+
+- Fixed a lost-owner path in ExpandTableColumn: optional-missing and null nested-column branches previously cleared the pending source row before releasing its upstream published-row reservation. If refund failed, the next Next could advance the outer cursor while the previous owner remained retained. The branches now refund first and preserve the row checkpoint on failure.
+- Added a retry gate before advancing the outer cursor for any source owner left pending after a consumed row. Nested EOF source-owner cleanup now propagates refund failures; nested iterator-open failure delegates cleanup to the owning Close path rather than ignoring a failed refund and dropping the handle.
+- Added regression coverage to the existing `runtime/table_expand_table_column_lifecycle_followup_test.go` for both null and optional-missing cases, verifying first refund failure, same-row retention, successful retry, and no premature cursor advancement. No new test file.
+- Local Go tests and gofmt were not run in this GitHub-only session. No test pass claimed. CI ignored.

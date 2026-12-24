@@ -2324,3 +2324,11 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - 当前子图测试文件中 root_a/root_b 列名已匹配输出名；重复 tombstone fixture 已有 spare-0 root，并在每轮补丁中通过 `Roots: &roots` 将 root 指向新节点。
 - 用户重复提供的错误仍包含旧校验错误文本、旧 root 列值和旧 spare 节点更新方式，与当前 main 不一致。没有新的当前源码失败证据前，不再重复修改已修正代码。
 - 下一步：本地同步到精确 SHA，运行三个 focused tests；通过后再扩大到 Lineage 专项、runtime 和完整非 CI 测试。当前未运行 Go 测试，不报告通过；CI 忽略。
+
+
+### P10-3261 — ExpandTableColumn 上游行 reservation 退款重试（2026-12-25）
+
+- 修复 optional field 缺失和 nested 值为 null 时，先清空 pending source row 再释放 owner 的问题；退款失败现在保留 row/owner checkpoint，成功后才清空。
+- 外层游标推进前重试遗留 source owner 的退款；nested EOF 分支不再忽略释放错误；nested iterator open 失败交由统一 Close 路径处理 owner，避免丢失失败退款句柄。
+- 在现有 ExpandTable 生命周期测试文件新增 null/optional-missing 两种退款失败重试用例；没有新增测试文件。
+- 本地 gofmt/Go 测试未执行，不报告通过；CI 忽略。
