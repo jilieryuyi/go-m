@@ -7615,3 +7615,11 @@
 - [x] 将 cleanup retry 后的 `Next` replay 扩展为连续两次调用，验证 terminal error 稳定回放、已清理 child 不重新执行；再次 Close 仍保持幂等。
 - [x] 对照后续测试报告复核远端 `main`：报告中的旧断言文案 `want only the persistent operation cause` / `want preserved operation error` 已不存在；当前 `table_pipeline_fusion_test.go` 第 321 行要求 retry Close 返回 nil，第 382 行已是 cleanup state 赋值。该报告与远端源码版本不一致，未据此回退契约或修改生产代码；需要在同步到 `52fe7bc9fbfd929927e908d4d526ef2f6e02ef07` 或更新提交后重跑专项测试。
 - Status: 两组过时的 Close 断言已按 cleanup-only 契约修正并提交 main；静态核对完成；本地 Go 测试 0/1。
+
+### P10-3242 contextual multi-error cleanup 诊断保留回归 (2026-12-25)
+
+- [x] 复核 removeTableIteratorCloseCause 的边界：仅拆分标准库 errors.Join 生成的聚合；自定义/上下文多错误即使实现 Unwrap() []error，也必须保留其诊断包装，避免删除 terminal cause 时丢失清理步骤上下文。
+- [x] 在既有 runtime/table_pipeline_fusion_cleanup_test.go 增加自定义 contextual multi-error 回归：其同时包含 terminal 与独立 cleanup cause，过滤 terminal 时必须保留原 wrapper、原消息及两条可遍历 cause。
+- [x] 沿用融合清理测试文件，不新增文件；生产代码未改动。
+- [ ] 在本地执行 go test ./runtime -run '^TestRemoveTableIteratorCloseCausePreservesContextualMultiError$' -count=1，随后执行融合 cleanup/terminal 专项、Runtime 与全量 Go 测试；忽略 CI 结果。
+- Status: 回归用例已提交 main；实现边界静态核对完成；本地测试 0/1，尚未宣称通过。
