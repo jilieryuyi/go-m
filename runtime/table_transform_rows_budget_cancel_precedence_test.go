@@ -27,14 +27,12 @@ func TestTableTransformRowsCancellationPrecedesRowBudgetFailure(t *testing.T) {
 	result, err := tableTransformRows([]Value{TableValue(table), callback}, NewEvaluationContext())
 	if err != nil { t.Fatal(err) }
 
-	// The demand crosses these host-context checkpoints before the
-	// TransformRows cancellation-precedence check after failed row admission:
-	// ListItem, generator entry, TransformRows entry, post-open, validating
-	// iterator entry, post-source-yield, row normalization, and immediately
-	// before the validating iterator's row-budget charge. Cancel at the next
-	// check so the source has yielded exactly once and budget failure races
-	// with cancellation in TransformRows itself.
-	host := &p10889ThresholdContext{Context: context.Background(), cancelAt: 9}
+	// Cancel from inside the source Next callback, after it has acquired the
+	// row but before the validating iterator publishes it. This makes the
+	// test independent of the number of context checks in wrapper layers.
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	source.cancel = cancel
 	limited := NewEvaluationContextWithLimits(host, 0, 1<<20)
 	if _, err := result.ListItem(limited, 0); !errors.Is(err, context.Canceled) {
 		t.Fatalf("limited demand error=%v, want context.Canceled", err)
@@ -52,27 +50,21 @@ func TestTableTransformRowsCancellationPrecedesRowBudgetFailure(t *testing.T) {
 	}
 }
 
-type p10889ThresholdContext struct {
-	context.Context
-	calls int
-	cancelAt int
-}
-
-func (c *p10889ThresholdContext) Err() error {
-	c.calls++
-	if c.calls >= c.cancelAt { return context.Canceled }
-	return nil
-}
-
 type p10889RowBudgetSource struct {
 	row Value
 	nextCalls int
 	closeCalls int
+	cancel context.CancelFunc
 }
 
 func (it *p10889RowBudgetSource) Next(*EvaluationContext) (Value, bool, error) {
 	it.nextCalls++
-	if it.nextCalls == 1 { return it.row, true, nil }
+	if it.nextCalls == 1 {
+		if it.cancel != nil {
+			it.cancel()
+		}
+		return it.row, true, nil
+	}
 	return Value{}, false, nil
 }
 
