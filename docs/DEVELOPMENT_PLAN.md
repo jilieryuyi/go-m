@@ -6460,3 +6460,12 @@
 - [x] Reuse the existing byte-budget retry regression in `runtime/table_fill_up_test.go`; preserve the pending-row and no-duplicate-source-read assertions; no new test file.
 - [ ] Run the focused byte-budget test, adjacent FillUp buffering/cancellation/retry tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); production correction 1/1 (100%); regression coverage 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3117 — FillUp repeated-Close reservation assertion (2026-12-25)
+
+- [x] Diagnose `TestTableFillUpCloseReleasesAllRetainedReservationsExactlyOnce`: the production Close path is idempotent, but the test's second `consumeBytes(512)` was mathematically invalid. Its first identical consume had already exhausted the 512-byte context budget; repeated Close should not replenish that budget.
+- [x] Correct the regression assertion: after the first 512-byte consume succeeds, a repeated Close must leave the budget exhausted, so a further one-byte consume must return `ErrEvaluationByteLimit`. This directly detects accidental double release.
+- [x] Keep the test in `runtime/table_fill_up_test.go`; no new file and no production behavior change.
+- [ ] Run the focused Close test, adjacent FillUp cleanup/reservation lifecycle tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); regression assertion correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
