@@ -2184,3 +2184,13 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [x] Confirmed the regression test `TestTransformRowsSerializesConcurrentTerminalCleanupRetries` is already colocated in `runtime/table_transform_rows_terminal_followup_test.go`; no duplicate test file or redundant fixture added.
 - [ ] Execute the focused regression test and race detector against exact `main`; local Go execution is unavailable in this GitHub-only session. CI results remain intentionally ignored.
 - Status: source/test audit 4/4 (100%); behavioral verification 0/2 (0%). P10-3185 remains open until the focused test and supplied suite are verified locally; source inspection alone is not a pass.
+
+
+### P10-3191 — repair reported Table.ToList / TransformColumns regressions (2026-12-25)
+
+- [x] Reproduced the Table.ToList failure from the supplied assertion against current source: the implementation bypassed the schema snapshot clone and its pre-allocation byte reservation by reading `table.columns` directly.
+- [x] Restored pre-iterator schema admission in `runtime/stdlib_table_conversion.go`: reserve nested schema snapshot storage with `reserveTableColumnsSchema`, clone through `table.Columns()`, and recheck cancellation before opening the iterator. Existing regression remains in `runtime/table_to_list_schema_snapshot_budget_test.go`.
+- [x] Corrected the working-set release-failure fixture in `runtime/table_transform_columns_working_set_test.go`: it previously corrupted the callback's scoped child context, not the owning context that holds the 64-byte working-set reservation. It now corrupts the actual owner ledger, matching the test's intended failure injection.
+- [ ] Re-run the three supplied focused tests and the full non-CI Go suite on exact main; local Go execution is unavailable in this GitHub-only session.
+- [ ] Investigate `TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches`: after EOF the canceled owner's ledger is 112 bytes instead of the expected 240. Trace the 128-byte delta through nested validating iterator row-reservation ownership before changing accounting; do not weaken the assertion without proving the intended lifetime.
+- Status: two source/test corrections committed; focused execution 0/3, full-suite execution 0/1; multicontext EOF accounting remains open.
