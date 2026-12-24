@@ -4226,3 +4226,11 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - The fetched pre-change blob had balanced top-level braces around the reported location, so the reported parser error could not be reproduced from that exact source. Relocation makes the receiver method's placement unambiguous but is not a substitute for compilation against the test runner's exact commit.
 - Local `gofmt` and Go compilation/tests remain unavailable. No pass claimed; CI ignored.
 - P10-3179: inspection and relocation complete; verification pending (2/4 checkpoints; 50%).
+
+
+### P10-3184 — Reopen Join regression fixes after reported test failures (2026-12-25)
+
+- The latest supplied local run still fails `TestCollectTableJoinStatisticsDeltaUsesActualInsertedAndDeletedRows` (`t1:A` removal sees a baseline bucket of 0), `TestRightTailJoinKindsReleaseRowsAndSnapshot/right-semi` (build snapshot remains retained), and `TestTableNestedJoinKindsAndExpansion` (expanded output has only three rows and panics on the expected fourth right-only row).
+- The prior P10-3184 completion statements were premature. The current main blobs show the attempted test/source edits, but the user-provided run is authoritative evidence that the regressions remain. Reopen all three; do not duplicate prior claims or weaken assertions.
+- GitHub API inspection is available, but this execution environment cannot resolve GitHub from the local shell, so local `go test` cannot be run here. No passing result is claimed. CI results are ignored as requested.
+- P10-3184R: diagnosis/reproduction from supplied logs 3/3; verified source fixes 0/3; exact-HEAD local test verification 0/4 (0%).
