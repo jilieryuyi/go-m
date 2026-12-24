@@ -16,19 +16,28 @@ func TestResumeScanTableIncrementalTaskResultsContinuesAtSavedPage(t *testing.T)
 		if _,err:=store.Commit(lease,key,[]byte(key),now);err!=nil{t.Fatal(err)}
 	}
 	stop:=errors.New("pause after first page")
-	first,err:=ScanTableIncrementalTaskResults(context.Background(),store,"resume-run",2,func(TableIncrementalTaskExecutionResult)error{return nil})
-	if err!=nil{t.Fatal(err)}
-	if first.NextCursor==""||first.SnapshotID==""{t.Fatalf("expected continuation state: %#v",first)}
-	// Resume from the page boundary saved by a previous scan. The initial
-	// scan already consumed all pages; this explicit resume uses its first-page
-	// boundary, captured separately below.
+	// Persist the first page boundary, then resume from the following page.
 	page,err:=store.ListByRunPage("resume-run","",2)
 	if err!=nil{t.Fatal(err)}
-	partial,err:=ResumeScanTableIncrementalTaskResults(context.Background(),store,"resume-run",2,page.SnapshotID,page.NextCursor,func(TableIncrementalTaskExecutionResult)error{return stop})
-	if !errors.Is(err,stop)||partial.RecordsVisited!=1||partial.NextCursor!=page.NextCursor{t.Fatalf("unexpected interrupted scan: %#v %v",partial,err)}
+	if len(page.Records)!=2||page.NextCursor==""||page.SnapshotID==""{
+		t.Fatalf("expected first-page continuation state: %#v",page)
+	}
+	// An interrupted visitor leaves the cursor at the last fully consumed
+	// page boundary, so resuming replays that page at least once.
+	visited:=0
+	partial,err:=ResumeScanTableIncrementalTaskResults(context.Background(),store,"resume-run",2,page.SnapshotID,page.NextCursor,func(TableIncrementalTaskExecutionResult)error{
+		visited++
+		if visited==2{return stop}
+		return nil
+	})
+	if !errors.Is(err,stop)||partial.RecordsVisited!=1||partial.NextCursor!=page.NextCursor{
+		t.Fatalf("unexpected interrupted scan: %#v visited=%d err=%v",partial,visited,err)
+	}
 	rest,err:=ResumeScanTableIncrementalTaskResults(context.Background(),store,"resume-run",2,page.SnapshotID,page.NextCursor,func(TableIncrementalTaskExecutionResult)error{return nil})
 	if err!=nil{t.Fatal(err)}
-	if rest.RecordsVisited!=3||rest.SnapshotID!=page.SnapshotID||rest.NextCursor!=""{t.Fatalf("unexpected resumed scan: %#v",rest)}
+	if rest.RecordsVisited!=3||rest.SnapshotID!=page.SnapshotID||rest.NextCursor!=""{
+		t.Fatalf("unexpected resumed scan: %#v",rest)
+	}
 }
 
 func TestResumeScanTableIncrementalTaskResultsRejectsIncompleteResumeIdentity(t *testing.T) {
