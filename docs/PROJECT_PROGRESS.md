@@ -2667,3 +2667,17 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [ ] 定位跨 context 88 bytes 的 reservation owner，必要时在既有 handoff 测试中增加阶段余额断言并实施最小修复。
 - [ ] 在同步后的 main HEAD 运行三个专项测试及相关 Join/Group 生命周期测试；随后再执行 Runtime 和完整 Go 测试。
 - Status: 1/4 checkpoints complete (25%); 已提交取消测试契约修正；预算重试和 88-byte 余额问题仍待进一步定位。当前环境不能执行 Go 测试，未宣称测试通过；CI 结果忽略。
+
+
+### P10-3287 — ApplyGraphSnapshotWithImpact no-op snapshot identity（2026-12-25）
+
+- 用户提供当前 Runtime 专项失败：`TestApplyGraphSnapshotWithImpactNoopHasEmptyImpact` 在 `reflect.DeepEqual(next.Graph(), graph)` 处失败。
+- 根因已定位到 `runtime/table_lineage_graph_query.go` 的 `cloneTableLineageGraph`：原实现对 `Edges` 使用 `make([]T, len(...))`，nil 输入会被克隆成非 nil 空 slice；Roots、节点/边的 SourcePath 和边 References 也使用 `append([]T(nil), ...)`，会把显式空 slice 归一化成 nil。这样 NewTableLineageGraphIndex 存储的快照已经不同于输入，ApplyGraphSnapshot 的 no-op 快速路径虽返回原 index，Graph() 仍无法与原 snapshot DeepEqual。
+- 修复 clone：对 Roots、Nodes、Edges 以及嵌套 SourcePath/References，均保留 nil 与显式空 slice 的区别，同时继续深拷贝底层数据。该修复保持快照隔离，不改变图的拓扑或影响范围计算。
+- 在既有 `runtime/table_lineage_graph_apply_impact_test.go` 扩展 no-op 测试，分别覆盖 nil Edges 与显式空 Edges，均要求 Graph() 精确等于输入，且 impact 为空；未新增测试文件。
+- 提交：`4ed4aad4be62168b2236d7299075638bfabb1b72`（顶层 slice 保真）、`458c98876fc31b903c43631ed487afaf3eb5b1e8`（nil/empty 回归覆盖）、`04dce97f505f71bb9d149c528c1d9459cad8b3b1`（嵌套 metadata slice 保真）。
+- [x] 对照失败断言定位快照差异来源。
+- [x] 修复图快照深拷贝的 nil/empty slice 保真。
+- [x] 在既有测试文件覆盖 nil 与显式空 Edges 的 no-op 场景。
+- [ ] 在当前 main HEAD 执行 `TestApplyGraphSnapshotWithImpactNoopHasEmptyImpact`、相关 graph clone/snapshot 测试及 Runtime 包测试。
+- Status: 3/4 checkpoints complete (75%); 源码与回归用例已提交，Go 测试尚未执行，不能宣称通过。CI 结果忽略。
