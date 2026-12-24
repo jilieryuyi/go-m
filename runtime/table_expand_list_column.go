@@ -106,6 +106,9 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (result Value, 
 				if err := ctx.HostContext().Err(); err != nil {
 					return Value{}, false, err
 				}
+				if err := it.releasePendingRowOwner(); err != nil {
+					return Value{}, false, fmt.Errorf("Table.ExpandListColumn source row release: %w", err)
+				}
 				it.pendingOutput, it.hasPendingOutput = row, true
 				if err := it.releaseWorkingSet("working set cleanup"); err != nil {
 					return Value{}, false, err
@@ -119,6 +122,9 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (result Value, 
 				}
 				if err := ctx.HostContext().Err(); err != nil {
 					return Value{}, false, err
+				}
+				if err := it.releasePendingRowOwner(); err != nil {
+					return Value{}, false, fmt.Errorf("Table.ExpandListColumn source row release: %w", err)
 				}
 				it.pendingOutput, it.hasPendingOutput = row, true
 				if err := it.releaseWorkingSet("working set cleanup"); err != nil {
@@ -217,10 +223,30 @@ func (it *expandListColumnIterator) withValue(value Value, ctx *EvaluationContex
 	for i := range fields {
 		if fields[i].Name == it.column {
 			fields[i].Value = value
-			return RecordValue(fields...)
+			row, err := RecordValue(fields...)
+			if err != nil {
+				return Value{}, err
+			}
+			// Reuse the detached output row as the next expansion's source
+			// snapshot. The caller owns its row reservation, so the upstream
+			// intermediate row can be released after the first output is built.
+			it.pendingRow = row
+			return row, nil
 		}
 	}
 	return Value{}, fmt.Errorf("source row is missing column %q", it.column)
+}
+
+func (it *expandListColumnIterator) releasePendingRowOwner() error {
+	if it.pendingRowOwner == nil {
+		return nil
+	}
+	if err := releaseOwnedTableIteratorRow(it.pendingRowOwner); err != nil {
+		return err
+	}
+	it.pendingRowOwner = nil
+	it.pendingRowReleaseErr = nil
+	return nil
 }
 
 func (it *expandListColumnIterator) clearPending() {
