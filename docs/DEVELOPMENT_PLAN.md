@@ -7494,3 +7494,14 @@
 - [x] 二次审查 Unpivot 的 source-row release：`releaseSourceRow` 在释放失败时保留 `pendingRowOwner` 和错误，成功重试后才清空 owner；现有 `TestUnpivotCloseRetriesSourceRowRelease` 覆盖失败后重试并验证预算归零。Close 时清空已关闭迭代器的 pending row 值不影响 owner 句柄保留，因此不做无依据的生产代码改动。
 - [ ] 在同步后的本地工作树执行 Combine/Unpivot focused tests；随后执行 Runtime 与完整 Go 测试。记录本地 HEAD 和真实输出，CI 忽略。
 - Status: Combine 编译作用域与生命周期测试静态审查 2/2；Unpivot 释放失败重试静态审查 1/1；本地测试仍 0/3。没有发现可由当前源码证据支持的新增生产缺陷，本轮仅更新计划，不制造无效代码变更。
+
+
+### P10-3230 Expand → Unpivot → Combine 预算残留路径复核 (2026-12-25)
+
+- [x] 复核最新 `runtime/table_expand_list_column.go`：Expand 使用 owned API 取得上游行；每个展开输出构造后释放上游行 reservation；列表耗尽时 `clearPending` 关闭 ListIterator 并清除列表/上下文引用；EOF 关闭 inner iterator。
+- [x] 核对 `ListIterator.Close`：当前实现是幂等且无预算释放失败分支，故 Expand 的 `_ = it.items.Close()` 不构成当前 864-byte 残留的解释；不为此增加无效错误传播代码。
+- [x] 复核 Unpivot：每个源行在所有 unpivot 输出列处理完成后释放；输出 working set 在下一次 Next/Close 释放；EOF 经 `finish(nil)` 进入 Close，释放 source row、working sets 并关闭 Expand。
+- [x] 复核 Combine：每个输入通过 owned API 消费；输入 EOF 时先关闭当前 child，再推进下一个输入；结果输出 owned reservation 由调用方 release；最终 EOF 清理当前 child。
+- [x] 复核 validating iterator：owned 请求向内层递归传播；`releasePublishedRowReservation` 先释放当前 published reservation，再递归释放完整内层 owner 链；Close 也重试发布行与 schema index reservation。
+- [ ] 组合测试仍需本地运行以取得各阶段 bytes/rows 的实际值；当前 GitHub 源码读取无法执行 Go 测试，未将静态审查标记为运行通过。
+- Status: Expand/ListIterator、Unpivot、Combine、validating ownership 代码路径静态审查 5/5；本地预算复现/测试 0/1。未发现可证明 864 bytes 残留的代码缺陷，不做猜测性生产修改。
