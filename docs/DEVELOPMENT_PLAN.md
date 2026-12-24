@@ -6487,3 +6487,12 @@
 - [x] Reuse the existing regression in `runtime/table_fill_up_test.go`; no production change and no new test file.
 - [ ] Run focused test, adjacent FillUp retry/reservation tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1; test budget calibration 1/1; Go verification 0/4.
+
+
+## P10-3120 — Correct dynamic FromColumns round-trip orientation expectation (2026-12-25)
+
+- [x] Trace the failing nested dynamic-list expression through the constructor/conversion semantics. `Table.FromColumns` produces row-major table rows from column-major input; `Table.ToRows` exposes rows; `Table.FromRows` reconstructs the same rows; and `Table.ToColumns` transposes them back to column-major output.
+- [x] Correct the round-trip expected value from `{{1, 2}, {11, 12}}` to `{{1, 11}, {2, 12}}`. The observed value is the mathematically correct pair of columns for rows `{1, 2}` and `{11, 12}`; no production defect exists.
+- [x] Reuse the existing dynamic-list interop test in `runtime/stdlib_table_dynamic_list_interop_test.go`, adding a concise comment explaining the row/column orientation. No new test file and no production change.
+- [ ] Run the focused test and both nested-dynamic-list test functions, adjacent FromRows/FromColumns/ToRows/ToColumns tests, Runtime package tests, gofmt and vet/race checks on exact main HEAD. CI ignored.
+- Status: semantic diagnosis 1/1; assertion correction 1/1; Go verification 0/4.
