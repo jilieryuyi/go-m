@@ -6880,3 +6880,11 @@
 - [x] Keep the existing regression asserting the field thunk runs once, the transform callback does not run before cancellation, and retry transforms the retained value exactly once.
 - [ ] Run the focused cancellation-boundary regression and adjacent TransformColumns iterator/cancellation tests, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
 - Status: retry duplication diagnosis 1/1 (100%); iterator commit-boundary correction 1/1 (100%); regression coverage 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+## P10-3164 — TransformColumns multicontext cancellation budget accounting (2026-12-25)
+
+- [x] Trace the 152-byte difference between the canceled-context balance (240) and the stale expectation (392) to the scoped one-value callback argument slot, which `invokeMFunctionWithScopedBudgetedArg` refunds after callback completion.
+- [x] Correct the lifecycle regression to expect the 240-byte normalized source-row reservation after cancellation, while explicitly retaining the requirement that both the 64-byte row working set and callback argument slot are refunded.
+- [x] Reuse the same exact normalized-row baseline in the post-EOF ownership assertion; preserve row-count, callback-count, context-switch, retry-output, and iterator-close checks.
+- [ ] Run the focused multicontext lifecycle regression and adjacent TransformColumns budget/cancellation tests, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
+- Status: balance diagnosis 1/1 (100%); budget assertion correction 1/1 (100%); lifecycle invariants preserved 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
