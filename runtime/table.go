@@ -885,6 +885,7 @@ func newTableAdoptingRowsWithContext(columns []TableColumn, rows []Value, contex
 	if err := reservation.ReserveSchema(int64(len(columns)), "Table row adoption schema lookup"); err != nil {
 		return nil, err
 	}
+	lookupBytes := int64(len(columns)) * 64
 	if err := reserveTableColumnsSchema(reservation, columns, "Table row adoption schema snapshot"); err != nil {
 		return nil, err
 	}
@@ -897,6 +898,12 @@ func newTableAdoptingRowsWithContext(columns []TableColumn, rows []Value, contex
 			return nil, fmt.Errorf("duplicate table column %q", column.Name)
 		}
 		indexes[column.Name] = index
+	}
+	// The lookup map is temporary; only the detached schema snapshot and
+	// adopted row slice remain owned by the published table.
+	indexes = nil
+	if err := reservation.ReleaseBytes(lookupBytes); err != nil {
+		return nil, fmt.Errorf("Table row adoption schema lookup release: %w", err)
 	}
 	if err := reserveTableResultSlotsWithReservation(reservation, int64(len(rows)), "Table row adoption rows"); err != nil {
 		return nil, err
