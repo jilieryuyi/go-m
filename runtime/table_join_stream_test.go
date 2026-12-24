@@ -251,7 +251,7 @@ func TestStreamJoinProbeCandidateRetriesWithoutSkippingCandidate(t *testing.T) {
 				return NumberFromInt64(1), true, nil
 			}
 			return Value{}, false, nil
-		}
+		},
 		},
 	}}
 	rightRow := mustRecord(t, RecordField{Name: "other", Value: rightKey})
