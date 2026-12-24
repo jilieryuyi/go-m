@@ -2493,3 +2493,9 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - 显式 Close 对 nested/source/outer row owners、working set、nested child 和 outer child 分别独立尝试；退款失败保留对应 owner，child cleanup pending 保留 iterator，重复 Close 可重试。成功关闭后才 detach child；已完成 child 的历史诊断不会导致重复 Close。
 - 与 P10-3275 的 NestedJoin → ExpandTableColumn → ExpandListColumn owner 链覆盖交叉核对，未发现新的确定状态丢失或游标提前推进缺陷；不增加重复测试、不做推测性生产修改。
 - 本轮仅静态审查；P10-3276 仍为 3/4（75%），本地 gofmt/Go 测试未执行，待可用 checkout 上验证。
+
+### P10-3276 follow-up — repeated independent consumer-budget failures（2026-12-25）
+
+- 扩展既有 `TestExpandListColumnRetriesCachedItemAfterConsumerRowBudgetFailure`：同一缓存列表项连续遭遇两个独立 EvaluationContext 的零行预算失败，第三个上下文才允许发布。
+- 每次失败后都检查 iterator 未关闭、缓存 items 与 pending row owner 未丢失、source Next/release 计数不变、generator 仍只调用一次；最终成功后才释放 source owner。
+- 复用现有生命周期测试，不新增测试文件；P10-3276 的设计覆盖项完成（4/4，100%），但验收仍待本地 gofmt 和 Go 测试。
