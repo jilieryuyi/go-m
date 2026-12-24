@@ -3968,3 +3968,12 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Test commit: `bc5e61d81c6e2310334ea4092c7cfafcbf36e6be`; plan commit: `920773763b1ad6a05a87fdbf0f64dcf79db3b535`.
 - Local Go test/gofmt/vet/race execution is unavailable; no passing result is claimed. CI ignored.
 - P10-3118: diagnosis and test calibration complete; exact-HEAD verification pending.
+
+
+## 2026-12-25 — P10-3119 FillUp retained-buffer retry budget calibration
+
+- Failure: `TestTableFillUpTransfersRetainedBufferBudgetToRetryContext` used a 1024-byte successful retry context. The resumed operation had consumed 266 bytes before requesting a further 1536-byte retained allocation, so the byte budget correctly rejected the request. This did not establish a failed reservation transfer.
+- Changed only the successful retry budget from 1024 to 2048 bytes, enough for the observed 1802-byte requirement. The deliberately undersized 1-byte retry remains, and source-read/no-duplicate-row assertions remain unchanged.
+- Test commit: `fafee4f1e7a3adbd6b88d441f62ac1517bc7e182`; plan commit: `63b87ae3680a1093852e03341a6aae0de10f1ea8`.
+- No production code changed; test remains in `runtime/table_fill_up_test.go`. Local Go test/gofmt/vet/race execution unavailable; no passing result claimed. CI ignored.
+- P10-3119: diagnosis and test budget calibration complete; exact-HEAD verification pending.
