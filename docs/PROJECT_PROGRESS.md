@@ -2174,3 +2174,13 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [ ] Obtain the exact failing commit/SHA and complete compiler diagnostic if the same error recurs; compare that blob with current main before editing. Do not add duplicate helpers or rename symbols speculatively.
 - [ ] Run `gofmt`, compile `./runtime`, and execute the supplied full Go test command against exact current main locally. Local Go execution is unavailable in this GitHub-only session; CI results are explicitly ignored.
 - Status: source reconciliation 3/3 (100%); exact-SHA local compile/test verification 0/2 (0%). No source change is justified by the current fetched blobs; no passing build/test is claimed.
+
+
+### P10-3190 — TransformRows concurrent cleanup retry audit (2026-12-25)
+
+- [x] Re-read current `runtime/table_transform_rows.go`, `runtime/value.go` and `runtime/table_iterator.go` on `main`.
+- [x] Confirmed TransformRows serializes source Close attempts with `closeMu`; terminal callback errors are memoized and cleanup retries are delegated to `listGeneratorData.retryCleanup` after releasing the generator mutex.
+- [x] Confirmed list-generator waiters retain `waitedForProduction` and select `retryCleanupStableError` only after the serialized cleanup retry completes. This is intended to keep a recovered, attempt-local Close error out of the waiting caller's result while preserving the original caller's terminal diagnostic.
+- [x] Confirmed the regression test `TestTransformRowsSerializesConcurrentTerminalCleanupRetries` is already colocated in `runtime/table_transform_rows_terminal_followup_test.go`; no duplicate test file or redundant fixture added.
+- [ ] Execute the focused regression test and race detector against exact `main`; local Go execution is unavailable in this GitHub-only session. CI results remain intentionally ignored.
+- Status: source/test audit 4/4 (100%); behavioral verification 0/2 (0%). P10-3185 remains open until the focused test and supplied suite are verified locally; source inspection alone is not a pass.
