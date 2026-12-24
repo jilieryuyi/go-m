@@ -5335,3 +5335,12 @@
 - [ ] Run the focused regression: go test -count=1 -run=^TestBuildInnerJoinPipelineDifferentOrdersProduceEquivalentRows$ -parallel=1 -timeout=1m0s github.com/jilieryuyi/go-m/runtime on the resulting main commit.
 - [ ] Run the Runtime package tests and the requested full local test command with an appropriate package timeout; ignore all CI results.
 - Status: root-cause isolation 1/1 (100%); production fix committed 1/1 (100%); existing regression and permutation-oracle review 2/2 (100%); focused verification 0/1; Runtime/full-suite verification 0/2. Overall 4/6 checkpoints complete (67%); test pass is not claimed because repository-file editing does not execute Go tests.
+
+## P10-2986 — Composite Join key orientation across optimizer orders (2026-12-24)
+
+- [x] Review existing Join permutation coverage and identify the untested boundary: the all-order execution fixtures exercise scalar equality keys, while the builder also accepts ordered composite key vectors.
+- [x] Add `TestBuildInnerJoinPipelineCompositeKeysAcrossAllOrders` to the existing `runtime/table_join_order_pipeline_property_test.go`; exercise all six three-relation orders with three composite predicates and compare complete output rows.
+- [x] Keep the regression in the existing Runtime property-test file; no new test file and no production-code change.
+- [ ] Run the focused composite-key regression and the scalar permutation regression on the exact resulting main SHA.
+- [ ] Run Runtime package tests and the requested full local suite with appropriate timeouts; ignore CI results.
+- Status: coverage gap review 1/1 (100%); regression authored 1/1 (100%); focused and package/full-suite execution 0/2. Test pass is not claimed; Go execution is unavailable through the connected GitHub file interface.
