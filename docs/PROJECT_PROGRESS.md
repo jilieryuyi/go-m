@@ -2472,3 +2472,10 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - 验证 transient failure 不关闭 iterator、不丢失 list cursor/pending row/upstream owner，也不提前释放 owner；恢复后生成器只重试一次、上游不重复 Next，source row owner 仅释放一次。
 - 复用现有 ExpandList 生命周期测试文件，没有新增测试文件；本轮静态检查未发现需要同步修改的生产代码缺陷。
 - P10-3276：2/3（67%）；测试已提交但尚未执行 gofmt/Go 测试，待本地验证并完成组合链路验收。
+
+### P10-3276 follow-up — ExpandListColumn cached item consumer-budget retry（2026-12-25）
+
+- 在既有 `runtime/table_expand_list_column_lifecycle_test.go` 增加 `TestExpandListColumnRetriesCachedItemAfterConsumerRowBudgetFailure`：动态列表生成器成功生成并缓存项目后，由消费端零行预算拒绝发布；随后切换到新 EvaluationContext，验证同一缓存项成功发布。
+- 验证首次失败不关闭 ListIterator、不丢失 pending row/upstream owner、不重复请求源行；重试复用已缓存项（generator 调用次数保持 1），且仅在发布准备成功后释放源行 owner。
+- 使用 `isTransientEvaluationError` 验证预算失败的可重试属性，避免依赖具体错误 sentinel 名称；复用现有生命周期测试文件，没有新增测试文件。
+- P10-3276：3/4（75%）；组合链路和两类列表恢复测试均已提交，尚未执行 gofmt/Go 测试；待验证后完成验收。
