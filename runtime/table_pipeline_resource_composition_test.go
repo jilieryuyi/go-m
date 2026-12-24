@@ -59,6 +59,7 @@ func TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets(t *testing.
 	if err != nil { t.Fatalf("Unpivot: %v", err) }
 	t.Logf("after Unpivot construction: bytes=%d rows=%d", ctx.BytesConsumed(), ctx.RowsConsumed())
 	beforeCombineBytes, beforeCombineRows := ctx.BytesConsumed(), ctx.RowsConsumed()
+	t.Logf("immediately before Combine: bytes=%d rows=%d", beforeCombineBytes, beforeCombineRows)
 	combinedValue, err := tableCombine([]Value{ListValue(TableValue(unpivoted), TableValue(unpivoted))}, ctx)
 	if err != nil { t.Fatalf("Combine: %v", err) }
 	combined, ok := combinedValue.Table()
@@ -88,6 +89,7 @@ func TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets(t *testing.
 		t.Fatalf("temporary bytes after composed pipeline EOF=%d, want 0", got)
 	}
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	t.Logf("after explicit iterator Close: bytes=%d rows=%d", ctx.BytesConsumed(), ctx.RowsConsumed())
 }
 
 
@@ -205,8 +207,9 @@ func TestValidatingIteratorPropagatesOwnedRowToNestedIterator(t *testing.T) {
 		t.Fatalf("nested Next calls: owned=%d unowned=%d, want 1 owned and 0 unowned", source.ownedNextCalls, source.unownedNextCalls)
 	}
 	value, found := got.Field("value")
-	if !found || value.String() != "owned" {
-		t.Fatalf("published row value=%v found=%t, want owned", value, found)
+	text, isText := value.Text()
+	if !found || !isText || text != "owned" {
+		t.Fatalf("published row value=%v found=%t text=%t, want text owned", value, found, isText)
 	}
 	if err := releaseOwnedTableIteratorRow(iterator); err != nil {
 		t.Fatalf("release nested owned row: %v", err)
