@@ -1654,6 +1654,9 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 		row, ok, err = invokeTableIteratorNextOwned(it.inner, context)
 		if err != nil {
 			if isTransientEvaluationError(err) {
+				if cacheErr := releaseTableIteratorTransientCaches(it.inner); cacheErr != nil {
+					return Value{}, false, errors.Join(err, cacheErr)
+				}
 				return Value{}, false, err
 			}
 			return Value{}, false, it.finish(err)
