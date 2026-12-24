@@ -58,11 +58,18 @@ func TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets(t *testing.
 	unpivoted, err := expanded.UnpivotLazy([]string{"items"}, "attribute", "value", false)
 	if err != nil { t.Fatalf("Unpivot: %v", err) }
 	t.Logf("after Unpivot construction: bytes=%d rows=%d", ctx.BytesConsumed(), ctx.RowsConsumed())
+	beforeCombineBytes, beforeCombineRows := ctx.BytesConsumed(), ctx.RowsConsumed()
 	combinedValue, err := tableCombine([]Value{ListValue(TableValue(unpivoted), TableValue(unpivoted))}, ctx)
 	if err != nil { t.Fatalf("Combine: %v", err) }
 	combined, ok := combinedValue.Table()
 	if !ok { t.Fatal("Combine did not return a table") }
 	t.Logf("after Combine construction: bytes=%d rows=%d", ctx.BytesConsumed(), ctx.RowsConsumed())
+	if got := ctx.BytesConsumed(); got != beforeCombineBytes {
+		t.Fatalf("Combine retained temporary input-list bytes=%d, want unchanged %d", got, beforeCombineBytes)
+	}
+	if got := ctx.RowsConsumed(); got != beforeCombineRows {
+		t.Fatalf("Combine consumed temporary input-list rows=%d, want unchanged %d", got, beforeCombineRows)
+	}
 	iterator, err := combined.Iterate()
 	if err != nil { t.Fatal(err) }
 	rows := 0
