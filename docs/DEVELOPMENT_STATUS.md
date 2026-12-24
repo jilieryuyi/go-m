@@ -4627,3 +4627,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Confirmed `nullableJoinColumns` is idempotent for structurally nullable types, updates `TypeName` from authoritative structural metadata, and resets Optional only on the side where outer-join nulls may be synthesized. The corrected test expectation models both predeclared nullability and outer-side null synthesis.
 - Confirmed `TableLineageGraph.Validate` explicitly requires `root node.Column == root.OutputName`; indexed subgraph extraction invokes this full validation before returning. Existing indexed-subgraph fixtures follow the same root-column convention. The test fixture correction is therefore consistent with the production graph contract; weakening validation would be incorrect.
 - No further production changes justified by the available evidence. Go tests and gofmt remain unexecuted in this GitHub-only environment.
+
+
+### P10-3306 — repeated failure report reconciliation (2026-12-25)
+
+- The new aggregate report says 288 failures and repeats the same three diagnostics previously reported. It does not match the current committed source: Join test now expects `rightNullable` to remain nullable even for RightOuter/RightAnti, and the node-impact fixture now maps root columns `out_a/out_b/out_c` to the corresponding root outputs.
+- Verified both corrected test files directly on `main` at `7739bd63507bde2e22c161bfc30a2421cc16b8d7`. The shown diagnostics (`want false`; root column `a`) are signatures of the pre-fix versions, not the current file contents.
+- Do not apply a second code change based on this stale report. First synchronize the test checkout to the verified main SHA and rerun the two focused tests. If either still fails, capture the exact local HEAD and complete output; that would establish a new discrepancy.
+- No production/test code changed in this reconciliation. No Go test or gofmt execution is available in this GitHub-only environment. CI ignored.
