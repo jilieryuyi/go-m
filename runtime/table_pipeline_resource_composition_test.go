@@ -284,6 +284,74 @@ func TestUnpivotReleasesEachOwnedSourceRow(t *testing.T) {
 	}
 }
 
+func TestUnpivotRetriesSourceRowReleaseAtNextRowBoundary(t *testing.T) {
+	first := mustRecord(t,
+		RecordField{Name: "a", Value: TextValue("a1")},
+		RecordField{Name: "b", Value: TextValue("b1")},
+	)
+	second := mustRecord(t,
+		RecordField{Name: "a", Value: TextValue("a2")},
+		RecordField{Name: "b", Value: TextValue("b2")},
+	)
+	failure := errors.New("injected Unpivot row-boundary release failure")
+	source := &unpivotOwnedRowTestIterator{rows: []Value{first, second}, releaseFailure: failure}
+	iterator := &unpivotTableIterator{
+		inner: source,
+		unpivotColumns: []string{"a", "b"},
+		attributeName: "attribute",
+		valueName: "value",
+		sourceColumnCount: 2,
+	}
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+
+	for i, want := range []string{"a1", "b1"} {
+		row, ok, err := iterator.Next(ctx)
+		if err != nil || !ok {
+			t.Fatalf("Next %d = (ok=%t, err=%v), want row", i, ok, err)
+		}
+		value, found := row.Field("value")
+		got, isText := value.Text()
+		if !found || !isText || got != want {
+			t.Fatalf("Next %d value=%v found=%t text=%t, want %q", i, value, found, isText, want)
+		}
+	}
+
+	if _, ok, err := iterator.Next(ctx); !errors.Is(err, failure) || ok {
+		t.Fatalf("row-boundary Next = (ok=%t, err=%v), want injected release failure", ok, err)
+	}
+	if iterator.pendingRowOwner == nil || source.releases != 1 {
+		t.Fatalf("failed row-boundary release lost ownership: owner=%v releases=%d", iterator.pendingRowOwner, source.releases)
+	}
+	if source.ownedNextCalls != 1 {
+		t.Fatalf("source owned Next calls after failed release=%d, want 1", source.ownedNextCalls)
+	}
+
+	row, ok, err := iterator.Next(ctx)
+	if err != nil || !ok {
+		t.Fatalf("Next after release retry = (ok=%t, err=%v), want second row", ok, err)
+	}
+	value, found := row.Field("value")
+	got, isText := value.Text()
+	if !found || !isText || got != "a2" {
+		t.Fatalf("retried Next value=%v found=%t text=%t, want a2", value, found, isText)
+	}
+	if iterator.pendingRowOwner != source || source.releases != 2 {
+		t.Fatalf("successful row-boundary retry owner=%v releases=%d, want current second-row owner and 2 releases", iterator.pendingRowOwner, source.releases)
+	}
+	if source.ownedNextCalls != 2 || source.unownedNextCalls != 0 {
+		t.Fatalf("source Next calls after retry: owned=%d unowned=%d, want 2 owned and 0 unowned", source.ownedNextCalls, source.unownedNextCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close after boundary retry: %v", err)
+	}
+	if source.releases != 3 {
+		t.Fatalf("source-row releases after Close=%d, want 3", source.releases)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("temporary bytes after boundary retry Close=%d, want 0", got)
+	}
+}
+
 func TestUnpivotCloseReleasesPartiallyConsumedSourceRow(t *testing.T) {
 	row := mustRecord(t,
 		RecordField{Name: "a", Value: TextValue("a1")},
