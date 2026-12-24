@@ -609,3 +609,49 @@ func TestExpandListColumnDoesNotAdvanceAfterEmptyListRowRefundFailure(t *testing
 			source.nextCalls, source.releaseCalls, iterator.pendingRowOwner == source)
 	}
 }
+
+
+func TestExpandListColumnCloseRetriesCursorAfterSourceOwnerRefund(t *testing.T) {
+	list := ListValue(NumberFromInt64(1), NumberFromInt64(2))
+	cursor, err := NewListIterator(list, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, err := RecordValue(RecordField{Name: "items", Value: list})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refundErr := errors.New("source owner refund failed during Close")
+	source := &expandListOwnedRowRefundFailureIterator{row: row, releaseErr: refundErr}
+	iterator := &expandListColumnIterator{
+		inner: source,
+		column: "items",
+		outerColumnCount: 1,
+		pendingRow: row,
+		pendingRowOwner: source,
+		hasPendingRow: true,
+		listInitialized: true,
+		items: cursor,
+	}
+
+	if err := iterator.Close(); !errors.Is(err, refundErr) {
+		t.Fatalf("first Close() = %v, want source owner refund failure", err)
+	}
+	if !cursor.closed || iterator.items != nil {
+		t.Fatal("first Close did not close the list cursor independently of owner refund")
+	}
+	if iterator.pendingRowOwner != source || !iterator.hasPendingRow {
+		t.Fatal("first Close discarded source row ownership after refund failure")
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("second Close() = %v, want successful owner refund retry", err)
+	}
+	if iterator.pendingRowOwner != nil || iterator.hasPendingRow || iterator.pendingRow.IsValid() ||
+		iterator.tableIteratorCleanupPending() {
+		t.Fatal("second Close retained pending row/list ownership after successful retry")
+	}
+	if source.releaseCalls != 2 {
+		t.Fatalf("source owner release calls = %d, want 2", source.releaseCalls)
+	}
+}
