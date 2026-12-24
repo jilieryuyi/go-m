@@ -4159,3 +4159,14 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Production commit: `67553d1f144ca216075f956f21db435d6aff9f47`. Existing lifecycle test retained; no new test file.
 - Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no passing result claimed. CI ignored.
 - P10-3146: diagnosis and production correction complete; exact-HEAD verification pending.
+
+
+## 2026-12-25 — P10-3173 Equality nested cursor Close-panic detachment
+
+- Failure: `TestValueEqualityCloseDetachesPanickingNestedCursor` observed one Close and one cleanup-state probe; its contract requires one Close and zero probes.
+- Root cause: the shared `retainTableIteratorAfterCloseFailure` helper queried the optional `tableIteratorCleanupPending` method after `invokeTableIteratorClose` recovered a panic. A Close panic is already a one-shot diagnostic and must not trigger any further callback on that cursor.
+- Updated `runtime/table_iterator.go` to recognize `tableIteratorClosePanicError` and immediately return completed/detachable status without probing cleanup state. Ordinary non-panic Close errors retain the conservative optional-state behavior.
+- Reused the regression in `runtime/evaluator_value_equality_staggered_cleanup_test.go`; the zero-probe assertion, independent peer retry, and reservation ownership checks remain intact. No new test file and no weakened assertion.
+- Production commit: `220114f8005825b85d89feea73cbabdd298d1fad`. Plan commit: `b6a2b1e914ef1f0bc7695c57d2435b68ebe1c95b`.
+- Local Go execution/gofmt/vet/race unavailable in this GitHub-only editing session; no passing result claimed. CI ignored.
+- P10-3173: diagnosis and production correction complete; exact-HEAD verification pending (3/8 checkpoints; 38%).
