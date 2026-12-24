@@ -7113,3 +7113,9 @@
 - Latest user report: 343 failing tests; concurrent TransformRows cleanup remains in the retained failures. The two prior TransformRows failures are absent from this report's retained three, but are not independently verified.
 
 - [x] Include a pending TransformColumns output-record reservation in the iterator's cleanup-pending signal so a failed Close cannot cause a parent to detach its owner. Commit: `4f5e56b864ddb0d54dd00915f23ffdd4d231b693`.
+
+
+### P10-3187 — compile fix for iterator close probe (2026-12-25)
+
+- [x] Add the package-level `tableIteratorCloseAttempted(TableRowIterator)` type-assertion helper used by `validatingTableIterator.finish`; the method existed but the free function was missing, causing the reported compile failure. Commit: `a5a9971336d3d4abe2d4418b3695ce83696b9d44`.
+- [ ] Re-run `go test ./... -json -timeout=300s`; compilation and behavioral verification remain pending because tests cannot be executed locally. CI ignored.
