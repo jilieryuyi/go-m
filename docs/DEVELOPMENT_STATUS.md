@@ -3757,3 +3757,12 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Added explicit output-type validation to the `Table.AddColumnTypedLazy` generator boundary in `runtime/table_iterator.go`. Every generated value is checked against the declared `semantic.Type` before the output record is assembled; nullable types accept `NullValue`, while non-nullable primitive types reject it with `ErrTypeMismatch`. This makes the API contract explicit at the point the generated value is produced rather than relying solely on downstream row normalization.
 - Production commit: 407a2a60a5cfba6210bfabef9b9216dbf127943d. Reused existing `runtime/table_add_column_test.go`; no new test file and no assertion weakening.
 - Targeted `TestTableAddColumnNullableTypeAcceptsNullAndRejectsNonNullableType`, related typed AddColumn tests and runtime package tests were not executed in this GitHub-only session. Fix committed, verification pending. CI ignored.
+
+
+## 2026-12-24 — P10-3097 lazy AddColumn validation test boundary
+
+- The reported test called `ToRecordsWithContext` and immediately expected a type mismatch. That API only creates a lazy List; it does not execute the table iterator, so a nil construction error was correct and did not disprove the production generator-boundary validation.
+- Updated the existing `runtime/table_add_column_test.go` regression to consume the returned List with `ListWithContext`, then assert that a text generator result violates the declared number type. Applied the same demand-boundary correction to the non-nullable-null rejection assertion; the nullable-null success path already consumed its List.
+- No production change and no new test file. Test commit: `428ffad36aeef37957f20e4967a8aa60a9769b2a`. Plan updated in `docs/DEVELOPMENT_PLAN.md`.
+- Local Go execution, gofmt, vet and race checks are unavailable in this GitHub-only editing session. No test pass is claimed; CI ignored as requested.
+- P10-3097: diagnosis and test correction complete; execution verification pending (0/4).
