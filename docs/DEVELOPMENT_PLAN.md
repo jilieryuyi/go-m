@@ -7562,3 +7562,13 @@
 - [x] 验证后续 Close 释放第二行 owner，并断言临时预算归零；未新增测试文件，未改生产实现。
 - [ ] 在最新 main 本地执行新增回归、Unpivot 相关测试及 Expand → Unpivot → Combine 组合测试。
 - Status: 回归用例已提交；源码路径静态核对完成；本地测试 0/1；CI 忽略。
+
+
+### P10-3229 修复融合 Filter/Project/Distinct 终止错误与 Close 语义 (2026-12-25)
+
+- [x] 复核 `TestFusedFilterProjectDistinctShortCircuitAndPermanentErrors`：永久谓词错误应由 `Next` 稳定返回；显式 `Close` 只报告资源清理错误，不应再次把已交付的终止执行错误当作清理失败。
+- [x] 修复 `runtime/table_pipeline_fusion.go` 中 Project→Filter→Distinct 与 Filter→Project→Distinct 两种融合迭代器：`fail` 将终止错误与清理结果合并返回给当前 `Next`；`Close` 只缓存清理诊断；关闭后的 `Next` 仍重放终止错误及清理诊断。
+- [x] 复用现有 `runtime/table_pipeline_fusion_cleanup_test.go` 回归覆盖，不新增测试文件。
+- [x] 核对 `TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets` 当前 main 版本：ExpandListColumn 的 96 bytes 是两列输出 schema 的生命周期保留预算；EOF 断言已要求只保留该 96 bytes。用户报告中的“want 0”与当前 main 测试源码不一致，暂不修改正确的 schema 生命周期断言。
+- [ ] 在可用 Go 工作树运行融合错误专项测试及 Expand/Unpivot/Combine 组合专项测试；再运行 Runtime 包测试和 `go test ./... -json -timeout=300s`。忽略 CI 结果。
+- Status: 4/5 checkpoints complete (80%); 修复已直接提交 main，Go 测试尚未执行，资源组合失败需以当前 main 同步后的测试结果重新确认。
