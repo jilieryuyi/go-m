@@ -767,3 +767,47 @@ func TestExpandListColumnCloseReleasesPartiallyConsumedListCursor(t *testing.T) 
 		t.Fatal("explicit adapter Close retained list cursor or pending row/item state")
 	}
 }
+
+
+type expandListColumnOwnedRowReleaseFailure struct {
+	calls int
+	failure error
+}
+
+func (it *expandListColumnOwnedRowReleaseFailure) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *expandListColumnOwnedRowReleaseFailure) releasePublishedRowReservation() error {
+	it.calls++
+	if it.calls == 1 {
+		return it.failure
+	}
+	return nil
+}
+
+func TestExpandListColumnCloseRetriesOwnedSourceRowReleaseOnLaterCall(t *testing.T) {
+	failure := errors.New("injected ExpandListColumn source-row release failure")
+	owner := &expandListColumnOwnedRowReleaseFailure{failure: failure}
+	iterator := &expandListColumnIterator{
+		pendingRowOwner: owner,
+		pendingRow: mustRecord(t, RecordField{Name: "items", Value: ListValue(TextValue("pending"))}),
+		hasPendingRow: true,
+		column: "items",
+		outerColumnCount: 1,
+	}
+
+	if err := iterator.Close(); !errors.Is(err, failure) {
+		t.Fatalf("first Close=%v, want source-row release failure", err)
+	}
+	if owner.calls != 1 || iterator.pendingRowOwner != owner || !iterator.tableIteratorCleanupPending() {
+		t.Fatalf("first Close lost retry ownership: release calls=%d owner=%v pending=%t", owner.calls, iterator.pendingRowOwner, iterator.tableIteratorCleanupPending())
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("second Close=%v, want successful release retry", err)
+	}
+	if owner.calls != 2 || iterator.pendingRowOwner != nil || iterator.tableIteratorCleanupPending() {
+		t.Fatalf("second Close did not release owner: calls=%d owner=%v pending=%t", owner.calls, iterator.pendingRowOwner, iterator.tableIteratorCleanupPending())
+	}
+}
