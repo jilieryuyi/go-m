@@ -6424,3 +6424,12 @@
 - [x] Reuse the existing regression in `runtime/stdlib_table_rows_columns_test.go`; no new test file and no weakened expected byte count.
 - [ ] Run the focused eager-conversion regression, adjacent ToRows/ToColumns/ToList budget and cleanup tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); production correction 1/1 (100%); regression already present 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3113 — Table Equality terminal factory/cleanup failure retention (2026-12-25)
+
+- [x] Diagnose `TestTableEqualityRetainsLeftCursorAcrossRepeatedFactoryCleanupFailures`: when the right iterator factory returned a permanent error and closing the already-created left cursor remained pending, the comparison returned both errors but did not persist a terminal diagnostic. After a later Close succeeded, Next resumed and reopened comparison work, losing the already-reported cleanup failure.
+- [x] Persist the joined factory and cleanup diagnostic as `valueEqualityState.terminalErr` when a non-transient right factory error coincides with failed left-cursor cleanup. Existing terminal Next handling retries cleanup while returning the sticky diagnostic; transient factory errors remain resumable.
+- [x] Reuse existing cases in `runtime/evaluator_table_equality_test.go`, including one- and two-retry cleanup coverage; no new test file or weakened assertions.
+- [ ] Run focused repeated-cleanup and adjacent Table Equality retry/cancellation/Close tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); production correction 1/1 (100%); regression coverage 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
