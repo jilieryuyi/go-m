@@ -4620,3 +4620,10 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Commits on main: `57c185ac60ebb8100b32aa9af3b53b2a8f57f513` (Join test), `6dc1add41bcf42650faaea3a9a5a075c7d9362f7` (Lineage fixture).
 - No production code changed and no new test files created. GitHub-only environment: gofmt and Go tests not run; the two fixes remain pending local verification. CI results ignored.
 - Next: run the two named tests individually, then Join zero-row/schema and indexed lineage subgraph suites; use the complete failure output to choose the next repair.
+
+
+### P10-3306 static follow-up review
+
+- Confirmed `nullableJoinColumns` is idempotent for structurally nullable types, updates `TypeName` from authoritative structural metadata, and resets Optional only on the side where outer-join nulls may be synthesized. The corrected test expectation models both predeclared nullability and outer-side null synthesis.
+- Confirmed `TableLineageGraph.Validate` explicitly requires `root node.Column == root.OutputName`; indexed subgraph extraction invokes this full validation before returning. Existing indexed-subgraph fixtures follow the same root-column convention. The test fixture correction is therefore consistent with the production graph contract; weakening validation would be incorrect.
+- No further production changes justified by the available evidence. Go tests and gofmt remain unexecuted in this GitHub-only environment.
