@@ -414,7 +414,11 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 	// Table.Columns deep-copies the schema, including nested semantic type
 	// graphs. Admit that temporary snapshot before opening the source iterator.
 	staging := newRetainedByteReservation(ctx)
-	defer staging.Release()
+	defer func() {
+		releaseReservationAndInvalidate(staging, "Table.ToList schema snapshot release", &resultErr, func() {
+			result = Value{}
+		})
+	}()
 	if err := reserveTableColumnsSchema(staging, table.columns, "Table.ToList input schema snapshot"); err != nil {
 		return Value{}, err
 	}
