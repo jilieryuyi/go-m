@@ -154,15 +154,18 @@ func TestBuildInnerJoinPipelineCompositeKeysAcrossAllOrders(t *testing.T) {
 	tables := []*Table{
 		makeTable([]string{"a_b1", "a_b2", "a_c1", "a_c2"}, [][]int64{
 			{1, 10, 5, 50},
-			{2, 20, 6, 60},
+			{1, 20, 5, 60},
+			{2, 10, 6, 50},
 		}),
 		makeTable([]string{"b_a1", "b_a2", "b_c1", "b_c2"}, [][]int64{
 			{1, 10, 7, 70},
-			{2, 20, 8, 80},
+			{1, 20, 7, 80},
+			{2, 10, 8, 70},
 		}),
 		makeTable([]string{"c_a1", "c_a2", "c_b1", "c_b2"}, [][]int64{
 			{5, 50, 7, 70},
-			{6, 60, 8, 80},
+			{5, 60, 7, 80},
+			{6, 50, 8, 70},
 		}),
 	}
 	relations := []JoinOrderRelation{{Name: "A"}, {Name: "B"}, {Name: "C"}}
@@ -219,7 +222,7 @@ func TestBuildInnerJoinPipelineCompositeKeysAcrossAllOrders(t *testing.T) {
 			t.Fatalf("order %v changed composite-key Join result:\nwant %v\ngot  %v", order, expected, actual)
 		}
 	}
-	if len(expected) != 2 {
-		t.Fatalf("composite-key result rows = %d, want 2: %v", len(expected), expected)
+	if len(expected) != 3 {
+		t.Fatalf("composite-key result rows = %d, want 3: %v", len(expected), expected)
 	}
 }
