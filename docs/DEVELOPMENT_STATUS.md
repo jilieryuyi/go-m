@@ -3598,3 +3598,11 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Added an assertion in the existing `runtime/stdlib_table_lazy_test.go` that `MissingField.UseNull` produces the missing nullable typed field as null, alongside the schema-name check. No new test file.
 - Focused and Runtime Go tests, gofmt, vet and race were not executed in this GitHub-only session; no pass claimed. CI ignored.
 - Implementation commit: 4de6103b7eecc156d56d21eaf5b423b725e351b8; test commit: 93571cd303cc707dbfff58f1503948ca30845acb; plan commit: 75cd3cd0e757394adf695a6a826b8365596f71ca. Verification pending.
+
+
+## 2026-12-24 — P10-3066 lazy Table.SplitColumn regression
+
+- Corrected the test to consume the lazy result with `Table.RowCount` before expecting an error for three splitter values targeting two output columns under the default `ExtraValues.Error`. The original test only constructed a lazy table and therefore correctly observed no immediate error.
+- Production implementation remains unchanged; laziness is preserved. Reused `runtime/table_split_column_test.go`; no new test file.
+- Focused/adjacent/Runtime Go tests, gofmt, vet and race were not executed in this GitHub-only session; no pass claimed. CI ignored.
+- Test commit: ef92e979b34f28ee3ae7e63e28749b1f9d742001; plan commit: 131703df415e4d67bcda13672c6f96938db8b245. Verification pending.
