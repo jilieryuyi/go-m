@@ -2,12 +2,11 @@
 
 - [x] Reproduce and classify the three current Runtime failures from the supplied exact assertions: nested ExpandListColumn reservation remains 40 bytes above the caller-owned 72-byte output; pre-canceled Window→Filter does not close its source; Window→Filter→Project reports the read cause in public CloseError.
 - [x] Keep regressions in the existing same-module files: `runtime/table_nested_list_reservation_transfer_test.go` and `runtime/table_pipeline_composition_acceptance_test.go`; do not add another test file.
-- [x] Harden `expandListColumnIterator` so a failed ListIterator.Close remains reachable for a later Close retry rather than being unconditionally discarded. The reported 40-byte delta is not yet proven to originate from this cursor; do not mark the reservation defect fixed until the owner is identified.
 - [x] Align the fused Filter pre-cancellation path with the unfused Filter contract: when no row/decision checkpoint or retryable child state exists, terminalize and close the upstream chain. Preserve retryable checkpoints.
-- [ ] Trace the remaining 40-byte reservation through ExpandTableColumn → ExpandListColumn ownership, identify its exact token/owner, and release only cursor-owned state while preserving the caller's 72-byte output charge.
+- [ ] Trace the remaining 40-byte reservation through ExpandTableColumn → ExpandListColumn ownership, identify its exact token/owner, and release only cursor-owned state while preserving the caller's 72-byte output charge. An attempted ListIterator.Close retry change was reverted after inspection showed ListIterator.Close is currently a no-op for budget accounting and therefore was not a supported explanation for this delta.
 - [ ] Trace `tableIteratorStatsCloseError` / nested close-cause extraction for Window→Filter→Project and ensure CloseError contains only cleanup failures while LastError retains both read and close causes.
 - [ ] Run gofmt and the two focused regressions, then Runtime tests and `go test ./... -json -timeout=300s` on the resulting main SHA. Ignore CI outcomes; report local test evidence only.
-- Status: 3/7 checkpoints complete (43%); fused cancellation and cleanup-owner hardening committed, exact reservation root cause and CloseError separation remain open; no Go test execution has been performed in this work segment.
+- Status: 2/6 checkpoints complete (33%); fused cancellation fix committed, exact reservation root cause and CloseError separation remain open; no Go test execution has been performed in this work segment.
 
 
 ### P10-3228 修复 Table.Combine 编译错误 (2026-12-25)
