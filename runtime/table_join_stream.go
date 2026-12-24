@@ -1403,7 +1403,11 @@ func joinRemainingFieldsWithContext(value Value, ctx *EvaluationContext) ([]Reco
 	return value.FieldsWithContext(ctx)
 }
 func joinRecordWithNullRight(left Value, columns []TableColumn, omitRightColumns map[string]struct{}, ctx *EvaluationContext) (Value, error) {
-	fields, err := left.FieldsWithContext(ctx)
+	// Complete successful lazy-field callbacks before the outer Join
+	// cancellation checkpoint. If a field thunk cancels its host context but
+	// returns a value, retain the fully assembled unmatched row so a healthy
+	// retry does not invoke that thunk again.
+	fields, err := joinFieldsWithCallbackCompletion(left, ctx)
 	if err != nil {
 		return Value{}, err
 	}
