@@ -6788,3 +6788,12 @@
 - [x] Reuse `TestTableUnpivotPreservesMissingOptionalRetainedFields` in `runtime/stdlib_table_unpivot_test.go`; no new test file and no changed assertion.
 - [ ] Run focused Unpivot optional-field tests, related Unpivot tests, Runtime tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); production correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3153 — Table.Unpivot releases completed source-row working set eagerly (2026-12-25)
+
+- [x] Diagnose that the Unpivot source-row field vector/index reservation was released only at the beginning of the next `Next` call, retaining 680 bytes after the final output for a source row had already been returned.
+- [x] Release source-row state immediately after constructing the final selected-column output, before returning that output; preserve the working-set owner if release reports an error so a later call can retry cleanup.
+- [x] Reuse `TestTableUnpivotReleasesWorkingSetAfterTransientFieldFailureAndCompletedRow` in `runtime/stdlib_table_unpivot_test.go`; no new test file and no changed assertion.
+- [ ] Run focused Unpivot working-set retry/release tests, related Unpivot tests, Runtime tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); production correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
