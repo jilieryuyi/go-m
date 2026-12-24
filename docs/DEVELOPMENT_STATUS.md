@@ -3996,3 +3996,13 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Production commit: `fd0aca97755d3487d5070551fb5d338f25ba1822`; plan commit: `8f689aa5700392c74be12deba745960195061f8d`.
 - No new test file. Focused Go tests, gofmt, vet and race checks unavailable in this GitHub-only editing environment; no passing result claimed. CI ignored.
 - P10-3121: diagnosis and implementation complete; exact-HEAD verification pending.
+
+
+## 2026-12-25 — P10-3131 Table.LastN duplicate schema normalization
+
+- Failure: `TestTableLastNReleasesBufferBudgetAsRowsAreEmitted` could not publish its first row with a 48-byte context. LastN had correctly retained its two-row ring (48 bytes), but the outer validating iterator then attempted a 64-byte schema lookup reservation and failed before publication.
+- Root cause: `lastNTableIterator` receives rows from `source.Iterate()`, which has already normalized/validated lazy-source rows; eager table rows are already normalized by construction. The LastN output wrapper was repeating the same schema-index construction and row normalization.
+- Production fix in `runtime/table_window.go`: implement the existing `tableRowsAlreadyNormalized()` marker on `lastNTableIterator`. The output validating wrapper continues to charge the caller's row budget but skips redundant schema-index allocation and row normalization. LastN's retained ring reservation and per-row release behavior remain unchanged.
+- Production commit: `4a8e02be599e611f307790b32f71d117d6f32bd8`. Plan commit: `PENDING`.
+- Reused the regression in `runtime/table_window_lastn_test.go`; no new test file and no budget relaxation. Local Go execution, gofmt, vet and race checks are unavailable in this GitHub-only editing session; no test pass is claimed. CI ignored as requested.
+- P10-3131: diagnosis and production correction complete; exact-HEAD verification pending (2/7 checkpoints).
