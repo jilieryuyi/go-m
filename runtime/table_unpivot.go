@@ -100,10 +100,10 @@ func (it *unpivotTableIterator) finish(err error) error {
 }
 
 func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
+	if ctx == nil { ctx = NewEvaluationContext() }
 	if it.closed {
 		return Value{}, false, tableIteratorClosedNext(ctx, true, it.terminalErr, joinTableIteratorCloseErrors(it.closeErr, it.closeRetryErr), errors.Join(it.workingSetReleaseErr, it.pendingRowReleaseErr))
 	}
-	if ctx == nil { ctx = NewEvaluationContext() }
 	for {
 		if it.current == nil || it.columnIndex >= len(it.unpivotColumns) {
 			if err := it.releaseWorkingSet("source row boundary cleanup"); err != nil { return Value{}, false, err }
