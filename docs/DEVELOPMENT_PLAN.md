@@ -6944,3 +6944,11 @@
 - [x] Preserve unordered multiset semantics and duplicate multiplicity checks.
 - [ ] Run TestValidateTableChangeSetAgainstTables, TestValidateTableChangeSetAgainstTablesChecksMultiplicityAndVersions, composed endpoint validation, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
 - Status: mutation ChangeSet snapshot review 1/1 (100%); detached removal multiset implementation 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed. The reported row-count failure is not reproducible in a local runtime here, so this defensive isolation change is recorded without claiming test confirmation.
+
+## P10-3172 — validating iterator schema reservation ownership (2026-12-25)
+
+- [x] Keep the schema lookup index reservation with the creating EvaluationContext across pending-row publication retries.
+- [x] Restrict cross-context transfer to the pending normalized row reservation, which follows the row to its eventual publisher.
+- [x] Preserve Close-time release of both iterator-owned schema and pending-row reservations.
+- [ ] Run TestValidatingIteratorNormalizesBeforeChargingPublishedRow, TestValidatingIteratorRetriesRejectedPendingRowTransfer, related validating-iterator reservation tests, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
+- Status: reservation ownership distinction 1/1 (100%); transfer-path correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
