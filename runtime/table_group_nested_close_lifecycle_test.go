@@ -537,8 +537,14 @@ func TestThreeNestedLocalGroupsReleaseIndependentOwnersAroundRefundFailure(t *te
 		t.Fatalf("initial context after independent transfers=%d, want unrelated baseline %d", got, baseline)
 	}
 
-	middleCharge := owners[1].BytesConsumed()
-	if middleCharge <= 0 { t.Fatal("middle owner has no retained charge") }
+	// Corrupt exactly the middle token's owned bytes, not the owner's
+	// aggregate usage: the context may also carry unrelated charges, and a
+	// cleanup fault must not refund resources owned by another allocation.
+	middleCharge := middle.retainedReservation.Bytes()
+	if middleCharge <= 0 { t.Fatal("middle reservation has no retained charge") }
+	if got := owners[1].BytesConsumed(); got < middleCharge {
+		t.Fatalf("middle owner usage=%d is smaller than its token charge=%d", got, middleCharge)
+	}
 	if !owners[1].releaseBytes(middleCharge) {
 		t.Fatal("failed to inject middle owner ledger deficit")
 	}
