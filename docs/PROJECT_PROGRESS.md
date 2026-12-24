@@ -2213,3 +2213,12 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [x] Hardened Table.ToList schema snapshot staging cleanup: a failed staging reservation release now joins the operation error and invalidates the unpublished result instead of being silently discarded.
 - [ ] Run focused TransformColumns cleanup tests, Table.ToList schema budget tests, and the full non-CI Go suite on exact main. Local Go execution is unavailable in this GitHub-only session; CI results remain ignored.
 - Status: production fixes and colocated regression committed; source-level verification complete, runtime verification pending.
+
+
+### P10-3194 — reconcile ToList schema budget and TransformColumns cleanup fixture (2026-12-25)
+
+- [x] Rechecked the current Table.ToList path against Table.Schema / ToRows / ToColumns: it admitted the deep schema clone but omitted the per-column schema lookup/snapshot header reservation. Added `ReserveSchema(len(table.columns))` before cloning and before opening the iterator, so the 127-byte nested-schema budget test exercises both allocations and fails before source access.
+- [x] Reworked `TestTransformColumnsIteratorPropagatesWorkingSetReleaseFailure` to corrupt the working-set reservation's actual owner pointer/ledger, rather than decrementing the shared context aggregate. The latter was masked by the subsequently reserved pending output record, allowing the working-set release to succeed incorrectly.
+- [x] Restored the exact working-set owner balance before retry and explicitly released returned record charges in this direct-inner-iterator test; the real validating wrapper normally adopts those output allocations.
+- [ ] Run the three supplied focused tests plus the new cleanup regression and full non-CI Go suite on exact `main`. Local Go execution remains unavailable in this GitHub-only session; CI is ignored.
+- Status: two targeted source/test corrections committed; runtime verification pending.
