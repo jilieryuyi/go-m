@@ -7,10 +7,10 @@ import (
 )
 
 type matchingRowRule struct {
-	old      Value
-	new      Value
+	old      *Value
+	new      *Value
 	columns  []string
-	comparer Value
+	comparer *Value
 }
 
 func matchingCriteria(value Value, fallback []string, context *EvaluationContext, operation string) ([]string, error) {
@@ -282,6 +282,7 @@ func prepareMatchingRowRulesFromList(columns []TableColumn, entries Value, crite
 			return nil, fmt.Errorf("Table matching rows equationCriteria: %w", err)
 		}
 	}
+	criteriaRef := &criteria
 	for index := 0; ; index++ {
 		if err := context.HostContext().Err(); err != nil {
 			return nil, err
@@ -378,7 +379,22 @@ func prepareMatchingRowRulesFromList(columns []TableColumn, entries Value, crite
 		if err := context.HostContext().Err(); err != nil {
 			return nil, err
 		}
-		rules = appendMatchingRowRule(rules, matchingRowRule{old: old, new: replacement, columns: selected, comparer: criteria})
+		// Generated list values are already retained in the generator cache.
+		// Keep a pointer into that immutable cached prefix instead of copying
+		// three large Value headers into every rule slot.
+		oldRef := &old
+		if entries.listGenerator != nil {
+			entries.listGenerator.mu.Lock()
+			if index >= 0 && index < int64(len(entries.listGenerator.items)) {
+				oldRef = &entries.listGenerator.items[index]
+			}
+			entries.listGenerator.mu.Unlock()
+		}
+		var replacementRef *Value
+		if replace {
+			replacementRef = &replacement
+		}
+		rules = appendMatchingRowRule(rules, matchingRowRule{old: oldRef, new: replacementRef, columns: selected, comparer: criteriaRef})
 	}
 	return rules, nil
 }
@@ -528,13 +544,13 @@ func (it *matchingRowsIterator) Next(context *EvaluationContext) (Value, bool, e
 			var equal bool
 			var err error
 			if rule.comparer.Kind() == KindFunction {
-				arity, arityErr := matchingFunctionArity(rule.comparer)
+				arity, arityErr := matchingFunctionArity(*rule.comparer)
 				if arityErr != nil {
 					return Value{}, false, arityErr
 				}
 				if arity == 1 {
 					if !it.hasPendingLeftKey {
-						it.pendingLeftKey, err = invokeHostFunctionWithBudgetedArg(rule.comparer, it.pending, context, "equationCriteria key selector")
+						it.pendingLeftKey, err = invokeHostFunctionWithBudgetedArg(*rule.comparer, it.pending, context, "equationCriteria key selector")
 						if err != nil {
 							return Value{}, false, fmt.Errorf("source row %d rule %d equationCriteria key selector (source row): %w", it.rowIndex, it.ruleIndex, err)
 						}
@@ -544,7 +560,7 @@ func (it *matchingRowsIterator) Next(context *EvaluationContext) (Value, bool, e
 						}
 					}
 					if !it.hasPendingRightKey {
-						it.pendingRightKey, err = invokeHostFunctionWithBudgetedArg(rule.comparer, rule.old, context, "equationCriteria key selector")
+						it.pendingRightKey, err = invokeHostFunctionWithBudgetedArg(*rule.comparer, *it.rules[it.ruleIndex-1].old, context, "equationCriteria key selector")
 						if err != nil {
 							return Value{}, false, fmt.Errorf("source row %d rule %d equationCriteria key selector (lookup row): %w", it.rowIndex, it.ruleIndex, err)
 						}
@@ -565,7 +581,7 @@ func (it *matchingRowsIterator) Next(context *EvaluationContext) (Value, bool, e
 					// when the callback cancels its context. The iterator commits the
 					// decision below before observing cancellation, so a retry never
 					// invokes the same comparer twice.
-					equal, err = invokeMatchingRowsComparer(rule.comparer, it.pending, rule.old, context)
+					equal, err = invokeMatchingRowsComparer(*rule.comparer, it.pending, *rule.old, context)
 				}
 			} else {
 				equal, err = it.comparePendingRuleColumns(rule, context)
@@ -587,7 +603,7 @@ func (it *matchingRowsIterator) Next(context *EvaluationContext) (Value, bool, e
 			}
 		}
 		if it.pendingMatched && it.replace {
-			row := it.rules[it.ruleIndex-1].new
+			row := *it.rules[it.ruleIndex-1].new
 			it.pending, it.hasPending = Value{}, false
 			it.pendingMatched = false
 			it.pendingLeftKey, it.pendingRightKey = Value{}, Value{}

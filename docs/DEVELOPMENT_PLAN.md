@@ -5467,3 +5467,14 @@
 - [ ] Execute the focused regression and adjacent generated-rule capacity/budget tests.
 - [ ] Execute Runtime package tests and the requested full local suite; ignore all CI results.
 - Status: failure-path analysis 1/1 (100%); production fix 1/1 (100%); existing focused regression coverage 1/1 (100%); focused/package/full-suite execution 0/2. Test pass is not claimed because this GitHub editing session does not provide Go execution.
+
+
+# P10-2999 — Compact generated matching-row rule storage (2026-12-24)
+
+- [x] Trace the incremental regression to oversized rule entries: each entry copied three large `Value` headers although generated source rows are already retained by the list generator cache and the comparer is shared by all rules.
+- [x] Store rule row/replacement/comparer references rather than repeating large `Value` headers in the rule slice; generated old rows reference the immutable memoized cache prefix.
+- [x] Preserve replacement ownership and comparer behavior; reuse the existing generated-rule incremental and row-budget regression tests.
+- [x] Keep tests grouped in runtime/table_matching_rows_lazy_test.go; no new test file.
+- [ ] Execute focused generated-rule tests and adjacent replacement/comparer tests.
+- [ ] Execute Runtime package tests and the requested full local suite; ignore all CI results.
+- Status: analysis 1/1 (100%); compact storage implementation 1/1 (100%); existing regression coverage 1/1 (100%); focused/package/full-suite execution 0/2. Tests were not executable in this GitHub editing session; no pass is claimed.
