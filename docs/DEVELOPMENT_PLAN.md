@@ -8018,3 +8018,15 @@
 - [ ] 本地精确同步当前 main SHA 后执行两个 owned-row regressions、全部 TestTableColumnList*、三层 ListGenerator budget/cancellation/transient 专项与 ExpandListColumn cancellation/EOF/Close 专项。
 - [ ] focused 通过后执行 go test ./runtime 和完整非 CI go test ./... -json -timeout=300s；忽略 CI。
 - Status: 发现的 owned-row reservation 缺口已修复并添加同文件回归；尚未运行 gofmt/Go 测试，验证待本地完成。
+
+
+### P10-3273 ExpandListColumn empty-list source-row refund retry (2026-12-25)
+
+- [x] 复核 Table.ColumnValues owned-row 释放失败、prefix replay、EOF/Close 及 ExpandListColumn 对源行 owner 的交接。
+- [x] 发现确定缺陷：ExpandListColumn 的 list EOF/empty-list 分支调用 clearPending 时，即使源行 owner refund 失败仍继续清空状态并读取下一行；旧 owner 可能被后续行覆盖。
+- [x] 修复 clearPending：源行 owner refund 失败时保留当前行、ListIterator 与 owner，不清空状态；Next 返回清理错误并在后续请求重试。
+- [x] 在获取下一源行前增加 pending owner refund 检查，确保旧 owner 未成功释放时绝不推进 inner iterator。
+- [x] 在既有 runtime/table_expand_list_column_lifecycle_test.go 增加 TestExpandListColumnDoesNotAdvanceAfterEmptyListRowRefundFailure，验证首次 refund 失败时不推进源、owner 保留，重试释放成功后才到 EOF；未新增测试文件。
+- [ ] 本地同步最新 main 后执行新增 empty-list refund retry regression、全部 TestExpandListColumn* lifecycle/cancel/EOF/Close tests，以及 Table.ColumnValues owned-row regressions。
+- [ ] focused 通过后执行 go test ./runtime 与完整非 CI go test ./... -json -timeout=300s；忽略 CI。
+- Status: 确定 owner 丢失风险已修复并添加同文件回归；未执行 gofmt/Go 测试，等待本地验证。
