@@ -7147,3 +7147,13 @@
 - [x] Keep RenameColumns coverage in `runtime/table_select_columns_test.go`; no new test files created.
 - [ ] Run the three supplied focused regressions, adjacent iterator/projection lifecycle tests, `go test ./runtime -count=1`, and `go test ./... -json -timeout=300s` locally against exact `main`. CI results are explicitly ignored.
 - Status: source-level fixes 4/4 (100%); focused local execution 0/3; runtime package execution 0/1; full-suite execution 0/1. Changes are committed but not test-verified in this GitHub-only session.
+
+
+## P10-3200 — Correct nested iterator ownership release and negative-estimate growth boundary (2026-12-25)
+
+- [x] Re-evaluate P10-3199 against the unchanged three failing regressions. Root cause: source pipelines can nest validating and transform iterators; the prior cache release only handled the outer validator, and row-release dispatch required the full `ownedTableIterator` interface, so wrapper layers hid the actual reservation owner.
+- [x] Make published-row release dispatch on the narrow release capability and recursively release through validating/transform wrappers. Preserve normal `nextOwned` dispatch semantics.
+- [x] Make transient schema-cache release recursive through validating/transform wrappers, releasing nested lookup reservations while preserving pending row/cursor state.
+- [x] For negative element estimates, preserve geometric growth and advance one further growth step when the computed capacity leaves at most two spare slots; byte cost remains saturated at `MaxInt64`.
+- [ ] Re-run the exact three regressions, then iterator lifecycle/projection retry tests, `go test ./runtime -count=1`, and `go test ./... -json -timeout=300s` on exact main. No local Go execution is available in this session; do not mark tests passed.
+- Status: root-cause analysis 1/1 (100%); source changes 3/3 (100%); local focused verification 0/3; runtime package 0/1; full suite 0/1. CI ignored.
