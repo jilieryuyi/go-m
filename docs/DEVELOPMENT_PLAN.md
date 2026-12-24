@@ -5345,3 +5345,13 @@
 - [ ] Run the focused composite-key regression and the scalar permutation regression on the exact resulting main SHA.
 - [ ] Run Runtime package tests and the requested full local suite with appropriate timeouts; ignore CI results.
 - Status: coverage gap review 1/1 (100%); regression authored and discriminating fixture review 2/2 (100%); focused and package/full-suite execution 0/2. Test pass is not claimed; the local container has Go installed but cannot resolve github.com, and the connected GitHub interface exposes file operations rather than remote command execution.
+
+
+## P10-2987 — Join pipeline input validation boundaries (2026-12-24)
+
+- [x] Review the pipeline builder's validation order and the canonical equality-key parser; confirm nil tables are rejected before dereference and malformed composite vectors (unequal lengths, empty components) are rejected before pipeline construction.
+- [x] Add `TestBuildInnerJoinPipelineRejectsNilTablesAndMalformedCompositeKeys` to the existing `runtime/table_join_order_pipeline_test.go`, covering a nil input table, unequal composite key counts, and an empty key component.
+- [x] Keep validation regressions alongside the existing pipeline tests; no new test file and no production-code change.
+- [ ] Execute the focused validation regression and adjacent pipeline rejection tests on the resulting main SHA.
+- [ ] Execute Runtime package tests and the requested full local suite with appropriate timeouts; ignore CI results.
+- Status: validation review 1/1 (100%); regression authored 1/1 (100%); focused and package/full-suite execution 0/2. Test pass is not claimed; local Go execution remains unavailable because this environment cannot resolve github.com and the connected GitHub interface does not provide remote shell execution.
