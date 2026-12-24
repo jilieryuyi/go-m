@@ -5740,3 +5740,11 @@
 - [x] Keep the helper and all Ready-index transition tests in `runtime/table_incremental_execution_ready_index_test.go`; remove the now-unneeded reflect import. No production-code change and no new test file.
 - [ ] Execute `TestReadyIndexTracksClaimsCompletionAndCancellation`, all Ready-index focused tests, and Runtime package tests. Ignore CI results.
 - Status: root-cause analysis 1/1 (100%); assertion helper correction 1/1 (100%); test organization retained 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session; no pass is claimed.
+
+## P10-3027 — Record.FromList exact budget includes name-list materialization (2026-12-24)
+
+- [x] Trace `TestRecordFromListChargesRetainedFieldAndThunkStorage`: `Record.FromList` first reserves 144 bytes for retained field/index/thunk storage, then `textList` materializes the names through `ListWithContext`, which separately charges one `Value` slot (384 bytes on the reported 64-bit run). A 144-byte budget therefore cannot complete the operation.
+- [x] Correct the exact-budget regression to include the temporary name-list materialization cost, deriving it as `144 + unsafe.Sizeof(Value{})` rather than hard-coding an architecture-specific total. Assert the total consumed bytes.
+- [x] Keep the regression alongside existing Record standard-library tests in `runtime/stdlib_record_test.go`; no new test file and no production-code change. The existing 143-byte rejection still verifies the retained-storage reservation rejects before consuming bytes.
+- [ ] Execute `TestRecordFromListChargesRetainedFieldAndThunkStorage`, related Record.FromList/ToList/FromTable allocation-budget tests, and Runtime package tests. Ignore CI results.
+- Status: root-cause analysis 1/1 (100%); exact-budget correction 1/1 (100%); test organization retained 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session; no pass is claimed.
