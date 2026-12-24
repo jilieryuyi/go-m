@@ -14,13 +14,13 @@ func TestTransformColumnsIteratorPropagatesWorkingSetReleaseFailure(t *testing.T
 	transform := FunctionValue(&NativeFunction{
 		Name:       "CorruptWorkingSetAccounting",
 		Parameters: []NativeParameter{{Name: "value"}},
-		Contextual: func(args []Value, callContext *EvaluationContext) (Value, error) {
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
 			callbackCalls++
 			// Next reserves 64 bytes for its row working set before invoking
-			// this callback. Simulate a one-time accounting inconsistency so
-			// Release must report, rather than silently swallow, its failed
-			// refund without breaking the subsequent retry row.
-			if callbackCalls == 1 && !callContext.releaseBytes(64) {
+			// this callback. Corrupt that owning context's aggregate ledger,
+			// rather than the callback's scoped child budget, so the working-set
+			// owner's subsequent refund must report the inconsistency.
+			if callbackCalls == 1 && !context.releaseBytes(64) {
 				return Value{}, ErrEvaluationByteLimit
 			}
 			return args[0], nil
