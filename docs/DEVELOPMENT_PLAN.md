@@ -6779,3 +6779,12 @@
 - [x] Reuse `TestTableUnpivotDropsNullableFromValueSchema` in `runtime/stdlib_table_unpivot_test.go`; no new test file and no altered expectation.
 - [ ] Run focused Unpivot schema inference tests, related pivot/unpivot tests, Runtime tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); production correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3152 — Table.Unpivot sparse optional retained fields (2026-12-25)
+
+- [x] Diagnose that the validating iterator canonicalizes an omitted optional source field to a null-valued field before Unpivot sees the row.
+- [x] Preserve sparse output semantics by omitting canonical null values for optional retained key columns, while retaining present non-null values and continuing to reject missing required keys.
+- [x] Reuse `TestTableUnpivotPreservesMissingOptionalRetainedFields` in `runtime/stdlib_table_unpivot_test.go`; no new test file and no changed assertion.
+- [ ] Run focused Unpivot optional-field tests, related Unpivot tests, Runtime tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); production correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
