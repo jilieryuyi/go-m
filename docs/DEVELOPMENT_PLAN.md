@@ -7192,3 +7192,12 @@
 - [ ] Re-run the three supplied regressions against the exact latest `main` commit. The reported `ReorderColumns columns ... requested 768` error text corresponds to the prior list-materialization path, whereas current `main` reads the known-length list by indexed access; the reported SelectColumns 48-byte result also needs reproduction against the current materialize-before-project implementation.
 - [ ] Run `go test ./runtime -count=1` and `go test ./... -json -timeout=300s` locally. CI is ignored.
 - Status: source change 1/1; focused verification 0/3; runtime package 0/1; full suite 0/1. Local Go tests were not run in this session.
+
+
+## P10-3205 — Restore lazy column adapter semantics and row admission (2026-12-25)
+
+- [x] Keep `RenameColumnsWithContext` iterator-backed inputs lazy; reserve the output schema and delegate row transformation to the lazy rename adapter instead of materializing the entire input. This restores repeatable/lazy behavior and lets the output iterator own per-row projection reservations. Commit: `c5e6c6c999f6eb06eec1f56c7a63481829529e77`.
+- [x] Keep `SelectColumnsWithContext` iterator-backed inputs lazy; use the lazy projection adapter and defer the zero-column error until a row is consumed, allowing an empty lazy source to project to an empty schema. Commit: `c5e6c6c999f6eb06eec1f56c7a63481829529e77`.
+- [x] Charge one caller row-budget unit for each row copied by eager RenameColumns, RemoveColumns, and SelectColumns context-aware methods. Commit: `c5e6c6c999f6eb06eec1f56c7a63481829529e77`.
+- [ ] Re-run the focused projection regressions, runtime package, and full suite locally. CI is ignored.
+- Status: source change 3/3; focused verification 0/3; runtime package 0/1; full suite 0/1. Local Go tests were not run in this session.
