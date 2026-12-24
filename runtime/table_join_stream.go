@@ -1553,6 +1553,9 @@ func (it *streamJoinIterator) Close() error {
 		releaseJoinReservation(&it.indexReservation, "join hash index reservation release"),
 		releaseJoinReservation(&it.matchTrackingReservation, "join match tracking reservation release"),
 	)
+	if cleanupErr != nil {
+		cleanupErr = fmt.Errorf("%w: Join retained resource cleanup: %w", ErrTableRetainedResourceCleanup, cleanupErr)
+	}
 	it.closeCleanupErr = cleanupErr
 	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, it.closeCleanupErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
