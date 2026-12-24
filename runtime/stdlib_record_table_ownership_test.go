@@ -97,12 +97,21 @@ func TestRecordFromTableMissingValueRollsBackMaterializedReservation(t *testing.
 	}
 
 	ctx := NewEvaluationContext()
+	// Normalize the source Records before measuring output rollback. Their
+	// field views/indexes are input-owned allocations and survive a failed
+	// table conversion.
+	for _, row := range []Value{valid, missingValue} {
+		if _, fieldErr := row.FieldsWithContext(ctx); fieldErr != nil {
+			t.Fatalf("prepare source row fields: %v", fieldErr)
+		}
+	}
+	inputBytes := ctx.BytesConsumed()
 	_, err = recordFromTable([]Value{TableValue(table)}, ctx)
 	if err == nil {
 		t.Fatal("Record.FromTable succeeded with a row missing Value")
 	}
-	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("failed materialized conversion retained %d bytes, want complete rollback", got)
+	if got := ctx.BytesConsumed(); got != inputBytes {
+		t.Fatalf("failed materialized conversion retained %d bytes, want input-owned baseline %d after output rollback", got, inputBytes)
 	}
 }
 
