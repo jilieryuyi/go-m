@@ -7448,6 +7448,7 @@
 - [x] 对照用户本轮 Unpivot 失败断言与当前 `main`：当前 `TestUnpivotReleasesEachOwnedSourceRow` 已明确断言 3 次 owned 调用（2 行 + 1 次 EOF 探测），而报告仍显示期望 2 次，说明该测试输出对应旧测试版本。
 - [x] 对照 Rename/Select 失败信息与当前 `runtime/table_projection_context_test.go`：当前断言已改为 `assertLazyProjectionSchemaOnlyBudget`，失败消息不再是“output plus row-validation charges”；报告仍显示旧断言文本。
 - [x] 核对对应提交已存在于 `main`：owned 传播修复 `0119a379`、嵌套回归测试 `8d0d3dfc`、projection 断言修正 `67d47df9`，以及汇总计划提交 `34a8d9f6`。
-- [ ] 请在包含最新 `main` 提交 `34a8d9f6` 的工作树重新运行 focused tests；记录实际 HEAD SHA 和完整失败文本。
+- [x] 通过 GitHub `refs/heads/main` 核实当前分支 HEAD 为 `614ad294a4f1377c2bdbde4392569dee5dd814c2`；该 HEAD 的组合测试 blob 为 `4762ce68a5e567c9cba0245463d601f30de316a8`，projection 测试 blob 为 `02f3214d8460ae422b20071bed77a65c3cbbd33c`。当前源码断言分别为 Unpivot 3 次 owned 调用（2 行 + EOF）和 projection schema-only 预算，均不包含用户报告中的旧失败文本。
+- [ ] 请在包含最新 `main` HEAD `614ad294a4f1377c2bdbde4392569dee5dd814c2` 的工作树重新运行 focused tests；记录实际 HEAD SHA 和完整失败文本。
 - [ ] 只有在最新源码复现后，继续修改相应实现；不要根据旧版本断言反向修改已更新的测试或放宽预算契约。
 - Status: 本轮报告与当前 `main` 测试源码不一致，暂不能作为最新实现的回归结果；当前实现未获得本地执行验证。
