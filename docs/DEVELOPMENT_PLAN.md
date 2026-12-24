@@ -6124,3 +6124,12 @@
 - [x] Reuse `runtime/table_join_stream_semantics_test.go`; no new test file.
 - [ ] Run the focused all-kinds test, semi/anti schema tests, and Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); regression correction 1/1 (100%); Go verification 0/3. GitHub-only editing session; tests/gofmt/vet/race were not executed and no pass is claimed. Test commit: 2b0425b38c58ed8da97a23dac97645343d233b81.
+
+
+## P10-3069 — Commit completed lazy build keys across Join snapshot retries (2026-12-24)
+
+- [x] Trace duplicate right-key evaluation to the hash-index build: the completed right snapshot survives a transient cancellation, but `tableRowKeyWithCancellationDeferral` only defers cancellation observation around ordinary field forcing. A successful lazy-field callback that cancels the host context can therefore leave its thunk unpublished; retry replays the callback.
+- [x] Add Join-build-local `tableRowKeyWithCallbackCompletion`. For lazy record fields it uses `Thunk.ForceWithCallbackCompletion` and constructs the same scalar key encoding; the existing post-key host-context check still aborts the canceled build before mutating/publishing local index state. Reuse the retained snapshot and committed thunk value on retry.
+- [x] Reuse `TestStreamJoinBuildSnapshotReservationTransfersAcrossRetry`, which already asserts the right key callback runs exactly once and checks reservation transfer/rollback. No new test file.
+- [ ] Run the focused snapshot reservation retry test, adjacent build-cancel/retry and reservation-transfer tests, and Runtime package tests. CI ignored.
+- Status: diagnosis 1/1 (100%); implementation 1/1 (100%); existing regression coverage 1/1 (100%); Go verification 0/3. GitHub-only editing session; tests/gofmt/vet/race were not executed and no pass is claimed. Production commit: bbf4845500e4f8e9ab99c19a2acf9e3d9ff96a9f.
