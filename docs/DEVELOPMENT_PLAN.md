@@ -5530,3 +5530,13 @@
 - [ ] Execute TestMemoryTaskResultStoreCommitReplayAndFencing and the adjacent task-result store tests.
 - [ ] Execute Runtime package tests and the requested full local suite; ignore CI results.
 - Status: root-cause analysis 1/1 (100%); memory/file implementation 1/1 (100%); consolidated regression coverage 1/1 (100%); focused/package/full-suite execution 0/2. Go tests have not been executed in this GitHub editing session, so no pass is claimed.
+
+
+# P10-3005 — Materialize lazy metadata in replacement coexistence regression (2026-12-24)
+
+- [x] Trace both failing subtests to the assertion: metadata is correctly retained as a lazy record, but the test compared Value.String() directly with an eagerly rendered record literal and therefore observed the diagnostic placeholder `<lazy-record:1>`.
+- [x] Reuse the existing `materializedDiagnostic` test helper to force/render the metadata before comparing its record contents; keep the declared-type, underlying-kind, and payload assertions unchanged.
+- [x] Keep both replacement-order cases in runtime/stdlib_value_type_test.go; no new test file and no production behavior change.
+- [ ] Execute TestMetadataAndDeclaredTypeCoexistAcrossReplacement and adjacent Value metadata/declared-type tests.
+- [ ] Execute Runtime package tests and the requested full local suite; ignore CI results.
+- Status: failure analysis 1/1 (100%); regression assertion correction 1/1 (100%); existing coverage retained 1/1 (100%); focused/package/full-suite execution 0/2. Go tests have not been executed in this GitHub editing session, so no pass is claimed.
