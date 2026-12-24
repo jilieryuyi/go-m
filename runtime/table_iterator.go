@@ -209,8 +209,11 @@ func sameTableIteratorCloseCauses(left, right error) bool {
 			if matchedRight[index] {
 				continue
 			}
-			if errors.Is(leftCause, rightCause) || errors.Is(rightCause, leftCause) ||
-				leftCause.Error() == rightCause.Error() {
+			// Cause sets already unwrap ordinary single-cause context wrappers.
+			// Using errors.Is here is unsafe: a custom multi-error wrapper is
+			// intentionally kept as one diagnostic cause, but errors.Is(wrapper,
+			// terminal) would make the whole wrapper look removable.
+			if leftCause == rightCause || leftCause.Error() == rightCause.Error() {
 				matchedRight[index] = true
 				matched = true
 				break
