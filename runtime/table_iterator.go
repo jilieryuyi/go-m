@@ -701,6 +701,20 @@ func (it *validatingTableIterator) releasePublishedRowReservation() error {
 	return nil
 }
 
+func (it *validatingTableIterator) releaseTransientCaches() error {
+	if it == nil {
+		return nil
+	}
+	if it.indexReservation != nil {
+		if err := it.indexReservation.Release(); err != nil {
+			return fmt.Errorf("Table iterator schema index transient release: %w", err)
+		}
+		it.indexReservation = nil
+	}
+	it.columnIndexes = nil
+	return nil
+}
+
 func (it *validatingTableIterator) Close() error {
 	if !it.closed {
 		_, it.closedResultIgnoresContext = it.inner.(interface {
@@ -1665,10 +1679,16 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 	workingSet := newTableWorkingSet(context)
 	it.workingSet = workingSet
 	if err := workingSet.Reserve(64); err != nil {
+		wrapped := fmt.Errorf("%s row %d working set: %w", it.label, it.index, err)
 		if releaseErr := it.releasePendingSourceRow(); releaseErr != nil {
-			return Value{}, false, errors.Join(fmt.Errorf("%s row %d working set: %w", it.label, it.index, err), releaseErr)
+			wrapped = errors.Join(wrapped, releaseErr)
 		}
-		return Value{}, false, it.fail(fmt.Errorf("%s row %d working set: %w", it.label, it.index, err))
+		if isTransientEvaluationError(err) {
+			if cacheErr := releaseTableIteratorTransientCaches(it.inner); cacheErr != nil {
+				wrapped = errors.Join(wrapped, cacheErr)
+			}
+		}
+		return Value{}, false, it.fail(wrapped)
 	}
 	if !it.hasPendingResult {
 		var result Value
@@ -1692,6 +1712,9 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 				it.workingSetReleaseErr = nil
 			}
 			if isTransientEvaluationError(transformErr) {
+				if cacheErr := releaseTableIteratorTransientCaches(it.inner); cacheErr != nil {
+					return Value{}, false, errors.Join(wrapped, cacheErr)
+				}
 				return Value{}, false, wrapped
 			}
 			return Value{}, false, it.finish(wrapped)
@@ -3151,6 +3174,17 @@ func releaseOwnedTableIteratorRow(iterator TableRowIterator) error {
 		return owned.releasePublishedRowReservation()
 	}
 	return nil
+}
+
+// releaseTableIteratorTransientCaches drops per-iterator lookup caches after
+// a parent hits a retryable budget boundary. The cursor and pending row remain
+// intact; the cache is rebuilt on the next demand under that demand's context.
+func releaseTableIteratorTransientCaches(iterator TableRowIterator) error {
+	owner, ok := iterator.(interface{ releaseTransientCaches() error })
+	if !ok {
+		return nil
+	}
+	return owner.releaseTransientCaches()
 }
 
 // invokeTableIteratorNext contains panics raised by a source iterator and
