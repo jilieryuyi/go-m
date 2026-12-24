@@ -1558,6 +1558,13 @@ func (it *streamJoinIterator) Close() error {
 	}
 	it.closeCleanupErr = cleanupErr
 	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, it.closeCleanupErr)
+	// The aggregate helper may normalize/flatten nested cleanup diagnostics.
+	// Preserve the public retryable-cleanup classification whenever this Join
+	// still owns a retained reservation, even if an earlier child diagnostic
+	// became the aggregate's leading error during a partial Close retry.
+	if aggregate != nil && it.tableIteratorCleanupPending() && !errors.Is(aggregate, ErrTableRetainedResourceCleanup) {
+		aggregate = fmt.Errorf("%w: Join retained resource cleanup: %w", ErrTableRetainedResourceCleanup, aggregate)
+	}
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
