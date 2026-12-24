@@ -2,8 +2,8 @@ package runtime
 
 import (
 	"errors"
-	"sync"
 	"fmt"
+	"sync"
 )
 
 func tableIteratorCloseAlreadyAttempted(iterator TableRowIterator) bool {
