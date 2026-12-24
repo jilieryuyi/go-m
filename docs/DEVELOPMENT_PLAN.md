@@ -5881,3 +5881,12 @@
 - [x] Preserve assertions that neither rejected nor successful SelectFields forces source field thunks.
 - [ ] Run the focused SelectFields workspace and shape tests. Ignore CI results.
 - Status: diagnosis 1/1 (100%); test oracle update 1/1 (100%); verification 0/1. No local Go execution is available in this GitHub editing session; no pass claimed.
+
+
+## P10-3043 — Record shape name snapshot avoids duplicate list materialization (2026-12-24)
+
+- [x] Trace `TestRecordShapeNameSnapshotReservesBeforeMaterialization`: the operation reserved the retained two-name `[]string` snapshot (32 bytes), then delegated to `textList`, which materialized an intermediate two-slot `[]Value` and requested another 768 bytes. The exact 32-byte budget therefore failed after partially charging the snapshot.
+- [x] Change `recordShapeNames` to reserve the complete retained name snapshot once and read list elements by index with `ListItem`, avoiding the temporary `[]Value` materialization. Preserve cancellation checks, indexed error context, and text type validation.
+- [x] Keep the exact-budget and one-byte-short regression in the existing `runtime/stdlib_record_shape_test.go`; no new test file.
+- [ ] Run `TestRecordShapeNameSnapshotReservesBeforeMaterialization`, the focused Record shape tests, and Runtime package tests. Ignore CI results.
+- Status: failure diagnosis 1/1 (100%); direct indexed snapshot implementation 1/1 (100%); test organization 1/1 (100%); focused/package verification 0/3. GitHub editing does not execute Go tests; no pass is claimed. Implementation committed on `main` as `2570c85f263ebabbc425e2439108ea468a732b1d`.
