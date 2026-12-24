@@ -102,3 +102,79 @@ func TestExpandTableColumnRetriesNestedAndOuterCleanupIndependently(t *testing.T
 		t.Fatalf("final close counts nested=%d outer=%d, want 2/3", nested.calls, outer.calls)
 	}
 }
+
+
+// p103196ExpandRowReservationOwner fails its first row-reservation refund and
+// succeeds on retry. It is deliberately separate from iterator Close cleanup.
+type p103196ExpandRowReservationOwner struct {
+	releaseCalls int
+	firstErr     error
+}
+
+func (it *p103196ExpandRowReservationOwner) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *p103196ExpandRowReservationOwner) nextOwned(context *EvaluationContext) (Value, bool, error) {
+	return it.Next(context)
+}
+
+func (it *p103196ExpandRowReservationOwner) releasePublishedRowReservation() error {
+	it.releaseCalls++
+	if it.releaseCalls == 1 {
+		return it.firstErr
+	}
+	return nil
+}
+
+func (it *p103196ExpandRowReservationOwner) Close() error { return nil }
+
+func TestExpandCloseRetainsEachPendingRowOwnerUntilRefundSucceeds(t *testing.T) {
+	refundFailure := errors.New("Expand nested row reservation refund failed")
+	nested := &p103196ExpandRowReservationOwner{firstErr: refundFailure}
+	source := &p103196ExpandRowReservationOwner{}
+	outer := &p103196ExpandRowReservationOwner{}
+	nestedHandle := TableRowIterator(nested)
+	sourceHandle := TableRowIterator(source)
+	outerHandle := TableRowIterator(outer)
+	iterator := &expandTableColumnIterator{
+		pendingNestedOwner: &nestedHandle,
+		pendingSourceOwner: &sourceHandle,
+		pendingOuterOwner:  &outerHandle,
+	}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, refundFailure) {
+		t.Fatalf("first Close=%v, want nested row refund failure", firstErr)
+	}
+	if iterator.pendingNestedOwner == nil || *iterator.pendingNestedOwner != nested {
+		t.Fatal("first Close discarded nested row owner after failed refund")
+	}
+	if iterator.pendingSourceOwner != nil || iterator.pendingOuterOwner != nil {
+		t.Fatal("first Close retained owners whose refunds succeeded")
+	}
+	if nested.releaseCalls != 1 || source.releaseCalls != 1 || outer.releaseCalls != 1 {
+		t.Fatalf("first release calls nested=%d source=%d outer=%d, want 1/1/1",
+			nested.releaseCalls, source.releaseCalls, outer.releaseCalls)
+	}
+	if !iterator.tableIteratorCleanupPending() {
+		t.Fatal("iterator did not report pending row-owner cleanup")
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close after refund repair=%v, want success", err)
+	}
+	if iterator.pendingNestedOwner != nil || iterator.tableIteratorCleanupPending() {
+		t.Fatal("successful retry retained row-owner cleanup state")
+	}
+	if nested.releaseCalls != 2 || source.releaseCalls != 1 || outer.releaseCalls != 1 {
+		t.Fatalf("retry release calls nested=%d source=%d outer=%d, want 2/1/1",
+			nested.releaseCalls, source.releaseCalls, outer.releaseCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("idempotent Close=%v", err)
+	}
+	if nested.releaseCalls != 2 || source.releaseCalls != 1 || outer.releaseCalls != 1 {
+		t.Fatal("idempotent Close replayed a completed row refund")
+	}
+}
