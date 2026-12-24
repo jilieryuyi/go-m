@@ -6596,3 +6596,12 @@
 - [x] Reuse the regression in `runtime/table_window_lastn_test.go`; no new test file and no budget-limit relaxation.
 - [ ] Run the focused LastN buffer-budget tests, adjacent Table window/iterator normalization tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); production correction 1/1 (100%); exact-HEAD Go verification 0/5. Overall checkpoint completion: 3/8 (38%). GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3132 — Table.Materialize failed-reservation rollback assertion (2026-12-25)
+
+- [x] Diagnose `TestTableMaterializeBudgetsOwnedSchemaAndRowSlots`: with an 87-byte limit, Materialize reserves the 64-byte detached schema, then correctly rejects the additional 24-byte row slot. Its deferred failure path releases the complete unpublished materialization reservation, so the context's outstanding byte balance is zero after return.
+- [x] Correct the stale test expectation from 64 retained bytes to zero outstanding bytes after failure. Preserve the 87-byte rejection case and the exact 88-byte success case (64-byte schema + 24-byte row slot); no production behavior or budget enforcement changed.
+- [x] Reuse `runtime/table_iterator_test.go`; no new test file.
+- [ ] Run the focused test, adjacent Materialize reservation rollback/schema/row-slot tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: rollback diagnosis 1/1 (100%); assertion correction 1/1 (100%); exact-HEAD Go verification 0/5. Overall checkpoint completion: 3/8 (38%). GitHub-only editing provides no local Go execution; no test pass is claimed.
