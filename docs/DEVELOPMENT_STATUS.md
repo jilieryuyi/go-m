@@ -4025,3 +4025,12 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Updated `runtime/table_plan_test.go` to assert the projected lineage's output/source names and include the lineage annotation in the expected Explain tree. No production change or new test file.
 - Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no test pass claimed. CI ignored.
 - P10-3133: diagnosis and test correction complete; exact-HEAD verification pending.
+
+
+## 2026-12-25 — P10-3134 Table.ToRecords completed iterator-close panic expectation
+
+- Failure: `TestTableRecordsListStateContainsIteratorClosePanic` expected the second `closeIterator` call to return nil after the first recovered source Close panic.
+- Root cause: the test iterator's `tableIteratorCleanupPending() bool { return false }` explicitly declares cleanup complete. `closeTableIteratorOnceAttempt` correctly detaches it and caches the panic diagnostic; `closeIteratorLocked` then returns the cached diagnostic on every repeated call. This matches the established behavior asserted by `TestLazyTableIteratorClosePanicIsReturnedAndNotRetried`.
+- Updated only the repeated-close assertion in the existing `runtime/table_iterator_test.go` to require the cached diagnostic. Kept the assertion that source Close is called exactly once. No production change or new test file.
+- Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no test pass claimed. CI ignored.
+- P10-3134: diagnosis and test correction complete; exact-HEAD verification pending.
