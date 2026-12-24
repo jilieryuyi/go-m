@@ -2583,3 +2583,17 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [ ] 在同一 main HEAD 执行两个失败用例及全部 Join Pipeline 测试，确认修复。
 - [ ] 继续验证 Group reservation handoff 的 88-byte 用例，并按用户要求忽略 CI 结果。
 - Status: 2/4 checkpoints complete (50%); 根因已由测试输入与谓词值直接证明，测试尚未运行，待本地验证。
+
+
+### P10-3281 — final Group checkpoint refund 与 Join Pipeline 分阶段诊断（2026-12-25）
+
+- 用户最新日志仍报告 Group 第二 context 残留 88 bytes，以及两个 Join Pipeline 用例 0 行。日志未附测试所用 HEAD；本轮确认远端 main 已包含 P10-3280 的 C.c_b 夹具修正，因此该日志不能证明修正后的测试仍失败，需同步 HEAD 后复测。
+- 复核 Group 最终组输出路径：clearActiveGroup 依赖重建 activeRows + activeKeyBytes 的字节数做部分退款。最终 EOF 时已不存在 lookahead candidate，Group 是该 retained reservation 的最后所有者；现改为直接释放完整 reservation token，释放失败仍保留 token 并写入可重试 cleanup diagnostic。非 EOF 的 group boundary 仍只退款已完成组，保留下一组 lookahead。
+- 在既有 runtime/table_join_order_pipeline_property_test.go 中改用 IterateWithBuiltJoinPlanStats，失败时输出最终执行快照，便于确定六种排列中各 Join stage 的 BuildRows/ProbeRows/Matches/RowsOut；未新增测试文件。
+- 本轮提交：Group final checkpoint release c9ab6de61b6042e34dd13f3398c0da84028d671e；pipeline stage diagnostic acda832b365f0cef142b3b9173435f2c43a622cf。
+- [x] 核对 main 上的 Join fixture 已经更新，否定此前“夹具不一致已足以解释当前日志”的结论。
+- [x] 修正 Group EOF 最终 reservation 的释放边界。
+- [x] 为生成式 Join 排列测试增加 per-stage 执行快照诊断。
+- [ ] 在包含上述提交的同一 main HEAD 运行 Group handoff 与 Join Pipeline 两个专项用例；根据快照定位第一个 RowsOut=0 的 stage。
+- [ ] 对定位出的 Join 执行缺陷实施最小生产修复，并完成 runtime / 全量测试。
+- Status: 3/5 checkpoints complete (60%); Group EOF cleanup 和诊断已提交，均未本地执行 Go 测试；Join Pipeline 根因仍待同一 HEAD 的阶段快照确认。CI 结果忽略。
