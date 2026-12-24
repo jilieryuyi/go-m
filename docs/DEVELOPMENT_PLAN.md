@@ -5675,3 +5675,12 @@
 - [ ] Execute `TestNestedTransformManyResumesAcrossBothAdapters` and adjacent TransformMany cancellation/retry/budget tests.
 - [ ] Execute the Runtime package tests. Ignore CI results.
 - Status: root-cause analysis 1/1 (100%); iterator mode 1/1 (100%); TransformMany integration 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session; no pass is claimed.
+
+
+# P10-3019 — List.Transform pipeline intermediate row budgets (2026-12-24)
+
+- [x] Trace the nested TransformMany/Transform failure to the outer List.Transform pipeline, which still used a normally charged source cursor after TransformMany's internal cursors had been made adapter-owned.
+- [x] Read the Transform pipeline source with the explicit uncharged adapter cursor mode. Preserve callback budget accounting, cancellation, memoization, and pending-stage retry behavior.
+- [ ] Execute `TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure`, `TestNestedTransformManyResumesAcrossBothAdapters`, and adjacent Transform pipeline budget/retry tests.
+- [ ] Execute the Runtime package tests. Ignore CI results.
+- Status: root-cause analysis 1/1 (100%); pipeline integration 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session; no pass is claimed.
