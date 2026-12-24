@@ -3531,3 +3531,10 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Fixed in-traversal cancellation identity in reverse lineage queries. The BFS walker error was wrapped with `reverse lineage query for output ...`, making `err != context.Canceled` despite cancellation being the cause. The query now returns `context.Canceled` and `context.DeadlineExceeded` directly; non-cancellation traversal/budget errors retain output-specific wrapping.
 - Reused the existing cancellation regression in `runtime/table_lineage_graph_query_options_test.go`; no new test file and no assertion weakening. Pre-cancelled, in-traversal cancellation, nil-context rejection, and successful-query assertions remain intact.
 - Focused/adjacent/Runtime Go tests were not executed in this GitHub-only session; no pass claimed. CI ignored. Implementation commit: e4db21a46b457cca9b49a36e7043be2f64531373.
+
+
+## 2026-12-24 — P10-3057 Empty lineage path segment preservation
+
+- Removed the structural validation that rejected empty strings inside edge `SourcePath`. These are opaque selector segments; an empty segment is a valid value and differs from a missing/empty path. The existing length-prefixed `lineageSourcePathKey` distinguishes and preserves it without ambiguity.
+- Kept all unrelated graph validation intact: edge endpoints, input indexes, duplicate edges and cycle detection. Reused the regression in `runtime/table_lineage_graph_query_options_test.go`; no new test file or weakened assertion.
+- Focused/adjacent/Runtime Go tests were not executed in this GitHub-only session; no pass claimed. CI ignored. Implementation commit: ad83e5df956b5fea0ac5d1848b52ed12dcc209c9.
