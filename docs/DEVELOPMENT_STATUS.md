@@ -3517,3 +3517,10 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Implementation commit: 0a59257905ff9877fafab8df7f52eeba32db0e42; verification pending.
 
 - Follow-up test audit: fixed the existing retry test's field assertion to compare each value with its own expected map entry; previously the id field was incorrectly compared to the label payload. Commit: 80881b28a8199ae03e50aef5827e77053e371e4c.
+
+
+## 2026-12-24 — P10-3055 Shared lease claim fixture correction
+
+- The reported failure was caused by an invalid synthetic fixture, not by candidate selection or lease acquisition: `alpha-expired` was manually transitioned to Running with `Attempt=1` and lease metadata but had no `StartedAt`. Snapshot validation correctly rejects a running task without execution start history.
+- Added a prior-attempt `StartedAt` timestamp to the existing `TestSharedLeaseClaimUsesIndexedExpiredThenReadyCandidates` fixture. Kept snapshot validation strict and retained the test in the existing lease-store test file; no new test file.
+- Focused/shared lease and Runtime tests were not executed in this GitHub-only session; no pass claimed. CI ignored. Commit: e9fe0a5c65ae4937a27e34257aa22385146072e2.
