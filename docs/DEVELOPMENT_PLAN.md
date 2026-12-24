@@ -6840,3 +6840,11 @@
 - [x] Assert all four schema reservation tokens are cleared after retry; retain the existing exact Group-token ownership, failed-first-Close and source Close-once checks.
 - [ ] Run focused nested Close reservation retry tests and adjacent LocalGroup cleanup/refund tests on exact main HEAD; gofmt and Runtime package verification. CI ignored.
 - Status: balance diagnosis 1/1 (100%); regression expectation correction 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+## P10-3159 — Three nested LocalGroup retained-budget transfer across retries (2026-12-25)
+
+- [x] Trace the remaining 880-byte old-context balance to allocations backing the already-published first result, which are not iterator-owned reservation tokens and therefore do not move with the retained checkpoint.
+- [x] In TestThreeNestedLocalGroupsTransferRetainedBudgetAcrossRetries, enumerate the three Group checkpoint tokens and all initialized validating-iterator schema tokens, then calculate the published-value baseline separately from transferable ownership.
+- [x] Assert each iterator-owned token transfers to the retry context while published-value allocations remain with the original context; preserve that baseline through Close and retain the existing zero-balance checks for the rejected destination and successful retry context.
+- [ ] Run focused nested Group transfer/retry tests and adjacent LocalGroup retained-budget tests on exact main HEAD; gofmt and Runtime package verification. CI ignored.
+- Status: ownership diagnosis 1/1 (100%); regression expectation correction 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
