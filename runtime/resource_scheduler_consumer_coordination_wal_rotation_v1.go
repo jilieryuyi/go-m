@@ -128,8 +128,23 @@ func RotateFileResourceRecoveryTaskConsumerWALV1(
 	defer func() { if releaseErr := writerLock.release(); releaseErr != nil { retErr = errors.Join(retErr, fmt.Errorf("release active WAL rotation fence: %w", releaseErr)); result = zero } }()
 	activeFile, _, err := openVerifiedRegularWALFileForUpdateV1(activePath, "active WAL segment")
 	if err != nil { return zero, err }
+	// Every validation exit must close the descriptor. In particular, corrupt
+	// active streams are rejected before publication, but the still-authoritative
+	// file must not remain open (Windows prevents TempDir cleanup of open files).
+	activeFileClosed := false
+	closeActiveFile := func() error {
+		if activeFileClosed { return nil }
+		activeFileClosed = true
+		return activeFile.Close()
+	}
+	defer func() {
+		if closeErr := closeActiveFile(); closeErr != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("close active WAL segment after rotation attempt: %w", closeErr))
+			result = zero
+		}
+	}()
 	data, err := io.ReadAll(activeFile)
-	if err != nil { _ = activeFile.Close(); return zero, fmt.Errorf("read active WAL segment: %w", err) }
+	if err != nil { return zero, fmt.Errorf("read active WAL segment: %w", err) }
 	frames, consumed, err := DecodeResourceRecoveryTaskConsumerWALFramesV1(data)
 	if err != nil { return zero, fmt.Errorf("validate active WAL frames: %w", err) }
 	if consumed != len(data) || len(frames) == 0 { return zero, fmt.Errorf("active WAL segment must contain a complete non-empty frame stream") }
@@ -138,10 +153,10 @@ func RotateFileResourceRecoveryTaskConsumerWALV1(
 	}
 	last := frames[len(frames)-1].Sequence
 	if last == ^uint64(0) { return zero, fmt.Errorf("WAL sequence exhausted; cannot create replacement active segment") }
-	if err := ctx.Err(); err != nil { _ = activeFile.Close(); return zero, err }
+	if err := ctx.Err(); err != nil { return zero, err }
 
-	if err := activeFile.Sync(); err != nil { _ = activeFile.Close(); return zero, fmt.Errorf("sync active WAL segment before sealing: %w", err) }
-	if err := activeFile.Close(); err != nil { return zero, fmt.Errorf("close active WAL segment after sealing: %w", err) }
+	if err := activeFile.Sync(); err != nil { return zero, fmt.Errorf("sync active WAL segment before sealing: %w", err) }
+	if err := closeActiveFile(); err != nil { return zero, fmt.Errorf("close active WAL segment after sealing: %w", err) }
 	sealed := ResourceRecoveryTaskConsumerWALSegmentV1{
 		ID: sealedID, FileName: sealedFileName, FirstSequence: frames[0].Sequence,
 		LastSequence: last, FrameCount: uint64(len(frames)), ByteSize: uint64(len(data)),
