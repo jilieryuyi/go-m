@@ -2222,3 +2222,12 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [x] Restored the exact working-set owner balance before retry and explicitly released returned record charges in this direct-inner-iterator test; the real validating wrapper normally adopts those output allocations.
 - [ ] Run the three supplied focused tests plus the new cleanup regression and full non-CI Go suite on exact `main`. Local Go execution remains unavailable in this GitHub-only session; CI is ignored.
 - Status: two targeted source/test corrections committed; runtime verification pending.
+
+
+### P10-3195 — restore lazy row validation and reconcile EOF accounting (2026-12-25)
+
+- [x] Fixed a validation bypass: `sliceTableIterator` advertised that all its rows were already normalized. That is true when Table.Iterate reads a materialized table (which already bypasses normalization because `iteratorFactory == nil`), but false when a caller returns a slice iterator from a lazy factory. Removed the overly broad marker so lazy factory rows pass through schema/type normalization. Existing `TestTypedTableColumnsValidateLazyRowsOnConsumption` covers the mismatch.
+- [x] Corrected the TransformColumns cross-context EOF expectation: the 520-byte output-row charge is observed before EOF; EOF also closes the outer validating iterator and releases its temporary two-column (128-byte) schema lookup index. The correct post-EOF retained output charge is 392 bytes.
+- [x] Made the working-set cleanup failure fixture deterministic: direct the reservation to a zero-budget owner and inflate its claimed refund to 65 bytes, forcing a refund underflow regardless of unrelated aggregate charges. Restore the original owner and exact 64-byte token before retry.
+- [ ] Run the typed lazy-row test, both TransformColumns lifecycle/cleanup tests, the Table.ToList budget regression, and the full non-CI Go suite on exact `main`. Runtime execution remains unavailable in this GitHub-only session; CI is ignored.
+- Status: three reported regressions addressed at source/assertion/fixture level; runtime verification pending.
