@@ -3680,3 +3680,10 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Fixed `prepareLeftKey` to use `tableRowKeyWithCallbackCompletion`. The prior ordinary cancellation-deferral path did not commit the successful lazy key thunk when its callback canceled the host context, so retry reran the callback. The new path commits the key thunk exactly once, then the existing host-context checkpoint prevents candidate publication in the canceled turn; retry reuses the cached value and retained probe row.
 - Production commit: b3d621bfe07e18916e90f94c0449ab900d9eaa17; plan commit: 745ec2dd7d2009d2ed1c8d6b8570aa72aa5309a9. No new test file.
 - Targeted test, adjacent tests, Runtime package tests, gofmt, vet and race were not executed in this GitHub-only session; verification pending. CI ignored.
+
+
+## 2026-12-24 — P10-3086 combined probe-key/output cancellation fixture
+
+- Corrected the manually assembled `streamJoinIterator` fixture to declare its actual left schema (`id`, `payload`). The omitted `leftColumns` made `outputFieldCount()` reserve for only the right-side field, under-declaring the pending joined row compared with production initialization. Both independent cancellation turns and all retry/cursor/callback assertions are retained.
+- Test-fixture commit: ac2ca3420d476497a7533564619e8cce2c7f69a8; plan commit: 6d1d0bef197a9ee50e3a83c18778f0873ee57b8a. No production changes or new test files.
+- Targeted test, adjacent tests, Runtime package tests, gofmt, vet and race were not executed in this GitHub-only session. The fixture correction is committed but test resolution remains unverified. CI ignored.
