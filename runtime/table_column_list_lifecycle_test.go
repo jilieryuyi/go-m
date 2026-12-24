@@ -240,7 +240,7 @@ func TestTableColumnListRetriesChildCloseWhileCleanupPending(t *testing.T) {
 	if _, ok, err := state.next(NewEvaluationContext(), 0); ok || !errors.Is(err, closeErr) {
 		t.Fatalf("first EOF=(ok=%t, err=%v), want pending child close error", ok, err)
 	}
-	if state.iterator != iterator || !state.closed || !state.tableIteratorCleanupPending() {
+	if state.iterator != iterator || !state.closed || !iterator.pending {
 		t.Fatal("adapter discarded child while its cleanup remained pending")
 	}
 	if iterator.closeCalls != 1 {
@@ -250,7 +250,7 @@ func TestTableColumnListRetriesChildCloseWhileCleanupPending(t *testing.T) {
 	if _, ok, err := state.next(NewEvaluationContext(), 0); ok || !errors.Is(err, closeErr) {
 		t.Fatalf("terminal retry=(ok=%t, err=%v), want stable original close diagnostic", ok, err)
 	}
-	if state.iterator != nil || state.tableIteratorCleanupPending() || iterator.pending {
+	if state.iterator != nil || iterator.pending {
 		t.Fatal("successful cleanup retry retained child ownership")
 	}
 	if iterator.closeCalls != 2 {
