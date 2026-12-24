@@ -6233,3 +6233,12 @@
 - [x] Production fix in `runtime/table_join_stream.go`; no new test file. Commit: dd2cdb578def5642e0440b6158053d535ff32580.
 - [ ] Run `TestStreamJoinPendingOutputReservationSurvivesRepeatedFailedTransfers`, adjacent pending-output cancellation/transfer tests, then Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); production correction 1/1 (100%); Go verification 0/3. Go tests, gofmt, vet, and race checks were not executed in this GitHub-only editing session.
+
+
+## P10-3081 — Isolate staggered Join cleanup and output-refund fault ledgers (2026-12-24)
+
+- [x] Trace the missing output-refund diagnostic to a shared-accounting fixture: Equality and output reservations used the same EvaluationContext, so the test's injected 24-byte output refund deficit could be covered by bytes still charged to the pending Equality reservation.
+- [x] Give the pending output reservation its own EvaluationContext; inject and restore the refund fault only in that ledger, and assert both Equality and output ledgers return to zero independently. This makes the staggered source/Equality/output cleanup retries deterministic without changing production cleanup behavior.
+- [x] Reuse `runtime/table_join_reservation_close_retry_test.go`; no new test file or production code change. Commit: 09a6c399a59ea94eaecea336c49ba64c62e94804.
+- [ ] Run `TestStreamJoinPreservesCompletedSourceDiagnosticAcrossStaggeredEqualityAndOutputRetries`, adjacent Join cleanup/refund retry tests, then Runtime package tests. CI ignored.
+- Status: diagnosis 1/1 (100%); fixture correction 1/1 (100%); Go verification 0/3. Go tests, gofmt, vet, and race checks were not executed in this GitHub-only editing session.
