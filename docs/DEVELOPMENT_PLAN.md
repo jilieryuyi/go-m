@@ -7592,3 +7592,13 @@
 - [x] 扩展既有 `TestFusedFilterProjectDistinctShortCircuitAndPermanentErrors` permanent-error 子用例：Next 必须同时返回 predicate 与独立 cleanup error；显式 Close 只返回 cleanup error，不能重复返回 predicate error。沿用原测试文件。
 - [ ] 在本地工作树运行融合 EOF、永久 predicate/cleanup、terminal replay 三组专项测试，再运行 `go test ./runtime` 与 `go test ./... -json -timeout=300s`；忽略 CI 结果。
 - Status: cause 级过滤实现与回归断言已提交 main；静态核对 4/4；本地 Go 测试 0/1，未宣称通过。
+
+
+### P10-3240 复合 terminal/cleanup Join 回归与 cause 多重集匹配 (2026-12-25)
+
+- [x] 将既有 permanent predicate 回归中的 child Close 错误改为 `errors.Join(terminalErr, independentCleanupErr)`，直接覆盖“Close 重放已由 Next 交付的 terminal cause，同时还携带独立清理错误”的真实边界；断言 Next 同时包含两类错误，显式 Close 只包含独立清理错误。
+- [x] 将既有 predicate+cleanup 组合测试也改为 child Close 返回 terminal 与 cleanup 的 Join，并断言 Close 不再泄漏 predicate terminal cause。
+- [x] 复审 `sameTableIteratorCloseCauses` 时发现多重集匹配缺陷：旧实现未标记已匹配的右侧 cause，可能让一个 cause 重复满足多个左侧条目。现改为一对一匹配，保留重复 cause 的数量语义。
+- [x] 在原有 `runtime/table_pipeline_fusion_cleanup_test.go` 增加重复 cause 多重集比较回归，不新增测试文件。
+- [ ] 在本地 Go 工作树运行 cause 多重集测试、EOF 回放测试、两种融合顺序的 terminal+cleanup 测试，再运行 `go test ./runtime` 和 `go test ./... -json -timeout=300s`；忽略 CI 结果。
+- Status: 复合 Join 回归、cause 多重集修正已提交 main；静态核对待完成；本地 Go 测试 0/1，尚未宣称通过。
