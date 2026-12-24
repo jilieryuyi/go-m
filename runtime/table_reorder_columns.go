@@ -6,6 +6,36 @@ import (
 	"github.com/jilieryuyi/go-m/semantic"
 )
 
+
+func tableReorderColumnNamesArgument(value Value, context *EvaluationContext) ([]string, error) {
+	if context == nil { context = NewEvaluationContext() }
+	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if value.Kind() == KindText {
+		name, _ := value.Text()
+		if err := context.consumeBytes(48); err != nil { return nil, fmt.Errorf("column order storage: %w", err) }
+		return []string{name}, nil
+	}
+	if value.Kind() != KindList { return nil, fmt.Errorf("columns: %w", ErrTypeMismatch) }
+	length, known := value.ListLength()
+	if !known {
+		var err error
+		length, err = value.ListLengthWithContext(context)
+		if err != nil { return nil, fmt.Errorf("columns: %w", err) }
+	}
+	if length > int64(int(^uint(0)>>1)) { return nil, ErrListTooLarge }
+	if length > int64(^uint64(0)>>1)/48 { return nil, fmt.Errorf("column-order storage overflow") }
+	if err := context.consumeBytes(length * 48); err != nil { return nil, fmt.Errorf("column-order storage: %w", err) }
+	names := make([]string, int(length))
+	for index := int64(0); index < length; index++ {
+		item, err := value.ListItem(context, index)
+		if err != nil { return nil, fmt.Errorf("column %d: %w", index, err) }
+		name, ok := item.Text()
+		if !ok { return nil, fmt.Errorf("column %d must be text", index) }
+		names[int(index)] = name
+	}
+	return names, nil
+}
+
 // tableReorderColumns implements Table.ReorderColumns as a lazy schema and
 // record-field ordering operation. Columns omitted from columnOrder retain
 // their relative order after the requested columns.
@@ -17,7 +47,7 @@ func tableReorderColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 		ctx = NewEvaluationContext()
 	}
 	table, _ := args[0].Table()
-	requested, err := tableColumnNamesArgument(args[1], ctx, "Table.ReorderColumns")
+	requested, err := tableReorderColumnNamesArgument(args[1], ctx)
 	if err != nil {
 		return Value{}, fmt.Errorf("Table.ReorderColumns columnOrder: %w", err)
 	}
