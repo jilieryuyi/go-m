@@ -5852,8 +5852,8 @@ func TestTableMaterializeBudgetsOwnedSchemaAndRowSlots(t *testing.T) {
 	if _, err := table.Materialize(limited, 0); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("Materialize with 87-byte limit = %v, want byte budget error", err)
 	}
-	if got := limited.BytesConsumed(); got != 64 {
-		t.Fatalf("limited bytes consumed = %d, want 64 for schema before rejected row slot", got)
+	if got := limited.BytesConsumed(); got != 0 {
+		t.Fatalf("limited bytes consumed = %d, want 0 after failed materialization rolls back schema reservation", got)
 	}
 
 	allowed := NewEvaluationContextWithLimits(nil, 10, 88)
