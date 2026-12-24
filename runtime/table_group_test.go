@@ -323,7 +323,8 @@ func TestTableGroupGlobalHashPathRetainsKeysAndFirstSeenOrder(t *testing.T) {
 		if fieldErr != nil || !found { t.Fatalf("group %d team: found=%t err=%v", i, found, fieldErr) }
 		region, found, fieldErr := grouped.rows[i].FieldWithContext("region", NewEvaluationContext())
 		if fieldErr != nil || !found { t.Fatalf("group %d region: found=%t err=%v", i, found, fieldErr) }
-		if team.String() != wantTeams[i] || region.String() != wantRegions[i] {
+		teamName, isText := team.Text()
+		if !isText || teamName != wantTeams[i] || region.String() != wantRegions[i] {
 			t.Fatalf("group %d key=(%s,%s), want (%s,%s)", i, team, region, wantTeams[i], wantRegions[i])
 		}
 	}
