@@ -7959,3 +7959,14 @@
 - [ ] 用户本地 checkout 同步到上述精确 main SHA 后，先运行 SourcePath 反向查询/Validate 保真测试及两个 indexed subgraph tombstone 测试；同时记录 `git rev-parse HEAD` 与 `git status --short`。
 - [ ] focused tests 通过后，再执行 Lineage graph 专项、`go test ./runtime` 和完整非 CI `go test ./... -json -timeout=300s`。CI 忽略。
 - Status: 最新 main 静态复核完成；未在 GitHub 文件 API 环境执行 gofmt 或 Go 测试，不声称通过。若精确 SHA 上仍失败，必须依据完整新输出继续定位，不对已修复代码做推测性重复修改。
+
+
+### P10-3268 NestedJoin invocation-local index and staging lifecycle audit (2026-12-25)
+
+- [x] 以当前 main HEAD `621f25189559ef230920733a5978080674db4801` 为基准复核 `Table.NestedJoin` 完整实现：left/right materialization snapshot reservation、invocation-local index working set、right match tracking、comparer candidate ordinals、scalar hash buckets/composite fallback、per-left-row match staging 均归入统一清理路径。
+- [x] 核对成功/失败退出：函数 defer 逆序释放所有临时 reservation；清理失败会 join 到原错误并将未发布 result 置 nil，避免泄漏预算或发布不完整结果。
+- [x] 核对 staging 生命周期：LeftAnti/RightAnti 等丢弃行在推进前退款；输出 nested table 创建后再退款临时 match slice；退款失败则保留错误并终止，不继续推进。
+- [x] 确认相关回归集中在既有 `table_nested_join_initialization_retry_test.go`、`table_nested_join_comparer_cancel_retry_test.go`、`table_nested_join_multi_level_schema_test.go` 与 `table_nested_join_expand_nullable_schema_test.go`，覆盖成功释放、初始化失败、取消重试、comparer 取消、anti staging refund 和 nullable/optional schema；本批不新增文件。
+- [ ] 在本地精确同步 `621f25189559ef230920733a5978080674db4801` 后执行上述 NestedJoin 专项测试；通过后再执行 NestedJoin/Expand pipeline 专项与 `go test ./runtime`。
+- [ ] Runtime 通过后执行完整非 CI `go test ./... -json -timeout=300s`；CI 忽略。
+- Status: 当前 main 静态审查与现有测试盘点完成；未运行 gofmt/Go 测试，不能标记验证完成。没有发现足以支持推测性生产代码修改的确定缺陷。
