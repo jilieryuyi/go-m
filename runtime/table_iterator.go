@@ -501,7 +501,7 @@ type validatingTableIterator struct {
 // inner MatchingRows callback error even though the inner iterator retained
 // its pending key-selector state for a retry.
 func (it *validatingTableIterator) tableIteratorNextErrorIsRetryable() bool {
-	return it != nil && !it.closed && tableIteratorHasRetryableNextError(it.inner)
+	return it != nil && !it.closed && (it.hasPendingRow || it.pendingRowNormalized || it.pendingRowReservation != nil || it.publishedRowReservation != nil || tableIteratorHasRetryableNextError(it.inner))
 }
 
 
@@ -3293,6 +3293,34 @@ func tableColumnNameList(columns []TableColumn) []string {
 }
 
 func tableIteratorHasRetryableNextError(iterator TableRowIterator) bool {
+	if iterator == nil {
+		return false
+	}
+	// Retryable state can be owned by any wrapper in a composed pipeline, not
+	// only by the innermost source iterator. Inspect each wrapper's checkpoint
+	// before deciding that a pre-canceled caller has no work worth preserving.
+	switch it := iterator.(type) {
+	case *validatingTableIterator:
+		return it.tableIteratorNextErrorIsRetryable()
+	case *windowTableIterator:
+		return !it.closed && (it.hasPendingRow || tableIteratorHasRetryableNextError(it.inner))
+	case *filterTableIterator:
+		return !it.closed && (it.hasPendingRow || it.hasPendingKeep || it.pendingCallbackArgumentCharged || tableIteratorHasRetryableNextError(it.inner))
+	case *transformTableIterator:
+		return !it.closed && (it.hasPendingRow || it.hasPendingResult || it.pendingSourceRowOwned || tableIteratorHasRetryableNextError(it.inner))
+	case *projectFilterTableIterator:
+		return !it.closed && (it.hasPendingRow || it.hasPendingProjected || it.hasPendingKeep || tableIteratorHasRetryableNextError(it.inner))
+	case *filterProjectTableIterator:
+		return !it.closed && (it.hasPendingRow || it.hasPendingKeep || tableIteratorHasRetryableNextError(it.inner))
+	case *fusedFilterTableIterator:
+		return !it.closed && (it.hasPendingRow || it.hasPendingKeep || tableIteratorHasRetryableNextError(it.inner))
+	case *lastNTableIterator:
+		return !it.closed && (it.hasPendingRow || it.retryableNextErr || tableIteratorHasRetryableNextError(it.inner))
+	case *expandListColumnIterator:
+		return !it.closed && (it.hasPendingRow || it.hasPendingItem || it.hasPendingOutput || tableIteratorHasRetryableNextError(it.inner))
+	case *expandTableColumnIterator:
+		return !it.closed && (it.hasPendingSourceRow || it.hasPendingNestedRow || it.nested != nil || tableIteratorHasRetryableNextError(it.outer))
+	}
 	owner, ok := iterator.(interface {
 		tableIteratorNextErrorIsRetryable() bool
 	})
