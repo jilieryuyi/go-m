@@ -5899,3 +5899,12 @@
 - [x] Keep coverage in the existing `runtime/stdlib_record_test.go`; no new test file.
 - [ ] Run `TestRecordToTableReservesRowBeforeForcingLazyField`, adjacent Record.ToTable ownership/budget tests, and Runtime package tests. Ignore CI results.
 - Status: failure diagnosis 1/1 (100%); reservation multiplier correction 1/1 (100%); test organization 1/1 (100%); focused/package verification 0/3. Go tests were not executed in this GitHub editing session; no pass is claimed. Fix committed on `main` as `3cb9b248b792475ace6b799943cb481405f0cf38`.
+
+
+## P10-3045 — Record.TransformFields indexed operation parsing (2026-12-24)
+
+- [x] Trace `TestRecordTransformFieldsReservesCombinedWorkspaceAtomically`: `transformRecordFields` materialized the outer operation list and each nested pair with `ListWithContext`, adding temporary `[]Value` charges beyond the 32-byte field snapshot and 336-byte combined operation workspace. The exact 368-byte budget therefore failed before the intended transformation function-type validation.
+- [x] Replace both materializations with cardinality checks and indexed `ListItem` reads. Preserve two-element shorthand detection, pair cardinality/name/function validation, cancellation/error propagation, and combined workspace admission before operation-map/output construction.
+- [x] Keep regression coverage in the existing `runtime/stdlib_record_test.go`; no new test file.
+- [ ] Run `TestRecordTransformFieldsReservesCombinedWorkspaceAtomically`, TransformFields behavior/laziness tests, and Runtime package tests. Ignore CI results.
+- Status: diagnosis 1/1 (100%); indexed parsing implementation 1/1 (100%); test organization 1/1 (100%); focused/package verification 0/3. Go tests were not executed in this GitHub editing session; no pass is claimed. Fix committed on `main` as `b35140a54e056cdc0ff2d91fd2da8e8b2f3417f2`.
