@@ -3491,3 +3491,11 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - The fixed 240-byte test budget predates the additional 384-byte owned-list reservation incurred while converting the requested names. The failure occurs before SelectFields reaches its own combined workspace reservation.
 - Updated the existing test to derive the exact successful byte total from a high-budget baseline, then assert atomic rejection one byte below it and success at the exact boundary. The no-thunk-forcing assertions remain.
 - Focused verification pending; CI ignored.
+
+
+## 2026-12-24 — Right-tail Join failure report reconciliation
+
+- The supplied `TestRightTailJoinKindsReleaseRowsAndSnapshot` failure is the diagnostic-format assertion defect already corrected in `5591bdb9bcc3094a5a50e33382bd51448459d84b`: `Value.String()` quotes text values, while the test compared that representation to unquoted payload text.
+- Verified current `main` contains typed `Value.Text()` assertions for the Right Anti and right-tail Join-kind cases (`right-semi`, `right-outer`, `full-outer`). The reported run started before the fix commit, so it is stale evidence and does not establish a remaining failure on current HEAD.
+- No production behavior change or new test file is needed. Focused rerun, Runtime package tests, gofmt, vet, race and fuzz were not executed in this GitHub-only session; no pass is claimed. CI ignored as requested.
+- Main before this documentation reconciliation: `4a622a41ba685414defc10802d334f1450d074cc`; plan reconciliation commit: `996b3641002d21c019fcbf2c486d3135fd526bc9`. P10-3052 implementation/test correction is complete; execution verification remains pending.
