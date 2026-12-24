@@ -1343,9 +1343,9 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		var nested *Table
 		var nestedErr error
 		if (kind == JoinKindLeftOuter || kind == JoinKindFullOuter) && len(matches) == 0 {
-			// A left-outer expansion must preserve its left row. Represent the
-			// unmatched nested side as one synthetic all-NULL row; the published
-			// nested schema below makes these fields nullable for expansion.
+			// An outer expansion must preserve its unmatched left row. Represent the
+			// nested side as one synthetic all-NULL row; the published nested
+			// schema below makes these fields nullable for expansion.
 			placeholderFields := make([]RecordField, len(rightMaterialized.columns))
 			validationColumns := cloneTableColumns(rightMaterialized.columns)
 			for columnIndex, column := range validationColumns {
