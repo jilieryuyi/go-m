@@ -1,3 +1,12 @@
+## 2026-12-25 continuation — NestedJoin / Nested List budget assertions
+
+- Main HEAD at this checkpoint: `919d06df5f698475369bfcbdc14dcd6ffb89c859`.
+- Rechecked `runtime/table.go`: NestedJoin builds each nested result table under the caller context, then constructs the outer result with `newTableWithContext(..., newColumn)` so the already-validated nested payload is not recursively validated a second time.
+- Corrected `TestNestedJoinReleasesInvocationLocalIndexAfterSuccess` expected-output reconstruction to use the same deferred nested-column validation boundary (`"matches"`) and to fail explicitly if reconstruction errors. Commit: `bb9f0edd8e719e928150185c2e4de24b0615b81c`; the earlier intermediate edit was immediately repaired in commit `bb9f0edd`.
+- Verified current `runtime/table_nested_list_reservation_transfer_test.go` has both caller-owned output-row expectations at 112 bytes (64-byte row overhead + two 24-byte field slots). The reported 72-byte expectation is from a worktree predating commit `01c2ab3ce1d59ec4b22737a98b1a6cdd46b788a2`.
+- No production resource-release code was changed. Go tests were not run in this environment; the 323-failure report predates the latest test updates and cannot establish current-main results.
+- Next: run the two Nested List reservation tests and NestedJoin invocation-local-index test against the exact current main; then work from the fresh remaining failures. Keep all same-module tests in their existing test files; ignore CI results.
+ 
 
 ## 2026-12-21 continuation — P10-2434 Group contract review
 
