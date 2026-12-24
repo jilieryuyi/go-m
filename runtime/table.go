@@ -763,7 +763,10 @@ func normalizeTableRowWithIndexes(columns []TableColumn, indexes map[string]int,
 				return Value{}, fmt.Errorf("table row %d is missing required column %q", rowIndex, column.Name)
 			}
 			value = NullValue()
-		} else if column.Type != nil {
+		} else if column.Type != nil && !(column.Optional && value.Kind() == KindNull) {
+			// Optional columns are normalized to an explicit null when absent.
+			// Accept that canonical representation on subsequent schema passes;
+			// non-null values must still satisfy the declared structural type.
 			matches, err := valueMatchesType(value, *column.Type, context)
 			if err != nil {
 				return Value{}, fmt.Errorf("table row %d column %q: %w", rowIndex, column.Name, err)
