@@ -522,9 +522,6 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 			}
 			values[i] = value
 		}
-		if err := releaseOwnedTableIteratorRow(iterator); err != nil {
-			return Value{}, fmt.Errorf("Table.ToList row %d normalized input release: %w", rowIndex, err)
-		}
 		var output Value
 		if combiner.Kind() == KindFunction {
 			// values is newly allocated for this row and is not mutated after
@@ -558,6 +555,13 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 				return Value{}, fmt.Errorf("Table.ToList default combiner row %d: %w", rowIndex, combineErr)
 			}
 			output = TextValue(combined)
+		}
+		// Keep the normalized source row owned through combiner execution:
+		// extracted Values may still reference nested normalized allocations.
+		// Once the callback/text conversion has consumed them, release the
+		// temporary input row before publishing the output item.
+		if err := releaseOwnedTableIteratorRow(iterator); err != nil {
+			return Value{}, fmt.Errorf("Table.ToList row %d normalized input release: %w", rowIndex, err)
 		}
 		// Account for the retained result-list backing capacity, not only
 		// the next logical slot. Explicit growth makes the budget match the
