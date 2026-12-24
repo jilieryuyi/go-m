@@ -5955,3 +5955,12 @@
 - [x] Keep the implementation in `runtime/table_reverse.go` and existing ReverseRows test coverage in `runtime/stdlib_table_reverse_test.go`; no additional test file.
 - [ ] Run `TestReverseRowsLazyBudgetsRetainedRowsAndRetriesWithFreshContext`, adjacent ReverseRows tests, and Runtime package tests. Ignore CI results.
 - Status: diagnosis 1/1 (100%); implementation 1/1 (100%); focused/package verification 0/3. Go tests were not executed in this GitHub editing session; no pass is claimed. Fix committed on `main` as `245f0104f5c2d1ea9c3defa89dd7cec95e112d13`.
+
+
+## P10-3051 — ReverseRows + RemoveRows composition regression expectation (2026-12-24)
+
+- [x] Diagnose the failing assertion in `TestReverseThenRemoveRowsResumesAcrossContextsWithoutSkippingRows`: the pipeline calls `RemoveRowsLazy(1, 1)`, whose established zero-based semantics preserve the one-row prefix and remove only the row at index 1. For reversed input `[4, 3, 2, 1]`, the correct output is `[4, 2, 1]`, not `[2, 1]`.
+- [x] Correct the existing `runtime/table_iterator_test.go` regression expectation to assert the preserved prefix and all remaining rows, then explicitly assert clean exhaustion.
+- [x] Keep the regression in the existing iterator test file; no new test file and no production behavior change.
+- [ ] Run `TestReverseThenRemoveRowsResumesAcrossContextsWithoutSkippingRows`, adjacent RemoveRows/ReverseRows tests, and Runtime package tests. Ignore CI results.
+- Status: diagnosis 1/1 (100%); test correction 1/1 (100%); focused/package verification 0/3. Go tests were not executed in this GitHub editing session; no pass is claimed. Test correction committed on `main` as `668e0d59b6ef1708e8e85adce6e7fb495e7556e2`.
