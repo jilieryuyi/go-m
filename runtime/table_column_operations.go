@@ -122,7 +122,7 @@ func reserveLazyProjectionRow(context *EvaluationContext, fieldCount int, operat
 	return nil
 }
 
- // reserveLazyProjectionRowInWorkingSet keeps the temporary row allocation
+// reserveLazyProjectionRowInWorkingSet keeps the temporary row allocation
  // owned by the transform iterator so a failed projection can refund it when
  // the iterator retries or closes.
 func reserveLazyProjectionRowInWorkingSet(workingSet *tableWorkingSet, fieldCount int, operation string) error {
