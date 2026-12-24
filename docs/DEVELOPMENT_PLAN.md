@@ -7838,3 +7838,12 @@
 - [ ] 在同步后的本地 main 工作树运行 `TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations`，用新增 owner 快照确认额外 40 bytes 的实际来源；只在定位到具体 token 后修改生产释放/转移逻辑或校准测试契约。
 - [ ] 再运行 Nested List context-transfer、ExpandList/ExpandTable Close 生命周期专项、`go test ./runtime` 与完整非 CI Go 测试。忽略 CI 结果。
 - Status: schema-index 40-byte 假设已纠正；关闭链静态核对完成；诊断回归已提交；实际 40-byte owner 尚未确认，生产修复 0/1，本地验证 0/1。
+
+
+### P10-3248 ExpandList retry cleanup 与 NestedJoin 嵌套语义回归 (2026-12-25)
+
+- [x] 修复 `expandListColumnIterator.Close`：child Close 重试成功后清空 attempt-local `closeRetryErr`，不再让已经完成的清理继续报告旧错误；保留第一次失败诊断和 child ownership，未改变 closed `Next` 的稳定错误语义。
+- [x] 修复 `Table.NestedJoin` unmatched-left 处理：NestedJoin 的左侧未匹配行继续携带空 nested table；不再合成 all-NULL right row。ExpandTable 展开空 nested table 不产生右侧行；FullOuter 的 right-only 行仍由右侧 unmatched tracking 单独生成。
+- [x] 使用现有 `runtime/table_multi_source_iterator_lifecycle_test.go` 的 `TestExpandListRetainsRetryableChildCleanupAcrossClosedNext` 和现有 `runtime/table_nested_join_expand_nullable_schema_test.go` 的 join-kind 用例覆盖，不新增同模块测试文件，不修改期望行数。
+- [ ] 在同步后本地运行以上两个 focused tests，再运行相关 Expand/NestedJoin 生命周期测试、`go test ./runtime` 和全仓非 CI 测试。忽略 CI 结果。
+- Status: 两项生产修复已提交 main；测试源码已有对应回归；本地 Go 执行尚未验证。
