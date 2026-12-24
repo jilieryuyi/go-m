@@ -1,4 +1,10 @@
 
+### P10-3228 修复 Table.Combine 编译错误 (2026-12-25)
+
+- [x] 修复 `tableCombine` 中 err 的作用域：惰性/物化列表分支及列名、schema 解析均复用函数级 `err`，显式声明 `var err error`。
+- [ ] 在最新 main 工作树运行 `go test ./runtime -run '^Test.*Combine' -count=1`，再运行完整 `go test ./... -json -timeout=300s`；忽略 CI 结果。
+- Status: 编译错误的直接原因已修复；尚未执行 Go 编译或测试。
+
 ## P10-2434 — Group aggregation and cleanup contract cross-check (2026-12-21)
 
 - [x] Recheck Go #25115 / run `50840228339` on exact SHA `eb07465ff8dc98577cd16561fd49b7e360030f66`; it remains Pending with zero jobs. Prior exact-main run #25114 is Queued. The Actions queue still provides no current-head test logs.
