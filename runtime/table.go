@@ -2777,12 +2777,11 @@ func (t *Table) Distinct(context *EvaluationContext) (result *Table, resultErr e
 		fields, err := candidate.FieldsWithContext(context)
 		if err != nil { return nil, err }
 		fieldCount := int64(len(fields))
-		if fieldCount != int64(len(t.columns)) {
-			hasNonCanonicalRows = true
-		} else {
+		rowNonCanonical := fieldCount != int64(len(t.columns))
+		if !rowNonCanonical {
 			for _, field := range fields {
 				if _, exists := schemaNames[field.Name]; !exists {
-					hasNonCanonicalRows = true
+					rowNonCanonical = true
 					break
 				}
 			}
@@ -2844,6 +2843,9 @@ func (t *Table) Distinct(context *EvaluationContext) (result *Table, resultErr e
 			}
 			hashes[key] = struct{}{}
 			unique = append(unique, candidate)
+			if rowNonCanonical {
+				hasNonCanonicalRows = true
+			}
 			continue
 		}
 		duplicate := false
@@ -2863,6 +2865,9 @@ func (t *Table) Distinct(context *EvaluationContext) (result *Table, resultErr e
 		}
 		fallback[fingerprint] = append(fallback[fingerprint], rowIndex)
 		unique = append(unique, candidate)
+		if rowNonCanonical {
+			hasNonCanonicalRows = true
+		}
 	}
 	if hasNonCanonicalRows {
 		return newTableAdoptingRowsWithContext(t.columns, unique, context)
