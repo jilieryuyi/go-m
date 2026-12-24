@@ -67,10 +67,13 @@ func TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets(t *testing.
 	if err != nil { t.Fatal(err) }
 	rows := 0
 	for {
-		_, ok, nextErr := iterator.Next(ctx)
+		_, ok, nextErr := invokeTableIteratorNextOwned(iterator, ctx)
 		if nextErr != nil { t.Fatalf("Next row %d: %v", rows, nextErr) }
 		if !ok { break }
 		rows++
+		if releaseErr := releaseOwnedTableIteratorRow(iterator); releaseErr != nil {
+			t.Fatalf("release composed output row %d: %v", rows-1, releaseErr)
+		}
 	}
 	if rows != 4 { t.Fatalf("composed row count=%d, want 4", rows) }
 	t.Logf("after composed pipeline EOF: bytes=%d rows=%d", ctx.BytesConsumed(), ctx.RowsConsumed())
