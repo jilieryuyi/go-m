@@ -4420,3 +4420,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Repeated user output is byte-for-byte consistent with the pre-fix behavior. Verified remote ancestry and patches: `b81f1a3153f0f87292ac935d2c476ad3bb42dff5` (parent `0d8496acbd4b9897480b1c442ef2fa55b599fdc3`) adds successful-retry reset of `closeRetryErr`; `1754f5f3a33d8a94c78878cc550e26c802be122c` removes unmatched-left synthetic all-NULL nested rows.
 - Current remote `main` HEAD remains `4d594b50033a966a152b0451b9136a22cd1b9c47` and its source contains both changes. Local checkout SHA is unknown; stale local source is the leading hypothesis but is not claimed as certain.
 - No duplicate production patch was made. Next required evidence is local `git rev-parse HEAD`, followed by a fast-forward sync to origin/main and rerun of the two focused tests. No test pass claimed; CI ignored.
+
+
+## 2026-12-25 continuation — P10-3255 source/contract reconciliation
+
+- Verified the current standard-library `Table.NestedJoin` adapter reads joinKind from `a[5]` and keyEqualityComparers from `a[6]`. Optional metadata does not reorder positional arguments; `NativeFunction.Invoke` passes the original argument slice to the contextual implementation.
+- Verified current composite-comparer regressions explicitly pass `JoinKind.Inner`; the isolated outer RowCount expects one matching left row, and the expanded result expects only the matching record. An earlier null joinKind input exercised default LeftOuter semantics, not an Inner mapping failure.
+- Verified the current Nested List context-transfer and early-close contracts retain 112 bytes per emitted two-column output row (64 + 2×24), with zero bytes in the EOF context. The earlier 72-byte baseline and resulting 40-byte delta do not match current main's assertions.
+- No speculative production change. Existing owner diagnostics remain in the colocated tests; no new test file. Local Go tests were not run; CI ignored.
+- Next: obtain the user's local checkout SHA and current focused-test output. If current-main focused tests still fail, use the printed owner diagnostics before changing reservation ownership.
