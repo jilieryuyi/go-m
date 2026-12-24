@@ -377,7 +377,7 @@ func TestTableFromListRollsBackWholeOutputOnLaterRowFailure(t *testing.T) {
 
 func TestTableFromListRollsBackAfterLateSplitterError(t *testing.T) {
 	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
-	_, err := evalBudgetedM(t, `Table.FromList({"a,b", "unterminated"})`, ctx)
+	_, err := evalBudgetedM(t, `Table.FromList({"a,b", """unterminated"})`, ctx)
 	if err == nil || !strings.Contains(err.Error(), "unterminated quoted field") {
 		t.Fatalf("error = %v, want unterminated CSV field error", err)
 	}
