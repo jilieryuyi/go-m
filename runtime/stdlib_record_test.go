@@ -818,8 +818,10 @@ func TestRecordFromMaterializedTableReservesExactFieldCapacity(t *testing.T) {
 	if _, err := recordFromTable([]Value{TableValue(table)}, ctx); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("one-byte-short conversion error = %v, want byte-limit error", err)
 	}
-	if got := ctx.BytesConsumed(); got != 112 {
-		t.Fatalf("bytes consumed after rejected field name = %d, want 112", got)
+	// The exact-capacity reservation is provisional until the record is
+	// published. A later field-name reservation failure rolls it back.
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed after rejected field name = %d, want 0", got)
 	}
 }
 
