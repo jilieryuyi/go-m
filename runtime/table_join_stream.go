@@ -1349,7 +1349,11 @@ func joinFieldsWithCallbackCompletion(value Value, ctx *EvaluationContext) ([]Re
 		}
 		return fields, nil
 	}
-	return value.FieldsWithContext(ctx)
+	// The other side may already be materialized. If a lazy callback on
+	// the first side canceled the host context, copy those completed fields
+	// inside the enclosing join completion boundary instead of aborting row
+	// construction before the pending output can be retained.
+	return joinRemainingFieldsWithContext(value, ctx)
 }
 
 func joinRecord(left, right Value, omitRightColumns map[string]struct{}, ctx *EvaluationContext) (Value, error) {
