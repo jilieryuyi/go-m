@@ -67,7 +67,6 @@ func physicalPlanDiffLogicalIDs(diff TablePhysicalPlanDiff)([]string,[]string,[]
 }
 
 func analyzePhysicalPlanOutputSide(graphs []ColumnLineageGraph,changedPlanNodeIDs []string)([]TablePhysicalPlanOutputImpact,error){
-	if len(changedPlanNodeIDs)==0{return []TablePhysicalPlanOutputImpact{},nil}
 	changed:=make(map[string]struct{},len(changedPlanNodeIDs))
 	for _,id:=range changedPlanNodeIDs{changed[id]=struct{}{}}
 	seenOutputs:=make(map[string]struct{},len(graphs))
