@@ -7157,3 +7157,12 @@
 - [x] For negative element estimates, preserve geometric growth and advance one further growth step when the computed capacity leaves at most two spare slots; byte cost remains saturated at `MaxInt64`.
 - [ ] Re-run the exact three regressions, then iterator lifecycle/projection retry tests, `go test ./runtime -count=1`, and `go test ./... -json -timeout=300s` on exact main. No local Go execution is available in this session; do not mark tests passed.
 - Status: root-cause analysis 1/1 (100%); source changes 3/3 (100%); local focused verification 0/3; runtime package 0/1; full suite 0/1. CI ignored.
+
+
+## P10-3201 — Release outer validating cache on retryable child failures (2026-12-25)
+
+- [x] Trace the remaining RenameColumns retained-byte delta through the iterator nesting: the outer `validatingTableIterator` receives a transient error from its transform child and previously returned without releasing its own schema-index reservation.
+- [x] On retryable child-read errors, post-child cancellation, and transient row-normalization errors, release the current validator's transient cache chain. Preserve pending row/cursor and owned-row state; propagate cleanup failures with `errors.Join`.
+- [x] Keep coverage in the existing `runtime/table_select_columns_test.go` regression; no new test file.
+- [ ] Run the three supplied regressions, adjacent retry/cancellation lifecycle tests, `go test ./runtime -count=1`, and `go test ./... -json -timeout=300s` locally against exact `main`. CI is ignored.
+- Status: source-level fix 1/1 (100%); focused local verification 0/3; runtime package 0/1; full suite 0/1. Commit: `1f83e203c6bef01e1f243faeb00b94e1fa9821b4`. Do not mark tests passed until local execution.
