@@ -7633,3 +7633,13 @@
 - [x] 两项修改均复用现有 runtime 测试文件；未修改生产代码，未新增测试文件。
 - [ ] 在本地执行两项专项测试，再执行融合预算/Close 专项、Runtime 与完整 go test；记录本地 HEAD 和真实输出，CI 结果忽略。
 - Status: 两项失败的根因已静态定位；回归断言修正已提交 main；本地测试 0/1，未宣称通过。
+
+### P10-3244 Filter→Project 预算边界按实测回调费用校准 (2026-12-25)
+
+- [x] 复核 P10-3243 仍失败的 Filter→Project predicate calls=0：固定假设 callbackArgumentBytes+63 不足以证明预算已经越过回调入口；当前测试仅能观察到已消耗一格 Value 费用，无法据此断定 predicate 已运行。
+- [x] 在既有融合预算测试中增加独立测量迭代器：先用无限预算成功执行一次 Filter→Project，读取回调及上游阶段的实际保留费用；目标测试再使用 measuredBytes+63，确保 predicate 有预算完成，后续 64-byte projection working set 被拒绝。
+- [x] 断言失败后保留费用等于实测基线、predicate 恰好调用一次；重试预算至少容纳实测回调费用加 64-byte projection working set，继续验证 predicate 不重复执行。
+- [x] 复核用户 Close 失败报告：其断言文本 want clean exhaustion 在当前 main 的 TestFusedPipelineCloseIsIdempotentAndReplaysError 中已不存在；当前版本连续两次 Next 均断言回放缓存 source Close error。该失败报告对应未同步的旧测试源码，不能据此回退 P10-3238 契约。
+- [x] 修改仅落在既有 runtime/table_pipeline_fusion_budget_test.go；无生产代码改动、无新增测试文件。
+- [ ] 同步最新 main 后执行预算专项及 Close replay 专项；随后运行融合相关 Runtime 专项、go test ./runtime 与 go test ./... -json -timeout=300s。忽略 CI 结果。
+- Status: 预算回归改为实测费用边界并已提交 main；Close 失败确认为旧源码报告；本地 Go 测试 0/1。
