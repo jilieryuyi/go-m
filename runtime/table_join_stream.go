@@ -1267,12 +1267,36 @@ func tableRowKeyWithCancellationDeferral(row Value, keys []string, ctx *Evaluati
 	return tableRowKey(row, keys, ctx)
 }
 
+// joinFieldsWithCallbackCompletion lets a lazy field publish its own
+// successful thunk result when that callback cancels the host context. The
+// enclosing join still checks cancellation before publishing the assembled row.
+func joinFieldsWithCallbackCompletion(value Value, ctx *EvaluationContext) ([]RecordField, error) {
+	if ctx == nil {
+		ctx = NewEvaluationContext()
+	}
+	if value.kind == KindRecord && value.lazyFields != nil {
+		fields := make([]RecordField, 0, len(value.lazyFields))
+		for _, field := range value.lazyFields {
+			if field.Thunk == nil {
+				return nil, ErrInvalidThunk
+			}
+			resolved, err := field.Thunk.ForceWithCallbackCompletion(ctx)
+			if err != nil {
+				return nil, err
+			}
+			fields = append(fields, RecordField{Name: field.Name, Value: resolved})
+		}
+		return fields, nil
+	}
+	return value.FieldsWithContext(ctx)
+}
+
 func joinRecord(left, right Value, omitRightColumns map[string]struct{}, ctx *EvaluationContext) (Value, error) {
-	lf, err := left.FieldsWithContext(ctx)
+	lf, err := joinFieldsWithCallbackCompletion(left, ctx)
 	if err != nil {
 		return Value{}, err
 	}
-	rf, err := joinRemainingFieldsWithContext(right, ctx)
+	rf, err := joinFieldsWithCallbackCompletion(right, ctx)
 	if err != nil {
 		return Value{}, err
 	}
@@ -1318,7 +1342,7 @@ func joinRecordWithNullRight(left Value, columns []TableColumn, omitRightColumns
 	return RecordValue(fields...)
 }
 func joinRecordWithNullLeft(columns []TableColumn, right Value, omitRightColumns map[string]struct{}, ctx *EvaluationContext) (Value, error) {
-	rf, err := right.FieldsWithContext(ctx)
+	rf, err := joinFieldsWithCallbackCompletion(right, ctx)
 	if err != nil {
 		return Value{}, err
 	}
