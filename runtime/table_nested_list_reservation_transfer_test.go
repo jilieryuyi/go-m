@@ -218,12 +218,22 @@ func TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations(t *testing.T) {
 		if validation.indexReservation != nil {
 			t.Errorf("%s validator retained schema index reservation after Close", name)
 		}
+		if validation.pendingRowReservation != nil {
+			t.Errorf("%s validator retained pending row reservation (%d bytes) after Close", name, validation.pendingRowReservation.bytes)
+		}
+		if validation.publishedRowReservation != nil {
+			t.Errorf("%s validator retained published row reservation (%d bytes) after Close", name, validation.publishedRowReservation.bytes)
+		}
 	}
-	if nestedOK && nestedValidation.indexReservation != nil {
-		t.Errorf("nested-table validator retained schema index reservation after Close")
+	if nestedOK {
+		if nestedValidation.indexReservation != nil { t.Errorf("nested-table validator retained schema index reservation after Close") }
+		if nestedValidation.pendingRowReservation != nil { t.Errorf("nested-table validator retained pending row reservation (%d bytes) after Close", nestedValidation.pendingRowReservation.bytes) }
+		if nestedValidation.publishedRowReservation != nil { t.Errorf("nested-table validator retained published row reservation (%d bytes) after Close", nestedValidation.publishedRowReservation.bytes) }
 	}
-	if sourceOK && outerSourceValidation.indexReservation != nil {
-		t.Errorf("outer-source validator retained schema index reservation after Close")
+	if sourceOK {
+		if outerSourceValidation.indexReservation != nil { t.Errorf("outer-source validator retained schema index reservation after Close") }
+		if outerSourceValidation.pendingRowReservation != nil { t.Errorf("outer-source validator retained pending row reservation (%d bytes) after Close", outerSourceValidation.pendingRowReservation.bytes) }
+		if outerSourceValidation.publishedRowReservation != nil { t.Errorf("outer-source validator retained published row reservation (%d bytes) after Close", outerSourceValidation.publishedRowReservation.bytes) }
 	}
 	const emittedRowBytes int64 = 24 + 2*24
 	if got := ctx.BytesConsumed(); got != emittedRowBytes {
