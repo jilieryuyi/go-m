@@ -6451,3 +6451,12 @@
 - [x] Reuse the existing case in `runtime/table_expand_table_column_test.go`; no new test file and no weakened assertion.
 - [ ] Run the focused invalid-arguments test, adjacent ExpandTableColumn schema/ordering and eager-vs-lazy tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); production correction 1/1 (100%); regression coverage 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3116 — FillUp initial row-buffer byte budget (2026-12-25)
+
+- [x] Diagnose `TestTableFillUpByteBudgetFailureRetainsPendingRow`: after the first attempt correctly retained the pending row, retry with a 1024-byte budget still failed because `ensureRowsCapacity` eagerly reserved four `Value` slots (1536 bytes on this build) before storing its first row.
+- [x] Start the FillUp row buffer at capacity one, then retain geometric doubling for subsequent growth. This makes initial allocation proportional to the first buffered row and avoids an unnecessarily large reservation peak.
+- [x] Reuse the existing byte-budget retry regression in `runtime/table_fill_up_test.go`; preserve the pending-row and no-duplicate-source-read assertions; no new test file.
+- [ ] Run the focused byte-budget test, adjacent FillUp buffering/cancellation/retry tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); production correction 1/1 (100%); regression coverage 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
