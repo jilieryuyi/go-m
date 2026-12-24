@@ -5684,3 +5684,13 @@
 - [ ] Execute `TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure`, `TestNestedTransformManyResumesAcrossBothAdapters`, and adjacent Transform pipeline budget/retry tests.
 - [ ] Execute the Runtime package tests. Ignore CI results.
 - Status: root-cause analysis 1/1 (100%); pipeline integration 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session; no pass is claimed.
+
+
+## P10-3020 — normalized table constructor small validation bitmap accounting (2026-12-24)
+
+- [x] Trace the exact-budget failure to charging a one-byte heap presence bitmap on top of the constructor's already-reserved 128-byte schema state.
+- [x] Keep bounded small-schema presence bitmaps in fixed local storage; retain pre-allocation byte reservation and post-validation refund for larger heap bitmaps.
+- [x] Preserve duplicate/unknown/missing-column checks and rollback behavior; no test files added or split.
+- [ ] Execute `TestNewTableFromNormalizedRowsAdoptsRecordsWithoutRechargingSlots`, `TestNewTableFromNormalizedRowsReusesValidationBitmapBudgetAcrossRows`, and neighboring normalized-constructor rollback tests.
+- [ ] Execute Runtime package tests. Ignore CI results.
+- Status: root-cause and implementation 2/2 (100%); focused/package execution 0/2. Tests have not been run in this GitHub editing session; no pass is claimed.
