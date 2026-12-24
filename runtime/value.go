@@ -810,6 +810,9 @@ type listGeneratorData struct {
 	err             error
 	next            func(*EvaluationContext, int64) (Value, bool, error)
 	pipeline        *listTransformPipeline
+	// budgetStage marks lazy adapters whose output is a separately budgeted
+	// pipeline row even when producing it also advances a nested source.
+	budgetStage     bool
 	records         *tableRecordsListState
 	retryCleanup    func() error
 }
