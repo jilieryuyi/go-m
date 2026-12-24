@@ -18,9 +18,9 @@ func (i *TableLineageGraphIndex) ApplyGraphSnapshot(target TableLineageGraph) (*
 	if err != nil {
 		return nil, TableLineageGraphDiff{}, fmt.Errorf("diff target lineage graph: %w", err)
 	}
-	// Preserve the exact immutable snapshot representation on a no-op. The
-	// generic patch path may normalize nil slices while rebuilding its indexes,
-	// even though no graph content changed.	
+	// Preserve the exact immutable snapshot representation on a no-op. Avoid
+	// sending an unchanged graph through copy-on-write patch reconstruction,
+	// which may normalize representation details such as nil versus empty slices.
 	if reflect.DeepEqual(i.graph, target) {
 		return i, diff, nil
 	}
