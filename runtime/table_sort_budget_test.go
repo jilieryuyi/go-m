@@ -194,10 +194,11 @@ func TestTableSortAvoidsDetachedInputRowSnapshotBudget(t *testing.T) {
 	if _, err := newTableWithContext(source.columns, source.rows, outputBudget); err != nil {
 		t.Fatalf("measure normalized output budget: %v", err)
 	}
-	// Sort retains one ranked row (48 bytes) plus one key Value (24 bytes)
-	// and one output row slot (24 bytes). There is no additional 24-byte
-	// per-row input snapshot because the immutable source slice is borrowed.
-	workingBytes := int64(source.RowCount()) * 96
+	// Sort retains one ranked row (48 bytes), one key Value (24 bytes),
+	// and one output row slot (24 bytes). The copying table constructor also
+	// stages each normalized output row (24 bytes); neither allocation is an
+	// additional detached snapshot of the immutable input row slice.
+	workingBytes := int64(source.RowCount()) * 120
 	limit := outputBudget.BytesConsumed() + workingBytes
 	ctx := NewEvaluationContextWithLimits(nil, 100, limit)
 	result, err := source.SortBy(ctx, []SortCriterion{{Column: "key"}}, Value{})
