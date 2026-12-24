@@ -6415,3 +6415,12 @@
 - [x] Reuse `runtime/table_distinct_budget_test.go`; no new test file and no weakened assertions.
 - [ ] Run the focused caller-row-budget test, Distinct duplicate/fallback/lazy budget and retry tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); row-budget correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3112 — Table.ToRows nested-value budget ownership (2026-12-25)
+
+- [x] Diagnose `TestTableEagerConversionsDoNotDoubleChargeNestedValues/ToRows`: the eager conversion used `Table.Columns()`, which creates a detached schema copy, even though this internal read-only path only needs the immutable table-owned schema. The redundant schema snapshot accounted for the additional 40 retained bytes observed by the regression.
+- [x] Use `table.columns` directly, matching the established read-only approach in `Table.ToColumns`; preserve schema order and avoid cloning/charging temporary schema storage.
+- [x] Reuse the existing regression in `runtime/stdlib_table_rows_columns_test.go`; no new test file and no weakened expected byte count.
+- [ ] Run the focused eager-conversion regression, adjacent ToRows/ToColumns/ToList budget and cleanup tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); production correction 1/1 (100%); regression already present 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
