@@ -148,3 +148,52 @@ func TestMSourceNestedJoinExpandTableThenExpandListOwnershipPipeline(t *testing.
 		t.Fatalf("NestedJoin/ExpandTableColumn/ExpandListColumn result=%s, want %s", got, want)
 	}
 }
+
+// P10-3276 verifies that a byte-budget failure at the composed expansion
+// boundary does not consume a NestedJoin match or skip list items. The retry
+// uses a fresh evaluation context, matching the public retry contract.
+func TestMSourceNestedJoinExpandTableThenExpandListBudgetRetry(t *testing.T) {
+	source := `let
+		left = Table.FromRecords({[id = 1]}),
+		right = Table.FromRecords({
+			[key = 1, tags = {"a", "b"}],
+			[key = 1, tags = {"c"}]
+		}),
+		nested = Table.NestedJoin(left, {"id"}, right, {"key"}, "matches", JoinKind.LeftOuter),
+		expandedNested = Table.ExpandTableColumn(nested, "matches", {"tags"}, {"tags"}),
+		expandedLists = Table.ExpandListColumn(expandedNested, "tags")
+	in
+		expandedLists`
+	value := evalWithStandardLibrary(t, source)
+	table, ok := value.Table()
+	if !ok || table == nil {
+		t.Fatalf("expanded pipeline value=%v, want table", value)
+	}
+	iterator, err := table.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+
+	limited := NewEvaluationContextWithLimits(nil, 10, 0)
+	if row, hasRow, nextErr := iterator.Next(limited); hasRow || !errors.Is(nextErr, ErrEvaluationByteLimit) {
+		t.Fatalf("limited Next=(%v,%t,%v), want retryable byte-budget failure", row, hasRow, nextErr)
+	}
+
+	ctx := NewEvaluationContextWithLimits(nil, 10, 4096)
+	var got []string
+	for {
+		row, hasRow, nextErr := iterator.Next(ctx)
+		if nextErr != nil {
+			t.Fatalf("retry Next: %v", nextErr)
+		}
+		if !hasRow {
+			break
+		}
+		got = append(got, row.String())
+	}
+	want := []string{`[id = 1, tags = "a"]`, `[id = 1, tags = "b"]`, `[id = 1, tags = "c"]`}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("retried NestedJoin expansion rows=%v, want %v", got, want)
+	}
+}
