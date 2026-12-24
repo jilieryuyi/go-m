@@ -6806,3 +6806,12 @@
 - [x] Reuse `TestTableUnpivotTreatsMissingOptionalFieldsAsNull` in `runtime/stdlib_table_unpivot_test.go`; no new test file.
 - [ ] Run focused missing-optional Unpivot tests and related Unpivot tests, Runtime tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); test correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3155 — Task state counters expose all states with zero values (2026-12-25)
+
+- [x] Diagnose that counter rebuild initialized only keys observed in the current snapshot, omitting valid task states whose count was zero.
+- [x] Initialize the complete seven-state counter map before aggregating snapshot tasks; incremental transitions continue updating the same stable map.
+- [x] Reuse `TestTaskStateCountersRandomizedTransitionsMatchSnapshot` and its strict `reflect.DeepEqual` check; do not weaken expected counters.
+- [ ] Run focused task-state counter lifecycle/randomized tests, related incremental-execution tests, Runtime tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); production correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
