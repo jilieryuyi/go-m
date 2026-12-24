@@ -2732,3 +2732,17 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [ ] 追踪 Join snapshot retry 中 build source 的第二次 Close，确认 snapshot 是否复用以及是否存在上游重复 Close。
 - [ ] 定位跨 Context 残留 88 bytes 的具体 reservation owner，并在既有 handoff 测试文件中增加最小阶段诊断/回归断言。
 - Status: 1/4 checkpoints complete (25%); cleanup 错误分类修复已提交，另外两项资源生命周期失败已缩小到可观测的所有权边界但根因未证实。未执行 Go 测试。CI 结果忽略。
+
+
+### P10-3291 — Indexed lineage impact reference-equivalence timeout triage（2026-12-25）
+
+- 用户提供 `TestBuildTableLineageGraphIndexImpactSubgraphMatchesReference` 专项超时：`go test -count=1 -run=^TestBuildTableLineageGraphIndexImpactSubgraphMatchesReference$ -v -parallel=1 -timeout=1m0s .`，外层约 65 秒 `context deadline exceeded`，stdout/stderr 完全为空，没有 `=== RUN`、断言、panic 或测试栈。
+- 核对当前 main `runtime/table_lineage_graph_impact_indexed_test.go`：该测试只构造两个各含 2 个 roots、4 个 nodes、2 条 edges 的小型图，分别建立两个 index，调用 reference `BuildTableLineageGraphImpactSubgraph` 与 indexed `BuildTableLineageGraphIndexImpactSubgraph`，比较 `reflect.DeepEqual`，最后检查快照不别名。测试体没有循环、并发、sleep、外部 I/O 或大规模 fixture；仅凭日志没有证据指向 impact/subgraph 算法死循环。
+- 核对当前 main `runtime/table_lineage_graph_impact_indexed.go`：indexed 路径先校验 index，再调用 `DiffTableLineageGraphIndexes`，最后对受影响输出调用 `SubgraphForOutputs`；indexed subgraph 遍历稳定 slot 邻接并按原图顺序克隆 nodes/edges。该调用链对上述小图规模应为有限线性工作。reference 路径亦为 diff + 输出闭包提取。
+- 关键证据是 `-v` 下连 `=== RUN TestBuildTableLineageGraphIndexImpactSubgraphMatchesReference` 都没有出现：测试函数尚未开始输出。优先排查 Go test binary 编译/链接、包初始化或 runner 在测试启动前阻塞；不能将此日志误判为 DeepEqual 不匹配或 indexed traversal 卡死，也不应对生产算法做无依据修改。
+- 当前 GitHub 远端读写接口可审阅源码和提交，但本会话没有 Go 命令执行能力。本轮未运行测试，未修改 impact/subgraph 生产逻辑。
+- [x] 核对测试 fixture 规模与测试体，确认没有长循环、等待或外部依赖。
+- [x] 核对 indexed/reference 调用链，未发现与小型 fixture 相符的无界遍历路径。
+- [ ] 在可执行工作树记录失败日志对应的精确 HEAD，运行 `go test -x -count=1 -run=^TestBuildTableLineageGraphIndexImpactSubgraphMatchesReference$ -v -parallel=1 -timeout=2m .`，判断停在 compile/link/package startup/test execution 的哪一步。
+- [ ] 独立执行 `go test -c -x .`；若测试二进制成功构建，再执行二进制并配合 `GODEBUG=inittrace=1` 定位启动或包初始化阻塞。定位真实原因后，在既有 `table_lineage_graph_impact_indexed_test.go` 中增加必要回归，不新建测试文件。
+- Status: 2/4 checkpoints complete (50%); 测试体和调用链审阅完成，当前证据指向测试启动前阶段但尚未区分编译、包初始化与 runner 阻塞。未执行 Go 测试。CI 结果忽略。
