@@ -242,12 +242,16 @@ func TestStreamJoinProbeCandidateRetriesWithoutSkippingCandidate(t *testing.T) {
 	leftRow := mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(1))})
 	rightCalls := 0
 	rightKey := Value{kind: KindList, listGenerator: &listGeneratorData{
-		next: func(*EvaluationContext, int64) (Value, bool, error) {
+		next: func(_ *EvaluationContext, index int64) (Value, bool, error) {
 			rightCalls++
-			if rightCalls == 1 {
+			if index == 0 && rightCalls == 1 {
 				return Value{}, false, ErrEvaluationByteLimit
 			}
-			return NumberFromInt64(1), true, nil
+			if index == 0 {
+				return NumberFromInt64(1), true, nil
+			}
+			return Value{}, false, nil
+		}
 		},
 	}}
 	rightRow := mustRecord(t, RecordField{Name: "other", Value: rightKey})
