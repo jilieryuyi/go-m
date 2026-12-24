@@ -83,6 +83,12 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 						// same nested cursor; surface its own sentinel unwrapped.
 						return Value{}, false, err
 					}
+					if state, ok := it.nested.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
+						// The nested child may have reached EOF and returned a
+						// cleanup-only error. Preserve it as retryable cleanup rather
+						// than promoting it to this wrapper's terminal evaluation error.
+						return Value{}, false, it.finishCleanup(fmt.Errorf("nested iterator: %w", err))
+					}
 					return Value{}, false, it.finish(fmt.Errorf("nested iterator: %w", err))
 				}
 				if ok {
