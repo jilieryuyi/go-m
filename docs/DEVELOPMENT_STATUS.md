@@ -4129,3 +4129,13 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Production commits: `941196cdb37821d88f7e896176c2a23068088025` (owned iterator row) and `b36419b9f3b162f37c77ca99f34d4fa5c939f490` (retain ownership through combiner consumption).
 - Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no passing result claimed. CI ignored.
 - P10-3143: diagnosis and production correction complete; exact-HEAD verification pending.
+
+
+## 2026-12-25 — P10-3144 lazy Table.ToList capacity fixture
+
+- Failure occurred before the retained-capacity assertions: `TestTableToListLazySourceBudgetsActualRetainedCapacity` passed numeric Values to the default text combiner, which correctly requires text Values and returned `cannot convert row value at index 0 to text`.
+- Updated only the existing lazy-capacity fixture to use `TextValue("1")`, `TextValue("2")`, and `TextValue("3")`. The expected joined output and exact retained-capacity accounting remain unchanged (3 output bytes + 4 × 24-byte outer slots = 99 bytes).
+- This test isolates lazy iterator retained-capacity accounting; it does not test numeric coercion. No production code changed, no new test file, and no budget relaxation.
+- Test commit: `606853dce5326bd2006b61fcbcf5179ad5a7045b`.
+- Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no passing result claimed. CI ignored.
+- P10-3144: diagnosis and fixture correction complete; exact-HEAD verification pending.
