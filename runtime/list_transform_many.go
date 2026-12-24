@@ -79,7 +79,7 @@ func listTransformManyValue(source, collectionTransform, resultTransform Value, 
 			}
 
 			if inner != nil {
-				item, ok, err := inner.NextWithContext(ctx)
+				item, ok, err := inner.NextWithContextWithoutRowCharge(ctx)
 				if err != nil {
 					wrapped := fmt.Errorf("List.TransformMany collection item %d: %w", activeOuterIndex, err)
 					if isTransientEvaluationError(err) {
@@ -102,7 +102,7 @@ func listTransformManyValue(source, collectionTransform, resultTransform Value, 
 			}
 
 			if !haveOuter {
-				item, ok, err := outer.NextWithContext(ctx)
+				item, ok, err := outer.NextWithContextWithoutRowCharge(ctx)
 				if err != nil {
 					wrapped := fmt.Errorf("List.TransformMany source item %d: %w", outerIndex, err)
 					if isTransientEvaluationError(err) {
