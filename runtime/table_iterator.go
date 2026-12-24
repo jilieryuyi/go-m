@@ -1116,6 +1116,9 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 	}
 	// A prior projection may have completed but failed to refund its temporary
 	// workspace. Retry the same owner before reading another source row.
+	if err := it.releasePendingSourceRow(); err != nil {
+		return Value{}, false, err
+	}
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
 			cleanupErr := fmt.Errorf("%w: Table.SelectColumns working set cleanup retry: %w", ErrTableWorkingSetCleanup, err)
@@ -1274,7 +1277,7 @@ func (it *projectFilterTableIterator) fail(err error) error {
 }
 
 func (it *projectFilterTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.workingSet != nil
+	return it.inner != nil || it.workingSet != nil || it.pendingSourceRowOwned
 }
 
 func (it *projectFilterTableIterator) Close() error {
@@ -1306,8 +1309,14 @@ func (it *projectFilterTableIterator) Close() error {
 			// continue to report the original failed-close outcome.
 		}
 	}
+	if releaseErr := it.releasePendingSourceRow(); releaseErr != nil {
+		it.pendingSourceRowReleaseErr = releaseErr
+	}
 	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
-	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, it.workingSetReleaseErr)
+	if it.inner == nil && it.closeErr == nil {
+		it.pendingSourceRowOwned = false
+	}
+	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, errors.Join(it.pendingChildErr, it.pendingSourceRowReleaseErr), it.workingSetReleaseErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
@@ -1580,6 +1589,8 @@ type transformTableIterator struct {
 	closed               bool
 	workingSet           *tableWorkingSet
 	workingSetReleaseErr error
+	pendingSourceRowOwned bool
+	pendingSourceRowReleaseErr error
 }
 
 func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -1633,7 +1644,7 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 	} else {
 		var ok bool
 		var err error
-		row, ok, err = invokeTableIteratorNext(it.inner, context)
+		row, ok, err = invokeTableIteratorNextOwned(it.inner, context)
 		if err != nil {
 			if isTransientEvaluationError(err) {
 				return Value{}, false, err
@@ -1643,6 +1654,7 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 		if !ok {
 			return Value{}, false, it.Close()
 		}
+		it.pendingSourceRowOwned = true
 		it.pendingRow = row
 		it.hasPendingRow = true
 		if it.stats != nil && it.label == "Table.SelectColumns" {
@@ -1652,11 +1664,17 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 	// The pending row is retained if the source canceled this consumer while
 	// returning it; avoid running a transform callback in that canceled turn.
 	if err := context.HostContext().Err(); err != nil {
+		if releaseErr := it.releasePendingSourceRow(); releaseErr != nil {
+			return Value{}, false, errors.Join(err, releaseErr)
+		}
 		return Value{}, false, err
 	}
 	workingSet := newTableWorkingSet(context)
 	it.workingSet = workingSet
 	if err := workingSet.Reserve(64); err != nil {
+		if releaseErr := it.releasePendingSourceRow(); releaseErr != nil {
+			return Value{}, false, errors.Join(fmt.Errorf("%s row %d working set: %w", it.label, it.index, err), releaseErr)
+		}
 		return Value{}, false, it.fail(fmt.Errorf("%s row %d working set: %w", it.label, it.index, err))
 	}
 	if !it.hasPendingResult {
@@ -1669,6 +1687,9 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 		}
 		if transformErr != nil {
 			wrapped := fmt.Errorf("%s row %d: %w", it.label, it.index, transformErr)
+			if releaseErr := it.releasePendingSourceRow(); releaseErr != nil {
+				return Value{}, false, errors.Join(wrapped, releaseErr)
+			}
 			if releaseErr := workingSet.Release(); releaseErr != nil {
 				cleanupErr := fmt.Errorf("%w: %s working set cleanup: %w", ErrTableWorkingSetCleanup, it.label, releaseErr)
 				it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, cleanupErr)
@@ -1684,6 +1705,9 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 		}
 		it.pendingResult = result
 		it.hasPendingResult = true
+		if releaseErr := it.releasePendingSourceRow(); releaseErr != nil {
+			return Value{}, false, releaseErr
+		}
 	}
 	if err := context.HostContext().Err(); err != nil {
 		return Value{}, false, err
@@ -1705,6 +1729,19 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 	}
 	return result, true, nil
 }
+func (it *transformTableIterator) releasePendingSourceRow() error {
+	if it == nil || !it.pendingSourceRowOwned {
+		return nil
+	}
+	if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+		it.pendingSourceRowReleaseErr = fmt.Errorf("%s source row reservation release: %w", it.label, err)
+		return it.pendingSourceRowReleaseErr
+	}
+	it.pendingSourceRowOwned = false
+	it.pendingSourceRowReleaseErr = nil
+	return nil
+}
+
 func (it *transformTableIterator) fail(err error) error {
 	if isTransientEvaluationError(err) {
 		return err
