@@ -2363,3 +2363,11 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - 审查 nested/source/outer 三类 reservation owner：Close 分别尝试退款，失败 owner 句柄保留，后续 Close 可重试；某一 owner 失败不会阻止其他 owner。
 - 在既有生命周期测试文件增加三类 owner 首轮退款失败、第二次 Close 成功的回归，覆盖 owner 保留/清空、closed 状态快照释放及 child Close 不重复调用。
 - 本地 gofmt/Go 测试未执行，不报告通过；CI 忽略。
+
+
+### P10-3266 — ExpandTable working-set Release 重试审查（2026-12-25）
+
+- 核对 retained reservation token 的释放语义：失败时保留原 token/bytes/context 以便重试；成功后标记 released 并清空引用；重复 Release 是 no-op。
+- 复核现有 ExpandTable 回归已覆盖：Next 先重试退款再推进 nested cursor、重复失败保留同一 working-set owner 与 pending row、Close 独立尝试 working-set/nested/outer 清理，以及修复账本后重复 Close 成功。
+- 未发现新的生产逻辑缺陷，因此不做推测性状态机修改，也不重复添加已有覆盖的测试。
+- 本地 gofmt/Go 测试未执行，不报告通过；CI 忽略。

@@ -4504,3 +4504,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Reviewed the repeated-Close path for nested, source, and outer row-reservation owners. Close attempts each owner independently and retains any owner whose refund fails, while child iterators are closed through their own retry-aware ownership path.
 - Added a regression to the existing lifecycle follow-up test file with all three owner refunds failing once and succeeding on the second Close. It checks independent first-attempt refunds, retained owner handles, closed-state row snapshot disposal, and exactly-once child Close callbacks.
 - Local gofmt and Go tests were not run; no pass claimed. CI ignored.
+
+
+## 2026-12-25 continuation — P10-3266 ExpandTable working-set Release retry audit
+
+- Audited the retained reservation token's failure semantics: a failed Release preserves the original token balance and context for retry; successful Release marks the token released and clears its balance/context; subsequent Release calls are no-ops.
+- Cross-checked the existing ExpandTable regressions for retry-before-cursor-advance, repeated refund failures retaining the same working-set owner and pending row, and Close attempting working-set and child iterator cleanup independently. Existing tests already cover ledger repair followed by successful repeated Close.
+- No additional production defect was established, so no speculative state-machine change or duplicate test was added.
+- Local gofmt and Go tests were not run; no pass claimed. CI ignored.

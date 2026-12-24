@@ -7940,3 +7940,12 @@
 - [x] 在既有生命周期 follow-up 测试文件增加三类 owner 同时首次退款失败、第二次 Close 全部成功的回归；断言首次 Close 后 owner 仍保留、row snapshot 已按 closed 状态丢弃、child Close 不重复调用，第二次 Close 清空全部 owner。
 - [ ] 本地执行 P10-3261 至 P10-3265 focused regressions、ExpandTable Close/EOF/cancellation 生命周期专项、`go test ./runtime` 和完整非 CI Go 测试。CI 忽略。
 - Status: 重复 Close 清理重试回归源码已提交；本地 gofmt/Go 测试未执行，不声称通过。
+
+
+### P10-3266 ExpandTable working-set Release retry audit (2026-12-25)
+
+- [x] 核对 working-set reservation token 的 Release 语义：释放失败时 token 保持原 bytes/context，可在修复 aggregate accounting 后重试；成功释放后 token 标记 released、清空 bytes/context，重复 Release 为 no-op。
+- [x] 复核 ExpandTable 既有回归：Next 对未完成 working-set refund 先重试且不推进 nested cursor；重复失败保留同一 owner 与 pending row；Close 将 working-set 与 nested/outer iterator 作为独立 owner 清理，任一失败不阻断其他清理；修复 ledger 后重复 Close 可完成释放。
+- [x] 未发现需要修改生产逻辑的新增缺陷；避免为已有覆盖重复添加测试或改动状态机。
+- [ ] 本地执行 ExpandTable working-set retry/Close 专项、`go test ./runtime` 和完整非 CI Go 测试。CI 忽略。
+- Status: 本轮为源码与现有回归覆盖审查；本地 gofmt/Go 测试未执行，不声称通过。
