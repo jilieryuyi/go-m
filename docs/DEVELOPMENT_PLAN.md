@@ -8030,3 +8030,16 @@
 - [ ] 本地同步最新 main 后执行新增 empty-list refund retry regression、全部 TestExpandListColumn* lifecycle/cancel/EOF/Close tests，以及 Table.ColumnValues owned-row regressions。
 - [ ] focused 通过后执行 go test ./runtime 与完整非 CI go test ./... -json -timeout=300s；忽略 CI。
 - Status: 确定 owner 丢失风险已修复并添加同文件回归；未执行 gofmt/Go 测试，等待本地验证。
+
+
+### P10-3274 ExpandListColumn / ExpandTableColumn multi-owner cleanup chain (2026-12-25)
+
+- [x] 审查 ExpandListColumn source-row owner、ListIterator、working set 在正常输出、空列表 EOF、永久错误和显式 Close 中的交接。
+- [x] 审查 ExpandTableColumn pendingSourceOwner / pendingOuterOwner / pendingNestedOwner 的独立退款、nested EOF、取消恢复和重复 Close；当前实现保留失败 owner 并在推进 cursor 前重试，未发现确定新增缺陷。
+- [x] 发现 ExpandListColumn Close 缺陷：首次 Close 的 clearPending 因源行 owner refund 失败提前返回，未关闭活动 ListIterator；重复 Close 只重试 owner refund，没有重试完整 pending teardown，可能遗留列表 cursor。
+- [x] 修复 clearPending：owner refund 与 ListIterator Close 独立尝试；即使 owner refund 失败也关闭并 detach ListIterator，但保留源行和 owner 状态供重试。
+- [x] 修复 ExpandListColumn.Close：每次 Close 都重试完整 clearPending，而不只是单独重试 owner token。
+- [x] 在既有 runtime/table_expand_list_column_lifecycle_test.go 增加 TestExpandListColumnCloseRetriesCursorAfterSourceOwnerRefund，覆盖首次 owner refund 失败时 cursor 仍关闭、owner 保留，第二次 Close 成功释放 owner 并清空 pending row/list 状态。
+- [ ] 本地同步最新 main 后执行新增 Close retry regression、empty-list refund retry、全部 ExpandListColumn*、ExpandTableColumn owner/Close retry tests，以及 NestedJoin / ExpandTableColumn / ExpandListColumn 组合专项。
+- [ ] focused 通过后执行 go test ./runtime 和完整非 CI go test ./... -json -timeout=300s；忽略 CI。
+- Status: Close 时 cursor 泄漏缺陷已修复并添加同文件回归；未运行 gofmt/Go 测试，验证待本地完成。
