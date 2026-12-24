@@ -300,7 +300,9 @@ func TestTableJoinHashIndexRespectsByteBudget(t *testing.T) {
 	if _, err := left.Join(ctx, right, []string{"id"}, []string{"key"}, JoinKindInner); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("expected hash-index byte budget error, got %v", err)
 	}
-	if ctx.BytesConsumed() <= 0 { t.Fatal("hash-index allocations were not charged") }
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed after rejected hash-index reservation = %d, want 0 after rollback", got)
+	}
 }
 
 func TestTableJoinRejectsDuplicateOutputNames(t *testing.T) {
