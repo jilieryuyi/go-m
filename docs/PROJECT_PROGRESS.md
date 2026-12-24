@@ -2389,3 +2389,14 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - 相关回归已集中在现有 NestedJoin 初始化/重试、comparer 取消、多层 schema、nullable schema 测试文件中；不新增测试文件。
 - 当前静态审查未发现足以支持推测性生产代码修改的确定缺陷。Go 测试/gofmt 未执行，验证状态仍为待验证。
 - 下一步：精确 SHA focused NestedJoin 测试 -> NestedJoin/Expand pipeline -> `go test ./runtime` -> 完整非 CI `go test ./... -json -timeout=300s`；CI 忽略。
+
+
+### P10-3269 — NestedJoin → ExpandTableColumn 资源所有权交接审查（2026-12-25）
+
+- 审查基准：main HEAD `d729a2112ec32b4e4a04509243949d75d191617c`。
+- 已静态复核 NestedJoin eager result 与 ExpandTableColumn lazy iterator 的交接，确认 NestedJoin 返回前释放临时输入快照/索引预算，结果表与嵌套表承载后续消费所需数据。
+- 已核对 Expand 的 source row、outer row、nested row 三类 reservation owner，以及逐输出 working set；退款失败保留 owner/checkpoint，成功退款后才允许推进对应游标。
+- 已核对取消恢复：现有 M-source 测试覆盖 payload transient retry、两行连续取消恢复、Expand/Filter/Group 三阶段取消恢复。
+- 已核对 EOF/Close 独立清理 working set、row owners 与 nested/outer iterator；仍待清理的资源保留以供重试。
+- 测试继续集中在既有 M-source NestedJoin/Expand 与 nullable-schema 测试文件，没有新增测试文件。
+- 未发现确定的新增生产缺陷；本轮仅完成静态审查，gofmt/Go 测试未执行，状态仍为待验证。
