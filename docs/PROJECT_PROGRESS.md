@@ -2666,7 +2666,15 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [ ] 核算 Join build snapshot 最低保留预算与 hash-index admission，修正 retry 测试的初始预算，使首次失败确实发生在 index 阶段。
 - [ ] 定位跨 context 88 bytes 的 reservation owner，必要时在既有 handoff 测试中增加阶段余额断言并实施最小修复。
 - [ ] 在同步后的 main HEAD 运行三个专项测试及相关 Join/Group 生命周期测试；随后再执行 Runtime 和完整 Go 测试。
-- Status: 1/4 checkpoints complete (25%); 已提交取消测试契约修正；预算重试和 88-byte 余额问题仍待进一步定位。当前环境不能执行 Go 测试，未宣称测试通过；CI 结果忽略。
+- 后续复核（本轮）：用户再次提供的取消失败断言仍是修正前的旧文本（要求取消时 left/right 都关闭）；当前 main 的同一测试已在取消后验证 left=0/right=1，并在显式 Close 后验证两侧各关闭一次，因此该条日志不对应当前测试源码。88-byte 日志同样早于 main 已有的 P10-3281 提交 `c9ab6de6`；该提交已修复 Group EOF 时释放完整最终 checkpoint reservation，当前 handoff 测试保留原契约断言等待同 HEAD 复测。
+- 查明 Join retry 用例的 63-byte 预算本身不足以完成 build snapshot：两列 schema 的确定性保留估算已是 128 bytes，尚未计入行槽及迭代器规范化成本；因此首次失败发生在 snapshot 阶段，右侧 source 合法关闭，fresh-context retry 会重新打开它。原测试注释声称“snapshot 已完成、仅 index header 不足”不成立。
+- 修正既有 `runtime/table_join_group_pipeline_test.go`：使用独立但等价的 build source，在无上限 context 中测量完整 Materialize 的实际 `BytesConsumed()`，再将该值作为 Join retry 的预算上限。这样预算刚好容纳 snapshot，但无法再容纳 64-byte hash-index base header，准确覆盖“snapshot 已完成、index admission 失败”的重试路径；测试仍断言右侧 source 只关闭一次。未新增测试文件。
+- 本轮提交：`4962ef9409db97f057a619e284719b3e44f5ed9d`（Join hash-index retry budget fixture）。
+- [x] 复核取消失败日志属于旧断言，当前 main 已验证 transient cancellation 与显式 Close 的分离生命周期。
+- [x] 修正 Join retry 测试预算，使失败点位于完整 snapshot 之后的 hash-index base admission。
+- [x] 核对 Group EOF 完整 reservation release 已在 main（`c9ab6de6`）。
+- [ ] 在同一 main HEAD 执行三个专项测试及相关 Join/Group 生命周期测试；随后执行 Runtime 包测试。CI 结果忽略。
+- Status: 3/4 checkpoints complete (75%); 两条日志对应的旧行为已有 main 修复，Join retry 测试夹具已改为精确预算边界；Go 测试尚未执行，不能宣称通过。
 
 
 ### P10-3287 — ApplyGraphSnapshotWithImpact no-op snapshot identity（2026-12-25）
