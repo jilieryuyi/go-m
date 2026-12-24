@@ -7021,6 +7021,6 @@
 ## P10-3180 — Stream Join probe-candidate retry test composite literal syntax (2026-12-25)
 
 - [x] Inspect the exact `main` blob for `TestStreamJoinProbeCandidateRetriesWithoutSkippingCandidate`; confirm the `next` function literal ended without the required trailing comma before the enclosing `listGeneratorData` composite literal.
-- [x] Add the missing comma after the function literal in the existing `runtime/table_join_stream_test.go` test; preserve the retry assertions and keep Stream Join tests consolidated in the same file.
+- [x] Correct the nested literal delimiters in the existing `runtime/table_join_stream_test.go`: retain the function-field trailing comma and remove the extra standalone `},` that had been introduced by the first repair; preserve retry assertions and keep Stream Join tests consolidated in the same file.
 - [ ] Run `gofmt`, the focused probe-candidate retry test, adjacent Stream Join retry/lifecycle tests, and `go test ./... -json -timeout=300s` locally against the exact resulting `main` SHA. Ignore CI results.
-- Status: syntax diagnosis 1/1 (100%); minimal source correction 1/1 (100%); exact-HEAD Go verification 0/4. GitHub file editing does not provide local Go execution; no compile/test pass is claimed.
+- Status: syntax diagnosis 1/1 (100%); nested-literal correction 1/1 (100%); exact-HEAD Go verification 0/4. The initial delimiter-only edit was insufficient and has been corrected in a follow-up commit. GitHub file editing does not provide local Go execution; no compile/test pass is claimed.
