@@ -28,6 +28,39 @@ func TestBuildJoinOrderExecutionStepsFollowsOptimizerOrder(t *testing.T) {
 	}
 }
 
+func TestBuildJoinOrderExecutionStepsGroupsMultiplePredicatesInSourceOrder(t *testing.T) {
+	relations := []JoinOrderRelation{{Name: "a"}, {Name: "b"}, {Name: "c"}}
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "a_b1", RightKey: "b_a1"},
+		{LeftRelation: 2, RightRelation: 1, LeftKey: "c_b1", RightKey: "b_c1"},
+		{LeftRelation: 0, RightRelation: 2, LeftKey: "a_c", RightKey: "c_a"},
+		{LeftRelation: 2, RightRelation: 1, LeftKey: "c_b2", RightKey: "b_c2"},
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "a_b2", RightKey: "b_a2"},
+	}
+	steps, err := BuildJoinOrderExecutionSteps(relations, predicates,
+		JoinOrderPlan{RelationOrder: []int{2, 0, 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(steps) != 2 {
+		t.Fatalf("steps = %d, want 2: %+v", len(steps), steps)
+	}
+	if steps[0].Ordinal != 1 || steps[0].RelationIndex != 0 ||
+		len(steps[0].PredicateIndexes) != 1 || steps[0].PredicateIndexes[0] != 2 {
+		t.Fatalf("first step predicates = %+v, want [2]", steps[0])
+	}
+	wantSecond := []int{0, 1, 3, 4}
+	if steps[1].Ordinal != 2 || steps[1].RelationIndex != 1 ||
+		len(steps[1].PredicateIndexes) != len(wantSecond) {
+		t.Fatalf("unexpected second step: %+v", steps[1])
+	}
+	for i, want := range wantSecond {
+		if steps[1].PredicateIndexes[i] != want {
+			t.Fatalf("second step predicate indexes = %v, want %v", steps[1].PredicateIndexes, wantSecond)
+		}
+	}
+}
+
 func TestBuildJoinOrderExecutionStepsRejectsMalformedOrders(t *testing.T) {
 	relations := []JoinOrderRelation{{Name: "a"}, {Name: "b"}, {Name: "c"}}
 	predicates := []JoinOrderPredicate{
