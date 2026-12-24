@@ -5704,3 +5704,12 @@
 - [ ] Execute `TestPrefixPredicateAdaptersShareConcurrentGeneration`, `TestPrefixPredicateAdapterCanceledWaiterDoesNotCancelProducer`, and adjacent prefix concurrency/retry tests.
 - [ ] Execute Runtime package tests. Ignore CI results.
 - Status: semantic cross-check 1/1 (100%); regression expectation correction 1/1 (100%); focused/package execution 0/2. Go tests have not been run in this GitHub editing session; no pass is claimed.
+
+
+## P10-3022 — Project/Distinct zero-byte reservation transfer assertion (2026-12-24)
+
+- [x] Trace the 1728-byte assertion to the documented `distinctTableIterator.reserveResource(..., 0)` contract: a zero-byte cross-context rebind transfers the existing reservation token in place; it does not replace or empty the token.
+- [x] Correct the Project → Distinct cancellation/context-transfer regression to assert token identity and retry-context ownership, and assert the original EvaluationContext balance is refunded to zero.
+- [x] Preserve production behavior and existing same-module test organization; no new test file.
+- [ ] Execute `TestProjectDistinctPendingFallbackDecisionSurvivesCancellationAndContextTransfer`, related Distinct context-transfer tests, and Runtime package tests. Ignore CI results.
+- Status: contract/root-cause verification 1/1 (100%); regression assertion correction 1/1 (100%); focused/package execution 0/2. Go tests have not been run in this GitHub editing session; no pass is claimed.
