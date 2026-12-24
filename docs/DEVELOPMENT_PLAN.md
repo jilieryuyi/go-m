@@ -5375,3 +5375,13 @@
 - [ ] Execute the focused grouping regression and adjacent execution-step tests on the resulting main SHA.
 - [ ] Execute Runtime package tests and the requested full local suite with appropriate timeouts; ignore CI results.
 - Status: behavior review 1/1 (100%); regression authored 1/1 (100%); focused and package/full-suite execution 0/2. Test pass is not claimed; local Go execution remains unavailable because this environment cannot resolve github.com and the connected GitHub interface does not provide remote shell execution.
+
+
+## P10-2990 — Join execution descriptor slice ownership (2026-12-24)
+
+- [x] Review descriptor construction and cloning: relation order, node IDs, execution steps, and each nested predicate-index slice are copied before retention or exposure.
+- [x] Add `TestJoinOrderExecutionDescriptorDetachesNestedSlices` to the existing `runtime/table_join_order_execution_test.go`; verify constructor input isolation, clone isolation for every mutable slice layer, and nil-clone behavior.
+- [x] Reuse the existing Join execution test file; no new test file and no production-code change.
+- [ ] Execute the focused descriptor ownership regression and adjacent descriptor/snapshot validation tests on the resulting main SHA.
+- [ ] Execute Runtime package tests and the requested full local suite with appropriate timeouts; ignore CI results.
+- Status: ownership review 1/1 (100%); regression authored 1/1 (100%); focused and package/full-suite execution 0/2. Test pass is not claimed; local Go execution remains unavailable because this environment cannot resolve github.com and the connected GitHub interface does not provide remote shell execution.
