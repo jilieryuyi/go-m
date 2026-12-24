@@ -3,13 +3,16 @@ package runtime
 import (
 	"errors"
 	"testing"
+	"unsafe"
 )
 
 func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T) {
+	callbackArgumentBytes := int64(unsafe.Sizeof(Value{}))
 	tests := []struct {
 		name string
 		build func(TableRowIterator, Value) TableRowIterator
 		wantPredicateCallsAfterBudgetFailure int
+		wantBytesAfterBudgetFailure int64
 	}{
 		{
 			name: "project-filter",
@@ -20,6 +23,7 @@ func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T
 				}
 			},
 			wantPredicateCallsAfterBudgetFailure: 0,
+			wantBytesAfterBudgetFailure: 0,
 		},
 		{
 			name: "filter-project",
@@ -30,6 +34,7 @@ func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T
 				}
 			},
 			wantPredicateCallsAfterBudgetFailure: 1,
+			wantBytesAfterBudgetFailure: callbackArgumentBytes,
 		},
 	}
 	for _, test := range tests {
@@ -42,12 +47,14 @@ func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T
 			iterator := test.build(&sliceTableIterator{rows: []Value{retryTestRow(73)}}, predicate)
 			defer iterator.Close()
 
-			tooSmall := NewEvaluationContextWithLimits(nil, 100, 63)
+			// Leave room for the predicate callback tuple but not the subsequent 64-byte
+			// projection working set. The callback tuple remains charged after entry.
+			tooSmall := NewEvaluationContextWithLimits(nil, 100, callbackArgumentBytes+63)
 			if _, ok, err := iterator.Next(tooSmall); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 				t.Fatalf("first Next = (ok=%v, err=%v), want working-set budget error", ok, err)
 			}
-			if got := tooSmall.BytesConsumed(); got != 0 {
-				t.Fatalf("bytes after failed reservation = %d, want 0", got)
+			if got := tooSmall.BytesConsumed(); got != test.wantBytesAfterBudgetFailure {
+				t.Fatalf("bytes after failed reservation = %d, want %d", got, test.wantBytesAfterBudgetFailure)
 			}
 			if predicateCalls != test.wantPredicateCallsAfterBudgetFailure {
 				t.Fatalf("predicate calls after failed reservation = %d, want %d", predicateCalls, test.wantPredicateCallsAfterBudgetFailure)
