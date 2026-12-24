@@ -3941,3 +3941,12 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Production commit: `094c890050103cc324a20f9b30717e2f9f4840ac`. Plan commit: `2dc147a5a0fa5cd527db9a3cb178a66bd22f853e`.
 - Reused the existing invalid-argument regression case in `runtime/table_expand_table_column_test.go`; no new test file and no weakened assertions. Local Go execution, gofmt, vet and race checks remain unavailable; no test pass is claimed. CI ignored.
 - P10-3115: diagnosis, production correction and regression coverage complete; exact-HEAD execution verification pending (3/7 checkpoints).
+
+
+## 2026-12-25 — P10-3116 FillUp initial row-buffer byte budget
+
+- Regression: `TestTableFillUpByteBudgetFailureRetainsPendingRow` correctly retained its single source row after the first tiny-budget failure, but retry under a 1024-byte budget failed while requesting 1536 bytes for an initial four-`Value` backing array.
+- Production fix in `runtime/table_fill_up.go`: initialize the row-buffer capacity at one slot, then continue doubling as rows accumulate. This reduces the initial reservation without weakening budget enforcement or changing pending-row ownership/retry behavior.
+- Production commit: `99ff01fc2be4bba105ced21e9adb57ba6d379b9f`. Plan commit: `885690801229eaad45f9e3eafde53e4b93137f7f`.
+- Reused the existing regression in `runtime/table_fill_up_test.go`; no new test file and no weakened assertions. Local Go execution, gofmt, vet and race checks remain unavailable; no test pass is claimed. CI ignored.
+- P10-3116: diagnosis, production correction and regression coverage complete; exact-HEAD execution verification pending (3/7 checkpoints).
