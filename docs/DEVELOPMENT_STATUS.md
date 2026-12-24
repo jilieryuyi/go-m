@@ -3419,3 +3419,12 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Focused test, adjacent Record.FromTable ownership/rollback tests, Runtime package tests, gofmt, vet, and race tests were not run in this GitHub-only session. No pass is claimed. CI ignored as requested.
 - P10-3033 progress: root-cause/fixture diagnosis 1/1; fixture correction 1/1; ownership baseline correction 1/1; test organization 1/1; focused and package verification 0/3.
 - Next: run `go test -count=1 -run='^TestRecordFromTable(ReleasesUnpublishedReservationsOnMalformedRow|ReleasesUnpublishedReservationsOnDuplicateName|ReleasesUnpublishedReservationsOnLazyValueFailure|ReleasesReservationsWhenIteratorCloseFails|FailureRollsBackAllOutputReservations|MissingValueRollsBackMaterializedReservation)$' -parallel=1 -timeout=1m0s github.com/jilieryuyi/go-m/runtime`, then the Runtime package suite. Continue the next reported failure in the Record/table ownership chain.
+
+
+## P10-3034 — 2026-12-24 Record.FromTable lazy schema budget fixture
+
+- The supplied failure reported a 128-byte request for `Table iterator schema lookup` with a 113-byte context. The test's success budget was copied from the exact materialized-table output-field test, but the lazy iterator has an additional retained schema-index prerequisite.
+- Updated the lazy test's success path to use a sufficient budget and documented the separation: the adjacent materialized-table test continues to verify the exact 113-byte field-capacity boundary; this lazy-table test verifies that the Value thunk is not forced when prerequisite storage is rejected and is evaluated once on success.
+- No production code changed; no new test file was added. The 112-byte under-budget case remains in place.
+- Focused tests, Runtime package tests, gofmt, vet, and race tests were not run in this GitHub-only session. No pass is claimed; CI ignored as requested.
+- P10-3034 progress: diagnosis 1/1; budget-boundary separation 1/1; test correction 1/1; focused/package verification 0/2.

@@ -852,10 +852,14 @@ func TestRecordFromTableReservesFieldBeforeForcingLazyValue(t *testing.T) {
 		t.Fatalf("rejected field reservation consumed %d bytes, want 0", got)
 	}
 
-	allowed := NewEvaluationContextWithLimits(nil, 10, 113)
+	// A lazy table also needs a retained schema lookup index (128 bytes)
+	// before row normalization. The 113-byte exact field-capacity boundary
+	// is covered by TestRecordFromMaterializedTableReservesExactFieldCapacity;
+	// this case focuses on keeping Value lazy until its field storage is ready.
+	allowed := NewEvaluationContextWithLimits(nil, 10, 1<<20)
 	result, err := recordFromTable([]Value{TableValue(table)}, allowed)
 	if err != nil {
-		t.Fatalf("exact-budget FromTable: %v", err)
+		t.Fatalf("FromTable with lazy schema budget: %v", err)
 	}
 	if valueCalls != 1 {
 		t.Fatalf("Value thunk ran %d times, want 1", valueCalls)

@@ -2038,3 +2038,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Rechecked callback checkpoints and shared budget dispatch. Group stores `pendingAggregationValue` and TransformColumns commits `field.Value` plus `fieldIndex` before restoring cancellation; TransformRows similarly retains `pendingResult`. `invokeMFunctionWithBudgetedArg` funnels through `invokeBudgetedCallback`, but the underlying `invokeMFunction` definition has not yet been located in the visible runtime sources. No speculative change to thunk completion epochs or callback dispatch was made.
 - No production edit or test assertion change. This session can inspect GitHub source but cannot run the Windows Go test command locally. No go test/gofmt/vet/race pass is claimed; CI ignored.
 - P10-2976 progress: report/source reconciliation 1/1; Group callback replay root cause 0/1; Nested Transform callback replay root cause 0/1; WAL package-timeout vs isolated-hang classification 1/1 (preliminary, pending complete dump); three omitted failures 0/3; production fixes 0/3; focused verification 0/3; full suite 0/1. Next: trace the actual `invokeMFunction` definition and obtain the complete goroutine dump or isolated WAL test output.
+
+
+## 2026-12-24 — P10-3034 Record.FromTable lazy schema budget fixture
+
+- Corrected the lazy Record.FromTable regression's success budget: the validating iterator requires a 128-byte schema lookup index before it can reach the 113-byte output-field boundary. The exact 113-byte assertion remains in the materialized-table test; the lazy test now isolates lazy Value evaluation ordering with sufficient prerequisite budget.
+- Existing Record test file reused; no production change or test-file proliferation. Focused and Runtime package tests remain unexecuted; CI ignored.
+- P10-3034: 3/5 (60%); verification 0/2.

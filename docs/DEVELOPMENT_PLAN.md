@@ -5798,3 +5798,13 @@
 - [x] Keep the regression in the existing `runtime/stdlib_record_test.go`; no production change and no new test file.
 - [ ] Run the malformed-row test, adjacent Record.FromTable rollback/ownership tests, and Runtime package tests. Ignore CI results.
 - Status: failure/fixture root cause 1/1 (100%); lazy malformed-row fixture 1/1 (100%); input/output reservation boundary assertion 1/1 (100%); test organization 1/1 (100%); focused/package verification 0/3. This GitHub editing session cannot execute local Go commands; no test pass is claimed.
+
+
+## P10-3034 — Record.FromTable lazy schema budget fixture (2026-12-24)
+
+- [x] Trace `TestRecordFromTableReservesFieldBeforeForcingLazyValue`: its success path supplied 113 bytes, the exact output-field reservation for a one-character name, but the `NewLazyTable` validating iterator first needs 128 bytes for its retained schema lookup index. The test failed before reaching row normalization or the output-field reservation.
+- [x] Keep the one-byte-short rejection assertion, which verifies the Value thunk is not forced when the iterator cannot acquire its prerequisite schema storage.
+- [x] Give the success path a sufficient lazy-iterator budget; keep the exact 113-byte output-field boundary in the adjacent materialized-table regression, where no lazy schema index is needed.
+- [x] Keep the correction in the existing `runtime/stdlib_record_test.go`; no production changes and no new test file.
+- [ ] Run the focused Record.FromTable tests and Runtime package tests. Ignore CI results.
+- Status: failure diagnosis 1/1 (100%); lazy-vs-materialized budget boundary separation 1/1 (100%); test correction 1/1 (100%); focused/package verification 0/2. Go tests were not executed in this GitHub editing session; no pass is claimed.
