@@ -6686,3 +6686,13 @@
 - [x] Preserve cancellation check immediately after schema snapshot allocation and before source iteration. Reuse `runtime/table_conversion_schema_snapshot_budget_test.go`; no new test file and no weakened expectation.
 - [ ] Run focused schema-snapshot admission/release/cancellation tests, adjacent ToColumns retained-capacity and iterator cleanup tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); production correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3142 — Table.ToList schema staging lifetime and retained-result peak budgets (2026-12-25)
+
+- [x] Diagnose `TestTableToListChargesEachRetainedResultItem`: the old 248-byte assertion described pre-transactional intermediate accounting, but failed conversions now correctly roll back all owned reservations; `BytesConsumed()` after failure must be zero. The old 260-byte budget also failed too early because ToList kept its detached schema staging reservation alive throughout row processing.
+- [x] Release the exact temporary schema-snapshot charge immediately after `table.Columns()` creates the independent schema copy, before opening the row iterator. Keep deferred reservation cleanup as the error fallback and preserve the pre-iterator cancellation checkpoint.
+- [x] Recalibrate existing one-row and two-row ToList budget tests to exact peaks: 171 bytes for one row and 198 bytes while processing the second row. Assert the exact rejected reservation and complete rollback; reuse `runtime/stdlib_conversion_budget_test.go`.
+- [x] The shorter schema-staging lifetime also removes the avoidable overlap that caused `TestTableToListCSVQuotePeakScratchBudgetBoundary` to encounter a row-normalization request on top of a 128-byte schema staging charge; that existing CSV boundary test remains part of targeted verification.
+- [ ] Run focused ToList retained-item, CSV quote peak, schema-snapshot, cancellation/cleanup tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); production lifetime correction 1/1 (100%); existing fixture recalibration 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
