@@ -49,6 +49,20 @@ func TestContextAwareColumnOperatorsHonorCanceledContext(t *testing.T) {
 }
 
 
+func assertLazyProjectionSchemaOnlyBudget(t *testing.T, ctx *EvaluationContext, result *Table, operation string) {
+	t.Helper()
+	expected := NewEvaluationContext()
+	if err := reserveLazyProjectionSchema(expected, len(result.columns), operation); err != nil {
+		t.Fatalf("calculate %s output schema budget: %v", operation, err)
+	}
+	if got, want := ctx.BytesConsumed(), expected.BytesConsumed(); got != want {
+		t.Fatalf("%s retained bytes=%d, want output schema only %d", operation, got, want)
+	}
+	if got := ctx.RowsConsumed(); got != 0 {
+		t.Fatalf("%s construction consumed %d rows, want 0", operation, got)
+	}
+}
+
 func TestLazyColumnAdaptersReleaseTemporaryInputSnapshot(t *testing.T) {
 	source := newBlockingOperatorLazyTable(t)
 	operations := []struct {
@@ -83,7 +97,7 @@ func TestLazyColumnAdaptersReleaseTemporaryInputSnapshot(t *testing.T) {
 				// These adapters preserve the unopened lazy source. Source row
 				// validation is charged only when the returned iterator consumes
 				// rows, so construction retains only the output schema here.
-				assertOnlyOutputTableBudget(t, ctx, source, result, operation.name)
+				assertLazyProjectionSchemaOnlyBudget(t, ctx, result, operation.name)
 				return
 			}
 			// RemoveColumns materializes its lazy input before applying the
