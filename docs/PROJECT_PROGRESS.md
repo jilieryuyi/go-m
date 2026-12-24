@@ -2813,3 +2813,17 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - 追加结论（Join → Group 88-byte handoff）：沿 `localGroupStreamingIterator` 的 `chargeCandidate` / `rechargeRetainedRows` / `clearActiveGroup` 路径核对后，Group 对 Join 输入行使用 `invokeTableIteratorNextOwned`，候选行成功计入 Group checkpoint 后通过 `releaseOwnedTableIteratorRow` 释放 child validating iterator 的 published-row reservation；该 release 会递归经过 validating wrapper 链。另一方面，公共 `grouped.Iterate().Next` 返回的最终 Group 输出行走非 owned publication 路径，外层 validating iterator 会将该输出的 normalized allocation reservation Detach 给调用方。该输出费用留在第二个 context 是正确的外部结果所有权，不等同于 Group checkpoint 泄漏；88 bytes 与该最终输出记录的 normalized allocation 相符。原测试在 `secondContext.BytesConsumed()==0` 的断言把“Group 内部 checkpoint 已释放”错误扩大成“公开返回给调用方的输出也必须不计费”。
 - 修正既有 `runtime/table_join_group_streaming_handoff_test.go`：不再要求第二 context 总余额归零；改为直接断言 Group 的 `retainedReservation` 已释放、Join 输入 validating wrapper 的 `publishedRowReservation` 已释放，并验证最终公开输出的 detached charge 在 EOF 与 Close 后保持不变。未修改生产代码、未新增测试文件。
 - 提交：`2c85df810e5784df0a5de48232b2287e3d77c1de`（`test(runtime): distinguish group checkpoint from published output charge`）。此结论来自静态控制流审阅，仍待在用户本地运行专项确认；没有 Go 执行结果。
+
+
+### P10-3294 — Combined checkpoint identity-rebinding conflict classification（2026-12-25）
+
+- 用户提供 `TestCombinedCheckpointStoreRejectsIdentityRebindingAndTerminalReopen` 失败：修改已持久化 checkpoint 的 `Revision.Generation` 后，`SaveCheckpoint` 返回普通错误 `run and revision checkpoint identities do not match`，而测试契约要求 `errors.Is(err, ErrTableIncrementalExecutionCheckpointConflict)`。
+- 根因：`MemoryTableIncrementalExecutionCheckpointStore.saveCheckpointLocked` 先校验 incoming Run 与 Revision 内部身份一致性，再比较同一 RunID 已持久化的身份。恶意/错误重绑定同时造成“与既有 checkpoint 身份不同”和“incoming Run/Revision 不匹配”，但前置校验遮蔽了更重要且对调用方稳定的持久化身份冲突分类。
+- 修复 `runtime/table_incremental_execution_revision.go`：在校验 incoming Run/Revision 配对关系之前，先对已存在 RunID 比较 schedule fingerprint、before/after version IDs、revision execution context 和 generation；任一身份发生变化立即返回 `ErrTableIncrementalExecutionCheckpointConflict`。保留后续内部配对校验、revision transition 校验、terminal run 防重开和版本递增逻辑；删除后续重复的身份比较。
+- 未新增测试文件；沿用既有 `runtime/table_incremental_execution_revision_test.go` 回归用例。没有放宽测试断言。
+- 提交：`edda07066d3331f69db62a2917d885ceb017005b`（`fix(runtime): report checkpoint identity rebinding conflicts`）。
+- [x] 定位错误分类被 incoming pair validation 遮蔽的顺序问题。
+- [x] 将持久化身份 fence 提前，并保留所有既有校验与 lifecycle fence。
+- [ ] 在当前 main 执行 `go test -count=1 -run=^TestCombinedCheckpointStoreRejectsIdentityRebindingAndTerminalReopen$ -v -parallel=1 -timeout=1m0s .`。
+- [ ] 执行 combined checkpoint 同模块回归：identity rebinding、terminal reopen、CAS stale writers、file store round-trip/CAS、restore-with-revision。
+- Status: 2/4 checkpoints complete (50%); 修复已提交，GitHub 连接不能执行 Go 测试，专项及模块回归待用户本地验证。CI 结果忽略。
