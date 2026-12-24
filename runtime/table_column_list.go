@@ -22,6 +22,14 @@ func (s *tableColumnListState) closeIterator() error {
 		return nil
 	}
 	err := invokeTableIteratorClose(s.iterator)
+	if err != nil {
+		pending, stateErr := retainTableIteratorAfterCloseFailure(s.iterator, err)
+		if pending {
+			// Keep ownership attached so a later list read can retry cleanup.
+			return joinTableIteratorCloseErrors(err, stateErr)
+		}
+		err = joinTableIteratorCloseErrors(err, stateErr)
+	}
 	s.iterator = nil
 	return err
 }
@@ -49,8 +57,11 @@ func (s *tableColumnListState) next(context *EvaluationContext, requested int64)
 	// result even when a later caller supplies a canceled context; this also
 	// matches recordsTableIterator's closed-before-context ordering.
 	if s.closed {
-		if s.terminalErr != nil {
-			return Value{}, false, s.terminalErr
+		// A terminal list read never reopens or advances the table. It may,
+		// however, retry a child Close that previously reported pending cleanup.
+		cleanupErr := s.closeIterator()
+		if s.terminalErr != nil || cleanupErr != nil {
+			return Value{}, false, joinTableIteratorCloseErrors(s.terminalErr, cleanupErr)
 		}
 		return Value{}, false, nil
 	}
