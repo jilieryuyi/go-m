@@ -4270,3 +4270,11 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 ### P10-3185 re-evaluation (2026-12-25)
 
 The latest user-provided run still reports all three TransformRows follow-up failures. Earlier nested cleanup and waiter-aware changes therefore must not be treated as verified fixes. The cancellation test setup has now been revised again: it starts with one row of budget, consumes that allowance inside the simulated upstream source stage, and cancels before the outer validating iterator's publication charge (`8959924167e879303d73171a2af8ed603ecb7438`). Duplicate Close and concurrent waiter diagnostic isolation remain unresolved. No local Go test run is available; CI is ignored.
+
+
+### P10-3186 — latest changes (2026-12-25)
+
+- Typed output validation now checks the transformed value of columns introduced by MissingField.UseNull. A callback may convert the null input to a valid typed value; an explicit null output is rejected for a non-nullable annotation (`7f9231a3967d8f1b14b58096657dbc9270835c65`).
+- TransformColumns now retains a separate budget reservation for its constructed output record, transfers it when resuming under a different EvaluationContext, detaches it only at publication, and releases it during Close if still pending (`93108102856d018e6751055cd49d1369054921de`, `f66dc728c6979fa074b53f1b5c1574d1cfd72040`).
+- Concurrent List Generator waiters now select the stable waiter diagnostic after the serialized cleanup retry; sequential readers continue to use the cached terminal error (`2a83fcd3ae4a79b2491a80e1155ea4d53319b755`).
+- Latest user report has 343 failing tests and still includes the concurrent TransformRows cleanup test. The previous duplicate-Close and cancellation tests are not in the retained three, but no independent passing result is available. No local Go tests run; CI ignored.
