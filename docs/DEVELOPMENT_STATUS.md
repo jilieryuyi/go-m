@@ -3793,3 +3793,10 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Production commit: `e66744a79dc80842306429f0b33b83dad7af5ec1`. Plan updated in `docs/DEVELOPMENT_PLAN.md`.
 - Local Go execution, gofmt, vet and race checks are unavailable in this GitHub-only editing session. No test pass claimed; CI ignored as requested.
 - P10-3100: diagnosis and production correction complete; execution verification pending (0/4).
+
+
+## 2026-12-24 — P10-3100 delayed Buffer transient retry snapshot reuse
+
+- The reported `TestTableBufferDelayedTransientFailureCanRetryAndPublishSnapshot` failure reports a 264-byte charge to a later reader after the retry has published the snapshot. It follows the same repeated-normalization path as the concurrent takeover and independent-reader failures.
+- Current `main` already contains the `tableRowsAlreadyNormalized` marker in `delayedBufferIterator`, committed as `e66744a79dc80842306429f0b33b83dad7af5ec1`. The reported test started at 2026-12-24 09:54:16 +08:00, before that fix was committed at 2026-12-24 15:56:18 UTC (+08:00 conversion: 23:56:18); therefore this is a pre-fix failure report, not evidence of a remaining post-fix failure. No duplicate production change added.
+- Added this transient-failure retry case to P10-3100's explicit focused verification list. Local Go execution remains unavailable; verification pending (0/4), no pass claimed.
