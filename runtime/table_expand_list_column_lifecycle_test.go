@@ -655,3 +655,47 @@ func TestExpandListColumnCloseRetriesCursorAfterSourceOwnerRefund(t *testing.T) 
 		t.Fatalf("source owner release calls = %d, want 2", source.releaseCalls)
 	}
 }
+
+func TestExpandListColumnRetriesTransientItemFailureWithFreshContext(t *testing.T) {
+	generatedCalls := 0
+	listData := &listGeneratorData{}
+	listData.next = func(*EvaluationContext, int64) (Value, bool, error) {
+		generatedCalls++
+		if generatedCalls == 1 {
+			return Value{}, false, ErrEvaluationByteLimit
+		}
+		return TextValue("recovered"), true, nil
+	}
+	row, err := RecordValue(RecordField{Name: "items", Value: Value{kind: KindList, listGenerator: listData}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refundErr := errors.New("unexpected source row refund failure")
+	source := &expandListOwnedRowRefundFailureIterator{row: row, releaseErr: refundErr}
+	iterator := &expandListColumnIterator{inner: source, column: "items", outerColumnCount: 1}
+
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first Next() = (ok=%v, err=%v), want transient list item budget failure", ok, err)
+	}
+	if iterator.closed || iterator.items == nil || !iterator.hasPendingRow ||
+		iterator.pendingRowOwner != source || source.nextCalls != 1 || source.releaseCalls != 0 {
+		t.Fatal("transient item failure lost its list cursor, pending row, or upstream owner")
+	}
+
+	ctx := NewEvaluationContextWithLimits(nil, 10, 4096)
+	output, ok, err := iterator.Next(ctx)
+	if err != nil || !ok {
+		t.Fatalf("retry Next() = (ok=%v, err=%v), want recovered list item", ok, err)
+	}
+	item, found, err := output.FieldWithContext("items", ctx)
+	if err != nil || !found || item.String() != `"recovered"` {
+		t.Fatalf("recovered item=%v found=%t err=%v", item, found, err)
+	}
+	if generatedCalls != 2 || source.nextCalls != 1 || source.releaseCalls != 1 || iterator.pendingRowOwner != nil {
+		t.Fatalf("generator/source/release calls=%d/%d/%d owner retained=%t; want 2/1/1/false",
+			generatedCalls, source.nextCalls, source.releaseCalls, iterator.pendingRowOwner != nil)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close() = %v", err)
+	}
+}
