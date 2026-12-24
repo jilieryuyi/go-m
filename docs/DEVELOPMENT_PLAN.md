@@ -6106,3 +6106,12 @@
 - [x] Change the negative regression expression to wrap the transform in `Table.RowCount`, forcing row iteration and therefore exercising the intended error path. Production lazy behavior is unchanged; no assertion was weakened and no new test file was added.
 - [ ] Run the focused rejection test, SplitColumn behavior/repeatability tests, and Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); regression correction 1/1 (100%); Go verification 0/3. GitHub-only editing session; tests/gofmt/vet/race were not executed and no pass is claimed. Test commit: ef92e979b34f28ee3ae7e63e28749b1f9d742001.
+
+
+## P10-3067 — Preserve lazy join-field callback commits across cancellation (2026-12-24)
+
+- [x] Trace both FullOuter retry failures to joined-record construction forcing lazy record fields through `Value.FieldsWithContext`, whose ordinary thunk publication intentionally rejects cancellation observed after a callback. This discarded the successful field result before the join could retain its pending output.
+- [x] Add join-local `joinFieldsWithCallbackCompletion` to force lazy record fields with `Thunk.ForceWithCallbackCompletion`. Apply it to matched-row assembly and unmatched-right tail assembly. The join still performs its own host-context check after the complete row is constructed and before advancing candidate/tail cursors or publishing match state.
+- [x] Reuse existing FullOuter matched-output and unmatched-tail cancellation retry tests; no new test file and no assertion relaxation.
+- [ ] Run both reported tests, adjacent RightOuter/FullOuter tail retry tests, and Runtime package tests. CI ignored.
+- Status: diagnosis 1/1 (100%); implementation 1/1 (100%); existing regression coverage 2/2 (100%); Go verification 0/4. GitHub-only editing session; tests/gofmt/vet/race were not executed and no pass is claimed. Production commit: 9bb61447db16475dfb0e854817509ffe91d31a0d.
