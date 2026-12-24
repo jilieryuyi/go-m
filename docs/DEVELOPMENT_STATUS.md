@@ -4202,3 +4202,11 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - The reported `TestRemoveLastNResumesAfterTransientReadError` source-close-after-EOF failure is not marked fixed: current control flow appears to reach the source EOF through the nested validating iterator, but the observed lifecycle result is inconsistent. Keep the assertion intact and continue root-cause tracing rather than masking it.
 - Local Go execution/gofmt/vet/race unavailable in this GitHub-only editing session; no passing result claimed. CI ignored.
 - P10-3176: LastN diagnosis and production corrections complete; RemoveLastN EOF-close diagnosis and exact-HEAD verification pending (3/8 checkpoints; 38%).
+
+
+### P10-3177 — Fix generated matching-row cache index type mismatch (2026-12-25)
+
+- Fixed the compile-time mismatch in `runtime/table_matching_rows.go`: `index` and `len(entries.listGenerator.items)` are both `int`. Replaced the unnecessary `int64(len(...))` conversion with a native slice-length comparison; retained the `index >= 0` guard. Commit: `40b1a1b6380d3389aadcd398d9990fec4da44552`.
+- No algorithm or budget behavior changed. This correction addresses the reported package compilation blocker; the earlier LastN budget and RemoveLastN lifecycle issues remain separate items pending executable verification/continued diagnosis.
+- Local `gofmt`, Go compilation, and tests unavailable in this GitHub-only editing session. No passing result claimed; CI ignored.
+- P10-3177: diagnosis and source correction complete; local verification pending (2/4 checkpoints; 50%).
