@@ -7441,3 +7441,13 @@
 - [ ] Run `TestValidatingIteratorPropagatesOwnedRowToNestedIterator`, the three Unpivot ownership tests, and `TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets` locally. Confirm the construction and EOF counters, especially whether EOF bytes now return to zero.
 - [ ] Run focused projection tests, Runtime package, and full `go test ./... -json -timeout=300s`; ignore CI results.
 - Status: Combine eager-list temporary materialization fix committed; owned output consumption and nested validating ownership regression committed; Rename/Select schema-only assertion correction committed; local focused tests 0/7; Runtime/full tests 0/2. The exact post-fix 1,856-byte outcome remains unverified until local execution.
+
+
+### P10-3225 回归结果与 main 源码版本核对 (2026-12-25)
+
+- [x] 对照用户本轮 Unpivot 失败断言与当前 `main`：当前 `TestUnpivotReleasesEachOwnedSourceRow` 已明确断言 3 次 owned 调用（2 行 + 1 次 EOF 探测），而报告仍显示期望 2 次，说明该测试输出对应旧测试版本。
+- [x] 对照 Rename/Select 失败信息与当前 `runtime/table_projection_context_test.go`：当前断言已改为 `assertLazyProjectionSchemaOnlyBudget`，失败消息不再是“output plus row-validation charges”；报告仍显示旧断言文本。
+- [x] 核对对应提交已存在于 `main`：owned 传播修复 `0119a379`、嵌套回归测试 `8d0d3dfc`、projection 断言修正 `67d47df9`，以及汇总计划提交 `34a8d9f6`。
+- [ ] 请在包含最新 `main` 提交 `34a8d9f6` 的工作树重新运行 focused tests；记录实际 HEAD SHA 和完整失败文本。
+- [ ] 只有在最新源码复现后，继续修改相应实现；不要根据旧版本断言反向修改已更新的测试或放宽预算契约。
+- Status: 本轮报告与当前 `main` 测试源码不一致，暂不能作为最新实现的回归结果；当前实现未获得本地执行验证。
