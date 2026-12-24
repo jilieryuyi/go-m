@@ -2951,3 +2951,20 @@ go test -count=1 -run='^(TestJoinProjectFilterContinuesAcrossRepeatedRowDependen
 ```bash
 go test -count=1 -run='^(TestDurableRebalanceDuplicateAckWithStaleRevisionIsIdempotent|TestDurableRebalanceSurvivesRestartAndCommitsAfterRevokes|TestDurableRebalanceCASConflictAndAbort|TestDurableRebalanceRejectsConcurrentBeginAndStaleEpoch)$' -v -parallel=1 -timeout=1m .
 ```
+
+
+### P10-3303 — Join lazy projection is forced at validation boundary（2026-12-25）
+
+- 用户提供三项同一测试文件中的失败：
+  - `TestJoinFilterProjectDoesNotForceProjectedFieldsForRejectedRows`：Join → Filter → Project 的拒绝行仍触发 payload thunk。
+  - `TestJoinFilterProjectSkipsRejectedPayloadAcrossMultipleRows`：被拒绝的第 1、3 行 payload 被提前求值。
+  - `TestJoinProjectFilterKeepsPredicateDependenciesLazy`：Join → Project → Filter 的 predicate 只读取 id，但 payload 在 Filter 输出前已被求值。
+- 当前 main 的算子状态机显示两种顺序都设计为延迟投影字段：`filterProjectTableIterator` 在 predicate 接受后才调用 `projectLazyRecord`；`projectFilterTableIterator` 先创建投影记录，再让 predicate 读取其依赖字段。因此三个 payload 计数异常并非测试断言与算子计划顺序不一致。
+- 已定位到需要继续追踪的共同边界：`Table.Iterate` 返回的 `validatingTableIterator` 在 `normalizeRows=true` 时调用 `normalizeTableRowWithIndexes`；该步骤会访问 schema 字段并可能强制 Join 输出中的 lazy fields。Join 产出的记录在进入 Filter/Project 前是否被这个通用验证包装器过早正规化，是本问题的首要根因候选。现有 `tableRowsAlreadyNormalized()` marker 可令验证包装器保留 row-budget accounting、跳过重复正规化；但必须先确认 Join iterator 已保证字段名/optional schema 正确，不能未经验证直接给它加 marker。
+- 本轮未修改生产代码或测试断言：Join iterator 的具体定义尚未在已读取文件中定位，不能在未确认 schema contract 的情况下关闭验证。复用 `runtime/table_join_filter_project_retry_test.go`，不新增测试文件。
+- [x] 对照三个失败测试与当前 main 的 Filter→Project / Project→Filter 状态机，确认两种顺序均应保留未访问 payload 的惰性。
+- [x] 找到共同的 validating wrapper normalization 路径及其 `tableRowsAlreadyNormalized()` 绕过机制。
+- [ ] 定位 Join iterator 实现，确认它是否已构造 schema-conforming record，及其对 optional/missing columns 的处理。
+- [ ] 仅在 Join 输出契约已满足时跳过 validator 的 eager normalization；否则调整 validator 以验证 schema 而不强制未访问的 lazy fields。
+- [ ] 在既有 `runtime/table_join_filter_project_retry_test.go` 增加/保留 Join → Filter → Project 和 Join → Project → Filter 的惰性回归，并运行三个专项与 Join/Project/Filter 回归。
+- Status: 2/5 checkpoints complete (40%). 本轮仅完成控制流定位和根因候选确认，未提交生产代码；GitHub-only 环境无法执行 Go 测试，未声称通过。CI 结果忽略。
