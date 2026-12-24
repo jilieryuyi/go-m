@@ -2203,3 +2203,13 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [x] Correct the post-EOF assertion to expect 112 bytes (240 normalized-row-plus-index bytes before EOF, less the 128-byte iterator-owned index); retain the pre-EOF assertion at 240 so row ownership is still tested.
 - [ ] Execute the multicontext lifecycle test, the working-set cleanup failure test, the ToList schema snapshot budget test, and the full non-CI suite against exact `main`. Local Go execution is unavailable in this session; CI remains ignored.
 - Status: accounting ownership traced and assertion corrected; runtime verification pending.
+
+
+### P10-3193 — preserve independent TransformColumns cleanup ownership (2026-12-25)
+
+- [x] Audited `transformColumnsTableIterator.Close` and found pending output-record reservation cleanup errors were stored in `workingSetReleaseErr`; a successful working-set release then cleared that shared error even though the pending output reservation still belonged to the iterator.
+- [x] Added independent `pendingResultReleaseErr` state, included it in closed-result aggregation, and clear it only when that exact reservation is successfully released.
+- [x] Added `TestTransformColumnsClosePreservesPendingResultReleaseFailure` to the existing `runtime/table_transform_columns_working_set_test.go`. It uses distinct EvaluationContexts to prove successful cleanup of one owner cannot erase another owner's failure, and verifies retry releases both ledgers.
+- [x] Hardened Table.ToList schema snapshot staging cleanup: a failed staging reservation release now joins the operation error and invalidates the unpublished result instead of being silently discarded.
+- [ ] Run focused TransformColumns cleanup tests, Table.ToList schema budget tests, and the full non-CI Go suite on exact main. Local Go execution is unavailable in this GitHub-only session; CI results remain ignored.
+- Status: production fixes and colocated regression committed; source-level verification complete, runtime verification pending.
