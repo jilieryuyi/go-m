@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"fmt"
 	"reflect"
 	"sort"
 	"strings"
@@ -322,6 +323,7 @@ func TestBuildInnerJoinPipelineDifferentOrdersProduceEquivalentRows(t *testing.T
 	// endpoint as the newly joined relation, including multi-edge accumulated joins.
 	orders := [][]int{{0,1,2},{0,2,1},{1,0,2},{1,2,0},{2,0,1},{2,1,0}}
 	var canonical [][]string
+	var orderMismatches []string
 	var executionSnapshots []TableExecutionStatsSnapshot
 	for orderIndex, order := range orders {
 		pipeline, err := BuildInnerJoinPipeline(tables, relations, predicates, JoinOrderPlan{RelationOrder:order})
@@ -345,8 +347,11 @@ func TestBuildInnerJoinPipelineDifferentOrdersProduceEquivalentRows(t *testing.T
 		snapshot := stats.Snapshot()
 		executionSnapshots = append(executionSnapshots, snapshot)
 		if orderIndex == 0 { canonical = rows } else if !reflect.DeepEqual(canonical, rows) {
-			t.Fatalf("different optimizer orders produced different rows: order=%v first=%v second=%v; execution snapshot=%+v", order, canonical, rows, snapshot)
+			orderMismatches = append(orderMismatches, fmt.Sprintf("order %v: first=%v second=%v", order, canonical, rows))
 		}
+	}
+	if len(orderMismatches) > 0 {
+		t.Fatalf("different optimizer orders produced different rows: %v; per-order execution snapshots = %+v", orderMismatches, executionSnapshots)
 	}
 	if len(canonical) != 2 { t.Fatalf("result rows = %d, want 2: %v; per-order execution snapshots = %+v", len(canonical), canonical, executionSnapshots) }
 }
