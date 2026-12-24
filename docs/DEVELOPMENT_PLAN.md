@@ -6533,3 +6533,12 @@
 - [x] Reuse `runtime/table_group_test.go`; no new test file and no production code change.
 - [ ] Run the focused hash-index budget test, adjacent Group byte-budget/rollback tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); assertion correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3125 — Table.Group avoids unused per-group input tables (2026-12-25)
+
+- [x] Diagnose `TestTableGroupReleasesTemporaryInputSnapshotAfterSuccess`: key-only grouping (zero aggregations) nevertheless constructed a charged subtable for every group. Those per-group schema/row allocations had no callback consumer and were not part of the final output; releasing the detached source snapshot and Group working set therefore still left the unnecessary subtable charges (observed total 1360 vs expected 576).
+- [x] Construct per-group subtables only when at least one aggregation callback will consume them. Key-only Group now skips this unused allocation while retaining group row/key processing and output construction unchanged.
+- [x] Reuse the existing regression in `runtime/table_group_budget_test.go`; production change is localized to `runtime/table.go`. No new test file and no weakened assertion.
+- [ ] Run the focused snapshot-release test, key-only/global hash-path tests, aggregation callback tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); production correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
