@@ -15,13 +15,15 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 	if ctx == nil { ctx = NewEvaluationContext() }
 	table, _ := args[0].Table()
 	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
-	// Columns returns a detached schema, including deep copies of semantic
-	// type graphs. Charge this temporary snapshot independently from the
-	// output rows, and release it when conversion finishes.
-	staging := newRetainedByteReservation(ctx)
+	// Table snapshots are immutable by convention. This read-only conversion
+	// can traverse the owned schema directly instead of cloning it via
+	// Columns(), avoiding temporary schema storage and its duplicate budget
+	// charge while preserving the declared column order.
+	columns := table.columns
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
+
 	var reservation *retainedByteReservation
 	defer func() {
-		releaseReservationAndJoin(staging, "Table.ToRows schema staging release", &resultErr)
 		if resultErr != nil {
 			if reservation != nil { releaseReservationAndJoin(reservation, "Table.ToRows output reservation release", &resultErr) }
 			result = Value{}
@@ -29,10 +31,6 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 			reservation.Detach()
 		}
 	}()
-	if err := reserveTableColumnsSchema(staging, table.columns, "Table.ToRows input schema snapshot"); err != nil { return Value{}, err }
-	columns := table.Columns()
-	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
-
 	reservation = newRetainedByteReservation(ctx)
 	iterator, err := table.Iterate()
 	if err != nil { return Value{}, err }
