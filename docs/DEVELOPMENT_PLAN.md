@@ -7847,3 +7847,12 @@
 - [x] 使用现有 `runtime/table_multi_source_iterator_lifecycle_test.go` 的 `TestExpandListRetainsRetryableChildCleanupAcrossClosedNext` 和现有 `runtime/table_nested_join_expand_nullable_schema_test.go` 的 join-kind 用例覆盖，不新增同模块测试文件，不修改期望行数。
 - [ ] 在同步后本地运行以上两个 focused tests，再运行相关 Expand/NestedJoin 生命周期测试、`go test ./runtime` 和全仓非 CI 测试。忽略 CI 结果。
 - Status: 两项生产修复已提交 main；测试源码已有对应回归；本地 Go 执行尚未验证。
+
+
+### P10-3248 验证环境核对补充 (2026-12-25)
+
+- [x] 对照重复失败与远程 `main` 的实际提交差异：`b81f1a3153f0f87292ac935d2c476ad3bb42dff5`（父提交 `0d8496acbd4b9897480b1c442ef2fa55b599fdc3`）加入成功重试后清除 `closeRetryErr`；`1754f5f3a33d8a94c78878cc550e26c802be122c` 删除 unmatched-left synthetic all-NULL nested row。
+- [x] 确认用户本次两个失败输出分别与上述修复前的代码行为吻合；远程 `main` 当前源码包含两项修改。
+- [ ] 获取用户本地 `git rev-parse HEAD` 并确认其包含 `1754f5f3a33d8a94c78878cc550e26c802be122c`（其历史也包含 `b81f1a3`）；同步后重跑两个 focused tests。
+- [ ] 若在包含这两笔提交的本地 HEAD 上仍失败，再按该确切源码状态追踪，不再复用旧假设或重复提交相同补丁。
+- Status: 远程补丁存在已核实；本地执行提交点未核实；不得声称通过。
