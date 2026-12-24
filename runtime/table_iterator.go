@@ -472,7 +472,7 @@ func (it *validatingTableIterator) finish(err error) error {
 	// Close and retained it for retry. Do not immediately retry that same
 	// pending cleanup while propagating the terminal Next error up the wrapper
 	// stack; keep ownership here for the next explicit cleanup demand.
-	if tableIteratorCloseAttempted(it.inner) {
+	if hasTableIteratorCloseAttempted(it.inner) {
 		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 		if pending || stateErr != nil {
 			it.skipChildCloseOnce = true
@@ -660,7 +660,7 @@ func (it *validatingTableIterator) tableIteratorCloseAttempted() bool {
 	return it != nil && it.closed
 }
 
-func tableIteratorCloseAttempted(iterator TableRowIterator) bool {
+func hasTableIteratorCloseAttempted(iterator TableRowIterator) bool {
 	owner, ok := iterator.(interface{ tableIteratorCloseAttempted() bool })
 	return ok && owner.tableIteratorCloseAttempted()
 }
