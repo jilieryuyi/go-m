@@ -388,3 +388,67 @@ func TestBuiltJoinStatsObserveZeroRowsAtEveryStage(t *testing.T) {
 		t.Fatalf("zero-row stage report lost observed cardinalities: %+v", report.Stages)
 	}
 }
+
+func TestBuildInnerJoinPipelineDetachesOptimizerPlanSlices(t *testing.T) {
+	left, err := NewTable([]TableColumn{{Name: "left_id"}}, []Value{
+		mustRecord(t, RecordField{Name: "left_id", Value: NumberFromInt64(1)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := NewTable([]TableColumn{{Name: "right_id"}}, []Value{
+		mustRecord(t, RecordField{Name: "right_id", Value: NumberFromInt64(1)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	relations := []JoinOrderRelation{{Name: "left"}, {Name: "right"}}
+	predicates := []JoinOrderPredicate{{
+		LeftRelation: 0, RightRelation: 1,
+		LeftKey: "left_id", RightKey: "right_id",
+	}}
+	plan := JoinOrderPlan{
+		RelationOrder: []int{0, 1},
+		EstimatedRowsAfterStep: []uint64{1},
+	}
+	originalPlan := JoinOrderPlan{
+		RelationOrder: append([]int(nil), plan.RelationOrder...),
+		EstimatedRowsAfterStep: append([]uint64(nil), plan.EstimatedRowsAfterStep...),
+	}
+	pipeline, err := BuildInnerJoinPipeline([]*Table{left, right}, relations, predicates, plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The builder retains an execution descriptor. Mutating the optimizer's
+	// caller-owned slices after construction must not rewrite that descriptor.
+	plan.RelationOrder[0] = 1
+	plan.EstimatedRowsAfterStep[0] = 99
+
+	iterator, stats, err := pipeline.IterateWithBuiltJoinPlanStats(originalPlan)
+	if err != nil {
+		t.Fatalf("iterate with original plan after caller mutation: %v", err)
+	}
+	for {
+		_, ok, nextErr := iterator.Next(NewEvaluationContext())
+		if nextErr != nil {
+			t.Fatal(nextErr)
+		}
+		if !ok {
+			break
+		}
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+	snapshot := stats.Snapshot()
+	if !equalJoinOrderRelationIndexes(snapshot.JoinOrderRelationOrder, originalPlan.RelationOrder) {
+		t.Fatalf("retained relation order = %v, want original %v",
+			snapshot.JoinOrderRelationOrder, originalPlan.RelationOrder)
+	}
+	if err := ValidateJoinOrderExecutionSnapshot(originalPlan, snapshot); err != nil {
+		t.Fatalf("caller mutation changed retained execution descriptor: %v", err)
+	}
+}
+
