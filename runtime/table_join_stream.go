@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -1350,7 +1351,20 @@ func joinFieldsWithCallbackCompletion(value Value, ctx *EvaluationContext) ([]Re
 			}
 			resolved, err := field.Thunk.ForceWithCallbackCompletion(ctx)
 			if err != nil {
-				return nil, err
+				// A callback can finish and publish its value concurrently with
+				// cancellation becoming observable to the caller. Prefer the
+				// thunk's committed value when the failure is context-scoped;
+				// the Join will retain the assembled row before its own explicit
+				// cancellation checkpoint. Incomplete thunks remain retryable.
+				if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+					if completed, ok := field.Thunk.CompletedValue(); ok {
+						resolved = completed
+						err = nil
+					}
+				}
+				if err != nil {
+					return nil, err
+				}
 			}
 			fields = append(fields, RecordField{Name: field.Name, Value: resolved})
 		}
