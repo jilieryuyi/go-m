@@ -4317,3 +4317,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Adjusted negative-estimate geometric growth to add one more capacity step when the normal growth result leaves no more than two spare slots; the byte estimate still saturates at `MaxInt64`.
 - Commits: `4bc28429211c93c86400105c16512a7a613b2e68` (`table_resource.go`), `3703d5757367cae4655e0c99e981bc6a21630a4f` (`table_iterator.go`).
 - Verification: not run locally. Focused tests 0/3, runtime package 0/1, full suite 0/1. CI ignored.
+
+
+### P10-3201 — outer validating cache cleanup on retryable failures (2026-12-25)
+
+- Found an additional retained-cache gap in the outer `validatingTableIterator`: when its child transform returned a retryable error, the child released its own nested caches but the parent returned without releasing its own schema-index reservation.
+- The validator now releases its full transient cache chain on retryable child-read errors, cancellation after a child row is produced, and transient row-normalization failures. Pending rows and cursor state remain intact; cleanup errors are joined with the triggering error.
+- Existing `TestLazyRenameColumnsRetriesPendingRowAfterByteBudgetFailure` exercises the retained-byte expectation; no new test file was added.
+- Commit: `1f83e203c6bef01e1f243faeb00b94e1fa9821b4`.
+- Verification has not been run locally: focused tests 0/3, runtime package 0/1, full suite 0/1. CI ignored.
