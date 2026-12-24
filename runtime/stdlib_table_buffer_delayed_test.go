@@ -1623,9 +1623,13 @@ func TestTableBufferDelayedCanceledGateWaiterLeavesGateAvailable(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer iterator.Close()
-	delayed, ok := iterator.(*delayedBufferIterator)
+	validated, ok := iterator.(*validatingTableIterator)
+	if !ok {
+		t.Fatalf("iterator type = %T, want validating table iterator", iterator)
+	}
+	delayed, ok := validated.inner.(*delayedBufferIterator)
 	if !ok || delayed.state == nil {
-		t.Fatalf("iterator type/state = %T/%v, want delayed buffer iterator with state", iterator, delayed)
+		t.Fatalf("inner iterator type/state = %T/%v, want delayed buffer iterator with state", validated.inner, delayed)
 	}
 
 	// Simulate another reader currently owning the shared materialization gate.
