@@ -1208,10 +1208,17 @@ func cloneTableColumnDependency(row TableColumnDependency) TableColumnDependency
 }
 
 func cloneTableLineageGraph(graph TableLineageGraph) TableLineageGraph {
- result := TableLineageGraph{
-  Roots:append([]TableLineageRoot(nil),graph.Roots...),
-  Nodes:make([]ColumnLineageGraphNode,len(graph.Nodes)),
-  Edges:make([]ColumnLineageGraphEdge,len(graph.Edges)),
+ result := TableLineageGraph{}
+ // Preserve nil versus explicitly empty slices. Graph snapshots are immutable
+ // values, and callers may rely on exact snapshot equality for no-op updates.
+ if graph.Roots != nil {
+  result.Roots = append([]TableLineageRoot{}, graph.Roots...)
+ }
+ if graph.Nodes != nil {
+  result.Nodes = make([]ColumnLineageGraphNode, len(graph.Nodes))
+ }
+ if graph.Edges != nil {
+  result.Edges = make([]ColumnLineageGraphEdge, len(graph.Edges))
  }
  for i,node := range graph.Nodes {
   result.Nodes[i] = node
