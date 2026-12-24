@@ -3860,3 +3860,12 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Production commit: `bffd4647f6184a798a2adb217c8c05aded1afdb7`. Plan commit: `167932d9ffa23bb04f04ef48e5456b24ed53bcac`.
 - Reused `runtime/table_combine_metadata_test.go`; no additional test file. Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no test pass is claimed. CI ignored.
 - P10-3106: diagnosis and factory isolation hardening complete; execution verification pending (0/4).
+
+
+## 2026-12-25 — P10-3107 Combine child-row budget ownership
+
+- Regression: `TestTableCombineReleasesRowWorkingSetAfterTransientFieldFailure` observed 152 retained bytes after a lazy field returned a transient byte-limit error. The Combine parent had consumed the child validator with ordinary `Next`, which detached the child's published row reservation; the parent retained the row checkpoint but could not release that detached charge.
+- Updated Combine to request an owned child row. It now releases that row reservation after a transient field conversion failure (the row is checkpointed in Combine) and after successful projection. Release errors remain visible and do not discard the pending row.
+- Production commit: `93bc4b55ee6fe62340fbdaca9014d85faa1635f0`. Plan commit: `f37660089874d31e1eadf8bf48ae0a3578eecb9b`.
+- Reused `runtime/table_combine_test.go`; no new test file. Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no test pass is claimed. CI ignored.
+- P10-3107: diagnosis and ownership correction complete; execution verification pending (0/4).
