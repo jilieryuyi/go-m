@@ -3896,3 +3896,12 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Production commits: `25e2b1a15a8a36f48d013bafa04f64d0e33f4140` (row adoption) and `0d3e1c96d1227e4f0588c2a106b12eef36ef66cf` (temporary lookup reservation release). Plan commit: `b7171f1f81a194d9af47a3345e74898b54b84c08`.
 - Reused `runtime/table_distinct_budget_test.go`; no new test file and no weakened assertions. Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no test pass is claimed. CI ignored.
 - P10-3110: diagnosis and row-adoption correction complete; execution verification pending (0/4).
+
+
+## 2026-12-25 — P10-3111 Distinct caller row-budget accounting
+
+- Regression: `TestTableDistinctUsesCallerRowBudgetForOutput` configured a one-row caller budget for a table with two distinct records. Distinct previously charged temporary/output bytes but did not charge the shared row budget for its resulting unique rows, so it returned nil instead of `ErrEvaluationRowLimit`.
+- Production fix in `runtime/table.go`: charge `context.consumeRows(1)` only for a genuinely unique hashable or fallback row, after its temporary working-set reservation succeeds and before adding the index entry/output row. Duplicate rows do not consume output-row budget. On limit failure, the current row is not published and deferred working-set cleanup releases temporary bytes.
+- Production commit: `125d4cdffa096472417aac41f60b79a056b16a18`. Plan commit: `7b3fb1699a4fbe4da796ca65f0baae7a077dee5e`.
+- Reused `runtime/table_distinct_budget_test.go`; no new test file and no weakened assertions. Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no test pass is claimed. CI ignored.
+- P10-3111: diagnosis and row-budget correction complete; execution verification pending (0/4).
