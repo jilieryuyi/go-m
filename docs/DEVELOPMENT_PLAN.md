@@ -6980,3 +6980,14 @@
 - [x] Cross-check the other two reported failures against existing main-branch fixes: P10-3131 marks LastN output normalized to avoid duplicate schema-index charging; P10-3047 probes EOF before asserting RemoveLastN source closure. No duplicate production changes required.
 - [ ] Run the focused LastN budget tests, RemoveLastN transient-read test, adjacent Table window tests, gofmt, and Runtime package tests on exact main HEAD. Ignore CI results.
 - Status: diagnosis 1/1 (100%); fixture contract correction 1/1 (100%); adjacent existing-fix review 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3176 — LastN preserves partial ring on byte-budget rejection (2026-12-25)
+
+- [x] Diagnose the retained-byte assertion: LastN successfully reserved the first 24-byte ring slot, but a subsequent slot reservation rejected by `ErrEvaluationByteLimit` was treated as terminal. The terminal path closed the source and released the partial ring, so the caller observed zero bytes instead of the still-owned 24 bytes.
+- [x] Keep LastN's partial ring and source alive on its own retained-slot byte-budget rejection. Expose the current retryable Next failure through `tableIteratorNextErrorIsRetryable` so the outer validating iterator does not terminalize the child and release its state. A retry with a larger context transfers the retained reservation as before.
+- [x] Mark `sliceTableIterator` output as already normalized: materialized rows crossed the `NewTable` validation/normalization boundary and must not acquire a duplicate schema index when consumed by a lazy operator.
+- [x] Keep the LastN budget regression in `runtime/table_window_lastn_test.go`; preserve exact 24/48-byte limits and release/transfer assertions. No new test file or weakened budget assertion.
+- [ ] Reproduce and trace `TestRemoveLastNResumesAfterTransientReadError` through the nested validating/RemoveLastN EOF path; do not relax its source-close-after-EOF assertion. This third reported failure remains open pending a root-cause correction.
+- [ ] Run the focused LastN and RemoveLastN regressions, adjacent Table window tests, gofmt, and Runtime package tests on exact main HEAD. Ignore CI results.
+- Status: LastN diagnosis 1/1 (100%); LastN production corrections 2/2 (100%); regression/adjacent contract review 1/1 (100%); RemoveLastN EOF-close diagnosis 0/1; exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
