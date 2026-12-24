@@ -1342,7 +1342,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		}
 		var nested *Table
 		var nestedErr error
-		if kind == JoinKindLeftOuter && len(matches) == 0 {
+		if (kind == JoinKindLeftOuter || kind == JoinKindFullOuter) && len(matches) == 0 {
 			// A left-outer expansion must preserve its left row. Represent the
 			// unmatched nested side as one synthetic all-NULL row; the published
 			// nested schema below makes these fields nullable for expansion.
