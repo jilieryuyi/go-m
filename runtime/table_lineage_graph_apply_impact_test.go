@@ -12,8 +12,8 @@ func TestApplyGraphSnapshotWithImpactMatchesStandaloneImpact(t *testing.T) {
 			{OutputName: "out_b", NodeID: "root_b"},
 		},
 		Nodes: []ColumnLineageGraphNode{
-			{ID: "root_a", PlanNodeID: "p0", Operation: "Project", Column: "a"},
-			{ID: "root_b", PlanNodeID: "p1", Operation: "Project", Column: "b"},
+			{ID: "root_a", PlanNodeID: "p0", Operation: "Project", Column: "out_a"},
+			{ID: "root_b", PlanNodeID: "p1", Operation: "Project", Column: "out_b"},
 			{ID: "source_old", PlanNodeID: "s0", Operation: "Source", Column: "old", Terminal: true},
 			{ID: "source_stable", PlanNodeID: "s1", Operation: "Source", Column: "stable", Terminal: true},
 		},
@@ -25,8 +25,8 @@ func TestApplyGraphSnapshotWithImpactMatchesStandaloneImpact(t *testing.T) {
 	afterGraph := TableLineageGraph{
 		Roots: append([]TableLineageRoot(nil), beforeGraph.Roots...),
 		Nodes: []ColumnLineageGraphNode{
-			{ID: "root_a", PlanNodeID: "p0", Operation: "Project", Column: "a"},
-			{ID: "root_b", PlanNodeID: "p1", Operation: "Project", Column: "b"},
+			{ID: "root_a", PlanNodeID: "p0", Operation: "Project", Column: "out_a"},
+			{ID: "root_b", PlanNodeID: "p1", Operation: "Project", Column: "out_b"},
 			{ID: "source_new", PlanNodeID: "s2", Operation: "Source", Column: "new", Terminal: true},
 			{ID: "source_stable", PlanNodeID: "s1", Operation: "Source", Column: "stable", Terminal: true},
 		},
