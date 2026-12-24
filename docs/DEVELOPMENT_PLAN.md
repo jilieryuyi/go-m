@@ -7534,3 +7534,12 @@
 - [ ] 仍需在本地对每个内部迭代器读取 `workingSet`、`indexReservation`、`publishedRowReservation` 状态，以区分 Unpivot 96-byte working set 与 validating schema-index reservation；目前不能仅凭相同数值认定 owner。
 - [ ] 本地执行组合回归，逐阶段记录每个输入 Unpivot 实例的 EOF/Close 错误和 context bytes/rows；定位后在现有 `runtime/table_pipeline_resource_composition_test.go` 内添加最小回归断言。
 - Status: 代码路径静态核对 3/3；96-byte owner 尚未确认；本地测试 0/1。没有放宽预算断言或提交猜测性生产修改。
+
+
+### P10-3234 修正 Expand owned-row 清理测试 fake 的接口实现 (2026-12-25)
+
+- [x] 根据 main 分支编译错误，确认 `expandListColumnOwnedRowReleaseFailure` 已实现 `Next` 与内部 owned-row release hook，但遗漏 `TableRowIterator.Close`。
+- [x] 为测试 fake 增加无副作用的 `Close() error` 实现；fake 只用于注入 owned reservation release 失败，不拥有额外 child 资源。
+- [x] 保留原有 owner identity 与重试次数断言，不改生产代码，也不弱化回归断言。
+- [ ] 本地执行 `go test ./runtime -run '^TestExpandListColumnCloseRetriesOwnedSourceRowReleaseOnLaterCall$' -count=1`。
+- Status: 编译错误修正 1/1；本地测试 0/1（当前环境未执行）。
