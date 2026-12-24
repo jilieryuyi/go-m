@@ -4086,3 +4086,13 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Test commit: `e1c4e1ca9085fb523478a3ea5f73a0d587b9ad69`.
 - Local Go execution, gofmt, vet and race checks unavailable; no passing result claimed. CI ignored.
 - P10-3139: diagnosis and fixture correction complete; exact-HEAD verification pending.
+
+
+## 2026-12-25 — P10-3140 Table.ToColumns lazy-source retained-capacity accounting
+
+- Failure: `TestTableToColumnsLazySourceBudgetsActualRetainedCapacity` measured 640 bytes instead of 304 bytes. The expected result consists of 112 bytes for the outer list and 192 bytes for two inner columns with retained capacity four.
+- Root cause: `tableToColumns` used ordinary iterator Next. The validating lazy-table iterator normalized each two-field source row and detached its 112-byte row reservation into the evaluation context. ToColumns then copied only the row's cell Values into its own columns, so all three normalized input rows were temporary and their 336 bytes were incorrectly left charged as retained output.
+- Updated `runtime/stdlib_table_rows_columns.go` to consume rows through `invokeTableIteratorNextOwned` and call `releaseOwnedTableIteratorRow` immediately after extracting their cells. On any earlier error, iterator Close still owns and releases the outstanding row reservation. Retained output capacity accounting is unchanged.
+- Production commit: `5877541e6b17c9284222dc63ff4957a68f210a52`. Existing test reused; no new test file and no expectation changes.
+- Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no passing result claimed. CI ignored.
+- P10-3140: diagnosis and production correction complete; exact-HEAD verification pending.
