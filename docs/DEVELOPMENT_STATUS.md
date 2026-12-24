@@ -4403,3 +4403,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Added failure-only state reporting for every reachable validating reservation token, ExpandList/ExpandTable working sets, pending row owners, child attachment, and generator cache len/cap. This is intended to identify the actual 40-byte owner on the next local reproduction rather than guess at a release path.
 - Documentation commits: `b52ff99` (plan correction), `c13ae37` (progress entry). Current local Go execution remains unavailable in this GitHub-only session. No test pass or production fix is claimed; CI ignored.
 - P10-3247: diagnostic coverage 3/4 (75%); actual owner identification 0/1; production correction 0/1; local verification 0/1.
+
+
+## 2026-12-25 continuation — P10-3248 ExpandList retry and NestedJoin semantics
+
+- User-reported `TestExpandListRetainsRetryableChildCleanupAcrossClosedNext` failed because a successful second child Close left the first attempt's `closeRetryErr` cached. `expandListColumnIterator.Close` now clears that retry-only diagnostic after child cleanup succeeds; the child pointer is cleared as before.
+- User-reported NestedJoin expansion row-count failures exposed a semantic regression: unmatched left rows were assigned a synthetic all-NULL nested right row. NestedJoin must preserve the left row with an empty nested table; expanding that empty table produces no right-side rows. Removed the placeholder construction. FullOuter right-only rows remain emitted by the separate unmatched-right pass.
+- Existing focused tests already cover both cases and were not weakened or moved; no new test file was added.
+- Commits: `b81f1a3153f0f87292ac935d2c476ad3bb42dff5`, `1754f5f3a33d8a94c78878cc550e26c802be122c`, docs `2a80f552cff1b376d099b5888ddadccd75829b22`, `5863ef43596104fc9993c2a6c05ffa70b0443da4`.
+- Local Go tests are unavailable in this GitHub-only session. No test pass is claimed; CI ignored.
+- P10-3248 source fixes 2/2; existing regression coverage 2/2; local verification pending.
