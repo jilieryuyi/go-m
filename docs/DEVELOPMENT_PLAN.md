@@ -7505,3 +7505,13 @@
 - [x] 复核 validating iterator：owned 请求向内层递归传播；`releasePublishedRowReservation` 先释放当前 published reservation，再递归释放完整内层 owner 链；Close 也重试发布行与 schema index reservation。
 - [ ] 组合测试仍需本地运行以取得各阶段 bytes/rows 的实际值；当前 GitHub 源码读取无法执行 Go 测试，未将静态审查标记为运行通过。
 - Status: Expand/ListIterator、Unpivot、Combine、validating ownership 代码路径静态审查 5/5；本地预算复现/测试 0/1。未发现可证明 864 bytes 残留的代码缺陷，不做猜测性生产修改。
+
+
+### P10-3231 Expand Close 的 source-row release 重试次数修正 (2026-12-25)
+
+- [x] 发现确定性问题：首次 `Close()` 调用 `clearPending()`，后者已经尝试释放 `pendingRowOwner`；随后 Close 原逻辑又在同一次调用中立即重试，可能把一次性释放故障吞掉，违反“后续 Close 显式重试”的生命周期语义。
+- [x] 修正 `expandListColumnIterator.Close`：首次 Close 只执行 `clearPending` 中的一次释放尝试；仅当进入 Close 时迭代器已经 closed，才重试仍保留的 owner。
+- [x] 在既有 `runtime/table_expand_list_column_test.go` 增加失败注入回归：第一次 Close 必须返回错误且只调用一次 release、保留 owner；第二次 Close 再调用 release 并成功清除 owner。
+- [ ] 本地执行新回归 `TestExpandListColumnCloseRetriesOwnedSourceRowReleaseOnLaterCall`，以及 Expand Close/组合管线相关测试；GitHub 文件 API 不执行 Go 测试。
+- [ ] 通过 focused tests 后继续 Runtime 与完整 Go 测试；忽略 CI 结果。
+- Status: 代码修复 1/1；同模块回归用例 1/1；本地测试 0/2。提交已推送 main，未宣称测试通过。
