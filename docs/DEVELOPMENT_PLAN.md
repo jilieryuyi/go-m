@@ -6751,3 +6751,12 @@
 - [x] Reuse `TestTableToRowsLazySourceBudgetsActualRetainedCapacity` in the existing `runtime/stdlib_table_rows_columns_test.go`; no new test file and no changed expectation.
 - [ ] Run focused ToRows lazy/materialized capacity tests, related ToColumns tests, Runtime tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); production correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3149 — Table.ToRows materialized outer-slice capacity accounting (2026-12-25)
+
+- [x] Diagnose the 120-byte overcharge: the materialized outer `[]Value` reservation incorrectly used the generic row/cell helper with three rows and zero cells. That helper includes a 64-byte record header per row, but this allocation is only the outer slice (24 bytes per retained Value slot).
+- [x] Reserve exactly `rowCapacity * 24` for the materialized outer slice, with overflow checking. Keep per-output-row record/cell reservation on the existing helper and lazy growth on its existing exact-capacity path.
+- [x] Reuse `TestTableToRowsMaterializedSourceUsesExactRetainedCapacity` in the existing rows/columns test file; no new test file and no altered expectation.
+- [ ] Run focused materialized/lazy ToRows capacity tests, adjacent ToColumns tests, Runtime tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); production correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
