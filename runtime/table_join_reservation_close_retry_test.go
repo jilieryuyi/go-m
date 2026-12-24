@@ -647,16 +647,17 @@ func TestStreamJoinClosedNextReplaysEqualityCleanupDiagnosticAcrossRetry(t *test
 // owners. Join must retain both when the output reservation refund also fails,
 // then preserve both completed retry diagnostics after all three recover.
 func TestStreamJoinCachesSourceAndEqualityRetryDiagnosticsAcrossOutputReservationRecovery(t *testing.T) {
-	ctx := NewEvaluationContext()
-	equalityReservation := newRetainedByteReservation(ctx)
+	equalityCtx := NewEvaluationContext()
+	outputCtx := NewEvaluationContext()
+	equalityReservation := newRetainedByteReservation(equalityCtx)
 	if err := equalityReservation.Reserve(valueEqualityPairRetainedBytes); err != nil {
 		t.Fatalf("reserve equality frame: %v", err)
 	}
-	outputReservation := newRetainedByteReservation(ctx)
+	outputReservation := newRetainedByteReservation(outputCtx)
 	if err := outputReservation.Reserve(24); err != nil {
 		t.Fatalf("reserve pending output: %v", err)
 	}
-	if !ctx.releaseBytes(24) {
+	if !outputCtx.releaseBytes(24) {
 		t.Fatal("failed to prepare output reservation refund fault")
 	}
 
@@ -701,7 +702,7 @@ func TestStreamJoinCachesSourceAndEqualityRetryDiagnosticsAcrossOutputReservatio
 			source.pending, equalityChild.pending, source.closeCalls, equalityChild.calls)
 	}
 
-	if err := ctx.consumeBytes(24); err != nil {
+	if err := outputCtx.consumeBytes(24); err != nil {
 		t.Fatalf("restore output accounting: %v", err)
 	}
 	secondErr := iterator.Close()
@@ -721,11 +722,11 @@ func TestStreamJoinCachesSourceAndEqualityRetryDiagnosticsAcrossOutputReservatio
 	if iterator.left != nil || iterator.pendingEquality != nil || iterator.outputReservation != nil ||
 		source.pending || equalityChild.pending || source.closeCalls != 2 ||
 		equalityChild.calls != 2 || equalityReservation.Bytes() != 0 ||
-		outputReservation.Bytes() != 0 || ctx.BytesConsumed() != 0 {
+		outputReservation.Bytes() != 0 || equalityCtx.BytesConsumed() != 0 || outputCtx.BytesConsumed() != 0 {
 		t.Fatalf("recovered owners: source=%p equality=%p output=%p sourcePending=%t equalityPending=%t calls=%d/%d bytes=%d/%d context=%d",
 			iterator.left, iterator.pendingEquality, iterator.outputReservation,
 			source.pending, equalityChild.pending, source.closeCalls, equalityChild.calls,
-			equalityReservation.Bytes(), outputReservation.Bytes(), ctx.BytesConsumed())
+			equalityReservation.Bytes(), outputReservation.Bytes(), equalityCtx.BytesConsumed()+outputCtx.BytesConsumed())
 	}
 	if err := iterator.Close(); !errors.Is(err, sourceDiagnostic) ||
 		!errors.Is(err, equalityDiagnostic) {
