@@ -6080,3 +6080,12 @@
 - [x] Reuse `TestStandardLibraryTableCombineLazyRepeatableAndPlan` in `runtime/table_combine_test.go`; no new test file and no weakened assertion.
 - [ ] Run the focused repeatability test, adjacent Table.Combine tests, and Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); implementation 1/1 (100%); Go verification 0/3. GitHub-only editing session; tests/gofmt/vet/race were not executed and no pass is claimed. Production commit: 577d08abbcd76a74d2b9bc992e0c9dcad8baadf4.
+
+
+## P10-3064 — Correct Table.FromList unsupported-shape regression (2026-12-24)
+
+- [x] Trace the reported failure to a contradictory test input: the third `Table.FromList` argument accepts either a positive integer column count or a non-empty list of column names. The value `42` is a valid positive column count, not an unsupported shape.
+- [x] Keep production behavior and validation intact. Change the negative case to zero (invalid non-positive count) and add a positive M-source regression proving that count `2` creates Column1/Column2 with the missing value filled by null.
+- [x] Reuse the existing Table.FromList cases in `runtime/stdlib_test.go`; no new test file and no weakened production contract.
+- [ ] Run the focused rejection test, Table.FromList constructor tests, and Runtime package tests. CI ignored.
+- Status: diagnosis 1/1 (100%); regression correction 1/1 (100%); Go verification 0/3. GitHub-only editing session; tests/gofmt/vet/race were not executed and no pass is claimed. Test commit: 0c5043f647896f177b9f52bb3e62746e3d1c7d44.
