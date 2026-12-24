@@ -6587,3 +6587,12 @@
 - [x] Reuse `runtime/table_join_test.go`; no production change, new test file, or weakened budget/semantic assertion.
 - [ ] Run the focused shared-budget Join/Group test, adjacent Join-then-Group budget tests, Group key/order tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); assertion correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3131 — Avoid duplicate schema normalization in Table.LastN (2026-12-25)
+
+- [x] Diagnose `TestTableLastNReleasesBufferBudgetAsRowsAreEmitted`: the LastN ring correctly retained 48 bytes, then the outer validating iterator attempted a second 64-byte schema-index reservation before publishing the first row. The source rows had already been validated by the source table iterator (or were already normalized eager rows), so this was duplicate schema work, not required output validation.
+- [x] Mark `lastNTableIterator` output as already normalized using the existing `tableRowsAlreadyNormalized` iterator contract. The outer iterator still performs caller row-budget accounting, but skips rebuilding/recharging the immutable schema lookup index and re-normalizing rows that crossed the source validation boundary.
+- [x] Reuse the regression in `runtime/table_window_lastn_test.go`; no new test file and no budget-limit relaxation.
+- [ ] Run the focused LastN buffer-budget tests, adjacent Table window/iterator normalization tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); production correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
