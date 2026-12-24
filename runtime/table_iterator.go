@@ -472,8 +472,10 @@ func (it *validatingTableIterator) finish(err error) error {
 	// Close and retained it for retry. Do not immediately retry that same
 	// pending cleanup while propagating the terminal Next error up the wrapper
 	// stack; keep ownership here for the next explicit cleanup demand.
-	if tableIteratorCloseAttempted(it.inner) && tableIteratorCleanupPendingSafely(it.inner) {
-		it.skipChildCloseOnce = true
+	if tableIteratorCloseAttempted(it.inner) {
+		if pending, _ := tableIteratorCleanupPendingSafely(it.inner); pending {
+			it.skipChildCloseOnce = true
+		}
 	}
 	return it.Close()
 }
