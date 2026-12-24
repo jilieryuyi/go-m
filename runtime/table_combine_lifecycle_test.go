@@ -81,6 +81,11 @@ func TestTableCombineExplicitCloseReleasesAndReplaysFailure(t *testing.T) {
 	table, _ := value.Table()
 	iterator, err := table.Iterate()
 	if err != nil { t.Fatal(err) }
+	// Combine is lazy: Close before the first Next must not open any input.
+	// Install the already-open child here to exercise explicit child cleanup
+	// without changing that lazy-open contract.
+	combined := tableIteratorUnder(iterator).(*tableCombineIterator)
+	combined.current = source
 	if err := iterator.Close(); !errors.Is(err, closeErr) {
 		t.Fatalf("Close() = %v, want close failure", err)
 	}
