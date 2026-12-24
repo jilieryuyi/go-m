@@ -2045,3 +2045,10 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Corrected the lazy Record.FromTable regression's success budget: the validating iterator requires a 128-byte schema lookup index before it can reach the 113-byte output-field boundary. The exact 113-byte assertion remains in the materialized-table test; the lazy test now isolates lazy Value evaluation ordering with sufficient prerequisite budget.
 - Existing Record test file reused; no production change or test-file proliferation. Focused and Runtime package tests remain unexecuted; CI ignored.
 - P10-3034: 3/5 (60%); verification 0/2.
+
+
+## 2026-12-24 — P10-3035 Record.HasFields requested-name list budget
+
+- Corrected the HasFields exact-budget fixture to include the 384-byte temporary `Value` slot charged when materializing the requested-name list, in addition to 80 bytes for the record index and requested-name buffer. Existing 79-byte rejection assertion remains unchanged.
+- Existing Record test file reused; no production code or file proliferation. Focused and Runtime package tests remain unexecuted; CI ignored.
+- P10-3035: implementation/test adjustment 3/3 (100%); verification 0/2.

@@ -5808,3 +5808,13 @@
 - [x] Keep the correction in the existing `runtime/stdlib_record_test.go`; no production changes and no new test file.
 - [ ] Run the focused Record.FromTable tests and Runtime package tests. Ignore CI results.
 - Status: failure diagnosis 1/1 (100%); lazy-vs-materialized budget boundary separation 1/1 (100%); test correction 1/1 (100%); focused/package verification 0/2. Go tests were not executed in this GitHub editing session; no pass is claimed.
+
+
+## P10-3035 — Record.HasFields requested-name list budget (2026-12-24)
+
+- [x] Trace `TestRecordHasFieldsChargesIndexAndRequestedNameBuffers`: the 80-byte operation reservation covers the one-field membership index (64 bytes) and one requested-name buffer (16 bytes), but the list input is additionally materialized by `ListWithContext`, which charges one temporary `Value` slot (384 bytes) before `textList` can inspect its text values.
+- [x] Correct the exact-budget fixture to account for both the 80-byte operation storage and the 384-byte list materialization cost (`80 + unsafe.Sizeof(Value{})`).
+- [x] Preserve the 79-byte rejection case, which continues to verify that the combined index/requested-name reservation is rejected atomically without consuming bytes.
+- [x] Keep the regression in `runtime/stdlib_record_test.go`; no new test file.
+- [ ] Run focused HasFields tests and Runtime package tests. Ignore CI results.
+- Status: budget failure diagnosis 1/1 (100%); temporary-vs-retained cost separation 1/1 (100%); exact-budget test correction 1/1 (100%); focused/package verification 0/2. No local Go execution is available in this GitHub editing session; no test pass is claimed.

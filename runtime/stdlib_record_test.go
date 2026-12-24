@@ -713,7 +713,11 @@ func TestRecordHasFieldsChargesIndexAndRequestedNameBuffers(t *testing.T) {
 	if got := limited.BytesConsumed(); got != 0 {
 		t.Fatalf("rejected HasFields consumed %d bytes, want 0", got)
 	}
-	allowed := NewEvaluationContextWithLimits(nil, 10, 80)
+	// HasFields materializes the requested-name list through ListWithContext,
+	// which charges one temporary Value slot (384 bytes) in addition to the
+	// retained record index and requested-name buffers (80 bytes).
+	const wantBytes = int64(80) + int64(unsafe.Sizeof(Value{}))
+	allowed := NewEvaluationContextWithLimits(nil, 10, wantBytes)
 	result, err := recordHasFieldsValue(args, allowed)
 	if err != nil {
 		t.Fatalf("exact-budget HasFields: %v", err)
@@ -721,8 +725,8 @@ func TestRecordHasFieldsChargesIndexAndRequestedNameBuffers(t *testing.T) {
 	if got := result.String(); got != "true" {
 		t.Fatalf("HasFields result = %s, want true", got)
 	}
-	if got := allowed.BytesConsumed(); got != 80 {
-		t.Fatalf("HasFields consumed %d bytes, want 80", got)
+	if got := allowed.BytesConsumed(); got != wantBytes {
+		t.Fatalf("HasFields consumed %d bytes, want %d", got, wantBytes)
 	}
 }
 

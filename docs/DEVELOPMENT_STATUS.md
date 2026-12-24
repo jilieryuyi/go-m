@@ -3428,3 +3428,11 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - No production code changed; no new test file was added. The 112-byte under-budget case remains in place.
 - Focused tests, Runtime package tests, gofmt, vet, and race tests were not run in this GitHub-only session. No pass is claimed; CI ignored as requested.
 - P10-3034 progress: diagnosis 1/1; budget-boundary separation 1/1; test correction 1/1; focused/package verification 0/2.
+
+
+## P10-3035 — 2026-12-24 Record.HasFields requested-name list budget
+
+- The reported 80-byte limit had already been consumed by the intended HasFields operation reservation (64-byte one-field index plus 16-byte requested-name buffer). The subsequent 384-byte request comes from materializing the input list via `ListWithContext`, not from an additional membership-index allocation.
+- Updated the exact-budget test to account for both costs: 80 retained operation bytes plus `unsafe.Sizeof(Value{})` temporary list materialization. Kept the existing 79-byte rejection assertion and zero-consumption check.
+- No production code changed; no test file added. Focused HasFields and Runtime package tests were not run in this GitHub-only session. CI ignored; no pass claimed.
+- P10-3035 progress: diagnosis 1/1; cost separation 1/1; test correction 1/1; verification 0/2.
