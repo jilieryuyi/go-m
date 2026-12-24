@@ -2625,3 +2625,16 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [ ] 在最新 main HEAD 运行两个 Join Pipeline 专项，按首个 `RowsOut=0` 的 stage 确定是否存在生产缺陷。
 - [ ] 在同一 HEAD 运行 Join→Group handoff 测试，确认第二 context 的 88 bytes 是否已由 Group EOF release 消除；如仍存在，区分 Group token 与 Join child 内部 reservation。
 - Status: 3/5 checkpoints complete (60%); 诊断覆盖已提交，未执行本地 Go 测试。CI 结果忽略。
+
+### P10-3284 — Join permutation diagnostics complete-all-orders（2026-12-25）
+
+- 复审 P10-3283 的测试诊断控制流，发现两个排列测试虽然保存快照，但在第一个结果不一致时立即调用 Fatal，后续关系顺序不会执行；因此无法真正取得全部六种排列的阶段数据。
+- 修正 `runtime/table_join_order_pipeline_property_test.go`：先累计每种排列的结果差异，继续执行剩余排列；六种排列结束后统一报告差异和全部阶段快照。
+- 修正 `runtime/table_join_order_pipeline_test.go`：同样延后结果一致性断言，收集全部六种执行快照后再统一失败，避免首个 mismatch 截断诊断。
+- 两项修改仅复用现有测试文件；没有新增文件，也没有改动 Join 生产代码。
+- 提交：`59e99872d3dcfe9539a91730278ad60298d4da38`（property test）、`5ecc3fb43f4470f95de8580a69ecd98f5a2c13fb`（regular test）。
+- [x] 确认原测试在首个排列 mismatch 时提前终止，无法收集完整阶段快照。
+- [x] 两个测试均改为完整执行六种关系顺序后统一比较并报告所有快照。
+- [ ] 在当前 main HEAD 运行两个 Join permutation 专项，核对是否能稳定输出六组阶段统计，并按首个 RowsOut=0 的 stage 定位根因。
+- [ ] 在同一 HEAD 运行 Join→Group handoff 专项，确认最终 Group reservation 归零；若仍失败，继续定位具体 owner。
+- Status: 2/4 checkpoints complete (50%); 诊断控制流修正已提交，Go 测试未执行，不能宣称通过。CI 结果忽略。
