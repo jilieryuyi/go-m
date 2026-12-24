@@ -329,7 +329,7 @@ func TestTableFillUpReverseScratchBudgetTransfersOnRetry(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	defer iterator.Close()
 	// The retained row and carry-state fit, but the reverse working set does not.
-	small := NewEvaluationContextWithLimits(nil, 10, 250)
+	small := NewEvaluationContextWithLimits(nil, 10, 300)
 	if _, ok, err := iterator.Next(small); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("small-context Next = (ok=%v, err=%v), want reverse scratch budget failure", ok, err)
 	}
