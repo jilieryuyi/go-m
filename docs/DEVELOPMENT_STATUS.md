@@ -4280,3 +4280,8 @@ The latest user-provided run still reports all three TransformRows follow-up fai
 - Latest user report has 343 failing tests and still includes the concurrent TransformRows cleanup test. The previous duplicate-Close and cancellation tests are not in the retained three, but no independent passing result is available. No local Go tests run; CI ignored.
 
 - The TransformColumns cleanup-pending probe now includes its pending output-record reservation, preserving ownership if Close cannot refund it (`4f5e56b864ddb0d54dd00915f23ffdd4d231b693`).
+
+
+### P10-3187 — compile fix (2026-12-25)
+
+The reported `undefined: tableIteratorCloseAttempted` compile error was caused by a method existing on `validatingTableIterator` without the package-level interface-dispatch helper called by `finish`. Added that helper in `runtime/table_iterator.go` (`a5a9971336d3d4abe2d4418b3695ce83696b9d44`). Compilation and tests still require user-side verification; no local Go execution, CI ignored.
