@@ -5540,3 +5540,13 @@
 - [ ] Execute TestMetadataAndDeclaredTypeCoexistAcrossReplacement and adjacent Value metadata/declared-type tests.
 - [ ] Execute Runtime package tests and the requested full local suite; ignore CI results.
 - Status: failure analysis 1/1 (100%); regression assertion correction 1/1 (100%); existing coverage retained 1/1 (100%); focused/package/full-suite execution 0/2. Go tests have not been executed in this GitHub editing session, so no pass is claimed.
+
+
+# P10-3006 — Materialize lazy metadata in join-kind scope regression (2026-12-24)
+
+- [x] Trace the three reported LeftOuter/RightOuter/FullOuter failures to the shared test assertion: Value.Metadata returns a lazy record, while the test compared its diagnostic Value.String() representation directly with an eagerly rendered record literal.
+- [x] Reuse the existing materializedDiagnostic helper in TestMetadataScopeAcrossJoinKindsAndUnmatchedRows before comparing metadata content.
+- [x] Keep all join-kind and unmatched-row cases in runtime/stdlib_test.go; no new test file and no production join changes.
+- [ ] Execute TestMetadataScopeAcrossJoinKindsAndUnmatchedRows and adjacent join metadata scope tests.
+- [ ] Execute Runtime package tests and the requested full local suite; ignore CI results.
+- Status: failure analysis 1/1 (100%); regression assertion correction 1/1 (100%); test organization retained 1/1 (100%); focused/package/full-suite execution 0/2. Go tests have not been executed in this GitHub editing session, so no pass is claimed.
