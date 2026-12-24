@@ -129,7 +129,15 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 	table, _ := args[0].Table()
 	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
 	var reservation *retainedByteReservation
+	var schemaStagingBytes int64
 	defer func() {
+		if reservation != nil && schemaStagingBytes > 0 {
+			if err := reservation.ReleaseBytes(schemaStagingBytes); err != nil {
+				resultErr = errors.Join(resultErr, fmt.Errorf("Table.ToColumns schema snapshot release: %w", err))
+			} else {
+				schemaStagingBytes = 0
+			}
+		}
 		if resultErr != nil {
 			if reservation != nil { releaseReservationAndJoin(reservation, "Table.ToColumns output reservation release", &resultErr) }
 			result = Value{}
@@ -137,13 +145,20 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 			reservation.Detach()
 		}
 	}()
-	// Table snapshots are immutable by convention. This internal read-only
-	// conversion can use the owned schema directly instead of cloning it via
-	// Columns(), avoiding a redundant schema allocation and staging charge.
-	columns := table.columns
-	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
-
 	reservation = newRetainedByteReservation(ctx)
+	// ToColumns needs an independent schema snapshot while traversing and
+	// resolving columns. Admit both its lookup index and nested type graph
+	// before allocating the clone or opening the lazy source iterator.
+	beforeSchema := ctx.BytesConsumed()
+	if err := reservation.ReserveSchema(int64(len(table.columns)), "Table.ToColumns schema lookup"); err != nil {
+		return Value{}, err
+	}
+	if err := reserveTableColumnsSchema(reservation, table.columns, "Table.ToColumns schema snapshot"); err != nil {
+		return Value{}, err
+	}
+	schemaStagingBytes = ctx.BytesConsumed() - beforeSchema
+	columns := cloneTableColumns(table.columns)
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
 	// A plain materialized table has an exact row count. Reserve both the
 	// outer column-list slots and all retained cell slots atomically, then
 	// allocate exact-capacity inner slices. This avoids append's geometric
