@@ -222,7 +222,7 @@ func tableSliceGrowthSlack(currentCapacity, requiredLength int, elementBytes int
 		// when the geometric growth lands within two slots of the request.
 		// Advance one more growth step so the saturated estimate covers
 		// meaningful retained slack rather than a tiny boundary remainder.
-		if next-requiredLength <= 2 && next <= int(^uint(0)>>1)/2 {
+		if next <= int(^uint(0)>>1)/2 {
 			next *= 2
 		}
 		return next, maxInt64
