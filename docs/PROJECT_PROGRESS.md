@@ -2411,3 +2411,12 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - 现在保留仍待清理的 child；后续 terminal list read 仅重试 Close，不重新打开或推进数据。清理成功后保留原始 terminal diagnostic。
 - 在既有 `runtime/table_column_list_lifecycle_test.go` 增加 `TestTableColumnListRetriesChildCloseWhileCleanupPending`；没有新增测试文件。
 - 生产修复与回归测试已提交；gofmt/Go 测试未执行，状态仍待本地验证。
+
+
+### P10-3271 — Table.ColumnValues pending cleanup handoff（2026-12-25）
+
+- 在 Table.ColumnValues / NestedTableList transient read 错误后的清理交接审查中，发现 tableColumnListState.fail 的状态机缺陷。
+- child Next 返回可重试错误后，Close 若失败且 cleanup 仍 pending，旧逻辑可能因组合错误仍被判定为 transient 而继续允许 Next；后续读取会在 child teardown 未完成时再次执行 Next。
+- 已修复：child 仍附着时 adapter 转为 terminal，后续只重试 Close；Close 已完成并 detach 时，原有 transient 缓存前缀重放逻辑保持不变。
+- 在既有 runtime/table_column_list_lifecycle_test.go 增加 TestTableColumnListDoesNotResumeReadWhileChildCleanupPending，覆盖 read/close 调用次数、错误原因及所有权状态；未新增测试文件。
+- 生产修复和回归测试已提交。尚未运行 gofmt/Go 测试，验证待本地执行。
