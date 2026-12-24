@@ -1,3 +1,10 @@
+### P10-3249 嵌套 schema reservation owner 诊断断言 (2026-12-25)
+
+- [x] 在既有 `runtime/table_nested_list_reservation_transfer_test.go` 的 early-close 回归中，沿实际包装链捕获 expanded-list、expanded-table、nested-table 与 outer-source 的 `validatingTableIterator`。
+- [x] 增加 Close 后逐个检查 `indexReservation` 是否仍持有 token 的诊断断言；保留原有 caller-owned 72-byte 输出费用与 generator 不预取断言。
+- [ ] 运行该专项测试读取具体失败的 validator 名称，再据此修复唯一泄漏 owner；当前仅提交诊断性测试，尚不能宣称根因已修复。
+- [ ] 随后运行 context-transfer 同文件用例、Runtime 测试和全量 `go test ./... -json -timeout=300s`。本环境未执行 Go 测试，忽略 CI 结果。
+
 ### P10-3248 Window.finish 编译错误重复报告核验 (2026-12-25)
 
 - [x] 重新读取远端 main 的 `runtime/table_window.go`：当前文件第 35 行已经不是 `closeErr := it.Close()`，而是直接调用 `it.Close()`；因此用户提供的编译日志对应旧工作树/未同步源码，不能据此判断当前 main 仍有该声明。
