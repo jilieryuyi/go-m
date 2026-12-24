@@ -74,6 +74,8 @@ func newJoinOutputRetryFixture(t *testing.T) (*streamJoinIterator, *countingJoin
 	source := &countingJoinIterator{rows: []Value{leftRow}}
 	iterator := &streamJoinIterator{
 		left: source, leftKeys: []string{"id"}, rightKeys: []string{"key"}, kind: JoinKindInner,
+		leftColumns: []TableColumn{{Name: "id"}, {Name: "payload"}},
+		omitRightColumns: map[string]struct{}{"key": {}},
 		initialized: true, rightRows: &Table{columns: []TableColumn{{Name: "key"}}, rows: []Value{rightRow}},
 		buckets: map[string][]int{key: {0}}, hashable: true,
 	}
