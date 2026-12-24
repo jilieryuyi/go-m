@@ -6864,3 +6864,11 @@
 - [x] Keep the publication assertion exact and avoid treating callback evaluation charges as leaked plan workspace; retain the existing rollback-on-callback-failure test.
 - [ ] Run focused TransformColumnNames budget/publication tests and adjacent transform-column-name tests, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
 - Status: accounting diagnosis 1/1 (100%); regression expectation correction 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+## P10-3162 — TransformColumnNames rollback accounting on callback failure (2026-12-25)
+
+- [x] Trace the 384-byte post-failure balance to name-generator invocation work charged to the caller's evaluation context; callback failure does not imply that execution charges are refunded.
+- [x] Measure the same failing generator's invocation charge independently, then assert the transform failure leaves exactly that baseline in the caller context.
+- [x] Preserve the rollback requirement: all staged input-schema, plan and lineage workspace charges must be released when the callback fails; do not weaken the assertion to accept an arbitrary residual balance.
+- [ ] Run focused TransformColumnNames rollback/publication budget tests and adjacent transform-column-name tests, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
+- Status: failure-balance diagnosis 1/1 (100%); rollback regression expectation correction 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
