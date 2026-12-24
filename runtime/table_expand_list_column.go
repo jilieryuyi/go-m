@@ -308,6 +308,7 @@ func (it *expandListColumnIterator) tableIteratorCleanupPending() bool {
 }
 
 func (it *expandListColumnIterator) Close() error {
+	wasClosed := it.closed
 	if !it.closed {
 		it.closed = true
 		it.clearPending()
@@ -316,8 +317,10 @@ func (it *expandListColumnIterator) Close() error {
 		it.column = ""
 		it.outerColumnCount = 0
 	}
-	// Retry a failed release of the last internally consumed row on every Close.
-	if it.pendingRowOwner != nil {
+	// clearPending already attempts this release on the first Close call.
+	// Retry only on a later Close invocation, so one call cannot consume a
+	// transient failure and hide its diagnostic by immediately retrying.
+	if wasClosed && it.pendingRowOwner != nil {
 		if err := releaseOwnedTableIteratorRow(it.pendingRowOwner); err != nil {
 			it.pendingRowReleaseErr = appendTableIteratorCloseError(it.pendingRowReleaseErr, err)
 		} else {
