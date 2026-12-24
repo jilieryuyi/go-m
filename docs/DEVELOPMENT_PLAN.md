@@ -6242,3 +6242,12 @@
 - [x] Reuse `runtime/table_join_reservation_close_retry_test.go`; no new test file or production code change. Commit: 09a6c399a59ea94eaecea336c49ba64c62e94804.
 - [ ] Run `TestStreamJoinPreservesCompletedSourceDiagnosticAcrossStaggeredEqualityAndOutputRetries`, adjacent Join cleanup/refund retry tests, then Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); fixture correction 1/1 (100%); Go verification 0/3. Go tests, gofmt, vet, and race checks were not executed in this GitHub-only editing session.
+
+
+## P10-3082 — Make probe-cache rollback retry test exercise the intended allocation branch (2026-12-24)
+
+- [x] Trace the retry failure: after the old cache reservation refund succeeds, the fixture continued through the default hash strategy and attempted to extract keys from an unset `currentLeft` Value, producing the unrelated `M value type mismatch`.
+- [x] Explicitly configure `JoinStrategyNestedLoop` in the focused fixture so `prepareLeftKey` exercises the cache reservation/allocation path under test without invoking hash-key extraction. Existing refund, ownership, byte-accounting, and cache-publication assertions remain unchanged.
+- [x] Reuse `runtime/table_join_stream_test.go`; no production changes or new test file. Commit: daa84cc1caf479f41e0ebf0b5be2e1b911ddb17c.
+- [ ] Run `TestStreamJoinProbeCacheRollbackRefundRetriesBeforeReplacement`, adjacent probe-cache reservation retry tests, then Runtime package tests. CI ignored.
+- Status: diagnosis 1/1 (100%); fixture correction 1/1 (100%); Go verification 0/3. Go tests, gofmt, vet, and race checks were not executed in this GitHub-only editing session.
