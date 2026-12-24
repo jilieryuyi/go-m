@@ -86,9 +86,13 @@ func removeMatchingTableRow(rows []Value, target Value, context *EvaluationConte
 			return rows, false, err
 		}
 		if equal {
-			copy(rows[index:], rows[index+1:])
-			rows[len(rows)-1] = Value{}
-			return rows[:len(rows)-1], true, nil
+			// Return a detached, shorter slice instead of compacting the input
+			// in place. Callers can append additions without retaining a stale
+			// row in the original backing array.
+			remaining := make([]Value, 0, len(rows)-1)
+			remaining = append(remaining, rows[:index]...)
+			remaining = append(remaining, rows[index+1:]...)
+			return remaining, true, nil
 		}
 	}
 	return rows, false, nil

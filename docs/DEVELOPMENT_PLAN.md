@@ -6936,3 +6936,11 @@
 - [x] Preserve the duplicate multiplicity and missing-row/version assertions in TestValidateTableChangeSetAgainstTablesChecksMultiplicityAndVersions.
 - [ ] Run focused multiplicity/version test, ChangeSet consistency and composed-chain tests, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
 - Status: helper/caller ownership refactor 1/1 (100%); repeated-removal and missing-row logic review 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+## P10-3171 — detached ChangeSet removal multiset (2026-12-25)
+
+- [x] Recheck ReplaceRows ChangeSet construction: it snapshots exactly the replaced source rows and inserted result rows.
+- [x] Remove matching rows into a newly allocated, shortened slice rather than compacting the caller's backing array; the validator appends additions only to this detached multiset.
+- [x] Preserve unordered multiset semantics and duplicate multiplicity checks.
+- [ ] Run TestValidateTableChangeSetAgainstTables, TestValidateTableChangeSetAgainstTablesChecksMultiplicityAndVersions, composed endpoint validation, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
+- Status: mutation ChangeSet snapshot review 1/1 (100%); detached removal multiset implementation 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed. The reported row-count failure is not reproducible in a local runtime here, so this defensive isolation change is recorded without claiming test confirmation.
