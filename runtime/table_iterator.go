@@ -823,6 +823,18 @@ func (it *validatingTableIterator) releasePublishedRowReservation() error {
 		}
 		it.publishedRowReservation = nil
 	}
+	// A parent consuming this row has finished with the child iterator's
+	// transient schema lookup cache as well as its row reservation. Drop the
+	// cache along the owned-row chain so composed operators do not accumulate
+	// one iterator-local index per expansion layer in the caller's context.
+	// The next row rebuilds the index under its own active context.
+	if it.indexReservation != nil {
+		if err := it.indexReservation.Release(); err != nil {
+			return fmt.Errorf("Table iterator schema index published-row release: %w", err)
+		}
+		it.indexReservation = nil
+	}
+	it.columnIndexes = nil
 	// Table pipelines may contain multiple validating/projection wrappers.
 	// Release the complete owned source-row chain, not only the outer token.
 	return releaseOwnedTableIteratorRow(it.inner)
