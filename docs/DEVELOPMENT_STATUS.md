@@ -3849,3 +3849,5 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Production commits: `f113b0a1c1b79bdad39ba5be3cd35d54c22e6139`, `6c29adf86f8e3944959f8f20241de54c83bf814b`, and final predicate correction `c3c623955ce4b41c0cc814b442b47556800b04c1`. Plan commit: `911a523b759817cd059b9a7eecbd0833a87106a1`.
 - Reused `runtime/table_combine_test.go`; no new test file. Local Go execution, gofmt, vet and race checks are unavailable in this GitHub-only editing session. No test pass is claimed; CI ignored.
 - P10-3105: diagnosis and production correction complete; execution verification pending (0/4).
+
+- Follow-up review caught and corrected an initial placement mistake: the retryable-cleanup branch belongs on the child `Next()` error path (the validating iterator reports its EOF-close failure there), not on the table iterator factory error path. Final production commit: `9a72e852089e7fd86f2e2e3c10c66269480d1642`.
