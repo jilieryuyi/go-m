@@ -4609,3 +4609,14 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Next: rerun the three Join lazy projection tests individually on the exact main SHA with verbose output; then run Join/Outer/Semi/Anti, Project/Filter, validating-iterator and budget/cleanup regressions. Expand to Runtime/full suite only after the focused boundary is understood.
 - Reuse existing Join test files; no new test file. No CI results considered.
 - GitHub-only inspection/editing environment: no gofmt or Go tests executed in this batch; no validation pass claimed.
+
+
+## 2026-12-25 continuation — P10-3306 Join schema and Lineage impact regression triage
+
+- User's latest non-CI full-suite report: `go test ./... -json -timeout=300s` exited 1 with 275 failed tests; the retained failures include two Join schema subtests and one indexed Lineage impact test. CI ignored.
+- Join root cause is a test expectation bug: `rightNullable` is already nullable in the right input schema. RightOuter adds nullability to the left side, not the preserved right side; RightAnti must preserve the right input's predeclared nullable type. The prior assertion incorrectly expected the output to become non-nullable whenever the Join kind does not synthesize nulls for that side.
+- Updated the existing Join schema conformance test to compute output nullability as declared input nullability OR outer-join null synthesis. Optional metadata remains checked independently.
+- Lineage root cause is an invalid test graph fixture: roots `out_a/out_b/out_c` pointed to nodes whose `Column` fields were `a/b/c`. Indexed extraction validates the detached subgraph and correctly rejects a root whose node column does not match its output name. Updated those root-node columns to `out_a/out_b/out_c`; source nodes and dependency edges are unchanged.
+- Commits on main: `57c185ac60ebb8100b32aa9af3b53b2a8f57f513` (Join test), `6dc1add41bcf42650faaea3a9a5a075c7d9362f7` (Lineage fixture).
+- No production code changed and no new test files created. GitHub-only environment: gofmt and Go tests not run; the two fixes remain pending local verification. CI results ignored.
+- Next: run the two named tests individually, then Join zero-row/schema and indexed lineage subgraph suites; use the complete failure output to choose the next repair.
