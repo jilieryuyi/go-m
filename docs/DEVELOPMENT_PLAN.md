@@ -5560,3 +5560,14 @@
 - [ ] Execute TestNestedExpandTableThenListRetainsAcquiredItemAfterOutputBudgetFailure and adjacent nested ExpandTable/ExpandList budget-retry tests to confirm the calibrated budget reaches the intended boundary.
 - [ ] Execute Runtime package tests and the requested full local suite; ignore CI results.
 - Status: failure analysis 1/1 (100%); regression setup adjustment 1/1 (100%); test organization retained 1/1 (100%); focused/package/full-suite execution 0/2. Go tests have not been executed in this GitHub editing session, so the revised budget still requires local confirmation and no pass is claimed.
+
+
+# P10-3008 — Preserve completed lazy outer fields across nested expansion cancellation (2026-12-24)
+
+- [x] Trace the retry duplication to ExpandTableColumn materializing its retained outer row through FieldsWithContext, which uses Thunk.Force and leaves a successfully returned field callback uncommitted when that callback cancels its consumer.
+- [x] Add fieldsWithContextCommitCallbackResults to materialize record fields with ForceWithCallbackCompletion, preserving each completed lazy field before a post-callback cancellation is surfaced; support embedded-document exports consistently.
+- [x] Switch ExpandTableColumn's retained outer-row materialization to the commit-on-callback-completion path, so retry resumes at the first unfinished field instead of invoking an already completed field thunk again.
+- [x] Keep the regression in runtime/table_expand_list_column_test.go and the implementation in existing runtime/value.go and runtime/table_expand_table_column.go; no new test file.
+- [ ] Execute TestNestedExpandTableThenListRetainsOuterRowWhenOutputFieldCancels and adjacent ExpandTableColumn cancellation/resumption tests.
+- [ ] Execute Runtime package tests and the requested full local suite; ignore CI results.
+- Status: failure analysis 1/1 (100%); callback-result retention implementation 1/1 (100%); ExpandTableColumn integration 1/1 (100%); test organization retained 1/1 (100%); focused/package/full-suite execution 0/2. Go tests have not been executed in this GitHub editing session, so no pass is claimed.
