@@ -6732,3 +6732,12 @@
 - [x] Preserve retry behavior for genuinely pending child cleanup; reuse the existing lifecycle test and do not add a test file.
 - [ ] Run `TestTableToRecordsCloseFailureIsTerminal` plus adjacent ToRecords lifecycle tests on exact main HEAD; run gofmt, vet and race checks. CI ignored.
 - Status: diagnosis 1/1 (100%); production correction 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3147 — Table.ToRecords cached-generator cleanup retry ordering (2026-12-25)
+
+- [x] Diagnose `TestTableToRecordsListRetriesCleanupAfterCachedGeneratorFailure`: `tableRecordsListState.fail` already attempts source Close; the list generator's immediate cached-error cleanup hook then called `retryPendingClose` again during the same `ListItem`, prematurely completing a retryable close.
+- [x] Track the immediate cleanup-hook handoff and defer exactly that first retry. A later access to the cached terminal error retries the still-owned child; successful cleanup detaches it and subsequent accesses do not call Close again.
+- [x] Reuse the existing regression in `runtime/table_from_records_lazy_test.go`; no new test file and no weakened assertion.
+- [ ] Run the focused cached-generator cleanup test, adjacent ToRecords cleanup/lifecycle tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); production correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
