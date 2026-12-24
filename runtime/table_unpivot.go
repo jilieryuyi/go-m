@@ -30,6 +30,10 @@ type unpivotTableIterator struct {
 	pendingRowReleaseErr error
 	workingSet *tableWorkingSet
 	workingSetReleaseErr error
+	outputWorkingSet *tableWorkingSet
+	outputWorkingSetReleaseErr error
+	pendingOutput Value
+	hasPendingOutput bool
 	sourceColumnCount int
 }
 
@@ -42,6 +46,18 @@ func (it *unpivotTableIterator) releaseWorkingSet(operation string) error {
 	}
 	it.workingSet = nil
 	it.workingSetReleaseErr = nil
+	return nil
+}
+
+func (it *unpivotTableIterator) releaseOutputWorkingSet() error {
+	if it.outputWorkingSet == nil { return nil }
+	if err := it.outputWorkingSet.Release(); err != nil {
+		cleanupErr := fmt.Errorf("%w: Table.Unpivot output working-set cleanup: %w", ErrTableWorkingSetCleanup, err)
+		it.outputWorkingSetReleaseErr = appendTableIteratorCloseError(it.outputWorkingSetReleaseErr, cleanupErr)
+		return cleanupErr
+	}
+	it.outputWorkingSet = nil
+	it.outputWorkingSetReleaseErr = nil
 	return nil
 }
 
@@ -62,6 +78,9 @@ func (it *unpivotTableIterator) Close() error {
 	it.closed = true
 	it.current = nil
 	it.currentByName = nil
+	it.pendingOutput = Value{}
+	it.hasPendingOutput = false
+	_ = it.releaseOutputWorkingSet()
 	if err := it.releaseSourceRow(); err != nil {
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
@@ -81,7 +100,7 @@ func (it *unpivotTableIterator) Close() error {
 			it.inner = nil
 		}
 	}
-	return joinTableIteratorCloseErrors(it.closeErr, it.closeRetryErr, it.workingSetReleaseErr, it.pendingRowReleaseErr)
+	return joinTableIteratorCloseErrors(it.closeErr, it.closeRetryErr, it.workingSetReleaseErr, it.outputWorkingSetReleaseErr, it.pendingRowReleaseErr)
 }
 
 func (it *unpivotTableIterator) finish(err error) error {
@@ -102,7 +121,14 @@ func (it *unpivotTableIterator) finish(err error) error {
 func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
 	if ctx == nil { ctx = NewEvaluationContext() }
 	if it.closed {
-		return Value{}, false, tableIteratorClosedNext(ctx, true, it.terminalErr, joinTableIteratorCloseErrors(it.closeErr, it.closeRetryErr), errors.Join(it.workingSetReleaseErr, it.pendingRowReleaseErr))
+		return Value{}, false, tableIteratorClosedNext(ctx, true, it.terminalErr, joinTableIteratorCloseErrors(it.closeErr, it.closeRetryErr), errors.Join(it.workingSetReleaseErr, it.outputWorkingSetReleaseErr, it.pendingRowReleaseErr))
+	}
+	if it.hasPendingOutput {
+		if err := it.releaseOutputWorkingSet(); err != nil { return Value{}, false, err }
+		result := it.pendingOutput
+		it.pendingOutput = Value{}
+		it.hasPendingOutput = false
+		return result, true, nil
 	}
 	for {
 		if it.current == nil || it.columnIndex >= len(it.unpivotColumns) {
@@ -178,11 +204,12 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 			// Power Query's unpivot operations omit null-valued attribute rows.
 			if value.Kind() == KindNull { continue }
 			outputWorkingSet := newTableWorkingSet(ctx)
+			it.outputWorkingSet = outputWorkingSet
 			if err := outputWorkingSet.Reserve(32 + int64(len(it.keepColumns)+2)*24); err != nil {
 				it.columnIndex--
-				return Value{}, false, fmt.Errorf("Table.Unpivot output working set: %w", err)
+				releaseErr := it.releaseOutputWorkingSet()
+				return Value{}, false, errors.Join(fmt.Errorf("Table.Unpivot output working set: %w", err), releaseErr)
 			}
-			defer outputWorkingSet.Release()
 			out := make([]RecordField, 0, len(it.keepColumns)+2)
 			for _, keep := range it.keepColumns {
 				keepValue, found := it.currentByName[keep]
@@ -205,6 +232,11 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 			)
 			record, err := RecordValue(out...)
 			if err != nil { return Value{}, false, it.finish(err) }
+			it.pendingOutput = record
+			it.hasPendingOutput = true
+			if err := it.releaseOutputWorkingSet(); err != nil { return Value{}, false, err }
+			it.pendingOutput = Value{}
+			it.hasPendingOutput = false
 			return record, true, nil
 		}
 		it.current = nil
