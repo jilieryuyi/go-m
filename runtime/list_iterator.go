@@ -51,16 +51,23 @@ func (it *ListIterator) Next() (Value, bool, error) {
 // This is important for lazy iterator adapters: a list may be constructed in
 // one evaluation and consumed later under a different cancellation/budget scope.
 func (it *ListIterator) NextWithContext(context *EvaluationContext) (Value, bool, error) {
-	return it.nextWithContext(context, false)
+	return it.nextWithContext(context, false, true)
+}
+
+// NextWithContextWithoutRowCharge advances an adapter-owned cursor without
+// charging an intermediate row. The enclosing adapter charges its published
+// output (or its callbacks' explicit work), not every internal pipeline stage.
+func (it *ListIterator) NextWithContextWithoutRowCharge(context *EvaluationContext) (Value, bool, error) {
+	return it.nextWithContext(context, false, false)
 }
 
 // NextWithContextCommitCallbackResult is for resumable consumers that retain
 // completed producer output before reporting cancellation to their caller.
 func (it *ListIterator) NextWithContextCommitCallbackResult(context *EvaluationContext) (Value, bool, error) {
-	return it.nextWithContext(context, true)
+	return it.nextWithContext(context, true, true)
 }
 
-func (it *ListIterator) nextWithContext(context *EvaluationContext, commitCallbackResult bool) (Value, bool, error) {
+func (it *ListIterator) nextWithContext(context *EvaluationContext, commitCallbackResult bool, chargeRow bool) (Value, bool, error) {
 	if it == nil {
 		return Value{}, false, nil
 	}
@@ -110,7 +117,7 @@ func (it *ListIterator) nextWithContext(context *EvaluationContext, commitCallba
 	// their own work; only charge an iterator row when the producer did not.
 	// If the budget rejects it, keep the cursor unchanged so a later evaluation
 	// context can retry this item.
-	if context.RowsConsumed() == beforeRows || (it.dynamic && it.list.listGenerator != nil && it.list.listGenerator.budgetStage) {
+	if chargeRow && (context.RowsConsumed() == beforeRows || (it.dynamic && it.list.listGenerator != nil && it.list.listGenerator.budgetStage)) {
 		if err := context.consumeRows(1); err != nil {
 			return Value{}, false, fmt.Errorf("list item %d: %w", it.index, err)
 		}
