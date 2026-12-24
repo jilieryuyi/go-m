@@ -141,14 +141,26 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (result Value, 
 					it.pendingItem, it.hasPendingItem = item, true
 					continue
 				}
-				it.clearPending()
+				if err := it.clearPending(); err != nil {
+					return Value{}, false, fmt.Errorf("Table.ExpandListColumn source row release: %w", err)
+				}
 				if err := it.releaseWorkingSet("empty-list working set cleanup"); err != nil {
 					return Value{}, false, err
 				}
 				continue
 			}
-			it.clearPending()
+			if err := it.clearPending(); err != nil {
+				return Value{}, false, fmt.Errorf("Table.ExpandListColumn source row release: %w", err)
+			}
 			continue
+		}
+		// A previous row may have been detached from the expansion state after
+		// its list reached EOF, while its owned-row refund remained pending.
+		// Retry that refund before asking the source for another row.
+		if it.pendingRowOwner != nil {
+			if err := it.releasePendingRowOwner(); err != nil {
+				return Value{}, false, fmt.Errorf("Table.ExpandListColumn source row release retry: %w", err)
+			}
 		}
 		row, hasRow, err := invokeTableIteratorNextOwned(it.inner, ctx)
 		if err != nil {
@@ -249,14 +261,14 @@ func (it *expandListColumnIterator) releasePendingRowOwner() error {
 	return nil
 }
 
-func (it *expandListColumnIterator) clearPending() {
+func (it *expandListColumnIterator) clearPending() error {
 	if it.pendingRowOwner != nil {
 		if err := releaseOwnedTableIteratorRow(it.pendingRowOwner); err != nil {
 			it.pendingRowReleaseErr = appendTableIteratorCloseError(it.pendingRowReleaseErr, err)
-		} else {
-			it.pendingRowOwner = nil
-			it.pendingRowReleaseErr = nil
+			return err
 		}
+		it.pendingRowOwner = nil
+		it.pendingRowReleaseErr = nil
 	}
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
@@ -274,6 +286,7 @@ func (it *expandListColumnIterator) clearPending() {
 	it.pendingItem = Value{}
 	it.hasPendingItem = false
 	it.nullPending = false
+	return nil
 }
 
 func (it *expandListColumnIterator) fail(err error) error {
@@ -311,7 +324,7 @@ func (it *expandListColumnIterator) Close() error {
 	wasClosed := it.closed
 	if !it.closed {
 		it.closed = true
-		it.clearPending()
+		_ = it.clearPending()
 		it.pendingOutput = Value{}
 		it.hasPendingOutput = false
 		it.column = ""
