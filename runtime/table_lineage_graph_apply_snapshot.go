@@ -18,6 +18,12 @@ func (i *TableLineageGraphIndex) ApplyGraphSnapshot(target TableLineageGraph) (*
 	if err != nil {
 		return nil, TableLineageGraphDiff{}, fmt.Errorf("diff target lineage graph: %w", err)
 	}
+	// Preserve the exact immutable snapshot representation on a no-op. The
+	// generic patch path may normalize nil slices while rebuilding its indexes,
+	// even though no graph content changed.	
+	if reflect.DeepEqual(i.graph, target) {
+		return i, diff, nil
+	}
 	changes := TableLineageGraphChangeSet{
 		AddedNodes: make([]ColumnLineageGraphNode, 0, len(diff.AddedNodes)),
 		UpdatedNodes: make([]ColumnLineageGraphNode, 0, len(diff.ChangedNodes)),
