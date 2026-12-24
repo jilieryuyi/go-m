@@ -290,6 +290,15 @@ func (it *expandListColumnIterator) Close() error {
 		it.column = ""
 		it.outerColumnCount = 0
 	}
+	// Retry a failed release of the last internally consumed row on every Close.
+	if it.pendingRowOwner != nil {
+		if err := releaseOwnedTableIteratorRow(it.pendingRowOwner); err != nil {
+			it.pendingRowReleaseErr = appendTableIteratorCloseError(it.pendingRowReleaseErr, err)
+		} else {
+			it.pendingRowOwner = nil
+			it.pendingRowReleaseErr = nil
+		}
+	}
 	// Closing the wrapper is terminal, but a failed child cleanup remains
 	// owned and must be retried by a later Close call.
 	it.closeRetryErr = nil
