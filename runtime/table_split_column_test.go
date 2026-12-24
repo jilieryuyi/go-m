@@ -37,7 +37,7 @@ func TestStandardLibraryTableSplitColumnRejectsInvalidInputs(t *testing.T) {
 		`Table.SplitColumn(Table.FromRows({{"a,b"}}, {"raw"}), "missing", Splitter.SplitByDelimiter(","))`,
 		`Table.SplitColumn(Table.FromRows({{"a,b"}}, {"raw"}), "raw", 1)`,
 		`Table.SplitColumn(Table.FromRows({{"a,b"}}, {"raw"}), "raw", Splitter.SplitByDelimiter(","), {"x", "x"})`,
-		`Table.SplitColumn(Table.FromRows({{"a,b,c"}}, {"raw"}), "raw", Splitter.SplitByDelimiter(","), {"x", "y"})`,
+		`Table.RowCount(Table.SplitColumn(Table.FromRows({{"a,b,c"}}, {"raw"}), "raw", Splitter.SplitByDelimiter(","), {"x", "y"}))`,
 		`Table.SplitColumn(Table.FromRows({{"a,b"}}, {"raw"}), "raw", Splitter.SplitByDelimiter(","), {"x", "y"}, null, 99)`,
 	} {
 		program, diagnostics := parser.Parse(source)
