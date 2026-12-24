@@ -3977,3 +3977,13 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Test commit: `fafee4f1e7a3adbd6b88d441f62ac1517bc7e182`; plan commit: `63b87ae3680a1093852e03341a6aae0de10f1ea8`.
 - No production code changed; test remains in `runtime/table_fill_up_test.go`. Local Go test/gofmt/vet/race execution unavailable; no passing result claimed. CI ignored.
 - P10-3119: diagnosis and test budget calibration complete; exact-HEAD verification pending.
+
+
+## 2026-12-25 — P10-3120 Dynamic FromColumns round-trip orientation assertion
+
+- Failure: `TestTableFromColumnsConsumesNestedDynamicLists/dynamic columns round trip through rows` returned `{{1, 11}, {2, 12}}`, while the test expected `{{1, 2}, {11, 12}}`.
+- Source semantics confirm the returned value is correct: initial dynamic columns are `{1, 11}` and `{2, 12}`; the table's rows are `{1, 2}` and `{11, 12}`; FromRows reconstructs those rows; ToColumns then returns `{1, 11}` and `{2, 12}`. The old expectation incorrectly asserted row-major output from a column-major conversion.
+- Corrected the expected value and documented the orientation inline in the existing `runtime/stdlib_table_dynamic_list_interop_test.go`. No production code changed and no new test file was added.
+- Test commit: `f742d7f2b43774d1062709b9a55056cb672ae833`; plan commit: `acd63f6bb36347f30d6f6cba0798755b6c659a86`.
+- Local Go tests, gofmt, vet and race checks unavailable; no test pass claimed. CI ignored.
+- P10-3120: semantic diagnosis and assertion correction complete; exact-HEAD verification pending.
