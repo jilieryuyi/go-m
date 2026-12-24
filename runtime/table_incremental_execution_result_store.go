@@ -70,12 +70,21 @@ func (s *MemoryTableIncrementalTaskResultStore) Begin(lease TableIncrementalTask
 	if s.records == nil { s.records = make(map[string]TableIncrementalTaskExecutionResult) }
 	record, ok := s.records[key]
 	if ok && !taskResultIdentityMatches(record, lease) { return TableIncrementalTaskExecutionResult{}, false, fmt.Errorf("idempotency key is already bound to another task") }
-	if ok && record.State == TableIncrementalTaskResultCommitted {
-		return cloneTaskExecutionResult(record), true, nil
-	}
 	if ok && lease.Token < record.FencingToken { return TableIncrementalTaskExecutionResult{}, false, ErrTableIncrementalTaskResultFenced }
-	if ok && lease.Token == record.FencingToken && (lease.WorkerID != record.WorkerID) {
+	if ok && lease.Token == record.FencingToken && lease.WorkerID != record.WorkerID {
 		return TableIncrementalTaskExecutionResult{}, false, ErrTableIncrementalTaskResultFenced
+	}
+	if ok && record.State == TableIncrementalTaskResultCommitted {
+		// A newer lease may replay an immutable committed result, but it must
+		// still advance the fencing credentials so the previous owner cannot
+		// use its stale lease for any subsequent operation.
+		if lease.Token > record.FencingToken {
+			record.WorkerID = lease.WorkerID
+			record.FencingToken = lease.Token
+			record.UpdatedAt = now
+			s.records[key] = cloneTaskExecutionResult(record)
+		}
+		return cloneTaskExecutionResult(record), true, nil
 	}
 	if !ok {
 		record = TableIncrementalTaskExecutionResult{RunID:lease.RunID, PlanNodeID:lease.PlanNodeID, IdempotencyKey:key, CreatedAt:now}
@@ -158,9 +167,20 @@ func (s *FileTableIncrementalTaskResultStore) Begin(lease TableIncrementalTaskLe
 	replay := false
 	err := s.withLockedResult(lease, key, func(record TableIncrementalTaskExecutionResult, found bool) (TableIncrementalTaskExecutionResult, error) {
 		if found && !taskResultIdentityMatches(record, lease) { return record, fmt.Errorf("idempotency key is already bound to another task") }
-		if found && record.State == TableIncrementalTaskResultCommitted { result=record; replay=true; return record,nil }
 		if found && lease.Token < record.FencingToken { return record,ErrTableIncrementalTaskResultFenced }
 		if found && lease.Token == record.FencingToken && lease.WorkerID != record.WorkerID { return record,ErrTableIncrementalTaskResultFenced }
+		if found && record.State == TableIncrementalTaskResultCommitted {
+			// Replay does not change the committed payload, but a newer lease
+			// becomes the current fencing owner.
+			if lease.Token > record.FencingToken {
+				record.WorkerID = lease.WorkerID
+				record.FencingToken = lease.Token
+				record.UpdatedAt = now
+			}
+			result=cloneTaskExecutionResult(record)
+			replay=true
+			return record,nil
+		}
 		if !found { record=TableIncrementalTaskExecutionResult{RunID:lease.RunID,PlanNodeID:lease.PlanNodeID,IdempotencyKey:key,CreatedAt:now} }
 		record.State=TableIncrementalTaskResultExecuting
 		record.WorkerID=lease.WorkerID
