@@ -174,12 +174,17 @@ func tableFromList(args []Value, ctx *EvaluationContext) (result Value, resultEr
 
 	source := args[0]
 	itemCount, sourceKnown := source.ListLength()
+	var sourceIterator *ListIterator
 	if !sourceKnown {
+		// Dynamic sources must be consumed incrementally. Discovering their
+		// length first would force and cache the entire generator before the
+		// table constructor can enforce its row budget.
 		var err error
-		itemCount, err = source.ListLengthWithContext(ctx)
+		sourceIterator, err = NewListIterator(source, ctx)
 		if err != nil {
 			return Value{}, fmt.Errorf("Table.FromList source: %w", err)
 		}
+		defer sourceIterator.Close()
 	}
 	if itemCount > int64(int(^uint(0)>>1)) {
 		return Value{}, ErrListTooLarge
@@ -210,18 +215,28 @@ func tableFromList(args []Value, ctx *EvaluationContext) (result Value, resultEr
 		}
 	}()
 	var activeSplitScratchBytes int64
-	for index := int64(0); index < itemCount; index++ {
+	for index := int64(0); sourceKnown && index < itemCount || !sourceKnown; index++ {
 		if ctx != nil {
 			if err := ctx.HostContext().Err(); err != nil {
 				return Value{}, fmt.Errorf("Table.FromList item %d: %w", index, err)
 			}
-			if sourceKnown {
+		}
+		var item Value
+		var itemErr error
+		if sourceKnown {
+			if ctx != nil {
 				if err := ctx.consumeRows(1); err != nil {
 					return Value{}, fmt.Errorf("Table.FromList item %d: %w", index, err)
 				}
 			}
+			item, itemErr = source.ListItem(ctx, index)
+		} else {
+			var ok bool
+			item, ok, itemErr = sourceIterator.NextWithContext(ctx)
+			if itemErr == nil && !ok {
+				break
+			}
 		}
-		item, itemErr := source.ListItem(ctx, index)
 		if itemErr != nil {
 			return Value{}, fmt.Errorf("Table.FromList item %d: %w", index, itemErr)
 		}
@@ -337,6 +352,26 @@ func tableFromList(args []Value, ctx *EvaluationContext) (result Value, resultEr
 		row, rowErr := RecordValue(fields...)
 		if rowErr != nil {
 			return Value{}, fmt.Errorf("Table.FromList item %d: %w", index, rowErr)
+		}
+		if len(rows) == cap(rows) {
+			oldCapacity := cap(rows)
+			newCapacity := 1
+			if oldCapacity > 0 {
+				if oldCapacity > int(^uint(0)>>1)/2 {
+					return Value{}, fmt.Errorf("Table.FromList result capacity overflow")
+				}
+				newCapacity = oldCapacity * 2
+			}
+			additionalSlots := int64(newCapacity - oldCapacity)
+			if additionalSlots > maxInt64/resultRowSlotBytes {
+				return Value{}, fmt.Errorf("Table.FromList result capacity size overflow")
+			}
+			if err := outputReservation.Reserve(additionalSlots * resultRowSlotBytes); err != nil {
+				return Value{}, fmt.Errorf("Table.FromList result capacity: %w", err)
+			}
+			grown := make([]Value, len(rows), newCapacity)
+			copy(grown, rows)
+			rows = grown
 		}
 		rows = append(rows, row)
 		if activeSplitScratchBytes > 0 {
