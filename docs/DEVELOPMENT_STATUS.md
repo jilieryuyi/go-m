@@ -4521,3 +4521,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - The user's latest retained failure name, `TestSourcesDependingOnOutputsWithOptionsPreservesEmptyPathSegments`, is not sufficient evidence that this latest main checkout still fails. P10-3260's earlier SHA is stale.
 - Next: sync local checkout to the exact SHA above, record `git rev-parse HEAD` and `git status --short`, then rerun the focused SourcePath and tombstone tests. Expand only after focused tests pass.
 - Static source audit complete; local gofmt/Go tests not run. No pass claimed. CI ignored. No new test file or speculative source edit.
+
+
+## 2026-12-25 continuation — P10-3268 NestedJoin invocation-local index lifecycle audit
+
+- Audited `Table.NestedJoin` at main HEAD `621f25189559ef230920733a5978080674db4801`: both input snapshots, invocation-local index working set, right-side match tracking, comparer candidate ordinals, scalar hash buckets/composite fallback, and per-left-row match staging are tracked by temporary reservations.
+- The deferred cleanup releases all temporary owners in reverse order. Cleanup errors are joined with the operation error and invalidate the unpublished result.
+- Anti-join discarded staging is refunded before advancing; included-row staging is refunded only after nested table construction. Refund failure aborts the operation.
+- Existing tests are colocated in the NestedJoin initialization/retry, comparer cancellation/retry, multi-level schema, and nullable-schema test files. Existing coverage includes success release, build failure rollback, cancellation retry, comparer cancellation, anti-join staging refund, and schema preservation. No test file added.
+- No deterministic defect justified a speculative code change. Static audit only; gofmt and local Go tests were not run. Next: run focused NestedJoin tests at the exact SHA, then NestedJoin/Expand pipeline tests, runtime suite, and full non-CI Go suite. Ignore CI.
