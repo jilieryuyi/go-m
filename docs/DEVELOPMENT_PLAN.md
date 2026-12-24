@@ -7515,3 +7515,22 @@
 - [ ] 本地执行新回归 `TestExpandListColumnCloseRetriesOwnedSourceRowReleaseOnLaterCall`，以及 Expand Close/组合管线相关测试；GitHub 文件 API 不执行 Go 测试。
 - [ ] 通过 focused tests 后继续 Runtime 与完整 Go 测试；忽略 CI 结果。
 - Status: 代码修复 1/1；同模块回归用例 1/1；本地测试 0/2。提交已推送 main，未宣称测试通过。
+
+
+### P10-3232 融合 Distinct 终止结果回放修正 (2026-12-25)
+
+- [x] 根据 `TestFusedDistinctIteratorsCloseOnPermanentPredicateFailure` 两个子场景，确认永久 predicate 错误触发 `fail -> Close` 后，`terminalErr` 保留 predicate 错误，而 child Close 错误独立保存在 `closeErr`。
+- [x] 修复 `filterProjectDistinctTableIterator.closedNextResult` 与 `filterThenProjectDistinctTableIterator.closedNextResult`：存在永久 `terminalErr` 时，回放 terminal、child-close 和 pending-child 诊断的完整聚合结果；普通显式 Close（没有 terminal error）仍按关闭后耗尽语义返回。
+- [x] 复用既有 `runtime/table_pipeline_fusion_terminal_error_test.go`，该测试覆盖两个融合方向、重复 Next、Close 后 Next，以及源 Close 只调用一次；未新建测试文件。
+- [ ] 本地执行 `go test ./runtime -run '^TestFusedDistinctIteratorsCloseOnPermanentPredicateFailure$' -count=1`。
+- Status: 两种融合实现修正 2/2；已有回归覆盖 1/1；本地测试 0/1。
+
+
+### P10-3233 Expand → Unpivot → Combine EOF 残留 96 bytes 继续定位 (2026-12-25)
+
+- [x] 对照最新失败日志确认构造阶段从 Expand 到 Combine 始终为 96 bytes / 0 rows，故残留不是 Combine 构造时 eager list 物化导致。
+- [x] 核对 Unpivot 的每行工作集大小：固定 48 bytes + 两个源字段槽各 24 bytes，恰为 96 bytes；其正常行边界及 Close 路径均调用 `releaseWorkingSet`。同时核对 Expand 每个输出边界释放其 working set。
+- [x] 核对组合消费方对 Combine 输出使用 owned API 并逐行调用 `releaseOwnedTableIteratorRow`；Combine 对 child EOF 先 Close，再推进输入。
+- [ ] 仍需在本地对每个内部迭代器读取 `workingSet`、`indexReservation`、`publishedRowReservation` 状态，以区分 Unpivot 96-byte working set 与 validating schema-index reservation；目前不能仅凭相同数值认定 owner。
+- [ ] 本地执行组合回归，逐阶段记录每个输入 Unpivot 实例的 EOF/Close 错误和 context bytes/rows；定位后在现有 `runtime/table_pipeline_resource_composition_test.go` 内添加最小回归断言。
+- Status: 代码路径静态核对 3/3；96-byte owner 尚未确认；本地测试 0/1。没有放宽预算断言或提交猜测性生产修改。
