@@ -2152,3 +2152,5 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Added output-record allocation ownership across cancellation/context switches; the reservation follows the pending output and is detached only at publication (`93108102856d018e6751055cd49d1369054921de`, `f66dc728c6979fa074b53f1b5c1574d1cfd72040`).
 - Moved waiter-specific terminal error selection after cleanup retry (`2a83fcd3ae4a79b2491a80e1155ea4d53319b755`).
 - Latest report: 343 failing tests; concurrent TransformRows cleanup remains among the retained failures. Verification pending, no local Go test execution, CI ignored.
+
+- Added pending output-record reservation to TransformColumns cleanup-pending state (`4f5e56b864ddb0d54dd00915f23ffdd4d231b693`).
