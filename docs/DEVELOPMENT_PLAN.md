@@ -6658,3 +6658,12 @@
 - [x] Reuse `runtime/table_snapshot_budget_test.go`; no new test file and no production code change.
 - [ ] Run the focused snapshot test, adjacent snapshot budget tests, gofmt, Runtime package tests, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); fixture correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3139 — Table.Sort exact no-input-snapshot budget fixture (2026-12-25)
+
+- [x] Trace `TestTableSortAvoidsDetachedInputRowSnapshotBudget` through `Table.sortBy` and the shared `newTableWithContext` constructor. The immutable eager input row slice is borrowed directly; Sort's accounted working set is 48 bytes per ranked row, 24 bytes per key Value, and 24 bytes per output row slot.
+- [x] Account separately for the constructor's 24-byte per-row normalization staging allocation. This staging belongs to construction of the detached output table, not to an input-row snapshot. The old 96-byte per-row fixture omitted this additional allocation and failed at 544 bytes with a further 24-byte request.
+- [x] Correct only the existing test's exact budget from 96 to 120 bytes per row and clarify the accounting comment. Preserve the no-detached-input-snapshot assertion and all runtime budget enforcement; no production code change or new test file.
+- [ ] Run the focused Sort budget test, adjacent Sort lazy-field/retry/stable-order tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); fixture correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
