@@ -7,7 +7,7 @@ import (
 
 func TestStreamJoinCloseReleasesBuildSnapshotAndIndexReservations(t *testing.T) {
 	left, err := TableFromRecords([]Value{
-		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(99)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -28,18 +28,18 @@ func TestStreamJoinCloseReleasesBuildSnapshotAndIndexReservations(t *testing.T) 
 	}
 
 	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
-	if _, ok, err := iterator.Next(ctx); err != nil || ok {
-		t.Fatalf("Next = (ok=%v, err=%v); want clean exhaustion", ok, err)
+	if _, ok, err := iterator.Next(ctx); err != nil || !ok {
+		t.Fatalf("Next = (ok=%v, err=%v); want one joined row before exhaustion", ok, err)
 	}
-	if got := ctx.BytesConsumed(); got == 0 {
-		t.Fatal("Join did not retain its build snapshot/index reservations before Close")
+	if got := ctx.BytesConsumed(); got <= 72 {
+		t.Fatalf("bytes before Close = %d; want build snapshot/index reservations plus 72-byte emitted row", got)
 	}
 
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
-	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("bytes after Close = %d; want all Join-owned snapshot/index reservations released", got)
+	if got := ctx.BytesConsumed(); got != 72 {
+		t.Fatalf("bytes after Close = %d; want only the escaped 72-byte output row", got)
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("repeated Close: %v", err)
@@ -139,7 +139,7 @@ func TestStreamJoinCloseErrorStillReleasesAllRetainedBuildState(t *testing.T) {
 
 func TestStreamJoinIndexReservationUsesOwnedToken(t *testing.T) {
 	left, err := TableFromRecords([]Value{
-		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(99)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -159,17 +159,17 @@ func TestStreamJoinIndexReservationUsesOwnedToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
-	if _, hasRow, err := iterator.Next(ctx); err != nil || hasRow {
-		t.Fatalf("Next = (hasRow=%v, err=%v), want exhausted join", hasRow, err)
+	if _, hasRow, err := iterator.Next(ctx); err != nil || !hasRow {
+		t.Fatalf("Next = (hasRow=%v, err=%v), want one joined row", hasRow, err)
 	}
-	if got := ctx.BytesConsumed(); got <= 0 {
-		t.Fatal("Join did not retain its index reservation before Close")
+	if got := ctx.BytesConsumed(); got <= 72 {
+		t.Fatalf("bytes before Close = %d, want index/snapshot reservation plus emitted output", got)
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("bytes after Close = %d, want 0", got)
+	if got := ctx.BytesConsumed(); got != 72 {
+		t.Fatalf("bytes after Close = %d, want escaped output charge only", got)
 	}
 }
 
