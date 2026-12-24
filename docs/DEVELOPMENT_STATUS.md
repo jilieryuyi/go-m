@@ -4096,3 +4096,13 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Production commit: `5877541e6b17c9284222dc63ff4957a68f210a52`. Existing test reused; no new test file and no expectation changes.
 - Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no passing result claimed. CI ignored.
 - P10-3140: diagnosis and production correction complete; exact-HEAD verification pending.
+
+
+## 2026-12-25 — P10-3141 Table.ToColumns schema snapshot admission
+
+- Failure: `TestTableToConversionsBudgetSchemaSnapshotBeforeOpening/ToColumns` expected the nested schema snapshot to exceed the 127-byte limit before the lazy iterator factory ran, but ToColumns returned nil error.
+- Root cause: ToColumns traversed `table.columns` directly. Unlike the schema-snapshot contract exercised by conversion tests, it did not reserve a detached schema lookup index and nested type graph before cloning/using conversion metadata. This skipped the admission boundary entirely.
+- Updated `runtime/stdlib_table_rows_columns.go` to reserve the lookup index and nested schema graph before cloning the schema and before calling `table.Iterate()`. The exact temporary schema charge is released after iterator cleanup on both success and failure; the output reservation remains detached on success. The post-snapshot cancellation check remains before source opening.
+- Production commit: `1f66eb9648bfc18bd7a748181eff2a298681e62d`. Reused the existing schema snapshot budget tests; no new test file and no expectation changes.
+- Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no passing result claimed. CI ignored.
+- P10-3141: diagnosis and production correction complete; exact-HEAD verification pending.
