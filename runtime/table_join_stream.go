@@ -1388,7 +1388,74 @@ func joinFieldsWithCallbackCompletion(value Value, ctx *EvaluationContext) ([]Re
 	return joinRemainingFieldsWithContext(value, ctx)
 }
 
+func joinLazyRecordFields(value Value, context *EvaluationContext) ([]LazyRecordField, error) {
+	if value.kind != KindRecord {
+		return nil, fmt.Errorf("join output expected record, got kind %d", value.kind)
+	}
+	if value.lazyFields != nil {
+		fields := append([]LazyRecordField(nil), value.lazyFields...)
+		for _, field := range fields {
+			if field.Thunk == nil {
+				return nil, ErrInvalidThunk
+			}
+		}
+		return fields, nil
+	}
+	fields, ok := value.Fields()
+	if !ok {
+		var err error
+		fields, err = value.FieldsWithContext(context)
+		if err != nil {
+			return nil, err
+		}
+	}
+	lazyFields := make([]LazyRecordField, len(fields))
+	for index, field := range fields {
+		fieldValue := field.Value
+		lazyFields[index] = LazyRecordField{
+			Name: field.Name,
+			Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+				return fieldValue, nil
+			}),
+		}
+	}
+	return lazyFields, nil
+}
+
+func joinNullLazyField(name string) LazyRecordField {
+	return LazyRecordField{
+		Name: name,
+		Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NullValue(), nil
+		}),
+	}
+}
+
 func joinRecord(left, right Value, omitRightColumns map[string]struct{}, ctx *EvaluationContext) (Value, error) {
+	// Preserve source thunks in the joined row. Join has already evaluated its
+	// key dependencies; eagerly forcing every remaining field here defeats
+	// downstream Filter/Project laziness and executes payload callbacks for
+	// rows that may never be observed.
+	if left.lazyFields != nil || right.lazyFields != nil {
+		leftFields, err := joinLazyRecordFields(left, ctx)
+		if err != nil {
+			return Value{}, err
+		}
+		rightFields, err := joinLazyRecordFields(right, ctx)
+		if err != nil {
+			return Value{}, err
+		}
+		fields := make([]LazyRecordField, 0, len(leftFields)+len(rightFields))
+		fields = append(fields, leftFields...)
+		for _, field := range rightFields {
+			if _, omitted := omitRightColumns[field.Name]; omitted {
+				continue
+			}
+			fields = append(fields, field)
+		}
+		return lazyRecordValue(fields), nil
+	}
+
 	lf, err := joinFieldsWithCallbackCompletion(left, ctx)
 	if err != nil {
 		return Value{}, err
@@ -1428,32 +1495,79 @@ func joinRemainingFieldsWithContext(value Value, ctx *EvaluationContext) ([]Reco
 	return value.FieldsWithContext(ctx)
 }
 func joinRecordWithNullRight(left Value, columns []TableColumn, omitRightColumns map[string]struct{}, ctx *EvaluationContext) (Value, error) {
-	// Complete successful lazy-field callbacks before the outer Join
-	// cancellation checkpoint. If a field thunk cancels its host context but
-	// returns a value, retain the fully assembled unmatched row so a healthy
-	// retry does not invoke that thunk again.
+	if left.lazyFields != nil {
+		fields, err := joinLazyRecordFields(left, ctx)
+		if err != nil {
+			return Value{}, err
+		}
+		fields = append([]LazyRecordField(nil), fields...)
+		for _, column := range columns {
+			if _, omitted := omitRightColumns[column.Name]; omitted {
+				continue
+			}
+			fields = append(fields, joinNullLazyField(column.Name))
+		}
+		return lazyRecordValue(fields), nil
+	}
 	fields, err := joinFieldsWithCallbackCompletion(left, ctx)
 	if err != nil {
 		return Value{}, err
 	}
 	fields = append([]RecordField(nil), fields...)
-	for _, c := range columns {
-		if _, omitted := omitRightColumns[c.Name]; omitted {
+	for _, column := range columns {
+		if _, omitted := omitRightColumns[column.Name]; omitted {
 			continue
 		}
-		fields = append(fields, RecordField{Name: c.Name, Value: NullValue()})
+		fields = append(fields, RecordField{Name: column.Name, Value: NullValue()})
 	}
 	return RecordValue(fields...)
 }
 func joinRecordWithNullLeft(columns []TableColumn, right Value, omitRightColumns map[string]struct{}, ctx *EvaluationContext) (Value, error) {
+	if right.lazyFields != nil {
+		rightFields, err := joinLazyRecordFields(right, ctx)
+		if err != nil {
+			return Value{}, err
+		}
+		if len(omitRightColumns) == 0 {
+			fields := make([]LazyRecordField, 0, len(columns)+len(rightFields))
+			for _, column := range columns {
+				fields = append(fields, joinNullLazyField(column.Name))
+			}
+			fields = append(fields, rightFields...)
+			return lazyRecordValue(fields), nil
+		}
+		rightByName := make(map[string]LazyRecordField, len(rightFields))
+		for _, field := range rightFields {
+			rightByName[field.Name] = field
+		}
+		fields := make([]LazyRecordField, 0, len(columns)+len(rightFields))
+		for _, column := range columns {
+			if _, coalesced := omitRightColumns[column.Name]; coalesced {
+				field, found := rightByName[column.Name]
+				if !found {
+					return Value{}, fmt.Errorf("join right row is missing coalesced column %q", column.Name)
+				}
+				fields = append(fields, field)
+				continue
+			}
+			fields = append(fields, joinNullLazyField(column.Name))
+		}
+		for _, field := range rightFields {
+			if _, omitted := omitRightColumns[field.Name]; omitted {
+				continue
+			}
+			fields = append(fields, field)
+		}
+		return lazyRecordValue(fields), nil
+	}
 	rf, err := joinFieldsWithCallbackCompletion(right, ctx)
 	if err != nil {
 		return Value{}, err
 	}
 	if len(omitRightColumns) == 0 {
 		fields := make([]RecordField, 0, len(columns)+len(rf))
-		for _, c := range columns {
-			fields = append(fields, RecordField{Name: c.Name, Value: NullValue()})
+		for _, column := range columns {
+			fields = append(fields, RecordField{Name: column.Name, Value: NullValue()})
 		}
 		fields = append(fields, rf...)
 		return RecordValue(fields...)
@@ -1463,12 +1577,12 @@ func joinRecordWithNullLeft(columns []TableColumn, right Value, omitRightColumns
 		rightFields[field.Name] = field.Value
 	}
 	fields := make([]RecordField, 0, len(columns)+len(rf))
-	for _, c := range columns {
-		if _, coalesced := omitRightColumns[c.Name]; coalesced {
-			fields = append(fields, RecordField{Name: c.Name, Value: rightFields[c.Name]})
+	for _, column := range columns {
+		if _, coalesced := omitRightColumns[column.Name]; coalesced {
+			fields = append(fields, RecordField{Name: column.Name, Value: rightFields[column.Name]})
 			continue
 		}
-		fields = append(fields, RecordField{Name: c.Name, Value: NullValue()})
+		fields = append(fields, RecordField{Name: column.Name, Value: NullValue()})
 	}
 	for _, field := range rf {
 		if _, omitted := omitRightColumns[field.Name]; omitted {
