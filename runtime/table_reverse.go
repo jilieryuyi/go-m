@@ -30,6 +30,8 @@ type reverseRowsTableIterator struct {
 	closeErr error
 	terminalErr error
 	reservation *retainedByteReservation
+	pendingSourceRow Value
+	hasPendingSourceRow bool
 	pendingSourceRowOwned bool
 	pendingSourceRowReleaseErr error
 }
@@ -40,8 +42,28 @@ func (it *reverseRowsTableIterator) load(context *EvaluationContext) error {
 	if it.reservation == nil { it.reservation = newRetainedByteReservation(context) }
 	if err := it.reservation.Transfer(context); err != nil { return err }
 	for {
-		// A source row has already moved into the reverse buffer. Retry its
-		// upstream reservation refund before asking the source for another row.
+		// Read first, then refund the source iterator's temporary row and
+		// schema-index charges before admitting the reverse buffer slot. This
+		// leaves enough room for a fresh-context retry at an exact row budget.
+		// If slot admission fails, keep the row pending without its source
+		// reservation; the reverse slot reservation will own it on retry.
+		if !it.hasPendingSourceRow {
+			row, ok, err := invokeTableIteratorNextOwned(it.inner, context)
+			if err != nil {
+				if isTransientEvaluationError(err) {
+					if cacheErr := releaseTableIteratorTransientCaches(it.inner); cacheErr != nil {
+						return errors.Join(err, cacheErr)
+					}
+					return err
+				}
+				it.terminalErr = err
+				break
+			}
+			if !ok { break }
+			it.pendingSourceRow = row
+			it.hasPendingSourceRow = true
+			it.pendingSourceRowOwned = true
+		}
 		if it.pendingSourceRowOwned {
 			if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
 				it.pendingSourceRowReleaseErr = fmt.Errorf("Table.ReverseRows source row reservation release: %w", err)
@@ -50,37 +72,15 @@ func (it *reverseRowsTableIterator) load(context *EvaluationContext) error {
 			it.pendingSourceRowOwned = false
 			it.pendingSourceRowReleaseErr = nil
 		}
-		// Admit the next retained slot before advancing the source. If the
-		// budget rejects this slot, the source row remains unread and the
-		// context retains charges for only the rows already buffered.
+		if cacheErr := releaseTableIteratorTransientCaches(it.inner); cacheErr != nil {
+			return cacheErr
+		}
 		if err := it.reservation.Reserve(distinctFallbackEntryBytes); err != nil {
-			if cacheErr := releaseTableIteratorTransientCaches(it.inner); cacheErr != nil {
-				return errors.Join(err, cacheErr)
-			}
 			return err
 		}
-		row, ok, err := invokeTableIteratorNextOwned(it.inner, context)
-		if err != nil {
-			if refundErr := it.reservation.ReleaseBytes(distinctFallbackEntryBytes); refundErr != nil {
-				err = errors.Join(err, fmt.Errorf("%w: Table.ReverseRows tentative row reservation release: %w", ErrTableRetainedResourceCleanup, refundErr))
-			}
-			if isTransientEvaluationError(err) || errors.Is(err, ErrTableRetainedResourceCleanup) {
-				if cacheErr := releaseTableIteratorTransientCaches(it.inner); cacheErr != nil {
-					return errors.Join(err, cacheErr)
-				}
-				return err
-			}
-			it.terminalErr = err
-			break
-		}
-		if !ok {
-			if err := it.reservation.ReleaseBytes(distinctFallbackEntryBytes); err != nil {
-				return fmt.Errorf("%w: Table.ReverseRows EOF reservation release: %w", ErrTableRetainedResourceCleanup, err)
-			}
-			break
-		}
-		it.rows = append(it.rows, row)
-		it.pendingSourceRowOwned = true
+		it.rows = append(it.rows, it.pendingSourceRow)
+		it.pendingSourceRow = Value{}
+		it.hasPendingSourceRow = false
 	}
 	if it.inner != nil {
 		closeErr := it.inner.Close()
@@ -122,6 +122,8 @@ func (it *reverseRowsTableIterator) Close() error {
 	if !it.closed {
 		it.closed = true
 		it.rows = nil
+		it.pendingSourceRow = Value{}
+		it.hasPendingSourceRow = false
 	}
 	if it.reservation != nil {
 		if err := it.reservation.Release(); err != nil {
