@@ -6269,3 +6269,12 @@
 - [x] Reuse `runtime/table_join_stream.go`; no new test file and no weakened assertions. Production commit: a41f26c5a3f6e6f4cecc65e330fc2a356507e47b.
 - [ ] Run the targeted pre-publish cancellation test, adjacent StreamJoin pending-output/cancellation retry tests, and Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); production correction 1/1 (100%); Go verification 0/3. Go tests, gofmt, vet, and race checks were not executed in this GitHub-only editing session.
+
+
+## P10-3085 — Commit successful probe-key thunk before observing cancellation (2026-12-24)
+
+- [x] Trace `TestStreamJoinRetainsProbeRowWhenKeyExtractionCancels`: `prepareLeftKey` used ordinary `tableRowKeyWithCancellationDeferral`, so a lazy key thunk that returned a value while canceling the host context remained pending; retry invoked its callback a second time.
+- [x] Route probe-key extraction through `tableRowKeyWithCallbackCompletion`, matching build-key extraction. A successful key thunk is now committed once; `prepareLeftKey` still checks host cancellation before publishing candidates, and retry reuses the cached key without skipping the retained probe row.
+- [x] Reuse `runtime/table_join_stream.go`; no new test file. Production commit: b3d621bfe07e18916e90f94c0449ab900d9eaa17.
+- [ ] Run the targeted probe-row cancellation test, adjacent probe-key retry tests, and Runtime package tests. CI ignored.
+- Status: diagnosis 1/1 (100%); production correction 1/1 (100%); Go verification 0/3. Go tests, gofmt, vet, and race checks were not executed in this GitHub-only editing session.
