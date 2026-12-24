@@ -215,6 +215,27 @@ func sameTableIteratorCloseCauses(left, right error) bool {
 	return true
 }
 
+// removeTableIteratorCloseCause removes a terminal cause from a cleanup
+// aggregate without discarding independent failures. Only genuine errors.Join
+// aggregates are split; contextual wrappers remain intact unless the wrapper
+// represents the excluded cause by itself.
+func removeTableIteratorCloseCause(result, excluded error) error {
+	if result == nil || excluded == nil {
+		return result
+	}
+	if sameTableIteratorCloseCauses(result, excluded) {
+		return nil
+	}
+	if !isTableIteratorJoinedError(result) {
+		return result
+	}
+	var filtered error
+	for _, child := range result.(interface{ Unwrap() []error }).Unwrap() {
+		filtered = appendTableIteratorCloseError(filtered, removeTableIteratorCloseCause(child, excluded))
+	}
+	return filtered
+}
+
 // tableIteratorJoinedErrorType identifies the concrete value returned by
 // errors.Join. Only a genuine join is safe to flatten: contextual wrappers
 // built with fmt.Errorf("%w: 閳? %w", 閳? also expose Unwrap() []error, but their
