@@ -3552,3 +3552,10 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Rewrote the failing test's input from `Table.FromRows` with a nested record as the first cell of each multi-column row to `Table.FromColumns` with the same nested records in the `key` column and the same labels in the `label` column. The parser rejected the former expression before evaluation; the latter uses the existing supported column-construction API.
 - Preserved the semantic coverage: nested record/list keys, three input rows, two distinct keys, `{"key"}` as equation criteria, and first-occurrence retention of `"first"`. No production code or parser behavior changed; test remains in `runtime/stdlib_table_distinct_test.go`.
 - Focused/adjacent/Runtime Go tests were not executed in this GitHub-only session; no pass claimed. CI ignored. Test commit: 54af7c899caf7425693f83152dac4eb5b69d5ac3.
+
+
+## 2026-12-24 — P10-3060 List set-operation eager argument validation
+
+- Fixed `List.Union({1, 2})` and `List.Intersect({{1}, 2})` accepting invalid eager outer inputs. Previously, mixed eager lists missed the all-eager fast path and returned a lazy result before the streaming implementation encountered the invalid element.
+- `listSetOperation` now validates every item of an already-materialized outer list as a list before selecting eager or streaming execution. Lazy/generated outer lists remain demand-driven and are not forced early.
+- Existing assertions in `runtime/stdlib_list_test.go` are retained; no new test file. Focused/adjacent/Runtime Go tests were not executed in this GitHub-only session; no pass claimed. CI ignored. Code commit: a872e3ae3654a80def3f82570c827d7f0fac8394.
