@@ -491,7 +491,7 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 		var err error
 		row, ok, err = invokeTableIteratorNext(it.inner, context)
 		if err != nil {
-			if isTransientEvaluationError(err) {
+			if isTransientEvaluationError(err) || tableIteratorHasRetryableNextError(it.inner) {
 				return Value{}, false, err
 			}
 			return Value{}, false, it.finish(err)
@@ -2911,6 +2911,15 @@ func tableColumnNameList(columns []TableColumn) []string {
 		names[i] = column.Name
 	}
 	return names
+}
+
+// tableIteratorHasRetryableNextError asks an iterator owner whether its most
+// recent Next error left its state open for a caller retry.
+func tableIteratorHasRetryableNextError(iterator TableRowIterator) bool {
+	owner, ok := iterator.(interface {
+		tableIteratorNextErrorIsRetryable() bool
+	})
+	return ok && owner.tableIteratorNextErrorIsRetryable()
 }
 
 // invokeTableIteratorNext contains panics raised by a source iterator and

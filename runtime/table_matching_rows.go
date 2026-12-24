@@ -410,6 +410,12 @@ type matchingRowsIterator struct {
 // terminal result: a later caller cancellation must not replace the clean EOF.
 func (*matchingRowsIterator) tableIteratorClosedResultIgnoresContext() {}
 
+// tableIteratorNextErrorIsRetryable distinguishes comparer callback failures
+// (which leave the current rule pending) from terminal source/cleanup errors.
+func (it *matchingRowsIterator) tableIteratorNextErrorIsRetryable() bool {
+	return it != nil && !it.closed
+}
+
 func (it *matchingRowsIterator) clearPendingRuleState() {
 	it.pendingRuleDone = false
 	it.pendingRuleMatched = false
