@@ -106,6 +106,23 @@ func TestFusedFilterProjectDistinctCloseReleasesAllPendingState(t *testing.T) {
 }
 
 
+func TestTableIteratorCloseCauseComparisonPreservesMultiplicity(t *testing.T) {
+	repeated := errors.New("repeated cleanup cause")
+	distinct := errors.New("different cleanup cause")
+
+	left := errors.Join(repeated, repeated)
+	right := errors.Join(repeated, distinct)
+	if sameTableIteratorCloseCauses(left, right) {
+		t.Fatal("cause sets with different multiplicities/content compared equal")
+	}
+	if sameTableIteratorCloseCauses(right, left) {
+		t.Fatal("cause comparison must be symmetric")
+	}
+	if !sameTableIteratorCloseCauses(left, errors.Join(repeated, repeated)) {
+		t.Fatal("equivalent repeated cause sets did not compare equal")
+	}
+}
+
 func TestFusedFilterProjectDistinctClosesSourceAtEOF(t *testing.T) {
 	closeErr := errors.New("EOF source close failed")
 	builders := []struct {
