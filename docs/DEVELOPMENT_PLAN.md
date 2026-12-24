@@ -6770,3 +6770,12 @@
 - [x] Reuse `TestTableTransformRowsCancellationPrecedesRowBudgetFailure` in its existing test file; no new test file and no changed expectation.
 - [ ] Run the focused cancellation/budget test, related validating-iterator cancellation tests, Runtime tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); production correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3151 — Table.Unpivot legacy nullable schema type recovery (2026-12-25)
+
+- [x] Diagnose the legacy nullable-name case: `commonUnpivotColumnType` stripped the `?` suffix from `TypeName` but left the semantic `Type` nil, so the generated value column lost its structured primitive annotation.
+- [x] Recover semantic types for canonical legacy primitive names (and canonical any/unknown/null) after nullable suffix normalization. Keep unrecognized/compound legacy names conservative rather than inventing a potentially incorrect type tree.
+- [x] Reuse `TestTableUnpivotDropsNullableFromValueSchema` in `runtime/stdlib_table_unpivot_test.go`; no new test file and no altered expectation.
+- [ ] Run focused Unpivot schema inference tests, related pivot/unpivot tests, Runtime tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); production correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
