@@ -5973,3 +5973,9 @@
 - [x] Keep coverage in the existing join-tail test file; no new test file and no production code change.
 - [ ] Run `TestRightAntiReleasesBuildRowsAsTailEntriesCommit`, related right-tail join tests, and Runtime package tests. Ignore CI results.
 - Status: diagnosis 1/1 (100%); assertion correction 1/1 (100%); focused/package verification 0/3. Go tests were not executed in this GitHub editing session; no pass is claimed. Test correction committed on `main` as `5591bdb9bcc3094a5a50e33382bd51448459d84b`.
+
+
+### P10-3052 failure-report reconciliation (2026-12-24)
+
+- The supplied `TestRightTailJoinKindsReleaseRowsAndSnapshot` output predates commit `5591bdb9bcc3094a5a50e33382bd51448459d84b`. Current `main` already uses `Value.Text()` for the payload assertions in both the Right Anti and right-tail Join-kind cases, including `right-semi`, `right-outer`, and `full-outer`.
+- The earlier failing run is stale evidence, not validation of the fix. Rerun the focused test on current HEAD when a Go execution environment is available; focused/package verification remains pending.
