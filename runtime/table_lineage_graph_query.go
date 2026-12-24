@@ -1222,12 +1222,18 @@ func cloneTableLineageGraph(graph TableLineageGraph) TableLineageGraph {
  }
  for i,node := range graph.Nodes {
   result.Nodes[i] = node
-  result.Nodes[i].SourcePath = append([]string(nil),node.SourcePath...)
+  if node.SourcePath != nil {
+   result.Nodes[i].SourcePath = append([]string{},node.SourcePath...)
+  }
  }
  for i,edge := range graph.Edges {
   result.Edges[i] = edge
-  result.Edges[i].SourcePath = append([]string(nil),edge.SourcePath...)
-  result.Edges[i].References = append([]ColumnDependencyReference(nil),edge.References...)
+  if edge.SourcePath != nil {
+   result.Edges[i].SourcePath = append([]string{},edge.SourcePath...)
+  }
+  if edge.References != nil {
+   result.Edges[i].References = append([]ColumnDependencyReference{},edge.References...)
+  }
  }
  return result
 }
