@@ -2448,3 +2448,13 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - 已修改 Close：每次调用均重试完整 clearPending。
 - 在既有 runtime/table_expand_list_column_lifecycle_test.go 增加 TestExpandListColumnCloseRetriesCursorAfterSourceOwnerRefund，验证首次失败时 cursor 仍关闭、owner 保留，第二次 Close 成功释放并清理状态。
 - 生产修复与回归测试已提交；尚未运行 gofmt/Go 测试，等待本地验证。
+
+
+### P10-3275 — NestedJoin → ExpandTableColumn → ExpandListColumn 端到端 owner 链（2026-12-25）
+
+- 静态复核 NestedJoin eager materialization 和 invocation-local index：临时 index/materialization reservation 在函数返回前释放，发布后的 nested row storage 由 nested Table 持有。
+- 静态复核 ExpandTableColumn：outer source row 转为 pendingOuterOwner，nested row 由 pendingNestedOwner 持有；detached output 发布前释放对应 owner，失败时保留可重试状态。
+- 静态复核 ExpandListColumn：每条来自 ExpandTableColumn 的 owned row 由 pendingRowOwner 持有，list items 消费完毕后才退款并推进源 cursor。
+- 静态复核 validatingTableIterator 的递归 owner release：当前 token 释放成功后置 nil，再释放 inner owner；inner refund 失败时只保留 inner owner，重试不会重复释放已成功 token。
+- 在既有 runtime/m_source_nested_join_pipeline_test.go 新增 TestMSourceNestedJoinExpandTableThenExpandListOwnershipPipeline，验证多条 NestedJoin match 经 ExpandTableColumn 和 ExpandListColumn 后完整输出且顺序正确。
+- 本轮未发现新的确定生产缺陷；回归已提交，尚未运行 gofmt/Go 测试，等待本地验证。
