@@ -3638,3 +3638,10 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Production Join Close aggregation was left unchanged; the test now independently exercises simultaneous equality-cleanup and output-refund failures, followed by successful refund recovery.
 - Reused `TestStreamJoinCachesEqualityRetryDiagnosticAcrossOutputReservationRecovery`; no new test file. Go tests, gofmt, vet and race were not executed in this GitHub-only session; no pass claimed. CI ignored.
 - Test commit: 9cc2821f7e3fadaf4b82ec267e2660c87c49e70c; plan commit: 311719260c65d10c065498d742998761a6aa4a28. Verification pending.
+
+
+## 2026-12-24 — P10-3080 pending StreamJoin output after callback cancellation
+
+- Fixed premature abort during joined-record construction after a lazy field successfully completed while canceling its host context. The materialized opposite-side record is now copied within the existing post-cancellation completion boundary, allowing the iterator to retain the pending output row and its provisional reservation; the outer cancellation checkpoint still prevents publication until a healthy retry.
+- Reused the existing `runtime/table_join_pending_output_transfer_retry_test.go` regression; no new test file. No test execution, gofmt, vet, or race verification was performed in this GitHub-only session; no pass claimed. CI ignored.
+- Production commit: dd2cdb578def5642e0440b6158053d535ff32580; plan/status updated in the same workstream. Verification pending.
