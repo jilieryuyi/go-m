@@ -6260,3 +6260,12 @@
 - [x] Reuse `runtime/table_join_stream_test.go`; no production change or new test file. Commit: 5017f5a9aede6df7b945c302e186482c68c77a27.
 - [ ] Run `TestStreamJoinProbeCandidateRetriesWithoutSkippingCandidate`, adjacent candidate/equality retry tests, then Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); fixture correction 1/1 (100%); Go verification 0/3. Go tests, gofmt, vet, and race checks were not executed in this GitHub-only editing session.
+
+
+## P10-3084 — Preserve materialized Join fields after sibling callback cancellation (2026-12-24)
+
+- [x] Trace `TestStreamJoinRetainsConstructedOutputAcrossPrePublishCancellation`: the left payload thunk succeeds while canceling the host context; the Join must still finish copying the already-materialized right record, retain the complete row in `pendingOutput`, then return cancellation before committing the candidate.
+- [x] Fix `joinRemainingFieldsWithContext` to copy immutable, already-materialized record fields directly regardless of host cancellation. It does not force lazy work or consume evaluation budget; the existing outer Join cancellation checkpoint still prevents publication and state commit. Lazy/non-materialized records continue through `FieldsWithContext` and remain cancellation-aware.
+- [x] Reuse `runtime/table_join_stream.go`; no new test file and no weakened assertions. Production commit: a41f26c5a3f6e6f4cecc65e330fc2a356507e47b.
+- [ ] Run the targeted pre-publish cancellation test, adjacent StreamJoin pending-output/cancellation retry tests, and Runtime package tests. CI ignored.
+- Status: diagnosis 1/1 (100%); production correction 1/1 (100%); Go verification 0/3. Go tests, gofmt, vet, and race checks were not executed in this GitHub-only editing session.
