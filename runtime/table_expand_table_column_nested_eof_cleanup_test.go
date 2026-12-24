@@ -51,3 +51,52 @@ func TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError(t *testi
 		t.Fatalf("Close calls nested=%d outer=%d, want 3/2", nested.closeCalls, outer.closeCalls)
 	}
 }
+
+func TestExpandTableColumnCloseRetriesNestedExpandListOwnerRefund(t *testing.T) {
+	list := ListValue(NumberFromInt64(1))
+	cursor, err := NewListIterator(list, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, err := RecordValue(RecordField{Name: "items", Value: list})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refundErr := errors.New("nested expand-list source owner refund failed")
+	source := &expandListOwnedRowRefundFailureIterator{row: row, releaseErr: refundErr}
+	nested := &expandListColumnIterator{
+		inner: source,
+		column: "items",
+		outerColumnCount: 1,
+		pendingRow: row,
+		pendingRowOwner: source,
+		hasPendingRow: true,
+		listInitialized: true,
+		items: cursor,
+	}
+	iterator := &expandTableColumnIterator{nested: nested}
+
+	if err := iterator.Close(); !errors.Is(err, refundErr) {
+		t.Fatalf("first parent Close() = %v, want nested source owner refund failure", err)
+	}
+	if iterator.nested != nested || !nested.tableIteratorCleanupPending() {
+		t.Fatal("parent detached nested ExpandListColumn while its owner refund remained pending")
+	}
+	if !cursor.closed || nested.pendingRowOwner != source || !nested.hasPendingRow {
+		t.Fatal("nested ExpandListColumn did not independently close its cursor and retain the failed owner")
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("second parent Close() = %v, want successful nested cleanup retry", err)
+	}
+	if iterator.nested != nil || iterator.tableIteratorCleanupPending() {
+		t.Fatal("parent retained nested ExpandListColumn after successful cleanup retry")
+	}
+	if nested.pendingRowOwner != nil || nested.hasPendingRow || nested.items != nil {
+		t.Fatal("nested ExpandListColumn retained row/cursor ownership after parent retry")
+	}
+	if source.releaseCalls != 2 {
+		t.Fatalf("nested source owner release calls = %d, want 2", source.releaseCalls)
+	}
+}
+
