@@ -3373,3 +3373,14 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - No additional test file was created; the supplied regression remains in `runtime/table_lineage_graph_apply_impact_test.go`. No Go test, gofmt, vet, or race test was executed in this GitHub-only session. The failure is patched but no test pass is claimed. CI results remain ignored as requested.
 - P10-2981 progress: isolated failure reconciliation 1/1; snapshot reconciliation path identified 1/1; no-op fast path committed 1/1; focused verification 0/1; full-suite verification 0/1.
 - Next: run `go test -count=1 -run=^TestApplyGraphSnapshotWithImpactNoopHasEmptyImpact$ -parallel=1 -timeout=1m0s github.com/jilieryuyi/go-m/runtime`, then the exact full-suite command. Continue tracking P10-2978 reservation ownership and P10-2980 focused/full verification.
+
+
+## P10-2982 — 2026-12-24 join statistics COW regression fixture row completeness
+
+- New isolated user report: `TestApplyTableJoinStatisticsDeltaCopyOnWriteDetachesChangedVector` fails for key vector `tenant\x1faccount`: its added/removed frequency totals are 0/0 while the delta declares one added and one removed row.
+- Root cause is the regression fixture, not the delta application algorithm. `deltaFixture()` declares both `key` and `tenant/account` as complete vectors. By contract, every complete vector covers every row, and `ApplyTableJoinStatisticsDelta` correctly rejects a vector whose frequency delta does not account for the declared row changes. The test intended the composite vector's resulting distribution to remain unchanged, not to omit the row replacement.
+- Fixture correction committed in `runtime/table_join_stats_delta_cow_test.go`: the composite vector now removes and re-adds one occurrence of the same existing token `tenant-A/account-1`. Its net distribution remains unchanged while its per-vector row totals correctly match the 1/1 relation delta. No production code was changed.
+- Commit: `c841421c4c19af999044796d236dc7a76e488d75`.
+- No Go test, gofmt, vet, or race test was executed in this GitHub-only session. The fixture is corrected but the focused test is not verified; no test pass is claimed. CI results remain ignored as requested.
+- P10-2982 progress: failure reconciliation 1/1; complete-vector delta contract confirmed 1/1; fixture correction committed 1/1; focused verification 0/1; full-suite verification 0/1.
+- Next: run `go test -count=1 -run=^TestApplyTableJoinStatisticsDeltaCopyOnWriteDetachesChangedVector$ -parallel=1 -timeout=1m0s github.com/jilieryuyi/go-m/runtime`, then the exact full-suite command. Continue tracking P10-2978, P10-2980, and P10-2981 verification separately.
