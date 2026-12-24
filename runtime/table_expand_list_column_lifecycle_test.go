@@ -548,3 +548,64 @@ func TestExpandListColumnCleanClosedNextObservesCancellation(t *testing.T) {
 		t.Fatalf("closed Next() = (ok=%v, err=%v), want caller cancellation after clean close", ok, err)
 	}
 }
+
+
+type expandListOwnedRowRefundFailureIterator struct {
+	row Value
+	nextCalls int
+	releaseCalls int
+	closeCalls int
+	releaseErr error
+}
+
+func (it *expandListOwnedRowRefundFailureIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
+	return it.nextOwned(ctx)
+}
+
+func (it *expandListOwnedRowRefundFailureIterator) nextOwned(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if it.nextCalls == 1 {
+		return it.row, true, nil
+	}
+	return Value{}, false, nil
+}
+
+func (it *expandListOwnedRowRefundFailureIterator) releasePublishedRowReservation() error {
+	it.releaseCalls++
+	if it.releaseCalls == 1 {
+		return it.releaseErr
+	}
+	return nil
+}
+
+func (it *expandListOwnedRowRefundFailureIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
+func TestExpandListColumnDoesNotAdvanceAfterEmptyListRowRefundFailure(t *testing.T) {
+	empty := ListValue()
+	row, err := RecordValue(RecordField{Name: "items", Value: empty})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refundErr := errors.New("empty-list source row refund failed")
+	source := &expandListOwnedRowRefundFailureIterator{row: row, releaseErr: refundErr}
+	iterator := &expandListColumnIterator{inner: source, column: "items", outerColumnCount: 1}
+
+	if _, ok, firstErr := iterator.Next(NewEvaluationContext()); ok || !errors.Is(firstErr, refundErr) {
+		t.Fatalf("first Next() = (ok=%v, err=%v), want row refund failure", ok, firstErr)
+	}
+	if source.nextCalls != 1 || source.releaseCalls != 1 || iterator.pendingRowOwner != source {
+		t.Fatalf("after failed refund: source Next/release=%d/%d, owner retained=%t",
+			source.nextCalls, source.releaseCalls, iterator.pendingRowOwner == source)
+	}
+
+	if _, ok, retryErr := iterator.Next(NewEvaluationContext()); ok || retryErr != nil {
+		t.Fatalf("retry Next() = (ok=%v, err=%v), want clean EOF", ok, retryErr)
+	}
+	if source.nextCalls != 2 || source.releaseCalls != 2 || iterator.pendingRowOwner != nil {
+		t.Fatalf("after retry: source Next/release=%d/%d, owner retained=%t; want 2/2/false",
+			source.nextCalls, source.releaseCalls, iterator.pendingRowOwner == source)
+	}
+}
