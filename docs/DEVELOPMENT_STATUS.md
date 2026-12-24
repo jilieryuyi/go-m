@@ -3515,3 +3515,5 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - New parsing reads indexed list items directly. Temporary requested-name storage and lookup workspace are tracked by a refundable reservation and released before the output schema reservation is retained by the lazy table. This lets the supplied 231-byte context retain only the 96-byte two-column schema while leaving row-budget retry behavior unchanged.
 - Reused the existing regression in runtime/table_select_columns_test.go; no new test file. Focused test and Runtime package tests not executed in this GitHub-only session; no pass claimed. CI ignored.
 - Implementation commit: 0a59257905ff9877fafab8df7f52eeba32db0e42; verification pending.
+
+- Follow-up test audit: fixed the existing retry test's field assertion to compare each value with its own expected map entry; previously the id field was incorrectly compared to the label payload. Commit: 80881b28a8199ae03e50aef5827e77053e371e4c.
