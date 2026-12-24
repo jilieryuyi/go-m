@@ -6,16 +6,50 @@ import (
 	"github.com/jilieryuyi/go-m/semantic"
 )
 
+
+// tableSelectColumnNamesArgument reads a known or generated column-name list
+// without ListWithContext's full []Value materialization. The caller owns the
+// temporary name-slice reservation and releases it after schema construction.
+func tableSelectColumnNamesArgument(value Value, context *EvaluationContext, scratch *retainedByteReservation) ([]string, error) {
+	if context == nil { context = NewEvaluationContext() }
+	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if value.Kind() == KindText {
+		name, _ := value.Text()
+		if err := scratch.Reserve(48); err != nil { return nil, fmt.Errorf("Table.SelectColumns column names: %w", err) }
+		return []string{name}, nil
+	}
+	if value.Kind() != KindList { return nil, fmt.Errorf("Table.SelectColumns columns: %w", ErrTypeMismatch) }
+	length, err := value.ListLengthWithContext(context)
+	if err != nil { return nil, fmt.Errorf("Table.SelectColumns columns: %w", err) }
+	if length > int64(int(^uint(0)>>1)) { return nil, ErrListTooLarge }
+	if length > int64(^uint64(0)>>1)/48 { return nil, fmt.Errorf("Table.SelectColumns column-name storage overflow") }
+	if err := scratch.Reserve(length * 48); err != nil { return nil, fmt.Errorf("Table.SelectColumns column names: %w", err) }
+	names := make([]string, int(length))
+	for i := int64(0); i < length; i++ {
+		item, itemErr := value.ListItem(context, i)
+		if itemErr != nil { return nil, fmt.Errorf("Table.SelectColumns column %d: %w", i, itemErr) }
+		name, ok := item.Text()
+		if !ok { return nil, fmt.Errorf("Table.SelectColumns column %d must be text", i) }
+		names[int(i)] = name
+	}
+	return names, nil
+}
+
 // tableSelectColumns implements Table.SelectColumns with MissingField semantics.
 // It preserves the requested order and keeps row production lazy.
-func tableSelectColumns(args []Value, ctx *EvaluationContext) (Value, error) {
+func tableSelectColumns(args []Value, ctx *EvaluationContext) (resultValue Value, resultErr error) {
 	if len(args) < 2 || args[0].Kind() != KindTable {
 		return Value{}, fmt.Errorf("Table.SelectColumns: %w", ErrTypeMismatch)
 	}
 	table := args[0].table
 	if table == nil { return Value{}, fmt.Errorf("Table.SelectColumns: %w", ErrTypeMismatch) }
 	if ctx == nil { ctx = NewEvaluationContext() }
-	requested, err := tableColumnNamesArgument(args[1], ctx, "Table.SelectColumns")
+	// Argument decoding and the lookup maps below are construction-only
+	// scratch. Keep their charges in a refundable token so a low-budget
+	// evaluation context retains only the published output schema.
+	scratch := newRetainedByteReservation(ctx)
+	defer releaseReservationAndInvalidate(scratch, "Table.SelectColumns scratch cleanup", &resultErr, func() { resultValue = Value{} })
+	requested, err := tableSelectColumnNamesArgument(args[1], ctx, scratch)
 	if err != nil {
 		return Value{}, fmt.Errorf("Table.SelectColumns columns: %w", err)
 	}
@@ -27,8 +61,12 @@ func tableSelectColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 		}
 	}
 
-	if err := reserveTableColumnWorkspace(ctx, "Table.SelectColumns", int64(len(table.columns)), 64, int64(len(requested)), 64); err != nil {
-		return Value{}, err
+	workspaceItems := int64(len(table.columns)) + int64(len(requested))
+	if workspaceItems < 0 || workspaceItems > int64(^uint64(0)>>1)/32 {
+		return Value{}, fmt.Errorf("Table.SelectColumns workspace size overflow")
+	}
+	if err := scratch.Reserve(workspaceItems * 32); err != nil {
+		return Value{}, fmt.Errorf("Table.SelectColumns workspace: %w", err)
 	}
 	sourceColumns := make(map[string]TableColumn, len(table.columns))
 	for _, column := range table.columns {
@@ -62,6 +100,11 @@ func tableSelectColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 		outputNames = append(outputNames, name)
 	}
 
+	// No temporary request slice or lookup map survives construction.
+	// Refund scratch before retaining the immutable result schema.
+	if err := scratch.Release(); err != nil {
+		return Value{}, fmt.Errorf("Table.SelectColumns scratch release: %w", err)
+	}
 	if err := reserveLazyProjectionSchema(ctx, len(outputColumns), "Table.SelectColumns"); err != nil {
 		return Value{}, err
 	}
