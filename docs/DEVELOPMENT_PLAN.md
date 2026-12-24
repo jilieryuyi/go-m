@@ -7292,3 +7292,5 @@
 - [ ] Run `TestGroupDistinctSortCompositionReleasesEachTemporaryWorkingSet`, Distinct sparse-row preservation tests, the Distinct budget suite, `go test ./runtime -count=1`, and `go test ./... -json -timeout=300s` locally against exact main. CI is ignored.
 - [ ] Continue resolving `TestLazyColumnAdaptersReleaseTemporaryInputSnapshot`: its expected source-validation charges conflict with the separate requirement that context-aware RenameColumns leave a generic lazy source unopened. Trace a principled source/adapter ownership contract before changing either behavior.
 - Status: source-level fix 1/1; local focused verification 0/1; Runtime package 0/1; full suite 0/1. No local Go tests were run or claimed passing. Commit: `bc98432c74f3269fc929c87ef451ac1d65d4cccd`.
+
+- Follow-up hardening: choose the sparse-row adoption path based only on rows actually retained by Distinct. A sparse duplicate filtered out by the index no longer forces otherwise complete output rows onto the under-accounted adoption path. Commit: `8b3c2d5ad9dc72cc34ffef96f445146186406eb5`.
