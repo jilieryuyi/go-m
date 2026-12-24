@@ -1,3 +1,14 @@
+### P10-3256 NestedJoin 复合 comparer Inner 语义隔离验证 (2026-12-25)
+
+- [x] 核对 `runtime/stdlib.go`：`Table.NestedJoin` 声明参数顺序为 table1/key1/table2/key2/newColumnName/joinKind/keyEqualityComparers，JoinKind 从 `a[5]` 读取、comparer 从 `a[6]` 读取；`JoinKind.Inner` 在标准库模块中绑定为 `NumberFromInt64(int64(JoinKindInner))`。
+- [x] 核对 `runtime/table.go`：`JoinKindInner == 0`，底层 NestedJoin 对 Inner 只纳入存在匹配的左行。当前静态证据不足以认定 JoinKind 参数映射错误。
+- [x] 在现有 `runtime/table_nested_join_zero_row_schema_test.go` 增加 `TestStandardLibraryNestedJoinCompositeComparerInnerExcludesUnmatchedLeftRows`，直接检查 NestedJoin 的外层 RowCount，隔离 ExpandTableColumn 对结果的影响；没有新建测试文件。
+- [ ] 运行新隔离测试及原复合 comparer 测试；若 RowCount 为 2，进一步检查 evaluator 对 `JoinKind.Inner` 参数实际传值和 comparer 回调返回值；若为 1，则检查 ExpandTableColumn / ToRows 管线是否意外生成未匹配行。
+- [ ] 追踪 Nested List 额外 40 bytes。已确认 `ListIterator` 的 generator 读取走 `listItemWithContextMode(..., traversal=true)`，不会对 generator cache 申请预算；因此当前不应将 40 bytes 归因于 generator cache。下一步检查嵌套 iterator 的 row reservation 是否通过 ExpandList/ExpandTable ownership chain 完整释放。
+- [ ] 对照测试的 72-byte 输出行计费，给所有实际持有 row token 的迭代器添加/使用 owner 诊断，并在同一测试文件中验证 Next/EOF/early Close 三个路径。
+- [ ] 运行两个 NestedJoin 专项、两项 Nested List 专项、Runtime 和全量 Go 测试；忽略 CI 结果。本轮未运行本地 Go 测试。
+- Status: 3/6 checkpoints complete (50%); 已增加隔离测试，JoinKind 参数映射尚未复现/证实，40-byte 资源 owner 仍待定位。
+
 ### P10-3255 NestedJoin Inner 参数传递与 Nested List 40-byte 残留追踪 (2026-12-25)
 
 - [x] 核对最新 main 的 `runtime/table_nested_join_zero_row_schema_test.go`：复合 comparer 用例已经显式传入 `JoinKind.Inner`，不是旧版本的 null/default joinKind；不再把该失败归因于测试断言与参数不一致。
