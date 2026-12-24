@@ -3750,3 +3750,10 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Corrected `TestTableAccumulatorSliceAddressRangeRejectsMultiplicationOverflow` to use element size 3 instead of 2. On 64-bit systems, `MaxInt * 2 == MaxUintptr - 1`, so with start address 1 the product and end address are both representable; the previous fixture did not actually overflow. `MaxInt * 3` reliably exceeds `uintptr` on both 32-bit and 64-bit architectures. Production overflow checks remain unchanged; the separate addition-overflow test remains intact.
 - Test-only commit: acb38cd1d01796418f713d47e8435664c6fce5cc. Reused `runtime/table_group_accumulator_ownership_test.go`; no new test file and no weakened assertion.
 - Targeted multiplication-overflow test and neighboring address-range tests were not executed in this GitHub-only session. Fix committed, verification pending. CI ignored.
+
+
+## 2026-12-24 — P10-3096 enforce typed AddColumn generator contract
+
+- Added explicit output-type validation to the `Table.AddColumnTypedLazy` generator boundary in `runtime/table_iterator.go`. Every generated value is checked against the declared `semantic.Type` before the output record is assembled; nullable types accept `NullValue`, while non-nullable primitive types reject it with `ErrTypeMismatch`. This makes the API contract explicit at the point the generated value is produced rather than relying solely on downstream row normalization.
+- Production commit: 407a2a60a5cfba6210bfabef9b9216dbf127943d. Reused existing `runtime/table_add_column_test.go`; no new test file and no assertion weakening.
+- Targeted `TestTableAddColumnNullableTypeAcceptsNullAndRejectsNonNullableType`, related typed AddColumn tests and runtime package tests were not executed in this GitHub-only session. Fix committed, verification pending. CI ignored.
