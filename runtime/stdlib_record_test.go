@@ -596,7 +596,10 @@ func TestRecordReorderFieldsReservesWorkspaceBeforeAllocation(t *testing.T) {
 	})
 	args := []Value{record, ListValue(TextValue("a"))}
 
-	limited := NewEvaluationContextWithLimits(nil, 10, 223)
+	// The eager request list must first be materialized (384 bytes), after
+	// the 32-byte lazy field snapshot. The combined reorder index/workspace
+	// then reserves another 192 bytes before allocating its maps and slices.
+	limited := NewEvaluationContextWithLimits(nil, 10, 607)
 	if _, err := reorderRecordFields(args, limited); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("one-byte-short reorder error = %v, want byte limit", err)
 	}
@@ -604,13 +607,13 @@ func TestRecordReorderFieldsReservesWorkspaceBeforeAllocation(t *testing.T) {
 		t.Fatalf("rejected reorder consumed %d bytes, want only the completed field snapshot reservation 32", got)
 	}
 
-	allowed := NewEvaluationContextWithLimits(nil, 10, 224)
+	allowed := NewEvaluationContextWithLimits(nil, 10, 608)
 	result, err := reorderRecordFields(args, allowed)
 	if err != nil {
 		t.Fatalf("exact-budget reorder: %v", err)
 	}
-	if got := allowed.BytesConsumed(); got != 224 {
-		t.Fatalf("exact-budget reorder consumed %d bytes, want 224", got)
+	if got := allowed.BytesConsumed(); got != 608 {
+		t.Fatalf("exact-budget reorder consumed %d bytes, want 608", got)
 	}
 	if got, found, fieldErr := result.FieldWithContext("a", NewEvaluationContext()); fieldErr != nil || !found || got.String() != "1" {
 		t.Fatalf("reordered field = %v found=%v err=%v", got, found, fieldErr)

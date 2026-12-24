@@ -5864,3 +5864,11 @@
 - [x] Keep the deterministic differential test grouped in `runtime/stdlib_record_reorder_fields_property_test.go`; no new test file.
 - [ ] Run focused ReorderFields and record shape tests, then Runtime package tests. Ignore CI results.
 - Status: diagnosis 1/1 (100%); representation fix 1/1 (100%); verification 0/2. No local Go execution is available in this GitHub editing session; no test pass claimed.
+
+
+## P10-3041 — ReorderFields exact workspace budget oracle (2026-12-24)
+
+- [x] Trace the stale 224-byte expectation: the request list's eager-to-owned text snapshot reserves 384 bytes after the 32-byte field-thunk snapshot, before ReorderFields reserves its 192-byte combined index/workspace.
+- [x] Update the existing focused test's one-byte-short and exact-budget limits to 607/608 bytes, preserving the assertion that a rejected workspace reservation does not partially charge it.
+- [ ] Run the focused ReorderFields workspace and differential tests. Ignore CI results.
+- Status: diagnosis 1/1 (100%); test oracle update 1/1 (100%); verification 0/1. No local Go execution is available in this GitHub editing session; no pass claimed.

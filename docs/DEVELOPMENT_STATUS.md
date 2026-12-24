@@ -3477,3 +3477,10 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Changed the constructor to allocate/copy the field slice, preserving a non-nil empty lazy backing. No ReorderFields ordering or missing-field behavior changed; no new test file.
 - Focused and Runtime package tests were not run in this GitHub-only session; CI ignored and no pass claimed.
 - P10-3040 progress: diagnosis 1/1; fix 1/1; verification 0/2.
+
+
+## P10-3041 — 2026-12-24 ReorderFields workspace budget oracle
+
+- The 224-byte test budget omitted the 384-byte request-list snapshot performed by `textList`. The operation's total successful accounting is 32 bytes for the lazy field snapshot + 384 bytes for the request list + 192 bytes for the combined index/workspace = 608 bytes.
+- Updated the existing test to assert atomic rejection at 607 bytes and exact-budget success at 608 bytes. Production behavior is unchanged; no new test file.
+- Focused verification remains pending; CI ignored.

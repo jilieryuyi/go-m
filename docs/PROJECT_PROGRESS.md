@@ -2087,3 +2087,9 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Fixed the empty lazy-record representation so zero-field results retain a non-nil lazy backing slice and remain distinguishable from non-lazy records.
 - Verification pending; CI ignored.
 - P10-3040: implementation 2/2 (100%); verification 0/2.
+
+
+## 2026-12-24 — P10-3041 ReorderFields budget oracle
+
+- Corrected the ReorderFields workspace test's accounting to include request-list snapshot storage, making the exact successful total 608 bytes and the atomic one-byte-short boundary 607 bytes.
+- Verification pending; CI ignored.
