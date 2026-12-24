@@ -60,7 +60,12 @@ func TestTablePlanDescribesProjectionAndFusedFilters(t *testing.T) {
 	if len(sourceNode.OutputColumns) != 2 || sourceNode.OutputColumns[0] != "id" || sourceNode.OutputColumns[1] != "name" {
 		t.Fatalf("source schema = %#v", sourceNode.OutputColumns)
 	}
-	if got := filtered.Explain(); got != "Filter (predicates=2) [id]\n  Project (columns=id) [id]\n    LazySource (repeatable iterator factory) [id, name]" {
+	if len(projectNode.ColumnLineage) != 1 ||
+		projectNode.ColumnLineage[0].OutputName != "id" ||
+		projectNode.ColumnLineage[0].SourceName != "id" {
+		t.Fatalf("projection column lineage = %#v", projectNode.ColumnLineage)
+	}
+	if got := filtered.Explain(); got != "Filter (predicates=2) [id]\n  Project (columns=id) [id] {lineage: id<-id}\n    LazySource (repeatable iterator factory) [id, name]" {
 		t.Fatalf("unexpected Explain output:\n%s", got)
 	}
 }
