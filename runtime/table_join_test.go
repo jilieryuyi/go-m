@@ -676,9 +676,10 @@ func TestTableJoinCompositeKeysMatchDeterministicNestedLoopOracle(t *testing.T) 
 				leftPairs = append(leftPairs, pair)
 				rightPairs = append(rightPairs, pair)
 			}
-		}
-		for li, matched := range leftMatched {
-			if !matched {
+			// LeftOuter preserves left input order. An unmatched left row
+			// belongs immediately after that row's (empty) match sequence,
+			// not in a tail after all matched rows.
+			if !leftMatched[li] {
 				pair := expectedPair{left: li, right: -1}
 				leftPairs = append(leftPairs, pair)
 				leftAntiPairs = append(leftAntiPairs, pair)
