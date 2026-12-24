@@ -3816,3 +3816,11 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Updated `runtime/stdlib_table_schema.go`: known concrete input lists now reserve the exact Value-slot snapshot charge before copying; list views/generated lists retain the context-aware materialization path. Output sizing and reservation still happen before allocating the result slice.
 - Production commit: `99d5a0af03f08a8ba620ab0ce95d1d15be725697`. Plan commit: `0bd920c349eb51d663d29173eb2cd3486e2f9d45`.
 - Local Go tests, gofmt, vet and race checks were not run in this GitHub-only editing session. Verification pending (0/4); no pass claimed. CI ignored as requested.
+
+
+## 2026-12-24 — P10-3103 Table.Combine EOF cleanup retry sequencing
+
+- `TestTableCombineEOFCleanupRetryDoesNotBecomeTerminalError` exposed an implicit second child Close during EOF handling: after the first failure, the EOF path called the parent `Close()`, consuming the caller's expected next retry.
+- Updated `runtime/table_combine.go`: EOF cleanup failure now marks the iterator logically closed, retains the pending child handle and diagnostic, releases table/schema references, and returns without retrying. Each subsequent explicit Close performs one attempt; a later success clears the pending diagnostic.
+- Production commit: `ac868a7c80a69e3eb4a0042806428b01af800f66`. Plan commit: `47e82e5e9c89a8eac16b8afee31429ce784532cc`.
+- Local Go tests, gofmt, vet and race checks were not run in this GitHub-only editing session. Verification pending (0/4); no pass claimed. CI ignored as requested.
