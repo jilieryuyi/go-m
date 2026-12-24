@@ -143,7 +143,8 @@ func TestClosingOneDynamicListCursorDoesNotCancelAnother(t *testing.T) {
 	var calls atomic.Int32
 	generator := &listGeneratorData{}
 	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
-		if index == 0 && calls.Add(1) == 1 {
+		call := calls.Add(1)
+		if index == 0 && call == 1 {
 			close(started)
 			<-release
 		}
