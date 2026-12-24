@@ -3499,3 +3499,11 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Verified current `main` contains typed `Value.Text()` assertions for the Right Anti and right-tail Join-kind cases (`right-semi`, `right-outer`, `full-outer`). The reported run started before the fix commit, so it is stale evidence and does not establish a remaining failure on current HEAD.
 - No production behavior change or new test file is needed. Focused rerun, Runtime package tests, gofmt, vet, race and fuzz were not executed in this GitHub-only session; no pass is claimed. CI ignored as requested.
 - Main before this documentation reconciliation: `4a622a41ba685414defc10802d334f1450d074cc`; plan reconciliation commit: `996b3641002d21c019fcbf2c486d3135fd526bc9`. P10-3052 implementation/test correction is complete; execution verification remains pending.
+
+
+## 2026-12-24 — P10-3053 WAL rotation descriptor cleanup
+
+- Fixed a real Windows resource leak in RotateFileResourceRecoveryTaskConsumerWALV1: validation failures (including corrupt active frame decoding) returned without closing the opened active WAL descriptor, causing testing.TempDir cleanup to fail with a sharing violation.
+- Added one idempotent close helper and deferred fallback close for all exit paths. The normal seal path uses the same helper; close errors are preserved and a result is withheld if deferred cleanup fails. The corrupt active file remains authoritative and is not published/removed.
+- No new test file; existing runtime/resource_scheduler_consumer_coordination_wal_rotation_v1_test.go coverage is reused. Focused and Runtime package Go tests were not run in this GitHub-only session; no pass claimed. CI ignored.
+- Implementation commit: ebd1aa1a2b11fdb7693cee5b18911b3e49626210; verification pending.
