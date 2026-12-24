@@ -3538,3 +3538,10 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Removed the structural validation that rejected empty strings inside edge `SourcePath`. These are opaque selector segments; an empty segment is a valid value and differs from a missing/empty path. The existing length-prefixed `lineageSourcePathKey` distinguishes and preserves it without ambiguity.
 - Kept all unrelated graph validation intact: edge endpoints, input indexes, duplicate edges and cycle detection. Reused the regression in `runtime/table_lineage_graph_query_options_test.go`; no new test file or weakened assertion.
 - Focused/adjacent/Runtime Go tests were not executed in this GitHub-only session; no pass claimed. CI ignored. Implementation commit: ad83e5df956b5fea0ac5d1848b52ed12dcc209c9.
+
+
+## 2026-12-24 — P10-3058 Distinct comparer result-type test fixture
+
+- Fixed `TestStandardLibraryDistinctComparerMustReturnLogical`: its original one-row table never invokes a comparer because there is no earlier row to compare against. Changed the fixture to two distinct rows so materialization reaches the callback and observes its invalid numeric result.
+- Production behavior remains strict: `invokeTableDistinctComparer` already rejects any comparer result for which `Value.Logical()` is false. No production code changed, no assertion weakened, and no new test file added.
+- Focused/adjacent/Runtime Go tests were not executed in this GitHub-only session; no pass claimed. CI ignored. Test commit: 52d6cea9b023e59651f86a9378cc225f75a818aa.
