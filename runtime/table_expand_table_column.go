@@ -185,6 +185,11 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 			// covers each later copy of those fields.
 			if it.pendingOuterOwner != nil {
 				if releaseErr := releaseOwnedTableIteratorRow(it.pendingOuterOwner); releaseErr != nil {
+					// The nested cursor has already advanced. Restore the consumed
+					// nested row so a retry can rebuild this exact output after
+					// the outer reservation refund succeeds.
+					it.pendingNestedRow = nestedRow
+					it.hasPendingNestedRow = true
 					return Value{}, false, fmt.Errorf("outer row reservation release: %w", releaseErr)
 				}
 				it.pendingOuterOwner = nil
