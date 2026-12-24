@@ -2241,3 +2241,12 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [x] Added `TestTableBufferDelayedCloseRetriesPendingChildCleanup` to the existing `runtime/stdlib_table_buffer_delayed_test.go`, covering failed first Close, retained ownership, successful retry, and idempotent repeated Close.
 - [ ] Run the focused delayed Buffer cleanup test and the non-CI runtime suite on exact `main`. Local Go execution remains unavailable in this GitHub-only session; CI is ignored.
 - Status: source and colocated regression committed; runtime verification pending.
+
+
+### P10-3197 — preserve ExpandTableColumn pending row owners (2026-12-25)
+
+- [x] Found a double-cleanup ordering defect in `expandTableColumnIterator.Close`: its first-close block attempted to release pending nested/source/outer row owners, ignored all three errors, and nulled every handle. The later independent cleanup loop therefore had no owners left to retry.
+- [x] Removed the eager ignored releases. The existing independent cleanup loop now owns the only release attempt, clears each handle only after a successful refund, and keeps failed owners reachable for a later Close.
+- [x] Added `TestExpandCloseRetainsEachPendingRowOwnerUntilRefundSucceeds` to the existing `runtime/table_expand_table_column_pending_close_test.go`. It injects one failing refund while verifying the other two owners are released independently, then retries only the failed owner and checks idempotency.
+- [ ] Run the focused Expand pending-row-owner cleanup test, related Expand lifecycle tests, and the non-CI Go suite on exact `main`. Runtime execution is unavailable in this GitHub-only session; CI is ignored.
+- Status: source fix and colocated regression committed; runtime verification pending.
