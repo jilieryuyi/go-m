@@ -6151,3 +6151,12 @@
 - [x] Reuse the existing `runtime/table_join_reservation_close_retry_test.go`; no new test file and no relaxed assertions. Commit: d312a006f07c6c54bae7ce0b158cbb8a708922bf.
 - [ ] Run the reported test, adjacent Join reservation-close retry tests, and Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); fixture correction 1/1 (100%); Go verification 0/3. This GitHub-only session did not execute Go tests, gofmt, vet, or race checks; no local pass is claimed.
+
+
+## P10-3072 — Stabilize Join hash-index admission regression fixture (2026-12-24)
+
+- [x] Trace the unexpected successful `Next` to the cost-based strategy chooser selecting nested-loop for the one-row fixture. Nested-loop correctly bypasses hash-index reservation, so the test was no longer exercising the behavior named in its title.
+- [x] Change only `TestStreamJoinCloseAfterTransientIndexAdmissionFailureReleasesBuildSnapshot` to use `JoinLazyWithPhysicalPlan` with an explicit executable right-build hash strategy. This keeps the 88-byte build snapshot within the 100-byte budget while making the 64-byte base hash-index admission fail transiently as intended.
+- [x] Keep the test in `runtime/table_join_reservation_test.go`; no new file and no production behavior change. Test commit: ee44ca784ac03080e481aac9e910c9eb6bc01b16.
+- [ ] Run the focused regression, adjacent hash-index admission/retry and build-snapshot cleanup tests, then Runtime package tests. CI ignored.
+- Status: diagnosis 1/1 (100%); fixture correction 1/1 (100%); Go verification 0/3. GitHub-only editing session; Go tests, gofmt, vet, and race checks were not executed and no pass is claimed.
