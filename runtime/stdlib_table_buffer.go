@@ -236,7 +236,7 @@ func (it *delayedBufferIterator) closeLocked() error {
 	// needs that state (and its retained snapshot reservation) reachable.
 	it.state = nil
 	attemptErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
-	return cacheTableIteratorResult(&it.closedResultErr, joinTableIteratorCloseErrors(it.closeErr, attemptErr))
+	return joinTableIteratorCloseErrors(it.closeErr, attemptErr)
 }
 
 // tableIteratorCleanupPending keeps this wrapper attached to an outer owner
