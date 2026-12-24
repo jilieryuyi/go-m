@@ -2,8 +2,10 @@ package runtime
 
 import (
 	"errors"
+	goruntime "runtime"
 	"sync"
 	"testing"
+	"time"
 )
 
 type transformRowsReadCloseIterator struct {
@@ -163,6 +165,26 @@ func TestTransformRowsRetriesPendingSourceCloseAfterTerminalPublication(t *testi
 }
 
 
+func waitForTransformRowsGeneratorWaiters(t *testing.T, value Value, want int) {
+	t.Helper()
+	if value.listGenerator == nil {
+		t.Fatal("expected list generator")
+	}
+	deadline := time.Now().Add(time.Second)
+	for {
+		value.listGenerator.mu.Lock()
+		waiters := value.listGenerator.waiters
+		value.listGenerator.mu.Unlock()
+		if waiters >= want {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("list generator waiters=%d, want at least %d", waiters, want)
+		}
+		goruntime.Gosched()
+	}
+}
+
 type concurrentRetryTransformRowsCloseIterator struct {
 	mu sync.Mutex
 	nextCalls int
@@ -237,6 +259,10 @@ func TestTransformRowsSerializesConcurrentTerminalCleanupRetries(t *testing.T) {
 		secondDone <- err
 	}()
 	<-secondStarted
+	// Ensure the second ListItem has actually joined the in-flight production
+	// before allowing the first Close attempt to finish. Otherwise the test
+	// could accidentally exercise a sequential retry depending on scheduling.
+	waitForTransformRowsGeneratorWaiters(t, result, 1)
 	close(source.releaseFirst)
 
 	firstErr := <-firstDone
