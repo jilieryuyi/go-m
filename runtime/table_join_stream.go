@@ -486,7 +486,7 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) (resultErr erro
 		if err := ctx.HostContext().Err(); err != nil {
 			return err
 		}
-		key, ok, err := tableRowKeyWithCancellationDeferral(row, it.rightKeys, ctx)
+		key, ok, err := tableRowKeyWithCallbackCompletion(row, it.rightKeys, ctx)
 		if err != nil {
 			wrapped := fmt.Errorf("Table.Join right row %d: %w", i, err)
 			if isTransientEvaluationError(err) {
@@ -1265,6 +1265,51 @@ func tableRowKeyWithCancellationDeferral(row Value, keys []string, ctx *Evaluati
 		defer restore()
 	}
 	return tableRowKey(row, keys, ctx)
+}
+
+// tableRowKeyWithCallbackCompletion commits each successfully evaluated lazy
+// build-key field before the Join observes host cancellation. The snapshot is
+// retained across a canceled index build, so retries must reuse completed
+// field thunks rather than invoking user callbacks again.
+func tableRowKeyWithCallbackCompletion(row Value, keys []string, ctx *EvaluationContext) (string, bool, error) {
+	if ctx == nil {
+		ctx = NewEvaluationContext()
+	}
+	if row.kind != KindRecord || row.lazyFields == nil {
+		return tableRowKey(row, keys, ctx)
+	}
+	var builder strings.Builder
+	builder.Grow(tableKeyBuilderInitialCapacity(len(keys)))
+	for _, name := range keys {
+		var value Value
+		found := false
+		for _, field := range row.lazyFields {
+			if field.Name != name {
+				continue
+			}
+			if field.Thunk == nil {
+				return "", false, ErrInvalidThunk
+			}
+			resolved, err := field.Thunk.ForceWithCallbackCompletion(ctx)
+			if err != nil {
+				return "", false, err
+			}
+			value = resolved
+			found = true
+			break
+		}
+		if !found {
+			return "", false, fmt.Errorf("join key %q missing from row", name)
+		}
+		ok, err := writeTableValueKey(&builder, value)
+		if err != nil {
+			return "", false, err
+		}
+		if !ok {
+			return "", false, nil
+		}
+	}
+	return builder.String(), true, nil
 }
 
 // joinFieldsWithCallbackCompletion lets a lazy field publish its own
