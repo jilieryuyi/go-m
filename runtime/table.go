@@ -2413,8 +2413,8 @@ func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][
 			return &transformTableIterator{
 				inner: inner,
 				label: "Table.RenameColumns",
-				transform: func(row Value, rowContext *EvaluationContext) (Value, error) {
-					if err := reserveLazyProjectionRow(rowContext, len(columns), "Table.RenameColumns"); err != nil { return Value{}, err }
+				transformWithWorkingSet: func(row Value, rowContext *EvaluationContext, workingSet *tableWorkingSet) (Value, error) {
+					if err := reserveLazyProjectionRowInWorkingSet(workingSet, len(columns), "Table.RenameColumns"); err != nil { return Value{}, err }
 					// Renaming is a pure label substitution: a deferred row keeps its
 					// thunks so fields the caller never asked for stay unevaluated,
 					// and an omitted optional column stays absent instead of becoming
