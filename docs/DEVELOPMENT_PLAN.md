@@ -5979,3 +5979,12 @@
 
 - The supplied `TestRightTailJoinKindsReleaseRowsAndSnapshot` output predates commit `5591bdb9bcc3094a5a50e33382bd51448459d84b`. Current `main` already uses `Value.Text()` for the payload assertions in both the Right Anti and right-tail Join-kind cases, including `right-semi`, `right-outer`, and `full-outer`.
 - The earlier failing run is stale evidence, not validation of the fix. Rerun the focused test on current HEAD when a Go execution environment is available; focused/package verification remains pending.
+
+
+## P10-3053 — WAL rotation closes active descriptor on validation rejection (2026-12-24)
+
+- [x] Diagnose the Windows TempDir cleanup failure: RotateFileResourceRecoveryTaskConsumerWALV1 opened the authoritative active WAL and returned directly on decode/validation failures without closing the descriptor. The corrupt-stream path therefore left active-1.wal open until process exit.
+- [x] Add a single idempotent close path immediately after opening the active file and defer it across every return. Explicit successful-seal close uses the same helper, preventing a double close; close failures are joined into the returned error and suppress a success result.
+- [x] Keep the regression in the existing WAL rotation test group; no new test file and no change to manifest publication or corrupt-file preservation semantics.
+- [ ] Run TestRotateFileWALV1RejectsCorruptActiveWithoutPublishing, adjacent rotation tests, and Runtime package tests. CI ignored.
+- Status: diagnosis 1/1 (100%); implementation 1/1 (100%); focused/package verification 0/3. GitHub-only editing session; Go tests were not executed and no pass is claimed. Fix committed on main as ebd1aa1a2b11fdb7693cee5b18911b3e49626210.
