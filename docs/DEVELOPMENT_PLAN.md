@@ -6723,3 +6723,12 @@
 - [x] No production code change, no new test file, and no budget relaxation. Keep this test adjacent to the related ToRows/ToList capacity fixtures.
 - [ ] Run focused materialized/lazy ToList capacity and related conversion tests on exact main HEAD; run gofmt, vet and race checks. CI ignored.
 - Status: diagnosis 1/1 (100%); fixture correction 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3146 — Table.ToRecords does not replay completed terminal close diagnostics (2026-12-25)
+
+- [x] Diagnose `TestTableToRecordsCloseFailureIsTerminal`: the first failing Next correctly surfaced the source/close error and marked the adapter terminal, but subsequent Next called `closeIterator` even after the child had been detached. The helper then replayed its cached completed-close diagnostic as a second failure.
+- [x] Change the closed-state path in `runtime/table_iterator.go` to retry Close only while an owned child remains attached (cleanup still pending). Once cleanup is complete and the child detached, subsequent reads return terminal EOF without replaying the already-reported close error.
+- [x] Preserve retry behavior for genuinely pending child cleanup; reuse the existing lifecycle test and do not add a test file.
+- [ ] Run `TestTableToRecordsCloseFailureIsTerminal` plus adjacent ToRecords lifecycle tests on exact main HEAD; run gofmt, vet and race checks. CI ignored.
+- Status: diagnosis 1/1 (100%); production correction 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
