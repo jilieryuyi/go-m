@@ -27,10 +27,14 @@ func TestTableTransformRowsCancellationPrecedesRowBudgetFailure(t *testing.T) {
 	result, err := tableTransformRows([]Value{TableValue(table), callback}, NewEvaluationContext())
 	if err != nil { t.Fatal(err) }
 
-	// ListItem's first context check, generator entry, and post-open/post-yield
-	// checkpoints precede row-budget admission. Cancel at the next checkpoint,
-	// which is the precedence check after a failed row-budget reservation.
-	host := &p10889ThresholdContext{Context: context.Background(), cancelAt: 5}
+	// The demand crosses these host-context checkpoints before the
+	// TransformRows cancellation-precedence check after failed row admission:
+	// ListItem, generator entry, TransformRows entry, post-open, validating
+	// iterator entry, post-source-yield, row normalization, and immediately
+	// before the validating iterator's row-budget charge. Cancel at the next
+	// check so the source has yielded exactly once and budget failure races
+	// with cancellation in TransformRows itself.
+	host := &p10889ThresholdContext{Context: context.Background(), cancelAt: 9}
 	limited := NewEvaluationContextWithLimits(host, 0, 1<<20)
 	if _, err := result.ListItem(limited, 0); !errors.Is(err, context.Canceled) {
 		t.Fatalf("limited demand error=%v, want context.Canceled", err)
