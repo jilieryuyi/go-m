@@ -4342,3 +4342,10 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - `Table.ReorderColumns` now reads list items by index after reserving only the column-name vector, avoiding the oversized temporary backing-array charge from `ListWithContext`. Commit: `8a0fef781c56501546dd0727bcc03dc3d80a77f5`.
 - ReverseRowsLazy now detects known exhaustion in slice-backed iterator chains after consuming the final row and avoids a redundant EOF read that would recreate a schema cache after the reverse buffer consumes the full budget. A follow-up guard prevents this shortcut from bypassing terminal/close errors or pending rows/results and deferred child cleanup. Commits: `fcaa080331418f088cee600458966314a3bfa8ed`, `3909b8a09020b4b0a3e919c27b46574954d619f2`.
 - Verification: not run locally. Focused tests 0/3, runtime package 0/1, full suite 0/1. CI ignored.
+
+
+### P10-3204 — lazy RenameColumns snapshot ownership (2026-12-25)
+
+- Iterator-backed `RenameColumnsWithContext` now materializes the input after admitting its schema, releases the initial schema staging token, applies the eager rename implementation, and releases the temporary input snapshot reservation. The output therefore retains its normalized row-validation charges, consistent with the eager snapshot adapter contract. Commit: `b632a9e722c631ff4aa3f0f9d1478d3e9b8efdf1`.
+- The latest supplied SelectColumns and ReorderColumns diagnostics need reproduction against the current `main`: current SelectColumns already materializes before projecting, and current ReorderColumns reads known-length lists by indexed access rather than full ListWithContext materialization.
+- Verification: not run locally. Focused tests 0/3, runtime package 0/1, full suite 0/1. CI ignored.
