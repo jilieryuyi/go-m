@@ -4326,3 +4326,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Existing `TestLazyRenameColumnsRetriesPendingRowAfterByteBudgetFailure` exercises the retained-byte expectation; no new test file was added.
 - Commit: `1f83e203c6bef01e1f243faeb00b94e1fa9821b4`.
 - Verification has not been run locally: focused tests 0/3, runtime package 0/1, full suite 0/1. CI ignored.
+
+
+### P10-3202 — remaining retry-budget regressions (2026-12-25)
+
+- Fixed negative-estimate slice growth to advance one more geometric capacity step whenever possible, while keeping the existing no-growth behavior and saturated byte estimate. Commit `cd3f1fd3c2eb69d1903f85999e56ff75b005e167`.
+- ReverseRowsLazy now reads a source row before admitting its retained slot, refunds the source row reservation and nested transient schema caches, then reserves the reverse-buffer slot. A row whose slot cannot be admitted remains pending for a fresh-context retry. Commit `9b22459721cb789294e3716148929275af4b3b4a`.
+- A validating iterator now releases nested transient caches when its own schema-index reservation fails, preventing a retryable schema-budget error from leaving the child cache charged. Commit `8f5978a373b7dc4c20554d372071d7a9892e9c51`.
+- Verification: not run locally. Focused tests 0/3, runtime package 0/1, full suite 0/1. CI ignored.
