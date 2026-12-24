@@ -7914,3 +7914,12 @@
 - [x] 在既有 `runtime/table_expand_table_column_lifecycle_followup_test.go` 增加 nested EOF 后首次 outer-owner refund 失败、第二次成功的回归，断言退款成功前 outer.Next 调用数为 0，nested Close 只调用一次。
 - [ ] 本地执行 P10-3261/3262 两个 focused regressions、ExpandTable lifecycle/Close retry 专项、`go test ./runtime` 和完整非 CI Go 测试；CI 忽略。
 - Status: 静态修改和回归已提交；本地 gofmt/Go 测试未执行，不报告通过。
+
+
+### P10-3263 ExpandTable nested-row owner refund checkpoint (2026-12-25)
+
+- [x] 修复输出记录构造成功后，先清空 `pendingNestedRow/hasPendingNestedRow` 再退款 `pendingNestedOwner` 的顺序错误。退款失败时 nested cursor 已经前进，原逻辑会丢失当前 nested row，重试时跳过该输出。
+- [x] 调整为先释放 nested row owner；只有退款成功才清空 pending nested row。失败时保留 row 快照和 owner，下一次 Next 重建同一输出行。
+- [x] 在既有 `runtime/table_expand_table_column_lifecycle_followup_test.go` 增加首轮退款失败、第二轮成功的回归，断言失败后 row/owner 保留，重试返回原 nested 值且 owner 最终释放。未新增测试文件。
+- [ ] 本地执行 P10-3261/3262/3263 focused regressions、ExpandTable 生命周期与 Close 重试专项、`go test ./runtime` 和完整非 CI Go 测试。CI 忽略。
+- Status: 代码和测试已提交；本地 gofmt/Go 测试未执行，不声称通过。

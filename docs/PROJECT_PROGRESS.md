@@ -2340,3 +2340,11 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - outer cursor 读取前新增 owner 退款重试门；失败保留 owner 和 pending outer value，成功后才清空并继续。
 - 在既有 ExpandTable 生命周期测试文件新增失败/重试回归，验证退款成功前 outer.Next 为 0 次、nested Close 仅一次；未新增测试文件。
 - 本地 gofmt/Go 测试未执行，不报告通过；CI 忽略。
+
+
+### P10-3263 — ExpandTable nested row owner 退款 checkpoint（2026-12-25）
+
+- 修复构造输出记录后先清空 `pendingNestedRow`、再释放 `pendingNestedOwner` 的顺序问题；退款失败会导致 nested cursor 已前进但待输出行丢失。
+- 改为先退款，成功后才清空 pending row；失败保留 row 快照和 owner，后续 Next 重试同一输出。
+- 在既有 ExpandTable 生命周期测试文件增加退款失败/重试回归，验证原 nested 值不丢失、owner 最终释放；未新增测试文件。
+- 本地 gofmt/Go 测试未执行，不报告通过；CI 忽略。

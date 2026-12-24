@@ -588,3 +588,54 @@ func TestExpandTableColumnRetriesOuterOwnerAfterNestedEOFBeforeAdvancing(t *test
 		t.Fatalf("nested Close calls=%d, want exactly once", nested.closeCalls)
 	}
 }
+
+
+func TestExpandTableColumnRetainsNestedRowWhenReservationRefundFails(t *testing.T) {
+	releaseErr := errors.New("nested row reservation refund failed")
+	owner := &expandTableReleaseRetryIterator{
+		row: mustRecord(t, RecordField{Name: "value", Value: TextValue("nested-value")}),
+		releaseErr: releaseErr,
+	}
+	iterator := &expandTableColumnIterator{
+		column: "nested",
+		fields: []string{"value"},
+		outputNames: []string{"expanded"},
+		outerColumnCount: 2,
+		pendingOuter: mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(7)},
+			RecordField{Name: "nested", Value: NullValue()},
+		),
+		pendingNestedRow: owner.row,
+		pendingNestedOwner: owner,
+		hasPendingNestedRow: true,
+	}
+
+	_, ok, err := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(err, releaseErr) {
+		t.Fatalf("first Next = (ok=%v, err=%v), want nested-owner refund failure", ok, err)
+	}
+	if !iterator.hasPendingNestedRow || iterator.pendingNestedOwner == nil {
+		t.Fatal("failed nested-row refund discarded the pending row or owner")
+	}
+	if got := iterator.pendingNestedRow; got.Kind() != KindRecord {
+		t.Fatalf("pending nested row kind=%v, want record", got.Kind())
+	}
+	if owner.releaseCalls != 1 {
+		t.Fatalf("nested owner release calls=%d, want 1", owner.releaseCalls)
+	}
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%v, err=%v), want retained output row", ok, err)
+	}
+	expanded, found, err := row.Field("expanded")
+	if err != nil || !found || expanded.String() != "nested-value" {
+		t.Fatalf("retry output field=(%v, found=%v, err=%v), want nested-value", expanded, found, err)
+	}
+	if iterator.hasPendingNestedRow || iterator.pendingNestedOwner != nil {
+		t.Fatal("successful retry retained nested row or owner")
+	}
+	if owner.releaseCalls != 2 {
+		t.Fatalf("nested owner release calls=%d, want 2", owner.releaseCalls)
+	}
+}

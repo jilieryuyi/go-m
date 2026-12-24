@@ -191,14 +191,17 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 			row, rowErr := RecordValue(out...)
 			if rowErr != nil { return Value{}, false, it.finish(rowErr) }
 			if err := ctx.HostContext().Err(); err != nil { return Value{}, false, err }
-			it.pendingNestedRow = Value{}
-			it.hasPendingNestedRow = false
+			// The nested cursor has already advanced to this row. Keep both the
+			// row snapshot and its owner attached until the reservation refund
+			// succeeds, so a failed refund retries this exact output row.
 			if it.pendingNestedOwner != nil {
 				if releaseErr := releaseOwnedTableIteratorRow(it.pendingNestedOwner); releaseErr != nil {
 					return Value{}, false, fmt.Errorf("nested row reservation release: %w", releaseErr)
 				}
 				it.pendingNestedOwner = nil
 			}
+			it.pendingNestedRow = Value{}
+			it.hasPendingNestedRow = false
 			// The output row is detached from both input rows. Keep the
 			// immutable outer snapshot for subsequent nested rows, but release
 			// its upstream published-row reservation after the first output
