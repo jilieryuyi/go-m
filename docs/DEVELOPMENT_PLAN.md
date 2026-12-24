@@ -67,16 +67,16 @@
 - [ ] 运行两个 NestedJoin 专项、两项 Nested List 专项、Runtime 和全量 Go 测试；忽略 CI 结果。本轮未运行本地 Go 测试。
 - Status: 3/6 checkpoints complete (50%); 已增加隔离测试，JoinKind 参数映射尚未复现/证实，40-byte 资源 owner 仍待定位。
 
-### P10-3255 NestedJoin Inner 参数传递与 Nested List 40-byte 残留追踪 (2026-12-25)
+### P10-3255 NestedJoin Inner 参数传递与 Nested List reservation 断言核对 (2026-12-25)
 
-- [x] 核对最新 main 的 `runtime/table_nested_join_zero_row_schema_test.go`：复合 comparer 用例已经显式传入 `JoinKind.Inner`，不是旧版本的 null/default joinKind；不再把该失败归因于测试断言与参数不一致。
-- [x] 核对 `runtime/table.go` 的 `(*Table).NestedJoin`：Inner 分支只保留 `len(matches) > 0` 的左行；未匹配左行被排除。因此用户报告的第二行 null 嵌套值表明标准库调用层传入的 JoinKind 与表达式参数不一致，下一步应追踪标准库参数解码/位置映射，而不是修改底层 Join 的 Inner 语义。
-- [x] 核对 Nested List 当前失败特征：context-transfer 测试观察到两个外层 validating iterator 各有 128-byte schema-index reservation；最终第一 context 112 bytes，相比 caller-owned output 72 bytes 多 40 bytes。EarlyClose 同样多 40 bytes。已确认 `validatingTableIterator.Close` 会独立释放 index/pending/published token，ExpandTable/ExpandList Close 会释放各自 working set 和 owned row；尚无证据证明剩余 40 bytes 属于其中任一已检查 token。
-- [ ] 定位 `Table.NestedJoin` 的标准库包装函数，逐个核实参数索引：joinKind 是否来自第六参数、comparer list 是否来自第七参数；增加/修正既有 `runtime/table_nested_join_zero_row_schema_test.go` 回归断言，确保显式 Inner 不生成 unmatched left row。
-- [ ] 沿 `tableRecordsListState`、`listGeneratorData` 及其 retained-byte owner 路径追踪额外 40 bytes；检查 Next 成功、EOF、Close 三个边界的 reservation 创建/转移/释放，避免仅按总差额释放。
-- [ ] 在现有 `runtime/table_nested_list_reservation_transfer_test.go` 中补充必要 owner 诊断（不新建测试文件），确认 FollowContexts 的 first/second/eof owner 与 EarlyClose 全部持有者；按精确 owner 修复。
-- [ ] 执行两个 NestedJoin comparer 专项、两项 Nested List 专项、Runtime 和全量 Go 测试。当前通过 GitHub 远端文件接口检查源码，未运行本地 Go 测试；忽略 CI 结果。
-- Status: 3/6 checkpoints complete (50%); 已明确 NestedJoin 问题应在标准库参数适配层定位，Nested List 的 40-byte 具体 owner 仍未确定。
+- [x] 核对标准库 `Table.NestedJoin` 包装：参数顺序为 table1/key1/table2/key2/newColumnName/joinKind/keyEqualityComparers；joinKind 从 `a[5]` 解码，comparer 从 `a[6]` 读取。
+- [x] 核对 `stdlibFunctionWithOptional` 与 `NativeFunction.Invoke`：optional 索引只标记参数属性；Contextual 实现接收原始位置参数，不会压缩/重排显式参数。当前没有证据支持标准库参数错位。
+- [x] 核对现有复合 comparer 回归：隔离 RowCount 测试和展开结果测试均显式传入 `JoinKind.Inner`，分别要求外层仅保留一条匹配左行、展开后只输出匹配记录。此前把 joinKind 传为 null 的旧测试输入按默认 LeftOuter 保留 unmatched-left 行，不能据此判定 Inner 实现错误。
+- [x] 校准 Nested List 预算契约：当前跨 Context 测试对 first/second context 均要求保留已发布两列输出行的 112 bytes（64 + 2×24），EOF context 为 0；EarlyClose 同样要求 112 bytes。旧日志中以 72 bytes 为输出基准而计算出的 40-byte 差额不构成当前 main 测试的失败证据。
+- [x] 保留现有 owner 诊断：context-transfer 测试输出四层 validating iterator 的 index/pending/published token 及工作集 owner；EarlyClose 测试检查四层 validator token、工作集与 pending owners。未新增测试文件。
+- [ ] 在包含当前 main 的本地工作树运行两个 NestedJoin comparer 专项和两项 Nested List reservation 专项；若当前测试仍失败，按新日志定位，不再沿用旧的 72-byte 基准或推测参数错位。
+- [ ] 执行 Runtime 与全仓非 CI Go 测试；当前 GitHub 远端接口不能执行本地 Go 测试。忽略 CI 结果。
+- Status: NestedJoin 参数映射静态核对完成；Nested List 旧 40-byte 差额已识别为过期 72-byte 基准；生产代码未作猜测性修改；本地验证待用户提供当前 checkout 与测试结果。
 
 ### P10-3254 Nested List reservation owner context tracing (2026-12-25)
 
