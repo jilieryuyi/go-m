@@ -6832,3 +6832,11 @@
 - [x] After restoring the owner ledger, assert its aggregate balance exactly matches the still-owned reservation and that token ownership remains with the middle context before retrying Close.
 - [ ] Run the focused independent-owner refund regression and adjacent nested LocalGroup close/refund retry tests on exact main HEAD. If retry still fails despite the verified ledger equality, trace and fix the close retry chain rather than weakening the assertion. CI results ignored.
 - Status: regression instrumentation 3/3 (100%); runtime root-cause verification 0/1; exact-HEAD Go verification 0/3. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+## P10-3158 — Three nested LocalGroup Close retries all reservation refunds (2026-12-25)
+
+- [x] Trace the 256-byte mismatch to schema-index reservations owned by the four validatingTableIterator layers (outer, middle, inner and leaf source), which the nested Close chain correctly releases along with the three Group reservations.
+- [x] Update TestThreeNestedLocalGroupsRetryAllReservationsAfterCloseFailure to account for each validator's independently owned schema reservation and subtract those bytes from the expected unrelated baseline after successful cleanup.
+- [x] Assert all four schema reservation tokens are cleared after retry; retain the existing exact Group-token ownership, failed-first-Close and source Close-once checks.
+- [ ] Run focused nested Close reservation retry tests and adjacent LocalGroup cleanup/refund tests on exact main HEAD; gofmt and Runtime package verification. CI ignored.
+- Status: balance diagnosis 1/1 (100%); regression expectation correction 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
