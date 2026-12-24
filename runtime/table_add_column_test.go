@@ -109,14 +109,16 @@ func TestTableAddColumnTypedSchemaIsValidatedByDirectIteratorConsumption(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	records, err := result.ToRecordsWithContext(NewEvaluationContext())
+	iterator, err := result.Iterate()
 	if err != nil {
 		t.Fatal(err)
 	}
-	// ToRecordsWithContext constructs a lazy List; consuming it is what drives
-	// the table iterator and exercises the declared output-type boundary.
-	if _, err := records.ListWithContext(NewEvaluationContext()); err == nil || !strings.Contains(err.Error(), "does not conform to number") {
+	_, ok, err := iterator.Next(NewEvaluationContext())
+	if err == nil || !strings.Contains(err.Error(), "does not conform to number") {
 		t.Fatalf("direct iterator consumption error = %v; want declared number type mismatch", err)
+	}
+	if ok {
+		t.Fatal("iterator produced a row with a value that violates its declared number type")
 	}
 }
 
