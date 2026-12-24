@@ -7361,5 +7361,14 @@
 
 - [x] Trace the reported compile error to the Rename/Select branch in `runtime/table_projection_context_test.go`: it called `assertOnlyOutputTableBudget` with four arguments while the shared helper requires `(t, context, source, result, operation)`.
 - [x] Pass the source table to the shared helper for Rename/Select as well as Remove. This restores the common helper contract while the separate `sourceOpened == false` assertion continues to verify that lazy Rename/Select do not open the source iterator during construction.
-- [ ] Run `go test ./runtime -count=1 -parallel=1 -run '^TestLazyColumnAdaptersReleaseTemporaryInputSnapshot$' -timeout=120s` on the latest main, then rerun the Expand → Unpivot → Combine diagnostic test.
-- Status: compile-error source fix committed; local focused tests 0/2; Runtime/full suite 0/2. No local Go tests executed or claimed passing; CI ignored.
+- [ ] Run `go test ./runtime -count=1 -parallel=1 -run '^TestLazyColumnAdaptersReleaseTemporaryInputSnapshot -timeout=120s` on the latest main, then rerun the Expand → Unpivot → Combine diagnostic test.
+- [x] Reconcile the follow-up compiler report against exact `main`: `runtime/table_projection_context_test.go` now passes all five required arguments to `assertOnlyOutputTableBudget`; the correction is commit `5debfff247b6bfbc2dc78a2cca734355073d788a`.
+- Status: compile-error source fix committed and confirmed present on main; local focused tests 0/2; Runtime/full suite 0/2. The supplied compile report predates the correction. No local Go tests executed or claimed passing; CI ignored.
+
+### P10-3219 follow-up source reconciliation (2026-12-25)
+
+- [x] Re-fetch `runtime/table_projection_context_test.go` from `main` and verify the Rename/Select helper call is `assertOnlyOutputTableBudget(t, ctx, source, result, operation.name)`, matching the five-argument helper definition in the same module test file.
+- [x] Verify the source-open assertion remains in place, so the compile fix does not change the lazy adapter contract.
+- [ ] Re-run the focused projection test on the synchronized latest `main`; the GitHub source inspection environment cannot execute Go tests, so no local pass is claimed.
+- [ ] Continue with the first fresh runtime failure. For the existing Expand → Unpivot → Combine diagnostic, capture the newly added stage byte/row logs before changing any production ownership path.
+- Status: remote compile-path reconciliation 2/2; local focused test 0/1; Runtime/full suite 0/2. CI ignored.
