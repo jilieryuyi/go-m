@@ -214,7 +214,7 @@ func (it *lastNTableIterator) Next(context *EvaluationContext) (Value, bool, err
 		return Value{}, false, it.closeErr
 	}
 	if err := it.load(context); err != nil {
-		if isTransientEvaluationError(err) { return Value{}, false, err }
+		if isTransientEvaluationError(err) || it.retryableNextErr { return Value{}, false, err }
 		return Value{}, false, it.finish(err)
 	}
 	if it.emit >= len(it.rows) { return Value{}, false, it.finish(nil) }
