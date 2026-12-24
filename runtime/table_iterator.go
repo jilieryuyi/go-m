@@ -1079,6 +1079,14 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 		return Value{}, false, err
 	}
 	if err := context.HostContext().Err(); err != nil {
+		// Match the unfused Filter contract: cancellation before acquiring a
+		// source row is terminal for a fresh filter pipeline, so its opened
+		// upstream chain must be closed. Preserve any checkpoint already owned
+		// by the fused stage or a retryable child.
+		if !it.hasPendingRow && !it.hasPendingKeep &&
+			!tableIteratorHasRetryableNextError(it.inner) {
+			return Value{}, false, it.finish(err)
+		}
 		return Value{}, false, err
 	}
 
