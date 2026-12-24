@@ -3590,3 +3590,11 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Corrected the unsupported-shape regression to use zero, which violates the positive-count constraint. Added a positive M-source case for a two-column count and verified in the test expectation that the missing second value is represented as null. Production implementation unchanged.
 - Reused `runtime/stdlib_test.go`; no new test file. Focused and package Go tests, gofmt, vet and race were not run in this GitHub-only session; no pass claimed. CI ignored.
 - Test commit: 0c5043f647896f177b9f52bb3e62746e3d1c7d44; plan commit: 99a135cf358ae1956cbea3ef6b658ae590548e13. Verification pending.
+
+
+## 2026-12-24 — P10-3065 typed Table.FromRecords schema support
+
+- Fixed the intrinsic adapter to accept both a list of column names and a semantic `type table [...]` value as the second argument. Typed schemas are converted through the existing schema helper and passed to `TableFromRecordsValueWithSchema`, preserving declared column order, field types and optionality while keeping row consumption lazy.
+- Added an assertion in the existing `runtime/stdlib_table_lazy_test.go` that `MissingField.UseNull` produces the missing nullable typed field as null, alongside the schema-name check. No new test file.
+- Focused and Runtime Go tests, gofmt, vet and race were not executed in this GitHub-only session; no pass claimed. CI ignored.
+- Implementation commit: 4de6103b7eecc156d56d21eaf5b423b725e351b8; test commit: 93571cd303cc707dbfff58f1503948ca30845acb; plan commit: 75cd3cd0e757394adf695a6a826b8365596f71ca. Verification pending.
