@@ -6008,3 +6008,12 @@
 - [x] Preserve strict snapshot validation and the shared-store behavior that skips an expired local candidate while another executor holds its authoritative lease, then claims the ready candidate.
 - [ ] Run the focused shared-lease test and neighboring lease/index tests, then Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); fixture correction 1/1 (100%); Go verification 0/3. GitHub-only editing session; tests not executed and no pass is claimed. Test commit: e9fe0a5c65ae4937a27e34257aa22385146072e2.
+
+
+## P10-3056 — Lineage traversal cancellation identity (2026-12-24)
+
+- [x] Trace the in-traversal cancellation regression to the per-output wrapper around `walkLineageStates`: it wrapped `context.Canceled` with output diagnostic text, so direct equality with `ctx.Err()` failed even though the cause was preserved.
+- [x] Preserve `context.Canceled` and `context.DeadlineExceeded` as direct control-flow errors from reverse traversal; continue wrapping state/path budget and graph errors with the output name for diagnostics.
+- [x] Reuse `TestSourcesDependingOnOutputsWithContextHonorsCancellation` in `runtime/table_lineage_graph_query_options_test.go`; no new test file and no weakened assertion.
+- [ ] Run the focused cancellation test, adjacent lineage query/options tests, and Runtime package tests. CI ignored.
+- Status: diagnosis 1/1 (100%); implementation 1/1 (100%); Go verification 0/3. GitHub-only editing session; tests not executed and no pass is claimed. Implementation commit: e4db21a46b457cca9b49a36e7043be2f64531373.
