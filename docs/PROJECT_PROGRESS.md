@@ -2287,3 +2287,13 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - 未修改生产代码；保留现有 owner 诊断测试，不新增测试文件。当前会话无法执行本地 Go 测试，CI 忽略。
 - 下一步：以用户本地 `git rev-parse HEAD` 确认 checkout，再运行两个 NestedJoin comparer 专项和两项 Nested List reservation 专项；只有当前源码仍失败且日志指向具体 owner 时才做生产修改。
 - 状态：参数映射静态核对完成；旧 40-byte/72-byte 基准差额已校正；本地验证待完成。
+
+
+### P10-3256 — Lineage source-path 与 MatchingRows unary selector（2026-12-25）
+
+- 用户提供 294 个全仓失败中的三个末尾用例。静态核对确认 Lineage 的 TableLineageGraph.validateStructure 原先注释并允许空 SourcePath 段；现新增统一校验，覆盖节点与边路径，nil/空路径仍可用。复用既有 TestTableLineageGraphValidateRejectsEmptySourcePathSegment。
+- 两项 MatchingRows unary selector 回归共享一个 panic 根因：查找 key 时通过 it.rules[it.ruleIndex-1].old 取 lookup row，首条规则索引为 0，触发 index -1。改为当前 rule.old，保留成功 source key 的 pending 状态与 callback retry 行为。
+- 复用既有 TestMatchingRowsResumesUnaryKeySelectorBetweenArguments 和 TestMatchingRowsRetainsSuccessfulKeySelectorWhenLookupSelectorErrors，没有新建测试文件或修改测试期望。
+- 生产提交：7d7048c（Lineage source-path validation）；61aa68d（MatchingRows current-rule lookup row）。
+- GitHub 远程文件接口无法执行 Go 测试；本轮没有测试通过声明。忽略 CI。
+- 下一步：本地同步 main 后运行以上三个 focused tests，再运行 Lineage/MatchingRows 专项、runtime 与全仓非 CI 测试。
