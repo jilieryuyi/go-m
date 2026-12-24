@@ -6442,3 +6442,12 @@
 - [x] Reuse the existing single-retry test in `runtime/evaluator_table_equality_test.go`; no new test file or weakened assertions.
 - [ ] Run both Table Equality cleanup regression tests and adjacent retry/cancellation/Close tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); production correction 1/1 (100%); regression coverage 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3115 — ExpandTableColumn output-name collision validation (2026-12-25)
+
+- [x] Diagnose `TestTableExpandTableColumnRejectsInvalidArguments`: the final invalid case renames an expanded nested field to `nested`, the same name as the source column being replaced. Existing output-schema duplicate detection did not catch it because the source column is omitted while constructing the replacement schema.
+- [x] Reject every requested expanded output name that equals the expanded source column name before constructing the lazy result. This makes the argument invalidity explicit instead of silently reusing the replaced column's identity.
+- [x] Reuse the existing case in `runtime/table_expand_table_column_test.go`; no new test file and no weakened assertion.
+- [ ] Run the focused invalid-arguments test, adjacent ExpandTableColumn schema/ordering and eager-vs-lazy tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); production correction 1/1 (100%); regression coverage 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
