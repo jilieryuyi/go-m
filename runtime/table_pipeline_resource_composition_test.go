@@ -132,3 +132,107 @@ func TestGroupDistinctSortCompositionReleasesEachTemporaryWorkingSet(t *testing.
   }
  }
 }
+
+
+type unpivotOwnedRowTestIterator struct {
+	rows []Value
+	index int
+	releases int
+	closed bool
+}
+
+func (it *unpivotOwnedRowTestIterator) Next(*EvaluationContext) (Value, bool, error) {
+	if it.index >= len(it.rows) { return Value{}, false, nil }
+	row := it.rows[it.index]
+	it.index++
+	return row, true, nil
+}
+
+func (it *unpivotOwnedRowTestIterator) Close() error {
+	it.closed = true
+	return nil
+}
+
+func (it *unpivotOwnedRowTestIterator) releasePublishedRowReservation() error {
+	it.releases++
+	return nil
+}
+
+func TestUnpivotReleasesEachOwnedSourceRow(t *testing.T) {
+	first := mustRecord(t,
+		RecordField{Name: "a", Value: TextValue("a1")},
+		RecordField{Name: "b", Value: TextValue("b1")},
+	)
+	second := mustRecord(t,
+		RecordField{Name: "a", Value: TextValue("a2")},
+		RecordField{Name: "b", Value: TextValue("b2")},
+	)
+	source := &unpivotOwnedRowTestIterator{rows: []Value{first, second}}
+	iterator := &unpivotTableIterator{
+		inner: source,
+		unpivotColumns: []string{"a", "b"},
+		attributeName: "attribute",
+		valueName: "value",
+		sourceColumnCount: 2,
+	}
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+
+	for i, want := range []string{"a1", "b1", "a2", "b2"} {
+		row, ok, err := iterator.Next(ctx)
+		if err != nil || !ok {
+			t.Fatalf("Next %d = (ok=%t, err=%v), want row", i, ok, err)
+		}
+		value, found := row.Field("value")
+		got, isText := value.Text()
+		if !found || !isText || got != want {
+			t.Fatalf("Next %d value=%v found=%t text=%t, want %q", i, value, found, isText, want)
+		}
+		wantReleases := i / 2
+		if source.releases != wantReleases {
+			t.Fatalf("after output %d source-row releases=%d, want %d", i, source.releases, wantReleases)
+		}
+	}
+	if _, ok, err := iterator.Next(ctx); err != nil || ok {
+		t.Fatalf("EOF = (ok=%t, err=%v), want clean EOF", ok, err)
+	}
+	if source.releases != 2 {
+		t.Fatalf("source-row releases=%d, want 2", source.releases)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("temporary bytes after Unpivot EOF=%d, want 0", got)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close after EOF: %v", err)
+	}
+}
+
+func TestUnpivotCloseReleasesPartiallyConsumedSourceRow(t *testing.T) {
+	row := mustRecord(t,
+		RecordField{Name: "a", Value: TextValue("a1")},
+		RecordField{Name: "b", Value: TextValue("b1")},
+	)
+	source := &unpivotOwnedRowTestIterator{rows: []Value{row}}
+	iterator := &unpivotTableIterator{
+		inner: source,
+		unpivotColumns: []string{"a", "b"},
+		attributeName: "attribute",
+		valueName: "value",
+		sourceColumnCount: 2,
+	}
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	if _, ok, err := iterator.Next(ctx); err != nil || !ok {
+		t.Fatalf("first Next = (ok=%t, err=%v), want row", ok, err)
+	}
+	if source.releases != 0 {
+		t.Fatalf("source row released before its selected columns were consumed: %d", source.releases)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if source.releases != 1 {
+		t.Fatalf("source-row releases after Close=%d, want 1", source.releases)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("temporary bytes after partial Unpivot Close=%d, want 0", got)
+	}
+}
