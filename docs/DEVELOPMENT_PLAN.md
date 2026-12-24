@@ -8066,3 +8066,14 @@
 - [ ] 若专项失败，沿实际 thunk 调用栈定位，不根据全量汇总猜测；优先复用 runtime/table_join_filter_project_retry_test.go 和现有 Join 测试文件。
 - [ ] 专项与相邻回归通过后再执行 go test ./runtime 及完整非 CI go test ./... -json -timeout=300s；分别记录实际结果。CI 忽略。
 - Status: 2/6 checkpoints complete (33%). 当前仅完成 HEAD 与报告核对；本轮环境仅能通过 GitHub 文件 API 读写，不能执行 Go/gofmt，因此不声称测试通过。
+
+
+### P10-3306 — Join nullable schema 与 indexed lineage impact fixture 修正（2026-12-25）
+
+- [x] 分析 Join 失败：`rightNullable` 输入列本身声明为 `semantic.NullableType(text)`；RightOuter 不会把右侧变为非 nullable，RightAnti 也不会抹除输入已声明的 nullable。原测试把“Join 新增 nullable”误当成“输出 nullable 的唯一来源”。
+- [x] 修正 `runtime/table_join_zero_row_schema_conformance_test.go`：输出 nullable 期望取输入已声明 nullable 与 outer-join null synthesis 的并集；`Optional` 仍独立验证，不将 Optional 等同 Nullable。
+- [x] 分析 Lineage 失败：测试根节点 `root_a/root_b/root_c` 分别声明 Column `a/b/c`，但对应 graph Roots 的 OutputName 是 `out_a/out_b/out_c`。索引子图提取后执行严格 Validate，拒绝 root 与 root-node column 不一致的 fixture。
+- [x] 修正 `runtime/table_lineage_graph_node_impact_test.go` 根节点 Column 为 `out_a/out_b/out_c`，保持 source/edge/affected-output 语义不变；复用原测试文件。
+- [ ] 在最新 main 分别运行 `TestJoinLazyPreservesDeclaredSchemaForZeroRowInputs` 与 `TestImpactSubgraphForNodesBatchesChangedSources`，再运行 Join schema 和 lineage indexed-subgraph 邻近回归。
+- [ ] 根据完整专项输出处理剩余真实失败；通过后运行 Runtime 与完整非 CI Go 测试。CI 结果忽略。
+- Status: 4/6 checkpoints complete (67%). 两处均为测试期望/fixture 与既有 schema/graph contract 不一致；本轮只修正测试，不修改生产代码。当前 GitHub-only 环境未执行 gofmt 或 Go 测试，不声称通过。
