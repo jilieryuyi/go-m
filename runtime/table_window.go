@@ -457,6 +457,15 @@ func (it *conditionTableIterator) Next(context *EvaluationContext) (Value, bool,
 			result, invokeErr = invokeHostFunction(it.predicate, []Value{row}, context)
 			if invokeErr != nil {
 				if isTransientEvaluationError(invokeErr) {
+					// A predicate may explicitly return a retryable error without
+					// canceling the evaluation context. In that case its invocation
+					// completed with a known error outcome: retain the current row
+					// and retry the predicate on the next Next call. Only cancellation
+					// of the host context while the callback is running makes the
+					// callback outcome ambiguous and must remain terminal.
+					if context.HostContext().Err() == nil {
+						return Value{}, false, invokeErr
+					}
 					unknown := fmt.Errorf("%w at row %d", ErrTablePredicateInterrupted, it.index)
 					return Value{}, false, it.finish(unknown)
 				}
