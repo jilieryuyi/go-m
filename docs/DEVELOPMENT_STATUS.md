@@ -3729,3 +3729,10 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Restored the right-tail constructor's outer callback-completion deferral scope while keeping the inner per-field `ForceWithCallbackCompletion` and completed-value fallback. The outer scope covers the complete row-assembly operation, including any subsequent lazy/materialized field work after a callback cancels the host context; it is restored before the iterator's explicit checkpoint, so `pendingOutput` is retained and the tail cursor is not advanced in the canceled turn.
 - Production commit: fb6d7265d8425fb0b4464bb7ff7729d98e271b74. Reused `runtime/table_join_stream.go` and existing right-tail retry tests; no new test file and no assertion weakening.
 - Targeted `TestStreamRightOuterTailRetryResumesAfterEarlierEmission`, neighboring RightOuter/FullOuter retry tests and runtime package tests were not executed in this GitHub-only session. The adjustment is committed but unverified. CI ignored.
+
+
+## 2026-12-24 — P10-3093 right-tail retry text assertion consistency
+
+- Corrected the two remaining `Value.String()` expectations in `TestStreamRightOuterTailRetrySkipsMatchedRowsBetweenEmissions`: TextValue string representations include quotes, so the expected values are now raw literals `\`"first"\`` and `\`"last"\``. This aligns with the neighboring right-tail budget/retry assertions and does not weaken behavior checks.
+- Test-only commit: 8546fc1cf84c96c54481573eddb28b5953857146. Reused `runtime/table_join_right_outer_tail_retry_test.go`; no new test file and no production code changes.
+- Targeted and adjacent right-tail retry tests were not executed in this GitHub-only session. Fix committed, verification pending. CI ignored.
