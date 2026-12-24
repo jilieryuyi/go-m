@@ -41,16 +41,14 @@ func ValidateTableChangeSetAgainstTables(change *TableChangeSet, base, final *Ta
 
 	expected := base.Rows()
 	for index, removed := range change.RemovedRows {
-		matched, err := removeMatchingTableRow(expected, removed, context)
+		var matched bool
+		expected, matched, err = removeMatchingTableRow(expected, removed, context)
 		if err != nil {
 			return fmt.Errorf("match removed row %d: %w", index, err)
 		}
 		if !matched {
 			return fmt.Errorf("removed row %d does not exist in base Table multiset", index)
 		}
-		// removeMatchingTableRow compacts the backing slice; shrink the visible
-		// multiset as well so removed rows do not remain in the expected count.
-		expected = expected[:len(expected)-1]
 	}
 	expected = append(expected, change.AddedRows...)
 	actual := final.Rows()
@@ -81,17 +79,17 @@ func ValidateTableChangeSetAgainstTables(change *TableChangeSet, base, final *Ta
 	return nil
 }
 
-func removeMatchingTableRow(rows []Value, target Value, context *EvaluationContext) (bool, error) {
+func removeMatchingTableRow(rows []Value, target Value, context *EvaluationContext) ([]Value, bool, error) {
 	for index, row := range rows {
 		equal, err := valuesEqualWithContext(row, target, context)
 		if err != nil {
-			return false, err
+			return rows, false, err
 		}
 		if equal {
 			copy(rows[index:], rows[index+1:])
 			rows[len(rows)-1] = Value{}
-			return true, nil
+			return rows[:len(rows)-1], true, nil
 		}
 	}
-	return false, nil
+	return rows, false, nil
 }

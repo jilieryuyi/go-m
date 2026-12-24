@@ -6928,3 +6928,11 @@
 - [x] Keep the composed-chain regression that inserts a row and then replaces an existing row, validating the aggregate delta against both endpoint snapshots.
 - [ ] Run focused endpoint-snapshot composition test, ChangeSet consistency/compose tests, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
 - Status: row-count root cause 1/1 (100%); validator fix 1/1 (100%); duplicate/multiset behavior review 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+## P10-3170 — ChangeSet removal multiset length ownership (2026-12-25)
+
+- [x] Revisit the duplicate-row removal regression after P10-3169; make the removal helper itself return the shortened slice rather than relying on its caller to reslice a compacted backing array.
+- [x] Assign the helper's returned slice at the call site, making row-count reduction part of the helper contract and keeping repeated removals composable.
+- [x] Preserve the duplicate multiplicity and missing-row/version assertions in TestValidateTableChangeSetAgainstTablesChecksMultiplicityAndVersions.
+- [ ] Run focused multiplicity/version test, ChangeSet consistency and composed-chain tests, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
+- Status: helper/caller ownership refactor 1/1 (100%); repeated-removal and missing-row logic review 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
