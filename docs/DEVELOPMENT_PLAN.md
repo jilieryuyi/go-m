@@ -6351,3 +6351,12 @@
 - [x] Reuse `runtime/table_combine_lifecycle_test.go`. Retrieve the existing Combine iterator through the public wrapper and install the already-open test child before explicit Close, matching the neighboring ownership-injection lifecycle tests. Preserve the first-close error, repeated Next diagnostic replay, repeated Close replay, and exactly-once child close assertions. No production change and no new test file.
 - [ ] Run the focused explicit-Close test, adjacent Combine close/EOF/pending-cleanup tests, Runtime package tests, gofmt, vet and race checks on the resulting exact main SHA. CI ignored.
 - Status: diagnosis 1/1 (100%); test-fixture correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3105 — Preserve retryable cleanup after intermediate Combine input EOF (2026-12-25)
+
+- [x] Trace `TestTableCombineIntermediateEOFCleanupRemainsRetryable`: the source's EOF is observed by the per-table `validatingTableIterator`, whose EOF path attempts child Close and returns its retryable cleanup error. Combine treated that returned error as an ordinary terminal Next failure and called `finish`, which set `terminalErr` and hid the distinction between execution failure and retained cleanup ownership.
+- [x] Update `runtime/table_combine.go`: when a child Next error is accompanied by an iterator that explicitly reports pending cleanup, mark Combine logically closed, make one caller-visible cleanup attempt against that wrapper, retain any remaining cleanup diagnostic/ownership, release table/schema references, and leave `terminalErr` nil. Ordinary Next errors without pending cleanup continue through the existing terminal failure path.
+- [x] Reuse the existing `runtime/table_combine_test.go` regression; no new test file and no weakened assertions.
+- [ ] Run the focused intermediate EOF retry test, Combine EOF/explicit-close lifecycle tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); production correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
