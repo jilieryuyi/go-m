@@ -2332,3 +2332,11 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - 外层游标推进前重试遗留 source owner 的退款；nested EOF 分支不再忽略释放错误；nested iterator open 失败交由统一 Close 路径处理 owner，避免丢失失败退款句柄。
 - 在现有 ExpandTable 生命周期测试文件新增 null/optional-missing 两种退款失败重试用例；没有新增测试文件。
 - 本地 gofmt/Go 测试未执行，不报告通过；CI 忽略。
+
+
+### P10-3262 — ExpandTable nested EOF 后 outer owner 退款重试（2026-12-25）
+
+- 修复 nested EOF 后 pendingOuterOwner 退款失败、下一次 Next 却直接推进 outer cursor 的问题。
+- outer cursor 读取前新增 owner 退款重试门；失败保留 owner 和 pending outer value，成功后才清空并继续。
+- 在既有 ExpandTable 生命周期测试文件新增失败/重试回归，验证退款成功前 outer.Next 为 0 次、nested Close 仅一次；未新增测试文件。
+- 本地 gofmt/Go 测试未执行，不报告通过；CI 忽略。

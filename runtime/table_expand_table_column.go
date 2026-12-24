@@ -62,6 +62,16 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 			}
 			it.pendingSourceOwner = nil
 		}
+		if it.nested == nil && it.pendingOuterOwner != nil {
+			// Nested EOF may have closed the child but failed to refund the
+			// outer row that it kept alive. Retry that exact owner before the
+			// outer cursor is allowed to advance.
+			if err := releaseOwnedTableIteratorRow(it.pendingOuterOwner); err != nil {
+				return Value{}, false, fmt.Errorf("outer row reservation release retry after nested EOF: %w", err)
+			}
+			it.pendingOuterOwner = nil
+			it.pendingOuter = NullValue()
+		}
 		if it.nested != nil {
 			if !it.hasPendingNestedRow {
 				nestedRow, ok, err := invokeTableIteratorNextOwned(it.nested, ctx)

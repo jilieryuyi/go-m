@@ -466,6 +466,7 @@ func TestExpandTableColumnCleanClosedNextObservesCancellation(t *testing.T) {
 
 type expandTableReleaseRetryIterator struct {
 	row Value
+	empty bool
 	nextCalls int
 	releaseCalls int
 	closeCalls int
@@ -474,6 +475,7 @@ type expandTableReleaseRetryIterator struct {
 
 func (it *expandTableReleaseRetryIterator) Next(*EvaluationContext) (Value, bool, error) {
 	it.nextCalls++
+	if it.empty { return Value{}, false, nil }
 	if it.nextCalls == 1 { return it.row, true, nil }
 	return Value{}, false, nil
 }
@@ -542,5 +544,47 @@ func TestExpandTableColumnRetriesSourceRowReleaseBeforeAdvancing(t *testing.T) {
 				t.Fatalf("source Close calls=%d, want 1", source.closeCalls)
 			}
 		})
+	}
+}
+
+
+func TestExpandTableColumnRetriesOuterOwnerAfterNestedEOFBeforeAdvancing(t *testing.T) {
+	releaseErr := errors.New("outer row reservation refund failed")
+	nested := &expandTableReleaseRetryIterator{empty: true}
+	owner := &expandTableReleaseRetryIterator{empty: true, releaseErr: releaseErr}
+	outer := &expandTableReleaseRetryIterator{empty: true}
+	iterator := &expandTableColumnIterator{
+		outer: outer,
+		nested: nested,
+		pendingOuter: TextValue("retained outer row"),
+		pendingOuterOwner: owner,
+	}
+
+	_, ok, err := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(err, releaseErr) {
+		t.Fatalf("first Next = (ok=%v, err=%v), want outer-owner refund failure", ok, err)
+	}
+	if nested.nextCalls != 1 || nested.closeCalls != 1 {
+		t.Fatalf("nested calls after EOF: Next=%d Close=%d, want 1/1", nested.nextCalls, nested.closeCalls)
+	}
+	if owner.releaseCalls != 1 || iterator.pendingOuterOwner == nil {
+		t.Fatalf("failed refund lost owner: release calls=%d owner retained=%v", owner.releaseCalls, iterator.pendingOuterOwner != nil)
+	}
+	if outer.nextCalls != 0 {
+		t.Fatalf("outer cursor advanced %d times before owner refund succeeded", outer.nextCalls)
+	}
+
+	_, ok, err = iterator.Next(NewEvaluationContext())
+	if err != nil || ok {
+		t.Fatalf("retry Next = (ok=%v, err=%v), want clean outer EOF", ok, err)
+	}
+	if owner.releaseCalls != 2 || iterator.pendingOuterOwner != nil {
+		t.Fatalf("successful refund retry: calls=%d owner retained=%v, want 2/false", owner.releaseCalls, iterator.pendingOuterOwner != nil)
+	}
+	if outer.nextCalls != 1 || outer.closeCalls != 1 {
+		t.Fatalf("outer calls after refund: Next=%d Close=%d, want 1/1", outer.nextCalls, outer.closeCalls)
+	}
+	if nested.closeCalls != 1 {
+		t.Fatalf("nested Close calls=%d, want exactly once", nested.closeCalls)
 	}
 }

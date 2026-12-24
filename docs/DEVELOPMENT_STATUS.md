@@ -4473,3 +4473,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Added a retry gate before advancing the outer cursor for any source owner left pending after a consumed row. Nested EOF source-owner cleanup now propagates refund failures; nested iterator-open failure delegates cleanup to the owning Close path rather than ignoring a failed refund and dropping the handle.
 - Added regression coverage to the existing `runtime/table_expand_table_column_lifecycle_followup_test.go` for both null and optional-missing cases, verifying first refund failure, same-row retention, successful retry, and no premature cursor advancement. No new test file.
 - Local Go tests and gofmt were not run in this GitHub-only session. No test pass claimed. CI ignored.
+
+
+## 2026-12-25 continuation — P10-3262 ExpandTable nested EOF outer-owner refund retry
+
+- Fixed a cursor-advance hazard after nested EOF: when closing the nested iterator succeeded but refunding `pendingOuterOwner` failed, the next `Next` could previously advance the outer cursor without retrying that owner.
+- Added a gate before outer iteration. While the nested cursor is nil and the outer-row owner remains attached, `Next` retries its refund; it clears the retained outer value and advances only after successful release.
+- Added a regression in the existing `runtime/table_expand_table_column_lifecycle_followup_test.go`: first refund fails, the owner remains attached, outer `Next` stays untouched, then the second refund succeeds and outer EOF proceeds. Nested Close is asserted exactly once. No new test file.
+- Local gofmt and Go tests were not run; no pass claimed. CI ignored.

@@ -7905,3 +7905,12 @@
 - [x] 在既有 `runtime/table_expand_table_column_lifecycle_followup_test.go` 增加 null 和 optional-missing 两种首轮退款失败、第二轮成功的回归；断言 source cursor 不提前推进且 owner 最终释放。未新增测试文件。
 - [ ] 本地执行新回归、ExpandTable Close/EOF/取消重试专项，再执行 Nested List/ExpandList/ExpandTable 生命周期专项、`go test ./runtime` 和完整非 CI Go 测试。CI 忽略。
 - Status: 生产状态机修复和回归用例已静态编写；本地 Go 测试及 gofmt 未执行，不声称通过。
+
+
+### P10-3262 ExpandTable nested EOF outer-owner refund retry (2026-12-25)
+
+- [x] 修复 nested iterator 已 EOF/Close、但 `pendingOuterOwner` 退款失败后，后续 `Next` 直接推进 outer cursor 的问题。
+- [x] 在 outer cursor 读取前增加 `nested == nil && pendingOuterOwner != nil` 的重试门；退款成功后才清空 `pendingOuter` 并允许读取下一条 outer row。失败时 owner 和 pending outer value 均保留。
+- [x] 在既有 `runtime/table_expand_table_column_lifecycle_followup_test.go` 增加 nested EOF 后首次 outer-owner refund 失败、第二次成功的回归，断言退款成功前 outer.Next 调用数为 0，nested Close 只调用一次。
+- [ ] 本地执行 P10-3261/3262 两个 focused regressions、ExpandTable lifecycle/Close retry 专项、`go test ./runtime` 和完整非 CI Go 测试；CI 忽略。
+- Status: 静态修改和回归已提交；本地 gofmt/Go 测试未执行，不报告通过。
