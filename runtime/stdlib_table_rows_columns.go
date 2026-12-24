@@ -52,8 +52,14 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 	rowCapacity := 0
 	if materialized {
 		rowCapacity = len(table.rows)
-		if err := reserveTableConversionBytesWithReservation(reservation, int64(rowCapacity), 0, "Table.ToRows output capacity"); err != nil {
-			return Value{}, err
+		// This is only the outer []Value backing array, not row-record
+		// storage. The generic row/cell helper also charges a 64-byte record
+		// header per row, which is not allocated by this outer slice.
+		if int64(rowCapacity) > int64(^uint64(0)>>1)/rowSlotBytes {
+			return Value{}, fmt.Errorf("Table.ToRows output capacity size overflow")
+		}
+		if err := reservation.Reserve(int64(rowCapacity) * rowSlotBytes); err != nil {
+			return Value{}, fmt.Errorf("Table.ToRows output capacity: %w", err)
 		}
 	}
 	rows := make([]Value, 0, rowCapacity)
