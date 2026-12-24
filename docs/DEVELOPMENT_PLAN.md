@@ -6613,3 +6613,11 @@
 - [x] Strengthen the existing test to assert the projected output/source lineage fields and update the exact Explain expectation to include the annotation. Preserve the source schema, fused-filter count, projection schema, and tree shape assertions.
 - [ ] Run the focused plan test, adjacent plan/lineage Explain tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); regression expectation correction 1/1 (100%); Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3134 — Table.ToRecords completed iterator-close panic expectation (2026-12-25)
+
+- [x] Diagnose `TestTableRecordsListStateContainsIteratorClosePanic`: the source iterator explicitly reports `tableIteratorCleanupPending() == false`. A recovered Close panic is therefore classified as a completed cleanup failure: ownership is detached and the diagnostic is cached in `state.closeErr`. Repeated `closeIterator` must return that stable cached diagnostic without invoking source Close again.
+- [x] Correct the repeated-close assertion to require the cached panic diagnostic, matching `TestLazyTableIteratorClosePanicIsReturnedAndNotRetried` and the shared iterator-close contract. Preserve the one-call assertion; no production change or new test file.
+- [ ] Run the focused test, adjacent ToRecords/iterator close panic and retry tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); regression expectation correction 1/1 (100%); Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
