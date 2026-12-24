@@ -5604,3 +5604,13 @@
 - [ ] Execute TestNestedJoinMStandardLibraryIntegration and TestTableNestedJoinKindsAndExpansion, plus typed NestedJoin/ExpandTableColumn nullability tests.
 - [ ] Execute Runtime package tests and the requested full local suite; ignore CI results.
 - Status: root-cause analysis 1/1 (100%); unmatched-row representation 1/1 (100%); nullable expansion schema 1/1 (100%); existing test organization retained 1/1 (100%); focused/package/full-suite execution 0/2. Go tests have not been executed in this GitHub editing session, so no pass is claimed.
+
+
+# P10-3012 — Make synthesized-row nullability test independent of output order (2026-12-24)
+
+- [x] Trace `TestNestedJoinMarksSynthesizedLeftColumnsNullable`: the full-outer case emits the unmatched left row first and appends the right-only synthesized row afterward. The test incorrectly assumed the right-only row was always at index zero.
+- [x] Keep production NestedJoin ordering and semantics unchanged; update the existing `runtime/table_join_schema_metadata_test.go` assertion to scan output rows for the single NULL left key.
+- [x] Reuse the existing schema metadata test file; no new test file.
+- [ ] Execute `TestNestedJoinMarksSynthesizedLeftColumnsNullable` and adjacent NestedJoin schema tests.
+- [ ] Execute Runtime package tests; ignore CI results.
+- Status: root-cause analysis 1/1 (100%); assertion correction 1/1 (100%); test organization 1/1 (100%); focused/package execution 0/2. Go tests have not been executed in this GitHub editing session, so no pass is claimed.
