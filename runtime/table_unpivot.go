@@ -104,12 +104,12 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 		return Value{}, false, tableIteratorClosedNext(ctx, true, it.terminalErr, joinTableIteratorCloseErrors(it.closeErr, it.closeRetryErr), errors.Join(it.workingSetReleaseErr, it.pendingRowReleaseErr))
 	}
 	if ctx == nil { ctx = NewEvaluationContext() }
-	if err := it.releaseWorkingSet("working set cleanup retry"); err != nil { return Value{}, false, err }
-	if err := it.releaseSourceRow(); err != nil { return Value{}, false, err }
 	for {
 		if it.current == nil || it.columnIndex >= len(it.unpivotColumns) {
 			if err := it.releaseWorkingSet("source row boundary cleanup"); err != nil { return Value{}, false, err }
-			if err := it.releaseSourceRow(); err != nil { return Value{}, false, err }
+			if !it.hasPendingRow {
+				if err := it.releaseSourceRow(); err != nil { return Value{}, false, err }
+			}
 			var row Value
 			if it.hasPendingRow {
 				row = it.pendingRow
