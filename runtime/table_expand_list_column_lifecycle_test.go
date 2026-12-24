@@ -648,7 +648,7 @@ func TestExpandListColumnCloseRetriesCursorAfterSourceOwnerRefund(t *testing.T) 
 		t.Fatalf("second Close() = %v, want successful owner refund retry", err)
 	}
 	if iterator.pendingRowOwner != nil || iterator.hasPendingRow || iterator.pendingRow.IsValid() ||
-		iterator.tableIteratorCleanupPending() {
+		iterator.items != nil || iterator.listInitialized {
 		t.Fatal("second Close retained pending row/list ownership after successful retry")
 	}
 	if source.releaseCalls != 2 {
