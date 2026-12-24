@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"fmt"
 	"reflect"
 	"sort"
 	"strings"
@@ -55,6 +56,7 @@ func TestBuildInnerJoinPipelineGeneratedPermutationEquivalence(t *testing.T) {
 	order := []int{0, 1, 2}
 	var expected [][]string
 	var joinPipelineSnapshots []TableExecutionStatsSnapshot
+	var orderMismatches []string
 	permutations := 0
 	var visit func(int)
 	visit = func(position int) {
@@ -100,7 +102,7 @@ func TestBuildInnerJoinPipelineGeneratedPermutationEquivalence(t *testing.T) {
 			if permutations == 1 {
 				expected = actual
 			} else if !reflect.DeepEqual(expected, actual) {
-				t.Fatalf("order %v changed Join bag result:\nwant %v\ngot  %v", selectedOrder, expected, actual)
+				orderMismatches = append(orderMismatches, fmt.Sprintf("order %v: want %v, got %v", selectedOrder, expected, actual))
 			}
 			return
 		}
@@ -114,6 +116,9 @@ func TestBuildInnerJoinPipelineGeneratedPermutationEquivalence(t *testing.T) {
 
 	if permutations != 6 {
 		t.Fatalf("executed %d relation orders, want 6", permutations)
+	}
+	if len(orderMismatches) > 0 {
+		t.Fatalf("Join bag results differed by relation order: %v; per-order execution snapshots = %+v", orderMismatches, joinPipelineSnapshots)
 	}
 	if len(expected) != 9 {
 		t.Fatalf("result multiplicity = %d rows, want 9 (8 duplicate-key matches plus 1 distinct match); per-order execution snapshots = %+v", len(expected), joinPipelineSnapshots)
