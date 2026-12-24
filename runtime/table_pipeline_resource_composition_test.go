@@ -122,6 +122,9 @@ func TestGroupDistinctSortCompositionReleasesEachTemporaryWorkingSet(t *testing.
  assertComposedOperatorBudget(t, ctx, beforeSort, distinct, sorted, "GroupIncremental -> Distinct -> SortBy")
  for i, want := range []string{"a", "b"} {
   value, found := sorted.rows[i].Field("key")
-  if !found || value.String() != want { t.Fatalf("sorted row %d key=%v found=%v, want %q", i, value, found, want) }
+  got, isText := value.Text()
+  if !found || !isText || got != want {
+   t.Fatalf("sorted row %d key=%v found=%v text=%v, want %q", i, value, found, isText, want)
+  }
  }
 }
