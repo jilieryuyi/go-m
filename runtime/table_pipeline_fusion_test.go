@@ -323,6 +323,13 @@ func TestFusedDistinctClosePreservesIndependentOperationAndChildCauses(t *testin
 			if child.calls != 2 || iterator.(tableIteratorCleanupState).tableIteratorCleanupPending() {
 				t.Fatalf("cleanup calls=%d pending=%t", child.calls, iterator.(tableIteratorCleanupState).tableIteratorCleanupPending())
 			}
+			if _, ok, replayErr := iterator.Next(NewEvaluationContext()); ok ||
+				!errors.Is(replayErr, operationErr) || errors.Is(replayErr, childErr) {
+				t.Fatalf("Next after cleanup retry = (ok=%t, err=%v), want only permanent operation error", ok, replayErr)
+			}
+			if err := iterator.Close(); err != nil || child.calls != 2 {
+				t.Fatalf("idempotent Close=%v child calls=%d, want nil and no extra callback", err, child.calls)
+			}
 		})
 	}
 }
@@ -386,6 +393,13 @@ func TestFusedDistinctFailurePreservesRetryableChildCleanupError(t *testing.T) {
 			}
 			if child.calls != 2 {
 				t.Fatalf("child Close calls=%d, want 2", child.calls)
+			}
+			if _, ok, replayErr := iterator.Next(NewEvaluationContext()); ok ||
+				!errors.Is(replayErr, operationErr) || errors.Is(replayErr, childErr) {
+				t.Fatalf("Next after cleanup retry = (ok=%t, err=%v), want only permanent operation error", ok, replayErr)
+			}
+			if err := iterator.Close(); err != nil || child.calls != 2 {
+				t.Fatalf("idempotent Close=%v child calls=%d, want nil and no extra callback", err, child.calls)
 			}
 		})
 	}
