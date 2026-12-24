@@ -195,8 +195,16 @@ func (it *filterProjectDistinctTableIterator) fail(err error) error {
 }
 
 func (it *filterProjectDistinctTableIterator) closedNextResult(context *EvaluationContext) error {
-	result, _ := tableIteratorClosedNextResult(context, it.closed, it.terminalErr, it.closeErr, it.pendingChildErr, it.distinct.resourceReleaseErr, &it.closedResultErr)
-	return result
+	// Close reports and caches cleanup diagnostics to its caller. Once the
+	// iterator is closed, Next represents exhaustion and must not replay a
+	// historical Close failure as an execution error.
+	if it.terminalErr != nil {
+		return it.terminalErr
+	}
+	if context != nil {
+		return context.HostContext().Err()
+	}
+	return nil
 }
 
 func (it *filterProjectDistinctTableIterator) tableIteratorCleanupPending() bool {
@@ -416,8 +424,16 @@ func (it *filterThenProjectDistinctTableIterator) fail(err error) error {
 }
 
 func (it *filterThenProjectDistinctTableIterator) closedNextResult(context *EvaluationContext) error {
-	result, _ := tableIteratorClosedNextResult(context, it.closed, it.terminalErr, it.closeErr, it.pendingChildErr, it.distinct.resourceReleaseErr, &it.closedResultErr)
-	return result
+	// Close reports and caches cleanup diagnostics to its caller. Once the
+	// iterator is closed, Next represents exhaustion and must not replay a
+	// historical Close failure as an execution error.
+	if it.terminalErr != nil {
+		return it.terminalErr
+	}
+	if context != nil {
+		return context.HostContext().Err()
+	}
+	return nil
 }
 
 func (it *filterThenProjectDistinctTableIterator) tableIteratorCleanupPending() bool {
