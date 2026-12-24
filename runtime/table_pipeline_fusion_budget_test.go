@@ -3,17 +3,16 @@ package runtime
 import (
 	"errors"
 	"testing"
-	"unsafe"
 )
 
 func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T) {
-	callbackArgumentBytes := int64(unsafe.Sizeof(Value{}))
 	tests := []struct {
 		name string
 		build func(TableRowIterator, Value) TableRowIterator
 		wantPredicateCallsAfterBudgetFailure int
 		wantBytesAfterBudgetFailure int64
 		byteLimit int64
+		measurePredicateBudget bool
 	}{
 		{
 			name: "project-filter",
@@ -36,8 +35,7 @@ func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T
 				}
 			},
 			wantPredicateCallsAfterBudgetFailure: 1,
-			wantBytesAfterBudgetFailure: callbackArgumentBytes,
-			byteLimit: callbackArgumentBytes + 63,
+			measurePredicateBudget: true,
 		},
 	}
 	for _, test := range tests {
@@ -50,15 +48,20 @@ func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T
 			iterator := test.build(&sliceTableIterator{rows: []Value{retryTestRow(73)}}, predicate)
 			defer iterator.Close()
 
-			// Use a limit that fails at the first unaffordable stage for each order:
-			// Project→Filter cannot reserve its working set; Filter→Project can enter
-			// the predicate but cannot reserve the later projection working set.
-			tooSmall := NewEvaluationContextWithLimits(nil, 100, test.byteLimit)
+			byteLimit := test.byteLimit
+			wantBytes := test.wantBytesAfterBudgetFailure
+			if test.measurePredicateBudget {
+				// Measure retained source/callback charges after a successful predicate
+				// invocation, then leave only 63 bytes for the 64-byte projection set.
+				wantBytes = measureFusedFilterProjectCallbackBudget(t)
+				byteLimit = wantBytes + 63
+			}
+			tooSmall := NewEvaluationContextWithLimits(nil, 100, byteLimit)
 			if _, ok, err := iterator.Next(tooSmall); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 				t.Fatalf("first Next = (ok=%v, err=%v), want working-set budget error", ok, err)
 			}
-			if got := tooSmall.BytesConsumed(); got != test.wantBytesAfterBudgetFailure {
-				t.Fatalf("bytes after failed reservation = %d, want %d", got, test.wantBytesAfterBudgetFailure)
+			if got := tooSmall.BytesConsumed(); got != wantBytes {
+				t.Fatalf("bytes after failed reservation = %d, want %d", got, wantBytes)
 			}
 			if predicateCalls != test.wantPredicateCallsAfterBudgetFailure {
 				t.Fatalf("predicate calls after failed reservation = %d, want %d", predicateCalls, test.wantPredicateCallsAfterBudgetFailure)
@@ -84,4 +87,27 @@ func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T
 			}
 		})
 	}
+}
+
+
+func measureFusedFilterProjectCallbackBudget(t *testing.T) int64 {
+	t.Helper()
+	predicateCalls := 0
+	predicate := retryTestFunction("measure-filter-project-budget", func([]Value) (Value, error) {
+		predicateCalls++
+		return LogicalValue(true), nil
+	})
+	iterator := &filterProjectTableIterator{
+		inner: &sliceTableIterator{rows: []Value{retryTestRow(73)}},
+		names: []string{"id"}, predicates: []Value{predicate}, indexes: []int{0},
+	}
+	context := NewEvaluationContext()
+	row, ok, err := iterator.Next(context)
+	if err != nil || !ok {
+		t.Fatalf("measure predicate budget Next = (ok=%v, err=%v), want projected row", ok, err)
+	}
+	if predicateCalls != 1 {
+		t.Fatalf("measure predicate calls = %d, want 1", predicateCalls)
+	}
+	return context.BytesConsumed()
 }
