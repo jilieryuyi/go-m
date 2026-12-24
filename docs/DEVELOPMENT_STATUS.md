@@ -3869,3 +3869,12 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Production commit: `93bc4b55ee6fe62340fbdaca9014d85faa1635f0`. Plan commit: `f37660089874d31e1eadf8bf48ae0a3578eecb9b`.
 - Reused `runtime/table_combine_test.go`; no new test file. Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no test pass is claimed. CI ignored.
 - P10-3107: diagnosis and ownership correction complete; execution verification pending (0/4).
+
+
+## 2026-12-25 — P10-3108 Combine schema optionality and empty inputs
+
+- Regression: `TestTableCombineSchemaIncludesEmptyInputsAndSurvivesMaterialization` expected `id` to remain required because every populated input declares it, while an empty materialized input lacking `id` incorrectly forced Optional=true.
+- Schema inference now separates type/explicit-Optional merging from presence calculation. Every input still contributes declared names and types and explicit Optional metadata. When any input is populated (or lazy/unknown), only populated inputs determine whether a column is missing; lazy inputs are conservatively treated as potentially populated. When all inputs are empty materialized tables, all schemas remain relevant for presence as before.
+- Production commit: `fa3004e9bfeace6f7413188adad56a8e88a57a7c`. Plan commit: `40a1a8a92d256a2403b6be56550248ac556e417d`.
+- Reused `runtime/table_combine_test.go`; no new test file. Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no test pass is claimed. CI ignored.
+- P10-3108: diagnosis and schema correction complete; execution verification pending (0/4).
