@@ -10,7 +10,7 @@ func TestTransformColumnsIteratorPropagatesWorkingSetReleaseFailure(t *testing.T
 	row := mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(1)})
 	secondRow := mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(2)})
 	context := NewEvaluationContextWithLimits(nil, 10, 4096)
-	mismatchedOwner := NewEvaluationContextWithLimits(nil, 10, 4096)
+	mismatchedOwner := NewEvaluationContextWithLimits(nil, 10, 0)
 	callbackCalls := 0
 	var iterator *transformColumnsTableIterator
 	transform := FunctionValue(&NativeFunction{
@@ -25,6 +25,10 @@ func TestTransformColumnsIteratorPropagatesWorkingSetReleaseFailure(t *testing.T
 			if callbackCalls == 1 {
 				iterator.workingSet.reservation.mu.Lock()
 				iterator.workingSet.reservation.context = mismatchedOwner
+				// Inflate only the token's claimed balance. The zero-byte
+				// mismatched owner cannot possibly refund it, even if another
+				// fixture change later adds unrelated bytes to the test context.
+				iterator.workingSet.reservation.bytes = 65
 				iterator.workingSet.reservation.mu.Unlock()
 			}
 			return args[0], nil
@@ -59,6 +63,7 @@ func TestTransformColumnsIteratorPropagatesWorkingSetReleaseFailure(t *testing.T
 	// must be published without invoking the transformation callback again.
 	iterator.workingSet.reservation.mu.Lock()
 	iterator.workingSet.reservation.context = context
+	iterator.workingSet.reservation.bytes = 64
 	iterator.workingSet.reservation.mu.Unlock()
 	if err := context.consumeBytes(64); err != nil {
 		t.Fatalf("restore working-set owner balance: %v", err)
