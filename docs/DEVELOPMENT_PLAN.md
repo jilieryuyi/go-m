@@ -6496,3 +6496,13 @@
 - [x] Reuse the existing dynamic-list interop test in `runtime/stdlib_table_dynamic_list_interop_test.go`, adding a concise comment explaining the row/column orientation. No new test file and no production change.
 - [ ] Run the focused test and both nested-dynamic-list test functions, adjacent FromRows/FromColumns/ToRows/ToColumns tests, Runtime package tests, gofmt and vet/race checks on exact main HEAD. CI ignored.
 - Status: semantic diagnosis 1/1; assertion correction 1/1; Go verification 0/4.
+
+
+## P10-3121 — Stream dynamic Table.FromList sources under row budgets (2026-12-25)
+
+- [x] Diagnose `TestTableFromListDynamicSourceStopsAtRowBudgetWithoutPublishingTable`: `tableFromList` called `ListLengthWithContext` for unknown-length generator sources, forcing a full length scan and retaining generator-cache byte charges (1920 bytes) before constructor row processing.
+- [x] Change dynamic-source handling to use `ListIterator` incrementally. The constructor now stops at the row-budget boundary without eagerly discovering/materializing the complete source.
+- [x] Keep exact-capacity reservation for known-length sources; for dynamic sources, grow the retained result-row backing array geometrically and reserve each capacity increment transactionally so failure cleanup releases all charges.
+- [x] Reuse the existing cancellation/conversion regression file; no new test file.
+- [ ] Run focused test, adjacent Table.FromList dynamic/cancellation/row-budget tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1; streaming implementation 1/1; transactional dynamic row-buffer accounting 1/1; Go verification 0/4.
