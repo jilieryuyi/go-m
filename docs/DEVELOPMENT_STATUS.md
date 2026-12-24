@@ -3673,3 +3673,10 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Fixed `joinRemainingFieldsWithContext` to copy fields from an already-materialized immutable record without requiring a live host context. A sibling lazy callback may cancel while returning a valid value; Join can now finish constructing and retain the output row, then its existing cancellation checkpoint prevents publication/candidate commit. Non-materialized/lazy records still use context-aware field evaluation.
 - Production commit: a41f26c5a3f6e6f4cecc65e330fc2a356507e47b; plan commit: cc79f784944d04767245b5ee6dd7b2e24855f70a. No new test file and no weakened assertion.
 - Targeted test, adjacent tests, package tests, gofmt, vet and race were not executed in this GitHub-only session; verification pending. CI ignored.
+
+
+## 2026-12-24 — P10-3085 probe-key callback completion
+
+- Fixed `prepareLeftKey` to use `tableRowKeyWithCallbackCompletion`. The prior ordinary cancellation-deferral path did not commit the successful lazy key thunk when its callback canceled the host context, so retry reran the callback. The new path commits the key thunk exactly once, then the existing host-context checkpoint prevents candidate publication in the canceled turn; retry reuses the cached value and retained probe row.
+- Production commit: b3d621bfe07e18916e90f94c0449ab900d9eaa17; plan commit: 745ec2dd7d2009d2ed1c8d6b8570aa72aa5309a9. No new test file.
+- Targeted test, adjacent tests, Runtime package tests, gofmt, vet and race were not executed in this GitHub-only session; verification pending. CI ignored.
