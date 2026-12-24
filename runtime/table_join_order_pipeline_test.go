@@ -239,6 +239,39 @@ func TestBuiltJoinStatsRejectsMissingOrTamperedDescriptor(t *testing.T) {
 	if _, _, err := AnalyzeJoinExecutionFeedbackFromBuiltPlan("forged", plan, pipeline.Plan(), snapshot); err == nil {
 		t.Fatal("expected forged logical Join node mapping to be rejected")
 	}
+
+	tamperCases := []struct {
+		name string
+		mutate func(*TableExecutionStatsSnapshot)
+	}{
+		{
+			name: "step ordinal",
+			mutate: func(snapshot *TableExecutionStatsSnapshot) {
+				snapshot.JoinOrderExecutionSteps[0].Ordinal++
+			},
+		},
+		{
+			name: "step relation index",
+			mutate: func(snapshot *TableExecutionStatsSnapshot) {
+				snapshot.JoinOrderExecutionSteps[0].RelationIndex = 0
+			},
+		},
+		{
+			name: "predicate index",
+			mutate: func(snapshot *TableExecutionStatsSnapshot) {
+				snapshot.JoinOrderExecutionSteps[0].PredicateIndexes[0]++
+			},
+		},
+	}
+	for _, test := range tamperCases {
+		t.Run(test.name, func(t *testing.T) {
+			tampered := stats.Snapshot()
+			test.mutate(&tampered)
+			if err := ValidateJoinOrderExecutionSnapshot(plan, tampered); err == nil {
+				t.Fatalf("expected tampered %s to be rejected", test.name)
+			}
+		})
+	}
 }
 
 func TestBuildInnerJoinPipelineDifferentOrdersProduceEquivalentRows(t *testing.T) {
