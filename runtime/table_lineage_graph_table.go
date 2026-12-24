@@ -321,11 +321,8 @@ func (g TableLineageGraph) validateStructure() (map[string][]string, error) {
 		roots[root.OutputName] = true
 	}
 	for _, edge := range g.Edges {
-		for _, segment := range edge.SourcePath {
-			if segment == "" {
-				return nil, fmt.Errorf("table lineage edge %q -> %q contains an empty source-path segment", edge.From, edge.To)
-			}
-		}
+		// Empty strings are valid path segments: they are distinct from an
+		// absent path and must survive graph indexing and reverse queries.
 		if edge.SourceInputIndex < 0 {
 			return nil, fmt.Errorf("table lineage edge %q -> %q has negative source input index %d", edge.From, edge.To, edge.SourceInputIndex)
 		}
