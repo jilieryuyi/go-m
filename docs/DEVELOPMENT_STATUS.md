@@ -3694,3 +3694,10 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Made the final right-tail commit explicitly release any remaining probe/index state after dropping the build snapshot and match-tracking bitmap. This makes the last tail row a self-contained terminal ownership boundary: index reservations cannot outlive the snapshot they index, even if the earlier probe-EOF cleanup path did not complete.
 - Production commit: d17e3ea48e03143bcfd6528fa555873ac935e190. Reused `runtime/table_join_stream.go`; no new test file and no assertion weakening.
 - Targeted test, adjacent Join reservation tests, Runtime package tests, gofmt, vet and race were not executed in this GitHub-only session. The reported 496-byte accounting failure is addressed by the additional terminal release path but remains unverified. CI ignored.
+
+
+## 2026-12-24 — P10-3088 left-outer unmatched callback completion
+
+- Fixed `joinRecordWithNullRight` to assemble left-side lazy fields through `joinFieldsWithCallbackCompletion`, matching the already-correct right-tail/null-left path. A successful payload thunk that cancels its host context is now memoized and the unmatched output row is fully assembled before the outer cancellation checkpoint; the iterator retains that row for a healthy retry instead of returning early with `pending=false`.
+- Production commit: be608dfc21e2e1fba1669ffead4a017085053854. Reused the existing Join implementation and `runtime/table_join_cancel_close_retry_test.go`; no new test file and no assertion weakening.
+- Targeted test, neighboring cancellation/retry tests, Runtime package tests, gofmt, vet and race were not executed in this GitHub-only session. Fix is committed but verification remains pending. CI ignored.
