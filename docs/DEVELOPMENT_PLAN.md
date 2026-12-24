@@ -6705,3 +6705,12 @@
 - [x] Reuse the existing `TestTableToListDefaultCombinerReleasesScratchBudget` cases; preserve its 36-byte success retained-output assertion and zero-byte close-failure rollback assertion. No new test file and no weakened budget expectation.
 - [ ] Run focused default-combiner scratch, retained-result item, CSV quote peak, iterator Close/retry and Runtime package tests; run gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); production ownership correction 1/1 (100%); existing regression coverage 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3144 — Table.ToList lazy retained-capacity fixture uses valid text inputs (2026-12-25)
+
+- [x] Diagnose `TestTableToListLazySourceBudgetsActualRetainedCapacity`: the test supplied numeric Values to the default text combiner, which intentionally rejects non-text values before the capacity assertions execute. This failure is a fixture/input-contract mismatch, not a retained-capacity accounting failure.
+- [x] Change only the existing lazy capacity test's three input fields from `NumberFromInt64` to `TextValue`, retaining the same expected joined output, lazy iterator, 100-row limit and exact 99-byte retained-capacity assertion. Add a comment clarifying the test's scope.
+- [x] No production code change, no new test file, and no budget relaxation.
+- [ ] Run the focused lazy/materialized ToList capacity tests and related ToList conversion tests on exact main HEAD; run gofmt, vet and race checks. CI ignored.
+- Status: diagnosis 1/1 (100%); fixture correction 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
