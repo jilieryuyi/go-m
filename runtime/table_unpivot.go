@@ -161,6 +161,21 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 			)
 			record, err := RecordValue(out...)
 			if err != nil { return Value{}, false, it.finish(err) }
+			// Once the final selected column has been emitted, the source row
+			// and its field index are no longer needed. Release them before
+			// returning the last output row rather than waiting for a future
+			// Next call (which may never happen when the consumer stops here).
+			if it.columnIndex >= len(it.unpivotColumns) {
+				it.current = nil
+				it.currentByName = nil
+				if it.workingSet != nil {
+					if releaseErr := it.workingSet.Release(); releaseErr != nil {
+						it.workingSet = nil
+						return Value{}, false, fmt.Errorf("Table.Unpivot source row working-set release: %w", releaseErr)
+					}
+					it.workingSet = nil
+				}
+			}
 			return record, true, nil
 		}
 		it.current = nil
