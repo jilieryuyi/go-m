@@ -1167,7 +1167,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				return Value{}, false, err
 			}
 			if !it.hasPendingOutput {
-				row, err := joinRecordWithNullLeftWithCancellationDeferral(it.leftColumns, it.rightRows.rows[i], it.omitRightColumns, ctx)
+				row, err := joinRecordWithNullLeft(it.leftColumns, it.rightRows.rows[i], it.omitRightColumns, ctx)
 				if err != nil {
 					return Value{}, false, err
 				}
