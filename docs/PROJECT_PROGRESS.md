@@ -3036,3 +3036,16 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter' -parallel=1 -timeout=5m .
 go test -count=1 -run='^(TestJoinFilterProjectDoesNotForceProjectedFieldsForRejectedRows|TestJoinFilterProjectSkipsRejectedPayloadAcrossMultipleRows|TestJoinProjectFilterKeepsPredicateDependenciesLazy)$' -v -parallel=1 -timeout=1m .
 go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -timeout=5m ./runtime
 ```
+
+
+### P10-3305 — Join lazy projection regression reproduction and validation（2026-12-25）
+
+- 用户最新报告：go test ./... -json -timeout=300s 执行超过约 5m15s 后 exit 1，汇总 261 个失败用例，仅保留最近三个；其中首个可见用例为 runtime.TestJoinFilterProjectDoesNotForceProjectedFieldsForRejectedRows。
+- 该汇总无法说明 261 个用例均为独立断言失败，也没有提供该 Join 测试的完整断言/调用栈；因此不能把全量超时直接归因于 P10-3303，也不对 Join 状态机做推测性改动。
+- 当前 main 2770913c518635fefa70588e1b9db890d64a60d2 已包含 Join lazy-record 输出与 tableRowsAlreadyNormalized() marker；P10-3303 仍待精确专项验证。
+- [x] 核对当前 main HEAD 和已提交的 Join lazy-output 修复。
+- [x] 将全量测试聚合报告分类为“需要复现的失败/超时证据”，而非单一根因。
+- [ ] 精确重跑三个 Join lazy projection 测试并保存完整详细输出。
+- [ ] 运行 Join/Outer/Semi/Anti、Project/Filter、validating iterator 与 reservation accounting 回归。
+- [ ] focused 通过后再运行 go test ./runtime 与完整非 CI go test ./... -json -timeout=300s。
+- Status: 2/6 checkpoints complete (33%). 当前仅完成 GitHub 源码/提交核对；本环境未执行 gofmt 或 Go 测试。CI 结果忽略。
