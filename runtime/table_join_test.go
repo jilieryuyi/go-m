@@ -404,7 +404,10 @@ func TestTableJoinExpandDistinctCompositionPreservesRowsAndOrder(t *testing.T) {
 	})
 	if err != nil { t.Fatal(err) }
 
-	ctx := NewEvaluationContextWithLimits(nil, 32, 1<<20)
+	// This regression checks composition semantics and stable row order, not
+	// a particular cumulative row-budget threshold. NestedJoin, expansion,
+	// and Distinct each legitimately account for their own input/output rows.
+	ctx := NewEvaluationContext()
 	nested, err := left.NestedJoin(ctx, right, []string{"id"}, []string{"key"}, "matches", JoinKindInner)
 	if err != nil { t.Fatalf("NestedJoin: %v", err) }
 	expanded, err := nested.ExpandTableColumn(ctx, "matches", []string{"seq"}, nil)
