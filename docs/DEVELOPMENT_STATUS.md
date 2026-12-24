@@ -3708,3 +3708,10 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Removed the redundant outer post-cancellation deferral wrapper from unmatched right-tail row construction. The constructor already forces lazy build-side fields through `ForceWithCallbackCompletion` via `joinFieldsWithCallbackCompletion`; the extra wrapper obscured the intended boundary between a successful field callback, assembling/storing `pendingOutput`, and the Join's explicit cancellation checkpoint. The tail now uses that callback-completing constructor directly, then stores the completed row before checking host cancellation.
 - Production commit: b0357dca52939b669b66215477771dc8a1cfe4ce. Reused `runtime/table_join_stream.go` and the existing `runtime/table_join_full_outer_tail_retry_test.go`; no new test file and no assertion weakening.
 - Targeted RightOuter test, FullOuter sibling test, remaining right-tail retry tests, Runtime package tests, gofmt, vet and race were not executed in this GitHub-only session. This boundary adjustment is committed but remains unverified. CI ignored.
+
+
+## 2026-12-24 — P10-3090 preserve already-published join field values
+
+- Hardened `joinFieldsWithCallbackCompletion`: when a lazy field force reports host cancellation/deadline, it now checks whether that thunk has already atomically published a reusable completed value. If so, the join can finish assembling and retain the pending row before its explicit cancellation checkpoint; if no completed value exists, the original error is preserved and the thunk remains retryable. This closes the publication/checkpoint race without advancing the right-tail cursor early.
+- Production commit: fc4041a217db58dd1952cc76721ed25d04e166de. Reused `runtime/table_join_stream.go` and the existing Join cancellation tests; no new test file and no assertion weakening.
+- Targeted RightOuter/FullOuter cancellation tests and the runtime package were not executed in this GitHub-only session. This defensive publication-race fix is committed but unverified. CI ignored.
