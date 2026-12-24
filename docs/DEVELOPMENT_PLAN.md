@@ -7877,3 +7877,12 @@
 - Status: 源码静态复核完成，边路径校验已存在；节点/边/空路径回归已补强并提交；本地 Go 验证待执行。
 
 - [x] 将空段回归扩展为 leading/middle/trailing 三个位置，并对 node/edge 两类 owner 分别执行，防止校验仅覆盖尾部空段。
+
+
+### P10-3258 Lineage 路径语义与 Subgraph tombstone 回归修正 (2026-12-25)
+
+- [x] 根据 TestSourcesDependingOnOutputsWithOptionsPreservesEmptyPathSegments 的实际契约，撤销 P10-3256 对 SourcePath 空字符串段的拒绝逻辑：空字符串是路径段数据，必须原样保留；nil/零长度路径仍然合法。同步将节点/边校验测试改为验证 leading/middle/trailing 空段可通过 Validate，反向查询的既有测试继续验证边路径保真。
+- [x] 修正 P10-3257 引入的错误回归断言：不再把空 SourcePath 段当成结构错误；保留同模块既有测试文件，不新增文件。
+- [x] 修正 runtime/table_lineage_graph_subgraph_patch_test.go 两个无效 fixture：输出 root 节点的 Column 必须与 OutputName 一致；用于 tombstone 的孤立节点必须由独立 root 可达，并在每次替换时同步更新该 root。这样参考实现的全图 Validate 与索引实现比较的是有效图，而不是非法 fixture。
+- [ ] 本地执行相关 SourcePath 保真测试和两个 indexed subgraph tombstone 测试；再执行 Lineage graph 专项、go test ./runtime 与完整非 CI Go 测试。忽略 CI。
+- Status: 两处测试契约/fixture 根因已按源码和既有测试对齐；代码与回归已提交后仍需本地 Go 验证，不声称通过。

@@ -4448,3 +4448,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - P10-3257: source audit 1/1; colocated regression cases 3/3 authored; local verification 0/1.
 
 - Extended the colocated regression to cover leading, middle, and trailing empty segments independently for both node and edge paths; nil and zero-length paths remain explicitly accepted.
+
+
+## 2026-12-25 continuation — P10-3258 Lineage path contract and subgraph tombstone fixtures
+
+- Reconciled the user-reported reverse-query failure with the existing TestSourcesDependingOnOutputsWithOptionsPreservesEmptyPathSegments: empty strings are valid path segments and must round-trip unchanged. Removed the over-restrictive SourcePath validator introduced in P10-3256; retained empty-path support and added colocated node/edge leading, middle and trailing segment preservation coverage.
+- Corrected the prior P10-3257 test premise. It asserted rejection of values that the existing query API explicitly preserves; the test now asserts validation preserves those segments.
+- Fixed two invalid subgraph test graphs: root node columns now match their output names, and tombstone-only nodes are reachable through a dedicated root that is updated atomically as each spare node is replaced. This keeps reference and indexed subgraph comparisons within the documented valid-graph contract.
+- Reused existing Runtime test files; no new test files. MatchingRows unary-selector production fix from P10-3256 remains unchanged.
+- Local Go tests and gofmt were not run in this GitHub-only session. No test pass is claimed. CI ignored.

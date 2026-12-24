@@ -11,10 +11,11 @@ func TestIndexedSubgraphMatchesReferenceAfterTombstoneAndCompaction(t *testing.T
 		Roots: []TableLineageRoot{
 			{OutputName: "out_a", NodeID: "root_a"},
 			{OutputName: "out_b", NodeID: "root_b"},
+			{OutputName: "retired", NodeID: "retired"},
 		},
 		Nodes: []ColumnLineageGraphNode{
-			{ID: "root_a", PlanNodeID: "p0", Operation: "Project", Column: "a"},
-			{ID: "root_b", PlanNodeID: "p1", Operation: "Project", Column: "b"},
+			{ID: "root_a", PlanNodeID: "p0", Operation: "Project", Column: "out_a"},
+			{ID: "root_b", PlanNodeID: "p1", Operation: "Project", Column: "out_b"},
 			{ID: "shared", PlanNodeID: "p2", Operation: "Join", Column: "shared"},
 			{ID: "source", PlanNodeID: "p3", Operation: "Source", Column: "value", Terminal: true},
 			{ID: "retired", PlanNodeID: "p4", Operation: "Source", Column: "retired", Terminal: true},
@@ -68,7 +69,7 @@ func TestIndexedSubgraphMatchesReferenceAfterTombstoneAndCompaction(t *testing.T
 
 func TestIndexedSubgraphRemainsCorrectAcrossRepeatedNodeTombstones(t *testing.T) {
 	graph := TableLineageGraph{
-		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}, {OutputName: "spare", NodeID: "spare-0"}},
 		Nodes: []ColumnLineageGraphNode{
 			{ID: "root", PlanNodeID: "p0", Operation: "Project", Column: "out"},
 			{ID: "source", PlanNodeID: "p1", Operation: "Source", Column: "value", Terminal: true},
@@ -81,9 +82,14 @@ func TestIndexedSubgraphRemainsCorrectAcrossRepeatedNodeTombstones(t *testing.T)
 	for revision := 0; revision < 12; revision++ {
 		currentID := fmt.Sprintf("spare-%d", revision)
 		nextID := fmt.Sprintf("spare-%d", revision+1)
+		roots := []TableLineageRoot{
+			{OutputName: "out", NodeID: "root"},
+			{OutputName: "spare", NodeID: nextID},
+		}
 		next, err := index.ApplyChanges(TableLineageGraphChangeSet{
 			RemovedNodeIDs: []string{currentID},
-			AddedNodes: []ColumnLineageGraphNode{{ID: nextID, PlanNodeID: "p", Operation: "Source", Column: "next", Terminal: true}},
+			AddedNodes: []ColumnLineageGraphNode{{ID: nextID, PlanNodeID: "p", Operation: "Source", Column: "spare", Terminal: true}},
+			Roots: &roots,
 		})
 		if err != nil { t.Fatalf("revision %d patch: %v", revision, err) }
 		want, err := next.graph.SubgraphForOutputs([]string{"out"})

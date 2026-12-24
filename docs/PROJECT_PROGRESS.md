@@ -2307,3 +2307,12 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - P10-3257：源码核对 1/1；回归场景编写 3/3；本地验证 0/1。
 
 - 回归进一步覆盖节点/边路径的首段、中间段、尾段空字符串位置，避免仅验证尾部；nil/空路径合法性断言保留。
+
+
+### P10-3258 — Lineage SourcePath 语义与 Subgraph tombstone fixture 修正（2026-12-25）
+
+- SourcePath 允许空字符串段：用户报告的反向查询测试明确要求 ["", "field"] 原样保留。撤销 P10-3256 中过度严格的 SourcePath 空段校验；节点与边路径均覆盖首/中/尾空段保真。
+- P10-3257 原测试将合法路径数据误判为结构错误，现改为验证 TableLineageGraph.Validate 接受并保留这些路径段；既有反向查询测试继续覆盖实际查询结果。
+- 修正 indexed subgraph tombstone 测试的 fixture：root 节点列名与输出名一致；孤立 spare/retired 节点由单独 root 连接，删除/替换时同步更新 root，避免 SubgraphForOutputs 的参考实现因输入图本身无效而失败。
+- 所有改动复用既有 runtime 测试文件，没有新增文件；P10-3256 的 MatchingRows unary selector 生产修复未改动。
+- 本地 gofmt/Go 测试未执行，不报告通过；CI 忽略。
