@@ -30,6 +30,7 @@ func TestMemoryTaskResultStoreCommitReplayAndFencing(t *testing.T) {
 	retry:=resultTestLease("worker-b",2,now.Add(2*time.Second))
 	replayed,replay,err:=store.Begin(retry,"stable-key",now.Add(2*time.Second))
 	if err!=nil||!replay||!bytes.Equal(replayed.Result,[]byte("result-v1")) { t.Fatalf("replay=%#v replayFlag=%v err=%v",replayed,replay,err) }
+	if replayed.WorkerID!="worker-b"||replayed.FencingToken!=retry.Token { t.Fatalf("replayed fencing owner=%q/%d, want worker-b/%d",replayed.WorkerID,replayed.FencingToken,retry.Token) }
 	if _,err:=store.Commit(first,"stable-key",[]byte("stale"),now.Add(2*time.Second)); !errors.Is(err,ErrTableIncrementalTaskResultFenced) {
 		t.Fatalf("stale commit error=%v, want fenced",err)
 	}
@@ -70,6 +71,8 @@ func TestFileTaskResultStorePersistsAndReplaysCommittedResult(t *testing.T) {
 	newLease:=resultTestLease("worker-b",4,now.Add(2*time.Second))
 	replayed,replay,err:=secondStore.Begin(newLease,"durable-key",now.Add(2*time.Second))
 	if err!=nil||!replay||!bytes.Equal(replayed.Result,[]byte("durable-result")){t.Fatalf("replay=%#v replayFlag=%v err=%v",replayed,replay,err)}
+	if replayed.WorkerID!="worker-b"||replayed.FencingToken!=newLease.Token{t.Fatalf("replayed fencing owner=%q/%d, want worker-b/%d",replayed.WorkerID,replayed.FencingToken,newLease.Token)}
+	if _,err:=firstStore.Commit(lease,"durable-key",[]byte("stale"),now.Add(3*time.Second));!errors.Is(err,ErrTableIncrementalTaskResultFenced){t.Fatalf("stale file-store commit=%v, want fenced",err)}
 }
 
 func TestFileTaskResultStoreConcurrentBeginHasOneOwner(t *testing.T) {
