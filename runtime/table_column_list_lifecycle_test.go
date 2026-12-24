@@ -229,13 +229,7 @@ func (it *retryPendingColumnListCloseIterator) tableIteratorCleanupPending() boo
 func TestTableColumnListRetriesChildCloseWhileCleanupPending(t *testing.T) {
 	closeErr := errors.New("column child cleanup pending")
 	iterator := &retryPendingColumnListCloseIterator{closeErr: closeErr}
-	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
-		return iterator, nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	state := &tableColumnListState{table: table, column: "id"}
+	state := &tableColumnListState{column: "id", iterator: iterator}
 
 	if _, ok, err := state.next(NewEvaluationContext(), 0); ok || !errors.Is(err, closeErr) {
 		t.Fatalf("first EOF=(ok=%t, err=%v), want pending child close error", ok, err)
