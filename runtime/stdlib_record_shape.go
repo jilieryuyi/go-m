@@ -1,6 +1,9 @@
 package runtime
 
-import "fmt"
+import (
+	"fmt"
+	"unsafe"
+)
 
 // recordShapeNames validates and snapshots a scalar or list of field names.
 // The output slice is charged before textList materializes the list.
@@ -217,14 +220,26 @@ func recordRenameFields(args []Value, context *EvaluationContext) (Value, error)
 		index[field.Name] = renameIndexEntry{fieldIndex:i, hasField:true}
 	}
 	type renamePair struct { oldName, newName string }
+	// Reserve the normalized pair slice and the eager two-value pair snapshots
+	// as one transaction. The fast path below reads already-materialized pairs
+	// without a second budget charge; lazy pairs retain the contextual fallback.
+	if err := reserveRecordOperationStorage(context, "Record.RenameFields pair-processing workspace",
+		int64(len(pairs)), 64,
+		int64(len(pairs)), int64(2)*int64(unsafe.Sizeof(Value{}))); err != nil {
+		return Value{}, err
+	}
 	normalized := make([]renamePair, 0, len(pairs))
 	missingCount := int64(0)
 	for i, pair := range pairs {
 		if err := context.HostContext().Err(); err != nil { return Value{}, err }
 		pairLength, pairErr := pair.ListLengthWithContext(context)
 		if pairErr != nil || pairLength != 2 { return Value{}, fmt.Errorf("Record.RenameFields rename %d must contain two text values", i) }
-		values, pairErr := pair.ListWithContext(context)
-		if pairErr != nil || len(values) != 2 { return Value{}, fmt.Errorf("Record.RenameFields rename %d must contain two text values", i) }
+		values, materialized := pair.List()
+		if !materialized {
+			values, pairErr = pair.ListWithContext(context)
+			if pairErr != nil { return Value{}, fmt.Errorf("Record.RenameFields rename %d: %w", i, pairErr) }
+		}
+		if len(values) != 2 { return Value{}, fmt.Errorf("Record.RenameFields rename %d must contain two text values", i) }
 		oldName, oldOK := values[0].Text()
 		newName, newOK := values[1].Text()
 		if !oldOK || !newOK { return Value{}, fmt.Errorf("Record.RenameFields rename %d must contain two text values", i) }

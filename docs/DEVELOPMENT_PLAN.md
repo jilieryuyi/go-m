@@ -5836,3 +5836,13 @@
 - [x] Keep the randomized seed, operation generation, order/name assertions, and laziness assertion unchanged; reuse `runtime/stdlib_record_shape_test.go`.
 - [ ] Run the randomized differential test and focused RenameFields tests, then Runtime package tests. Ignore CI results.
 - Status: failure diagnosis 1/1 (100%); oracle correction 1/1 (100%); focused/package verification 0/2. No local Go execution is available in this GitHub editing session; no test pass is claimed.
+
+
+## P10-3038 — RenameFields pair-processing workspace admission (2026-12-24)
+
+- [x] Diagnose the masked budget failure: pair materialization errors were collapsed into a malformed-pair error, and pair-processing allocations were admitted incrementally.
+- [x] Reserve normalized rename-pair storage and eager pair-value snapshots together before processing any pair.
+- [x] Use the non-materializing eager-list snapshot path after admission; preserve contextual materialization for lazy pair lists and propagate its real errors.
+- [x] Keep regression coverage in `runtime/stdlib_record_shape_test.go`; no new test file.
+- [ ] Run the atomic workspace test, focused RenameFields tests, and Runtime package tests. Ignore CI results.
+- Status: diagnosis 1/1 (100%); atomic eager workspace admission 1/1 (100%); error preservation/fallback 1/1 (100%); verification 0/3. No local Go execution is available in this GitHub editing session; no pass claimed.

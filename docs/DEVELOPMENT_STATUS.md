@@ -3453,3 +3453,11 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Updated the oracle's expected values to strings: existing source fields retain their numeric renderings and newly synthesized fields expect `null`. Randomized generation, ordering checks, duplicate-name behavior, and source-thunk laziness remain unchanged.
 - No production code changed and no new test file was added. Focused and Runtime package tests were not run in this GitHub-only session; CI ignored and no pass claimed.
 - P10-3037 progress: diagnosis 1/1; oracle correction 1/1; verification 0/2.
+
+
+## P10-3038 — 2026-12-24 RenameFields pair-processing workspace admission
+
+- The one-byte-short budget reached the second pair and its `ListWithContext` failure was incorrectly rewritten as a malformed-pair error. Pair processing also had no up-front atomic reservation for normalized pairs plus eager pair-value snapshots.
+- Added a combined pre-admission reservation for both workspaces. Already-materialized pair lists use `List()` after admission; lazy pair lists retain contextual materialization and now preserve its underlying errors.
+- No new test file. Focused tests and Runtime package tests were not run in this GitHub-only session; CI ignored and no pass claimed.
+- P10-3038 progress: diagnosis 1/1; implementation 2/2; verification 0/3.
