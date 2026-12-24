@@ -216,8 +216,19 @@ func listSetOperation(listsValue Value, context *EvaluationContext, operation st
 	if operation != "union" && operation != "intersect" && operation != "difference" {
 		return Value{}, fmt.Errorf("List.%s: unsupported set operation", operation)
 	}
-	if listsValue.kind == KindList && listsValue.isEagerList() && listsValue.allItemsEagerLists() {
-		return listSetOperationEager(listsValue, context, operation)
+	if listsValue.kind == KindList && listsValue.isEagerList() {
+		// Validate every already-materialized outer item before choosing the
+		// eager or streaming implementation. Mixed eager inputs must not be
+		// accepted merely because the streaming result defers its first read
+		// until materialization.
+		for index, list := range listsValue.list {
+			if list.kind != KindList {
+				return Value{}, fmt.Errorf("List.%s input %d: %w", operation, index, ErrTypeMismatch)
+			}
+		}
+		if listsValue.allItemsEagerLists() {
+			return listSetOperationEager(listsValue, context, operation)
+		}
 	}
 	// Union and set filters stream their inputs so ordinary lazy lists and
 	// generated lists are never forced before the caller requests output.
