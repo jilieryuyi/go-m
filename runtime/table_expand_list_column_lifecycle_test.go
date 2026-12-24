@@ -661,7 +661,7 @@ func TestExpandListColumnRetriesTransientItemFailureWithFreshContext(t *testing.
 	listData := &listGeneratorData{}
 	listData.next = func(*EvaluationContext, int64) (Value, bool, error) {
 		generatedCalls++
-		if generatedCalls == 1 {
+		if generatedCalls <= 2 {
 			return Value{}, false, ErrEvaluationByteLimit
 		}
 		return TextValue("recovered"), true, nil
@@ -676,9 +676,18 @@ func TestExpandListColumnRetriesTransientItemFailureWithFreshContext(t *testing.
 	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("first Next() = (ok=%v, err=%v), want transient list item budget failure", ok, err)
 	}
-	if iterator.closed || iterator.items == nil || !iterator.hasPendingRow ||
+	cursor := iterator.items
+	if iterator.closed || cursor == nil || !iterator.hasPendingRow ||
 		iterator.pendingRowOwner != source || source.nextCalls != 1 || source.releaseCalls != 0 {
 		t.Fatal("transient item failure lost its list cursor, pending row, or upstream owner")
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("second Next() = (ok=%v, err=%v), want another transient list item budget failure", ok, err)
+	}
+	if iterator.closed || iterator.items != cursor || !iterator.hasPendingRow ||
+		iterator.pendingRowOwner != source || source.nextCalls != 1 || source.releaseCalls != 0 || generatedCalls != 2 {
+		t.Fatal("second transient item failure replaced the cursor, lost ownership, or advanced the source")
 	}
 
 	ctx := NewEvaluationContextWithLimits(nil, 10, 4096)
@@ -690,8 +699,8 @@ func TestExpandListColumnRetriesTransientItemFailureWithFreshContext(t *testing.
 	if err != nil || !found || item.String() != `"recovered"` {
 		t.Fatalf("recovered item=%v found=%t err=%v", item, found, err)
 	}
-	if generatedCalls != 2 || source.nextCalls != 1 || source.releaseCalls != 1 || iterator.pendingRowOwner != nil {
-		t.Fatalf("generator/source/release calls=%d/%d/%d owner retained=%t; want 2/1/1/false",
+	if generatedCalls != 3 || source.nextCalls != 1 || source.releaseCalls != 1 || iterator.pendingRowOwner != nil {
+		t.Fatalf("generator/source/release calls=%d/%d/%d owner retained=%t; want 3/1/1/false",
 			generatedCalls, source.nextCalls, source.releaseCalls, iterator.pendingRowOwner != nil)
 	}
 	if err := iterator.Close(); err != nil {
