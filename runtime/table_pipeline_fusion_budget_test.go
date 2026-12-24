@@ -14,6 +14,7 @@ func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T
 		byteLimit int64
 		measurePredicateBudget bool
 		wantBytesAfterSuccessfulRetry int64
+		measureRetryBudget func(*testing.T) int64
 	}{
 		{
 			name: "project-filter",
@@ -26,7 +27,8 @@ func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T
 			wantPredicateCallsAfterBudgetFailure: 0,
 			wantBytesAfterBudgetFailure: 0,
 			byteLimit: 63,
-			wantBytesAfterSuccessfulRetry: -1, // filled from the measured callback tuple size
+			wantBytesAfterSuccessfulRetry: -1, // filled from the measured successful Project→Filter execution
+			measureRetryBudget: measureFusedProjectFilterBudget,
 		},
 		{
 			name: "filter-project",
@@ -39,9 +41,9 @@ func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T
 			wantPredicateCallsAfterBudgetFailure: 1,
 			measurePredicateBudget: true,
 			wantBytesAfterSuccessfulRetry: 0, // predicate was committed in the first context
+			measureRetryBudget: measureFusedFilterProjectCallbackBudget,
 		},
 	}
-	callbackArgumentBytes := measureFusedFilterProjectCallbackBudget(t)
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			predicateCalls := 0
@@ -71,8 +73,9 @@ func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T
 				t.Fatalf("predicate calls after failed reservation = %d, want %d", predicateCalls, test.wantPredicateCallsAfterBudgetFailure)
 			}
 
+			measuredRetryBudget := test.measureRetryBudget(t)
 			retryByteLimit := int64(128)
-			if required := callbackArgumentBytes + 64; required > retryByteLimit {
+			if required := measuredRetryBudget + 64; required > retryByteLimit {
 				retryByteLimit = required
 			}
 			ctx := NewEvaluationContextWithLimits(nil, 100, retryByteLimit)
@@ -86,7 +89,7 @@ func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T
 			}
 			wantBytesAfterRetry := test.wantBytesAfterSuccessfulRetry
 			if wantBytesAfterRetry < 0 {
-				wantBytesAfterRetry = callbackArgumentBytes
+				wantBytesAfterRetry = measuredRetryBudget
 			}
 			if got := ctx.BytesConsumed(); got != wantBytesAfterRetry {
 				t.Fatalf("bytes after successful projection = %d, want %d", got, wantBytesAfterRetry)
@@ -124,3 +127,27 @@ func measureFusedFilterProjectCallbackBudget(t *testing.T) int64 {
 	}
 	return context.BytesConsumed()
 }
+
+func measureFusedProjectFilterBudget(t *testing.T) int64 {
+	t.Helper()
+	predicateCalls := 0
+	predicate := retryTestFunction("measure-project-filter-budget", func([]Value) (Value, error) {
+		predicateCalls++
+		return LogicalValue(true), nil
+	})
+	iterator := &projectFilterTableIterator{
+		inner: &sliceTableIterator{rows: []Value{retryTestRow(73)}},
+		names: []string{"id"}, predicates: []Value{predicate}, indexes: []int{0},
+	}
+	defer iterator.Close()
+	context := NewEvaluationContext()
+	_, ok, err := iterator.Next(context)
+	if err != nil || !ok {
+		t.Fatalf("measure Project→Filter budget Next = (ok=%v, err=%v), want projected row", ok, err)
+	}
+	if predicateCalls != 1 {
+		t.Fatalf("measure Project→Filter predicate calls = %d, want 1", predicateCalls)
+	}
+	return context.BytesConsumed()
+}
+
