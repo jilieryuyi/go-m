@@ -418,12 +418,12 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 	if err := ctx.HostContext().Err(); err != nil {
 		return Value{}, err
 	}
-	// Table.Columns deep-copies the schema and nested semantic type graphs.
-	// Admit that temporary snapshot before acquiring the source iterator.
-	staging := newRetainedByteReservation(ctx)
+	// Table snapshots are immutable by convention. This read-only conversion
+	// can traverse the owned schema directly instead of cloning it via
+	// Columns(), avoiding a redundant schema allocation and staging charge.
+	columns := table.columns
 	var reservation *retainedByteReservation
 	defer func() {
-		releaseReservationAndJoin(staging, "Table.ToList schema staging release", &resultErr)
 		if resultErr != nil {
 			if reservation != nil {
 				releaseReservationAndJoin(reservation, "Table.ToList output reservation release", &resultErr)
@@ -433,20 +433,6 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 			reservation.Detach()
 		}
 	}()
-	schemaBytesBefore := ctx.BytesConsumed()
-	if err := reserveTableColumnsSchema(staging, table.columns, "Table.ToList input schema snapshot"); err != nil {
-		return Value{}, err
-	}
-	schemaStagingBytes := ctx.BytesConsumed() - schemaBytesBefore
-	columns := table.Columns()
-	// The detached schema copy is needed only while resolving column
-	// metadata. Release its temporary charge before opening/consuming rows;
-	// retaining it for the whole conversion would inflate the row peak.
-	if schemaStagingBytes > 0 {
-		if err := staging.ReleaseBytes(schemaStagingBytes); err != nil {
-			return Value{}, fmt.Errorf("Table.ToList schema staging release: %w", err)
-		}
-	}
 	if err := ctx.HostContext().Err(); err != nil {
 		return Value{}, err
 	}
