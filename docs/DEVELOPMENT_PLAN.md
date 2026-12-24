@@ -6888,3 +6888,11 @@
 - [x] Reuse the same exact normalized-row baseline in the post-EOF ownership assertion; preserve row-count, callback-count, context-switch, retry-output, and iterator-close checks.
 - [ ] Run the focused multicontext lifecycle regression and adjacent TransformColumns budget/cancellation tests, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
 - Status: balance diagnosis 1/1 (100%); budget assertion correction 1/1 (100%); lifecycle invariants preserved 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+## P10-3165 — TransformMany inner-item result-budget retry isolation (2026-12-25)
+
+- [x] Trace the first-item failure to lazy collection-element thunk evaluation consuming the only row before the result callback; `NextWithContextWithoutRowCharge` cannot suppress row charges performed inside a thunk's own `Force` path.
+- [x] Change the regression fixture to return a materialized inner collection from a native collection callback, isolating the intended result-transform callback row-budget boundary.
+- [x] Preserve the scenario: first result succeeds, the next result callback exhausts the limited context, and a fresh context resumes the pending inner item without losing it.
+- [ ] Run the focused TransformMany inner/outer retry tests, nested adapter retry tests, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
+- Status: failure-path diagnosis 1/1 (100%); regression fixture correction 1/1 (100%); retry assertions preserved 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
