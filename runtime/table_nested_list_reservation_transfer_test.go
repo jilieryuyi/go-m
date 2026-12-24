@@ -99,6 +99,10 @@ func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T
 		appendState("expanded-table", expandedTableValidation)
 		if nestedOK { appendState("nested-table", nestedValidation) }
 		if sourceOK { appendState("outer-source", outerSourceValidation) }
+		var listWorkingBytes, tableWorkingBytes int64
+		if expandList.workingSet != nil && expandList.workingSet.reservation != nil { listWorkingBytes = expandList.workingSet.reservation.bytes }
+		if expandTable.workingSet != nil && expandTable.workingSet.reservation != nil { tableWorkingBytes = expandTable.workingSet.reservation.bytes }
+		parts = append(parts, fmt.Sprintf("ExpandListWorkingSet=%d ExpandTableWorkingSet=%d", listWorkingBytes, tableWorkingBytes))
 		return strings.Join(parts, " ")
 	}
 	logReservations := func(stage string) {
