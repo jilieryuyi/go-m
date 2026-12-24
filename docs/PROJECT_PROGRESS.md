@@ -2458,3 +2458,10 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - 静态复核 validatingTableIterator 的递归 owner release：当前 token 释放成功后置 nil，再释放 inner owner；inner refund 失败时只保留 inner owner，重试不会重复释放已成功 token。
 - 在既有 runtime/m_source_nested_join_pipeline_test.go 新增 TestMSourceNestedJoinExpandTableThenExpandListOwnershipPipeline，验证多条 NestedJoin match 经 ExpandTableColumn 和 ExpandListColumn 后完整输出且顺序正确。
 - 本轮未发现新的确定生产缺陷；回归已提交，尚未运行 gofmt/Go 测试，等待本地验证。
+
+### P10-3276 — NestedJoin → ExpandTableColumn → ExpandListColumn 跨上下文预算重试（2026-12-25）
+
+- 在既有 `runtime/m_source_nested_join_pipeline_test.go` 增加 `TestMSourceNestedJoinExpandTableThenExpandListBudgetRetry`：先用零字节预算触发可重试失败，再切换到新 EvaluationContext，验证所有匹配行及列表项完整输出、顺序不变。
+- 未新增测试文件；复用现有 M-source pipeline 测试模块。
+- 测试已提交，尚未执行 gofmt 或本地 Go 测试；不以 CI 结果作为验收依据。
+- P10-3276：1/3（33%）；待执行目标测试、检查失败并按实际结果修复，再完成 Runtime 相关验证。
