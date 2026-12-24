@@ -4244,3 +4244,11 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - `TestTransformRowsSerializesConcurrentTerminalCleanupRetries`: second reader retains the first attempt-local close error after the serialized retry recovers. Stable terminal read error and per-attempt close diagnostics need separate publication semantics.
 - No production source was changed in this pass: the available session can fetch/update GitHub files but its local shell cannot resolve GitHub for a checkout, so it cannot run Go tests or prove a speculative patch. No tests are claimed passing; CI ignored.
 - P10-3185: triage 3/3 (100%); verified fixes 0/3; exact-HEAD local verification 0/5 (0%).
+
+
+### P10-3185 implementation update (2026-12-25)
+
+- Committed a lifecycle fix: when a permanent source Next error has already caused `validatingTableIterator` to attempt child Close, TransformRows no longer performs a second Close in the same demand. Retained cleanup is left for `listGenerator.retryCleanup` on a later demand. Commits: `e5ef6c9509077bd120387ddd288769eabbc5b11c`, `6c00b134ccd04b88e63da37512ac482bcf25f6eb`.
+- Corrected the cancellation threshold from 5 to 9 because threshold 5 canceled at validating iterator entry, before source Next; commit `9e7c9fbf9754c99e2b127d07eec27e5485fd4156`.
+- Concurrent cleanup test remains unresolved: a waiter still receives the initial close failure after its retry recovers. Need preserve the sequential test's cached diagnostic while separating it for a concurrent waiter.
+- No Go tests executed; no pass claimed. CI ignored.
