@@ -637,6 +637,14 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 	return publishedRow, true, nil
 }
 
+// tableIteratorCloseAttempted reports whether Next already terminalized this
+// validating wrapper and attempted child cleanup. A parent must not immediately
+// issue a second Close after receiving that terminal Next error; the retained
+// child remains owned and can be retried on a later demand.
+func (it *validatingTableIterator) tableIteratorCloseAttempted() bool {
+	return it != nil && it.closed
+}
+
 func (it *validatingTableIterator) tableIteratorCleanupPending() bool {
 	// A parent wrapper owns this iterator until both its child and every local
 	// reservation have been released. Close may successfully close the child
