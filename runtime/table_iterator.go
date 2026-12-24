@@ -695,10 +695,18 @@ func (it *validatingTableIterator) tableIteratorCleanupPending() bool {
 }
 
 func (it *validatingTableIterator) releasePublishedRowReservation() error {
-	if it == nil || it.publishedRowReservation == nil { return nil }
-	if err := it.publishedRowReservation.Release(); err != nil { return err }
-	it.publishedRowReservation = nil
-	return nil
+	if it == nil {
+		return nil
+	}
+	if it.publishedRowReservation != nil {
+		if err := it.publishedRowReservation.Release(); err != nil {
+			return err
+		}
+		it.publishedRowReservation = nil
+	}
+	// Table pipelines may contain multiple validating/projection wrappers.
+	// Release the complete owned source-row chain, not only the outer token.
+	return releaseOwnedTableIteratorRow(it.inner)
 }
 
 func (it *validatingTableIterator) releaseTransientCaches() error {
@@ -712,7 +720,7 @@ func (it *validatingTableIterator) releaseTransientCaches() error {
 		it.indexReservation = nil
 	}
 	it.columnIndexes = nil
-	return nil
+	return releaseTableIteratorTransientCaches(it.inner)
 }
 
 func (it *validatingTableIterator) Close() error {
@@ -1759,6 +1767,20 @@ func (it *transformTableIterator) releasePendingSourceRow() error {
 	it.pendingSourceRowOwned = false
 	it.pendingSourceRowReleaseErr = nil
 	return nil
+}
+
+func (it *transformTableIterator) releasePublishedRowReservation() error {
+	if it == nil {
+		return nil
+	}
+	return it.releasePendingSourceRow()
+}
+
+func (it *transformTableIterator) releaseTransientCaches() error {
+	if it == nil {
+		return nil
+	}
+	return releaseTableIteratorTransientCaches(it.inner)
 }
 
 func (it *transformTableIterator) fail(err error) error {
@@ -3173,10 +3195,11 @@ func invokeTableIteratorNextOwned(iterator TableRowIterator, context *Evaluation
 }
 
 func releaseOwnedTableIteratorRow(iterator TableRowIterator) error {
-	if owned, ok := iterator.(ownedTableIterator); ok {
-		return owned.releasePublishedRowReservation()
+	owner, ok := iterator.(interface{ releasePublishedRowReservation() error })
+	if !ok {
+		return nil
 	}
-	return nil
+	return owner.releasePublishedRowReservation()
 }
 
 // releaseTableIteratorTransientCaches drops per-iterator lookup caches after
