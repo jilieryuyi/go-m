@@ -2887,6 +2887,12 @@ func (t *Table) Distinct(context *EvaluationContext) (result *Table, resultErr e
 			// Account for the retained encoded key, hash-map entry, and
 			// output Value slot only when this key is actually unique.
 			if err := reserveWorking(int64(len(key) + 56)); err != nil { return nil, err }
+			// Distinct output rows consume the caller's shared row budget.
+			// Charge only after confirming this key is unique, and before
+			// publishing its retained index entry or appending the row.
+			if err := context.consumeRows(1); err != nil {
+				return nil, fmt.Errorf("Table.Distinct row %d output: %w", rowIndex, err)
+			}
 			hashes[key] = struct{}{}
 			unique = append(unique, candidate)
 			continue
@@ -2903,6 +2909,9 @@ func (t *Table) Distinct(context *EvaluationContext) (result *Table, resultErr e
 		// bucket/map entry, and the corresponding output Value slot. Charge
 		// per unique composite row rather than precharging every input row.
 		if err := reserveWorking(80); err != nil { return nil, err }
+		if err := context.consumeRows(1); err != nil {
+			return nil, fmt.Errorf("Table.Distinct row %d output: %w", rowIndex, err)
+		}
 		fallback[fingerprint] = append(fallback[fingerprint], rowIndex)
 		unique = append(unique, candidate)
 	}
