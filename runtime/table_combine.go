@@ -239,20 +239,6 @@ func (it *tableCombineIterator) Next(context *EvaluationContext) (value Value, o
 			if err != nil {
 				wrapped := fmt.Errorf("Table.Combine input %d: %w", it.index, err)
 				if isTransientEvaluationError(err) { return Value{}, false, wrapped }
-				// A validating child closes itself when it observes EOF. If that
-				// close fails but retains ownership, Next returns the cleanup
-				// diagnostic. Give the child wrapper one explicit cleanup attempt
-				// here, then leave any remaining retry to the caller's Close.
-				if owner, pending := it.current.(interface{ tableIteratorCleanupPending() bool }); pending && owner.tableIteratorCleanupPending() {
-					it.closed = true
-					if closeErr := closeTableIteratorOnceAttempt(&it.current, &it.closeErr); closeErr != nil {
-						it.pendingChildErr = fmt.Errorf("Table.Combine input %d close: %w", it.index, closeErr)
-						wrapped = errors.Join(wrapped, it.pendingChildErr)
-					}
-					it.tables = nil
-					it.columns = nil
-					return Value{}, false, wrapped
-				}
 				return Value{}, false, it.finish(wrapped)
 			}
 			it.current = iterator
@@ -267,6 +253,20 @@ func (it *tableCombineIterator) Next(context *EvaluationContext) (value Value, o
 			if err != nil {
 				wrapped := fmt.Errorf("Table.Combine input %d: %w", it.index, err)
 				if isTransientEvaluationError(err) { return Value{}, false, wrapped }
+				// A validating child closes itself when it observes EOF. If that
+				// close fails but retains ownership, Next returns the cleanup
+				// diagnostic. Give the child wrapper one explicit cleanup attempt
+				// here, then leave any remaining retry to the caller's Close.
+				if owner, pending := it.current.(interface{ tableIteratorCleanupPending() bool }); pending && owner.tableIteratorCleanupPending() {
+					it.closed = true
+					if closeErr := closeTableIteratorOnceAttempt(&it.current, &it.closeErr); closeErr != nil {
+						it.pendingChildErr = fmt.Errorf("Table.Combine input %d close: %w", it.index, closeErr)
+						wrapped = errors.Join(wrapped, it.pendingChildErr)
+					}
+					it.tables = nil
+					it.columns = nil
+					return Value{}, false, wrapped
+				}
 				return Value{}, false, it.finish(wrapped)
 			}
 			if !ok {
