@@ -7111,3 +7111,5 @@
 - [x] Move concurrent waiter diagnostic selection after serialized cleanup retry while preserving the producer's cached terminal error for sequential callers. Commit: `2a83fcd3ae4a79b2491a80e1155ea4d53319b755`.
 - [ ] Re-run the TransformColumns multicontext lifecycle test, both typed UseNull tests, and the concurrent TransformRows cleanup test. No local Go execution is available; verification pending.
 - Latest user report: 343 failing tests; concurrent TransformRows cleanup remains in the retained failures. The two prior TransformRows failures are absent from this report's retained three, but are not independently verified.
+
+- [x] Include a pending TransformColumns output-record reservation in the iterator's cleanup-pending signal so a failed Close cannot cause a parent to detach its owner. Commit: `4f5e56b864ddb0d54dd00915f23ffdd4d231b693`.
