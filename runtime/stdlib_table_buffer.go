@@ -134,6 +134,12 @@ type delayedBufferIterator struct {
 	terminalErr error
 }
 
+// tableRowsAlreadyNormalized marks this iterator as a reader over the private
+// materialized snapshot. The snapshot crossed the validating iterator boundary
+// during publication, so each delayed reader must not normalize and charge the
+// same immutable rows again.
+func (it *delayedBufferIterator) tableRowsAlreadyNormalized() {}
+
 func (it *delayedBufferIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	it.nextMu.Lock()
 	defer it.nextMu.Unlock()
