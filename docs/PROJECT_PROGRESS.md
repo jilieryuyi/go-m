@@ -2316,3 +2316,11 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - 修正 indexed subgraph tombstone 测试的 fixture：root 节点列名与输出名一致；孤立 spare/retired 节点由单独 root 连接，删除/替换时同步更新 root，避免 SubgraphForOutputs 的参考实现因输入图本身无效而失败。
 - 所有改动复用既有 runtime 测试文件，没有新增文件；P10-3256 的 MatchingRows unary selector 生产修复未改动。
 - 本地 gofmt/Go 测试未执行，不报告通过；CI 忽略。
+
+
+### P10-3260 — 对重复 Lineage 失败报告与 main 源码状态进行复核（2026-12-25）
+
+- 重新核对 main `13923e42ec16cb653e8c2f842d1b13350cdfe5a7`：生产源码已不存在 `validateTableLineageSourcePath`；空 SourcePath 段反向查询测试和 Validate 保真测试均存在。
+- 当前子图测试文件中 root_a/root_b 列名已匹配输出名；重复 tombstone fixture 已有 spare-0 root，并在每轮补丁中通过 `Roots: &roots` 将 root 指向新节点。
+- 用户重复提供的错误仍包含旧校验错误文本、旧 root 列值和旧 spare 节点更新方式，与当前 main 不一致。没有新的当前源码失败证据前，不再重复修改已修正代码。
+- 下一步：本地同步到精确 SHA，运行三个 focused tests；通过后再扩大到 Lineage 专项、runtime 和完整非 CI 测试。当前未运行 Go 测试，不报告通过；CI 忽略。

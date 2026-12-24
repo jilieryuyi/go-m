@@ -4457,3 +4457,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Fixed two invalid subgraph test graphs: root node columns now match their output names, and tombstone-only nodes are reachable through a dedicated root that is updated atomically as each spare node is replaced. This keeps reference and indexed subgraph comparisons within the documented valid-graph contract.
 - Reused existing Runtime test files; no new test files. MatchingRows unary-selector production fix from P10-3256 remains unchanged.
 - Local Go tests and gofmt were not run in this GitHub-only session. No test pass is claimed. CI ignored.
+
+
+## 2026-12-25 continuation — P10-3260 duplicate Lineage failure report reconciled with current main
+
+- Re-read the current main source at `13923e42ec16cb653e8c2f842d1b13350cdfe5a7`. `runtime/table_lineage_graph_table.go` no longer contains `validateTableLineageSourcePath`; the reverse-query empty-segment regression and the colocated validation-preservation test are present.
+- The current subgraph patch fixtures already contain the corrected root_a/root_b column names, an initial spare root, and a complete `Roots` replacement on every repeated tombstone patch. These exact states are visible in the committed source.
+- The user's repeated failure snippets show the pre-fix values and error message, so they are stale relative to current main. No additional production/test edit is justified without a fresh run against the current SHA.
+- Next: synchronize local checkout to the exact SHA, rerun the three focused tests, then expand to Lineage/runtime/full non-CI tests. Local execution unavailable here; no pass claimed. CI ignored.

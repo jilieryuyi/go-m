@@ -7886,3 +7886,12 @@
 - [x] 修正 runtime/table_lineage_graph_subgraph_patch_test.go 两个无效 fixture：输出 root 节点的 Column 必须与 OutputName 一致；用于 tombstone 的孤立节点必须由独立 root 可达，并在每次替换时同步更新该 root。这样参考实现的全图 Validate 与索引实现比较的是有效图，而不是非法 fixture。
 - [ ] 本地执行相关 SourcePath 保真测试和两个 indexed subgraph tombstone 测试；再执行 Lineage graph 专项、go test ./runtime 与完整非 CI Go 测试。忽略 CI。
 - Status: 两处测试契约/fixture 根因已按源码和既有测试对齐；代码与回归已提交后仍需本地 Go 验证，不声称通过。
+
+
+### P10-3260 复核重复 Lineage 失败报告与 main 源码状态（2026-12-25）
+
+- [x] 重新读取当前 main `13923e42ec16cb653e8c2f842d1b13350cdfe5a7` 的 Lineage 源码和测试。`table_lineage_graph_table.go` 不包含 `validateTableLineageSourcePath`，`TestSourcesDependingOnOutputsWithOptionsPreservesEmptyPathSegments` 仍存在；节点/边空段保真测试也已存在。
+- [x] 当前 `table_lineage_graph_subgraph_patch_test.go` 中 root_a/root_b 的 Column 已分别为 out_a/out_b；重复 tombstone fixture 已有 spare-0 root，且每次 ApplyChanges 通过 `Roots: &roots` 指向新节点。
+- [ ] 用户需先将本地工作树同步到上述 main SHA，再重跑三个 focused tests。若仍失败，请提供该 checkout 的 `git rev-parse HEAD` 和完整 focused-test 输出；旧错误文本不能代表当前 main 的源码状态。
+- [ ] focused tests 通过后再跑 Lineage graph 专项、`go test ./runtime` 和完整非 CI Go 测试。CI 忽略。
+- Status: 远端源码静态核对完成；本地同步及测试结果待用户提供，未声称测试通过。
