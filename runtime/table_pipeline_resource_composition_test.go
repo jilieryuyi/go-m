@@ -54,10 +54,17 @@ func TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets(t *testing.
 	if err != nil { t.Fatalf("ExpandListColumn: %v", err) }
 	expanded, ok := expandedValue.Table()
 	if !ok { t.Fatal("ExpandListColumn did not return a table") }
+	wantRetainedSchemaBytes := int64(len(expanded.columns)) * 48
 	t.Logf("after ExpandListColumn construction: bytes=%d rows=%d", ctx.BytesConsumed(), ctx.RowsConsumed())
+	if got := ctx.BytesConsumed(); got != wantRetainedSchemaBytes {
+		t.Fatalf("ExpandListColumn construction bytes=%d, want retained schema bytes %d", got, wantRetainedSchemaBytes)
+	}
 	unpivoted, err := expanded.UnpivotLazy([]string{"items"}, "attribute", "value", false)
 	if err != nil { t.Fatalf("Unpivot: %v", err) }
 	t.Logf("after Unpivot construction: bytes=%d rows=%d", ctx.BytesConsumed(), ctx.RowsConsumed())
+	if got := ctx.BytesConsumed(); got != wantRetainedSchemaBytes {
+		t.Fatalf("Unpivot construction bytes=%d, want unchanged Expand schema bytes %d", got, wantRetainedSchemaBytes)
+	}
 	beforeCombineBytes, beforeCombineRows := ctx.BytesConsumed(), ctx.RowsConsumed()
 	t.Logf("immediately before Combine: bytes=%d rows=%d", beforeCombineBytes, beforeCombineRows)
 	combinedValue, err := tableCombine([]Value{ListValue(TableValue(unpivoted), TableValue(unpivoted))}, ctx)
@@ -89,7 +96,6 @@ func TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets(t *testing.
 	// (48 bytes per column) for the lifetime of the returned table. The
 	// iterator's temporary working sets and owned rows must be gone at EOF,
 	// while that table-level schema charge remains unchanged.
-	wantRetainedSchemaBytes := int64(len(expanded.columns)) * 48
 	if got := ctx.BytesConsumed(); got != wantRetainedSchemaBytes {
 		t.Fatalf("temporary bytes after composed pipeline EOF=%d, want only retained Expand schema bytes %d", got, wantRetainedSchemaBytes)
 	}
