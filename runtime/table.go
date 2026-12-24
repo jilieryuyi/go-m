@@ -2404,83 +2404,26 @@ func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][
 	for i := range columns { if replacement, exists := renameMap[columns[i].Name]; exists { columns[i].Name = replacement } }
 	if err := context.HostContext().Err(); err != nil { return nil, err }
 	if t.iteratorFactory != nil {
-		if err := reserveLazyProjectionSchema(context, len(columns), "Table.RenameColumns"); err != nil {
-			return nil, err
+		// Column adapters return an owned eager snapshot. Materialize the
+		// lazy input first so the output retains normalized row-validation
+		// charges instead of publishing only a detached schema.
+		materialized, snapshotReservation, materializeErr := t.materializeWithReservation(context, 0)
+		if materializeErr != nil {
+			return nil, materializeErr
 		}
-		result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
-			inner, openErr := t.Iterate()
-			if openErr != nil { return nil, openErr }
-			return &transformTableIterator{
-				inner: inner,
-				label: "Table.RenameColumns",
-				transformWithWorkingSet: func(row Value, rowContext *EvaluationContext, workingSet *tableWorkingSet) (Value, error) {
-					if err := reserveLazyProjectionRowInWorkingSet(workingSet, len(columns), "Table.RenameColumns"); err != nil { return Value{}, err }
-					// Renaming is a pure label substitution: a deferred row keeps its
-					// thunks so fields the caller never asked for stay unevaluated,
-					// and an omitted optional column stays absent instead of becoming
-					// an explicit null that would fail conformance.
-					if deferred := row.lazyFields; deferred != nil {
-						byName := make(map[string]int, len(deferred))
-						for index, field := range deferred { byName[field.Name] = index }
-						renamed := make([]LazyRecordField, 0, len(columns))
-						for _, column := range columns {
-							source := column.Name
-							if original, exists := sourceByTarget[column.Name]; exists { source = original }
-							index, exists := byName[source]
-							if !exists { return Value{}, fmt.Errorf("renamed row is missing column %q", source) }
-							renamed = append(renamed, LazyRecordField{Name: column.Name, Thunk: deferred[index].Thunk})
-						}
-						return lazyRecordValue(renamed), nil
-					}
-					fields, fieldErr := row.FieldsWithContext(rowContext)
-					if fieldErr != nil { return Value{}, fieldErr }
-					if len(fields) != len(columns) {
-						return Value{}, fmt.Errorf("Table.RenameColumns produced %d fields; schema declares %d", len(fields), len(columns))
-					}
-					// A materialized row records an omitted optional column as a
-					// null, which is this runtime's absence marker. Renaming keeps
-					// that representation rather than re-supplying it as an
-					// explicit null that an optional non-nullable column rejects.
-					kept := make([]RecordField, 0, len(fields))
-					for i := range fields {
-						column := columns[i]
-						if column.Optional && !tableColumnAcceptsNull(column) && fields[i].Value.Kind() == KindNull {
-							continue
-						}
-						if replacement, exists := renameMap[fields[i].Name]; exists { fields[i].Name = replacement }
-						kept = append(kept, fields[i])
-					}
-					return RecordValue(kept...)
-				},
-			}, nil
-		})
-		if err != nil { return nil, err }
-		result.planOperation = "RenameColumns"
-		result.planDetails = fmt.Sprintf("renames=%v", renames)
-		result.planSources = []*Table{t}
-		result.columnLineage = make([]ColumnLineage, 0, len(columns))
-		lineageByOutput := make(map[string]ColumnLineage, len(t.columnLineage))
-		for _, item := range t.columnLineage { lineageByOutput[item.OutputName] = item }
-		sourceOperation := ""
-		sourceOperationKnown := false
-		for _, column := range columns {
-			oldName := column.Name
-			if source, exists := sourceByTarget[column.Name]; exists {
-				oldName = source
+		defer func() {
+			if cleanupErr := snapshotReservation.Release(); cleanupErr != nil {
+				resultErr = errors.Join(resultErr, fmt.Errorf("Table.RenameColumns snapshot release: %w", cleanupErr))
+				result = nil
 			}
-			if item, exists := lineageByOutput[oldName]; exists {
-				item.OutputName = column.Name
-				result.columnLineage = append(result.columnLineage, item)
-			} else {
-				if !sourceOperationKnown {
-					sourceOperation = t.planNode().Operation
-					sourceOperationKnown = true
-				}
-				result.columnLineage = append(result.columnLineage, directColumnLineage(column.Name, oldName, sourceOperation))
-			}
+		}()
+		// The input schema was admitted above before opening the iterator.
+		// Release that staging token before the recursive eager path takes
+		// its own schema snapshot, avoiding overlapping duplicate charges.
+		if cleanupErr := staging.Release(); cleanupErr != nil {
+			return nil, fmt.Errorf("Table.RenameColumns schema staging release before materialization: %w", cleanupErr)
 		}
-		result.columnLineage = cloneColumnLineage(result.columnLineage)
-		return result, nil
+		return materialized.RenameColumnsWithContext(context, renames)
 	}
 	workingSet := newTableWorkingSet(context)
 	defer func() {
