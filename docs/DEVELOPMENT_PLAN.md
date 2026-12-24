@@ -7601,7 +7601,8 @@
 - [x] 复审 `sameTableIteratorCloseCauses` 时发现多重集匹配缺陷：旧实现未标记已匹配的右侧 cause，可能让一个 cause 重复满足多个左侧条目。现改为一对一匹配，保留重复 cause 的数量语义。
 - [x] 在原有 `runtime/table_pipeline_fusion_cleanup_test.go` 增加重复 cause 多重集比较回归，不新增测试文件。
 - [ ] 在本地 Go 工作树运行 cause 多重集测试、EOF 回放测试、两种融合顺序的 terminal+cleanup 测试，再运行 `go test ./runtime` 和 `go test ./... -json -timeout=300s`；忽略 CI 结果。
-- Status: 复合 Join 回归、cause 多重集修正已提交 main；静态核对待完成；本地 Go 测试 0/1，尚未宣称通过。
+- [x] 静态复核 cause 比较一对一匹配、Join 递归过滤及两种融合迭代器的 Close 调用点；回归测试与实现引用一致。
+- Status: 复合 Join 回归、cause 多重集修正已提交 main；静态核对完成；本地 Go 测试 0/1，尚未宣称通过。
 
 ### P10-3241 融合迭代器 retry Close 断言与 cleanup-only 契约对齐 (2026-12-25)
 
@@ -7609,4 +7610,5 @@
 - [x] 对照 P10-3237/P10-3238 的终止错误通道约定：operation/terminal error 已由 `fail` 返回给 Next 调用方；显式 Close 只报告本次及已缓存的资源清理诊断。child 的 retryable cleanup 成功后，后续 Close 应返回 nil，而不是重新发布已交付的 operation error。
 - [x] 将上述两处 retry Close 断言更新为“cleanup 成功后返回 nil”，保留首次 fail 同时包含 operation 与 child cleanup 两种 cause、child 保持 ownership 并实际重试成功的断言；未改生产代码，未新增测试文件。
 - [ ] 在本地 Go 工作树运行两组专项用例、融合 terminal/cleanup 回归，再运行 `go test ./runtime` 和 `go test ./... -json -timeout=300s`；忽略 CI 结果。
-- Status: 两组过时的 Close 断言已按 cleanup-only 契约修正并提交 main；静态核对待完成；本地 Go 测试 0/1。
+- [x] 静态复核 `fail` 首次合并 operation 与 child cleanup 错误、retry Close 重试 child、成功后清空 attempt-local pending error；两组测试均保留 child 调用次数与 ownership 断言。
+- Status: 两组过时的 Close 断言已按 cleanup-only 契约修正并提交 main；静态核对完成；本地 Go 测试 0/1。
