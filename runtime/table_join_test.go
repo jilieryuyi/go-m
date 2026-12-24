@@ -43,6 +43,7 @@ func TestTableNestedJoinKindsAndExpansion(t *testing.T) {
 	if err != nil || full.RowCount() != 4 { t.Fatalf("full join rows=%v err=%v", full, err) }
 	fullExpanded, err := full.ExpandTableColumn(ctx, "matches", []string{"label"}, nil)
 	if err != nil { t.Fatal(err) }
+	if fullExpanded.RowCount() != 4 { t.Fatalf("expanded full join rows = %d, want 4", fullExpanded.RowCount()) }
 	rightOnlyID, _ := fullExpanded.rows[3].Field("id")
 	rightOnlyLabel, _ := fullExpanded.rows[3].Field("label")
 	rightOnlyLabelText, _ := rightOnlyLabel.Text()
