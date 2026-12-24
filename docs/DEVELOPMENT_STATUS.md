@@ -3914,3 +3914,12 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Production commit: `7db4bcd8f64bb65d3ff75f6ed3daaaba1fa39bb6`. Plan commit: `78f1726673fda50ef7e8fbc3be0ae263098f3be7`.
 - Reused the existing regression in `runtime/stdlib_table_rows_columns_test.go`; no new test file and no weakened assertions. Local Go execution, gofmt, vet and race checks are unavailable in this GitHub-only editing session; no test pass is claimed. CI ignored as requested.
 - P10-3112: diagnosis and production correction complete; exact-HEAD execution verification pending (3/7 checkpoints).
+
+
+## 2026-12-25 — P10-3113 Table Equality terminal factory/cleanup failure retention
+
+- Regression: `TestTableEqualityRetainsLeftCursorAcrossRepeatedFactoryCleanupFailures` found that a permanent right iterator factory error plus retryable left iterator Close failure was returned to the caller but not saved in `valueEqualityState.terminalErr`. Once a later cleanup retry succeeded, equality resumed and could reopen both factories, returning `(true, nil)` instead of the sticky cleanup diagnostic.
+- Production fix in `runtime/evaluator.go`: when the right factory returns a non-transient error and closing the already-created left cursor also fails, persist the joined factory/cleanup error as the terminal comparison diagnostic. Subsequent `Next` calls use the terminal path, retry retained cleanup, and never reopen either factory. Transient factory errors remain resumable.
+- Production commit: `a3ecb5dcaeb8f1fdf886296915357255b8f6f91c`. Plan commit: `d438899574c573fc184db0a1cfee284d1e496918`.
+- Reused the existing one-retry and repeated-retry cases in `runtime/evaluator_table_equality_test.go`; no new test file and no weakened assertions. Local Go execution, gofmt, vet and race checks are unavailable in this GitHub-only editing session; no test pass is claimed. CI ignored as requested.
+- P10-3113: diagnosis, production correction and regression coverage complete; exact-HEAD execution verification pending (3/7 checkpoints).
