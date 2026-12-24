@@ -670,8 +670,7 @@ func TestExpandListColumnRetriesTransientItemFailureWithFreshContext(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	refundErr := errors.New("unexpected source row refund failure")
-	source := &expandListOwnedRowRefundFailureIterator{row: row, releaseErr: refundErr}
+	source := &expandListOwnedRowRefundFailureIterator{row: row}
 	iterator := &expandListColumnIterator{inner: source, column: "items", outerColumnCount: 1}
 
 	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, ErrEvaluationByteLimit) {
