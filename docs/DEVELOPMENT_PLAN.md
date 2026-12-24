@@ -6542,3 +6542,12 @@
 - [x] Reuse the existing regression in `runtime/table_group_budget_test.go`; production change is localized to `runtime/table.go`. No new test file and no weakened assertion.
 - [ ] Run the focused snapshot-release test, key-only/global hash-path tests, aggregation callback tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); production correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3126 — Separate iterator close statistics from terminal Next errors (2026-12-25)
+
+- [x] Diagnose `TestTableIterateWithStatsCapturesErrorsAndClose`: the validating iterator's public `Close()` result is an aggregate terminal diagnostic (the original `Next` failure joined with child-close failures). `statsTableIterator` incorrectly copied that aggregate into `CloseError`, conflating the primary iteration failure with the source iterator's actual close failure.
+- [x] In both automatic terminal cleanup from `statsTableIterator.Next` and explicit `statsTableIterator.Close`, continue returning the aggregate error to callers but record `validatingTableIterator.closeErr` as the dedicated `CloseError` statistic. `LastError` continues to retain the primary/aggregate iteration diagnostic.
+- [x] Reuse `runtime/table_stats_test.go`; preserve the assertions that Next reports both source and close errors and that close is invoked exactly once. No new test file or weakened assertion.
+- [ ] Run the focused stats error/close test, adjacent iterator stats and close lifecycle tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); statistics correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
