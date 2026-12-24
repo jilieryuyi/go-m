@@ -7348,3 +7348,12 @@
 - [ ] Obtain a fresh local test run after syncing exactly to the recorded main HEAD. Do not reinterpret the stale 330-failure report as evidence against the committed fixes.
 - [ ] Once fresh output is available, prioritize the first remaining failure by package/test and trace its ownership/budget path before modifying production code.
 - Status: stale-report/source comparison 3/3; fresh local focused tests 0/2; Runtime/full suite 0/2. No local tests executed or claimed passing; CI ignored.
+### P10-3218 Expand → Unpivot → Combine EOF budget localization (2026-12-25)
+
+- [x] Reconcile the supplied Rename/Select diagnostics with current main: `runtime/table_projection_context_test.go` asserts output-schema-only construction budgets (96 B/48 B in the reported fixture) and checks the lazy source factory remains unopened. The supplied `want output plus row-validation charges` text is from an older local test source.
+- [x] Trace the new 1,856-byte EOF retention through the current ExpandListColumn, UnpivotLazy, Combine and validating iterator implementations. ExpandListColumn owns an upstream row handle and working set; Unpivot owns per-source-row and per-output working sets; Combine owns per-call projection scratch and explicitly releases the child row before publishing.
+- [x] Identify a cleanup-accounting weakness in Unpivot: several working-set `Release()` results are discarded, and Close drops the working-set handle even if refund fails. This is a retryability defect, but static inspection alone does not prove it explains the normal-path 1,856-byte observation.
+- [x] Add stage-level byte/row counter diagnostics to the existing `TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets` after Expand construction, Unpivot construction, Combine construction, and EOF. No new test file.
+- [ ] Run the focused composition test on the exact current main HEAD and use the stage deltas to identify which iterator first retains the 1,856 bytes. Preserve all cleanup errors and owner handles; do not add a global refund or guessed byte adjustment.
+- [ ] After root-cause confirmation, add the narrow retry-safe fix in the existing implementation/test files, then run the focused Expand/Unpivot/Combine EOF and close-retry tests, Runtime package, and full suite locally. CI remains ignored.
+- Status: static ownership trace 3/3; diagnostic instrumentation committed; normal-path source localization 0/1; production correction 0/1; focused local tests 0/1; Runtime/full suite 0/2. No local Go tests executed or claimed passing.
