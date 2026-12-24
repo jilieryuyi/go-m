@@ -131,11 +131,11 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 	}()
 
 	if !it.fieldsReady {
-		// Snapshotting lazy fields is not a transform-callback commit
-		// boundary. A field thunk that cancels while being forced must remain
-		// pending so the next demand can retry it; only publish the snapshot
-		// after every field has been read successfully.
-		fields, err := it.pendingRow.FieldsWithContext(context)
+		// Commit each successfully completed field thunk before observing
+		// post-callback cancellation. If the final field cancels the caller,
+		// the complete snapshot remains available for the next demand and no
+		// already-materialized field is forced a second time.
+		fields, err := it.pendingRow.fieldsWithContextCommitCallbackResults(context)
 		if err != nil {
 			if contextErr := context.HostContext().Err(); contextErr != nil {
 				return Value{}, false, contextErr
