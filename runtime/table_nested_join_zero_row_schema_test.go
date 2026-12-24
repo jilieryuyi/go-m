@@ -281,7 +281,7 @@ func TestStandardLibraryNestedJoinKeyEqualityComparersCompositeKeys(t *testing.T
 			Table.FromRecords({[other1 = "a", other2 = 1, value = "first"], [other1 = "A", other2 = 2, value = "second"]}),
 			{"other1", "other2"},
 			"matches",
-			null,
+			JoinKind.Inner,
 			{Comparer.OrdinalIgnoreCase, (x, y) => if x = y then 0 else 1}
 		),
 		"matches",
