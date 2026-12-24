@@ -3614,3 +3614,11 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - This addresses the shared mechanism behind `TestStreamFullOuterJoinCommitsRightMatchOnlyAfterRetryPublishes` and `TestStreamFullOuterJoinRetainsUnmatchedRightTailAcrossCancellation`. Existing tests retained; no new test file.
 - Focused and adjacent Go tests, gofmt, vet and race were not executed in this GitHub-only session; no pass claimed. CI ignored.
 - Production commit: 9bb61447db16475dfb0e854817509ffe91d31a0d; plan commit: 375c104605072387d917541a849684ad87d158ca. Verification pending.
+
+
+## 2026-12-24 — P10-3068 anti-join output schema regression test
+
+- Corrected `TestStreamJoinAllKindsPreserveMultiplicityAndOrder`: LeftAnti rows expose only left-side columns and RightAnti rows expose only right-side columns. The test now validates the preserved side's tags and explicitly checks that the opposite-side tag is absent. Existing row count, multiplicity, and order expectations are retained.
+- No production code change; anti-join projection in `runtime/table_join_stream.go` already matched the intended semantics. Reused the existing Join semantics test file.
+- Focused/adjacent/Runtime Go tests, gofmt, vet and race were not executed in this GitHub-only session; no pass claimed. CI ignored.
+- Test commit: 2b0425b38c58ed8da97a23dac97645343d233b81; plan commit: 74faf4b23f05a6549c125792cd455e86e76a6ab2. Verification pending.
