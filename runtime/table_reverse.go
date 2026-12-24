@@ -54,6 +54,9 @@ func (it *reverseRowsTableIterator) load(context *EvaluationContext) error {
 		// budget rejects this slot, the source row remains unread and the
 		// context retains charges for only the rows already buffered.
 		if err := it.reservation.Reserve(distinctFallbackEntryBytes); err != nil {
+			if cacheErr := releaseTableIteratorTransientCaches(it.inner); cacheErr != nil {
+				return errors.Join(err, cacheErr)
+			}
 			return err
 		}
 		row, ok, err := invokeTableIteratorNextOwned(it.inner, context)
@@ -62,6 +65,9 @@ func (it *reverseRowsTableIterator) load(context *EvaluationContext) error {
 				err = errors.Join(err, fmt.Errorf("%w: Table.ReverseRows tentative row reservation release: %w", ErrTableRetainedResourceCleanup, refundErr))
 			}
 			if isTransientEvaluationError(err) || errors.Is(err, ErrTableRetainedResourceCleanup) {
+				if cacheErr := releaseTableIteratorTransientCaches(it.inner); cacheErr != nil {
+					return errors.Join(err, cacheErr)
+				}
 				return err
 			}
 			it.terminalErr = err
