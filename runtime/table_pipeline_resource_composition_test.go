@@ -178,6 +178,34 @@ func (it *unpivotOwnedRowTestIterator) releasePublishedRowReservation() error {
 	return nil
 }
 
+func TestValidatingIteratorPropagatesOwnedRowToNestedIterator(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "value", Value: TextValue("owned")})
+	source := &unpivotOwnedRowTestIterator{rows: []Value{row}}
+	iterator := &validatingTableIterator{
+		inner: source,
+		columns: []TableColumn{{Name: "value", TypeName: "text"}},
+	}
+	ctx := NewEvaluationContextWithLimits(nil, 10, 1<<20)
+
+	got, ok, err := iterator.nextOwned(ctx)
+	if err != nil || !ok {
+		t.Fatalf("nextOwned = (ok=%t, err=%v), want row", ok, err)
+	}
+	if source.ownedNextCalls != 1 || source.unownedNextCalls != 0 {
+		t.Fatalf("nested Next calls: owned=%d unowned=%d, want 1 owned and 0 unowned", source.ownedNextCalls, source.unownedNextCalls)
+	}
+	value, found := got.Field("value")
+	if !found || value.String() != "owned" {
+		t.Fatalf("published row value=%v found=%t, want owned", value, found)
+	}
+	if err := releaseOwnedTableIteratorRow(iterator); err != nil {
+		t.Fatalf("release nested owned row: %v", err)
+	}
+	if source.releases != 1 {
+		t.Fatalf("nested published-row releases=%d, want 1", source.releases)
+	}
+}
+
 func TestUnpivotReleasesEachOwnedSourceRow(t *testing.T) {
 	first := mustRecord(t,
 		RecordField{Name: "a", Value: TextValue("a1")},
