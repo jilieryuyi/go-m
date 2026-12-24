@@ -199,11 +199,19 @@ func sameTableIteratorCloseCauses(left, right error) bool {
 	if len(leftCauses) != len(rightCauses) {
 		return false
 	}
+	// Match causes one-to-one. A single right-side cause must not satisfy
+	// multiple left-side entries, otherwise repeated causes can hide a
+	// genuinely different cleanup result.
+	matchedRight := make([]bool, len(rightCauses))
 	for _, leftCause := range leftCauses {
 		matched := false
-		for _, rightCause := range rightCauses {
+		for index, rightCause := range rightCauses {
+			if matchedRight[index] {
+				continue
+			}
 			if errors.Is(leftCause, rightCause) || errors.Is(rightCause, leftCause) ||
 				leftCause.Error() == rightCause.Error() {
+				matchedRight[index] = true
 				matched = true
 				break
 			}
