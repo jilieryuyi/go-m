@@ -6595,4 +6595,4 @@
 - [x] Mark `lastNTableIterator` output as already normalized using the existing `tableRowsAlreadyNormalized` iterator contract. The outer iterator still performs caller row-budget accounting, but skips rebuilding/recharging the immutable schema lookup index and re-normalizing rows that crossed the source validation boundary.
 - [x] Reuse the regression in `runtime/table_window_lastn_test.go`; no new test file and no budget-limit relaxation.
 - [ ] Run the focused LastN buffer-budget tests, adjacent Table window/iterator normalization tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
-- Status: diagnosis 1/1 (100%); production correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
+- Status: diagnosis 1/1 (100%); production correction 1/1 (100%); exact-HEAD Go verification 0/5. Overall checkpoint completion: 3/8 (38%). GitHub-only editing provides no local Go execution; no test pass is claimed.
