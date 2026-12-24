@@ -848,10 +848,11 @@ func (t *Thunk) force(evalContext *EvaluationContext, commitCallbackResult bool)
 		t.mu.Lock()
 		// Recheck while holding the publication mutex. The earlier evaluator
 		// return check is not sufficient: cancellation may race with mutex
-		// acquisition, and a canceled owner must not publish a permanent
-		// result or error after that race. Callback completion deferrals
-		// apply only to the callback's direct result and owner-state commit;
-		// nested thunk work remains scoped to this evaluator's host context.
+		// acquisition. An explicitly callback-completing thunk owns its direct
+		// callback result and may publish it despite cancellation; ordinary
+		// thunks still require a live context unless a nested callback-completion
+		// scope began inside their evaluator. Nested thunk work remains scoped
+		// to its own evaluator context.
 		if contextErr := evalContext.HostContext().Err(); contextErr != nil &&
 			!commitCallbackResult && evalContext.postCancellationCompletionEpoch() == completionEpoch {
 			err = contextErr
