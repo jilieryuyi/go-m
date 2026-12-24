@@ -6640,3 +6640,12 @@
 - [x] Reuse `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback` in `runtime/table_iterator_test.go`; no new test file.
 - [ ] Run the focused SelectRows test, adjacent filter callback retry/cancellation/close tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); production correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3137 — Slice growth slack overflow regression boundary (2026-12-25)
+
+- [x] Diagnose `TestTableSliceGrowthSlackSaturatesOnByteOverflow`: the input `maxInt/4+1` is exactly a power-of-two capacity on common integer widths. Starting from capacity 1, geometric growth legitimately lands exactly on the required length, leaving zero slack; the test's strict `capacity > required` assertion therefore did not exercise slack multiplication overflow.
+- [x] Adjust the boundary input to `maxInt/4-1`. Geometric growth now produces a capacity above the required length with at least two unused slots, so multiplying the slack slots by `MaxInt64` actually overflows and exercises the intended saturation path. Apply the same input to the negative-estimate branch.
+- [x] Reuse `runtime/table_resource_test.go`; no new test file and no production behavior change.
+- [ ] Run the focused test and adjacent slice-growth/resource accounting tests, gofmt, Runtime package tests, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); regression-boundary correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
