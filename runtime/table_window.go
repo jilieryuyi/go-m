@@ -32,7 +32,7 @@ func (it *windowTableIterator) finish(err error) error {
 			it.terminalErr = err
 		}
 	}
-	closeErr := it.Close()
+	it.Close()
 	// Keep CloseError independent from the terminal Next cause. This matters
 	// when the child Close result itself contains both (for example, a
 	// validating source iterator that terminalized and failed to close).
