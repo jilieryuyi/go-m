@@ -1133,6 +1133,16 @@ func (v Value) FieldsWithContext(context *EvaluationContext) ([]RecordField, err
 
 // FieldWithContext evaluates only the requested field of a record.
 func (v Value) FieldWithContext(name string, context *EvaluationContext) (Value, bool, error) {
+	return v.fieldWithContext(name, context, false)
+}
+
+// fieldWithContextCommitCallbackResult is used by resumable iterators that
+// retain a successfully evaluated field before returning post-callback cancel.
+func (v Value) fieldWithContextCommitCallbackResult(name string, context *EvaluationContext) (Value, bool, error) {
+	return v.fieldWithContext(name, context, true)
+}
+
+func (v Value) fieldWithContext(name string, context *EvaluationContext, commitCallbackResult bool) (Value, bool, error) {
 	if context == nil {
 		context = NewEvaluationContext()
 	}
@@ -1150,13 +1160,25 @@ func (v Value) FieldWithContext(name string, context *EvaluationContext) (Value,
 	}
 	if v.lazyFields != nil {
 		if index, exists := v.lazyRecordIndex[name]; exists {
-			value, err := v.lazyFields[index].Thunk.Force(context)
+			var value Value
+			var err error
+			if commitCallbackResult {
+				value, err = v.lazyFields[index].Thunk.ForceWithCallbackCompletion(context)
+			} else {
+				value, err = v.lazyFields[index].Thunk.Force(context)
+			}
 			return value, true, err
 		}
 		if v.lazyRecordIndex == nil {
 			for _, field := range v.lazyFields {
 				if field.Name == name {
-					value, err := field.Thunk.Force(context)
+					var value Value
+					var err error
+					if commitCallbackResult {
+						value, err = field.Thunk.ForceWithCallbackCompletion(context)
+					} else {
+						value, err = field.Thunk.Force(context)
+					}
 					return value, true, err
 				}
 			}

@@ -459,7 +459,7 @@ func (it *matchingRowsIterator) comparePendingRuleColumns(rule matchingRowRule, 
 	for it.pendingColumnIndex < len(rule.columns) {
 		name := rule.columns[it.pendingColumnIndex]
 		if !it.hasPendingLeftField {
-			value, found, err := it.pending.FieldWithContext(name, context)
+			value, found, err := it.pending.fieldWithContextCommitCallbackResult(name, context)
 			if err != nil {
 				return false, err
 			}

@@ -723,6 +723,17 @@ func (t *Thunk) CompletedValue() (Value, bool) {
 // Force evaluates the thunk at most once. Errors are memoized as well as
 // successful values. Panics are recovered and cached as evaluation errors.
 func (t *Thunk) Force(evalContext *EvaluationContext) (Value, error) {
+	return t.force(evalContext, false)
+}
+
+// ForceWithCallbackCompletion commits a successful lazy callback result before
+// reporting cancellation that occurred inside that callback. The caller must
+// preserve its own state transition before observing the returned cancellation.
+func (t *Thunk) ForceWithCallbackCompletion(evalContext *EvaluationContext) (Value, error) {
+	return t.force(evalContext, true)
+}
+
+func (t *Thunk) force(evalContext *EvaluationContext, commitCallbackResult bool) (Value, error) {
 	if t == nil {
 		return Value{}, ErrInvalidThunk
 	}
@@ -805,6 +816,10 @@ func (t *Thunk) Force(evalContext *EvaluationContext) (Value, error) {
 		// owns the callback/commit boundary, not to unrelated lazy thunks first
 		// forced after that boundary has begun.
 		completionEpoch := evalContext.postCancellationCompletionEpoch()
+		finishCallback := func() {}
+		if commitCallbackResult {
+			finishCallback = evalContext.deferPostCancellationForCallback()
+		}
 		var value Value
 		var err error
 		if t.propagatePanic {
@@ -824,9 +839,11 @@ func (t *Thunk) Force(evalContext *EvaluationContext) (Value, error) {
 		} else {
 			value, err = evaluateThunk(evaluator, evalContext)
 		}
+		finishCallback()
 		// An evaluator may be supplied by an extension and may not poll its
 		// context. Do not publish a successful result for a caller that was
-		// canceled while the computation was running; leave the thunk retryable.
+		// canceled while the computation was running; leave the thunk retryable
+		// unless the caller explicitly requested callback-completion semantics.
 		t.mu.Lock()
 		// Recheck while holding the publication mutex. The earlier evaluator
 		// return check is not sufficient: cancellation may race with mutex
