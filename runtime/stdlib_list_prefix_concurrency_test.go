@@ -70,14 +70,14 @@ func TestPrefixPredicateAdaptersShareConcurrentGeneration(t *testing.T) {
 			mu.Lock()
 			gotCalls := calls
 			mu.Unlock()
-			if gotCalls != 2 { t.Fatalf("predicate calls = %d, want exactly 2", gotCalls) }
+			if gotCalls != 3 { t.Fatalf("predicate calls = %d, want 3 (two skipped items and first retained item)", gotCalls) }
 			if _, err := result.ListItem(NewEvaluationContext(), 2); !errors.Is(err, ErrListIndexOutOfRange) {
 				t.Fatalf("item after retained suffix = %v, want EOF", err)
 			}
 			mu.Lock()
 			gotCalls = calls
 			mu.Unlock()
-			if gotCalls != 2 { t.Fatalf("predicate calls after EOF = %d, want 2", gotCalls) }
+			if gotCalls != 3 { t.Fatalf("predicate calls after EOF = %d, want 3", gotCalls) }
 		})
 	}
 }
