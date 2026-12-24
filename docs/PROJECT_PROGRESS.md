@@ -2777,3 +2777,5 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [ ] 执行 go test -c -x . 独立验证 test binary 构建；若成功，直接运行生成的测试二进制并配合 GODEBUG=inittrace=1，确定是否卡在 package initialization。
 - [ ] 定位启动阶段根因后再修复，并在既有 runtime/call_binding_test.go 保留回归；不新增测试文件。
 - Status: 3/6 checkpoints complete (50%); 测试体和 binder 调用链静态审查完成，启动前阻塞尚未定位。未执行 Go 测试。CI 结果忽略。
+
+- 追加核查：仓库 go.mod 仅声明 module 与 Go 1.22，没有第三方 module requirement；binder 测试文件导入 ast/parser/semantic，但测试包本身仍需编译 runtime 整个 package 与全部同包测试源文件。因此目标测试逻辑规模很小并不能排除测试包编译/链接阶段被大型同包测试集拖慢。当前 runtime 包含大量测试源文件；下一步应以 go test -x 和 go test -c 将“编译全部测试源文件”与“运行测试”分开，而不是只针对 binder 函数做局部改动。
