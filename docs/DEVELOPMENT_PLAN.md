@@ -6741,3 +6741,13 @@
 - [x] Reuse the existing regression in `runtime/table_from_records_lazy_test.go`; no new test file and no weakened assertion.
 - [ ] Run the focused cached-generator cleanup test, adjacent ToRecords cleanup/lifecycle tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); production correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3148 — Table.ToRows temporary normalized-row budget ownership (2026-12-25)
+
+- [x] Trace the 624-byte observation against the expected 360-byte retained-capacity charge: each of three normalized input records was left detached/charged (88 bytes each) even though ToRows copies only the cell Values into its own output rows.
+- [x] Match the established ToColumns ownership pattern: fetch normalized rows through `invokeTableIteratorNextOwned`, extract retained cells, then release each temporary published-row reservation with `releaseOwnedTableIteratorRow`.
+- [x] Keep cleanup fail-safe: if extraction or release fails, the iterator's deferred Close still owns and retries any published-row reservation; no partially populated result is published.
+- [x] Reuse `TestTableToRowsLazySourceBudgetsActualRetainedCapacity` in the existing `runtime/stdlib_table_rows_columns_test.go`; no new test file and no changed expectation.
+- [ ] Run focused ToRows lazy/materialized capacity tests, related ToColumns tests, Runtime tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); production correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
