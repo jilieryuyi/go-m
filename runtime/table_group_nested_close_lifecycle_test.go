@@ -199,9 +199,9 @@ func TestThreeNestedLocalGroupsTransferRetainedBudgetAcrossRetries(t *testing.T)
 	}
 
 	// Only iterator-owned checkpoints transfer to the next EvaluationContext.
-	// Materialized values already published by the first Next remain charged
-	// to their original owner for their lifetime; they are not transferable
-	// iterator state and must not be mistaken for leaked reservations.
+	// Non-reservation allocations associated with the already-published first
+	// result remain charged to their original owner; they are not transferable
+	// iterator tokens and must not be mistaken for leaked reservations.
 	outer := iterator.(*validatingTableIterator).inner.(*localGroupStreamingIterator)
 	middleValidator := outer.inner.(*validatingTableIterator)
 	middle := middleValidator.inner.(*localGroupStreamingIterator)
