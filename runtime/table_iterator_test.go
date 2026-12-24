@@ -997,7 +997,8 @@ func TestStreamJoinRetainsAndRetriesFailedLeftClose(t *testing.T) {
 	firstErr := join.Close()
 	if firstErr == nil || !strings.Contains(firstErr.Error(), "temporary child cleanup failure") {
 		t.Fatalf("first Join Close=%v, want injected left cleanup failure", firstErr)
-	}	if join.left == nil {
+	}
+	if join.left == nil {
 		t.Fatal("Join discarded left iterator after failed Close")
 	}
 	if !join.tableIteratorCleanupPending() {
@@ -1996,7 +1997,8 @@ func TestTableConsumersSurfaceIteratorCloseErrors(t *testing.T) {
 		return table
 	}
 
-	t.Run("CountRows", func(t *testing.T) {		_, err := newTable().CountRows(NewEvaluationContext())
+	t.Run("CountRows", func(t *testing.T) {
+		_, err := newTable().CountRows(NewEvaluationContext())
 		if !errors.Is(err, closeFailure) {
 			t.Fatalf("CountRows() error = %v, want iterator close cause", err)
 		}
@@ -2995,7 +2997,8 @@ func TestTableIteratorWrappersSurfaceCloseFailureAtEOF(t *testing.T) {
 			_, ok, err := iterator.Next(NewEvaluationContext())
 			if ok || err == nil || !errors.Is(err, closeFailure) {
 				t.Fatalf("Next at EOF = (ok=%t, err=%v), want close failure", ok, err)
-			}			if source.closeCalls != 1 {
+			}
+			if source.closeCalls != 1 {
 				t.Fatalf("upstream Close calls = %d, want 1", source.closeCalls)
 			}
 			_, ok, retryErr := iterator.Next(NewEvaluationContext())
@@ -3994,7 +3997,8 @@ func TestLazyTableSelectRowsShortCircuitsAndPropagatesErrors(t *testing.T) {
 		return &sliceTableIterator{rows: rows}, nil
 	})
 	if err != nil {
-		t.Fatal(err)	}
+		t.Fatal(err)
+	}
 	calls := 0
 	predicate := FunctionValue(&NativeFunction{Name: "KeepSecond", Parameters: []NativeParameter{{Name: "row"}}, Implementation: func(args []Value) (Value, error) {
 		calls++
@@ -4993,7 +4997,8 @@ func TestTableToRecordsCloseFailureIsTerminal(t *testing.T) {
 			t.Fatalf("EOF = (ok=%t, err=%v), want close error", ok, err)
 		}
 		if !state.closed {
-			t.Fatal("adapter must become terminal after EOF close failure")		}
+			t.Fatal("adapter must become terminal after EOF close failure")
+		}
 		_, ok, err = state.next(NewEvaluationContext(), 0)
 		if ok || err != nil {
 			t.Fatalf("next after terminal EOF = (ok=%t, err=%v)", ok, err)
@@ -5992,7 +5997,8 @@ func TestFusedFilterRetainsPredicateCursorAfterTransientFailure(t *testing.T) {
 		t.Fatalf("second predicate calls=%d, want 2 (one failed attempt and one retry)", secondCalls)
 	}
 	if source.index != 1 {
-		t.Fatalf("source advanced %d rows, want exactly 1", source.index)	}
+		t.Fatalf("source advanced %d rows, want exactly 1", source.index)
+	}
 	if iterator.hasPendingRow || iterator.predicateCursor != 0 {
 		t.Fatalf("successful retry did not clear pending state: hasRow=%t cursor=%d",
 			iterator.hasPendingRow, iterator.predicateCursor)
@@ -6991,7 +6997,8 @@ func TestProjectFilterCancellationAfterPredicateRetainsProjectedDecision(t *test
 		t.Fatalf("projected label=%v, want kept", label)
 	}
 	if source.index != 1 {
-		t.Fatalf("source advanced=%d, want 1", source.index)	}
+		t.Fatalf("source advanced=%d, want 1", source.index)
+	}
 	if err := iterator.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -7990,7 +7997,8 @@ func TestProjectDistinctResumesPartialProjectionAcrossContextSwitch(t *testing.T
 		t.Fatalf("second field=%v found=%t, want 9", second, found)
 	}
 	if firstCalls != 1 || secondCalls != 2 {
-		t.Fatalf("field evaluations first=%d second=%d, want 1 and 2", firstCalls, secondCalls)	}
+		t.Fatalf("field evaluations first=%d second=%d, want 1 and 2", firstCalls, secondCalls)
+	}
 	if iterator.distinct.resourceReservation != oldReservation || oldReservation.Context() != retryContext {
 		t.Fatal("pending projection reservation token was not transferred to retry context")
 	}
@@ -8991,7 +8999,8 @@ func TestDistinctIteratorCloseRetriesFailedResourceRefund(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			ctx := NewEvaluationContext()
-			const retainedBytes int64 = 48			reservation := newRetainedByteReservation(ctx)
+			const retainedBytes int64 = 48
+			reservation := newRetainedByteReservation(ctx)
 			if err := reservation.Reserve(retainedBytes); err != nil {
 				t.Fatal(err)
 			}
@@ -9990,7 +9999,8 @@ func TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow(t *testing.T) {
 		t.Fatal("unpublished normalized row has no retained reservation")
 	}
 	if err := iterator.Close(); err != nil {
-		t.Fatalf("Close: %v", err)	}
+		t.Fatalf("Close: %v", err)
+	}
 	if iterator.pendingRowReservation != nil || iterator.indexReservation != nil {
 		t.Fatal("Close retained pending row or schema reservation")
 	}
