@@ -5593,3 +5593,14 @@
 - [ ] Execute TestNestedJoinExpandPreservesOptionalAndNullableRightFieldTypes and related NestedJoin optional/nullable schema and ExpandTableColumn optional-field tests.
 - [ ] Execute Runtime package tests and the requested full local suite; ignore CI results.
 - Status: root-cause analysis 1/1 (100%); matched and right-only payload normalization 1/1 (100%); existing test organization retained 1/1 (100%); focused/package/full-suite execution 0/2. Go tests have not been executed in this GitHub editing session, so no pass is claimed.
+
+
+# P10-3011 — Preserve unmatched rows through NestedJoin left-outer expansion (2026-12-24)
+
+- [x] Trace the M integration failure: NestedJoin emitted an empty nested table for a left row with no match, while ExpandTableColumn correctly emits no rows for an empty nested table. This dropped the unmatched left row instead of producing the null-extended row required by left-outer expansion.
+- [x] For JoinKindLeftOuter only, represent an unmatched right side as one synthetic all-NULL nested row. Construct it without applying the right input's non-nullable value checks, then restore the original nested table column type metadata.
+- [x] Publish the nested row schema with nullable right-side field types for JoinKindLeftOuter, so expansion accepts the synthetic NULLs while preserving original field optionality.
+- [x] Keep the regression in runtime/table_join_test.go; no new test file.
+- [ ] Execute TestNestedJoinMStandardLibraryIntegration and TestTableNestedJoinKindsAndExpansion, plus typed NestedJoin/ExpandTableColumn nullability tests.
+- [ ] Execute Runtime package tests and the requested full local suite; ignore CI results.
+- Status: root-cause analysis 1/1 (100%); unmatched-row representation 1/1 (100%); nullable expansion schema 1/1 (100%); existing test organization retained 1/1 (100%); focused/package/full-suite execution 0/2. Go tests have not been executed in this GitHub editing session, so no pass is claimed.
