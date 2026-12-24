@@ -7388,11 +7388,8 @@ func TestDistinctIteratorPreservesRetainedIndexWhenContextTransferFails(t *testi
 	if iterator.resourceReservation == oldReservation || iterator.resourceReservation.Context() != retryContext {
 		t.Fatal("successful retry did not transfer the live index reservation")
 	}
-	if iterator.distinct.resourceReservation != oldReservation || oldReservation.Context() != retryContext {
-		t.Fatal("successful retry did not transfer the existing reservation token to the retry context")
-	}
-	if firstContext.BytesConsumed() != 0 {
-		t.Fatalf("old context after retry retains %d bytes, want 0", firstContext.BytesConsumed())
+	if oldReservation.Bytes() != 0 {
+		t.Fatalf("old reservation after retry=%d, want 0", oldReservation.Bytes())
 	}
 	if len(iterator.seen) != 2 || source.index != 2 {
 		t.Fatalf("after retry: hash entries=%d source index=%d, want 2 and 2", len(iterator.seen), source.index)
@@ -7667,8 +7664,11 @@ func TestProjectDistinctPendingFallbackDecisionSurvivesCancellationAndContextTra
 	if comparisons != 2 {
 		t.Fatalf("comparer calls after retry=%d, want 2 (pending duplicate must not repeat)", comparisons)
 	}
-	if oldReservation.Bytes() != 0 {
-		t.Fatalf("old reservation after retry=%d, want 0", oldReservation.Bytes())
+	if iterator.distinct.resourceReservation != oldReservation || oldReservation.Context() != retryContext {
+		t.Fatal("successful retry did not transfer the existing reservation token to the retry context")
+	}
+	if firstContext.BytesConsumed() != 0 {
+		t.Fatalf("old context after retry retains %d bytes, want 0", firstContext.BytesConsumed())
 	}
 	if iterator.distinct.resourceReservation == nil || iterator.distinct.resourceReservation.Context() != retryContext {
 		t.Fatal("fused distinct reservation was not transferred to retry context")
