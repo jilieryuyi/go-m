@@ -7970,3 +7970,15 @@
 - [ ] 在本地精确同步 `621f25189559ef230920733a5978080674db4801` 后执行上述 NestedJoin 专项测试；通过后再执行 NestedJoin/Expand pipeline 专项与 `go test ./runtime`。
 - [ ] Runtime 通过后执行完整非 CI `go test ./... -json -timeout=300s`；CI 忽略。
 - Status: 当前 main 静态审查与现有测试盘点完成；未运行 gofmt/Go 测试，不能标记验证完成。没有发现足以支持推测性生产代码修改的确定缺陷。
+
+
+### P10-3269 NestedJoin -> ExpandTableColumn ownership handoff audit (2026-12-25)
+
+- [x] 以 main HEAD `d729a2112ec32b4e4a04509243949d75d191617c` 为基准复核 NestedJoin eager output 与 ExpandTableColumn lazy iterator 的交接：NestedJoin 在返回前释放 invocation-local snapshots/index reservations；发布的 nested tables 与 outer result 由结果表自身承载，不把临时索引带入后续迭代。
+- [x] 复核 ExpandTableColumn 的三层 row ownership：outer source row、nested outer-row hold、nested published row；成功输出后按消费边界退款，退款失败保留对应 owner 和 pending row，重试前不推进 cursor。
+- [x] 复核跨算子取消边界：NestedJoin 结果构造后，Expand 在 source row、nested row 成功交付及 lazy payload 读取后均保留 checkpoint；现有 M-source 回归覆盖 transient payload retry、连续两行取消恢复、Expand/Filter/Group 三阶段取消恢复。
+- [x] 复核 Close/EOF：working set、row reservation owners、nested iterator、outer iterator 分别尝试清理；仍待清理的 child/owner 保留供重复 Close 或 Next 重试。
+- [x] 相关测试已集中在既有 `m_source_nested_join_expand_cancel_retry_test.go`、`m_source_nested_join_expand_test.go`、`table_nested_join_expand_nullable_schema_test.go`；本批不新增测试文件。
+- [ ] 本地精确同步 `d729a2112ec32b4e4a04509243949d75d191617c` 后执行这些 M-source NestedJoin/Expand 测试与 ExpandTable lifecycle follow-up 专项；通过后执行 ExpandList/NestedList 组合专项及 `go test ./runtime`。
+- [ ] Runtime 通过后执行完整非 CI `go test ./... -json -timeout=300s`；CI 忽略。
+- Status: 算子交接与现有回归覆盖静态审查完成；未执行 gofmt/Go 测试，不能标记验证完成。未发现确定的新增生产缺陷。
