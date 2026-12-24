@@ -189,7 +189,7 @@ func TestSelectColumnsRetriesPendingRowAcrossEvaluationContexts(t *testing.T) {
 	if err != nil || !ok { t.Fatalf("retry Next = (ok=%t, err=%v), want the pending row", ok, err) }
 	for name, want := range map[string]string{"id": "7", "label": "\"seven\""} {
 		value, found, fieldErr := got.FieldWithContext(name, retry)
-	if fieldErr != nil || !found || value.String() != TextValue("seven").String() {
+	if fieldErr != nil || !found || value.String() != want {
 			t.Fatalf("retried field %q = %v found=%t err=%v; want %s", name, value, found, fieldErr, want)
 		}
 	}
