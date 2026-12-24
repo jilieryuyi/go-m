@@ -6160,3 +6160,12 @@
 - [x] Keep the test in `runtime/table_join_reservation_test.go`; no new file and no production behavior change. Test commit: ee44ca784ac03080e481aac9e910c9eb6bc01b16.
 - [ ] Run the focused regression, adjacent hash-index admission/retry and build-snapshot cleanup tests, then Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); fixture correction 1/1 (100%); Go verification 0/3. GitHub-only editing session; Go tests, gofmt, vet, and race checks were not executed and no pass is claimed.
+
+
+## P10-3073 — Align Join close-error regression with EOF cleanup contract (2026-12-24)
+
+- [x] Trace the failure to the probe EOF path: `loadLeft` closes the exhausted probe iterator immediately, and a completed child Close diagnostic is surfaced as a cleanup-only error by `Next`.
+- [x] Update `TestStreamJoinCloseErrorStillReleasesAllRetainedBuildState` to assert the EOF cleanup diagnostic and verify that build/index reservations are already zero after that cleanup; repeated explicit `Close` must replay the same diagnostic without retaining bytes.
+- [x] Keep the regression in `runtime/table_join_reservation_test.go`; no production change and no new test file. Test commit: 81762cc68ae2e7c5120809cc7d84424d4872ce14.
+- [ ] Run focused EOF-close and retained-build cleanup regressions, then Runtime package tests. CI ignored.
+- Status: diagnosis 1/1 (100%); assertion correction 1/1 (100%); Go verification 0/3. Go tests, gofmt, vet, and race checks were not executed in this GitHub-only editing session.
