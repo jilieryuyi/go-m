@@ -197,12 +197,13 @@ func tableIndexAppendReservation(currentLength, currentCapacity int, elementByte
 // for its unused slots. Callers charge the slack before allocating/appending;
 // each logical element is charged separately by the owning index.
 func tableSliceGrowthSlack(currentCapacity, requiredLength int, elementBytes int64) (int, int64) {
-	if elementBytes < 0 {
-		// Saturate invalid estimates even when no capacity growth is needed;
-		// callers must never interpret a negative element size as free memory.
-		return currentCapacity, int64(^uint64(0) >> 1)
-	}
+	const maxInt64 = int64(^uint64(0) >> 1)
 	if requiredLength <= currentCapacity {
+		if elementBytes < 0 {
+			// Invalid estimates still fail closed, but do not invent capacity
+			// growth when the existing slice already satisfies the request.
+			return currentCapacity, maxInt64
+		}
 		return currentCapacity, 0
 	}
 	next := currentCapacity
@@ -216,14 +217,17 @@ func tableSliceGrowthSlack(currentCapacity, requiredLength int, elementBytes int
 		}
 		next *= 2
 	}
+	if elementBytes < 0 {
+		// Preserve the geometric capacity decision even for an invalid
+		// element estimate; saturate its byte cost so admission fails closed.
+		return next, maxInt64
+	}
 	slackSlots := uint64(next - requiredLength)
 	if slackSlots == 0 || elementBytes == 0 {
 		return next, 0
 	}
-	if elementBytes < 0 || slackSlots > uint64(^uint64(0)>>1)/uint64(elementBytes) {
-		// Saturation makes the caller's subsequent reservation fail safely
-		// instead of allowing an overflowed estimate to undercharge memory.
-		return next, int64(^uint64(0) >> 1)
+	if slackSlots > uint64(maxInt64)/uint64(elementBytes) {
+		return next, maxInt64
 	}
 	return next, int64(slackSlots * uint64(elementBytes))
 }
