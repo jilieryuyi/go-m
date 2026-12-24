@@ -478,7 +478,11 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 				return Value{}, err
 			}
 		}
-		row, ok, nextErr := iterator.Next(ctx)
+		// The default combiner consumes each normalized source row only
+		// while extracting its column values. Keep the iterator's row charge
+		// owned until extraction completes, then release it instead of
+		// detaching a temporary normalized row into the caller's context.
+		row, ok, nextErr := invokeTableIteratorNextOwned(iterator, ctx)
 		if nextErr != nil {
 			return Value{}, nextErr
 		}
@@ -517,6 +521,9 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 				}
 			}
 			values[i] = value
+		}
+		if err := releaseOwnedTableIteratorRow(iterator); err != nil {
+			return Value{}, fmt.Errorf("Table.ToList row %d normalized input release: %w", rowIndex, err)
 		}
 		var output Value
 		if combiner.Kind() == KindFunction {
