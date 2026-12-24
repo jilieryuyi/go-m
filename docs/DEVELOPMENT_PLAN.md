@@ -6044,3 +6044,12 @@
 - [x] Reuse `TestStandardLibraryDistinctCompositeEquationCriteriaIgnoresOtherColumns` in `runtime/stdlib_table_distinct_test.go`; no new test file and no production parser/Distinct behavior change.
 - [ ] Run the focused regression, adjacent Distinct equation-criteria tests, and Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); fixture rewrite 1/1 (100%); Go verification 0/3. Tests not executed in this GitHub-only session; no pass claimed. Test commit: 54af7c899caf7425693f83152dac4eb5b69d5ac3.
+
+
+## P10-3060 — Validate eager List set-operation inputs (2026-12-24)
+
+- [x] Trace both false-negative cases to `listSetOperation`: mixed/invalid eager outer lists bypass the eager implementation and return a lazy streaming result before its first item is validated.
+- [x] Validate each item of an already-eager outer argument as `KindList` before selecting the eager or lazy execution path; retain indexed error context (`List.Union`/`List.Intersect` input index).
+- [x] Preserve demand-driven validation for generated/lazy outer lists; no eager forcing of lazy inputs. Reuse `runtime/stdlib_list_test.go` coverage; no new test file.
+- [ ] Run the focused invalid-argument test, List set-operation tests, and Runtime package tests. CI ignored.
+- Status: diagnosis 1/1 (100%); implementation 1/1 (100%); Go verification 0/3. Tests not executed in this GitHub-only session; no pass claimed. Code commit: a872e3ae3654a80def3f82570c827d7f0fac8394.
