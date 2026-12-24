@@ -6387,3 +6387,12 @@
 - [x] Reuse `runtime/table_combine_test.go`; no new test file and no weakened assertions.
 - [ ] Run the focused empty-input schema/materialization test, adjacent Combine schema/type/optionality tests, Combine lifecycle and metadata tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); schema correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3109 — Table.Distinct lazy-row admission before forcing (2026-12-25)
+
+- [x] Diagnose `TestTableDistinctInitialWorkingSetBudgetFailsBeforeForcingRows`: eager incremental charging reserved only the 64-byte fixed index metadata and then one 24-byte field vector before forcing the first lazy row. The test's 223-byte limit therefore admitted a callback even though the complete minimum lazy-row working set (64 + 2 × 80 = 224 bytes) could not be admitted.
+- [x] Update `runtime/table.go`: identify lazy record backing storage without forcing fields, atomically reserve 80 bytes for every lazy input row before any field callback, and consume/release each row's admission slot after key construction. Eager rows retain incremental reservation to preserve duplicate-heavy behavior; extra fields remain separately charged. Existing working-set deferred cleanup releases admission charges on errors/cancellation.
+- [x] Reuse `runtime/table_distinct_budget_test.go`; no new test file and no weakened assertions.
+- [ ] Run the focused initial-admission test, lazy/eager Distinct budget and retry tests, Distinct semantics/lifecycle tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); admission correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
