@@ -2144,3 +2144,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 - Revised cancellation fixture to exhaust a one-row budget inside the source stage and cancel before outer row publication (`8959924167e879303d73171a2af8ed603ecb7438`).
 - Still open: repeated Close in the first terminal demand; concurrent waiter receives recovered attempt-local Close error.
 - Verification pending; no local Go tests run; CI ignored.
+
+
+### P10-3186 — TransformColumns output lifecycle (2026-12-25)
+
+- Added output-type validation for the transformed value of MissingField.UseNull columns, so an explicit null cannot pass a non-nullable annotation while a null input transformed to a number remains valid (`7f9231a3967d8f1b14b58096657dbc9270835c65`).
+- Added output-record allocation ownership across cancellation/context switches; the reservation follows the pending output and is detached only at publication (`93108102856d018e6751055cd49d1369054921de`, `f66dc728c6979fa074b53f1b5c1574d1cfd72040`).
+- Moved waiter-specific terminal error selection after cleanup retry (`2a83fcd3ae4a79b2491a80e1155ea4d53319b755`).
+- Latest report: 343 failing tests; concurrent TransformRows cleanup remains among the retained failures. Verification pending, no local Go test execution, CI ignored.
