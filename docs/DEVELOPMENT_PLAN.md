@@ -5395,3 +5395,13 @@
 - [ ] Execute the focused snapshot-tampering regression and adjacent built-plan descriptor validation tests on the resulting main SHA.
 - [ ] Execute Runtime package tests and the requested full local suite with appropriate timeouts; ignore CI results.
 - Status: validation-path review 1/1 (100%); tamper regressions authored 1/1 (100%); focused and package/full-suite execution 0/2. Test pass is not claimed; local Go execution remains unavailable because this environment cannot resolve github.com and the connected GitHub interface does not provide remote shell execution.
+
+
+## P10-2992 — Join execution stats snapshot slice isolation (2026-12-24)
+
+- [x] Review `TableExecutionStats.Snapshot`: the Join execution descriptor is copied for every snapshot, including the nested `PredicateIndexes` slices.
+- [x] Extend the existing `TestBuildInnerJoinPipelineBindsExecutionDescriptorToStats` in `runtime/table_join_order_pipeline_test.go`; mutate relation order, nested predicate indexes, and Join node IDs in one returned snapshot, then verify a later snapshot remains identical to an untouched baseline.
+- [x] Keep the regression with the existing Runtime Join pipeline tests; no new test file and no production-code change.
+- [ ] Execute the focused snapshot-isolation regression and adjacent built-plan descriptor/snapshot validation tests on the resulting main SHA.
+- [ ] Execute Runtime package tests and the requested full local suite with appropriate timeouts; ignore all CI results.
+- Status: snapshot ownership review 1/1 (100%); regression authored 1/1 (100%); focused and package/full-suite execution 0/2. Test pass is not claimed; repository-file editing does not execute Go tests, and local Go execution remains unavailable because this environment cannot resolve github.com.
