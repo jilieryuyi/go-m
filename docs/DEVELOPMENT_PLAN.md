@@ -6912,3 +6912,11 @@
 - [x] Preserve assertions for stable terminal read/close diagnostics, single source open/Next, no transform invocation, and no additional Close after cleanup recovery.
 - [ ] Run the focused terminal-publication retry test, adjacent TransformRows terminal/cleanup concurrency tests, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
 - Status: cleanup-state diagnosis 1/1 (100%); fixture lifecycle correction 1/1 (100%); production ownership contract reviewed 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+## P10-3168 — TransformRows concurrent terminal cleanup diagnostic isolation (2026-12-25)
+
+- [x] Trace the second concurrent reader's stale close diagnostic to closeIterator returning the sticky first-attempt closeErr after a later cleanup attempt succeeded.
+- [x] Keep closeMu serialization and generator terminal publication unchanged; make the cleanup hook return only the current close attempt's error. The terminalErr published by the original producer already retains the first read+close diagnostics.
+- [x] Preserve the regression's contract: first reader observes read and first-close failures; concurrent retry reader observes only the stable terminal read failure once cleanup recovers; source opens/Next remain 1 and Close attempts remain 2.
+- [ ] Run focused concurrent cleanup test, terminal follow-up tests, gofmt, and Runtime package tests on exact main HEAD. CI ignored.
+- Status: stale diagnostic root cause 1/1 (100%); cleanup retry error isolation 1/1 (100%); synchronization/ownership review 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.

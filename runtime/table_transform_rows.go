@@ -44,10 +44,10 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 		closeMu.Lock()
 		defer closeMu.Unlock()
 		attemptErr := closeTableIteratorOnceAttempt(&iterator, &closeErr)
-		if iterator != nil {
-			return attemptErr
-		}
-		return closeErr
+		// The terminal callback error already retains the first close failure.
+		// Cleanup retries report only their own attempt: replaying closeErr here
+		// would leak a recovered, attempt-local diagnostic into concurrent readers.
+		return attemptErr
 	}
 	// The generator invokes this only after a terminal callback result has
 	// been memoized and after releasing its own mutex. Multiple failed readers
