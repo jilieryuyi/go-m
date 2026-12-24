@@ -7994,3 +7994,14 @@
 - [ ] 本地精确同步 `c520a3ae173e8c9536935aa605907265202b748d` 后执行 Table.ColumnValues / NestedTableList / ExpandListColumn 生命周期专项测试。
 - [ ] 专项通过后执行 ExpandListColumn 与 NestedJoin/ExpandTable 组合测试、`go test ./runtime`，最后执行完整非 CI `go test ./... -json -timeout=300s`；CI 忽略。
 - Status: 已提交针对确定缺陷的生产修复及同文件回归测试；未执行 gofmt/Go 测试，验证仍待本地完成。
+
+
+### P10-3271 Table.ColumnValues transient-read / pending-close handoff (2026-12-25)
+
+- [x] 继续审查 Table.ColumnValues / NestedTableList 在 transient Next error 后的 cleanup 状态交接，重点核对 tableColumnListState.fail 与 closeIterator 的组合。
+- [x] 发现确定缺陷：当 child Next 返回可重试预算/取消错误，而随后的 Close 失败且 child 仍报告 cleanup pending 时，旧逻辑会把组合错误识别为 transient 并保持 adapter 可读；后续请求可能再次调用同一个正在 teardown 的 child Next。
+- [x] 修复为：若 Close 后 child 仍附着（cleanup pending），立即将 adapter 置为 terminal；后续调用只重试 child Close，不会重开源或再次执行 Next。若 Close 已完成并 detach，则保留原有 transient prefix replay 行为。
+- [x] 在既有 runtime/table_column_list_lifecycle_test.go 增加 TestTableColumnListDoesNotResumeReadWhileChildCleanupPending，验证 Next/Close 调用次数、错误原因保留、child ownership 和清理重试；不新增测试文件。
+- [ ] 本地同步 main 精确 SHA 后执行两个 Table.ColumnList cleanup retry regressions、其余 TestTableColumnList*、NestedTableList reservation handoff 与 ExpandListColumn cancellation/EOF/Close 专项。
+- [ ] focused 通过后执行 go test ./runtime 和完整非 CI go test ./... -json -timeout=300s；忽略 CI。
+- Status: 确定状态机缺陷已修复并提交回归测试；未运行 gofmt/Go 测试，验证待本地完成。
