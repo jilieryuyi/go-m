@@ -4569,3 +4569,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Fixed both paths to use owned Next and release each published row after extracting or skipping it. The current public index advances only after the requested row's field read and ownership release succeed.
 - Added TestTableColumnListReleasesOwnedRowsAfterColumnRead and TestTableColumnListReleasesOwnedRowsWhileReplayingCachedPrefix to the existing runtime/table_column_list_lifecycle_test.go. No new test file.
 - Production fix and regression tests are committed. Local gofmt and Go tests were not run; focused, runtime, and full non-CI verification remain required. CI ignored.
+
+
+## 2026-12-25 continuation — P10-3273 ExpandListColumn empty-list owner refund retry
+
+- Audited the Table.ColumnValues owned-row refund path and its handoff into ExpandListColumn, including empty-list EOF and explicit Close.
+- Found a concrete owner-loss defect: the empty-list/list-EOF branch called clearPending, which continued clearing row state after a source-row refund error. The iterator could then advance and overwrite the still-live pendingRowOwner with the next row's owner.
+- Changed clearPending to stop before clearing row/list state when owner refund fails. The current Next returns the cleanup error, preserving the row, list cursor, and owner for retry. A defensive check also retries any retained owner before acquiring another source row.
+- Added TestExpandListColumnDoesNotAdvanceAfterEmptyListRowRefundFailure to the existing runtime/table_expand_list_column_lifecycle_test.go. It checks that a failed refund does not advance the source or discard the owner, and that a later successful refund allows clean EOF. No new test file.
+- Production fix and regression are committed. Local gofmt and Go tests remain unrun; focused and full non-CI verification are pending. CI ignored.
