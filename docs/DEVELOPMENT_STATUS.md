@@ -3762,7 +3762,7 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 ## 2026-12-24 — P10-3097 lazy AddColumn validation test boundary
 
 - The reported test called `ToRecordsWithContext` and immediately expected a type mismatch. That API only creates a lazy List; it does not execute the table iterator, so a nil construction error was correct and did not disprove the production generator-boundary validation.
-- Updated the existing `runtime/table_add_column_test.go` regression to consume the returned List with `ListWithContext`, then assert that a text generator result violates the declared number type. Applied the same demand-boundary correction to the non-nullable-null rejection assertion; the nullable-null success path already consumed its List.
+- Updated the existing `runtime/table_add_column_test.go` regression to call `result.Iterate()` and `Next` directly, then assert that a text generator result violates the declared number type and no invalid row is emitted. Applied the same demand-boundary correction to the non-nullable-null rejection assertion by consuming its returned List; the nullable-null success path already consumed its List.
 - No production change and no new test file. Test commit: `428ffad36aeef37957f20e4967a8aa60a9769b2a`. Plan updated in `docs/DEVELOPMENT_PLAN.md`.
 - Local Go execution, gofmt, vet and race checks are unavailable in this GitHub-only editing session. No test pass is claimed; CI ignored as requested.
 - P10-3097: diagnosis and test correction complete; execution verification pending (0/4).
