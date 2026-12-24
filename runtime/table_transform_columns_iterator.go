@@ -28,6 +28,7 @@ type transformColumnsTableIterator struct {
 	workingSet           *tableWorkingSet
 	workingSetReleaseErr error
 	pendingResultReservation *retainedByteReservation
+	pendingResultReleaseErr error
 }
 
 func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (result Value, resultOK bool, resultErr error) {
@@ -35,7 +36,7 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 		context = NewEvaluationContext()
 	}
 	if it.closed {
-		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, it.workingSetReleaseErr, &it.closedResultErr)
+		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, errors.Join(it.workingSetReleaseErr, it.pendingResultReleaseErr), &it.closedResultErr)
 		return Value{}, false, err
 	}
 	if err := context.HostContext().Err(); err != nil {
@@ -325,9 +326,10 @@ func (it *transformColumnsTableIterator) Close() error {
 	}
 	if it.pendingResultReservation != nil {
 		if err := it.pendingResultReservation.Release(); err != nil {
-			it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, fmt.Errorf("Table.TransformColumns pending output record release: %w", err))
+			it.pendingResultReleaseErr = fmt.Errorf("Table.TransformColumns pending output record release: %w", err)
 		} else {
 			it.pendingResultReservation = nil
+			it.pendingResultReleaseErr = nil
 		}
 	}
 	if it.workingSet != nil {
@@ -342,6 +344,6 @@ func (it *transformColumnsTableIterator) Close() error {
 		}
 	}
 	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
-	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, it.workingSetReleaseErr)
+	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, errors.Join(it.workingSetReleaseErr, it.pendingResultReleaseErr))
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
