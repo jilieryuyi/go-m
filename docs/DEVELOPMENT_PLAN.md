@@ -5917,3 +5917,12 @@
 - [x] Keep the regression in the existing `runtime/stdlib_record_test.go`; no new test file.
 - [ ] Run `TestRecordTransformationsPreserveLazyFieldThunks`, adjacent Record shape/laziness tests, and Runtime package tests. Ignore CI results.
 - Status: diagnosis 1/1 (100%); regression fixture correction 1/1 (100%); test organization 1/1 (100%); focused/package verification 0/3. Go tests were not executed in this GitHub editing session; no pass is claimed. Test fix committed on `main` as `d7d517f7f472756d93779523ee7baa638524ae09`.
+
+
+## P10-3047 — RemoveLastN transient-read retry EOF assertion (2026-12-24)
+
+- [x] Trace `TestRemoveLastNResumesAfterTransientReadError`: after retrying the transient read failure and receiving the two expected output rows, the test asserted upstream closure without requesting another row. `RemoveLastN(2)` is a streaming look-behind iterator; it must read once more to observe source EOF and close the source. Producing the second output row only requires reading the fourth source row, not observing EOF.
+- [x] Update the test to perform one terminal `Next` and assert clean EOF before checking that the source iterator was closed. No production behavior change is needed.
+- [x] Keep coverage in the existing `runtime/table_window_remove_test.go`; no new test file.
+- [ ] Run `TestRemoveLastNResumesAfterTransientReadError`, adjacent RemoveLastN window tests, and Runtime package tests. Ignore CI results.
+- Status: diagnosis 1/1 (100%); regression assertion correction 1/1 (100%); test organization 1/1 (100%); focused/package verification 0/3. Go tests were not executed in this GitHub editing session; no pass is claimed. Test fix committed on `main` as `d074a78f1e59c44722fc58fa57d9a0f47c11fc9b`.
