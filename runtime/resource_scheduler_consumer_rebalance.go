@@ -39,6 +39,7 @@ type ResourceRecoveryTaskConsumerRebalance struct {
 	phase ResourceRecoveryTaskConsumerRebalancePhase
 	plan ResourceRecoveryTaskConsumerAssignmentPlan
 	pending map[string]map[string]struct{}
+	acknowledged map[string]map[string]struct{}
 }
 
 // NewResourceRecoveryTaskConsumerRebalance creates a handoff transaction.
@@ -48,11 +49,13 @@ func NewResourceRecoveryTaskConsumerRebalance(plan ResourceRecoveryTaskConsumerA
 	if plan.Assignment.GroupID == "" { return nil, fmt.Errorf("rebalance group ID must not be empty") }
 	if plan.Assignment.Epoch == 0 { return nil, fmt.Errorf("rebalance epoch must be positive") }
 	pending := make(map[string]map[string]struct{})
+	acknowledged := make(map[string]map[string]struct{})
 	for member, delta := range plan.Deltas {
 		if member == "" { return nil, fmt.Errorf("rebalance contains empty consumer ID") }
 		for _, task := range delta.Revoke {
 			if task == "" { return nil, fmt.Errorf("rebalance contains empty revoked task ID") }
 			if pending[member] == nil { pending[member] = make(map[string]struct{}) }
+			if acknowledged[member] == nil { acknowledged[member] = make(map[string]struct{}) }
 			if _, exists := pending[member][task]; exists { return nil, fmt.Errorf("duplicate revoke for task %q and consumer %q", task, member) }
 			pending[member][task] = struct{}{}
 		}
@@ -62,7 +65,7 @@ func NewResourceRecoveryTaskConsumerRebalance(plan ResourceRecoveryTaskConsumerA
 	return &ResourceRecoveryTaskConsumerRebalance{
 		groupID: plan.Assignment.GroupID, epoch: plan.Assignment.Epoch,
 		phase: phase, plan: cloneResourceRecoveryTaskConsumerAssignmentPlan(plan),
-		pending: pending,
+		pending: pending, acknowledged: acknowledged,
 	}, nil
 }
 
@@ -79,8 +82,13 @@ func (r *ResourceRecoveryTaskConsumerRebalance) AcknowledgeRevoke(groupID, membe
 		return fmt.Errorf("rebalance is terminal")
 	}
 	memberTasks := r.pending[memberID]
-	if _, ok := memberTasks[taskID]; !ok { return fmt.Errorf("task %q is not pending revocation from consumer %q", taskID, memberID) }
+	if _, ok := memberTasks[taskID]; !ok {
+		if _, acknowledged := r.acknowledged[memberID][taskID]; acknowledged { return nil }
+		return fmt.Errorf("task %q is not pending revocation from consumer %q", taskID, memberID)
+	}
 	delete(memberTasks, taskID)
+	if r.acknowledged[memberID] == nil { r.acknowledged[memberID] = make(map[string]struct{}) }
+	r.acknowledged[memberID][taskID] = struct{}{}
 	if countPendingRevocations(r.pending) == 0 { r.phase = ResourceRecoveryTaskConsumerRebalanceReady }
 	return nil
 }
@@ -139,7 +147,10 @@ func (r *ResourceRecoveryTaskConsumerRebalance) Snapshot() ResourceRecoveryTaskC
 	acknowledged := make(map[string][]string, len(r.plan.Deltas))
 	grants := make(map[string][]string, len(r.plan.Deltas))
 	for member, delta := range r.plan.Deltas {
-		acknowledged[member] = []string{}
+		acknowledgedTasks := make([]string, 0, len(r.acknowledged[member]))
+		for task := range r.acknowledged[member] { acknowledgedTasks = append(acknowledgedTasks, task) }
+		sort.Strings(acknowledgedTasks)
+		acknowledged[member] = acknowledgedTasks
 		grants[member] = append([]string(nil), delta.Grant...)
 	}
 	return ResourceRecoveryTaskConsumerRebalanceSnapshot{
