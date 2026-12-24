@@ -7092,3 +7092,12 @@
 - [x] Make the concurrent cleanup regression deterministic by waiting until the second ListItem is registered as a list-generator waiter before releasing the first Close attempt. Commit: `582dd40c71bf8a0950b376dc86fc32363522c3b2`.
 
 - [x] Preserve cleanup-state probe diagnostics when a nested validator defers a child's already-attempted Close; unknown/panicking cleanup state is not silently discarded. Commit: `86fd1ca1589abb0f251614bc81b730e80b683ac5`.
+
+
+### P10-3185 follow-up — re-evaluated failing report (2026-12-25)
+
+- [x] Correct the cancellation regression setup so the source is reached before the cancellation/budget race: use a one-row caller budget, consume it in the simulated upstream source stage, then cancel before the validating wrapper's own publication charge. Commit: `8959924167e879303d73171a2af8ed603ecb7438`.
+- [ ] Duplicate Close after terminal publication remains unresolved; the prior nested-wrapper deferral did not change the observed `Close calls after first attempt=2` result.
+- [ ] Concurrent waiter still receives attempt-local Close error; the prior waiter-aware selection and test synchronization did not change the observed result.
+- [ ] Re-run the three focused tests and the full suite. No local Go execution is available; no test is marked verified.
+- Status: one test-fixture correction committed; two production failures remain open; verification pending.
