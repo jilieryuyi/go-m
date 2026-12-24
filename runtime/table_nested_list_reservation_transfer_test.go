@@ -295,7 +295,11 @@ func TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations(t *testing.T) {
 	}
 	const emittedRowBytes int64 = 24 + 2*24
 	if got := ctx.BytesConsumed(); got != emittedRowBytes {
-		t.Fatalf("bytes after early Close=%d, want only caller-owned output charge %d", got, emittedRowBytes)
+		var listWorkingBytes, tableWorkingBytes int64
+		if expandList.workingSet != nil && expandList.workingSet.reservation != nil { listWorkingBytes = expandList.workingSet.reservation.bytes }
+		if expandTable.workingSet != nil && expandTable.workingSet.reservation != nil { tableWorkingBytes = expandTable.workingSet.reservation.bytes }
+		t.Fatalf("bytes after early Close=%d, want only caller-owned output charge %d; ExpandList working set=%d ExpandTable working set=%d nested validator present=%v source validator present=%v",
+			got, emittedRowBytes, listWorkingBytes, tableWorkingBytes, nestedOK, sourceOK)
 	}
 	if generatorCalls != 1 {
 		t.Fatalf("early Close advanced the generator: calls=%d, want 1", generatorCalls)
