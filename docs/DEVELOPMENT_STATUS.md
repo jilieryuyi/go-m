@@ -3507,3 +3507,11 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Added one idempotent close helper and deferred fallback close for all exit paths. The normal seal path uses the same helper; close errors are preserved and a result is withheld if deferred cleanup fails. The corrupt active file remains authoritative and is not published/removed.
 - No new test file; existing runtime/resource_scheduler_consumer_coordination_wal_rotation_v1_test.go coverage is reused. Focused and Runtime package Go tests were not run in this GitHub-only session; no pass claimed. CI ignored.
 - Implementation commit: ebd1aa1a2b11fdb7693cee5b18911b3e49626210; verification pending.
+
+
+## 2026-12-24 — P10-3054 SelectColumns construction budget
+
+- Fixed SelectColumns construction exhausting the caller's byte budget while decoding its requested columns. The old ListWithContext path materialized a second Value slice and charged 768 bytes for the two-item request before the operator could be constructed.
+- New parsing reads indexed list items directly. Temporary requested-name storage and lookup workspace are tracked by a refundable reservation and released before the output schema reservation is retained by the lazy table. This lets the supplied 231-byte context retain only the 96-byte two-column schema while leaving row-budget retry behavior unchanged.
+- Reused the existing regression in runtime/table_select_columns_test.go; no new test file. Focused test and Runtime package tests not executed in this GitHub-only session; no pass claimed. CI ignored.
+- Implementation commit: 0a59257905ff9877fafab8df7f52eeba32db0e42; verification pending.
