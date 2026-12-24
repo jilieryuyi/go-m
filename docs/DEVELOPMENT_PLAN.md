@@ -6187,3 +6187,12 @@
 - [x] Update both `TestStreamJoinCloseReleasesBuildSnapshotAndIndexReservations` and the adjacent `TestStreamJoinIndexReservationUsesOwnedToken` in the existing `runtime/table_join_reservation_test.go`. No production change or new test file. Test commits: `68a6cd82cbbf1765cd50e83b259ff95aeaddf80a` and `7914382a2a1ca5cff567743460140615a8ddb90e`. Repeated Close also preserves the escaped output charge (72 bytes).
 - [ ] Run both focused tests and the related Join reservation/close retry tests, then Runtime package tests. CI ignored.
 - Status: diagnosis 1/1 (100%); regression assertions 2/2 (100%); Go verification 0/3. Go tests, gofmt, vet, and race checks were not executed in this GitHub-only editing session.
+
+
+## P10-3076 — Keep Join snapshot-refund retry repair independent of canceled host context (2026-12-24)
+
+- [x] Trace the failure: the test deliberately undercounted the snapshot owner's byte ledger, then tried to restore it with `consumeBytes` on the same context whose host had been canceled by the lazy build-key callback. Admission correctly returned `context.Canceled`, preventing the test from reaching the intended Close retry.
+- [x] Transfer the retained snapshot token to a fresh live accounting context before injecting the ledger inconsistency. Assert failed Close preserves the token on that context, restore its ledger there, then verify Close retry releases the reservation and both contexts end at zero.
+- [x] Keep the change in the existing `runtime/table_join_snapshot_reservation_transfer_test.go`; no production change or new test file. Test commit: `a9365ace2b77927e30418d839f9fb6f14b83f7a0`.
+- [ ] Run the focused snapshot reservation transfer tests, related Join Close refund retry tests, then Runtime package tests. CI ignored.
+- Status: diagnosis 1/1 (100%); test repair 1/1 (100%); Go verification 0/3. Go tests, gofmt, vet, and race checks were not executed in this GitHub-only editing session.
