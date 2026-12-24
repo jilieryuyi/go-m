@@ -6360,3 +6360,12 @@
 - [x] Reuse the existing `runtime/table_combine_test.go` regression; no new test file and no weakened assertions.
 - [ ] Run the focused intermediate EOF retry test, Combine EOF/explicit-close lifecycle tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); production correction 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3106 — Table.Combine repeated materialization with heterogeneous cell metadata (2026-12-25)
+
+- [x] Inspect `TestTableCombinePreservesPerInputCellMetadataAcrossHeterogeneousSchemas`: the expression materializes the same lazy Combine value twice; the second pass fails opening input 0 with `nil table`, before its per-cell metadata assertions can complete.
+- [x] Harden the reusable iterator factory in `runtime/table_combine.go`: capture a dedicated immutable `factoryTables` snapshot, then allocate a fresh mutable input slice for every iterator. The iterator may clear consumed entries without ever writing through the factory's captured source slice. Preserve the existing per-input row values and metadata projection.
+- [x] Reuse `runtime/table_combine_metadata_test.go`; no new test file and no weakened assertions.
+- [ ] Run the focused repeated-materialization metadata test, adjacent Combine metadata tests, Combine lifecycle tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); factory isolation hardening 1/1 (100%); Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
