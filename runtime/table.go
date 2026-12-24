@@ -2807,6 +2807,7 @@ func (t *Table) Distinct(context *EvaluationContext) (result *Table, resultErr e
 	// per-lazy-row working set as one atomic reservation before forcing any
 	// field. Eager rows retain incremental charging so duplicate-heavy input
 	// does not pay for index entries it never creates.
+	const maxInt64 = int64(^uint64(0) >> 1)
 	const lazyRowAdmissionBytes int64 = 80
 	lazyRows := int64(0)
 	for _, candidate := range t.rows {
@@ -2826,7 +2827,6 @@ func (t *Table) Distinct(context *EvaluationContext) (result *Table, resultErr e
 	unique := make([]Value, 0)
 	hashes := make(map[string]struct{})
 	fallback := make(map[uint64][]int)
-	const maxInt64 = int64(^uint64(0) >> 1)
 	for rowIndex, candidate := range t.rows {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
 		// Reserve the schema-sized field vector before forcing or allocating
