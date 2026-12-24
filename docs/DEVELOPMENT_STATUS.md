@@ -4118,3 +4118,14 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Production commits: `550ec1e9f3c2895707842e04f0b7fbf00f6e4698` (intermediate staging-lifetime attempt), `cc47ca44fc248df5ef3487dc5756ff2c6fc1ce73` (final direct-schema correction). Test commit: `efdcddb4852fe09c52623e10b2447907b5ce20d8`.
 - Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no passing result claimed. CI ignored.
 - P10-3142: diagnosis, final production correction and fixture recalibration complete; exact-HEAD verification pending.
+
+
+## 2026-12-25 — P10-3143 Table.ToList normalized source-row ownership
+
+- Failure: `TestTableToListDefaultCombinerReleasesScratchBudget` observed 148 bytes after success instead of the 36-byte retained output (12-byte joined string + 24-byte result-list slot), and 112 bytes after a Close failure instead of zero.
+- Root cause: `table.Iterate()` wraps lazy iterators in `validatingTableIterator`. Ordinary `Next` detaches the normalized source-row reservation into the evaluation context. ToList only copies selected Values into its own temporary slice / output, so the normalized input row is temporary; detaching its 112-byte charge both inflated success accounting and made that charge impossible for iterator Close to roll back after a close error.
+- Updated `runtime/stdlib_table_conversion.go` to obtain rows via `invokeTableIteratorNextOwned`, then release the published normalized-row reservation with `releaseOwnedTableIteratorRow` immediately after column extraction. The iterator retains cleanup ownership until extraction succeeds; early-return paths still reach deferred Close, which releases any outstanding owned row. The release happens before CSV scratch reservation and combiner execution.
+- Reused the existing `TestTableToListDefaultCombinerReleasesScratchBudget` assertions: 36 bytes retained on success and zero after close failure. No new test file, no budget relaxation.
+- Production commit: `941196cdb37821d88f7e896176c2a23068088025`.
+- Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no passing result claimed. CI ignored.
+- P10-3143: diagnosis and production correction complete; exact-HEAD verification pending.
