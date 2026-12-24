@@ -408,6 +408,20 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 		ctx = NewEvaluationContext()
 	}
 	table, _ := args[0].Table()
+	if err := ctx.HostContext().Err(); err != nil {
+		return Value{}, err
+	}
+	// Table.Columns deep-copies the schema, including nested semantic type
+	// graphs. Admit that temporary snapshot before opening the source iterator.
+	staging := newRetainedByteReservation(ctx)
+	defer staging.Release()
+	if err := reserveTableColumnsSchema(staging, table.columns, "Table.ToList input schema snapshot"); err != nil {
+		return Value{}, err
+	}
+	columns := table.Columns()
+	if err := ctx.HostContext().Err(); err != nil {
+		return Value{}, err
+	}
 	var combiner Value
 	if len(args) > 1 && args[1].Kind() != KindNull {
 		if args[1].Kind() != KindFunction {
@@ -418,10 +432,6 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 	if err := ctx.HostContext().Err(); err != nil {
 		return Value{}, err
 	}
-	// Table snapshots are immutable by convention. This read-only conversion
-	// can traverse the owned schema directly instead of cloning it via
-	// Columns(), avoiding a redundant schema allocation and staging charge.
-	columns := table.columns
 	var reservation *retainedByteReservation
 	defer func() {
 		if resultErr != nil {
