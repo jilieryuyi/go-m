@@ -4357,3 +4357,6 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Eager context-aware RenameColumns, RemoveColumns, and SelectColumns now consume one caller row-budget unit per copied row.
 - Commit: `c5e6c6c999f6eb06eec1f56c7a63481829529e77`.
 - Verification not run locally. Focused tests 0/3, runtime package 0/1, full suite 0/1. CI ignored.
+
+
+- Follow-up hardening: lazy SelectColumns now validates the requested columns before reserving output schema bytes, preventing a failed projection from retaining a charge. Commit: `ccbf2484a472b3bf88f61428c8caa2fd934b715a`.
