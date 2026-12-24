@@ -85,7 +85,11 @@ func (it *fillUpTableIterator) initialize(ctx *EvaluationContext) error {
 // overlap during growth is included in the peak memory budget.
 func (it *fillUpTableIterator) ensureRowsCapacity(ctx *EvaluationContext) error {
 	if len(it.rows) < cap(it.rows) { return nil }
-	newCapacity := 4
+	// Start with one slot: FillUp may be driven under a tight byte
+	// budget, and eagerly reserving four Value slots can reject a single
+	// pending row even when the row and a minimal buffer fit. Continue
+	// geometric growth after the first committed row.
+	newCapacity := 1
 	if cap(it.rows) > 0 {
 		if cap(it.rows) > int(^uint(0)>>1)/2 { return fmt.Errorf("Table.FillUp row buffer capacity overflow") }
 		newCapacity = cap(it.rows) * 2
