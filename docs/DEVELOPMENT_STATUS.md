@@ -3340,3 +3340,14 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - No production code changed in this triage. The supplied test is independently run by the user with `-timeout=1m`; it fails immediately, so this case is not a package-wide timeout artifact. This GitHub-only session cannot execute Go tests locally. No test pass claimed; CI ignored.
 - P10-2978 progress: isolated failure reconciliation 1/1; immediate unconditional-refund path identified 1/1; retry snapshot owner/lifecycle design 0/1; production fix 0/1; focused verification 0/1; full-suite verification 0/1.
 - Next: inspect EvaluationContext retained-resource lifecycle and other eager operators' transient retry ownership. Implement a same-context snapshot owner with deterministic release/transfer semantics, add/keep the regression in `runtime/table_aggregate_test.go`, then run the isolated test and full suite outside this GitHub-only session.
+
+
+## P10-2979 — 2026-12-24 physical-plan impact graph validation with empty diffs
+
+- New isolated user report: `TestAnalyzeTablePhysicalPlanImpactRejectsDuplicateAndInvalidGraphs` fails because duplicate lineage outputs are accepted when the physical-plan diff is empty.
+- Confirmed root cause in `runtime/table_physical_plan_impact.go`: `analyzePhysicalPlanOutputSide` returned immediately when `changedPlanNodeIDs` was empty, before checking empty/duplicate output names and calling `graph.Validate()`. This bypassed input validation independently of whether there were impacts to calculate.
+- Production fix: removed the empty-change early return. The function now always validates each supplied graph and checks output uniqueness; with an empty changed-node set it naturally emits no affected outputs. Existing regression test already covers both duplicate-output and invalid-graph rejection, so no extra test file or weakened assertion was needed.
+- Production commit: `30a108005f99bee7544f272fa7c18ca9a4b98ff7`. This is a narrowly scoped validation-order correction; no unrelated impact propagation semantics were changed.
+- Verification limitation: this GitHub-only session cannot execute the isolated Go test, gofmt, vet, race tests, or `go test ./... -count=1 -v -timeout 10s`. The reported failure is diagnosed and patched, but no test pass is claimed. CI results remain ignored as requested.
+- P10-2979 progress: failure reconciliation 1/1; early-return root cause 1/1; production fix committed 1/1; focused verification 0/1; full-suite verification 0/1.
+- Next: run the reported isolated test, then the exact full-suite command; continue tracking the separate P10-2978 AggregateTableColumn reservation-lifecycle failure.
