@@ -542,8 +542,8 @@ func TestThreeNestedLocalGroupsReleaseIndependentOwnersAroundRefundFailure(t *te
 	// cleanup fault must not refund resources owned by another allocation.
 	middleCharge := middle.retainedReservation.Bytes()
 	if middleCharge <= 0 { t.Fatal("middle reservation has no retained charge") }
-	if got := owners[1].BytesConsumed(); got < middleCharge {
-		t.Fatalf("middle owner usage=%d is smaller than its token charge=%d", got, middleCharge)
+	if got := owners[1].BytesConsumed(); got != middleCharge {
+		t.Fatalf("middle owner usage=%d, want only its independently transferred token charge=%d", got, middleCharge)
 	}
 	if !owners[1].releaseBytes(middleCharge) {
 		t.Fatal("failed to inject middle owner ledger deficit")
