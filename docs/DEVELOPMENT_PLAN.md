@@ -7340,3 +7340,11 @@
 - [x] Add a direct factory-open counter in the existing projection-context test: Rename/Select must leave the lazy source unopened at construction, while RemoveColumns must open it before publishing its eager result.
 - [ ] Run TestLazyColumnAdaptersReleaseTemporaryInputSnapshot and TestGroupDistinctSortCompositionReleasesEachTemporaryWorkingSet locally; then run runtime and full Go suites.
 - Status: historical root-cause audit 1/1; projection budget oracle aligned 1/1; direct unopened-factory assertion 0/1; focused local verification 0/2; Runtime/full suite 0/2. CI ignored; no local tests executed or claimed passing.
+### P10-3217 reconcile stale local failure report with main (2026-12-25)
+
+- [x] Compare the newly supplied local failure text against the exact committed test sources at main HEAD `66418d4540d84a7e26823b3b09ff35dcc543eb1f`.
+- [x] Confirm the supplied Group/Distinct/Sort failure is from the pre-fix assertion: local output says `key=%v found=%v, want %s`, while main uses `Value.Text()` and reports `text=%v`.
+- [x] Confirm the supplied Rename/Select budget failures are from the pre-fix oracle: main now checks output-schema-only construction budget for these lazy adapters and asserts their source iterator factory remains unopened. Remove retains the eager/materializing path assertion.
+- [ ] Obtain a fresh local test run after syncing exactly to the recorded main HEAD. Do not reinterpret the stale 330-failure report as evidence against the committed fixes.
+- [ ] Once fresh output is available, prioritize the first remaining failure by package/test and trace its ownership/budget path before modifying production code.
+- Status: stale-report/source comparison 3/3; fresh local focused tests 0/2; Runtime/full suite 0/2. No local tests executed or claimed passing; CI ignored.
