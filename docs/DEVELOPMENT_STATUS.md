@@ -4191,3 +4191,13 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Test fixture commit: `76e5647b745f5d02509301cda35b371a47b41a83`. Plan commit: `be8e27c434c2dbac12b448d906ce400e8c384070`.
 - Local Go execution/gofmt/vet/race unavailable in this GitHub-only editing session; no passing result claimed. CI ignored.
 - P10-3175: diagnosis, fixture correction, and adjacent-fix review complete; exact-HEAD verification pending (3/8 checkpoints; 38%).
+
+
+### P10-3176 — LastN preserves partial ring on byte-budget rejection (2026-12-25)
+
+- Fixed the LastN retained-ring failure path in `runtime/table_window.go`: an `ErrEvaluationByteLimit` while reserving another 24-byte ring slot now remains retryable. The iterator preserves its already-retained rows and source, reports the retryable Next state to the outer validating wrapper, and transfers the retained reservation when retried with a larger EvaluationContext.
+- Marked `sliceTableIterator` rows as already normalized in `runtime/table_iterator.go`. Eager `NewTable` rows are validated before publication; lazy consumers should not construct a duplicate schema lookup index for this immutable slice.
+- Production commits: `8ba9caf961716b4c6090bba36c09b65ee1bb2ac2` (LastN budget retry) and `011f2b7921e9ba391ab8d9040390ab8e0f9ef18c` (materialized-row normalization marker). Plan commit: `f26814d25438f88a7af9614e89eb78d9dd6b7341`.
+- The reported `TestRemoveLastNResumesAfterTransientReadError` source-close-after-EOF failure is not marked fixed: current control flow appears to reach the source EOF through the nested validating iterator, but the observed lifecycle result is inconsistent. Keep the assertion intact and continue root-cause tracing rather than masking it.
+- Local Go execution/gofmt/vet/race unavailable in this GitHub-only editing session; no passing result claimed. CI ignored.
+- P10-3176: LastN diagnosis and production corrections complete; RemoveLastN EOF-close diagnosis and exact-HEAD verification pending (3/8 checkpoints; 38%).
