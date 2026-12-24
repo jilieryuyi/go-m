@@ -4588,3 +4588,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Changed Close to run the complete clearPending teardown on every attempt, not just retry the owner token.
 - Added TestExpandListColumnCloseRetriesCursorAfterSourceOwnerRefund to the existing runtime/table_expand_list_column_lifecycle_test.go. It verifies independent cursor closure on the first failed refund and successful owner/state cleanup on the next Close. No new test file.
 - Production fix and regression are committed. Local gofmt and Go tests were not run; focused and full non-CI verification remain pending. CI ignored.
+
+
+## 2026-12-25 continuation — P10-3275 NestedJoin → ExpandTableColumn → ExpandListColumn ownership chain
+
+- Audited NestedJoin's eager materialization and invocation-local index reservation lifetime: temporary join/index reservations are released before return; published nested row storage is owned by the nested Table.
+- Audited ExpandTableColumn ownership transfer: outer source row becomes pendingOuterOwner while nested rows are held by pendingNestedOwner. The detached output is published only after the nested and outer row reservations are released; failed refunds retain retry state.
+- Audited ExpandListColumn: each owned row from ExpandTableColumn remains pendingRowOwner while its list items are emitted; the row owner is refunded before advancing to the next source row.
+- Audited validatingTableIterator.releasePublishedRowReservation: it releases the current published-row token and then recursively releases the inner owner chain. If the inner refund fails, the already released outer token is nilled and only the still-pending inner owner is retried, avoiding a duplicate refund.
+- Added TestMSourceNestedJoinExpandTableThenExpandListOwnershipPipeline to the existing runtime/m_source_nested_join_pipeline_test.go. It covers multiple NestedJoin matches, nested table expansion, and list expansion preserving all output items and order. No new test file.
+- No additional deterministic production defect found in this pass. Local gofmt and Go tests were not run; focused and full non-CI verification remain pending. CI ignored.
