@@ -132,13 +132,24 @@ func TestTransformColumnNamesRetainsPlanWorkspaceOnlyAfterPublication(t *testing
 		Parameters: []NativeParameter{{Name: "name"}},
 		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) { return args[0], nil },
 	})
+	// Measure the generator's own invocation charge separately. The callback
+	// runs in the caller's EvaluationContext, but that cost is not retained by
+	// the TransformColumnNames plan workspace being tested below.
+	callbackContext := NewEvaluationContextWithLimits(nil, 10, 1<<20)
+	if _, err := invokeMFunctionWithBudgetedArg(generator, TextValue("id"), callbackContext, "TransformColumnNames baseline generator"); err != nil {
+		t.Fatal(err)
+	}
+	callbackBytes := callbackContext.BytesConsumed()
+
 	ctx := NewEvaluationContextWithLimits(nil, 10, 1<<20)
 	if _, err := tableTransformColumnNames([]Value{TableValue(table), generator}, ctx); err != nil {
 		t.Fatal(err)
 	}
-	// One column: 160 bytes of plan workspace, 96 bytes of lineage
-	// workspace, and 48 bytes for the retained output schema.
-	if got := ctx.BytesConsumed(); got != 304 {
-		t.Fatalf("retained bytes = %d, want 304", got)
+	// One column retains 160 bytes of plan workspace, 96 bytes of lineage
+	// workspace, and 48 bytes for the output schema, in addition to the
+	// generator's independently measured callback invocation charge.
+	const planBytes int64 = 160 + 96 + 48
+	if got, want := ctx.BytesConsumed(), callbackBytes+planBytes; got != want {
+		t.Fatalf("retained bytes = %d, want callback charge %d + plan workspace %d = %d", got, callbackBytes, planBytes, want)
 	}
 }
