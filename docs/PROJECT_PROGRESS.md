@@ -2099,3 +2099,11 @@ WAL startup failure due to malformed identity is now covered for both ownership 
 
 - Rebased the SelectFields workspace test on measured successful reservation accounting instead of a stale hard-coded total, retaining the one-byte-short boundary and lazy-field non-forcing checks.
 - Verification pending; CI ignored.
+
+
+## 2026-12-25 — P10-3184R Join regression re-open
+
+- Reopened the three Join items after the latest supplied local test output contradicted the previous completion claim: collected delta removal cannot find baseline token `t1:A`; RightSemi still retains the right-tail snapshot; FullOuter nested expansion still omits the right-only row.
+- No source fix or test pass is claimed in this entry. The prior tests are retained and their behavioral assertions remain required.
+- Local Go execution is unavailable in this session because the shell cannot resolve GitHub to obtain a checkout. CI is ignored.
+- P10-3184R: failure triage 3/3 (100%); verified implementation 0/3; exact-HEAD Go verification 0/4 (0%).
