@@ -13,6 +13,7 @@ func tableCombine(args []Value, context *EvaluationContext) (Value, error) {
 		return Value{}, fmt.Errorf("Table.Combine tables: %w", ErrTypeMismatch)
 	}
 	var values []Value
+	var err error
 	list := args[0]
 	if list.listBackingValid() && list.lazyList == nil && list.listRange == nil &&
 		list.listView == nil && list.listConcat == nil && list.listZip == nil && list.listGenerator == nil {
