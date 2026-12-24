@@ -6311,3 +6311,11 @@
 - [x] Update the existing `TestTableBufferDelayedCanceledGateWaiterLeavesGateAvailable` to assert the public validating wrapper, then inspect its inner `delayedBufferIterator` and shared state. Keep the canceled waiter, gate-token restoration, successful retry, single source-open, and snapshot-publication assertions unchanged.
 - [ ] Run the focused canceled-gate test and adjacent delayed Buffer retry/concurrency tests, then Runtime package tests and gofmt/vet/race checks. CI ignored.
 - Status: wrapper diagnosis 1/1 (100%); test adaptation 1/1 (100%); Go verification 0/4. No test pass claimed.
+
+
+## P10-3100 — Avoid repeated row normalization for delayed Buffer readers (2026-12-24)
+
+- [x] Trace the extra 264-byte charge: the outer `validatingTableIterator` treated each delayed Buffer reader as an unnormalized lazy source and rebuilt/charged every row, even though the delayed iterator only yields rows from the already validated, immutable materialized snapshot.
+- [x] Mark `delayedBufferIterator` as `tableRowsAlreadyNormalized`, matching the established iterator contract. Snapshot storage remains charged to the context that successfully materializes it; later readers do not repeat normalization allocations. Preserve row-budget accounting and the existing reader B/C assertions.
+- [ ] Run the focused concurrent takeover test, delayed snapshot byte-ownership test, adjacent delayed Buffer tests, Runtime package tests and gofmt/vet/race checks. CI ignored.
+- Status: charge-path diagnosis 1/1 (100%); production correction 1/1 (100%); Go verification 0/4. No test pass claimed.
