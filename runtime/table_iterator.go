@@ -705,6 +705,13 @@ func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, er
 		return Value{}, false, err
 	}
 	if err := context.HostContext().Err(); err != nil {
+		// Before the filter has acquired any row or entered a callback, there
+		// is no resumable work to preserve. Terminate this unopened pipeline
+		// attempt and release its already-open child chain. Once a row or
+		// predicate result is pending, cancellation remains retryable below.
+		if !it.hasPendingRow && !it.hasPendingKeep && !it.pendingCallbackArgumentCharged {
+			return Value{}, false, it.finish(err)
+		}
 		return Value{}, false, err
 	}
 
