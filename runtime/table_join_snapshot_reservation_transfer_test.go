@@ -243,8 +243,16 @@ func TestStreamJoinCloseRetriesCanceledBuildSnapshotRefund(t *testing.T) {
 	if reservation == nil || snapshot == nil || reservation.Bytes() == 0 {
 		t.Fatal("canceled build did not retain its completed snapshot and reservation")
 	}
+	// Move the completed snapshot charge to a healthy accounting context.
+	// The build callback canceled the original host context; using that same
+	// context to repair the deliberately corrupted ledger would itself fail
+	// admission with context.Canceled and obscure the Close retry behavior.
+	repair := NewEvaluationContext()
+	if err := reservation.Transfer(repair); err != nil {
+		t.Fatalf("transfer snapshot reservation to repair context: %v", err)
+	}
 	retainedBytes := reservation.Bytes()
-	if !first.releaseBytes(retainedBytes) {
+	if !repair.releaseBytes(retainedBytes) {
 		t.Fatal("failed to inject snapshot reservation accounting inconsistency")
 	}
 
@@ -252,13 +260,13 @@ func TestStreamJoinCloseRetriesCanceledBuildSnapshotRefund(t *testing.T) {
 	if firstCloseErr == nil || !strings.Contains(firstCloseErr.Error(), "build snapshot reservation release") {
 		t.Fatalf("first Close=%v, want build snapshot refund error", firstCloseErr)
 	}
-	if iterator.materializedRightReservation != reservation || reservation.Context() != first {
+	if iterator.materializedRightReservation != reservation || reservation.Context() != repair {
 		t.Fatal("failed Close lost snapshot reservation ownership")
 	}
 	if iterator.materializedRight != nil {
 		t.Fatal("Close retained the completed snapshot after dropping its data references")
 	}
-	if err := first.consumeBytes(retainedBytes); err != nil {
+	if err := repair.consumeBytes(retainedBytes); err != nil {
 		t.Fatalf("repair snapshot reservation ledger: %v", err)
 	}
 	if err := iterator.Close(); err != nil {
@@ -267,8 +275,11 @@ func TestStreamJoinCloseRetriesCanceledBuildSnapshotRefund(t *testing.T) {
 	if iterator.materializedRightReservation != nil || reservation.Bytes() != 0 {
 		t.Fatal("successful Close retry left snapshot reservation attached")
 	}
-	if first.BytesConsumed() != 0 {
-		t.Fatalf("snapshot owner retains %d bytes after retry, want 0", first.BytesConsumed())
+	if got := repair.BytesConsumed(); got != 0 {
+		t.Fatalf("snapshot repair context retains %d bytes after retry, want 0", got)
+	}
+	if got := first.BytesConsumed(); got != 0 {
+		t.Fatalf("canceled build context retains %d bytes after transfer, want 0", got)
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("terminal Close=%v, want idempotent success", err)
