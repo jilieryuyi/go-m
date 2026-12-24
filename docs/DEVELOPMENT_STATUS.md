@@ -3775,3 +3775,12 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Test commit: `52f21e7a2b038ed62005a30aab88fcf4b6f26044`. Plan updated in `docs/DEVELOPMENT_PLAN.md`.
 - Local Go execution, gofmt, vet and race checks are unavailable in this GitHub-only editing session. No test pass claimed; CI ignored as requested.
 - P10-3098: diagnosis and assertion correction complete; execution verification pending (0/4).
+
+
+## 2026-12-24 — P10-3099 delayed Buffer canceled gate waiter
+
+- The test expected `Table.Iterate()` to return `*delayedBufferIterator` directly. The public API intentionally wraps every iterator in `*validatingTableIterator`; the delayed Buffer iterator is its `inner`. The failure was an outdated concrete-type assertion, not evidence of a gate cancellation defect.
+- Updated the existing `runtime/stdlib_table_buffer_delayed_test.go` test to assert the validating wrapper and inspect its inner delayed iterator/state. Kept the canceled wait, gate restoration, successful retry, one source open and snapshot publication checks intact. No production change and no new test file.
+- Test commit: `f8ad56a8f8df5e8398429836b491b98a6ced607a`. Plan updated in `docs/DEVELOPMENT_PLAN.md`.
+- Local Go execution, gofmt, vet and race checks are unavailable in this GitHub-only editing session. No test pass claimed; CI ignored as requested.
+- P10-3099: diagnosis and test adaptation complete; execution verification pending (0/4).
