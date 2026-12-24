@@ -6677,3 +6677,12 @@
 - [x] Reuse the existing `runtime/stdlib_table_rows_columns_test.go` exact-capacity regression; no new test file and no expected-value relaxation.
 - [ ] Run focused ToColumns budget test, adjacent ToColumns/ToRows conversion and iterator retry/cleanup tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); production ownership correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3141 — Table.ToColumns schema snapshot admission before lazy iterator open (2026-12-25)
+
+- [x] Diagnose `TestTableToConversionsBudgetSchemaSnapshotBeforeOpening/ToColumns`: ToColumns read the table's internal schema slice directly and therefore skipped admission for the detached schema snapshot and lookup index that its conversion path requires. The 127-byte test budget was incorrectly accepted and the conversion could proceed without preflighting nested schema cost.
+- [x] Reserve the schema lookup index and nested schema graph before cloning columns or opening the lazy source iterator. Track the exact temporary schema charge and release it after iterator cleanup on both success and error paths; output reservations remain retained.
+- [x] Preserve cancellation check immediately after schema snapshot allocation and before source iteration. Reuse `runtime/table_conversion_schema_snapshot_budget_test.go`; no new test file and no weakened expectation.
+- [ ] Run focused schema-snapshot admission/release/cancellation tests, adjacent ToColumns retained-capacity and iterator cleanup tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); production correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
