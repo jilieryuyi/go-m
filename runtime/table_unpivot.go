@@ -22,26 +22,66 @@ type unpivotTableIterator struct {
 	columnIndex int
 	closed bool
 	closeErr error
+	closeRetryErr error
 	terminalErr error
 	pendingRow Value
 	hasPendingRow bool
+	pendingRowOwner TableRowIterator
+	pendingRowReleaseErr error
 	workingSet *tableWorkingSet
+	workingSetReleaseErr error
 	sourceColumnCount int
 }
 
-func (it *unpivotTableIterator) Close() error {
-	if it.closed { return it.closeErr }
-	it.closed = true
+func (it *unpivotTableIterator) releaseWorkingSet(operation string) error {
+	if it.workingSet == nil { return nil }
+	if err := it.workingSet.Release(); err != nil {
+		cleanupErr := fmt.Errorf("%w: Table.Unpivot %s: %w", ErrTableWorkingSetCleanup, operation, err)
+		it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, cleanupErr)
+		return cleanupErr
+	}
+	it.workingSet = nil
+	it.workingSetReleaseErr = nil
+	return nil
+}
+
+func (it *unpivotTableIterator) releaseSourceRow() error {
+	if it.pendingRowOwner == nil { return nil }
+	if err := releaseOwnedTableIteratorRow(it.pendingRowOwner); err != nil {
+		it.pendingRowReleaseErr = appendTableIteratorCloseError(it.pendingRowReleaseErr, fmt.Errorf("Table.Unpivot source row release: %w", err))
+		return it.pendingRowReleaseErr
+	}
+	it.pendingRowOwner = nil
+	it.pendingRowReleaseErr = nil
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
+	return nil
+}
+
+func (it *unpivotTableIterator) Close() error {
+	it.closed = true
 	it.current = nil
 	it.currentByName = nil
-	if it.workingSet != nil { it.workingSet.Release(); it.workingSet = nil }
-	if it.inner != nil {
-		it.closeErr = it.inner.Close()
-		it.inner = nil
+	if err := it.releaseSourceRow(); err != nil {
+		it.pendingRow = Value{}
+		it.hasPendingRow = false
 	}
-	return it.closeErr
+	_ = it.releaseWorkingSet("close cleanup")
+	it.closeRetryErr = nil
+	if it.inner != nil {
+		if err := invokeTableIteratorClose(it.inner); err != nil {
+			stillPending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, err)
+			if stillPending {
+				it.closeRetryErr = joinTableIteratorCloseErrors(err, stateErr)
+			} else {
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, joinTableIteratorCloseErrors(err, stateErr))
+				it.inner = nil
+			}
+		} else {
+			it.inner = nil
+		}
+	}
+	return joinTableIteratorCloseErrors(it.closeErr, it.closeRetryErr, it.workingSetReleaseErr, it.pendingRowReleaseErr)
 }
 
 func (it *unpivotTableIterator) finish(err error) error {
@@ -61,12 +101,15 @@ func (it *unpivotTableIterator) finish(err error) error {
 
 func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
 	if it.closed {
-		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
-		return Value{}, false, it.closeErr
+		return Value{}, false, tableIteratorClosedNext(ctx, true, it.terminalErr, joinTableIteratorCloseErrors(it.closeErr, it.closeRetryErr), errors.Join(it.workingSetReleaseErr, it.pendingRowReleaseErr))
 	}
+	if ctx == nil { ctx = NewEvaluationContext() }
+	if err := it.releaseWorkingSet("working set cleanup retry"); err != nil { return Value{}, false, err }
+	if err := it.releaseSourceRow(); err != nil { return Value{}, false, err }
 	for {
 		if it.current == nil || it.columnIndex >= len(it.unpivotColumns) {
-			if it.workingSet != nil { it.workingSet.Release(); it.workingSet = nil }
+			if err := it.releaseWorkingSet("source row boundary cleanup"); err != nil { return Value{}, false, err }
+			if err := it.releaseSourceRow(); err != nil { return Value{}, false, err }
 			var row Value
 			if it.hasPendingRow {
 				row = it.pendingRow
@@ -74,6 +117,7 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 				var ok bool
 				var err error
 				row, ok, err = it.inner.Next(ctx)
+				if err == nil && ok { it.pendingRowOwner = it.inner }
 				if err != nil {
 					if isTransientEvaluationError(err) { return Value{}, false, err }
 					return Value{}, false, it.finish(err)
@@ -165,21 +209,12 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 			// and its field index are no longer needed. Release them before
 			// returning the last output row rather than waiting for a future
 			// Next call (which may never happen when the consumer stops here).
-			if it.columnIndex >= len(it.unpivotColumns) {
-				it.current = nil
-				it.currentByName = nil
-				if it.workingSet != nil {
-					if releaseErr := it.workingSet.Release(); releaseErr != nil {
-						return Value{}, false, fmt.Errorf("Table.Unpivot source row working-set release: %w", releaseErr)
-					}
-					it.workingSet = nil
-				}
-			}
 			return record, true, nil
 		}
 		it.current = nil
 		it.currentByName = nil
-		if it.workingSet != nil { it.workingSet.Release(); it.workingSet = nil }
+		if err := it.releaseWorkingSet("completed source row cleanup"); err != nil { return Value{}, false, err }
+		if err := it.releaseSourceRow(); err != nil { return Value{}, false, err }
 	}
 }
 
