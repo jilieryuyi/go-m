@@ -1243,7 +1243,11 @@ func (v Value) fieldWithContext(name string, context *EvaluationContext, commitC
 		if index, exists := v.lazyRecordIndex[name]; exists {
 			var value Value
 			var err error
-			if commitCallbackResult {
+			if commitCallbackResult || context.postCancellationDeferred() {
+				// A lazy field forced from inside a stateful callback is part
+				// of that callback's completion boundary. Publish a successful
+				// field value before the outer iterator observes cancellation,
+				// so retrying the callback does not repeat completed work.
 				value, err = v.lazyFields[index].Thunk.ForceWithCallbackCompletion(context)
 			} else {
 				value, err = v.lazyFields[index].Thunk.Force(context)
@@ -1255,7 +1259,7 @@ func (v Value) fieldWithContext(name string, context *EvaluationContext, commitC
 				if field.Name == name {
 					var value Value
 					var err error
-					if commitCallbackResult {
+					if commitCallbackResult || context.postCancellationDeferred() {
 						value, err = field.Thunk.ForceWithCallbackCompletion(context)
 					} else {
 						value, err = field.Thunk.Force(context)
