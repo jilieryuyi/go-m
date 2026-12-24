@@ -3766,3 +3766,12 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - No production change and no new test file. Test commit: `428ffad36aeef37957f20e4967a8aa60a9769b2a`. Plan updated in `docs/DEVELOPMENT_PLAN.md`.
 - Local Go execution, gofmt, vet and race checks are unavailable in this GitHub-only editing session. No test pass is claimed; CI ignored as requested.
 - P10-3097: diagnosis and test correction complete; execution verification pending (0/4).
+
+
+## 2026-12-24 — P10-3098 Table.Buffer plan operation assertion
+
+- The failing test expected `Materialized`, but `Table.Buffer` delegates to `Table.Materialize`; the common materializer intentionally labels the plan operation `Materialize` and preserves a detached source-plan snapshot. This was a stale test expectation, not a production behavior defect.
+- Updated only the assertion in the existing `runtime/table_buffer_semantics_test.go` to expect `Materialize`. Kept independent snapshot, one source open/close, and repeatable-read checks intact. No production change and no new test file.
+- Test commit: `52f21e7a2b038ed62005a30aab88fcf4b6f26044`. Plan updated in `docs/DEVELOPMENT_PLAN.md`.
+- Local Go execution, gofmt, vet and race checks are unavailable in this GitHub-only editing session. No test pass claimed; CI ignored as requested.
+- P10-3098: diagnosis and assertion correction complete; execution verification pending (0/4).
