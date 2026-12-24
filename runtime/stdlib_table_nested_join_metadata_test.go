@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 func TestMetadataScopeAcrossNestedJoinUnmatchedAndDuplicateRows(t *testing.T) {
@@ -468,13 +470,21 @@ func TestNestedJoinFullOuterExpandPreservesMultiplicityMetadataAndSyntheticNulls
 
 
 func TestNestedJoinRightOuterExpandAllUnmatchedRowsAndNullableSchema(t *testing.T) {
-	left, err := TableFromRecords([]Value{
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	left, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: numberType.String(), Type: &numberType},
+		{Name: "key", TypeName: textType.String(), Type: &textType},
+	}, []Value{
 		mustRecord(t,
 			RecordField{Name: "id", Value: NumberFromInt64(7)},
 			RecordField{Name: "key", Value: TextValue("left-only")}),
 	})
 	if err != nil { t.Fatal(err) }
-	right, err := TableFromRecords([]Value{
+	right, err := NewTable([]TableColumn{
+		{Name: "other", TypeName: textType.String(), Type: &textType},
+		{Name: "payload", TypeName: textType.String(), Type: &textType},
+	}, []Value{
 		mustRecord(t,
 			RecordField{Name: "other", Value: TextValue("right-a")},
 			RecordField{Name: "payload", Value: TextValue("A")}),
@@ -489,9 +499,10 @@ func TestNestedJoinRightOuterExpandAllUnmatchedRowsAndNullableSchema(t *testing.
 	if err != nil { t.Fatalf("RightOuter NestedJoin: %v", err) }
 	if joined.RowCount() != 2 { t.Fatalf("RightOuter rows = %d; want 2 right-only rows", joined.RowCount()) }
 	columns := joined.Columns()
-	if len(columns) != 2 || columns[0].Name != "id" || columns[0].Type == nil ||
-		columns[0].Type.String() != "number?" {
-		t.Fatalf("RightOuter left-side schema = %#v; want nullable number id", columns)
+	if len(columns) != 3 ||
+		columns[0].Name != "id" || columns[0].Type == nil || columns[0].Type.String() != "number?" || columns[0].Optional ||
+		columns[1].Name != "key" || columns[1].Type == nil || columns[1].Type.String() != "text?" || columns[1].Optional {
+		t.Fatalf("RightOuter left-side schema = %#v; want required nullable number id and text key", columns)
 	}
 
 	expanded, err := joined.ExpandTableColumn(NewEvaluationContext(),
