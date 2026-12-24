@@ -538,7 +538,11 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 		// publishes; if it returns a transient error, retry its own state.
 		var ok bool
 		var err error
-		row, ok, err = invokeTableIteratorNext(it.inner, context)
+		if owned {
+			row, ok, err = invokeTableIteratorNextOwned(it.inner, context)
+		} else {
+			row, ok, err = invokeTableIteratorNext(it.inner, context)
+		}
 		if err != nil {
 			if isTransientEvaluationError(err) || tableIteratorHasRetryableNextError(it.inner) {
 				// A retry may use a different evaluation context. Drop this
