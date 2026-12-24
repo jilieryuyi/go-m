@@ -722,6 +722,9 @@ func TestStreamJoinProbeCacheRollbackRefundRetriesBeforeReplacement(t *testing.T
 	}
 
 	iterator := &streamJoinIterator{
+		// Exercise the cache-allocation branch directly. This test verifies
+		// reservation rollback/replacement, not hash-key extraction.
+		strategy:      JoinStrategyNestedLoop,
 		leftKeys:      []string{"a", "b"},
 		rightKeys:     []string{"x", "y"},
 		leftKeyPending: true,
