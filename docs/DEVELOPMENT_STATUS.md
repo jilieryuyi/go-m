@@ -4016,3 +4016,12 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Test commit: `baf1247a7d66d12dae7bb3a16bd71e8378457197`. Plan commit: `67e8f5a5e6fba82ee5b9966df124bc04dd6e12c2`.
 - Local Go execution, gofmt, vet and race checks unavailable; no test pass claimed. CI ignored.
 - P10-3132: diagnosis and assertion correction complete; exact-HEAD verification pending (3/8 checkpoints; 38%).
+
+
+## 2026-12-25 — P10-3133 Table plan Explain column-lineage expectation
+
+- Failure: `TestTablePlanDescribesProjectionAndFusedFilters` expected the Project node without lineage metadata, but actual Explain output included `{lineage: id<-id}`.
+- Root cause: `Table.SelectColumns` populates `result.columnLineage` through `tableIdentityColumnLineage`; the plan renderer correctly includes non-empty lineage. The test's exact output expectation had not been updated to reflect this intentional plan metadata.
+- Updated `runtime/table_plan_test.go` to assert the projected lineage's output/source names and include the lineage annotation in the expected Explain tree. No production change or new test file.
+- Local Go execution, gofmt, vet and race checks unavailable in this GitHub-only editing session; no test pass claimed. CI ignored.
+- P10-3133: diagnosis and test correction complete; exact-HEAD verification pending.
