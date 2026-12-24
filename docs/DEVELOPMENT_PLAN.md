@@ -7485,3 +7485,12 @@
 - [x] 核对同模块已有测试集中在 `runtime/table_combine_lifecycle_test.go`，无需新增测试文件。
 - [ ] 在同步到最新 `main` 的本地工作树运行 `go test ./runtime -run '^Test.*Combine' -count=1`，再运行 `go test ./... -json -timeout=300s`；记录实际 HEAD 与输出。CI 结果忽略。
 - Status: 远端源码编译错误核对 3/3；本地 focused/全量测试 0/2。当前 GitHub 源码读取不能替代 Go 编译执行，未宣称测试通过。
+
+
+### P10-3229 Combine/Unpivot 清理路径二次审查 (2026-12-25)
+
+- [x] 复核当前 `runtime/table_combine.go` 的完整 `tableCombine` 入口：函数级 `err` 声明覆盖 eager/lazy list 物化、列名解析、schema 解析及 NewTable/NewLazyTable 分支；用户提供的编译错误在当前 blob `f676b8acdf1a01d3a79ec86cf40180b5cb822351` 不成立。
+- [x] 复核现有 `runtime/table_combine_lifecycle_test.go` 已覆盖输入 Close 失败重放、读/清理双错误聚合、显式 Close、panic 阻止后续输入打开、可重试 child ownership、EOF cleanup retry 与嵌套 wrapper 清理传播；不另建测试文件。
+- [x] 二次审查 Unpivot 的 source-row release：`releaseSourceRow` 在释放失败时保留 `pendingRowOwner` 和错误，成功重试后才清空 owner；现有 `TestUnpivotCloseRetriesSourceRowRelease` 覆盖失败后重试并验证预算归零。Close 时清空已关闭迭代器的 pending row 值不影响 owner 句柄保留，因此不做无依据的生产代码改动。
+- [ ] 在同步后的本地工作树执行 Combine/Unpivot focused tests；随后执行 Runtime 与完整 Go 测试。记录本地 HEAD 和真实输出，CI 忽略。
+- Status: Combine 编译作用域与生命周期测试静态审查 2/2；Unpivot 释放失败重试静态审查 1/1；本地测试仍 0/3。没有发现可由当前源码证据支持的新增生产缺陷，本轮仅更新计划，不制造无效代码变更。
