@@ -63,9 +63,12 @@ func BuildInnerJoinPipeline(tables []*Table, relations []JoinOrderRelation, pred
 			predicate := predicates[predicateIndex]
 			predicateLeft, predicateRight, _ := joinOrderPredicateKeys(predicate)
 			if predicate.LeftRelation == step.RelationIndex {
+				// The newly joined relation is the predicate's left side, so
+				// the accumulated result supplies the predicate's right keys.
 				leftKeys = append(leftKeys, predicateRight...)
 				rightKeys = append(rightKeys, predicateLeft...)
 			} else {
+				// The newly joined relation is the predicate's right side.
 				leftKeys = append(leftKeys, predicateLeft...)
 				rightKeys = append(rightKeys, predicateRight...)
 			}
@@ -78,7 +81,9 @@ func BuildInnerJoinPipeline(tables []*Table, relations []JoinOrderRelation, pred
 		result = next
 	}
 	joinNodeIDs, err := JoinNodeIDsInExecutionOrder(result.Plan())
-	if err != nil { return nil, fmt.Errorf("map built Join pipeline nodes: %w", err) }
+	if err != nil {
+		return nil, fmt.Errorf("map built Join pipeline nodes: %w", err)
+	}
 	descriptor, err := newJoinOrderExecutionDescriptor(plan, steps, joinNodeIDs)
 	if err != nil {
 		return nil, err
