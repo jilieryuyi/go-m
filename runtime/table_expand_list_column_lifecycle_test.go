@@ -698,3 +698,44 @@ func TestExpandListColumnRetriesTransientItemFailureWithFreshContext(t *testing.
 		t.Fatalf("Close() = %v", err)
 	}
 }
+
+func TestExpandListColumnRetriesCachedItemAfterConsumerRowBudgetFailure(t *testing.T) {
+	generatedCalls := 0
+	listData := &listGeneratorData{}
+	listData.next = func(*EvaluationContext, int64) (Value, bool, error) {
+		generatedCalls++
+		return TextValue("cached"), true, nil
+	}
+	row, err := RecordValue(RecordField{Name: "items", Value: Value{kind: KindList, listGenerator: listData}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := &expandListOwnedRowRefundFailureIterator{row: row}
+	iterator := &expandListColumnIterator{inner: source, column: "items", outerColumnCount: 1}
+
+	limited := NewEvaluationContextWithLimits(nil, 0, 4096)
+	if _, ok, err := iterator.Next(limited); ok || !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("limited Next() = (ok=%v, err=%v), want consumer row-budget failure", ok, err)
+	}
+	if iterator.closed || iterator.items == nil || !iterator.hasPendingRow ||
+		iterator.pendingRowOwner != source || source.nextCalls != 1 || source.releaseCalls != 0 || generatedCalls != 1 {
+		t.Fatal("row-budget failure lost the pending cursor/row or advanced the source")
+	}
+
+	ctx := NewEvaluationContextWithLimits(nil, 10, 4096)
+	output, ok, err := iterator.Next(ctx)
+	if err != nil || !ok {
+		t.Fatalf("retry Next() = (ok=%v, err=%v), want cached item", ok, err)
+	}
+	item, found, err := output.FieldWithContext("items", ctx)
+	if err != nil || !found || item.String() != `"cached"` {
+		t.Fatalf("retried item=%v found=%t err=%v", item, found, err)
+	}
+	if generatedCalls != 1 || source.nextCalls != 1 || source.releaseCalls != 1 || iterator.pendingRowOwner != nil {
+		t.Fatalf("generator/source/release calls=%d/%d/%d owner retained=%t; want 1/1/1/false",
+			generatedCalls, source.nextCalls, source.releaseCalls, iterator.pendingRowOwner != nil)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close() = %v", err)
+	}
+}
