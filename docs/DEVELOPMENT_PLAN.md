@@ -6630,3 +6630,13 @@
 - [x] Reuse the existing `runtime/stdlib_table_rows_columns_test.go` regression; no new test file.
 - [ ] Run the focused FromRows/FromColumns test, adjacent schema staging rollback/retry tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
 - Status: diagnosis 1/1 (100%); production correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3136 — SelectRows predicate argument admission ordering (2026-12-25)
+
+- [x] Diagnose `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback`: `filterTableIterator.Next` previously pulled and retained a source row before `invokeTableIteratorCallbackWithEntry` reserved the one-Value predicate tuple. When the tuple budget was rejected, upstream schema/row accounting had already been charged (152 bytes), despite the user predicate not being entered.
+- [x] Move the predicate tuple admission ahead of upstream `Next`. Carry the precharged slot only while a callback is pending; refund it if upstream returns an error/EOF or cancellation occurs before callback entry. Invoke the callback through a precharged helper to avoid double charging.
+- [x] Include any outstanding tuple charge in filter iterator cleanup-state reporting, so a failed refund cannot be detached from its owner.
+- [x] Reuse `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback` in `runtime/table_iterator_test.go`; no new test file.
+- [ ] Run the focused SelectRows test, adjacent filter callback retry/cancellation/close tests, Runtime package tests, gofmt, vet and race checks on exact main HEAD. CI ignored.
+- Status: diagnosis 1/1 (100%); production correction 1/1 (100%); exact-HEAD Go verification 0/5. GitHub-only editing provides no local Go execution; no test pass is claimed.
