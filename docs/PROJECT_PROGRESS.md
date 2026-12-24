@@ -2371,3 +2371,11 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - 复核现有 ExpandTable 回归已覆盖：Next 先重试退款再推进 nested cursor、重复失败保留同一 working-set owner 与 pending row、Close 独立尝试 working-set/nested/outer 清理，以及修复账本后重复 Close 成功。
 - 未发现新的生产逻辑缺陷，因此不做推测性状态机修改，也不重复添加已有覆盖的测试。
 - 本地 gofmt/Go 测试未执行，不报告通过；CI 忽略。
+
+### P10-3267 — Lineage 失败报告与最新 main 对齐（2026-12-25）
+
+- 最新核对提交：`69601f4e1cbd3bc346a000a83d8b293c87bcaac3`。
+- 当前 Lineage 生产代码不再拒绝 SourcePath 空字符串段；既有 table lineage 测试文件覆盖 node/edge 的首段、中间段、尾段空段保真。
+- indexed subgraph tombstone fixture 已校正 root 列名、可达性及逐次 Roots 更新。
+- 用户报告的旧失败不能替代精确最新 SHA 的复测；下一步先同步本地 checkout 并记录 HEAD/status，再执行 focused tests。
+- 静态核对完成；Go 测试/gofmt 未执行，不报告通过；未新增测试文件，CI 忽略。
