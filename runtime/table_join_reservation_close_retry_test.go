@@ -772,11 +772,15 @@ func TestStreamJoinPreservesCompletedSourceDiagnosticAcrossStaggeredEqualityAndO
 	if err := equalityReservation.Reserve(valueEqualityPairRetainedBytes); err != nil {
 		t.Fatalf("reserve equality frame: %v", err)
 	}
-	outputReservation := newRetainedByteReservation(ctx)
+	// Keep the output refund fault on an independent ledger. Sharing ctx
+	// would let the output token consume bytes owned by the still-pending
+	// Equality reservation and hide the intended failure.
+	outputCtx := NewEvaluationContext()
+	outputReservation := newRetainedByteReservation(outputCtx)
 	if err := outputReservation.Reserve(24); err != nil {
 		t.Fatalf("reserve pending output: %v", err)
 	}
-	if !ctx.releaseBytes(24) {
+	if !outputCtx.releaseBytes(24) {
 		t.Fatal("failed to prepare output reservation refund fault")
 	}
 
@@ -835,7 +839,7 @@ func TestStreamJoinPreservesCompletedSourceDiagnosticAcrossStaggeredEqualityAndO
 			source.calls, equalityChild.calls, equalityReservation.Bytes())
 	}
 
-	if err := ctx.consumeBytes(24); err != nil {
+	if err := outputCtx.consumeBytes(24); err != nil {
 		t.Fatalf("restore output accounting: %v", err)
 	}
 	finalErr := iterator.Close()
@@ -844,9 +848,9 @@ func TestStreamJoinPreservesCompletedSourceDiagnosticAcrossStaggeredEqualityAndO
 		t.Fatalf("final Close() = %v, want both completed diagnostics without transient refund failure", finalErr)
 	}
 	if iterator.outputReservation != nil || outputReservation.Bytes() != 0 ||
-		ctx.BytesConsumed() != 0 || source.calls != 2 || equalityChild.calls != 3 {
-		t.Fatalf("final cleanup: output=%p bytes=%d context=%d calls=%d/%d",
-			iterator.outputReservation, outputReservation.Bytes(), ctx.BytesConsumed(),
+		ctx.BytesConsumed() != 0 || outputCtx.BytesConsumed() != 0 || source.calls != 2 || equalityChild.calls != 3 {
+		t.Fatalf("final cleanup: output=%p bytes=%d equalityContext=%d outputContext=%d calls=%d/%d",
+			iterator.outputReservation, outputReservation.Bytes(), ctx.BytesConsumed(), outputCtx.BytesConsumed(),
 			source.calls, equalityChild.calls)
 	}
 	if err := iterator.Close(); !errors.Is(err, sourceDiagnostic) ||
