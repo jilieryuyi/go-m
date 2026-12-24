@@ -1316,7 +1316,18 @@ func tableRowKeyWithCallbackCompletion(row Value, keys []string, ctx *Evaluation
 			}
 			resolved, err := field.Thunk.ForceWithCallbackCompletion(ctx)
 			if err != nil {
-				return "", false, err
+				// The callback may have committed its value while cancellation
+				// became observable at the caller boundary. Reuse that published
+				// value so a retry does not execute a successful key selector twice.
+				if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+					if completed, ok := field.Thunk.CompletedValue(); ok {
+						resolved = completed
+						err = nil
+					}
+				}
+				if err != nil {
+					return "", false, err
+				}
 			}
 			value = resolved
 			found = true
