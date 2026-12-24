@@ -7641,5 +7641,6 @@
 - [x] 断言失败后保留费用等于实测基线、predicate 恰好调用一次；重试预算至少容纳实测回调费用加 64-byte projection working set，继续验证 predicate 不重复执行。
 - [x] 复核用户 Close 失败报告：其断言文本 want clean exhaustion 在当前 main 的 TestFusedPipelineCloseIsIdempotentAndReplaysError 中已不存在；当前版本连续两次 Next 均断言回放缓存 source Close error。该失败报告对应未同步的旧测试源码，不能据此回退 P10-3238 契约。
 - [x] 修改仅落在既有 runtime/table_pipeline_fusion_budget_test.go；无生产代码改动、无新增测试文件。
+- [x] 静态复核新增测量 helper，修正成功读取但未使用的 row 局部变量，避免 Go 编译器因 unused local 拒绝测试包。
 - [ ] 同步最新 main 后执行预算专项及 Close replay 专项；随后运行融合相关 Runtime 专项、go test ./runtime 与 go test ./... -json -timeout=300s。忽略 CI 结果。
 - Status: 预算回归改为实测费用边界并已提交 main；Close 失败确认为旧源码报告；本地 Go 测试 0/1。
