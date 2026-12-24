@@ -4234,3 +4234,13 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - The prior P10-3184 completion statements were premature. The current main blobs show the attempted test/source edits, but the user-provided run is authoritative evidence that the regressions remain. Reopen all three; do not duplicate prior claims or weaken assertions.
 - GitHub API inspection is available, but this execution environment cannot resolve GitHub from the local shell, so local `go test` cannot be run here. No passing result is claimed. CI results are ignored as requested.
 - P10-3184R: diagnosis/reproduction from supplied logs 3/3; verified source fixes 0/3; exact-HEAD local test verification 0/4 (0%).
+
+
+### P10-3185 — TransformRows cancellation and terminal cleanup (2026-12-25)
+
+- Latest supplied full test run reports 346 failing cases; the three retained diagnostics are all in TransformRows.
+- `TestTableTransformRowsCancellationPrecedesRowBudgetFailure`: source Next/Close and callback are all zero; the threshold host context is canceling before the source yield, contrary to the test comment's intended post-yield checkpoint. Need a proven call-count trace before changing production code or the threshold.
+- `TestTransformRowsRetriesPendingSourceCloseAfterTerminalPublication`: source Close count is already two after the first ListItem. Trace the NewLazyTable iterator wrappers and generator retryCleanup handoff; required semantics are one attempt on first demand and retry on a later demand.
+- `TestTransformRowsSerializesConcurrentTerminalCleanupRetries`: second reader retains the first attempt-local close error after the serialized retry recovers. Stable terminal read error and per-attempt close diagnostics need separate publication semantics.
+- No production source was changed in this pass: the available session can fetch/update GitHub files but its local shell cannot resolve GitHub for a checkout, so it cannot run Go tests or prove a speculative patch. No tests are claimed passing; CI ignored.
+- P10-3185: triage 3/3 (100%); verified fixes 0/3; exact-HEAD local verification 0/5 (0%).
