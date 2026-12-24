@@ -6062,3 +6062,12 @@
 - [x] Reuse `runtime/stdlib_test.go` conflict coverage; no new test file.
 - [ ] Run the focused record-conflict test and related Record tests. CI ignored.
 - Status: diagnosis 1/1 (100%); implementation 1/1 (100%); Go verification 0/2. Tests not executed in this GitHub-only session; no pass claimed. Code commit: bee2f7cd1d8cb36fc86d2be153f45f7161916653.
+
+
+## P10-3062 — Consume explicitly typed Table.Combine results through the lazy boundary (2026-12-24)
+
+- [x] Trace the reported empty `Rows()` result: `Table.Combine` intentionally returns a lazy table, while `Table.Rows()` only snapshots the currently materialized backing rows and does not consume an iterator.
+- [x] Correct `TestStandardLibraryTableCombineAcceptsExplicitTableType` to materialize the combined table through `Materialize` before asserting row values. Keep the declared column order/type assertions and expected rows unchanged; materialization also exercises typed-row validation.
+- [x] Reuse `runtime/table_combine_test.go`; no production change and no new test file. Preserve lazy construction semantics.
+- [ ] Run the focused regression, adjacent Table.Combine tests, and Runtime package tests. CI ignored.
+- Status: diagnosis 1/1 (100%); regression correction 1/1 (100%); Go verification 0/3. GitHub-only editing session; Go tests/gofmt/vet/race were not executed and no pass is claimed. Test commit: 00f64c1c5d364ce083100effdd0e850531c775ea.
