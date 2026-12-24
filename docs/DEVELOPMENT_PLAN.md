@@ -7016,3 +7016,11 @@
 - [x] Move the method directly beside the `validatingTableIterator` type declaration (after the struct) without changing its body or retryability semantics. This removes the repeatedly reported late-file declaration as a potential parser-location hotspot and keeps receiver methods adjacent to their owner type.
 - [ ] Re-run `gofmt` and compile `./runtime` against the exact updated main commit; if the parser error persists, obtain the failing commit/blob because the supplied line location does not match the previously fetched source. Ignore CI results.
 - Status: source inspection 1/1 (100%); relocation 1/1 (100%); exact-HEAD compile verification 0/2. No local Go execution available; no compile/test pass claimed.
+
+
+## P10-3180 — Stream Join probe-candidate retry test composite literal syntax (2026-12-25)
+
+- [x] Inspect the exact `main` blob for `TestStreamJoinProbeCandidateRetriesWithoutSkippingCandidate`; confirm the `next` function literal ended without the required trailing comma before the enclosing `listGeneratorData` composite literal.
+- [x] Add the missing comma after the function literal in the existing `runtime/table_join_stream_test.go` test; preserve the retry assertions and keep Stream Join tests consolidated in the same file.
+- [ ] Run `gofmt`, the focused probe-candidate retry test, adjacent Stream Join retry/lifecycle tests, and `go test ./... -json -timeout=300s` locally against the exact resulting `main` SHA. Ignore CI results.
+- Status: syntax diagnosis 1/1 (100%); minimal source correction 1/1 (100%); exact-HEAD Go verification 0/4. GitHub file editing does not provide local Go execution; no compile/test pass is claimed.
