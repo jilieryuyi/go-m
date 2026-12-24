@@ -3987,3 +3987,12 @@ The latest run reports linker truncation failures for `parser.test.exe` and `sem
 - Test commit: `f742d7f2b43774d1062709b9a55056cb672ae833`; plan commit: `acd63f6bb36347f30d6f6cba0798755b6c659a86`.
 - Local Go tests, gofmt, vet and race checks unavailable; no test pass claimed. CI ignored.
 - P10-3120: semantic diagnosis and assertion correction complete; exact-HEAD verification pending.
+
+
+## 2026-12-25 — P10-3121 Stream dynamic Table.FromList sources
+
+- Failure: `TestTableFromListDynamicSourceStopsAtRowBudgetWithoutPublishingTable` reported 1920 bytes consumed despite rejecting the constructor at its row limit. The cause was an eager `ListLengthWithContext` pass for unknown-length generators; it traversed/cached the generator before Table.FromList's own row loop.
+- Production fix in `runtime/stdlib_table_conversion.go`: unknown-length sources now use `ListIterator` and are consumed incrementally, so the row budget governs production rather than a preliminary full-length scan. Known-length sources retain exact preallocation. Unknown-length output row storage grows geometrically with each capacity increment charged to the constructor's retained reservation, preserving rollback on failure.
+- Production commit: `fd0aca97755d3487d5070551fb5d338f25ba1822`; plan commit: `8f689aa5700392c74be12deba745960195061f8d`.
+- No new test file. Focused Go tests, gofmt, vet and race checks unavailable in this GitHub-only editing environment; no passing result claimed. CI ignored.
+- P10-3121: diagnosis and implementation complete; exact-HEAD verification pending.
