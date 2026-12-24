@@ -722,6 +722,17 @@ func TestExpandListColumnRetriesCachedItemAfterConsumerRowBudgetFailure(t *testi
 		t.Fatal("row-budget failure lost the pending cursor/row or advanced the source")
 	}
 
+	// A second independent context can fail at the same publication boundary.
+	// The cached item and upstream owner must survive both failures unchanged.
+	limitedAgain := NewEvaluationContextWithLimits(nil, 0, 4096)
+	if _, ok, err := iterator.Next(limitedAgain); ok || err == nil || !isTransientEvaluationError(err) {
+		t.Fatalf("second limited Next() = (ok=%v, err=%v), want another retryable row-budget failure", ok, err)
+	}
+	if iterator.closed || iterator.items == nil || !iterator.hasPendingRow ||
+		iterator.pendingRowOwner != source || source.nextCalls != 1 || source.releaseCalls != 0 || generatedCalls != 1 {
+		t.Fatal("second row-budget failure lost the cached item/pending owner or advanced the source")
+	}
+
 	ctx := NewEvaluationContextWithLimits(nil, 10, 4096)
 	output, ok, err := iterator.Next(ctx)
 	if err != nil || !ok {
