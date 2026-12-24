@@ -516,11 +516,15 @@ func TestStreamJoinCachesEqualityRetryDiagnosticAcrossOutputReservationRecovery(
 	if err := equalityReservation.Reserve(valueEqualityPairRetainedBytes); err != nil {
 		t.Fatalf("reserve equality frame: %v", err)
 	}
-	outputReservation := newRetainedByteReservation(ctx)
+	// Keep the output reservation on an independent accounting ledger so
+	// fault-injecting its refund cannot consume bytes owned by the equality
+	// checkpoint (or accidentally make the output refund succeed).
+	outputContext := NewEvaluationContext()
+	outputReservation := newRetainedByteReservation(outputContext)
 	if err := outputReservation.Reserve(16); err != nil {
 		t.Fatalf("reserve pending output: %v", err)
 	}
-	if !ctx.releaseBytes(16) {
+	if !outputContext.releaseBytes(16) {
 		t.Fatal("failed to prepare output reservation refund fault")
 	}
 
@@ -551,7 +555,7 @@ func TestStreamJoinCachesEqualityRetryDiagnosticAcrossOutputReservationRecovery(
 			iterator.pendingEquality, iterator.outputReservation, child.pending, child.calls)
 	}
 
-	if err := ctx.consumeBytes(16); err != nil {
+	if err := outputContext.consumeBytes(16); err != nil {
 		t.Fatalf("restore output accounting: %v", err)
 	}
 	secondErr := iterator.Close()
