@@ -1,3 +1,11 @@
+### P10-3254 Nested List reservation owner context tracing (2026-12-25)
+
+- [x] 再次核对 `validatingTableIterator.Close`：它会独立释放 published/pending row token 和 schema index token；`ExpandListColumn.Close` 也会关闭其 inner validator、释放 pending owned row 和 working set。当前静态路径未发现可直接确认的漏释放点。
+- [x] 将 FollowContexts 的失败摘要升级为 owner-context 诊断：每个 validator 的 schema-index token 现在标记其归属 first/second/eof/other Context；ExpandList/ExpandTable working-set token 同样输出归属 Context。这样可以区分“残留 40 bytes”究竟属于哪个 owner、哪个调用上下文。
+- [ ] 同步最新 main 后重跑两项 Nested List 专项测试。重点读取 FollowContexts 失败摘要中的 `index=40@first/second/eof`，以及 working-set owner；若 Close 后所有显式 owner 均为 nil 但仍多 40 bytes，再追踪 `listGeneratorData` 的缓存/值保留预算或其他未捕获 owner。
+- [ ] 对 EarlyClose 继续确认是否有未捕获的 validating wrapper / retained-byte token；当前测试只直接捕获 ExpandList、ExpandTable、nested 和 outer source 的 immediate validator，不能据此排除更深层 owner。
+- [ ] 运行 NestedJoin comparer、NestedJoin 空右侧、Nested List、Runtime 和全量测试。当前环境没有本地 Go 工作树，未执行测试；忽略 CI 结果。
+
 ### P10-3253 NestedJoin 复合 comparer 测试语义与 Nested List 诊断同步 (2026-12-25)
 
 - [x] 分析 `TestStandardLibraryNestedJoinKeyEqualityComparersCompositeKeys`：实际返回第一条复合键匹配记录，以及第二条未匹配左行的 NULL 嵌套值；该表达式把 `joinKind` 传为 null，按默认 LeftOuter 语义应保留未匹配左行。原测试却只断言 Inner 结果，属于测试参数与断言不一致。
