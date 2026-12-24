@@ -2258,10 +2258,14 @@ func (s *tableRecordsListState) next(context *EvaluationContext, requested int64
 		return Value{}, false, fmt.Errorf("Table.ToRecords list cursor mismatch: requested %d, current %d", requested, s.index)
 	}
 	if s.closed {
-		// A prior EOF/terminal path may have failed while the source still
-		// owned retryable resources. Retry that cleanup before reporting EOF.
-		if closeErr := s.closeIterator(); closeErr != nil {
-			return Value{}, false, fmt.Errorf("Table.ToRecords iterator close: %w", closeErr)
+		// A completed close failure is reported by the operation that made
+		// the adapter terminal, but must not be replayed as a new failure on
+		// subsequent list reads. Retain/retry only children whose cleanup is
+		// still pending.
+		if s.iterator != nil {
+			if closeErr := s.closeIterator(); closeErr != nil {
+				return Value{}, false, fmt.Errorf("Table.ToRecords iterator close: %w", closeErr)
+			}
 		}
 		return Value{}, false, nil
 	}
