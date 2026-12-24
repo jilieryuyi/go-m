@@ -2556,3 +2556,16 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [ ] 在同一 HEAD 执行该 Group 测试及相关 Group/Join 生命周期测试，验证第二 context 最终为 0 bytes。
 - [ ] 为 Join Pipeline 的六种关系顺序逐步定位第一个产生 0 行的 Join stage，修复并在既有 Join Pipeline 测试文件补充最小回归；随后运行 Runtime 与完整 Go 测试。
 - Status: 2/4 checkpoints complete (50%); 代码已提交，未运行 gofmt/Go 测试，验证状态待本地执行；CI 忽略。
+
+
+### P10-3279 — Join Pipeline zero-row failure isolation（2026-12-25）
+
+- 继续核对 P10-3278 的两个 0 行失败用例。逐项验证 `BuildJoinOrderExecutionSteps` 的阶段定义：predicate 在两个端点中较晚进入 left-deep prefix 时执行；每个 predicate 只分配一次；每个新增 relation 至少连接一个已有 relation。
+- 复核 `BuildInnerJoinPipeline` 的左右端点转换：当新 relation 是 predicate.LeftRelation 时，累计侧使用 predicate.RightKeys、新侧使用 predicate.LeftKeys；反向情形则相反。该映射与 `JoinLazy` 的 left/probe、right/build 参数契约一致，当前静态证据不支持简单交换键列表的修复。
+- 两个失败用例均为三关系环形等值图；后续阶段需要把两条独立等值边合并为复合键向量。重点嫌疑范围收敛到 `JoinLazy` 的多列 hash key 编码/探测路径，或累计 Join 输出作为下一阶段 probe 的生命周期；尚未取得可执行的阶段行数观测，不能宣称根因已定位。
+- Group 资源交接修复已提交，但没有本地 Go 执行环境，88 bytes 用例仍标记为待验证。
+- [x] 审查 pipeline 阶段分配和端点映射。
+- [x] 确认 `JoinLazy` 的 left/probe 与 right/build 契约。
+- [ ] 获取同一 HEAD 的本地专项测试结果；逐 stage 记录 Build/Probe/Matches/RowsOut，确认第一个输出为 0 的 Join。
+- [ ] 对已定位的多列 Join 或级联 probe 缺陷实施最小修复，并复用现有 pipeline 测试文件添加回归。
+- Status: 2/4 checkpoints complete (50%); 本轮未改动 Join 生产逻辑，避免对已有正确的键方向映射做猜测性修改。
