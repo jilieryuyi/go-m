@@ -2704,3 +2704,16 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [ ] 获取与失败日志一致的 main HEAD，在可执行工作树中分别执行 `go test -x -count=1 -run=^TestBlendJoinExecutionCalibrationValidatesApplicationPolicy$ -v -parallel=1 -timeout=2m .` 与 `go test -c -x .`，区分构建阶段与测试二进制启动阶段；不依赖 CI。
 - [ ] 若独立构建成功，再运行 `GODEBUG=inittrace=1 go test ...` 观察包初始化；定位并修复真实启动阻塞后，在既有 `table_join_execution_calibration_blend_test.go` 保留回归覆盖，不新增测试文件。
 - Status: 2/4 checkpoints complete (50%); 策略校验源码审查完成，超时层级已初步缩小到测试启动前；根因和本地复测待有 Go 执行环境后确认。CI 结果忽略。
+
+
+### P10-3289 — Incremental execution schedule lineage fixture identity（2026-12-25）
+
+- 用户提供 `TestBuildTableIncrementalExecutionScheduleDeduplicatesSharedDependencies` 失败：`lineage output "outA": lineage graph contains a node with an empty identity`。
+- 根因定位到 `runtime/table_incremental_execution_schedule_test.go` 的手工构造图：`ColumnLineageGraph.Validate` 要求每个节点同时具有非空 `ID`、`PlanNodeID` 和 `Column`；测试 fixture 仅填写前两项，导致调度器在 DAG 去重逻辑运行前拒绝输入。这是测试图不满足公开 lineage graph 结构契约，不是 shared dependency deduplication 算法故障。
+- 修正同一测试文件中的三个手工图 fixture：共享依赖测试为两个输出 root、两个 filter 节点和 source 节点补齐 Column；cycle 测试补齐 A/B 节点 Column，确保验证实际到达 cycle 检测；冲突身份测试补齐 one/two 节点 Column，确保实际覆盖同一 PlanNodeID 的 operation 冲突，而不是被空 identity 提前拒绝。没有新增测试文件，也没有修改生产代码。
+- 提交：`cd5fee26fec454b1b1a10614b0b4b2e58ddd8b85`（`test(runtime): provide complete lineage node identities`）。
+- [x] 对照 `ColumnLineageGraph.Validate` 确认节点身份完整性约束。
+- [x] 修复共享依赖、环检测和冲突 PlanNodeID 三个 fixture 的 Column 字段。
+- [ ] 在当前 main HEAD 运行 `TestBuildTableIncrementalExecutionSchedule` 全部子测试，确认验证通过后进入 DAG 去重/环检测逻辑。
+- [ ] 运行相关 Lineage Graph 与 Incremental Execution Schedule 测试，确认没有其它手工构造图遗漏必需身份字段。
+- Status: 2/4 checkpoints complete (50%); fixture 根因和修正已提交，尚未执行 Go 测试，不能宣称通过。CI 结果忽略。
