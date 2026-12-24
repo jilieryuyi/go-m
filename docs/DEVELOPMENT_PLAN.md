@@ -6714,3 +6714,12 @@
 - [x] No production code change, no new test file, and no budget relaxation.
 - [ ] Run the focused lazy/materialized ToList capacity tests and related ToList conversion tests on exact main HEAD; run gofmt, vet and race checks. CI ignored.
 - Status: diagnosis 1/1 (100%); fixture correction 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
+
+
+## P10-3145 — Table.ToList materialized retained-capacity fixture uses valid text inputs (2026-12-25)
+
+- [x] Diagnose `TestTableToListMaterializedSourceUsesExactRetainedCapacity`: it constructed materialized rows with numeric Values, but the default ToList combiner is deliberately text-only and rejects them before capacity checks.
+- [x] Change only this existing test's three cell Values to `TextValue`; preserve the expected joined result, exact outer capacity of three, and 75-byte retained-output assertion (3 text bytes + 3 × 24-byte Value slots).
+- [x] No production code change, no new test file, and no budget relaxation. Keep this test adjacent to the related ToRows/ToList capacity fixtures.
+- [ ] Run focused materialized/lazy ToList capacity and related conversion tests on exact main HEAD; run gofmt, vet and race checks. CI ignored.
+- Status: diagnosis 1/1 (100%); fixture correction 1/1 (100%); exact-HEAD Go verification 0/4. GitHub-only editing provides no local Go execution; no test pass is claimed.
