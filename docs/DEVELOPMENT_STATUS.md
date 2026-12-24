@@ -4438,3 +4438,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Reused all three existing focused regressions; no test file added and no expectation weakened.
 - Source commits: 7d7048c (lineage path validation), 61aa68d (MatchingRows current-rule row).
 - Local Go tests not run through GitHub file APIs; no pass claimed. CI ignored. Awaiting local focused verification.
+
+
+## 2026-12-25 continuation — P10-3257 Lineage SourcePath regression hardening
+
+- Reconciled the reported TestTableLineageGraphValidateRejectsEmptySourcePathSegment against current main: TableLineageGraph.validateStructure already validates both node and edge SourcePath values through validateTableLineageSourcePath; the existing test specifically exercised the edge path.
+- Expanded that same test in runtime/table_lineage_graph_table_test.go to cover empty segments in node paths and edge paths independently, and to ensure nil/zero-length paths remain valid. No production code change and no new test file.
+- Static inspection only. Local Go execution is unavailable through the GitHub repository interface; no test pass is claimed. CI ignored.
+- P10-3257: source audit 1/1; colocated regression cases 3/3 authored; local verification 0/1.

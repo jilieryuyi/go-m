@@ -351,17 +351,43 @@ func TestTableLineageGraphValidateAllowsResolvedEdgesOnPartiallyUnresolvedNodes(
 
 
 func TestTableLineageGraphValidateRejectsEmptySourcePathSegment(t *testing.T) {
-	graph := TableLineageGraph{
-		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "out"}},
-		Nodes: []ColumnLineageGraphNode{
-			{ID: "out", PlanNodeID: "p1", Operation: "Project", Column: "out"},
-			{ID: "child", PlanNodeID: "p0", Operation: "Source", Column: "child", Terminal: true},
-		},
-		Edges: []ColumnLineageGraphEdge{{From: "out", To: "child", SourceInputIndex: 0, SourcePath: []string{"nested", ""}}},
+	baseGraph := func() TableLineageGraph {
+		return TableLineageGraph{
+			Roots: []TableLineageRoot{{OutputName: "out", NodeID: "out"}},
+			Nodes: []ColumnLineageGraphNode{
+				{ID: "out", PlanNodeID: "p1", Operation: "Project", Column: "out"},
+				{ID: "child", PlanNodeID: "p0", Operation: "Source", Column: "child", Terminal: true},
+			},
+			Edges: []ColumnLineageGraphEdge{{From: "out", To: "child", SourceInputIndex: 0}},
+		}
 	}
-	if err := graph.Validate(); err == nil || !strings.Contains(err.Error(), "empty source-path segment") {
-		t.Fatalf("expected empty source-path segment error, got %v", err)
-	}
+
+	t.Run("node path", func(t *testing.T) {
+		graph := baseGraph()
+		graph.Nodes[0].SourcePath = []string{"nested", ""}
+		if err := graph.Validate(); err == nil || !strings.Contains(err.Error(), "empty source-path segment") {
+			t.Fatalf("expected empty node source-path segment error, got %v", err)
+		}
+	})
+
+	t.Run("edge path", func(t *testing.T) {
+		graph := baseGraph()
+		graph.Edges[0].SourcePath = []string{"nested", ""}
+		if err := graph.Validate(); err == nil || !strings.Contains(err.Error(), "empty source-path segment") {
+			t.Fatalf("expected empty edge source-path segment error, got %v", err)
+		}
+	})
+
+	t.Run("empty paths remain valid", func(t *testing.T) {
+		for _, path := range [][]string{nil, {}} {
+			graph := baseGraph()
+			graph.Nodes[0].SourcePath = path
+			graph.Edges[0].SourcePath = path
+			if err := graph.Validate(); err != nil {
+				t.Fatalf("empty source paths must remain valid: %v", err)
+			}
+		}
+	})
 }
 
 // TestTraceTableLineageGraphPreservesValidSourcesWhenOneBranchIsStale

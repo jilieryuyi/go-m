@@ -2297,3 +2297,11 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - 生产提交：7d7048c（Lineage source-path validation）；61aa68d（MatchingRows current-rule lookup row）。
 - GitHub 远程文件接口无法执行 Go 测试；本轮没有测试通过声明。忽略 CI。
 - 下一步：本地同步 main 后运行以上三个 focused tests，再运行 Lineage/MatchingRows 专项、runtime 与全仓非 CI 测试。
+
+
+### P10-3257 — Lineage SourcePath 节点/边校验回归补强（2026-12-25）
+
+- 对照远端 main 源码确认 TableLineageGraph.validateStructure 已对节点与边的 SourcePath 调用统一空段校验；原有回归只直接覆盖了边路径。
+- 在既有 runtime/table_lineage_graph_table_test.go 扩展同一测试，分别覆盖节点空段、边空段，以及 nil/零长度路径合法；未新增测试文件、未改生产代码。
+- 仅完成 GitHub 源码静态核对，未运行 gofmt 或 Go 测试；不得标记验证通过。CI 忽略。
+- P10-3257：源码核对 1/1；回归场景编写 3/3；本地验证 0/1。

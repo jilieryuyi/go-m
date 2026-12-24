@@ -7866,3 +7866,12 @@
 - [ ] 在当前 main checkout 运行上述三个 focused tests，确认 cancellation 后 source key 不重算、lookup callback 错误可重试且已成功的 source key 保留。
 - [ ] 执行 MatchingRows/Lineage 相关专项、go test ./runtime 和完整非 CI Go 测试。当前 GitHub 文件接口不能运行本地 Go 测试；忽略 CI 结果。
 - Status: 两处生产缺陷已提交；本地测试验证待执行，不声称通过。
+
+
+### P10-3257 Lineage SourcePath 节点/边校验回归补强 (2026-12-25)
+
+- [x] 对照 runtime/table_lineage_graph_table.go 确认 validateStructure 已分别校验节点与边的 SourcePath；P10-3256 的生产修复已在当前 main，本批不重复改生产逻辑。
+- [x] 扩展既有 runtime/table_lineage_graph_table_test.go 中的 TestTableLineageGraphValidateRejectsEmptySourcePathSegment：分别覆盖节点路径和边路径中的空字符串段，并覆盖 nil/零长度路径仍合法。
+- [x] 测试仍放在既有 Lineage graph table 测试文件中；不新增文件、不弱化原断言。
+- [ ] 在本地精确 main checkout 执行该 focused test，再执行 Lineage graph/MatchingRows 相关专项、go test ./runtime 与 go test ./... -json -timeout=300s；CI 结果忽略。
+- Status: 源码静态复核完成，边路径校验已存在；节点/边/空路径回归已补强并提交；本地 Go 验证待执行。
