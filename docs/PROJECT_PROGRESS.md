@@ -2827,3 +2827,18 @@ Renamed the package-level close-attempt probe to `hasTableIteratorCloseAttempted
 - [ ] 在当前 main 执行 `go test -count=1 -run=^TestCombinedCheckpointStoreRejectsIdentityRebindingAndTerminalReopen$ -v -parallel=1 -timeout=1m0s .`。
 - [ ] 执行 combined checkpoint 同模块回归：identity rebinding、terminal reopen、CAS stale writers、file store round-trip/CAS、restore-with-revision。
 - Status: 2/4 checkpoints complete (50%); 修复已提交，GitHub 连接不能执行 Go 测试，专项及模块回归待用户本地验证。CI 结果忽略。
+
+
+### P10-3295 — Join pipeline retry failures triage（2026-12-25）
+
+- 用户提供一次 `go test ./... -json -timeout=300s` 超时报告（exit 1，267 个失败，最近 3 项如下）。按要求不采信 CI 运行结论；仅将其中具体测试断言作为定位输入。
+- `TestJoinProjectFilterContinuesAcrossRepeatedRowDependencyCancellations`：失败表现为 row 0 在新 EvaluationContext 重试后 `keep=2 predicate=2`，预期 `1,1`。已定位到 `runtime/table_iterator.go` 的 `projectFilterTableIterator.Next` / fused Filter-Project retry 状态机：必须确认 predicate 内部 nested lazy dependency 在取消边界上是否成功提交，以及 transient error 返回时 `predicateCursor`、`pendingKeep` 是否被保留。当前尚未确认是生产状态机缺陷还是测试取消点未形成“成功完成”的依赖，不修改计数断言来掩盖问题。
+- `TestJoinBuildBudgetFailureRetainsSourcesAndRetriesWithFreshContext`：失败表现为第一次 joined row 返回后 right source close 次数为 2（预期 1）。测试明确测量完整 build snapshot 的 retained bytes，并将第一次预算限制为 snapshot bytes，意图只让后续 64-byte hash-index header 失败。重试必须复用已经完整构建的 snapshot，不能重新打开/消费 build-side source。当前需继续定位 JoinLazy build snapshot 与 hash index reservation 的分阶段状态保存；不能简单放宽 close 次数。
+- `TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts`：用户日志仍显示旧断言 `second context retained 88 bytes; want 0`，但当前 `main` 的 `runtime/table_join_group_streaming_handoff_test.go` 已修正为检查 Group `retainedReservation` 和 Join child `publishedRowReservation` 均释放，并允许对外发布的最终 Group output allocation 保留在第二 context。该失败输出与当前 main 文件内容不一致，需以当前 main 精确 HEAD 重新执行后再判断，不再重复修改此测试。
+- [x] 核对三项失败日志与当前 main 的测试文件内容，确认第三项测试日志已过时。
+- [x] 定位第一项涉及 Project→Filter nested lazy dependency 的取消恢复状态机。
+- [x] 明确第二项必须保留已完成的 build snapshot 并仅重试 hash-index 阶段。
+- [ ] 追踪并修复 repeated dependency cancellation 后 predicate 被重放的真实原因；保留同一模块现有测试文件。
+- [ ] 追踪 Join build snapshot/hash-index 阶段边界，修复预算失败后重复打开 right source；保留同一模块现有测试文件。
+- [ ] 在当前 main 精确 HEAD 运行三项专项测试，再执行 Join/Filter/Project/Group 相关回归。
+- Status: 3/6 checkpoints complete (50%)，当前为失败归因与控制流定位阶段；本轮未修改生产逻辑，未声称测试通过。CI 结果忽略。
