@@ -7376,7 +7376,7 @@
 - [ ] Re-run the focused projection test on the synchronized latest `main`; the GitHub source inspection environment cannot execute Go tests, so no local pass is claimed.
 - [ ] Continue with the first fresh runtime failure. For the existing Expand → Unpivot → Combine diagnostic, capture the newly added stage byte/row logs before changing any production ownership path.
 - Status: remote compile-path reconciliation 2/2; local focused test 0/1; Runtime/full suite 0/2. CI ignored.
- -timeout=120s` on the latest main, then rerun the Expand → Unpivot → Combine diagnostic test.
+- [ ] Re-run the focused projection test on the latest main, then rerun the Expand → Unpivot → Combine diagnostic test.
 - [x] Reconcile the follow-up compiler report against exact `main`: `runtime/table_projection_context_test.go` now passes all five required arguments to `assertOnlyOutputTableBudget`; the correction is commit `5debfff247b6bfbc2dc78a2cca734355073d788a`.
 - Status: compile-error source fix committed and confirmed present on main; local focused tests 0/2; Runtime/full suite 0/2. The supplied compile report predates the correction. No local Go tests executed or claimed passing; CI ignored.
 
@@ -7395,7 +7395,7 @@
 - [x] Confirm Unpivot currently discards several `Release()` errors and unconditionally nils the working-set owner during `Close`; ExpandListColumn demonstrates the repository's safer pattern of retaining the owner and recording cleanup errors when release fails.
 - [x] Inspect `runtime/table_resource.go`: `tableWorkingSet.Release` delegates to `retainedByteReservation.Release`; callers must keep the owner when it reports an error. Confirm the established validating-iterator API `releaseOwnedTableIteratorRow` is the required way for a parent adapter to refund the child row reservation.
 - [x] Fix Unpivot's missing child-row ownership release: retain the source iterator as the current row owner and release its published row reservation at the source-row boundary, EOF, or explicit Close. The previous implementation consumed rows via `inner.Next` but never called `releaseOwnedTableIteratorRow(inner)`, allowing each consumed input row's reservation to remain charged.
-- [x] Make Unpivot working-set cleanup retain its owner and diagnostic on failed release; Close now retries source-row, working-set, and child cleanup rather than dropping handles.
+- [x] Make Unpivot source-row, row working-set, and per-output working-set cleanup retain their owners and diagnostics on failed release; Close retries outstanding source-row and working-set cleanup rather than dropping handles.
 - [x] Add grouped regressions to `runtime/table_pipeline_resource_composition_test.go` for source-row release at EOF, partially consumed Close, and retry after an injected source-row release failure.
 - [ ] Run the focused Unpivot tests and `TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets` locally; use stage counters to verify whether the reported 1,856-byte EOF retention is resolved.
 - [ ] Run focused Runtime tests, `go test ./runtime -count=1`, and full `go test ./... -json -timeout=300s`; ignore all CI results.
