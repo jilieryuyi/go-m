@@ -3107,3 +3107,12 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - [x] 改为只要 cache reservation 存在且 context 变化就执行 Transfer，保证失败时旧 owner 不变、成功时新 owner 接管。
 - [x] 在既有 `table_join_fallback_retry_matrix_test.go` 增加跨 context 回归，覆盖首次 `ErrEvaluationByteLimit`、空 cache 重试、旧 owner 退款、新 owner 接管及 cache 释放。
 - [ ] Go 环境运行专项及邻近回归、gofmt 待完成。本轮仅完成源码静态核对和测试代码提交，未宣称测试通过；CI 忽略。
+
+
+### P10-3307 NestedJoin / Expand / Distinct 测试报告核对（2026-12-25）
+
+- [x] 按现有语义矩阵校准 LeftOuter 展开：未匹配左行对应空 nested table，不生成 NULL 右行；样例展开结果为 2 行。
+- [x] 校准 FullOuter 展开：两条匹配行加一条 unmatched right 行，共 3 行。
+- [x] M 标准库 Expand 返回 lazy table，测试先显式 Materialize 再读取 RowCount/rows，避免将尚未消费的 lazy table 误判为零行。
+- [x] Distinct 组合测试改用 `Text()` 比较文本 payload，避免 `Value.String()` 的带引号格式与裸文本期望不匹配。
+- [ ] targeted tests、语义矩阵、runtime 回归与 gofmt 待 Go 环境执行。本轮仅调整既有测试文件，无生产逻辑修改；CI 忽略。
