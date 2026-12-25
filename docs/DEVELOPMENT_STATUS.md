@@ -5595,3 +5595,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Commits: f1ff8f901adf1fae89d9e2eb8c596f5f100d01f7 (regression) and c5bdef6695e3b5289686016aa1dc27ef0d9f520b (assertion correction).
 - Validation: remote source review only. No local gofmt or Go test execution is available in this session; CI ignored and no pass claimed.
 - P10-3489: 3/5 (60%); formatting and runtime verification pending.
+
+
+## 2026-12-26 — P10-3490 Join/Distinct/Group cancellation and budget-handoff failure attribution
+
+- Compared the supplied cancellation failure with current main source. Current runtime/table_join_distinct_filter_group_resume_test.go explicitly expects the right/build source to have closed and the left/probe source to remain open. Observed opens=(1,1), closes=(0,1) matches that contract; the supplied failure wording “want opened once and still retained” is from an older checkout. No Join production change was made from this stale diagnostic.
+- Found an internally contradictory assertion in runtime/table_join_distinct_group_budget_transfer_test.go: the test called releaseOwnedTableIteratorRow before requiring rootValidator.indexReservation to remain non-nil. Current validatingTableIterator.releasePublishedRowReservation releases both the published-row reservation and the transient schema-index cache. The old test then subtracted an index amount that should already have been released.
+- Updated the existing budget-transfer test to capture schema-index bytes before owned-row release, assert the index token is detached after release, and assert an undersized handoff leaves the retained checkpoint balance unchanged. No new test file and no production implementation change.
+- Commit: 41618233ccd5c91d00fc5df64f4ce017a30def38.
+- Validation: remote source/test review only. Local gofmt and Go tests not run; CI ignored. Supplied 255-failure count is not treated as current-main evidence until checkout synchronization.
+- P10-3490: 3/5 (60%); local verification and full failure triage pending.
