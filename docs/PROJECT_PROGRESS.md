@@ -3520,3 +3520,10 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - The reported `TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts` discrepancy (448 retained vs 376 join-owned bytes) is still open. Source inspection confirms the Distinct index reservation is rebound on context switch, but the extra 72-byte charge is not yet proven to be incorrectly owned; no speculative accounting change was made.
 - Focused Go tests and `gofmt` remain unrun through this GitHub editing interface; CI ignored. Do not treat the source edit as test-verified.
 - P10-3334: 3/5 (60%) source/test implementation steps; runtime verification remains blocked.
+
+
+## 2026-12-26 — Repeated 384-byte report version check
+
+- Compared the supplied three failures against current-main source. The current regression helper emits `returned=` on validating owners and `reservations=[label=before→after]` snapshots; the supplied logs omit both.
+- Current `main` HEAD: `58d35c9e1541c7311c70a199ae7964df03840592`. P10-3374's returned-row reservation fix and P10-3375's diagnostics are present.
+- Classified the new report as unverified against current source until the local worktree is synchronized and the three tests are rerun. No production code changed; CI ignored.
