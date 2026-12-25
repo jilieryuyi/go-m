@@ -1,3 +1,8 @@
+## 2026-12-26 — RightSemi/RightAnti tail reservation transfer
+
+- Added table-driven coverage for provisional output reservation transfer through the direct RightSemi and RightAnti tail output branches, including failed transfer rollback, healthy retry, snapshot advancement, and detached output ownership after Close.
+- Reused the existing module test file; no production code or new test files. Go execution pending; CI ignored.
+
 ## 2026-12-26 — Join/Project/Filter retry test alignment
 
 - Aligned three existing tests with the current lazy streaming contract: Filter predicate demand stops at first accepted row, FullOuter output publication retries on reservation failure without forcing payloads, and lazy joined fields are read with an EvaluationContext.
