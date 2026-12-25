@@ -1,3 +1,11 @@
+### P10-3358 — Clear owned-row markers after Filter child cleanup
+
+- [x] Audit ordinary Filter and fused Filter Close paths after adding owned-row handoff.
+- [x] Clear pending/published source-row ownership markers only after child Close has detached the child, indicating its cleanup completed.
+- [ ] Add or confirm focused regression coverage for Close after an owned row was published and for retryable child Close failure.
+- [ ] Run focused Filter/Join ownership tests and the Runtime/full repository suites on the exact updated main worktree.
+- Status: 2/4 checkpoints complete (50%); production cleanup-state correction committed, runtime verification pending.
+
 ### P10-3356 — Complete fused Filter owned-row protocol and restore buildability (2026-12-26)
 
 - [x] Trace the reported compile error to owned-row release code in `fusedFilterTableIterator.Next` referencing a missing state field.
@@ -8657,7 +8665,7 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - Status: 4/6 checkpoints complete (67%); 静态补充了 closed Next 诊断重放边界，尚未执行 Go 编译、测试或 gofmt，不能据静态审查宣称运行时通过。
 
 
-### P10-3356 — Join → Filter → Project → Distinct 关闭资源与未启动 source 惰性（2026-12-26）
+### P10-3357 — Join → Filter → Project → Distinct 关闭资源与未启动 source 惰性（2026-12-26）
 
 - [x] 对照失败用例定位融合迭代器的所有权缺口：Filter→Project→Distinct 与 Project→Filter→Distinct 从子迭代器读取行时使用普通 `Next`，使子 validating iterator 将 source-row reservation detach 给调用方；融合层完成过滤/投影后未归还该临时输入资源。
 - [x] 两种融合迭代器改用 `invokeTableIteratorNextOwned`，在拒绝行或投影完成后、Distinct 接收输出前调用 `releaseOwnedTableIteratorRow`；退款失败时保留 pending row/projection 状态供重试。
