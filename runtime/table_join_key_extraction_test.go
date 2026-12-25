@@ -554,9 +554,11 @@ func BenchmarkWriteTableValueKeyComposite(b *testing.B) {
 
 
 type joinReplayCloseRetryIterator struct {
-	row        Value
-	delivered  bool
-	closeCalls int
+	row                   Value
+	delivered             bool
+	closeCalls            int
+	failFirstClose        *bool
+	cleanupPending        bool
 }
 
 func (it *joinReplayCloseRetryIterator) Next(*EvaluationContext) (Value, bool, error) {
@@ -569,14 +571,17 @@ func (it *joinReplayCloseRetryIterator) Next(*EvaluationContext) (Value, bool, e
 
 func (it *joinReplayCloseRetryIterator) Close() error {
 	it.closeCalls++
-	if it.closeCalls == 1 {
+	if it.failFirstClose != nil && *it.failFirstClose {
+		*it.failFirstClose = false
+		it.cleanupPending = true
 		return errors.New("nested equality cursor close pending")
 	}
+	it.cleanupPending = false
 	return nil
 }
 
 func (it *joinReplayCloseRetryIterator) tableIteratorCleanupPending() bool {
-	return it.closeCalls == 1
+	return it.cleanupPending
 }
 
 // A nested equality cursor may fail Close after comparison has completed.
@@ -585,8 +590,9 @@ func TestStreamJoinDeferredProbeReplaySurvivesEqualityCloseRetry(t *testing.T) {
 	leftRow := mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(1)})
 	rightRow := mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(1)})
 	var leftCursors []*joinReplayCloseRetryIterator
+	failFirstNestedClose := true
 	leftTable, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
-		cursor := &joinReplayCloseRetryIterator{row: leftRow}
+		cursor := &joinReplayCloseRetryIterator{row: leftRow, failFirstClose: &failFirstNestedClose}
 		leftCursors = append(leftCursors, cursor)
 		return cursor, nil
 	})
@@ -634,6 +640,9 @@ func TestStreamJoinDeferredProbeReplaySurvivesEqualityCloseRetry(t *testing.T) {
 
 	if equal, err := iterator.compareFallbackCandidate(candidate, NewEvaluationContext()); err != nil || !equal {
 		t.Fatalf("same-candidate cleanup retry = (%t, %v), want equal", equal, err)
+	}
+	if iterator.fallbackLeftKeyReplayFields[0] != true {
+		t.Fatal("deferred probe key was not marked for candidate-local replay")
 	}
 	if fieldCalls != 1 || len(leftCursors) != 1 || leftCursors[0].closeCalls != 2 {
 		t.Fatalf("after cleanup retry: field calls=%d cursors=%d first nested Close calls=%d, want 1/1/2",
