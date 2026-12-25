@@ -59,3 +59,13 @@
 - [ ] Run `TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume` and adjacent fused projection callback-budget tests.
 - [ ] Run broader Join reservation lifecycle and fused pipeline retry tests, then full `go test ./...`. Ignore CI.
 - Status: 3/6 checkpoints complete (50%). Production tail ownership and test peak-budget accounting are updated; Go test execution remains outstanding.
+
+
+### P10-3401 — Reconcile reported missing fmt import with current main (2026-12-26)
+
+- [x] Fetch the exact reported test file from `main` and inspect its import block and the reported `fmt.Sprintf` use.
+- [x] Confirm `fmt` is already imported in `runtime/table_pipeline_fusion_distinct_fallback_growth_retry_test.go`; the reported `undefined: fmt` does not reproduce against the current remote file contents.
+- [x] Avoid a duplicate source edit and classify the report as a local checkout/test-snapshot mismatch pending exact-HEAD reproduction.
+- [ ] Synchronize the local worktree to the current `main` HEAD and rerun the reported compile/test command; do not use CI results.
+- [ ] Continue P10-3400 focused Join tail-owner and fused projection budget verification, then resume P10-3399 ownership diagnostics if its regressions still fail.
+- Status: 3/5 checkpoints complete (60%). Remote source inspection is complete; no code change or test-pass claim. Local Go execution remains pending; CI ignored.
