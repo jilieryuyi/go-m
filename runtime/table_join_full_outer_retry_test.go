@@ -9,8 +9,6 @@ import (
 func TestStreamFullOuterJoinCommitsRightMatchOnlyAfterRetryPublishes(t *testing.T) {
 	firstHost, cancelFirst := context.WithCancel(context.Background())
 	defer cancelFirst()
-	secondHost, cancelSecond := context.WithCancel(context.Background())
-	defer cancelSecond()
 	keyCalls, payloadCalls := 0, 0
 	leftRow := lazyRecordValue([]LazyRecordField{
 		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
@@ -22,9 +20,6 @@ func TestStreamFullOuterJoinCommitsRightMatchOnlyAfterRetryPublishes(t *testing.
 		})},
 		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 			payloadCalls++
-			if payloadCalls == 1 {
-				cancelSecond()
-			}
 			return TextValue("full-outer"), nil
 		})},
 	})
@@ -52,14 +47,18 @@ func TestStreamFullOuterJoinCommitsRightMatchOnlyAfterRetryPublishes(t *testing.
 	if iterator.rightMatched[0] || iterator.candidateIndex != 0 || !iterator.haveLeft {
 		t.Fatalf("after key cancellation: matched=%v candidate=%d haveLeft=%t", iterator.rightMatched, iterator.candidateIndex, iterator.haveLeft)
 	}
-	if _, ok, got := iterator.Next(NewEvaluationContextWithContext(secondHost)); ok || !errors.Is(got, context.Canceled) {
-		t.Fatalf("output construction = (ok=%t, err=%v), want cancellation", ok, got)
+	// Output construction is lazy for non-key payloads. Exercise the
+	// pre-publication retry boundary with a byte-budget failure instead of
+	// expecting Next to force the payload thunk (which is consumer-owned work).
+	limited := NewEvaluationContextWithLimits(nil, 100, 1)
+	if _, ok, got := iterator.Next(limited); ok || !errors.Is(got, ErrEvaluationByteLimit) {
+		t.Fatalf("output reservation = (ok=%t, err=%v), want byte-limit failure", ok, got)
 	}
 	if iterator.rightMatched[0] || iterator.candidateIndex != 0 || !iterator.hasPendingOutput {
 		t.Fatalf("before publish: matched=%v candidate=%d pending=%t", iterator.rightMatched, iterator.candidateIndex, iterator.hasPendingOutput)
 	}
-	if keyCalls != 1 || payloadCalls != 1 || source.nextCalls != 1 {
-		t.Fatalf("pre-publish calls key=%d payload=%d source=%d, want 1/1/1", keyCalls, payloadCalls, source.nextCalls)
+	if keyCalls != 1 || payloadCalls != 0 || source.nextCalls != 1 {
+		t.Fatalf("pre-publish calls key=%d payload=%d source=%d, want 1/0/1", keyCalls, payloadCalls, source.nextCalls)
 	}
 	row, ok, got := iterator.Next(NewEvaluationContext())
 	if got != nil || !ok {
@@ -74,8 +73,8 @@ func TestStreamFullOuterJoinCommitsRightMatchOnlyAfterRetryPublishes(t *testing.
 	if !iterator.rightMatched[0] || iterator.candidateIndex != 1 || iterator.hasPendingOutput {
 		t.Fatalf("after publish: matched=%v candidate=%d pending=%t", iterator.rightMatched, iterator.candidateIndex, iterator.hasPendingOutput)
 	}
-	if keyCalls != 1 || payloadCalls != 1 || source.nextCalls != 1 {
-		t.Fatalf("retry repeated work key=%d payload=%d source=%d", keyCalls, payloadCalls, source.nextCalls)
+	if keyCalls != 1 || payloadCalls != 0 || source.nextCalls != 1 {
+		t.Fatalf("retry repeated work key=%d payload=%d source=%d, want 1/0/1", keyCalls, payloadCalls, source.nextCalls)
 	}
 	if _, ok, got := iterator.Next(NewEvaluationContext()); got != nil || ok {
 		t.Fatalf("tail = (ok=%t, err=%v), want EOF without duplicate right row", ok, got)
