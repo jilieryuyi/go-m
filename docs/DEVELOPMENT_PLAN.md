@@ -966,3 +966,14 @@
 - [ ] Diagnose and repair the actual pending-token owner transition; keep tests in the existing Join/TransformColumns test files.
 - [ ] Re-run neighboring lifecycle tests and the local full Go suite; ignore CI.
 - Status: 3/6 checkpoints complete (50%). This round corrected the recorded HEAD and reconfirmed the source/output mismatch; production repair remains blocked on diagnostics from the current test source.
+
+
+#### P10-3474 latest ownership-interface audit — 2026-12-26
+
+- [x] Reconfirm remote `main` HEAD is `2b86aa29d9ee3bd55457f4122d93c10fa2da98ae`; the committed Join and TransformColumns failure-only diagnostics remain the required source of runtime evidence.
+- [x] Audit the common ownership boundary in `runtime/table_iterator.go`: `invokeTableIteratorNextOwned` recognizes `ownedTableIterator` only on the immediate iterator, and `releaseOwnedTableIteratorRow` likewise requires the immediate iterator to expose `releasePublishedRowReservation()`.
+- [x] Confirm the parent-driven reservation walker already descends through `deferredTableIterator`; this covers reservation transfer only and does not establish owned-row or published-row-release forwarding.
+- [ ] Locate and inspect the deferred iterator implementation and verify forwarding of owned Next, published-row release, and retryable cleanup state; add focused coverage to the existing Join/Distinct/Group lifecycle test file if any forwarding contract is missing.
+- [ ] Use the committed failure-only state snapshots from a synchronized local checkout to establish whether the Join's 112-byte token remains attached to the validator, is hidden behind the deferred adapter, or is detached prematurely.
+- [ ] Make the smallest proven production correction, then run the focused Join/Distinct/Group and TransformColumns regressions, adjacent lifecycle tests, and local full Go suite. Ignore CI.
+- Status: 3/6 checkpoints complete (50%). The immediate-interface ownership boundary is confirmed and the reservation-transfer traversal is not being mistaken for lifecycle forwarding; the deferred adapter implementation and the exact 112-byte state transition remain unverified. No speculative production change or test-pass claim.
