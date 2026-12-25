@@ -273,7 +273,7 @@ func TestStreamJoinPartialCompositeKeyCacheResumesAfterTransientFieldFailure(t *
 	iterator.fallbackLeftKeyValueReady = make([]bool, len(iterator.leftKeys))
 	iterator.fallbackLeftKeyValuesReservation = reservation
 
-	if _, err := iterator.compareFallbackCandidate(right, NewEvaluationContext()); !errors.Is(err, ErrEvaluationByteLimit) {
+	if _, err := iterator.compareFallbackCandidate(right, owner); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("first comparison error = %v, want transient byte-limit error", err)
 	}
 	if !iterator.fallbackLeftKeyValueReady[0] || iterator.fallbackLeftKeyValueReady[1] {
