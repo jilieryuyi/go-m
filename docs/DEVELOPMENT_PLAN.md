@@ -223,13 +223,13 @@
 - Status: 4/5 checkpoints complete (80%). Fix and focused ownership regression committed; Go execution and formatting pending.
 
 
-### P10-3415 — Join fallback equality reservation cleanup (investigation)
+### P10-3415 — Join fallback equality reservation cleanup (investigation; superseded)
 
-- [ ] Trace the 408-byte post-Close delta in both fallback-cache retry tests to the exact retained owner(s), distinguishing Join probe-cache storage from nested equality cursor state and escaped lazy-key cache state.
-- [ ] Ensure a successfully completed nested equality comparison releases all temporary cursor reservations before the Join drops its equality state.
-- [ ] Add a regression covering successful comparison completion followed by Join Close, while preserving any storage reachable from the emitted row.
-- [ ] Run both Join fallback reservation tests and relevant equality/list lifecycle tests, then Runtime and full suites.
-- Status: 0/4. Investigation open; do not change expected byte totals until ownership is proven.
+- [x] Trace the original 408-byte post-Close delta to completed structural-equality cursors that were detached without Close; this was resolved in P10-3416.
+- [x] Route equality traversal list reads through the non-cache-charging resumable callback path to eliminate the remaining persistent generator-cache charge; this was resolved in P10-3417.
+- [x] Add and retain the focused equality-generator and Join cleanup regressions in the existing evaluator/Join test files.
+- [ ] Execute the focused Join fallback reservation tests, nested equality/list lifecycle tests, Runtime and full suites.
+- Status: 3/4 checkpoints complete (75%). Investigation is superseded by P10-3416 and P10-3417; only runtime verification remains. Do not alter expected byte totals without new measurements.
 
 
 ### P10-3416 — Release completed Join fallback equality cursors
