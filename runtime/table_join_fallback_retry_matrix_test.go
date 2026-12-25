@@ -160,3 +160,52 @@ func TestJoinSemanticFallbackTransfersEmptyProbeCacheOnRetry(t *testing.T) {
 		t.Fatalf("retry context retained %d bytes after cache release, want 0", got)
 	}
 }
+
+
+func TestJoinSemanticFallbackDoesNotTransferProbeCacheToCanceledContext(t *testing.T) {
+	firstOwner := NewEvaluationContextWithLimits(nil, 4096, 4096)
+	cacheBytes, err := tableJoinProbeKeyCacheBytes(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reservation := newRetainedByteReservation(firstOwner)
+	if err := reservation.Reserve(cacheBytes); err != nil {
+		t.Fatalf("reserve probe cache: %v", err)
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	canceledRetry := NewEvaluationContextWithContext(host)
+	left := mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(7))})
+	right := mustRecord(t, RecordField{Name: "key2", Value: ListValue(NumberFromInt64(7))})
+	iterator := &streamJoinIterator{
+		leftKeys:                         []string{"key"},
+		rightKeys:                        []string{"key2"},
+		currentLeft:                      left,
+		fallbackLeftKeyValues:            make([]Value, 1),
+		fallbackLeftKeyValueReady:        make([]bool, 1),
+		fallbackLeftKeyValuesReservation: reservation,
+	}
+
+	if equal, err := iterator.compareFallbackCandidate(right, canceledRetry); equal || !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled compareFallbackCandidate = (%t, %v), want context cancellation", equal, err)
+	}
+	if reservation.Context() != firstOwner || reservation.Bytes() != cacheBytes {
+		t.Fatal("canceled retry transferred or changed the probe-cache reservation")
+	}
+	if got := firstOwner.BytesConsumed(); got != cacheBytes {
+		t.Fatalf("original owner bytes = %d, want %d", got, cacheBytes)
+	}
+	if got := canceledRetry.BytesConsumed(); got != 0 {
+		t.Fatalf("canceled retry bytes = %d, want 0", got)
+	}
+	if iterator.pendingEqualityActive || iterator.pendingEquality != nil {
+		t.Fatal("canceled retry advanced equality state before honoring cancellation")
+	}
+	if err := iterator.clearFallbackLeftKeyValues(); err != nil {
+		t.Fatalf("release probe cache: %v", err)
+	}
+	if got := firstOwner.BytesConsumed(); got != 0 {
+		t.Fatalf("original owner bytes after release = %d, want 0", got)
+	}
+}
