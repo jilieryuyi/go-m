@@ -1231,3 +1231,13 @@
 - [ ] 在本地执行本测试及同文件全部 Close retry 测试，确认 retryable 分类和错误聚合。
 - [ ] 执行 Runtime 全量与全仓本地测试；CI 结果忽略。
 - 状态：3/5（60%）。测试源码已提交并远程回读；未执行 gofmt/Go 测试，尚未验收。
+
+
+#### P10-3496 — Join public output Detach 预算归属断言校准（2026-12-26）
+- [x] 对照 `retainedByteReservation.Detach` 实现确认：Detach 终止 iterator token 所有权，但不会退还 EvaluationContext 聚合预算；已发布 Value 的调用方仍承担其内存预算。
+- [x] 将 `TestStreamJoinDoesNotForceLazyOutputWhilePublishingRow` 从错误的 `owner.BytesConsumed()==0` 改为精确断言三字段输出成本为 96 bytes。
+- [x] 增加 iterator 的 published/returned reservation 均为空断言，并验证 Close 后调用方仍承担 96 bytes，避免把 caller-owned 输出误判为 iterator 泄漏或提前退款。
+- [x] 核对用户日志中的另外两项断言与当前 main：probe Close 已是 1/1 首轮、2/1 retry；Group root index 已断言归 receiver 且 origin 为 0。两项均属于本地测试 checkout 未同步的版本差异。
+- [ ] 在同步当前 main 的本地 checkout 执行该定向测试与相邻 Close/handoff 测试。
+- [ ] 执行 Runtime 全量和全仓本地测试；CI 结果忽略。
+- 状态：4/6（66.7%）。断言修正已提交并远程回读前待验证；未执行 gofmt/Go 测试。
