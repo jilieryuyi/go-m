@@ -944,3 +944,14 @@
 - [x] Keep the diagnostic scoped to the failing assertion; preserve the exact byte-budget expectations and callback-count assertions.
 - [ ] Re-run both regressions and use the newly emitted ownership state to identify the missing release/retained owner before changing production code.
 - Status: diagnostics are committed in `66745e0`, `83cf040`, and this plan update; both production defects remain unresolved pending a complete local test run. CI is ignored.
+
+
+#### P10-3474 follow-up — test checkout synchronization gate (2026-12-26)
+
+- [x] Re-fetch current `main`: HEAD is `9e044fe2933b6641eda045bef22410c250a95d57`; both failure-only diagnostic helpers are present in their existing runtime test files.
+- [x] Compare the supplied output with committed diagnostics: neither Join validator/Join state lines nor the TransformColumns `owner snapshot` line appears. The supplied run does not establish behavior of the diagnostic revision; likely the local checkout/test binary is behind remote main.
+- [x] Re-check Join ownership implementation: `streamJoinIterator.Close` retains `leftRowOwned` when row refund fails, and the validator retains failed published-row tokens in `tableIteratorCleanupPending`. No production change is justified without the missing state snapshot.
+- [ ] Synchronize local checkout to `9e044fe` (or later main) and run `go test ./runtime -run 'TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently|TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches' -count=1 -v`; capture the full diagnostic output.
+- [ ] Use that output to identify the exact lost handle/owner transition; make the smallest production fix and keep regression coverage in existing module test files.
+- [ ] Re-run adjacent lifecycle tests, then local `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 3/6 follow-up checkpoints complete (50%). No speculative production change; immediate blocker is that the supplied run omits diagnostics already present on remote `main`.
