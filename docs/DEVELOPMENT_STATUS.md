@@ -5507,3 +5507,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Existing focused coverage includes `TestDistinctCloseRetriesNestedEqualityAndReservationFailures`, `TestDistinctCloseRetriesRetainedReservationRefund`, `TestFusedDistinctCloseRetriesReservationRefund`, `TestDistinctCleanupRetryPreservesIndependentSourceCloseFailure`, and `TestDistinctCloseRetriesEqualitySourceAndReservationFailures`.
 - No code change made because static inspection found no defect. The earlier compile diagnostic remains a separate stale/different-checkout issue; current main contains the explicit helper return. No local Go test execution; CI ignored.
 - P10-3483: 2/3 (66.7%); static audit complete, runtime verification pending.
+
+## 2026-12-26 — P10-3484 partial Distinct callback-reservation cleanup retry
+
+- Added `TestReleaseTableIteratorCallbackReservationsRetainsOnlyFailedTokens` to the existing `runtime/table_distinct_cleanup_test.go`; no new test file.
+- The regression isolates two callback reservation owners so one refund succeeds while the other fails. It checks successful-token removal, failed-token retention, backing-array tail clearing, and successful retry after restoring the failed owner's ledger.
+- No production code changed: the helper's existing partial-success behavior was source-audited and the missing focused coverage was added.
+- Validation: `git clone https://github.com/jilieryuyi/go-m.git /tmp/go-m` could not start because this environment cannot resolve `github.com`. Therefore `gofmt`, the focused Go test, adjacent Distinct cleanup tests, full `go test ./...`, race, and vet were not run. CI is ignored; no pass is claimed.
+- Commit: `f436f67249d026cf067b9c775762d071d0c322e0` (`test(runtime): cover partial callback reservation cleanup retries`).
+- P10-3484: 2/3 (66.7%); runtime verification remains pending. The overall project estimate is unchanged because this is regression coverage, not a newly accepted capability milestone.
