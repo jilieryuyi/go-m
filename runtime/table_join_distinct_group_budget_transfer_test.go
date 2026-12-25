@@ -6,6 +6,69 @@ import (
 	"testing"
 )
 
+
+// logJoinDistinctGroupReservations records the concrete token owners in the
+// composed pipeline. Keep this probe in the existing Join/Distinct/Group test
+// file so a failed handoff identifies the iterator boundary and owner context.
+func logJoinDistinctGroupReservations(t *testing.T, label string, iterator TableRowIterator, contexts ...*EvaluationContext) {
+	t.Helper()
+	ownerName := func(owner *EvaluationContext) string {
+		for i, context := range contexts {
+			if owner == context {
+				return []string{"first/origin", "retry/receiver", "too-small", "owner"}[min(i, 3)]
+			}
+		}
+		return "other"
+	}
+	logToken := func(path string, token *retainedByteReservation) {
+		if token == nil || token.Bytes() == 0 {
+			return
+		}
+		t.Logf("%s %s: bytes=%d owner=%s(%p)", label, path, token.Bytes(), ownerName(token.Context()), token.Context())
+	}
+	var visit func(string, TableRowIterator)
+	visit = func(path string, current TableRowIterator) {
+		switch it := current.(type) {
+		case *validatingTableIterator:
+			logToken(path+".index", it.indexReservation)
+			logToken(path+".pending-row", it.pendingRowReservation)
+			logToken(path+".published-row", it.publishedRowReservation)
+			logToken(path+".returned-row", it.returnedRowReservation)
+			visit(path+".inner", it.inner)
+		case *localGroupStreamingIterator:
+			logToken(path+".group-retained", it.retainedReservation)
+			if it.candidateEquality != nil {
+				logToken(path+".group-equality", it.candidateEquality.pendingReservation)
+			}
+			visit(path+".inner", it.inner)
+		case *distinctTableIterator:
+			logToken(path+".distinct-index", it.resourceReservation)
+			for i, token := range it.callbackArgumentReservations {
+				logToken(fmt.Sprintf("%s.distinct-callback[%d]", path, i), token)
+			}
+			if it.pendingEquality != nil {
+				logToken(path+".distinct-equality", it.pendingEquality.pendingReservation)
+			}
+			visit(path+".inner", it.inner)
+		case *streamJoinIterator:
+			logToken(path+".join-build", it.materializedRightReservation)
+			logToken(path+".join-index", it.indexReservation)
+			logToken(path+".join-match", it.matchTrackingReservation)
+			logToken(path+".join-fallback", it.fallbackLeftKeyValuesReservation)
+			logToken(path+".join-output", it.outputReservation)
+			logToken(path+".join-published-output", it.publishedOutputReservation)
+			logToken(path+".join-returned-output", it.returnedOutputReservation)
+			if it.pendingEquality != nil {
+				logToken(path+".join-equality", it.pendingEquality.pendingReservation)
+			}
+			visit(path+".left", it.left)
+		case *deferredTableIterator:
+			visit(path+".deferred", it.inner)
+		}
+	}
+	visit("root", iterator)
+}
+
 // P8-178 verifies budget ownership when Join, Distinct, and streaming Group
 // retain resources across Next calls that use different EvaluationContexts.
 func TestJoinDistinctGroupTransfersRetainedBudgetTransactionally(t *testing.T) {
@@ -42,6 +105,7 @@ func TestJoinDistinctGroupTransfersRetainedBudgetTransactionally(t *testing.T) {
 			region, found, count, foundCount)
 	}
 	firstCharge := firstContext.BytesConsumed()
+	logJoinDistinctGroupReservations(t, "after-first", iterator, firstContext, nil, nil, nil)
 	if firstCharge == 0 {
 		t.Fatal("first EvaluationContext retained no Join/Distinct/Group budget")
 	}
@@ -52,6 +116,7 @@ func TestJoinDistinctGroupTransfersRetainedBudgetTransactionally(t *testing.T) {
 	if _, ok, err := iterator.Next(tooSmall); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("undersized-context Next: ok=%t err=%v, want byte-budget error", ok, err)
 	}
+	logJoinDistinctGroupReservations(t, "after-failed-handoff", iterator, firstContext, nil, tooSmall, nil)
 	if got := firstContext.BytesConsumed(); got != firstCharge {
 		t.Fatalf("original context charge after failed transfer=%d, want unchanged %d", got, firstCharge)
 	}
@@ -71,9 +136,11 @@ func TestJoinDistinctGroupTransfersRetainedBudgetTransactionally(t *testing.T) {
 			region, found, count, foundCount)
 	}
 
+	logJoinDistinctGroupReservations(t, "after-second", iterator, firstContext, retryContext, tooSmall, nil)
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
+	logJoinDistinctGroupReservations(t, "after-close", iterator, firstContext, retryContext, tooSmall, nil)
 	if got := firstContext.BytesConsumed(); got != 0 {
 		t.Fatalf("first context retained %d bytes after Close, want 0", got)
 	}
@@ -110,6 +177,7 @@ func TestJoinDistinctGroupCloseRetriesRefundAfterContextHandoff(t *testing.T) {
 		t.Fatalf("first Next=(%t,%v), want first group", ok, nextErr)
 	}
 	originCharge := origin.BytesConsumed()
+	logJoinDistinctGroupReservations(t, "origin-first", iterator, origin, receiver, nil, nil)
 	if originCharge <= 0 { t.Fatal("origin context retained no pipeline budget") }
 
 	receiver := NewEvaluationContextWithLimits(nil, 100, 1<<20)
@@ -117,6 +185,7 @@ func TestJoinDistinctGroupCloseRetriesRefundAfterContextHandoff(t *testing.T) {
 		t.Fatalf("second Next=(%t,%v), want second group after ownership transfer", ok, nextErr)
 	}
 	receiverCharge := receiver.BytesConsumed()
+	logJoinDistinctGroupReservations(t, "receiver-second", iterator, origin, receiver, nil, nil)
 	if receiverCharge <= 0 {
 		t.Fatal("receiving context retained no budget after cross-context handoff")
 	}
@@ -129,6 +198,7 @@ func TestJoinDistinctGroupCloseRetriesRefundAfterContextHandoff(t *testing.T) {
 	if !receiver.releaseBytes(receiverCharge) {
 		t.Fatal("failed to inject receiver ledger deficit")
 	}
+	logJoinDistinctGroupReservations(t, "before-injected-close", iterator, origin, receiver, nil, nil)
 	firstCloseErr := iterator.Close()
 	if firstCloseErr == nil {
 		t.Fatal("Close unexpectedly succeeded with receiver ledger entries missing")
@@ -139,9 +209,11 @@ func TestJoinDistinctGroupCloseRetriesRefundAfterContextHandoff(t *testing.T) {
 	if err := receiver.consumeBytes(receiverCharge); err != nil {
 		t.Fatalf("restore receiver ledger: %v", err)
 	}
+	logJoinDistinctGroupReservations(t, "after-failed-close", iterator, origin, receiver, nil, nil)
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("Close after receiver ledger repair: %v", err)
 	}
+	logJoinDistinctGroupReservations(t, "after-repaired-close", iterator, origin, receiver, nil, nil)
 	if got := receiver.BytesConsumed(); got != 0 {
 		t.Fatalf("receiver context after cleanup retry=%d, want 0", got)
 	}
@@ -257,6 +329,7 @@ func TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently(t *testin
 		t.Fatalf("first group region=%v found=%t, want North", region, found)
 	}
 	retained := owner.BytesConsumed()
+	logJoinDistinctGroupReservations(t, "leaf-retry-before-close", iterator, owner, nil, nil, nil)
 	if retained <= 0 {
 		t.Fatal("pipeline retained no budget before Close")
 	}
@@ -281,6 +354,7 @@ func TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently(t *testin
 
 	// The leaf can now finish, but the reservation owner must remain reachable
 	// until the aggregate ledger is repaired.
+	logJoinDistinctGroupReservations(t, "leaf-retry-after-first-close", iterator, owner, nil, nil, nil)
 	secondCloseErr := iterator.Close()
 	if secondCloseErr == nil || !errors.Is(secondCloseErr, ErrTableRetainedResourceCleanup) ||
 		strings.Contains(secondCloseErr.Error(), "Join-Distinct-Group leaf cleanup pending") {
@@ -293,9 +367,11 @@ func TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently(t *testin
 	if err := owner.consumeBytes(retained); err != nil {
 		t.Fatalf("restore aggregate ledger: %v", err)
 	}
+	logJoinDistinctGroupReservations(t, "leaf-retry-after-second-close", iterator, owner, nil, nil, nil)
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("third Close after ledger repair=%v", err)
 	}
+	logJoinDistinctGroupReservations(t, "leaf-retry-after-recovery", iterator, owner, nil, nil, nil)
 	if owner.BytesConsumed() != 0 {
 		t.Fatalf("owner bytes after recovery=%d, want 0", owner.BytesConsumed())
 	}
