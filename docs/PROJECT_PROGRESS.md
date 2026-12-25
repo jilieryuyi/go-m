@@ -3156,3 +3156,6 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - [x] 修正回归覆盖：明确首次 transient failure 后 reservation 归当前 retry context，而不是原 owner；后续 retry 再次 transfer，并在 cache cleanup 时只释放最终 owner 的费用。
 - [ ] 本地 Go 专项与全仓非 CI 验证待执行。
 - Status: 静态检查完成；未运行 gofmt/Go 测试。CI 忽略。
+
+
+- P10-3311 补充说明：此前 P10-3310 对 cache 首次比较沿用原 owner 的临时测试修正已被更完整的跨 context transfer 断言取代；当前测试覆盖首次失败后转移至 retry context、下一次 retry 再转移及最终释放。
