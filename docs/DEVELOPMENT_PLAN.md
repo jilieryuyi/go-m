@@ -1,3 +1,13 @@
+### P10-3392 — Keep fused Filter callback reservations with their originating context (2026-12-26)
+
+- [x] Reproduce both current-main failures: comparer retry transfer failure partially moved Filter callback tokens into an undersized context; fallback-growth retry moved callback charges along with Distinct state, contrary to the existing test contract.
+- [x] Trace the order in both fused iterators: callback-token transfer ran before distinct.reserveResource, so a failed multi-token transfer could leave a partial transfer and a successful retry moved callback charges unnecessarily.
+- [x] Remove callback-token transfer from both fused Next entry points. Keep callback reservations owned by the context that admitted each callback; continue transferring only Distinct's retained index/fallback reservation through distinct.reserveResource.
+- [x] Reuse the existing comparer-transfer and fallback-growth retry regressions in their current test files; no new test file or weakened byte expectations.
+- [ ] Run the two focused test groups and the existing fused Distinct budget-transfer/cleanup matrix locally.
+- [ ] Run adjacent callback handoff, Distinct retry/cleanup, and full go test ./... locally. Ignore CI results.
+- Status: 4/6 checkpoints complete (67%). Production correction committed to main; local Go execution and verification remain pending.
+
 ### P10-3369 — Reconcile ProjectDistinct callback reservation compile failure (2026-12-26)
 
 - [x] Re-fetch `runtime/table_iterator.go` from current `main` and inspect the complete `projectDistinctTableIterator` definition, cleanup-state probe, retryability probe, and Close path.
