@@ -632,16 +632,29 @@ func (state *valueEqualityState) finish(equal bool) {
 }
 
 type valueEqualityState struct {
-	pending            []valueEqualityPair
-	cleanupErr         error
-	pendingReservation *retainedByteReservation
-	done               bool
-	equal              bool
-	terminalErr        error
+	pending                  []valueEqualityPair
+	cleanupErr               error
+	pendingReservation       *retainedByteReservation
+	commitListCallbackResult bool
+	done                     bool
+	equal                    bool
+	terminalErr              error
 }
 
 func newValueEqualityState(left, right Value) *valueEqualityState {
-	return &valueEqualityState{pending: []valueEqualityPair{{left: left, right: right}}}
+	return newValueEqualityStateWithListCallbackCommit(left, right, true)
+}
+
+// newValueEqualityStateWithListCallbackCommit lets an owning operator choose
+// whether a list producer that cancels its consumer may publish its callback
+// result. Join fallback retries the same candidate and must re-enter that
+// producer after cancellation; other equality consumers retain the default
+// commit-on-cancellation behavior.
+func newValueEqualityStateWithListCallbackCommit(left, right Value, commit bool) *valueEqualityState {
+	return &valueEqualityState{
+		pending:                  []valueEqualityPair{{left: left, right: right}},
+		commitListCallbackResult: commit,
+	}
 }
 
 // tableReadError keeps transient table cursor failures resumable while making
@@ -1000,7 +1013,13 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				if err := context.consumeRows(1); err != nil {
 					return false, err
 				}
-				value, err := pair.left.listItemWithContextCommitCallbackResult(context, pair.index)
+				var value Value
+				var err error
+				if state.commitListCallbackResult {
+					value, err = pair.left.listItemWithContextCommitCallbackResult(context, pair.index)
+				} else {
+					value, err = pair.left.listItemWithContextMode(context, pair.index, true)
+				}
 				if errors.Is(err, ErrListIndexOutOfRange) && pair.dynamic {
 					pair.leftDone = true
 				} else if err != nil {
@@ -1013,7 +1032,13 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				if err := context.consumeRows(1); err != nil {
 					return false, err
 				}
-				value, err := pair.right.listItemWithContextCommitCallbackResult(context, pair.index)
+				var value Value
+				var err error
+				if state.commitListCallbackResult {
+					value, err = pair.right.listItemWithContextCommitCallbackResult(context, pair.index)
+				} else {
+					value, err = pair.right.listItemWithContextMode(context, pair.index, true)
+				}
 				if errors.Is(err, ErrListIndexOutOfRange) && pair.dynamic {
 					pair.rightDone = true
 				} else if err != nil {
