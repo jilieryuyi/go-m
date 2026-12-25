@@ -1,3 +1,10 @@
+## 2026-12-25 continuation — filter wrapper retained stale pending cleanup diagnostic
+
+- During a broader static audit of `runtime/table_iterator.go`, found a separate production lifecycle defect in `filterTableIterator.Close`: it appended the prior `pendingChildErr` to the result of each new Close attempt. Since `appendTableIteratorCloseError(old, nil)` intentionally preserves `old`, a successful child Close retry could never clear the old pending diagnostic.
+- Fixed by recomputing `pendingChildErr` from the current attempt's callback-argument release error and child Close error via `joinTableIteratorCloseErrors`. Completed child-close diagnostics remain owned by `closeErr`; transient pending errors now clear after successful retry.
+- Existing `runtime/table_iterator_test.go` already exercises this exact wrapper behavior in `TestIteratorWrappersPropagatePendingChildCleanup`, `TestIteratorWrappersRetainAndRetryFailedChildClose`, and nested wrapper retry coverage. No new test file or duplicate test was added.
+- Commit: `d30a857a71932685063cbddf929a71babc17eff8`. Latest main HEAD at this check: `d30a857a71932685063cbddf929a71babc17eff8`.
+- No Go tests or gofmt run in this environment. CI ignored; exact-main local verification remains outstanding.
 ## 2026-12-25 continuation — repeated failures still use pre-fix test/source snapshots
 
 - User's latest report still names `TestStreamJoinRetainsConstructedOutputAcrossPrePublishCancellation` and expects the old fixed Distinct balance `164 + 72`. Neither matches current GitHub `main`: the existing publish retry test now contains `TestStreamJoinDoesNotForceLazyOutputFieldsBeforePublication`, and the reservation assertion reads `iterator.resourceReservation.Bytes()` after the second admission before adding the escaped output charge.
