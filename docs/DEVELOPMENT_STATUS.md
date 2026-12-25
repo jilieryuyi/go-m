@@ -5347,3 +5347,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 
 
 - P10-3418 (2026-12-26): nested validator schema-index ownership now follows retained child handoffs; root schema index remains with creator context. Group handoff accounting now distinguishes creator-context index from second-context output. Commits: `22d336ae`, `115fabdf`, `cf66785a`. Verification pending.
+
+
+## 2026-12-26 — P10-3468 atomic returned-row handoff verification
+
+- Pinned exact pre-documentation main source HEAD: `a256f5f9bd41eaa6222c8cac48ff9fa5888a5663`. The source includes `a0db0459` (public iterator row reservation lifetime) and `50c584de` (atomic returned-row transfer before advance).
+- Static audit: `transferTableIteratorRetainedReservations` includes the validating iterator's returned-row token; a failed transfer returns before releasing it; Close retains a failed returned-row refund for retry.
+- Existing regression is `TestJoinDistinctGroupTransfersRetainedBudgetTransactionally` in `runtime/table_join_distinct_group_budget_transfer_test.go`. It covers failed transfer rollback, fresh-context retry, and cleanup of all contexts. No new test file or production change was made.
+- The latest previously supplied local failure excerpt predates the two handoff commits. No Go command was run against exact HEAD `a256f5f9` in this GitHub editing session; the transfer regression and adjacent Close retry tests remain unverified. CI is ignored and is not used as evidence.
+- Next: run the named transfer regression on exact current main, then the adjacent refund/leaf-close retry cases; if it fails, add owner/stage diagnostics to the existing transfer test file before changing production semantics.
