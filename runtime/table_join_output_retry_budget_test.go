@@ -146,8 +146,8 @@ func TestStreamJoinOutputRetryMovesReservationBetweenContexts(t *testing.T) {
 	if source.nextCalls != 1 {
 		t.Fatalf("left source pulls = %d; want 1", source.nextCalls)
 	}
-	if value, found := row.Field("id"); !found || value.String() != "7" {
-		t.Fatalf("joined id = %v, found=%v; want 7", value, found)
+	if value, found, fieldErr := row.FieldWithContext("id", second); fieldErr != nil || !found || value.String() != "7" {
+		t.Fatalf("joined id = %v, found=%v, err=%v; want 7", value, found, fieldErr)
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatal(err)
