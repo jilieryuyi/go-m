@@ -901,3 +901,14 @@
 - [ ] Run `TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations`, `TestTransferRetainedReservationsKeepsRootIndexAndMovesNestedValidatorIndex`, and `TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches` on exact current main.
 - [ ] Run adjacent ExpandList/ExpandTable, validator handoff, and TransformColumns lifecycle tests, then full `go test ./...`; run gofmt/race/vet where available. Record actual outcomes; CI ignored.
 - Status: 3/5 checkpoints complete (60%). The three supplied accounting discrepancies now have source-level ownership explanations and targeted fixes; none is runtime-verified in this GitHub editing session.
+
+
+### P10-3472 — Reconcile repeated reservation failures with exact local source (2026-12-26)
+
+- [x] Re-fetch remote `main` and pin HEAD `3c4edcb24ba4efc5e2b7f899fe87eef4acb52a0c`.
+- [x] Re-read the three reported regression tests and production paths. Current source has the root-aware walker (`visit(iterator, true)`; only descendants transfer `indexReservation`), public-row `Detach()` on non-owned publication, and both TransformColumns staging-release paths.
+- [x] Confirm the root-index assertion cannot be explained by the current walker: the root validator token is never added to the transfer set. The unchanged reported failure therefore requires checking the local checkout/test binary before another production edit.
+- [ ] Obtain local `git rev-parse HEAD`, `git status --short`, and the exact current source excerpts; synchronize to remote HEAD if needed.
+- [ ] Re-run the three named tests with `-count=1` against that exact checkout. If root-index still fails, capture the actual iterator root passed to the walker; if the other two still fail, add stage-by-stage balance deltas to their existing test files and attribute each 112-byte difference to a concrete token.
+- [ ] Run adjacent ExpandList/ExpandTable, validator handoff, and TransformColumns lifecycle tests, then full `go test ./... -json -timeout=300s`. Record local results only; ignore CI.
+- Status: 4/7 checkpoints complete (57.1%). Source-level corrections are present on remote main; local execution remains unreconciled and the three runtime outcomes are not marked fixed or passing.
