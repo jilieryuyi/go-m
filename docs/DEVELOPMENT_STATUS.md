@@ -4758,3 +4758,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Go tests/gofmt remain unrun through the GitHub editing interface. CI ignored; no pass claimed.
 - P10-3327: 4/6 (67%).
 
+
+## 2026-12-25 continuation — P10-3328 Join EOF Close retry
+
+- Audited the EOF cleanup path and shared child-close ownership helper. A child that reports pending cleanup remains attached after EOF Close fails; an explicit Join.Close retries it, and successful cleanup detaches it so subsequent Close calls do not invoke it again.
+- Added `TestStreamJoinEOFProbeCloseFailureCanBeRetriedExplicitly` and a small retryable EOF child iterator to the existing `runtime/table_join_stream_test.go`. It checks cleanup-only error classification, retained child ownership, successful explicit retry, idempotent repeated Close, and clean EOF afterward.
+- No production change and no new test file.
+- Test commit: `7fd93bb007af25babfb2afb13fd51323f9781a83`.
+- Go tests/gofmt remain unrun through the GitHub editing interface. CI ignored; no pass claimed.
+- P10-3328: 4/6 (67%).
+
