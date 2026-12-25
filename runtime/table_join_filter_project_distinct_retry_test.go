@@ -554,20 +554,28 @@ func p10802JoinDistinctReservationOwners(iterator TableRowIterator) string {
 		case *deferredTableIterator:
 			visit(label+".inner", it.inner)
 		case *filterTableIterator:
-			parts = append(parts, fmt.Sprintf("%s{pendingSourceOwned=%t publishedRowOwned=%t callbackCharged=%t}",
-				label, it.pendingSourceRowOwned, it.publishedRowOwned, it.pendingCallbackArgumentCharged))
+			callbackBytes := reservationBytes(it.pendingCallbackArgumentReservation)
+			for _, reservation := range it.callbackArgumentReservations { callbackBytes += reservationBytes(reservation) }
+			parts = append(parts, fmt.Sprintf("%s{pendingSourceOwned=%t publishedRowOwned=%t callbackCharged=%t callbackArguments=%d}",
+				label, it.pendingSourceRowOwned, it.publishedRowOwned, it.pendingCallbackArgumentCharged, callbackBytes))
 			visit(label+".inner", it.inner)
 		case *fusedFilterTableIterator:
-			parts = append(parts, fmt.Sprintf("%s{pendingSourceOwned=%t publishedRowOwned=%t pending=%t}", label,
-				it.pendingSourceRowOwned, it.publishedRowOwned, it.hasPendingRow))
+			callbackBytes := int64(0)
+			for _, reservation := range it.callbackArgumentReservations { callbackBytes += reservationBytes(reservation) }
+			parts = append(parts, fmt.Sprintf("%s{pendingSourceOwned=%t publishedRowOwned=%t pending=%t callbackArguments=%d}", label,
+				it.pendingSourceRowOwned, it.publishedRowOwned, it.hasPendingRow, callbackBytes))
 			visit(label+".inner", it.inner)
 		case *projectFilterTableIterator:
-			parts = append(parts, fmt.Sprintf("%s{pendingSourceOwned=%t publishedRowOwned=%t pending=%t}", label,
-				it.pendingSourceRowOwned, it.publishedRowOwned, it.hasPendingRow))
+			callbackBytes := int64(0)
+			for _, reservation := range it.callbackArgumentReservations { callbackBytes += reservationBytes(reservation) }
+			parts = append(parts, fmt.Sprintf("%s{pendingSourceOwned=%t publishedRowOwned=%t pending=%t callbackArguments=%d}", label,
+				it.pendingSourceRowOwned, it.publishedRowOwned, it.hasPendingRow, callbackBytes))
 			visit(label+".inner", it.inner)
 		case *filterProjectTableIterator:
-			parts = append(parts, fmt.Sprintf("%s{pendingSourceOwned=%t publishedRowOwned=%t pending=%t}", label,
-				it.pendingSourceRowOwned, it.publishedRowOwned, it.hasPendingRow))
+			callbackBytes := int64(0)
+			for _, reservation := range it.callbackArgumentReservations { callbackBytes += reservationBytes(reservation) }
+			parts = append(parts, fmt.Sprintf("%s{pendingSourceOwned=%t publishedRowOwned=%t pending=%t callbackArguments=%d}", label,
+				it.pendingSourceRowOwned, it.publishedRowOwned, it.hasPendingRow, callbackBytes))
 			visit(label+".inner", it.inner)
 		case *transformTableIterator:
 			parts = append(parts, fmt.Sprintf("%s{label=%q pendingSourceOwned=%t pendingReleaseErr=%v pending=%t workingSet=%t}",
@@ -666,14 +674,19 @@ func p10802JoinDistinctReservationSnapshots(iterator TableRowIterator) []p10802J
 		case *deferredTableIterator:
 			visit(label+".inner", it.inner)
 		case *filterTableIterator:
+			add(label+".pendingCallbackArgument", it.pendingCallbackArgumentReservation)
+			for i, reservation := range it.callbackArgumentReservations { add(fmt.Sprintf("%s.callbackArgument[%d]", label, i), reservation) }
 			visit(label+".inner", it.inner)
 		case *fusedFilterTableIterator:
+			for i, reservation := range it.callbackArgumentReservations { add(fmt.Sprintf("%s.callbackArgument[%d]", label, i), reservation) }
 			visit(label+".inner", it.inner)
 		case *projectFilterTableIterator:
 			if it.workingSet != nil { add(label+".workingSet", it.workingSet.reservation) }
+			for i, reservation := range it.callbackArgumentReservations { add(fmt.Sprintf("%s.callbackArgument[%d]", label, i), reservation) }
 			visit(label+".inner", it.inner)
 		case *filterProjectTableIterator:
 			if it.workingSet != nil { add(label+".workingSet", it.workingSet.reservation) }
+			for i, reservation := range it.callbackArgumentReservations { add(fmt.Sprintf("%s.callbackArgument[%d]", label, i), reservation) }
 			visit(label+".inner", it.inner)
 		case *transformTableIterator:
 			if it.workingSet != nil { add(label+".workingSet", it.workingSet.reservation) }
