@@ -536,3 +536,5 @@
 - [ ] Run Runtime and full `go test ./... -json -timeout=300s`; Go execution and gofmt remain unavailable in this GitHub-only environment. Ignore CI.
 - Status: 4/6 checkpoints complete (67%); code and regression committed, runtime verification pending.
 
+
+- [x] Narrow producer retention after reviewing thunk lifetime: `NewThunk` no longer retains every evaluator. `lazyRecordValue` opts its field thunks into `enableFreshReplay`, so ordinary transient thunks still release their closures after `Force`. Follow-up commits: `6faced5c458940451204480a6fd51181a511ae33`, `5f475c478d26383af3141c1f7dd0fe1a34af7f66`.
