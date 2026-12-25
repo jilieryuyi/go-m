@@ -3167,3 +3167,12 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - [x] 新增回归断言：已取消的 comparison context 不接管 retained cache reservation，不推进 equality/cache 状态；健康 retry 才执行 handoff。
 - [ ] 本地 Go 专项、Join runtime 回归和全仓非 CI 验证待执行。
 - Status: 静态审查及测试编写完成；未执行 gofmt/Go 测试。CI 忽略。
+
+
+### P10-3313 — Join pipeline / statistics CAS / lazy output regressions（2026-12-25）
+
+- [x] Sort+Distinct 测试改用 `Value.Text()` 比较实际文本，避免把调试格式的引号当作值内容。
+- [x] CAS 并发测试移除只改总行数、不更新 key-frequency 的无效 statistics 构造；多个并发者竞争发布同一有效快照。
+- [x] Join lazy output 测试改为先成功取得输出行，再对 payload 字段触发瞬时错误并在同一行重试。
+- [ ] 本地运行 3 个专项用例、Join runtime 回归和全仓非 CI 测试。
+- Status: 静态修改完成；未执行 gofmt/Go 测试。CI 忽略。
