@@ -1,3 +1,11 @@
+### P10-3341 — 运行测试前的 Main 同步与源码指纹核验（2026-12-25）
+
+- [x] 对照本轮失败日志中的旧测试名与远端 `main`：`TestStreamJoinRetainsConstructedOutputAcrossPrePublishCancellation` 已被替换为 lazy-output 契约测试。
+- [x] 核对 Distinct 断言：远端已改为比较 admission 后的 index reservation + escaped output，不再使用旧的 `164 + 72` 固定预期。
+- [x] 核对 Combine：远端 `Close` 已重试 child cleanup、重算 aggregate，并在成功后清除 `closedResultErr`；远端回归测试仍在既有生命周期测试文件中。
+- [ ] 收集本地 `HEAD`、`origin/main`、`git status --short --branch` 和三个文件的本地 SHA/关键函数，确认工作树实际包含上述修复。
+- [ ] 在确认同步后重跑三个最新测试名及 Runtime 回归；不得将旧测试结果视为新代码回归。
+- Status: 3/5 checkpoints complete (60%); 当前证据显示用户测试基于旧版文件，远端代码不再复现这些旧断言；Go 测试未执行。
 ### P10-3340 — Distinct 跨 Context 测试计入新增 Hash Key Entry（2026-12-25）
 
 - [x] 对照 Distinct.accept：第二个唯一键会在转移既有 index reservation 后，再为新 key entry 增加保留预算。
@@ -22,7 +30,7 @@
 ### P10-3337 — 重复 unused context 编译报告的工作树同步门禁（2026-12-25）
 
 - [x] 对照用户再次提供的编译错误与 GitHub `main` 当前文件，确认 `runtime/table_join_stream_test.go` import block 不包含 `context`。
-- [x] 重新核对当前远端文件：`runtime/table_join_stream_test.go` import block 不包含 `context`；`main` 当前 HEAD 为 `f8d3af3c2d2ddad501bca0cd82882d104a0dc6d8`；本轮代码/测试修复记录见下方 P10-3338 至 P10-3340。此前记录的 `2e495c58...` / `e132fe01...` 已过期，不能作为当前同步基准。
+- [x] 重新核对当前远端文件：`runtime/table_join_stream_test.go` import block 不包含 `context`；`main` 代码修复基线为 `f8d3af3c2d2ddad501bca0cd82882d104a0dc6d8`；随后文档提交推进至 `55466d0f3fa8fe75488edd9abeff9791dd34458b`。此前记录的 `2e495c58...` / `e132fe01...` 已过期，不能作为当前同步基准。
 - [ ] 取得用户本地 `HEAD`、`origin/main`、工作区状态及本地文件前 10 行，确认是否同步到修复提交。
 - [ ] 在完全同步的工作树上重跑 StreamJoin 专项和全仓测试，再依据新结果继续修复；CI 结果忽略。
 - Status: 2/4 checkpoints complete (50%); 远端源码已确认无该 import，重复错误尚未在当前 main 上复现；Go tests 未执行。
