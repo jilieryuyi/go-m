@@ -8620,7 +8620,8 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [x] 两种融合迭代器改用 `invokeTableIteratorNextOwned`，在拒绝行或投影完成后、Distinct 接收输出前调用 `releaseOwnedTableIteratorRow`；退款失败时保留 pending row/projection 状态供重试。
 - [x] 对拒绝行的 source-row 退款失败补充 pending filter decision，避免 retry 时因 predicate cursor 已前进而把原本拒绝的行误当作通过。
 - [x] `DistinctLazy` 的四条工厂分支改用 `deferredTableIterator` 延迟调用子表 `Iterate`，并转发 owned-row 与 transient-cache 操作；关闭未启动的迭代器不再打开 source factory。
-- [x] 修改范围仅限既有 `runtime/table_pipeline_fusion.go`、`runtime/table_iterator.go`，复用既有 `runtime/table_join_filter_project_distinct_retry_test.go` 覆盖的显式 Close 预算归零、Close error 和 pre-Next Close 场景；未新增测试文件。
-- [ ] 在同步最新 main 的 Go 工作树运行本轮三个失败用例，确认 source factory 调用次数、Close 错误传播与预算归零。
+- [x] 修改范围复用既有 `runtime/table_pipeline_fusion.go`、`runtime/table_iterator.go` 与 `runtime/table_join_stream.go`，复用既有 `runtime/table_join_filter_project_distinct_retry_test.go` 覆盖的显式 Close 预算归零、Close error 和 pre-Next Close 场景；未新增测试文件。
+- [x] 补齐 Join probe 输入行所有权：普通 JoinKind 使用 owned Next 读取左侧 probe 行，保留 reservation 至候选扫描完成后的下一次推进或 Close；新一轮 probe 前先退款，失败时不推进 source。
+- [ ] 在同步最新 main 的 Go 工作树运行本轮三个失败用例，确认 source factory 调用次数、Join probe reservation 归还、Close 错误传播与预算归零。
 - [ ] 运行 Filter/Project/Distinct 融合顺序、Join 组合与 Close retry 邻近测试，再运行 Runtime 与全仓非 CI Go 测试并检查 gofmt；忽略 CI。
-- Status: 5/7 checkpoints complete (71%); 生产代码修复与静态核对已提交，Go 编译/测试/gofmt 尚未执行，不能宣称运行时通过。
+- Status: 6/8 checkpoints complete (75%); 生产代码修复与静态核对已提交，Go 编译/测试/gofmt 尚未执行，不能宣称运行时通过。
