@@ -204,22 +204,19 @@ func TestStreamJoinRetriesProbeRowAfterCancellationWithoutRefetch(t *testing.T) 
 	}
 }
 
-func TestStreamJoinRetriesAcrossProbeKeyAndPendingOutputCancellations(t *testing.T) {
-	firstHost, cancelFirst := context.WithCancel(context.Background())
-	defer cancelFirst()
-	secondHost, cancelSecond := context.WithCancel(context.Background())
-	defer cancelSecond()
+func TestStreamJoinRetriesProbeKeyCancellationAndPreservesLazyOutput(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
 
 	var keyCalls, payloadCalls int
 	leftRow := lazyRecordValue([]LazyRecordField{
 		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 			keyCalls++
-			cancelFirst()
+			cancel()
 			return NumberFromInt64(23), nil
 		})},
 		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 			payloadCalls++
-			cancelSecond()
 			return TextValue("retained"), nil
 		})},
 	})
@@ -241,8 +238,7 @@ func TestStreamJoinRetriesAcrossProbeKeyAndPendingOutputCancellations(t *testing
 		hashable:    true,
 	}
 
-	firstCtx := NewEvaluationContextWithContext(firstHost)
-	if _, ok, got := iterator.Next(firstCtx); ok || !errors.Is(got, context.Canceled) {
+	if _, ok, got := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(got, context.Canceled) {
 		t.Fatalf("probe-key cancellation = (ok=%t, err=%v), want cancellation", ok, got)
 	}
 	if !iterator.haveLeft || !iterator.leftKeyPending || iterator.candidateIndex != 0 {
@@ -250,37 +246,29 @@ func TestStreamJoinRetriesAcrossProbeKeyAndPendingOutputCancellations(t *testing
 			iterator.haveLeft, iterator.leftKeyPending, iterator.candidateIndex)
 	}
 
-	secondCtx := NewEvaluationContextWithContext(secondHost)
-	if _, ok, got := iterator.Next(secondCtx); ok || !errors.Is(got, context.Canceled) {
-		t.Fatalf("pending-output cancellation = (ok=%t, err=%v), want cancellation", ok, got)
-	}
-	if !iterator.haveLeft || !iterator.hasPendingOutput || iterator.candidateIndex != 0 {
-		t.Fatalf("checkpoint after output cancellation: haveLeft=%t pending=%t candidate=%d",
-			iterator.haveLeft, iterator.hasPendingOutput, iterator.candidateIndex)
-	}
-	if keyCalls != 1 || payloadCalls != 1 || source.nextCalls != 1 {
-		t.Fatalf("evaluations/pulls after two canceled turns: key=%d payload=%d pulls=%d, want 1/1/1",
-			keyCalls, payloadCalls, source.nextCalls)
-	}
-
-	thirdCtx := NewEvaluationContext()
-	row, ok, got := iterator.Next(thirdCtx)
+	// Join deliberately preserves lazy payload thunks in its output. The
+	// payload callback must not run while constructing/publishing the joined
+	// row; only the key dependency is evaluated by the Join itself.
+	ctx := NewEvaluationContext()
+	row, ok, got := iterator.Next(ctx)
 	if got != nil || !ok {
 		t.Fatalf("healthy retry = (ok=%t, err=%v), want retained joined row", ok, got)
 	}
-	for name, want := range map[string]string{"id": "23", "payload": `"retained"`} {
-		value, found, fieldErr := row.FieldWithContext(name, thirdCtx)
-		if fieldErr != nil || !found || value.String() != want {
-			t.Fatalf("joined %s = (%v, found=%t, err=%v), want %q", name, value, found, fieldErr, want)
-		}
-	}
-	if keyCalls != 1 || payloadCalls != 1 || source.nextCalls != 1 {
-		t.Fatalf("successful retry repeated work: key=%d payload=%d pulls=%d, want 1/1/1",
+	if keyCalls != 1 || payloadCalls != 0 || source.nextCalls != 1 {
+		t.Fatalf("evaluations/pulls before payload access: key=%d payload=%d pulls=%d, want 1/0/1",
 			keyCalls, payloadCalls, source.nextCalls)
 	}
 	if iterator.candidateIndex != 1 || !iterator.matched {
-		t.Fatalf("successful output state: candidate=%d matched=%t, want 1/true",
-			iterator.candidateIndex, iterator.matched)
+		t.Fatalf("successful output state: candidate=%d matched=%t, want 1/true", iterator.candidateIndex, iterator.matched)
+	}
+	value, found, fieldErr := row.FieldWithContext("payload", ctx)
+	if fieldErr != nil || !found || value.String() != `"retained"` || payloadCalls != 1 {
+		t.Fatalf("lazy payload=(%v, found=%t, err=%v), calls=%d; want retained/1",
+			value, found, fieldErr, payloadCalls)
+	}
+	if keyCalls != 1 || payloadCalls != 1 || source.nextCalls != 1 {
+		t.Fatalf("payload access repeated Join work: key=%d payload=%d pulls=%d, want 1/1/1",
+			keyCalls, payloadCalls, source.nextCalls)
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
