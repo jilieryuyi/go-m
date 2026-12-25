@@ -105,6 +105,11 @@ type filterProjectDistinctTableIterator struct {
 	hasPendingKeep          bool
 }
 
+// tableRowsAlreadyNormalized reports that Filter→Project→Distinct emits rows
+// from its already schema-validated projected source.
+func (it *filterProjectDistinctTableIterator) tableRowsAlreadyNormalized() {}
+
+
 func (it *filterProjectDistinctTableIterator) addOperator(name string, delta TableOperatorStats) {
 	if it.stats != nil {
 		it.stats.addOperatorAtNode(name, it.nodeIDs[name], delta)
