@@ -2300,7 +2300,7 @@ func (t *Table) materializeWithReservationAndStats(context *EvaluationContext, m
 		if maxRows > 0 && len(rows) >= maxRows {
 			return nil, reservation, statsSnapshot, ErrTableMaterializationLimit
 		}
-		row, ok, err := invokeTableIteratorNext(iterator, context)
+		row, ok, err := invokeTableIteratorNextOwned(iterator, context)
 		if err != nil {
 			return nil, reservation, statsSnapshot, err
 		}
@@ -2311,6 +2311,13 @@ func (t *Table) materializeWithReservationAndStats(context *EvaluationContext, m
 			return nil, reservation, statsSnapshot, fmt.Errorf("Table.Materialize row %d result slot: %w", len(rows), err)
 		}
 		rows = append(rows, row)
+		// Materialization now owns an independent snapshot slot for this row.
+		// Release the source iterator's published-row reservation immediately;
+		// ordinary Next would detach that charge into the evaluation context,
+		// leaving an unowned retained-byte balance after the source is closed.
+		if err := releaseOwnedTableIteratorRow(iterator); err != nil {
+			return nil, reservation, statsSnapshot, fmt.Errorf("Table.Materialize row %d source reservation release: %w", len(rows)-1, err)
+		}
 	}
 	materialized := &Table{
 		columns:      columns,
