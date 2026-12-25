@@ -3749,3 +3749,12 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - TransformColumns' 648-byte observation is 520 bytes of normalized output plus the 128-byte outer validator schema index that legitimately remains owned until EOF. The test now asserts both charges while the iterator is open and 520 bytes after EOF releases the index; it no longer mislabels the live index as an output leak.
 - Commits: `1a0e0843` (equality traversal), `3116fc4c` (equality regression), `8277415c` (TransformColumns accounting).
 - P10-3417: 4/5. No gofmt or Go tests executed; focused and full verification pending.
+
+
+## 2026-12-26 — P10-3418 nested validator ownership
+
+- New failing Join→Filter/Project/Distinct diagnostics identified a nested validating child with 192/128-byte schema-index reservations left in the original context. The walker previously excluded all validator indexes. It now excludes only the root validator index (which remains with its creating context) and transfers nested validator indexes as part of the retained child checkpoint.
+- Extended `TestTransferRetainedReservationsKeepsValidatorIndexOwner` into a root-versus-nested ownership regression: root index stays at source; nested index, pending row and callback token move together.
+- Corrected `TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts`: the outer validator's schema index is created under the first context and must be released there at EOF, not subtracted from the second context's published output. The second context retains its complete 88-byte output charge.
+- Commits: `22d336ae` (nested validator transfer), `115fabdf` (ownership regression), `cf66785a` (Group accounting).
+- P10-3418: 4/5. Go tests/gofmt not executed; verification pending.
