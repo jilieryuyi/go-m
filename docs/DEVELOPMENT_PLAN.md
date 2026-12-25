@@ -89,3 +89,14 @@
 - [ ] Run `TestStreamJoinRetriesAllFinalTailReservationRefundsIndependently` and verify independent cleanup retries preserve the published output.
 - [ ] Run `TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume` plus adjacent fused retry tests, then full `go test ./...`. Ignore CI.
 - Status: 3/5 checkpoints complete (60%). Production and focused test-calibration fixes are committed; local Go execution remains pending.
+
+
+### P10-3403 — Verify partial Join owner handoff and reconcile reported test snapshot (2026-12-26)
+
+- [x] Add a regression in the existing right-tail lifecycle test file for three independent Join reservation owners.
+- [x] Force the first handoff to fail after the build token has moved, then retry into a larger destination and assert all bytes and token owners reconcile without loss or double charge.
+- [x] Reconcile the supplied failure locations against current `main`: the final-tail fixture sets `leftDone: true`, and current Join Next explicitly skips active-state transfer when `leftDone`; the reported transfer error therefore does not match the current source snapshot.
+- [x] Recheck the fused projection test's current measured-budget helpers and retry-limit derivation; preserve the measured callback-token approach rather than restoring architecture-size estimates.
+- [ ] Synchronize the local checkout to current `main` and rerun both supplied regressions to determine whether the 272-failure report is from a stale worktree or an additional uncommitted local change.
+- [ ] Run adjacent Join transfer, final-tail cleanup, fused projection retry, and full `go test ./...`. Ignore CI.
+- Status: 4/6 checkpoints complete (66.7%). Added a targeted partial-handoff retry regression; execution and local/main reconciliation remain pending.
