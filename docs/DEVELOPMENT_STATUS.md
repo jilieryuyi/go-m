@@ -5548,3 +5548,10 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Added a repeated cleanup call after all tokens have been released to verify empty-slice cleanup is idempotent.
 - Commit: `66fde50b7f6a8099fc29fc0e1e8880cb4fbc9b86` (`test(runtime): cover nil callback reservations and empty retry`).
 - Validation remains remote source review only; gofmt and Go tests have not run locally. CI ignored; no pass claimed.
+
+## 2026-12-26 — P10-3485 owned output-row release follow-up
+
+- Re-audited `runtime/table_join_distinct_filter_group_resume_test.go` against the iterator ownership contract. The cancellation-resume loop still called public `Next`, and the budget-transfer retry loop accumulated owned output rows without releasing their reservations before asserting all contexts returned to zero.
+- Changed both loops to consume through `invokeTableIteratorNextOwned` and call `releaseOwnedTableIteratorRow` immediately after retaining each row for value assertions. This makes the zero-budget assertion measure pipeline-retained resources rather than caller-owned result rows.
+- Commit: `2f5bf4e673f2aec62e079eec6b99fd14190ebe70` (`test(runtime): release owned Join Group output rows`).
+- Validation: remote source review only; no local `gofmt` or Go tests run. CI ignored; no pass claimed.
