@@ -13,8 +13,9 @@
 - [x] When a parent requests an owned Join row, retain the provisional output reservation as `publishedOutputReservation` instead of detaching it into the evaluation context.
 - [x] Implement `releasePublishedRowReservation` and include the published token in cleanup-pending checks and Join Close cleanup.
 - [x] Route all six Join output publication sites through the ownership-aware commit.
-- [ ] Run the three supplied 592-byte regressions and adjacent owned-row / Join lifecycle tests locally; then run `go test ./... -json -timeout=300s`. Ignore CI results.
-- Status: 4/5 checkpoints complete (80%); production fix committed, local gofmt and Go verification pending.
+- [x] Add `TestStreamJoinOwnedOutputReservationIsReleasedByParent` to the existing `runtime/table_join_filter_project_distinct_retry_test.go`, checking that parent release refunds the owned Join output charge and Close refunds all remaining Join state.
+- [ ] Run the new ownership regression, the three supplied 592-byte regressions, and adjacent owned-row / Join lifecycle tests locally; then run `go test ./... -json -timeout=300s`. Ignore CI results.
+- Status: 5/6 checkpoints complete (83%); production fix and focused regression committed, local gofmt and Go verification pending.
 
 ### P10-3361 follow-up — Materialize source-row ownership (verification pending)
 
