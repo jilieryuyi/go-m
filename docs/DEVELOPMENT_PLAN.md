@@ -9050,12 +9050,21 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - Status: 3/5 checkpoints complete (60%). The 384-byte leak remains unresolved; P10-3386's proposed global refund was invalidated and reverted. No test result is claimed.
 
 
-### P10-3388 — Scope fused Filter predicate argument reservations (2026-12-26)
+### P10-3388 — Rejected scoped refund hypothesis for fused predicates (2026-12-26)
 
-- [x] Trace the retained callback charge to `reserveCallbackArgumentBytes`: the generic Table iterator callback helper intentionally retains its one-`Value` tuple charge, matching the ordinary `SelectRowsLazy` budget contract.
-- [x] Identify the missing ownership distinction: the two fused Filter→Project→Distinct / Project→Filter→Distinct iterators own per-row working state but were calling the retaining helper instead of a scoped callback entry.
-- [x] Add `invokeTableIteratorCallbackWithEntryScoped`, preserving callback cancellation-commit and panic/error behavior while refunding exactly its temporary argument slot after invocation; retain the existing helper unchanged for ordinary iterators.
-- [x] Route both fused Filter predicate call sites through the scoped entry and add a focused success/error/panic lifecycle test in the existing `table_callback_budget_test.go`.
-- [ ] Run the three reported Join→Filter→Project→Distinct EOF/Close regressions and verify that the 384-byte residual is gone; run ordinary `SelectRowsLazy` budget tests to confirm retained-charge behavior is unchanged.
-- [ ] Run adjacent fused pipeline, callback cancellation/retry, Join/Distinct cleanup tests and the full Go suite locally. Do not infer success from GitHub CI.
-- Status: 4/6 checkpoints complete (67%). The ownership-specific production fix and focused regression test are committed on `main`; local test verification remains pending.
+- [x] Prototype a scoped callback-argument refund limited to the two fused Filter→Project→Distinct / Project→Filter→Distinct predicate call sites.
+- [x] Re-check the existing `TestFusedDistinctBudgetTransferFailureAndCleanupMatrix`: it explicitly requires fused predicate argument charges to remain after callback return and to remain charged after `Close`; the scoped refund therefore violates the established budget contract.
+- [x] Revert the scoped helper, both fused call-site changes, and the temporary lifecycle test. Keep the generic callback helper's retained-charge semantics unchanged.
+- [ ] Continue tracing the exact 384-byte residual in Join→Filter→Project→Distinct; do not attribute it to the fused predicate slot without a measured byte ledger and owner.
+- Status: hypothesis rejected (3/3 investigation checkpoints complete). No production fix or passing test is claimed.
+
+
+### P10-3389 — Attribute the 384-byte Join→Filter→Project→Distinct residue (2026-12-26)
+
+- [x] Confirm the three failing tests share the same 384-byte balance while all currently reported schema, row, Join, and Distinct reservation owners reach zero.
+- [x] Confirm the generic Table callback argument charge is intentionally retained, and the fused Distinct budget-transfer matrix explicitly checks that retained callback bytes survive `Close`; do not use immediate callback refunds as a cleanup workaround.
+- [ ] Build a stage-by-stage byte ledger for the exact reported pipeline: after Join row acquisition, after Filter predicate, after Project materialization, after Distinct acceptance, after first output publication, and after EOF/Close. Attribute every delta to an owner or callback boundary.
+- [ ] Extend the existing `table_join_filter_project_distinct_retry_test.go` regression to expose the retained balance by stage and test context handoff/retry without changing expected callback-budget semantics.
+- [ ] Implement owner-backed transfer/release only after identifying the exact unowned reservation; cover successful output, EOF, explicit Close, failed Close, and context switch.
+- [ ] Run the focused Join→Filter→Project→Distinct and fused Distinct budget matrix tests, then adjacent cleanup/retry tests and full `go test ./...` locally. Ignore CI results.
+- Status: 2/5 checkpoints complete (40%). The 384-byte owner is still unidentified; the prior scoped-refund hypothesis has been explicitly rejected.
