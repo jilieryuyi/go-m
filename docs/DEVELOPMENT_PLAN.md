@@ -597,3 +597,12 @@
 - [ ] Run focused Runtime and full Go tests in a Go-capable environment; unavailable here. Ignore CI.
 - Status: 5/7 checkpoints complete (71%); probe-cache production fix and diagnostics committed, nested Close verification pending.
 
+
+
+### P10-3444 — Restore Runtime test compilation for indexed thunk replay (2026-12-26)
+
+- [x] Fix `TestLazyRecordIndexedFreshFieldReplayAfterOrdinaryForce`: `Value.Number()` returns `*big.Rat`, so compare the exact rational value with `RatString()` rather than an integer literal.
+- [x] Normalize the standard-library import order in `runtime/table_join_key_extraction_test.go` after adding the retry-state diagnostics.
+- [ ] Re-run `go test ./... -json -timeout=300s` to expose the next runtime failures; Go execution is unavailable in this environment. Ignore CI.
+- Status: 2/3 checkpoints complete (67%); compile-time type mismatch corrected, verification pending.
+
