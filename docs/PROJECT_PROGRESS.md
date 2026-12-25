@@ -3185,3 +3185,12 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - [x] 验证 probe source 不重复关闭，成功后 Join 不再报告 pending cleanup。
 - [ ] 本地执行组合专项、Join Close / reservation cleanup 邻近专项及全仓非 CI 测试。
 - Status: 测试代码与计划记录已提交；未执行 gofmt/Go 测试。CI 忽略。
+
+
+### P10-3315 — Join 已发布输出预算所有权边界（2026-12-25）
+
+- [x] 静态核对 output reservation 的 reserve/transfer/detach/Close 退款边界，未发现确定的生产代码缺陷。
+- [x] 新增回归：输出预算由原 context 转移至 retry context，发布后 Join relinquish reservation owner；Close 不退款消费者仍持有的输出预算。
+- [ ] 本地运行新专项及 Join output reservation、lazy output、取消重试、Close cleanup 邻近回归。
+- [ ] 执行 runtime 与全仓非 CI Go 测试、gofmt。
+- Status: 测试与文档已提交；未执行本地 Go 测试/gofmt，运行时验收待本地完成。CI 忽略。
