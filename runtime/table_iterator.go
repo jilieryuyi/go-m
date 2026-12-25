@@ -220,16 +220,14 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			if it.workingSet != nil { add(it.workingSet.reservation) }
 			visit(it.inner)
 		case *filterThenProjectDistinctTableIterator:
+			// Distinct index/equality state follows the iterator. Callback
+			// argument tuples stay charged to the contexts that invoked them.
 			add(it.distinct.resourceReservation)
 			if it.distinct.pendingEquality != nil { add(it.distinct.pendingEquality.pendingReservation) }
-			addAll(it.distinct.callbackArgumentReservations)
-			addAll(it.callbackArgumentReservations)
 			visit(it.inner)
 		case *filterProjectDistinctTableIterator:
 			add(it.distinct.resourceReservation)
 			if it.distinct.pendingEquality != nil { add(it.distinct.pendingEquality.pendingReservation) }
-			addAll(it.distinct.callbackArgumentReservations)
-			addAll(it.callbackArgumentReservations)
 			visit(it.inner)
 		case *projectDistinctTableIterator:
 			add(it.distinct.resourceReservation)
