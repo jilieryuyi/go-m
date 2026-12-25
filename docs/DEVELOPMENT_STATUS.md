@@ -1,3 +1,11 @@
+## 2026-12-26 repeated fused Filter compile report reconciliation
+
+- User repeated the package compile error for `fusedFilterTableIterator.pendingSourceRowOwned`.
+- Re-fetched the exact current `main` version of `runtime/table_iterator.go` (blob SHA `acf4b908ed0f3be16016d3e8bbb7afed29a0d8fb`). The `fusedFilterTableIterator` declaration at the current main source explicitly contains both `pendingSourceRowOwned bool` and `publishedRowOwned bool`; the same file contains the corresponding `nextOwned` implementation and all field references.
+- The ownership-protocol commit `751f41b728d97b8dde81bfe9c44b8ce6bd19c459` is present in current-main history. Therefore the supplied compile output does not correspond to the currently fetched main file; likely the tested checkout is behind or has a divergent local copy. This is a source reconciliation finding, not a claim that the user's local build passes.
+- No code change was made because the field is already present in the exact current-main struct; adding a duplicate declaration would break compilation. Next verification must first ensure the local checkout includes commit `751f41b728d97b8dde81bfe9c44b8ce6bd19c459` (or later current-main commit), then rerun package compilation.
+- Local Go execution unavailable here; CI ignored.
+
 ## 2026-12-26 fused Filter ownership checkpoint follow-up
 
 - Extended fused Filter cleanup-pending detection to include both pending source ownership and a published row whose release responsibility has been handed to its parent.
