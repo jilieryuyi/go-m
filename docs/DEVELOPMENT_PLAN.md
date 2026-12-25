@@ -1,3 +1,10 @@
+### P10-3362 second follow-up — Eliminate nested closures in ownership regression
+
+- [x] Re-fetch the exact latest `main` test file; confirm the reported line 10543 was the closing brace of a valid local assertion closure in the current source.
+- [x] Move the shared assertion into a top-level helper and remove local function variables and `t.Run` closures from the regression test.
+- [ ] Run gofmt and compile/runtime tests locally.
+- Status: source simplification committed; no Go execution available in this session; verification pending.
+
 ### P10-3362 follow-up — Simplify regression test syntax
 
 - [x] Re-check the committed test source after the repeated parser report.
