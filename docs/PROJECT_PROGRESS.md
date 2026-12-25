@@ -3386,3 +3386,12 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - [ ] Run the new completed-close regression and both existing EOF retry regressions.
 - [ ] Run Join stream/reservation suites, then full non-CI Go tests and gofmt. CI ignored.
 - Status: source fix and regression committed; tests and gofmt not executed. P10-3334: 2/5 (40%).
+
+
+### P10-3334 follow-up — Join EOF/tail ownership audit
+
+- Re-read the current-main `streamJoinIterator` transitions from probe EOF through right-tail emission and terminal Close. Confirmed the implementation keeps retryable child cleanup attached, caches completed child-close diagnostics, and preserves independently owned build snapshot, match bitmap, index, key-cache, and provisional output reservations until their respective release succeeds.
+- Reviewed the final right-tail commit boundary: the build snapshot and match bitmap are dropped when the last tail row is committed; failed refunds remain represented by their reservation owners and are retried by the subsequent cleanup path. No additional production change was justified by static evidence.
+- Existing tests already cover final-tail eager release, simultaneous and staged refund failures, and multi-context index-admission retry in `runtime/table_join_reservation_test.go`. EOF close retry and completed-close diagnostic replay remain grouped in `runtime/table_join_stream_test.go`; no new test file added.
+- Local Go tests and gofmt are unavailable through the GitHub editing interface and remain explicitly pending. CI ignored; no test pass is claimed.
+- P10-3334 remains 2/5 (40%) until focused regressions execute. Next action: obtain exact-main focused test output and triage any remaining failing cases individually rather than making speculative lifecycle changes.
