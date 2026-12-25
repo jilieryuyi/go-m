@@ -63,34 +63,39 @@ func TestJoinStatisticsCatalogConcurrentCASAllowsExactlyOnePublisher(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	initial := deltaFixture()
+	// Use the smallest canonical, self-consistent snapshot so this test isolates
+	// revision CAS behavior rather than the more complex delta fixture contract.
+	initial := catalogFixtureStatistics("events", "A", 3)
+	if err := ValidateTableJoinStatistics(initial); err != nil {
+		t.Fatalf("CAS fixture is invalid: %v", err)
+	}
 	revision, err := catalog.Publish("events", 10, initial)
 	if err != nil {
 		t.Fatal(err)
 	}
 	const publishers = 24
 	var successes atomic.Int32
-	var failures atomic.Int32
 	var wait sync.WaitGroup
+	publicationErrors := make(chan error, publishers)
 	wait.Add(publishers)
 	for i := 0; i < publishers; i++ {
-		go func(i int) {
+		go func() {
 			defer wait.Done()
-			statistics := cloneTableJoinStatistics(initial)
-			statistics.Relation.Name = "events"
+			statistics := catalogFixtureStatistics("events", "A", 3)
 			_, published, publishErr := catalog.PublishIfRevision("events", revision, 11, statistics)
 			if publishErr != nil {
-				failures.Add(1)
+				publicationErrors <- publishErr
 				return
 			}
 			if published {
 				successes.Add(1)
 			}
-		}(i)
+		}()
 	}
 	wait.Wait()
-	if failures.Load() != 0 {
-		t.Fatalf("unexpected publication errors: %d", failures.Load())
+	close(publicationErrors)
+	for publishErr := range publicationErrors {
+		t.Errorf("unexpected publication error: %v", publishErr)
 	}
 	if successes.Load() != 1 {
 		t.Fatalf("successful CAS publishers = %d, want exactly 1", successes.Load())
@@ -103,7 +108,6 @@ func TestJoinStatisticsCatalogConcurrentCASAllowsExactlyOnePublisher(t *testing.
 		t.Fatalf("source version = %d, want 11", snapshot.SourceVersion)
 	}
 }
-
 func benchmarkRecord(b *testing.B, fields ...RecordField) Value {
 	b.Helper()
 	value, err := RecordValue(fields...)
