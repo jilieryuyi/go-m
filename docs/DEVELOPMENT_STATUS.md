@@ -5576,3 +5576,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Reviewed the current remote `runtime/table_join_distinct_group_budget_transfer_test.go`: it releases the first owned output row, takes a fresh balance baseline, and expects the original owner to retain only the checkpoint after the root schema-index cache is discarded. The user's `want unchanged 1026` output corresponds to an older local test revision, not the current remote assertion (`want retained checkpoint`).
 - Test commit: `dbb3f1d4f872447aa61fcc47892a440baa61a438`.
 - Validation: source-level review only; no local gofmt or Go tests executed. Pull/sync latest `main` before interpreting the budget assertion result. CI ignored; no pass claimed.
+
+
+## 2026-12-26 — P10-3488 Join/Distinct/Group 精确版本复核
+
+- 当前远程 `main` HEAD：`733e2e3d865ef03500ec72bad432fd1df97ff8ba`（提交说明：`docs: record Join build source lifecycle correction`）。
+- 复核 `runtime/table_join_distinct_filter_group_resume_test.go`：取消挂起时 build source 可已关闭，probe source 必须仍打开；恢复输出通过 owned-row 路径并逐行释放，最后两个 source 各关闭一次。
+- 复核 `runtime/table_join_distinct_group_budget_transfer_test.go`：当前断言已在释放首行后重建预算基线，并验证失败交接后保留 checkpoint；旧输出中的 `want unchanged 1026` 属于旧版本断言，不应作为当前 HEAD 的失败根因。
+- 本轮仅完成远程源码审查和计划细化；当前执行环境未提供该仓库的本地 Go checkout，未运行 gofmt、Go 单测、race 或 vet。CI 忽略，未引用 CI 结果。
+- 下一步：本地同步到精确 HEAD，执行 P10-3488 中的专项测试并收集完整失败日志，再决定是否需要生产代码修复。
