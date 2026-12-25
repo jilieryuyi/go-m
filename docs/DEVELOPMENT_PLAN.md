@@ -1,10 +1,9 @@
 ### P10-3395 — Trace partial Distinct reservation transfer in fused retries (2026-12-26)
 
-- [x] Re-read the current `main` HEAD and the P10-3394 implementation: `distinctTableIterator.reserveResource` now transfers only the retained index/fallback reservation; comparer callback-token migration is in standalone `distinctTableIterator.Next`.
-- [x] Re-read both reported regression tests and confirm their exact byte-balance assertions are unchanged and still require callback reservations to remain with their originating contexts in fused iterators.
-- [ ] Reconcile the reported `1664/768` failed-transfer split and `1152/5248` fallback-growth split against the exact current-main call path; inspect `retainedByteReservation.Transfer` and the EvaluationContext byte-transfer primitive for partial mutation or an alternate callback-token transfer path.
-- [ ] Add temporary diagnostics only to the two existing fused Distinct tests (no new test file) to identify which reservation token changes owner and at which call boundary; remove diagnostics once the owner is proven.
-- [ ] Apply the smallest owner-specific correction, then run the two reported tests, standalone Distinct handoff tests, adjacent fused cleanup/retry tests, and full `go test ./...`. Ignore CI.
-- Status: 2/5 checkpoints complete (40%). This is a diagnostic follow-up; no speculative production change is authorized until the 768-byte movement is attributed to a concrete token.
-
-undefined
+- [x] Re-read the current `main` HEAD and the P10-3394 implementation: `distinctTableIterator.reserveResource` transfers only the retained index/fallback reservation; comparer callback-token migration is in standalone `distinctTableIterator.Next`.
+- [x] Re-read the existing Distinct comparer/fallback budget tests and confirm they assert exact ownership/refund balances; retain these tests in their existing module files rather than creating new files.
+- [x] Inspect `runtime/table_reservation.go`: an individual `retainedByteReservation.Transfer` delegates the balance move to `EvaluationContext.transferBytesTo` and changes its owner pointer only after that call succeeds. The token itself therefore has no post-transfer partial-update window.
+- [ ] Reconcile the reported `1664/768` failed-transfer split and `1152/5248` fallback-growth split against the exact current-main call path. In particular, inspect the multi-token loop in `transferTableIteratorCallbackReservations`: it transfers tokens sequentially, so a later token failure can leave earlier tokens already moved even though the overall helper returns an error. Verify whether the failing fused path can reach that helper through nesting or whether a different owner path is responsible.
+- [ ] Add temporary diagnostics only to the two existing fused Distinct regression tests (no new test file) to identify which reservation token changes owner and at which call boundary; remove diagnostics once the owner is proven.
+- [ ] Apply the smallest owner-specific correction, then run the reported fused tests, standalone Distinct handoff tests, adjacent fused cleanup/retry tests, and full `go test ./...`. Ignore CI.
+- Status: 3/6 checkpoints complete (50%). No production change is authorized until the 768-byte movement is attributed to a concrete token and the nested call path is proven.
