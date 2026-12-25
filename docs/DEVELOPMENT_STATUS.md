@@ -1,3 +1,10 @@
+## 2026-12-26 continuation — Fused Project→Filter source-row ownership leak
+
+- Audited the opposite fused operator order after P10-3353. `projectFilterTableIterator` also fetched child rows with ordinary `invokeTableIteratorNext`, so a Join-owned published-row reservation could remain attached to its child after the fused wrapper had projected and filtered the row.
+- Updated it to use `invokeTableIteratorNextOwned`, remember whether the child exposes owned-row release, and release only after the projection and all predicates have reached a committed decision. If release fails, the pending row/decision remains intact for retry; cancellation and transient predicate/projection errors do not release early.
+- Production commit: `9fe43c1573c92ac5cbf6dd867944aef17c45c425`.
+- P10-3354: 3/4 checkpoints (75%). Same-module regression coverage and local Go execution remain pending. No CI result used.
+
 ## 2026-12-26 continuation — Fused Filter→Project source-row ownership leak
 
 - Rechecked the exact supplied test file on current `main`; all three failing tests are present in `runtime/table_join_filter_project_distinct_retry_test.go`. They share the same 704-byte residual charge assertion at EOF, after explicit Close, and after a source Close diagnostic.
