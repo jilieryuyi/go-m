@@ -1,3 +1,10 @@
+### P10-3361 follow-up — Materialize source-row reservation handoff
+
+- [x] Trace the common 592-byte leak to materialization consuming a child iterator through ordinary `Next`, which detaches the child's published-row reservation into the caller context.
+- [x] Change materialization to consume with `invokeTableIteratorNextOwned`, reserve and append the independent snapshot slot, then release the source row reservation.
+- [ ] Run the three Join→Filter→Project→Distinct EOF/Close regressions and the full Go suite locally.
+- Status: targeted ownership fix committed; local verification pending.
+
 ### P10-3362 second follow-up — Eliminate nested closures in ownership regression
 
 - [x] Re-fetch the exact latest `main` test file; confirm the reported line 10543 was the closing brace of a valid local assertion closure in the current source.
