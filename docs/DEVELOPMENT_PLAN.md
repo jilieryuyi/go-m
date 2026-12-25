@@ -8832,4 +8832,6 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [x] 在 stream Join 诊断中同时显示 `leftRowOwned`，便于判断 384 bytes 是否仍由 probe-row ownership 持有。
 - [ ] 使用最新诊断输出确认 root.inner 的真实类型及 384-byte reservation owner，再修复其终态释放/所有权转移。
 - [ ] 运行 EOF、显式 Close、失败 Close 三个精确回归及邻近用例；执行 gofmt 与全仓非 CI Go 测试。忽略 CI。
-- Status: 3/5 checkpoints complete (60%). 诊断增强已提交；尚无新的带动态类型输出，未对生产资源清理路径作猜测性修改。
+- [x] 静态追踪三个回归实际构造的工厂链：`Join.Iterate → SelectRowsLazy(fusedFilter) → SelectColumnsLazy(filterProject) → DistinctLazy(filterThenProjectDistinct)`；Distinct 融合层使用 deferred child，实际消费后应继续追踪其 opened iterator。
+- [x] 将既有诊断递归扩展到 `fusedFilterTableIterator`、`projectFilterTableIterator`、`filterProjectTableIterator` 和 `transformTableIterator`，打印 pending/published ownership、working-set 与 source-row release 状态。
+- Status: 5/7 checkpoints complete (71%). 已静态确认融合路径并补全中间 wrapper 追踪；仍需最新运行输出确认真实 owner，未对生产清理路径作猜测性修改。
