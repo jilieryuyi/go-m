@@ -37,7 +37,10 @@ func TestJoinSortDistinctPipelinePreservesStableOrderAndMultiplicity(t *testing.
 		if !ok { t.Fatal("row missing region") }
 		label, ok := row.Field("label")
 		if !ok { t.Fatal("row missing label") }
-		regionText, regionOK := region.Text()\n\t\tlabelText, labelOK := label.Text()\n\t\tif !regionOK || !labelOK { t.Fatalf("unexpected non-text output: region=%v label=%v", region, label) }\n\t\tgot = append(got, regionText+"/"+labelText)
+		regionText, regionOK := region.Text()
+		labelText, labelOK := label.Text()
+		if !regionOK || !labelOK { t.Fatalf("unexpected non-text output: region=%v label=%v", region, label) }
+		got = append(got, regionText+"/"+labelText)
 	}
 	want := []string{"North/alpha", "South/beta"}
 	if len(got) != len(want) { t.Fatalf("rows=%v, want %v", got, want) }
