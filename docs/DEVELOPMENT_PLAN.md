@@ -8928,3 +8928,16 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] Run the three exact EOF/explicit-Close/failed-Close regressions against current `main`, and inspect whether `returnedOutput` accounts for the residual bytes.
 - [ ] Run adjacent StreamJoin output ownership/Close retry tests, gofmt, Runtime tests, and `go test ./... -json -timeout=300s` locally; ignore CI.
 - Status: source ownership path and diagnostics updated; runtime verification pending. 5/7 checkpoints complete (71%); do not mark the 384-byte leak fixed until local test evidence confirms it.
+
+
+### P10-3378 — Preserve caller-owned row charges across EOF and Close (2026-12-26)
+
+- [x] Reconcile the public-row ownership contract against the existing nested ExpandList/ExpandTable and TransformColumns multi-context regressions.
+- [x] Correct Validator publication: public `Next()` detaches the normalized-row reservation immediately; later EOF/Close must not refund caller-owned output.
+- [x] Correct StreamJoin publication consistently: public `Next()` detaches its output reservation; `nextOwned()` continues transferring the token to its parent.
+- [x] Retain the existing owned-row release path for internal parent consumption.
+- [x] Update ownership comments to distinguish public output from iterator-owned provisional/published-child state.
+- [ ] Run `TestNestedTableListReservationsFollowContextsAndReleaseOnClose`, `TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations`, and `TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches`.
+- [ ] Re-run the three Join→Filter→Project→Distinct EOF/Close regressions and adjacent StreamJoin ownership tests to ensure the earlier 384-byte investigation is not regressed.
+- [ ] Run gofmt, Runtime tests, and `go test ./... -json -timeout=300s` locally; ignore CI.
+- Status: ownership semantics corrected in source; local verification pending. 5/8 checkpoints complete (62.5%).
