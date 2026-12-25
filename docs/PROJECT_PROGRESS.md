@@ -3730,3 +3730,13 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - The two reported Join fallback tests retain an additional 408 bytes after Close. The Join's own fallback key-cache token is explicitly released by `clearFallbackLeftKeyValues`, and its pending equality state is closed when still attached. The comparison-success path currently drops `pendingEquality` after `Next` returns without an explicit Close at that call site; this is a concrete lifecycle path to inspect, but the exact 408-byte owner has not yet been proven.
 - Do not rewrite the expected totals as a workaround: emitted lazy key values may legitimately retain generator cache storage, while nested equality cursors may own temporary storage that must be refunded. The next step is to distinguish those two categories with a focused test.
 - P10-3415 opened at 0/4. No Join production or assertion change made on an unverified assumption.
+
+
+## 2026-12-26 — P10-3416 Join fallback equality cursor leak
+
+- Root cause: `compareFallbackCandidate` called `pendingEquality.Next` and then set `pendingEquality = nil` on success without calling `Close`. The equality state owns nested list/record cursors and their retained reservations; dropping the pointer made Join.Close unable to reach/refund them. This matches the two 408-byte residual charges.
+- Fix: cache the completed equality result, explicitly Close the equality state before dropping it, and retain the state/result across a cleanup retry so a completed comparison is not replayed. Completed cleanup diagnostics are preserved on Join.
+- Commit: `cbfbdd2c0788dcc3ee4d6147b761050215ca490a`.
+- Existing tests `TestJoinFallbackProbeCacheReservationTransfersOnContextRetry` and `TestJoinFallbackProbeCacheFailedTransferPreservesOriginalOwner` cover the reported end-to-end ownership paths; no new test file created.
+- P10-3416: 3/5. No gofmt or Go tests executed; runtime verification pending.
+- The TransformColumns 128-byte discrepancy remains open: the validator-index ownership correction alone has not yet been confirmed to resolve the reported 648-versus-520 observation. Do not mark it fixed until the test is rerun and the remaining owner is identified.
