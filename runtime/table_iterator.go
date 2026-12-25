@@ -3494,7 +3494,7 @@ func tableIteratorHasRetryableNextError(iterator TableRowIterator) bool {
 	case *transformTableIterator:
 		return !it.closed && (it.hasPendingRow || it.hasPendingResult || it.pendingSourceRowOwned || tableIteratorHasRetryableNextError(it.inner))
 	case *projectFilterTableIterator:
-		return !it.closed && (it.hasPendingRow || it.hasPendingProjected || it.hasPendingKeep || tableIteratorHasRetryableNextError(it.inner))
+		return !it.closed && (it.hasPendingRow || it.hasPendingProjected || it.hasPendingKeep || it.pendingSourceRowOwned || tableIteratorHasRetryableNextError(it.inner))
 	case *filterProjectTableIterator:
 		return !it.closed && (it.hasPendingRow || it.hasPendingKeep || tableIteratorHasRetryableNextError(it.inner))
 	case *fusedFilterTableIterator:
