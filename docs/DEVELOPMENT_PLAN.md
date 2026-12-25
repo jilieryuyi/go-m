@@ -8172,7 +8172,7 @@
 - 用户报告两个 RightOuter tail 测试在 Next 阶段预期取消，但实际返回成功行；另一个 composite-key cache 测试预期原 owner 保留 802 bytes，实际为 0。
 - [x] 静态追踪 `joinRecordWithNullLeft`：当 build-side row 是 lazy record 时，Join 只复制字段 thunk 并创建 lazy output，不会在 `Next` 中强制 payload。原 tail 测试把取消放在 payload thunk 内，却要求 `Next` 观察到取消，与 Join 已确立的 lazy projection 合同冲突。
 - [x] 调整既有 `runtime/table_join_full_outer_tail_retry_test.go` 中 FullOuter/RightOuter 三个 tail 用例：验证 Next 发布 lazy unmatched-right row、tail cursor 只推进一次、payload 仅在调用者读取时执行；payload callback 取消后，后续 Next 观察取消，健康 context 可继续到 EOF。未改变生产逻辑。
-- [x] 定位 cache reservation 测试的 context 不匹配：reservation 在 `owner` 下创建，但第一次比较传入全新 EvaluationContext；`compareFallbackCandidate` 按设计先将 retained cache backing allocation 的 reservation 转移到当前 context，因此原 owner 变为 0。修正测试：首次 transient field failure 使用 reservation 原 owner，后续 retry 才使用新 context，以验证失败时保留 owner、成功重试时再转移。
+- [x] 定位 cache reservation 测试的 context 所有权问题；该处初步修正（首次比较沿用原 owner）随后由 P10-3311 的更完整测试覆盖取代：直接验证 reservation 在首次瞬时失败后转移给 retry context，再在下一次 retry 转移给新 context。
 - [x] 复用既有测试文件，没有新增测试文件；保留 802-byte 计费断言和字段惰性断言。
 - [ ] 在本地 Go 环境运行三个 tail retry 用例、partial composite-key cache retry、Join tail budget retry、cache ownership/cancellation 专项。
 - [ ] 运行 Join 相关 runtime 回归和全量非 CI 测试；根据最新真实失败继续推进。
