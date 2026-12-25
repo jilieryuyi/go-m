@@ -150,11 +150,11 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 	if context == nil {
 		context = NewEvaluationContext()
 	}
-	if err := transferTableIteratorCallbackReservations(it.callbackArgumentReservations, context); err != nil {
-		return Value{}, false, err
-	}
 	if it.closed {
 		return Value{}, false, it.closedNextResult(context)
+	}
+	if err := transferTableIteratorCallbackReservations(it.callbackArgumentReservations, context); err != nil {
+		return Value{}, false, err
 	}
 	started := time.Now()
 	defer func() {
@@ -434,11 +434,11 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 	if context == nil {
 		context = NewEvaluationContext()
 	}
-	if err := transferTableIteratorCallbackReservations(it.callbackArgumentReservations, context); err != nil {
-		return Value{}, false, err
-	}
 	if it.closed {
 		return Value{}, false, it.closedNextResult(context)
+	}
+	if err := transferTableIteratorCallbackReservations(it.callbackArgumentReservations, context); err != nil {
+		return Value{}, false, err
 	}
 	started := time.Now()
 	defer func() {
