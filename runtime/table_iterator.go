@@ -949,12 +949,11 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 			if stateErr != nil {
 				return Value{}, false, joinCleanupOnlyError{err: errors.Join(it.pendingChildErr, stateErr)}
 			}
-			if pending {
-				// The successful child Next established the durable EOF boundary,
-				// but some leaf iterators do not retry Close from Next itself.
-				// Complete the deferred Close attempt here rather than skipping it
-				// again in finish(nil); otherwise nested validators can retain a
-				// stale pendingChildErr forever and every EOF demand replays it.
+			if pending && !ok {
+				// The child reached durable EOF, but some leaf iterators do not
+				// retry Close from Next itself. Complete the deferred Close attempt
+				// here rather than skipping it again in finish(nil); otherwise
+				// nested validators can retain a stale pendingChildErr forever.
 				attemptErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 				if attemptErr != nil {
 					it.pendingChildErr = attemptErr
