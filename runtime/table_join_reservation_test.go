@@ -195,6 +195,7 @@ func TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts(t *te
 	}
 	right, err := TableFromRecords([]Value{
 		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -300,7 +301,7 @@ func TestStreamJoinCloseAfterTransientIndexAdmissionFailureReleasesBuildSnapshot
 	// The build snapshot (88 bytes) fits, but the first 64-byte index
 	// reservation does not. The transient failure must leave the iterator
 	// retryable while retaining only the completed snapshot.
-	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+	ctx := NewEvaluationContextWithLimits(nil, 100, 100)
 	if _, ok, got := iterator.Next(ctx); ok || !errors.Is(got, ErrEvaluationByteLimit) {
 		t.Fatalf("Next = (ok=%v, err=%v), want transient index-admission failure", ok, got)
 	}
@@ -427,8 +428,14 @@ func TestStreamJoinIndexAdmissionFailureRollsBackMatchTrackingReservation(t *tes
 	if got := first.BytesConsumed(); got != 0 {
 		t.Fatalf("first context retained %d bytes after successful retry, want 0", got)
 	}
-	if retry.BytesConsumed() <= 88 {
-		t.Fatalf("retry context retained %d bytes, want snapshot plus index/match tracking/output", retry.BytesConsumed())
+	// The final right-tail commit releases the build snapshot, match bitmap,
+	// and probe index before returning the last unmatched row. Only the
+	// escaped two-column output record remains charged to the retry context.
+	if got, want := retry.BytesConsumed(), int64(72); got != want {
+		t.Fatalf("retry context retained %d bytes, want only emitted output charge %d", got, want)
+	}
+	if iterator.materializedRightReservation != nil || iterator.matchTrackingReservation != nil || iterator.indexReservation != nil {
+		t.Fatal("final right-tail commit retained build/index reservation owners")
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
