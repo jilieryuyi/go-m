@@ -1,3 +1,12 @@
+### P10-3359 — Fused Filter→Project owned-row cleanup state
+
+- [x] Audit the owned-row lifecycle in `filterProjectTableIterator` against the ordinary/fused Filter and Project→Filter wrappers.
+- [x] Include `pendingSourceRowOwned` in cleanup-pending detection so an owned source row cannot be hidden after the child wrapper is detached or while a cleanup retry remains outstanding.
+- [x] Clear the ownership marker only after child Close has completed and detached the child.
+- [x] Extend the existing `TestFilterIteratorRetainsValidatingChildWithPendingReservationCleanup` table in `runtime/table_iterator_test.go` with the fused Filter→Project wrapper; no new test file.
+- [ ] Run focused Filter/Project/Join ownership tests, Runtime tests, and full `go test ./...` on the exact updated main checkout.
+- Status: 4/5 checkpoints complete (80%); source fix and grouped regression committed, Go execution pending.
+
 ### P10-3358 — Clear owned-row markers after Filter child cleanup
 
 - [x] Audit ordinary Filter and fused Filter Close paths after adding owned-row handoff.
