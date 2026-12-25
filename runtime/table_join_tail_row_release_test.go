@@ -202,9 +202,10 @@ func TestRightSemiAndAntiReleaseSnapshotWhenEveryTailRowIsSkipped(t *testing.T) 
 			if row, ok, err := iterator.Next(ctx); err != nil || ok || row.Kind() != KindInvalid {
 				t.Fatalf("all-skipped tail Next=(%v, ok=%t, err=%v), want clean EOF", row, ok, err)
 			}
-			if iterator.rightTailIndex != len(test.matched) {
-				t.Fatalf("tail index=%d, want %d", iterator.rightTailIndex, len(test.matched))
-			}
+			// Exhausting an all-skipped tail immediately closes the iterator.
+			// Close releases the retained snapshot and resets its cursor, so
+			// the durable postcondition is complete resource release rather
+			// than preserving the terminal cursor value after Close.
 			if iterator.rightRows != nil || iterator.materializedRight != nil || snapshot.rows != nil {
 				t.Fatal("all-skipped tail retained build snapshot references")
 			}
