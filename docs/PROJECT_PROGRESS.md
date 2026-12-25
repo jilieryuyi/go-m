@@ -3667,3 +3667,13 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - No production code changed because no exact-HEAD runtime failure was available to establish a new defect. Existing Join/Distinct and fused projection regressions still require local execution.
 - Go 1.23.2 is installed, but repository checkout failed because the environment could not resolve `github.com`; gofmt, targeted tests, full tests, race, and vet were not run. CI ignored.
 - Whole-project completion estimate is unchanged: this source audit adds no verified feature/conformance acceptance evidence. Current workstream P10-3409 is 5/7 (71.4%), with runtime verification blocked.
+
+
+## 2026-12-26 — P10-3410 fused callback handoff / Group accounting
+
+- User supplied a fresh run with 265 failures. The retained Join → Filter → Project → Distinct diagnostics show a single 384-byte callback token still owned by the first EvaluationContext after a second-context retry.
+- Root cause: the retained-reservation subtree walker visited both fused Filter/Project/Distinct iterator types but omitted each fused iterator's own `callbackArgumentReservations` slice. It already visited the nested Distinct comparer reservations, so the Predicate tuple was the sole 384-byte owner left behind. Added both missing `addAll(it.callbackArgumentReservations)` edges in `runtime/table_iterator.go`.
+- The Group failure's 64-byte delta is the outer validating iterator's one-column schema lookup index. The reported 152-byte balance at publication therefore comprises 64 bytes of iterator cache plus 88 bytes of caller-owned published output. EOF/Close correctly releases the former; updated the existing Group handoff test to assert the latter remains unchanged.
+- Commits: `a29aff97` (fused callback reservation transfer), `7bd36497` (Group output accounting assertion). No new test file created.
+- No Go tests or gofmt executed here; repository execution remains unavailable through this GitHub editing connection. CI ignored. The supplied 265-failure count is diagnostic input, not a current-HEAD test result.
+- P10-3410: 3/5 (60%); targeted regressions and full local test suite remain outstanding.
