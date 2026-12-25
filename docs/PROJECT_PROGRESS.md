@@ -3123,3 +3123,13 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - [x] 修正 `compareFallbackCandidate` 的取消检查顺序：已取消 context 在 probe-cache reservation 转移前直接返回，不再改变预算 owner。
 - [x] 复用既有 `table_join_fallback_retry_matrix_test.go` 增加取消场景回归，检查 reservation owner、双方预算、equality checkpoint 与最终退款。
 - [ ] Go 专项、相邻 retry/cancellation 测试、runtime 回归和 gofmt 待执行；本轮代码/测试已提交，运行时验收未完成。CI 忽略。
+
+
+### P10-3308 Join 惰性输出与发布所有权静态审查（2026-12-25）
+
+- [x] 确认 Join 在任一输入为 lazy record 时保留原字段 thunk，物化侧字段只包装常量 thunk；非 key payload 不会在 Join 组装阶段被强制求值。
+- [x] 确认 outer join 缺失侧以 null thunk 补齐，coalesced key 复用存在侧 thunk。
+- [x] 确认匹配行先取得/转移 provisional output reservation，并保留 pendingOutput；取消检查通过前不推进候选游标、不提交 match bitmap；发布成功才 Detach 预算。
+- [x] 确认 Close/cleanup-pending 覆盖 pending output、build snapshot、probe cache、index、match tracking 和嵌套 equality 的可重试所有权。
+- [ ] 在 Go 环境运行 lazy projection、outer join、取消重试、输出预算转移、Close cleanup 专项与 runtime 回归；执行 gofmt。
+- Status: 静态审查完成，未发现新的确定性缺陷，未作猜测性修改；Go 测试/gofmt 待执行，CI 忽略。
