@@ -1011,3 +1011,14 @@
 - [ ] If the 112-byte balance remains, compare the post-recovery token snapshot with the aggregate owner balance and instrument the exact release result; do not infer token identity from byte size alone.
 - [ ] Run adjacent Join/Distinct/Group lifecycle tests and local `go test ./... -json -timeout=300s`; record actual local outcomes only. CI remains ignored.
 - Status: 4/7 checkpoints complete (57.1%). Deferred ownership forwarding and retryable child-detachment semantics are source-audited; the owned-output regression correction remains unverified because this session cannot execute the local Go test suite.
+
+
+#### P10-3474 follow-up diagnostics — reservation ledger reconciliation (2026-12-26)
+
+- [x] Extend the existing Join/Distinct/Group reservation logger in `runtime/table_join_distinct_group_budget_transfer_test.go` to deduplicate reachable reservation-token pointers and total their bytes by owning `EvaluationContext`.
+- [x] Log each supplied context's live byte balance, bytes accounted for by reachable iterator-owned tokens, and the residual balance not represented by those tokens. Keep this in the existing test file; do not add another test file.
+- [x] Preserve per-token path diagnostics so a residual can be distinguished from a still-reachable validator published-row/schema-index reservation, including when different tokens have equal byte sizes.
+- [ ] Run the focused retry regression on the latest main checkout and inspect the new ledger reconciliation at each Close boundary.
+- [ ] Use the first boundary where token totals and owner balance diverge to identify the exact detach/refund transition; change production cleanup only after that evidence exists.
+- [ ] Run adjacent Join/Distinct/Group lifecycle regressions and the local full Go suite; ignore CI.
+- Status: 3/6 checkpoints complete (50%). Additional test-only accounting diagnostics are committed; runtime evidence is still required and no Go test pass is claimed.
