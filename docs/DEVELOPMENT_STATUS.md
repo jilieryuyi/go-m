@@ -5730,3 +5730,14 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Therefore the supplied failure is not explained by the current-main source snapshot. Treat it as a local checkout/source mismatch until reproduced on the exact remote HEAD; no speculative code edit made.
 - Next action: sync local checkout to current main, verify `git rev-parse HEAD`, rerun the three focused failures, then inspect the complete wrapper chain if they persist.
 - No gofmt or Go tests were run here; CI ignored. P10-3518: 5/7 (71.4%).
+
+
+## 2026-12-26 — P10-3519 validating-wrapper EOF cleanup retry repair
+
+- 根据最新本地失败日志定位两个 EOF 重试断言的共同根因：内层 validating iterator 将 `joinCleanupOnlyError` 写入永久 `terminalErr`。即使后续 Close 成功释放子迭代器，后续 wrapper Close 仍会聚合并重放第一次临时 Close 错误，导致 StreamJoin 不能进入 clean EOF。
+- 修复 `validatingTableIterator.finish`：只有真正的终止 Next 错误才写入 `terminalErr`；cleanup-only 错误仅保留在当前 Close attempt / pending-child 状态中，后续成功重试可清除。
+- 修正 `TestStreamJoinRetriesMatchTrackingRefundAfterRightTailPublication` 的故障注入时机：当前 `commitRightTailRow` 在最终右尾行提交时就释放 match bitmap，因此 ledger deficit 必须在 Next 前注入，而不能等 Next 返回后再释放已归还的 16 bytes。
+- 复用现有 `runtime/table_join_cancel_close_retry_test.go`，没有新增测试文件。
+- Commits: `a9b08bc0076c1dddd1ca6c68fffdf57a927b6425`（runtime fix），`a06deb9ec3b30c31a6ad27a1531562a7e5c82212`（test fixture correction），`4975c844205b531ff15ea3c5d46f36e93e02a674`（development plan）。
+- 验证：已远程回读变更并做静态路径核对；当前执行环境没有本地 Go checkout，未运行 gofmt、定向测试、Runtime 或全仓测试。CI 忽略，不声称通过。
+- P10-3519：4/6（66.7%），等待本地定向与全量验证。
