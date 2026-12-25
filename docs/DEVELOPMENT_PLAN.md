@@ -167,3 +167,13 @@
 - [ ] Obtain a local checkout synchronized to exactly `c3de5332c722828768f355dd99c4079b015cabdf` and run the targeted Join/Distinct, fused projection budget, reservation lifecycle, and full `go test ./...` suites. Ignore CI.
 - [ ] Use exact-HEAD test output to determine whether P10-3408's stale-snapshot diagnosis remains valid; only then change production ownership semantics.
 - Status: 5/7 checkpoints complete (71.4%). Current-main source audit is complete; runtime acceptance remains blocked by repository checkout/network access. No production code changed and no test pass is claimed.
+
+
+### P10-3410 — Fix fused callback reservation handoff and Group output accounting (2026-12-26)
+
+- [x] Trace the 384-byte residual in both Join → Filter → Project → Distinct failures to the retained Predicate callback token stored on the fused iterator itself.
+- [x] Fix `transferTableIteratorRetainedReservations` to include `callbackArgumentReservations` for both `filterProjectDistinctTableIterator` and `filterThenProjectDistinctTableIterator`; comparer/index reservations remain included as before. This makes the fused predicate token participate in the same owner-grouped atomic handoff as the rest of its retained subtree.
+- [x] Reconcile the Group EOF/Close assertion: the second context's initial 152-byte balance includes an iterator-owned schema lookup index (64 bytes) plus the published Group row (88 bytes). EOF correctly releases the validator index; update the existing test to compare the surviving caller-owned output charge after subtracting that index, rather than treating the index as published output.
+- [ ] Run the two fused Join/Filter/Project/Distinct cancellation/handoff regressions and the Group handoff regression on the updated main checkout; then run adjacent reservation/Join/Group lifecycle tests.
+- [ ] Run `go test ./... -json -timeout=300s` locally and triage the remaining failures from this same HEAD. Ignore CI.
+- Status: 3/5 checkpoints complete (60%). Two source/test changes are committed to main; Go execution and formatting remain unverified in this GitHub editing session.
