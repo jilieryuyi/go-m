@@ -3194,3 +3194,12 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - [ ] 本地运行新专项及 Join output reservation、lazy output、取消重试、Close cleanup 邻近回归。
 - [ ] 执行 runtime 与全仓非 CI Go 测试、gofmt。
 - Status: 测试与文档已提交；未执行本地 Go 测试/gofmt，运行时验收待本地完成。CI 忽略。
+
+
+### P10-3316 — Join 失败日志版本对齐与 CAS 测试隔离（2026-12-25）
+
+- [x] 核对当前 main：Sort+Distinct 已通过 `Value.Text()` 比较文本；Join output failure 测试已改为 Next 成功交付 lazy row 后读取 payload 并重试。用户日志的输出形态/行号与当前文件不完全一致，需先同步工作树再复现。
+- [x] CAS 并发测试改用最小有效 catalog fixture，先验证输入有效，并保留每个 publication error 的具体错误信息；并发目标仍为 exactly-one successful revision CAS。
+- [ ] 本地同步最新 main 后运行上述 3 个专项用例；确认是否仍有任何失败。
+- [ ] 运行 Join runtime 回归、全仓非 CI 测试与 gofmt。
+- Status: CAS 测试隔离和文档已提交；本轮无法执行 Go 测试/gofmt。CI 忽略。
