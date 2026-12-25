@@ -3,8 +3,52 @@ package runtime
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 )
+
+
+// joinDistinctGroupReservationSnapshot reports every still-reachable retained
+// reservation in the composed iterator after Close. It is intentionally kept
+// beside the grouped lifecycle regressions so a ledger mismatch identifies
+// the concrete owner layer instead of only reporting an aggregate byte count.
+func joinDistinctGroupReservationSnapshot(iterator TableRowIterator, owner *EvaluationContext) []string {
+	var entries []string
+	add := func(layer, name string, token *retainedByteReservation) {
+		if token == nil {
+			return
+		}
+		entries = append(entries, fmt.Sprintf("%s.%s=%d bytes (owner-match=%t)", layer, name, token.Bytes(), token.Context() == owner))
+	}
+	var visit func(TableRowIterator)
+	visit = func(current TableRowIterator) {
+		switch it := current.(type) {
+		case *validatingTableIterator:
+			add("validate", "index", it.indexReservation)
+			add("validate", "pending-row", it.pendingRowReservation)
+			add("validate", "published-row", it.publishedRowReservation)
+			add("validate", "returned-row", it.returnedRowReservation)
+			visit(it.inner)
+		case *localGroupStreamingIterator:
+			add("group", "retained", it.retainedReservation)
+			visit(it.inner)
+		case *projectDistinctTableIterator:
+			add("distinct", "index", it.distinct.resourceReservation)
+			visit(it.inner)
+		case *streamJoinIterator:
+			add("join", "build", it.materializedRightReservation)
+			add("join", "fallback-key", it.fallbackLeftKeyValuesReservation)
+			add("join", "output", it.outputReservation)
+			add("join", "published-output", it.publishedOutputReservation)
+			add("join", "returned-output", it.returnedOutputReservation)
+			add("join", "index", it.indexReservation)
+			add("join", "match-tracking", it.matchTrackingReservation)
+			visit(it.left)
+		}
+	}
+	visit(iterator)
+	return entries
+}
 
 // P8-177 composes Join -> Distinct -> streaming Group and cancels after a
 // completed aggregation callback. The retry must publish the pending group
@@ -463,6 +507,7 @@ func TestJoinDistinctGroupClosePropagatesLeafErrorAndRefundsBudget(t *testing.T)
 		t.Fatalf("outer Close error=%v, want leaf source close diagnostic", closeErr)
 	}
 	if got := owner.BytesConsumed(); got != 0 {
+		t.Logf("remaining reservation owners after Close: %v", joinDistinctGroupReservationSnapshot(iterator, owner))
 		t.Fatalf("owner bytes after Close=%d, want 0 (before Close=%d)", got, charged)
 	}
 	if source.closeCalls != 1 {
@@ -529,6 +574,7 @@ func TestJoinDistinctGroupCloseRetriesAllReservationRefunds(t *testing.T) {
 		t.Fatalf("Close after ledger restoration: %v", err)
 	}
 	if got := owner.BytesConsumed(); got != 0 {
+		t.Logf("remaining reservation owners after successful retry: %v", joinDistinctGroupReservationSnapshot(iterator, owner))
 		t.Fatalf("owner bytes after successful cleanup retry=%d, want 0", got)
 	}
 	if leftCloses != 1 || rightCloses != 1 {
@@ -594,6 +640,7 @@ func TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures(t *testing.T) {
 		t.Fatalf("Close retry error=%v, want stable leaf diagnostic", retryErr)
 	}
 	if owner.BytesConsumed() != 0 {
+		t.Logf("remaining reservation owners after leaf-error retry: %v", joinDistinctGroupReservationSnapshot(iterator, owner))
 		t.Fatalf("owner bytes after cleanup retry=%d, want 0", owner.BytesConsumed())
 	}
 	if source.closeCalls != 1 {
