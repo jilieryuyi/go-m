@@ -1122,6 +1122,7 @@ func (v Value) RecordFieldAtWithContext(index int64, context *EvaluationContext)
 			return RecordField{}, ErrListIndexOutOfRange
 		}
 		field := v.lazyFields[index]
+		field.Thunk.enableFreshReplay()
 		value, err := field.Thunk.Force(context)
 		if err != nil {
 			return RecordField{}, err
@@ -1256,6 +1257,7 @@ func (v Value) fieldWithFreshThunkContext(name string, context *EvaluationContex
 			if field.Name != name {
 				continue
 			}
+			field.Thunk.enableFreshReplay()
 			var value Value
 			var err error
 			if context.postCancellationDeferred() {
@@ -1293,6 +1295,7 @@ func (v Value) fieldWithContext(name string, context *EvaluationContext, commitC
 	}
 	if v.lazyFields != nil {
 		if index, exists := v.lazyRecordIndex[name]; exists {
+			v.lazyFields[index].Thunk.enableFreshReplay()
 			var value Value
 			var err error
 			if commitCallbackResult || context.postCancellationDeferred() {
@@ -1309,6 +1312,7 @@ func (v Value) fieldWithContext(name string, context *EvaluationContext, commitC
 		if v.lazyRecordIndex == nil {
 			for _, field := range v.lazyFields {
 				if field.Name == name {
+					field.Thunk.enableFreshReplay()
 					var value Value
 					var err error
 					if commitCallbackResult || context.postCancellationDeferred() {
