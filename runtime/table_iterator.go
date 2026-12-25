@@ -1293,7 +1293,9 @@ func (it *fusedFilterTableIterator) finish(err error) error {
 	return it.Close()
 }
 
-func (it *fusedFilterTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil }
+func (it *fusedFilterTableIterator) tableIteratorCleanupPending() bool {
+	return it.inner != nil || it.pendingSourceRowOwned || it.publishedRowOwned
+}
 
 func (it *fusedFilterTableIterator) Close() error {
 	if !it.closed {
@@ -3472,7 +3474,7 @@ func tableIteratorHasRetryableNextError(iterator TableRowIterator) bool {
 	case *filterProjectTableIterator:
 		return !it.closed && (it.hasPendingRow || it.hasPendingKeep || tableIteratorHasRetryableNextError(it.inner))
 	case *fusedFilterTableIterator:
-		return !it.closed && (it.hasPendingRow || it.hasPendingKeep || tableIteratorHasRetryableNextError(it.inner))
+		return !it.closed && (it.hasPendingRow || it.hasPendingKeep || it.pendingSourceRowOwned || tableIteratorHasRetryableNextError(it.inner))
 	case *lastNTableIterator:
 		return !it.closed && (it.hasPendingRow || it.retryableNextErr || tableIteratorHasRetryableNextError(it.inner))
 	case *expandListColumnIterator:
