@@ -1,3 +1,13 @@
+### P10-3327 — Join 清理重试保留原始终止错误（2026-12-25）
+
+- [x] 为 Join 构造原始 terminal error 与可重试的 Build Snapshot refund failure。
+- [x] 验证首次 Close 同时报告 terminal cause 和 retained-resource cleanup cause。
+- [x] 修复 owner ledger 后验证 Close 清除瞬时 cleanup cause，但仍报告原始 terminal cause。
+- [x] 验证 reservation owner 已释放、cleanup pending 清除，重复 Close 稳定重放恢复后的错误结果。
+- [ ] 执行本测试及 Join Close/terminal error 邻近专项回归。
+- [ ] 执行 Runtime/全仓 Go 测试并检查 gofmt。
+- Status: 4/6 checkpoints complete (67%); 回归测试已提交，Go 执行/gofmt 未验证。
+
 ### P10-3326 — Join Close 部分退款成功后的剩余 owner 重试（2026-12-25）
 
 - [x] 在既有 `runtime/table_join_right_outer_tail_retry_test.go` 增加 Close 分阶段重试回归，注入四类 reservation owner 的退款失败。
