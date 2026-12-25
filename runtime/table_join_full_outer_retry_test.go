@@ -73,8 +73,8 @@ func TestStreamFullOuterJoinCommitsRightMatchOnlyAfterRetryPublishes(t *testing.
 	if !iterator.rightMatched[0] || iterator.candidateIndex != 1 || iterator.hasPendingOutput {
 		t.Fatalf("after publish: matched=%v candidate=%d pending=%t", iterator.rightMatched, iterator.candidateIndex, iterator.hasPendingOutput)
 	}
-	if keyCalls != 1 || payloadCalls != 0 || source.nextCalls != 1 {
-		t.Fatalf("retry repeated work key=%d payload=%d source=%d, want 1/0/1", keyCalls, payloadCalls, source.nextCalls)
+	if keyCalls != 1 || payloadCalls != 1 || source.nextCalls != 1 {
+		t.Fatalf("retry repeated work key=%d payload=%d source=%d, want 1/1/1 after explicit payload read", keyCalls, payloadCalls, source.nextCalls)
 	}
 	if _, ok, got := iterator.Next(NewEvaluationContext()); got != nil || ok {
 		t.Fatalf("tail = (ok=%t, err=%v), want EOF without duplicate right row", ok, got)
