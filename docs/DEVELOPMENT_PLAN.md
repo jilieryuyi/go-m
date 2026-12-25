@@ -34,7 +34,8 @@
 - [x] Move the fused Distinct retained-index zero-byte rebind ahead of the host-cancellation check, so a canceled incoming context still receives the iterator's retained index ownership before cancellation is returned.
 - [x] Remove fused predicate callback-token migration from both Distinct wrappers; callback tuple charges remain with the contexts that invoked those callbacks.
 - [x] Exclude fused Distinct predicate/comparer callback tuples from the outer iterator-subtree handoff walker while retaining index and pending-equality reservations in the transfer set.
+- [x] Strengthen the existing canceled-context regression for both fused operator orders: seed a callback reservation and assert it stays with the invoking context while the Distinct index moves twice. No new test file.
 - [ ] Run `TestFusedDistinctBudgetTransferAcrossCanceledContext` and verify both fused variants transfer the index to the canceled context before returning `context.Canceled`.
 - [ ] Run `TestFusedDistinctFallbackGrowthBudgetFailureResumesWithoutRecompare` and verify callback charges remain on the limited context while only index/fallback-growth charges move to retry.
 - [ ] Run adjacent fused Distinct cancellation, fallback-growth, reservation lifecycle tests, and full `go test ./...`. Ignore CI.
-- Status: 3/6 checkpoints complete (50%). Production ownership semantics are corrected; targeted Go test execution remains outstanding.
+- Status: 4/7 checkpoints complete (57.1%). Production ownership semantics and a focused regression assertion are committed; targeted Go test execution remains outstanding.
