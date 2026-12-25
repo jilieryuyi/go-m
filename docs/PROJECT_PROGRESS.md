@@ -3800,3 +3800,12 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Group handoff 的 128 字节 root index 在释放第一条 owned row 时随 published-row 链一起释放；第二次 Next 会在 receiver 下重建 schema-index cache。因此 origin 余额归零、receiver 余额包含新 root index(128) 与 published row(112)，符合现有 `validatingTableIterator.releasePublishedRowReservation` 语义。更新同文件测试，不改生产所有权策略。提交：`f6394e33`、诊断安全修正 `e8c790be`。
 - 用户日志中的 `TestStreamJoinCloseWhileOutputRowIsPending` 不存在于当前远程 main；当前同模块测试 `TestStreamJoinDoesNotForceLazyOutputWhilePublishingRow` 已断言 Join 不强制 payload thunk、输出发布后无 provisional reservation。该日志要求“输出构造后取消”与当前 lazy-output contract 相反，按旧 checkout 归因，不新增重复测试。
 - 开发计划提交：`256c1dff`。本轮未执行 gofmt 或 Go 测试；当前环境仅可通过 GitHub 内容接口改动文件，不能将静态审查当作测试通过。CI 忽略。
+
+
+## 2026-12-26 — P10-3494 Join completed-child diagnostic retry regression
+
+- Reviewed `closeTableIteratorOnceAttempt`: a child Close error with no retryable child cleanup detaches the child and preserves the diagnostic in permanent `closeErr`; a child with pending cleanup remains attached and retries via `pendingChildErr`.
+- Added `TestStreamJoinRetainsCompletedChildCloseErrorAcrossProbeRefundRetry` to existing `runtime/table_join_cancel_close_retry_test.go`. It injects both a non-retryable child Close error and a retryable owned probe-row refund error; verifies both diagnostics on first Close, only the persistent child diagnostic after successful refund retry, and no repeated child Close/refund on terminal Close.
+- Extended the colocated probe mock with configurable `closeErr`. Commits: `53ce989b` (regression), `1370899b` (fixture wired to return configured error). Plan commit: `2b521c5e`.
+- No production code changed; this is lifecycle edge-case coverage. No new test file created.
+- Local gofmt and Go tests have not been executed in this GitHub-only session. The new regression remains unverified until run on a synchronized checkout; CI ignored.
