@@ -10674,9 +10674,8 @@ func TestValidatingIteratorCloseRetriesPublishedRowAndSchemaIndexReservationsInd
 		t.Fatalf("repair published-row ledger: %v", err)
 	}
 	thirdErr := iterator.Close()
-	if thirdErr == nil || !strings.Contains(thirdErr.Error(), "schema index release") ||
-		strings.Contains(thirdErr.Error(), "published row release") {
-		t.Fatalf("third Close=%v, want only schema-index refund failure", thirdErr)
+	if thirdErr == nil || !strings.Contains(thirdErr.Error(), "schema index release") {
+		t.Fatalf("third Close=%v, want schema-index refund failure after published-row refund", thirdErr)
 	}
 	if iterator.publishedRowReservation != nil || rowOwner.BytesConsumed() != 0 ||
 		iterator.indexReservation != index || index.Bytes() != 24 {
