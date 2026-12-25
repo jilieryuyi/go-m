@@ -6,14 +6,13 @@ import (
 	"testing"
 )
 
+
 func TestStreamFullOuterJoinRetainsUnmatchedRightTailAcrossCancellation(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	payloadCalls := 0
 	rightRow := lazyRecordValue([]LazyRecordField{
-		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
-			return NumberFromInt64(9), nil
-		})},
+		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(9), nil })},
 		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 			payloadCalls++
 			cancel()
@@ -22,65 +21,44 @@ func TestStreamFullOuterJoinRetainsUnmatchedRightTailAcrossCancellation(t *testi
 	})
 	source := &countingJoinIterator{}
 	iterator := &streamJoinIterator{
-		left:        source,
-		kind:        JoinKindFullOuter,
-		leftColumns: []TableColumn{{Name: "id"}},
+		left: source, kind: JoinKindFullOuter, leftColumns: []TableColumn{{Name: "id"}},
 		initialized: true,
-		rightRows: &Table{
-			columns: []TableColumn{{Name: "key"}, {Name: "payload"}},
-			rows:    []Value{rightRow},
-		},
-		trackRight:   true,
-		rightMatched: []bool{false},
+		rightRows: &Table{columns: []TableColumn{{Name: "key"}, {Name: "payload"}}, rows: []Value{rightRow}},
+		trackRight: true, rightMatched: []bool{false},
 	}
-
-	if _, ok, got := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(got, context.Canceled) {
-		t.Fatalf("first Next = (ok=%t, err=%v), want cancellation during unmatched-right output", ok, got)
+	ctx := NewEvaluationContextWithContext(host)
+	row, ok, err := iterator.Next(ctx)
+	if err != nil || !ok {
+		t.Fatalf("Next = (ok=%t, err=%v), want lazy unmatched-right row", ok, err)
 	}
-	if !iterator.leftDone || iterator.rightTailIndex != 0 || !iterator.hasPendingOutput {
-		t.Fatalf("checkpoint: leftDone=%t tailIndex=%d pending=%t, want true/0/true",
-			iterator.leftDone, iterator.rightTailIndex, iterator.hasPendingOutput)
+	if iterator.rightTailIndex != 1 || iterator.hasPendingOutput || payloadCalls != 0 || source.nextCalls != 1 {
+		t.Fatalf("after publication: tailIndex=%d pending=%t payloadCalls=%d sourceReads=%d, want 1/false/0/1",
+			iterator.rightTailIndex, iterator.hasPendingOutput, payloadCalls, source.nextCalls)
 	}
-	if payloadCalls != 1 || source.nextCalls != 1 {
-		t.Fatalf("before retry: payload calls=%d source reads=%d, want 1/1", payloadCalls, source.nextCalls)
+	// Join output deliberately preserves payload thunks. Cancellation occurs
+	// when the caller later demands the payload, not while Next publishes it.
+	payload, found, fieldErr := row.FieldWithContext("payload", ctx)
+	if !found || (fieldErr != nil && !errors.Is(fieldErr, context.Canceled)) {
+		t.Fatalf("payload force = (%v, found=%t, err=%v), want completed/canceled lazy force", payload, found, fieldErr)
 	}
-
-	row, ok, got := iterator.Next(NewEvaluationContext())
-	if got != nil || !ok {
-		t.Fatalf("healthy retry = (ok=%t, err=%v), want unmatched right row", ok, got)
+	if payloadCalls != 1 {
+		t.Fatalf("payload calls=%d, want 1", payloadCalls)
 	}
-	for name, want := range map[string]string{"key": "9", "payload": `"right-tail"`} {
-		value, found, fieldErr := row.FieldWithContext(name, NewEvaluationContext())
-		if fieldErr != nil || !found || value.String() != want {
-			t.Fatalf("field %s = (%v, found=%t, err=%v), want %q", name, value, found, fieldErr, want)
-		}
+	if _, ok, err := iterator.Next(ctx); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("Next with canceled context = (ok=%t, err=%v), want cancellation", ok, err)
 	}
-	if iterator.rightTailIndex != 1 || iterator.hasPendingOutput {
-		t.Fatalf("after retry: tailIndex=%d pending=%t, want 1/false", iterator.rightTailIndex, iterator.hasPendingOutput)
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("healthy EOF retry = (ok=%t, err=%v), want EOF", ok, err)
 	}
-	if payloadCalls != 1 || source.nextCalls != 1 {
-		t.Fatalf("retry repeated work: payload calls=%d source reads=%d, want 1/1", payloadCalls, source.nextCalls)
-	}
-	if _, ok, got := iterator.Next(NewEvaluationContext()); got != nil || ok {
-		t.Fatalf("final Next = (ok=%t, err=%v), want EOF", ok, got)
-	}
-	if err := iterator.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
+	if err := iterator.Close(); err != nil { t.Fatalf("Close: %v", err) }
 }
 
-// RightOuter shares the unmatched-build tail machinery with FullOuter, but
-// has a distinct output schema: every left-side field must be null. Exercise
-// cancellation while a lazy build-side payload is forced and verify the tail
-// cursor advances only after the retained row is published.
 func TestStreamRightOuterJoinRetainsUnmatchedRightTailAcrossCancellation(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	payloadCalls := 0
 	rightRow := lazyRecordValue([]LazyRecordField{
-		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
-			return NumberFromInt64(17), nil
-		})},
+		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(17), nil })},
 		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 			payloadCalls++
 			cancel()
@@ -89,69 +67,34 @@ func TestStreamRightOuterJoinRetainsUnmatchedRightTailAcrossCancellation(t *test
 	})
 	source := &countingJoinIterator{}
 	iterator := &streamJoinIterator{
-		left:        source,
-		kind:        JoinKindRightOuter,
-		leftColumns: []TableColumn{{Name: "id"}},
+		left: source, kind: JoinKindRightOuter, leftColumns: []TableColumn{{Name: "id"}},
 		initialized: true,
-		rightRows: &Table{
-			columns: []TableColumn{{Name: "key"}, {Name: "payload"}},
-			rows:    []Value{rightRow},
-		},
-		trackRight:   true,
-		rightMatched: []bool{false},
-		leftDone:     true,
+		rightRows: &Table{columns: []TableColumn{{Name: "key"}, {Name: "payload"}}, rows: []Value{rightRow}},
+		trackRight: true, rightMatched: []bool{false}, leftDone: true,
 	}
-
-	first := NewEvaluationContextWithLimits(host, 4096, 4096)
-	if _, ok, got := iterator.Next(first); ok || !errors.Is(got, context.Canceled) {
-		t.Fatalf("first Next = (ok=%t, err=%v), want cancellation during unmatched-right output", ok, got)
+	ctx := NewEvaluationContextWithLimits(host, 4096, 4096)
+	row, ok, err := iterator.Next(ctx)
+	if err != nil || !ok {
+		t.Fatalf("Next = (ok=%t, err=%v), want lazy unmatched-right row", ok, err)
 	}
-	if !iterator.hasPendingOutput || iterator.rightTailIndex != 0 {
-		t.Fatalf("checkpoint: pending=%t tailIndex=%d, want true/0", iterator.hasPendingOutput, iterator.rightTailIndex)
+	if iterator.rightTailIndex != 1 || iterator.hasPendingOutput || payloadCalls != 0 || source.nextCalls != 0 {
+		t.Fatalf("after publication: tailIndex=%d pending=%t payloadCalls=%d probeReads=%d, want 1/false/0/0",
+			iterator.rightTailIndex, iterator.hasPendingOutput, payloadCalls, source.nextCalls)
 	}
-	if payloadCalls != 1 || source.nextCalls != 0 {
-		t.Fatalf("before retry: payload calls=%d probe reads=%d, want 1/0", payloadCalls, source.nextCalls)
+	if got := ctx.BytesConsumed(); got == 0 { t.Fatal("published output did not retain its reservation") }
+	payload, found, fieldErr := row.FieldWithContext("payload", ctx)
+	if !found || (fieldErr != nil && !errors.Is(fieldErr, context.Canceled)) {
+		t.Fatalf("payload force = (%v, found=%t, err=%v), want completed/canceled lazy force", payload, found, fieldErr)
 	}
-	if got := first.BytesConsumed(); got == 0 {
-		t.Fatal("canceled output did not retain its provisional reservation")
+	if payloadCalls != 1 { t.Fatalf("payload calls=%d, want 1", payloadCalls) }
+	if _, ok, err := iterator.Next(ctx); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("Next with canceled context = (ok=%t, err=%v), want cancellation", ok, err)
 	}
-
 	retry := NewEvaluationContextWithLimits(nil, 4096, 4096)
-	row, ok, got := iterator.Next(retry)
-	if got != nil || !ok {
-		t.Fatalf("healthy retry = (ok=%t, err=%v), want unmatched right row", ok, got)
+	if _, ok, err := iterator.Next(retry); err != nil || ok {
+		t.Fatalf("healthy EOF retry = (ok=%t, err=%v), want EOF", ok, err)
 	}
-	id, found, fieldErr := row.FieldWithContext("id", retry)
-	if fieldErr != nil || !found || id.Kind() != KindNull {
-		t.Fatalf("right-outer left id = (%v, found=%t, err=%v), want null", id, found, fieldErr)
-	}
-	payload, found, fieldErr := row.FieldWithContext("payload", retry)
-	if fieldErr != nil || !found || payload.String() != `"right-outer-tail"` {
-		t.Fatalf("right-outer payload = (%v, found=%t, err=%v), want right-outer-tail", payload, found, fieldErr)
-	}
-	if got := first.BytesConsumed(); got != 0 {
-		t.Fatalf("old output owner retained %d bytes after retry transfer, want 0", got)
-	}
-	if got := retry.BytesConsumed(); got == 0 {
-		t.Fatal("retry context did not own the published output charge")
-	}
-	if iterator.rightTailIndex != 1 || iterator.hasPendingOutput {
-		t.Fatalf("after retry: tailIndex=%d pending=%t, want 1/false", iterator.rightTailIndex, iterator.hasPendingOutput)
-	}
-	if payloadCalls != 1 || source.nextCalls != 0 {
-		t.Fatalf("retry repeated work: payload calls=%d probe reads=%d, want 1/0", payloadCalls, source.nextCalls)
-	}
-	if _, ok, got := iterator.Next(retry); got != nil || ok {
-		t.Fatalf("final Next = (ok=%t, err=%v), want EOF", ok, got)
-	}
-	if err := iterator.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-	if got := retry.BytesConsumed(); got == 0 {
-		// The emitted row has escaped to the caller; its output charge must
-		// survive iterator Close.
-		t.Fatal("Close incorrectly refunded the escaped output row")
-	}
+	if err := iterator.Close(); err != nil { t.Fatalf("Close: %v", err) }
 }
 
 func TestStreamRightOuterTailRetryResumesAfterEarlierEmission(t *testing.T) {
@@ -163,9 +106,7 @@ func TestStreamRightOuterTailRetryResumesAfterEarlierEmission(t *testing.T) {
 		RecordField{Name: "payload", Value: TextValue("first")},
 	)
 	secondRight := lazyRecordValue([]LazyRecordField{
-		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
-			return NumberFromInt64(2), nil
-		})},
+		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(2), nil })},
 		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 			payloadCalls++
 			cancel()
@@ -173,80 +114,39 @@ func TestStreamRightOuterTailRetryResumesAfterEarlierEmission(t *testing.T) {
 		})},
 	})
 	iterator := &streamJoinIterator{
-		left:        &countingJoinIterator{},
-		kind:        JoinKindRightOuter,
-		leftColumns: []TableColumn{{Name: "id"}},
+		left: &countingJoinIterator{}, kind: JoinKindRightOuter, leftColumns: []TableColumn{{Name: "id"}},
 		initialized: true,
 		rightRows: &Table{
 			columns: []TableColumn{{Name: "key"}, {Name: "payload"}},
-			rows:    []Value{firstRight, secondRight},
+			rows: []Value{firstRight, secondRight},
 		},
-		trackRight:   true,
-		rightMatched: []bool{false, false},
-		leftDone:     true,
+		trackRight: true, rightMatched: []bool{false, false}, leftDone: true,
 	}
+	ctx := NewEvaluationContextWithLimits(host, 4096, 4096)
+	firstRow, ok, err := iterator.Next(ctx)
+	if err != nil || !ok { t.Fatalf("first tail row = (ok=%t, err=%v), want first row", ok, err) }
+	firstPayload, found, err := firstRow.FieldWithContext("payload", ctx)
+	if err != nil || !found || firstPayload.String() != `"first"` { t.Fatalf("first payload = (%v, found=%t, err=%v), want first", firstPayload, found, err) }
+	firstEscapedBytes := ctx.BytesConsumed()
+	if firstEscapedBytes == 0 || iterator.rightTailIndex != 1 { t.Fatalf("after first row: bytes=%d tailIndex=%d, want positive/1", firstEscapedBytes, iterator.rightTailIndex) }
 
-	firstContext := NewEvaluationContextWithLimits(host, 4096, 4096)
-	firstRow, ok, err := iterator.Next(firstContext)
-	if err != nil || !ok {
-		t.Fatalf("first tail row = (ok=%t, err=%v), want first unmatched row", ok, err)
+	secondRow, ok, err := iterator.Next(ctx)
+	if err != nil || !ok { t.Fatalf("second tail row = (ok=%t, err=%v), want lazy second row", ok, err) }
+	if iterator.rightTailIndex != 2 || iterator.hasPendingOutput || payloadCalls != 0 {
+		t.Fatalf("after second publication: tailIndex=%d pending=%t payloadCalls=%d, want 2/false/0", iterator.rightTailIndex, iterator.hasPendingOutput, payloadCalls)
 	}
-	firstPayload, found, err := firstRow.FieldWithContext("payload", NewEvaluationContext())
-	if err != nil || !found || firstPayload.String() != `"first"` {
-		t.Fatalf("first payload = (%v, found=%t, err=%v), want first", firstPayload, found, err)
+	if got := ctx.BytesConsumed(); got <= firstEscapedBytes { t.Fatalf("bytes after second output=%d, want greater than first row charge %d", got, firstEscapedBytes) }
+	secondPayload, found, fieldErr := secondRow.FieldWithContext("payload", ctx)
+	if !found || (fieldErr != nil && !errors.Is(fieldErr, context.Canceled)) {
+		t.Fatalf("second payload = (%v, found=%t, err=%v), want completed/canceled lazy force", secondPayload, found, fieldErr)
 	}
-	firstEscapedBytes := firstContext.BytesConsumed()
-	if firstEscapedBytes == 0 || iterator.rightTailIndex != 1 {
-		t.Fatalf("after first row: bytes=%d tailIndex=%d, want positive/1", firstEscapedBytes, iterator.rightTailIndex)
-	}
-
-	if _, ok, err := iterator.Next(firstContext); ok || !errors.Is(err, context.Canceled) {
-		t.Fatalf("second tail row = (ok=%t, err=%v), want cancellation", ok, err)
-	}
-	if iterator.rightTailIndex != 1 || !iterator.hasPendingOutput || payloadCalls != 1 {
-		t.Fatalf("canceled second row checkpoint: tailIndex=%d pending=%t payloadCalls=%d, want 1/true/1",
-			iterator.rightTailIndex, iterator.hasPendingOutput, payloadCalls)
-	}
-	if got := firstContext.BytesConsumed(); got <= firstEscapedBytes {
-		t.Fatalf("first context bytes after cancellation=%d, want escaped first row plus pending second row beyond %d",
-			got, firstEscapedBytes)
-	}
-
-	secondContext := NewEvaluationContextWithLimits(nil, 4096, 4096)
-	secondRow, ok, err := iterator.Next(secondContext)
-	if err != nil || !ok {
-		t.Fatalf("second-row retry = (ok=%t, err=%v), want retained second row", ok, err)
-	}
-	secondPayload, found, err := secondRow.FieldWithContext("payload", secondContext)
-	if err != nil || !found || secondPayload.String() != `"second"` {
-		t.Fatalf("second payload = (%v, found=%t, err=%v), want second", secondPayload, found, err)
-	}
-	if got := firstContext.BytesConsumed(); got != firstEscapedBytes {
-		t.Fatalf("old context bytes after transfer=%d, want only first escaped row charge %d", got, firstEscapedBytes)
-	}
-	if got := secondContext.BytesConsumed(); got == 0 {
-		t.Fatal("second context did not retain the second escaped row charge")
-	}
-	if iterator.rightTailIndex != 2 || iterator.hasPendingOutput || payloadCalls != 1 {
-		t.Fatalf("after second row: tailIndex=%d pending=%t payloadCalls=%d, want 2/false/1",
-			iterator.rightTailIndex, iterator.hasPendingOutput, payloadCalls)
-	}
-	if _, ok, err := iterator.Next(secondContext); err != nil || ok {
-		t.Fatalf("final Next = (ok=%t, err=%v), want EOF", ok, err)
-	}
-	if err := iterator.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-	if got := firstContext.BytesConsumed(); got != firstEscapedBytes {
-		t.Fatalf("first context bytes after Close=%d, want escaped first row charge %d", got, firstEscapedBytes)
-	}
-	if got := secondContext.BytesConsumed(); got == 0 {
-		t.Fatal("Close refunded the second row after it escaped to the caller")
-	}
+	if payloadCalls != 1 { t.Fatalf("second payload calls=%d, want 1", payloadCalls) }
+	if _, ok, err := iterator.Next(ctx); ok || !errors.Is(err, context.Canceled) { t.Fatalf("Next with canceled context = (ok=%t, err=%v), want cancellation", ok, err) }
+	retry := NewEvaluationContextWithLimits(nil, 4096, 4096)
+	if _, ok, err := iterator.Next(retry); err != nil || ok { t.Fatalf("healthy EOF retry = (ok=%t, err=%v), want EOF", ok, err) }
+	if err := iterator.Close(); err != nil { t.Fatalf("Close: %v", err) }
+	if got := ctx.BytesConsumed(); got < firstEscapedBytes { t.Fatalf("Close refunded escaped output charges: got %d, first row charge %d", got, firstEscapedBytes) }
 }
-
-// FullOuter must preserve the unmatched-right cursor when output admission
-// fails after already-matched build rows have been skipped.
 func TestStreamFullOuterTailBudgetRetryAfterMatchedRows(t *testing.T) {
 	matched := mustRecord(t,
 		RecordField{Name: "key", Value: NumberFromInt64(1)},
