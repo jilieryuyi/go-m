@@ -4779,3 +4779,15 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - No new test file. Go tests/gofmt not run through the GitHub editing interface; CI ignored, no pass claimed.
 - P10-3329: 4/6 (67%).
 
+
+## 2026-12-25 continuation — P10-3330 reservation test contract corrections
+
+- Reviewed the three reported failures against current main. The failures were test-contract/fixture issues, not evidence of a production regression:
+  - The Distinct + Inner Join fixture had only build key 1 but expected a second joined row for probe key 2; added matching build key 2.
+  - The forced-hash index-admission test used a 4096-byte limit while expecting a 100-byte limit; corrected the limit to 100 so the 88-byte snapshot fits and the 64-byte index reservation fails transiently.
+  - The RightOuter test expected snapshot/index/match reservations to remain after the final tail row, but final-tail commit eagerly releases those owners; it now asserts exactly the escaped 72-byte output charge and nil reservation owners.
+- Changes are confined to existing `runtime/table_join_reservation_test.go`; no production change and no new test file.
+- Test commit: `c4a054391a9de7c17fd2541e5a8e00c04aed7015`.
+- Go tests/gofmt not run via GitHub editing interface; CI ignored and no pass claimed.
+- P10-3330: 4/6 (67%).
+
