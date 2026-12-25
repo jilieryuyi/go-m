@@ -5356,3 +5356,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Existing regression is `TestJoinDistinctGroupTransfersRetainedBudgetTransactionally` in `runtime/table_join_distinct_group_budget_transfer_test.go`. It covers failed transfer rollback, fresh-context retry, and cleanup of all contexts. No new test file or production change was made.
 - The latest previously supplied local failure excerpt predates the two handoff commits. No Go command was run against exact HEAD `a256f5f9` in this GitHub editing session; the transfer regression and adjacent Close retry tests remain unverified. CI is ignored and is not used as evidence.
 - Next: run the named transfer regression on exact current main, then the adjacent refund/leaf-close retry cases; if it fails, add owner/stage diagnostics to the existing transfer test file before changing production semantics.
+
+
+## 2026-12-26 — P10-3469 completed Join reservation handoff
+
+- Supplied local run reports three failures: 112 bytes in the first context after Close, 240 bytes in the origin context after the second Next handoff, and 112 bytes in the owner after the repaired leaf-Close/refund sequence.
+- Current-main source audit found the parent subtree walker only transferred Join tokens while !leftDone && hasPendingProbeWork(). This excluded completed Join build/index reservations even though Join still retained those tokens until Close. Removed that gate in runtime/table_iterator.go; the parent-driven handoff now moves every non-nil Join reservation. Direct Join.Next's own in-flight-only transfer behavior remains unchanged.
+- Added per-token owner snapshots to the existing runtime/table_join_distinct_group_budget_transfer_test.go, covering validator schema/row tokens, Group retained/equality tokens, Distinct index/callback/equality tokens, and Join build/index/match/output/equality tokens across the handoff and Close retry boundaries.
+- Commits: 11a3e99d112af5d3930f534ffb3915f531215c34 (production handoff fix), 1ce04667e63ea44bce5892d1318a02c70af0f9ba and 5ebdcc09a5c6755c493e21f292dc5ea09e8c4578 (existing-file diagnostics).
+- No Go tests, gofmt, race, or vet were executed in this GitHub editing session. The supplied failures remain the last runtime evidence; the post-fix result is unverified. The 112-byte same-context Close residual is not yet attributed. CI ignored.
+- Next: rerun the three supplied tests and use the emitted token path/owner to fix the remaining 112-byte cleanup owner without weakening assertions.
