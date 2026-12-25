@@ -8997,3 +8997,14 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] User runs the two fallback retry test groups plus the existing callback budget matrix on this exact main HEAD.
 - [ ] Reconcile the earlier 384-byte EOF/Close failures against the retained-callback contract without weakening fallback budget admission; then run the full local suite.
 - Status: 4/6 checkpoints complete (67%); Go tests/gofmt not run here.
+
+### P10-3383 — Diagnose fused Distinct fallback budget admission (2026-12-26)
+
+- [x] Re-fetch both reported fallback retry tests and confirm the failure is shared by Project→Filter→Distinct and Filter→Project→Distinct.
+- [x] Trace both fused wrappers: predicate callbacks are admitted through `invokeTableIteratorCallbackWithEntry`, then the projected row is passed to the common `distinctTableIterator.accept` path.
+- [x] Confirm fallback growth is charged through `distinct.reserveResource` using `distinctFallbackEntryBytes + tableSliceGrowthSlack`; no separate fused fallback implementation exists.
+- [x] Preserve the existing retained-callback budget contract from P10-3382; do not switch fused predicate callbacks to scoped/refunded accounting.
+- [x] Enrich the two existing regression failure messages with context bytes and Distinct reservation/cursor/callback diagnostics; keep tests in their existing module files.
+- [ ] Obtain a fresh local run of both test groups and the existing Distinct budget-transfer matrix; use the added ledger to identify whether callback, index, or fallback growth admission is bypassed.
+- [ ] Apply the smallest production correction only after the ledger confirms the mismatched reservation owner or byte calculation; run adjacent fused Distinct retry tests and the full local Go suite. Ignore CI.
+- Status: 5/7 checkpoints complete (71%). Diagnostic test changes are committed on `main`; production root cause and local Go verification remain pending.
