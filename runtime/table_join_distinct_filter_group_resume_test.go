@@ -68,6 +68,11 @@ func TestJoinDistinctFilterLocalGroupResumesAfterCancellation(t *testing.T) {
 			break
 		}
 		rows = append(rows, row)
+		// The output is inspected below, but the iterator budget assertion is
+		// about retained pipeline state. Release each parent-owned row now.
+		if releaseErr := releaseOwnedTableIteratorRow(iterator); releaseErr != nil {
+			t.Fatalf("release final owned group row: %v", releaseErr)
+		}
 	}
 	if predicateCalls != 2 {
 		t.Fatalf("predicate calls after resume=%d, want one per distinct joined row", predicateCalls)
@@ -184,7 +189,7 @@ func TestJoinDistinctFilterLocalGroupBudgetTransferFailureIsRetryable(t *testing
 	finalContext := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 	var rows []Value
 	for {
-		row, ok, nextErr := iterator.Next(finalContext)
+		row, ok, nextErr := invokeTableIteratorNextOwned(iterator, finalContext)
 		if nextErr != nil {
 			t.Fatalf("final retry: %v", nextErr)
 		}
