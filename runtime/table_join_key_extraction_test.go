@@ -199,6 +199,10 @@ func TestStreamJoinDeferredProbeReplaySurvivesPreviouslyForcedFieldThunk(t *test
 	if _, found, err := left.FieldWithContext("key", NewEvaluationContext()); err != nil || !found {
 		t.Fatalf("prime lazy probe field = (found=%t, err=%v)", found, err)
 	}
+	completed, completedOK := left.completedLazyFieldValue("key")
+	if !completedOK || !joinProbeKeyRequiresCandidateReplay(completed) {
+		t.Fatal("previously forced deferred probe field was not classified for candidate replay")
+	}
 	candidateOne := mustRecord(t, RecordField{
 		Name: "other", Value: ListValue(NumberFromInt64(2)),
 	})
@@ -215,6 +219,9 @@ func TestStreamJoinDeferredProbeReplaySurvivesPreviouslyForcedFieldThunk(t *test
 	}
 	if equal, err := iterator.compareFallbackCandidate(candidateOne, NewEvaluationContext()); err != nil || equal {
 		t.Fatalf("first candidate = (%t, %v), want non-match", equal, err)
+	}
+	if !iterator.fallbackLeftKeyReplayFields[0] {
+		t.Fatal("first candidate did not preserve deferred probe replay for the next candidate")
 	}
 	iterator.candidateIndex = 1
 	iterator.resetPendingEquality()

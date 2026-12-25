@@ -634,3 +634,11 @@
 - [x] Make completed EOF Close diagnostics terminal for the Join, including right-tail join kinds; preserve retryable cleanup when the child remains attached.
 - [ ] Re-run TestStreamingJoinProbeCloseFailureAtEOFIsTerminalAndReplayed, TestStreamJoinRetainsProbeOwnerWhenEOFCloseRemainsPending, TestStreamJoinDeferredProbeReplaySurvivesPreviouslyForcedFieldThunk, adjacent EOF/replay tests, Runtime and full Go suites. Go execution is unavailable in this GitHub-only session; ignore CI.
 - Status: 2/3 checkpoints complete (67%); production fix committed, execution verification pending.
+
+### P10-3448 — Make EOF cleanup retry demand explicit and preserve deferred-key replay decisions (2026-12-26)
+
+- [x] Move pending EOF child cleanup retry to the beginning of each subsequent Next demand, preserving one Close attempt per demand.
+- [x] Treat a completed probe Close diagnostic at initial EOF as terminal and close the Join rather than proceeding into a right-side tail.
+- [x] Persist candidate-local deferred-key replay before equality consumes the lazy value; strengthen the pre-forced field regression with detection and replay-state assertions.
+- [ ] Run the three reported regressions, adjacent Join EOF/replay tests, Runtime and full Go suites. Go execution unavailable in this GitHub-only session; ignore CI.
+- Status: 3/4 checkpoints complete (75%); changes committed, runtime verification pending.

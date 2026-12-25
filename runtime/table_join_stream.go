@@ -412,6 +412,16 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 					replayField = joinProbeKeyRequiresCandidateReplay(completed)
 				}
 			}
+			// Persist the replay decision before invoking equality. A completed
+			// candidate may close/mutate its lazy List cursor, and a transient
+			// equality cleanup retry must not make the next candidate reuse the
+			// first candidate's already-consumed value.
+			if replayField {
+				if it.fallbackLeftKeyReplayFields == nil {
+					it.fallbackLeftKeyReplayFields = make(map[int]bool)
+				}
+				it.fallbackLeftKeyReplayFields[keyIndex] = true
+			}
 			if replayField || keyIndex >= len(it.fallbackLeftKeyValueReady) || !it.fallbackLeftKeyValueReady[keyIndex] {
 				var leftFound bool
 				var fieldErr error
