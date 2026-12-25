@@ -579,3 +579,49 @@ func TestStreamJoinDeferredProbeReplaySurvivesEqualityCloseRetry(t *testing.T) {
 		t.Fatalf("clear probe cache: %v", err)
 	}
 }
+
+
+func TestStreamJoinCompositeKeyReplayDecisionIsScopedPerField(t *testing.T) {
+	firstFieldCalls, deferredFieldCalls := 0, 0
+	left := lazyRecordValue([]LazyRecordField{
+		{Name: "first", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			firstFieldCalls++
+			return NumberFromInt64(10), nil
+		})},
+		{Name: "second", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			deferredFieldCalls++
+			return ListValue(NumberFromInt64(1)), nil
+		})},
+	})
+	candidateOne := mustRecord(t,
+		RecordField{Name: "first", Value: NumberFromInt64(10)},
+		RecordField{Name: "second", Value: ListValue(NumberFromInt64(2))},
+	)
+	candidateTwo := mustRecord(t,
+		RecordField{Name: "first", Value: NumberFromInt64(10)},
+		RecordField{Name: "second", Value: ListValue(NumberFromInt64(1))},
+	)
+	iterator := &streamJoinIterator{
+		currentLeft: left,
+		leftKeys: []string{"first", "second"},
+		rightKeys: []string{"first", "second"},
+		fallbackRows: []int{0, 1},
+		fallbackLeftKeyValues: make([]Value, 2),
+		fallbackLeftKeyValueReady: make([]bool, 2),
+	}
+
+	if equal, err := iterator.compareFallbackCandidate(candidateOne, NewEvaluationContext()); err != nil || equal {
+		t.Fatalf("first candidate = (%t, %v), want non-match", equal, err)
+	}
+	iterator.candidateIndex = 1
+	iterator.resetPendingEquality()
+	if equal, err := iterator.compareFallbackCandidate(candidateTwo, NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("second candidate = (%t, %v), want match", equal, err)
+	}
+	if firstFieldCalls != 1 {
+		t.Fatalf("immutable first field evaluated %d times, want cached once", firstFieldCalls)
+	}
+	if deferredFieldCalls != 2 {
+		t.Fatalf("deferred second field evaluated %d times, want once per candidate", deferredFieldCalls)
+	}
+}
