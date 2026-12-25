@@ -3723,3 +3723,10 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Added `TestTransferRetainedReservationsKeepsValidatorIndexOwner` in the existing lifecycle test file. It checks the schema index remains in the source context while pending-row and nested callback tokens move.
 - Commits: `d2cf567f` (walker), `706a1960` (regression).
 - No Go tests or gofmt executed. P10-3414: 4/5 (80%), pending runtime verification.
+
+
+## 2026-12-26 — Join fallback Close deltas remain open
+
+- The two reported Join fallback tests retain an additional 408 bytes after Close. The Join's own fallback key-cache token is explicitly released by `clearFallbackLeftKeyValues`, and its pending equality state is closed when still attached. The comparison-success path currently drops `pendingEquality` after `Next` returns without an explicit Close at that call site; this is a concrete lifecycle path to inspect, but the exact 408-byte owner has not yet been proven.
+- Do not rewrite the expected totals as a workaround: emitted lazy key values may legitimately retain generator cache storage, while nested equality cursors may own temporary storage that must be refunded. The next step is to distinguish those two categories with a focused test.
+- P10-3415 opened at 0/4. No Join production or assertion change made on an unverified assumption.
