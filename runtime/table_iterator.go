@@ -192,9 +192,16 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 	visit = func(current TableRowIterator) {
 		switch it := current.(type) {
 		case *validatingTableIterator:
-			// Schema lookup indexes stay with the EvaluationContext that
-			// created them until this validator closes. Only pending or
-			// published row ownership follows a parent-held row handoff.
+			// The iterator passed to this helper is the public/root validator:
+			// its schema index remains local until that validator closes. A
+			// nested validator is part of the retained child checkpoint and
+			// must move with the parent when the child is resumed elsewhere.
+			// This distinction prevents nested Join source indexes from being
+			// stranded in an abandoned context without migrating the caller's
+			// still-live outer schema cache.
+			if current != iterator {
+				add(it.indexReservation)
+			}
 			add(it.pendingRowReservation)
 			add(it.publishedRowReservation)
 			visit(it.inner)
