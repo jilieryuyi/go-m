@@ -4643,3 +4643,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - `Table.Iterate` still wraps marked Join iterators in `validatingTableIterator`; the marker disables only duplicate schema-row normalization. Row-budget accounting, pending/published reservation ownership, and Close remain in the wrapper.
 - Join output records are assembled from those validated inputs in declared output-column order, with explicit NULL values for absent outer-join sides. No evidence found that the marker bypasses an unvalidated public input boundary.
 - No code change made. Focused Go tests and gofmt remain pending because this environment exposes GitHub file operations but no Go execution.
+
+
+### P10-3305 Join output publication / right-tail audit
+
+- Ordinary matched output keeps candidate/match cursors uncommitted until the output record is constructed and the caller context remains live; a canceled turn retains `pendingOutput` and the provisional output reservation for retry. Successful publication detaches the output charge to the caller.
+- RightAnti/RightSemi tail rows reserve independent output bytes before clearing the build snapshot slot. RightOuter/FullOuter tail rows retain a constructed pending output across cancellation and only advance the tail after the row is ready to publish.
+- `commitRightTailRow` releases snapshot/match/index ownership at the final tail boundary. Refund failures remain represented by reservation owners and `resourceCleanupErr`; `Close` retries cleanup without claiming the output row's detached charge.
+- `Close` drops value references but keeps reservation tokens reachable until all refunds succeed. Reviewed existing grouped tests for cancellation, failed context transfers, output publication, tail cleanup and repeated Close.
+- No concrete defect justified a code change. Focused Go tests/gofmt remain pending; this environment cannot execute Go. CI ignored.
