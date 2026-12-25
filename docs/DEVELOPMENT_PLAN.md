@@ -612,5 +612,7 @@
 
 - [x] Trace the Join fallback equality path: both left and right nested table cursors use the same EOF checkpoint and closeValueEqualityPairTableIterators retry boundary.
 - [x] Add TestStreamJoinDeferredProbeReplaySurvivesRightEqualityCloseRetry beside the existing left-side retry regression in runtime/table_join_key_extraction_test.go; reuse joinReplayCloseRetryIterator, with no new test file.
+
+- [x] Ensure both left- and right-side nested-Close regression tests defer `streamJoinIterator.Close`, so an early assertion failure still retries retained equality cleanup and releases the probe-key cache.
 - [ ] Execute left- and right-side nested Close retry regressions, composite-key replay/cache tests, adjacent Equality EOF cleanup tests, then Runtime and full Go suites. Go execution and gofmt are unavailable in this GitHub-only session; ignore CI.
-- Status: 2/3 checkpoints complete (67%); symmetric regression committed, runtime verification pending.
+- Status: 3/4 checkpoints complete (75%); symmetric regression and failure-path cleanup committed, runtime verification pending.

@@ -633,6 +633,11 @@ func TestStreamJoinDeferredProbeReplaySurvivesEqualityCloseRetry(t *testing.T) {
 		fallbackLeftKeyValues: make([]Value, 1),
 		fallbackLeftKeyValueReady: make([]bool, 1),
 	}
+	defer func() {
+		if err := iterator.Close(); err != nil {
+			t.Errorf("close Join iterator: %v", err)
+		}
+	}()
 
 	if equal, err := iterator.compareFallbackCandidate(candidate, NewEvaluationContext()); equal || err == nil {
 		t.Fatalf("first candidate comparison = (%t, %v), want pending nested Close failure", equal, err)
@@ -778,6 +783,11 @@ func TestStreamJoinDeferredProbeReplaySurvivesRightEqualityCloseRetry(t *testing
 		fallbackLeftKeyValues: make([]Value, 1),
 		fallbackLeftKeyValueReady: make([]bool, 1),
 	}
+	defer func() {
+		if err := iterator.Close(); err != nil {
+			t.Errorf("close Join iterator: %v", err)
+		}
+	}()
 
 	if equal, err := iterator.compareFallbackCandidate(candidate, NewEvaluationContext()); equal || err == nil {
 		t.Fatalf("first candidate comparison = (%t, %v), want pending right nested Close failure", equal, err)
