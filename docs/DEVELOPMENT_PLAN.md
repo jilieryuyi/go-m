@@ -366,3 +366,12 @@
 - [ ] Run the two Join cache tests, canceled-producer retry coverage, and TransformColumns lifecycle test against a clean checkout of the latest main commit.
 - [ ] Run adjacent Join/TransformColumns lifecycle tests, Runtime tests, and full `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: 4/6 checkpoints complete (66.7%). The retry-state correction is committed; Go compilation, gofmt, and runtime verification remain outstanding in this GitHub-only session.
+
+
+### P10-3428 — Remove Join replay-classification dependency on a local probe variable (2026-12-26)
+
+- [x] Address the reported compile failure at `compareFallbackCandidate`: candidate replay classification no longer references the local `leftValue`; it reads the retained cache slot for the current key index, which is the value associated with the suspended equality cursor.
+- [x] Re-fetch current `main` after the change and verify the replay predicate uses `it.fallbackLeftKeyValues[keyIndex]`; the key-index bounds guard remains in place.
+- [ ] Compile `./runtime` and run the two Join key-cache regression tests plus cancellation/retry coverage.
+- [ ] Run TransformColumns lifecycle coverage, adjacent Runtime tests, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 2/4 checkpoints complete (50%). The compile-error correction is committed; Go compiler/test execution is unavailable in this GitHub-only session.
