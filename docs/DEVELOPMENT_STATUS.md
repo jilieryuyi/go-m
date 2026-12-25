@@ -4718,3 +4718,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Go test/gofmt execution is unavailable through the GitHub editing interface. Focused and full suites remain unrun; CI ignored. No pass claimed.
 - P10-3323: 3/4 (75%).
 
+
+## 2026-12-25 continuation — P10-3324 RightOuter final-tail reservation refund retry
+
+- Added `TestStreamRightOuterTailFinalCommitRetriesReservationRefund` to the existing RightOuter tail retry test file.
+- Injects a damaged snapshot-owner byte ledger while leaving match tracking healthy. It verifies the final commit drops build data but retains the failed snapshot reservation owner; match tracking is refunded independently and its owner is cleared.
+- Repairs the original snapshot owner ledger and retries through `Close()`, asserting both contexts return to zero and no cleanup owner remains.
+- No production change and no new test file. Commit: `9cfd96e3f998f7e5a76d7a15c0f12b8b6cd57ac6`.
+- Go tests and gofmt are not executable through the GitHub editing interface; focused and full suites remain unrun. CI ignored; no pass claimed.
+- P10-3324: 4/6 (67%).
+
