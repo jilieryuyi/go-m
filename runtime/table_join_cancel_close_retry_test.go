@@ -482,7 +482,10 @@ func (it *p8212OwnedProbeReleaseRetryIterator) Next(*EvaluationContext) (Value, 
 
 func (it *p8212OwnedProbeReleaseRetryIterator) Close() error {
 	it.closeCalls++
-	return it.closeErr
+	if it.closeCalls == 1 {
+		return it.closeErr
+	}
+	return nil
 }
 
 func (it *p8212OwnedProbeReleaseRetryIterator) tableIteratorCleanupPending() bool {
