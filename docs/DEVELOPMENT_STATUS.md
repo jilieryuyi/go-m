@@ -5261,3 +5261,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - No production patch was made: the 768-byte token has not yet been attributed to a specific transfer call. Next, trace `retainedByteReservation.Transfer` and the EvaluationContext transfer primitive, then instrument the two existing regression tests at token-owner boundaries. Keep all tests in the existing Runtime files.
 - The GitHub repository connection provides source read/write but no local Go execution or git worktree; gofmt, targeted Go tests, and full `go test ./...` were not run in this session. CI ignored; no CI result is used as validation.
 - P10-3395: 2/5 (40%). P10-3394 remains 4/6 (67%) with its test/verification checkpoints incomplete.
+
+
+## 2026-12-26 continuation — P10-3409
+
+- Pinned the exact remote `main` HEAD at `c3de5332c722828768f355dd99c4079b015cabdf`; the previous P10-3408 record referenced an older tip.
+- Re-audited `runtime/table_iterator.go` reservation traversal and `runtime/table_join_stream.go` retry/EOF/release paths. The subtree walker includes deferred, validating, fused Filter/Project/Distinct and Join edges. Join-owned reservations are included only while `!leftDone && hasPendingProbeWork()`; probe EOF calls `releaseProbeIndexState`.
+- Latest commit `c3de5332` is documentation-only and records the Join release-path audit. No new production behavior was introduced.
+- Local environment reports Go 1.23.2, but `git clone --depth 1 --branch main https://github.com/jilieryuyi/go-m.git /tmp/go-m` failed with `Could not resolve host: github.com`. Therefore exact-HEAD gofmt, focused Go tests, full `go test ./...`, race, and vet were not run.
+- No code change was justified without a fresh test result from this exact HEAD. CI ignored; no test pass claimed.
