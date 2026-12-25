@@ -453,3 +453,6 @@
 
 - [x] Follow-up review caught and corrected an over-eager EOF retry implementation: `loadLeft` already performs the first Close attempt, and the deferred cleanup-only handler must own the sole second attempt. Removed the extra direct `loadLeft` call (which could have made three attempts inside one `Next`) and hardened deferred classification with `errors.As` for wrapped `joinCleanupOnlyError`. Commit: `ab9fd0ffe026928c7624b3ad8136b654305cf64f`.
 - [ ] Re-run focused EOF and fallback reservation tests, then Runtime/full Go tests. No test execution is available in this GitHub-only session.
+
+- [x] Add a focused ownership-handoff regression to the existing `table_join_cancel_close_retry_test.go` (same runtime test module; no new test file): inject one failed `releasePublishedRowReservation`, assert Join retains `leftRowOwned` and the child, does not call child Close early, then retries release and closes the child exactly once. Commit: `5b9ab37a5bd28c8442bd9f28c997790420ef4d32`.
+- [ ] Execute the new owned-row release retry test together with the three reported regressions and adjacent Join lifecycle tests; then run Runtime and full Go suites. Go test/gofmt execution remains unavailable in this GitHub-only session.
