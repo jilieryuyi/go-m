@@ -5379,3 +5379,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Commits: `1b98522776042c604e8135a9b74805790e1b9b05` (root distinction introduced), `4407099206c305c187964e37760761d68e63acc2` (complete recursive-call conversion), `4ea8c868e260809f5c0a11e47dd630a57efb5f24` (plan update).
 - Static source review only. No Go tests, gofmt, race, or vet were executed in this session. The nested-list 112-byte output ownership and TransformColumns' extra 112 bytes remain unresolved; no test pass is claimed. CI ignored.
 - Next: run the root-index regression first; then trace the output-row token on early Close and the exact extra TransformColumns token before changing either cleanup boundary.
+
+
+## 2026-12-26 — P10-3471 public output and TransformColumns reservation ownership
+
+- Continued from the supplied 259-failure run. The prior source audit showed the public validator stored the returned output row in `returnedRowReservation`, and `Close` refunded it. That contradicted the test's explicit 112-byte caller-owned output contract and the validator's own publication-boundary comment. Updated public publication to `Detach()` the row reservation (preserving the context charge while relinquishing cursor ownership); parent-owned rows still use `publishedRowReservation`. Kept cleanup for legacy returned-row tokens and corrected stale lifecycle comments.
+- Traced TransformColumns' additional 112 bytes to `transformColumnsTableIterator.pendingResultReservation`. The iterator reserved a temporary output-record staging estimate, then detached it before returning; the enclosing validator subsequently charged the normalized output row, double-counting the 112-byte staging estimate. Both immediate and retry publication paths now transfer the staging token to the active context and `Release()` it before returning, leaving normalized-row accounting to the outer validator. A release error retains the token and pending result for retry.
+- The preceding root-vs-nested validator index rule remains: root public cursor schema index stays in its creating context; nested validator indexes move with the retained subtree.
+- Commits: `5942e1b9969bf2a16be8f1671254e6dfa15e64bd` (public row detach), `67b1528007264ad805e98a9272eb4df9461e0905` (TransformColumns staging refund), `5696b6c668e610e917987a42420468bc09ffb111` (ownership comments), `b46b4dc69242f9291a2b06398ab29fb6dbb45784` (plan).
+- Static source review only. No Go tests, gofmt, race, or vet executed; no pass is claimed. CI ignored.
+- Next: run the three supplied regressions on exact main; then adjacent ExpandList/ExpandTable, validator transfer, and TransformColumns lifecycle tests before full suite.
