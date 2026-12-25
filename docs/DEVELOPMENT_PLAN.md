@@ -79,3 +79,13 @@
 - [x] Confirm existing direct regressions cover eager final-tail release and index-admission retry in `runtime/table_join_reservation_test.go`; keep coverage in existing files.
 - [ ] Execute the focused tail-refund and fused projection budget tests locally; then run adjacent lifecycle tests and full `go test ./...`. Ignore CI.
 - Status: 4/5 source-review checkpoints complete (80%); runtime acceptance remains pending. No test pass claimed.
+
+
+### P10-3402 — Fix independent Join owner handoff and fused callback-budget calibration (2026-12-26)
+
+- [x] Trace the final-tail failure to Join's direct reservation handoff assuming all live tokens share one source EvaluationContext.
+- [x] Group Join-owned retained tokens by their current owner and transfer each same-owner group atomically, preserving independent owners across partial lifecycle transitions.
+- [x] Replace architecture-size approximations in the existing fused projection budget helpers with the actual retained callback-token byte totals; include the 64-byte projection working-set reservation in Project→Filter peak-budget calibration.
+- [ ] Run `TestStreamJoinRetriesAllFinalTailReservationRefundsIndependently` and verify independent cleanup retries preserve the published output.
+- [ ] Run `TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume` plus adjacent fused retry tests, then full `go test ./...`. Ignore CI.
+- Status: 3/5 checkpoints complete (60%). Production and focused test-calibration fixes are committed; local Go execution remains pending.
