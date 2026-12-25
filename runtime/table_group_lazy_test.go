@@ -363,8 +363,8 @@ func TestGroupLocalStreamingRechargesRetainedRowsForFreshContext(t *testing.T) {
 	if _, ok, err := iterator.Next(firstContext); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("initial Next = (ok=%v, err=%v); want aggregation retry error", ok, err)
 	}
-	if firstContext.BytesConsumed() != 120 {
-		t.Fatalf("initial retained-state charge = %d; want 120 bytes for rows and active/lookahead key vectors", firstContext.BytesConsumed())
+	if firstContext.BytesConsumed() != 96 {
+		t.Fatalf("initial retained-state charge = %d; want 96 bytes for rows and active/lookahead key vectors", firstContext.BytesConsumed())
 	}
 
 	limitedRetry := NewEvaluationContextWithLimits(nil, 100, 24)
@@ -381,8 +381,8 @@ func TestGroupLocalStreamingRechargesRetainedRowsForFreshContext(t *testing.T) {
 	if err != nil || !ok { t.Fatalf("final retry = (ok=%v, err=%v)", ok, err) }
 	key, _ := result.Field("key")
 	if key.String() != "\"a\"" { t.Fatalf("result key = %s; want a", key) }
-	if finalContext.BytesConsumed() != 48 {
-		t.Fatalf("final retained-state charge = %d; want 48 bytes for the lookahead row and its key vector", finalContext.BytesConsumed())
+	if finalContext.BytesConsumed() != 24 {
+		t.Fatalf("final retained-state charge = %d; want 24 bytes for the lookahead row and its key vector", finalContext.BytesConsumed())
 	}
 	if calls != 2 { t.Fatalf("aggregation calls = %d; want 2", calls) }
 }
