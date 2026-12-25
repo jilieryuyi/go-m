@@ -413,6 +413,13 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 			it.pendingEqualityCursorResult = equal
 			it.pendingEqualityCursorComplete = true
 		}
+		// Capture replay semantics before closing the equality cursor: Close
+		// may release/mutate nested lazy-list state, but that must not turn a
+		// candidate-local deferred probe key into a reusable immutable snapshot.
+		replayProbeKey := keyIndex >= 0 &&
+			keyIndex < len(it.fallbackLeftKeyValueReady) &&
+			it.fallbackLeftKeyValueReady[keyIndex] &&
+			joinProbeKeyRequiresCandidateReplay(it.fallbackLeftKeyValues[keyIndex])
 		// A completed structural comparison can still own nested iterator
 		// cursors and their retained reservations. Close before dropping the
 		// state; otherwise a successful comparison silently abandons those
@@ -433,8 +440,7 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 		// Deferred List/Record values are different: their producers are
 		// intentionally evaluated independently for each candidate, so retain
 		// them only while this candidate's equality cursor is suspended.
-		if keyIndex >= 0 && keyIndex < len(it.fallbackLeftKeyValueReady) &&
-			joinProbeKeyRequiresCandidateReplay(it.fallbackLeftKeyValues[keyIndex]) {
+		if replayProbeKey {
 			it.fallbackLeftKeyValues[keyIndex] = Value{}
 			it.fallbackLeftKeyValueReady[keyIndex] = false
 		}
@@ -1091,19 +1097,12 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 			}
 			return
 		}
-		// EOF probe cleanup failures are cleanup-only. Retry Close once for
-		// this call; a completed cleanup clears the transient diagnostic,
-		// while a historical cleanup error is replayed from closeErr.
+		// EOF probe cleanup failures are cleanup-only. Preserve the first
+		// failed attempt for the caller; the next Next or explicit Close owns
+		// the retry. Retrying here would hide a transient failure when the
+		// second Close succeeds in the same call.
 		var cleanupErr joinCleanupOnlyError
 		if errors.As(resultErr, &cleanupErr) {
-			if closeErr := it.Close(); closeErr != nil {
-				resultErr = closeErr
-			} else {
-				resultErr = cleanupErr.err
-				if it.closeErr == nil {
-					resultErr = nil
-				}
-			}
 			return
 		}
 		// Context-scoped failures are retryable throughout the join, not just
