@@ -221,6 +221,12 @@ func TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts(t *te
 	if firstTotal == 0 {
 		t.Fatal("first context has no retained join/distinct charges")
 	}
+	// The first candidate has been emitted, but Join keeps the completed
+	// probe row cached until the next call advances the left source. This is
+	// an idle boundary, not pending candidate work that should migrate owners.
+	if !join.haveLeft || join.nextCandidate() {
+		t.Fatalf("Join probe checkpoint after first row: haveLeft=%t nextCandidate=%t, want cached completed row", join.haveLeft, join.nextCandidate())
+	}
 	joinOwned := int64(0)
 	if join.materializedRightReservation != nil {
 		joinOwned += join.materializedRightReservation.Bytes()
