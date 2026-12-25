@@ -1222,3 +1222,12 @@
 - [ ] 在本地执行本测试与相邻 Join Close retry 测试，确认稳定错误聚合及错误身份/分类符合现有契约。
 - [ ] 执行 Runtime 全量与全仓本地测试；CI 结果忽略。
 - 状态：3/5（60%）。测试源码已提交并远程回读核对；未执行 gofmt/Go 测试，尚未验收。
+
+
+#### P10-3495 — Join pending child Close 与 owned probe-row refund 并行重试（2026-12-26）
+- [x] 复核 retryable child Close 与 probe-row refund 是两个独立清理义务：child 有 pending cleanup 时必须保留原句柄且不得标记 `leftCloseComplete`。
+- [x] 在既有 `runtime/table_join_cancel_close_retry_test.go` 扩展 probe mock，模拟首次 child Close 返回错误且声明 cleanup pending、第二次 Close 成功。
+- [x] 新增 `TestStreamJoinRetriesPendingChildCloseAlongsideProbeRefund`，同时注入首次 row refund 失败，验证首次两错可见、重试分别完成两项清理、Close 计数为 2/2、再次 Close 不重放。
+- [ ] 在本地执行本测试及同文件全部 Close retry 测试，确认 retryable 分类和错误聚合。
+- [ ] 执行 Runtime 全量与全仓本地测试；CI 结果忽略。
+- 状态：3/5（60%）。测试源码已提交并远程回读；未执行 gofmt/Go 测试，尚未验收。
