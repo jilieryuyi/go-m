@@ -1299,7 +1299,7 @@
 
 
 #### P10-3503 — Left Outer unmatched-output cancellation retry failure reconciliation（2026-12-26）
-- [x] 核对当前远程 `main` HEAD：`371def5039dd8a581b0969386d7a6cb488895ba8`；确认 `runtime/table_join_cancel_close_retry_test.go` 已包含 `TestStreamLeftOuterJoinRetriesUnmatchedOutputAfterCancellation`，无需重复新增测试文件。
+- [x] 核对当时远程 `main` HEAD：`1a99973b3689edf6b69843fc8bc44767734a453f`（本计划记录提交前的审查基线）；确认 `runtime/table_join_cancel_close_retry_test.go` 已包含 `TestStreamLeftOuterJoinRetriesUnmatchedOutputAfterCancellation`，无需重复新增测试文件。
 - [x] 静态追踪取消点：测试在 probe key thunk 中取消；`prepareLeftKey` 在 key 提取后检查 HostContext，保留 `haveLeft/leftKeyPending`；健康重试复用已完成的 key thunk，再走 unmatched LeftOuter 输出路径。输出 payload 保持惰性，只有消费者读取字段时才求值。
 - [ ] 获取本地失败的完整断言行、错误文本和本地 HEAD，确认失败是否来自旧 checkout 或当前实现中的真实状态差异；仅凭失败用例名称不改生产代码。
 - [ ] 在精确同步的 `371def5039dd` 上执行该用例及同文件 Join cancellation/Close retry 专项，记录 gofmt 与测试实际结果。
