@@ -237,7 +237,7 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 			keep = it.pendingKeep
 		}
 		for i := it.predicateCursor; !it.hasPendingKeep && i < len(it.predicates); i++ {
-			result, entered, invokeErr := invokeTableIteratorCallbackWithEntry(it.predicates[i], it.pendingProjected, context, "Table.SelectRows projected predicate")
+			result, entered, invokeErr := invokeTableIteratorCallbackWithEntryScoped(it.predicates[i], it.pendingProjected, context, "Table.SelectRows projected predicate")
 			if entered && it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
 			}
@@ -480,7 +480,7 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 			keep = it.pendingKeep
 		}
 		for i := it.predicateCursor; !it.hasPendingKeep && i < len(it.predicates); i++ {
-			result, entered, invokeErr := invokeTableIteratorCallbackWithEntry(it.predicates[i], it.pendingRow, context, "Table.SelectRows predicate")
+			result, entered, invokeErr := invokeTableIteratorCallbackWithEntryScoped(it.predicates[i], it.pendingRow, context, "Table.SelectRows predicate")
 			if entered && it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
 			}
