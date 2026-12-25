@@ -96,7 +96,19 @@ func invokeTableIteratorCallbackWithEntryPrecharged(function, argument Value, co
 	return invokeTableIteratorCallbackWithEntryBudget(function, argument, context, operation, true)
 }
 
-func invokeTableIteratorCallbackWithEntryBudget(function, argument Value, context *EvaluationContext, operation string, precharged bool) (result Value, entered bool, resultErr error) {
+func invokeTableIteratorCallbackWithEntryBudget(function, argument Value, context *EvaluationContext, operation string, precharged bool) (Value, bool, error) {
+	return invokeTableIteratorCallbackWithEntryBudgetScope(function, argument, context, operation, precharged, false)
+}
+
+// invokeTableIteratorCallbackWithEntryScoped is used by fused lazy operators
+// that own their per-row working set. The callback argument is charged before
+// entry but refunded when the invocation ends, rather than being retained as
+// caller-owned output storage.
+func invokeTableIteratorCallbackWithEntryScoped(function, argument Value, context *EvaluationContext, operation string) (Value, bool, error) {
+	return invokeTableIteratorCallbackWithEntryBudgetScope(function, argument, context, operation, false, true)
+}
+
+func invokeTableIteratorCallbackWithEntryBudgetScope(function, argument Value, context *EvaluationContext, operation string, precharged, scoped bool) (result Value, entered bool, resultErr error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			result = Value{}
@@ -118,6 +130,18 @@ func invokeTableIteratorCallbackWithEntryBudget(function, argument Value, contex
 		if err := reserveCallbackArgumentBytes(context, 1, operation); err != nil {
 			return Value{}, false, err
 		}
+	}
+	if scoped {
+		slotBytes := int64(unsafe.Sizeof(Value{}))
+		defer func() {
+			if !context.releaseBytes(slotBytes) {
+				refundErr := fmt.Errorf("%s arguments: temporary callback tuple release failed", operation)
+				resultErr = errors.Join(resultErr, refundErr)
+				if resultErr == refundErr {
+					result = Value{}
+				}
+			}
+		}()
 	}
 	entered = true
 	result, resultErr = invokeHostFunction(function, arguments[:], context)
