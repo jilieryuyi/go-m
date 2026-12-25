@@ -605,6 +605,7 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		it.predicates = nil
 		it.indexes = nil
 		it.names = nil
+		it.outputNames = nil
 		it.nodeIDs = nil
 		it.distinct.closed = true
 
