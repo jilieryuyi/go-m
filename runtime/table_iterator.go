@@ -4121,9 +4121,66 @@ type ownedTableIterator interface {
 	releasePublishedRowReservation() error
 }
 
+type tableIteratorNextBudgetObservation struct {
+	iterator TableRowIterator
+	context *EvaluationContext
+	before int64
+	after int64
+	owned bool
+	err error
+}
+
+var tableIteratorNextBudgetObserver struct {
+	sync.RWMutex
+	fn func(tableIteratorNextBudgetObservation)
+}
+
+func setTableIteratorNextBudgetObserver(observer func(tableIteratorNextBudgetObservation)) func() {
+	tableIteratorNextBudgetObserver.Lock()
+	previous := tableIteratorNextBudgetObserver.fn
+	tableIteratorNextBudgetObserver.fn = observer
+	tableIteratorNextBudgetObserver.Unlock()
+	return func() {
+		tableIteratorNextBudgetObserver.Lock()
+		tableIteratorNextBudgetObserver.fn = previous
+		tableIteratorNextBudgetObserver.Unlock()
+	}
+}
+
+func notifyTableIteratorNextBudgetObserver(observation tableIteratorNextBudgetObservation) {
+	tableIteratorNextBudgetObserver.RLock()
+	observer := tableIteratorNextBudgetObserver.fn
+	tableIteratorNextBudgetObserver.RUnlock()
+	if observer != nil {
+		observer(observation)
+	}
+}
+
+func invokeTableIteratorNextObserved(iterator TableRowIterator, context *EvaluationContext, owned bool, next func() (Value, bool, error)) (row Value, ok bool, err error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	before := context.BytesConsumed()
+	defer func() {
+		notifyTableIteratorNextBudgetObserver(tableIteratorNextBudgetObservation{
+			iterator: iterator, context: context, before: before, after: context.BytesConsumed(), owned: owned, err: err,
+		})
+	}()
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			row = Value{}
+			ok = false
+			err = fmt.Errorf("table iterator Next panicked: %v", recovered)
+		}
+	}()
+	return next()
+}
+
 func invokeTableIteratorNextOwned(iterator TableRowIterator, context *EvaluationContext) (Value, bool, error) {
 	if owned, ok := iterator.(ownedTableIterator); ok {
-		return owned.nextOwned(context)
+		return invokeTableIteratorNextObserved(iterator, context, true, func() (Value, bool, error) {
+			return owned.nextOwned(context)
+		})
 	}
 	return invokeTableIteratorNext(iterator, context)
 }
@@ -4150,15 +4207,10 @@ func releaseTableIteratorTransientCaches(iterator TableRowIterator) error {
 // invokeTableIteratorNext contains panics raised by a source iterator and
 // converts them into ordinary errors. Wrappers then apply their normal
 // terminal/transient-error policy and run their existing Close path.
-func invokeTableIteratorNext(iterator TableRowIterator, context *EvaluationContext) (row Value, ok bool, err error) {
-	defer func() {
-		if recovered := recover(); recovered != nil {
-			row = Value{}
-			ok = false
-			err = fmt.Errorf("table iterator Next panicked: %v", recovered)
-		}
-	}()
-	return iterator.Next(context)
+func invokeTableIteratorNext(iterator TableRowIterator, context *EvaluationContext) (Value, bool, error) {
+	return invokeTableIteratorNextObserved(iterator, context, false, func() (Value, bool, error) {
+		return iterator.Next(context)
+	})
 }
 
 // invokeTableIteratorClose contains cleanup panics. Callers mark ownership
