@@ -580,8 +580,12 @@ func p10802JoinDistinctReservationOwners(iterator TableRowIterator) string {
 				pendingEqualityDepth = len(it.distinct.pendingEquality.pending)
 				pendingEqualityBytes = reservationBytes(it.distinct.pendingEquality.pendingReservation)
 			}
-			parts = append(parts, fmt.Sprintf("%s{distinct=%d equality=%d equalityDepth=%d pendingSourceOwned=%t}", label,
-				reservationBytes(it.distinct.resourceReservation), pendingEqualityBytes, pendingEqualityDepth, it.pendingSourceRowOwned))
+			callbackBytes := int64(0)
+			for _, reservation := range it.callbackArgumentReservations {
+				callbackBytes += reservationBytes(reservation)
+			}
+			parts = append(parts, fmt.Sprintf("%s{distinct=%d equality=%d equalityDepth=%d callbackArguments=%d pendingSourceOwned=%t}", label,
+				reservationBytes(it.distinct.resourceReservation), pendingEqualityBytes, pendingEqualityDepth, callbackBytes, it.pendingSourceRowOwned))
 			visit(label+".inner", it.inner)
 		case *filterProjectDistinctTableIterator:
 			pendingEqualityBytes := int64(0)
@@ -590,8 +594,12 @@ func p10802JoinDistinctReservationOwners(iterator TableRowIterator) string {
 				pendingEqualityDepth = len(it.distinct.pendingEquality.pending)
 				pendingEqualityBytes = reservationBytes(it.distinct.pendingEquality.pendingReservation)
 			}
-			parts = append(parts, fmt.Sprintf("%s{distinct=%d equality=%d equalityDepth=%d pendingSourceOwned=%t pending=%t}", label,
-				reservationBytes(it.distinct.resourceReservation), pendingEqualityBytes, pendingEqualityDepth, it.pendingSourceRowOwned, it.hasPendingRow))
+			callbackBytes := int64(0)
+			for _, reservation := range it.callbackArgumentReservations {
+				callbackBytes += reservationBytes(reservation)
+			}
+			parts = append(parts, fmt.Sprintf("%s{distinct=%d equality=%d equalityDepth=%d callbackArguments=%d pendingSourceOwned=%t pending=%t}", label,
+				reservationBytes(it.distinct.resourceReservation), pendingEqualityBytes, pendingEqualityDepth, callbackBytes, it.pendingSourceRowOwned, it.hasPendingRow))
 			visit(label+".inner", it.inner)
 		case *projectDistinctTableIterator:
 			equalityBytes := int64(0)
@@ -673,10 +681,12 @@ func p10802JoinDistinctReservationSnapshots(iterator TableRowIterator) []p10802J
 		case *filterThenProjectDistinctTableIterator:
 			add(label+".distinct", it.distinct.resourceReservation)
 			if it.distinct.pendingEquality != nil { add(label+".equality", it.distinct.pendingEquality.pendingReservation) }
+			for i, reservation := range it.callbackArgumentReservations { add(fmt.Sprintf("%s.callbackArgument[%d]", label, i), reservation) }
 			visit(label+".inner", it.inner)
 		case *filterProjectDistinctTableIterator:
 			add(label+".distinct", it.distinct.resourceReservation)
 			if it.distinct.pendingEquality != nil { add(label+".equality", it.distinct.pendingEquality.pendingReservation) }
+			for i, reservation := range it.callbackArgumentReservations { add(fmt.Sprintf("%s.callbackArgument[%d]", label, i), reservation) }
 			visit(label+".inner", it.inner)
 		case *projectDistinctTableIterator:
 			add(label+".distinct", it.distinct.resourceReservation)
