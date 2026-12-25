@@ -5555,3 +5555,10 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Changed both loops to consume through `invokeTableIteratorNextOwned` and call `releaseOwnedTableIteratorRow` immediately after retaining each row for value assertions. This makes the zero-budget assertion measure pipeline-retained resources rather than caller-owned result rows.
 - Commit: `2f5bf4e673f2aec62e079eec6b99fd14190ebe70` (`test(runtime): release owned Join Group output rows`).
 - Validation: remote source review only; no local `gofmt` or Go tests run. CI ignored; no pass claimed.
+
+## 2026-12-26 — P10-3485 retry-boundary and handoff accounting follow-up
+
+- Local test feedback showed `TestJoinDistinctFilterLocalGroupBudgetTransferFailureIsRetryable` rejecting a subsequent read because a previously published owned row reservation remained at the cursor boundary. Added an idempotent `releaseOwnedTableIteratorRow(iterator)` at the start of each final-retry loop iteration, after the preceding row has already been copied into the test result slice.
+- `TestJoinDistinctGroupTransfersRetainedBudgetTransactionally` recorded its baseline before releasing the first owned output row. The follow-up now snapshots the baseline after that release and accounts for the root validator's schema-index token separately: a transient failed Next intentionally drops that transient cache while preserving the live Join/Distinct/Group checkpoint. The assertion checks the exact retained-checkpoint balance after excluding only that index token.
+- Commits: `092193ea6f1efd3e9a546e8a19625465bb4ab33e` (retry-boundary release) and `41a63da9a50ec0ad2d6f9961a82a1d88adf7b3fa` (schema-cache accounting).
+- Validation: source edits committed; no local gofmt or Go tests executed in this environment. CI ignored; no pass claimed.
