@@ -242,11 +242,11 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			addAll(it.callbackArgumentReservations)
 			visit(it.inner)
 		case *streamJoinIterator:
-			// Once the probe side is exhausted, Join only emits its retained
-			// right-side tail. Build/index reservations remain with their
-			// independent owners until the tail commit refunds them; a parent
-			// retry must not rebind those no-longer-active allocations.
-			if !it.leftDone {
+			// Transfer build/probe state only when there is work to resume or
+			// a parent still owns a published child row. A completed probe row
+			// can remain cached in haveLeft until the next call advances the
+			// source; that idle boundary must not migrate long-lived Join state.
+			if !it.leftDone && it.hasPendingProbeWork() {
 				add(it.materializedRightReservation)
 				add(it.indexReservation)
 				add(it.matchTrackingReservation)
