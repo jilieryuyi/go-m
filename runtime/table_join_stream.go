@@ -737,6 +737,20 @@ func (it *streamJoinIterator) releaseProbeIndexState() error {
 
 func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 	if it.leftDone {
+		// EOF is durable, but a failed child Close still belongs to this
+		// iterator. Retry that cleanup before advancing into a right-side tail.
+		if it.left != nil {
+			attemptErr := closeTableIteratorOnceAttempt(&it.left, &it.closeErr)
+			if attemptErr != nil {
+			it.pendingChildErr = attemptErr
+				it.pendingChildErr = attemptErr
+				return false, joinCleanupOnlyError{err: fmt.Errorf("join probe iterator close: %w", attemptErr)}
+			}
+			it.pendingChildErr = nil
+			if it.closeErr != nil {
+				return false, joinCleanupOnlyError{err: it.closeErr}
+			}
+		}
 		return false, nil
 	}
 	// Release the previous probe's cache before advancing the source. If the
@@ -1106,6 +1120,13 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 		}
 		ok, err := it.loadLeft(ctx)
 		if err != nil {
+			var cleanupErr joinCleanupOnlyError
+			if errors.As(err, &cleanupErr) {
+				// loadLeft has already attempted the probe Close at EOF. Do not
+				// retry it again in this same Next call; preserve the diagnostic
+				// for an explicit Close or a subsequent Next demand.
+				cleanupOnlyResult = true
+			}
 			return Value{}, false, err
 		}
 		if ok {
