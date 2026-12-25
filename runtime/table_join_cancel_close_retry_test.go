@@ -318,9 +318,9 @@ func TestStreamLeftOuterJoinRetriesUnmatchedOutputAfterCancellation(t *testing.T
 	if _, ok, got := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(got, context.Canceled) {
 		t.Fatalf("left-outer unmatched construction = (ok=%t, err=%v), want cancellation", ok, got)
 	}
-	if !iterator.haveLeft || iterator.hasPendingOutput || iterator.matched {
-		t.Fatalf("left-outer checkpoint: haveLeft=%t pending=%t matched=%t",
-			iterator.haveLeft, iterator.hasPendingOutput, iterator.matched)
+	if !iterator.haveLeft || !iterator.leftKeyPending || iterator.hasPendingOutput || iterator.matched {
+		t.Fatalf("left-outer checkpoint: haveLeft=%t keyPending=%t pending=%t matched=%t",
+			iterator.haveLeft, iterator.leftKeyPending, iterator.hasPendingOutput, iterator.matched)
 	}
 	if keyCalls != 1 || payloadCalls != 0 || iterator.candidateIndex != 0 {
 		t.Fatalf("left-outer work: key=%d payload=%d candidate=%d, want 1/0/0",
@@ -335,9 +335,9 @@ func TestStreamLeftOuterJoinRetriesUnmatchedOutputAfterCancellation(t *testing.T
 	if err != nil || !found || rightKey.Kind() != KindNull {
 		t.Fatalf("right key=(%v, found=%t, err=%v), want null", rightKey, found, err)
 	}
-	if keyCalls != 1 || payloadCalls != 0 || iterator.haveLeft || iterator.hasPendingOutput {
-		t.Fatalf("left-outer retry duplicated work or retained state: key=%d payload=%d haveLeft=%t pending=%t",
-			keyCalls, payloadCalls, iterator.haveLeft, iterator.hasPendingOutput)
+	if keyCalls != 1 || payloadCalls != 0 || iterator.haveLeft || iterator.leftKeyPending || iterator.hasPendingOutput {
+		t.Fatalf("left-outer retry duplicated work or retained state: key=%d payload=%d haveLeft=%t keyPending=%t pending=%t",
+			keyCalls, payloadCalls, iterator.haveLeft, iterator.leftKeyPending, iterator.hasPendingOutput)
 	}
 	payload, found, err := row.FieldWithContext("payload", NewEvaluationContext())
 	if err != nil || !found || payload.String() != `"left-only"` || payloadCalls != 1 {

@@ -5628,3 +5628,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - 本轮没有修改生产代码或新增测试。下一步需要本地失败断言行、完整错误文本及 checkout HEAD，随后在精确远程 HEAD 上执行定向测试。
 - 验证：本轮仅远程源码静态审查和 GitHub 回读；未运行 gofmt、Go 定向测试、Runtime 全量、全仓测试、race 或 vet。CI 忽略，不引用 CI 结果。
 - P10-3503：2/5（40%），等待完整本地失败证据与可执行的 Go 验证环境。
+
+
+## 2026-12-26 — P10-3504 Strengthen Left Outer cancellation checkpoint assertions
+
+- Strengthened the existing `TestStreamLeftOuterJoinRetriesUnmatchedOutputAfterCancellation` in `runtime/table_join_cancel_close_retry_test.go`: after cancellation it now explicitly requires `haveLeft` and `leftKeyPending` to remain set; after healthy retry it requires both to be cleared.
+- Preserved the existing assertions for one-time key thunk evaluation, lazy payload evaluation, and successful unmatched-row publication. No new test file and no production change.
+- Go formatting and execution remain unverified in this environment. CI ignored.
+- P10-3504: 2/4 (50%).

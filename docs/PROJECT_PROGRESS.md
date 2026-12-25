@@ -3889,3 +3889,10 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Compared the reported `TestStreamLeftOuterJoinRetriesUnmatchedOutputAfterCancellation` with the exact current-main test and implementation. The regression already resides in the existing Join cancellation/Close retry test file; no new file was created.
 - Static review confirms cancellation is injected during probe-key evaluation, while the Join retains the probe checkpoint and retries unmatched output with lazy payload fields. No production defect can be established from the test name alone.
 - No whole-project percentage adjustment: this is an unresolved Runtime validation/triage item, not a newly completed capability. A full local test run on the exact main HEAD is still required. CI ignored.
+
+
+## 2026-12-26 — P10-3504 Left Outer checkpoint regression strengthened
+
+- Tightened the existing Left Outer cancellation/retry regression to assert the precise resumable state: the probe row remains held and key preparation remains pending after cancellation; both flags clear after successful retry.
+- Kept coverage in the existing Join cancellation/Close retry test file. No new file or production code.
+- Not run: gofmt or Go tests. Local verification remains required; CI ignored.

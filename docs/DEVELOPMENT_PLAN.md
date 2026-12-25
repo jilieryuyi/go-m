@@ -1305,3 +1305,11 @@
 - [ ] 在精确同步的 `371def5039dd` 上执行该用例及同文件 Join cancellation/Close retry 专项，记录 gofmt 与测试实际结果。
 - [ ] 执行 Runtime 全量及全仓本地测试；CI 结果忽略。
 - 状态：2/5（40%）。完成远程源码与状态机静态核对；没有本地 Go 执行环境，尚未验证测试通过。
+
+
+#### P10-3504 — Strengthen Left Outer probe-key cancellation checkpoint assertions（2026-12-26）
+- [x] 在既有 `runtime/table_join_cancel_close_retry_test.go` 中强化 P10-3503 回归：取消后明确断言 `haveLeft=true` 且 `leftKeyPending=true`，成功重试后断言二者均清除。
+- [x] 保留原有 key thunk 只执行一次、payload thunk 延迟执行、unmatched row 正确发布等断言；未新增测试文件。
+- [ ] 对精确 main HEAD 运行该测试及同文件测试，并执行 gofmt。
+- [ ] 依据本地结果决定是否需要生产修复；随后执行 Runtime 与全仓测试。CI 忽略。
+- 状态：2/4（50%）。测试断言已增强并提交；Go 执行验证待完成。
