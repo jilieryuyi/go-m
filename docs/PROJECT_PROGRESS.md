@@ -3782,3 +3782,12 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Updated the existing suspended-fallback Join test to reflect the current lazy output contract: Join assembles/publishes lazy payload fields without forcing their thunks; payload evaluation is deferred to consumers. The test checks no eager callback, no leftover provisional output token, and single source Close.
 - Diagnosed the reported budget-transfer assertion as stale relative to current main: current test checks root schema-index ownership before owned-row release and token detachment afterward.
 - Commit: 0d27c9d. Local gofmt and Go tests remain pending; CI ignored.
+
+
+## 2026-12-26 — P10-3492 Stream Join Close pending-state ownership audit
+
+- Checked current main before editing: base HEAD `a969b3552150acb2b43e3f4bf4c0bf741d0ee2a7`; development-plan update committed as `5ddea5f32bfe2c55e86198a2dd239c19b9de3016`.
+- Static audit of `streamJoinIterator.Close`: data references are dropped once while reservation handles remain reachable; an owned probe-row refund failure preserves the child handle; child Close is attempted independently; nested equality cleanup remains attached until its cursor reports no pending cleanup.
+- Confirmed the cleanup list separately retries build snapshot, fallback key cache, provisional/published/returned output, hash-index and match-tracking reservations. No production edit was justified by this source-only review.
+- Existing coverage remains colocated in `runtime/table_join_stream_test.go` and `runtime/table_join_close_suspended_fallback_test.go`; no new test file created.
+- Remaining: reconcile the exact latest local failing test names/assertions against this HEAD, then run focused Join Close/output-pending and adjacent reservation/equality tests plus Runtime/full local Go tests. CI ignored; no Go tests or gofmt were executed in this GitHub-only session.
