@@ -4801,3 +4801,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Go tests/gofmt not run through the GitHub editing interface; CI ignored, no pass claimed.
 - P10-3331: 4/6 (67%).
 
+
+
+## 2026-12-25 continuation — P10-3332 Closed StreamJoin pending equality cleanup 与取消优先级
+
+- Current main at start of audit: `171c6383fd9a16546b4aa16f9eead443390b82ac`; repository default branch is `main` and write permission is available.
+- Static audit of `runtime/table_join_stream.go`: the closed `Next` path delegates to `tableIteratorClosedNextResult`, passing terminal, completed Close, pending child, and retained-cleanup diagnostics. `runtime/table_iterator.go` explicitly returns a cached terminal/cleanup diagnostic before consulting the caller's canceled context; cancellation is observed only for a cleanly closed iterator.
+- `streamJoinIterator.Close` retains `pendingEquality` while nested equality cursor cleanup remains pending and stores the attempt diagnostic in `closeCleanupErr`; this is the state consumed by closed `Next`. The current implementation therefore has the intended diagnostic-before-cancellation ordering by static inspection.
+- No speculative production change was made. The focused regression should assert the error identity/classification and ensure closed `Next` does not initiate another cleanup attempt; keep it in existing `runtime/table_join_stream_test.go`.
+- Plan updated in `docs/DEVELOPMENT_PLAN.md` (P10-3332, 3/5 checkpoints). Plan commit: `79b062a8066461f5135758636544b425a346796d`.
+- Go execution and gofmt are not available through the GitHub file-editing interface; no test pass is claimed. CI ignored.
