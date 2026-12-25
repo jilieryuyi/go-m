@@ -213,11 +213,7 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 				if !found {
 					return Value{}, false, it.fail(fmt.Errorf("Table.SelectColumns row: missing column %q", name))
 				}
-				outputName := name
-				if it.projectionCursor < len(it.outputNames) {
-					outputName = it.outputNames[it.projectionCursor]
-				}
-				it.pendingProjectionFields = append(it.pendingProjectionFields, RecordField{Name: outputName, Value: value})
+				it.pendingProjectionFields = append(it.pendingProjectionFields, RecordField{Name: name, Value: value})
 				it.projectionCursor++
 			}
 			projected, err := RecordValue(it.pendingProjectionFields...)
@@ -329,7 +325,6 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		it.predicates = nil
 		it.indexes = nil
 		it.names = nil
-		it.outputNames = nil
 		it.nodeIDs = nil
 		it.distinct.closed = true
 
