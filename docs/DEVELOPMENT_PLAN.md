@@ -8409,5 +8409,15 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [x] 检查 `tableIteratorClosedNextResult`：已有 terminal 或 cleanup 诊断先于调用方 context cancellation 返回；只有无诊断的 clean close 才返回当前 context 错误。
 - [x] 检查 `streamJoinIterator.Close`：未完成的 `pendingEquality` 在 nested cursor cleanup 仍 pending 时保留，并将本次 cleanup error 置于 `closeCleanupErr`，供 closed Next 稳定重放。
 - [x] 在既有 `runtime/table_join_stream_test.go` 增加 pending equality cleanup + canceled context 优先级回归：closed Next 重放 cleanup cause、不返回 context.Canceled、不重复触发子 Close；显式 Close 才完成重试。
-- [ ] 在可执行 Go 的 main 工作树运行该专项及 Join EOF/Close/Equality 邻近测试；再运行 Runtime 与全仓测试、gofmt。CI 结果忽略。
+- [x] 根据新失败修正 closed-result 缓存语义：closed Next 优先重放最近一次 Close 已发布的诊断快照，不从已变化的清理字段重新计算；显式 Close 重试负责更新/清空快照。
+- [ ] 在可执行 Go 的 main 工作树运行两个 closed Next 回归及 Join EOF/Close/Equality 邻近测试；再运行 Runtime 与全仓测试、gofmt。CI 结果忽略。
 - Status: 4/5 checkpoints complete (80%); 静态控制流与专项回归已补充，Go 编译/测试与 gofmt 尚未执行，不宣称测试通过。
+
+
+### P10-3333 — Join → Distinct published output reservation accounting（2026-12-25）
+
+- [x] 对照 `TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts` 的资源账本：Distinct index reservation 在第二个 context 驱动时转移；已发布的第一行 output charge 仍属于第一个 context，不能误判为 Distinct/Join iterator-owned retained state。
+- [x] 修正既有 `runtime/table_join_reservation_test.go` 的中间态断言：第一个 context 应保留 Join-owned reservation 加已发布输出 charge；Close 后只释放 Join-owned reservation，输出 charge 仍保留。未改生产预算逻辑。
+- [ ] 在本地运行该测试及 Distinct/Join reservation transfer、Close 邻近测试，核对两个 context 的完整预算变化。
+- [ ] 运行 Join/Distinct runtime 回归和全仓非 CI Go 测试、gofmt。
+- Status: 2/4 checkpoints complete (50%). 这是根据资源所有权语义修正测试断言，尚未本地执行验证。CI 忽略。
