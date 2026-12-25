@@ -456,3 +456,10 @@
 
 - [x] Add a focused ownership-handoff regression to the existing `table_join_cancel_close_retry_test.go` (same runtime test module; no new test file): inject one failed `releasePublishedRowReservation`, assert Join retains `leftRowOwned` and the child, does not call child Close early, then retries release and closes the child exactly once. Commit: `5b9ab37a5bd28c8442bd9f28c997790420ef4d32`.
 - [ ] Execute the new owned-row release retry test together with the three reported regressions and adjacent Join lifecycle tests; then run Runtime and full Go suites. Go test/gofmt execution remains unavailable in this GitHub-only session.
+
+
+- [x] Fix two Join regressions reported by the latest Go run:
+  - Capture `joinProbeKeyRequiresCandidateReplay` before `pendingEquality.Close()` can mutate/release nested lazy-list state; clear candidate-local deferred probe values only after the captured replay decision. This restores one deferred field evaluation per fallback candidate while preserving resumable equality state.
+  - Stop retrying EOF probe Close inside the same `Next` deferred handler. The first failed EOF cleanup is now surfaced as `joinCleanupOnlyError`; the next `Next` or explicit `Close` owns the retry. This prevents a successful immediate second attempt from hiding the first failure.
+  - Existing regression coverage: `TestStreamJoinDeferredCompositeKeyReplaysAcrossCandidates`, `TestStreamJoinEOFProbeCloseFailureCanBeRetriedExplicitly`, and `TestStreamJoinNextRetriesPendingProbeCleanupAfterEOF`. Commit: `55a46d721e8d81f3d70906dcabface02f0c31a18`.
+- [ ] Execute the three reported regressions plus adjacent Join fallback/equality and EOF/Close lifecycle tests; then Runtime and full Go suites. This GitHub-only session cannot run Go tests or `gofmt`; source review is not test verification. Ignore CI.
