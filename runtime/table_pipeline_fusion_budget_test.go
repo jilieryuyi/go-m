@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"testing"
+	"unsafe"
 )
 
 func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T) {
@@ -125,7 +126,10 @@ func measureFusedFilterProjectCallbackBudget(t *testing.T) int64 {
 	if predicateCalls != 1 {
 		t.Fatalf("measure predicate calls = %d, want 1", predicateCalls)
 	}
-	return retainedCallbackReservationBytes(iterator.callbackArgumentReservations)
+	// Callback reservations are temporary and are refunded before a successful
+	// Next returns. Measure the actual Value tuple slot size directly rather
+	// than inspecting the now-empty retained-token slice.
+	return int64(unsafe.Sizeof(Value{}))
 }
 
 func measureFusedProjectFilterBudget(t *testing.T) int64 {
@@ -148,7 +152,10 @@ func measureFusedProjectFilterBudget(t *testing.T) int64 {
 	if predicateCalls != 1 {
 		t.Fatalf("measure Project→Filter predicate calls = %d, want 1", predicateCalls)
 	}
-	return 64 + retainedCallbackReservationBytes(iterator.callbackArgumentReservations)
+	// Project→Filter needs its 64-byte projection working set and one
+	// callback Value slot. The callback token is released before successful
+	// publication, so measure the slot size rather than post-commit tokens.
+	return 64 + int64(unsafe.Sizeof(Value{}))
 }
 
 func retainedCallbackReservationBytes(reservations []*retainedByteReservation) int64 {
