@@ -5236,3 +5236,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Next diagnostic: require local HEAD to be printed and compared with `805b6ef20ee89a1b586efb59d8af428234b2ac73`. If it matches, add temporary stage-by-stage byte deltas to the existing test and trace the exact remaining charge. No new test file.
 - No Go tests/gofmt executed here; CI ignored.
 - P10-3381: 3/6 (50%).
+
+
+## 2026-12-26 — P10-3381 callback-accounting contract conflict
+
+- Further source inspection confirmed `EvaluationContext.releaseBytes` decrements the aggregate byte counter, not an owner-specific token. The scoped helper reserves exactly one `Value` slot and attempts to release exactly one slot. `invokeHostFunction` and `NativeFunction.Invoke` do not add a second argument-slot reservation.
+- Critical existing contract found in `runtime/table_pipeline_fusion_distinct_budget_matrix_test.go`, `TestFusedDistinctBudgetTransferFailureAndCleanupMatrix`: it explicitly computes the callback tuple as retained work, expects old contexts to retain callback charges after the Distinct index reservation transfers, and expects the retry context to retain one callback slot after iterator Close. This conflicts with a blanket scoped callback refund.
+- Therefore the prior P10-3380 scoped-refund change cannot yet be considered validated and may conflict with an established test contract. Do not make another production change until the matrix test and three Join→Filter→Project→Distinct regressions are run against the same local HEAD and the intended callback ownership rule is resolved.
+- Current-main source locations: scoped call in `runtime/table_pipeline_fusion.go` (both fusion variants); helper in `runtime/table_iterator.go`; callback retention contract in `runtime/table_pipeline_fusion_distinct_budget_matrix_test.go`.
+- No local Go tests or gofmt executed in this session. CI ignored. P10-3381: 3/6 (50%).
