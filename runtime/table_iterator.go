@@ -3341,6 +3341,10 @@ type distinctTableIterator struct {
 	index                  uint64
 	pendingRow             Value
 	hasPendingRow          bool
+	pendingSourceRowOwned  bool
+	publishedRowOwned      bool
+	pendingKeep            bool
+	hasPendingKeep         bool
 	closeErr               error
 	terminalErr            error
 	pendingChildErr        error
@@ -3360,6 +3364,14 @@ type distinctTableIterator struct {
 }
 
 func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, false)
+}
+
+func (it *distinctTableIterator) nextOwned(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, true)
+}
+
+func (it *distinctTableIterator) next(context *EvaluationContext, ownSource bool) (Value, bool, error) {
 	if context == nil {
 		context = NewEvaluationContext()
 	}
@@ -3367,6 +3379,9 @@ func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, 
 	if it.closed {
 		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, it.resourceReleaseErr, &it.closedResultErr)
 		return Value{}, false, err
+	}
+	if it.publishedRowOwned {
+		return Value{}, false, fmt.Errorf("previous owned Distinct row reservation was not released")
 	}
 	if err := context.HostContext().Err(); err != nil {
 		return Value{}, false, err
@@ -3386,9 +3401,6 @@ func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, 
 			it.stats.addOperatorElapsedAtNode("Distinct", it.nodeID, time.Since(started))
 		}
 	}()
-	if context == nil {
-		context = NewEvaluationContext()
-	}
 
 	// Retained indexes belong to the context currently driving this iterator.
 	// Transfer the complete existing balance before any retry/EOF path can
@@ -3413,7 +3425,14 @@ func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, 
 			return Value{}, false, it.finish(err)
 		}
 		if !it.hasPendingRow {
-			row, ok, err := invokeTableIteratorNext(it.inner, context)
+			var row Value
+			var ok bool
+			var err error
+			if ownSource {
+				row, ok, err = invokeTableIteratorNextOwned(it.inner, context)
+			} else {
+				row, ok, err = invokeTableIteratorNext(it.inner, context)
+			}
 			if err != nil {
 				if isTransientEvaluationError(err) {
 					return Value{}, false, err
@@ -3425,22 +3444,49 @@ func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, 
 			}
 			it.pendingRow = row
 			it.hasPendingRow = true
+			_, it.pendingSourceRowOwned = it.inner.(ownedTableIterator)
+			if !ownSource {
+				it.pendingSourceRowOwned = false
+			}
 		}
 		// An upstream iterator may cancel the consumer while returning a row.
-		// Keep the row pending and defer key extraction/index mutation until retry.
+		// Keep the row and its source ownership checkpoint until retry.
 		if err := context.HostContext().Err(); err != nil {
 			return Value{}, false, err
 		}
-		keep, err := it.accept(it.pendingRow, context)
-		if err != nil {
-			if isTransientEvaluationError(err) {
-				return Value{}, false, err
+		if !it.hasPendingKeep {
+			keep, err := it.accept(it.pendingRow, context)
+			if err != nil {
+				if isTransientEvaluationError(err) {
+					return Value{}, false, err
+				}
+				return Value{}, false, it.finish(err)
 			}
-			return Value{}, false, it.finish(err)
+			it.pendingKeep = keep
+			it.hasPendingKeep = true
+		}
+		// The Distinct decision is committed before source-row refund. Keep it
+		// checkpointed if cancellation or a transient refund failure intervenes.
+		if err := context.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
+		keep := it.pendingKeep
+		if it.pendingSourceRowOwned {
+			if keep && ownSource {
+				it.publishedRowOwned = true
+				it.pendingSourceRowOwned = false
+			} else {
+				if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+					return Value{}, false, fmt.Errorf("Table.Distinct source row release: %w", err)
+				}
+				it.pendingSourceRowOwned = false
+			}
 		}
 		row := it.pendingRow
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
+		it.pendingKeep = false
+		it.hasPendingKeep = false
 		if keep {
 			return row, true, nil
 		}
@@ -3942,11 +3988,25 @@ func (it *distinctTableIterator) releaseState() error {
 }
 
 func (it *distinctTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.resourceReservation != nil || it.pendingEquality != nil || len(it.callbackArgumentReservations) > 0
+	return it.inner != nil || it.pendingSourceRowOwned || it.publishedRowOwned ||
+		it.resourceReservation != nil || it.pendingEquality != nil || len(it.callbackArgumentReservations) > 0
 }
 
 func (it *distinctTableIterator) tableIteratorNextErrorIsRetryable() bool {
-	return it != nil && !it.closed && (it.hasPendingRow || it.pendingEquality != nil || len(it.callbackArgumentReservations) > 0)
+	return it != nil && !it.closed && (it.hasPendingRow || it.hasPendingKeep ||
+		it.pendingSourceRowOwned || it.pendingEquality != nil || len(it.callbackArgumentReservations) > 0 ||
+		tableIteratorHasRetryableNextError(it.inner))
+}
+
+func (it *distinctTableIterator) releasePublishedRowReservation() error {
+	if !it.publishedRowOwned {
+		return nil
+	}
+	if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+		return fmt.Errorf("Table.Distinct published source row release: %w", err)
+	}
+	it.publishedRowOwned = false
+	return nil
 }
 
 func (it *distinctTableIterator) Close() error {
@@ -3954,11 +4014,17 @@ func (it *distinctTableIterator) Close() error {
 		it.closed = true
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
+		it.pendingKeep = false
+		it.hasPendingKeep = false
 		it.keyNames = nil
 		it.stats = nil
 		it.nodeID = ""
 	}
 	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	if it.inner == nil {
+		it.pendingSourceRowOwned = false
+		it.publishedRowOwned = false
+	}
 	// Retry a failed resource refund without invoking upstream Close twice.
 	resourceErr := it.releaseState()
 	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr)
