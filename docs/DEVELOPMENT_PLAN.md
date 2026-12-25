@@ -8105,3 +8105,13 @@
 - [x] 核对 `streamJoinIterator` 的输出构造：字段由已验证的 left/right rows 按输出 schema 顺序拼接，outer join 缺失侧由显式 Null 补齐；Join marker 不依赖未验证的原始外部 row。
 - [ ] 在 Go 环境运行 P10-3305 三个 lazy projection 精确用例及 Join/Filter/Project/validating iterator 回归；静态边界审查不替代运行时验收。
 - Status: trust-boundary static audit complete; no production change justified. Go tests/gofmt remain unexecuted in this environment. CI ignored.
+
+
+### P10-3305 follow-up — Join output publication and right-tail ownership（2026-12-25）
+
+- [x] 复核普通匹配输出：先预留/转移 output reservation，再构造并保留 pendingOutput；取消时不推进 candidateIndex、不提交 matched/rightMatched；健康重试后才提交游标并 Detach 输出预算。
+- [x] 复核 RightOuter/FullOuter/RightAnti/RightSemi 的 build-side tail：RightAnti/RightSemi 直接返回 build row 前先预留独立输出预算；RightOuter/FullOuter 先构造 pending joined row，取消时保留 tail index 与 pending output。
+- [x] 复核 `commitRightTailRow`：只在输出已独立构造或已有独立预算后清空 snapshot slot；末尾释放 snapshot、match bitmap 与 probe index，失败由 `resourceCleanupErr` 保留并由后续 Close 清理。
+- [x] 复核 `Close`：先丢弃数据引用但保留 reservation owner；逐项释放 build snapshot、pending output、index、match tracking 与 fallback key cache，失败保留 owner 供重试。
+- [ ] Go 环境专项验收：`table_join_cancel_close_retry_test.go`、`table_join_output_retry_budget_test.go`、`table_join_pending_output_transfer_retry_test.go`、`table_join_publish_retry_test.go`、`table_join_context_retry_test.go`；之后再执行 runtime 回归。
+- Status: static ownership/publication audit complete; no confirmed defect, so no speculative code change. Runtime tests/gofmt not run here; CI ignored.
