@@ -1,3 +1,13 @@
+### P10-3360 — Reopen Project→Filter owned-row handoff after repeated reservation failures
+
+- [x] Re-fetch the three reported test files and iterator implementation from exact remote `main`; confirm the failures target the Project→Filter physical pipeline, including an additional downstream Filter and Window.
+- [x] Trace the reported diagnostic to `validatingTableIterator.next`: it rejects a new owned read while `publishedRowReservation` remains attached.
+- [x] Confirm the current `projectFilterTableIterator.Next` uses owned child acquisition and attempts a source-row refund at its publication boundary; this alone has not prevented the reported failures.
+- [ ] Trace every wrapper between the public validating iterator, fused/ordinary Filter, Project→Filter fusion, and the source validating iterator; identify the exact owner that fails to invoke `releasePublishedRowReservation` on the preceding row.
+- [ ] Add a same-file regression reproducing Project→Filter followed by another Filter and by Window, asserting each source row reservation is released before the next owned acquisition.
+- [ ] Apply the minimal ownership-protocol fix and run the three reported tests plus adjacent Filter/Project/Window tests locally.
+- Status: 3/6 checkpoints complete (50%); failure report reconciled and ownership boundary narrowed, root cause not yet proven; no speculative production change made.
+
 ### P10-3359 — Fused Filter→Project owned-row cleanup state
 
 - [x] Audit the owned-row lifecycle in `filterProjectTableIterator` against the ordinary/fused Filter and Project→Filter wrappers.
