@@ -8,6 +8,12 @@ import (
 )
 
 
+
+func reservationBytes(token *retainedByteReservation) int64 {
+	if token == nil { return 0 }
+	return token.Bytes()
+}
+
 // logJoinDistinctGroupReservations records the concrete token owners in the
 // composed pipeline. Keep this probe in the existing Join/Distinct/Group test
 // file so a failed handoff identifies the iterator boundary and owner context.
@@ -31,6 +37,14 @@ func logJoinDistinctGroupReservations(t *testing.T, label string, iterator Table
 	visit = func(path string, current TableRowIterator) {
 		switch it := current.(type) {
 		case *validatingTableIterator:
+			childPending := false
+			if probe, ok := it.inner.(interface{ tableIteratorCleanupPending() bool }); ok {
+				childPending = probe.tableIteratorCleanupPending()
+			}
+			t.Logf("%s validator state: closed=%t child=%T child-pending=%t pending-row=%t normalized=%t index=%d pending=%d published=%d returned=%d",
+				path, it.closed, it.inner, childPending, it.hasPendingRow, it.pendingRowNormalized,
+				reservationBytes(it.indexReservation), reservationBytes(it.pendingRowReservation),
+				reservationBytes(it.publishedRowReservation), reservationBytes(it.returnedRowReservation))
 			logToken(path+".index", it.indexReservation)
 			logToken(path+".pending-row", it.pendingRowReservation)
 			logToken(path+".published-row", it.publishedRowReservation)
@@ -52,6 +66,12 @@ func logJoinDistinctGroupReservations(t *testing.T, label string, iterator Table
 			}
 			visit(path+".inner", it.inner)
 		case *streamJoinIterator:
+			leftPending := false
+			if probe, ok := it.left.(interface{ tableIteratorCleanupPending() bool }); ok {
+				leftPending = probe.tableIteratorCleanupPending()
+			}
+			t.Logf("%s Join state: closed=%t left=%T left-pending=%t left-row-owned=%t pending-child=%v cleanup-pending=%t",
+				path, it.closed, it.left, leftPending, it.leftRowOwned, it.pendingChildErr, it.tableIteratorCleanupPending())
 			logToken(path+".join-build", it.materializedRightReservation)
 			logToken(path+".join-index", it.indexReservation)
 			logToken(path+".join-match", it.matchTrackingReservation)
