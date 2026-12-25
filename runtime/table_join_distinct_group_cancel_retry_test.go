@@ -73,8 +73,11 @@ func joinDistinctGroupReservationSnapshot(iterator TableRowIterator, owner *Eval
 			add("group-lazy", "materialized", it.materializedReservation)
 			visit(it.sourceIterator)
 			visit(it.inner)
+		case *deferredTableIterator:
+			entries = append(entries, fmt.Sprintf("deferred(child=%T)", it.inner))
+			visit(it.inner)
 		case *validatingTableIterator:
-			entries = append(entries, fmt.Sprintf("validate(closed=%t, child=%T, child-pending=%t, columns=%d, index-token=%d, pending-row-token=%d, published-row-token=%d, returned-row-token=%d, index-release-err=%v, row-release-err=%v)", it.closed, it.inner, it.inner != nil && tableIteratorHasPendingCleanupForDiagnostic(it.inner), len(it.columnIndexes), it.indexReservation.Bytes(), it.pendingRowReservation.Bytes(), it.publishedRowReservation.Bytes(), it.returnedRowReservation.Bytes(), it.indexReleaseErr, it.pendingRowReleaseErr))
+			entries = append(entries, fmt.Sprintf("validate(closed=%t, child=%T, child-pending=%t, columns=%d, column-indexes=%d, index-token=%d, index-owner-match=%t, pending-row-token=%d, published-row-token=%d, returned-row-token=%d, index-release-err=%v, row-release-err=%v)", it.closed, it.inner, it.inner != nil && tableIteratorHasPendingCleanupForDiagnostic(it.inner), len(it.columns), len(it.columnIndexes), it.indexReservation.Bytes(), it.indexReservation != nil && it.indexReservation.Context() == owner, it.pendingRowReservation.Bytes(), it.publishedRowReservation.Bytes(), it.returnedRowReservation.Bytes(), it.indexReleaseErr, it.pendingRowReleaseErr))
 			add("validate", "index", it.indexReservation)
 			add("validate", "pending-row", it.pendingRowReservation)
 			add("validate", "published-row", it.publishedRowReservation)
@@ -98,6 +101,11 @@ func joinDistinctGroupReservationSnapshot(iterator TableRowIterator, owner *Eval
 			entries = append(entries, fmt.Sprintf("filter-project(closed=%t, child=%T, source-row-pending=%t, published-row=%t)", it.closed, it.inner, it.pendingSourceRowOwned, it.publishedRowOwned))
 			addWorkingSet("filter-project", it.workingSet)
 			addCallbacks("filter-project", it.callbackArgumentReservations)
+			visit(it.inner)
+		case *transformColumnsTableIterator:
+			entries = append(entries, fmt.Sprintf("transform-columns(closed=%t, child=%T, pending-result=%t)", it.closed, it.inner, it.pendingResultReservation != nil))
+			addWorkingSet("transform-columns", it.workingSet)
+			add("transform-columns", "pending-result", it.pendingResultReservation)
 			visit(it.inner)
 		case *transformTableIterator:
 			entries = append(entries, fmt.Sprintf("transform(closed=%t, child=%T, source-row-pending=%t)", it.closed, it.inner, it.pendingSourceRowOwned))
