@@ -84,6 +84,21 @@ func TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts(t *testing.T
 	if secondOutputBytes <= 0 {
 		t.Fatal("second context should retain the published final Group output allocation")
 	}
+	// The outer validating iterator also owns a 64-byte-per-column schema
+	// lookup index. EOF releases that iterator-only cache; it is not part of
+	// the caller-owned published Group row and must not be included in the
+	// output charge that is expected to survive EOF/Close.
+	var outerSchemaIndexBytes int64
+	if outerValidator.indexReservation != nil {
+		outerSchemaIndexBytes = outerValidator.indexReservation.Bytes()
+	}
+	if outerSchemaIndexBytes > secondOutputBytes {
+		t.Fatalf("outer schema index charge %d exceeds second-context balance %d", outerSchemaIndexBytes, secondOutputBytes)
+	}
+	publishedOutputBytes := secondOutputBytes - outerSchemaIndexBytes
+	if publishedOutputBytes <= 0 {
+		t.Fatalf("second context has no published output charge after excluding schema index: total=%d schema=%d", secondOutputBytes, outerSchemaIndexBytes)
+	}
 	if got := firstContext.BytesConsumed(); got <= 0 {
 		t.Fatal("transferring Group's checkpoint must not refund Join output allocations owned by first context")
 	}
@@ -95,7 +110,7 @@ func TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts(t *testing.T
 	if got := firstContext.BytesConsumed(); got <= 0 {
 		t.Fatal("closing downstream Group must not refund detached Join output allocations")
 	}
-	if got := secondContext.BytesConsumed(); got != secondOutputBytes {
-		t.Fatalf("second context bytes after EOF/Close=%d, want unchanged published output charge %d", got, secondOutputBytes)
+	if got := secondContext.BytesConsumed(); got != publishedOutputBytes {
+		t.Fatalf("second context bytes after EOF/Close=%d, want unchanged published output charge %d (initial=%d, released schema index=%d)", got, publishedOutputBytes, secondOutputBytes, outerSchemaIndexBytes)
 	}
 }
