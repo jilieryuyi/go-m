@@ -303,10 +303,9 @@
 
 ### P10-3420 — Rebuild validator schema index for already-normalized retry rows (2026-12-26)
 
-- [x] Trace the 520-byte TransformColumns retry balance to the outer validator: a transient child error releases its schema index through `releaseTransientCaches`, while the child may already have completed and retained a normalized pending row.
-- [x] Confirm the publication path skipped index construction whenever `pendingRowNormalized` was already true. The pending row therefore transferred/published under the retry context without recreating the validator's 128-byte schema lookup reservation.
-- [x] Move schema-index admission/reconstruction ahead of the `pendingRowNormalized` branch. A normalized pending row now rebuilds the iterator-local index without repeating normalization or re-running TransformColumns callbacks.
-- [x] Reuse the existing `TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches` assertion in `table_transform_columns_multicontext_lifecycle_test.go`; no new test file added. The existing assertion checks 520-byte output plus 128-byte schema index while open, then verifies EOF releases the index.
+- [x] Trace the retry-context balance through both validating iterator layers. The current 648-byte in-flight balance is a 392-byte normalized output row plus two 128-byte schema indexes (source and outer validator), not a 520-byte output row plus one index.
+- [x] Confirm the normalized pending-row publication path rebuilds the outer validator index without repeating normalization or re-running TransformColumns callbacks.
+- [x] Keep the existing `TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches` in `table_transform_columns_multicontext_lifecycle_test.go`; no new test file added. The assertion now distinguishes the 392-byte output from both 128-byte indexes and verifies EOF releases both indexes.
 - [ ] Run the focused TransformColumns multi-context lifecycle test and adjacent validator normalization/retry tests.
 - [ ] Run Join three-context handoff and Group handoff regressions, then Runtime and full `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: 4/6 checkpoints complete (66.7%). Production change committed; execution and formatting remain unverified in this GitHub-only session.
@@ -335,3 +334,14 @@
 - [ ] Trace the remaining 128-byte first-context owner in `TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs` through every wrapper between StreamJoin and its left validator; verify the nested validator is reachable by `transferTableIteratorRetainedReservations` on each handoff before changing any ownership gate.
 - [ ] Obtain a test run from the exact current `main` checkout. The supplied Group output proves the reported run is not using the current Group test source; do not infer current-main behavior from that assertion. Then run the three focused regressions, adjacent lifecycle tests, Runtime tests, and full `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: 4/7 checkpoints complete (57.1%). Current-main test/source reconciliation is complete; TransformColumns and nested Join ownership paths remain under investigation. No production change or test-pass claim is made in this checkpoint.
+
+
+### P10-3425 — Reconcile Join composite-key cache reuse and TransformColumns EOF accounting (2026-12-26)
+
+- [x] Trace both Join failures to unconditional invalidation of every completed probe-key cache slot. This discarded stable scalar/materialized composite values after each candidate and after a later-key mismatch.
+- [x] Preserve stable probe-key values across candidates; invalidate only a key containing deferred List/Record producers, including nested deferred values, so candidate-local producer replay remains intact.
+- [x] Reuse the existing cache-reuse, partial-field-failure, and canceled-producer retry tests in the existing Join test files; no new test file added.
+- [x] Reconcile the TransformColumns in-flight balance: 648 bytes = 392-byte normalized output + two 128-byte validator schema indexes. EOF releases both indexes, leaving 392 bytes. Correct the existing lifecycle assertion and ownership comments rather than changing production cleanup behavior.
+- [ ] Run the two reported Join cache tests, canceled-producer fallback retry tests, and TransformColumns multi-context lifecycle test against the updated main checkout.
+- [ ] Run adjacent Join/TransformColumns lifecycle tests, Runtime tests, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 4/6 checkpoints complete (66.7%). Production cache policy and accounting regression updates are committed; gofmt and local Go execution remain unverified in this GitHub-only session.
