@@ -913,6 +913,8 @@ type filterTableIterator struct {
 	hasPendingRow   bool
 	pendingKeep     bool
 	hasPendingKeep  bool
+	pendingSourceRowOwned bool
+	publishedRowOwned bool
 	closeErr        error
 	terminalErr     error
 	pendingChildErr error
@@ -921,6 +923,14 @@ type filterTableIterator struct {
 }
 
 func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, false)
+}
+
+func (it *filterTableIterator) nextOwned(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, true)
+}
+
+func (it *filterTableIterator) next(context *EvaluationContext, ownSource bool) (Value, bool, error) {
 	if context == nil {
 		context = NewEvaluationContext()
 	}
@@ -951,7 +961,7 @@ func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, er
 			it.pendingCallbackContext = context
 		}
 		if !it.hasPendingRow {
-			row, ok, err := invokeTableIteratorNext(it.inner, context)
+			row, ok, err := invokeTableIteratorNextOwned(it.inner, context)
 			if err != nil {
 				if refundErr := it.releasePendingCallbackArgument(); refundErr != nil {
 					err = errors.Join(err, refundErr)
@@ -969,6 +979,10 @@ func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, er
 			}
 			it.pendingRow = row
 			it.hasPendingRow = true
+			_, it.pendingSourceRowOwned = it.inner.(ownedTableIterator)
+			if !ownSource {
+				it.pendingSourceRowOwned = false
+			}
 		}
 		// The source may cancel the consumer while producing a row. No user
 		// callback has started, so refund the pre-admitted tuple and retry later.
@@ -1001,6 +1015,17 @@ func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, er
 		}
 		keep := it.pendingKeep
 		row := it.pendingRow
+		if it.pendingSourceRowOwned {
+			if keep && ownSource {
+				it.publishedRowOwned = true
+				it.pendingSourceRowOwned = false
+			} else {
+				if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+					return Value{}, false, fmt.Errorf("Table.SelectRows source row release: %w", err)
+				}
+				it.pendingSourceRowOwned = false
+			}
+		}
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
 		it.pendingKeep = false
@@ -1010,6 +1035,17 @@ func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, er
 			return row, true, nil
 		}
 	}
+}
+
+func (it *filterTableIterator) releasePublishedRowReservation() error {
+	if !it.publishedRowOwned {
+		return nil
+	}
+	if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+		return err
+	}
+	it.publishedRowOwned = false
+	return nil
 }
 
 func (it *filterTableIterator) releasePendingCallbackArgument() error {
