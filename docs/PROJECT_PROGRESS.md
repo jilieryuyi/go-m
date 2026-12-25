@@ -1,3 +1,8 @@
+## 2026-12-26 — Repeated Join/Project/Filter failures reconciled
+
+- Rechecked the three reported test functions against the current remote-main blobs. All previously committed corrections are present; this report is consistent with a stale local checkout rather than a new regression demonstrated on current main.
+- Avoided duplicate code/test changes. A focused run against the synchronized main HEAD remains pending; CI ignored.
+
 ## 2026-12-26 — RightSemi/RightAnti tail reservation transfer
 
 - Added table-driven coverage for provisional output reservation transfer through the direct RightSemi and RightAnti tail output branches, including failed transfer rollback, healthy retry, snapshot advancement, and detached output ownership after Close.
