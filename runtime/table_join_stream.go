@@ -888,12 +888,11 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 	// valid demand to retry that cleanup rather than merely replaying the
 	// transient failure forever.
 	if it.closed {
-		if it.tableIteratorCleanupPending() {
-			if closeErr := it.Close(); closeErr != nil {
-				result := joinCleanupOnlyError{err: closeErr}
-				return Value{}, false, cacheTableIteratorResult(&it.closedResultErr, result)
-			}
-		}
+		// A closed Next call replays the last Close attempt's diagnostics; it
+		// must not perform another cleanup attempt. Explicit Close owns retries.
+		// In particular, this keeps a pending equality cleanup ahead of caller
+		// cancellation and preserves the diagnostic identity across repeated
+		// closed reads.
 		err, _ := tableIteratorClosedNextResult(ctx, true, it.terminalErr, it.closeErr, it.pendingChildErr, it.closeCleanupErr, &it.closedResultErr)
 		return Value{}, false, err
 	}
