@@ -1,3 +1,8 @@
+## 2026-12-26 — RightSemi/RightAnti all-skipped tail cleanup
+
+- Added same-file coverage for RightSemi with all build rows unmatched and RightAnti with all build rows matched, confirming the tail can terminate without emitting rows while releasing the retained snapshot, match bitmap, and their byte reservations.
+- No production code or new test files. Go validation pending; CI ignored.
+
 ## 2026-12-26 — Repeated Join/Project/Filter failures reconciled
 
 - Rechecked the three reported test functions against the current remote-main blobs. All previously committed corrections are present; this report is consistent with a stale local checkout rather than a new regression demonstrated on current main.
