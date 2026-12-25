@@ -8153,3 +8153,15 @@
 - [x] 复核 Close 与 tableIteratorCleanupPending：pending output 的 provisional reservation、build snapshot、probe cache、index、match tracking 及嵌套 equality cleanup 均保留可重试 owner。
 - [ ] 在 Go 环境执行 lazy projection、outer join、取消重试、输出预算转移及 Close cleanup 专项，并执行 gofmt/runtime 回归。
 - Status: static audit complete; no new confirmed defect and no speculative code change. Runtime tests/gofmt pending; CI ignored.
+
+
+### P10-3309 — NestedJoin / Join 回归报告与当前 main 源码版本对齐（2026-12-25）
+
+- [x] 核对当前 `main` HEAD：`710617d7682aac32e79efec5fdecea73bf3eb4bc`；此前报告中的失败必须与该提交的测试源码逐项对齐，不能仅凭聚合失败数重复改动。
+- [x] 复核 `runtime/table_join_test.go` 的 `TestTableNestedJoinKindsAndExpansion`：LeftOuter 展开明确要求 2 行（未匹配左行对应空 nested table，不生成合成 NULL 右行）；FullOuter 展开要求 3 行，且第三行验证 unmatched-right 的 NULL 左键与右侧值。旧日志若仍期待 3 行或访问第四行，属于旧测试断言/源码版本。
+- [x] 复核同文件 `TestNestedJoinMStandardLibraryIntegration`：当前测试显式调用 `Materialize` 后才读取行数，并验证一条匹配记录；旧日志中直接读取 lazy table 得到 0 行不再对应当前源码。
+- [x] 复核 Join → Filter → Project 的拒绝行惰性回归集中在既有 `runtime/table_join_filter_project_retry_test.go`；P10-3308 的 lazy thunk / output publication 审查未发现可据静态证据确认的新生产缺陷。
+- [x] 保持同模块测试聚合，不新增测试文件；不为过期日志重复修改已对齐的断言，也不把 CI 状态纳入判断。
+- [ ] 将执行 Go 测试的工作树 fast-forward 到上述精确 HEAD，先运行 `TestTableNestedJoinKindsAndExpansion`、`TestNestedJoinMStandardLibraryIntegration`、Join lazy projection 与取消/预算专项；记录每个用例的完整输出。
+- [ ] 专项验证后运行 `go test ./runtime`，再运行 `go test ./... -json -timeout=300s`；按最新本地源码与首个真实失败逐项推进。当前 GitHub 文件接口不提供本地 Go 执行能力，本轮未运行 gofmt/Go 测试，不宣称通过。
+- Status: 5/7 checkpoints complete (71%). 当前 main 的相关测试契约与实现已完成静态对齐；剩余工作是同步精确 HEAD 并完成非 CI 本地运行验证。CI 忽略。
