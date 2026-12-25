@@ -758,7 +758,7 @@ func (it *streamJoinIterator) prepareLeftKey(ctx *EvaluationContext) error {
 		it.leftKeyPending = false
 		return nil
 	}
-	key, canHash, visitedKeyValues, visitedKeyReady, err := tableRowKeyWithCallbackCompletionAndValues(it.currentLeft, it.leftKeys, ctx)
+	key, canHash, visitedKeyValues, visitedKeyReady, err := tableRowKeyWithCallbackCompletionAndValues(it.currentLeft, it.leftKeys, ctx, true)
 	if err != nil {
 		return fmt.Errorf("Table.Join left row %d: %w", it.leftIndex-1, err)
 	}
@@ -1565,7 +1565,7 @@ func tableRowKeyWithCancellationDeferral(row Value, keys []string, ctx *Evaluati
 // retained across a canceled index build, so retries must reuse completed
 // field thunks rather than invoking user callbacks again.
 func tableRowKeyWithCallbackCompletion(row Value, keys []string, ctx *EvaluationContext) (string, bool, error) {
-	key, canHash, _, _, err := tableRowKeyWithCallbackCompletionAndValues(row, keys, ctx)
+	key, canHash, _, _, err := tableRowKeyWithCallbackCompletionAndValues(row, keys, ctx, false)
 	return key, canHash, err
 }
 
@@ -1573,7 +1573,7 @@ func tableRowKeyWithCallbackCompletion(row Value, keys []string, ctx *Evaluation
 // visited before the first non-hashable value. The caller may publish those
 // values into a retained fallback cache after reserving its storage, avoiding
 // a second Force of already-completed one-shot field thunks.
-func tableRowKeyWithCallbackCompletionAndValues(row Value, keys []string, ctx *EvaluationContext) (string, bool, []Value, []bool, error) {
+func tableRowKeyWithCallbackCompletionAndValues(row Value, keys []string, ctx *EvaluationContext, captureVisited bool) (string, bool, []Value, []bool, error) {
 	if ctx == nil {
 		ctx = NewEvaluationContext()
 	}
@@ -1581,8 +1581,12 @@ func tableRowKeyWithCallbackCompletionAndValues(row Value, keys []string, ctx *E
 		key, canHash, err := tableRowKey(row, keys, ctx)
 		return key, canHash, nil, nil, err
 	}
-	visitedValues := make([]Value, len(keys))
-	visitedReady := make([]bool, len(keys))
+	var visitedValues []Value
+	var visitedReady []bool
+	if captureVisited {
+		visitedValues = make([]Value, len(keys))
+		visitedReady = make([]bool, len(keys))
+	}
 	var builder strings.Builder
 	builder.Grow(tableKeyBuilderInitialCapacity(len(keys)))
 	for keyIndex, name := range keys {
@@ -1614,8 +1618,10 @@ func tableRowKeyWithCallbackCompletionAndValues(row Value, keys []string, ctx *E
 		if !found {
 			return "", false, nil, nil, fmt.Errorf("join key %q missing from row", name)
 		}
-		visitedValues[keyIndex] = value
-		visitedReady[keyIndex] = true
+		if captureVisited {
+			visitedValues[keyIndex] = value
+			visitedReady[keyIndex] = true
+		}
 		ok, err := writeTableValueKey(&builder, value)
 		if err != nil {
 			return "", false, nil, nil, err
