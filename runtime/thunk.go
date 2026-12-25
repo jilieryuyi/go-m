@@ -898,6 +898,7 @@ func evaluateThunk(evaluator ThunkEvaluator, context *EvaluationContext) (value 
 // evaluation context and therefore must not permanently poison a memoized thunk.
 func isTransientEvaluationError(err error) bool {
 	return errors.Is(err, ErrTableWorkingSetCleanup) ||
+		errors.Is(err, errTableDistinctComparerRetry) ||
 		errors.Is(err, context.Canceled) ||
 		errors.Is(err, context.DeadlineExceeded) ||
 		errors.Is(err, ErrEvaluationRowLimit) ||
