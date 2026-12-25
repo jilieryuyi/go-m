@@ -3713,3 +3713,13 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Added `TestTransferRetainedReservationsTraversesLocalGroupEqualityCheckpoint` to the existing `runtime/table_reservation_transfer_lifecycle_test.go`. It checks both tokens move to the destination context and both refund to zero.
 - Commits: `a1b837ae` (walker), `475a8611` (regression).
 - No gofmt or Go tests executed in this session. CI ignored; P10-3413 is 4/6 (66.7%) pending runtime verification.
+
+
+## 2026-12-26 — P10-3414 validator schema-index ownership
+
+- The TransformColumns retry-context report exposed a nested validating-wrapper ownership mistake. `validatingTableIterator.Next` documents its schema lookup index as remaining with the EvaluationContext that created it until Close, while pending normalized rows transfer to the publishing context.
+- The retained-subtree walker had nevertheless included `indexReservation` unconditionally. A parent retry therefore migrated an inner validator's long-lived schema index along with pending row state, producing an extra 128-byte charge in the TransformColumns scenario.
+- Removed only the schema-index token from the validator walker case; pending and published row reservations continue to transfer.
+- Added `TestTransferRetainedReservationsKeepsValidatorIndexOwner` in the existing lifecycle test file. It checks the schema index remains in the source context while pending-row and nested callback tokens move.
+- Commits: `d2cf567f` (walker), `706a1960` (regression).
+- No Go tests or gofmt executed. P10-3414: 4/5 (80%), pending runtime verification.
