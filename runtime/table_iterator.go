@@ -188,24 +188,26 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			add(token)
 		}
 	}
-	var visit func(TableRowIterator)
-	visit = func(current TableRowIterator) {
+	var visit func(TableRowIterator, bool)
+	visit = func(current TableRowIterator, root bool) {
 		switch it := current.(type) {
 		case *validatingTableIterator:
-			// Every validator schema index is retained iterator state. The
-			// root validator is resumed under the new context just like nested
-			// validators, so keeping its index in the old context would strand
-			// budget there after a successful cross-context handoff.
-			add(it.indexReservation)
+			// The root validator is the public cursor boundary: its schema
+			// index remains charged to the context that created the cursor.
+			// Nested validators are owned by the retained child checkpoint and
+			// therefore move with that checkpoint when a parent resumes it.
+			if !root {
+				add(it.indexReservation)
+			}
 			add(it.pendingRowReservation)
 			add(it.publishedRowReservation)
 			add(it.returnedRowReservation)
-			visit(it.inner)
+			visit(it.inner, false)
 		case *deferredTableIterator:
 			// Iterate opens this wrapper lazily. Once opened, it may be the
 			// only path to a Join subtree whose reservations are still retained
 			// while an outer operator retries a parent-held row.
-			visit(it.inner)
+			visit(it.inner, false)
 		case *filterTableIterator:
 			add(it.pendingCallbackArgumentReservation)
 			addAll(it.callbackArgumentReservations)
@@ -238,8 +240,8 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			// iterator may itself retain callback and row reservations.
 			add(it.sourceReservation)
 			add(it.materializedReservation)
-			visit(it.sourceIterator)
-			visit(it.inner)
+			visit(it.sourceIterator, false)
+			visit(it.inner, false)
 		case *localGroupStreamingIterator:
 			// Local Group keeps active rows and a lookahead candidate in one
 			// token. Transfer that checkpoint before the parent resumes so a
@@ -289,10 +291,10 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			add(it.publishedOutputReservation)
 			add(it.returnedOutputReservation)
 			if it.pendingEquality != nil { add(it.pendingEquality.pendingReservation) }
-			visit(it.left)
+			visit(it.left, false)
 		}
 	}
-	visit(iterator)
+	visit(iterator, true)
 
 	type ownerGroup struct {
 		owner *EvaluationContext
