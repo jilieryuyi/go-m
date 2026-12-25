@@ -3303,3 +3303,13 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - Go tests/gofmt remain unrun; CI ignored.
 - P10-3326: 4/6 (67%). Whole-project estimate unchanged at 43–53% (central estimate 48%, low confidence).
 
+
+## 2026-12-25 — P10-3327 preserve Join terminal error across cleanup retry
+
+- Added regression coverage for the distinction between permanent Join terminal errors and attempt-local resource-cleanup failures.
+- After a failed snapshot refund, the first Close reports both causes. Once the owner ledger is repaired, Close must clear the transient cleanup classification, release the reservation, and continue reporting the original terminal error; repeated Close must replay the stable result.
+- Reused the existing Join tail retry test file; no production change or new file.
+- Commit: `86b6ea27001531ef6750c4a72bdaad4208006aef`.
+- Go tests/gofmt remain unrun; CI ignored.
+- P10-3327: 4/6 (67%). Whole-project estimate unchanged at 43–53% (central estimate 48%, low confidence).
+
