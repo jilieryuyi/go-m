@@ -9048,3 +9048,14 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] Trace every callback argument charge in the Join→Filter→Project→Distinct path to its intended lifetime (pending input row, published output row, or operator-local workspace), including context-switch/retry behavior; add exact ownership rather than refunding globally.
 - [ ] Add focused regression coverage in existing iterator/fusion test files for successful callback publication, rejected rows, EOF, explicit Close, failed Close, and retries; then run focused and full Go tests locally.
 - Status: 3/5 checkpoints complete (60%). The 384-byte leak remains unresolved; P10-3386's proposed global refund was invalidated and reverted. No test result is claimed.
+
+
+### P10-3388 — Scope fused Filter predicate argument reservations (2026-12-26)
+
+- [x] Trace the retained callback charge to `reserveCallbackArgumentBytes`: the generic Table iterator callback helper intentionally retains its one-`Value` tuple charge, matching the ordinary `SelectRowsLazy` budget contract.
+- [x] Identify the missing ownership distinction: the two fused Filter→Project→Distinct / Project→Filter→Distinct iterators own per-row working state but were calling the retaining helper instead of a scoped callback entry.
+- [x] Add `invokeTableIteratorCallbackWithEntryScoped`, preserving callback cancellation-commit and panic/error behavior while refunding exactly its temporary argument slot after invocation; retain the existing helper unchanged for ordinary iterators.
+- [x] Route both fused Filter predicate call sites through the scoped entry and add a focused success/error/panic lifecycle test in the existing `table_callback_budget_test.go`.
+- [ ] Run the three reported Join→Filter→Project→Distinct EOF/Close regressions and verify that the 384-byte residual is gone; run ordinary `SelectRowsLazy` budget tests to confirm retained-charge behavior is unchanged.
+- [ ] Run adjacent fused pipeline, callback cancellation/retry, Join/Distinct cleanup tests and the full Go suite locally. Do not infer success from GitHub CI.
+- Status: 4/6 checkpoints complete (67%). The ownership-specific production fix and focused regression test are committed on `main`; local test verification remains pending.
