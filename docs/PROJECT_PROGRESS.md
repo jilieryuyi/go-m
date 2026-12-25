@@ -3591,3 +3591,11 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - No duplicate import or unrelated code edit made. Treat the supplied compile error as a stale local checkout/test snapshot until reproduced against the exact current-main commit.
 - Next: synchronize local worktree and rerun the reported test/build; continue P10-3400 Join tail-owner and fused projection budget verification. P10-3399 owner diagnostics remain pending execution.
 - No local Go tests or gofmt run in this GitHub editing session. CI ignored; no test pass claimed.
+
+
+## 2026-12-26 — P10-3400 current-main tail ownership audit
+
+- Rechecked the probe EOF transition, direct StreamJoin context handoff, outer iterator-subtree handoff, and final right-tail commit on current `main`.
+- Confirmed the implementation makes `leftDone` durable, releases probe index state at probe EOF, skips Join-owned token rebinding after probe exhaustion in both handoff paths, and independently attempts final build-snapshot and match-bitmap refunds. Cleanup failures remain recorded for retry.
+- Existing direct right-tail eager-release and index-admission retry regressions are present in `runtime/table_join_reservation_test.go`; no duplicate tests or new files added.
+- Local Go execution is still unavailable in this GitHub-only editing session. Focused tail-refund, fused projection budget, adjacent lifecycle, and full-suite verification remain pending. CI ignored; no test pass claimed.
