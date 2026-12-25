@@ -5669,3 +5669,10 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Added local-group `pendingChildErr` to retryable Next state detection, including the case where child ownership has already been detached.
 - Added ProjectDistinct pending keep/project/source-row ownership checkpoints so an outer validating wrapper cannot mistake an uncommitted projected row for terminal state.
 - Go tests/gofmt not run; CI ignored. P10-3508: 2/5 (40%).
+
+
+## 2026-12-26 — P10-3509 cleanup-only error boundary and tail budget expectation
+
+- Validating Next now recognizes `joinCleanupOnlyError` directly via `errors.As`, independent of optional wrapper-state traversal, so it does not terminalize and call Close again while propagating the same EOF cleanup attempt.
+- Corrected the final RightOuter tail test's caller-owned output budget: its emitted record has three fields (one null left column plus two build columns), so the Join reservation is 24 + 3*24 = 96 bytes. The previous 32-byte expectation did not match the actual output shape/reservation contract.
+- No Go tests/gofmt run in this execution; CI ignored. P10-3509: 2/5 (40%).

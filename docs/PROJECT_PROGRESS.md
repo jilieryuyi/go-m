@@ -3924,3 +3924,10 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 
 - Retryable Next detection now includes local Group pending child-close diagnostics and ProjectDistinct pending projection/source-row ownership.
 - Go tests/gofmt not run; CI ignored.
+
+
+## 2026-12-26 — P10-3509 cleanup-only error boundary
+
+- Validating Next recognizes Join cleanup-only errors explicitly to prevent duplicate Close attempts during error propagation.
+- Corrected the RightOuter final-tail budget assertion to 96 bytes for the three-field output row (record overhead plus three field slots).
+- Go tests/gofmt not run; CI ignored.

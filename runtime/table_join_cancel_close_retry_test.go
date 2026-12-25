@@ -930,8 +930,11 @@ func TestStreamJoinRetriesFinalRightTailRefundWithoutRepublishingRow(t *testing.
 		t.Fatalf("cleanup failure changed committed tail state: index=%d matchReservation=%p",
 			iterator.rightTailIndex, iterator.matchTrackingReservation)
 	}
-	if outputCtx.BytesConsumed() != 32 {
-		t.Fatalf("published output budget=%d, want retained caller-owned 32 bytes", outputCtx.BytesConsumed())
+	// The right-outer tail output contains the null left column plus the
+	// two build columns. Join reserves 24 bytes of record overhead and 24
+	// bytes per output field before publishing the public row.
+	if outputCtx.BytesConsumed() != 96 {
+		t.Fatalf("published output budget=%d, want caller-owned 96 bytes for 3 fields", outputCtx.BytesConsumed())
 	}
 
 	// Repair the deliberately inconsistent owner accounting and retry Close.

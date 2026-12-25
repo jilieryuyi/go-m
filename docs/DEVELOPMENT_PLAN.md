@@ -1349,3 +1349,11 @@
 - [ ] 复跑 EOF Close 次数、RightTail refund、wrapper traversal 定向测试。
 - [ ] 执行 Runtime 与全仓 Go 测试；CI 忽略。
 - 状态：2/5（40%）；代码与文档已提交，Go 验证待执行。
+
+
+#### P10-3509 — Cleanup-only Next 错误显式保留在 validating 边界（2026-12-26）
+- [x] validating iterator 不再只依赖包装器状态递归来判断 Join EOF cleanup-only 错误；通过 `errors.As` 识别 `joinCleanupOnlyError`，避免同一次 Next 错误传播时调用 finish/Close 再次关闭 probe。
+- [x] 修正 RightOuter 最终尾行预算断言：该输出包含一个 null 左列和两个 build 列，按 24 字节记录开销加每字段 24 字节，公开输出应保留 96 字节，而非 32 字节。
+- [ ] 定向复跑两个 EOF Close 计数用例和最终 RightTail refund 用例。
+- [ ] 执行 Runtime 与全仓 Go 测试；CI 忽略。
+- 状态：2/5（40%）；Go 验证待执行。

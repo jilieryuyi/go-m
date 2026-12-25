@@ -892,7 +892,8 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 			row, ok, err = invokeTableIteratorNext(it.inner, context)
 		}
 		if err != nil {
-			if isTransientEvaluationError(err) || tableIteratorHasRetryableNextError(it.inner) {
+			var cleanupOnlyErr joinCleanupOnlyError
+			if errors.As(err, &cleanupOnlyErr) || isTransientEvaluationError(err) || tableIteratorHasRetryableNextError(it.inner) {
 				// A retry may use a different evaluation context. Drop this
 				// wrapper's schema index as well as nested transient caches;
 				// the pending child state remains owned by its iterator.
