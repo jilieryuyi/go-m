@@ -101,6 +101,63 @@ func TestStreamJoinCompositeKeyCachePreservesShortCircuitEvaluation(t *testing.T
 }
 
 
+func TestStreamJoinDeferredCompositeKeyReplaysAcrossCandidates(t *testing.T) {
+	leftFieldCalls := 0
+	left := lazyRecordValue([]LazyRecordField{
+		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			leftFieldCalls++
+			return Value{kind: KindList, lazyList: []*Thunk{
+				NewThunk(func(*EvaluationContext) (Value, error) {
+					return NumberFromInt64(1), nil
+				}),
+			}}, nil
+		})},
+	})
+	candidateOne := mustRecord(t, RecordField{
+		Name: "other", Value: ListValue(NumberFromInt64(2)),
+	})
+	candidateTwo := mustRecord(t, RecordField{
+		Name: "other", Value: ListValue(NumberFromInt64(1)),
+	})
+	ctx := NewEvaluationContext()
+	iterator := &streamJoinIterator{
+		currentLeft: left,
+		leftKeys: []string{"key"},
+		rightKeys: []string{"other"},
+		fallbackRows: []int{0, 1},
+	}
+	cacheBytes, err := tableJoinProbeKeyCacheBytes(1)
+	if err != nil { t.Fatal(err) }
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(cacheBytes); err != nil { t.Fatal(err) }
+	iterator.fallbackLeftKeyValues = make([]Value, 1)
+	iterator.fallbackLeftKeyValueReady = make([]bool, 1)
+	iterator.fallbackLeftKeyValuesReservation = reservation
+
+	equal, err := iterator.compareFallbackCandidate(candidateOne, ctx)
+	if err != nil { t.Fatal(err) }
+	if equal { t.Fatal("deferred key unexpectedly matched first candidate") }
+	if iterator.fallbackLeftKeyValueReady[0] {
+		t.Fatal("deferred key was retained after candidate comparison completed")
+	}
+
+	iterator.candidateIndex = 1
+	iterator.resetPendingEquality()
+	equal, err = iterator.compareFallbackCandidate(candidateTwo, ctx)
+	if err != nil { t.Fatal(err) }
+	if !equal { t.Fatal("deferred key did not match second candidate") }
+	if leftFieldCalls != 2 {
+		t.Fatalf("deferred probe field evaluated %d times, want once per candidate (2)", leftFieldCalls)
+	}
+	if iterator.fallbackLeftKeyValueReady[0] {
+		t.Fatal("deferred key remained cached after second candidate")
+	}
+	if err := iterator.clearFallbackLeftKeyValues(); err != nil { t.Fatal(err) }
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after cache release = %d, want 0", got)
+	}
+}
+
 func TestStreamJoinCompositeKeyCacheReusesValuesAcrossCandidates(t *testing.T) {
 	leftFirstCalls := 0
 	left := lazyRecordValue([]LazyRecordField{
