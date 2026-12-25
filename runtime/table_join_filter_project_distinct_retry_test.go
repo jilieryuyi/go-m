@@ -562,11 +562,13 @@ func p10802JoinDistinctReservationOwners(iterator TableRowIterator) string {
 				reservationBytes(it.distinct.resourceReservation), it.pendingSourceRowOwned))
 			visit(label+".inner", it.inner)
 		case *streamJoinIterator:
-			parts = append(parts, fmt.Sprintf("%s{materializedRight=%d fallbackKeys=%d output=%d publishedOutput=%d index=%d matchTracking=%d}",
+			parts = append(parts, fmt.Sprintf("%s{materializedRight=%d fallbackKeys=%d output=%d publishedOutput=%d index=%d matchTracking=%d leftRowOwned=%t}",
 				label, reservationBytes(it.materializedRightReservation), reservationBytes(it.fallbackLeftKeyValuesReservation),
 				reservationBytes(it.outputReservation), reservationBytes(it.publishedOutputReservation),
-				reservationBytes(it.indexReservation), reservationBytes(it.matchTrackingReservation)))
+				reservationBytes(it.indexReservation), reservationBytes(it.matchTrackingReservation), it.leftRowOwned))
 			visit(label+".left", it.left)
+		default:
+			parts = append(parts, fmt.Sprintf("%s{type=%T}", label, current))
 		}
 	}
 	visit("root", iterator)
