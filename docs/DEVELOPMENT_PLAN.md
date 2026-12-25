@@ -9038,3 +9038,13 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] Run the three reported Join→Filter→Project→Distinct EOF/Close regressions locally, including failed-Close replay, and inspect context byte balance.
 - [ ] Run adjacent callback-budget, fused pipeline, Join/Distinct cleanup/retry tests and the full Go suite locally. Ignore CI results; do not mark unexecuted tests as passing.
 - Status: 3/5 checkpoints complete (60%). The shared production accounting fix is committed on `main`; local test verification remains pending.
+
+
+### P10-3387 — Reclassify fused callback-argument ownership (2026-12-26)
+
+- [x] Re-evaluate the P10-3386 blanket refund against the existing contract test `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback`: a successfully invoked predicate's one-`Value` argument charge is intentionally retained after publication, so unconditional refund in the shared helper is incorrect.
+- [x] Revert the blanket refund change in `invokeTableIteratorCallbackWithEntryBudget`; preserve the existing retained-budget behavior rather than weakening the budget contract to satisfy EOF cleanup.
+- [x] Confirm the fused Filter→Project→Distinct wrappers invoke callbacks through the shared helper but do not currently expose a dedicated owner for callback-argument charges in their cleanup snapshots. The three reported cases share the same residual 384-byte balance after all visible row/index/Distinct/Join reservations are released.
+- [ ] Trace every callback argument charge in the Join→Filter→Project→Distinct path to its intended lifetime (pending input row, published output row, or operator-local workspace), including context-switch/retry behavior; add exact ownership rather than refunding globally.
+- [ ] Add focused regression coverage in existing iterator/fusion test files for successful callback publication, rejected rows, EOF, explicit Close, failed Close, and retries; then run focused and full Go tests locally.
+- Status: 3/5 checkpoints complete (60%). The 384-byte leak remains unresolved; P10-3386's proposed global refund was invalidated and reverted. No test result is claimed.
