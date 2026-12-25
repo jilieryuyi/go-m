@@ -53,10 +53,10 @@
 - [x] Trace the composed operators: Join is a `streamJoinIterator`; Filter→Project is fused as `filterProjectTableIterator`; Project→Distinct may use `projectDistinctTableIterator` or the ordinary Distinct iterator.
 - [x] Audit terminal cleanup paths: `distinctTableIterator.releaseState`, `projectDistinctTableIterator.Close`, `streamJoinIterator.Close`, and `validatingTableIterator.Close` all have explicit reservation cleanup paths. The 592-byte owner is not yet proven, so no speculative production edit was made.
 - [x] Identify the common owner boundary: `projectDistinctTableIterator.Next` consumes its child with ordinary `invokeTableIteratorNext`, so a child published-row reservation is detached into the caller context instead of remaining attached to the child for terminal cleanup.
-- [ ] Implement owned-row propagation in `projectDistinctTableIterator` (same existing `runtime/table_iterator.go` module), retaining the source reservation across transient projection/comparer retries and releasing it after the projected decision unless the caller explicitly requests owned output.
-- [ ] Extend the existing `runtime/table_join_filter_project_distinct_retry_test.go` with a focused ownership regression if current assertions do not cover the wrapper boundary; do not create a new test file.
+- [x] Implement owned-row propagation in `projectDistinctTableIterator` (same existing `runtime/table_iterator.go` module), retaining the source reservation across transient projection/comparer retries and releasing it after the projected decision unless the caller explicitly requests owned output.
+- [ ] Add an owned-parent handoff regression to the existing `runtime/table_join_filter_project_distinct_retry_test.go` if focused verification identifies a coverage gap; do not create a new test file.
 - [ ] Run the three reported tests and adjacent Join/Distinct lifecycle tests locally.
-- Status: 4/6 checkpoints complete (67%); 592-byte owner boundary identified by static call-path analysis; production correction and local Go verification remain pending.
+- Status: 5/6 checkpoints complete (83%); source ownership fix committed; local gofmt and Go verification pending.
 
 ### P10-3360 — Reopen Project→Filter owned-row handoff after repeated reservation failures
 
