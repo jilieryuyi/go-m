@@ -3686,3 +3686,11 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Added a dedicated walker case that collects both tokens and visits the inner iterator. Added a focused regression to the existing `runtime/table_reservation_transfer_lifecycle_test.go`; no new test file.
 - Commits: `91e2e364` (walker), `fe92e6f7` (regression), `aae67a7d` (fixture isolation).
 - No Go tests or gofmt executed in this GitHub editing session. CI ignored. P10-3411 is 4/6 (66.7%); runtime verification remains pending.
+
+
+## 2026-12-26 — Recheck of repeated pre-fix failure report
+
+- The newly supplied 265-failure excerpt repeats the exact three diagnostics previously used for P10-3410. Rechecked the current `main` HEAD (`14d6fef59c9c36ea0edae9bc6d1267307d657645`): both fused Distinct branches still collect their own `callbackArgumentReservations`, and the Group handoff test uses the published-output-only accounting assertion.
+- Consequently, the supplied excerpt is not evidence that those fixes fail on current main; it is consistent with a test run against a checkout that predates commits `a29aff97` and `7bd36497`. The 262 omitted failures cannot be triaged without their current-HEAD output.
+- Confirmed P10-3411's regression is in the existing reservation-transfer lifecycle test file and uses the same EvaluationContext constructor pattern as neighboring tests. No test execution or gofmt was possible here, so compile/runtime acceptance remains unverified.
+- Corrected P10-3411 plan wording to describe the iterator types actually reviewed, rather than claiming an exhaustive repository-wide iterator audit. No production code changed in this recheck.
