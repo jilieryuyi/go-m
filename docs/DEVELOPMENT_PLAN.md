@@ -11,8 +11,9 @@
 - [x] Audit the final-tail commit release order for build snapshot, match bitmap, and probe index.
 - [x] Add a regression to existing `runtime/table_join_right_tail_snapshot_lifecycle_test.go` that injects independent refund failures for all three owners.
 - [x] Verify explicit Close retries release recovered owners in stages, retains only outstanding owners, and never refunds the escaped output row.
+- [x] Trace the probe-row ownership lifecycle: `loadLeft` releases the prior owned row before advancing; `streamJoinIterator.Close` closes the validating child, whose Close releases any still-published row reservation.
 - [ ] Run focused right-tail lifecycle and Join cleanup tests on exact current `main`.
-- Status: 3/4 checkpoints complete (75%); static review and regression authored; Go execution pending.
+- Status: 4/5 checkpoints complete (80%); static source/test review complete; Go execution pending.
 
 ### P10-3350 — RightSemi/RightAnti all-skipped tail cleanup (2026-12-26)
 
