@@ -150,6 +150,9 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 	if context == nil {
 		context = NewEvaluationContext()
 	}
+	if err := transferTableIteratorCallbackReservations(it.callbackArgumentReservations, context); err != nil {
+		return Value{}, false, err
+	}
 	if it.closed {
 		return Value{}, false, it.closedNextResult(context)
 	}
@@ -429,6 +432,9 @@ func (it *filterThenProjectDistinctTableIterator) resetPending() {
 func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if context == nil {
 		context = NewEvaluationContext()
+	}
+	if err := transferTableIteratorCallbackReservations(it.callbackArgumentReservations, context); err != nil {
+		return Value{}, false, err
 	}
 	if it.closed {
 		return Value{}, false, it.closedNextResult(context)
