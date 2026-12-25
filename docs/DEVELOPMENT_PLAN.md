@@ -730,3 +730,13 @@
 - [ ] Run the three targeted Close regressions and capture the owner paths reported by any remaining ledger mismatch.
 - [ ] Fix only the confirmed orphaned/retry-failed owner, then run adjacent runtime tests and the full Go suite.
 - Status: 2/4 checkpoints complete (50%). Go tests not run by the repository editing tool; CI results remain ignored.
+
+
+### P10-3459 — Trace blocking and window iterator owners (2026-12-26)
+
+- [x] Extend the existing reservation snapshot through `windowTableIterator`, `lastNTableIterator`, and `groupLazyIterator`.
+- [x] Report LastN's context-owned retained ring bytes separately from token-backed reservations; include owner-context matching.
+- [x] Follow GroupLazy's source and result child iterators and both retained reservation tokens.
+- [ ] Run the focused Close regressions and use the embedded owner paths to identify any remaining untracked bytes.
+- [ ] Add further iterator cases only when the concrete composed path requires them; then fix the confirmed production ownership defect.
+- Status: 3/5 checkpoints complete (60%). Diagnostic-only; production behavior unchanged. Go tests not run by the repository editing tool; CI results remain ignored.
