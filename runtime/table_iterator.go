@@ -982,6 +982,8 @@ type filterTableIterator struct {
 	index           int
 	pendingCallbackArgumentCharged bool
 	pendingCallbackContext *EvaluationContext
+	pendingCallbackArgumentReservation *retainedByteReservation
+	callbackArgumentReservations []*retainedByteReservation
 	pendingRow      Value
 	hasPendingRow   bool
 	pendingKeep     bool
@@ -1027,9 +1029,11 @@ func (it *filterTableIterator) next(context *EvaluationContext, ownSource bool) 
 		// Admit the callback tuple before asking the source for another row.
 		// If this fails, no source schema/row budget has been consumed yet.
 		if !it.hasPendingKeep && !it.pendingCallbackArgumentCharged {
-			if err := reserveCallbackArgumentBytes(context, 1, "Table.SelectRows predicate"); err != nil {
-				return Value{}, false, err
+			reservation := newRetainedByteReservation(context)
+			if err := reservation.Reserve(int64(unsafe.Sizeof(Value{}))); err != nil {
+				return Value{}, false, fmt.Errorf("Table.SelectRows predicate arguments: %w", err)
 			}
+			it.pendingCallbackArgumentReservation = reservation
 			it.pendingCallbackArgumentCharged = true
 			it.pendingCallbackContext = context
 		}
@@ -1073,9 +1077,15 @@ func (it *filterTableIterator) next(context *EvaluationContext, ownSource bool) 
 			return Value{}, false, err
 		}
 		if !it.hasPendingKeep {
-			result, _, err := invokeTableIteratorCallbackWithEntryPrecharged(it.predicate, it.pendingRow, context, "Table.SelectRows predicate")
-			it.pendingCallbackArgumentCharged = false
-			it.pendingCallbackContext = nil
+			result, entered, err := invokeTableIteratorCallbackWithEntryPrecharged(it.predicate, it.pendingRow, context, "Table.SelectRows predicate")
+			if entered {
+				it.callbackArgumentReservations = append(it.callbackArgumentReservations, it.pendingCallbackArgumentReservation)
+				it.pendingCallbackArgumentReservation = nil
+				it.pendingCallbackArgumentCharged = false
+				it.pendingCallbackContext = nil
+			} else if refundErr := it.releasePendingCallbackArgument(); refundErr != nil {
+				err = errors.Join(err, refundErr)
+			}
 			if err != nil {
 				wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.index, err)
 				if isTransientEvaluationError(err) {
@@ -1132,10 +1142,14 @@ func (it *filterTableIterator) releasePendingCallbackArgument() error {
 	if !it.pendingCallbackArgumentCharged {
 		return nil
 	}
-	context := it.pendingCallbackContext
-	if context == nil || !context.releaseBytes(int64(unsafe.Sizeof(Value{}))) {
-		return fmt.Errorf("Table.SelectRows predicate arguments: temporary callback tuple release failed")
+	reservation := it.pendingCallbackArgumentReservation
+	if reservation == nil {
+		return fmt.Errorf("Table.SelectRows predicate arguments: missing pending reservation owner")
 	}
+	if err := reservation.Release(); err != nil {
+		return fmt.Errorf("Table.SelectRows predicate arguments: temporary callback tuple release failed: %w", err)
+	}
+	it.pendingCallbackArgumentReservation = nil
 	it.pendingCallbackArgumentCharged = false
 	it.pendingCallbackContext = nil
 	return nil
@@ -1146,7 +1160,7 @@ func (it *filterTableIterator) finish(err error) error {
 	return it.Close()
 }
 func (it *filterTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.pendingCallbackArgumentCharged
+	return it.inner != nil || it.pendingCallbackArgumentCharged || len(it.callbackArgumentReservations) > 0
 }
 
 func (it *filterTableIterator) Close() error {
@@ -1159,6 +1173,8 @@ func (it *filterTableIterator) Close() error {
 		it.predicate = Value{}
 	}
 	releaseErr := it.releasePendingCallbackArgument()
+	callbackErr := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations)
+	releaseErr = errors.Join(releaseErr, callbackErr)
 	childErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 	// Both errors describe this Close attempt. A successful retry must clear
 	// the prior pending diagnostic rather than append nil to the old snapshot.
@@ -1180,6 +1196,7 @@ type fusedFilterTableIterator struct {
 	indexes    []int
 	stats      *TableExecutionStats
 	nodeIDs    map[string]string
+	callbackArgumentReservations []*retainedByteReservation
 
 	// A filter callback can fail transiently after the source iterator has
 	// advanced. Retain the row and the first predicate not yet committed.
@@ -1283,7 +1300,7 @@ func (it *fusedFilterTableIterator) next(context *EvaluationContext, ownSource b
 		}
 		for i := it.predicateCursor; !it.hasPendingKeep && i < len(it.predicates); i++ {
 			restoreCompletion := context.deferPostCancellationForCallback()
-			result, entered, invokeErr := invokeTableIteratorCallbackWithEntry(it.predicates[i], row, context, "Table.SelectRows predicate")
+			result, entered, invokeErr := invokeTableIteratorCallbackWithEntryOwned(it.predicates[i], row, context, "Table.SelectRows predicate", &it.callbackArgumentReservations)
 			if entered && it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
 			}
@@ -1371,7 +1388,7 @@ func (it *fusedFilterTableIterator) finish(err error) error {
 }
 
 func (it *fusedFilterTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.pendingSourceRowOwned || it.publishedRowOwned
+	return it.inner != nil || it.pendingSourceRowOwned || it.publishedRowOwned || len(it.callbackArgumentReservations) > 0
 }
 
 func (it *fusedFilterTableIterator) Close() error {
@@ -1389,6 +1406,7 @@ func (it *fusedFilterTableIterator) Close() error {
 		it.nodeIDs = nil
 	}
 	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	callbackErr := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations)
 	if it.inner == nil {
 		// Closing the child also releases any row reservation still published
 		// through this wrapper, or any source row retained for a pending
@@ -1397,7 +1415,7 @@ func (it *fusedFilterTableIterator) Close() error {
 		it.pendingSourceRowOwned = false
 		it.publishedRowOwned = false
 	}
-	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, nil)
+	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, errors.Join(it.pendingChildErr, callbackErr), nil)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
@@ -1411,6 +1429,7 @@ type projectFilterTableIterator struct {
 	indexes    []int
 	stats      *TableExecutionStats
 	nodeIDs    map[string]string
+	callbackArgumentReservations []*retainedByteReservation
 
 	pendingRow              Value
 	hasPendingRow           bool
@@ -1552,7 +1571,7 @@ func (it *projectFilterTableIterator) next(context *EvaluationContext, ownSource
 		}
 		for i := it.predicateCursor; !it.hasPendingKeep && i < len(it.predicates); i++ {
 			restoreCompletion := context.deferPostCancellationForCallback()
-			result, entered, invokeErr := invokeTableIteratorCallbackWithEntry(it.predicates[i], projected, context, "Table.SelectRows projected predicate")
+			result, entered, invokeErr := invokeTableIteratorCallbackWithEntryOwned(it.predicates[i], projected, context, "Table.SelectRows projected predicate", &it.callbackArgumentReservations)
 			if entered && it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
 			}
@@ -1647,7 +1666,7 @@ func (it *projectFilterTableIterator) releasePublishedRowReservation() error {
 }
 
 func (it *projectFilterTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.workingSet != nil || it.pendingSourceRowOwned || it.publishedRowOwned
+	return it.inner != nil || it.workingSet != nil || it.pendingSourceRowOwned || it.publishedRowOwned || len(it.callbackArgumentReservations) > 0
 }
 
 func (it *projectFilterTableIterator) Close() error {
@@ -1680,11 +1699,12 @@ func (it *projectFilterTableIterator) Close() error {
 		}
 	}
 	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	callbackErr := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations)
 	if it.inner == nil {
 		it.pendingSourceRowOwned = false
 		it.publishedRowOwned = false
 	}
-	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, it.workingSetReleaseErr)
+	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, errors.Join(it.pendingChildErr, callbackErr), it.workingSetReleaseErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
@@ -1698,6 +1718,7 @@ type filterProjectTableIterator struct {
 	outputNames []string
 	stats       *TableExecutionStats
 	nodeIDs     map[string]string
+	callbackArgumentReservations []*retainedByteReservation
 
 	// Retain the source row across transient predicate/projection failures.
 	// The source cursor has already advanced when Next returns such an error.
@@ -1804,7 +1825,7 @@ func (it *filterProjectTableIterator) next(context *EvaluationContext, ownSource
 		}
 		for i := it.predicateCursor; !it.hasPendingKeep && i < len(it.predicates); i++ {
 			restoreCompletion := context.deferPostCancellationForCallback()
-			result, entered, invokeErr := invokeTableIteratorCallbackWithEntry(it.predicates[i], row, context, "Table.SelectRows predicate")
+			result, entered, invokeErr := invokeTableIteratorCallbackWithEntryOwned(it.predicates[i], row, context, "Table.SelectRows predicate", &it.callbackArgumentReservations)
 			if entered && it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
 			}
@@ -1937,7 +1958,7 @@ func (it *filterProjectTableIterator) releasePublishedRowReservation() error {
 }
 
 func (it *filterProjectTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.workingSet != nil || it.pendingSourceRowOwned || it.publishedRowOwned
+	return it.inner != nil || it.workingSet != nil || it.pendingSourceRowOwned || it.publishedRowOwned || len(it.callbackArgumentReservations) > 0
 }
 
 func (it *filterProjectTableIterator) Close() error {
@@ -1967,11 +1988,12 @@ func (it *filterProjectTableIterator) Close() error {
 		}
 	}
 	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	callbackErr := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations)
 	if it.inner == nil {
 		it.pendingSourceRowOwned = false
 		it.publishedRowOwned = false
 	}
-	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, it.workingSetReleaseErr)
+	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, errors.Join(it.pendingChildErr, callbackErr), it.workingSetReleaseErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
@@ -3460,7 +3482,7 @@ func (it *projectDistinctTableIterator) fail(err error) error {
 }
 
 func (it *projectDistinctTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.pendingSourceRowOwned || it.publishedRowOwned ||
+	return it.inner != nil || it.pendingSourceRowOwned || it.publishedRowOwned || len(it.callbackArgumentReservations) > 0 ||
 		it.distinct.resourceReservation != nil || it.distinct.pendingEquality != nil
 }
 
