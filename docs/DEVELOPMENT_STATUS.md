@@ -5498,3 +5498,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - These paths are internally consistent on static review; no speculative production edits made. Runtime tests remain necessary to validate the retry matrix.
 - The separate compile diagnostic remains unresolved until the test runner's actual checkout is identified: current `main` has the explicit return on line 123. Go tests were not run here; CI ignored.
 - P10-3482: 2/3 (66.7%); static audit complete, runtime verification pending.
+
+
+## 2026-12-26 — P10-3483 Distinct callback reservation audit
+
+- Reviewed `releaseTableIteratorCallbackReservations` in `runtime/table_iterator.go`. It compacts only failed reservation tokens into the retained prefix, clears the unused tail, and leaves failed tokens available for later Close retries; the in-place compaction does not overwrite unvisited entries because the write index never exceeds the current read index.
+- Cross-checked `distinctTableIterator.Close`, `projectDistinctTableIterator.Close`, and their `tableIteratorCleanupPending` predicates. Callback argument tokens and nested equality cleanup remain reachable on failure; successful child Close clears child-row ownership flags; retained state refunds are retried through `releaseState`.
+- Existing focused coverage includes `TestDistinctCloseRetriesNestedEqualityAndReservationFailures`, `TestDistinctCloseRetriesRetainedReservationRefund`, `TestFusedDistinctCloseRetriesReservationRefund`, `TestDistinctCleanupRetryPreservesIndependentSourceCloseFailure`, and `TestDistinctCloseRetriesEqualitySourceAndReservationFailures`.
+- No code change made because static inspection found no defect. The earlier compile diagnostic remains a separate stale/different-checkout issue; current main contains the explicit helper return. No local Go test execution; CI ignored.
+- P10-3483: 2/3 (66.7%); static audit complete, runtime verification pending.
