@@ -3857,3 +3857,11 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Added TestStreamJoinRetriesPendingProbeCloseAfterCancellationRecovery. It verifies cancellation recovery and row publication, a retryable child Close failure at EOF, successful Close retry on the next demand, clean stable EOF, and no repeated source pulls/reopens.
 - Commit: 88ed8993. No production code changed and no new test file was created.
 - Not run: gofmt or Go tests; source-level review only. CI ignored.
+
+
+### P10-3500 — Full Outer right-tail resume after pending probe Close
+- Reviewed the EOF cleanup-only retry path: a successful pending child Close retry should fall through to the existing right-tail cursor without polling or reopening the probe source.
+- Corrected the existing p8211CancelProbeIterator fixture semantics. With pendingClose enabled, only the first Close returns the injected error and the retry succeeds; without pendingClose, the configured Close diagnostic remains persistent. This makes the P10-3499 retry fixture accurately model a transient cleanup failure.
+- Added TestStreamFullOuterJoinResumesRightTailAfterPendingProbeCloseRetry, covering cancellation recovery, unmatched probe output, pending EOF Close failure, resumed unmatched build-side tail, and stable EOF.
+- Asserts probe Next/Close/factory counts of 2/2/1. Commit: 8a9a799e. No production code or new test file.
+- Not run: gofmt or Go tests; static review and remote read-back only. CI ignored.
