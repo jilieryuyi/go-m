@@ -5369,3 +5369,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 
 
 - Follow-up on P10-3469 diagnostics: corrected the origin-context snapshot to avoid referencing the receiver before its declaration and removed reliance on the Go 1.21 min builtin. Commit: 3365e2dbb7377dad1c46b3ff1c783ec226b2c442. Still awaiting a local focused rerun; no test pass is claimed.
+
+
+## 2026-12-26 — P10-3470 root cursor reservation ownership
+
+- Supplied local run reports 259 failures, with three relevant regressions: `TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations` observed 0 bytes instead of the caller-owned 112-byte output charge; `TestTransferRetainedReservationsKeepsRootIndexAndMovesNestedValidatorIndex` observed the root schema index transferred; `TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches` observed 760 bytes instead of 648 in the retry context.
+- Re-read `transferTableIteratorRetainedReservations`. The walker previously transferred every validating iterator's schema index, including the root public cursor. The existing regression explicitly requires the root index to stay with its creating context while nested validator indexes follow the retained child checkpoint.
+- Updated the walker to carry an explicit root flag. It skips only the root validator's `indexReservation`, while recursively transferring nested validator indexes and preserving traversal of the remaining retained tokens.
+- Commits: `1b98522776042c604e8135a9b74805790e1b9b05` (root distinction introduced), `4407099206c305c187964e37760761d68e63acc2` (complete recursive-call conversion), `4ea8c868e260809f5c0a11e47dd630a57efb5f24` (plan update).
+- Static source review only. No Go tests, gofmt, race, or vet were executed in this session. The nested-list 112-byte output ownership and TransformColumns' extra 112 bytes remain unresolved; no test pass is claimed. CI ignored.
+- Next: run the root-index regression first; then trace the output-row token on early Close and the exact extra TransformColumns token before changing either cleanup boundary.
