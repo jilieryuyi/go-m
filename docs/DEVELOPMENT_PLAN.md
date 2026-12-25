@@ -8589,3 +8589,13 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] 在同步到最新 main 的工作树运行 RightSemi/RightAnti 两个子测试及 FullOuter 精确用例。
 - [ ] 执行 Join tail cleanup 邻近回归、Runtime 与全仓非 CI Go 测试；检查 gofmt。忽略 CI。
 - Status: 5/7 checkpoints complete (71%); 已完成源码控制流核对与测试断言修正，Go 编译/运行验证仍待同步工作树执行。
+
+
+### P10-3354 — 修复 RightTail snapshot lifecycle 测试 FieldWithContext 返回值编译错误（2026-12-26）
+
+- [x] 根据编译器诊断定位 `TestStreamJoinRetriesAllFinalTailReservationRefundsIndependently`：`FieldWithContext` 返回 `(Value, bool, error)`，测试错误地只接收两个返回值。
+- [x] 修正为独立接收 `fieldErr`，并在字段断言及失败消息中使用字段读取错误，而非复用前一次 `Next` 的 `err`。
+- [x] 仅修改既有 `runtime/table_join_right_tail_snapshot_lifecycle_test.go`，不新增测试文件、不改生产逻辑。
+- [ ] 在同步最新 main 的 Go 工作树运行该精确用例，确认 Runtime 包编译通过。
+- [ ] 运行 RightTail snapshot lifecycle / reservation refund 邻近回归、Runtime 与全仓非 CI 测试，并检查 gofmt；忽略 CI。
+- Status: 3/5 checkpoints complete (60%); 已修复明确的三返回值编译错误，尚未执行 Go 编译或运行验证。
