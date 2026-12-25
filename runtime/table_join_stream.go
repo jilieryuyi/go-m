@@ -428,10 +428,9 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 			it.pendingEqualityCursorResult = equal
 			it.pendingEqualityCursorComplete = true
 		}
-		// Capture replay semantics before closing the equality cursor: Close
-		// may release/mutate nested lazy-list state, but that must not turn a
-		// candidate-local deferred probe key into a reusable immutable snapshot.
-		// Persist the decision across a failed/pending Close retry as well.
+		// The replay decision was captured before equality consumed the key.
+		// Keep it intact until this field's equality cursor has fully closed, so
+		// a pending Close retry cannot lose candidate-local replay semantics.
 		// A completed structural comparison can still own nested iterator
 		// cursors and their retained reservations. Close before dropping the
 		// state; otherwise a successful comparison silently abandons those
