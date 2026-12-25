@@ -473,6 +473,7 @@ type p8212OwnedProbeReleaseRetryIterator struct {
 	releaseCalls int
 	releaseErr   error
 	closeErr     error
+	pendingClose bool
 }
 
 func (it *p8212OwnedProbeReleaseRetryIterator) Next(*EvaluationContext) (Value, bool, error) {
@@ -485,7 +486,7 @@ func (it *p8212OwnedProbeReleaseRetryIterator) Close() error {
 }
 
 func (it *p8212OwnedProbeReleaseRetryIterator) tableIteratorCleanupPending() bool {
-	return false
+	return it.pendingClose && it.closeCalls == 1
 }
 
 func (it *p8212OwnedProbeReleaseRetryIterator) releasePublishedRowReservation() error {
@@ -583,5 +584,47 @@ func TestStreamJoinRetainsCompletedChildCloseErrorAcrossProbeRefundRetry(t *test
 	}
 	if probe.releaseCalls != 2 || probe.closeCalls != 1 {
 		t.Fatalf("repeated Close replayed cleanup: release=%d Close=%d, want 2/1", probe.releaseCalls, probe.closeCalls)
+	}
+}
+
+// If child Close itself remains retryable, Join must keep its child handle
+// independently of the probe-row refund and retry both obligations exactly once.
+func TestStreamJoinRetriesPendingChildCloseAlongsideProbeRefund(t *testing.T) {
+	releaseFailure := errors.New("probe published row refund failed")
+	childCloseFailure := errors.New("probe child close temporarily failed")
+	probe := &p8212OwnedProbeReleaseRetryIterator{
+		releaseErr: releaseFailure,
+		closeErr: childCloseFailure,
+		pendingClose: true,
+	}
+	iterator := &streamJoinIterator{
+		left: probe, leftRowOwned: true, initialized: true, kind: JoinKindInner,
+	}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, releaseFailure) || !errors.Is(firstErr, childCloseFailure) {
+		t.Fatalf("first Close=%v, want both independent cleanup failures", firstErr)
+	}
+	if !iterator.leftRowOwned || iterator.left != probe || iterator.leftCloseComplete {
+		t.Fatal("first Close lost retryable child or probe-row ownership")
+	}
+	if probe.releaseCalls != 1 || probe.closeCalls != 1 {
+		t.Fatalf("first cleanup calls release=%d Close=%d, want 1/1", probe.releaseCalls, probe.closeCalls)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close retry=%v, want both cleanup obligations completed", err)
+	}
+	if iterator.leftRowOwned || iterator.left != nil || !iterator.leftCloseComplete {
+		t.Fatal("successful retry retained child or probe-row ownership")
+	}
+	if probe.releaseCalls != 2 || probe.closeCalls != 2 {
+		t.Fatalf("retry cleanup calls release=%d Close=%d, want 2/2", probe.releaseCalls, probe.closeCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("repeated Close=%v, want idempotent success", err)
+	}
+	if probe.releaseCalls != 2 || probe.closeCalls != 2 {
+		t.Fatalf("repeated Close replayed cleanup: release=%d Close=%d, want 2/2", probe.releaseCalls, probe.closeCalls)
 	}
 }
