@@ -1,3 +1,13 @@
+### P10-3393 — Preserve comparer callback owners in fused Distinct retries (2026-12-26)
+
+- [x] Re-inspect the two reported failures after the first P10-3392 change and identify the remaining transfer inside distinctTableIterator.reserveResource: it moved comparer callback tokens even though fused predicate tokens stayed at their origin.
+- [x] Match the exact 768-byte discrepancy to the two-Value comparer argument reservation; this explains both the failed-transfer split (1664/768) and the fallback retry overcharge (0/6400).
+- [x] Add a Distinct ownership policy flag: ordinary Distinct retains its existing callback-token transfer behavior, while the two fused Filter→Project→Distinct and Project→Filter→Distinct wrappers preserve comparer callback reservations in their originating contexts.
+- [x] Reuse existing comparer-transfer and fallback-growth tests whose byte assertions already require callback tuples to stay with their original context; no new test file and no weakened expectations.
+- [ ] Run both reported focused test groups locally and confirm exact byte balances (original/undersized and limited/retry).
+- [ ] Run ordinary Distinct context-handoff tests to confirm the default transfer behavior is unchanged, then run adjacent fused Distinct tests and full go test ./.... Ignore CI.
+- Status: 4/6 checkpoints complete (67%). Source correction committed to main; local Go execution remains pending.
+
 ### P10-3392 — Keep fused Filter callback reservations with their originating context (2026-12-26)
 
 - [x] Reproduce both current-main failures: comparer retry transfer failure partially moved Filter callback tokens into an undersized context; fallback-growth retry moved callback charges along with Distinct state, contrary to the existing test contract.
