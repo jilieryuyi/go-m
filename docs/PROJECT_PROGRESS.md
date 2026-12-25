@@ -3395,3 +3395,11 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - Existing tests already cover final-tail eager release, simultaneous and staged refund failures, and multi-context index-admission retry in `runtime/table_join_reservation_test.go`. EOF close retry and completed-close diagnostic replay remain grouped in `runtime/table_join_stream_test.go`; no new test file added.
 - Local Go tests and gofmt are unavailable through the GitHub editing interface and remain explicitly pending. CI ignored; no test pass is claimed.
 - P10-3334 remains 2/5 (40%) until focused regressions execute. Next action: obtain exact-main focused test output and triage any remaining failing cases individually rather than making speculative lifecycle changes.
+
+
+### P10-3334 follow-up — closed-result cache retry semantics
+
+- Cross-checked Join's closed-state `Next` path against the shared table-iterator cleanup helpers. When a retryable cleanup failure is repaired, the aggregate becomes nil and `tableIteratorClosedNextResult` clears the prior cached cleanup result; when cleanup remains pending, the current aggregate is replayed through the stable-result cache. This confirms that successful cleanup does not permanently poison subsequent EOF reads.
+- Rechecked that `closeTableIteratorOnceAttempt` detaches only a child whose cleanup is complete; retryable children remain owned by the Join. No discrepancy requiring a production change was found.
+- This is a source-level contract check only. Focused Go tests, broader Runtime tests, and gofmt remain unexecuted here; CI ignored.
+- P10-3334 remains 2/5 (40%); runtime verification is still the blocking acceptance item.
