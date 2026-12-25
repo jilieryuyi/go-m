@@ -77,11 +77,11 @@ func TestTransformColumnsIteratorPropagatesWorkingSetReleaseFailure(t *testing.T
 	if !found || firstValue.String() != "1" {
 		t.Fatalf("recovered first row value=%v found=%t, want 1", firstValue, found)
 	}
-	// This direct iterator test has no validating wrapper to adopt the
-	// returned record's retained allocation, so release the caller-owned
-	// output charge after inspecting the row.
-	if !context.releaseBytes(256) {
-		t.Fatal("failed to release first returned record allocation")
+	// The direct inner iterator releases its temporary RecordValue staging
+	// reservation before returning; only a validating wrapper charges the
+	// normalized row that crosses the public table cursor boundary.
+	if got := context.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after first direct result=%d, want 0", got)
 	}
 	if iterator.workingSet != nil {
 		t.Fatal("working-set owner remains after successful retry")
@@ -97,8 +97,8 @@ func TestTransformColumnsIteratorPropagatesWorkingSetReleaseFailure(t *testing.T
 	if !found || secondValue.String() != "2" {
 		t.Fatalf("second row value=%v found=%t, want 2", secondValue, found)
 	}
-	if !context.releaseBytes(256) {
-		t.Fatal("failed to release second returned record allocation")
+	if got := context.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after second direct result=%d, want 0", got)
 	}
 	if callbackCalls != 2 {
 		t.Fatalf("transform callback calls after next row=%d, want 2", callbackCalls)
