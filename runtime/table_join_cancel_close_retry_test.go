@@ -103,11 +103,12 @@ func TestStreamJoinRetriesBuildAfterCancellationAndCloseFailure(t *testing.T) {
 }
 
 type p8211CancelProbeIterator struct {
-	row        Value
-	cancel     context.CancelFunc
-	nextCalls  int
-	closeCalls int
-	closeErr   error
+	row          Value
+	cancel       context.CancelFunc
+	nextCalls    int
+	closeCalls   int
+	closeErr     error
+	pendingClose bool
 }
 
 func (it *p8211CancelProbeIterator) Next(*EvaluationContext) (Value, bool, error) {
@@ -124,7 +125,9 @@ func (it *p8211CancelProbeIterator) Close() error {
 	return it.closeErr
 }
 
-func (it *p8211CancelProbeIterator) tableIteratorCleanupPending() bool { return false }
+func (it *p8211CancelProbeIterator) tableIteratorCleanupPending() bool {
+	return it.pendingClose && it.closeCalls == 1
+}
 
 func TestStreamJoinRetriesProbeRowAfterCancellationWithoutRefetch(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
@@ -693,5 +696,70 @@ func TestStreamJoinReportsCompletedProbeCloseErrorAfterCancellationRetry(t *test
 	}
 	if probeSource.closeCalls != 1 {
 		t.Fatalf("closed Next repeated probe Close %d times, want exactly once", probeSource.closeCalls)
+	}
+}
+
+
+// A retryable probe Close failure at EOF must remain pending across Next
+// demands. After cancellation recovery and row publication, the first EOF
+// demand reports cleanup-only failure; the next demand retries the child Close
+// and then returns clean EOF without polling the source again.
+func TestStreamJoinRetriesPendingProbeCloseAfterCancellationRecovery(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	probeRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(13)})
+	buildRow := mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(13)})
+	closeFailure := errors.New("probe close temporarily failed after cancellation")
+	probeSource := &p8211CancelProbeIterator{
+		row: probeRow, cancel: cancel, closeErr: closeFailure, pendingClose: true,
+	}
+	factoryCalls := 0
+	left, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		factoryCalls++
+		return probeSource, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := TableFromRecords([]Value{buildRow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joinedIterator, err := joined.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, ok, got := joinedIterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(got, context.Canceled) {
+		t.Fatalf("first Next=(ok=%t, err=%v), want cancellation", ok, got)
+	}
+	retryCtx := NewEvaluationContext()
+	if _, ok, got := joinedIterator.Next(retryCtx); got != nil || !ok {
+		t.Fatalf("recovery Next=(ok=%t, err=%v), want joined row", ok, got)
+	}
+	if _, ok, got := joinedIterator.Next(retryCtx); ok || !errors.Is(got, closeFailure) {
+		t.Fatalf("first EOF Next=(ok=%t, err=%v), want retryable Close failure", ok, got)
+	}
+	if probeSource.closeCalls != 1 || probeSource.nextCalls != 2 {
+		t.Fatalf("first EOF attempt calls Next=%d Close=%d, want 2/1", probeSource.nextCalls, probeSource.closeCalls)
+	}
+	if _, ok, got := joinedIterator.Next(retryCtx); ok || got != nil {
+		t.Fatalf("EOF retry=(ok=%t, err=%v), want clean EOF after Close retry", ok, got)
+	}
+	if probeSource.closeCalls != 2 || probeSource.nextCalls != 2 || factoryCalls != 1 {
+		t.Fatalf("retry calls Next=%d Close=%d factory=%d, want 2/2/1",
+			probeSource.nextCalls, probeSource.closeCalls, factoryCalls)
+	}
+	if _, ok, got := joinedIterator.Next(retryCtx); ok || got != nil {
+		t.Fatalf("terminal EOF=(ok=%t, err=%v), want clean EOF", ok, got)
+	}
+	if probeSource.closeCalls != 2 || probeSource.nextCalls != 2 {
+		t.Fatalf("terminal EOF repeated child work: Next=%d Close=%d, want 2/2",
+			probeSource.nextCalls, probeSource.closeCalls)
 	}
 }
