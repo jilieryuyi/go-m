@@ -126,14 +126,15 @@ func TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches(t *te
 		t.Fatal("temporary working set remained attached after successful row")
 	}
 	// The transformed output row is normalized under the retry context after
-	// the TransformColumns working set has been refunded.
-	// The retry context also owns the outer validator's two-column schema
-	// index until EOF. Keep that 128-byte iterator cache separate from the
-	// 520-byte normalized output row that escapes to the caller.
-	const normalizedOutputRowBytes int64 = 520
-	const outerSchemaIndexBytes int64 = 2 * 64
-	if got := retryOwner.BytesConsumed(); got != normalizedOutputRowBytes+outerSchemaIndexBytes {
-		t.Fatalf("retry context retained %d bytes, want output row plus schema index %d", got, normalizedOutputRowBytes+outerSchemaIndexBytes)
+	// the TransformColumns working set has been refunded. Both the source and
+	// outer validating iterators retain their two-column schema indexes until
+	// EOF. Keep those two 128-byte caches separate from the 392-byte normalized
+	// output row that escapes to the caller.
+	const normalizedOutputRowBytes int64 = 392
+	const validatorSchemaIndexBytes int64 = 2 * 64
+	const retainedValidatorSchemaIndexes int64 = 2 * validatorSchemaIndexBytes
+	if got := retryOwner.BytesConsumed(); got != normalizedOutputRowBytes+retainedValidatorSchemaIndexes {
+		t.Fatalf("retry context retains %d bytes, want output row plus both validator schema indexes %d", got, normalizedOutputRowBytes+retainedValidatorSchemaIndexes)
 	}
 
 	finalOwner := NewEvaluationContextWithLimits(nil, 100, 4096)
@@ -153,9 +154,8 @@ func TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches(t *te
 	}{
 		"undersized": {undersized, 0},
 		"canceled":   {canceledOwner, normalizedSourceRowBytes - sourceSchemaIndexBytes},
-		// EOF closes the outer validating iterator too, releasing its
-		// two-column schema lookup index from the retry context. The output
-		// row remains retained, while the temporary 128-byte index does not.
+		// EOF closes both validating iterators, releasing their schema
+		// indexes. Only the normalized output row remains with the caller.
 		"retry":      {retryOwner, normalizedOutputRowBytes},
 		"final":      {finalOwner, 0},
 	} {
