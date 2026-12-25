@@ -1,3 +1,10 @@
+## 2026-12-26 continuation — StreamJoin probe-row ownership audit
+
+- Re-read `invokeTableIteratorNextOwned`, `releaseOwnedTableIteratorRow`, `validatingTableIterator.nextOwned`, and `releasePublishedRowReservation` alongside `streamJoinIterator.loadLeft` and `Close`.
+- Confirmed the ownership chain: ordinary probe joins acquire an owned row; it remains charged while candidates are processed; the next probe releases it before advancing; explicit Join Close closes the validating child, which releases a still-published row reservation and its nested owned-row chain. If a refund fails, the validating child retains the token for a later Close retry.
+- The existing `table_join_stream_test.go` already groups StreamJoin lifecycle tests; no extra test file was created and no production change was justified by this static audit.
+- P10-3351: 4/5 checkpoints (80%). Remaining: focused Go test execution on a checkout synchronized to this exact main. CI ignored.
+
 ## 2026-12-26 continuation — ExplicitClose/EOF Distinct failure reconciliation
 
 - The latest reported failure name `TestJoinFilterProjectDistinctNextAfterExplicitCloseIsStableEOF` was searched against current remote `main`; no matching test declaration or indexed source was found. This means the report cannot yet be treated as a reproducible current-main regression.
