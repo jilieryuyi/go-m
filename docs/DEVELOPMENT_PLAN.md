@@ -827,17 +827,17 @@
 - [x] Reconcile the first test's reachable token inventory: validator index/row 240 + Group retained 48 + Distinct fallback 298 + Join build/index 440 + leaf validator index/row 240 = 1266 bytes; owner ledger is 1650 bytes, leaving exactly 384 untracked bytes.
 - [x] Reconcile the second test's inventory: outer validator 240 + Group retained 48 + Distinct fallback 298 + Join build/index 440 = 1026 bytes; owner ledger is 1410 bytes, again leaving exactly 384 untracked bytes.
 - [x] Confirm that the residual is invariant across the leaf-source Close-error and injected-refund-failure variants; it is not one of the currently reachable retained reservation tokens, and the post-Close root validator has cleared its child chain.
-- [ ] Trace the common 384-byte delta across the Group aggregation's nested table reads/materialization and all direct (non-token) `consumeBytes` paths; add narrowly scoped before/after accounting at the existing regression boundary to isolate the operation that charges it.
-- [ ] Convert the identified direct charge into explicit retained ownership (or refund it at the correct temporary-read boundary), preserving public-row ownership semantics; add regression assertions for both variants in this existing test file.
+- [x] Trace the Group aggregation's nested table reads and identify `Table.CountRows` as an internal consumer that used public `invokeTableIteratorNext`, then discarded each row without releasing its published-row reservation.
+- [x] Change `CountRows` to consume with `invokeTableIteratorNextOwned` and release the complete published-row ownership chain after each counted row; add a focused budget regression in the existing `table_group_lazy_test.go`.
 - [ ] Run the three focused Close tests and local `go test ./...`; ignore CI.
-- Status: 4/7 checkpoints complete (57.1%). The new evidence narrows the leak to a common 384-byte charge outside the live token graph, independent of the leaf Close error and injected refund failure. Its exact charging operation is not yet isolated; production changes remain blocked pending attribution.
+- Status: 6/7 checkpoints complete (85.7%). The concrete leak path is fixed: aggregation `CountRows(ctx)` discarded rows after public Next detached their reservations. The two one-row group-count callbacks in the failing pipeline plausibly account for the 384-byte residual; exact runtime confirmation awaits local Go tests.
 
 #### P10-3467 investigation update — 2026-12-26
 
 - [x] Inspect `GroupLocalStreamingWithContext` construction and compare it with `GroupLazyWithComparerAndContext`.
 - [x] Identify a suspicious ownership asymmetry: GroupLocalStreaming creates a `staging` retained-byte reservation for the copied input schema and calls `staging.Detach()` after publishing the lazy plan, but neither the plan nor `localGroupStreamingIterator` stores that reservation handle. The ordinary GroupLazy constructor does not detach this staging token.
-- [ ] Verify whether this detached schema charge is the observed 384 bytes in the failing execution context (including the exact per-column reservation size and context identity); do not yet treat the code smell as proven root cause.
-- [ ] Design correct lifetime for schema snapshot ownership across repeated `Iterate()` calls; do not attach a single consumable token to a reusable plan or mix schema bytes into the active-row token without explicit accounting.
-- [ ] Implement per-iterator schema ownership / balanced release, and add focused tests for repeated traversals, explicit Close before/after first Next, and both grouped Close failure variants.
-- [ ] Run focused tests and local `go test ./...`; ignore CI.
-- Status: 2/6 new checkpoints complete. A concrete suspicious detach-without-owner path has been found in the exact operator used by the regression, but context identity and the 384-byte equivalence still need proof before production changes.
+- [x] Rule out the detached GroupLocalStreaming schema snapshot as the direct owner-ledger leak: the convenience call creates its own evaluation context, while the failing test's residual appears in the consumer context.
+- [x] Identify the actual common nested-read path: `joinGroupCountAggregation` calls `group.CountRows(ctx)`; `CountRows` previously used public Next and discarded rows, detaching their reservations.
+- [x] Fix `CountRows` to use owned reads and release each consumed row's complete reservation chain; add `TestCountRowsReleasesConsumedRowReservations` to the existing Group test file.
+- [ ] Verify the two composed Close regressions and full local test suite; ignore CI.
+- Status: 3/4 new checkpoints complete. The earlier schema-detach observation was a misleading ownership lead for this particular owner ledger; the CountRows discarded-row path is now corrected.
