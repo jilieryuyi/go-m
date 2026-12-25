@@ -5562,3 +5562,10 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - `TestJoinDistinctGroupTransfersRetainedBudgetTransactionally` recorded its baseline before releasing the first owned output row. The follow-up now snapshots the baseline after that release and accounts for the root validator's schema-index token separately: a transient failed Next intentionally drops that transient cache while preserving the live Join/Distinct/Group checkpoint. The assertion checks the exact retained-checkpoint balance after excluding only that index token.
 - Commits: `092193ea6f1efd3e9a546e8a19625465bb4ab33e` (retry-boundary release) and `41a63da9a50ec0ad2d6f9961a82a1d88adf7b3fa` (schema-cache accounting).
 - Validation: source edits committed; no local gofmt or Go tests executed in this environment. CI ignored; no pass claimed.
+
+## 2026-12-26 — P10-3485 Group source-row refund retry coverage
+
+- Added `TestLocalGroupSourceRowRefundFailureRetriesBeforeCandidateAdvance` to the existing `runtime/table_group_candidate_key_refund_retry_test.go` file. It creates a real validating child with a published owned-row reservation, injects a ledger deficit immediately before Group adopts the candidate, and verifies the Group retains both its candidate and `candidateSourceRowPendingRelease` checkpoint after the refund fails.
+- After repairing the ledger, the test retries `chargeCandidate` directly and verifies the exact child-row refund completes without a second source read; Group Close then releases the remaining retained candidate reservation and closes the source exactly once.
+- Commit: `1603f05a9a863e0b638395561faf5bd1c25302fe` (`test(runtime): cover Group source row refund retry`).
+- Validation: remote source review only; no local gofmt or Go tests executed. CI ignored; no pass claimed.
