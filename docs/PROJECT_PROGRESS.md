@@ -3931,3 +3931,9 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Validating Next recognizes Join cleanup-only errors explicitly to prevent duplicate Close attempts during error propagation.
 - Corrected the RightOuter final-tail budget assertion to 96 bytes for the three-field output row (record overhead plus three field slots).
 - Go tests/gofmt not run; CI ignored.
+
+
+## 2026-12-26 — P10-3510 child EOF cleanup propagation
+
+- Join now treats cleanup-only EOF errors from its validating child as durable EOF and retries child Close on the next demand, avoiding duplicate Close in one Next call.
+- Go tests/gofmt not run; CI ignored.

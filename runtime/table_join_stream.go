@@ -954,6 +954,17 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 		row, ok, err = invokeTableIteratorNext(it.left, ctx)
 	}
 	if err != nil {
+		// A validating child can observe source EOF and fail while closing its
+		// own source. Treat that as durable probe EOF: retain the wrapper and
+		// retry its pending Close on the next Join demand instead of entering
+		// the generic terminal-error path, which would close it a second time
+		// during this same Next call.
+		var cleanupOnlyErr joinCleanupOnlyError
+		if errors.As(err, &cleanupOnlyErr) {
+			it.leftDone = true
+			it.pendingChildErr = err
+			return false, joinCleanupOnlyError{err: fmt.Errorf("join probe iterator close: %w", err)}
+		}
 		return false, err
 	}
 	if !ok {

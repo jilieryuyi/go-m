@@ -5676,3 +5676,10 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Validating Next now recognizes `joinCleanupOnlyError` directly via `errors.As`, independent of optional wrapper-state traversal, so it does not terminalize and call Close again while propagating the same EOF cleanup attempt.
 - Corrected the final RightOuter tail test's caller-owned output budget: its emitted record has three fields (one null left column plus two build columns), so the Join reservation is 24 + 3*24 = 96 bytes. The previous 32-byte expectation did not match the actual output shape/reservation contract.
 - No Go tests/gofmt run in this execution; CI ignored. P10-3509: 2/5 (40%).
+
+
+## 2026-12-26 — P10-3510 child EOF cleanup propagation
+
+- `streamJoinIterator.loadLeft` now recognizes `joinCleanupOnlyError` returned by a validating child, records probe EOF as durable, and retains the child wrapper for the next demand's Close retry.
+- This prevents the Join generic terminal-error defer from closing the already-failed child a second time in the same Next call. Existing EOF retry and FullOuter tail tests cover the behavior.
+- Go tests/gofmt not run in this execution; CI ignored. P10-3510: 2/5 (40%).

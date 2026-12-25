@@ -1357,3 +1357,11 @@
 - [ ] 定向复跑两个 EOF Close 计数用例和最终 RightTail refund 用例。
 - [ ] 执行 Runtime 与全仓 Go 测试；CI 忽略。
 - 状态：2/5（40%）；Go 验证待执行。
+
+
+#### P10-3510 — 透传子 validating iterator 的 EOF 清理失败
+- [x] `streamJoinIterator.loadLeft` 识别子 iterator 返回的 `joinCleanupOnlyError`，将 probe EOF 标记为 durable，并保留子 iterator 供下一次 Next 重试 Close。
+- [x] 避免把子 validating iterator 已经执行过一次的 EOF Close 失败重新送入 Join 通用 terminal-error defer，从而在同一次 Next 中重复调用子 Close。
+- [ ] 定向运行取消恢复、FullOuter 尾行恢复和 RightTail 退款三个测试。
+- [ ] 执行 Runtime 与全仓 Go 测试；CI 忽略。
+- 状态：2/5（40%）；Go 验证待执行。
