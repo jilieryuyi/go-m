@@ -434,3 +434,69 @@ func TestMatchingRowsDynamicGrowthBudgetStopsBeforeNextEntry(t *testing.T) {
 		t.Fatalf("bytes consumed = %d, want %d", got, want)
 	}
 }
+
+
+func TestScopedTableIteratorCallbackRefundsArgumentOnEveryExit(t *testing.T) {
+	tests := []struct {
+		name string
+		callback func(*EvaluationContext) (Value, error)
+		wantErr bool
+	}{
+		{
+			name: "success",
+			callback: func(context *EvaluationContext) (Value, error) {
+				if got, want := context.BytesConsumed(), int64(valueSlotSize()); got != want {
+					t.Fatalf("callback bytes = %d, want %d", got, want)
+				}
+				return LogicalValue(true), nil
+			},
+		},
+		{
+			name: "error",
+			callback: func(context *EvaluationContext) (Value, error) {
+				if got, want := context.BytesConsumed(), int64(valueSlotSize()); got != want {
+					t.Fatalf("callback bytes = %d, want %d", got, want)
+				}
+				return Value{}, errors.New("callback failed")
+			},
+			wantErr: true,
+		},
+		{
+			name: "panic",
+			callback: func(context *EvaluationContext) (Value, error) {
+				if got, want := context.BytesConsumed(), int64(valueSlotSize()); got != want {
+					t.Fatalf("callback bytes = %d, want %d", got, want)
+				}
+				panic("callback panic")
+			},
+			wantErr: true,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			context := NewEvaluationContextWithLimits(nil, 10, int64(valueSlotSize()))
+			function := FunctionValue(&NativeFunction{
+				Name: "scopedTablePredicate",
+				Parameters: []NativeParameter{{Name: "row"}},
+				Contextual: func(_ []Value, context *EvaluationContext) (Value, error) {
+					return test.callback(context)
+				},
+			})
+			_, entered, err := invokeTableIteratorCallbackWithEntryScoped(
+				function,
+				NumberFromInt64(1),
+				context,
+				"scoped table predicate",
+			)
+			if !entered {
+				t.Fatal("callback was not entered")
+			}
+			if (err != nil) != test.wantErr {
+				t.Fatalf("callback error = %v, wantErr=%t", err, test.wantErr)
+			}
+			if got := context.BytesConsumed(); got != 0 {
+				t.Fatalf("bytes consumed after scoped callback = %d, want 0", got)
+			}
+		})
+	}
+}
