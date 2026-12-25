@@ -59,7 +59,12 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 			if err := it.pendingResultReservation.Transfer(context); err != nil {
 				return Value{}, false, err
 			}
-			it.pendingResultReservation.Detach()
+			// The outer validating iterator accounts for the normalized row
+			// when it publishes this result. Refund this smaller staging
+			// reservation instead of detaching a duplicate output charge.
+			if err := it.pendingResultReservation.Release(); err != nil {
+				return Value{}, false, fmt.Errorf("Table.TransformColumns pending output record release: %w", err)
+			}
 			it.pendingResultReservation = nil
 		}
 		result := it.pendingResult
@@ -276,7 +281,11 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 		if err := it.pendingResultReservation.Transfer(context); err != nil {
 			return Value{}, false, err
 		}
-		it.pendingResultReservation.Detach()
+		// The enclosing validating iterator will reserve the published row.
+		// Release the temporary record-staging charge before handing it off.
+		if err := it.pendingResultReservation.Release(); err != nil {
+			return Value{}, false, fmt.Errorf("Table.TransformColumns output record release: %w", err)
+		}
 		it.pendingResultReservation = nil
 	}
 	result = it.pendingResult
