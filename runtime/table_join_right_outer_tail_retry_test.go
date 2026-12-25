@@ -62,7 +62,7 @@ func TestStreamRightOuterTailLazyPayloadCancellationAfterMatchedRows(t *testing.
 	}
 
 	// The tail row is published as a lazy record. Its payload callback must
-	// not run during Next; cancellation belongs to the later field read.
+	// not run during Next; cancellation belongs to the later lazy field read.
 	lastRow, ok, err := iterator.Next(NewEvaluationContext())
 	if err != nil || !ok {
 		t.Fatalf("last tail row = (ok=%t, err=%v), want lazy final unmatched row", ok, err)
@@ -100,10 +100,14 @@ func TestStreamRightOuterTailLazyPayloadCancellationAfterMatchedRows(t *testing.
 func TestStreamRightOuterTailBudgetRetryAfterMatchedRows(t *testing.T) {
 	first := mustRecord(t,
 		RecordField{Name: "key", Value: NumberFromInt64(1)},
+		RecordField{Name: "payload", Value: TextValue("first")},
+	)
+	matched := mustRecord(t,
+		RecordField{Name: "key", Value: NumberFromInt64(2)},
 		RecordField{Name: "payload", Value: TextValue("matched")},
 	)
 	last := mustRecord(t,
-		RecordField{Name: "key", Value: NumberFromInt64(2)},
+		RecordField{Name: "key", Value: NumberFromInt64(3)},
 		RecordField{Name: "payload", Value: TextValue("unmatched")},
 	)
 	iterator := &streamJoinIterator{
@@ -113,19 +117,33 @@ func TestStreamRightOuterTailBudgetRetryAfterMatchedRows(t *testing.T) {
 		initialized: true,
 		rightRows: &Table{
 			columns: []TableColumn{{Name: "key"}, {Name: "payload"}},
-			rows: []Value{first, last},
+			rows: []Value{first, matched, last},
 		},
 		trackRight: true,
-		rightMatched: []bool{true, false},
+		rightMatched: []bool{false, true, false},
 		leftDone: true,
 	}
 
+	firstRow, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("first tail row = (ok=%t, err=%v), want first unmatched row", ok, err)
+	}
+	firstPayload, found, err := firstRow.FieldWithContext("payload", NewEvaluationContext())
+	if err != nil || !found || firstPayload.String() != `"first"` {
+		t.Fatalf("first payload = (%v, found=%t, err=%v), want first", firstPayload, found, err)
+	}
+	if iterator.rightTailIndex != 1 {
+		t.Fatalf("tail cursor after first emission = %d, want 1", iterator.rightTailIndex)
+	}
+
+	// The next attempt skips the matched build row, then fails to reserve the
+	// following unmatched output. The committed skip must survive that retry.
 	rejected := NewEvaluationContextWithLimits(nil, 1, 1)
 	if _, ok, err := iterator.Next(rejected); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("budget-limited Next = (ok=%t, err=%v), want byte-limit rejection", ok, err)
 	}
-	if iterator.rightTailIndex != 1 || iterator.hasPendingOutput {
-		t.Fatalf("after budget rejection: tailIndex=%d pending=%t, want 1/false",
+	if iterator.rightTailIndex != 2 || iterator.hasPendingOutput {
+		t.Fatalf("after budget rejection: tailIndex=%d pending=%t, want 2/false",
 			iterator.rightTailIndex, iterator.hasPendingOutput)
 	}
 	if got := rejected.BytesConsumed(); got != 0 {
@@ -135,14 +153,14 @@ func TestStreamRightOuterTailBudgetRetryAfterMatchedRows(t *testing.T) {
 	retry := NewEvaluationContextWithLimits(nil, 4096, 4096)
 	row, ok, err := iterator.Next(retry)
 	if err != nil || !ok {
-		t.Fatalf("healthy retry = (ok=%t, err=%v), want unmatched tail row", ok, err)
+		t.Fatalf("healthy retry = (ok=%t, err=%v), want final unmatched tail row", ok, err)
 	}
 	payload, found, err := row.FieldWithContext("payload", retry)
 	if err != nil || !found || payload.String() != `"unmatched"` {
 		t.Fatalf("payload = (%v, found=%t, err=%v), want unmatched", payload, found, err)
 	}
-	if iterator.rightTailIndex != 2 || iterator.hasPendingOutput {
-		t.Fatalf("after retry: tailIndex=%d pending=%t, want 2/false",
+	if iterator.rightTailIndex != 3 || iterator.hasPendingOutput {
+		t.Fatalf("after retry: tailIndex=%d pending=%t, want 3/false",
 			iterator.rightTailIndex, iterator.hasPendingOutput)
 	}
 	if _, ok, err := iterator.Next(retry); err != nil || ok {
