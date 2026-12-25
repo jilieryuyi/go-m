@@ -3216,6 +3216,8 @@ type projectDistinctTableIterator struct {
 	hasPendingRow    bool
 	pendingSourceRowOwned bool
 	publishedRowOwned bool
+	pendingKeep bool
+	hasPendingKeep bool
 	pendingProjected Value
 	hasProjected     bool
 	pendingFields    []RecordField
@@ -3230,6 +3232,8 @@ type projectDistinctTableIterator struct {
 func (it *projectDistinctTableIterator) resetPending() {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
+	it.pendingKeep = false
+	it.hasPendingKeep = false
 	it.pendingProjected = Value{}
 	it.hasProjected = false
 	it.pendingFields = nil
@@ -3335,12 +3339,21 @@ func (it *projectDistinctTableIterator) next(context *EvaluationContext, ownSour
 				it.stats.addOperator("Project", TableOperatorStats{RowsOut: 1})
 			}
 		}
-		keep, err := it.distinct.accept(it.pendingProjected, context)
-		if err != nil {
-			if isTransientEvaluationError(err) {
-				return Value{}, false, err
+		keep := it.pendingKeep
+		if !it.hasPendingKeep {
+			var err error
+			keep, err = it.distinct.accept(it.pendingProjected, context)
+			if err != nil {
+				if isTransientEvaluationError(err) {
+					return Value{}, false, err
+				}
+				return Value{}, false, it.fail(err)
 			}
-			return Value{}, false, it.fail(err)
+			// Distinct commits its index decision before source-row release.
+			// Cache that decision so a retryable refund never replays the row
+			// as a duplicate or invokes a comparer twice.
+			it.pendingKeep = keep
+			it.hasPendingKeep = true
 		}
 		// The projected record has forced every selected source field. Its
 		// independent value graph can now outlive the source row slot. Keep
