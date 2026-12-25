@@ -436,7 +436,6 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 		// Deferred List/Record values are different: their producers are
 		// intentionally evaluated independently for each candidate, so retain
 		// them only while this candidate's equality cursor is suspended.
-		keyIndex := it.pendingEqualityKeyIndex
 		if keyIndex >= 0 && keyIndex < len(it.fallbackLeftKeyValueReady) &&
 			joinProbeKeyRequiresCandidateReplay(leftValue) {
 			it.fallbackLeftKeyValues[keyIndex] = Value{}
