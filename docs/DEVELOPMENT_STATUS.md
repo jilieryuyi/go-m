@@ -1,3 +1,10 @@
+## 2026-12-26 continuation — Repeated Join/Project/Filter failure report
+
+- The user supplied the same three failure messages previously corrected under P10-3347. Re-fetched the exact files from remote `main` and confirmed all three corrected assertions are present.
+- Current Filter test expects 2 predicate calls at first accepted output and 3 only after the next call observes EOF. FullOuter retry now injects `ErrEvaluationByteLimit` at output reservation instead of relying on eager payload evaluation. The output reservation test reads lazy id via `FieldWithContext`.
+- No additional source/test edits made: the supplied output does not match the current remote-main test contents and should be reproduced only after synchronizing the local checkout.
+- P10-3349: 4/5 checkpoints (80%); local Go execution unavailable here. CI ignored.
+
 ## 2026-12-26 continuation — RightSemi/RightAnti tail reservation transfer
 
 - Audited the direct build-row publication branches for RightSemi and RightAnti. They share `reserveOutput` / `commitOutputReservation` with RightOuter but bypass null-extension and emit the retained build Value directly.
