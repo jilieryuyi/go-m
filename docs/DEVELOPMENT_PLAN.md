@@ -626,3 +626,11 @@
 - [x] Detect an already-forced lazy record field whose retained producer yields a deferred List/Record and use a fresh thunk cell for the first Join candidate as well as subsequent candidates.
 - [ ] Run the three supplied regressions, adjacent EOF cleanup and candidate-replay/cache tests, then Runtime and full Go suites. Go execution is unavailable in this GitHub-only session; ignore CI.
 - Status: 4/5 checkpoints complete (80%); source and regression corrections committed, runtime verification pending.
+
+
+### P10-3447 — Finalize Join when EOF probe Close completed with a diagnostic (2026-12-26)
+
+- [x] Trace the right-tail EOF case where the probe child is detached after Close returns a diagnostic, but Join itself remains open.
+- [x] Make completed EOF Close diagnostics terminal for the Join, including right-tail join kinds; preserve retryable cleanup when the child remains attached.
+- [ ] Re-run TestStreamingJoinProbeCloseFailureAtEOFIsTerminalAndReplayed, TestStreamJoinRetainsProbeOwnerWhenEOFCloseRemainsPending, TestStreamJoinDeferredProbeReplaySurvivesPreviouslyForcedFieldThunk, adjacent EOF/replay tests, Runtime and full Go suites. Go execution is unavailable in this GitHub-only session; ignore CI.
+- Status: 2/3 checkpoints complete (67%); production fix committed, execution verification pending.

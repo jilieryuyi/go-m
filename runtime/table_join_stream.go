@@ -905,7 +905,12 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 		// cleanup completed despite returning an error. Its diagnostic remains
 		// cached in closeErr and must still be replayed on later Next calls.
 		if it.closeErr != nil {
-			return false, fmt.Errorf("join probe iterator close: %w", it.closeErr)
+			// The child has detached, so this is no longer retryable cleanup.
+			// A completed EOF Close diagnostic is terminal even when this Join
+			// would otherwise continue with an unmatched build-side tail.
+			closeErr := fmt.Errorf("join probe iterator close: %w", it.closeErr)
+			_ = it.Close()
+			return false, closeErr
 		}
 		return false, nil
 	}
