@@ -936,3 +936,11 @@
 - [ ] Separately recover the complete `TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches` failure line (the supplied excerpt truncates the expected balance after `retry context retains 368 bytes, want`) and compare it with the current TransformColumns staging/publication token path before editing production code.
 - [ ] Run both focused regressions, adjacent Join/Distinct/Group and TransformColumns lifecycle tests, then local `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: 4/7 checkpoints complete (57.1%). The 112-byte owner is now identified as the Join probe child's published-row token and retry-state diagnostics are committed (`66745e0`); the exact failed state transition and TransformColumns balance remain to be established by a complete local test output.
+
+
+#### P10-3474 investigation update — 2026-12-26
+
+- [x] Add failure-only reservation diagnostics to the existing `runtime/table_transform_columns_multicontext_lifecycle_test.go`: on the 368-byte retry-context mismatch, report outer/source validator index and published-row tokens, TransformColumns working-set and pending-result tokens, source child type, and canceled-context balance. No new test file.
+- [x] Keep the diagnostic scoped to the failing assertion; preserve the exact byte-budget expectations and callback-count assertions.
+- [ ] Re-run both regressions and use the newly emitted ownership state to identify the missing release/retained owner before changing production code.
+- Status: diagnostics are committed in `66745e0`, `83cf040`, and this plan update; both production defects remain unresolved pending a complete local test run. CI is ignored.
