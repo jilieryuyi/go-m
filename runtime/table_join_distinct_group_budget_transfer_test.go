@@ -168,33 +168,41 @@ func TestJoinDistinctGroupTransfersRetainedBudgetTransactionally(t *testing.T) {
 	}
 	// This test validates iterator-owned cleanup, not caller-retained public
 	// output memory. Return the first published row before attempting handoff.
+	// Releasing an owned row also releases the validator's transient schema
+	// lookup cache. Capture that cache before release, then assert its token is
+	// detached rather than incorrectly requiring it to remain retained.
+	rootValidator, ok := iterator.(*validatingTableIterator)
+	if !ok || rootValidator.indexReservation == nil {
+		t.Fatalf("root iterator=%T has no schema-index reservation before row release", iterator)
+	}
+	rootIndexBytes := rootValidator.indexReservation.Bytes()
+	if rootIndexBytes <= 0 {
+		t.Fatalf("root schema-index bytes=%d, want positive reservation before row release", rootIndexBytes)
+	}
 	if err := releaseOwnedTableIteratorRow(iterator); err != nil {
 		t.Fatalf("release first owned group row: %v", err)
 	}
-	rootValidator, ok := iterator.(*validatingTableIterator)
-	if !ok || rootValidator.indexReservation == nil {
-		t.Fatalf("root iterator=%T has no retained schema-index reservation", iterator)
+	if rootValidator.indexReservation != nil {
+		t.Fatalf("root schema-index reservation survived owned-row release: bytes=%d",
+			rootValidator.indexReservation.Bytes())
 	}
-	rootIndexBytes := rootValidator.indexReservation.Bytes()
 	firstCharge = firstContext.BytesConsumed()
-	if rootIndexBytes <= 0 || firstCharge <= rootIndexBytes {
-		t.Fatalf("post-row-release charge=%d root schema-index bytes=%d, want retained pipeline budget beyond index",
-			firstCharge, rootIndexBytes)
+	if firstCharge <= 0 {
+		t.Fatal("owned-row release removed all retained pipeline budget")
 	}
 
 	// A context too small to accept any retained state must fail atomically
-	// for the live pipeline checkpoint. The root schema lookup cache is
-	// intentionally discarded on a transient Next failure and is excluded
-	// from this retained-state balance.
+	// for the live pipeline checkpoint. The transient root schema lookup cache
+	// was already discarded with the published row and is not part of the
+	// retained checkpoint balance.
 	tooSmall := NewEvaluationContextWithLimits(nil, 100, 1)
 	if _, ok, err := iterator.Next(tooSmall); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("undersized-context Next: ok=%t err=%v, want byte-budget error", ok, err)
 	}
 	logJoinDistinctGroupReservations(t, "after-failed-handoff", iterator, firstContext, nil, tooSmall, nil)
-	wantOriginalCharge := firstCharge - rootIndexBytes
-	if got := firstContext.BytesConsumed(); got != wantOriginalCharge {
-		t.Fatalf("original context charge after failed transfer=%d, want retained checkpoint %d (released transient schema index %d)",
-			got, wantOriginalCharge, rootIndexBytes)
+	if got := firstContext.BytesConsumed(); got != firstCharge {
+		t.Fatalf("original context charge after failed transfer=%d, want retained checkpoint unchanged at %d (schema index %d was already released with the published row)",
+			got, firstCharge, rootIndexBytes)
 	}
 	if got := tooSmall.BytesConsumed(); got != 0 {
 		t.Fatalf("undersized context retained %d bytes after failed transfer, want 0", got)
