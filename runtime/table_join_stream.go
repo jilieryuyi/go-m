@@ -967,7 +967,12 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 				return false, joinCleanupOnlyError{err: fmt.Errorf("join probe iterator close: %w", attemptErr)}
 			}
 			if it.closeErr != nil {
-				return false, fmt.Errorf("join probe iterator close: %w", it.closeErr)
+				// The probe child has been detached: its Close failure is a
+				// completed diagnostic, not pending cleanup. Close the Join now
+				// instead of allowing right-tail processing to continue.
+				closeErr := fmt.Errorf("join probe iterator close: %w", it.closeErr)
+				_ = it.Close()
+				return false, closeErr
 			}
 		}
 		if err := ctx.HostContext().Err(); err != nil {
@@ -1139,6 +1144,22 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 	}
 	if err := ctx.HostContext().Err(); err != nil {
 		return Value{}, false, err
+	}
+	// EOF is durable and a child that still owns cleanup must be retried on
+	// each subsequent Next demand, even when there is no pending probe row.
+	// Keep this retry ahead of the ordinary output loop so right-tail and
+	// zero-tail joins share the same one-attempt-per-demand behavior.
+	if it.leftDone && it.left != nil && it.pendingChildErr != nil {
+		attemptErr := closeTableIteratorOnceAttempt(&it.left, &it.closeErr)
+		if attemptErr != nil {
+			it.pendingChildErr = attemptErr
+			return Value{}, false, joinCleanupOnlyError{err: fmt.Errorf("join probe iterator close: %w", attemptErr)}
+		}
+		it.pendingChildErr = nil
+		if it.closeErr != nil {
+			closeErr := fmt.Errorf("join probe iterator close: %w", it.closeErr)
+			return Value{}, false, closeErr
+		}
 	}
 	if it.initialized && !it.leftDone && it.hasPendingProbeWork() {
 		// Move Join state only when resuming an in-flight probe checkpoint.
