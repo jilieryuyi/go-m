@@ -1258,3 +1258,12 @@
 - [ ] 本地执行该定向测试及同文件取消/Close retry 测试。
 - [ ] 执行 Runtime 全量和全仓本地测试；CI 忽略。
 - 状态：2/4（50%）。测试源码已提交并静态核对；当前环境不能运行 gofmt 或 Go 测试，未验证通过。
+
+
+#### P10-3499 — Cancel 恢复后 EOF probe Close pending retry（2026-12-26）
+- [x] 扩展既有 `p8211CancelProbeIterator`，使其可显式报告首次 Close 后仍有 pending cleanup；默认 false，不改变既有用例语义。
+- [x] 新增 `TestStreamJoinRetriesPendingProbeCloseAfterCancellationRecovery`：覆盖取消后恢复并发布 probe row、EOF 首次 Close 失败且 cleanup pending、后续 Next 重试 Close 成功并返回稳定 EOF。
+- [x] 断言重试不重新拉取 probe row、不重开 source，Close 总调用两次，后续 EOF 不再清理。
+- [ ] 本地执行新增测试及同文件 Cancel/Close retry 定向测试。
+- [ ] 执行 Runtime 全量和全仓本地测试；CI 忽略。
+- 状态：3/5（60%）。仅静态审查和远程源码更新，未运行 gofmt/Go 测试。
