@@ -8953,3 +8953,15 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] Add focused owner/token diagnostics to the existing regression files (no new test file), then make the smallest production ownership correction.
 - [ ] Rerun the three reported tests, the three Join/Filter/Project/Distinct EOF/Close regressions, adjacent Expand/TransformColumns lifecycle tests, gofmt, and the full local Go suite; ignore CI.
 - Status: 3/7 checkpoints complete (43%). No production change made in this pass because the exact refunding owner is not yet proven; local Go execution remains unavailable through the GitHub editing interface.
+
+
+### P10-3380 — Refund temporary callback tuples in fused table pipelines (2026-12-26)
+
+- [x] Reconcile the three 384-byte Join→Filter→Project→Distinct failures against the exact current-main test and owner diagnostics.
+- [x] Trace the fused Filter→Project→Distinct callback path: it used invokeTableIteratorCallbackWithEntry, which reserves one Value-sized callback tuple through reserveCallbackArgumentBytes but intentionally leaves that charge retained; unlike filterTableIterator, the fused wrapper had no owner flag or cleanup path for the tuple.
+- [x] Match the residual 384-byte context balance to the single unscoped fused predicate callback tuple; all explicit retainedByteReservation owners in the diagnostic ledger already return to zero.
+- [x] Add invokeTableIteratorCallbackWithEntryScoped, which admits the callback tuple, invokes the existing panic/cancellation-safe callback boundary, and refunds the temporary slot on success, error, or panic while preserving refund failures.
+- [x] Switch both fused Project→Filter→Distinct and Filter→Project→Distinct predicate call sites to the scoped helper; no new test file.
+- [ ] Run the three existing Join→Filter→Project→Distinct EOF/explicit-Close/failed-Close regressions and confirm context bytes reach zero.
+- [ ] Run adjacent fused callback/cancellation tests, gofmt, Runtime tests, and the full local Go suite; ignore CI.
+- Status: 5/7 checkpoints complete (71%). Production fix committed; local runtime verification pending.
