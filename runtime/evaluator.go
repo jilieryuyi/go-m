@@ -1097,9 +1097,11 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			if pair.leftTableDone || pair.rightTableDone {
 				if pair.leftTableDone && pair.rightTableDone {
 					if closeErr := closeValueEqualityPairTableIterators(pair, &state.cleanupErr); closeErr != nil {
-						state.terminalErr = errors.Join(state.terminalErr, closeErr)
-						state.finish(false)
-						return false, state.terminalErr
+						// A retryable EOF Close failure is attempt-local. Keep the
+						// completed read checkpoint and owned iterator attached; calling
+						// finish here would immediately Close it a second time in this
+						// Next call and could hide a transient first failure.
+						return false, closeErr
 					}
 					if err := state.popPending(); err != nil {
 						state.terminalErr = errors.Join(state.terminalErr, err)
