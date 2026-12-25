@@ -3313,3 +3313,13 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - Go tests/gofmt remain unrun; CI ignored.
 - P10-3327: 4/6 (67%). Whole-project estimate unchanged at 43–53% (central estimate 48%, low confidence).
 
+
+## 2026-12-25 — P10-3328 Join EOF Close retry
+
+- Added regression coverage for the lifecycle where EOF triggers a child Close failure that remains retryable, followed by an explicit Join.Close that completes cleanup.
+- Verified the EOF diagnostic remains cleanup-only, ownership is retained until successful retry, and a completed child is not closed again by later Close calls.
+- Reused the existing Join stream test file; no production change or new file.
+- Commit: `7fd93bb007af25babfb2afb13fd51323f9781a83`.
+- Go tests/gofmt remain unrun; CI ignored.
+- P10-3328: 4/6 (67%). Whole-project estimate unchanged at 43–53% (central estimate 48%, low confidence).
+
