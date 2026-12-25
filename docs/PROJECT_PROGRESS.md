@@ -1,3 +1,9 @@
+## 2026-12-26 — Reopen Project→Filter owned-row handoff
+
+- Reconciled the three newly reported failures against current-main tests and source. All fail at the next owned read because a validating iterator still holds `publishedRowReservation`.
+- The existing Project→Filter source refund path is present but insufficient when composed with additional Filter/Window wrappers. The next task is a full wrapper-by-wrapper ownership trace and one grouped regression in existing runtime test files.
+- No production change made without a proven owner boundary. Go validation pending; CI ignored.
+
 ## 2026-12-26 — Fused Filter→Project owned-row cleanup state
 
 - Fixed cleanup-state propagation in the fused Filter→Project iterator: outstanding source-row ownership now keeps cleanup pending and is cleared only after successful child detachment.
