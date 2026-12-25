@@ -5696,3 +5696,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 
 - `validatingTableIterator.finish` now wraps an EOF Close failure as `joinCleanupOnlyError` when cleanup ownership remains pending. This lets Join recognize durable probe EOF and defer the child Close retry to a later demand, rather than re-entering terminal cleanup in the same Next call.
 - The 32/96-byte right-tail budget expectation remains under review; no Go tests or gofmt were run here. P10-3512: 2/5 (40%). CI ignored.
+
+## 2026-12-26 — P10-3515 condition wrapper retryable-next propagation
+
+- `runtime/table_iterator.go`：在 `tableIteratorHasRetryableNextError` 中增加 `conditionTableIterator` 的 inner 递归；此前 Close-attempt helper 已有对应分支，retryable-next helper 漏掉了该 wrapper。
+- 沿用现有 `runtime/table_join_cancel_close_retry_test.go` 的 13-wrapper traversal 回归，不增加测试文件。
+- Commit: `b965bd29df2933b9676dc49b7b68b1c1e0abcf8f`。
+- 验证：仅静态检查与 GitHub 回读；未运行 gofmt/Go 测试。CI 忽略。
+- P10-3515：4/6（66.7%），待本地定向与全量验证。
