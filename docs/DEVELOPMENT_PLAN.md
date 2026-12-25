@@ -1,13 +1,20 @@
 ### P10-3363 — Propagate owned-row lifecycle through Project→Distinct fusion (2026-12-26)
 
-- [x] Reconcile all three reported 592-byte failures against exact current `main`: EOF, explicit Close, and failed Close all leave the same residual in the caller context.
-- [x] Trace the lost ownership to `projectDistinctTableIterator.Next`, which acquired its child with ordinary `invokeTableIteratorNext`; the child reservation was detached into the caller context and became unreachable to child Close.
-- [x] Implement owned child acquisition and explicit source-row release/publication in the existing `runtime/table_iterator.go`.
-- [x] Cache the committed Distinct keep/reject decision until source-row refund succeeds, so a retry cannot reprocess the row as a duplicate or rerun its comparer.
-- [x] Reuse the three existing EOF/explicit-Close/failed-Close regressions in `runtime/table_join_filter_project_distinct_retry_test.go`; no new test file added.
-- [ ] Add an owned-parent handoff regression to that same test file if focused verification identifies a coverage gap.
-- [ ] Run gofmt and the three supplied regressions plus adjacent Project/Distinct/Join lifecycle tests locally; then run the full suite. Ignore CI results.
-- Status: 5/7 checkpoints complete (71%); production ownership propagation and retry-safe decision checkpoint committed; formatting and local Go verification pending.
+- [x] Initial static investigation and attempted ownership propagation in `projectDistinctTableIterator` (not the active Filter→Project→Distinct fused path in the reported regression).
+- [x] Reconcile the three repeated 592-byte failures against the active pipeline implementation in `runtime/table_pipeline_fusion.go`: Filter→Project→Distinct uses `filterThenProjectDistinctTableIterator`, not `projectDistinctTableIterator`.
+- [x] Confirm the active fused iterator requests owned source rows and releases them after projection; the remaining leak is below that fusion boundary, in streaming Join output reservation ownership.
+- [x] Keep regression coverage in the existing `runtime/table_join_filter_project_distinct_retry_test.go`; no additional test file.
+- [ ] Run the three supplied regressions and adjacent Join/Filter/Project/Distinct lifecycle tests locally.
+- Status: 4/5 checkpoints complete (80%); active iterator path identified and upstream Join ownership correction tracked in P10-3364; local verification pending.
+
+### P10-3364 — Preserve streaming Join output reservations for owned consumers (2026-12-26)
+
+- [x] Add the `ownedTableIterator` path to `streamJoinIterator` via `nextOwned`, preserving ordinary `Next` behavior for public callers.
+- [x] When a parent requests an owned Join row, retain the provisional output reservation as `publishedOutputReservation` instead of detaching it into the evaluation context.
+- [x] Implement `releasePublishedRowReservation` and include the published token in cleanup-pending checks and Join Close cleanup.
+- [x] Route all six Join output publication sites through the ownership-aware commit.
+- [ ] Run the three supplied 592-byte regressions and adjacent owned-row / Join lifecycle tests locally; then run `go test ./... -json -timeout=300s`. Ignore CI results.
+- Status: 4/5 checkpoints complete (80%); production fix committed, local gofmt and Go verification pending.
 
 ### P10-3361 follow-up — Materialize source-row ownership (verification pending)
 
