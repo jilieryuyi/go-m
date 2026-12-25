@@ -9028,3 +9028,13 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] Run the two focused fused fallback tests locally; inspect the resulting byte ledger and adjust only if runtime accounting differs from the shared helper contract.
 - [ ] If the dynamically bounded tests still succeed unexpectedly, trace the byte reservation implementation and fix the common production path; then run adjacent Distinct budget/retry tests and the full Go suite locally. Ignore CI results.
 - Status: 3/5 checkpoints complete (60%). The regression budget setup and stage-specific diagnostics are corrected on `main`; local execution and any production fix remain outstanding.
+
+
+### P10-3386 — Refund temporary callback argument slots on every exit (2026-12-26)
+
+- [x] Trace the reported 384-byte EOF/Close residue after all visible validating, Distinct, Join, and source-row reservation owners had released to zero.
+- [x] Identify the shared callback entry as the unbalanced accounting path: `invokeTableIteratorCallbackWithEntryBudget` admitted one temporary `Value` argument slot but did not refund it after callback completion. This affected normal return and error/panic exits, including the precharged path.
+- [x] Fix the shared helper to refund exactly one `Value` slot after invocation for both ordinary and precharged calls, and surface a refund failure without discarding the callback error.
+- [ ] Run the three reported Join→Filter→Project→Distinct EOF/Close regressions locally, including failed-Close replay, and inspect context byte balance.
+- [ ] Run adjacent callback-budget, fused pipeline, Join/Distinct cleanup/retry tests and the full Go suite locally. Ignore CI results; do not mark unexecuted tests as passing.
+- Status: 3/5 checkpoints complete (60%). The shared production accounting fix is committed on `main`; local test verification remains pending.
