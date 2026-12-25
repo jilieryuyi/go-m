@@ -95,9 +95,17 @@ func TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts(t *testing.T
 	if outerSchemaIndexBytes > secondOutputBytes {
 		t.Fatalf("outer schema index charge %d exceeds second-context balance %d", outerSchemaIndexBytes, secondOutputBytes)
 	}
-	publishedOutputBytes := secondOutputBytes - outerSchemaIndexBytes
-	if publishedOutputBytes <= 0 {
-		t.Fatalf("second context has no published output charge after excluding schema index: total=%d schema=%d", secondOutputBytes, outerSchemaIndexBytes)
+	// The outer schema index was created by the first Next call and remains
+	// owned by firstContext until the validator closes. It is not part of the
+	// second context's published output charge, even though its byte count is
+	// visible through the validator token.
+	if outerSchemaIndexBytes > 0 && outerValidator.indexReservation.Context() != firstContext {
+		t.Fatal("outer schema index should remain with the context that created the validator cache")
+	}
+	publishedOutputBytes := secondOutputBytes
+	firstContextBeforeEOF := firstContext.BytesConsumed()
+	if firstContextBeforeEOF < outerSchemaIndexBytes {
+		t.Fatalf("first context balance %d is smaller than its schema index %d", firstContextBeforeEOF, outerSchemaIndexBytes)
 	}
 	if got := firstContext.BytesConsumed(); got <= 0 {
 		t.Fatal("transferring Group's checkpoint must not refund Join output allocations owned by first context")
@@ -107,10 +115,10 @@ func TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts(t *testing.T
 		t.Fatalf("EOF Next=(ok=%t, err=%v), want clean EOF", ok, err)
 	}
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
-	if got := firstContext.BytesConsumed(); got <= 0 {
-		t.Fatal("closing downstream Group must not refund detached Join output allocations")
+	if got, want := firstContext.BytesConsumed(), firstContextBeforeEOF-outerSchemaIndexBytes; got != want {
+		t.Fatalf("first context bytes after EOF/Close=%d, want %d after releasing only its schema index (%d)", got, want, outerSchemaIndexBytes)
 	}
 	if got := secondContext.BytesConsumed(); got != publishedOutputBytes {
-		t.Fatalf("second context bytes after EOF/Close=%d, want unchanged published output charge %d (initial=%d, released schema index=%d)", got, publishedOutputBytes, secondOutputBytes, outerSchemaIndexBytes)
+		t.Fatalf("second context bytes after EOF/Close=%d, want unchanged published output charge %d", got, publishedOutputBytes)
 	}
 }
