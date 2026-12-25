@@ -403,7 +403,7 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 		// to obtain a fresh value from the probe row. A transient comparison
 		// error returns above and therefore retains the exact value/cursor.
 		keyIndex := it.pendingEqualityKeyIndex
-		if keyIndex >= 0 && keyIndex < len(it.fallbackLeftKeyValuesReady) {
+		if keyIndex >= 0 && keyIndex < len(it.fallbackLeftKeyValueReady) {
 			it.fallbackLeftKeyValues[keyIndex] = Value{}
 			it.fallbackLeftKeyValueReady[keyIndex] = false
 		}
