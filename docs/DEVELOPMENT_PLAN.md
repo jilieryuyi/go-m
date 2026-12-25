@@ -487,3 +487,13 @@
 - [x] Implement true candidate-local lazy-field replay without mutating shared thunk state. `Thunk.ForceFresh` evaluates the retained evaluator in an isolated memoization cell; `Value.fieldWithFreshThunkContext` exposes this only to the Join fallback path. Join remembers replay-required key slots across candidates and uses fresh forcing for subsequent candidates, while ordinary immutable fields remain cached. Commits: `dc8c1bface972d89c6cafa4b72610a890a5fb408`, `e92040a2fbe753c0949c74b4f6fdf027b039dc43`, `ff1ea019f8c18b50caaf477e3ad8b9b001e4efaa`, `c631db1f6884abea00c4513e364f4334a9c52fa7`.
 - [x] Fix nested value-equality table EOF cleanup to return a retryable child Close failure directly instead of calling `finish`, which immediately retried the same child Close in the same `Next` attempt. Commits: `d7d605c9ded9d17f3447282d35c09828d8d9ae82`.
 - [ ] Re-run `TestStreamJoinDeferredCompositeKeyReplaysAcrossCandidates`, `TestStreamJoinDeferredProbeReplaySurvivesEqualityCloseRetry`, `TestStreamJoinCompositeKeyReplayDecisionIsScopedPerField`, and the EOF cleanup retry tests. Tests and gofmt are not executable in this GitHub-only session; ignore CI.
+
+
+### P10-3435 — Preserve deferred Join probe producers for candidate replay (2026-12-26)
+
+- [x] Trace the three reported field-call failures to Thunk.Force: successful forcing clears the source thunk's evaluator, so later ForceFresh calls cannot replay the producer.
+- [x] Change Join fallback key extraction to use an isolated fresh thunk cell from the first candidate. The source lazy-record thunk remains untouched; immutable values are still retained in the per-probe cache, while deferred List/Record fields are invalidated and freshly evaluated for each candidate.
+- [x] Keep all regressions in runtime/table_join_key_extraction_test.go; no new test file.
+- [ ] Run the three reported deferred replay/cleanup tests and related transient retry tests.
+- [ ] Diagnose and correct the duplicate nested Close attempt in TestStreamJoinDeferredProbeReplaySurvivesEqualityCloseRetry; then run adjacent Join lifecycle tests, Runtime tests, and full go test ./... -json -timeout=300s. Ignore CI.
+- Status: 3/5 checkpoints complete (60%). Source fix committed; Go tests and gofmt have not been executed in this GitHub-only environment.
