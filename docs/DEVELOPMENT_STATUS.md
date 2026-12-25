@@ -5435,3 +5435,14 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Verification: no local Go toolchain is available in this GitHub editing session. No Go tests, gofmt, race, or vet result is claimed. CI ignored.
 - Next gate: confirm local HEAD and diffs for `runtime/table_join_distinct_group_budget_transfer_test.go`, `runtime/table_iterator.go`, and `runtime/table_join_stream.go`; provide the full post-recovery logger output. Then instrument the exact token Release in the existing test file if needed, fix the proven transition, and run focused/adjacent/full local tests.
 - P10-3475 status: 3/6 (50%); production fix pending exact token-level evidence.
+
+
+## 2026-12-26 — P10-3476 post-recovery ownership-gap diagnostics
+
+- Re-fetched latest main before editing: `5742a6220ffd1280c051d8385c013820078cfcf4`.
+- Enhanced the existing `logJoinDistinctGroupReservations` helper in `runtime/table_join_distinct_group_budget_transfer_test.go` to return aggregate context balance, unique reachable reservation bytes, and untracked balance. Existing diagnostic call sites remain valid because Go permits discarding returned values in expression statements.
+- Updated the final post-recovery assertion to include reachable-token and untracked-byte totals in its failure message. This directly distinguishes an iterator token still reachable after Close from bytes charged to the owner context but no longer represented in the inspected iterator tree.
+- No new test file and no production change. The supplied failure output does not contain the post-recovery token snapshot, so the exact missing token/charge source is still not established.
+- Verification: no local Go toolchain execution available in this GitHub editing session; no test, gofmt, vet, or race result is claimed. CI ignored.
+- Next: run the focused test and use the new assertion. A nonzero reachable total points to the remaining token path; a nonzero untracked total points to an allocation/detach/ownership path outside the inspected tree. Fix only after that distinction is observed.
+- P10-3476: 3/6 (50%); diagnostic enhancement committed, production fix pending runtime evidence.
