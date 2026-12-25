@@ -8266,6 +8266,12 @@ func TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback(t *testing.T) {
 	if got := admitted.BytesConsumed(); got != int64(unsafe.Sizeof(Value{})) {
 		t.Fatalf("retry bytes consumed = %d, want %d", got, unsafe.Sizeof(Value{}))
 	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if got := admitted.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed after Close = %d, want 0 after iterator releases its retained callback argument", got)
+	}
 }
 
 type validatingRetryIterator struct {
