@@ -217,3 +217,69 @@ func TestStreamRightOuterTailFinalCommitReleasesBuildReservations(t *testing.T) 
 		t.Fatalf("final tail commit cleanup error = %v", iterator.resourceCleanupErr)
 	}
 }
+
+
+func TestStreamRightOuterTailFinalCommitRetriesReservationRefund(t *testing.T) {
+	snapshotOwner := NewEvaluationContext()
+	matchOwner := NewEvaluationContext()
+	snapshotReservation := newRetainedByteReservation(snapshotOwner)
+	matchReservation := newRetainedByteReservation(matchOwner)
+	if err := snapshotReservation.Reserve(17); err != nil {
+		t.Fatalf("reserve build snapshot: %v", err)
+	}
+	if err := matchReservation.Reserve(9); err != nil {
+		t.Fatalf("reserve match tracking: %v", err)
+	}
+	// Damage only the snapshot owner's ledger. The tail commit must preserve
+	// that reservation owner while independently refunding match tracking.
+	if !snapshotOwner.releaseBytes(17) {
+		t.Fatal("failed to inject snapshot refund inconsistency")
+	}
+
+	iterator := &streamJoinIterator{
+		kind: JoinKindRightOuter,
+		rightRows: &Table{
+			columns: []TableColumn{{Name: "key"}},
+			rows:   []Value{mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)})},
+		},
+		materializedRight:            &Table{rows: []Value{mustRecord(t)}},
+		materializedRightReservation: snapshotReservation,
+		rightMatched:                 []bool{false},
+		matchTrackingReservation:     matchReservation,
+	}
+	iterator.commitRightTailRow(0)
+
+	if iterator.resourceCleanupErr == nil {
+		t.Fatal("final tail commit succeeded despite damaged snapshot refund ledger")
+	}
+	if iterator.materializedRightReservation != snapshotReservation ||
+		snapshotReservation.Bytes() != 17 {
+		t.Fatal("failed snapshot refund lost its reservation owner")
+	}
+	if iterator.matchTrackingReservation != nil || matchReservation.Bytes() != 0 {
+		t.Fatal("successful match-tracking refund retained its reservation owner")
+	}
+	if iterator.rightRows != nil || iterator.materializedRight != nil || iterator.rightMatched != nil {
+		t.Fatal("failed refund retained build snapshot or match data")
+	}
+
+	// Repair the original owner and retry through the normal Close lifecycle.
+	if err := snapshotOwner.consumeBytes(17); err != nil {
+		t.Fatalf("repair snapshot owner ledger: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close retry: %v", err)
+	}
+	if iterator.materializedRightReservation != nil || snapshotReservation.Bytes() != 0 {
+		t.Fatal("Close retry retained the snapshot reservation")
+	}
+	if got := snapshotOwner.BytesConsumed(); got != 0 {
+		t.Fatalf("snapshot owner retained %d bytes after retry, want 0", got)
+	}
+	if got := matchOwner.BytesConsumed(); got != 0 {
+		t.Fatalf("match owner retained %d bytes after retry, want 0", got)
+	}
+	if iterator.resourceCleanupErr != nil || iterator.tableIteratorCleanupPending() {
+		t.Fatal("successful Close retry retained cleanup state")
+	}
+}
