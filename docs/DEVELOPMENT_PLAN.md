@@ -1472,6 +1472,7 @@
 - [x] 修正 `TestStreamJoinRetriesMatchTrackingRefundAfterRightTailPublication`：先分别 reserve 16-byte build snapshot 与 match bitmap，将 snapshot token 交给 Join，再扣减 owner 的 16-byte 聚合余额。尾行提交先成功退 snapshot，再按预期失败退 match bitmap；保留原文件，不新增测试文件。
 - [x] 定位两个 EOF/FullOuter 用例的共同根因：外层 `validatingTableIterator` 在收到 child cleanup-only Next error 时设置 `skipChildCloseOnce/pendingChildErr`；下一次 child Next 已成功完成内部 Close retry，但外层成功路径未清理已解决的延迟标记，导致 `finish(nil)` 仍聚合旧 Close 错误。
 - [x] 修复 `validatingTableIterator.next` 成功边界：成功返回后通过 `tableIteratorCleanupPendingSafely(inner)` 检查真实的传递清理状态；仅当无 pending 清理且无状态错误时，才清除 `skipChildCloseOnce` 和 `pendingChildErr`。不使用 `hasTableIteratorCloseAttempted` 判断是否完成，因为它表示历史上是否尝试过 Close，而不是清理是否仍 pending。
+- [x] 交叉审查 cleanup-state 实现：`validatingTableIterator`、Filter/Fused Filter、Project/Transform 与 StreamJoin 均将仍附着的 child 或本地 reservation 纳入 pending 状态；`tableIteratorCleanupPendingSafely` 对缺少显式状态接口的子迭代器采取保守保留策略。
 - [ ] 在用户本地同步最新 main 后运行三个失败用例，确认 EOF retry 返回 clean EOF，FullOuter 在 Close retry 后恢复 RightTail，match reservation fault injection 在预期阶段失败。
 - [ ] 运行相邻 EOF probe close retry、right/full outer tail、reservation refund 定向测试；随后运行 Runtime 与 `go test ./... -json -timeout=300s`。仅采信本地结果，忽略 CI。
 - 状态：4/6（66.7%）。两个源码/测试修复已提交 main；尚未获得本地 Go 测试结果，不声称通过。
