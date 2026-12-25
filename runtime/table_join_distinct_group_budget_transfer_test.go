@@ -97,6 +97,9 @@ func logJoinDistinctGroupReservations(t *testing.T, label string, iterator Table
 	// still reachable from the iterator tree. Equal-sized tokens at different
 	// pipeline layers must not be conflated when diagnosing a residual balance.
 	var retainedTotal int64
+	var balanceTotal int64
+	var reachableTotal int64
+	var untrackedTotal int64
 	var ownerTotals = make(map[*EvaluationContext]int64)
 	for token := range seenTokens {
 		bytes := token.Bytes()
