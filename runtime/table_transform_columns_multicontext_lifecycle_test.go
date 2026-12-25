@@ -127,8 +127,13 @@ func TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches(t *te
 	}
 	// The transformed output row is normalized under the retry context after
 	// the TransformColumns working set has been refunded.
-	if got := retryOwner.BytesConsumed(); got != 520 {
-		t.Fatalf("retry context retained %d bytes, want 520 for the normalized output row only", got)
+	// The retry context also owns the outer validator's two-column schema
+	// index until EOF. Keep that 128-byte iterator cache separate from the
+	// 520-byte normalized output row that escapes to the caller.
+	const normalizedOutputRowBytes int64 = 520
+	const outerSchemaIndexBytes int64 = 2 * 64
+	if got := retryOwner.BytesConsumed(); got != normalizedOutputRowBytes+outerSchemaIndexBytes {
+		t.Fatalf("retry context retained %d bytes, want output row plus schema index %d", got, normalizedOutputRowBytes+outerSchemaIndexBytes)
 	}
 
 	finalOwner := NewEvaluationContextWithLimits(nil, 100, 4096)
@@ -151,7 +156,7 @@ func TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches(t *te
 		// EOF closes the outer validating iterator too, releasing its
 		// two-column schema lookup index from the retry context. The output
 		// row remains retained, while the temporary 128-byte index does not.
-		"retry":      {retryOwner, 520 - sourceSchemaIndexBytes},
+		"retry":      {retryOwner, normalizedOutputRowBytes},
 		"final":      {finalOwner, 0},
 	} {
 		if got := tc.ctx.BytesConsumed(); got != tc.want {
