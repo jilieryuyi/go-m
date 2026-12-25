@@ -5319,3 +5319,9 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Commits: `d2cf567ff0905978d514c450355c588daeb5fefb`, `706a19606165c883d479d967449ec62671cdccb3`.
 - TransformColumns' extra 128-byte retry charge is traced to this unconditional nested index transfer. Go tests and gofmt remain unrun. CI ignored.
 - The two Join fallback reports remain under investigation; the 408-byte delta is not yet attributed conclusively, so no Join assertion or production code was changed on a guess.
+
+
+## 2026-12-26 — Join fallback cleanup investigation
+
+- P10-3415 opened for the two 408-byte Join fallback Close deltas. The Join's direct fallback key-cache release path is present; the remaining ownership may be in nested equality completion or lazy key state retained by the emitted row. Exact attribution remains pending.
+- No Join assertion was weakened and no production change was made without identifying the owner.
