@@ -2,6 +2,17 @@
 
 - [x] Re-fetch the three reported test files and iterator implementation from exact remote `main`; confirm the failures target the Project→Filter physical pipeline, including an additional downstream Filter and Window.
 - [x] Trace the reported diagnostic to `validatingTableIterator.next`: it rejects a new owned read while `publishedRowReservation` remains attached.
+- [x] Confirm the fused Project→Filter and Filter→Project wrappers did not implement `ownedTableIterator`, so an outer owned read fell back to ordinary `Next` and the source-row reservation was released before the outer consumer finished with the returned lazy row.
+- [x] Implement `nextOwned` on both fused wrappers; retain the source reservation for accepted rows when the caller owns the result, and delegate `releasePublishedRowReservation` to the child. Rejected rows and ordinary `Next` still release immediately.
+- [x] Include published ownership in cleanup-pending state and clear it only after successful delegated release or child detachment.
+- [x] Add a grouped regression to existing `runtime/table_iterator_test.go` proving both fused wrappers retain the source reservation until the caller releases the output; no new test file.
+- [ ] Run the three reported tests plus adjacent Filter/Project/Window tests and the full runtime/full-suite tests locally.
+- Status: 6/7 checkpoints complete (86%); code and regression committed; Go execution/gofmt validation pending.
+
+### P10-3360 — Reopen Project→Filter owned-row handoff after repeated reservation failures
+
+- [x] Re-fetch the three reported test files and iterator implementation from exact remote `main`; confirm the failures target the Project→Filter physical pipeline, including an additional downstream Filter and Window.
+- [x] Trace the reported diagnostic to `validatingTableIterator.next`: it rejects a new owned read while `publishedRowReservation` remains attached.
 - [x] Confirm the current `projectFilterTableIterator.Next` uses owned child acquisition and attempts a source-row refund at its publication boundary; this alone has not prevented the reported failures.
 - [ ] Trace every wrapper between the public validating iterator, fused/ordinary Filter, Project→Filter fusion, and the source validating iterator; identify the exact owner that fails to invoke `releasePublishedRowReservation` on the preceding row.
 - [ ] Add a same-file regression reproducing Project→Filter followed by another Filter and by Window, asserting each source row reservation is released before the next owned acquisition.
