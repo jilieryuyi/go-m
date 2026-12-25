@@ -93,7 +93,10 @@ func TestFusedDistinctFallbackGrowthBudgetFailureResumesWithoutRecompare(t *test
 				t.Fatalf("retained index before growth=%d, want %d", retainedBeforeFailure, indexBudget)
 			}
 			if _, ok, err := iterator.Next(limited); ok || !errors.Is(err, ErrEvaluationByteLimit) {
-				t.Fatalf("third Next: ok=%t err=%v, want fallback growth budget failure", ok, err)
+				t.Fatalf("third Next: ok=%t err=%v, consumed=%d retained=%d fallback=%d index=%d cursor=%d predicate=%d comparer=%d source=%d, want fallback growth budget failure",
+					ok, err, limited.BytesConsumed(), distinct.resourceReservation.Bytes(),
+					len(distinct.fallback), distinct.index, distinct.fallbackCursor,
+					predicateCalls, comparerCalls, source.nextCalls)
 			}
 			if len(distinct.fallback) != 2 || distinct.index != 2 || distinct.fallbackCursor != 2 {
 				t.Fatalf("state after failed growth: fallback=%d index=%d cursor=%d, want 2/2/2",
