@@ -758,7 +758,7 @@ func (it *streamJoinIterator) prepareLeftKey(ctx *EvaluationContext) error {
 		it.leftKeyPending = false
 		return nil
 	}
-	key, canHash, err := tableRowKeyWithCallbackCompletion(it.currentLeft, it.leftKeys, ctx)
+	key, canHash, visitedKeyValues, visitedKeyReady, err := tableRowKeyWithCallbackCompletionAndValues(it.currentLeft, it.leftKeys, ctx)
 	if err != nil {
 		return fmt.Errorf("Table.Join left row %d: %w", it.leftIndex-1, err)
 	}
@@ -809,6 +809,11 @@ func (it *streamJoinIterator) prepareLeftKey(ctx *EvaluationContext) error {
 		}
 		it.fallbackLeftKeyValues = make([]Value, len(it.leftKeys))
 		it.fallbackLeftKeyValueReady = make([]bool, len(it.leftKeys))
+		// Hash probing may already have forced a prefix of lazy fields before
+		// discovering the first non-hashable value. Retain those exact results
+		// so fallback comparison never Forces a consumed one-shot thunk again.
+		copy(it.fallbackLeftKeyValues, visitedKeyValues)
+		copy(it.fallbackLeftKeyValueReady, visitedKeyReady)
 		it.fallbackLeftKeyValuesReservation = reservation
 		it.candidatesHashable = false
 		// A composite probe key can only match build rows with the same
@@ -1560,15 +1565,27 @@ func tableRowKeyWithCancellationDeferral(row Value, keys []string, ctx *Evaluati
 // retained across a canceled index build, so retries must reuse completed
 // field thunks rather than invoking user callbacks again.
 func tableRowKeyWithCallbackCompletion(row Value, keys []string, ctx *EvaluationContext) (string, bool, error) {
+	key, canHash, _, _, err := tableRowKeyWithCallbackCompletionAndValues(row, keys, ctx)
+	return key, canHash, err
+}
+
+// tableRowKeyWithCallbackCompletionAndValues also returns the lazy key fields
+// visited before the first non-hashable value. The caller may publish those
+// values into a retained fallback cache after reserving its storage, avoiding
+// a second Force of already-completed one-shot field thunks.
+func tableRowKeyWithCallbackCompletionAndValues(row Value, keys []string, ctx *EvaluationContext) (string, bool, []Value, []bool, error) {
 	if ctx == nil {
 		ctx = NewEvaluationContext()
 	}
 	if row.kind != KindRecord || row.lazyFields == nil {
-		return tableRowKey(row, keys, ctx)
+		key, canHash, err := tableRowKey(row, keys, ctx)
+		return key, canHash, nil, nil, err
 	}
+	visitedValues := make([]Value, len(keys))
+	visitedReady := make([]bool, len(keys))
 	var builder strings.Builder
 	builder.Grow(tableKeyBuilderInitialCapacity(len(keys)))
-	for _, name := range keys {
+	for keyIndex, name := range keys {
 		var value Value
 		found := false
 		for _, field := range row.lazyFields {
@@ -1576,13 +1593,10 @@ func tableRowKeyWithCallbackCompletion(row Value, keys []string, ctx *Evaluation
 				continue
 			}
 			if field.Thunk == nil {
-				return "", false, ErrInvalidThunk
+				return "", false, nil, nil, ErrInvalidThunk
 			}
 			resolved, err := field.Thunk.ForceWithCallbackCompletion(ctx)
 			if err != nil {
-				// The callback may have committed its value while cancellation
-				// became observable at the caller boundary. Reuse that published
-				// value so a retry does not execute a successful key selector twice.
 				if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 					if completed, ok := field.Thunk.CompletedValue(); ok {
 						resolved = completed
@@ -1590,7 +1604,7 @@ func tableRowKeyWithCallbackCompletion(row Value, keys []string, ctx *Evaluation
 					}
 				}
 				if err != nil {
-					return "", false, err
+					return "", false, nil, nil, err
 				}
 			}
 			value = resolved
@@ -1598,17 +1612,19 @@ func tableRowKeyWithCallbackCompletion(row Value, keys []string, ctx *Evaluation
 			break
 		}
 		if !found {
-			return "", false, fmt.Errorf("join key %q missing from row", name)
+			return "", false, nil, nil, fmt.Errorf("join key %q missing from row", name)
 		}
+		visitedValues[keyIndex] = value
+		visitedReady[keyIndex] = true
 		ok, err := writeTableValueKey(&builder, value)
 		if err != nil {
-			return "", false, err
+			return "", false, nil, nil, err
 		}
 		if !ok {
-			return "", false, nil
+			return "", false, visitedValues, visitedReady, nil
 		}
 	}
-	return builder.String(), true, nil
+	return builder.String(), true, visitedValues, visitedReady, nil
 }
 
 // joinFieldsWithCallbackCompletion lets a lazy field publish its own
