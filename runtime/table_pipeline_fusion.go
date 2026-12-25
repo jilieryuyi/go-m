@@ -443,8 +443,15 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 	if it.closed {
 		return Value{}, false, it.closedNextResult(context)
 	}
-	// Callback argument reservations remain charged to the context that invoked
-	// each callback. Only Distinct's retained index state follows a retry context.
+	// Callback tuples and Distinct's retained index are both live iterator
+	// state. Move the callback tokens as one transaction before resuming a
+	// pending decision in a new EvaluationContext.
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
+	if err := transferRetainedReservations(it.callbackArgumentReservations, context); err != nil {
+		return Value{}, false, fmt.Errorf("Table.SelectRows callback reservation transfer: %w", err)
+	}
 	started := time.Now()
 	defer func() {
 		if it.stats != nil {
