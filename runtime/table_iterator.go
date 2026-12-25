@@ -495,6 +495,11 @@ type validatingTableIterator struct {
 	// caller's context.
 	pendingRowReservation *retainedByteReservation
 	publishedRowReservation *retainedByteReservation
+	// returnedRowReservation keeps the public Next result charged until the
+	// caller advances or closes this iterator. Unlike an owned child row, the
+	// charge must not be detached because this iterator still defines its
+	// lifetime boundary.
+	returnedRowReservation *retainedByteReservation
 	pendingRowReleaseErr  error
 }
 
@@ -505,7 +510,7 @@ type validatingTableIterator struct {
 // inner MatchingRows callback error even though the inner iterator retained
 // its pending key-selector state for a retry.
 func (it *validatingTableIterator) tableIteratorNextErrorIsRetryable() bool {
-	return it != nil && !it.closed && (it.hasPendingRow || it.pendingRowNormalized || it.pendingRowReservation != nil || it.publishedRowReservation != nil || tableIteratorHasRetryableNextError(it.inner))
+	return it != nil && !it.closed && (it.hasPendingRow || it.pendingRowNormalized || it.pendingRowReservation != nil || it.publishedRowReservation != nil || it.returnedRowReservation != nil || tableIteratorHasRetryableNextError(it.inner))
 }
 
 
@@ -537,6 +542,15 @@ func (it *validatingTableIterator) nextOwned(context *EvaluationContext) (Value,
 }
 
 func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) (Value, bool, error) {
+	// A public Next result remains charged only while it is the iterator's
+	// current row. Release it before advancing, including before cancellation
+	// checks, so EOF and retryable next attempts cannot strand the prior row.
+	if it.returnedRowReservation != nil {
+		if err := it.returnedRowReservation.Release(); err != nil {
+			return Value{}, false, fmt.Errorf("previous returned table row reservation release: %w", err)
+		}
+		it.returnedRowReservation = nil
+	}
 	if it.publishedRowReservation != nil {
 		return Value{}, false, fmt.Errorf("previous owned table row reservation was not released")
 	}
@@ -715,7 +729,7 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 		if owned {
 			it.publishedRowReservation = it.pendingRowReservation
 		} else {
-			it.pendingRowReservation.Detach()
+			it.returnedRowReservation = it.pendingRowReservation
 		}
 		it.pendingRowReservation = nil
 	}
@@ -814,7 +828,7 @@ func (it *validatingTableIterator) tableIteratorCleanupPending() bool {
 	// reservation have been released. Close may successfully close the child
 	// while a local reservation release fails; reporting only inner != nil
 	// would let the parent detach this iterator and lose the retry owner.
-	return it.inner != nil || it.indexReservation != nil || it.pendingRowReservation != nil || it.publishedRowReservation != nil
+	return it.inner != nil || it.indexReservation != nil || it.pendingRowReservation != nil || it.publishedRowReservation != nil || it.returnedRowReservation != nil
 }
 
 func (it *validatingTableIterator) releasePublishedRowReservation() error {
@@ -879,6 +893,13 @@ func (it *validatingTableIterator) Close() error {
 			it.pendingRowReleaseErr = fmt.Errorf("Table iterator pending row release: %w", err)
 		} else {
 			it.pendingRowReservation = nil
+		}
+	}
+	if it.returnedRowReservation != nil {
+		if err := it.returnedRowReservation.Release(); err != nil {
+			it.pendingRowReleaseErr = errors.Join(it.pendingRowReleaseErr, fmt.Errorf("Table iterator returned row release: %w", err))
+		} else {
+			it.returnedRowReservation = nil
 		}
 	}
 	it.indexReleaseErr = nil
