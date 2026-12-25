@@ -1202,3 +1202,14 @@
 - [ ] 对照用户最新本地失败输出中的具体测试名与断言，确认其 checkout 对齐本 HEAD 后再定位未覆盖的 pending-output 状态；不得根据旧日志猜测生产缺陷。
 - [ ] 在同步的本地 checkout 执行 Join Close/输出挂起相关定向测试、相邻 reservation/equality cleanup 测试及 Runtime 全量测试；仅记录本地结果，CI 忽略。
 - 状态：4/6（66.7%）。Close 资源所有权路径完成静态核对；仍缺精确失败日志对齐和本地 Go 执行，未声称测试通过。
+
+
+#### P10-3493 — Join Close 独立 child cleanup 与跨 Context 根索引核算（2026-12-26）
+- [x] 根据 `TestStreamJoinRetriesOwnedProbeRowReleaseBeforeChildClose` 的 1/1 实际调用确认：Join 在 owned probe-row refund 失败时仍会独立尝试 child Close；原实现为保留 refund retry handle 而保留原 child 指针，却没有记录 child Close 已完成，导致下一次 Close 可能重复调用 child Close。
+- [x] 在 `streamJoinIterator` 增加 `leftCloseComplete` 状态：child Close 完成后允许暂时保留原 handle 供 row refund 重试；refund 成功后 detach handle，避免再次调用 child Close。
+- [x] 扩展现有 `runtime/table_join_cancel_close_retry_test.go` 回归：首次 Close 断言 release/child Close 为 1/1；第二次只重试 release，最终仍为 2/1；重复 Close 不重放任何操作。
+- [x] 归因 Group handoff 的 128 字节差异：释放第一条 owned row 时，root validating iterator 会同时释放其 transient schema-index cache；第二次 Next 在 receiver 下重建索引。因此 origin=0、receiver 持有新 root index 与第二条 published row 是当前实现契约，不是遗漏退款。修正现有 `runtime/table_join_distinct_group_budget_transfer_test.go` 的所有权断言。
+- [x] 核对 `TestStreamJoinCloseWhileOutputRowIsPending` 不存在于当前远程 main；当前同模块测试 `TestStreamJoinDoesNotForceLazyOutputWhilePublishingRow` 已覆盖惰性 payload 不在 Join 输出发布阶段求值。用户日志该断言来自不同/旧 checkout，不复制过时用例。
+- [ ] 在精确当前 main checkout 执行上述两个修改后的定向测试、Join Close 重试邻接测试、Group/Distinct handoff 专项测试。
+- [ ] 执行 Runtime 全量与 `go test ./... -json -timeout=300s`，只采信本地结果；CI 忽略。
+- 状态：5/7（71.4%）。实现与测试断言已提交；尚未执行 gofmt 和 Go 测试，不声称通过。
