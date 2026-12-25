@@ -5721,3 +5721,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Test commit: `efa2ed1bf65616ec0dd8a725b019dd77860e1e6f`。
 - 验证：静态回读；未运行 gofmt/Go 测试。CI 忽略。
 - P10-3517：3/5（60%），待本地定向及全量验证。
+
+## 2026-12-26 — P10-3518 reconcile condition-wrapper EOF retry report
+
+- Reviewed current-main `runtime/table_iterator.go`: both `hasTableIteratorCloseAttempted` and `tableIteratorHasRetryableNextError` explicitly recurse through `conditionTableIterator.inner`.
+- The existing wrapper regression constructs the condition wrapper around a StreamJoin with `leftDone=true` and `pendingChildErr` set; both current helper branches should report true.
+- Reviewed `runtime/table_join_stream.go`: Join exposes retryable EOF cleanup while open with `leftDone && pendingChildErr != nil`, and its Next path retries Close before right-tail processing.
+- Therefore the supplied failure is not explained by the current-main source snapshot. Treat it as a local checkout/source mismatch until reproduced on the exact remote HEAD; no speculative code edit made.
+- Next action: sync local checkout to current main, verify `git rev-parse HEAD`, rerun the three focused failures, then inspect the complete wrapper chain if they persist.
+- No gofmt or Go tests were run here; CI ignored. P10-3518: 5/7 (71.4%).
