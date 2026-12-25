@@ -3623,3 +3623,12 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Changed `streamJoinIterator.next` to transfer retained Join owners only when it is resuming an in-flight probe checkpoint (`haveLeft`, `leftKeyPending`, `hasPendingOutput`, or pending equality). At a clean row boundary, Join's long-lived build/index reservations keep their original owner; a parent Distinct handoff transfers its own index rather than silently migrating unrelated Join state.
 - Current-main reconciliation: `runtime/table_join_group_streaming_handoff_test.go` records `secondOutputBytes := secondContext.BytesConsumed()` dynamically and checks that the same balance remains after EOF/Close. The supplied fixed expectation of 152 bytes is absent from this current test, so the 88-vs-152 report requires rerun against the fetched main HEAD before any Group ownership change.
 - Commits: `43c8edc2` (fused Distinct callback traversal) and `aae4695b` (Join transfer only for pending probe work). No new test files. Focused Go tests and full suite remain unexecuted in this session; CI ignored and no pass claimed.
+
+
+## 2026-12-26 — P10-3405 Join idle-probe handoff audit
+
+- Found a remaining hole in P10-3404: `validatingTableIterator.Next` calls `transferTableIteratorRetainedReservations` before entering the child Join, so tightening only `streamJoinIterator.next` did not stop the parent traversal from migrating Join build/index tokens at an idle row boundary.
+- Added `streamJoinIterator.hasPendingProbeWork`, covering pending key/output/equality work, remaining candidates on the current probe row, and child output reservations still held by a parent. A completed candidate scan with only a cached `haveLeft` row is no longer considered pending work.
+- Reused the predicate in both direct Join handoff and the subtree ownership walker, so they agree on which Join reservations are eligible to move.
+- Strengthened the existing `TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts` fixture to pin the cached-completed-row state before handoff. No new test file.
+- Commits: `1019dc11` (Join pending-work predicate), `df81c80f` (subtree walker), `3ecf8dfd` (regression assertion). Go tests remain unexecuted in this session; CI ignored.
