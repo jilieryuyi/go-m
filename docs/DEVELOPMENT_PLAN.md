@@ -1169,3 +1169,13 @@
 - [ ] 在同步的本地 main checkout 执行 gofmt -w runtime/table_iterator_test.go、新测试及相邻 validating iterator cleanup tests。
 - [ ] 运行 Runtime 全量测试与 go test ./... -json -timeout=300s；只记录本地执行结果，CI 忽略。
 - 状态：3/5（60%）。新增同文件独立所有者重试回归已提交；尚未执行 Go 格式化与测试，不声称通过。
+
+
+#### P10-3490 — Join/Distinct/Group 取消恢复与预算交接失败归因（2026-12-26）
+
+- [x] 对照失败日志与远程 main：取消恢复测试当前断言为 build source 已关闭、probe source 保持打开；日志 opens=(1,1), closes=(0,1) 与当前实现预期一致，失败文本“want opened once and still retained”来自旧 checkout 测试版本，不据此改动 Join 生产逻辑。
+- [x] 定位预算交接测试的真实矛盾：测试先调用 releaseOwnedTableIteratorRow(iterator)，该操作经 validatingTableIterator.releasePublishedRowReservation 同时释放 root published-row 与 transient schema-index reservation；随后旧断言却要求 root.indexReservation 非 nil，并把已释放的 index bytes 再从余额中扣除。
+- [x] 修正现有 runtime/table_join_distinct_group_budget_transfer_test.go：在 owned-row release 前捕获 index bytes；release 后断言 token 已 detach；undersized handoff 失败时要求原 context 的 retained checkpoint 余额保持不变。测试仍集中在原文件。
+- [ ] 同步本地 checkout 至最新 main HEAD；执行 gofmt、上述两个 Join/Distinct/Group 测试及 CloseRetriesRefundAfterContextHandoff。
+- [ ] 执行 runtime 全量测试和 go test ./... -json -timeout=300s，按本地日志继续归因其余失败；忽略 CI。
+- 状态：3/5（60%）。两处诊断已完成归因；预算测试矛盾已修正并提交，尚未本地运行 Go 测试。
