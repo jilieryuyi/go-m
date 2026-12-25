@@ -148,3 +148,10 @@
 - [ ] Ask for a fresh `git pull origin main` (or checkout the exact HEAD above), confirm `git rev-parse HEAD`, then rerun the focused Group handoff, fused projection budget, and Join ownership tests.
 - [ ] Only diagnose or change runtime behavior from results produced by that synchronized revision; then run adjacent tests and full `go test ./...`.
 - Status: 3/5 checkpoints complete (60%). Source mismatch confirmed; runtime verification pending.
+
+
+#### P10-3408 investigation addendum
+
+- [x] Trace the current Join reservation release sites: `releaseProbeIndexState` is reached on probe EOF and final right-tail completion; the ordinary second-row inner-join path does not itself release the build snapshot or probe index.
+- [x] Confirm the current Join handoff gate remains aligned between direct Join retry and the parent retained-reservation walker: both require `!leftDone && hasPendingProbeWork()`.
+- [ ] The reported 268-failure run still cannot be used to infer current-main behavior because its Group test assertion and fused budget values differ from the checked-in sources. Obtain a fresh test run from the synchronized HEAD before changing runtime ownership semantics.
