@@ -219,6 +219,14 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 		case *transformTableIterator:
 			if it.workingSet != nil { add(it.workingSet.reservation) }
 			visit(it.inner)
+		case *transformColumnsTableIterator:
+			// TransformColumns may retain both a temporary row working set
+			// and a completed output record while a parent operator holds the
+			// child checkpoint across cancellation. Move both owners with the
+			// rest of the iterator subtree before the parent resumes.
+			if it.workingSet != nil { add(it.workingSet.reservation) }
+			add(it.pendingResultReservation)
+			visit(it.inner)
 		case *filterThenProjectDistinctTableIterator:
 			// The fused Filter callback tuples and Distinct comparer tuples
 			// are both retained iterator state and follow the resumed context.
