@@ -742,7 +742,6 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 		if it.left != nil {
 			attemptErr := closeTableIteratorOnceAttempt(&it.left, &it.closeErr)
 			if attemptErr != nil {
-			it.pendingChildErr = attemptErr
 				it.pendingChildErr = attemptErr
 				return false, joinCleanupOnlyError{err: fmt.Errorf("join probe iterator close: %w", attemptErr)}
 			}
@@ -783,6 +782,7 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 		if it.left != nil {
 			attemptErr := closeTableIteratorOnceAttempt(&it.left, &it.closeErr)
 			if attemptErr != nil {
+				it.pendingChildErr = attemptErr
 				return false, joinCleanupOnlyError{err: fmt.Errorf("join probe iterator close: %w", attemptErr)}
 			}
 			if it.closeErr != nil {
