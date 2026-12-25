@@ -8219,3 +8219,13 @@
 - [ ] 本地运行组合清理专项及 Join Close / reservation cleanup 邻近测试。
 - [ ] 执行 Join runtime 回归与全仓非 CI 测试。
 - Status: 4/6 checkpoints complete (67%). 本轮增加混合故障的静态回归覆盖；未执行 gofmt/Go 测试，运行时验收待本地执行。CI 忽略。
+
+
+### P10-3315 — Join 已发布输出预算所有权边界（2026-12-25）
+
+- [x] 静态核对输出 reservation 的创建、跨 EvaluationContext Transfer、成功发布 Detach 与 Close 退款路径；未发现生产代码中可确认的提前退款或重复计费缺陷。
+- [x] 在既有 `runtime/table_join_stream_test.go` 增加发布后所有权回归：先从原 context 转移到 retry context，再模拟输出发布并 Close，断言 Join 放弃 reservation owner，但消费者 context 的输出预算仍保持计费。
+- [x] 沿用现有 Join stream 测试文件，不新增测试文件。
+- [ ] 本地运行新专项、Join output reservation / cancellation / Close 邻近测试及 runtime 回归。
+- [ ] 执行全仓非 CI Go 测试并检查 gofmt。
+- Status: 3/5 checkpoints complete (60%). 本轮仅增加预算所有权边界测试与计划记录；GitHub API 环境无法执行 Go 测试或 gofmt。CI 忽略。
