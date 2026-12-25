@@ -983,8 +983,7 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 	if err := ctx.HostContext().Err(); err != nil {
 		return Value{}, false, err
 	}
-	if it.initialized && !it.leftDone &&
-		(it.haveLeft || it.leftKeyPending || it.hasPendingOutput || it.pendingEquality != nil) {
+	if it.initialized && !it.leftDone && it.hasPendingProbeWork() {
 		// Move Join state only when resuming an in-flight probe checkpoint.
 		// A clean boundary between emitted rows does not transfer the build
 		// snapshot/index merely because the caller chose a new context: those
@@ -1853,6 +1852,20 @@ func (it *streamJoinIterator) nextCandidate() bool {
 		return it.rightRows != nil && it.candidateIndex < len(it.rightRows.rows)
 	}
 	return it.candidateIndex < len(it.candidates)
+}
+
+// hasPendingProbeWork reports whether the current probe row still has
+// committed or provisional work that a retry must resume. haveLeft alone is
+// not sufficient: after the last candidate matched, the completed probe row
+// remains cached until the next Next call advances the source.
+func (it *streamJoinIterator) hasPendingProbeWork() bool {
+	return it.leftKeyPending ||
+		it.hasPendingOutput ||
+		it.pendingEquality != nil ||
+		(it.haveLeft && it.nextCandidate()) ||
+		it.outputReservation != nil ||
+		it.publishedOutputReservation != nil ||
+		it.returnedOutputReservation != nil
 }
 
 func (it *streamJoinIterator) candidateRowIndex() int {
