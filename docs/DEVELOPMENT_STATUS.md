@@ -1,3 +1,10 @@
+## 2026-12-26 continuation — RightSemi/RightAnti all-skipped tail cleanup
+
+- Audited the terminal tail skip cases in `commitRightTailRow`: RightSemi skips unmatched rows and RightAnti skips matched rows. Existing tests covered empty materialization and mixed output tails, but not explicit retained snapshot/bitmap refunds when every build row is skipped.
+- Added `TestRightSemiAndAntiReleaseSnapshotWhenEveryTailRowIsSkipped` to the existing `runtime/table_join_tail_row_release_test.go`. Both cases verify clean EOF, terminal cursor advancement, snapshot and match-state release, and zero remaining retained bytes.
+- No production changes and no new test files. Commit: `638cd6e3fea260de41e7c16b15bf4129f51570d9`.
+- P10-3350: 3/4 checkpoints (75%); Go execution unavailable in this GitHub-only session. CI ignored.
+
 ## 2026-12-26 continuation — Repeated Join/Project/Filter failure report
 
 - The user supplied the same three failure messages previously corrected under P10-3347. Re-fetched the exact files from remote `main` and confirmed all three corrected assertions are present.
