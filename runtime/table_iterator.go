@@ -100,7 +100,7 @@ func invokeTableIteratorCallbackWithEntryBudget(function, argument Value, contex
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			result = Value{}
-			resultErr = fmt.Errorf("%s panicked: %v", operation, recovered)
+			resultErr = errors.Join(resultErr, fmt.Errorf("%s panicked: %v", operation, recovered))
 		}
 	}()
 	// Table predicates and generators are stateful decision points: publish a
