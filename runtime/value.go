@@ -1243,6 +1243,7 @@ func (v Value) fieldWithFreshThunkContext(name string, context *EvaluationContex
 	}
 	if index, exists := v.lazyRecordIndex[name]; exists {
 		field := v.lazyFields[index]
+		field.Thunk.enableFreshReplay()
 		var value Value
 		var err error
 		if context.postCancellationDeferred() {
