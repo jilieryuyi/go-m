@@ -439,6 +439,14 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 		// The replay decision was captured before equality consumed the key.
 		// Keep it intact until this field's equality cursor has fully closed, so
 		// a pending Close retry cannot lose candidate-local replay semantics.
+		// Next may itself finish a comparison and make one cleanup attempt. If
+		// that attempt left nested ownership pending but surfaced no diagnostic
+		// (for example, a non-terminal structural mismatch), do not immediately
+		// invoke Close again in the same candidate attempt. Return a cleanup
+		// boundary and let the next call retry the retained child exactly once.
+		if it.pendingEquality.hasPendingCleanup() {
+			return false, ErrTableRetainedResourceCleanup
+		}
 		// A completed structural comparison can still own nested iterator
 		// cursors and their retained reservations. Close before dropping the
 		// state; otherwise a successful comparison silently abandons those
