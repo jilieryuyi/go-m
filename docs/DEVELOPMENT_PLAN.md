@@ -8177,3 +8177,13 @@
 - [ ] 在本地 Go 环境运行三个 tail retry 用例、partial composite-key cache retry、Join tail budget retry、cache ownership/cancellation 专项。
 - [ ] 运行 Join 相关 runtime 回归和全量非 CI 测试；根据最新真实失败继续推进。
 - Status: 4/6 checkpoints complete (67%). 两个失败簇已按生产语义修正回归测试；未修改生产代码。当前环境无法执行 gofmt/Go 测试，不能宣称通过。CI 结果忽略。
+
+
+### P10-3311 — Composite-key cache reservation transfer retry contract（2026-12-25）
+
+- [x] 复核 `compareFallbackCandidate`：在访问 retained cache backing arrays 前，先将 reservation 从旧 EvaluationContext 转移到本次 retry context；即使随后某个 lazy key thunk 返回瞬时错误，当前 context 仍应持有完整缓存分配费用。
+- [x] 加强既有 `runtime/table_join_key_extraction_test.go`：首次比较使用可观察的 retry context，验证首次 transient failure 后费用从原 owner 转移至该 context；第二次 retry 再转移到新 context；验证已完成的第一个 key 不重复求值、失败的第二个 key 可重试，最终 cleanup 只退款给当前 owner。
+- [x] 保持原文件组织，不新增测试文件。
+- [ ] 本地运行 `TestStreamJoinPartialCompositeKeyCacheResumesAfterTransientFieldFailure` 及同组 cache transfer / cancellation / cleanup 用例。
+- [ ] 执行 Join runtime 专项及全仓非 CI 测试；以实际本地运行结果验收。
+- Status: 3/5 checkpoints complete (60%). reservation 所有权测试覆盖更完整；未执行 gofmt 或 Go 测试，运行时验证仍待完成。CI 忽略。
