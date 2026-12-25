@@ -689,6 +689,16 @@ func TestStreamJoinReportsCompletedProbeCloseErrorAfterCancellationRetry(t *test
 // and then returns clean EOF without polling the source again.
 
 
+func TestTableIteratorStableTerminalErrorTraversesConditionWrapper(t *testing.T) {
+	want := errors.New("stable source terminal error")
+	inner := &validatingTableIterator{terminalErr: want}
+	wrapped := &conditionTableIterator{inner: inner}
+
+	if got := tableIteratorStableTerminalError(wrapped); got != want {
+		t.Fatalf("stable terminal error = %v, want original source error %v", got, want)
+	}
+}
+
 func TestHasTableIteratorCloseAttemptedTraversesJoinPipelineWrappers(t *testing.T) {
 	join := &streamJoinIterator{
 		leftDone: true,
