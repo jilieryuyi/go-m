@@ -18,6 +18,8 @@ import (
 // is deliberately not charged again here.
 const distinctFallbackEntryBytes = int64(unsafe.Sizeof(Value{}))*2 + 64
 
+var errTableDistinctComparerRetry = errors.New("Table.Distinct comparer callback is retryable")
+
 var ErrTableMaterializationLimit = errors.New("table materialization limit exceeded")
 var ErrTableRetainedResourceCleanup = errors.New("table retained resource cleanup failed")
 
@@ -150,6 +152,21 @@ func invokeTableIteratorCallbackWithEntryOwned(function, argument Value, context
 // releaseTableIteratorCallbackReservations releases every callback tuple
 // owned by a fused iterator. Failed tokens remain attached so a later Close
 // can retry without losing the originating EvaluationContext.
+func transferTableIteratorCallbackReservations(reservations []*retainedByteReservation, context *EvaluationContext) error {
+	if context == nil {
+		return ErrEvaluationByteLimit
+	}
+	for _, reservation := range reservations {
+		if reservation == nil {
+			continue
+		}
+		if err := reservation.Transfer(context); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func releaseTableIteratorCallbackReservations(reservations *[]*retainedByteReservation) error {
 	if reservations == nil || len(*reservations) == 0 {
 		return nil
@@ -1038,6 +1055,15 @@ func (it *filterTableIterator) next(context *EvaluationContext, ownSource bool) 
 		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, nil, &it.closedResultErr)
 		return Value{}, false, err
 	}
+	if err := transferTableIteratorCallbackReservations(it.callbackArgumentReservations, context); err != nil {
+		return Value{}, false, err
+	}
+	if it.pendingCallbackArgumentReservation != nil {
+		if err := it.pendingCallbackArgumentReservation.Transfer(context); err != nil {
+			return Value{}, false, err
+		}
+		it.pendingCallbackContext = context
+	}
 	if err := context.HostContext().Err(); err != nil {
 		// Before the filter has acquired any row or entered a callback, there
 		// is no resumable work to preserve. Terminate this unopened pipeline
@@ -1264,6 +1290,9 @@ func (it *fusedFilterTableIterator) next(context *EvaluationContext, ownSource b
 	// Pending/closed diagnostics take precedence over caller cancellation.
 	if it.closed {
 		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, nil, &it.closedResultErr)
+		return Value{}, false, err
+	}
+	if err := transferTableIteratorCallbackReservations(it.callbackArgumentReservations, context); err != nil {
 		return Value{}, false, err
 	}
 	if err := context.HostContext().Err(); err != nil {
@@ -1501,6 +1530,9 @@ func (it *projectFilterTableIterator) next(context *EvaluationContext, ownSource
 	// Pending/closed diagnostics take precedence over caller cancellation.
 	if it.closed {
 		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, it.workingSetReleaseErr, &it.closedResultErr)
+		return Value{}, false, err
+	}
+	if err := transferTableIteratorCallbackReservations(it.callbackArgumentReservations, context); err != nil {
 		return Value{}, false, err
 	}
 	if err := context.HostContext().Err(); err != nil {
@@ -1790,6 +1822,9 @@ func (it *filterProjectTableIterator) next(context *EvaluationContext, ownSource
 	// Pending/closed diagnostics take precedence over caller cancellation.
 	if it.closed {
 		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, it.workingSetReleaseErr, &it.closedResultErr)
+		return Value{}, false, err
+	}
+	if err := transferTableIteratorCallbackReservations(it.callbackArgumentReservations, context); err != nil {
 		return Value{}, false, err
 	}
 	if err := context.HostContext().Err(); err != nil {
@@ -3020,7 +3055,7 @@ func (t *Table) distinctLazy(keyColumns []string, comparer Value) (*Table, error
 	return result, nil
 }
 
-func invokeTableDistinctComparer(comparer, left, right Value, context *EvaluationContext) (equal bool, resultErr error) {
+func invokeTableDistinctComparer(comparer, left, right Value, context *EvaluationContext, reservations *[]*retainedByteReservation) (equal bool, resultErr error) {
 	// Comparers are user-provided M/native callbacks. Contain panics at this
 	// runtime boundary so one faulty callback becomes a normal iterator error
 	// and the owning iterator can run its standard terminal cleanup path.
@@ -3042,9 +3077,19 @@ func invokeTableDistinctComparer(comparer, left, right Value, context *Evaluatio
 	defer restore()
 	// Use the shared budget-aware host invocation path so comparer arguments
 	// are charged and cancellation/error behavior matches Join, Group and Sort.
-	result, err := invokeHostFunctionWithBudgetedArgs2(comparer, left, right, context, "Table.Distinct comparer")
+	reservation := newRetainedByteReservation(context)
+	if err := reservation.Reserve(2 * int64(unsafe.Sizeof(Value{}))); err != nil {
+		return false, fmt.Errorf("Table.Distinct comparer arguments: %w", err)
+	}
+	arguments := [2]Value{left, right}
+	// Once callback execution begins, retain its tuple charge under the
+	// Distinct iterator even when the comparer returns an error or panics.
+	if reservations != nil {
+		*reservations = append(*reservations, reservation)
+	}
+	result, err := invokeHostFunction(comparer, arguments[:], context)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("%w: %w", errTableDistinctComparerRetry, err)
 	}
 	value, ok := result.Logical()
 	if !ok {
@@ -3080,6 +3125,7 @@ type distinctTableIterator struct {
 	hasPendingDecision     bool
 	pendingEquality        *valueEqualityState
 	resourceReservation    *retainedByteReservation
+	callbackArgumentReservations []*retainedByteReservation
 	resourceReleaseErr     error
 }
 
@@ -3273,7 +3319,7 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 		var equal bool
 		var compareErr error
 		if it.comparer.Kind() == KindFunction {
-			equal, compareErr = invokeTableDistinctComparer(it.comparer, it.pendingCompositeKey, it.fallback[it.fallbackCursor], context)
+			equal, compareErr = invokeTableDistinctComparer(it.comparer, it.pendingCompositeKey, it.fallback[it.fallbackCursor], context, &it.callbackArgumentReservations)
 		} else {
 			equal, compareErr = it.pendingEquality.Next(context)
 		}
@@ -3548,6 +3594,9 @@ func (it *projectDistinctTableIterator) Close() error {
 // owner token so Close can refund it. If a retry switches evaluation contexts,
 // acquire the complete new-context balance before releasing the old one.
 func (it *distinctTableIterator) reserveResource(context *EvaluationContext, kind tableResourceKind, bytes int64) error {
+	if err := transferTableIteratorCallbackReservations(it.callbackArgumentReservations, context); err != nil {
+		return err
+	}
 	if bytes < 0 {
 		return fmt.Errorf("negative Distinct retained resource size: %d", bytes)
 	}
@@ -3611,6 +3660,9 @@ func (it *distinctTableIterator) releaseState() error {
 	// and byte reservation. Close it before dropping the last owner reference;
 	// if cleanup fails, keep the state reachable for a later Close retry.
 	var cleanupErr error
+	if callbackErr := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations); callbackErr != nil {
+		cleanupErr = appendTableIteratorCloseError(cleanupErr, fmt.Errorf("%w: Distinct comparer argument cleanup: %w", ErrTableRetainedResourceCleanup, callbackErr))
+	}
 	if it.pendingEquality != nil {
 		if err := it.pendingEquality.Close(); err != nil {
 			cleanupErr = appendTableIteratorCloseError(cleanupErr, fmt.Errorf("%w: Distinct pending equality cleanup: %w", ErrTableRetainedResourceCleanup, err))
@@ -3648,7 +3700,7 @@ func (it *distinctTableIterator) releaseState() error {
 }
 
 func (it *distinctTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.resourceReservation != nil || it.pendingEquality != nil
+	return it.inner != nil || it.resourceReservation != nil || it.pendingEquality != nil || len(it.callbackArgumentReservations) > 0
 }
 
 func (it *distinctTableIterator) Close() error {
