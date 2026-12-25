@@ -412,7 +412,7 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 					replayField = joinProbeKeyRequiresCandidateReplay(completed)
 				}
 			}
-			if keyIndex >= len(it.fallbackLeftKeyValueReady) || !it.fallbackLeftKeyValueReady[keyIndex] {
+			if replayField || keyIndex >= len(it.fallbackLeftKeyValueReady) || !it.fallbackLeftKeyValueReady[keyIndex] {
 				var leftFound bool
 				var fieldErr error
 				restore := context.deferPostCancellationForCallback()
