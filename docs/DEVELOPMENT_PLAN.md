@@ -855,3 +855,16 @@
 - [x] Keep the public output-row reservation attached until the next advance or Close, and transfer the root schema-index token with the resumed iterator.
 - [ ] Verify the transfer regression fixes and continue using per-iterator tracing to attribute the independent 384-byte Close residual.
 - Status: 5/6 investigation checkpoints complete. The newly supplied 112/240-byte transfer failures are addressed in code; the separate 384-byte composed Close residual remains unproven.
+
+
+### P10-3468 — Verify atomic returned-row handoff in Join → Distinct → Group (2026-12-26)
+
+- [x] Re-pin the repository to exact `main` HEAD `a256f5f9bd41eaa6222c8cac48ff9fa5888a5663`; confirm the two latest production commits are `a0db0459` (retain public iterator row charges until the next advance) and `50c584de` (transfer the returned-row reservation with the retained subtree before releasing it).
+- [x] Audit `transferTableIteratorRetainedReservations`: the validating iterator's `returnedRowReservation` is included in the same-owner transactional token set; Join's returned-output token is included while probe work remains pending.
+- [x] Audit the validating iterator boundary: a failed cross-context transfer returns before releasing the prior public-row token; successful transfer is followed by releasing that borrowed row before advancing. Close separately retries the returned-row refund and preserves a failed token.
+- [x] Locate the existing regression `TestJoinDistinctGroupTransfersRetainedBudgetTransactionally` in `runtime/table_join_distinct_group_budget_transfer_test.go`. It already asserts failed handoff leaves the original context unchanged, the undersized context at zero, retry to a second group, and eventual Close refunds all contexts. Keep additional coverage in this existing file.
+- [x] Confirm the prior supplied local run reported 255 failures and retained this transfer regression among the latest failures; that run predates the two latest handoff commits and is not evidence about exact HEAD `a256f5f9`.
+- [ ] Run `TestJoinDistinctGroupTransfersRetainedBudgetTransactionally` locally against exact HEAD `a256f5f9`; capture the complete assertion and byte balances. Do not infer a pass from source inspection or CI.
+- [ ] Run adjacent `TestJoinDistinctGroupCloseRetriesRefundAfterContextHandoff`, `TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently`, and the grouped Close retry regressions in the same existing Runtime test files.
+- [ ] If the transfer regression still fails, add minimal stage/token-owner diagnostics to `runtime/table_join_distinct_group_budget_transfer_test.go`; identify the exact owner and transfer stage before changing production code. Then run the focused Join/Distinct/Group tests and full local `go test ./...`.
+- Status: 5/8 checkpoints complete (62.5%). The current-main source path and existing regression contract are statically audited; no production change is made in this pass. Exact-HEAD Go execution remains pending, and CI results are ignored.
