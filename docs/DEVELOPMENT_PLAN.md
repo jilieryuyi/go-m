@@ -9059,12 +9059,13 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - Status: hypothesis rejected (3/3 investigation checkpoints complete). No production fix or passing test is claimed.
 
 
-### P10-3389 — Attribute the 384-byte Join→Filter→Project→Distinct residue (2026-12-26)
+### P10-3389 — Attribute and own the 384-byte fused predicate charge (2026-12-26)
 
-- [x] Confirm the three failing tests share the same 384-byte balance while all currently reported schema, row, Join, and Distinct reservation owners reach zero.
-- [x] Confirm the generic Table callback argument charge is intentionally retained, and the fused Distinct budget-transfer matrix explicitly checks that retained callback bytes survive `Close`; do not use immediate callback refunds as a cleanup workaround.
-- [ ] Build a stage-by-stage byte ledger for the exact reported pipeline: after Join row acquisition, after Filter predicate, after Project materialization, after Distinct acceptance, after first output publication, and after EOF/Close. Attribute every delta to an owner or callback boundary.
-- [ ] Extend the existing `table_join_filter_project_distinct_retry_test.go` regression to expose the retained balance by stage and test context handoff/retry without changing expected callback-budget semantics.
-- [ ] Implement owner-backed transfer/release only after identifying the exact unowned reservation; cover successful output, EOF, explicit Close, failed Close, and context switch.
-- [ ] Run the focused Join→Filter→Project→Distinct and fused Distinct budget matrix tests, then adjacent cleanup/retry tests and full `go test ./...` locally. Ignore CI results.
-- Status: 2/5 checkpoints complete (40%). The 384-byte owner is still unidentified; the prior scoped-refund hypothesis has been explicitly rejected.
+- [x] Confirm the 384-byte residual matches one retained `Value` callback-argument slot; the callback budget helper charges exactly one slot for a unary Table predicate.
+- [x] Preserve the established lifetime: charge before callback entry and retain the charge after callback return/publication; do not refund it immediately.
+- [x] Add an explicit `retainedByteReservation` owner for callback argument slots in both fused Filter→Project→Distinct iterator variants. Keep tokens attached to the context that admitted each callback so context switches do not silently transfer historical callback charges.
+- [x] Release all owned callback tokens on EOF/Close, including failed child Close, and keep failed token releases visible to `tableIteratorCleanupPending` for retry.
+- [x] Update the existing fused Distinct budget-transfer matrix: callback charges remain visible while the iterator is active and are refunded from each originating context when the owner closes.
+- [ ] Run the three reported Join→Filter→Project→Distinct EOF/Close regressions, the fused Distinct budget matrix/retry/fallback tests, and adjacent cleanup tests locally.
+- [ ] Run full `go test ./...` locally after focused tests pass. Ignore CI results; do not mark unexecuted tests as passing.
+- Status: 5/7 checkpoints complete (71%). The owner-backed lifecycle fix and regression expectation are committed on `main`; local Go test verification remains pending.
