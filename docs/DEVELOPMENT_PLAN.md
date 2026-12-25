@@ -1075,3 +1075,11 @@
 - [ ] Run `gofmt` and the focused Join/Distinct/Group budget-transfer test on the local checkout.
 - [ ] Run the three P10-3477 focused tests and local `go test ./... -json -timeout=300s`; CI ignored.
 - Status: 2/4 checkpoints complete (50%). Compile blocker corrected in source; runtime verification pending.
+
+
+#### P10-3479 make reservation logger return contract explicit (2026-12-26)
+
+- [x] Confirm current `main` already contains an explicit return at the end of `logJoinDistinctGroupReservations`; the repeated diagnostic reports the closing-brace line from an older file snapshot (the current return occupies that line instead).
+- [x] Remove named return values from the helper signature while retaining its explicit three-value return, making the return contract unambiguous to the compiler.
+- [ ] User checkout must fast-forward to the latest `main`; then run `gofmt` and the focused runtime tests.
+- Status: 2/3 checkpoints complete (66.7%); no local Go test execution claimed.
