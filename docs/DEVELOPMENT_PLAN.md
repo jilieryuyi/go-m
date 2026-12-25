@@ -177,3 +177,14 @@
 - [ ] Run the two fused Join/Filter/Project/Distinct cancellation/handoff regressions and the Group handoff regression on the updated main checkout; then run adjacent reservation/Join/Group lifecycle tests.
 - [ ] Run `go test ./... -json -timeout=300s` locally and triage the remaining failures from this same HEAD. Ignore CI.
 - Status: 3/5 checkpoints complete (60%). Two source/test changes are committed to main; Go execution and formatting remain unverified in this GitHub editing session.
+
+
+### P10-3411 — Complete retained-subtree coverage for TransformColumns (2026-12-26)
+
+- [x] Audit all concrete iterator structs in the table pipeline against `transferTableIteratorRetainedReservations` type-switch coverage.
+- [x] Identify the missing `transformColumnsTableIterator` case. It retains both `workingSet.reservation` and `pendingResultReservation`, but neither token was previously visible to a parent iterator's context handoff.
+- [x] Add both reservation edges and recurse into the TransformColumns child iterator.
+- [x] Add `TestTransferRetainedReservationsTraversesTransformColumnsIterator` to the existing reservation lifecycle test file. It verifies both tokens transfer together and release cleanly.
+- [ ] Run the new subtree regression and existing TransformColumns multi-context lifecycle tests; then run the broader reservation transfer and full Runtime suites.
+- [ ] Run full `go test ./... -json -timeout=300s` against the exact updated main revision. Ignore CI.
+- Status: 4/6 checkpoints complete (66.7%). Source and regression test committed; runtime verification and gofmt remain pending.
