@@ -1,3 +1,13 @@
+### P10-3329 — EOF 后 Next 驱动 pending cleanup 重试（2026-12-25）
+
+- [x] 修复 Join 已 closed 时的 Next 路径：若仍有 pending cleanup，则先重试 Close。
+- [x] 保留 cleanup-only 错误分类；重试仍失败时返回稳定缓存诊断。
+- [x] 清理成功后清除瞬时诊断，后续 Next 返回干净 EOF。
+- [x] 在既有 `runtime/table_join_stream_test.go` 增加 Next 驱动重试测试，验证 child Close 次数和所有权释放。
+- [ ] 执行专项与 Join EOF/Close 邻近回归测试。
+- [ ] 执行 Runtime/全仓 Go 测试并检查 gofmt。
+- Status: 4/6 checkpoints complete (67%); 生产修复和回归测试已提交，Go 执行/gofmt 未验证。
+
 ### P10-3328 — Join EOF Probe Close 失败后的显式重试（2026-12-25）
 
 - [x] 在既有 `runtime/table_join_stream_test.go` 加入可报告 pending cleanup 的 EOF probe iterator。
