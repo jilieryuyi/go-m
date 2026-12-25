@@ -866,9 +866,17 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 		started := time.Now()
 		defer func() { stats.addOperatorElapsedAtNode("Join", nodeID, time.Since(started)) }()
 	}
-	// Closed diagnostics take precedence over caller cancellation. A cleanly
-	// closed iterator still observes cancellation from the caller's context.
+	// Closed diagnostics take precedence over caller cancellation. If EOF
+	// previously left child/resource cleanup pending, another Next call is a
+	// valid demand to retry that cleanup rather than merely replaying the
+	// transient failure forever.
 	if it.closed {
+		if it.tableIteratorCleanupPending() {
+			if closeErr := it.Close(); closeErr != nil {
+				result := joinCleanupOnlyError{err: closeErr}
+				return Value{}, false, cacheTableIteratorResult(&it.closedResultErr, result)
+			}
+		}
 		err, _ := tableIteratorClosedNextResult(ctx, true, it.terminalErr, it.closeErr, it.pendingChildErr, it.closeCleanupErr, &it.closedResultErr)
 		return Value{}, false, err
 	}
