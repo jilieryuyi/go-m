@@ -167,6 +167,123 @@ func transferTableIteratorCallbackReservations(reservations []*retainedByteReser
 	return nil
 }
 
+// transferTableIteratorRetainedReservations moves every live reservation
+// in an iterator subtree to the context resuming that subtree. A parent may
+// retain a child row across cancellation and therefore never call the child's
+// Next on retry; transferring only inside child.Next misses those owners.
+// Tokens are grouped by their current owner so each same-owner set is moved
+// atomically, including Join state and parent-held published child rows.
+func transferTableIteratorRetainedReservations(iterator TableRowIterator, context *EvaluationContext) error {
+	if iterator == nil || context == nil {
+		return nil
+	}
+	var tokens []*retainedByteReservation
+	add := func(token *retainedByteReservation) {
+		if token != nil {
+			tokens = append(tokens, token)
+		}
+	}
+	addAll := func(items []*retainedByteReservation) {
+		for _, token := range items {
+			add(token)
+		}
+	}
+	var visit func(TableRowIterator)
+	visit = func(current TableRowIterator) {
+		switch it := current.(type) {
+		case *validatingTableIterator:
+			add(it.indexReservation)
+			add(it.pendingRowReservation)
+			add(it.publishedRowReservation)
+			visit(it.inner)
+		case *filterTableIterator:
+			add(it.pendingCallbackArgumentReservation)
+			addAll(it.callbackArgumentReservations)
+			visit(it.inner)
+		case *fusedFilterTableIterator:
+			addAll(it.callbackArgumentReservations)
+			visit(it.inner)
+		case *projectFilterTableIterator:
+			if it.workingSet != nil { add(it.workingSet.reservation) }
+			addAll(it.callbackArgumentReservations)
+			visit(it.inner)
+		case *filterProjectTableIterator:
+			if it.workingSet != nil { add(it.workingSet.reservation) }
+			addAll(it.callbackArgumentReservations)
+			visit(it.inner)
+		case *transformTableIterator:
+			if it.workingSet != nil { add(it.workingSet.reservation) }
+			visit(it.inner)
+		case *filterThenProjectDistinctTableIterator:
+			add(it.distinct.resourceReservation)
+			if it.distinct.pendingEquality != nil { add(it.distinct.pendingEquality.pendingReservation) }
+			addAll(it.distinct.callbackArgumentReservations)
+			addAll(it.callbackArgumentReservations)
+			visit(it.inner)
+		case *filterProjectDistinctTableIterator:
+			add(it.distinct.resourceReservation)
+			if it.distinct.pendingEquality != nil { add(it.distinct.pendingEquality.pendingReservation) }
+			addAll(it.distinct.callbackArgumentReservations)
+			addAll(it.callbackArgumentReservations)
+			visit(it.inner)
+		case *projectDistinctTableIterator:
+			add(it.distinct.resourceReservation)
+			if it.distinct.pendingEquality != nil { add(it.distinct.pendingEquality.pendingReservation) }
+			addAll(it.distinct.callbackArgumentReservations)
+			visit(it.inner)
+		case *distinctTableIterator:
+			add(it.resourceReservation)
+			if it.pendingEquality != nil { add(it.pendingEquality.pendingReservation) }
+			addAll(it.callbackArgumentReservations)
+			visit(it.inner)
+		case *streamJoinIterator:
+			add(it.materializedRightReservation)
+			add(it.indexReservation)
+			add(it.matchTrackingReservation)
+			add(it.fallbackLeftKeyValuesReservation)
+			add(it.outputReservation)
+			add(it.publishedOutputReservation)
+			add(it.returnedOutputReservation)
+			if it.pendingEquality != nil { add(it.pendingEquality.pendingReservation) }
+			visit(it.left)
+		}
+	}
+	visit(iterator)
+
+	type ownerGroup struct {
+		owner *EvaluationContext
+		tokens []*retainedByteReservation
+	}
+	groups := make([]ownerGroup, 0, len(tokens))
+	for _, token := range tokens {
+		owner := token.Context()
+		if owner == nil || owner == context || token.Bytes() == 0 {
+			continue
+		}
+		groupIndex := -1
+		for i := range groups {
+			if groups[i].owner == owner {
+				groupIndex = i
+				break
+			}
+		}
+		if groupIndex < 0 {
+			groups = append(groups, ownerGroup{owner: owner, tokens: []*retainedByteReservation{token}})
+		} else {
+			groups[groupIndex].tokens = append(groups[groupIndex].tokens, token)
+		}
+	}
+	for _, group := range groups {
+		if err := transferRetainedReservations(group.tokens, context); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// releaseTableIteratorCallbackReservations releases every callback tuple
+// owned by a fused iterator. Failed tokens remain attached so a later Close
+// can retry without losing the originating EvaluationContext.
 func releaseTableIteratorCallbackReservations(reservations *[]*retainedByteReservation) error {
 	if reservations == nil || len(*reservations) == 0 {
 		return nil
@@ -663,6 +780,15 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 		}
 		it.pendingRowReservation = nil
 		it.pendingRowReleaseErr = nil
+	}
+
+	// The caller may be retrying a parent-held child row. In that case the
+	// child Join/validator is not entered again, so migrate the complete live
+	// ownership chain here rather than relying on each child's Next method.
+	if err := context.HostContext().Err(); err == nil {
+		if err := transferTableIteratorRetainedReservations(it.inner, context); err != nil {
+			return Value{}, false, fmt.Errorf("Table iterator retained reservation transfer: %w", err)
+		}
 	}
 
 	// The schema lookup index is iterator-owned state: keep its reservation
