@@ -8601,3 +8601,13 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] 在同步最新 main 的 Go 工作树运行该精确用例，确认 Runtime 包编译通过。
 - [ ] 运行 RightTail snapshot lifecycle / reservation refund 邻近回归、Runtime 与全仓非 CI 测试，并检查 gofmt；忽略 CI。
 - Status: 5/7 checkpoints complete (71%); 远端静态核对与相邻调用点审查完成，Go 编译/运行验证仍待本地工作树执行。
+
+
+### P10-3355 — RightSemi/RightAnti all-skipped tail snapshot refund retry（2026-12-26）
+
+- [x] 复核 RightSemi/RightAnti all-skipped tail：所有行均被跳过时，最终 tail commit 会释放 snapshot 与 match-tracking reservation，并在同一次 Next 中进入 EOF/Close 清理。
+- [x] 在既有 `runtime/table_join_tail_row_release_test.go` 增加两种 JoinKind 的组合回归：损坏 build snapshot owner 的退款账本，确认 Next 不返回数据行而返回清理错误，失败 owner 保留、match owner 独立释放。
+- [x] 修复账本后通过 Close 重试，断言 build reservation 清零、context 预算归零且无 pending cleanup；不新增测试文件、不改生产代码。
+- [ ] 在同步最新 main 的 Go 工作树运行新增用例，确认两种 JoinKind 的终态清理错误及 Close retry 行为。
+- [ ] 运行 RightSemi/RightAnti tail release、RightOuter refund retry 邻近回归、Runtime 与全仓非 CI Go 测试，并检查 gofmt；忽略 CI。
+- Status: 3/5 checkpoints complete (60%); 新增测试已提交，尚未执行 Go 编译、测试或 gofmt，不能据静态审查宣称运行时通过。
