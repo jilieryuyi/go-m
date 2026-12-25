@@ -1,3 +1,11 @@
+## 2026-12-26 — Repeated StreamJoin failures checked against current main
+
+- User supplied the same three failure messages previously reported for `TestStreamJoinCloseRefundsUnpublishedOutputReservation`, `TestStreamJoinOutputRetryMovesReservationBetweenContexts`, and `TestStreamJoinPendingOutputReservationSurvivesRepeatedFailedTransfers`.
+- Re-fetched the exact files from GitHub `main`: `runtime/table_join_output_retry_budget_test.go` (blob `823f3e805d51c2c2969f82b3d5e1ea4328a6adeb`) and `runtime/table_join_pending_output_transfer_retry_test.go` (blob `0407ab85ae59a67fe745757a3af3f383951c0a84`). Neither file contains the obsolete expectations/messages in the new report. The first test now expects lazy row publication; the close-refund test tests a provisional reservation directly; context transfer tests exercise undersized and healthy contexts; repeated failed transfers are checked without forcing payload callbacks.
+- Current remote `main` HEAD at inspection: `3f936a394b4b0677999dfc2005bfa7ce80911d12`. The reported line-89/line-104/line-52 assertions therefore originate from a stale/different local checkout or uncommitted working-tree version, not the fetched current-main test blobs.
+- Do not re-edit these tests to satisfy the obsolete expectations. Next verification must first synchronize the local checkout to the exact main HEAD above and confirm `git status` is clean; then rerun the focused tests. Full-suite result remains unverified; CI remains ignored.
+- No source/test behavior change in this check. No Go tests run in this GitHub-only session.
+
 ## 2026-12-26 continuation — RightOuter lazy tail publication
 
 - Continued the StreamJoin lifecycle audit after P10-3344. Inspected the unmatched right-tail path: after probe EOF, `Next` emits unmatched build rows through `joinRecordWithNullLeftWithCancellationDeferral`; lazy build-row thunks should be preserved until explicit field demand.
