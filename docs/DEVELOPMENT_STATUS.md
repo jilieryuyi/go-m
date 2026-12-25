@@ -1,3 +1,11 @@
+## 2026-12-25 — user-reported Join/Combine test failures
+
+- User supplied three current test failures. Re-read the relevant main source/tests before editing; current base before fixes was 930d9acb0528b01813a8473f9d7e74cad1c1e96b.
+- `TestTableCombineRetainsRetryableChildCleanupAcrossClosedNext`: confirmed a production bug. `tableCombineIterator.Close` called `tableIteratorClosedNextResult`, which deliberately replays a cached closed-result snapshot and therefore kept returning the previous pending-child error after the next explicit Close successfully released the child. Changed Close to recompute the aggregate after each attempt and refresh/clear `closedResultErr`. Commit: 86d0cd971eb1b62a4a1df02dd86673a7ff60d431.
+- `TestStreamJoinRetainsConstructedOutputAcrossPrePublishCancellation`: the test expected Join to force a lazy payload while constructing output. Current `joinRecord` intentionally preserves lazy source thunks, so that callback cannot run before publication. Updated the existing test to assert no eager payload force, successful row publication, and exactly-once lazy field evaluation on access. Commits: 1f967070f2fbf795fb6106369238e582360b1204, f8d3af3c2d2ddad501bca0cd82882d104a0dc6d8.
+- `TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts`: no production accounting defect found. The second row is a new unique Distinct key, so the transferred index reservation grows by an additional hash-entry charge (100 bytes in the observed run). Updated the existing assertion to compare the second context against the post-admission Distinct reservation plus escaped output. Commit: a9032debabb682f45bb5f9da8c0788d08694db1f.
+- All changes are confined to existing runtime source/test files; no new test files were created. No Go tests or gofmt were run in this environment. CI results ignored; all three focused regressions remain pending local execution.
+- Latest main HEAD after these commits: f8d3af3c2d2ddad501bca0cd82882d104a0dc6d8.
 ## 2026-12-25 continuation — Join probe/emit state-transition audit
 
 - Rechecked `main` HEAD: `71d6283c5cd1d39503d259b4b31ba44f3d5342ec`; the StreamJoin runtime and test blobs remain `445961c78a4216e201bb8467c390b3941615e814` and `a5f34f298bbb5bf208f7b950a50e9a36cc477951`.
