@@ -224,8 +224,11 @@ func TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts(t *te
 	// The first candidate has been emitted, but Join keeps the completed
 	// probe row cached until the next call advances the left source. This is
 	// an idle boundary, not pending candidate work that should migrate owners.
-	if !join.haveLeft || join.nextCandidate() {
-		t.Fatalf("Join probe checkpoint after first row: haveLeft=%t nextCandidate=%t, want cached completed row", join.haveLeft, join.nextCandidate())
+	if !join.haveLeft || join.nextCandidate() || join.hasPendingProbeWork() {
+		t.Fatalf("Join probe checkpoint after first row: haveLeft=%t nextCandidate=%t leftKeyPending=%t pendingOutput=%t pendingEquality=%t outputReservation=%t publishedOutputReservation=%t returnedOutputReservation=%t, want cached completed row with no pending work",
+			join.haveLeft, join.nextCandidate(), join.leftKeyPending, join.hasPendingOutput,
+			join.pendingEquality != nil, join.outputReservation != nil,
+			join.publishedOutputReservation != nil, join.returnedOutputReservation != nil)
 	}
 	joinOwned := int64(0)
 	if join.materializedRightReservation != nil {
@@ -255,7 +258,14 @@ func TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts(t *te
 	// The first row has escaped to the caller. Its output charge remains
 	// with the first context; only the Distinct index reservation transfers.
 	if got := first.BytesConsumed(); got != joinOwned+outputBytes {
-		t.Fatalf("first context retained %d bytes, want join-owned %d + published output %d", got, joinOwned, outputBytes)
+		materializedOwnerFirst := join.materializedRightReservation != nil && join.materializedRightReservation.Context() == first
+		indexOwnerFirst := join.indexReservation != nil && join.indexReservation.Context() == first
+		materializedBytes, indexBytes := int64(0), int64(0)
+		if join.materializedRightReservation != nil { materializedBytes = join.materializedRightReservation.Bytes() }
+		if join.indexReservation != nil { indexBytes = join.indexReservation.Bytes() }
+		t.Fatalf("first context retained %d bytes, want join-owned %d + published output %d; Join owner state: materialized=%d (first=%t) index=%d (first=%t) secondContext=%d leftDone=%t closed=%t pendingWork=%t",
+			got, joinOwned, outputBytes, materializedBytes, materializedOwnerFirst,
+			indexBytes, indexOwnerFirst, second.BytesConsumed(), join.leftDone, join.closed, join.hasPendingProbeWork())
 	}
 	// The second row is a new distinct key, so its index entry is admitted
 	// in addition to the transferred index balance. Compare against the
