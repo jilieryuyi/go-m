@@ -8596,6 +8596,8 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [x] 根据编译器诊断定位 `TestStreamJoinRetriesAllFinalTailReservationRefundsIndependently`：`FieldWithContext` 返回 `(Value, bool, error)`，测试错误地只接收两个返回值。
 - [x] 修正为独立接收 `fieldErr`，并在字段断言及失败消息中使用字段读取错误，而非复用前一次 `Next` 的 `err`。
 - [x] 仅修改既有 `runtime/table_join_right_tail_snapshot_lifecycle_test.go`，不新增测试文件、不改生产逻辑。
+- [x] 重新核对 GitHub main 第 271 行及文件 blob SHA，确认当前远端代码已是三返回值接收形式；用户再次报告的两变量错误来自未同步的本地工作树，不重复提交相同修复。
+- [x] 交叉审查 RightTail snapshot lifecycle、RightOuter tail retry、reservation Close retry、tail row release 四个既有测试文件中的全部可见 `FieldWithContext` 调用，均按三个返回值接收。
 - [ ] 在同步最新 main 的 Go 工作树运行该精确用例，确认 Runtime 包编译通过。
 - [ ] 运行 RightTail snapshot lifecycle / reservation refund 邻近回归、Runtime 与全仓非 CI 测试，并检查 gofmt；忽略 CI。
-- Status: 3/5 checkpoints complete (60%); 已修复明确的三返回值编译错误，尚未执行 Go 编译或运行验证。
+- Status: 5/7 checkpoints complete (71%); 远端静态核对与相邻调用点审查完成，Go 编译/运行验证仍待本地工作树执行。
