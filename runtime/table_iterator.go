@@ -1026,6 +1026,30 @@ func (it *validatingTableIterator) tableIteratorCloseAttempted() bool {
 }
 
 func hasTableIteratorCloseAttempted(iterator TableRowIterator) bool {
+	if iterator == nil {
+		return false
+	}
+	// Operator wrappers can sit between two validating wrappers. Walk the
+	// same owned-child chain used by terminal-error inspection so an inner
+	// validating iterator's EOF Close attempt is not hidden by an adapter.
+	switch it := iterator.(type) {
+	case *validatingTableIterator:
+		return it.closed || hasTableIteratorCloseAttempted(it.inner)
+	case *windowTableIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *filterTableIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *transformTableIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *projectFilterTableIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *filterProjectTableIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *fusedFilterTableIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *lastNTableIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	}
 	owner, ok := iterator.(interface{ tableIteratorCloseAttempted() bool })
 	return ok && owner.tableIteratorCloseAttempted()
 }
