@@ -9,7 +9,7 @@ import (
 // RightOuter emits unmatched build rows in source order. A matched row between
 // two unmatched rows must be skipped without disturbing the resumable tail
 // cursor when construction of the following row is canceled.
-func TestStreamRightOuterTailRetrySkipsMatchedRowsBetweenEmissions(t *testing.T) {
+func TestStreamRightOuterTailLazyPayloadCancellationAfterMatchedRows(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -59,24 +59,29 @@ func TestStreamRightOuterTailRetrySkipsMatchedRowsBetweenEmissions(t *testing.T)
 		t.Fatalf("tail cursor after first emission = %d, want 1", iterator.rightTailIndex)
 	}
 
-	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
-		t.Fatalf("canceled tail construction = (ok=%t, err=%v), want cancellation", ok, err)
+	// The tail row is published as a lazy record. Its payload callback must
+	// not run during Next; cancellation belongs to the later field read.
+	lastRow, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("last tail row = (ok=%t, err=%v), want lazy final unmatched row", ok, err)
 	}
-	if iterator.rightTailIndex != 2 || !iterator.hasPendingOutput || payloadCalls != 1 {
-		t.Fatalf("canceled checkpoint: tailIndex=%d pending=%t payloadCalls=%d, want 2/true/1",
+	if iterator.rightTailIndex != 3 || iterator.hasPendingOutput || payloadCalls != 0 {
+		t.Fatalf("after lazy publication: tailIndex=%d pending=%t payloadCalls=%d, want 3/false/0",
 			iterator.rightTailIndex, iterator.hasPendingOutput, payloadCalls)
 	}
 
-	retryRow, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok {
-		t.Fatalf("healthy retry = (ok=%t, err=%v), want final unmatched row", ok, err)
+	if _, found, err := lastRow.FieldWithContext("payload", NewEvaluationContextWithContext(host)); !found || !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled payload read = (found=%t, err=%v), want cancellation", found, err)
 	}
-	retryPayload, found, err := retryRow.FieldWithContext("payload", NewEvaluationContext())
+	if payloadCalls != 1 {
+		t.Fatalf("payload calls after cancellation = %d, want 1", payloadCalls)
+	}
+	retryPayload, found, err := lastRow.FieldWithContext("payload", NewEvaluationContext())
 	if err != nil || !found || retryPayload.String() != `"last"` {
-		t.Fatalf("retry payload = (%v, found=%t, err=%v), want last", retryPayload, found, err)
+		t.Fatalf("healthy payload retry = (%v, found=%t, err=%v), want last", retryPayload, found, err)
 	}
 	if iterator.rightTailIndex != 3 || iterator.hasPendingOutput || payloadCalls != 1 {
-		t.Fatalf("after retry: tailIndex=%d pending=%t payloadCalls=%d, want 3/false/1",
+		t.Fatalf("after payload retry: tailIndex=%d pending=%t payloadCalls=%d, want 3/false/1",
 			iterator.rightTailIndex, iterator.hasPendingOutput, payloadCalls)
 	}
 	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
