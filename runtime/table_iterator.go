@@ -199,6 +199,7 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			add(it.indexReservation)
 			add(it.pendingRowReservation)
 			add(it.publishedRowReservation)
+			add(it.returnedRowReservation)
 			visit(it.inner)
 		case *deferredTableIterator:
 			// Iterate opens this wrapper lazily. Once opened, it may be the
@@ -829,15 +830,6 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 		it.pendingRowReleaseErr = nil
 	}
 
-	// A public row is borrowed from the iterator until its next advance or
-	// Close. Refund its charge before moving the iterator to another context;
-	// a failed refund keeps the token attached for an exact retry.
-	if it.returnedRowReservation != nil {
-		if err := it.returnedRowReservation.Release(); err != nil {
-			return Value{}, false, fmt.Errorf("Table iterator returned row release: %w", err)
-		}
-		it.returnedRowReservation = nil
-	}
 	// The caller may be retrying a parent-held child row. In that case the
 	// child Join/validator is not entered again, so migrate this validator's
 	// schema/row tokens and the complete live child ownership chain together.
@@ -845,6 +837,15 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 		if err := transferTableIteratorRetainedReservations(it, context); err != nil {
 			return Value{}, false, fmt.Errorf("Table iterator retained reservation transfer: %w", err)
 		}
+	}
+	// A public row is borrowed from the iterator until its next advance or
+	// Close. Transfer it atomically with the rest of the checkpoint first, so
+	// a failed handoff leaves the previous context completely unchanged.
+	if it.returnedRowReservation != nil {
+		if err := it.returnedRowReservation.Release(); err != nil {
+			return Value{}, false, fmt.Errorf("Table iterator returned row release: %w", err)
+		}
+		it.returnedRowReservation = nil
 	}
 
 	// The schema lookup index is iterator-owned state: keep its reservation
