@@ -776,11 +776,13 @@
 
 ### P10-3463 — Trace residual validating-wrapper bytes after Distinct ownership handoff (2026-12-26)
 
-- [x] Re-read the latest three failure snapshots: all retain 624 or 744 bytes and the only reachable owner layer is `validate(closed=true, child=<nil>)`.
+- [x] Re-read the latest user-provided run: all three Close regressions now retain exactly 384 bytes; the only reported reachable owner is `validate(closed=true, child=<nil>)`.
+- [x] Compare the reported failure text with the committed diagnostic helper: the helper in current `main` emits token byte counts and release errors, but the pasted output contains only the pre-expansion `validate(...)` summary; treat this run as insufficient to identify a specific token.
+- [x] Note that 384 bytes equals six schema-column slots at the current 64-byte estimate; this is a useful lead, not proof that the surviving charge is `indexReservation`.
 - [x] Re-audit the standalone Distinct owned-row handoff and Join's `nextOwned` / `releasePublishedRowReservation`; both expose the owned-row contract, so do not make an unverified second production change there.
 - [x] Audit streaming Group's candidate ownership: it keeps `candidateSourceRowPendingRelease` while the child remains attached, and clears it only after child cleanup completes; Group Close is not silently dropping that checkpoint.
 - [x] Extend the existing grouped lifecycle snapshot to report Validate's schema-index, pending-row, published-row, and returned-row token byte counts, column-index state, and local release errors.
 - [ ] Run the three focused Close regressions and capture the expanded Validate diagnostics to distinguish an attached token whose release failed from aggregate bytes that were detached without a reachable token.
 - [ ] Trace the first unowned byte charge at the exact Validate publication/normalization boundary; implement the minimal production fix and add a focused assertion in the existing grouped lifecycle test file.
 - [ ] Run adjacent validating-wrapper, Join → Distinct → Group Close retry tests and full `go test ./...`; ignore CI results.
-- Status: 4/7 checkpoints complete (57.1%). Validate remains the only reachable residual owner; the expanded token diagnostics must identify which token/context owns the remaining bytes before a production fix is safe.
+- Status: 7/10 checkpoints complete (70%). Residual is down to 384 bytes, but the supplied output omits the expanded token fields present in current `main`; no production fix is safe until the exact surviving token (or detached charge) is identified.
