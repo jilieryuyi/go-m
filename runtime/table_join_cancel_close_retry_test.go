@@ -120,7 +120,7 @@ func (it *p8211CancelProbeIterator) Next(*EvaluationContext) (Value, bool, error
 
 func (it *p8211CancelProbeIterator) Close() error {
 	it.closeCalls++
-	return nil
+	return it.closeErr
 }
 
 func (it *p8211CancelProbeIterator) tableIteratorCleanupPending() bool { return false }
@@ -472,6 +472,7 @@ type p8212OwnedProbeReleaseRetryIterator struct {
 	closeCalls   int
 	releaseCalls int
 	releaseErr   error
+	closeErr     error
 }
 
 func (it *p8212OwnedProbeReleaseRetryIterator) Next(*EvaluationContext) (Value, bool, error) {
@@ -539,5 +540,48 @@ func TestStreamJoinRetriesOwnedProbeRowReleaseBeforeChildClose(t *testing.T) {
 	if probe.releaseCalls != 2 || probe.closeCalls != 1 {
 		t.Fatalf("repeated Close replayed cleanup: release=%d Close=%d, want 2/1",
 			probe.releaseCalls, probe.closeCalls)
+	}
+}
+
+// A non-retryable child Close error completes child ownership even when the
+// independently owned probe-row refund still needs a later retry. The error
+// remains diagnostic, but the child Close must not be replayed.
+func TestStreamJoinRetainsCompletedChildCloseErrorAcrossProbeRefundRetry(t *testing.T) {
+	releaseFailure := errors.New("probe published row refund failed")
+	childCloseFailure := errors.New("probe child close failed")
+	probe := &p8212OwnedProbeReleaseRetryIterator{
+		releaseErr: releaseFailure,
+		closeErr: childCloseFailure,
+	}
+	iterator := &streamJoinIterator{
+		left: probe, leftRowOwned: true, initialized: true, kind: JoinKindInner,
+	}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, releaseFailure) || !errors.Is(firstErr, childCloseFailure) {
+		t.Fatalf("first Close=%v, want both refund and completed child Close diagnostics", firstErr)
+	}
+	if !iterator.leftRowOwned || iterator.left != probe || !iterator.leftCloseComplete {
+		t.Fatal("failed refund did not retain the completed child handle and state")
+	}
+	if probe.releaseCalls != 1 || probe.closeCalls != 1 {
+		t.Fatalf("first cleanup calls release=%d Close=%d, want 1/1", probe.releaseCalls, probe.closeCalls)
+	}
+
+	retryErr := iterator.Close()
+	if !errors.Is(retryErr, childCloseFailure) || errors.Is(retryErr, releaseFailure) {
+		t.Fatalf("refund retry Close=%v, want only the persistent child Close diagnostic", retryErr)
+	}
+	if iterator.leftRowOwned || iterator.left != nil {
+		t.Fatal("successful refund retry retained the completed child handle")
+	}
+	if probe.releaseCalls != 2 || probe.closeCalls != 1 {
+		t.Fatalf("retry cleanup calls release=%d Close=%d, want 2/1", probe.releaseCalls, probe.closeCalls)
+	}
+	if err := iterator.Close(); !errors.Is(err, childCloseFailure) {
+		t.Fatalf("repeated Close=%v, want stable child Close diagnostic", err)
+	}
+	if probe.releaseCalls != 2 || probe.closeCalls != 1 {
+		t.Fatalf("repeated Close replayed cleanup: release=%d Close=%d, want 2/1", probe.releaseCalls, probe.closeCalls)
 	}
 }
