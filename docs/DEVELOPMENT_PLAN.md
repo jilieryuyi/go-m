@@ -1,3 +1,11 @@
+### P10-3347 — Align Join/Project/Filter retry tests with lazy streaming semantics (2026-12-26)
+
+- [x] Correct the Filter predicate call-count assertion: the first `Next` stops at the first accepted joined row; the final rejected row is evaluated only when the consumer asks for EOF.
+- [x] Replace FullOuter output-construction cancellation expectations that depended on eager payload forcing with a real pre-publication byte-reservation failure; assert right-match state remains uncommitted until successful publication.
+- [x] Read the lazy joined id through `FieldWithContext`, not the context-free eager `Field` accessor.
+- [ ] Run the three focused regressions and adjacent Join/Project/Filter tests on exact current `main`.
+- Status: 3/4 checkpoints complete (75%); tests adjusted to current lazy streaming contract; Go execution pending.
+
 ### P10-3346 — RightOuter tail output reservation transfer retry (2026-12-26)
 
 - [x] Compare the right-tail unmatched-row path with the generic matched-row output reservation transfer path.
