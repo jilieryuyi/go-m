@@ -1,3 +1,10 @@
+## 2026-12-25 continuation — Join probe/emit state-transition audit
+
+- Rechecked `main` HEAD: `71d6283c5cd1d39503d259b4b31ba44f3d5342ec`; the StreamJoin runtime and test blobs remain `445961c78a4216e201bb8467c390b3941615e814` and `a5f34f298bbb5bf208f7b950a50e9a36cc477951`.
+- Audited `Next` state transitions across hashed exact-key candidates, resumable composite fallback equality, left semi/anti completion, unmatched outer-row construction, right semi/anti tail emission, and final-tail resource release. The inspected paths preserve candidate/tail cursors until output construction and cancellation checks complete; no additional production defect was established.
+- Confirmed existing lifecycle tests are already grouped in `runtime/table_join_reservation_test.go`, `runtime/table_join_reservation_close_retry_test.go`, and `runtime/table_join_right_outer_tail_retry_test.go`; no new test file is warranted by this static pass.
+- Updated the plan's stale main-HEAD baseline. No runtime/test source change, Go test, or gofmt was performed. CI results ignored; exact-main local Go verification remains outstanding.
+
 ## 2026-12-25 continuation — StreamJoin ownership audit and current-main baseline
 
 - Re-read `refs/heads/main`: current HEAD is `c7779572531ef51bc9acd42190e4261eaff5cdb2`. The two commits after the prior source audit update only development documentation; the runtime source and StreamJoin test blobs are unchanged.
