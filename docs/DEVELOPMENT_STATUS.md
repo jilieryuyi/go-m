@@ -4738,3 +4738,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Go tests and gofmt remain unrun through the GitHub editing interface. CI ignored; no pass claimed.
 - P10-3325: 4/6 (67%).
 
+
+## 2026-12-25 continuation — P10-3326 partial Close reservation refund retries
+
+- Rechecked the user's 279-failure summary against current main. The two retained StreamJoin/NestedJoin assertions are already corrected in main; the supplied diagnostics therefore came from a stale or unsynchronized test tree. The remaining 276 failures were omitted, so their causes cannot be inferred from this summary.
+- Added `TestStreamRightOuterTailCloseRetriesOnlyRemainingReservationRefunds` to the existing RightOuter tail retry test file. It injects four refund failures, repairs only two ledgers for the second Close attempt, verifies those two owners are released while the other two remain retryable, then repairs the remainder and completes cleanup on a third Close.
+- No production change and no new test file.
+- Test commit: `e5a605f1fe7f6bcb9cc29cba5eeb2fa3cf902aa1`.
+- Go tests/gofmt remain unrun through the GitHub editing interface. CI ignored; no pass claimed.
+- P10-3326: 4/6 (67%).
+
