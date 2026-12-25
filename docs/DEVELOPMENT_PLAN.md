@@ -606,3 +606,11 @@
 - [ ] Re-run `go test ./... -json -timeout=300s` to expose the next runtime failures; Go execution is unavailable in this environment. Ignore CI.
 - Status: 2/3 checkpoints complete (67%); compile-time type mismatch corrected, verification pending.
 
+
+
+### P10-3445 — Cover right-side nested Equality EOF Close retry symmetry (2026-12-26)
+
+- [x] Trace the Join fallback equality path: both left and right nested table cursors use the same EOF checkpoint and closeValueEqualityPairTableIterators retry boundary.
+- [x] Add TestStreamJoinDeferredProbeReplaySurvivesRightEqualityCloseRetry beside the existing left-side retry regression in runtime/table_join_key_extraction_test.go; reuse joinReplayCloseRetryIterator, with no new test file.
+- [ ] Execute left- and right-side nested Close retry regressions, composite-key replay/cache tests, adjacent Equality EOF cleanup tests, then Runtime and full Go suites. Go execution and gofmt are unavailable in this GitHub-only session; ignore CI.
+- Status: 2/3 checkpoints complete (67%); symmetric regression committed, runtime verification pending.

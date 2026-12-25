@@ -732,3 +732,93 @@ func TestStreamJoinCompositeKeyReplayDecisionIsScopedPerField(t *testing.T) {
 		t.Fatalf("deferred second field evaluated %d times, want once per candidate", deferredFieldCalls)
 	}
 }
+
+
+// The right nested table cursor follows the same EOF cleanup retry contract as
+// the left cursor. Keep this regression beside the left-side counterpart so
+// both branches remain covered by the Join key replay tests.
+func TestStreamJoinDeferredProbeReplaySurvivesRightEqualityCloseRetry(t *testing.T) {
+	leftRow := mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(1)})
+	rightRow := mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(1)})
+	var rightCursors []*joinReplayCloseRetryIterator
+	failFirstNestedClose := true
+	leftTable, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
+		return &joinReplayCloseRetryIterator{row: leftRow}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rightTable, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
+		cursor := &joinReplayCloseRetryIterator{row: rightRow, failFirstClose: &failFirstNestedClose}
+		rightCursors = append(rightCursors, cursor)
+		return cursor, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	fieldCalls := 0
+	left := lazyRecordValue([]LazyRecordField{{
+		Name: "key",
+		Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			fieldCalls++
+			return lazyListValue([]*Thunk{NewThunk(func(*EvaluationContext) (Value, error) {
+				return TableValue(leftTable), nil
+			})}), nil
+		}),
+	}})
+	candidate := mustRecord(t, RecordField{
+		Name: "other", Value: ListValue(TableValue(rightTable)),
+	})
+	iterator := &streamJoinIterator{
+		currentLeft: left,
+		leftKeys: []string{"key"},
+		rightKeys: []string{"other"},
+		fallbackRows: []int{0, 1},
+		fallbackLeftKeyValues: make([]Value, 1),
+		fallbackLeftKeyValueReady: make([]bool, 1),
+	}
+
+	if equal, err := iterator.compareFallbackCandidate(candidate, NewEvaluationContext()); equal || err == nil {
+		t.Fatalf("first candidate comparison = (%t, %v), want pending right nested Close failure", equal, err)
+	}
+	if fieldCalls != 1 || len(rightCursors) != 1 || rightCursors[0].closeCalls != 1 {
+		t.Fatalf("after first attempt: field calls=%d cursors=%d first nested Close calls=%d, want 1/1/1",
+			fieldCalls, len(rightCursors), func() int {
+				if len(rightCursors) == 0 {
+					return 0
+				}
+				return rightCursors[0].closeCalls
+			}())
+	}
+	if !iterator.pendingEqualityReplayKeySet || !iterator.pendingEqualityReplayProbeKey {
+		t.Fatal("candidate replay decision was not retained across pending right equality cleanup")
+	}
+
+	if equal, err := iterator.compareFallbackCandidate(candidate, NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("same-candidate cleanup retry = (%t, %v), want equal", equal, err)
+	}
+	if !iterator.fallbackLeftKeyReplayFields[0] {
+		t.Fatal("deferred probe key was not marked for candidate-local replay")
+	}
+	if fieldCalls != 1 || len(rightCursors) != 1 || rightCursors[0].closeCalls != 2 {
+		t.Fatalf("after cleanup retry: field calls=%d cursors=%d first nested Close calls=%d, want 1/1/2",
+			fieldCalls, len(rightCursors), rightCursors[0].closeCalls)
+	}
+	if iterator.fallbackLeftKeyValueReady[0] {
+		t.Fatal("completed deferred probe key remained cached after cleanup retry")
+	}
+
+	iterator.candidateIndex = 1
+	iterator.resetPendingEquality()
+	if equal, err := iterator.compareFallbackCandidate(candidate, NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("next candidate comparison = (%t, %v), want equal", equal, err)
+	}
+	if fieldCalls != 2 || len(rightCursors) != 2 || rightCursors[1].closeCalls != 1 {
+		t.Fatalf("next candidate: field calls=%d cursors=%d second nested Close calls=%d, want 2/2/1",
+			fieldCalls, len(rightCursors), rightCursors[len(rightCursors)-1].closeCalls)
+	}
+	if err := iterator.clearFallbackLeftKeyValues(); err != nil {
+		t.Fatalf("clear probe cache: %v", err)
+	}
+}
