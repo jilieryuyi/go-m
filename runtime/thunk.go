@@ -670,9 +670,23 @@ type Thunk struct {
 
 // NewThunk creates a pending delayed computation.
 func NewThunk(evaluator ThunkEvaluator) *Thunk {
-	t := &Thunk{evaluator: evaluator, replayEvaluator: evaluator}
+	t := &Thunk{evaluator: evaluator}
 	t.cond = sync.NewCond(&t.mu)
 	return t
+}
+
+// enableFreshReplay retains the producer only for lazy record fields, whose
+// owning operators may need to replay candidate-local field evaluation after
+// ordinary Force has memoized and cleared the one-shot evaluator.
+func (t *Thunk) enableFreshReplay() {
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	if t.replayEvaluator == nil {
+		t.replayEvaluator = t.evaluator
+	}
+	t.mu.Unlock()
 }
 
 // newDepthTransparentThunk creates a thunk whose wrapper does not consume an
