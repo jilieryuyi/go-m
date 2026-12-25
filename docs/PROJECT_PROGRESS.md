@@ -1,3 +1,10 @@
+## 2026-12-26 — Fused Filter→Project owned-row cleanup state
+
+- Fixed cleanup-state propagation in the fused Filter→Project iterator: outstanding source-row ownership now keeps cleanup pending and is cleared only after successful child detachment.
+- Added the retry regression to the existing `runtime/table_iterator_test.go` ownership cleanup table; no new test file.
+- Commits: `5527ad471ad1b84e6e4e4ad9c72bdd6985cfb4f5`, `b29e07359f4ac79cec4856b29119c8a149180813`.
+- Focused/runtime/full Go validation remains pending; CI ignored.
+
 ## 2026-12-26 — Staged final-tail reservation refunds
 
 - Added same-file lifecycle coverage for staged cleanup of the final right-tail build snapshot, match bitmap, and probe index reservations. Each owner is repaired and released independently; the already-published output charge remains with the consumer.
