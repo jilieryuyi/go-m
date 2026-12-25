@@ -3791,3 +3791,12 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Confirmed the cleanup list separately retries build snapshot, fallback key cache, provisional/published/returned output, hash-index and match-tracking reservations. No production edit was justified by this source-only review.
 - Existing coverage remains colocated in `runtime/table_join_stream_test.go` and `runtime/table_join_close_suspended_fallback_test.go`; no new test file created.
 - Remaining: reconcile the exact latest local failing test names/assertions against this HEAD, then run focused Join Close/output-pending and adjacent reservation/equality tests plus Runtime/full local Go tests. CI ignored; no Go tests or gofmt were executed in this GitHub-only session.
+
+
+## 2026-12-26 — P10-3493 Join Close retry 与 Group handoff 归因
+
+- 输入的本地失败：OwnedProbeRowReleaseBeforeChildClose 观察到首次 Close release=1/Close=1，而旧测试期望 1/0。确认生产 Close 的设计是独立尝试 child cleanup；缺陷在于 child Close 成功后，为了保留 probe-row refund handle 而保留 child 指针，却没有记住 Close 已完成。增加 `leftCloseComplete`，让后续 Close 只重试 row refund，退款成功后 detach handle。提交：`f8f8da8a`。
+- 更新同文件回归 `runtime/table_join_cancel_close_retry_test.go`：首次清理 1/1，退款 retry 后总计 2/1，重复 Close 不增加调用。提交：`8abb4850`。
+- Group handoff 的 128 字节 root index 在释放第一条 owned row 时随 published-row 链一起释放；第二次 Next 会在 receiver 下重建 schema-index cache。因此 origin 余额归零、receiver 余额包含新 root index(128) 与 published row(112)，符合现有 `validatingTableIterator.releasePublishedRowReservation` 语义。更新同文件测试，不改生产所有权策略。提交：`f6394e33`、诊断安全修正 `e8c790be`。
+- 用户日志中的 `TestStreamJoinCloseWhileOutputRowIsPending` 不存在于当前远程 main；当前同模块测试 `TestStreamJoinDoesNotForceLazyOutputWhilePublishingRow` 已断言 Join 不强制 payload thunk、输出发布后无 provisional reservation。该日志要求“输出构造后取消”与当前 lazy-output contract 相反，按旧 checkout 归因，不新增重复测试。
+- 开发计划提交：`256c1dff`。本轮未执行 gofmt 或 Go 测试；当前环境仅可通过 GitHub 内容接口改动文件，不能将静态审查当作测试通过。CI 忽略。
