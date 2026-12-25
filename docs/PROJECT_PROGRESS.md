@@ -3774,3 +3774,9 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Commit: 4161823. Local Go execution remains pending; CI ignored.
 
 - Audited the context-handoff Close retry path: the public root schema index stays with its origin context, nested reservations move to the receiver, and Join retains the child handle if an owned-row refund fails after child cleanup. Existing regression coverage repairs the ledger and checks both contexts return to zero without replaying completed leaf Close. Static review only; local Go tests remain unexecuted.
+
+## 2026-12-26 — Stream Join output laziness regression
+
+- Updated the existing suspended-fallback Join test to reflect the current lazy output contract: Join assembles/publishes lazy payload fields without forcing their thunks; payload evaluation is deferred to consumers. The test checks no eager callback, no leftover provisional output token, and single source Close.
+- Diagnosed the reported budget-transfer assertion as stale relative to current main: current test checks root schema-index ownership before owned-row release and token detachment afterward.
+- Commit: 0d27c9d. Local gofmt and Go tests remain pending; CI ignored.
