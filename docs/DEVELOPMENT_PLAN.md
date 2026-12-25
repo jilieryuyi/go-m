@@ -265,6 +265,29 @@
 
 
 
+### P10-3422 — Propagate transient schema-cache release through TransformColumns (2026-12-26)
+
+- [x] Trace the TransformColumns EOF balance: the retry transfer walker correctly found the nested source validator, but transformColumnsTableIterator did not implement releaseTransientCaches, so its source schema index migrated to the retry context and was then released by EOF Close. This caused the extra 128-byte drop (648 → 392 instead of 648 → 520).
+- [x] Add transformColumnsTableIterator.releaseTransientCaches to propagate the retry boundary to its source iterator. The source row remains published/retained, while its transient schema lookup index is refunded to the context that created it.
+- [x] Reuse the existing TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches assertions for both canceled-owner and retry-owner balances; no new test file added.
+- [ ] Run the focused TransformColumns lifecycle test and adjacent multi-context wrapper tests.
+- [ ] Verify the Join fallback tests after P10-3421, then rerun the Join/Group handoff regressions, Runtime tests, and full go test ./... -json -timeout=300s. Ignore CI.
+- Status: 3/5 checkpoints complete (60%). Production change committed; runtime execution remains unverified.
+
+
+### P10-3421 — Preserve per-candidate lazy probe evaluation across semantic fallback retries (2026-12-26)
+
+- [x] Reproduce the reported state from the current fallback tests: the same probe-side lazy key Value was cached after a completed candidate comparison and reused for the next candidate.
+- [x] Distinguish a suspended comparison from a committed comparison. A transient valueEqualityState.Next error returns before the cache slot is cleared, preserving the exact candidate/equality cursor and avoiding duplicate producer calls on retry.
+- [x] Clear the completed key slot only after equality cleanup succeeds. The next build candidate now re-reads the probe field and independently evaluates its lazy List/Record producer, preserving callback semantics and left-to-right laziness.
+- [x] Reuse the existing fallback regression tests in table_join_fallback_retry_matrix_test.go and table_join_fallback_test.go; no new test file added.
+- [ ] Run TestJoinSemanticFallbackResumesAtCanceledSecondCandidate, TestJoinSemanticFallbackRetainsCandidateAcrossCompositeComparisonCancellation, and adjacent fallback retry tests.
+- [x] Diagnose TransformColumns EOF balance: the nested source validator's 128-byte schema cache was being transferred and released at EOF instead of being refunded at the retry boundary; P10-3422 now propagates transient-cache release through TransformColumns.
+- [ ] Re-run the three previously tracked context-handoff regressions, Runtime tests, and full go test ./... -json -timeout=300s. Ignore CI.
+- Status: 5/7 checkpoints complete (71.4%). Join semantic fallback and TransformColumns transient-cache production fixes committed; tests remain unverified.
+
+
+
 ### P10-3421 — Preserve per-candidate lazy probe evaluation across semantic fallback retries (2026-12-26)
 
 - [x] Reproduce the reported state from the current fallback tests: the same probe-side lazy key Value was cached after a completed candidate comparison and reused for the next candidate.
