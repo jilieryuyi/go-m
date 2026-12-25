@@ -16,7 +16,7 @@ func logJoinDistinctGroupReservations(t *testing.T, label string, iterator Table
 	ownerName := func(owner *EvaluationContext) string {
 		for i, context := range contexts {
 			if owner == context {
-				return []string{"first/origin", "retry/receiver", "too-small", "owner"}[min(i, 3)]
+				return fmt.Sprintf("context[%d]", i)
 			}
 		}
 		return "other"
@@ -178,7 +178,7 @@ func TestJoinDistinctGroupCloseRetriesRefundAfterContextHandoff(t *testing.T) {
 		t.Fatalf("first Next=(%t,%v), want first group", ok, nextErr)
 	}
 	originCharge := origin.BytesConsumed()
-	logJoinDistinctGroupReservations(t, "origin-first", iterator, origin, receiver, nil, nil)
+	logJoinDistinctGroupReservations(t, "origin-first", iterator, origin, nil, nil, nil)
 	if originCharge <= 0 { t.Fatal("origin context retained no pipeline budget") }
 
 	receiver := NewEvaluationContextWithLimits(nil, 100, 1<<20)
