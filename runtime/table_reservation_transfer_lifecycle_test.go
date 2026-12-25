@@ -88,6 +88,51 @@ func TestTransferRetainedReservationsTraversesDeferredIterator(t *testing.T) {
 	}
 }
 
+// P10-3411: TransformColumns retains its working set and completed output
+// token on the iterator itself. A parent retry can resume without calling the
+// TransformColumns child first, so both tokens must be visible to subtree handoff.
+func TestTransferRetainedReservationsTraversesTransformColumnsIterator(t *testing.T) {
+	source := NewEvaluationContextWithLimits(nil, 100, 512)
+	destination := NewEvaluationContextWithLimits(nil, 100, 512)
+	workingSet := newTableWorkingSet(source)
+	if err := workingSet.Reserve(64); err != nil {
+		t.Fatalf("working-set Reserve: %v", err)
+	}
+	pendingResult := newRetainedByteReservation(source)
+	if err := pendingResult.Reserve(96); err != nil {
+		t.Fatalf("pending-result Reserve: %v", err)
+	}
+	iterator := &transformColumnsTableIterator{
+		workingSet: workingSet,
+		pendingResultReservation: pendingResult,
+		inner: &p8200JoinDistinctSource{},
+	}
+
+	if err := transferTableIteratorRetainedReservations(iterator, destination); err != nil {
+		t.Fatalf("TransformColumns subtree transfer: %v", err)
+	}
+	if workingSet.reservation.Context() != destination ||
+		pendingResult.Context() != destination ||
+		workingSet.reservation.Bytes() != 64 ||
+		pendingResult.Bytes() != 96 ||
+		source.BytesConsumed() != 0 ||
+		destination.BytesConsumed() != 160 {
+		t.Fatalf("after handoff: working=%p/%d pending=%p/%d source/destination=%d/%d; want destination-owned 64+96 and balances 0/160",
+			workingSet.reservation.Context(), workingSet.reservation.Bytes(),
+			pendingResult.Context(), pendingResult.Bytes(),
+			source.BytesConsumed(), destination.BytesConsumed())
+	}
+	if err := workingSet.Release(); err != nil {
+		t.Fatalf("working-set Release: %v", err)
+	}
+	if err := pendingResult.Release(); err != nil {
+		t.Fatalf("pending-result Release: %v", err)
+	}
+	if got := destination.BytesConsumed(); got != 0 {
+		t.Fatalf("destination retains %d bytes after token release, want 0", got)
+	}
+}
+
 // P10-1053: Transfer and Release must linearize on the reservation token.
 // Regardless of which operation wins, no context may retain the token's charge.
 func TestRetainedByteReservationConcurrentTransferAndReleaseUnrelatedCharges(t *testing.T) {
