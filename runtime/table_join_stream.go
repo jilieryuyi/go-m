@@ -397,16 +397,16 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 		it.pendingEqualityCursorComplete = false
 		it.pendingEqualityCursorResult = false
 		// A probe key may contain a lazy List/Record value whose producer is
-			// intentionally evaluated independently for each build candidate.
-			// Keep the value only while this candidate's equality cursor is
-			// suspended; once the comparison commits, force the next candidate
-			// to obtain a fresh value from the probe row. A transient comparison
-			// error returns above and therefore retains the exact value/cursor.
-			keyIndex := it.pendingEqualityKeyIndex
-			if keyIndex >= 0 && keyIndex < len(it.fallbackLeftKeyValuesReady) {
-				it.fallbackLeftKeyValues[keyIndex] = Value{}
-				it.fallbackLeftKeyValueReady[keyIndex] = false
-			}
+		// intentionally evaluated independently for each build candidate.
+		// Keep the value only while this candidate's equality cursor is
+		// suspended; once the comparison commits, force the next candidate
+		// to obtain a fresh value from the probe row. A transient comparison
+		// error returns above and therefore retains the exact value/cursor.
+		keyIndex := it.pendingEqualityKeyIndex
+		if keyIndex >= 0 && keyIndex < len(it.fallbackLeftKeyValuesReady) {
+			it.fallbackLeftKeyValues[keyIndex] = Value{}
+			it.fallbackLeftKeyValueReady[keyIndex] = false
+		}
 		if !equal {
 			it.pendingEqualityComplete = true
 			it.pendingEqualityResult = false
