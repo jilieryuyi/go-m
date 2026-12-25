@@ -5704,3 +5704,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Commit: `b965bd29df2933b9676dc49b7b68b1c1e0abcf8f`。
 - 验证：仅静态检查与 GitHub 回读；未运行 gofmt/Go 测试。CI 忽略。
 - P10-3515：4/6（66.7%），待本地定向与全量验证。
+
+## 2026-12-26 — P10-3516 ExpandTable nested retryable-next propagation
+
+- `runtime/table_iterator.go`：ExpandTable 的 retryable-next 分支现在递归检查 outer 与 nested 子迭代器；此前仅检查 outer，与 Close-attempt helper 的双分支遍历不一致。
+- 复用现有 `TestHasTableIteratorCloseAttemptedTraversesJoinPipelineWrappers/expand table nested` 覆盖，不新增测试文件。
+- Commit: `fb9498b42564e43e5da569aa9e4bf346602b6aba`。
+- 验证：静态修改与 GitHub 回读；未运行 gofmt/Go 测试。CI 忽略。
+- P10-3516：3/5（60%），待本地定向与全量验证。
