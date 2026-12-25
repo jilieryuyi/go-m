@@ -774,6 +774,15 @@
 - Status: 5/7 checkpoints complete (71.4%). Production fix and focused diagnostics are committed; Go execution remains unavailable in the GitHub-only workspace.
 
 
+### P10-3464 — Complete grouped cleanup snapshot iterator coverage (2026-12-26)
+
+- [x] Compare the diagnostic ownership walker with the production retained-reservation transfer walker and identify missing traversal edges for lazily opened deferred iterators and TransformColumns.
+- [x] Add deferred-child traversal plus TransformColumns working-set and pending-result token reporting to the existing grouped lifecycle snapshot; no new test file.
+- [x] Expand Validate diagnostics to distinguish declared schema columns from the cleared column-index map and report whether the surviving schema token still belongs to the asserted owner context.
+- [ ] Run the three grouped Close regressions and capture the complete snapshot; attribute the 384-byte residual to a concrete reachable token or prove it is detached from the current iterator graph.
+- [ ] Apply a production fix only after the owner is identified; run adjacent iterator cleanup tests and full `go test ./...`. Ignore CI.
+- Status: 3/5 checkpoints complete (60%). Diagnostic coverage is more complete, but no production behavior has been changed and Go execution remains pending.
+
 ### P10-3463 — Trace residual validating-wrapper bytes after Distinct ownership handoff (2026-12-26)
 
 - [x] Re-read the latest user-provided run: all three Close regressions now retain exactly 384 bytes; the only reported reachable owner is `validate(closed=true, child=<nil>)`.
