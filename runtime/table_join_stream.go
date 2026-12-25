@@ -951,7 +951,13 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 	if err := ctx.HostContext().Err(); err != nil {
 		return Value{}, false, err
 	}
-	if it.initialized {
+	if it.initialized && !it.leftDone {
+		// Once the probe side is exhausted, the iterator only emits the
+		// materialized right-side tail. Those build/index reservations are
+		// no longer consumed by evaluation; keep their independent original
+		// owners so each can be refunded independently at the tail boundary.
+		// In particular, do not require unrelated build, bitmap and index
+		// tokens to share one source context merely to publish a tail row.
 		if err := it.transferRetainedReservations(ctx); err != nil {
 			return Value{}, false, fmt.Errorf("Table.Join retained reservation transfer: %w", err)
 		}
