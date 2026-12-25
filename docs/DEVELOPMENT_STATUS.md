@@ -5464,3 +5464,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Added `return balanceTotal, reachableTotal, untrackedTotal` to the helper. This is a test-only compile fix; no production behavior changed.
 - No local Go compiler/toolchain execution available in this GitHub editing session. `gofmt`, focused tests, and full local suite are not claimed as run. CI ignored.
 - P10-3478: 2/4 (50%); source fix committed, verification pending.
+
+
+## 2026-12-26 — P10-3479 repeated missing-return report
+
+- Re-fetched `main` after the repeated report: the helper already has `return balanceTotal, reachableTotal, untrackedTotal` at line 123, with the closing brace at line 124. The supplied diagnostic instead identifies line 123 as the closing brace, proving the tested file snapshot is behind current `main` (or a different worktree/branch is being tested).
+- Made the function signature use unnamed return types `(int64, int64, int64)` while preserving the explicit return, to eliminate any ambiguity in the helper's contract.
+- Required next action on the test machine: `git fetch origin && git switch main && git pull --ff-only origin main`, then verify `git rev-parse HEAD` and inspect the helper before rerunning tests. No local Go execution is available here; CI ignored.
+- P10-3479: 2/3 (66.7%); awaiting synchronized-checkout verification.
