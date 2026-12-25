@@ -1,3 +1,10 @@
+## P10-3362 follow-up
+
+- The user repeated the same parser diagnostic after the initial brace fix. The current `main` file fetched from GitHub already showed a structurally valid literal, suggesting the reported source revision may not have matched the latest commit or that the compact nested literal was too brittle to review.
+- Rewrote `TestFusedProjectionFilterPropagatesOwnedSourceRow` using explicit `t.Run` blocks and a shared local assertion closure; removed the anonymous-struct builder slice entirely.
+- Follow-up commit: `2f62eac40b30503edd08994887bb87176bd280c8`.
+- Local gofmt/compile/tests not run; CI ignored.
+
 ## 2026-12-26 continuation — P10-3362 test syntax correction
 
 - User reported package-level Go parser failure at `runtime/table_iterator_test.go:10543`, before any test could execute.
