@@ -310,6 +310,18 @@ func (it *transformColumnsTableIterator) tableIteratorCleanupPending() bool {
 	return it.inner != nil || it.workingSet != nil || it.pendingResultReservation != nil
 }
 
+// releaseTransientCaches propagates a parent validator's retry boundary
+// through TransformColumns to the source validator. The transformed iterator
+// may retain a completed source row across cancellation, but the source
+// schema lookup index is only a transient lookup cache and must remain charged
+// to the context that built it rather than being migrated with the output row.
+func (it *transformColumnsTableIterator) releaseTransientCaches() error {
+	if it == nil {
+		return nil
+	}
+	return releaseTableIteratorTransientCaches(it.inner)
+}
+
 func (it *transformColumnsTableIterator) Close() error {
 	if !it.closed {
 		it.closed = true
