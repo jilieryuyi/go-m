@@ -1,3 +1,11 @@
+## 2026-12-26 continuation — P10-3361: 592-byte Join/Filter/Project/Distinct leak
+
+- New user test report: 256 failing cases; the three retained failures all show exactly 592 bytes after EOF, explicit Close, and a Close that reports the source error.
+- Re-fetched `runtime/table_join_filter_project_distinct_retry_test.go`, `runtime/table_iterator.go`, and `runtime/table_join_stream.go`. Confirmed the exercised plan includes stream Join, fused Filter→Project, and Distinct; Project→Distinct may be fused.
+- Audited the explicit cleanup paths in the stream Join, Distinct, project-Distinct, and validating iterators. The exact token responsible for 592 bytes is not yet identified; no production code changed in this pass to avoid masking the leak with a guessed release.
+- P10-3361 is 3/6 (50%). Next step: isolate the concrete reservation owner, add coverage in the existing retry test file, and apply an owner-specific fix.
+- No local Go tests or gofmt were run in this GitHub-only session. CI ignored.
+
 ## 2026-12-26 continuation — P10-3360 owned-row handoff fix
 
 - Root cause identified: `projectFilterTableIterator` and `filterProjectTableIterator` consumed source rows through `invokeTableIteratorNextOwned`, but did not themselves implement `ownedTableIterator`. An outer owned acquisition therefore fell back to ordinary `Next`; the fused operator released the source reservation before the outer consumer finished using the returned lazy row.
