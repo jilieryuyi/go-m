@@ -257,6 +257,9 @@ func TestStreamJoinCompositeKeyCacheReusesValuesAcrossCandidates(t *testing.T) {
 		buckets: map[string][]int{},
 	}
 	if err := iterator.prepareLeftKey(ctx); err != nil { t.Fatal(err) }
+	if joinProbeKeyRequiresCandidateReplay(ListValue(NumberFromInt64(1))) {
+		t.Fatal("materialized scalar list was classified as candidate-local deferred")
+	}
 	wantCacheBytes, err := tableJoinProbeKeyCacheBytes(2)
 	if err != nil { t.Fatal(err) }
 	if got := ctx.BytesConsumed(); got != wantCacheBytes {
@@ -266,6 +269,12 @@ func TestStreamJoinCompositeKeyCacheReusesValuesAcrossCandidates(t *testing.T) {
 	equal, err := iterator.compareFallbackCandidate(candidateOne, ctx)
 	if err != nil { t.Fatal(err) }
 	if equal { t.Fatal("candidate with mismatching second key unexpectedly matched") }
+	if !iterator.fallbackLeftKeyValueReady[0] {
+		t.Fatal("materialized first key was not retained after the first candidate")
+	}
+	if iterator.fallbackLeftKeyReplayFields[0] {
+		t.Fatal("materialized first key was incorrectly marked for candidate replay")
+	}
 	if !iterator.fallbackLeftKeyValueReady[0] || !iterator.fallbackLeftKeyValueReady[1] {
 		t.Fatal("expected both reached key values to be cached after second-key mismatch")
 	}
