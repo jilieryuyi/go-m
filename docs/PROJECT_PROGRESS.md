@@ -3099,3 +3099,11 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - [x] Close 先清理值引用、后保留所有权 token 直至退款成功；已核对现有取消、预算转移、pending output、tail cleanup 和重复 Close 测试覆盖。
 - [ ] 上述专项测试及 runtime 回归仍需在 Go 环境执行。本轮只完成静态审查，没有确认可修复缺陷，因此不做猜测性代码修改。
 - Go 测试/gofmt 未执行；CI 忽略。
+
+
+### P10-3305 Join 空 probe cache 跨 context 预算归属修复（2026-12-25）
+
+- [x] 修复 ready flag 全 false 时遗漏 reservation Transfer 的问题：cache backing slices 已分配并计费，首次字段读取 transient failure 后仍属于 Join 的 retained allocation。
+- [x] 改为只要 cache reservation 存在且 context 变化就执行 Transfer，保证失败时旧 owner 不变、成功时新 owner 接管。
+- [x] 在既有 `table_join_fallback_retry_matrix_test.go` 增加跨 context 回归，覆盖首次 `ErrEvaluationByteLimit`、空 cache 重试、旧 owner 退款、新 owner 接管及 cache 释放。
+- [ ] Go 环境运行专项及邻近回归、gofmt 待完成。本轮仅完成源码静态核对和测试代码提交，未宣称测试通过；CI 忽略。
