@@ -8187,3 +8187,13 @@
 - [ ] 本地运行 `TestStreamJoinPartialCompositeKeyCacheResumesAfterTransientFieldFailure` 及同组 cache transfer / cancellation / cleanup 用例。
 - [ ] 执行 Join runtime 专项及全仓非 CI 测试；以实际本地运行结果验收。
 - Status: 3/5 checkpoints complete (60%). reservation 所有权测试覆盖更完整；未执行 gofmt 或 Go 测试，运行时验证仍待完成。CI 忽略。
+
+
+### P10-3312 — Join cache canceled-context handoff guard（2026-12-25）
+
+- [x] 复核 `retainedByteReservation.Transfer`：先扣 destination、成功后再改变 owner；容量不足时旧 owner 和双方余额保持不变。已有 Join fallback transfer 专项覆盖该失败路径，本轮不重复造轮子。
+- [x] 补充既有 `runtime/table_join_key_extraction_test.go` 用例：调用 composite-key 比较前 context 已取消时，不应转移 cache reservation、不应消耗 destination 预算，也不应推进 equality/cache checkpoint；健康 retry 后才转移并完成比较。
+- [x] 沿用现有 Join key extraction 测试文件，不新增文件。
+- [ ] 本地运行 canceled-context handoff、cache transfer rejection、partial-key transient retry 及 Join fallback retry 专项。
+- [ ] 执行 Join runtime 回归与全仓非 CI 测试。
+- Status: 3/5 checkpoints complete (60%). 静态检查确认 Transfer 的 destination-first 原子交接；新增测试覆盖 compareFallbackCandidate 的取消前置条件。未执行 gofmt/Go 测试，运行时验收待执行。CI 忽略。
