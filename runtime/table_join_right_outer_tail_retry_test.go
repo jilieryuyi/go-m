@@ -28,7 +28,9 @@ func TestStreamRightOuterTailLazyPayloadCancellationAfterMatchedRows(t *testing.
 		})},
 		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 			payloadCalls++
-			cancel()
+			if payloadCalls == 1 {
+				cancel()
+			}
 			return TextValue("last"), nil
 		})},
 	})
@@ -80,8 +82,8 @@ func TestStreamRightOuterTailLazyPayloadCancellationAfterMatchedRows(t *testing.
 	if err != nil || !found || retryPayload.String() != `"last"` {
 		t.Fatalf("healthy payload retry = (%v, found=%t, err=%v), want last", retryPayload, found, err)
 	}
-	if iterator.rightTailIndex != 3 || iterator.hasPendingOutput || payloadCalls != 1 {
-		t.Fatalf("after payload retry: tailIndex=%d pending=%t payloadCalls=%d, want 3/false/1",
+	if iterator.rightTailIndex != 3 || iterator.hasPendingOutput || payloadCalls != 2 {
+		t.Fatalf("after payload retry: tailIndex=%d pending=%t payloadCalls=%d, want 3/false/2",
 			iterator.rightTailIndex, iterator.hasPendingOutput, payloadCalls)
 	}
 	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
