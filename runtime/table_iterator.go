@@ -2670,10 +2670,7 @@ func (t *Table) distinctLazy(keyColumns []string, comparer Value) (*Table, error
 		if t.projectionSource != nil && t.projectionSource.filterSource != nil {
 			projected := t
 			filtered := t.projectionSource
-			inner, openErr := filtered.filterSource.Iterate()
-			if openErr != nil {
-				return nil, openErr
-			}
+			inner := &deferredTableIterator{table: filtered.filterSource}
 			return &filterThenProjectDistinctTableIterator{
 				inner:      inner,
 				predicates: append([]Value(nil), filtered.filterPredicates...),
@@ -2686,10 +2683,7 @@ func (t *Table) distinctLazy(keyColumns []string, comparer Value) (*Table, error
 		if t.filterSource != nil && t.filterSource.projectionSource != nil {
 			filtered := t.filterSource
 			projected := filtered.projectionSource
-			inner, openErr := projected.Iterate()
-			if openErr != nil {
-				return nil, openErr
-			}
+			inner := &deferredTableIterator{table: projected}
 			return &filterProjectDistinctTableIterator{
 				inner:      inner,
 				names:      append([]string(nil), filtered.projectionNames...),
@@ -2699,20 +2693,14 @@ func (t *Table) distinctLazy(keyColumns []string, comparer Value) (*Table, error
 			}, nil
 		}
 		if t.projectionSource != nil {
-			source, openErr := t.projectionSource.Iterate()
-			if openErr != nil {
-				return nil, openErr
-			}
+			source := &deferredTableIterator{table: t.projectionSource}
 			return &projectDistinctTableIterator{
 				inner:    source,
 				names:    append([]string(nil), t.projectionNames...),
 				distinct: distinctTableIterator{keyNames: keys, comparer: comparer, seen: make(map[string]struct{})},
 			}, nil
 		}
-		source, openErr := t.Iterate()
-		if openErr != nil {
-			return nil, openErr
-		}
+		source := &deferredTableIterator{table: t}
 		return &distinctTableIterator{inner: source, keyNames: keys, comparer: comparer, seen: make(map[string]struct{})}, nil
 	})
 	if err != nil {
