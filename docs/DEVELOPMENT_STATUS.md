@@ -5192,3 +5192,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Added returned-output cleanup to `tableIteratorCleanupPending`, `Close()`, and the existing regression diagnostic/token snapshot helper. No new test file was created.
 - Commits: `89a7d8f1` (ownership), `8c48ef25` (diagnostics), `4930af4c` (comment).
 - This is a source-level fix candidate, not a verified resolution: no Go tests or gofmt could be run through the GitHub editing connection. The next required step is to run the three exact regressions against current main and check the `returnedOutput` token's before→after balance. CI ignored.
+
+
+## 2026-12-26 — P10-3378 Public output charges belong to callers
+
+- The latest local failures exposed an incorrect lifecycle assumption in P10-3374/P10-3377: a public `Next()` row is caller-owned immediately at successful publication, not only until the next `Next()` or `Close()`.
+- Validator had been retaining `returnedRowReservation` and refunding it on the next advance/Close. This incorrectly reduced caller contexts to zero after EOF/early Close. Public publication now detaches the token immediately; internal `nextOwned()` continues to retain a published token for its parent to release explicitly.
+- StreamJoin now follows the same distinction: public output detaches at publication, while owned output continues through `publishedOutputReservation`.
+- This directly addresses the reported expectations: the two nested expansion contexts must each retain 112 bytes for their emitted row; early Close must preserve the 112-byte caller output charge; TransformColumns' canceled source context must retain its already-published normalized row charge.
+- Commits: `5d2e41fe` (Validator ownership), `9e915e91` (StreamJoin ownership), `62cc845c` and `44163e09` (ownership comments).
+- The changes are not yet locally verified. Run the three reported regressions and the previous Join/Distinct 384-byte cases before marking the issue resolved. CI ignored.
