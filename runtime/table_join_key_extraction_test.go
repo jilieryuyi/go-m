@@ -255,7 +255,9 @@ func TestStreamJoinPartialCompositeKeyCacheResumesAfterTransientFieldFailure(t *
 		})},
 		{Name: "second", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 			secondCalls++
-			if secondCalls == 1 { return Value{}, ErrEvaluationByteLimit }
+			if secondCalls == 1 {
+				return Value{}, ErrEvaluationByteLimit
+			}
 			return NumberFromInt64(2), nil
 		})},
 	})
@@ -263,40 +265,65 @@ func TestStreamJoinPartialCompositeKeyCacheResumesAfterTransientFieldFailure(t *
 		RecordField{Name: "key1", Value: ListValue(NumberFromInt64(1))},
 		RecordField{Name: "key2", Value: NumberFromInt64(2)},
 	)
-	iterator := &streamJoinIterator{currentLeft:left, leftKeys:[]string{"first","second"}, rightKeys:[]string{"key1","key2"}}
+	iterator := &streamJoinIterator{currentLeft: left, leftKeys: []string{"first", "second"}, rightKeys: []string{"key1", "key2"}}
 	bytes, err := tableJoinProbeKeyCacheBytes(len(iterator.leftKeys))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	owner := NewEvaluationContext()
 	reservation := newRetainedByteReservation(owner)
-	if err := reservation.Reserve(bytes); err != nil { t.Fatal(err) }
+	if err := reservation.Reserve(bytes); err != nil {
+		t.Fatal(err)
+	}
 	iterator.fallbackLeftKeyValues = make([]Value, len(iterator.leftKeys))
 	iterator.fallbackLeftKeyValueReady = make([]bool, len(iterator.leftKeys))
 	iterator.fallbackLeftKeyValuesReservation = reservation
 
-	if _, err := iterator.compareFallbackCandidate(right, owner); !errors.Is(err, ErrEvaluationByteLimit) {
+	firstRetryContext := NewEvaluationContext()
+	if _, err := iterator.compareFallbackCandidate(right, firstRetryContext); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("first comparison error = %v, want transient byte-limit error", err)
 	}
 	if !iterator.fallbackLeftKeyValueReady[0] || iterator.fallbackLeftKeyValueReady[1] {
 		t.Fatalf("cache readiness after partial comparison = %v, want [true false]", iterator.fallbackLeftKeyValueReady)
 	}
-	if firstCalls != 1 || secondCalls != 1 { t.Fatalf("lazy evaluations = (%d, %d), want (1, 1)", firstCalls, secondCalls) }
-	if got := owner.BytesConsumed(); got != bytes { t.Fatalf("retained cache reservation = %d, want %d", got, bytes) }
+	if firstCalls != 1 || secondCalls != 1 {
+		t.Fatalf("lazy evaluations = (%d, %d), want (1, 1)", firstCalls, secondCalls)
+	}
+	if got := owner.BytesConsumed(); got != 0 {
+		t.Fatalf("original owner retained %d bytes after transfer, want 0", got)
+	}
+	if got := firstRetryContext.BytesConsumed(); got != bytes {
+		t.Fatalf("transient retry context reservation = %d, want %d", got, bytes)
+	}
 
-	equal, err := iterator.compareFallbackCandidate(right, NewEvaluationContext())
-	if err != nil || !equal { t.Fatalf("retry comparison = (equal=%v, err=%v), want match", equal, err) }
-	if firstCalls != 1 { t.Fatalf("completed first key evaluated %d times, want once", firstCalls) }
-	if secondCalls != 2 { t.Fatalf("interrupted second key evaluated %d times, want twice", secondCalls) }
+	secondRetryContext := NewEvaluationContext()
+	equal, err := iterator.compareFallbackCandidate(right, secondRetryContext)
+	if err != nil || !equal {
+		t.Fatalf("retry comparison = (equal=%v, err=%v), want match", equal, err)
+	}
+	if got := firstRetryContext.BytesConsumed(); got != 0 {
+		t.Fatalf("previous retry context retained %d bytes after transfer, want 0", got)
+	}
+	if got := secondRetryContext.BytesConsumed(); got != bytes {
+		t.Fatalf("successful retry context reservation = %d, want %d", got, bytes)
+	}
+	if firstCalls != 1 {
+		t.Fatalf("completed first key evaluated %d times, want once", firstCalls)
+	}
+	if secondCalls != 2 {
+		t.Fatalf("interrupted second key evaluated %d times, want twice", secondCalls)
+	}
 	if !iterator.fallbackLeftKeyValueReady[0] || !iterator.fallbackLeftKeyValueReady[1] {
 		t.Fatalf("cache readiness after retry = %v, want [true true]", iterator.fallbackLeftKeyValueReady)
 	}
 	iterator.clearFallbackLeftKeyValues()
-	if got := owner.BytesConsumed(); got != 0 { t.Fatalf("bytes after cache cleanup = %d, want 0", got) }
+	if got := secondRetryContext.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after cache cleanup = %d, want 0", got)
+	}
 	if iterator.fallbackLeftKeyValues != nil || iterator.fallbackLeftKeyValueReady != nil || iterator.fallbackLeftKeyValuesReservation != nil {
 		t.Fatal("cache cleanup retained slots or reservation token")
 	}
 }
-
-
 func TestWriteTableValueKeyPreservesByteLengthEncoding(t *testing.T) {
 	rational, err := NumberFromString("1/3")
 	if err != nil { t.Fatal(err) }
