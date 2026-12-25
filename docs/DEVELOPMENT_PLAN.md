@@ -1,3 +1,11 @@
+### P10-3346 — RightOuter tail output reservation transfer retry (2026-12-26)
+
+- [x] Compare the right-tail unmatched-row path with the generic matched-row output reservation transfer path.
+- [x] Add an integration regression in the existing `runtime/table_join_right_outer_tail_retry_test.go`: an undersized context cannot steal the provisional output charge or advance the tail; a healthy context transfers the charge and publishes the same lazy row.
+- [x] Verify the test asserts no probe-source reads or lazy payload forcing during tail publication, explicit payload demand once, and no refund of the escaped output charge on Close.
+- [ ] Run the focused RightOuter/FullOuter tail reservation and adjacent Join Runtime tests on exact current `main`.
+- Status: 3/4 checkpoints complete (75%); test added by static path analysis; Go execution remains pending.
+
 ### P10-3345 — RightOuter tail preserves lazy build-row payloads (2026-12-26)
 
 - [x] Trace the unmatched right-tail publication path through `loadLeft`, output Reservation, and `joinRecordWithNullLeft`.
