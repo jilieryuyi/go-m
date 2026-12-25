@@ -92,9 +92,12 @@ func TestFusedDistinctFallbackGrowthBudgetFailureResumesWithoutRecompare(t *test
 			if retainedBeforeFailure != indexBudget {
 				t.Fatalf("retained index before growth=%d, want %d", retainedBeforeFailure, indexBudget)
 			}
-			if consumedBeforeGrowth := limited.BytesConsumed(); consumedBeforeGrowth != preGrowth {
-				t.Fatalf("budget before third row=%d, want retained index plus callback tuples=%d (index=%d callback=%d limit=%d growth=%d)",
-					consumedBeforeGrowth, preGrowth, indexBudget, callbackBytes, totalBudget-1, growthBytes)
+			callbackBytesBeforeThirdRow := distinctCallbackBytes(2, 1)
+			budgetBeforeThirdRow := indexBudget + callbackBytesBeforeThirdRow
+			if consumedBeforeGrowth := limited.BytesConsumed(); consumedBeforeGrowth != budgetBeforeThirdRow {
+				t.Fatalf("budget before third row=%d, want retained index plus first two rows' callback tuples=%d (index=%d callback=%d limit=%d finalCallbacks=%d growth=%d)",
+					consumedBeforeGrowth, budgetBeforeThirdRow, indexBudget, callbackBytesBeforeThirdRow,
+					totalBudget-1, callbackBytes, growthBytes)
 			}
 			_, thirdOK, thirdErr := iterator.Next(limited)
 			if thirdOK || !errors.Is(thirdErr, ErrEvaluationByteLimit) {
