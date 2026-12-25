@@ -3677,3 +3677,12 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Commits: `a29aff97` (fused callback reservation transfer), `7bd36497` (Group output accounting assertion). No new test file created.
 - No Go tests or gofmt executed here; repository execution remains unavailable through this GitHub editing connection. CI ignored. The supplied 265-failure count is diagnostic input, not a current-HEAD test result.
 - P10-3410: 3/5 (60%); targeted regressions and full local test suite remain outstanding.
+
+
+## 2026-12-26 — P10-3411 TransformColumns retained-subtree coverage
+
+- Continued the retained-reservation walker audit beyond the previously fixed fused Distinct wrappers. Compared concrete iterator structs against the walker switch and found `transformColumnsTableIterator` missing entirely.
+- The iterator can retain a `tableWorkingSet.reservation` and a `pendingResultReservation` while a parent resumes without invoking the child first. Both reservations therefore need to be transferred from the parent subtree handoff; otherwise a retry can leave the old context charged or a completed output token behind.
+- Added a dedicated walker case that collects both tokens and visits the inner iterator. Added a focused regression to the existing `runtime/table_reservation_transfer_lifecycle_test.go`; no new test file.
+- Commits: `91e2e364` (walker), `fe92e6f7` (regression), `aae67a7d` (fixture isolation).
+- No Go tests or gofmt executed in this GitHub editing session. CI ignored. P10-3411 is 4/6 (66.7%); runtime verification remains pending.
