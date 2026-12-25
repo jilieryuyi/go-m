@@ -1100,3 +1100,11 @@
 - [x] Review `TestJoinDistinctGroupClosePropagatesLeafErrorAndRefundsBudget` retry tail: after ledger restoration it requires zero owner balance and confirms repeated Close does not replay leaf cleanup.
 - [ ] Run the focused tests in the exact synchronized checkout; static review cannot replace Go compilation or execution.
 - Status: 2/3 checkpoints complete (66.7%); no additional production change indicated by this audit.
+
+
+#### P10-3482 Join and Group cleanup-state static audit (2026-12-26)
+
+- [x] Audit `streamJoinIterator.Close`: preserve the probe-row ownership handle on refund failure, attempt child Close independently, retry retained reservations, and classify pending cleanup as retryable.
+- [x] Audit `localGroupStreamingIterator.Close`: retain the candidate source-row checkpoint while the child remains attached, retry retained reservation release, and detach the child only when cleanup is complete or terminally classified.
+- [ ] Verify the cleanup retry matrix with focused Go tests in a synchronized local checkout.
+- Status: 2/3 checkpoints complete (66.7%); no source defect established by static inspection.
