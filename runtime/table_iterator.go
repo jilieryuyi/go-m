@@ -3214,6 +3214,8 @@ type projectDistinctTableIterator struct {
 	closed           bool
 	pendingRow       Value
 	hasPendingRow    bool
+	pendingSourceRowOwned bool
+	publishedRowOwned bool
 	pendingProjected Value
 	hasProjected     bool
 	pendingFields    []RecordField
@@ -3235,6 +3237,14 @@ func (it *projectDistinctTableIterator) resetPending() {
 }
 
 func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, false)
+}
+
+func (it *projectDistinctTableIterator) nextOwned(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, true)
+}
+
+func (it *projectDistinctTableIterator) next(context *EvaluationContext, ownSource bool) (Value, bool, error) {
 	if context == nil {
 		context = NewEvaluationContext()
 	}
@@ -3274,7 +3284,7 @@ func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value,
 			return Value{}, false, err
 		}
 		if !it.hasPendingRow {
-			row, ok, err := invokeTableIteratorNext(it.inner, context)
+			row, ok, err := invokeTableIteratorNextOwned(it.inner, context)
 			if err != nil {
 				if isTransientEvaluationError(err) {
 					return Value{}, false, err
@@ -3286,6 +3296,7 @@ func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value,
 			}
 			it.pendingRow = row
 			it.hasPendingRow = true
+			_, it.pendingSourceRowOwned = it.inner.(ownedTableIterator)
 			if it.stats != nil {
 				it.stats.addOperator("Project", TableOperatorStats{RowsIn: 1})
 			}
@@ -3331,6 +3342,21 @@ func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value,
 			}
 			return Value{}, false, it.fail(err)
 		}
+		// The projected record has forced every selected source field. Its
+		// independent value graph can now outlive the source row slot. Keep
+		// ownership only when the caller explicitly requested an owned row;
+		// otherwise refund it before publishing or skipping this result.
+		if it.pendingSourceRowOwned {
+			if keep && ownSource {
+				it.publishedRowOwned = true
+				it.pendingSourceRowOwned = false
+			} else {
+				if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+					return Value{}, false, fmt.Errorf("Table.SelectColumns Distinct source row release: %w", err)
+				}
+				it.pendingSourceRowOwned = false
+			}
+		}
 		projected := it.pendingProjected
 		it.resetPending()
 		if keep {
@@ -3346,7 +3372,19 @@ func (it *projectDistinctTableIterator) fail(err error) error {
 }
 
 func (it *projectDistinctTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.distinct.resourceReservation != nil || it.distinct.pendingEquality != nil
+	return it.inner != nil || it.pendingSourceRowOwned || it.publishedRowOwned ||
+		it.distinct.resourceReservation != nil || it.distinct.pendingEquality != nil
+}
+
+func (it *projectDistinctTableIterator) releasePublishedRowReservation() error {
+	if !it.publishedRowOwned {
+		return nil
+	}
+	if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+		return err
+	}
+	it.publishedRowOwned = false
+	return nil
 }
 
 func (it *projectDistinctTableIterator) Close() error {
@@ -3361,6 +3399,12 @@ func (it *projectDistinctTableIterator) Close() error {
 		it.stats = nil
 	}
 	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	if it.inner == nil {
+		// Child Close has completed its reservation cleanup, including a
+		// pending or published source row retained by this fused iterator.
+		it.pendingSourceRowOwned = false
+		it.publishedRowOwned = false
+	}
 	resourceErr := it.distinct.releaseState()
 	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
