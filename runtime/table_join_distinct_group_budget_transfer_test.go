@@ -300,6 +300,8 @@ func TestJoinDistinctGroupCloseRetriesRefundAfterContextHandoff(t *testing.T) {
 	}
 	logJoinDistinctGroupReservations(t, "before-injected-close", iterator, origin, receiver, nil, nil)
 	firstCloseErr := iterator.Close()
+	t.Logf("first Close after injected receiver deficit: err=%v origin-bytes=%d receiver-bytes=%d leaf-closes=(%d,%d)",
+		firstCloseErr, origin.BytesConsumed(), receiver.BytesConsumed(), leftCloses, rightCloses)
 	if firstCloseErr == nil {
 		t.Fatal("Close unexpectedly succeeded with receiver ledger entries missing")
 	}
@@ -310,8 +312,11 @@ func TestJoinDistinctGroupCloseRetriesRefundAfterContextHandoff(t *testing.T) {
 		t.Fatalf("restore receiver ledger: %v", err)
 	}
 	logJoinDistinctGroupReservations(t, "after-failed-close", iterator, origin, receiver, nil, nil)
-	if err := iterator.Close(); err != nil {
-		t.Fatalf("Close after receiver ledger repair: %v", err)
+	secondCloseErr := iterator.Close()
+	t.Logf("Close after receiver ledger repair: err=%v origin-bytes=%d receiver-bytes=%d leaf-closes=(%d,%d)",
+		secondCloseErr, origin.BytesConsumed(), receiver.BytesConsumed(), leftCloses, rightCloses)
+	if secondCloseErr != nil {
+		t.Fatalf("Close after receiver ledger repair: %v", secondCloseErr)
 	}
 	logJoinDistinctGroupReservations(t, "after-repaired-close", iterator, origin, receiver, nil, nil)
 	if got := receiver.BytesConsumed(); got != 0 {
