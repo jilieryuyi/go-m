@@ -96,6 +96,32 @@ func invokeTableIteratorCallbackWithEntryPrecharged(function, argument Value, co
 	return invokeTableIteratorCallbackWithEntryBudget(function, argument, context, operation, true)
 }
 
+// invokeTableIteratorCallbackWithEntryScoped charges the callback tuple only
+// for the duration of a fused iterator callback. The ordinary callback helper
+// intentionally accounts for argument storage as retained evaluation work;
+// streaming filter/project pipelines instead own this tuple as temporary
+// working memory and must refund it before publishing or advancing a row.
+func invokeTableIteratorCallbackWithEntryScoped(function, argument Value, context *EvaluationContext, operation string) (result Value, entered bool, resultErr error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if err := reserveCallbackArgumentBytes(context, 1, operation); err != nil {
+		return Value{}, false, err
+	}
+	defer func() {
+		if !context.releaseBytes(int64(unsafe.Sizeof(Value{}))) {
+			refundErr := fmt.Errorf("%s arguments: temporary callback tuple release failed", operation)
+			if resultErr == nil {
+				result = Value{}
+				resultErr = refundErr
+			} else {
+				resultErr = errors.Join(resultErr, refundErr)
+			}
+		}
+	}()
+	return invokeTableIteratorCallbackWithEntryBudget(function, argument, context, operation, true)
+}
+
 func invokeTableIteratorCallbackWithEntryBudget(function, argument Value, context *EvaluationContext, operation string, precharged bool) (result Value, entered bool, resultErr error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
