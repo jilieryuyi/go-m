@@ -907,34 +907,39 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 	// cancellation. In either case the pending row remains available for retry,
 	// and this evaluation has not published or charged that outer row.
 	publishedRow := row
-	if it.normalizeRows && !it.pendingRowNormalized {
-		if it.columnIndexes == nil {
-			reservation := newRetainedByteReservation(context)
-			if err := reservation.ReserveSchema(int64(len(it.columns)), "Table iterator schema lookup"); err != nil {
-				// A nested source validator may already own a schema cache from
-				// an earlier successful row. If this layer cannot admit its own
-				// index, release that nested transient cache so a fresh-context
-				// retry does not inherit an otherwise unreachable charge.
-				if cacheErr := it.releaseTransientCaches(); cacheErr != nil {
-					return Value{}, false, errors.Join(err, cacheErr)
-				}
-				return Value{}, false, err
+	// A transient child error can invalidate this validator's schema cache
+	// after the child has already completed and retained a normalized row.
+	// Rebuild the iterator-local index before publishing that pending row too;
+	// otherwise the row charge transfers to the retry context but the cache
+	// silently disappears from the iterator's lifetime accounting.
+	if it.normalizeRows && it.columnIndexes == nil {
+		reservation := newRetainedByteReservation(context)
+		if err := reservation.ReserveSchema(int64(len(it.columns)), "Table iterator schema lookup"); err != nil {
+			// A nested source validator may already own a schema cache from
+			// an earlier successful row. If this layer cannot admit its own
+			// index, release that nested transient cache so a fresh-context
+			// retry does not inherit an otherwise unreachable charge.
+			if cacheErr := it.releaseTransientCaches(); cacheErr != nil {
+				return Value{}, false, errors.Join(err, cacheErr)
 			}
-			// Attach ownership before building the index so even an invalid
-			// defensive schema follows the same retryable Close cleanup path.
-			it.indexReservation = reservation
-			indexes := make(map[string]int, len(it.columns))
-			for index, column := range it.columns {
-				if column.Name == "" {
-					return Value{}, false, it.finish(fmt.Errorf("table column name must not be empty"))
-				}
-				if _, exists := indexes[column.Name]; exists {
-					return Value{}, false, it.finish(fmt.Errorf("duplicate table column %q", column.Name))
-				}
-				indexes[column.Name] = index
-			}
-			it.columnIndexes = indexes
+			return Value{}, false, err
 		}
+		// Attach ownership before building the index so even an invalid
+		// defensive schema follows the same retryable Close cleanup path.
+		it.indexReservation = reservation
+		indexes := make(map[string]int, len(it.columns))
+		for index, column := range it.columns {
+			if column.Name == "" {
+				return Value{}, false, it.finish(fmt.Errorf("table column name must not be empty"))
+			}
+			if _, exists := indexes[column.Name]; exists {
+				return Value{}, false, it.finish(fmt.Errorf("duplicate table column %q", column.Name))
+			}
+			indexes[column.Name] = index
+		}
+		it.columnIndexes = indexes
+	}
+	if it.normalizeRows && !it.pendingRowNormalized {
 		rowReservation := newRetainedByteReservation(context)
 		// Normalization may force lazy source fields. It is not a callback
 		// commit boundary: if one of those fields cancels its evaluator, its
