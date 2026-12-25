@@ -3581,3 +3581,5 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - Removed the now-unused scoped fused-callback helper. Other scoped callback paths were not changed.
 - Commits: `468e6ec2`, `e4175294`. Remote source reread and local Go tests/gofmt remain pending; no test pass claimed.
 - Follow-up: resolve the earlier 384-byte EOF/Close diagnostics while preserving the established retained-callback contract.
+
+P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e4175294`). Both fused call sites now retain callback tuple charges; local validation remains pending.
