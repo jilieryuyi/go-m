@@ -1,3 +1,13 @@
+### P10-3361 — Trace 592-byte retained reservation in Join→Filter→Project→Distinct terminal cleanup
+
+- [x] Re-fetch the three failing regression cases and confirm all report the same 592-byte balance at EOF, explicit Close, and failed Close.
+- [x] Trace the composed operators: Join is a `streamJoinIterator`; Filter→Project is fused as `filterProjectTableIterator`; Project→Distinct may use `projectDistinctTableIterator` or the ordinary Distinct iterator.
+- [x] Audit terminal cleanup paths: `distinctTableIterator.releaseState`, `projectDistinctTableIterator.Close`, `streamJoinIterator.Close`, and `validatingTableIterator.Close` all have explicit reservation cleanup paths. The 592-byte owner is not yet proven, so no speculative production edit was made.
+- [ ] Establish which concrete reservation token owns the remaining 592 bytes in each failing path (Join build/index, probe row, Distinct state, or normalized/published row).
+- [ ] Add a focused regression to the existing Join/Distinct retry test file and make the smallest owner-specific cleanup fix.
+- [ ] Run the three reported tests and adjacent Join/Distinct lifecycle tests locally.
+- Status: 3/6 checkpoints complete (50%); investigation only; Go execution/gofmt validation pending.
+
 ### P10-3360 — Reopen Project→Filter owned-row handoff after repeated reservation failures
 
 - [x] Re-fetch the three reported test files and iterator implementation from exact remote `main`; confirm the failures target the Project→Filter physical pipeline, including an additional downstream Filter and Window.
