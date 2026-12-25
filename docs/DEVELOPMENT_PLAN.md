@@ -1250,3 +1250,11 @@
 - [ ] 执行 Runtime 全量和全仓本地测试；CI 结果忽略。
 - 状态：2/4（50%）；仅完成静态编译缺陷修复，未运行 gofmt 或 Go 测试。
 - 复核补充：用户后续仍报告同一 `closeErr undefined` 编译错误；远程 main 文件已确认 `p8211CancelProbeIterator` 在字段声明中包含 `closeErr error`，Close 方法也引用该字段。当前阻塞转为本地源码版本/工作树同步核验，不能通过重复修改远程代码解决。
+
+
+#### P10-3498 — Cancel 后 probe Close 完成错误诊断回归（2026-12-26）
+- [x] 复核取消恢复路径：probe row 在取消后保留并在下一次 Next 输出；只有后续 EOF 才关闭 probe child。
+- [x] 复用 `p8211CancelProbeIterator.closeErr`，新增 `TestStreamJoinReportsCompletedProbeCloseErrorAfterCancellationRetry`，覆盖非 retryable Close 错误在 EOF 暴露、child 只 Close 一次、后续 closed Next 稳定重放诊断。
+- [ ] 本地执行该定向测试及同文件取消/Close retry 测试。
+- [ ] 执行 Runtime 全量和全仓本地测试；CI 忽略。
+- 状态：2/4（50%）。测试源码已提交并静态核对；当前环境不能运行 gofmt 或 Go 测试，未验证通过。
