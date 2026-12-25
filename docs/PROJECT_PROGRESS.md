@@ -1,3 +1,8 @@
+## 2026-12-26 — Staged final-tail reservation refunds
+
+- Added same-file lifecycle coverage for staged cleanup of the final right-tail build snapshot, match bitmap, and probe index reservations. Each owner is repaired and released independently; the already-published output charge remains with the consumer.
+- No production code or new test files. Go validation pending; CI ignored.
+
 ## 2026-12-26 — RightSemi/RightAnti all-skipped tail cleanup
 
 - Added same-file coverage for RightSemi with all build rows unmatched and RightAnti with all build rows matched, confirming the tail can terminate without emitting rows while releasing the retained snapshot, match bitmap, and their byte reservations.
