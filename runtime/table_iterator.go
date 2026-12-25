@@ -241,6 +241,7 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			// parent-held child row cannot strand the Group charge in its old
 			// EvaluationContext.
 			add(it.retainedReservation)
+			if it.candidateEquality != nil { add(it.candidateEquality.pendingReservation) }
 			visit(it.inner)
 		case *filterThenProjectDistinctTableIterator:
 			// The fused Filter callback tuples and Distinct comparer tuples
