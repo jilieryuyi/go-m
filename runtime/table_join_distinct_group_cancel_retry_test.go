@@ -103,7 +103,7 @@ func joinDistinctGroupReservationSnapshot(iterator TableRowIterator, owner *Eval
 			addCallbacks("filter-project", it.callbackArgumentReservations)
 			visit(it.inner)
 		case *transformColumnsTableIterator:
-			entries = append(entries, fmt.Sprintf("transform-columns(closed=%t, child=%T, pending-result=%t)", it.closed, it.inner, it.pendingResultReservation != nil))
+			entries = append(entries, fmt.Sprintf("transform-columns(child=%T, pending-result=%t)", it.inner, it.pendingResultReservation != nil))
 			addWorkingSet("transform-columns", it.workingSet)
 			add("transform-columns", "pending-result", it.pendingResultReservation)
 			visit(it.inner)
