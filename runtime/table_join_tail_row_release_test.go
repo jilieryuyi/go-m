@@ -207,6 +207,16 @@ func TestRightSemiAndAntiAllSkippedTailRetriesFailedSnapshotRefund(t *testing.T)
 			if iterator.materializedRightReservation != buildReservation || buildReservation.Bytes() != 80 {
 				t.Fatal("failed final snapshot refund lost its reservation owner")
 			}
+
+			// Closed Next only replays the cached cleanup-only diagnostic.
+			// It must not retry the refund implicitly or change the error result;
+			// explicit Close below owns the retry after the ledger is repaired.
+			if _, ok, replayErr := iterator.Next(NewEvaluationContext()); ok || replayErr != err {
+				t.Fatalf("closed Next replay=(ok=%t, err=%v), want the original cleanup diagnostic %v", ok, replayErr, err)
+			}
+			if buildReservation.Bytes() != 80 || iterator.materializedRightReservation != buildReservation {
+				t.Fatal("closed Next unexpectedly retried or discarded the failed snapshot reservation")
+			}
 			if iterator.matchTrackingReservation != nil || matchReservation.Bytes() != 0 {
 				t.Fatal("successful match-tracking refund retained its owner")
 			}
