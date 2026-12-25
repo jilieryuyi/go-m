@@ -601,7 +601,9 @@ func TestJoinDistinctGroupClosePropagatesLeafErrorAndRefundsBudget(t *testing.T)
 	if err != nil { t.Fatalf("JoinLazy: %v", err) }
 	distinct, err := joined.DistinctLazy()
 	if err != nil { t.Fatalf("DistinctLazy: %v", err) }
-	grouped, err := distinct.GroupLocalStreaming([]string{"region"}, []TableAggregation{joinGroupCountAggregation()})
+	grouped, err := distinct.GroupLocalStreaming([]string{"region"}, []TableAggregation{joinGroupCountAggregationWithObserver(func(before, after int64, count int64, countErr error) {
+		t.Logf("nested CountRows budget: before=%d after=%d delta=%d rows=%d err=%v", before, after, after-before, count, countErr)
+	})})
 	if err != nil { t.Fatalf("GroupLocalStreaming: %v", err) }
 	iterator, err := grouped.Iterate()
 	if err != nil { t.Fatalf("Iterate: %v", err) }
@@ -657,7 +659,9 @@ func TestJoinDistinctGroupCloseRetriesAllReservationRefunds(t *testing.T) {
 	if err != nil { t.Fatalf("JoinLazy: %v", err) }
 	distinct, err := joined.DistinctLazy()
 	if err != nil { t.Fatalf("DistinctLazy: %v", err) }
-	grouped, err := distinct.GroupLocalStreaming([]string{"region"}, []TableAggregation{joinGroupCountAggregation()})
+	grouped, err := distinct.GroupLocalStreaming([]string{"region"}, []TableAggregation{joinGroupCountAggregationWithObserver(func(before, after int64, count int64, countErr error) {
+		t.Logf("nested CountRows budget: before=%d after=%d delta=%d rows=%d err=%v", before, after, after-before, count, countErr)
+	})})
 	if err != nil { t.Fatalf("GroupLocalStreaming: %v", err) }
 	iterator, err := grouped.Iterate()
 	if err != nil { t.Fatalf("Iterate: %v", err) }
@@ -731,7 +735,9 @@ func TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures(t *testing.T) {
 	if err != nil { t.Fatalf("JoinLazy: %v", err) }
 	distinct, err := joined.DistinctLazy()
 	if err != nil { t.Fatalf("DistinctLazy: %v", err) }
-	grouped, err := distinct.GroupLocalStreaming([]string{"region"}, []TableAggregation{joinGroupCountAggregation()})
+	grouped, err := distinct.GroupLocalStreaming([]string{"region"}, []TableAggregation{joinGroupCountAggregationWithObserver(func(before, after int64, count int64, countErr error) {
+		t.Logf("nested CountRows budget: before=%d after=%d delta=%d rows=%d err=%v", before, after, after-before, count, countErr)
+	})})
 	if err != nil { t.Fatalf("GroupLocalStreaming: %v", err) }
 	iterator, err := grouped.Iterate()
 	if err != nil { t.Fatalf("Iterate: %v", err) }
