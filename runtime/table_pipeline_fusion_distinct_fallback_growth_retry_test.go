@@ -146,8 +146,13 @@ func TestFusedDistinctFallbackGrowthBudgetFailureResumesWithoutRecompare(t *test
 			// The transfer moves only the retained index; the previous owner keeps
 			// the callback tuples charged while it drove the iterator.
 			if limited.BytesConsumed() != callbackBytes || retry.BytesConsumed() != indexBudget+growthBytes {
-				t.Fatalf("charges after transfer: limited=%d retry=%d, want %d/%d",
-					limited.BytesConsumed(), retry.BytesConsumed(), callbackBytes, indexBudget+growthBytes)
+				var callbackOwners []string
+				for index, token := range distinct.callbackArgumentReservations {
+					callbackOwners = append(callbackOwners, fmt.Sprintf("token[%d]=%p/%d", index, token.Context(), token.Bytes()))
+				}
+				t.Fatalf("charges after transfer: limited=%d retry=%d, want %d/%d; distinct callbacks: %v; index owner=%p index bytes=%d",
+					limited.BytesConsumed(), retry.BytesConsumed(), callbackBytes, indexBudget+growthBytes,
+					callbackOwners, distinct.resourceReservation.Context(), distinct.resourceReservation.Bytes())
 			}
 
 			if _, ok, err := iterator.Next(retry); err != nil || ok {
