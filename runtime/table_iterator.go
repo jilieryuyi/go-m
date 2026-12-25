@@ -3229,6 +3229,11 @@ type projectDistinctTableIterator struct {
 	closedResultIgnoresContext bool
 }
 
+// tableRowsAlreadyNormalized reports that Project→Distinct emits a projection
+// of rows already validated by its deferred source table.
+func (it *projectDistinctTableIterator) tableRowsAlreadyNormalized() {}
+
+
 func (it *projectDistinctTableIterator) resetPending() {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
