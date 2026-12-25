@@ -1410,3 +1410,12 @@
 - [ ] 本地执行 wrapper traversal 测试，确认 condition 子测试的 Close-attempt 与 retryable-next 两项断言均通过。
 - [ ] 本地执行两个 probe EOF Close 次数测试、FullOuter right-tail retry、Runtime 全量及全仓测试；忽略 CI。
 - 状态：4/6（66.7%）。修复已提交 main；Go 测试与 gofmt 尚未在本环境执行。
+
+#### P10-3516 — ExpandTable nested child retryable 状态透传（2026-12-26）
+
+- [x] 对照 `hasTableIteratorCloseAttempted` 与 `tableIteratorHasRetryableNextError` 的包装器分支，发现 ExpandTable 的 Close-attempt helper 遍历 outer/nested 两条子链，但 retryable-next helper 只遍历 outer。
+- [x] 在 `runtime/table_iterator.go` 的 ExpandTable retryable-next 分支同时递归检查 `outer` 与 `nested`，保留原有 pending source/nested row 检查。
+- [x] 沿用现有 `TestHasTableIteratorCloseAttemptedTraversesJoinPipelineWrappers` 的 `expand table nested` 子用例，不新增测试文件。
+- [ ] 本地执行 wrapper traversal 全部 13 个子用例，重点确认 ExpandTable nested 的 Close-attempt 与 retryable-next 两项状态均可见。
+- [ ] 本地执行 probe EOF Close 重试、FullOuter right-tail 恢复、Runtime 全量与全仓测试；忽略 CI。
+- 状态：3/5（60%）。修复已提交 main；Go 测试与 gofmt 尚未执行。
