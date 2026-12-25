@@ -355,3 +355,14 @@
 - [x] Check the exact reported symbol `TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs` against current main: GitHub code search returns no match. The recursive tree only lists paths, so it cannot independently prove symbol absence. Treat that diagnostic as stale/different-checkout evidence until reproduced; do not alter production ownership rules based on it alone.
 - [ ] Execute the two Join cache tests, fallback cancellation retry tests, and TransformColumns multi-context lifecycle test against a clean checkout of current main; then execute adjacent Runtime and full Go tests. This session has GitHub repository access but no local Go checkout/runner, so no test result can be asserted here.
 - Status: 4/5 source-reconciliation checkpoints complete (80%); code execution/verification remains open. No new test files added; existing Join and TransformColumns test files remain the regression locations.
+
+
+### P10-3427 — Restore cached probe values when resuming a suspended equality cursor (2026-12-26)
+
+- [x] Reproduce the two reported Join cache expectations against the current checked-in test source and trace the comparison loop's state split: the left probe value was scoped to initial equality-cursor construction, while the cursor itself survives transient errors and is resumed on later calls.
+- [x] Hoist the current key index/value to the loop scope and restore the left value from the retained cache before resuming an existing equality cursor. Candidate replay classification now examines the exact value owned by the resumed cursor instead of an unavailable/zero local.
+- [x] Keep the existing key-extraction regression tests; no new test file added.
+- [x] Reconcile the TransformColumns mismatch: current main's lifecycle test expects 392 bytes after EOF (the normalized output row); the supplied failure expects 520 bytes, so that report is from a different test snapshot. Preserve current-main accounting rather than changing the assertion to match a stale checkout.
+- [ ] Run the two Join cache tests, canceled-producer retry coverage, and TransformColumns lifecycle test against a clean checkout of the latest main commit.
+- [ ] Run adjacent Join/TransformColumns lifecycle tests, Runtime tests, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 4/6 checkpoints complete (66.7%). The retry-state correction is committed; Go compilation, gofmt, and runtime verification remain outstanding in this GitHub-only session.
