@@ -8845,3 +8845,11 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] 根据下一次本地运行的 `reservations=[...]` 输出锁定残留 token 的真实 owner，并修复其释放/转移路径。
 - [ ] 执行三个精确回归、邻近所有权测试、gofmt 和全仓非 CI Go 测试；忽略 CI。
 - Status: 3/5 checkpoints complete (60%). 诊断现已保留 teardown 前 token 身份；尚未获得本地执行结果，未宣称根因已定位或测试通过。
+
+### P10-3369 — Make teardown diagnostics version- and owner-verifiable (2026-12-26)
+
+- [x] 核对用户贴出的错误格式与 main 上最新测试源码：错误缺少新增的 `reservations=` 字段，确认该次测试输出不能验证 P10-3368 的诊断结果。
+- [x] 将 token 快照改为同时记录清理前/清理后的余额（`before→after`），即使清理后归零也保留 token 标签。
+- [ ] 用户同步最新 main 后重跑三个精确用例，确认实际编译源码包含新诊断并取得 token 余额变化。
+- [ ] 根据真实 owner 结果修复生产代码，补充同模块回归测试并验证全仓 Go 测试（不参考 CI）。
+- Status: 2/4 checkpoints complete (50%). 本轮未改生产清理逻辑；未取得使用最新诊断代码的测试输出。
