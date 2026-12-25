@@ -830,10 +830,13 @@
 - [x] Investigate the Group aggregation callback tuple and convert its one-`Value` argument slot to the scoped helper; update the existing Group retry-budget assertions (120→96 bytes and 48→24 bytes).
 - [x] Consume the supplied full-suite failure log after that change: both Close regressions still report exactly 384 untracked bytes, so the Group callback tuple was not the cause of the composed-pipeline residual.
 - [x] Preserve the Group scoped-helper change as a separate correction to temporary argument accounting; do not claim it fixes the Close leak.
-- [x] Reintroduce a focused observer around the nested `group.CountRows(ctx)` call in the shared test aggregation helper; log the callback's before/after byte balance, row count, and error in all three composed Close regressions.
-- [ ] Use the new callback delta to determine whether nested CountRows creates the residual; if not, instrument the next operator boundary rather than changing accounting semantics speculatively.
+- [x] Add a CountRows callback-boundary observer to the shared test aggregation helper and enable it in the composed Close regressions.
+- [x] Consume the latest local output: both CountRows calls report `delta=0`, ruling out nested row consumption as the source of the residual.
+- [x] Compare callback completion with the final owner ledger: after the CountRows observer, the context gains a further 192 bytes before the first output row is returned in both fixtures.
+- [x] Add a synchronized, opt-in per-iterator Next budget observer and enable it in the three composed Close regressions; it reports iterator concrete type, owned/public path, and before/after byte balance.
+- [ ] Use the per-iterator deltas to identify the exact stage that contributes the remaining untracked bytes; do not broaden Close refunds or reset the context ledger.
 - [ ] Run the three focused Close regressions, the Group retry-budget regression, and local `go test ./...`; ignore CI.
-- Status: 8/11 checkpoints complete (72.7%). The latest supplied run confirms the Group-scoped tuple adjustment did not remove the 384-byte residual. CountRows boundary instrumentation is committed; root cause remains unproven pending the new local diagnostic output.
+- Status: 10/13 checkpoints complete (76.9%). CountRows is ruled out (zero delta); the residual is still 384 bytes. The next local run will attribute the additional charges to concrete iterator Next boundaries.
 
 #### P10-3467 investigation update — 2026-12-26
 
@@ -843,5 +846,7 @@
 - [x] Withdraw the CountRows discarded-row hypothesis; it did not explain the invariant 384-byte residual.
 - [x] Test the scoped Group aggregation argument adjustment against the supplied local run; the exact 384-byte residual persists, so this was not the Close root cause.
 - [x] Add a CountRows callback-boundary observer to the existing shared test helper and enable it in the composed Close regressions.
-- [ ] Attribute the residual from the new before/after CountRows delta; continue to the next operator boundary if the nested read is not responsible.
-- Status: 3/4 investigation checkpoints complete. No root cause is claimed yet; the latest run ruled out the Group argument slot as the source of the invariant 384-byte residual.
+- [x] Confirm from the supplied run that nested CountRows changes the owner byte balance by zero.
+- [x] Add synchronized per-iterator Next budget tracing to identify which operator boundary adds bytes after the aggregation callback.
+- [ ] Attribute and fix the exact charge owner from the next focused local run.
+- Status: 4/5 investigation checkpoints complete. CountRows and the Group callback tuple are ruled out as the 384-byte Close residual source; per-iterator tracing is ready for attribution.
