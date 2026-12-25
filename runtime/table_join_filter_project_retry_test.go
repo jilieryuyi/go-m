@@ -412,11 +412,14 @@ func TestJoinProjectFilterKeepsPredicateDependenciesLazy(t *testing.T) {
 	if payloadCalls[0] != 0 || payloadCalls[1] != 1 || payloadCalls[2] != 0 {
 		t.Fatalf("payload calls after output read=%v, want [0 1 0]", payloadCalls)
 	}
-	if predicateCalls != 3 {
-		t.Fatalf("predicate calls=%d, want 3 (one per joined row)", predicateCalls)
+	if predicateCalls != 2 {
+		t.Fatalf("predicate calls before first accepted row=%d, want 2 (stop at id=2)", predicateCalls)
 	}
 	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
 		t.Fatalf("EOF: ok=%t err=%v, want clean EOF", ok, err)
+	}
+	if predicateCalls != 3 {
+		t.Fatalf("predicate calls after EOF=%d, want 3 (one per joined row)", predicateCalls)
 	}
 	if source.nextCalls != 4 || source.closeCalls != 1 {
 		t.Fatalf("source Next/Close=%d/%d, want 4/1", source.nextCalls, source.closeCalls)
