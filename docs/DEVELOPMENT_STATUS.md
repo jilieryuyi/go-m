@@ -4864,3 +4864,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Current remote declaration counts: `runtime/table_join_stream_test.go`: 0; `runtime/table_join_reservation_close_retry_test.go`: 1.
 - Since the user's repeated compiler diagnostic still names the removed declaration at line 1208, the test run is likely using a worktree that has not incorporated the earlier main-branch commit(s), or a separate stale/generated copy. This is not proven without the user's local HEAD/worktree. Sync local `main` before rerunning; do not add another same-name test or rename the retained canonical test.
 - Go tests not executable in this GitHub editing session. CI ignored.
+
+
+## 2026-12-25 continuation — unused context import
+
+- Latest user compiler output reported `runtime/table_join_stream_test.go:4:2: "context" imported and not used`.
+- Re-inspected the complete current file: after removal of the duplicate test, there are no `context.` package-qualified references; other textual occurrences refer to ordinary identifiers/comments. Removed the stale import.
+- Fix commit: `96b28481635dcf66b422dbe38b70001f01c515da`.
+- Go compilation and tests were not run in this GitHub editing session. Please sync this commit before the next test run. CI ignored.
