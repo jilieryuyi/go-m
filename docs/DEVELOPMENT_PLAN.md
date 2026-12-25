@@ -977,3 +977,13 @@
 - [ ] Use the committed failure-only state snapshots from a synchronized local checkout to establish whether the Join's 112-byte token remains attached to the validator, is hidden behind the deferred adapter, or is detached prematurely.
 - [ ] Make the smallest proven production correction, then run the focused Join/Distinct/Group and TransformColumns regressions, adjacent lifecycle tests, and local full Go suite. Ignore CI.
 - Status: 3/6 checkpoints complete (50%). The immediate-interface ownership boundary is confirmed and the reservation-transfer traversal is not being mistaken for lifecycle forwarding; the deferred adapter implementation and the exact 112-byte state transition remain unverified. No speculative production change or test-pass claim.
+
+
+#### P10-3474 supplied state snapshot — public output-row ownership correction (2026-12-26)
+
+- [x] Analyze the synchronized failure snapshot: the Join child validator still owns its 112-byte published probe-row token after the first two deliberately failed refund attempts; its child source closes independently while the validator remains reachable with local tokens.
+- [x] Identify a separate test-contract mismatch in `TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently`: the test obtains the first Group output through public `iterator.Next(owner)`, which detaches the normalized public output-row charge to the caller, but then asserts that root Close refunds the entire owner balance to zero.
+- [x] Align the regression with its stated full-pipeline-refund invariant by obtaining the row through `invokeTableIteratorNextOwned(iterator, owner)`. This keeps the emitted row reservation iterator-owned so Close is responsible for refunding it. Add an explanatory comment; reuse the existing test file.
+- [ ] Run the focused Join/Distinct/Group retry test on exact current main and confirm the residual 112 bytes disappear after ledger repair, with exactly two leaf Close calls.
+- [ ] Run adjacent Join/Distinct/Group cleanup and transfer regressions, then local full `go test ./... -json -timeout=300s`. Ignore CI and record only local results.
+- Status: 3/6 checkpoints complete (50%). The failing assertion's public-vs-owned output-row mismatch is corrected in test source; runtime verification is pending. No production lifecycle behavior was changed in this pass.
