@@ -726,11 +726,12 @@ func TestJoinFilterProjectDistinctRepeatedEOFAndCloseAreStable(t *testing.T) {
 		}
 	}
 	reservations := p10802JoinDistinctReservationSnapshots(iterator)
+	ownersBeforeEOF := p10802JoinDistinctReservationOwners(iterator)
 	if _, ok, nextErr := iterator.Next(ctx); nextErr != nil || ok {
 		t.Fatalf("first EOF: ok=%t err=%v, want clean EOF", ok, nextErr)
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("context retained %d bytes at EOF, want 0; owners=%s reservations=%s", got, p10802JoinDistinctReservationOwners(iterator), p10802JoinDistinctReservationSnapshotBalances(reservations))
+		t.Fatalf("context retained %d bytes at EOF, want 0; ownersBeforeEOF=%s ownersAfterEOF=%s reservations=%s", got, ownersBeforeEOF, p10802JoinDistinctReservationOwners(iterator), p10802JoinDistinctReservationSnapshotBalances(reservations))
 	}
 	if source.nextCalls != 2 || source.closeCalls != 1 || predicateCalls != 1 {
 		t.Fatalf("at EOF: sourceNext=%d sourceClose=%d predicate=%d, want 2,1,1",
@@ -823,11 +824,12 @@ func TestJoinFilterProjectDistinctNextAfterExplicitCloseIsStableEOF(t *testing.T
 		t.Fatalf("before Close: sourceNext=%d predicate=%d, want 1/1", source.nextCalls, predicateCalls)
 	}
 	reservations := p10802JoinDistinctReservationSnapshots(iterator)
+	ownersBeforeClose := p10802JoinDistinctReservationOwners(iterator)
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("explicit Close: %v", err)
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("context retained %d bytes after explicit Close, want 0; owners=%s reservations=%s", got, p10802JoinDistinctReservationOwners(iterator), p10802JoinDistinctReservationSnapshotBalances(reservations))
+		t.Fatalf("context retained %d bytes after explicit Close, want 0; ownersBeforeClose=%s ownersAfterClose=%s reservations=%s", got, ownersBeforeClose, p10802JoinDistinctReservationOwners(iterator), p10802JoinDistinctReservationSnapshotBalances(reservations))
 	}
 	if source.closeCalls != 1 {
 		t.Fatalf("source Close calls=%d, want exactly one", source.closeCalls)
@@ -938,12 +940,13 @@ func TestJoinFilterProjectDistinctCachesExplicitCloseFailureForNextAndClose(t *t
 		t.Fatalf("first Next: ok=%t err=%v, want row", ok, nextErr)
 	}
 	reservations := p10802JoinDistinctReservationSnapshots(iterator)
+	ownersBeforeClose := p10802JoinDistinctReservationOwners(iterator)
 	closeErr := iterator.Close()
 	if !errors.Is(closeErr, errP10801SourceClose) {
 		t.Fatalf("Close error=%v, want source close error", closeErr)
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("context retained %d bytes after failed Close, want 0; owners=%s reservations=%s", got, p10802JoinDistinctReservationOwners(iterator), p10802JoinDistinctReservationSnapshotBalances(reservations))
+		t.Fatalf("context retained %d bytes after failed Close, want 0; ownersBeforeClose=%s ownersAfterClose=%s reservations=%s", got, ownersBeforeClose, p10802JoinDistinctReservationOwners(iterator), p10802JoinDistinctReservationSnapshotBalances(reservations))
 	}
 	if source.closeCalls != 1 || source.nextCalls != 1 {
 		t.Fatalf("after Close: source Next=%d Close=%d, want 1/1", source.nextCalls, source.closeCalls)
