@@ -1094,7 +1094,8 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 		// EOF probe cleanup failures are cleanup-only. Retry Close once for
 		// this call; a completed cleanup clears the transient diagnostic,
 		// while a historical cleanup error is replayed from closeErr.
-		if cleanupErr, ok := resultErr.(joinCleanupOnlyError); ok {
+		var cleanupErr joinCleanupOnlyError
+		if errors.As(resultErr, &cleanupErr) {
 			if closeErr := it.Close(); closeErr != nil {
 				resultErr = closeErr
 			} else {
@@ -1289,18 +1290,10 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 		}
 		ok, err := it.loadLeft(ctx)
 		if err != nil {
-			var cleanupErr joinCleanupOnlyError
-			if !errors.As(err, &cleanupErr) {
-				return Value{}, false, err
-			}
-			// EOF Close failed on the first attempt. Retry exactly once in this
-			// Next call through loadLeft's durable leftDone path. A still-pending
-			// child remains attached for explicit Close; a completed retry lets
-			// the normal right-tail/terminal path continue.
-			ok, err = it.loadLeft(ctx)
-			if err != nil {
-				return Value{}, false, err
-			}
+			// loadLeft already attempted the EOF child Close. The deferred
+			// cleanup-only handler below owns exactly one bounded retry; keeping
+			// this as a single return prevents a third attempt in the same Next.
+			return Value{}, false, err
 		}
 		if ok {
 			continue
