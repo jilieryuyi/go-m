@@ -8965,3 +8965,14 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] Run the three existing Join→Filter→Project→Distinct EOF/explicit-Close/failed-Close regressions and confirm context bytes reach zero.
 - [ ] Run adjacent fused callback/cancellation tests, gofmt, Runtime tests, and the full local Go suite; ignore CI.
 - Status: 5/7 checkpoints complete (71%). Production fix committed; local runtime verification pending.
+
+
+### P10-3381 — Verify fused callback fix is present in the failing worktree (2026-12-26)
+
+- [x] Re-read current-main `runtime/table_pipeline_fusion.go`: both callback sites in `filterProjectDistinctTableIterator` (Project→Filter→Distinct) and `filterThenProjectDistinctTableIterator` (Filter→Project→Distinct) call `invokeTableIteratorCallbackWithEntryScoped`.
+- [x] Re-read current-main `runtime/table_iterator.go`: scoped helper reserves one callback tuple and defers a matching byte refund around the panic-safe callback boundary.
+- [x] Confirm the user's reproduced `TestJoinFilterProjectDistinct...` builds the Filter→Project→Distinct order (`SelectRowsLazy` → `SelectColumnsLazy` → `DistinctLazy`), matching the second scoped call site.
+- [ ] Establish whether the failing local worktree contains current main commit `805b6ef20ee89a1b586efb59d8af428234b2ac73`; the unchanged 384-byte symptom is not enough to prove the source fix was exercised.
+- [ ] If HEAD matches, instrument existing retry test around predicate invocation to compare `BytesConsumed` before reservation, after scoped callback, after first output, and after Close; identify any additional callback/field charge before changing production code.
+- [ ] Rerun the three EOF/Close regressions and adjacent fused callback tests, then gofmt and full local Go suite; ignore CI.
+- Status: 3/6 checkpoints complete (50%). No additional production change until worktree identity and charge delta are confirmed.
