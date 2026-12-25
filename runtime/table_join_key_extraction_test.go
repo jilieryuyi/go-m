@@ -488,10 +488,15 @@ func BenchmarkWriteTableValueKeyComposite(b *testing.B) {
 
 type joinReplayCloseRetryIterator struct {
 	row        Value
+	delivered  bool
 	closeCalls int
 }
 
 func (it *joinReplayCloseRetryIterator) Next(*EvaluationContext) (Value, bool, error) {
+	if it.delivered {
+		return Value{}, false, nil
+	}
+	it.delivered = true
 	return it.row, true, nil
 }
 
