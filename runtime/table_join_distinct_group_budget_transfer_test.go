@@ -285,12 +285,20 @@ func TestJoinDistinctGroupCloseRetriesRefundAfterContextHandoff(t *testing.T) {
 	if !ok {
 		t.Fatalf("root iterator type=%T, want validatingTableIterator", iterator)
 	}
-	// The root cursor schema index intentionally remains with the context
-	// that created the public cursor. All nested retained ownership, including
-	// the second published row, has moved to receiver.
-	wantOrigin := reservationBytes(rootValidator.indexReservation)
-	if got := origin.BytesConsumed(); got != wantOrigin {
-		t.Fatalf("origin context after handoff=%d, want root cursor index %d", got, wantOrigin)
+	// Releasing the first owned row also releases the root validator's
+	// transient schema-index cache. The second Next rebuilds that cache under
+	// receiver, so the origin owns no bytes and receiver owns both the new
+	// root index and the second published row.
+	if rootValidator.indexReservation == nil || rootValidator.indexReservation.Context() != receiver {
+		t.Fatalf("root cursor index owner=%p, want receiving context %p",
+			rootValidator.indexReservation.Context(), receiver)
+	}
+	if got := origin.BytesConsumed(); got != 0 {
+		t.Fatalf("origin context after handoff=%d, want 0 after owned-row cache release", got)
+	}
+	wantReceiver := reservationBytes(rootValidator.indexReservation) + reservationBytes(rootValidator.publishedRowReservation)
+	if got := receiver.BytesConsumed(); got != wantReceiver {
+		t.Fatalf("receiver context after handoff=%d, want root index plus published row %d", got, wantReceiver)
 	}
 
 	// The receiving context now owns the retained reservations. Simulate a
