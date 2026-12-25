@@ -1,3 +1,11 @@
+### P10-3321 RightOuter tail matched-row skip and retry between emissions (2026-12-25)
+
+- [x] Reconcile the reported matched-row/tail retry scenario with current `main`: the existing RightOuter tail regression already covers an unmatched row, a matched build row, and a later unmatched row; keep this coverage in `runtime/table_join_right_outer_tail_retry_test.go`.
+- [x] Strengthen `TestStreamRightOuterTailBudgetRetryAfterMatchedRows` to emit the first unmatched row, skip the intervening matched row, then fail the next unmatched-row output reservation. Assert the committed tail cursor remains at the second unmatched row, the rejected context retains zero bytes, and a healthy context emits the final row exactly once.
+- [x] Clarify that lazy payload cancellation occurs on field demand after row publication, not during `Next` construction.
+- [ ] Run the two RightOuter tail retry tests and adjacent RightOuter/FullOuter tail, output reservation, cancellation, and Close-cleanup tests on exact main; then run Runtime and `go test ./... -json -timeout=300s`. Ignore CI results.
+- Status: 3/4 checkpoints complete (75%); test coverage and plan/status updates are committed, but gofmt and Go execution are unavailable through the GitHub editing interface. No test pass is claimed.
+
 ### P10-3262 用户测试日志与 main 测试源码版本不一致 (2026-12-25)
 
 - [x] 对照用户报告的 `NestedJoin retained bytes = 875; want 1019` 与当前 main 的 `runtime/table_nested_join_initialization_retry_test.go`：main 已将 expected outer table 构造改为 `newTableWithContext(..., expectedContext, "matches")`，与生产 `NestedJoin` 的 deferred validation 边界一致；用户日志中的 1019 是未包含该修正的旧 expected 构造结果。
