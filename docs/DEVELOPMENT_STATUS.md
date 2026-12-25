@@ -5225,3 +5225,14 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Switched both fused Project→Filter→Distinct and Filter→Project→Distinct predicate call sites in runtime/table_pipeline_fusion.go to the scoped helper. Existing regression tests are reused; no new test file.
 - Commits: 96fcdc4c (scoped callback helper), 6572cff (fused call sites). No Go tests or gofmt executed through the GitHub editing interface; CI ignored. Await local rerun before marking the leak fixed.
 - P10-3380: 5/7 (71%); source correction committed, local verification pending.
+
+
+## 2026-12-26 — P10-3381 verify unchanged 384-byte regression
+
+- Latest user run still reports 384 bytes for all three Join→Filter→Project→Distinct EOF/Close tests.
+- Current-main source was re-read: both fused predicate call sites are scoped (`runtime/table_pipeline_fusion.go` lines 240 and 483). The failing test explicitly constructs `SelectRowsLazy` → `SelectColumnsLazy` → `DistinctLazy`, so it should exercise the Filter→Project→Distinct scoped call site.
+- `invokeTableIteratorCallbackWithEntryScoped` is present in `runtime/table_iterator.go`; it reserves one callback argument tuple and defers `releaseBytes(unsafe.Sizeof(Value{}))` while delegating to the existing precharged callback path.
+- The unchanged 384-byte result may mean the local test worktree did not include current main, or that another untracked charge remains even with the scoped call. The log does not include `git rev-parse HEAD`, so these explanations cannot yet be distinguished. Do not claim the fix worked or make a second speculative refund change.
+- Next diagnostic: require local HEAD to be printed and compared with `805b6ef20ee89a1b586efb59d8af428234b2ac73`. If it matches, add temporary stage-by-stage byte deltas to the existing test and trace the exact remaining charge. No new test file.
+- No Go tests/gofmt executed here; CI ignored.
+- P10-3381: 3/6 (50%).
