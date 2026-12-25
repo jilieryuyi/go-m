@@ -437,7 +437,7 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 		// intentionally evaluated independently for each candidate, so retain
 		// them only while this candidate's equality cursor is suspended.
 		if keyIndex >= 0 && keyIndex < len(it.fallbackLeftKeyValueReady) &&
-			joinProbeKeyRequiresCandidateReplay(leftValue) {
+			joinProbeKeyRequiresCandidateReplay(it.fallbackLeftKeyValues[keyIndex]) {
 			it.fallbackLeftKeyValues[keyIndex] = Value{}
 			it.fallbackLeftKeyValueReady[keyIndex] = false
 		}
