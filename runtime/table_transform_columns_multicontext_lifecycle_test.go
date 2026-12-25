@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"fmt"
 	"errors"
 	"testing"
 )
@@ -134,7 +135,20 @@ func TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches(t *te
 	const validatorSchemaIndexBytes int64 = 2 * 64
 	const retainedValidatorSchemaIndexes int64 = 2 * validatorSchemaIndexBytes
 	if got := retryOwner.BytesConsumed(); got != normalizedOutputRowBytes+retainedValidatorSchemaIndexes {
-		t.Fatalf("retry context retains %d bytes, want output row plus both validator schema indexes %d", got, normalizedOutputRowBytes+retainedValidatorSchemaIndexes)
+		outerIndexBytes := reservationBytes(validating.indexReservation)
+		sourceIndexBytes, sourcePublishedBytes := int64(0), int64(0)
+		sourceChildType := "<not a validating iterator>"
+		if sourceValidator, sourceOK := transform.inner.(*validatingTableIterator); sourceOK {
+			sourceIndexBytes = reservationBytes(sourceValidator.indexReservation)
+			sourcePublishedBytes = reservationBytes(sourceValidator.publishedRowReservation)
+			sourceChildType = fmt.Sprintf("%T", sourceValidator.inner)
+		}
+		workingSetBytes := int64(0)
+		if transform.workingSet != nil { workingSetBytes = reservationBytes(transform.workingSet.reservation) }
+		t.Fatalf("retry context retains %d bytes, want output row plus both validator schema indexes %d; owner snapshot: outer-index=%d source-index=%d source-published-row=%d source-child=%s working-set=%d pending-result=%d canceled-context=%d",
+			got, normalizedOutputRowBytes+retainedValidatorSchemaIndexes, outerIndexBytes, sourceIndexBytes,
+			sourcePublishedBytes, sourceChildType, workingSetBytes,
+			reservationBytes(transform.pendingResultReservation), canceledOwner.BytesConsumed())
 	}
 
 	finalOwner := NewEvaluationContextWithLimits(nil, 100, 4096)
