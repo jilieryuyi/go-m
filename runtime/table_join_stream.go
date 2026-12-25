@@ -309,6 +309,7 @@ func joinProbeKeyRequiresCandidateReplay(value Value) bool {
 	}
 	return false
 }
+
 // compareFallbackCandidate compares one composite-key candidate while
 // retaining the structural equality cursor across transient failures.
 
