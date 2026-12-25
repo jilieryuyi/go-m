@@ -665,3 +665,11 @@
 - [x] Keep the refund diagnostic alongside nested child Close and retained-reservation diagnostics.
 - [ ] Run the three Join → Distinct → Group regressions and adjacent Group/Distinct/Join lifecycle tests, Runtime and full Go suites. Go execution unavailable in this GitHub-only session; ignore CI.
 - Status: 3/4 checkpoints complete (75%); production fix committed, runtime verification pending.
+
+### P10-3452 — Let Group child Close own its published-row refund exactly once (2026-12-26)
+
+- [x] Remove the separate Group-level published-row refund attempt immediately before child Close; the child Close already owns that row and its schema/index reservations.
+- [x] Preserve the candidate source-row checkpoint while child cleanup remains pending; clear it only after child cleanup completes or the child is detached with a completed diagnostic.
+- [x] Keep child Close diagnostics in the Group aggregate without duplicating the same refund attempt in one Close demand.
+- [ ] Re-run the three reported Join → Distinct → Group regressions and adjacent lifecycle tests, Runtime and full Go suites. Go execution unavailable in this GitHub-only session; ignore CI.
+- Status: 3/4 checkpoints complete (75%); production change committed, runtime verification pending.

@@ -987,13 +987,13 @@ func (it *localGroupStreamingIterator) Close() error {
 		it.stats = nil
 		it.nodeID = ""
 	}
-	var sourceRowReleaseErr error
-	if it.candidateSourceRowPendingRelease {
-		sourceRowReleaseErr = releaseOwnedTableIteratorRow(it.inner)
-		if sourceRowReleaseErr == nil {
-			it.candidateSourceRowPendingRelease = false
-		}
-	}
+	// Do not release the candidate's published source row separately here.
+	// The child Close owns that row reservation and also releases its local
+	// schema/index reservations. Calling releaseOwnedTableIteratorRow first
+	// duplicates the same refund attempt immediately before child Close; a
+	// failed first attempt then produces duplicate errors and can obscure the
+	// child's terminal Close diagnostic. Keep the checkpoint while the child
+	// remains attached, and clear it only when child cleanup is complete.
 	var reservationCleanupErr error
 	if it.retainedReservation != nil {
 		if err := it.retainedReservation.Release(); err == nil {
@@ -1011,6 +1011,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	if it.inner != nil {
 		if err := invokeTableIteratorClose(it.inner); err == nil {
 			it.inner = nil
+			it.candidateSourceRowPendingRelease = false
 		} else {
 			pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, err)
 			if pending {
@@ -1018,9 +1019,12 @@ func (it *localGroupStreamingIterator) Close() error {
 			} else {
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, joinTableIteratorCloseErrors(err, stateErr))
 				it.inner = nil
+				it.candidateSourceRowPendingRelease = false
 			}
 		}
+	} else {
+		it.candidateSourceRowPendingRelease = false
 	}
 	it.pendingChildErr = childCleanupErr
-	return errors.Join(it.closeErr, equalityCleanupErr, childCleanupErr, sourceRowReleaseErr, reservationCleanupErr)
+	return errors.Join(it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
 }
