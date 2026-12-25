@@ -1123,3 +1123,11 @@
 - [x] Add `TestReleaseTableIteratorCallbackReservationsRetainsOnlyFailedTokens` to the existing `runtime/table_distinct_cleanup_test.go`. The test gives two callback tokens separate owners, injects a ledger deficit into only the second owner, verifies the first refund commits exactly once, verifies only the failed token remains (including a cleared backing-array tail), then repairs the ledger and drains the remaining token.
 - [ ] Run `gofmt -w runtime/table_distinct_cleanup_test.go`, the focused test, adjacent Distinct cleanup tests, and the local full `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: 2/3 checkpoints complete (66.7%). Focused regression source is committed; local formatting and runtime verification remain outstanding because this session cannot resolve GitHub for a checkout. No test pass is claimed.
+
+#### P10-3485 — Distinguish caller-owned output charges from iterator-retained cleanup (2026-12-26)
+
+- [x] Trace the 112-byte residual in `TestJoinDistinctGroupTransfersRetainedBudgetTransactionally`: it is one normalized public output row's detached charge, not an unreachable iterator reservation. Two returned group rows explain the 224-byte residual in the Filter/Group resume test.
+- [x] Confirm `validatingTableIterator.next(..., owned=false)` deliberately detaches a published row reservation to the caller; Close must not refund memory that has escaped the public iterator boundary.
+- [x] Correct both regression tests to use `invokeTableIteratorNextOwned` and explicitly call `releaseOwnedTableIteratorRow` after inspecting each row. This makes their zero-balance assertion measure iterator-owned cleanup rather than incorrectly requiring public caller-owned output charges to disappear.
+- [ ] Run the two focused tests, adjacent Join/Distinct/Group transfer and cancellation tests, and the local full Runtime suite. CI ignored.
+- Status: 3/4 checkpoints complete (75%); ownership semantics and test correction are committed, runtime verification pending.
