@@ -3828,3 +3828,11 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - The other two reported expectations are stale relative to current main: probe cleanup expects 1/1 then 2/1 (not 1/0), and Group root index is rebuilt under receiver with origin returning to zero (not origin retaining 128 bytes). No changes needed for those two current-main assertions.
 - Commit: `1c69f1c9`; plan commit: `ab083002`. Production code unchanged; no new test file.
 - Not run: gofmt, targeted Go tests, Runtime suite, or repository-wide tests. The update is source-reviewed only and awaits a synchronized local checkout. CI ignored.
+
+
+## 2026-12-26 — P10-3497 Cancel probe fixture compile fix
+
+- Fixed the reported Runtime test-package compile error in `runtime/table_join_cancel_close_retry_test.go`: `p8211CancelProbeIterator.Close` returned `it.closeErr`, but the fixture struct omitted that field.
+- Added `closeErr error` to the fixture. Its zero value is nil, preserving existing test behavior while making the Close implementation compile and allowing future explicit close-error cases.
+- Commits: `fbf71904` (fixture), `8029cbb2` (plan). No production code changed; no new test file.
+- Not run: gofmt, Go tests, Runtime suite, or repository-wide tests. This is source-level correction only; synchronize local main and rerun. CI ignored.
