@@ -868,3 +868,15 @@
 - [ ] Run adjacent `TestJoinDistinctGroupCloseRetriesRefundAfterContextHandoff`, `TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently`, and the grouped Close retry regressions in the same existing Runtime test files.
 - [ ] If the transfer regression still fails, add minimal stage/token-owner diagnostics to `runtime/table_join_distinct_group_budget_transfer_test.go`; identify the exact owner and transfer stage before changing production code. Then run the focused Join/Distinct/Group tests and full local `go test ./...`.
 - Status: 5/8 checkpoints complete (62.5%). The current-main source path and existing regression contract are statically audited; no production change is made in this pass. Exact-HEAD Go execution remains pending, and CI results are ignored.
+
+
+### P10-3469 — Transfer completed Join cleanup reservations and trace remaining 112-byte owner (2026-12-26)
+
+- [x] Incorporate the supplied exact local failures: 112 bytes remain in the first context after transactional handoff + Close; 240 bytes remain in the origin context immediately after the second Next handoff; 112 bytes remain after repaired Close in the leaf-close/refund retry case.
+- [x] Re-read current main's transferTableIteratorRetainedReservations and streamJoinIterator lifecycle. Confirm the subtree walker skipped every Join reservation once leftDone became true, even though streamJoinIterator.Close still owned and had to refund the build snapshot, hash index, and match-tracking reservations.
+- [x] Remove the !leftDone && hasPendingProbeWork() gate from the parent-driven subtree walker. It now transfers every non-nil Join reservation, including completed build/index state that remains live until Close. Keep the Join's own direct Next policy unchanged; this change applies to an explicit outer subtree handoff.
+- [x] Add reservation-owner snapshots to the existing runtime/table_join_distinct_group_budget_transfer_test.go for the three failing tests. Logs enumerate validator, Group, Distinct, and Join tokens with their owning EvaluationContext before/after handoff and each Close retry. No new test file.
+- [ ] Run the three supplied failing tests locally and inspect whether the 112/240-byte owner tokens now move/refund as expected; use the emitted iterator path to identify any remaining orphan.
+- [ ] Run adjacent Join/Distinct/Group cleanup and transfer tests in the existing Runtime test files; then run go test ./... -count=1 -timeout=300s.
+- [ ] If a 112-byte token remains after same-context Close recovery, fix the exact owner identified by the snapshot rather than changing expected balances; run gofmt, focused tests, full tests, race, and vet as available.
+- Status: 4/7 checkpoints complete (57.1%). The known leftDone subtree-transfer omission is fixed in source; the remaining 112-byte Close owner is instrumented but not yet identified by a fresh local run. CI ignored.
