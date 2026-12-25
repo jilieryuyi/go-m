@@ -907,13 +907,8 @@ func (it *streamJoinIterator) nextOwned(ctx *EvaluationContext) (Value, bool, er
 }
 
 func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Value, ok bool, resultErr error) {
-	// A public output remains charged only while it is the current row. A
-	// subsequent Next (public or owned) ends that row's iterator-owned lifetime.
-	if it.returnedOutputReservation != nil {
-		if err := releaseJoinReservation(&it.returnedOutputReservation, "join returned output reservation release"); err != nil {
-			return Value{}, false, err
-		}
-	}
+	// Public output reservations are detached at publication; any returned
+	// output token here is legacy diagnostic state and is not normally set.
 	if it.publishedOutputReservation != nil {
 		return Value{}, false, fmt.Errorf("previous owned Join output reservation was not released")
 	}
@@ -1334,7 +1329,9 @@ func (it *streamJoinIterator) commitOutputReservation(owned bool) {
 	if owned {
 		it.publishedOutputReservation = it.outputReservation
 	} else {
-		it.returnedOutputReservation = it.outputReservation
+		// A public Next caller owns the emitted row after publication. Detach
+		// the charge so later EOF/Close cleanup cannot refund caller memory.
+		it.outputReservation.Detach()
 	}
 	it.outputReservation = nil
 }
