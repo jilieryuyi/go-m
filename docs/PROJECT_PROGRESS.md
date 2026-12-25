@@ -3776,6 +3776,7 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Audited the context-handoff Close retry path: the public root schema index stays with its origin context, nested reservations move to the receiver, and Join retains the child handle if an owned-row refund fails after child cleanup. Existing regression coverage repairs the ledger and checks both contexts return to zero without replaying completed leaf Close. Static review only; local Go tests remain unexecuted.
 
 ## 2026-12-26 — Stream Join output laziness regression
+- Improved the cross-context Close retry regression's failure evidence: both Close attempts now log their errors, origin/receiver byte balances, and leaf Close counts. Commit `8b32030`; tests not run locally.
 - Follow-up static audit confirms the retry handles remain reachable across the independent child-close / owned-row-refund failure path. No production change made without a complete failing assertion; local Go tests remain pending.
 
 - Updated the existing suspended-fallback Join test to reflect the current lazy output contract: Join assembles/publishes lazy payload fields without forcing their thunks; payload evaluation is deferred to consumers. The test checks no eager callback, no leftover provisional output token, and single source Close.
