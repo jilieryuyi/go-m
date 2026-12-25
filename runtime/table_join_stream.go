@@ -912,6 +912,7 @@ func (it *streamJoinIterator) transferRetainedReservations(context *EvaluationCo
 		it.outputReservation,
 	}
 	return transferRetainedReservations(reservations, context)
+}
 
 func (it *streamJoinIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
 	return it.next(ctx, false)
