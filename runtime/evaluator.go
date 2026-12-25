@@ -1000,7 +1000,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				if err := context.consumeRows(1); err != nil {
 					return false, err
 				}
-				value, err := pair.left.ListItem(context, pair.index)
+				value, err := pair.left.listItemWithContextCommitCallbackResult(context, pair.index)
 				if errors.Is(err, ErrListIndexOutOfRange) && pair.dynamic {
 					pair.leftDone = true
 				} else if err != nil {
@@ -1013,7 +1013,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				if err := context.consumeRows(1); err != nil {
 					return false, err
 				}
-				value, err := pair.right.ListItem(context, pair.index)
+				value, err := pair.right.listItemWithContextCommitCallbackResult(context, pair.index)
 				if errors.Is(err, ErrListIndexOutOfRange) && pair.dynamic {
 					pair.rightDone = true
 				} else if err != nil {
