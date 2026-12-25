@@ -1310,9 +1310,9 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 		}
 		ok, err := it.loadLeft(ctx)
 		if err != nil {
-			// loadLeft already attempted the EOF child Close. The deferred
-			// cleanup-only handler below owns exactly one bounded retry; keeping
-			// this as a single return prevents a third attempt in the same Next.
+			// loadLeft already attempted the EOF child Close. Preserve that
+			// attempt-local diagnostic; a later Next or explicit Close owns
+			// the retry, never a second attempt in this same call.
 			return Value{}, false, err
 		}
 		if ok {
