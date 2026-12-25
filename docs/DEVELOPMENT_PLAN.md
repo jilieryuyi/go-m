@@ -21,6 +21,14 @@ Follow-up to repeated compiler report (2026-12-26):
 - [ ] Run the three focused tests locally and use the emitted owner breakdown to patch only the proven leaked token; then run adjacent lifecycle tests.
 - Status: 3/4 checkpoints complete (75%); diagnostics committed; root owner and runtime verification pending.
 
+
+Follow-up static ownership audit (2026-12-26):
+- Re-fetch current `runtime/table_pipeline_fusion.go` and confirm the reported physical path is `filterThenProjectDistinctTableIterator`; its Close path closes the upstream child, releases Filter callback argument reservations, and calls `it.distinct.releaseState()`.
+- Re-fetch `runtime/table_join_stream.go` and confirm Join Close retries cleanup for materialized-right, fallback-key, provisional output, published output, returned output, index, match-tracking, and pending equality reservations.
+- Re-fetch `runtime/table_iterator.go` and confirm validating Close releases published/pending row reservations and schema-index reservations before/while closing its child.
+- No concrete missing release was proven by this static pass. The 384-byte root owner remains unresolved; do not change production cleanup based only on the aggregate byte balance.
+- Required next evidence: execute the three existing EOF / explicit-Close / failed-Close regressions locally and capture the complete `ownersBefore...`, `ownersAfter...`, and reservation-snapshot breakdown already emitted by the tests. Use that exact owner/token to make the next production change.
+
 ### P10-3367 — Forward retry checkpoints through deferred Table iterators (2026-12-26)
 
 - [x] Audit lazy/deferred iterator wrapping and identify that `deferredTableIterator` forwarded `Next` but did not forward retryability from an opened child.
