@@ -247,8 +247,9 @@ type streamJoinIterator struct {
 	stats           *TableExecutionStats
 	nodeID          string
 	// outputReservation owns the provisional charge for one unpublished row.
-	outputReservation  *retainedByteReservation
-	resourceCleanupErr error
+	outputReservation         *retainedByteReservation
+	publishedOutputReservation *retainedByteReservation
+	resourceCleanupErr         error
 	// Keep a fully constructed output row until the candidate cursor and
 	// match bitmap can be committed under a live consumer context.
 	pendingOutput    Value
@@ -893,7 +894,18 @@ func (it *streamJoinIterator) outputFieldCount() int {
 	return len(it.leftColumns) + it.outputRightColumnCount()
 }
 
-func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool, resultErr error) {
+func (it *streamJoinIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
+	return it.next(ctx, false)
+}
+
+func (it *streamJoinIterator) nextOwned(ctx *EvaluationContext) (Value, bool, error) {
+	return it.next(ctx, true)
+}
+
+func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Value, ok bool, resultErr error) {
+	if it.publishedOutputReservation != nil {
+		return Value{}, false, fmt.Errorf("previous owned Join output reservation was not released")
+	}
 	if ctx == nil {
 		ctx = NewEvaluationContext()
 	}
@@ -1054,7 +1066,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 					it.hasPendingOutput = false
 					it.candidateIndex++
 					it.resetPendingEquality()
-					it.commitOutputReservation()
+					it.commitOutputReservation(owned)
 					it.matched = true
 					if it.trackRight {
 						it.rightMatched[ri] = true
@@ -1106,7 +1118,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 			}
 			if !matched && it.kind == JoinKindLeftAnti {
 				it.haveLeft = false
-				it.commitOutputReservation()
+				it.commitOutputReservation(owned)
 				if it.stats != nil {
 					it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{UnmatchedLeft: 1, RowsOut: 1, RowsOutObserved: true})
 				}
@@ -1131,7 +1143,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				it.pendingOutput = Value{}
 				it.hasPendingOutput = false
 				it.haveLeft = false
-				it.commitOutputReservation()
+				it.commitOutputReservation(owned)
 				if it.stats != nil {
 					it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{UnmatchedLeft: 1})
 				}
@@ -1198,7 +1210,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				}
 				row := it.rightRows.rows[i]
 				it.commitRightTailRow(i)
-				it.commitOutputReservation()
+				it.commitOutputReservation(owned)
 				if it.stats != nil {
 					it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{RowsOut: 1, RowsOutObserved: true})
 				}
@@ -1217,7 +1229,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				}
 				row := it.rightRows.rows[i]
 				it.commitRightTailRow(i)
-				it.commitOutputReservation()
+				it.commitOutputReservation(owned)
 				if it.stats != nil {
 					it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{UnmatchedRight: 1})
 				}
@@ -1244,7 +1256,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 			it.pendingOutput = Value{}
 			it.hasPendingOutput = false
 			it.commitRightTailRow(i)
-			it.commitOutputReservation()
+			it.commitOutputReservation(owned)
 			if it.stats != nil {
 				it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{UnmatchedRight: 1})
 			}
@@ -1304,11 +1316,23 @@ func (it *streamJoinIterator) reserveOutput(ctx *EvaluationContext, fieldCount i
 // commitOutputReservation transfers the successful output charge to the
 // emitted record. The context remains charged, but the iterator relinquishes
 // ownership so Close cannot refund memory now owned by the caller.
-func (it *streamJoinIterator) commitOutputReservation() {
-	if it.outputReservation != nil {
-		it.outputReservation.Detach()
-		it.outputReservation = nil
+func (it *streamJoinIterator) commitOutputReservation(owned bool) {
+	if it.outputReservation == nil {
+		return
 	}
+	if owned {
+		it.publishedOutputReservation = it.outputReservation
+	} else {
+		it.outputReservation.Detach()
+	}
+	it.outputReservation = nil
+}
+
+// releasePublishedRowReservation returns the Join output charge when a parent
+// consumes the emitted row as temporary input rather than publishing it to a
+// caller. The token remains attached until this explicit ownership handoff.
+func (it *streamJoinIterator) releasePublishedRowReservation() error {
+	return releaseJoinReservation(&it.publishedOutputReservation, "join published output reservation release")
 }
 
 // releaseOutputReservation refunds a provisional charge for an output row
@@ -1663,6 +1687,7 @@ func (it *streamJoinIterator) tableIteratorCleanupPending() bool {
 		it.materializedRightReservation != nil ||
 		it.fallbackLeftKeyValuesReservation != nil ||
 		it.outputReservation != nil ||
+		it.publishedOutputReservation != nil ||
 		it.indexReservation != nil ||
 		it.matchTrackingReservation != nil ||
 		(it.pendingEquality != nil && it.pendingEquality.hasPendingCleanup())
@@ -1726,6 +1751,7 @@ func (it *streamJoinIterator) Close() error {
 		equalityAttemptErr,
 		it.clearFallbackLeftKeyValues(),
 		it.releaseOutputReservation(),
+		releaseJoinReservation(&it.publishedOutputReservation, "join published output reservation release"),
 		releaseJoinReservation(&it.indexReservation, "join hash index reservation release"),
 		releaseJoinReservation(&it.matchTrackingReservation, "join match tracking reservation release"),
 	)
