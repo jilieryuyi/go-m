@@ -1,3 +1,12 @@
+### P10-3363 — Propagate owned-row lifecycle through Project→Distinct fusion (2026-12-26)
+
+- [x] Reconcile all three reported 592-byte failures against exact current `main`: EOF, explicit Close, and failed Close all leave the same residual in the caller context.
+- [x] Trace the lost ownership to `projectDistinctTableIterator.Next`, which acquires its child with ordinary `invokeTableIteratorNext` rather than the owned-row protocol. The child's published-row reservation is therefore detached into the caller context and is no longer reachable by child Close.
+- [ ] Add owned acquisition/publication/release handling to the fused Project→Distinct iterator in the existing `runtime/table_iterator.go`; preserve ownership through retryable projection and comparer errors.
+- [ ] Add or extend regressions in the existing Join/Filter/Project/Distinct retry test file, covering EOF, explicit Close, failed Close, and owned-parent handoff.
+- [ ] Run the three supplied regressions and adjacent Project/Distinct/Join lifecycle tests locally; then run the full suite. Ignore CI results.
+- Status: 2/5 checkpoints complete (40%); common ownership-loss boundary identified; implementation and local verification pending.
+
 ### P10-3361 follow-up — Materialize source-row ownership (verification pending)
 
 - [x] Change `materializeWithReservationAndStats` to acquire child rows through `invokeTableIteratorNextOwned`.
@@ -41,10 +50,11 @@
 - [x] Re-fetch the three failing regression cases and confirm all report the same 592-byte balance at EOF, explicit Close, and failed Close.
 - [x] Trace the composed operators: Join is a `streamJoinIterator`; Filter→Project is fused as `filterProjectTableIterator`; Project→Distinct may use `projectDistinctTableIterator` or the ordinary Distinct iterator.
 - [x] Audit terminal cleanup paths: `distinctTableIterator.releaseState`, `projectDistinctTableIterator.Close`, `streamJoinIterator.Close`, and `validatingTableIterator.Close` all have explicit reservation cleanup paths. The 592-byte owner is not yet proven, so no speculative production edit was made.
-- [ ] Establish which concrete reservation token owns the remaining 592 bytes in each failing path (Join build/index, probe row, Distinct state, or normalized/published row).
-- [ ] Add a focused regression to the existing Join/Distinct retry test file and make the smallest owner-specific cleanup fix.
+- [x] Identify the common owner boundary: `projectDistinctTableIterator.Next` consumes its child with ordinary `invokeTableIteratorNext`, so a child published-row reservation is detached into the caller context instead of remaining attached to the child for terminal cleanup.
+- [ ] Implement owned-row propagation in `projectDistinctTableIterator` (same existing `runtime/table_iterator.go` module), retaining the source reservation across transient projection/comparer retries and releasing it after the projected decision unless the caller explicitly requests owned output.
+- [ ] Extend the existing `runtime/table_join_filter_project_distinct_retry_test.go` with a focused ownership regression if current assertions do not cover the wrapper boundary; do not create a new test file.
 - [ ] Run the three reported tests and adjacent Join/Distinct lifecycle tests locally.
-- Status: 3/6 checkpoints complete (50%); investigation only; Go execution/gofmt validation pending.
+- Status: 4/6 checkpoints complete (67%); 592-byte owner boundary identified by static call-path analysis; production correction and local Go verification remain pending.
 
 ### P10-3360 — Reopen Project→Filter owned-row handoff after repeated reservation failures
 
