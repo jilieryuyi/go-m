@@ -8,6 +8,14 @@ import (
 )
 
 
+func tableIteratorHasPendingCleanupForDiagnostic(iterator TableRowIterator) bool {
+	if iterator == nil {
+		return false
+	}
+	pending, _ := tableIteratorCleanupPendingSafely(iterator)
+	return pending
+}
+
 // joinDistinctGroupReservationSnapshot reports every still-reachable retained
 // reservation in the composed iterator after Close. It is intentionally kept
 // beside the grouped lifecycle regressions so a ledger mismatch identifies
@@ -24,18 +32,22 @@ func joinDistinctGroupReservationSnapshot(iterator TableRowIterator, owner *Eval
 	visit = func(current TableRowIterator) {
 		switch it := current.(type) {
 		case *validatingTableIterator:
+			entries = append(entries, fmt.Sprintf("validate(closed=%t, child=%T, child-pending=%t)", it.closed, it.inner, it.inner != nil && tableIteratorHasPendingCleanupForDiagnostic(it.inner)))
 			add("validate", "index", it.indexReservation)
 			add("validate", "pending-row", it.pendingRowReservation)
 			add("validate", "published-row", it.publishedRowReservation)
 			add("validate", "returned-row", it.returnedRowReservation)
 			visit(it.inner)
 		case *localGroupStreamingIterator:
+			entries = append(entries, fmt.Sprintf("group(closed=%t, child=%T, source-row-pending=%t)", it.closed, it.inner, it.candidateSourceRowPendingRelease))
 			add("group", "retained", it.retainedReservation)
 			visit(it.inner)
 		case *projectDistinctTableIterator:
+			entries = append(entries, fmt.Sprintf("distinct(closed=%t, child=%T, pending-source-row=%t, published-source-row=%t)", it.closed, it.inner, it.pendingSourceRowOwned, it.publishedRowOwned))
 			add("distinct", "index", it.distinct.resourceReservation)
 			visit(it.inner)
 		case *streamJoinIterator:
+			entries = append(entries, fmt.Sprintf("join(closed=%t, child=%T, left-row-owned=%t)", it.closed, it.left, it.leftRowOwned))
 			add("join", "build", it.materializedRightReservation)
 			add("join", "fallback-key", it.fallbackLeftKeyValuesReservation)
 			add("join", "output", it.outputReservation)
