@@ -8251,3 +8251,20 @@
 - [ ] 本地运行 pending-output transfer、output reservation retry、FullOuter/RightOuter tail budget retry 及相邻取消测试。
 - [ ] 执行 Join runtime 与全仓非 CI Go 测试，检查 gofmt。
 - Status: 4/6 checkpoints complete (67%). 静态状态机审查未发现游标提前推进或 pending output 丢失的缺陷；既有专项已覆盖关键失败/重试分支。运行时验证仍待本地 Go 环境执行。CI 忽略。
+
+
+### P10-3318 — NestedJoin 行 schema 与 Join EOF 断言修正（2026-12-25）
+
+- [x] 修正 NestedJoin：LeftOuter/FullOuter 的未匹配左行使用空 nested table，不合成 nested row 的 NULL 字段；嵌套表行 schema 保留右输入列原始 nullability/Optional 元数据。
+- [x] 修正 nullableJoinColumns：当旧式 TableColumn 只有 TypeName 时，只更新 nullable 后缀，不凭空创建 semantic.Type；显式 Type 仍按结构化类型处理。
+- [x] 修正 StreamJoin lazy-output 测试的 EOF 计数：一行数据需要一次数据读取和一次额外 Next 调用确认 EOF，counting iterator 对两次调用都会计数；断言从 1 调整为 2，不代表重复读取/输出数据行。
+- [x] 复用既有 `runtime/table_join_schema_metadata_test.go`、`runtime/table_join_stream_test.go`，没有新增测试文件。
+- [ ] 在 Go 环境运行 3 个精确失败用例及 Join/NestedJoin schema 邻近回归。
+- [ ] 运行 Join runtime 与全仓非 CI Go 测试，执行 gofmt。
+- Status: 3/5 checkpoints complete (60%). 三处日志对应问题已按语义修正并提交；本环境未执行 Go 测试/gofmt，运行时验收待本地执行。CI 忽略。
+
+建议验证：
+```bash
+go test -count=1 -run='^(TestNestedJoinPropagatesNestedTableRowSchema|TestNullableJoinColumnsPreservesLegacyTypeNames|TestStreamJoinOutputFieldFailureRetriesSameCandidate)$' -v -parallel=1 -timeout=1m ./runtime
+go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
+```
