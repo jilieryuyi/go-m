@@ -3818,3 +3818,13 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Commits: `2d9d2e32` (test), `14b23f87` (make the mock's second child Close succeed). Plan commit: `5a38f787`.
 - Production code unchanged; no new test file. This complements P10-3494's opposite branch, where child Close is complete/non-retryable and only the row refund retries.
 - Local gofmt and Go tests have not been executed in this GitHub-only session. The regression is not yet verified by execution; CI ignored.
+
+
+## 2026-12-26 — P10-3496 Join public output ownership accounting assertion
+
+- Investigated the reported 96-byte failure in `TestStreamJoinDoesNotForceLazyOutputWhilePublishingRow`. A three-field Join row is charged as 24 + 3*24 = 96 bytes.
+- Confirmed `retainedByteReservation.Detach()` explicitly leaves the EvaluationContext aggregate charge intact while relinquishing the iterator token; this is the caller-owned output accounting contract, not an iterator-held reservation leak.
+- Updated the existing test to assert exactly 96 caller-context bytes, no iterator published/returned reservation token, and that iterator Close does not refund the still-live caller-owned output charge.
+- The other two reported expectations are stale relative to current main: probe cleanup expects 1/1 then 2/1 (not 1/0), and Group root index is rebuilt under receiver with origin returning to zero (not origin retaining 128 bytes). No changes needed for those two current-main assertions.
+- Commit: `1c69f1c9`; plan commit: `ab083002`. Production code unchanged; no new test file.
+- Not run: gofmt, targeted Go tests, Runtime suite, or repository-wide tests. The update is source-reviewed only and awaits a synchronized local checkout. CI ignored.
