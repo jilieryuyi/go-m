@@ -5,7 +5,7 @@
 - [ ] Add owned acquisition/publication/release handling to the fused Project→Distinct iterator in the existing `runtime/table_iterator.go`; preserve ownership through retryable projection and comparer errors.
 - [ ] Add or extend regressions in the existing Join/Filter/Project/Distinct retry test file, covering EOF, explicit Close, failed Close, and owned-parent handoff.
 - [ ] Run the three supplied regressions and adjacent Project/Distinct/Join lifecycle tests locally; then run the full suite. Ignore CI results.
-- Status: 4/5 checkpoints complete (80%); production ownership propagation committed; gofmt and local Go verification pending.
+- Status: 5/6 checkpoints complete (83%); production ownership propagation and retry-safe decision checkpoint committed; gofmt and local Go verification pending.
 
 ### P10-3361 follow-up — Materialize source-row ownership (verification pending)
 
