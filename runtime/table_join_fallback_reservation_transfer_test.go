@@ -111,6 +111,7 @@ func TestJoinFallbackProbeCacheFailedTransferPreservesOriginalOwner(t *testing.T
 		left:     &countingJoinIterator{rows: []Value{leftRow}},
 		leftKeys: []string{"key"}, rightKeys: []string{"other"},
 		kind: JoinKindInner, leftColumns: []TableColumn{{Name: "key"}},
+		omitRightColumns: map[string]struct{}{"other": {}},
 		initialized:  true,
 		rightRows:    &Table{columns: []TableColumn{{Name: "other"}}, rows: []Value{rightRow}},
 		fallbackRows: []int{0}, hashable: true,
