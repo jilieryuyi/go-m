@@ -1,3 +1,12 @@
+## 2026-12-26 continuation — Join/Project/Filter and FullOuter failures
+
+- Compared all three reported tests against exact current-main blobs. The failures exposed stale assumptions in tests, not a confirmed production defect:
+  - Filter is streaming and stops its first `Next` as soon as id=2 passes; the third predicate call occurs only during the subsequent EOF read.
+  - FullOuter Join intentionally keeps non-key payloads lazy. The old test tried to cancel output construction by canceling from a payload thunk that should not run during publication. Replaced that with a byte-budget reservation failure to test the pre-publication retry boundary and verified match state stays pending until retry.
+  - Joined records expose lazy fields; the test now reads id using `FieldWithContext`.
+- Commits: `d2412a36c749eef8c4b1d16f2be55825275aee12`, `917a1ed9013228608c913fe30571b745ac37a25b`, `f87e4d129f943e7493d03566635ca30929fcf4a2`, `b60df5df6caf9f0c3bb51e2a6898699c56d86265`.
+- No production changes or new test files. P10-3347: 3/4 checkpoints (75%); focused Go execution unavailable in this GitHub-only session. CI ignored.
+
 ## 2026-12-26 continuation — RightOuter tail reservation transfer
 
 - Audited the unmatched RightOuter/FullOuter tail branch against the matched-candidate branch. Both use `reserveOutput`, but the existing cross-context transfer tests covered the generic helper and matched-output paths, not the actual right-tail publication branch.
