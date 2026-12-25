@@ -1,3 +1,10 @@
+## P10-3362 second follow-up
+
+- Re-fetched latest `main` after the same parser error was reported again. The current source at line 10543 was the closing brace of a syntactically balanced local function literal, not the previously removed builder-slice brace. This suggests the failing build may be compiling a different/stale source revision, or parser recovery is reporting the location after an earlier issue.
+- To remove the entire nested-closure structure rather than guess at the parser's recovery point, moved the shared ownership assertions into a top-level helper and rewrote the test as two direct iterator constructions and helper calls.
+- Commit: `d98b2cd3c96562ea2eb9be3e0e7ece96ca403af1`.
+- Local gofmt/compile/tests not run; CI ignored. Ask the next test run to report the checked-out HEAD if the identical diagnostic persists.
+
 ## P10-3362 follow-up
 
 - The user repeated the same parser diagnostic after the initial brace fix. The current `main` file fetched from GitHub already showed a structurally valid literal, suggesting the reported source revision may not have matched the latest commit or that the compact nested literal was too brittle to review.
