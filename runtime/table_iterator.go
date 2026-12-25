@@ -790,19 +790,32 @@ func (it *validatingTableIterator) tableIteratorNextErrorIsRetryable() bool {
 }
 
 
+func (it *validatingTableIterator) deferChildCloseAfterAttempt(err error) {
+	if !hasTableIteratorCloseAttempted(it.inner) {
+		return
+	}
+	pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+	if !pending && stateErr == nil {
+		return
+	}
+	it.skipChildCloseOnce = true
+	// The cleanup-state probe usually reports only a boolean. Preserve the
+	// original Next diagnostic when cleanup is pending so this wrapper's Close
+	// cannot appear successful and be detached by its parent before the child
+	// receives its next, separate Close retry.
+	it.pendingChildErr = stateErr
+	if it.pendingChildErr == nil {
+		it.pendingChildErr = err
+	}
+}
+
 func (it *validatingTableIterator) finish(err error) error {
 	it.terminalErr = err
 	// A nested validating iterator may already have attempted its child's
 	// Close and retained it for retry. Do not immediately retry that same
 	// pending cleanup while propagating the terminal Next error up the wrapper
 	// stack; keep ownership here for the next explicit cleanup demand.
-	if hasTableIteratorCloseAttempted(it.inner) {
-		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
-		if pending || stateErr != nil {
-			it.skipChildCloseOnce = true
-			it.pendingChildErr = stateErr
-		}
-	}
+	it.deferChildCloseAfterAttempt(err)
 	return it.Close()
 }
 
@@ -893,6 +906,9 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 		}
 		if err != nil {
 			var cleanupOnlyErr joinCleanupOnlyError
+			if errors.As(err, &cleanupOnlyErr) {
+				it.deferChildCloseAfterAttempt(err)
+			}
 			if errors.As(err, &cleanupOnlyErr) || isTransientEvaluationError(err) || tableIteratorHasRetryableNextError(it.inner) {
 				// A retry may use a different evaluation context. Drop this
 				// wrapper's schema index as well as nested transient caches;

@@ -3937,3 +3937,9 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 
 - Join now treats cleanup-only EOF errors from its validating child as durable EOF and retries child Close on the next demand, avoiding duplicate Close in one Next call.
 - Go tests/gofmt not run; CI ignored.
+
+
+## 2026-12-26 — P10-3511 validating child cleanup ownership
+
+- Preserve the original cleanup-only diagnostic when deferring a repeated child Close, so the parent retains ownership and retries cleanup on a later demand.
+- Go tests/gofmt not run; CI ignored.

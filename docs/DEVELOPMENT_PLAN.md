@@ -1365,3 +1365,11 @@
 - [ ] 定向运行取消恢复、FullOuter 尾行恢复和 RightTail 退款三个测试。
 - [ ] 执行 Runtime 与全仓 Go 测试；CI 忽略。
 - 状态：2/5（40%）；Go 验证待执行。
+
+
+#### P10-3511 — validating wrapper 保留 pending child Close 诊断
+- [x] 抽取 `deferChildCloseAfterAttempt`，在终止错误和 cleanup-only 重试错误路径共享同一子清理所有权处理。
+- [x] 当子 iterator 已尝试 Close 且仍有待清理资源时，父 validating wrapper 暂缓本轮重复 Close，并保留原始错误作为 `pendingChildErr`；避免 Close 返回 nil 后父级误将仍有资源的 wrapper detach。
+- [ ] 定向验证两个 EOF Close 计数用例及组合包装器重试用例。
+- [ ] 执行 Runtime 与全仓 Go 测试；CI 忽略。
+- 状态：2/5（40%）；Go 验证待执行。
