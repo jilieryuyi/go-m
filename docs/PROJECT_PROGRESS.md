@@ -3765,3 +3765,10 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Added a colocated regression in the existing runtime/table_iterator_test.go for independent published-row and schema-index reservation refund failures, staged ledger recovery, one-time child Close, zero final balances, and idempotent repeated Close.
 - No production implementation changed: the static audit found the existing retry ownership handles remain reachable. This adds regression coverage only; local gofmt/Go execution remains pending and CI is ignored.
 - Commits: f1ff8f9, c5bdef6.
+
+
+## 2026-12-26 — Join/Distinct/Group stale-checkout diagnosis and budget test correction
+
+- The reported cancellation lifecycle counts match the current main test's build/probe contract; the failure text reflects an older local test version and should be re-evaluated after syncing main.
+- Corrected the budget-transfer regression test's contradictory expectation: owned-row release also drops the root transient schema-index cache. The test now checks the token is detached and that a failed undersized transfer leaves remaining retained ownership unchanged.
+- Commit: 4161823. Local Go execution remains pending; CI ignored.
