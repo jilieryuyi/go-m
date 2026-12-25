@@ -549,3 +549,15 @@
 - [ ] Run Runtime and full Go test suites; execution unavailable in this GitHub-only environment. Ignore CI.
 - Status: 3/5 checkpoints complete (60%); changes committed, runtime verification pending.
 
+
+
+### P10-3440 — Enable replay in indexed fresh-field lookup (2026-12-26)
+
+- [x] Identify the remaining replay gap: `fieldWithFreshThunkContext`'s `lazyRecordIndex` fast path called `ForceFresh` without first enabling `replayEvaluator`; the no-index path already enabled it.
+- [x] Enable fresh replay before the indexed field thunk is forced.
+- [x] Add `TestLazyRecordIndexedFreshFieldReplayAfterOrdinaryForce` beside the existing Join key-cache regressions in `runtime/table_join_key_extraction_test.go`.
+- [ ] Re-run `TestStreamJoinCompositeKeyCachePreservesShortCircuitEvaluation`, `TestStreamJoinCompositeKeyCacheReusesValuesAcrossCandidates`, and the deferred replay tests.
+- [ ] Continue tracing the remaining nested Close retry double-call; do not claim resolved until the regression passes.
+- [ ] Run Runtime and full Go test suites in a Go-capable environment; not available here. Ignore CI.
+- Status: 3/6 checkpoints complete (50%); code committed, tests pending.
+
