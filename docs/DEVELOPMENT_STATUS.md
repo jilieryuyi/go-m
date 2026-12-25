@@ -1,3 +1,11 @@
+## 2026-12-26 continuation — Reopen Project→Filter owned-row handoff (P10-3360)
+
+- User reports 259 full-suite failures; the three retained failures are `TestLazyProjectionThenFilterUsesCombinedPipeline`, `TestTableIterateWithStatsCapturesOperatorCounters`, and `TestFusedProjectFilterAttributesCountersToEachLogicalNode`. All report `previous owned table row reservation was not released`.
+- Re-fetched the three tests and `runtime/table_iterator.go` from remote `main`. The tests exercise Project→Filter fusion, with downstream Filter composition and Window in the stats case.
+- The diagnostic is raised by `validatingTableIterator.next` when `publishedRowReservation` is still non-nil at the next owned acquisition. The existing `projectFilterTableIterator.Next` calls `invokeTableIteratorNextOwned` for its child and attempts `releaseOwnedTableIteratorRow` after projection/predicate completion, but the reported cases show that this local fix is insufficient in the composed pipeline.
+- Static review confirms the need to trace the complete owned-row protocol across every intermediate wrapper, rather than adding another isolated release. No speculative production edit was made.
+- P10-3360 is 3/6 (50%): reported failure reconciled and the diagnostic narrowed; exact missing release owner and regression coverage remain open. Go tests were not run in this GitHub-only session; CI ignored.
+
 ## 2026-12-26 continuation — Fused Filter→Project owned-row cleanup state
 
 - Static audit found a remaining asymmetry after P10-3358: `filterProjectTableIterator` tracked `pendingSourceRowOwned` during owned-row acquisition, but `tableIteratorCleanupPending` ignored that flag and `Close` never cleared it after successful child detachment.
