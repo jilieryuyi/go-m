@@ -450,3 +450,6 @@
 - [ ] Run the three reported focused regressions and adjacent EOF/Close + fallback context-transfer tests; verify Close call counts 2 then 3 and both contexts retain only emitted-output bytes.
 - [ ] Run Runtime tests and full `go test ./... -json -timeout=300s`. Ignore CI. This GitHub-only session cannot execute Go tests or `gofmt`; source review is not test verification.
 - Status update: implementation/root-cause work complete; runtime verification pending. Do not mark P10-3434 fully complete until focused and broader Go tests pass.
+
+- [x] Follow-up review caught and corrected an over-eager EOF retry implementation: `loadLeft` already performs the first Close attempt, and the deferred cleanup-only handler must own the sole second attempt. Removed the extra direct `loadLeft` call (which could have made three attempts inside one `Next`) and hardened deferred classification with `errors.As` for wrapped `joinCleanupOnlyError`. Commit: `ab9fd0ffe026928c7624b3ad8136b654305cf64f`.
+- [ ] Re-run focused EOF and fallback reservation tests, then Runtime/full Go tests. No test execution is available in this GitHub-only session.
