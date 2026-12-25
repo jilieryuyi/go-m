@@ -1,3 +1,13 @@
+### P10-3325 — RightOuter 最终尾部多 Reservation 同时退款失败（2026-12-25）
+
+- [x] 在既有 RightOuter tail retry 测试文件中加入多账本失败注入，覆盖 Build Snapshot、Match Tracking、Probe Index、Probe Key Cache 四类 Reservation。
+- [x] 验证 final tail commit 对四类退款分别尝试；所有失败 owner 均保留，build/probe 数据引用仍被清除。
+- [x] 修复四个原始 owner ledger 后，通过单次正常 `Close()` 完成全部退款。
+- [x] 验证四个 reservation byte 数及四个 owner context 均归零，且不残留 cleanup 状态。
+- [ ] 执行 P10-3323/3324/3325 专项测试及 Join Close / retry 邻近测试、Runtime 回归。
+- [ ] 执行全仓 Go 测试并检查 gofmt。
+- Status: 4/6 checkpoints complete (67%); 回归测试已提交，Go 执行/gofmt 未验证。CI 忽略。
+
 ### P10-3324 — RightOuter 最终尾部 Reservation 退款失败重试（2026-12-25）
 
 - [x] 在既有 `runtime/table_join_right_outer_tail_retry_test.go` 增加退款失败注入：仅破坏 build snapshot owner 的 byte ledger。
