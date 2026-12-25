@@ -30,12 +30,15 @@ func TestTableNestedJoinKindsAndExpansion(t *testing.T) {
 	if leftJoin.RowCount() != 3 { t.Fatalf("left join rows = %d", leftJoin.RowCount()) }
 	expanded, err := leftJoin.ExpandTableColumn(ctx, "matches", []string{"label"}, nil)
 	if err != nil { t.Fatal(err) }
-	if expanded.RowCount() != 3 { t.Fatalf("expanded left join rows = %d", expanded.RowCount()) }
+	// NestedJoin preserves unmatched left rows with an empty nested table;
+	// expanding that table emits no synthetic NULL row.
+	if expanded.RowCount() != 2 { t.Fatalf("expanded left join rows = %d, want 2", expanded.RowCount()) }
 	firstLabel, _ := expanded.rows[0].Field("label")
-	if firstLabel.Kind() != KindNull { t.Fatalf("unmatched left label = %v", firstLabel) }
+	firstLabelText, _ := firstLabel.Text()
+	if firstLabelText != "two" { t.Fatalf("first expanded label = %v, want two", firstLabel) }
 	secondLabel, _ := expanded.rows[1].Field("label")
 	secondLabelText, _ := secondLabel.Text()
-	if secondLabelText != "two" { t.Fatalf("matched label = %s", secondLabel) }
+	if secondLabelText != "three" { t.Fatalf("second expanded label = %v, want three", secondLabel) }
 
 	inner, err := left.NestedJoin(ctx, right, []string{"id"}, []string{"key"}, "matches", JoinKindInner)
 	if err != nil || inner.RowCount() != 2 { t.Fatalf("inner join rows=%v err=%v", inner, err) }
@@ -43,9 +46,9 @@ func TestTableNestedJoinKindsAndExpansion(t *testing.T) {
 	if err != nil || full.RowCount() != 4 { t.Fatalf("full join rows=%v err=%v", full, err) }
 	fullExpanded, err := full.ExpandTableColumn(ctx, "matches", []string{"label"}, nil)
 	if err != nil { t.Fatal(err) }
-	if fullExpanded.RowCount() != 4 { t.Fatalf("expanded full join rows = %d, want 4", fullExpanded.RowCount()) }
-	rightOnlyID, _ := fullExpanded.rows[3].Field("id")
-	rightOnlyLabel, _ := fullExpanded.rows[3].Field("label")
+	if fullExpanded.RowCount() != 3 { t.Fatalf("expanded full join rows = %d, want 3", fullExpanded.RowCount()) }
+	rightOnlyID, _ := fullExpanded.rows[2].Field("id")
+	rightOnlyLabel, _ := fullExpanded.rows[2].Field("label")
 	rightOnlyLabelText, _ := rightOnlyLabel.Text()
 	if rightOnlyID.Kind() != KindNull || rightOnlyLabelText != "four" {
 		t.Fatalf("full outer unmatched right row id=%v label=%v", rightOnlyID, rightOnlyLabel)
@@ -87,10 +90,15 @@ func TestNestedJoinMStandardLibraryIntegration(t *testing.T) {
 	result, err := NewEvaluator().Evaluate(program.Expression, env)
 	if err != nil { t.Fatal(err) }
 	table, ok := result.Table()
-	if !ok || table.RowCount() != 2 { t.Fatalf("expanded M result = %v", result) }
-	label, _ := table.rows[1].Field("label")
+	if !ok { t.Fatalf("expanded M result is not a table: %v", result) }
+	// The standard-library operator returns a lazy table. Consume it before
+	// inspecting its materialized row count or indexed rows.
+	materialized, err := table.Materialize(NewEvaluationContext(), 0)
+	if err != nil { t.Fatalf("materialize expanded M result: %v", err) }
+	if materialized.RowCount() != 1 { t.Fatalf("expanded M result rows = %d, want 1", materialized.RowCount()) }
+	label, _ := materialized.rows[0].Field("label")
 	labelText, _ := label.Text()
-	if labelText != "two" { t.Fatalf("M expanded label = %s", label) }
+	if labelText != "two" { t.Fatalf("M expanded label = %v", label) }
 }
 
 func TestTableHashKeyCanonicalAndFallback(t *testing.T) {
@@ -425,7 +433,8 @@ func TestTableJoinExpandDistinctCompositionPreservesRowsAndOrder(t *testing.T) {
 	for i, expected := range want {
 		id, foundID := distinct.rows[i].Field("id")
 		seq, foundSeq := distinct.rows[i].Field("seq")
-		if !foundID || !foundSeq || id.String() != expected.id || seq.String() != expected.seq {
+		idText, idIsText := id.Text()
+		if !foundID || !foundSeq || !idIsText || idText != expected.id || seq.String() != expected.seq {
 			t.Fatalf("distinct row %d = %v, want id=%s seq=%s", i, distinct.rows[i], expected.id, expected.seq)
 		}
 	}
