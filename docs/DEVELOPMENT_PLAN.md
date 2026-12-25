@@ -778,8 +778,9 @@
 
 - [x] Re-read the latest three failure snapshots: all retain 624 or 744 bytes and the only reachable owner layer is `validate(closed=true, child=<nil>)`.
 - [x] Re-audit the standalone Distinct owned-row handoff and Join's `nextOwned` / `releasePublishedRowReservation`; both expose the owned-row contract, so do not make an unverified second production change there.
+- [x] Audit streaming Group's candidate ownership: it keeps `candidateSourceRowPendingRelease` while the child remains attached, and clears it only after child cleanup completes; Group Close is not silently dropping that checkpoint.
 - [x] Extend the existing grouped lifecycle snapshot to report Validate's schema-index, pending-row, published-row, and returned-row token byte counts, column-index state, and local release errors.
 - [ ] Run the three focused Close regressions and capture the expanded Validate diagnostics to distinguish an attached token whose release failed from aggregate bytes that were detached without a reachable token.
 - [ ] Trace the first unowned byte charge at the exact Validate publication/normalization boundary; implement the minimal production fix and add a focused assertion in the existing grouped lifecycle test file.
 - [ ] Run adjacent validating-wrapper, Join → Distinct → Group Close retry tests and full `go test ./...`; ignore CI results.
-- Status: 3/6 checkpoints complete (50%). Diagnostic update committed; no production change until the residual owner is identified.
+- Status: 4/7 checkpoints complete (57.1%). Validate remains the only reachable residual owner; the expanded token diagnostics must identify which token/context owns the remaining bytes before a production fix is safe.
