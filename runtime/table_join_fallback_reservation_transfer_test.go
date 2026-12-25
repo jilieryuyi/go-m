@@ -33,6 +33,7 @@ func TestJoinFallbackProbeCacheReservationTransfersOnContextRetry(t *testing.T) 
 		rightKeys:   []string{"other"},
 		kind:        JoinKindInner,
 		leftColumns: []TableColumn{{Name: "key"}},
+		omitRightColumns: map[string]struct{}{"other": {}},
 		initialized: true,
 		rightRows: &Table{
 			columns: []TableColumn{{Name: "other"}, {Name: "tag"}},
