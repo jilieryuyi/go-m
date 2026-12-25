@@ -1,3 +1,12 @@
+### P10-3349 — Reconcile repeated Join/Project/Filter failures against current main (2026-12-26)
+
+- [x] Re-fetch all three reported test files from exact remote `main`.
+- [x] Verify the Filter call-count assertions now distinguish first accepted-row return from subsequent EOF consumption.
+- [x] Verify FullOuter retry uses a byte-reservation failure rather than eager payload cancellation.
+- [x] Verify the joined id assertion uses `FieldWithContext`.
+- [ ] Obtain a focused test run from a checkout synchronized to the recorded main HEAD.
+- Status: 4/5 checkpoints complete (80%); no code change warranted by this stale failure report; execution pending.
+
 ### P10-3348 — RightSemi/RightAnti tail reservation transfer ownership (2026-12-26)
 
 - [x] Compare direct build-row tail publication for RightSemi/RightAnti with the null-extended RightOuter/FullOuter tail path.
