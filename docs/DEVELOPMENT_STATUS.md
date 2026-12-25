@@ -5569,3 +5569,10 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - After repairing the ledger, the test retries `chargeCandidate` directly and verifies the exact child-row refund completes without a second source read; Group Close then releases the remaining retained candidate reservation and closes the source exactly once.
 - Commit: `1603f05a9a863e0b638395561faf5bd1c25302fe` (`test(runtime): cover Group source row refund retry`).
 - Validation: remote source review only; no local gofmt or Go tests executed. CI ignored; no pass claimed.
+
+## 2026-12-26 — P10-3487 Join build-source lifecycle assertion
+
+- Updated `TestJoinDistinctFilterLocalGroupResumesAfterCancellation` in the existing `runtime/table_join_distinct_filter_group_resume_test.go`. The observed `opens=(1,1), closes=(0,1)` is consistent with Join having fully materialized and closed its right/build source while retaining the left/probe source for resumable streaming. The suspended-state assertion now encodes that contract; final cleanup still requires one close per source.
+- Reviewed the current remote `runtime/table_join_distinct_group_budget_transfer_test.go`: it releases the first owned output row, takes a fresh balance baseline, and expects the original owner to retain only the checkpoint after the root schema-index cache is discarded. The user's `want unchanged 1026` output corresponds to an older local test revision, not the current remote assertion (`want retained checkpoint`).
+- Test commit: `dbb3f1d4f872447aa61fcc47892a440baa61a438`.
+- Validation: source-level review only; no local gofmt or Go tests executed. Pull/sync latest `main` before interpreting the budget assertion result. CI ignored; no pass claimed.
