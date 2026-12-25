@@ -1,3 +1,8 @@
+## 2026-12-26 — Join/Project/Filter retry test alignment
+
+- Aligned three existing tests with the current lazy streaming contract: Filter predicate demand stops at first accepted row, FullOuter output publication retries on reservation failure without forcing payloads, and lazy joined fields are read with an EvaluationContext.
+- Existing test files reused; no production changes or new files. Go execution pending; CI ignored.
+
 ## 2026-12-26 — RightOuter tail reservation transfer coverage
 
 - Added integration coverage for provisional output reservation ownership transfer through the actual unmatched RightOuter tail path, including failed transfer rollback and healthy retry publication.
