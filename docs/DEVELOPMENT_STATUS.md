@@ -1,3 +1,11 @@
+## 2026-12-26 continuation — P10-3362 test syntax correction
+
+- User reported package-level Go parser failure at `runtime/table_iterator_test.go:10543`, before any test could execute.
+- Re-fetched the exact `main` file and found an extra `},` closing the second builder entry twice in `TestFusedProjectionFilterPropagatesOwnedSourceRow`.
+- Removed the single extra brace; no production code or test assertions changed.
+- Commit: `873a2f4cbbc7af9d4301047f07b61f64cb97a6ef`.
+- Go formatting/compilation/tests not run in this GitHub-only session. CI ignored.
+
 ## 2026-12-26 continuation — P10-3361: 592-byte Join/Filter/Project/Distinct leak
 
 - New user test report: 256 failing cases; the three retained failures all show exactly 592 bytes after EOF, explicit Close, and a Close that reports the source error.
