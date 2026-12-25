@@ -392,6 +392,49 @@ func TestRetainedByteReservationConcurrentRejectedAndValidHandoffs(t *testing.T)
 }
 
 
+// P10-3413: A Local Group may retain a nested equality checkpoint while
+// comparing a lookahead key. Parent-driven subtree handoff must move it too.
+func TestTransferRetainedReservationsTraversesLocalGroupEqualityCheckpoint(t *testing.T) {
+	source := NewEvaluationContextWithLimits(nil, 100, 1024)
+	destination := NewEvaluationContextWithLimits(nil, 100, 1024)
+	groupToken := newRetainedByteReservation(source)
+	equalityToken := newRetainedByteReservation(source)
+	if err := groupToken.Reserve(64); err != nil {
+		t.Fatalf("Group reservation Reserve: %v", err)
+	}
+	if err := equalityToken.Reserve(40); err != nil {
+		t.Fatalf("equality reservation Reserve: %v", err)
+	}
+	iterator := &localGroupStreamingIterator{
+		retainedReservation: groupToken,
+		candidateEquality: &valueEqualityState{
+			pendingReservation: equalityToken,
+		},
+	}
+
+	if err := transferTableIteratorRetainedReservations(iterator, destination); err != nil {
+		t.Fatalf("Local Group equality checkpoint transfer: %v", err)
+	}
+	if groupToken.Context() != destination || equalityToken.Context() != destination {
+		t.Fatal("Local Group retained or nested equality reservation did not transfer")
+	}
+	if got := source.BytesConsumed(); got != 0 {
+		t.Fatalf("source bytes after transfer=%d, want 0", got)
+	}
+	if got := destination.BytesConsumed(); got != 104 {
+		t.Fatalf("destination bytes after transfer=%d, want 104", got)
+	}
+	if err := equalityToken.Release(); err != nil {
+		t.Fatalf("release equality reservation: %v", err)
+	}
+	if err := groupToken.Release(); err != nil {
+		t.Fatalf("release Group reservation: %v", err)
+	}
+	if got := destination.BytesConsumed(); got != 0 {
+		t.Fatalf("destination bytes after release=%d, want 0", got)
+	}
+}
+
 // P10-1965: Reserve and Transfer must linearize against one another. A Reserve
 // racing a handoff is charged to whichever context owns the token at the
 // operation's linearization point, and the final token owner must hold the
