@@ -938,6 +938,16 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 			}
 			return Value{}, false, it.finish(err)
 		}
+		// A previous child Next may have surfaced an attempt-local EOF
+		// cleanup failure. The wrapper deliberately deferred its own Close
+		// once so the child could retry on a later demand. If this successful
+		// demand completed that child Close attempt, discard the stale marker
+		// before EOF finalization (or publishing a resumed row); otherwise the
+		// old diagnostic is replayed even though the cleanup owner is gone.
+		if it.skipChildCloseOnce && !hasTableIteratorCloseAttempted(it.inner) {
+			it.skipChildCloseOnce = false
+			it.pendingChildErr = nil
+		}
 		if !ok {
 			return Value{}, false, it.finish(nil)
 		}
