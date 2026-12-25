@@ -1,3 +1,10 @@
+## 2026-12-26 continuation — ExplicitClose/EOF Distinct failure reconciliation
+
+- The latest reported failure name `TestJoinFilterProjectDistinctNextAfterExplicitCloseIsStableEOF` was searched against current remote `main`; no matching test declaration or indexed source was found. This means the report cannot yet be treated as a reproducible current-main regression.
+- Audited `runtime/table_iterator.go`: `tableIteratorClosedNextResult` replays a cached non-nil Close diagnostic snapshot; explicit Close refreshes/clears it after retry. Filter, fused Filter, ProjectFilter, FilterProject, Distinct, and ProjectDistinct retain their own child/resource cleanup ownership and aggregate the result at Close.
+- No source/test changes made. Do not alter closed-EOF semantics based only on a failure from a test absent on current main.
+- P10-3352: 2/4 checkpoints (50%). Next: obtain exact local test source/HEAD, synchronize to main, reproduce focused lifecycle test, then patch only a confirmed defect. CI ignored.
+
 ## 2026-12-26 continuation — Staged final-tail reservation refunds
 
 - Audited `commitRightTailRow` and `releaseProbeIndexState`: the final tail commit independently releases build snapshot, match bitmap, and probe index reservations. Existing staged retry coverage exercised build and match owners but not the probe index owner in the same final-tail lifecycle.
