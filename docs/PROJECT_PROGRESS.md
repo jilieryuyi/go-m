@@ -3273,3 +3273,12 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - Go test/gofmt remain unrun in this environment; CI ignored.
 - P10-3323: 3/4 (75%). Whole-project estimate unchanged at 43–53% (central estimate 48%, low confidence).
 
+
+## 2026-12-25 — P10-3324 RightOuter final-tail reservation refund retry
+
+- Added failure-injection coverage for independent snapshot and match-tracking refunds at the final RightOuter tail commit. The failed owner remains reachable for retry while the successful owner is released immediately; a later normal Close completes cleanup after repairing the test ledger.
+- Reused the existing RightOuter tail retry test file; no production code or new file.
+- Commit: `9cfd96e3f998f7e5a76d7a15c0f12b8b6cd57ac6`.
+- Go tests/gofmt remain unrun; CI ignored.
+- P10-3324: 4/6 (67%). Whole-project estimate unchanged at 43–53% (central estimate 48%, low confidence).
+
