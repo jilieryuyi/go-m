@@ -49,3 +49,13 @@
 - [ ] Correct the actual owner path and add a focused assertion without relaxing the expected budget split.
 - [ ] Run adjacent fused Distinct retry/cancellation and reservation lifecycle tests, then full `go test ./...`. Ignore CI.
 - Status: 3/6 checkpoints complete (50%). Diagnostic instrumentation is committed; the remaining ownership path cannot be conclusively identified without executing the updated tests.
+
+### P10-3400 — Preserve independent Join tail owners and correct fused projection budget tests (2026-12-26)
+
+- [x] Stop rebinding build/index reservations after StreamJoin has exhausted the probe side and entered right-tail-only emission; preserve their independent owners for independent final refunds.
+- [x] Correct the existing fused Project/Filter budget helpers to account for peak live callback and working-set reservations rather than post-release balances.
+- [x] Keep the existing assertions for callback invocation count and post-commit zero-byte cleanup; no new test files.
+- [ ] Run `TestStreamJoinRetriesAllFinalTailReservationRefundsIndependently` and adjacent right-tail cleanup/retry tests.
+- [ ] Run `TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume` and adjacent fused projection callback-budget tests.
+- [ ] Run broader Join reservation lifecycle and fused pipeline retry tests, then full `go test ./...`. Ignore CI.
+- Status: 3/6 checkpoints complete (50%). Production tail ownership and test peak-budget accounting are updated; Go test execution remains outstanding.
