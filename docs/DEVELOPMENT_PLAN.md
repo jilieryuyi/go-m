@@ -1,3 +1,11 @@
+### P10-3343 — Table iterator wrapper Close retry consistency audit (2026-12-26)
+
+- [x] Re-read the current `main` implementations of validating, filter, fused-filter, project-filter, filter-project, transform, distinct, and project-distinct iterator Close paths.
+- [x] Trace each wrapper's child-close ownership, local reservation/working-set release, pending-vs-historical diagnostic handling, and closed-result cache refresh.
+- [x] Compare the existing same-module lifecycle coverage in `runtime/table_iterator_test.go`; keep any follow-up cases in that file rather than creating per-case test files.
+- [ ] Run the wrapper cleanup retry matrix and adjacent Runtime tests against the exact current `main` checkout; only patch a behavior reproduced there.
+- Status: 3/4 checkpoints complete (75%); static review found intentionally different historical-diagnostic policies but no independently confirmed production defect. Go execution is not available through the current GitHub-only editing session; local exact-main verification remains required.
+
 ### P10-3342 — FilterTableIterator 清除已成功重试的 attempt-local cleanup 错误（2026-12-25）
 
 - [x] 静态审查 `runtime/table_iterator.go` 中 wrapper Close retry 的 pending child 错误归属。
