@@ -269,9 +269,10 @@
 
 - [x] Match the compile diagnostic to the current struct declaration: the field is named fallbackLeftKeyValueReady (singular Value), not fallbackLeftKeyValuesReady.
 - [x] Correct the readiness-slice length check in compareFallbackCandidate; keep the existing key-value slice and readiness writes unchanged.
-- [ ] Re-run go test ./runtime -run 'TestJoinSemanticFallbackResumesAtCanceledSecondCandidate|TestJoinSemanticFallbackRetainsCandidateAcrossCompositeComparisonCancellation' -count=1 to expose any subsequent compile or behavioral failures.
+- [x] After the identical compiler diagnostic was reported again, re-fetch main and verify the checked-in file has the declared fallbackLeftKeyValueReady field and zero occurrences of the reported fallbackLeftKeyValuesReady spelling. The repeated report therefore does not describe the current main file.
+- [ ] Re-run go test ./runtime -run 'TestJoinSemanticFallbackResumesAtCanceledSecondCandidate|TestJoinSemanticFallbackRetainsCandidateAcrossCompositeComparisonCancellation' -count=1 against a checkout containing commit bc461473.
 - [ ] Re-run the TransformColumns lifecycle regression, Join/Group handoff regressions, and full go test ./... -json -timeout=300s. Ignore CI.
-- Status: 2/4 checkpoints complete (50%). Compile typo committed; no Go execution available in this session.
+- Status: 3/5 checkpoints complete (60%). Source correction and remote-main verification are complete; local Go execution and regression confirmation remain outstanding.
 
 ### P10-3423 — Retry canceled Join fallback list producers without committing partial equality reads (2026-12-26)
 
