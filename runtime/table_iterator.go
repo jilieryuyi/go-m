@@ -275,20 +275,20 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			addAll(it.callbackArgumentReservations)
 			visit(it.inner)
 		case *streamJoinIterator:
-			// Transfer build/probe state only when there is work to resume or
-			// a parent still owns a published child row. A completed probe row
-			// can remain cached in haveLeft until the next call advances the
-			// source; that idle boundary must not migrate long-lived Join state.
-			if !it.leftDone && it.hasPendingProbeWork() {
-				add(it.materializedRightReservation)
-				add(it.indexReservation)
-				add(it.matchTrackingReservation)
-				add(it.fallbackLeftKeyValuesReservation)
-				add(it.outputReservation)
-				add(it.publishedOutputReservation)
-				add(it.returnedOutputReservation)
-				if it.pendingEquality != nil { add(it.pendingEquality.pendingReservation) }
-			}
+			// A parent-driven subtree handoff also transfers completed Join
+			// allocations that remain owned until Close. The Join's own Next
+			// keeps its narrower in-flight-probe transfer policy, but an outer
+			// operator may move the whole retained subtree to a new consumer
+			// context. Leaving build/index reservations behind after leftDone
+			// strands their cleanup charges in the previous context.
+			add(it.materializedRightReservation)
+			add(it.indexReservation)
+			add(it.matchTrackingReservation)
+			add(it.fallbackLeftKeyValuesReservation)
+			add(it.outputReservation)
+			add(it.publishedOutputReservation)
+			add(it.returnedOutputReservation)
+			if it.pendingEquality != nil { add(it.pendingEquality.pendingReservation) }
 			visit(it.left)
 		}
 	}
