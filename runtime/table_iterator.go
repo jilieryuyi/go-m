@@ -1070,6 +1070,28 @@ func hasTableIteratorCloseAttempted(iterator TableRowIterator) bool {
 		return hasTableIteratorCloseAttempted(it.inner)
 	case *lastNTableIterator:
 		return hasTableIteratorCloseAttempted(it.inner)
+	case *deferredTableIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *conditionTableIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *transformColumnsTableIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *expandListColumnIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *expandTableColumnIterator:
+		return hasTableIteratorCloseAttempted(it.outer) || hasTableIteratorCloseAttempted(it.nested)
+	case *groupLazyIterator:
+		return hasTableIteratorCloseAttempted(it.sourceIterator) || hasTableIteratorCloseAttempted(it.inner)
+	case *localGroupStreamingIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *filterThenProjectDistinctTableIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *filterProjectDistinctTableIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *projectDistinctTableIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *distinctTableIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
 	}
 	owner, ok := iterator.(interface{ tableIteratorCloseAttempted() bool })
 	return ok && owner.tableIteratorCloseAttempted()

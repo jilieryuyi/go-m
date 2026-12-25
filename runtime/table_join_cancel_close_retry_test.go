@@ -687,6 +687,40 @@ func TestStreamJoinReportsCompletedProbeCloseErrorAfterCancellationRetry(t *test
 // demands. After cancellation recovery and row publication, the first EOF
 // demand reports cleanup-only failure; the next demand retries the child Close
 // and then returns clean EOF without polling the source again.
+
+
+func TestHasTableIteratorCloseAttemptedTraversesJoinPipelineWrappers(t *testing.T) {
+	join := &streamJoinIterator{
+		leftDone: true,
+		pendingChildErr: errors.New("probe close pending"),
+	}
+	wrappers := []struct {
+		name string
+		iterator TableRowIterator
+	}{
+		{name: "deferred", iterator: &deferredTableIterator{inner: join}},
+		{name: "condition", iterator: &conditionTableIterator{inner: join}},
+		{name: "transform columns", iterator: &transformColumnsTableIterator{inner: join}},
+		{name: "expand list", iterator: &expandListColumnIterator{inner: join}},
+		{name: "expand table outer", iterator: &expandTableColumnIterator{outer: join}},
+		{name: "expand table nested", iterator: &expandTableColumnIterator{nested: join}},
+		{name: "lazy group source", iterator: &groupLazyIterator{sourceIterator: join}},
+		{name: "lazy group output", iterator: &groupLazyIterator{inner: join}},
+		{name: "local group", iterator: &localGroupStreamingIterator{inner: join}},
+		{name: "filter then project distinct", iterator: &filterThenProjectDistinctTableIterator{inner: join}},
+		{name: "filter project distinct", iterator: &filterProjectDistinctTableIterator{inner: join}},
+		{name: "project distinct", iterator: &projectDistinctTableIterator{inner: join}},
+		{name: "distinct", iterator: &distinctTableIterator{inner: join}},
+	}
+	for _, test := range wrappers {
+		t.Run(test.name, func(t *testing.T) {
+			if !hasTableIteratorCloseAttempted(test.iterator) {
+				t.Fatal("pending StreamJoin EOF Close attempt was hidden by wrapper")
+			}
+		})
+	}
+}
+
 func TestStreamJoinRetriesPendingProbeCloseAfterCancellationRecovery(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	defer cancel()

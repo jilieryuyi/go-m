@@ -5645,3 +5645,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Updated only `runtime/table_join_stream.go`; reused existing cancellation/Close/refund tests. No new test file.
 - Local Go/gofmt verification not available in this execution. CI ignored.
 - P10-3505: 3/5 (60%), awaiting focused and full local Go verification.
+
+
+## 2026-12-26 — P10-3506 Join close-attempt marker through composed operators
+
+- Extended `hasTableIteratorCloseAttempted` traversal beyond the original small wrapper set to deferred/condition/TransformColumns/Expand/Group/Distinct composition wrappers, including both ExpandTable child branches and Group source/output branches.
+- Added a regression to the existing Join cancellation/Close retry test file covering 13 wrapper entry points around a StreamJoin with pending EOF cleanup.
+- No new test file. Go tests/gofmt not run in this execution; CI ignored.
+- P10-3506: 3/5 (60%), awaiting local verification.

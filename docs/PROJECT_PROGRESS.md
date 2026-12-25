@@ -3903,3 +3903,10 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Added retryable-next/close-attempted state exposure for StreamJoin when EOF child Close is pending, preventing validating wrappers from issuing a second child Close while propagating the same failed Next.
 - Preserved `rightTailIndex` through Close so cleanup failures after final-tail publication cannot rewind an already committed row.
 - Production change in existing `runtime/table_join_stream.go`; no new tests/files added. Go tests and gofmt not run here; CI ignored.
+
+
+## 2026-12-26 — P10-3506 Join cleanup marker wrapper coverage
+
+- Expanded close-attempt detection through deferred, condition, transform-columns, expand-list/table, lazy/local group, and distinct-composition wrappers so a nested StreamJoin EOF cleanup failure is not hidden from an outer validating iterator.
+- Added 13 wrapper traversal subtests to the existing `table_join_cancel_close_retry_test.go`; no new test file.
+- Not run: gofmt or Go tests. CI ignored.

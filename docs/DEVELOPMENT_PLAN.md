@@ -1322,3 +1322,12 @@
 - [ ] 在本地执行两个 pending probe Close 测试和 final right-tail refund 测试，确认调用次数 2/1 → 2/2 且尾行 index 保持 1。
 - [ ] 执行 Join cancellation/Close/refund 同文件测试、Runtime 全量和全仓 Go 测试；CI 忽略。
 - 状态：3/5（60%）。已根据三项失败做针对性生产修复并提交；本环境未执行 Go 测试。
+
+
+#### P10-3506 — 组合算子中的 Join EOF Close 尝试透传（2026-12-26）
+- [x] 复核 P10-3505 的透传边界：`hasTableIteratorCloseAttempted` 原先只递归穿过少数 wrapper；Join 被 Expand、TransformColumns、Condition、Group 或 Distinct 组合算子包裹时，EOF Close 尝试标记仍可能被隐藏。
+- [x] 扩展 helper 对 deferred、condition、transform-columns、expand-list/table、lazy/local group、Distinct 组合 wrapper 的子迭代器遍历。
+- [x] 在既有 `runtime/table_join_cancel_close_retry_test.go` 增加 wrapper traversal 回归，覆盖 13 种包装入口；未新增测试文件。
+- [ ] 本地执行新增 traversal 测试及 Join/Expand/Group/Distinct 清理重试测试，确认外层不会在同一 Next 调用重复 Close。
+- [ ] 执行 Runtime 和全仓 Go 测试；CI 忽略。
+- 状态：3/5（60%）。静态实现和回归覆盖已提交；Go 验证待执行。
