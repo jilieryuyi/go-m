@@ -15,7 +15,7 @@
 - [x] Route all six Join output publication sites through the ownership-aware commit.
 - [x] Add `TestStreamJoinOwnedOutputReservationIsReleasedByParent` to the existing `runtime/table_join_filter_project_distinct_retry_test.go`, checking that parent release refunds the owned Join output charge and Close refunds all remaining Join state.
 - [ ] Run the new ownership regression, the three supplied 592-byte regressions, and adjacent owned-row / Join lifecycle tests locally; then run `go test ./... -json -timeout=300s`. Ignore CI results.
-- Status: 5/6 checkpoints complete (83%); production fix and focused regression committed, local gofmt and Go verification pending.
+- Status: 5/6 checkpoints complete (83%); owned Join protocol and focused regression committed, local gofmt and Go verification pending. The reported 592-byte leak was subsequently traced to a second, redundant outer normalization pass (P10-3365).
 
 ### P10-3361 follow-up — Materialize source-row ownership (verification pending)
 
@@ -8775,3 +8775,13 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] 在同步最新 main 的 Go 工作树运行本轮三个失败用例，确认 source factory 调用次数、Join probe reservation 归还、Close 错误传播与预算归零。
 - [ ] 运行 Filter/Project/Distinct 融合顺序、Join 组合与 Close retry 邻近测试，再运行 Runtime 与全仓非 CI Go 测试并检查 gofmt；忽略 CI。
 - Status: 6/8 checkpoints complete (75%); 生产代码修复与静态核对已提交，Go 编译/测试/gofmt 尚未执行，不能宣称运行时通过。
+
+
+### P10-3365 — Avoid duplicate normalization charge after Filter→Project→Distinct fusion (2026-12-26)
+
+- [x] Trace the identical 592-byte residue across EOF, explicit Close, and failed Close to the common outer `validatingTableIterator` publication boundary, rather than the three cleanup branches.
+- [x] Confirm `filterThenProjectDistinctTableIterator` constructs a complete projected `RecordValue` solely from fields obtained from its already schema-validated child rows.
+- [x] Implement `tableRowsAlreadyNormalized()` on that fused iterator so the outer `Table.Iterate` validator does not allocate and charge a second normalized copy of the same projected row.
+- [x] Reuse the three existing EOF/explicit-Close/failed-Close regressions in `runtime/table_join_filter_project_distinct_retry_test.go`; keep the existing test-file organization.
+- [ ] Run the three supplied regressions, the owned Join handoff regression, adjacent fusion/normalization tests, and the full Go suite locally. Ignore CI results.
+- Status: 4/5 checkpoints complete (80%); duplicate-normalization correction committed, local gofmt and Go verification pending.
