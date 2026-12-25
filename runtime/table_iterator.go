@@ -2746,7 +2746,7 @@ func (t *Table) CountRows(context *EvaluationContext) (count int64, resultErr er
 		if err := context.HostContext().Err(); err != nil {
 			return 0, err
 		}
-		_, ok, err := invokeTableIteratorNext(iterator, context)
+		_, ok, err := invokeTableIteratorNextOwned(iterator, context)
 		if err != nil {
 			return 0, err
 		}
@@ -2754,6 +2754,13 @@ func (t *Table) CountRows(context *EvaluationContext) (count int64, resultErr er
 			return count, nil
 		}
 		count++
+		// CountRows consumes rows only to obtain their cardinality; no row
+		// escapes to its caller. Keep the source reservation owned until this
+		// point, then release the complete nested iterator chain instead of
+		// detaching the row charge as public Next would do.
+		if err := releaseOwnedTableIteratorRow(iterator); err != nil {
+			return 0, fmt.Errorf("table row %d source reservation release: %w", count-1, err)
+		}
 	}
 }
 
