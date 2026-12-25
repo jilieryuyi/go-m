@@ -463,3 +463,5 @@
   - Stop retrying EOF probe Close inside the same `Next` deferred handler. The first failed EOF cleanup is now surfaced as `joinCleanupOnlyError`; the next `Next` or explicit `Close` owns the retry. This prevents a successful immediate second attempt from hiding the first failure.
   - Existing regression coverage: `TestStreamJoinDeferredCompositeKeyReplaysAcrossCandidates`, `TestStreamJoinEOFProbeCloseFailureCanBeRetriedExplicitly`, and `TestStreamJoinNextRetriesPendingProbeCleanupAfterEOF`. Commit: `55a46d721e8d81f3d70906dcabface02f0c31a18`.
 - [ ] Execute the three reported regressions plus adjacent Join fallback/equality and EOF/Close lifecycle tests; then Runtime and full Go suites. This GitHub-only session cannot run Go tests or `gofmt`; source review is not test verification. Ignore CI.
+
+- [x] Harden candidate-replay fix for resumable equality cleanup: persist the replay decision on the Join while a completed equality cursor's `Close` is still pending, so a partial cleanup cannot mutate the lazy value and change the decision on retry. Reset this decision only when the equality checkpoint is reset. Commit: `d21b061ba0d5c2de6e014b0059b660cfef94b2fe`.
