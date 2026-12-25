@@ -8877,3 +8877,12 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] 用最新 main 重跑三个精确用例，确认 equality token 的 before→after 是否能解释 384 bytes。
 - [ ] 根据实际 owner 修复释放/状态转移路径，并验证相邻与全量测试（忽略 CI）。
 - Status: 2/4 checkpoints complete (50%). 当前为诊断增强，尚无测试证据证明 equality token 就是本次残留来源。
+
+### P10-3373 — Disambiguate validator schema-index retention (2026-12-26)
+
+- [x] 复核 validating iterator 的 Close 路径：依次释放 published row、pending row、schema index，再关闭 child。
+- [x] owner 诊断增加 `schemaColumns`，使 schema index reservation 可按每列 64 bytes 与余额核对。
+- [x] 确认 384 bytes 与 6 列 validator schema index 的估算值相符；这只是待验证假设，不能据此直接修改 Close。
+- [ ] 获取最新 main 上三个回归用例的 `ownersBefore...` 与 token before→after，确认 384 bytes 的真实 owner。
+- [ ] 若 validator index token 在 Close 后仍有余额，沿其释放错误/重复Close路径修复并补回归。
+- Status: 3/5 checkpoints complete (60%).
