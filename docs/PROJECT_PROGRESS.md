@@ -3843,3 +3843,10 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Re-fetched the current main version of `runtime/table_join_cancel_close_retry_test.go`: `p8211CancelProbeIterator` declares `closeErr error`, and its `Close()` returns that field. The original fixture fix commit `fbf71904` is present in main history.
 - The repeated local compiler error therefore does not match current main source; treat local branch/worktree synchronization as the next blocker, not an unpatched remote source defect.
 - No duplicate code change made. Tests remain unrun here.
+
+
+### P10-3498 — Cancel probe completed-Close diagnostic regression
+- Added `TestStreamJoinReportsCompletedProbeCloseErrorAfterCancellationRetry` to the existing cancellation/Close retry test file. It drives a probe row through transient cancellation, successfully retries and publishes the joined row, then injects a non-retryable probe Close error at EOF.
+- The regression asserts the Close diagnostic is surfaced, the exhausted child is closed only once, the source is not reopened, and subsequent closed Next replays the stable diagnostic without repeating cleanup.
+- Commit: `fb60ca00`. No production code changed and no new test file was created.
+- Not run: gofmt or Go tests; this GitHub-only session cannot execute the Go toolchain. CI ignored.
