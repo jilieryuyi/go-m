@@ -230,3 +230,13 @@
 - [ ] Add a regression covering successful comparison completion followed by Join Close, while preserving any storage reachable from the emitted row.
 - [ ] Run both Join fallback reservation tests and relevant equality/list lifecycle tests, then Runtime and full suites.
 - Status: 0/4. Investigation open; do not change expected byte totals until ownership is proven.
+
+
+### P10-3416 — Release completed Join fallback equality cursors
+
+- [x] Trace the 408-byte post-Close delta to structural equality cursors that completed successfully but were detached without calling Close.
+- [x] Retain the completed comparison result while retrying nested cursor cleanup; do not re-run comparison after a cleanup interruption.
+- [x] Close each completed equality state before dropping its owner; retain it on retryable cleanup failure.
+- [ ] Run both Join fallback reservation tests and nested equality/list lifecycle tests.
+- [ ] Run Runtime and full Go suites.
+- Status: 3/5 checkpoints complete (60%). Production fix committed; test execution and formatting pending.
