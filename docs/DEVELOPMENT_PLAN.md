@@ -8941,3 +8941,15 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] Re-run the three Join→Filter→Project→Distinct EOF/Close regressions and adjacent StreamJoin ownership tests to ensure the earlier 384-byte investigation is not regressed.
 - [ ] Run gofmt, Runtime tests, and `go test ./... -json -timeout=300s` locally; ignore CI.
 - Status: ownership semantics corrected in source; local verification pending. 5/8 checkpoints complete (62.5%).
+
+
+### P10-3379 — Trace row-charge loss across nested expansion and TransformColumns (2026-12-26)
+
+- [x] Reconcile the latest local failure report with the current-main regression sources: the two nested expansion tests still lose the 112-byte caller output charge after EOF/early Close; TransformColumns still loses the expected 112-byte source-row remainder after EOF.
+- [x] Re-read validatingTableIterator.next, releasePublishedRowReservation, Table.Iterate, ExpandList, and ExpandTable. Confirm public validator publication calls Detach(), while owned reads retain publishedRowReservation; schema-index cleanup is a separate 128-byte owner in the two-column cases.
+- [x] Confirm the current reservation primitive's Detach() leaves the EvaluationContext aggregate charged. Therefore a zero context balance after EOF is not explained by the Detach implementation alone; an additional cleanup/ownership path is refunding or replacing the row charge.
+- [ ] Trace every releaseOwnedTableIteratorRow and close path in the nested ExpandList→ExpandTable→source chain, identifying the exact owner/token that refunds the detached 112-byte output charge.
+- [ ] Locate the transformColumnsTableIterator implementation and establish whether it consumes source rows through nextOwned() or public Next(). Preserve the expected 112-byte source-row remainder while still releasing the 128-byte schema index and temporary working set.
+- [ ] Add focused owner/token diagnostics to the existing regression files (no new test file), then make the smallest production ownership correction.
+- [ ] Rerun the three reported tests, the three Join/Filter/Project/Distinct EOF/Close regressions, adjacent Expand/TransformColumns lifecycle tests, gofmt, and the full local Go suite; ignore CI.
+- Status: 3/7 checkpoints complete (43%). No production change made in this pass because the exact refunding owner is not yet proven; local Go execution remains unavailable through the GitHub editing interface.
