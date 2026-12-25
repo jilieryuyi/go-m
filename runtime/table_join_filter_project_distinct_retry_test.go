@@ -123,7 +123,9 @@ func TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation(t *testing.T
 		}
 		if attempt == 2 {
 			if got := contexts[0].BytesConsumed(); got != 0 {
-				t.Fatalf("first context retained %d bytes after second-context retry, want ownership transferred", got)
+				t.Fatalf("first context retained %d bytes after second-context retry, want ownership transferred; owners=%s; tokens=%s",
+					got, p10802JoinDistinctReservationOwners(iterator),
+					p10802JoinDistinctReservationSnapshotBalances(p10802JoinDistinctReservationSnapshots(iterator)))
 			}
 			if got := attemptContext.BytesConsumed(); got == 0 {
 				t.Fatal("second context owns no retained Join/Distinct budget after retry")
@@ -482,7 +484,9 @@ func TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs(t *testing.T) {
 		}
 		if attempt == 2 {
 			if got := contexts[0].BytesConsumed(); got != 0 {
-				t.Fatalf("first context retained %d bytes after second handoff, want 0", got)
+				t.Fatalf("first context retained %d bytes after second handoff, want 0; owners=%s; tokens=%s",
+					got, p10802JoinDistinctReservationOwners(iterator),
+					p10802JoinDistinctReservationSnapshotBalances(p10802JoinDistinctReservationSnapshots(iterator)))
 			}
 		}
 		if idCalls != 1 || payloadCalls != attempt || predicateCalls != 1 || source.nextCalls != 1 {
@@ -661,13 +665,14 @@ type p10802JoinDistinctReservationSnapshot struct {
 	label string
 	token *retainedByteReservation
 	before int64
+	owner *EvaluationContext
 }
 
 func p10802JoinDistinctReservationSnapshots(iterator TableRowIterator) []p10802JoinDistinctReservationSnapshot {
 	var snapshots []p10802JoinDistinctReservationSnapshot
 	add := func(label string, token *retainedByteReservation) {
 		if token != nil {
-			snapshots = append(snapshots, p10802JoinDistinctReservationSnapshot{label: label, token: token, before: token.Bytes()})
+			snapshots = append(snapshots, p10802JoinDistinctReservationSnapshot{label: label, token: token, before: token.Bytes(), owner: token.Context()})
 		}
 	}
 	var visit func(string, TableRowIterator)
@@ -740,7 +745,7 @@ func p10802JoinDistinctReservationSnapshots(iterator TableRowIterator) []p10802J
 func p10802JoinDistinctReservationSnapshotBalances(snapshots []p10802JoinDistinctReservationSnapshot) string {
 	parts := make([]string, 0, len(snapshots))
 	for _, snapshot := range snapshots {
-		parts = append(parts, fmt.Sprintf("%s=%d→%d", snapshot.label, snapshot.before, snapshot.token.Bytes()))
+		parts = append(parts, fmt.Sprintf("%s=%d→%d owner=%p→%p", snapshot.label, snapshot.before, snapshot.token.Bytes(), snapshot.owner, snapshot.token.Context()))
 	}
 	return fmt.Sprintf("[%s]", strings.Join(parts, " "))
 }
