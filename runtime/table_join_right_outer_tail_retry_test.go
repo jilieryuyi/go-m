@@ -535,3 +535,95 @@ func TestStreamJoinCloseRetryPreservesTerminalErrorAfterRefundRecovery(t *testin
 		t.Fatalf("repeated Close error = %v, lost original terminal cause", replayedErr)
 	}
 }
+
+
+// The unmatched RightOuter tail uses the same retained output reservation as
+// probe-side matches. A failed cross-context transfer must leave the tail row
+// and its original reservation owner untouched until a healthy retry emits it.
+func TestStreamRightOuterTailOutputReservationTransferRetry(t *testing.T) {
+	payloadCalls := 0
+	rightRow := lazyRecordValue([]LazyRecordField{
+		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(41), nil
+		})},
+		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			payloadCalls++
+			return TextValue("tail-transfer"), nil
+		})},
+	})
+	source := &countingJoinIterator{}
+	iterator := &streamJoinIterator{
+		left:        source,
+		kind:        JoinKindRightOuter,
+		leftColumns: []TableColumn{{Name: "left_id"}},
+		initialized: true,
+		leftDone:    true,
+		rightRows: &Table{
+			columns: []TableColumn{{Name: "key"}, {Name: "payload"}},
+			rows:    []Value{rightRow},
+		},
+		trackRight:   true,
+		rightMatched: []bool{false},
+	}
+
+	const outputFields = 3 // null-extended left_id plus key and payload
+	const outputBytes int64 = 24 + outputFields*24
+	originalOwner := NewEvaluationContextWithLimits(nil, 100, outputBytes)
+	if err := iterator.reserveOutput(originalOwner, outputFields); err != nil {
+		t.Fatalf("initial output reservation: %v", err)
+	}
+
+	tooSmall := NewEvaluationContextWithLimits(nil, 100, outputBytes-1)
+	if _, ok, err := iterator.Next(tooSmall); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("undersized tail retry = (ok=%v, err=%v), want byte-limit error", ok, err)
+	}
+	if got := originalOwner.BytesConsumed(); got != outputBytes {
+		t.Fatalf("original owner after failed transfer = %d, want %d", got, outputBytes)
+	}
+	if got := tooSmall.BytesConsumed(); got != 0 {
+		t.Fatalf("undersized owner retained %d bytes, want 0", got)
+	}
+	if iterator.rightTailIndex != 0 || iterator.hasPendingOutput {
+		t.Fatalf("failed transfer advanced tail: index=%d pending=%t, want 0/false",
+			iterator.rightTailIndex, iterator.hasPendingOutput)
+	}
+	if payloadCalls != 0 || source.nextCalls != 0 {
+		t.Fatalf("failed transfer work: payload=%d probe reads=%d, want 0/0", payloadCalls, source.nextCalls)
+	}
+
+	finalOwner := NewEvaluationContextWithLimits(nil, 100, outputBytes)
+	row, ok, err := iterator.Next(finalOwner)
+	if err != nil || !ok {
+		t.Fatalf("healthy tail retry = (ok=%v, err=%v), want unmatched row", ok, err)
+	}
+	if got := originalOwner.BytesConsumed(); got != 0 {
+		t.Fatalf("original owner retained %d bytes after transfer, want 0", got)
+	}
+	if got := finalOwner.BytesConsumed(); got != outputBytes {
+		t.Fatalf("final owner charge = %d, want %d", got, outputBytes)
+	}
+	if iterator.rightTailIndex != 1 || iterator.hasPendingOutput {
+		t.Fatalf("published tail state: index=%d pending=%t, want 1/false",
+			iterator.rightTailIndex, iterator.hasPendingOutput)
+	}
+	if payloadCalls != 0 || source.nextCalls != 0 {
+		t.Fatalf("publication forced lazy payload or probed source: payload=%d reads=%d, want 0/0",
+			payloadCalls, source.nextCalls)
+	}
+	payload, found, err := row.FieldWithContext("payload", finalOwner)
+	if err != nil || !found {
+		t.Fatalf("tail payload = (found=%t, err=%v), want lazy field", found, err)
+	}
+	if value, _ := payload.Text(); value != "tail-transfer" {
+		t.Fatalf("tail payload = %q, want tail-transfer", value)
+	}
+	if payloadCalls != 1 {
+		t.Fatalf("payload evaluations = %d, want 1 after explicit demand", payloadCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if got := finalOwner.BytesConsumed(); got != outputBytes {
+		t.Fatalf("Close refunded emitted output charge: got %d, want %d", got, outputBytes)
+	}
+}
