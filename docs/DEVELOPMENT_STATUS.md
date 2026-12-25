@@ -1,3 +1,11 @@
+## 2026-12-26 continuation — regression coverage for Filter Close ownership markers
+
+- Extended the existing `TestFilterIteratorRetainsValidatingChildWithPendingReservationCleanup` in `runtime/table_iterator_test.go` to exercise both ordinary `filterTableIterator` and `fusedFilterTableIterator`; no new test file.
+- For each wrapper, the test seeds pending-source and published-row ownership markers, injects a child validating-row reservation refund failure, and asserts the parent retains its child and both markers while cleanup remains pending. It then repairs the accounting balance, retries Close, and asserts the child is detached, the markers are cleared, and the context budget returns to zero.
+- Test commits: `9e17e2a7d4faa8c4c5b89fa0a919755f83e13898` (coverage), `60a8549b5ae853132d6ff282b8f2fb9ada5564ee` (assertion/style cleanup).
+- P10-3358 advanced to 3/4 checkpoints (75%). The remaining checkpoint is focused/runtime/full Go execution on the exact updated main checkout.
+- This GitHub-only session did not execute Go tests or gofmt; the test source was statically reviewed only. CI ignored; no test pass claimed.
+
 ## 2026-12-26 continuation — Filter owned-row markers after child Close
 
 - Re-fetched the current `main` implementation and confirmed `fusedFilterTableIterator` declares `pendingSourceRowOwned` and `publishedRowOwned`; the reported missing-field compiler diagnostic still does not match this remote source snapshot.
