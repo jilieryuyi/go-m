@@ -1059,6 +1059,63 @@ func (it *eofRetryCloseJoinIterator) tableIteratorCleanupPending() bool {
 	return it.pending
 }
 
+
+
+type eofCompletedCloseFailureJoinIterator struct {
+	closeCalls int
+	closeErr   error
+}
+
+func (*eofCompletedCloseFailureJoinIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *eofCompletedCloseFailureJoinIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func (*eofCompletedCloseFailureJoinIterator) tableIteratorCleanupPending() bool {
+	return false
+}
+
+func TestStreamJoinEOFCompletedProbeCloseFailureRemainsObservable(t *testing.T) {
+	closeFailure := errors.New("EOF probe cleanup completed with diagnostic")
+	source := &eofCompletedCloseFailureJoinIterator{closeErr: closeFailure}
+	iterator := &streamJoinIterator{
+		left:        source,
+		leftDone:    true,
+		initialized: true,
+		kind:        JoinKindRightOuter,
+		trackRight:  true,
+		leftColumns: []TableColumn{{Name: "id"}},
+		rightRows: &Table{
+			columns: []TableColumn{{Name: "key"}},
+			rows:    []Value{mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(7)})},
+		},
+		rightMatched: []bool{false},
+	}
+
+	_, ok, firstErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(firstErr, closeFailure) {
+		t.Fatalf("first Next after EOF = (ok=%v, err=%v), want cached completed-close diagnostic", ok, firstErr)
+	}
+	if source.closeCalls != 1 || iterator.left != nil {
+		t.Fatalf("after first Next: Close calls=%d left=%T, want one completed Close and detached child", source.closeCalls, iterator.left)
+	}
+
+	_, ok, secondErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(secondErr, closeFailure) {
+		t.Fatalf("second Next after completed cleanup = (ok=%v, err=%v), want same cached diagnostic", ok, secondErr)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("cached completed cleanup was retried: Close calls=%d, want 1", source.closeCalls)
+	}
+	if err := iterator.Close(); !errors.Is(err, closeFailure) {
+		t.Fatalf("Close after completed cleanup = %v, want preserved diagnostic", err)
+	}
+}
+
 func TestStreamJoinEOFProbeCloseFailureCanBeRetriedExplicitly(t *testing.T) {
 	closeFailure := errors.New("EOF probe cleanup requires retry")
 	source := &eofRetryCloseJoinIterator{closeErr: closeFailure}
