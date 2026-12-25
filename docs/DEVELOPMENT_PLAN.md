@@ -406,3 +406,15 @@
 - [ ] Compile `./runtime` and run composite-key cache reuse, partial-cache retry, cancellation, and close-cleanup regression tests.
 - [ ] Run adjacent Join tests, TransformColumns lifecycle tests, and full `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: 4/6 checkpoints complete (66.7%). GitHub source review only; Go compilation and tests remain unexecuted.
+
+
+### P10-3432 — Verify Join cache invariants against existing regressions (2026-12-26)
+
+- [x] Re-check the current `compareFallbackCandidate` implementation and both existing tests in `runtime/table_join_key_extraction_test.go`.
+- [x] Confirm ordinary materialized List/scalar key values remain cached across candidate changes after a completed mismatch.
+- [x] Confirm a transient second-field read failure preserves the first field's ready cache slot and retries only the interrupted field.
+- [x] Confirm `resetPendingEquality` resets only the per-candidate equality cursor; it does not clear the per-probe key cache.
+- [x] Correct the P10-3431 audit wording: there are five `leftValue` references total (one declaration and four uses), all confined to the `pendingEquality == nil` setup branch.
+- [ ] Run the two focused Join cache tests and compile `./runtime` on a checkout at the latest main commit.
+- [ ] Run Join cancellation/Close coverage, TransformColumns lifecycle tests, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 5/7 checkpoints complete (71.4%). GitHub source/test review only; Go execution remains unavailable here.
