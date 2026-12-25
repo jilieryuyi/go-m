@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"testing"
+	"unsafe"
 )
 
 // P7-190 verifies that both fused operator orders retain their projected row
@@ -59,14 +60,17 @@ func TestFusedPipelinesRetryCompositeDistinctFallbackBudget(t *testing.T) {
 			}, predicate, stats)
 			defer iterator.Close()
 
-			// 1024 admits the 64-byte index base plus the 384-byte predicate
-			// argument slot but not the 832-byte fallback entry, so the budget
-			// failure lands on the Distinct fallback reservation after the
-			// predicate has already run.
-			limited := NewEvaluationContextWithLimits(nil, 200, 1024)
+			// Admit the Distinct base index and the predicate argument, but
+			// leave the first fallback entry one byte over budget. Derive the
+			// limit from the runtime growth accounting rather than assuming
+			// architecture-specific Value and allocator sizes.
+			_, fallbackSlack := tableSliceGrowthSlack(0, 1, int64(unsafe.Sizeof(Value{})))
+			fallbackBytes := distinctFallbackEntryBytes + fallbackSlack
+			budget := tableHashIndexBaseBytes + distinctCallbackBytes(1, 0) + fallbackBytes - 1
+			limited := NewEvaluationContextWithLimits(nil, 200, budget)
 			if _, ok, err := iterator.Next(limited); ok || !errors.Is(err, ErrEvaluationByteLimit) {
-				t.Fatalf("first Next: ok=%t err=%v, consumed=%d, want fallback budget failure (budget=1024)",
-					ok, err, limited.BytesConsumed())
+				t.Fatalf("first Next: ok=%t err=%v, consumed=%d limit=%d fallback=%d, want fallback budget failure",
+					ok, err, limited.BytesConsumed(), budget, fallbackBytes)
 			}
 			if consumed != 1 || predicateCalls != 1 {
 				t.Fatalf("after failed Next consumed=%d predicateCalls=%d, want 1 and 1", consumed, predicateCalls)
