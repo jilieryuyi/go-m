@@ -136,9 +136,11 @@ func invokeTableIteratorCallbackWithEntryBudgetScope(function, argument Value, c
 		defer func() {
 			if !context.releaseBytes(slotBytes) {
 				refundErr := fmt.Errorf("%s arguments: temporary callback tuple release failed", operation)
-				resultErr = errors.Join(resultErr, refundErr)
-				if resultErr == refundErr {
+				if resultErr == nil {
 					result = Value{}
+					resultErr = refundErr
+				} else {
+					resultErr = errors.Join(resultErr, refundErr)
 				}
 			}
 		}()
