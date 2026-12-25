@@ -364,12 +364,8 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 	if it.pendingEqualityComplete {
 		return it.pendingEqualityResult, nil
 	}
-	// Keep the current probe value in function scope so both comparison
-	// setup and post-comparison replay classification use the same value.
-	var leftValue Value
 	for it.pendingEqualityKeyIndex < len(it.leftKeys) {
 		keyIndex := it.pendingEqualityKeyIndex
-		leftValue = Value{}
 		if keyIndex < len(it.fallbackLeftKeyValueReady) && it.fallbackLeftKeyValueReady[keyIndex] {
 			// A transient equality error keeps its cursor alive. Recover the
 			// same cached probe value before resuming so replay policy is based
@@ -377,6 +373,7 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 			leftValue = it.fallbackLeftKeyValues[keyIndex]
 		}
 		if it.pendingEquality == nil {
+			var leftValue Value
 			if keyIndex >= len(it.fallbackLeftKeyValueReady) || !it.fallbackLeftKeyValueReady[keyIndex] {
 				var leftFound bool
 				var fieldErr error
