@@ -5202,3 +5202,15 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - This directly addresses the reported expectations: the two nested expansion contexts must each retain 112 bytes for their emitted row; early Close must preserve the 112-byte caller output charge; TransformColumns' canceled source context must retain its already-published normalized row charge.
 - Commits: `5d2e41fe` (Validator ownership), `9e915e91` (StreamJoin ownership), `62cc845c` and `44163e09` (ownership comments).
 - The changes are not yet locally verified. Run the three reported regressions and the previous Join/Distinct 384-byte cases before marking the issue resolved. CI ignored.
+
+
+## 2026-12-26 — P10-3379 nested expansion / TransformColumns ownership follow-up
+
+- Latest user run: go test ./... -json -timeout=300s failed with 264 tests; the three retained failures are still:
+  - TestNestedTableListReservationsFollowContextsAndReleaseOnClose: after EOF the first context has 0 bytes instead of the 112-byte emitted-row charge; the expanded-list validator still shows a 128-byte schema index before EOF.
+  - TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations: early Close leaves 0 bytes instead of the 112-byte caller-owned output charge.
+  - TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches: the canceled source context has 0 bytes after EOF instead of the expected 112-byte row remainder.
+- Re-read current-main runtime/table_iterator.go, runtime/table_expand_list_column.go, runtime/table_expand_table_column.go, runtime/table_reservation.go, and the two existing regression files. Detach() itself leaves the context charged; public validator publication is coded to detach, and internal nextOwned() uses the separate published-row handoff. The observed zero therefore requires tracing a subsequent refund/replacement path, not another unconditional change to Detach().
+- Static inspection confirms Table.Iterate() chooses normalizeRows based on the tableRowsAlreadyNormalized() marker. The exact source of the remaining 112-byte accounting mismatch is not yet proven. TransformColumns' concrete iterator implementation still needs locating before changing its source-row ownership protocol.
+- No production change or new test file in this pass. No Go tests or gofmt executed through the GitHub editing interface; CI ignored. Do not mark P10-3378 fixed.
+- P10-3379: 3/7 (43%); next step is to identify the exact Release() caller that refunds the row charge, then instrument existing tests and patch that owner only.
