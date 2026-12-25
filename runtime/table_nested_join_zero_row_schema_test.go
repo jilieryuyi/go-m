@@ -79,13 +79,11 @@ func TestNestedJoinPreservesNestedRowSchemaForZeroRowInputs(t *testing.T) {
 				t.Fatalf("required nullable field metadata = %#v", fields[1])
 			}
 			optionalTextType := fields[2].Type
-			wantOptionalTextNullable := tc.kind == JoinKindLeftOuter || tc.kind == JoinKindFullOuter
-			if wantOptionalTextNullable {
-				if optionalTextType.Kind != semantic.TypeNullable || optionalTextType.Item == nil || optionalTextType.Item.String() != textType.String() {
-					t.Fatalf("optional text field type = %#v; want nullable %s", optionalTextType, textType.String())
-				}
-			} else if optionalTextType.String() != textType.String() {
-				t.Fatalf("optional text field type = %#v; want %s", optionalTextType, textType.String())
+			// NestedJoin stores original right rows inside the nested table.
+			// Outer join kinds add empty nested tables; they do not synthesize
+			// NULL right-side records, so the nested row schema stays unchanged.
+			if optionalTextType.String() != textType.String() {
+				t.Fatalf("optional text field type = %#v; want preserved %s", optionalTextType, textType.String())
 			}
 			if !fields[2].Optional {
 				t.Fatalf("optional text field metadata = %#v; want Optional=true", fields[2])
