@@ -5712,3 +5712,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Commit: `fb9498b42564e43e5da569aa9e4bf346602b6aba`。
 - 验证：静态修改与 GitHub 回读；未运行 gofmt/Go 测试。CI 忽略。
 - P10-3516：3/5（60%），待本地定向与全量验证。
+
+## 2026-12-26 — P10-3517 condition stable-terminal diagnostic propagation
+
+- `runtime/table_iterator.go`：`tableIteratorStableTerminalError` 现在穿过 `conditionTableIterator`，继续定位内层 validating iterator 的稳定 source terminal error。
+- `runtime/table_join_cancel_close_retry_test.go`：增加 `TestTableIteratorStableTerminalErrorTraversesConditionWrapper`，断言返回原始错误对象；复用现有测试文件。
+- Code commit: `5f9fb2e753202eefc48735563a0aec0f19a89a5e`。
+- Test commit: `efa2ed1bf65616ec0dd8a725b019dd77860e1e6f`。
+- 验证：静态回读；未运行 gofmt/Go 测试。CI 忽略。
+- P10-3517：3/5（60%），待本地定向及全量验证。
