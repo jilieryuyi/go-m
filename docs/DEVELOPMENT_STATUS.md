@@ -5245,3 +5245,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Therefore the prior P10-3380 scoped-refund change cannot yet be considered validated and may conflict with an established test contract. Do not make another production change until the matrix test and three Join→Filter→Project→Distinct regressions are run against the same local HEAD and the intended callback ownership rule is resolved.
 - Current-main source locations: scoped call in `runtime/table_pipeline_fusion.go` (both fusion variants); helper in `runtime/table_iterator.go`; callback retention contract in `runtime/table_pipeline_fusion_distinct_budget_matrix_test.go`.
 - No local Go tests or gofmt executed in this session. CI ignored. P10-3381: 3/6 (50%).
+
+## 2026-12-26 — P10-3382 fused Predicate budget semantics restored
+
+- Root cause of the supplied failures: the scoped helper introduced by P10-3380 refunded one `Value` callback slot after every fused Predicate invocation. Existing fallback retry tests calculate admission using retained Predicate callback bytes (`distinctCallbackBytes`) and require those charges to remain on the original EvaluationContext. Refunding them made `totalBudget-1` sufficient for fallback growth, so the expected `ErrEvaluationByteLimit` was not raised.
+- Restored the ordinary retained-budget callback helper at both `Project→Filter→Distinct` and `Filter→Project→Distinct` Predicate call sites in `runtime/table_pipeline_fusion.go`.
+- Removed the obsolete `invokeTableIteratorCallbackWithEntryScoped` helper from `runtime/table_iterator.go`; unrelated scoped M-callback helpers remain unchanged.
+- Commits: `468e6ec2` call-site correction; `e4175294` helper removal.
+- Remote source reread is pending after documentation commit. No Go tests or gofmt executed here. P10-3382: 4/6 (67%).
