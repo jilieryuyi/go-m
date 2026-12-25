@@ -410,6 +410,12 @@ func TestStreamJoinRetriesMatchTrackingRefundAfterRightTailPublication(t *testin
 		rightMatched: []bool{false},
 		matchTrackingReservation: matchReservation,
 	}
+	// Inject the ledger deficit before publishing the final tail row:
+	// commitRightTailRow is now the first owner that attempts this refund.
+	if !matchOwner.releaseBytes(16) {
+		t.Fatal("failed to inject match bitmap refund accounting inconsistency")
+	}
+
 	outputOwner := NewEvaluationContext()
 	row, ok, err := iterator.Next(outputOwner)
 	if err != nil || !ok {
@@ -423,9 +429,6 @@ func TestStreamJoinRetriesMatchTrackingRefundAfterRightTailPublication(t *testin
 			iterator.rightTailIndex, iterator.hasPendingOutput)
 	}
 
-	if !matchOwner.releaseBytes(16) {
-		t.Fatal("failed to inject match bitmap refund accounting inconsistency")
-	}
 	firstCloseErr := iterator.Close()
 	if firstCloseErr == nil || !strings.Contains(firstCloseErr.Error(), "join match tracking reservation release") {
 		t.Fatalf("first Close=%v, want match-tracking refund error", firstCloseErr)
