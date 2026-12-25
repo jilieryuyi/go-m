@@ -4728,3 +4728,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Go tests and gofmt are not executable through the GitHub editing interface; focused and full suites remain unrun. CI ignored; no pass claimed.
 - P10-3324: 4/6 (67%).
 
+
+## 2026-12-25 continuation — P10-3325 multi-reservation final-tail refund retry
+
+- Static audit confirmed final-tail cleanup attempts snapshot, match tracking, fallback probe-key cache, and probe-index refunds independently through joined cleanup errors. A single failed owner must not prevent later refunds from being attempted or clear the failed owner.
+- Added `TestStreamRightOuterTailFinalCommitRetriesAllReservationRefunds` to `runtime/table_join_right_outer_tail_retry_test.go`. It independently corrupts all four owner ledgers, verifies all reservation owners survive the failed commit while retained data references are dropped, repairs the ledgers, then retries all refunds through one `Close()`.
+- No production change and no new test file.
+- Test commit: `86ae681cb52ef8978f4676a0b8244aa684bdcb5b`.
+- Go tests and gofmt remain unrun through the GitHub editing interface. CI ignored; no pass claimed.
+- P10-3325: 4/6 (67%).
+
