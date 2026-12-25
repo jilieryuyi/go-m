@@ -4162,6 +4162,8 @@ func tableIteratorHasRetryableNextError(iterator TableRowIterator) bool {
 	switch it := iterator.(type) {
 	case *validatingTableIterator:
 		return it.tableIteratorNextErrorIsRetryable()
+	case *conditionTableIterator:
+		return tableIteratorHasRetryableNextError(it.inner)
 	case *windowTableIterator:
 		return !it.closed && (it.hasPendingRow || tableIteratorHasRetryableNextError(it.inner))
 	case *filterTableIterator:
