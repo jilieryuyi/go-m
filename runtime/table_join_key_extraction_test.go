@@ -554,8 +554,12 @@ func TestStreamJoinDeferredProbeReplaySurvivesEqualityCloseRetry(t *testing.T) {
 	if equal, err := iterator.compareFallbackCandidate(candidate, NewEvaluationContext()); equal || err == nil {
 		t.Fatalf("first candidate comparison = (%t, %v), want pending nested Close failure", equal, err)
 	}
-	if fieldCalls != 1 || leftCursor.closeCalls != 1 {
-		t.Fatalf("after first attempt: field calls=%d nested Close calls=%d, want 1/1", fieldCalls, leftCursor.closeCalls)
+	if fieldCalls != 1 || len(leftCursors) != 1 || leftCursors[0].closeCalls != 1 {
+		t.Fatalf("after first attempt: field calls=%d cursors=%d first nested Close calls=%d, want 1/1/1",
+			fieldCalls, len(leftCursors), func() int {
+				if len(leftCursors) == 0 { return 0 }
+				return leftCursors[0].closeCalls
+			}())
 	}
 	if !iterator.pendingEqualityReplayKeySet || !iterator.pendingEqualityReplayProbeKey {
 		t.Fatal("candidate replay decision was not retained across pending equality cleanup")
@@ -564,8 +568,12 @@ func TestStreamJoinDeferredProbeReplaySurvivesEqualityCloseRetry(t *testing.T) {
 	if equal, err := iterator.compareFallbackCandidate(candidate, NewEvaluationContext()); err != nil || !equal {
 		t.Fatalf("same-candidate cleanup retry = (%t, %v), want equal", equal, err)
 	}
-	if fieldCalls != 1 || leftCursor.closeCalls != 2 {
-		t.Fatalf("after cleanup retry: field calls=%d nested Close calls=%d, want 1/2", fieldCalls, leftCursor.closeCalls)
+	if fieldCalls != 1 || len(leftCursors) != 1 || leftCursors[0].closeCalls != 2 {
+		t.Fatalf("after cleanup retry: field calls=%d cursors=%d first nested Close calls=%d, want 1/1/2",
+			fieldCalls, len(leftCursors), func() int {
+				if len(leftCursors) == 0 { return 0 }
+				return leftCursors[0].closeCalls
+			}())
 	}
 	if iterator.fallbackLeftKeyValueReady[0] {
 		t.Fatal("completed deferred probe key remained cached after cleanup retry")
