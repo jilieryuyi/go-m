@@ -155,7 +155,6 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 	}
 	// Callback argument reservations remain charged to the context that invoked
 	// each callback. Only Distinct's retained index state follows a retry context.
-	it.distinct.keepCallbackReservationOwners = true
 	started := time.Now()
 	defer func() {
 		if it.stats != nil {
@@ -439,7 +438,6 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 	}
 	// Callback argument reservations remain charged to the context that invoked
 	// each callback. Only Distinct's retained index state follows a retry context.
-	it.distinct.keepCallbackReservationOwners = true
 	started := time.Now()
 	defer func() {
 		if it.stats != nil {
