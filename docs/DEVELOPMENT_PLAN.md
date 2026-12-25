@@ -891,3 +891,13 @@
 - [ ] Trace the nested-list 112-byte caller-owned output token and TransformColumns' extra 112 bytes to their exact token owners; correct publication/Close ownership without weakening balance assertions.
 - [ ] Run the three supplied regressions, adjacent nested-list/TransformColumns lifecycle tests, and full `go test ./...` locally; record actual results. CI remains ignored.
 - Status: 3/6 checkpoints complete (50%). The root-vs-nested schema-index transfer rule is corrected in source; caller-output Close semantics and the TransformColumns 112-byte excess remain unverified and unresolved. No Go test or gofmt execution is claimed.
+
+
+### P10-3471 — Separate public row charges from cursor cleanup and TransformColumns staging (2026-12-26)
+
+- [x] Reconcile NestedList early-Close contract: a row returned by public `validatingTableIterator.Next` has escaped to the caller, so detach its normalized-byte reservation at publication; do not keep it in cursor-owned state for `Close` to refund. Parent-owned rows still use `publishedRowReservation` and remain releasable when consumed.
+- [x] Preserve compatibility cleanup for legacy `returnedRowReservation` states while ensuring new public publications no longer populate that field.
+- [x] Trace TransformColumns' extra 112 bytes to `pendingResultReservation`: its 112-byte record-staging reservation was detached before the outer validating iterator normalized and charged the same output row. Transfer the staging token to the retry context, then release it before returning the row so the outer validator is the sole owner of the published normalized-row charge.
+- [ ] Run `TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations`, `TestTransferRetainedReservationsKeepsRootIndexAndMovesNestedValidatorIndex`, and `TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches` on exact current main.
+- [ ] Run adjacent ExpandList/ExpandTable, validator handoff, and TransformColumns lifecycle tests, then full `go test ./...`; run gofmt/race/vet where available. Record actual outcomes; CI ignored.
+- Status: 3/5 checkpoints complete (60%). The three supplied accounting discrepancies now have source-level ownership explanations and targeted fixes; none is runtime-verified in this GitHub editing session.
