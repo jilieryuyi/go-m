@@ -201,8 +201,9 @@ func TestRightSemiAndAntiAllSkippedTailRetriesFailedSnapshotRefund(t *testing.T)
 				rightMatched:                 append([]bool(nil), test.matched...),
 			}
 
-			if _, ok, err := iterator.Next(ctx); ok || err == nil {
-				t.Fatalf("all-skipped tail Next=(ok=%t, err=%v), want cleanup error and no row", ok, err)
+			_, ok, firstErr := iterator.Next(ctx)
+			if ok || firstErr == nil {
+				t.Fatalf("all-skipped tail Next=(ok=%t, err=%v), want cleanup error and no row", ok, firstErr)
 			}
 			if iterator.materializedRightReservation != buildReservation || buildReservation.Bytes() != 80 {
 				t.Fatal("failed final snapshot refund lost its reservation owner")
@@ -211,8 +212,8 @@ func TestRightSemiAndAntiAllSkippedTailRetriesFailedSnapshotRefund(t *testing.T)
 			// Closed Next only replays the cached cleanup-only diagnostic.
 			// It must not retry the refund implicitly or change the error result;
 			// explicit Close below owns the retry after the ledger is repaired.
-			if _, ok, replayErr := iterator.Next(NewEvaluationContext()); ok || replayErr != err {
-				t.Fatalf("closed Next replay=(ok=%t, err=%v), want the original cleanup diagnostic %v", ok, replayErr, err)
+			if _, ok, replayErr := iterator.Next(NewEvaluationContext()); ok || replayErr != firstErr {
+				t.Fatalf("closed Next replay=(ok=%t, err=%v), want the original cleanup diagnostic %v", ok, replayErr, firstErr)
 			}
 			if buildReservation.Bytes() != 80 || iterator.materializedRightReservation != buildReservation {
 				t.Fatal("closed Next unexpectedly retried or discarded the failed snapshot reservation")
