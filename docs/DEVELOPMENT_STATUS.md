@@ -1,3 +1,11 @@
+## 2026-12-26 continuation — fused Filter compile failure
+
+- User reported a package-level compile error: `fusedFilterTableIterator.Next` referenced `pendingSourceRowOwned`, but the struct did not declare it.
+- Inspection confirmed the fused iterator contained an incomplete owned-row release branch but lacked both ownership state and an owned acquisition entry point.
+- Added pending and published ownership fields, `nextOwned`, and a mode-aware internal Next implementation. Ordinary `Next` continues to use ordinary child acquisition; owned acquisition propagates to the child. Rejected rows are refunded after predicate completion; kept rows hand release responsibility to the parent via `releasePublishedRowReservation`.
+- Production commit: `751f41b728d97b8dde81bfe9c44b8ce6bd19c459`.
+- P10-3356: 4/5 checkpoints (80%). Static source inspection confirms the undefined field is now declared and the owned method exists; no local compiler or Go test execution was available. CI ignored.
+
 ## 2026-12-26 continuation — Filter wrapper owned-row handoff gap
 
 - The latest report reduced the same three terminal budget failures from 704 bytes to 592 bytes, confirming that the previous fused-wrapper release path reclaimed part, but not all, of the retained ownership.
