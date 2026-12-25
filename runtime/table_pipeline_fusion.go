@@ -105,10 +105,6 @@ type filterProjectDistinctTableIterator struct {
 	hasPendingKeep          bool
 }
 
-// tableRowsAlreadyNormalized reports that Filter→Project→Distinct emits rows
-// from its already schema-validated projected source.
-func (it *filterProjectDistinctTableIterator) tableRowsAlreadyNormalized() {}
-
 
 func (it *filterProjectDistinctTableIterator) addOperator(name string, delta TableOperatorStats) {
 	if it.stats != nil {
@@ -217,7 +213,11 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 				if !found {
 					return Value{}, false, it.fail(fmt.Errorf("Table.SelectColumns row: missing column %q", name))
 				}
-				it.pendingProjectionFields = append(it.pendingProjectionFields, RecordField{Name: name, Value: value})
+				outputName := name
+				if it.projectionCursor < len(it.outputNames) {
+					outputName = it.outputNames[it.projectionCursor]
+				}
+				it.pendingProjectionFields = append(it.pendingProjectionFields, RecordField{Name: outputName, Value: value})
 				it.projectionCursor++
 			}
 			projected, err := RecordValue(it.pendingProjectionFields...)
@@ -329,6 +329,7 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		it.predicates = nil
 		it.indexes = nil
 		it.names = nil
+		it.outputNames = nil
 		it.nodeIDs = nil
 		it.distinct.closed = true
 
@@ -353,6 +354,7 @@ type filterThenProjectDistinctTableIterator struct {
 	predicates              []Value
 	indexes                 []int
 	names                   []string
+	outputNames             []string
 	distinct                distinctTableIterator
 	stats                   *TableExecutionStats
 	nodeIDs                 map[string]string
