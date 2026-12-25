@@ -573,3 +573,14 @@
 - [ ] Run focused Runtime tests and full `go test ./... -json -timeout=300s` in a Go-capable environment; Go execution is unavailable here. Ignore CI.
 - Status: 4/6 checkpoints complete (67%); code and fixture updated, runtime verification pending.
 
+
+
+### P10-3442 — Correct Join retry regression fixtures and isolate key-cache failure (2026-12-26)
+
+- [x] Correct `TestJoinFallbackProbeCacheFailedTransferPreservesOriginalOwner` in its actual fixture: omit the right-side `other` key so the asserted escaped output charge is one output field (48 bytes), not two (72 bytes).
+- [x] Correct `joinReplayCloseRetryIterator` to inject one transient nested Close failure across the table's independently-created candidate cursors. The previous helper failed the first Close on every new cursor, contradicting the test's expectation that only the first candidate requires a retry.
+- [x] Add assertions that an ordinary materialized scalar list key is not classified as candidate-local deferred and remains cached after the first candidate.
+- [ ] Verify the three reported regressions, especially whether the new cache-state assertions expose a production classification/state-transition defect.
+- [ ] Re-run focused Runtime and full Go suites in a Go-capable environment; unavailable here. Ignore CI.
+- Status: 3/5 checkpoints complete (60%); fixtures and diagnostic assertions committed, runtime validation pending.
+
