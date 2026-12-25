@@ -101,6 +101,8 @@ type filterProjectDistinctTableIterator struct {
 	pendingProjectionFields []RecordField
 	projectionCursor        int
 	predicateCursor         int
+	pendingKeep             bool
+	hasPendingKeep          bool
 }
 
 func (it *filterProjectDistinctTableIterator) addOperator(name string, delta TableOperatorStats) {
@@ -132,6 +134,8 @@ func (it *filterProjectDistinctTableIterator) resetPending() {
 	it.pendingProjectionFields = nil
 	it.projectionCursor = 0
 	it.predicateCursor = 0
+	it.pendingKeep = false
+	it.hasPendingKeep = false
 }
 func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if context == nil {
@@ -222,7 +226,10 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 			}
 		}
 		keep := true
-		for i := it.predicateCursor; i < len(it.predicates); i++ {
+		if it.hasPendingKeep {
+			keep = it.pendingKeep
+		}
+		for i := it.predicateCursor; !it.hasPendingKeep && i < len(it.predicates); i++ {
 			result, entered, invokeErr := invokeTableIteratorCallbackWithEntry(it.predicates[i], it.pendingProjected, context, "Table.SelectRows projected predicate")
 			if entered && it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
@@ -242,6 +249,8 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 			it.predicateCursor = i + 1
 			if !value {
 				keep = false
+				it.pendingKeep = false
+				it.hasPendingKeep = true
 				break
 			}
 			// A predicate may cancel the host context as a side effect. Commit
@@ -356,6 +365,8 @@ type filterThenProjectDistinctTableIterator struct {
 	projectionCursor        int
 	pendingProjectCounted   bool
 	predicateCursor         int
+	pendingKeep             bool
+	hasPendingKeep          bool
 }
 
 func (it *filterThenProjectDistinctTableIterator) addOperator(name string, delta TableOperatorStats) {
@@ -388,6 +399,8 @@ func (it *filterThenProjectDistinctTableIterator) resetPending() {
 	it.projectionCursor = 0
 	it.pendingProjectCounted = false
 	it.predicateCursor = 0
+	it.pendingKeep = false
+	it.hasPendingKeep = false
 }
 func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if context == nil {
@@ -443,7 +456,10 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 			}
 		}
 		keep := true
-		for i := it.predicateCursor; i < len(it.predicates); i++ {
+		if it.hasPendingKeep {
+			keep = it.pendingKeep
+		}
+		for i := it.predicateCursor; !it.hasPendingKeep && i < len(it.predicates); i++ {
 			result, entered, invokeErr := invokeTableIteratorCallbackWithEntry(it.predicates[i], it.pendingRow, context, "Table.SelectRows predicate")
 			if entered && it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
@@ -463,6 +479,8 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 			it.predicateCursor = i + 1
 			if !value {
 				keep = false
+				it.pendingKeep = false
+				it.hasPendingKeep = true
 				break
 			}
 			// A predicate may cancel the host context as a side effect. Commit
