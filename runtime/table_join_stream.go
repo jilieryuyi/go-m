@@ -287,16 +287,28 @@ func (it *streamJoinIterator) resetPendingEquality() {
 func joinProbeKeyRequiresCandidateReplay(value Value) bool {
 	switch value.kind {
 	case KindList:
-		return value.lazyList != nil || value.listRange != nil ||
-			value.listView != nil || value.listConcat != nil ||
-			value.listZip != nil || value.listGenerator != nil
+		if value.lazyList != nil || value.listView != nil ||
+			value.listConcat != nil || value.listZip != nil ||
+			value.listGenerator != nil {
+			return true
+		}
+		for _, item := range value.list {
+			if joinProbeKeyRequiresCandidateReplay(item) {
+				return true
+			}
+		}
 	case KindRecord:
-		return value.lazyFields != nil
-	default:
-		return false
+		if value.lazyFields != nil {
+			return true
+		}
+		for _, field := range value.record {
+			if joinProbeKeyRequiresCandidateReplay(field.Value) {
+				return true
+			}
+		}
 	}
+	return false
 }
-
 // compareFallbackCandidate compares one composite-key candidate while
 // retaining the structural equality cursor across transient failures.
 
