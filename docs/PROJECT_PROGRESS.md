@@ -1,3 +1,9 @@
+## 2026-12-26 — RightOuter lazy tail publication coverage
+
+- Audited the unmatched right-tail output path and added a same-file regression test for preserving lazy build-row payloads through null-left extension.
+- Corrected stale StreamJoin cancellation-boundary comments; no runtime behavior changed.
+- Focused Go execution remains pending; CI ignored.
+
 ## 2026-12-26 — StreamJoin lazy-output retry test contract
 
 - The three user-reported StreamJoin failures were traced to test expectations that forced payload evaluation during `Next`; current Join output intentionally preserves lazy source thunks.
