@@ -5422,3 +5422,16 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Verification: this GitHub editing session cannot execute the local Go toolchain. No `go test`, `gofmt`, `go vet`, or race test was run. CI results are intentionally ignored. No pass is claimed.
 - Next local gate: run `go test ./runtime -run '^TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently$' -count=1 -v` at this HEAD or later and include the full output; then run adjacent Join/Distinct/Group cleanup/transfer tests and local `go test ./... -json -timeout=300s`. Use the unique token/owner ledger to identify any residual; do not infer ownership from a matching 112-byte size.
 - P10-3474 latest-main checkpoint: 4/6 (66.7%); runtime verification remains pending. CI ignored.
+
+
+## 2026-12-26 — P10-3475 Join-owned probe-row release after child Close retry
+
+- Re-fetched current remote `main`: `00f1111816d8ea01297c23f4a137babf32ed8896`.
+- The supplied failure reports a 112-byte owner residual after the aggregate ledger is restored. Before recovery, the reachable ledger explicitly contains the Join left validator's `published-row=112` and `index=128`, plus the other Group/Distinct/Join reservations. The Join still reports `leftRowOwned=true`.
+- Source audit: `validatingTableIterator.tableIteratorCleanupPending` includes its local published-row and index tokens, even after its nested source iterator is closed. `streamJoinIterator.Close` retries `releaseOwnedTableIteratorRow(it.left)` while `leftRowOwned` remains true and retains the validator handle when that release fails. This means the observed pre-recovery state is a retained retry checkpoint, not proof that the handle was detached.
+- The 112-byte residual alone does not identify the token that survived. The decisive next evidence is the complete `leaf-retry-after-recovery` ledger snapshot emitted immediately after the third Close, plus whether that Close returned an error and the exact `publishedRowReservation` pointer/bytes before and after its Release attempt.
+- Source revision reconciliation is required: the supplied final assertion is reported at test line 397, while current remote `main` places the corresponding post-recovery balance assertion at line 427. This may reflect a local source revision difference; do not infer it without `git rev-parse HEAD` and the local diff.
+- No production change made: current source does not yet establish an incorrect ownership transition, and changing Join cleanup without the post-recovery token snapshot risks masking a different residual reservation.
+- Verification: no local Go toolchain is available in this GitHub editing session. No Go tests, gofmt, race, or vet result is claimed. CI ignored.
+- Next gate: confirm local HEAD and diffs for `runtime/table_join_distinct_group_budget_transfer_test.go`, `runtime/table_iterator.go`, and `runtime/table_join_stream.go`; provide the full post-recovery logger output. Then instrument the exact token Release in the existing test file if needed, fix the proven transition, and run focused/adjacent/full local tests.
+- P10-3475 status: 3/6 (50%); production fix pending exact token-level evidence.
