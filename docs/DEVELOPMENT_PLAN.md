@@ -987,3 +987,14 @@
 - [ ] Run the focused Join/Distinct/Group retry test on exact current main and confirm the residual 112 bytes disappear after ledger repair, with exactly two leaf Close calls.
 - [ ] Run adjacent Join/Distinct/Group cleanup and transfer regressions, then local full `go test ./... -json -timeout=300s`. Ignore CI and record only local results.
 - Status: 3/6 checkpoints complete (50%). The failing assertion's public-vs-owned output-row mismatch is corrected in test source; runtime verification is pending. No production lifecycle behavior was changed in this pass.
+
+
+#### P10-3474 follow-up audit — distinguish probe-row and output-row charges (2026-12-26)
+
+- [x] Re-read the supplied diagnostic paths against the implementation: `root.inner.inner.inner.inner.deferred.inner.left.published-row` is the Join probe-side child validator's published-row token, not the outer Group output-row token. The two can have the same byte size and must not be conflated.
+- [x] Confirm the current `streamJoinIterator.Close` independently attempts `releaseOwnedTableIteratorRow(it.left)` and child Close, retaining `leftRowOwned`/child ownership when a refund fails. The child validator's `Close` separately retries published-row and schema-index reservations, and its cleanup-pending probe includes both local tokens.
+- [x] Keep the test's `invokeTableIteratorNextOwned` change: it makes the test's final zero-owner-balance assertion consistent with a full iterator-owned pipeline cleanup contract. The exact observed 112-byte post-recovery balance still requires a fresh run to distinguish a detached public Group output charge from any source-token refund defect; the matching 112-byte diagnostic alone does not prove which token accounts for the final aggregate balance.
+- [ ] Run the focused regression against exact HEAD `9ea2b0201aaef5bf0efe4ad2b3d35319b18cd252`; inspect the post-recovery token snapshot and owner balance before changing production cleanup logic.
+- [ ] If a source published-row token remains after the third Close, add a failure-only snapshot immediately after the owned-row release in Join Close and trace the validator token's `Release` result; otherwise treat the owned-output test correction as the complete fix for this assertion.
+- [ ] Run adjacent Join/Distinct/Group lifecycle tests and local full Go suite; CI remains out of scope.
+- Status: 3/6 checkpoints complete (50%). The test contract is aligned, but runtime verification is still required; no production code change is justified by the currently available aggregate balance alone.
