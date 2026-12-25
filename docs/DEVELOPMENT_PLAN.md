@@ -1,3 +1,11 @@
+### P10-3348 — RightSemi/RightAnti tail reservation transfer ownership (2026-12-26)
+
+- [x] Compare direct build-row tail publication for RightSemi/RightAnti with the null-extended RightOuter/FullOuter tail path.
+- [x] Add a table-driven regression to the existing `runtime/table_join_right_semi_anti_output_ownership_test.go` for both join kinds: seed a provisional reservation, reject an undersized cross-context transfer without advancing/releasing the tail, then transfer to a healthy consumer and publish exactly one build row.
+- [x] Assert the original context is refunded only after successful transfer and the emitted row charge remains with the consumer after iterator Close.
+- [ ] Run the RightSemi/RightAnti tail ownership, RightOuter tail transfer, and adjacent Join Runtime tests on exact current `main`.
+- Status: 3/4 checkpoints complete (75%); test added by static branch analysis; Go execution pending.
+
 ### P10-3347 — Align Join/Project/Filter retry tests with lazy streaming semantics (2026-12-26)
 
 - [x] Correct the Filter predicate call-count assertion: the first `Next` stops at the first accepted joined row; the final rejected row is evaluated only when the consumer asks for EOF.
