@@ -8229,3 +8229,14 @@
 - [ ] 本地运行新专项、Join output reservation / cancellation / Close 邻近测试及 runtime 回归。
 - [ ] 执行全仓非 CI Go 测试并检查 gofmt。
 - Status: 3/5 checkpoints complete (60%). 本轮仅增加预算所有权边界测试与计划记录；GitHub API 环境无法执行 Go 测试或 gofmt。CI 忽略。
+
+
+### P10-3316 — Join 失败日志版本对齐与 CAS 测试隔离（2026-12-25）
+
+- [x] 对照用户提供的三个失败位置与当前 main 源码：Sort+Distinct 当前已用 `Value.Text()`；Join lazy-output 当前已验证 `Next()` 先交付 lazy row、payload 读取时才触发错误。两项日志与当前文件内容/行号不一致，不能据旧工作树输出回退这些修正。
+- [x] 将并发 CAS 用例从多向量 `deltaFixture()` 改为 `catalogFixtureStatistics("events", "A", 3)` 的最小有效快照，并在竞争前显式调用 `ValidateTableJoinStatistics`；移除无关的克隆及 Relation.Name 改写。
+- [x] 并发测试收集并输出具体 publication error，区分输入校验错误与 CAS revision mismatch；仍断言恰好一个 publisher 成功。
+- [x] 沿用现有 `runtime/table_join_statistics_edge_concurrency_test.go`，不新增文件。
+- [ ] 将本地工作树 fast-forward 到本轮 main HEAD，确认三个日志对应源码已更新；运行三个专项用例。
+- [ ] 执行 Join runtime 邻近回归及全仓非 CI Go 测试，并检查 gofmt。
+- Status: 4/6 checkpoints complete (67%). CAS 测试隔离已提交；Sort+Distinct 与 lazy-output 两项在当前 main 已是修正后的合同，所给日志疑似来自未同步/旧源码。未执行 Go 测试/gofmt。CI 忽略。
