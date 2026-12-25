@@ -251,8 +251,15 @@ func TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts(t *te
 	if got := first.BytesConsumed(); got != joinOwned+outputBytes {
 		t.Fatalf("first context retained %d bytes, want join-owned %d + published output %d", got, joinOwned, outputBytes)
 	}
-	if got := second.BytesConsumed(); got != distinctOwned+outputBytes {
-		t.Fatalf("second context retained %d bytes, want transferred Distinct index %d + emitted output %d", got, distinctOwned, outputBytes)
+	// The second row is a new distinct key, so its index entry is admitted
+	// in addition to the transferred index balance. Compare against the
+	// post-admission owner rather than the pre-Next snapshot.
+	secondDistinctOwned := iterator.resourceReservation.Bytes()
+	if secondDistinctOwned <= distinctOwned {
+		t.Fatalf("Distinct index did not grow for the second unique key: before=%d after=%d", distinctOwned, secondDistinctOwned)
+	}
+	if got := second.BytesConsumed(); got != secondDistinctOwned+outputBytes {
+		t.Fatalf("second context retained %d bytes, want updated Distinct index %d + emitted output %d", got, secondDistinctOwned, outputBytes)
 	}
 
 	if err := iterator.Close(); err != nil {
