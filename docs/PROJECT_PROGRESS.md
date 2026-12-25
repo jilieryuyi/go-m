@@ -1,3 +1,10 @@
+## 2026-12-26 — Investigating 592-byte terminal reservation leak
+
+- The three latest Join→Filter→Project→Distinct lifecycle failures share a 592-byte retained context balance at EOF, explicit Close, and failed Close.
+- Audited StreamJoin, fused Filter→Project, Distinct/project-Distinct, and validating iterator cleanup. Exact reservation ownership remains unproven; no speculative production edit.
+- Tracking item P10-3361: 3/6 checkpoints (50%); local Go validation pending.
+- CI ignored.
+
 ## 2026-12-26 — Project→Filter owned-row handoff fix
 
 - Identified missing owned-iterator propagation in both fused Project→Filter and Filter→Project wrappers. This caused child row reservations to be released before an outer owned consumer finished with a lazy output.
