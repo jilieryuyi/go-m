@@ -156,6 +156,83 @@ func TestRightTailJoinKindsReleaseRowsAndSnapshot(t *testing.T) {
 // emitting any rows: RightSemi skips unmatched build rows, while RightAnti
 // skips matched build rows. The final skipped slot still owns the snapshot
 // release boundary and must refund both retained build-side reservations.
+
+func TestRightSemiAndAntiAllSkippedTailRetriesFailedSnapshotRefund(t *testing.T) {
+	tests := []struct {
+		name    string
+		kind    JoinKind
+		matched []bool
+	}{
+		{name: "right semi", kind: JoinKindRightSemi, matched: []bool{false, false}},
+		{name: "right anti", kind: JoinKindRightAnti, matched: []bool{true, true}},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := NewEvaluationContextWithLimits(nil, 4096, 4096)
+			buildReservation := newRetainedByteReservation(ctx)
+			matchReservation := newRetainedByteReservation(ctx)
+			if err := buildReservation.Reserve(80); err != nil {
+				t.Fatal(err)
+			}
+			if err := matchReservation.Reserve(16); err != nil {
+				t.Fatal(err)
+			}
+			if !ctx.releaseBytes(80) {
+				t.Fatal("failed to inject build snapshot refund inconsistency")
+			}
+
+			snapshot := &Table{
+				columns: []TableColumn{{Name: "key"}},
+				rows: []Value{
+					mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+					mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}),
+				},
+			}
+			iterator := &streamJoinIterator{
+				kind:                         test.kind,
+				initialized:                  true,
+				leftDone:                     true,
+				trackRight:                   true,
+				rightRows:                    snapshot,
+				materializedRight:            snapshot,
+				materializedRightReservation: buildReservation,
+				matchTrackingReservation:     matchReservation,
+				rightMatched:                 append([]bool(nil), test.matched...),
+			}
+
+			if _, ok, err := iterator.Next(ctx); ok || err == nil {
+				t.Fatalf("all-skipped tail Next=(ok=%t, err=%v), want cleanup error and no row", ok, err)
+			}
+			if iterator.materializedRightReservation != buildReservation || buildReservation.Bytes() != 80 {
+				t.Fatal("failed final snapshot refund lost its reservation owner")
+			}
+			if iterator.matchTrackingReservation != nil || matchReservation.Bytes() != 0 {
+				t.Fatal("successful match-tracking refund retained its owner")
+			}
+			if iterator.rightRows != nil || iterator.materializedRight != nil || iterator.rightMatched != nil {
+				t.Fatal("all-skipped tail retained build data after cleanup failure")
+			}
+
+			if err := ctx.consumeBytes(80); err != nil {
+				t.Fatalf("repair build snapshot ledger: %v", err)
+			}
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("Close retry after refund recovery: %v", err)
+			}
+			if iterator.materializedRightReservation != nil || buildReservation.Bytes() != 0 {
+				t.Fatal("Close retry retained recovered build reservation")
+			}
+			if got := ctx.BytesConsumed(); got != 0 {
+				t.Fatalf("bytes after cleanup retry=%d, want 0", got)
+			}
+			if iterator.tableIteratorCleanupPending() {
+				t.Fatal("successful cleanup retry left pending resources")
+			}
+		})
+	}
+}
+
 func TestRightSemiAndAntiReleaseSnapshotWhenEveryTailRowIsSkipped(t *testing.T) {
 	tests := []struct {
 		name    string
