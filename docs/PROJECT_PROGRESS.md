@@ -3403,3 +3403,13 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - Rechecked that `closeTableIteratorOnceAttempt` detaches only a child whose cleanup is complete; retryable children remain owned by the Join. No discrepancy requiring a production change was found.
 - This is a source-level contract check only. Focused Go tests, broader Runtime tests, and gofmt remain unexecuted here; CI ignored.
 - P10-3334 remains 2/5 (40%); runtime verification is still the blocking acceptance item.
+
+
+### P10-3334 follow-up — closed Join Next must replay, not retry, equality cleanup
+
+- Reproduced the two supplied equality-cleanup failures against the current-main source contract. The closed-state `streamJoinIterator.Next` branch was calling `Close` again before consulting the closed-result cache. That silently consumed a one-shot retry diagnostic and could let caller cancellation replace a still-pending cleanup error.
+- Removed the implicit cleanup retry from closed `Next`. Closed reads now replay the aggregate from the last explicit `Close` attempt; explicit `Close` remains the retry boundary. This matches the existing regression comments and preserves pending-cleanup precedence over cancellation.
+- Production commit: `1dc8bc68d84a7746fe186afac1ef8ac0ba541e1b`.
+- The reported `TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts` discrepancy (448 retained vs 376 join-owned bytes) is still open. Source inspection confirms the Distinct index reservation is rebound on context switch, but the extra 72-byte charge is not yet proven to be incorrectly owned; no speculative accounting change was made.
+- Focused Go tests and `gofmt` remain unrun through this GitHub editing interface; CI ignored. Do not treat the source edit as test-verified.
+- P10-3334: 3/5 (60%) source/test implementation steps; runtime verification remains blocked.
