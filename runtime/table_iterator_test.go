@@ -10539,7 +10539,6 @@ func TestFusedProjectionFilterPropagatesOwnedSourceRow(t *testing.T) {
 				}
 			},
 		},
-		},
 	}
 
 	for _, builder := range builders {
