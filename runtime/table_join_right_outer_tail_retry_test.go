@@ -381,3 +381,103 @@ func TestStreamRightOuterTailFinalCommitRetriesAllReservationRefunds(t *testing.
 		t.Fatal("successful Close retry retained cleanup state")
 	}
 }
+
+
+func TestStreamRightOuterTailCloseRetriesOnlyRemainingReservationRefunds(t *testing.T) {
+	snapshotOwner := NewEvaluationContext()
+	matchOwner := NewEvaluationContext()
+	indexOwner := NewEvaluationContext()
+	cacheOwner := NewEvaluationContext()
+	snapshotReservation := newRetainedByteReservation(snapshotOwner)
+	matchReservation := newRetainedByteReservation(matchOwner)
+	indexReservation := newRetainedByteReservation(indexOwner)
+	cacheReservation := newRetainedByteReservation(cacheOwner)
+
+	reservations := []struct {
+		name  string
+		owner *EvaluationContext
+		value *retainedByteReservation
+		bytes int64
+	}{
+		{name: "snapshot", owner: snapshotOwner, value: snapshotReservation, bytes: 17},
+		{name: "match tracking", owner: matchOwner, value: matchReservation, bytes: 9},
+		{name: "probe index", owner: indexOwner, value: indexReservation, bytes: 13},
+		{name: "probe key cache", owner: cacheOwner, value: cacheReservation, bytes: 5},
+	}
+	for _, reservation := range reservations {
+		if err := reservation.value.Reserve(reservation.bytes); err != nil {
+			t.Fatalf("reserve %s: %v", reservation.name, err)
+		}
+		if !reservation.owner.releaseBytes(reservation.bytes) {
+			t.Fatalf("inject %s refund inconsistency", reservation.name)
+		}
+	}
+
+	iterator := &streamJoinIterator{
+		materializedRightReservation:     snapshotReservation,
+		matchTrackingReservation:         matchReservation,
+		indexReservation:                 indexReservation,
+		fallbackLeftKeyValues:            []Value{NumberFromInt64(1)},
+		fallbackLeftKeyValueReady:        []bool{true},
+		fallbackLeftKeyValuesReservation: cacheReservation,
+	}
+	if err := iterator.Close(); !errors.Is(err, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("initial Close error = %v, want retained-resource cleanup", err)
+	}
+	if !iterator.tableIteratorCleanupPending() {
+		t.Fatal("initial failed Close did not retain cleanup ownership")
+	}
+
+	// Repair only snapshot and match-tracking ledgers. The next Close must
+	// release those owners once while preserving the two still-failing owners.
+	for _, reservation := range reservations[:2] {
+		if err := reservation.owner.consumeBytes(reservation.bytes); err != nil {
+			t.Fatalf("repair %s owner ledger: %v", reservation.name, err)
+		}
+	}
+	if err := iterator.Close(); !errors.Is(err, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("partial Close retry error = %v, want remaining cleanup failure", err)
+	}
+	if iterator.materializedRightReservation != nil || iterator.matchTrackingReservation != nil {
+		t.Fatal("partial retry retained owners whose refunds succeeded")
+	}
+	if iterator.indexReservation != indexReservation ||
+		iterator.fallbackLeftKeyValuesReservation != cacheReservation {
+		t.Fatal("partial retry lost an owner whose refund is still failing")
+	}
+	if snapshotReservation.Bytes() != 0 || matchReservation.Bytes() != 0 {
+		t.Fatal("partial retry did not clear successful reservation bytes")
+	}
+	if indexReservation.Bytes() != 13 || cacheReservation.Bytes() != 5 {
+		t.Fatal("partial retry changed bytes for still-failing reservations")
+	}
+	if !iterator.tableIteratorCleanupPending() {
+		t.Fatal("partial retry cleared pending cleanup while owners remain")
+	}
+
+	for _, reservation := range reservations[2:] {
+		if err := reservation.owner.consumeBytes(reservation.bytes); err != nil {
+			t.Fatalf("repair %s owner ledger: %v", reservation.name, err)
+		}
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("final Close retry: %v", err)
+	}
+	for _, reservation := range reservations {
+		if reservation.value.Bytes() != 0 {
+			t.Errorf("%s reservation retained %d bytes", reservation.name, reservation.value.Bytes())
+		}
+		if got := reservation.owner.BytesConsumed(); got != 0 {
+			t.Errorf("%s owner retained %d bytes", reservation.name, got)
+		}
+	}
+	if iterator.materializedRightReservation != nil ||
+		iterator.matchTrackingReservation != nil ||
+		iterator.indexReservation != nil ||
+		iterator.fallbackLeftKeyValuesReservation != nil {
+		t.Fatal("final retry retained a reservation owner")
+	}
+	if iterator.tableIteratorCleanupPending() {
+		t.Fatal("final retry left cleanup pending")
+	}
+}
