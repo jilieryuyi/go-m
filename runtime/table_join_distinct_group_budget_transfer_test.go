@@ -171,16 +171,30 @@ func TestJoinDistinctGroupTransfersRetainedBudgetTransactionally(t *testing.T) {
 	if err := releaseOwnedTableIteratorRow(iterator); err != nil {
 		t.Fatalf("release first owned group row: %v", err)
 	}
+	rootValidator, ok := iterator.(*validatingTableIterator)
+	if !ok || rootValidator.indexReservation == nil {
+		t.Fatalf("root iterator=%T has no retained schema-index reservation", iterator)
+	}
+	rootIndexBytes := rootValidator.indexReservation.Bytes()
+	firstCharge = firstContext.BytesConsumed()
+	if rootIndexBytes <= 0 || firstCharge <= rootIndexBytes {
+		t.Fatalf("post-row-release charge=%d root schema-index bytes=%d, want retained pipeline budget beyond index",
+			firstCharge, rootIndexBytes)
+	}
 
-	// A context too small to accept any retained state must fail atomically:
-	// the original owner remains charged and the pending next group is intact.
+	// A context too small to accept any retained state must fail atomically
+	// for the live pipeline checkpoint. The root schema lookup cache is
+	// intentionally discarded on a transient Next failure and is excluded
+	// from this retained-state balance.
 	tooSmall := NewEvaluationContextWithLimits(nil, 100, 1)
 	if _, ok, err := iterator.Next(tooSmall); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("undersized-context Next: ok=%t err=%v, want byte-budget error", ok, err)
 	}
 	logJoinDistinctGroupReservations(t, "after-failed-handoff", iterator, firstContext, nil, tooSmall, nil)
-	if got := firstContext.BytesConsumed(); got != firstCharge {
-		t.Fatalf("original context charge after failed transfer=%d, want unchanged %d", got, firstCharge)
+	wantOriginalCharge := firstCharge - rootIndexBytes
+	if got := firstContext.BytesConsumed(); got != wantOriginalCharge {
+		t.Fatalf("original context charge after failed transfer=%d, want retained checkpoint %d (released transient schema index %d)",
+			got, wantOriginalCharge, rootIndexBytes)
 	}
 	if got := tooSmall.BytesConsumed(); got != 0 {
 		t.Fatalf("undersized context retained %d bytes after failed transfer, want 0", got)
