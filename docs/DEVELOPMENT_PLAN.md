@@ -345,3 +345,13 @@
 - [ ] Run the two reported Join cache tests, canceled-producer fallback retry tests, and TransformColumns multi-context lifecycle test against the updated main checkout.
 - [ ] Run adjacent Join/TransformColumns lifecycle tests, Runtime tests, and full `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: 4/6 checkpoints complete (66.7%). Production cache policy and accounting regression updates are committed; gofmt and local Go execution remain unverified in this GitHub-only session.
+
+
+### P10-3426 — Verify current-main Join cache semantics and nested reservation handoff (2026-12-26)
+
+- [x] Re-read the current Join composite-key extraction tests and comparison loop. The two reported cache assertions are present on main; the revised policy preserves resolved immutable values and leaves an interrupted key slot unready until its thunk succeeds.
+- [x] Verify that a resolved List backed by a numeric range is an immutable arithmetic descriptor, not a deferred producer. Keep it cacheable; only lazy List/Record-backed values (including nested deferred segments/views/generators) require candidate-local replay.
+- [x] Re-read the retained-reservation subtree walker. It descends through validating/deferred/filter/fused-project-distinct/group/TransformColumns wrappers and reaches the StreamJoin left iterator. The root validator index is intentionally excluded; nested validator indexes are transferred with the child checkpoint.
+- [x] Check the exact reported symbol `TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs` against current main: it is absent from the current recursive runtime tree and GitHub code search returns no match. Treat that diagnostic as a stale/different checkout until reproduced; do not alter production ownership rules to satisfy an absent test.
+- [ ] Execute the two Join cache tests, fallback cancellation retry tests, and TransformColumns multi-context lifecycle test against a clean checkout of current main; then execute adjacent Runtime and full Go tests. This session has GitHub repository access but no local Go checkout/runner, so no test result can be asserted here.
+- Status: 4/5 source-reconciliation checkpoints complete (80%); code execution/verification remains open. No new test files added; existing Join and TransformColumns test files remain the regression locations.
