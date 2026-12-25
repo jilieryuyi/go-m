@@ -1241,7 +1241,6 @@ type projectFilterTableIterator struct {
 
 	pendingRow              Value
 	hasPendingRow           bool
-	pendingSourceRowOwned   bool
 	pendingProjected        Value
 	hasPendingProjected     bool
 	pendingProjectionFields []RecordField
@@ -1491,6 +1490,7 @@ type filterProjectTableIterator struct {
 	// The source cursor has already advanced when Next returns such an error.
 	pendingRow              Value
 	hasPendingRow           bool
+	pendingSourceRowOwned   bool
 	pendingProjectionFields []RecordField
 	projectionCursor        int
 	predicateCursor         int
