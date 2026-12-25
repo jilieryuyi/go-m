@@ -3089,3 +3089,13 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - [x] 确认 Join 输出仅拼接已验证输入字段并按 schema 顺序生成记录，Outer Join 缺失侧显式补 NULL；目前没有证据表明 marker 绕过公开输入校验边界。
 - [ ] 在 Go 环境执行三个 lazy projection 精确专项及相邻回归。静态复核不等同运行时验收。
 - 本轮未修改代码；Go 测试/gofmt 未执行，CI 忽略。
+
+
+### P10-3305 Join 输出发布与 Right-tail 所有权审查（2026-12-25）
+
+- [x] 普通匹配行在输出构造成功且上下文未取消前，不提交候选游标及匹配状态；取消后保留 pendingOutput 和 provisional reservation，重试成功才 Detach 输出预算。
+- [x] RightAnti/RightSemi 返回 build row 前先建立独立输出预算；RightOuter/FullOuter 取消时保留 pending joined row 与 tail 游标。
+- [x] 最后一条 tail 消费后释放 build snapshot、match bitmap、probe index；退款失败保留 reservation owner，并由 `resourceCleanupErr`/Close 重试路径处理。
+- [x] Close 先清理值引用、后保留所有权 token 直至退款成功；已核对现有取消、预算转移、pending output、tail cleanup 和重复 Close 测试覆盖。
+- [ ] 上述专项测试及 runtime 回归仍需在 Go 环境执行。本轮只完成静态审查，没有确认可修复缺陷，因此不做猜测性代码修改。
+- Go 测试/gofmt 未执行；CI 忽略。
