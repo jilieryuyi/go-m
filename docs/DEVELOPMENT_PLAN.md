@@ -8612,3 +8612,14 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] 在同步最新 main 的 Go 工作树运行新增用例，确认两种 JoinKind 的终态清理错误、closed Next 稳定重放及 Close retry 行为。
 - [ ] 运行 RightSemi/RightAnti tail release、RightOuter refund retry 邻近回归、Runtime 与全仓非 CI Go 测试，并检查 gofmt；忽略 CI。
 - Status: 4/6 checkpoints complete (67%); 静态补充了 closed Next 诊断重放边界，尚未执行 Go 编译、测试或 gofmt，不能据静态审查宣称运行时通过。
+
+
+### P10-3356 — Join → Filter → Project → Distinct 关闭资源与未启动 source 惰性（2026-12-26）
+
+- [x] 对照失败用例定位融合迭代器的所有权缺口：Filter→Project→Distinct 与 Project→Filter→Distinct 从子迭代器读取行时使用普通 `Next`，使子 validating iterator 将 source-row reservation detach 给调用方；融合层完成过滤/投影后未归还该临时输入资源。
+- [x] 两种融合迭代器改用 `invokeTableIteratorNextOwned`，在拒绝行或投影完成后、Distinct 接收输出前调用 `releaseOwnedTableIteratorRow`；退款失败时保留 pending row/projection 状态供重试。
+- [x] `DistinctLazy` 的四条工厂分支改用 `deferredTableIterator` 延迟调用子表 `Iterate`，并转发 owned-row 与 transient-cache 操作；关闭未启动的迭代器不再打开 source factory。
+- [x] 修改范围仅限既有 `runtime/table_pipeline_fusion.go`、`runtime/table_iterator.go`，复用既有 `runtime/table_join_filter_project_distinct_retry_test.go` 覆盖的显式 Close 预算归零、Close error 和 pre-Next Close 场景；未新增测试文件。
+- [ ] 在同步最新 main 的 Go 工作树运行本轮三个失败用例，确认 source factory 调用次数、Close 错误传播与预算归零。
+- [ ] 运行 Filter/Project/Distinct 融合顺序、Join 组合与 Close retry 邻近测试，再运行 Runtime 与全仓非 CI Go 测试并检查 gofmt；忽略 CI。
+- Status: 4/6 checkpoints complete (67%); 生产代码修复与静态核对已提交，Go 编译/测试/gofmt 尚未执行，不能宣称运行时通过。
