@@ -666,8 +666,15 @@ func TestStreamJoinDeferredProbeReplaySurvivesEqualityCloseRetry(t *testing.T) {
 
 	iterator.candidateIndex = 1
 	iterator.resetPendingEquality()
-	if equal, err := iterator.compareFallbackCandidate(candidate, NewEvaluationContext()); err != nil || !equal {
-		t.Fatalf("next candidate comparison = (%t, %v), want equal", equal, err)
+	nextEqual, nextErr := iterator.compareFallbackCandidate(candidate, NewEvaluationContext())
+	if nextErr != nil || !nextEqual {
+		cursorStates := make([]string, len(leftCursors))
+		for index, cursor := range leftCursors {
+			cursorStates[index] = fmt.Sprintf("cursor%d(closeCalls=%d, cleanupPending=%t)", index, cursor.closeCalls, cursor.cleanupPending)
+		}
+		t.Fatalf("next candidate comparison = (%t, %v), want equal; fieldCalls=%d cursors=%d [%s] pendingEquality=%t pendingCursorComplete=%t closeErr=%v",
+			nextEqual, nextErr, fieldCalls, len(leftCursors), strings.Join(cursorStates, ", "),
+			iterator.pendingEquality != nil, iterator.pendingEqualityCursorComplete, iterator.closeErr)
 	}
 	if fieldCalls != 2 {
 		t.Fatalf("deferred probe field evaluated %d times, want once for each candidate", fieldCalls)
