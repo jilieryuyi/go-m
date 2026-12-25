@@ -1,3 +1,11 @@
+## 2026-12-26 continuation — Filter wrapper owned-row handoff gap
+
+- The latest report reduced the same three terminal budget failures from 704 bytes to 592 bytes, confirming that the previous fused-wrapper release path reclaimed part, but not all, of the retained ownership.
+- Traced the remaining gap in the actual pipeline: `Join → filterTableIterator → filterProjectTableIterator → Distinct`. The fused Filter→Project wrapper now requested an owned row, but the ordinary `filterTableIterator` between it and the validating Join iterator did not implement `ownedTableIterator`; consequently the owned-row request stopped at that wrapper and the release call could not reach the Join's published-row reservation.
+- Added `filterTableIterator.nextOwned` and an internal mode-aware Next path. Ordinary `Next` continues using ordinary child acquisition. Owned acquisition propagates through the child, releases a rejected source row after the predicate decision, and transfers a kept row's release responsibility through `releasePublishedRowReservation`. Failed refunds retain the pending row and decision for retry.
+- Production commits: `34c01442c6a6a111a10847c9d1b4a943e03f4c82` (owned handoff) and `bf2d21769cdc0a9cad8c465f057cd38969f3cb6f` (preserve ordinary Next semantics).
+- P10-3355: 4/5 checkpoints (80%). The supplied three regressions already exercise the composed pipeline; local focused Go execution remains pending. CI ignored.
+
 ## 2026-12-26 continuation — Fused Project→Filter source-row ownership leak
 
 - Audited the opposite fused operator order after P10-3353. `projectFilterTableIterator` also fetched child rows with ordinary `invokeTableIteratorNext`, so a Join-owned published-row reservation could remain attached to its child after the fused wrapper had projected and filtered the row.
