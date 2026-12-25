@@ -1241,3 +1241,11 @@
 - [ ] 在同步当前 main 的本地 checkout 执行该定向测试与相邻 Close/handoff 测试。
 - [ ] 执行 Runtime 全量和全仓本地测试；CI 结果忽略。
 - 状态：4/6（66.7%）。断言修正已提交并远程回读前待验证；未执行 gofmt/Go 测试。
+
+
+#### P10-3497 — Cancel probe test fixture 编译修复（2026-12-26）
+- [x] 定位 `p8211CancelProbeIterator.Close` 引用了 `it.closeErr`，但对应 struct 缺少字段，导致 Runtime 包在测试编译阶段失败（尚未进入任何用例）。
+- [x] 为既有 fixture 补齐 `closeErr error` 字段，使 Close 的既有错误返回逻辑与字段定义一致；默认零值 nil，不改变现有测试运行语义。
+- [ ] 同步 main 后执行该测试文件相关用例及 Runtime 包编译/测试。
+- [ ] 执行 Runtime 全量和全仓本地测试；CI 结果忽略。
+- 状态：2/4（50%）；仅完成静态编译缺陷修复，未运行 gofmt 或 Go 测试。
