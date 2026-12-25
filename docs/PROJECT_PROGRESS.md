@@ -3694,3 +3694,13 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Consequently, the supplied excerpt is not evidence that those fixes fail on current main; it is consistent with a test run against a checkout that predates commits `a29aff97` and `7bd36497`. The 262 omitted failures cannot be triaged without their current-HEAD output.
 - Confirmed P10-3411's regression is in the existing reservation-transfer lifecycle test file and uses the same EvaluationContext constructor pattern as neighboring tests. No test execution or gofmt was possible here, so compile/runtime acceptance remains unverified.
 - Corrected P10-3411 plan wording to describe the iterator types actually reviewed, rather than claiming an exhaustive repository-wide iterator audit. No production code changed in this recheck.
+
+
+## 2026-12-26 — P10-3412 Group retained-subtree handoff
+
+- Continued the bounded audit of iterator types used by retained-subtree handoff. Found that neither `groupLazyIterator` nor `localGroupStreamingIterator` had a walker case.
+- `groupLazyIterator` can own `sourceReservation` or `materializedReservation`, plus a resumable `sourceIterator` and an output `inner`. Added both token edges and traversal of both child paths.
+- `localGroupStreamingIterator` owns `retainedReservation` for active rows/lookahead/key checkpoints. Although its own Next also supports direct context transfer, a parent-driven subtree handoff must see this token before resuming the parent. Added the token edge and child traversal.
+- Added `TestTransferRetainedReservationsTraversesGroupIterators` to the existing `runtime/table_reservation_transfer_lifecycle_test.go`; it covers lazy Group snapshot/source-child ownership and local Group checkpoint/child ownership in one focused test. No new test file.
+- Commits: `cf38af5c` (walker), `952e377a` (regression).
+- No gofmt or Go tests executed in this session. CI ignored; P10-3412 is 5/7 (71.4%) pending runtime verification.
