@@ -1341,3 +1341,11 @@
 - [ ] 本地复跑两个 EOF Close 计数测试、最终 RightTail refund 测试及新增 wrapper traversal 测试。
 - [ ] 执行 Join 清理相关测试、Runtime 与全仓测试；CI 忽略。
 - 状态：3/5（60%）；修复已提交，Go 验证待本地执行。
+
+
+#### P10-3508 — Group/ProjectDistinct 本地重试状态补齐（2026-12-26）
+- [x] 补充 local Group 自身的 pending child-close error 检查，避免 child 已完成/脱离时丢失本地重试信号。
+- [x] 补充 ProjectDistinct 的待发布 keep/project/source-row ownership 检查，避免包装器有未提交输出时被外层 validating 误判为不可恢复。
+- [ ] 复跑 EOF Close 次数、RightTail refund、wrapper traversal 定向测试。
+- [ ] 执行 Runtime 与全仓 Go 测试；CI 忽略。
+- 状态：2/5（40%）；代码与文档已提交，Go 验证待执行。

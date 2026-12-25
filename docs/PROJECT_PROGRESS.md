@@ -3918,3 +3918,9 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Extended retryable Next state traversal through deferred, transform-columns, lazy/local group, and distinct-composition wrappers. Existing 13 wrapper cases now check both cleanup-attempt and retryable-next propagation.
 - Added an explicit committed `rightTailIndex` snapshot/restore guard to StreamJoin.Close.
 - Go tests/gofmt not run in this execution; CI ignored.
+
+
+## 2026-12-26 — P10-3508 Group/ProjectDistinct retry checkpoints
+
+- Retryable Next detection now includes local Group pending child-close diagnostics and ProjectDistinct pending projection/source-row ownership.
+- Go tests/gofmt not run; CI ignored.

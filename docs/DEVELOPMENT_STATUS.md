@@ -5662,3 +5662,10 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Added retryable-next traversal for the composed wrappers and strengthened the existing 13-case wrapper regression to assert both close-attempt and retryable-next visibility.
 - StreamJoin.Close now explicitly snapshots/restores `rightTailIndex` across cleanup attempts, enforcing the committed cursor invariant.
 - No new test file. Go tests/gofmt not run here; CI ignored. P10-3507: 3/5 (60%).
+
+
+## 2026-12-26 — P10-3508 Group/ProjectDistinct retry checkpoints
+
+- Added local-group `pendingChildErr` to retryable Next state detection, including the case where child ownership has already been detached.
+- Added ProjectDistinct pending keep/project/source-row ownership checkpoints so an outer validating wrapper cannot mistake an uncommitted projected row for terminal state.
+- Go tests/gofmt not run; CI ignored. P10-3508: 2/5 (40%).
