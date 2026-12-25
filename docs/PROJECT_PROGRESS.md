@@ -3292,3 +3292,14 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - Go tests/gofmt remain unrun; CI ignored.
 - P10-3325: 4/6 (67%). Whole-project estimate unchanged at 43–53% (central estimate 48%, low confidence).
 
+
+## 2026-12-25 — P10-3326 partial Close reservation refund retries
+
+- Added a staged retry regression for four independent Join reservations: build snapshot, match tracking, probe index, and probe key cache.
+- The second Close repairs/releases only two owners and preserves the two still-failing owners; the third Close completes the remaining refunds and verifies no owner or cleanup state remains.
+- User-provided 279-failure summary contains two diagnostics already corrected on current main; the other 276 failures are omitted and remain untriaged pending an exact-main test log.
+- Reused the existing Join tail retry test file; no production change or new file.
+- Commit: `e5a605f1fe7f6bcb9cc29cba5eeb2fa3cf902aa1`.
+- Go tests/gofmt remain unrun; CI ignored.
+- P10-3326: 4/6 (67%). Whole-project estimate unchanged at 43–53% (central estimate 48%, low confidence).
+
