@@ -235,6 +235,9 @@ type streamJoinIterator struct {
 	// candidate for this row, avoiding repeated lazy-record field lookups.
 	fallbackLeftKeyValues            []Value
 	fallbackLeftKeyValueReady        []bool
+	// Candidate-local deferred key fields are re-forced through independent
+	// thunk cells after each completed candidate comparison.
+	fallbackLeftKeyReplayFields      map[int]bool
 	fallbackLeftKeyValuesReservation *retainedByteReservation
 	matched, haveLeft                bool
 	closed                           bool
@@ -379,7 +382,11 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 				var leftFound bool
 				var fieldErr error
 				restore := context.deferPostCancellationForCallback()
-				leftValue, leftFound, fieldErr = it.currentLeft.FieldWithContext(it.leftKeys[keyIndex], context)
+				if it.fallbackLeftKeyReplayFields[keyIndex] {
+					leftValue, leftFound, fieldErr = it.currentLeft.fieldWithFreshThunkContext(it.leftKeys[keyIndex], context)
+				} else {
+					leftValue, leftFound, fieldErr = it.currentLeft.FieldWithContext(it.leftKeys[keyIndex], context)
+				}
 				restore()
 				if fieldErr != nil {
 					return false, fieldErr
@@ -449,8 +456,16 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 		// intentionally evaluated independently for each candidate, so retain
 		// them only while this candidate's equality cursor is suspended.
 		if it.pendingEqualityReplayProbeKey {
-			it.fallbackLeftKeyValues[keyIndex] = Value{}
-			it.fallbackLeftKeyValueReady[keyIndex] = false
+			if it.fallbackLeftKeyReplayFields == nil {
+				it.fallbackLeftKeyReplayFields = make(map[int]bool)
+			}
+			it.fallbackLeftKeyReplayFields[keyIndex] = true
+			if keyIndex < len(it.fallbackLeftKeyValues) {
+				it.fallbackLeftKeyValues[keyIndex] = Value{}
+			}
+			if keyIndex < len(it.fallbackLeftKeyValueReady) {
+				it.fallbackLeftKeyValueReady[keyIndex] = false
+			}
 		}
 		// Replay semantics belong to one key slot, not the whole candidate.
 		// Composite keys can mix deferred and immutable fields, so the next
@@ -905,6 +920,7 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 		return false, nil
 	}
 	it.currentLeft = row
+	it.fallbackLeftKeyReplayFields = nil
 	it.leftRowOwned = ownedProbe && ok
 	it.resetPendingEquality()
 	it.leftIndex++
@@ -1861,6 +1877,7 @@ func (it *streamJoinIterator) Close() error {
 		it.rightMatched = nil
 		it.candidates = nil
 		it.currentLeft = Value{}
+		it.fallbackLeftKeyReplayFields = nil
 		it.pendingOutput = Value{}
 		it.hasPendingOutput = false
 		it.leftKeyPending = false
