@@ -214,3 +214,113 @@ func TestStreamJoinRetriesIndependentFinalTailReservationsInStages(t *testing.T)
 		t.Fatal("reservation cleanup incorrectly refunded output already transferred to caller")
 	}
 }
+
+
+// The final right-tail commit releases three independently owned structures:
+// the materialized build snapshot, the match bitmap, and the probe lookup
+// index. A failure in each refund must retain only that owner for a later
+// Close retry, without retracting the already-published row.
+func TestStreamJoinRetriesAllFinalTailReservationRefundsIndependently(t *testing.T) {
+	buildOwner := NewEvaluationContextWithLimits(nil, 1024, 1024)
+	matchOwner := NewEvaluationContextWithLimits(nil, 1024, 1024)
+	indexOwner := NewEvaluationContextWithLimits(nil, 1024, 1024)
+	buildReservation := newRetainedByteReservation(buildOwner)
+	matchReservation := newRetainedByteReservation(matchOwner)
+	indexReservation := newRetainedByteReservation(indexOwner)
+	for _, item := range []struct {
+		name string
+		reservation *retainedByteReservation
+		bytes int64
+	}{
+		{name: "build", reservation: buildReservation, bytes: 32},
+		{name: "match", reservation: matchReservation, bytes: 16},
+		{name: "index", reservation: indexReservation, bytes: 48},
+	} {
+		if err := item.reservation.Reserve(item.bytes); err != nil {
+			t.Fatalf("reserve %s: %v", item.name, err)
+		}
+	}
+	if !buildOwner.releaseBytes(32) || !matchOwner.releaseBytes(16) || !indexOwner.releaseBytes(48) {
+		t.Fatal("failed to inject independent final-tail refund faults")
+	}
+
+	rightRow := mustRecord(t,
+		RecordField{Name: "key", Value: NumberFromInt64(9)},
+		RecordField{Name: "payload", Value: TextValue("published")},
+	)
+	iterator := &streamJoinIterator{
+		kind: JoinKindRightOuter,
+		initialized: true,
+		leftDone: true,
+		leftColumns: []TableColumn{{Name: "id"}},
+		rightRows: &Table{
+			columns: []TableColumn{{Name: "key"}, {Name: "payload"}},
+			rows: []Value{rightRow},
+		},
+		materializedRightReservation: buildReservation,
+		matchTrackingReservation: matchReservation,
+		indexReservation: indexReservation,
+		trackRight: true,
+		rightMatched: []bool{false},
+	}
+	outputOwner := NewEvaluationContext()
+	row, ok, err := iterator.Next(outputOwner)
+	if err != nil || !ok {
+		t.Fatalf("final tail Next=(ok=%t, err=%v), want published row", ok, err)
+	}
+	payload, found := row.FieldWithContext("payload", NewEvaluationContext())
+	if err != nil || !found || payload.String() != `"published"` {
+		t.Fatalf("published payload=(%v, found=%t, err=%v)", payload, found, err)
+	}
+	if iterator.rightRows != nil || iterator.rightTailIndex != 1 {
+		t.Fatalf("final tail state rows=%p index=%d, want nil/1", iterator.rightRows, iterator.rightTailIndex)
+	}
+	if iterator.materializedRightReservation != buildReservation ||
+		iterator.matchTrackingReservation != matchReservation ||
+		iterator.indexReservation != indexReservation {
+		t.Fatal("failed final-tail refunds lost one or more reservation owners")
+	}
+	if outputOwner.BytesConsumed() == 0 {
+		t.Fatal("published row did not retain its caller-owned output charge")
+	}
+
+	if err := buildOwner.consumeBytes(32); err != nil {
+		t.Fatalf("repair build ledger: %v", err)
+	}
+	if err := iterator.Close(); err == nil {
+		t.Fatal("first Close succeeded while match and index refunds remain broken")
+	}
+	if iterator.materializedRightReservation != nil || buildOwner.BytesConsumed() != 0 {
+		t.Fatal("first Close retry did not release the recovered build owner")
+	}
+	if iterator.matchTrackingReservation != matchReservation || iterator.indexReservation != indexReservation {
+		t.Fatal("first Close retry lost still-failing match or index owner")
+	}
+
+	if err := matchOwner.consumeBytes(16); err != nil {
+		t.Fatalf("repair match ledger: %v", err)
+	}
+	if err := iterator.Close(); err == nil {
+		t.Fatal("second Close succeeded while index refund remains broken")
+	}
+	if iterator.matchTrackingReservation != nil || matchOwner.BytesConsumed() != 0 {
+		t.Fatal("second Close retry did not release recovered match owner")
+	}
+	if iterator.indexReservation != indexReservation || indexReservation.Bytes() != 48 {
+		t.Fatal("second Close retry lost still-failing index owner")
+	}
+
+	if err := indexOwner.consumeBytes(48); err != nil {
+		t.Fatalf("repair index ledger: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("final Close retry=%v, want success", err)
+	}
+	if iterator.indexReservation != nil || indexOwner.BytesConsumed() != 0 ||
+		iterator.tableIteratorCleanupPending() {
+		t.Fatal("final Close retry retained index cleanup ownership")
+	}
+	if outputOwner.BytesConsumed() == 0 {
+		t.Fatal("reservation retries refunded output already transferred to caller")
+	}
+}
