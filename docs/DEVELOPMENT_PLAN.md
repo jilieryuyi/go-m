@@ -1,3 +1,11 @@
+### P10-3367 — Forward retry checkpoints through deferred Table iterators (2026-12-26)
+
+- [x] Audit lazy/deferred iterator wrapping and identify that `deferredTableIterator` forwarded `Next` but did not forward retryability from an opened child.
+- [x] Implement `tableIteratorNextErrorIsRetryable` without opening the deferred Table during state inspection.
+- [x] Add a regression in the existing `runtime/table_iterator_test.go` verifying retry state reaches both the helper and an outer validating iterator.
+- [ ] Run gofmt, focused and adjacent lazy-iterator retry tests, and `go test ./... -json -timeout=300s` locally; ignore CI.
+- Status: 3/4 checkpoints complete (75%); source and test commits are on `main`; local Go verification pending.
+
 ### P10-3366 — Propagate retry checkpoints through fused Distinct iterators (2026-12-26)
 
 - [x] Audit `tableIteratorHasRetryableNextError` and identify that `filterProjectDistinctTableIterator` and `filterThenProjectDistinctTableIterator` retained pending-row checkpoints but did not expose them through the retryability interface.
