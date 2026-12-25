@@ -3809,3 +3809,12 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Extended the colocated probe mock with configurable `closeErr`. Commits: `53ce989b` (regression), `1370899b` (fixture wired to return configured error). Plan commit: `2b521c5e`.
 - No production code changed; this is lifecycle edge-case coverage. No new test file created.
 - Local gofmt and Go tests have not been executed in this GitHub-only session. The new regression remains unverified until run on a synchronized checkout; CI ignored.
+
+
+## 2026-12-26 — P10-3495 Join pending child Close + probe refund retry
+
+- Extended the existing probe-release retry fixture with a pending-child-close state. The mock returns a transient Close error on its first attempt and succeeds on the next; its cleanup-state method reports pending only between those attempts.
+- Added `TestStreamJoinRetriesPendingChildCloseAlongsideProbeRefund`: the first Close sees both the owned-row refund failure and retryable child Close failure; the next Close independently retries both and succeeds; repeated Close does not repeat either operation (2 releases / 2 child Close attempts total).
+- Commits: `2d9d2e32` (test), `14b23f87` (make the mock's second child Close succeed). Plan commit: `5a38f787`.
+- Production code unchanged; no new test file. This complements P10-3494's opposite branch, where child Close is complete/non-retryable and only the row refund retries.
+- Local gofmt and Go tests have not been executed in this GitHub-only session. The regression is not yet verified by execution; CI ignored.
