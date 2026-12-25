@@ -8096,3 +8096,12 @@
 - [ ] 将本地工作树 fast-forward 到上述 main SHA 后，分别重跑两个精确用例；若仍失败，提交 `git rev-parse HEAD`、`git status --short` 和完整专项输出，以便对齐源码版本。
 - [ ] 精确用例通过后运行 Join schema 与 indexed lineage subgraph 邻近回归，再处理新出现的独立失败。不要按 288 聚合数量重复修改已修正的测试。
 - Status: stale-report reconciliation complete; execution on user's local checkout pending. 本环境未执行 Go 测试/gofmt，CI 忽略。
+
+
+### P10-3305 follow-up — Join normalized-output trust boundary（2026-12-25）
+
+- [x] 静态追踪 `Table.JoinLazy` iterator factory：左输入通过 `t.Iterate()` 创建 validating iterator；右输入由 `materializeWithReservation` 消费，而该路径同样经 `Table.Iterate()` 并在快照发布前验证 schema/row。
+- [x] 核对 `Table.Iterate` 对 `tableRowsAlreadyNormalized()` marker 的处理：仅关闭外层重复 row normalization，仍保留 `validatingTableIterator`，因此外层 row-budget accounting、owned-row publication 和 Close 生命周期仍生效。
+- [x] 核对 `streamJoinIterator` 的输出构造：字段由已验证的 left/right rows 按输出 schema 顺序拼接，outer join 缺失侧由显式 Null 补齐；Join marker 不依赖未验证的原始外部 row。
+- [ ] 在 Go 环境运行 P10-3305 三个 lazy projection 精确用例及 Join/Filter/Project/validating iterator 回归；静态边界审查不替代运行时验收。
+- Status: trust-boundary static audit complete; no production change justified. Go tests/gofmt remain unexecuted in this environment. CI ignored.
