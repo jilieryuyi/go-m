@@ -3607,3 +3607,11 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Corrected the existing fused projection budget test helpers to read the actual retained callback-token byte balances instead of approximating them with `unsafe.Sizeof(Value{})`. The Project→Filter retry budget now includes the measured callback charge plus its 64-byte projection working set; Filter→Project uses the measured callback charge to leave only 63 bytes for the projection reservation on the initial attempt.
 - Commits: `f5aa0aac` (Join transfer) and `fd94450c` (fused budget test calibration). No new test files.
 - The supplied two failing tests have not been executed in this GitHub-only session. Focused tests and full `go test ./...` remain pending; CI ignored and no pass claimed.
+
+
+## 2026-12-26 — P10-3403 partial Join handoff retry regression and test-snapshot reconciliation
+
+- Added `TestStreamJoinTransfersIndependentReservationOwnersAndRetriesPartialHandoff` to the existing `runtime/table_join_right_tail_snapshot_lifecycle_test.go`. It deliberately limits the first destination so the build reservation transfers before the index reservation fails, then retries all three independently-owned tokens into a second destination and verifies exact source/destination balances and final refunds.
+- The supplied final-tail error was compared with current `main`: the fixture sets `leftDone: true`, while `streamJoinIterator.next` only calls its retained-reservation transfer method under `initialized && !leftDone`. Thus the reported `Table.Join retained reservation transfer` failure cannot be reproduced from the currently fetched source/test pair and points to a local checkout or test snapshot that differs from current `main`.
+- The fused budget test currently derives its retry limit from measured callback reservation balances plus the projection working-set allowance; the previously reported fixed 128-byte retry error should be rechecked after synchronizing the local checkout.
+- Test commit: `63398fe8` (regression); `1ef1de76` (required errors import). No new test file. Go tests remain unexecuted in this GitHub-only session; CI ignored and no pass claimed.
