@@ -1290,13 +1290,17 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 		ok, err := it.loadLeft(ctx)
 		if err != nil {
 			var cleanupErr joinCleanupOnlyError
-			if errors.As(err, &cleanupErr) {
-				// loadLeft has made the first probe Close attempt at EOF. Let the
-				// deferred cleanup-only path make one bounded retry in this same
-				// Next call; a still-pending child remains attached for explicit
-				// Close, while a completed retry clears the transient diagnostic.
+			if !errors.As(err, &cleanupErr) {
+				return Value{}, false, err
 			}
-			return Value{}, false, err
+			// EOF Close failed on the first attempt. Retry exactly once in this
+			// Next call through loadLeft's durable leftDone path. A still-pending
+			// child remains attached for explicit Close; a completed retry lets
+			// the normal right-tail/terminal path continue.
+			ok, err = it.loadLeft(ctx)
+			if err != nil {
+				return Value{}, false, err
+			}
 		}
 		if ok {
 			continue
@@ -1816,6 +1820,7 @@ func joinRecordWithNullLeft(columns []TableColumn, right Value, omitRightColumns
 // the underlying source.
 func (it *streamJoinIterator) tableIteratorCleanupPending() bool {
 	return it.left != nil ||
+		it.leftRowOwned ||
 		it.materializedRightReservation != nil ||
 		it.fallbackLeftKeyValuesReservation != nil ||
 		it.outputReservation != nil ||
@@ -1855,10 +1860,26 @@ func (it *streamJoinIterator) Close() error {
 		it.rightTailIndex = 0
 		it.candidateIndex = 0
 	}
+	// The current probe row is an owned child output. Return its published
+	// reservation before closing/detaching the child; otherwise a successful
+	// child Close could discard the only handle needed to refund that row.
+	// On refund failure keep both the ownership flag and child attached so a
+	// later Close can retry the exact same handoff.
+	var leftRowReleaseErr error
+	if it.leftRowOwned {
+		leftRowReleaseErr = releaseOwnedTableIteratorRow(it.left)
+		if leftRowReleaseErr == nil {
+			it.leftRowOwned = false
+		}
+	}
 	// Child cleanup is attempt-local while the child still reports pending
 	// cleanup. Completed cleanup diagnostics are moved into closeErr so a
 	// successful retry clears only transient failures and preserves history.
-	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.left, &it.closeErr)
+	if leftRowReleaseErr == nil {
+		it.pendingChildErr = closeTableIteratorOnceAttempt(&it.left, &it.closeErr)
+	} else {
+		it.pendingChildErr = nil
+	}
 
 	// A failed nested equality cleanup remains owned by the Join and is retried
 	// on every Close call. Do not clear the equality checkpoint until all
@@ -1880,6 +1901,7 @@ func (it *streamJoinIterator) Close() error {
 	it.closeCleanupErr = nil
 	it.resourceCleanupErr = nil
 	cleanupErr := joinTableIteratorCloseErrors(
+		leftRowReleaseErr,
 		releaseJoinReservation(&it.materializedRightReservation, "join build snapshot reservation release"),
 		equalityAttemptErr,
 		it.clearFallbackLeftKeyValues(),
