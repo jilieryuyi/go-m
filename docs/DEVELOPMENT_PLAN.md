@@ -1277,3 +1277,12 @@
 - [ ] 本地执行 P10-3499/P10-3500 定向测试及同文件相关取消/Close retry 测试。
 - [ ] 执行 Runtime 全量和全仓本地测试；CI 忽略。
 - 状态：4/6（66.7%）。源码静态核对并已远程回读；未运行 gofmt/Go 测试。
+
+
+#### P10-3501 — Final right-tail row 与 retained reservation refund retry（2026-12-26）
+- [x] 静态审查 `commitRightTailRow`：最终尾行先推进 `rightTailIndex` 并清空快照引用，再逐项退还 build snapshot、match bitmap 与 probe index reservation；失败 reservation 由 Join 保留，下一次 demand/Close 负责清理。
+- [x] 新增 `TestStreamJoinRetriesFinalRightTailRefundWithoutRepublishingRow`：用两个独立 reservation 注入部分退款成功、部分退款失败，验证最终尾行只发布一次、游标保持在末尾、成功退款的 reservation 已脱离、失败 reservation 仍可重试。
+- [x] 验证调用方已接收的输出预算不被 Join Close 误退；修复 owner accounting 后 Close 可独立完成剩余退款，重复 Close 不再执行清理。
+- [ ] 本地执行 P10-3501 与相邻 right-tail/cancellation/refund 测试。
+- [ ] 执行 Runtime 全量和全仓本地测试；CI 忽略。
+- 状态：4/6（66.7%）。仅远程源码静态审查与回读；未运行 gofmt/Go 测试。
