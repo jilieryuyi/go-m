@@ -1,3 +1,9 @@
+## 2026-12-26 — Join materialization retained-byte leak fix
+
+- Fixed source-row reservation ownership in `Table.materializeWithReservationAndStats`: use owned-row acquisition and release the source reservation once the snapshot row has its own reserved slot.
+- Commit: `8365d781d4898f0849250ece6b3306f32afe00bd`.
+- This targets the repeated 592-byte residue reported by Join→Filter→Project→Distinct terminal lifecycle tests. Local Go verification remains pending; CI ignored.
+
 ## 2026-12-26 — Remove nested closures from fused iterator regression
 
 - Moved the assertion body in `TestFusedProjectionFilterPropagatesOwnedSourceRow` into a top-level helper and removed nested local closures/subtests, since the same parser diagnostic continued to be reported at the previous helper's closing brace.
