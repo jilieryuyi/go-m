@@ -8577,3 +8577,15 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] 在同步到本次 main 提交的 Go 工作树运行上述三个精确用例及 Join/Project/Filter 邻近回归。
 - [ ] 运行 Runtime 包及全仓非 CI Go 测试；检查 gofmt。CI 结果忽略。
 - Status: 5/7 checkpoints complete (71%); 静态控制流与回归断言已对齐，尚未执行 Go 编译、测试或 gofmt，不宣称运行时通过。
+
+
+### P10-3353 — Right-semi/anti all-skipped tail terminal cleanup assertion（2026-12-26）
+
+- [x] 对照 `streamJoinIterator.Next`：RightSemi 对未匹配 build row 调用 `commitRightTailRow` 并继续；RightAnti 对已匹配 build row 同样跳过并提交 tail slot。
+- [x] 对照 `commitRightTailRow`：最后一个 slot 会清空 snapshot rows、build snapshot 引用、match bitmap，并释放 build/match reservations。
+- [x] 对照 `Next` EOF 分支与 `Close`：all-skipped tail 在同一次 Next 中结束并 Close；Close 有意将 `rightTailIndex` 重置为 0。因此终态不应断言游标仍等于行数。
+- [x] 修正既有 `runtime/table_join_tail_row_release_test.go`：删除关闭后检查 `rightTailIndex == len(rows)` 的失效断言；保留 EOF、snapshot 清空、reservation owner 清空及预算归零等资源释放断言。
+- [x] FullOuter 日志版本核对：当前 main 的 `table_join_full_outer_retry_test.go` 已使用“reservation 失败时 pendingOutput=false”的断言；用户日志仍含旧文本 `before publish`，判定为工作树未同步信号，不重复回退或改写该测试。
+- [ ] 在同步到最新 main 的工作树运行 RightSemi/RightAnti 两个子测试及 FullOuter 精确用例。
+- [ ] 执行 Join tail cleanup 邻近回归、Runtime 与全仓非 CI Go 测试；检查 gofmt。忽略 CI。
+- Status: 5/7 checkpoints complete (71%); 已完成源码控制流核对与测试断言修正，Go 编译/运行验证仍待同步工作树执行。
