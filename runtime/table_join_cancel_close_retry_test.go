@@ -495,9 +495,9 @@ func (it *p8212OwnedProbeReleaseRetryIterator) releasePublishedRowReservation() 
 	return nil
 }
 
-// P10-3434: Join must not close/detach an owned probe while returning its
-// published-row reservation is pending. A later explicit Close retries the
-// same handoff before closing the child exactly once.
+// P10-3434: Join attempts independent child cleanup even when returning its
+// published-row reservation fails. It retains the child handle for the refund
+// retry, but must not invoke the already-completed child Close a second time.
 func TestStreamJoinRetriesOwnedProbeRowReleaseBeforeChildClose(t *testing.T) {
 	releaseFailure := errors.New("probe published row refund failed")
 	probe := &p8212OwnedProbeReleaseRetryIterator{releaseErr: releaseFailure}
@@ -515,8 +515,8 @@ func TestStreamJoinRetriesOwnedProbeRowReleaseBeforeChildClose(t *testing.T) {
 	if !iterator.leftRowOwned || iterator.left != probe {
 		t.Fatal("failed probe row release discarded the retained owner")
 	}
-	if probe.releaseCalls != 1 || probe.closeCalls != 0 {
-		t.Fatalf("first cleanup calls release=%d Close=%d, want 1/0",
+	if probe.releaseCalls != 1 || probe.closeCalls != 1 {
+		t.Fatalf("first cleanup calls release=%d Close=%d, want 1/1",
 			probe.releaseCalls, probe.closeCalls)
 	}
 	if state := TableRowIterator(iterator).(tableIteratorCleanupState); !state.tableIteratorCleanupPending() {
@@ -530,7 +530,7 @@ func TestStreamJoinRetriesOwnedProbeRowReleaseBeforeChildClose(t *testing.T) {
 		t.Fatal("successful retry retained probe ownership")
 	}
 	if probe.releaseCalls != 2 || probe.closeCalls != 1 {
-		t.Fatalf("retry cleanup calls release=%d Close=%d, want 2/1",
+		t.Fatalf("retry cleanup calls release=%d Close=%d, want release retry without repeating child Close (2/1)",
 			probe.releaseCalls, probe.closeCalls)
 	}
 	if err := iterator.Close(); err != nil {
