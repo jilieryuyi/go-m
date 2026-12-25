@@ -5270,3 +5270,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Latest commit `c3de5332` is documentation-only and records the Join release-path audit. No new production behavior was introduced.
 - Local environment reports Go 1.23.2, but `git clone --depth 1 --branch main https://github.com/jilieryuyi/go-m.git /tmp/go-m` failed with `Could not resolve host: github.com`. Therefore exact-HEAD gofmt, focused Go tests, full `go test ./...`, race, and vet were not run.
 - No code change was justified without a fresh test result from this exact HEAD. CI ignored; no test pass claimed.
+
+
+## 2026-12-26 continuation — P10-3410
+
+- Fixed the concrete missing ownership edge for fused Predicate callback reservations in both fused Filter/Project/Distinct iterator variants. The 384-byte token reported by the two retry tests is now collected by the parent validator's retained-subtree transfer and transferred to the retrying context with the other tokens owned by the same source context.
+- Corrected `TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts`: its initial second-context balance includes the validator's 64-byte schema index as well as the 88-byte public output row. The schema index is iterator-owned and is intentionally refunded at EOF; the test now snapshots and excludes it when asserting caller-owned output survives EOF/Close.
+- Commits: `a29aff9742a952b1c5afb017c65b564ac1e95af4`, `7bd364971e9a97cf7501936b56371445d09bcd1a`.
+- No Go test, gofmt, race, or vet execution performed. CI ignored; do not mark regressions passed until a local run against updated main.
