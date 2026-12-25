@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 	"time"
 )
@@ -109,6 +110,7 @@ type filterProjectDistinctTableIterator struct {
 	predicateCursor         int
 	pendingKeep             bool
 	hasPendingKeep          bool
+	callbackArgumentReservations []*retainedByteReservation
 }
 
 
@@ -237,7 +239,7 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 			keep = it.pendingKeep
 		}
 		for i := it.predicateCursor; !it.hasPendingKeep && i < len(it.predicates); i++ {
-			result, entered, invokeErr := invokeTableIteratorCallbackWithEntry(it.predicates[i], it.pendingProjected, context, "Table.SelectRows projected predicate")
+			result, entered, invokeErr := invokeTableIteratorCallbackWithEntryOwned(it.predicates[i], it.pendingProjected, context, "Table.SelectRows projected predicate", &it.callbackArgumentReservations)
 			if entered && it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
 			}
@@ -321,7 +323,7 @@ func (it *filterProjectDistinctTableIterator) closedNextResult(context *Evaluati
 }
 
 func (it *filterProjectDistinctTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.distinct.resourceReservation != nil || it.distinct.pendingEquality != nil
+	return it.inner != nil || it.distinct.resourceReservation != nil || it.distinct.pendingEquality != nil || len(it.callbackArgumentReservations) > 0
 }
 
 // tableIteratorNextErrorIsRetryable preserves this fusion's row checkpoint when
@@ -349,7 +351,8 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		it.pendingChildErr = removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr)
 	}
 	// Retry the nested Distinct reservation refund without closing upstream twice.
-	resourceErr := it.distinct.releaseState()
+	callbackErr := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations)
+	resourceErr := errors.Join(it.distinct.releaseState(), callbackErr)
 	aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
@@ -480,7 +483,7 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 			keep = it.pendingKeep
 		}
 		for i := it.predicateCursor; !it.hasPendingKeep && i < len(it.predicates); i++ {
-			result, entered, invokeErr := invokeTableIteratorCallbackWithEntry(it.predicates[i], it.pendingRow, context, "Table.SelectRows predicate")
+			result, entered, invokeErr := invokeTableIteratorCallbackWithEntryOwned(it.predicates[i], it.pendingRow, context, "Table.SelectRows predicate", &it.callbackArgumentReservations)
 			if entered && it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
 			}
@@ -631,7 +634,8 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		it.pendingChildErr = removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr)
 	}
 	// Retry the nested Distinct reservation refund without closing upstream twice.
-	resourceErr := it.distinct.releaseState()
+	callbackErr := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations)
+	resourceErr := errors.Join(it.distinct.releaseState(), callbackErr)
 	aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
