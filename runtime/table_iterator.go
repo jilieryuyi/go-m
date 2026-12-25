@@ -3127,6 +3127,9 @@ type distinctTableIterator struct {
 	pendingEquality        *valueEqualityState
 	resourceReservation    *retainedByteReservation
 	callbackArgumentReservations []*retainedByteReservation
+	// keepCallbackReservationOwners preserves the originating contexts for
+	// comparer argument charges in fused Filter/Project/Distinct pipelines.
+	keepCallbackReservationOwners bool
 	resourceReleaseErr     error
 }
 
@@ -3601,8 +3604,10 @@ func (it *projectDistinctTableIterator) Close() error {
 // owner token so Close can refund it. If a retry switches evaluation contexts,
 // acquire the complete new-context balance before releasing the old one.
 func (it *distinctTableIterator) reserveResource(context *EvaluationContext, kind tableResourceKind, bytes int64) error {
-	if err := transferTableIteratorCallbackReservations(it.callbackArgumentReservations, context); err != nil {
-		return err
+	if !it.keepCallbackReservationOwners {
+		if err := transferTableIteratorCallbackReservations(it.callbackArgumentReservations, context); err != nil {
+			return err
+		}
 	}
 	if bytes < 0 {
 		return fmt.Errorf("negative Distinct retained resource size: %d", bytes)
