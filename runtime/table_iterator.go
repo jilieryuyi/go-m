@@ -1342,6 +1342,7 @@ type projectFilterTableIterator struct {
 	pendingRow              Value
 	hasPendingRow           bool
 	pendingSourceRowOwned   bool
+	publishedRowOwned       bool
 	pendingProjected        Value
 	hasPendingProjected     bool
 	pendingProjectionFields []RecordField
@@ -1370,6 +1371,14 @@ func (it *projectFilterTableIterator) addElapsed(name string, elapsed time.Durat
 }
 
 func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, false)
+}
+
+func (it *projectFilterTableIterator) nextOwned(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, true)
+}
+
+func (it *projectFilterTableIterator) next(context *EvaluationContext, ownSource bool) (Value, bool, error) {
 	if context == nil {
 		context = NewEvaluationContext()
 	}
@@ -1517,10 +1526,14 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 		// Refund its owned reservation before dropping the retryable decision;
 		// if refund fails, keep the row and decision intact for the next call.
 		if it.pendingSourceRowOwned {
-			if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
-				return Value{}, false, fmt.Errorf("Table.SelectRows projected source row release: %w", err)
+			if keep && ownSource {
+				it.publishedRowOwned = true
+			} else {
+				if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+					return Value{}, false, fmt.Errorf("Table.SelectRows projected source row release: %w", err)
+				}
+				it.pendingSourceRowOwned = false
 			}
-			it.pendingSourceRowOwned = false
 		}
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
@@ -1548,8 +1561,20 @@ func (it *projectFilterTableIterator) fail(err error) error {
 	return it.Close()
 }
 
+func (it *projectFilterTableIterator) releasePublishedRowReservation() error {
+	if !it.publishedRowOwned {
+		return nil
+	}
+	if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+		return err
+	}
+	it.publishedRowOwned = false
+	it.pendingSourceRowOwned = false
+	return nil
+}
+
 func (it *projectFilterTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.workingSet != nil || it.pendingSourceRowOwned
+	return it.inner != nil || it.workingSet != nil || it.pendingSourceRowOwned || it.publishedRowOwned
 }
 
 func (it *projectFilterTableIterator) Close() error {
@@ -1584,6 +1609,7 @@ func (it *projectFilterTableIterator) Close() error {
 	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 	if it.inner == nil {
 		it.pendingSourceRowOwned = false
+		it.publishedRowOwned = false
 	}
 	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, it.workingSetReleaseErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
@@ -1605,6 +1631,7 @@ type filterProjectTableIterator struct {
 	pendingRow              Value
 	hasPendingRow           bool
 	pendingSourceRowOwned   bool
+	publishedRowOwned       bool
 	pendingProjectionFields []RecordField
 	projectionCursor        int
 	predicateCursor         int
@@ -1631,6 +1658,14 @@ func (it *filterProjectTableIterator) addElapsed(name string, elapsed time.Durat
 }
 
 func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, false)
+}
+
+func (it *filterProjectTableIterator) nextOwned(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, true)
+}
+
+func (it *filterProjectTableIterator) next(context *EvaluationContext, ownSource bool) (Value, bool, error) {
 	if context == nil {
 		context = NewEvaluationContext()
 	}
@@ -1787,10 +1822,14 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 			return Value{}, false, it.finish(projectionErr)
 		}
 		if it.pendingSourceRowOwned {
-			if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
-				return Value{}, false, fmt.Errorf("Table.SelectColumns source row release: %w", err)
+			if ownSource {
+				it.publishedRowOwned = true
+			} else {
+				if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+					return Value{}, false, fmt.Errorf("Table.SelectColumns source row release: %w", err)
+				}
+				it.pendingSourceRowOwned = false
 			}
-			it.pendingSourceRowOwned = false
 		}
 		if it.stats != nil {
 			it.addOperator("Filter", TableOperatorStats{RowsOut: 1})
@@ -1812,8 +1851,20 @@ func (it *filterProjectTableIterator) finish(err error) error {
 	return it.Close()
 }
 
+func (it *filterProjectTableIterator) releasePublishedRowReservation() error {
+	if !it.publishedRowOwned {
+		return nil
+	}
+	if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+		return err
+	}
+	it.publishedRowOwned = false
+	it.pendingSourceRowOwned = false
+	return nil
+}
+
 func (it *filterProjectTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.workingSet != nil || it.pendingSourceRowOwned
+	return it.inner != nil || it.workingSet != nil || it.pendingSourceRowOwned || it.publishedRowOwned
 }
 
 func (it *filterProjectTableIterator) Close() error {
@@ -1845,6 +1896,7 @@ func (it *filterProjectTableIterator) Close() error {
 	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 	if it.inner == nil {
 		it.pendingSourceRowOwned = false
+		it.publishedRowOwned = false
 	}
 	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, it.workingSetReleaseErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
