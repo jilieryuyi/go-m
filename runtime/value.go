@@ -1084,6 +1084,10 @@ func lazyRecordValue(fields []LazyRecordField) Value {
 	copy(copied, fields)
 	indexByName := make(map[string]int, len(copied))
 	for index, field := range copied {
+		// Lazy record fields are independently addressable and may be replayed
+		// by Join fallback for each candidate. Preserve only these producers;
+		// ordinary transient thunks still release their evaluator after Force.
+		field.Thunk.enableFreshReplay()
 		if _, exists := indexByName[field.Name]; !exists {
 			indexByName[field.Name] = index
 		}
