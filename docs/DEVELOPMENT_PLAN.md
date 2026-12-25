@@ -1131,3 +1131,10 @@
 - [x] Correct both regression tests to use `invokeTableIteratorNextOwned` and explicitly call `releaseOwnedTableIteratorRow` after inspecting each row. This makes their zero-balance assertion measure iterator-owned cleanup rather than incorrectly requiring public caller-owned output charges to disappear.
 - [ ] Run the two focused tests, adjacent Join/Distinct/Group transfer and cancellation tests, and the local full Runtime suite. CI ignored.
 - Status: 3/4 checkpoints complete (75%); ownership semantics and test correction are committed, runtime verification pending.
+
+#### P10-3486 — 修复 Join/Distinct/Group 预算诊断测试编译错误（2026-12-26）
+
+- [x] 根据本地测试反馈定位 `logJoinDistinctGroupReservations` 中三个聚合计数器被使用但未声明。
+- [x] 在函数局部显式声明 `balanceTotal`、`reachableTotal`、`untrackedTotal`，保留现有汇总诊断逻辑。
+- [ ] 执行 gofmt、该测试文件所属的两个预算转移专项测试及 Runtime 全量测试。
+- 状态：2/3（66.7%）；编译错误修复已提交，等待本地验证。CI 忽略。
