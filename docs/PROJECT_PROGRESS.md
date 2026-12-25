@@ -3264,3 +3264,12 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - Focused Go tests, Runtime and full-suite tests remain unrun in this environment; CI ignored.
 - P10-3322: 3/4 (75%). Whole-project estimate remains 43–53% (central estimate 48%, low confidence); this is test-contract correction, not new feature completion.
 
+
+## 2026-12-25 — P10-3323 RightOuter final tail reservation release
+
+- Added a targeted lifecycle regression for the final RightOuter tail commit. The test verifies snapshot and match-tracking reservation owners are released immediately when the final build row is committed, not deferred until a later EOF poll.
+- Reused the existing RightOuter tail retry test file; no production code or new file.
+- Commit: `3dd985cb28e4bfcdcd11a829579060e3ca275d69`.
+- Go test/gofmt remain unrun in this environment; CI ignored.
+- P10-3323: 3/4 (75%). Whole-project estimate unchanged at 43–53% (central estimate 48%, low confidence).
+
