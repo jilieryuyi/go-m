@@ -122,6 +122,12 @@ func (it *p8211CancelProbeIterator) Next(*EvaluationContext) (Value, bool, error
 
 func (it *p8211CancelProbeIterator) Close() error {
 	it.closeCalls++
+	if it.closeCalls == 1 {
+		return it.closeErr
+	}
+	if it.pendingClose {
+		return nil
+	}
 	return it.closeErr
 }
 
@@ -753,6 +759,87 @@ func TestStreamJoinRetriesPendingProbeCloseAfterCancellationRecovery(t *testing.
 	}
 	if probeSource.closeCalls != 2 || probeSource.nextCalls != 2 || factoryCalls != 1 {
 		t.Fatalf("retry calls Next=%d Close=%d factory=%d, want 2/2/1",
+			probeSource.nextCalls, probeSource.closeCalls, factoryCalls)
+	}
+	if _, ok, got := joinedIterator.Next(retryCtx); ok || got != nil {
+		t.Fatalf("terminal EOF=(ok=%t, err=%v), want clean EOF", ok, got)
+	}
+	if probeSource.closeCalls != 2 || probeSource.nextCalls != 2 {
+		t.Fatalf("terminal EOF repeated child work: Next=%d Close=%d, want 2/2",
+			probeSource.nextCalls, probeSource.closeCalls)
+	}
+}
+
+
+// A pending probe Close retry must not block the unmatched build-side tail.
+// Full outer Join first publishes the retained unmatched probe row, reports
+// the first EOF cleanup failure, then resumes at the same right-tail cursor
+// after the next demand completes child cleanup.
+func TestStreamFullOuterJoinResumesRightTailAfterPendingProbeCloseRetry(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	probeRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(13)})
+	buildRow := mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(99)})
+	closeFailure := errors.New("probe close temporarily failed before full-outer tail")
+	probeSource := &p8211CancelProbeIterator{
+		row: probeRow, cancel: cancel, closeErr: closeFailure, pendingClose: true,
+	}
+	factoryCalls := 0
+	left, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		factoryCalls++
+		return probeSource, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := TableFromRecords([]Value{buildRow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindFullOuter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joinedIterator, err := joined.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, ok, got := joinedIterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(got, context.Canceled) {
+		t.Fatalf("first Next=(ok=%t, err=%v), want cancellation", ok, got)
+	}
+	retryCtx := NewEvaluationContext()
+	leftOnly, ok, got := joinedIterator.Next(retryCtx)
+	if got != nil || !ok {
+		t.Fatalf("probe recovery=(ok=%t, err=%v), want unmatched probe row", ok, got)
+	}
+	if value, found, fieldErr := leftOnly.FieldWithContext("id", retryCtx); fieldErr != nil || !found || value.String() != "13" {
+		t.Fatalf("left-only id=(%v, found=%t, err=%v), want 13", value, found, fieldErr)
+	}
+	if value, found, fieldErr := leftOnly.FieldWithContext("key", retryCtx); fieldErr != nil || !found || value.Kind() != KindNull {
+		t.Fatalf("left-only key=(%v, found=%t, err=%v), want null", value, found, fieldErr)
+	}
+
+	if _, ok, got := joinedIterator.Next(retryCtx); ok || !errors.Is(got, closeFailure) {
+		t.Fatalf("first EOF=(ok=%t, err=%v), want pending probe Close failure", ok, got)
+	}
+	if probeSource.closeCalls != 1 || probeSource.nextCalls != 2 {
+		t.Fatalf("first EOF calls Next=%d Close=%d, want 2/1", probeSource.nextCalls, probeSource.closeCalls)
+	}
+
+	rightTail, ok, got := joinedIterator.Next(retryCtx)
+	if got != nil || !ok {
+		t.Fatalf("right-tail retry=(ok=%t, err=%v), want unmatched build row", ok, got)
+	}
+	if value, found, fieldErr := rightTail.FieldWithContext("key", retryCtx); fieldErr != nil || !found || value.String() != "99" {
+		t.Fatalf("right-tail key=(%v, found=%t, err=%v), want 99", value, found, fieldErr)
+	}
+	if value, found, fieldErr := rightTail.FieldWithContext("id", retryCtx); fieldErr != nil || !found || value.Kind() != KindNull {
+		t.Fatalf("right-tail id=(%v, found=%t, err=%v), want null", value, found, fieldErr)
+	}
+	if probeSource.closeCalls != 2 || probeSource.nextCalls != 2 || factoryCalls != 1 {
+		t.Fatalf("right-tail resume calls Next=%d Close=%d factory=%d, want 2/2/1",
 			probeSource.nextCalls, probeSource.closeCalls, factoryCalls)
 	}
 	if _, ok, got := joinedIterator.Next(retryCtx); ok || got != nil {
