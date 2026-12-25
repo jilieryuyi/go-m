@@ -1,3 +1,11 @@
+## 2026-12-26 continuation — P10-3361 materialization ownership fix
+
+- The three reported failures share Join's build-side materialization path. `materializeWithReservationAndStats` previously used ordinary `invokeTableIteratorNext`; a validating child therefore detached its published-row reservation into the evaluation context. Materialize separately reserved its snapshot row slot, but had no token to refund the detached source-row charge.
+- Updated the materialization loop to use `invokeTableIteratorNextOwned`; after the snapshot slot is reserved and the row appended, it calls `releaseOwnedTableIteratorRow(iterator)`. If reservation or release fails, the existing deferred Close/rollback path retains cleanup ownership.
+- Production commit: `8365d781d4898f0849250ece6b3306f32afe00bd`.
+- This is the leading root-cause explanation for the repeated 592-byte residue; the exact amount has not been independently decomposed by runtime instrumentation.
+- Local gofmt, targeted tests, and full Go tests not run in this GitHub-only session. CI ignored.
+
 ## P10-3362 second follow-up
 
 - Re-fetched latest `main` after the same parser error was reported again. The current source at line 10543 was the closing brace of a syntactically balanced local function literal, not the previously removed builder-slice brace. This suggests the failing build may be compiling a different/stale source revision, or parser recovery is reporting the location after an earlier issue.
