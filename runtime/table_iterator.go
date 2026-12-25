@@ -119,15 +119,6 @@ func invokeTableIteratorCallbackWithEntryBudget(function, argument Value, contex
 			return Value{}, false, err
 		}
 	}
-	// The argument tuple is temporary call-frame storage, not retained
-	// iterator state. Both ordinary and precharged callers transfer the
-	// reservation to this invocation and must refund it on every exit,
-	// including callback errors and panics.
-	defer func() {
-		if !context.releaseBytes(int64(unsafe.Sizeof(Value{}))) {
-			resultErr = errors.Join(resultErr, fmt.Errorf("%s: temporary callback tuple release failed", operation))
-		}
-	}()
 	entered = true
 	result, resultErr = invokeHostFunction(function, arguments[:], context)
 	return result, entered, resultErr
