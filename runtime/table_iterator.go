@@ -135,8 +135,9 @@ func releaseTableIteratorCallbackReservations(reservations *[]*retainedByteReser
 		return nil
 	}
 	var releaseErr error
-	remaining := (*reservations)[:0]
-	for _, reservation := range *reservations {
+	original := *reservations
+	remaining := original[:0]
+	for _, reservation := range original {
 		if reservation == nil {
 			continue
 		}
@@ -145,6 +146,9 @@ func releaseTableIteratorCallbackReservations(reservations *[]*retainedByteReser
 			remaining = append(remaining, reservation)
 		}
 	}
+	// Clear released tokens from the backing array as well as shortening the
+	// slice; otherwise the iterator would keep their token objects reachable.
+	clear(original[len(remaining):])
 	*reservations = remaining
 	return releaseErr
 }
