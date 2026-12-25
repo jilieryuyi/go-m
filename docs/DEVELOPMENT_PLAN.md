@@ -1,3 +1,11 @@
+### P10-3354 — Fused Project→Filter owned-row refund at publication boundary (2026-12-26)
+
+- [x] Audit the opposite fused operator order after fixing Filter→Project; `projectFilterTableIterator` also consumed upstream rows with ordinary `Next`.
+- [x] Switch to owned-row acquisition and retain the source ownership across retryable projection/predicate work.
+- [x] Release the source row only after projection and predicate decision are complete, before either discarding the row or publishing the projected result; preserve state if refund fails.
+- [ ] Add/extend same-module lifecycle regression coverage and run focused Project→Filter plus Join/Filter/Project/Distinct tests locally.
+- Status: 3/4 checkpoints complete (75%); production fix committed, test coverage and local execution pending.
+
 ### P10-3353 — Fused Filter→Project owned-row refund at publication boundary (2026-12-26)
 
 - [x] Reproduce the common cause from the three supplied assertions: Join's committed output charge remains attached to its published row, but fused Filter→Project consumed the child with ordinary `Next` and did not release its owned-row reservation after it had finished filtering/projecting.
