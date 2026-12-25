@@ -8869,3 +8869,11 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] 用户同步最新 main 后运行三个精确回归，返回 `ownersBefore...` 与 `reservations=[label=before→after]` 诊断。
 - [ ] 依据明确残留 token 修复生产清理路径并验证相邻及全量测试（忽略 CI）。
 - Status: 2/4 checkpoints complete (50%).
+
+### P10-3372 — Capture structural-equality retained reservations (2026-12-26)
+
+- [x] 检查 Distinct 与 StreamJoin 的相等比较清理实现，确认 `valueEqualityState.pendingReservation` 是独立于索引/Join token 的预算 owner。
+- [x] 在三个失败用例的 owner 与 reservation 快照中纳入 Distinct/StreamJoin equality token，并输出比较栈深度；覆盖融合 Distinct、普通 Distinct、Project-Distinct 与 StreamJoin。
+- [ ] 用最新 main 重跑三个精确用例，确认 equality token 的 before→after 是否能解释 384 bytes。
+- [ ] 根据实际 owner 修复释放/状态转移路径，并验证相邻与全量测试（忽略 CI）。
+- Status: 2/4 checkpoints complete (50%). 当前为诊断增强，尚无测试证据证明 equality token 就是本次残留来源。
