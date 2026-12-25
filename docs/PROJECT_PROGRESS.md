@@ -3527,3 +3527,11 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - Compared the supplied three failures against current-main source. The current regression helper emits `returned=` on validating owners and `reservations=[label=before→after]` snapshots; the supplied logs omit both.
 - Current `main` HEAD: `58d35c9e1541c7311c70a199ae7964df03840592`. P10-3374's returned-row reservation fix and P10-3375's diagnostics are present.
 - Classified the new report as unverified against current source until the local worktree is synchronized and the three tests are rerun. No production code changed; CI ignored.
+
+
+## 2026-12-26 — P10-3377 StreamJoin output ownership fix candidate
+
+- Found that public StreamJoin output reservation was detached at publication, unlike the Validator public-row reservation lifecycle.
+- Added a refundable returned-output token, releasing it on next advance or Close; owned reads retain the published-output handoff.
+- Extended the existing Join/Filter/Project/Distinct diagnostic to include `returnedOutput`.
+- Implementation and plan committed; local verification pending. No test or gofmt result claimed. CI ignored.
