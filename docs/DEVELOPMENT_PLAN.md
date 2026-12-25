@@ -129,3 +129,12 @@
 - [ ] Investigate why `TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts` sees only the escaped 72-byte output charge in the first context after the second row. The pre-handoff fixture confirms `haveLeft=true` and `nextCandidate=false`, but the observed balance implies Join snapshot/index charges were either moved or released. Add owner-state diagnostics / determine whether Join reached EOF or cleanup before changing the handoff predicate.
 - [ ] Run the two fused subtests and Join/Distinct ownership test, then adjacent Join lifecycle tests and full `go test ./...`.
 - Status: 2/4 checkpoints complete (50%). Fused budget test correction committed; Join root cause and runtime execution remain pending.
+
+
+### P10-3407 — Pin Join idle-boundary state and expose reservation-owner outcome (2026-12-26)
+
+- [x] Strengthen `TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts` to assert the complete `hasPendingProbeWork()` predicate is false after the first emitted row, not merely that `nextCandidate()` is false.
+- [x] Expand the failing first-context balance diagnostic to report whether the materialized snapshot and hash-index reservation still belong to the first context, their current byte balances, second-context consumption, and Join lifecycle state.
+- [ ] Use the next targeted test result to distinguish an unexpected Join handoff from early Join cleanup; then fix the production transition and add a positive pending-checkpoint handoff assertion in this same test file.
+- [ ] Run Join/Distinct ownership and fused projection budget subtests, adjacent lifecycle tests, and full `go test ./...`.
+- Status: 2/4 checkpoints complete (50%). Diagnostic regression coverage committed; runtime test execution and root-cause correction pending.
