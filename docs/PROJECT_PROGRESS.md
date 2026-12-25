@@ -1,3 +1,10 @@
+## 2026-12-26 — Follow-up review of Join materialization ownership
+
+- Confirmed the materialization change uses owned child-row acquisition and releases the source-row reservation after the snapshot has its own row-slot charge.
+- Existing Join retry coverage asserts the one-column build snapshot retains 88 bytes, providing a focused ownership check.
+- The three 592-byte EOF/Close failures remain unverified after the fix; exact byte decomposition and local test confirmation are still pending.
+- No additional code change in this review. CI ignored.
+
 ## 2026-12-26 — Join materialization retained-byte leak fix
 
 - Fixed source-row reservation ownership in `Table.materializeWithReservationAndStats`: use owned-row acquisition and release the source reservation once the snapshot row has its own reserved slot.
