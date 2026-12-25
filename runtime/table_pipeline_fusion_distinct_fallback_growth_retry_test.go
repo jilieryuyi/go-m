@@ -92,10 +92,16 @@ func TestFusedDistinctFallbackGrowthBudgetFailureResumesWithoutRecompare(t *test
 			if retainedBeforeFailure != indexBudget {
 				t.Fatalf("retained index before growth=%d, want %d", retainedBeforeFailure, indexBudget)
 			}
-			if _, ok, err := iterator.Next(limited); ok || !errors.Is(err, ErrEvaluationByteLimit) {
-				t.Fatalf("third Next: ok=%t err=%v, consumed=%d retained=%d fallback=%d index=%d cursor=%d predicate=%d comparer=%d source=%d, want fallback growth budget failure",
-					ok, err, limited.BytesConsumed(), distinct.resourceReservation.Bytes(),
-					len(distinct.fallback), distinct.index, distinct.fallbackCursor,
+			if consumedBeforeGrowth := limited.BytesConsumed(); consumedBeforeGrowth != preGrowth {
+				t.Fatalf("budget before third row=%d, want retained index plus callback tuples=%d (index=%d callback=%d limit=%d growth=%d)",
+					consumedBeforeGrowth, preGrowth, indexBudget, callbackBytes, totalBudget-1, growthBytes)
+			}
+			_, thirdOK, thirdErr := iterator.Next(limited)
+			if thirdOK || !errors.Is(thirdErr, ErrEvaluationByteLimit) {
+				t.Fatalf("third Next: ok=%t err=%v, consumed=%d limit=%d preGrowth=%d growth=%d retained=%d fallback=%d index=%d cursor=%d pendingDecision=%t pendingComposite=%t predicate=%d comparer=%d source=%d, want fallback growth budget failure",
+					thirdOK, thirdErr, limited.BytesConsumed(), totalBudget-1, preGrowth, growthBytes,
+					distinct.resourceReservation.Bytes(), len(distinct.fallback), distinct.index,
+					distinct.fallbackCursor, distinct.hasPendingDecision, distinct.hasPendingCompositeKey,
 					predicateCalls, comparerCalls, source.nextCalls)
 			}
 			if len(distinct.fallback) != 2 || distinct.index != 2 || distinct.fallbackCursor != 2 {
