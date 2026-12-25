@@ -196,6 +196,11 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			add(it.pendingRowReservation)
 			add(it.publishedRowReservation)
 			visit(it.inner)
+		case *deferredTableIterator:
+			// Iterate opens this wrapper lazily. Once opened, it may be the
+			// only path to a Join subtree whose reservations are still retained
+			// while an outer operator retries a parent-held row.
+			visit(it.inner)
 		case *filterTableIterator:
 			add(it.pendingCallbackArgumentReservation)
 			addAll(it.callbackArgumentReservations)
