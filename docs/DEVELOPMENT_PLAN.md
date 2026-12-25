@@ -250,3 +250,13 @@
 - [x] Reconcile TransformColumns retry-context accounting: 520 bytes escaped normalized output plus 128 bytes outer validator schema index while iterator remains open; EOF releases the index.
 - [ ] Run the two Join fallback tests, TransformColumns multi-context lifecycle test, equality generator tests, Runtime and full Go suites.
 - Status: 4/5 checkpoints complete (80%). Code and focused regressions committed; formatting and Go execution pending.
+
+
+### P10-3418 — Nested validator reservation handoff and Group schema-index accounting
+
+- [x] Distinguish the public/root validator schema index from nested validators inside a retained child checkpoint.
+- [x] Transfer nested validator index reservations with the retained subtree; keep the root validator's schema index with the context that created it until Close.
+- [x] Extend the existing reservation lifecycle test to assert both ownership cases and exact source/destination balances.
+- [x] Correct the Join→Local Group handoff test: the outer schema index belongs to the first context that created it, while the final Group output belongs to the second context. Assert both balances independently across EOF/Close.
+- [ ] Run repeated-cancellation Distinct handoff tests, three-context Close test, Join→Local Group handoff test, reservation lifecycle tests, Runtime and full Go suites.
+- Status: 4/5 checkpoints complete (80%). Code and focused accounting assertions committed; formatting and Go execution pending.
