@@ -1731,17 +1731,10 @@ func nullableJoinColumns(columns []TableColumn) []TableColumn {
 			column.TypeName = column.Type.String()
 			continue
 		}
-		// Older table constructors may retain only the legacy TypeName. Recover
-		// structural metadata for primitive M types so downstream schema
-		// consumers see the same nullable type as callers using typed columns.
-		if inferred, ok := legacyJoinColumnType(column.TypeName); ok {
-			nullable := semantic.NullableType(inferred)
-			column.Type = &nullable
-			column.TypeName = nullable.String()
-			continue
-		}
-		// Preserve unknown legacy type spellings without inventing a structural
-		// shape. The suffix operation is idempotent.
+		// Legacy schemas may intentionally carry only TypeName. Preserve that
+		// representation instead of synthesizing structural metadata during a
+		// nullable projection; callers that supplied Type keep structural types.
+		// The suffix operation is idempotent.
 		if column.TypeName != "" && !strings.HasSuffix(column.TypeName, "?") {
 			column.TypeName += "?"
 		}
@@ -1749,22 +1742,3 @@ func nullableJoinColumns(columns []TableColumn) []TableColumn {
 	return result
 }
 
-
-// legacyJoinColumnType reconstructs the primitive subset of a legacy column
-// type name. Complex and user-defined type spellings remain descriptive only.
-func legacyJoinColumnType(typeName string) (semantic.Type, bool) {
-	name := strings.TrimSpace(typeName)
-	name = strings.TrimSuffix(name, "?")
-	switch strings.ToLower(name) {
-	case "any":
-		return semantic.AnyType(), true
-	case "unknown":
-		return semantic.UnknownType(), true
-	case "null":
-		return semantic.Type{Kind: semantic.TypeNull}, true
-	case "number", "text", "logical", "date", "time", "datetime", "datetimezone", "duration", "binary":
-		return semantic.Type{Kind: semantic.TypePrimitive, Name: strings.ToLower(name)}, true
-	default:
-		return semantic.Type{}, false
-	}
-}
