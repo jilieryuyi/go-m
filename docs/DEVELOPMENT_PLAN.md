@@ -8813,3 +8813,13 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [x] Re-fetch the current `main` blob after the repeated compiler report and verify that `filterProjectDistinctTableIterator` contains no `outputNames` field or references; the only remaining `outputNames` references belong to `filterThenProjectDistinctTableIterator`.
 - [ ] Run the three supplied regressions, the owned Join handoff regression, adjacent fusion/normalization tests, and the full Go suite locally. Ignore CI results.
 - Status: 8/9 checkpoints complete (89%); current `main` statically confirms the stale-field references are absent, but the supplied test output still reflects a source snapshot containing the pre-fix lines. Local gofmt and Go verification remain pending.
+
+
+### P10-3366 — Trace residual Filter-owned row reservations in Join → Filter → Project → Distinct (2026-12-26)
+
+- [x] 保留 P10-3365 的重复 normalization 排除修复；确认当前 main 已包含 `tableRowsAlreadyNormalized()` 与输出字段映射修正。
+- [x] 在既有 `runtime/table_join_filter_project_distinct_retry_test.go` 的 reservation owner 诊断中递归进入 `filterTableIterator`，不新增测试文件。
+- [x] 扩展 Filter 诊断，直接打印 `pendingSourceRowOwned`、`publishedRowOwned` 与 callback argument charge 状态，区分 384-byte 资源究竟仍附着于 Filter 的输入行、Join 输出，还是更深层 validating iterator。
+- [ ] 基于同步最新 main 的三个失败用例输出，定位唯一未释放 owner，并按所有权转移契约修复 EOF、显式 Close 与失败 Close 的共同清理路径。
+- [ ] 运行三个精确用例及相关 Filter/Project/Distinct/Join reservation retry 回归；执行 gofmt 和全仓非 CI Go 测试。CI 结果忽略。
+- Status: 3/5 checkpoints complete (60%). 目前完成诊断增强；尚未获得包含 owner 明细的本地测试输出，因此不猜测 384 bytes 的归属，也不宣称修复完成。
