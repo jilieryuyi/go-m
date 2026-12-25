@@ -1,3 +1,10 @@
+## 2026-12-26 — StreamJoin lazy-output retry test contract
+
+- The three user-reported StreamJoin failures were traced to test expectations that forced payload evaluation during `Next`; current Join output intentionally preserves lazy source thunks.
+- Updated the two existing test files to cover lazy field retry and provisional output reservation transfer/refund without reintroducing eager payload evaluation.
+- No production change; no new test file. Exact main HEAD: `53780f17a82a10b4562df06eba0c71d619dfde1a`.
+- Focused Go tests and full local validation remain unexecuted in this GitHub-only session; CI ignored.
+
 
 ## 2026-12-21 — P10-2434 Group contract review
 
