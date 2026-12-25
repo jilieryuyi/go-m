@@ -1108,6 +1108,8 @@ type fusedFilterTableIterator struct {
 	// advanced. Retain the row and the first predicate not yet committed.
 	pendingRow      Value
 	hasPendingRow   bool
+	pendingSourceRowOwned bool
+	publishedRowOwned bool
 	predicateCursor int
 	pendingKeep     bool
 	hasPendingKeep  bool
@@ -1130,6 +1132,14 @@ func (it *fusedFilterTableIterator) addElapsed(name string, elapsed time.Duratio
 }
 
 func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, false)
+}
+
+func (it *fusedFilterTableIterator) nextOwned(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, true)
+}
+
+func (it *fusedFilterTableIterator) next(context *EvaluationContext, ownSource bool) (Value, bool, error) {
 	if context == nil {
 		context = NewEvaluationContext()
 	}
@@ -1157,7 +1167,14 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 	}
 	for {
 		if !it.hasPendingRow {
-			row, ok, err := invokeTableIteratorNext(it.inner, context)
+			var row Value
+			var ok bool
+			var err error
+			if ownSource {
+				row, ok, err = invokeTableIteratorNextOwned(it.inner, context)
+			} else {
+				row, ok, err = invokeTableIteratorNext(it.inner, context)
+			}
 			if err != nil {
 				if isTransientEvaluationError(err) {
 					return Value{}, false, err
@@ -1169,6 +1186,10 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 			}
 			it.pendingRow = row
 			it.hasPendingRow = true
+			_, it.pendingSourceRowOwned = it.inner.(ownedTableIterator)
+			if !ownSource {
+				it.pendingSourceRowOwned = false
+			}
 			it.predicateCursor = 0
 			if it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{RowsIn: 1})
@@ -1229,10 +1250,15 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 		}
 		keep = it.pendingKeep
 		if it.pendingSourceRowOwned {
-			if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
-				return Value{}, false, fmt.Errorf("Table.SelectRows source row release: %w", err)
+			if keep && ownSource {
+				it.publishedRowOwned = true
+				it.pendingSourceRowOwned = false
+			} else {
+				if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+					return Value{}, false, fmt.Errorf("Table.SelectRows source row release: %w", err)
+				}
+				it.pendingSourceRowOwned = false
 			}
-			it.pendingSourceRowOwned = false
 		}
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
@@ -1249,6 +1275,17 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 			it.addOperator("Filter", TableOperatorStats{RowsRejected: 1})
 		}
 	}
+}
+
+func (it *fusedFilterTableIterator) releasePublishedRowReservation() error {
+	if !it.publishedRowOwned {
+		return nil
+	}
+	if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+		return err
+	}
+	it.publishedRowOwned = false
+	return nil
 }
 
 func (it *fusedFilterTableIterator) finish(err error) error {
