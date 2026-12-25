@@ -8853,3 +8853,11 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] 用户同步最新 main 后重跑三个精确用例，确认实际编译源码包含新诊断并取得 token 余额变化。
 - [ ] 根据真实 owner 结果修复生产代码，补充同模块回归测试并验证全仓 Go 测试（不参考 CI）。
 - Status: 2/4 checkpoints complete (50%). 本轮未改生产清理逻辑；未取得使用最新诊断代码的测试输出。
+
+### P10-3370 — Include operator working-set tokens in teardown snapshots (2026-12-26)
+
+- [x] 复核 P10-3369 的 token 快照覆盖范围，发现 Project/Transform wrapper 可能持有独立 `tableWorkingSet.reservation`，此前快照只递归 child 而未记录这些 token。
+- [x] 在现有回归诊断中为 `projectFilterTableIterator`、`filterProjectTableIterator`、`transformTableIterator` 捕获 working-set reservation；清理前后余额继续按 token 身份对照。
+- [ ] 使用包含 P10-3370 的最新 main 执行三个精确回归，依据 `reservations=[label=before→after]` 确认是否存在工作集或其他 token 残留。
+- [ ] 依照实测 token owner 修复对应释放路径，运行邻近测试与全仓 Go 测试（忽略 CI）。
+- Status: 2/4 checkpoints complete (50%). 仅补全诊断覆盖，尚未证明工作集是 384-byte 来源。
