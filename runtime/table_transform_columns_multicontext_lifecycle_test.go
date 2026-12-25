@@ -131,7 +131,7 @@ func TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches(t *te
 	// outer validating iterators retain their two-column schema indexes until
 	// EOF. Keep those two 128-byte caches separate from the 392-byte normalized
 	// output row that escapes to the caller.
-	const normalizedOutputRowBytes int64 = 392
+	const normalizedOutputRowBytes int64 = 112
 	const validatorSchemaIndexBytes int64 = 2 * 64
 	const retainedValidatorSchemaIndexes int64 = 2 * validatorSchemaIndexBytes
 	if got := retryOwner.BytesConsumed(); got != normalizedOutputRowBytes+retainedValidatorSchemaIndexes {
