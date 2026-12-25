@@ -86,3 +86,59 @@ func TestJoinSemanticFallbackResumesAtCanceledSecondCandidate(t *testing.T) {
 		t.Fatalf("Close: %v", err)
 	}
 }
+
+
+// An allocated composite-key cache remains retained memory even before its
+// first key slot is populated. A retry with a different EvaluationContext must
+// transfer that allocation's reservation instead of leaving it charged to the
+// context that encountered the transient field failure.
+func TestJoinSemanticFallbackTransfersEmptyProbeCacheOnRetry(t *testing.T) {
+	firstOwner := NewEvaluationContextWithLimits(nil, 4096, 4096)
+	retryOwner := NewEvaluationContextWithLimits(nil, 4096, 4096)
+	cacheBytes, err := tableJoinProbeKeyCacheBytes(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reservation := newRetainedByteReservation(firstOwner)
+	if err := reservation.Reserve(cacheBytes); err != nil {
+		t.Fatalf("reserve probe cache: %v", err)
+	}
+
+	left := lazyRecordValue([]LazyRecordField{
+		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return ListValue(NumberFromInt64(7)), nil
+		})},
+	})
+	right := mustRecord(t, RecordField{
+		Name: "key2", Value: ListValue(NumberFromInt64(7)),
+	})
+	iterator := &streamJoinIterator{
+		leftKeys:                         []string{"key"},
+		rightKeys:                        []string{"key2"},
+		currentLeft:                      left,
+		fallbackLeftKeyValues:            make([]Value, 1),
+		fallbackLeftKeyValueReady:        make([]bool, 1),
+		fallbackLeftKeyValuesReservation: reservation,
+	}
+
+	equal, err := iterator.compareFallbackCandidate(right, retryOwner)
+	if err != nil || !equal {
+		t.Fatalf("compareFallbackCandidate = (%t, %v), want equal", equal, err)
+	}
+	if got := firstOwner.BytesConsumed(); got != 0 {
+		t.Fatalf("original context retained %d bytes after retry, want 0", got)
+	}
+	if got := retryOwner.BytesConsumed(); got != cacheBytes {
+		t.Fatalf("retry context retained %d bytes, want cache charge %d", got, cacheBytes)
+	}
+	if reservation.Context() != retryOwner {
+		t.Fatal("empty probe-cache reservation did not transfer to retry context")
+	}
+
+	if err := iterator.clearFallbackLeftKeyValues(); err != nil {
+		t.Fatalf("release probe cache: %v", err)
+	}
+	if got := retryOwner.BytesConsumed(); got != 0 {
+		t.Fatalf("retry context retained %d bytes after cache release, want 0", got)
+	}
+}
