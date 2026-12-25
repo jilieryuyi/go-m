@@ -1,3 +1,11 @@
+### P10-3351 — Final right-tail staged refund across build, match, and probe index (2026-12-26)
+
+- [x] Audit the final-tail commit release order for build snapshot, match bitmap, and probe index.
+- [x] Add a regression to existing `runtime/table_join_right_tail_snapshot_lifecycle_test.go` that injects independent refund failures for all three owners.
+- [x] Verify explicit Close retries release recovered owners in stages, retains only outstanding owners, and never refunds the escaped output row.
+- [ ] Run focused right-tail lifecycle and Join cleanup tests on exact current `main`.
+- Status: 3/4 checkpoints complete (75%); static review and regression authored; Go execution pending.
+
 ### P10-3350 — RightSemi/RightAnti all-skipped tail cleanup (2026-12-26)
 
 - [x] Audit the terminal right-tail skip branches: RightSemi skips unmatched build rows; RightAnti skips matched build rows.
