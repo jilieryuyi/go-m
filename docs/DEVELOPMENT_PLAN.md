@@ -707,7 +707,7 @@
 
 ### P10-3456 — Trace nested equality-state reservation owners (2026-12-26)
 
-- [x] Correlate the unchanged 736/856-byte failures with an ownership path omitted by the prior diagnostic: Join/Group/Distinct each retain nested `valueEqualityState` objects.
+- [x] Identify an additional owner path omitted by the prior diagnostic: Join/Group/Distinct can each retain nested `valueEqualityState` objects, including their pending-frame reservation and nested table cursors.
 - [x] Extend the existing snapshot to include equality-frame reservations, nested table iterators held by each equality frame, and Distinct callback-argument reservations.
 - [ ] Run the three targeted regressions on this commit and capture the complete owner snapshot. The supplied test summary does not include the diagnostic log lines, so it does not establish which token remains charged.
 - [ ] Apply the minimal production fix only after the snapshot identifies the owning equality frame or child cursor; then run adjacent and full Go tests.
