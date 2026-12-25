@@ -437,35 +437,41 @@ func TestTransferRetainedReservationsTraversesLocalGroupEqualityCheckpoint(t *te
 
 // P10-3414: a validator's schema index remains owned by its creating
 // context during a parent-driven row handoff; row and child checkpoints move.
-func TestTransferRetainedReservationsKeepsValidatorIndexOwner(t *testing.T) {
+func TestTransferRetainedReservationsKeepsRootIndexAndMovesNestedValidatorIndex(t *testing.T) {
 	source := NewEvaluationContextWithLimits(nil, 100, 1024)
 	destination := NewEvaluationContextWithLimits(nil, 100, 1024)
-	index := newRetainedByteReservation(source)
+	rootIndex := newRetainedByteReservation(source)
+	nestedIndex := newRetainedByteReservation(source)
 	pendingRow := newRetainedByteReservation(source)
 	childCallback := newRetainedByteReservation(source)
 	for token, size := range map[*retainedByteReservation]int64{
-		index: 64, pendingRow: 32, childCallback: 16,
+		rootIndex: 64, nestedIndex: 192, pendingRow: 32, childCallback: 16,
 	} {
 		if err := token.Reserve(size); err != nil { t.Fatalf("Reserve(%d): %v", size, err) }
 	}
 	iterator := &validatingTableIterator{
-		indexReservation: index,
-		pendingRowReservation: pendingRow,
-		inner: &filterTableIterator{callbackArgumentReservations: []*retainedByteReservation{childCallback}},
+		indexReservation: rootIndex,
+		inner: &filterTableIterator{
+			callbackArgumentReservations: []*retainedByteReservation{childCallback},
+			inner: &validatingTableIterator{
+				indexReservation: nestedIndex,
+				pendingRowReservation: pendingRow,
+			},
+		},
 	}
 	if err := transferTableIteratorRetainedReservations(iterator, destination); err != nil {
 		t.Fatalf("validator subtree transfer: %v", err)
 	}
-	if index.Context() != source {
-		t.Fatal("validator schema index moved away from its creating context")
+	if rootIndex.Context() != source {
+		t.Fatal("root validator schema index moved away from its creating context")
 	}
-	if pendingRow.Context() != destination || childCallback.Context() != destination {
-		t.Fatal("pending row or child callback reservation did not follow the handoff")
+	if nestedIndex.Context() != destination || pendingRow.Context() != destination || childCallback.Context() != destination {
+		t.Fatal("nested validator index, pending row, or child callback did not follow the retained checkpoint")
 	}
-	if source.BytesConsumed() != 64 || destination.BytesConsumed() != 48 {
-		t.Fatalf("balances after transfer: source=%d destination=%d, want 64/48", source.BytesConsumed(), destination.BytesConsumed())
+	if source.BytesConsumed() != 64 || destination.BytesConsumed() != 240 {
+		t.Fatalf("balances after transfer: source=%d destination=%d, want 64/240", source.BytesConsumed(), destination.BytesConsumed())
 	}
-	for _, token := range []*retainedByteReservation{index, pendingRow, childCallback} {
+	for _, token := range []*retainedByteReservation{rootIndex, nestedIndex, pendingRow, childCallback} {
 		if err := token.Release(); err != nil { t.Fatalf("release reservation: %v", err) }
 	}
 	if source.BytesConsumed() != 0 || destination.BytesConsumed() != 0 {
