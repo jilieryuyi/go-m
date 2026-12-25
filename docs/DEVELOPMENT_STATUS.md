@@ -1,3 +1,10 @@
+## 2026-12-25 continuation — main HEAD recheck after repeated StreamJoin compile report
+
+- Re-read `main` ref: HEAD is `2e495c58a133b59a6786158ee9867d14a77ef1de`; latest commit only adds this diagnostic note to `docs/DEVELOPMENT_STATUS.md`.
+- Re-read `runtime/table_join_stream_test.go`: blob remains `a5f34f298bbb5bf208f7b950a50e9a36cc477951`; imports are `errors`, `fmt`, `strings`, and `testing`, with no `context` import. The deletion is already in ancestor commit `96b28481635dcf66b422dbe38b70001f01c515da`.
+- No source/test edit is justified by the stale compile report. The remaining P10-3337 gate is local-worktree synchronization evidence plus fresh non-CI test output; do not infer test success from remote source inspection or CI.
+- CI results ignored.
+
 ## 2026-12-25 continuation — repeated unused context import report
 
 - The user reported the same package compile error again. Re-read current GitHub `main`: `runtime/table_join_stream_test.go` imports only `errors`, `fmt`, `strings`, and `testing`; its current blob SHA is `a5f34f298bbb5bf208f7b950a50e9a36cc477951`.
