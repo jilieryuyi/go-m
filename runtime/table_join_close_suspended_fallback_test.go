@@ -163,12 +163,21 @@ func TestStreamJoinDoesNotForceLazyOutputWhilePublishingRow(t *testing.T) {
 		t.Fatalf("published output left provisional state: pending=%t reservation=%v",
 			iterator.hasPendingOutput, iterator.outputReservation)
 	}
-	if got := owner.BytesConsumed(); got != 0 {
-		t.Fatalf("public output retained %d bytes in iterator context, want detached caller ownership", got)
+	// Detach transfers the output charge out of the iterator's reservation
+	// token, but deliberately leaves the caller context charged while the
+	// returned row remains live. Three fields cost 24 + 3*24 = 96 bytes.
+	if got, want := owner.BytesConsumed(), int64(96); got != want {
+		t.Fatalf("caller context output charge=%d, want detached output charge %d", got, want)
+	}
+	if iterator.publishedOutputReservation != nil || iterator.returnedOutputReservation != nil {
+		t.Fatal("public output remained owned by an iterator reservation")
 	}
 
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("Close after output publication: %v", err)
+	}
+	if got, want := owner.BytesConsumed(), int64(96); got != want {
+		t.Fatalf("Close changed caller-owned output charge=%d, want %d", got, want)
 	}
 	if source.closeCalls != 1 || payloadCalls != 0 || source.nextCalls != 1 {
 		t.Fatalf("Close repeated work or source close: closes=%d payload=%d pulls=%d, want 1/0/1",
