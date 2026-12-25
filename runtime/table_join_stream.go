@@ -225,8 +225,10 @@ type streamJoinIterator struct {
 	pendingEqualityCandidate int
 	pendingEqualityKeyIndex  int
 	pendingEqualityActive    bool
-	pendingEqualityComplete  bool
-	pendingEqualityResult    bool
+	pendingEqualityComplete       bool
+	pendingEqualityResult         bool
+	pendingEqualityCursorComplete bool
+	pendingEqualityCursorResult   bool
 	// The probe-side composite key values are reused across every fallback
 	// candidate for this row, avoiding repeated lazy-record field lookups.
 	fallbackLeftKeyValues            []Value
@@ -274,6 +276,8 @@ func (it *streamJoinIterator) resetPendingEquality() {
 	it.pendingEqualityActive = false
 	it.pendingEqualityComplete = false
 	it.pendingEqualityResult = false
+	it.pendingEqualityCursorComplete = false
+	it.pendingEqualityCursorResult = false
 }
 
 // compareFallbackCandidate compares one composite-key candidate while
@@ -365,14 +369,33 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 			}
 			it.pendingEquality = newValueEqualityState(leftValue, rightValue)
 		}
-		equal, err := it.pendingEquality.Next(context)
-		if err != nil {
-			// The equality state owns its nested list/record cursors. Do not
-			// discard it on a transient error; Next will resume with a new
-			// EvaluationContext on the next call.
-			return false, err
+		if !it.pendingEqualityCursorComplete {
+			equal, err := it.pendingEquality.Next(context)
+			if err != nil {
+				// The equality state owns its nested list/record cursors. Do not
+				// discard it on a transient error; Next will resume with a new
+				// EvaluationContext on the next call.
+				return false, err
+			}
+			it.pendingEqualityCursorResult = equal
+			it.pendingEqualityCursorComplete = true
 		}
+		// A completed structural comparison can still own nested iterator
+		// cursors and their retained reservations. Close before dropping the
+		// state; otherwise a successful comparison silently abandons those
+		// charges and Join.Close can no longer reach them.
+		equalityCleanupErr := it.pendingEquality.Close()
+		if it.pendingEquality.hasPendingCleanup() {
+			if equalityCleanupErr == nil {
+				equalityCleanupErr = ErrTableRetainedResourceCleanup
+			}
+			return false, equalityCleanupErr
+		}
+		it.closeErr = appendTableIteratorCloseError(it.closeErr, equalityCleanupErr)
 		it.pendingEquality = nil
+		equal := it.pendingEqualityCursorResult
+		it.pendingEqualityCursorComplete = false
+		it.pendingEqualityCursorResult = false
 		if !equal {
 			it.pendingEqualityComplete = true
 			it.pendingEqualityResult = false
