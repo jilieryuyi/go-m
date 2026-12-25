@@ -5214,3 +5214,14 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Static inspection confirms Table.Iterate() chooses normalizeRows based on the tableRowsAlreadyNormalized() marker. The exact source of the remaining 112-byte accounting mismatch is not yet proven. TransformColumns' concrete iterator implementation still needs locating before changing its source-row ownership protocol.
 - No production change or new test file in this pass. No Go tests or gofmt executed through the GitHub editing interface; CI ignored. Do not mark P10-3378 fixed.
 - P10-3379: 3/7 (43%); next step is to identify the exact Release() caller that refunds the row charge, then instrument existing tests and patch that owner only.
+
+
+## 2026-12-26 — P10-3380 fused callback tuple leak
+
+- Latest user run: 257 failures; the three retained failures are the Join→Filter→Project→Distinct EOF, explicit-Close, and failed-Close regressions. Each reports 384 bytes after cleanup while every token in the explicit reservation snapshot transitions to zero.
+- Root cause found in current-main source: both fused predicate pipelines in runtime/table_pipeline_fusion.go called invokeTableIteratorCallbackWithEntry. That helper reserves one callback argument slot using reserveCallbackArgumentBytes, but the generic budget helper intentionally keeps callback tuple charges retained. The ordinary filter iterator has a separate pendingCallbackArgumentCharged owner and explicitly refunds its slot; the fused wrappers did not.
+- The residual 384 bytes match the single Value-sized predicate argument tuple charged by the fused callback path. This explains why the reservation-token ledger was clean while EvaluationContext.BytesConsumed remained non-zero.
+- Added invokeTableIteratorCallbackWithEntryScoped in runtime/table_iterator.go. It reserves the callback slot, delegates to the existing panic/cancellation-safe invocation boundary, and refunds the slot on all return paths; a failed refund is surfaced and joined with the callback error.
+- Switched both fused Project→Filter→Distinct and Filter→Project→Distinct predicate call sites in runtime/table_pipeline_fusion.go to the scoped helper. Existing regression tests are reused; no new test file.
+- Commits: 96fcdc4c (scoped callback helper), 6572cff (fused call sites). No Go tests or gofmt executed through the GitHub editing interface; CI ignored. Await local rerun before marking the leak fixed.
+- P10-3380: 5/7 (71%); source correction committed, local verification pending.
