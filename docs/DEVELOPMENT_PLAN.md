@@ -240,3 +240,13 @@
 - [ ] Run both Join fallback reservation tests and nested equality/list lifecycle tests.
 - [ ] Run Runtime and full Go suites.
 - Status: 3/5 checkpoints complete (60%). Production fix committed; test execution and formatting pending.
+
+
+### P10-3417 — Equality traversal generator-cache accounting and TransformColumns index expectations
+
+- [x] Trace Join's remaining 408-byte delta to persistent generated-list memoization charged by structural equality's direct `ListItem` reads.
+- [x] Route equality's resumable list reads through `listItemWithContextCommitCallbackResult`, which commits callback results without charging the generator's persistent cache to the transient equality consumer.
+- [x] Add a dynamic-list equality budget regression in the existing evaluator equality test file.
+- [x] Reconcile TransformColumns retry-context accounting: 520 bytes escaped normalized output plus 128 bytes outer validator schema index while iterator remains open; EOF releases the index.
+- [ ] Run the two Join fallback tests, TransformColumns multi-context lifecycle test, equality generator tests, Runtime and full Go suites.
+- Status: 4/5 checkpoints complete (80%). Code and focused regressions committed; formatting and Go execution pending.
