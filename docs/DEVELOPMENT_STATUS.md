@@ -4635,3 +4635,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Verified both corrected test files directly on `main` at `7739bd63507bde2e22c161bfc30a2421cc16b8d7`. The shown diagnostics (`want false`; root column `a`) are signatures of the pre-fix versions, not the current file contents.
 - Do not apply a second code change based on this stale report. First synchronize the test checkout to the verified main SHA and rerun the two focused tests. If either still fails, capture the exact local HEAD and complete output; that would establish a new discrepancy.
 - No production/test code changed in this reconciliation. No Go test or gofmt execution is available in this GitHub-only environment. CI ignored.
+
+
+### P10-3305 Join normalized-output marker audit
+
+- Verified the trust boundary: `JoinLazy` obtains its probe side through `t.Iterate()` (validating iterator), and `streamJoinIterator.initialize` materializes the build side through `materializeWithReservation`, which also reads through `Table.Iterate()` before publishing the snapshot.
+- `Table.Iterate` still wraps marked Join iterators in `validatingTableIterator`; the marker disables only duplicate schema-row normalization. Row-budget accounting, pending/published reservation ownership, and Close remain in the wrapper.
+- Join output records are assembled from those validated inputs in declared output-column order, with explicit NULL values for absent outer-join sides. No evidence found that the marker bypasses an unvalidated public input boundary.
+- No code change made. Focused Go tests and gofmt remain pending because this environment exposes GitHub file operations but no Go execution.
