@@ -8438,3 +8438,12 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [x] 对两个相关测试文件逐一检查同名函数声明：stream 测试文件 0 处，reservation close retry 测试文件 1 处。
 - [ ] 确认用户实际执行测试的工作树已同步到包含本次修复的最新 `main`，再运行定向测试与全仓测试。
 - Status: 3/4 checkpoints complete (75%). 远端 main 源码重复声明已消除；仍需用户工作树同步及 Go 测试验证。CI 忽略。
+
+
+### P10-3336 — 移除 StreamJoin 测试文件未使用的 context import（2026-12-25）
+
+- [x] 根据最新编译错误检查 `runtime/table_join_stream_test.go` 的完整 import 与源码引用。
+- [x] 确认该文件已删除重复回归测试后，不再有任何 `context.` 包限定符引用；其余出现的 context 均为普通变量名/注释。
+- [x] 删除未使用的 `context` import，避免 Go 编译器报 `imported and not used`。
+- [ ] 在同步最新 main 的工作树运行 Runtime 包编译及定向测试，再执行全仓测试。
+- Status: 3/4 checkpoints complete (75%). 源码 import 已修正；Go 编译/测试尚待用户工作树验证。CI 忽略。
