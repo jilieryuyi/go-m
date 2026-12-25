@@ -1,10 +1,10 @@
-## 2026-12-25 continuation — current main recheck and plan baseline correction
+## 2026-12-25 continuation — StreamJoin ownership audit and current-main baseline
 
-- Re-read `refs/heads/main`: current HEAD is `e59ceb9ecc958f669004951452c196ec4dfb2978`.
-- Re-read `runtime/table_join_stream_test.go`: import block contains `errors`, `fmt`, `strings`, and `testing`; there is no `context` import. Its blob remains `a5f34f298bbb5bf208f7b950a50e9a36cc477951`.
-- Re-read `runtime/table_join_stream.go`: StreamJoin still retains retryable ownership for build snapshot, index, match tracking, probe-key cache, output reservation, and nested equality cleanup. EOF and final right-tail commit have explicit release boundaries; `Close` preserves owners whose refunds fail.
-- Corrected the development-plan P10-3337 baseline: its previous HEAD references were stale. The current remote source does not reproduce the reported unused-import compiler error.
-- No speculative runtime change was made. Local HEAD/origin/main/worktree state and fresh non-CI Go test output are still required to close P10-3337 and verify the accumulated Join lifecycle tests.
+- Re-read `refs/heads/main`: current HEAD is `c7779572531ef51bc9acd42190e4261eaff5cdb2`. The two commits after the prior source audit update only development documentation; the runtime source and StreamJoin test blobs are unchanged.
+- Re-read `runtime/table_join_stream_test.go`: import block contains `errors`, `fmt`, `strings`, and `testing`; there is no `context` import. Blob: `a5f34f298bbb5bf208f7b950a50e9a36cc477951`.
+- Re-read `runtime/table_join_stream.go` (blob `445961c78a4216e201bb8467c390b3941615e814`): initialization rollback retains failed reservation owners; retry transfers build snapshot ownership before rebuilding; probe-key cache allocation checks cancellation before publication; RightOuter/RightSemi output charges are committed separately from build-side state; Close independently retries child, nested equality, snapshot, key-cache, output, index, and match-tracking cleanup.
+- No additional production defect was established by this static pass, so no speculative runtime patch or extra test file was added.
+- P10-3337 remains gated on local `HEAD`/`origin/main`/worktree evidence and fresh non-CI Go test output. The repeated unused-import report still does not match the current remote test file.
 - No Go tests or gofmt were run in this environment. CI results ignored.
 
 ## 2026-12-25 continuation — main HEAD recheck after repeated StreamJoin compile report
