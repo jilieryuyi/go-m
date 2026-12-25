@@ -3149,3 +3149,10 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - [x] 修正 partial composite-key cache 测试的 reservation context：首次失败沿用创建 reservation 的 owner，重试时再验证跨 context Transfer；保留原有 802-byte 断言。
 - [ ] Go 环境执行相关专项、Join runtime 回归和全量非 CI 测试。
 - Status: 测试契约静态修正已提交；未执行 gofmt/Go 测试，验收待本地完成。CI 忽略。
+
+
+### P10-3311 — Composite-key cache reservation transfer retry（2026-12-25）
+
+- [x] 修正回归覆盖：明确首次 transient failure 后 reservation 归当前 retry context，而不是原 owner；后续 retry 再次 transfer，并在 cache cleanup 时只释放最终 owner 的费用。
+- [ ] 本地 Go 专项与全仓非 CI 验证待执行。
+- Status: 静态检查完成；未运行 gofmt/Go 测试。CI 忽略。
