@@ -1984,6 +1984,10 @@ func (it *streamJoinIterator) tableIteratorCleanupPending() bool {
 }
 
 func (it *streamJoinIterator) Close() error {
+	// The right-tail cursor is a committed-output checkpoint, not disposable
+	// build state. Preserve it across every Close attempt, including cleanup
+	// failures surfaced by the next demand after the final row was published.
+	committedRightTailIndex := it.rightTailIndex
 	if !it.closed {
 		it.closed = true
 		// Drop retained data references immediately, but keep reservation
@@ -2092,6 +2096,9 @@ func (it *streamJoinIterator) Close() error {
 	if aggregate != nil && it.tableIteratorCleanupPending() && !errors.Is(aggregate, ErrTableRetainedResourceCleanup) {
 		aggregate = fmt.Errorf("%w: Join retained resource cleanup: %w", ErrTableRetainedResourceCleanup, aggregate)
 	}
+	// Cleanup may discard the build snapshot, but it must never rewind an
+	// already-published right-tail row.
+	it.rightTailIndex = committedRightTailIndex
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 

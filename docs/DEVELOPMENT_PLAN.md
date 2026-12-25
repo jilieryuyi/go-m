@@ -1333,3 +1333,11 @@
 - 状态：3/5（60%）。静态实现和回归覆盖已提交；Go 验证待执行。
 
 - [x] 提交前静态符号核对时移除不存在的 `conditionTableIterator` 分支；其余新增类型均已在当前 main 源码中确认定义及对应子字段。
+
+#### P10-3507 — Join retryable Next 状态透传与尾行游标防回退（2026-12-26）
+- [x] 根据重复失败重新追踪 validating.Next：Close-attempt 标记虽然可递归发现，但 `tableIteratorHasRetryableNextError` 没有穿过 deferred/Group/Distinct/TransformColumns 等组合包装器，外层 validating 仍可能进入 finish/Close。
+- [x] 扩展 retryable-next 检查穿过相同组合包装器；现有 13 个 wrapper traversal 子测试同时断言 Close-attempt 和 retryable-next 两种状态。
+- [x] 在 StreamJoin.Close 显式保存并恢复已提交的 `rightTailIndex`，将游标稳定性作为 Close 的强制不变量，而不只依赖当前清理代码没有写该字段。
+- [ ] 本地复跑两个 EOF Close 计数测试、最终 RightTail refund 测试及新增 wrapper traversal 测试。
+- [ ] 执行 Join 清理相关测试、Runtime 与全仓测试；CI 忽略。
+- 状态：3/5（60%）；修复已提交，Go 验证待本地执行。

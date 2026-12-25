@@ -717,6 +717,9 @@ func TestHasTableIteratorCloseAttemptedTraversesJoinPipelineWrappers(t *testing.
 			if !hasTableIteratorCloseAttempted(test.iterator) {
 				t.Fatal("pending StreamJoin EOF Close attempt was hidden by wrapper")
 			}
+			if !tableIteratorHasRetryableNextError(test.iterator) {
+				t.Fatal("pending StreamJoin EOF cleanup was not propagated as a retryable Next error")
+			}
 		})
 	}
 }

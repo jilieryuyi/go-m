@@ -3912,3 +3912,9 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Not run: gofmt or Go tests. CI ignored.
 
 - Follow-up symbol audit removed a non-existent condition iterator type reference before verification.
+
+## 2026-12-26 — P10-3507 retryable state and committed tail cursor
+
+- Extended retryable Next state traversal through deferred, transform-columns, lazy/local group, and distinct-composition wrappers. Existing 13 wrapper cases now check both cleanup-attempt and retryable-next propagation.
+- Added an explicit committed `rightTailIndex` snapshot/restore guard to StreamJoin.Close.
+- Go tests/gofmt not run in this execution; CI ignored.

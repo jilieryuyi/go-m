@@ -4150,6 +4150,22 @@ func tableIteratorHasRetryableNextError(iterator TableRowIterator) bool {
 		return !it.closed && (it.hasPendingRow || it.hasPendingItem || it.hasPendingOutput || tableIteratorHasRetryableNextError(it.inner))
 	case *expandTableColumnIterator:
 		return !it.closed && (it.hasPendingSourceRow || it.hasPendingNestedRow || it.nested != nil || tableIteratorHasRetryableNextError(it.outer))
+	case *deferredTableIterator:
+		return !it.closed && (it.pendingChildErr != nil || hasTableIteratorCloseAttempted(it.inner) || tableIteratorHasRetryableNextError(it.inner))
+	case *transformColumnsTableIterator:
+		return !it.closed && (it.hasPendingRow || it.hasPendingResult || it.pendingChildErr != nil || tableIteratorHasRetryableNextError(it.inner))
+	case *groupLazyIterator:
+		return !it.closed && (it.pendingChildErr != nil || it.sourcePendingRow != nil || tableIteratorHasRetryableNextError(it.sourceIterator) || tableIteratorHasRetryableNextError(it.inner))
+	case *localGroupStreamingIterator:
+		return !it.closed && (it.hasCandidate || tableIteratorHasRetryableNextError(it.inner))
+	case *filterThenProjectDistinctTableIterator:
+		return !it.closed && (it.hasPendingRow || it.hasPendingKeep || it.pendingChildErr != nil || tableIteratorHasRetryableNextError(it.inner))
+	case *filterProjectDistinctTableIterator:
+		return !it.closed && (it.hasPendingRow || it.hasPendingKeep || it.pendingChildErr != nil || tableIteratorHasRetryableNextError(it.inner))
+	case *projectDistinctTableIterator:
+		return !it.closed && (it.hasPendingRow || it.pendingChildErr != nil || tableIteratorHasRetryableNextError(it.inner))
+	case *distinctTableIterator:
+		return !it.closed && (it.hasPendingRow || it.pendingChildErr != nil || tableIteratorHasRetryableNextError(it.inner))
 	}
 	owner, ok := iterator.(interface {
 		tableIteratorNextErrorIsRetryable() bool

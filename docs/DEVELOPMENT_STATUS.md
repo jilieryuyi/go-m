@@ -5655,3 +5655,10 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - P10-3506: 3/5 (60%), awaiting local verification.
 
 - Follow-up static symbol audit removed a stale `conditionTableIterator` type branch (the type is not present in this repository); remaining traversal cases were checked against current source definitions.
+
+## 2026-12-26 — P10-3507 retryable Next propagation and tail cursor guard
+
+- Root cause refinement: `hasTableIteratorCloseAttempted` alone was insufficient. `tableIteratorHasRetryableNextError` did not traverse deferred/Group/Distinct/TransformColumns wrappers, so an outer validating iterator could still terminalize and Close the same chain.
+- Added retryable-next traversal for the composed wrappers and strengthened the existing 13-case wrapper regression to assert both close-attempt and retryable-next visibility.
+- StreamJoin.Close now explicitly snapshots/restores `rightTailIndex` across cleanup attempts, enforcing the committed cursor invariant.
+- No new test file. Go tests/gofmt not run here; CI ignored. P10-3507: 3/5 (60%).
