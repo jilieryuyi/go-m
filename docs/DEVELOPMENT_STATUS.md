@@ -5410,3 +5410,15 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Commits: 2819f9d55e7aeca20aad0b108bbbcec7bf9a931b (regression), 8f507922327ae0b1ae715d8a687640f34fb6ab15 (production walker fix).
 - No Go tests, gofmt, race, or vet were executed in this session. The new test and all supplied regressions are unverified; no pass is claimed. CI ignored.
 - Next: run the focused expansion-adapter regression and the three supplied tests on the updated main checkout. If the 112-byte public output charge still disappears, add stage-level owner/balance assertions to the existing NestedList test and trace the exact release path.
+
+
+## 2026-12-26 — P10-3474 latest-main owned-output boundary audit
+
+- Re-fetched remote `main`: exact HEAD is `d37708c74a085e74737d10cd3c4df5a149dbadf4` (latest commit: `docs: track Join reservation ledger reconciliation`).
+- Continued from the latest supplied local test summary (256 failures). The excerpt names `TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently` but does not include its complete assertion or the diagnostic ledger snapshot, so it cannot establish whether the most recent owned-output test correction passes.
+- Audited the committed test in the existing `runtime/table_join_distinct_group_budget_transfer_test.go`: it now calls `invokeTableIteratorNextOwned(iterator, owner)` before asserting that root Close refunds the complete pipeline balance. This is consistent with the public-vs-owned row contract.
+- Audited the implementation path: `validatingTableIterator.nextOwned` retains the normalized published-row reservation; `deferredTableIterator` forwards owned Next and published-row release; the root validator Close owns the final refund retry. `localGroupStreamingIterator` does not implement `ownedTableIterator`, but its output is charged by the outer validating wrapper. Join Close separately attempts probe-row release and child Close, preserving the child handle while the row refund remains pending.
+- No additional production change is justified by the available evidence. No new test file was created; all relevant coverage and diagnostics remain in the existing Runtime test files.
+- Verification: this GitHub editing session cannot execute the local Go toolchain. No `go test`, `gofmt`, `go vet`, or race test was run. CI results are intentionally ignored. No pass is claimed.
+- Next local gate: run `go test ./runtime -run '^TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently$' -count=1 -v` at this HEAD or later and include the full output; then run adjacent Join/Distinct/Group cleanup/transfer tests and local `go test ./... -json -timeout=300s`. Use the unique token/owner ledger to identify any residual; do not infer ownership from a matching 112-byte size.
+- P10-3474 latest-main checkpoint: 4/6 (66.7%); runtime verification remains pending. CI ignored.
