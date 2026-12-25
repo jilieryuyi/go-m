@@ -1,3 +1,8 @@
+## 2026-12-26 — RightOuter tail reservation transfer coverage
+
+- Added integration coverage for provisional output reservation ownership transfer through the actual unmatched RightOuter tail path, including failed transfer rollback and healthy retry publication.
+- Existing test file reused; no production code or new files. Go execution pending; CI ignored.
+
 ## 2026-12-26 — Repeated stale StreamJoin failure report triaged
 
 - The three reported assertions were compared against exact current-main test blobs and are absent; the current tests already encode lazy output publication and transactional reservation retry.
