@@ -721,3 +721,12 @@
 - [ ] Run the three grouped Close regressions on current `main`; capture the full `remaining reservation owners` line(s), not only the final byte mismatch.
 - [ ] Based on the concrete token path, implement the smallest production ownership/cleanup fix and verify adjacent plus full Go tests.
 - Status: 2/4 checkpoints complete (50%). Diagnostic-only; production behavior unchanged. CI results remain ignored.
+
+
+### P10-3458 — Make reservation-owner diagnostics survive test log filtering (2026-12-26)
+
+- [x] Embed the reservation-owner snapshot directly in the three failing assertion messages, rather than relying only on conditional `t.Logf` output.
+- [x] Keep the change in the existing grouped lifecycle test file; no new test file and no production behavior change.
+- [ ] Run the three targeted Close regressions and capture the owner paths reported by any remaining ledger mismatch.
+- [ ] Fix only the confirmed orphaned/retry-failed owner, then run adjacent runtime tests and the full Go suite.
+- Status: 2/4 checkpoints complete (50%). Go tests not run by the repository editing tool; CI results remain ignored.
