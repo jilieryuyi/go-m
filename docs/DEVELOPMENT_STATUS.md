@@ -5175,3 +5175,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Extended the existing `runtime/table_join_filter_project_distinct_retry_test.go` diagnostics to report and snapshot `returnedRowReservation`; no test file was added.
 - This is diagnostic coverage only. It does not establish that the 384-byte leak is fixed or that the new token is the residual owner. Next: run the three focused lifecycle regressions locally and follow the concrete token balance.
 - No Go tests or gofmt executed in this GitHub-only editing pass; CI ignored.
+
+
+## 2026-12-26 — P10-3376 stale 384-byte failure output reconciled
+
+- The newly supplied EOF, explicit-Close, and failed-Close logs still report 384 bytes, but their format omits the `reservations=[...]` token ledger and the validating-owner `returned=` field.
+- Re-fetched current `main`: `runtime/table_join_filter_project_distinct_retry_test.go` includes both diagnostics, and `runtime/table_iterator.go` contains `returnedRowReservation` release on next public Next and Close. The exact reported output therefore does not prove that the current diagnostic/test source was compiled.
+- No speculative production edit made. Next required evidence is a local rerun against HEAD `58d35c9e1541c7311c70a199ae7964df03840592` of the three exact tests, preserving the full new diagnostic line.
+- GitHub editing connection cannot execute local Go tests or gofmt. CI ignored.
