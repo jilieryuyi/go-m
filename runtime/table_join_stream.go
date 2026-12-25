@@ -294,6 +294,15 @@ func (it *streamJoinIterator) clearFallbackLeftKeyValues() error {
 }
 
 func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *EvaluationContext) (bool, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	// Honor cancellation before moving retained cache ownership. This mirrors
+	// valueEqualityState.Next and prevents a canceled retry context from
+	// becoming the budget owner for an operation that cannot make progress.
+	if err := context.HostContext().Err(); err != nil {
+		return false, err
+	}
 	// The cache slices themselves are retained allocations even before any
 	// key slot becomes ready. Transfer their reservation on every retry
 	// context before reusing either the backing arrays or cached Values; using
