@@ -1,3 +1,12 @@
+### P10-3355 — Propagate owned-row handoff through ordinary Filter wrapper (2026-12-26)
+
+- [x] Reconcile the updated 592-byte residual with the remaining ownership boundary: the fused Project→Filter wrapper asked its child for an owned row, but the intervening `filterTableIterator` did not implement the owned-row protocol.
+- [x] Add an owned acquisition path to `filterTableIterator`; preserve the ordinary `Next` path's caller-owned semantics.
+- [x] For owned acquisition, release source rows only after a completed rejected decision; transfer retained rows through `releasePublishedRowReservation` to the parent wrapper.
+- [x] Keep pending row/decision state intact when source-row refund fails so a retry repeats the refund without rerunning the predicate.
+- [ ] Run the three reported EOF/Close regressions and adjacent Filter→Project→Distinct ownership tests locally against exact current `main`.
+- Status: 4/5 checkpoints complete (80%); ownership propagation fix committed, local Go execution pending.
+
 ### P10-3354 — Fused Project→Filter owned-row refund at publication boundary (2026-12-26)
 
 - [x] Audit the opposite fused operator order after fixing Filter→Project; `projectFilterTableIterator` also consumed upstream rows with ordinary `Next`.
