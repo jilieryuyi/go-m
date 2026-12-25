@@ -1,3 +1,11 @@
+### P10-3352 — Reconcile ExplicitClose/EOF Distinct pipeline failure against current main (2026-12-26)
+
+- [x] Search exact current-main test sources for the reported `TestJoinFilterProjectDistinctNextAfterExplicitCloseIsStableEOF` regression; no matching declaration or indexed source was found.
+- [x] Audit the shared closed-iterator result replay and the Filter/Distinct/ProjectDistinct Close retry paths in `runtime/table_iterator.go`; cached diagnostics intentionally replay the last Close attempt, while explicit Close owns cleanup retries.
+- [ ] Obtain the exact local failing test source and verify the local checkout is synchronized to current `main` before changing behavior.
+- [ ] Reproduce with focused Filter/Project/Distinct explicit-Close lifecycle tests, then run Runtime regression and full local `go test ./...`; ignore CI.
+- Status: 2/4 checkpoints complete (50%); current-main static review only. No production change justified until the reported test exists on the synchronized tree and reproduces.
+
 ### P10-3351 — Final right-tail staged refund across build, match, and probe index (2026-12-26)
 
 - [x] Audit the final-tail commit release order for build snapshot, match bitmap, and probe index.
