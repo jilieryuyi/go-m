@@ -265,6 +265,14 @@
 
 
 
+### P10-3424 — Fix Join fallback key-cache readiness field compile error (2026-12-26)
+
+- [x] Match the compile diagnostic to the current struct declaration: the field is named fallbackLeftKeyValueReady (singular Value), not fallbackLeftKeyValuesReady.
+- [x] Correct the readiness-slice length check in compareFallbackCandidate; keep the existing key-value slice and readiness writes unchanged.
+- [ ] Re-run go test ./runtime -run 'TestJoinSemanticFallbackResumesAtCanceledSecondCandidate|TestJoinSemanticFallbackRetainsCandidateAcrossCompositeComparisonCancellation' -count=1 to expose any subsequent compile or behavioral failures.
+- [ ] Re-run the TransformColumns lifecycle regression, Join/Group handoff regressions, and full go test ./... -json -timeout=300s. Ignore CI.
+- Status: 2/4 checkpoints complete (50%). Compile typo committed; no Go execution available in this session.
+
 ### P10-3423 — Retry canceled Join fallback list producers without committing partial equality reads (2026-12-26)
 
 - [x] Trace both fallback failures to structural equality's unconditional use of listItemWithContextCommitCallbackResult: a list producer that canceled the active Join attempt was nevertheless memoized, so resuming the equality cursor skipped the required producer callback.
