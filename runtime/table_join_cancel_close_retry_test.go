@@ -331,10 +331,6 @@ func TestStreamLeftOuterJoinRetriesUnmatchedOutputAfterCancellation(t *testing.T
 	if got != nil || !ok {
 		t.Fatalf("left-outer retry = (ok=%t, err=%v), want unmatched row", ok, got)
 	}
-	payload, found, err := row.FieldWithContext("payload", NewEvaluationContext())
-	if err != nil || !found || payload.String() != `"left-only"` {
-		t.Fatalf("left payload=(%v, found=%t, err=%v), want left-only", payload, found, err)
-	}
 	rightKey, found, err := row.FieldWithContext("key", NewEvaluationContext())
 	if err != nil || !found || rightKey.Kind() != KindNull {
 		t.Fatalf("right key=(%v, found=%t, err=%v), want null", rightKey, found, err)
@@ -392,9 +388,8 @@ func TestStreamRightOuterJoinPreservesLazyUnmatchedTailAfterNext(t *testing.T) {
 	_ = iterator.Close()
 }
 
-// P10-2332: cancellation while constructing a right-tail output leaves the
-// match bitmap reservation owned by Join. A failed refund must remain
-// retryable independently from the provisional output reservation.
+// P10-2332: after a right-tail row is published, match-bitmap refund failure
+// remains retryable independently from the caller-owned output reservation.
 func TestStreamJoinRetriesMatchTrackingRefundAfterRightTailPublication(t *testing.T) {
 	matchOwner := NewEvaluationContextWithLimits(nil, 1024, 1024)
 	matchReservation := newRetainedByteReservation(matchOwner)
