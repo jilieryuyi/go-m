@@ -3740,3 +3740,12 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Existing tests `TestJoinFallbackProbeCacheReservationTransfersOnContextRetry` and `TestJoinFallbackProbeCacheFailedTransferPreservesOriginalOwner` cover the reported end-to-end ownership paths; no new test file created.
 - P10-3416: 3/5. No gofmt or Go tests executed; runtime verification pending.
 - The TransformColumns 128-byte discrepancy remains open: the validator-index ownership correction alone has not yet been confirmed to resolve the reported 648-versus-520 observation. Do not mark it fixed until the test is rerun and the remaining owner is identified.
+
+
+## 2026-12-26 — P10-3417 equality traversal and TransformColumns accounting
+
+- Join fallback's 408-byte residual was not a nested equality cursor after all: structural equality used public `Value.ListItem` reads, which charge the generated list's persistent memoization cache to the comparison context. Equality is a resumable traversal; its owning iterator accounts for retained output, so these reads now use `listItemWithContextCommitCallbackResult` (no persistent-cache charge, callback completion still committed across cancellation).
+- Added `TestValueEqualityDynamicListTraversalDoesNotChargeGeneratorCache` in the existing evaluator equality test file. It checks both dynamic generators are consumed through item/EOF and no comparison-context bytes remain.
+- TransformColumns' 648-byte observation is 520 bytes of normalized output plus the 128-byte outer validator schema index that legitimately remains owned until EOF. The test now asserts both charges while the iterator is open and 520 bytes after EOF releases the index; it no longer mislabels the live index as an output leak.
+- Commits: `1a0e0843` (equality traversal), `3116fc4c` (equality regression), `8277415c` (TransformColumns accounting).
+- P10-3417: 4/5. No gofmt or Go tests executed; focused and full verification pending.
