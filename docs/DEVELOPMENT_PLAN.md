@@ -8143,3 +8143,13 @@
 - [x] 在既有 `runtime/table_join_fallback_retry_matrix_test.go` 增加 `TestJoinSemanticFallbackDoesNotTransferProbeCacheToCanceledContext`，断言取消优先、旧 owner 保持原 charge、新 context 不承担预算，清理后旧 owner 归零。
 - [ ] 在 Go 环境运行该测试、empty-cache transfer 测试、fallback retry matrix、Join equality/cancellation 与 runtime 回归；执行 gofmt。
 - Status: source and regression test committed; runtime verification pending. CI ignored.
+
+
+### P10-3308 — Join lazy-output ownership and publication audit（2026-12-25）
+
+- [x] 复核 joinRecord：只要任一输入为 lazy record，输出保留两侧原始 field thunk；物化侧字段以常量 thunk 包装，不强制非 key payload。右侧 coalesced key 仅省略对应输出字段。
+- [x] 复核 LeftOuter/FullOuter 与 RightOuter/FullOuter 的 null-synthesis 路径：缺失侧字段以独立 null thunk 表示；coalesced key 从存在的一侧复用原 thunk。
+- [x] 复核匹配输出发布边界：输出预算先 reserve/transfer，构造结果写入 pendingOutput；取消检查通过前不清除 pending row、不推进 candidate cursor、不提交 match bitmap；成功发布后才 Detach reservation。
+- [x] 复核 Close 与 tableIteratorCleanupPending：pending output 的 provisional reservation、build snapshot、probe cache、index、match tracking 及嵌套 equality cleanup 均保留可重试 owner。
+- [ ] 在 Go 环境执行 lazy projection、outer join、取消重试、输出预算转移及 Close cleanup 专项，并执行 gofmt/runtime 回归。
+- Status: static audit complete; no new confirmed defect and no speculative code change. Runtime tests/gofmt pending; CI ignored.
