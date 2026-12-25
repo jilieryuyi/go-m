@@ -8411,7 +8411,7 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [x] 在既有 `runtime/table_join_stream_test.go` 增加 pending equality cleanup + canceled context 优先级回归：closed Next 重放 cleanup cause、不返回 context.Canceled、不重复触发子 Close；显式 Close 才完成重试。
 - [x] 根据新失败修正 closed-result 缓存语义：closed Next 优先重放最近一次 Close 已发布的诊断快照，不从已变化的清理字段重新计算；显式 Close 重试负责更新/清空快照。
 - [ ] 在可执行 Go 的 main 工作树运行两个 closed Next 回归及 Join EOF/Close/Equality 邻近测试；再运行 Runtime 与全仓测试、gofmt。CI 结果忽略。
-- Status: 4/5 checkpoints complete (80%); 静态控制流与专项回归已补充，Go 编译/测试与 gofmt 尚未执行，不宣称测试通过。
+- Status: 5/6 checkpoints complete (83%); 静态控制流与专项回归已补充，Go 编译/测试与 gofmt 尚未执行，不宣称测试通过。
 
 
 ### P10-3333 — Join → Distinct published output reservation accounting（2026-12-25）
