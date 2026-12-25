@@ -5333,3 +5333,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Commit: `cbfbdd2c0788dcc3ee4d6147b761050215ca490a`.
 - Existing Join fallback reservation tests cover the reported failure paths. Go tests and gofmt not executed; no pass claimed.
 - TransformColumns' 128-byte discrepancy remains unverified and is still open.
+
+
+## 2026-12-26 — equality traversal cache and TransformColumns accounting
+
+- Structural equality now uses resumable, unbudgeted generator-cache reads rather than public direct ListItem reads. This prevents temporary comparisons from charging persistent generator memoization to the retry context while preserving callback-result commit semantics.
+- Added an equality dynamic-generator accounting regression in the existing evaluator test file.
+- Corrected TransformColumns lifecycle expectations: retry context owns 520 bytes of escaped normalized output plus a 128-byte outer schema index until EOF; after EOF it retains only 520 bytes.
+- Commits: `1a0e0843`, `3116fc4c`, `8277415c`. Tests/gofmt not executed; no pass claimed.
