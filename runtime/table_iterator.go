@@ -944,9 +944,12 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 		// demand completed that child Close attempt, discard the stale marker
 		// before EOF finalization (or publishing a resumed row); otherwise the
 		// old diagnostic is replayed even though the cleanup owner is gone.
-		if it.skipChildCloseOnce && !hasTableIteratorCloseAttempted(it.inner) {
-			it.skipChildCloseOnce = false
-			it.pendingChildErr = nil
+		if it.skipChildCloseOnce {
+			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+			if !pending && stateErr == nil {
+				it.skipChildCloseOnce = false
+				it.pendingChildErr = nil
+			}
 		}
 		if !ok {
 			return Value{}, false, it.finish(nil)
