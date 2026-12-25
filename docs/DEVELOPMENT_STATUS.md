@@ -4660,3 +4660,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Changed the retry boundary to transfer any existing probe-cache reservation whenever the context changes, regardless of slot readiness. Transactional `retainedByteReservation.Transfer` preserves the old owner if the new context cannot accept the charge.
 - Added `TestJoinSemanticFallbackTransfersEmptyProbeCacheOnRetry` to the existing fallback retry matrix file. It exercises an initial transient field-budget failure, a cross-context retry with an empty cache, exact ownership transfer, and final refund.
 - Go tests/gofmt are not executable in this environment; focused runtime verification remains pending. CI ignored.
+
+
+### P10-3307 — NestedJoin / ExpandTableColumn report analysis
+
+- The reported left-outer expansion count of 2 is consistent with the established nested-join contract: unmatched left rows retain an empty nested table, and expanding an empty nested table emits no row. The corresponding fixture now expects 2; full outer expansion expects 3 (two matches plus the unmatched right row), not 4.
+- The M integration failure was a lazy-consumption assertion issue: the standard-library `Table.ExpandTableColumn` returns a lazy table, while `Table.RowCount()` on the Go Table struct reports currently materialized rows. The test now explicitly materializes the returned table and checks the single matching row.
+- The Join/Expand/Distinct test compared `Value.String()` for a text value (`\"x\"`) with an unquoted payload (`x`). It now compares `Text()` payloads.
+- Changes are confined to existing `runtime/table_join_test.go`; no production code or additional test file was added. Focused Go tests/gofmt remain pending because this environment cannot execute Go. CI ignored.
