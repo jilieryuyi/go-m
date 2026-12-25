@@ -1,3 +1,12 @@
+## 2026-12-26 continuation — Fused Filter→Project owned-row cleanup state
+
+- Static audit found a remaining asymmetry after P10-3358: `filterProjectTableIterator` tracked `pendingSourceRowOwned` during owned-row acquisition, but `tableIteratorCleanupPending` ignored that flag and `Close` never cleared it after successful child detachment.
+- This could hide outstanding source-row cleanup from an outer wrapper and leave a stale ownership marker after the child had completed cleanup.
+- Updated cleanup-pending detection to include the marker and clear it only when `closeTableIteratorOnceAttempt` has detached the child (`inner == nil`). Failed child cleanup retains both child and marker for retry.
+- Extended the existing `TestFilterIteratorRetainsValidatingChildWithPendingReservationCleanup` table with a fused Filter→Project case. It verifies marker retention while the validating child's row reservation refund fails, then verifies successful retry clears ownership and returns the byte budget to zero.
+- Commits: `5527ad471ad1b84e6e4e4ad9c72bdd6985cfb4f5` (production), `b29e07359f4ac79cec4856b29119c8a149180813` (grouped regression).
+- P10-3359: 4/5 checkpoints (80%). No Go compiler, gofmt, or tests were run in this GitHub-only editing session; CI ignored and no test pass claimed.
+
 ## 2026-12-26 continuation — Project→Filter owned source-row refund
 
 - User reported 257 full-suite failures; the three retained failures were `TestLazyProjectionThenFilterUsesCombinedPipeline`, `TestTableIterateWithStatsCapturesOperatorCounters`, and `TestFusedProjectFilterAttributesCountersToEachLogicalNode`, each failing with `previous owned table row reservation was not released`.
