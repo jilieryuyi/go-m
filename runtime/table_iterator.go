@@ -3552,8 +3552,8 @@ func (it *projectDistinctTableIterator) fail(err error) error {
 }
 
 func (it *projectDistinctTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.pendingSourceRowOwned || it.publishedRowOwned || len(it.callbackArgumentReservations) > 0 ||
-		it.distinct.resourceReservation != nil || it.distinct.pendingEquality != nil
+	return it.inner != nil || it.pendingSourceRowOwned || it.publishedRowOwned ||
+		it.distinct.resourceReservation != nil || it.distinct.pendingEquality != nil || len(it.distinct.callbackArgumentReservations) > 0
 }
 
 func (it *projectDistinctTableIterator) releasePublishedRowReservation() error {
