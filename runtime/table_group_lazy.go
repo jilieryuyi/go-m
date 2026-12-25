@@ -929,7 +929,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 }
 
 func (it *localGroupStreamingIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.retainedReservation != nil || (it.candidateEquality != nil && it.candidateEquality.hasPendingCleanup())
+	return it.inner != nil || it.candidateSourceRowPendingRelease || it.retainedReservation != nil || (it.candidateEquality != nil && it.candidateEquality.hasPendingCleanup())
 }
 
 func (it *localGroupStreamingIterator) Close() error {
@@ -960,7 +960,9 @@ func (it *localGroupStreamingIterator) Close() error {
 		it.candidate = Value{}
 		it.hasCandidate = false
 		it.candidateCharged = false
-		it.candidateSourceRowPendingRelease = false
+		// Keep candidateSourceRowPendingRelease until the upstream published
+		// row reservation has actually been returned below. Clearing this
+		// checkpoint here would orphan the child's reservation on Close.
 		it.candidateKeys = nil
 		it.candidateKeyBytes = 0
 		it.candidateKeyIndex = 0
@@ -984,6 +986,13 @@ func (it *localGroupStreamingIterator) Close() error {
 		it.aggregations = nil
 		it.stats = nil
 		it.nodeID = ""
+	}
+	var sourceRowReleaseErr error
+	if it.candidateSourceRowPendingRelease {
+		sourceRowReleaseErr = releaseOwnedTableIteratorRow(it.inner)
+		if sourceRowReleaseErr == nil {
+			it.candidateSourceRowPendingRelease = false
+		}
 	}
 	var reservationCleanupErr error
 	if it.retainedReservation != nil {
@@ -1013,5 +1022,5 @@ func (it *localGroupStreamingIterator) Close() error {
 		}
 	}
 	it.pendingChildErr = childCleanupErr
-	return errors.Join(it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
+	return errors.Join(it.closeErr, equalityCleanupErr, childCleanupErr, sourceRowReleaseErr, reservationCleanupErr)
 }

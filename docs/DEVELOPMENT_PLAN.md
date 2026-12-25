@@ -657,3 +657,11 @@
 - [x] Reuse the Join → Distinct → Group dual-failure and refund-retry regressions in the existing grouped lifecycle test file.
 - [ ] Run the three reported regressions, adjacent Join/Distinct/Group cleanup tests, Runtime and full Go suites. Go execution unavailable in this GitHub-only session; ignore CI.
 - Status: 3/4 checkpoints complete (75%); production fix committed, runtime verification pending.
+
+### P10-3451 — Preserve Group's upstream published-row refund checkpoint on Close (2026-12-26)
+
+- [x] Refund the Group candidate's owned upstream row before discarding its checkpoint during Close.
+- [x] Keep candidateSourceRowPendingRelease set when refund fails and include it in cleanup-pending detection, preserving ownership for retry.
+- [x] Keep the refund diagnostic alongside nested child Close and retained-reservation diagnostics.
+- [ ] Run the three Join → Distinct → Group regressions and adjacent Group/Distinct/Join lifecycle tests, Runtime and full Go suites. Go execution unavailable in this GitHub-only session; ignore CI.
+- Status: 3/4 checkpoints complete (75%); production fix committed, runtime verification pending.
