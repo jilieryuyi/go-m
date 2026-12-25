@@ -192,7 +192,9 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 	visit = func(current TableRowIterator) {
 		switch it := current.(type) {
 		case *validatingTableIterator:
-			add(it.indexReservation)
+			// Schema lookup indexes stay with the EvaluationContext that
+			// created them until this validator closes. Only pending or
+			// published row ownership follows a parent-held row handoff.
 			add(it.pendingRowReservation)
 			add(it.publishedRowReservation)
 			visit(it.inner)
