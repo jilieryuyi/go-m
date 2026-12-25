@@ -1,3 +1,10 @@
+## 2026-12-26 continuation — RightSemi/RightAnti tail reservation transfer
+
+- Audited the direct build-row publication branches for RightSemi and RightAnti. They share `reserveOutput` / `commitOutputReservation` with RightOuter but bypass null-extension and emit the retained build Value directly.
+- Added table-driven `TestStreamRightSemiAndAntiTransferTailReservationAcrossContexts` to the existing `runtime/table_join_right_semi_anti_output_ownership_test.go`. It covers both join kinds, an initial owner, failed undersized transfer rollback, healthy transfer, tail/snapshot commit, and output charge retention after Close.
+- No production changes and no new test files. Commit: `1f79fc87b43a09b32675f65d4264feba3303bd96`.
+- P10-3348: 3/4 checkpoints (75%); Go tests not executable in this GitHub-only session. CI ignored.
+
 ## 2026-12-26 continuation — Join/Project/Filter and FullOuter failures
 
 - Compared all three reported tests against exact current-main blobs. The failures exposed stale assumptions in tests, not a confirmed production defect:
