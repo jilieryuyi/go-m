@@ -8782,6 +8782,7 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [x] Trace the identical 592-byte residue across EOF, explicit Close, and failed Close to the common outer `validatingTableIterator` publication boundary, rather than the three cleanup branches.
 - [x] Confirm `filterThenProjectDistinctTableIterator` constructs a complete projected `RecordValue` solely from fields obtained from its already schema-validated child rows.
 - [x] Implement `tableRowsAlreadyNormalized()` on that fused iterator so the outer `Table.Iterate` validator does not allocate and charge a second normalized copy of the same projected row.
+- [x] Preserve the output schema's field names separately from physical source-column names in the fused projection, so skipping redundant normalization remains correct across renamed-column projections.
 - [x] Reuse the three existing EOF/explicit-Close/failed-Close regressions in `runtime/table_join_filter_project_distinct_retry_test.go`; keep the existing test-file organization.
 - [ ] Run the three supplied regressions, the owned Join handoff regression, adjacent fusion/normalization tests, and the full Go suite locally. Ignore CI results.
 - Status: 4/5 checkpoints complete (80%); duplicate-normalization correction committed, local gofmt and Go verification pending.
