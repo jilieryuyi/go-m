@@ -8565,3 +8565,15 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [x] 删除未使用的 `context` import，避免 Go 编译器报 `imported and not used`。
 - [ ] 在同步最新 main 的工作树运行 Runtime 包编译及定向测试，再执行全仓测试。
 - Status: 3/4 checkpoints complete (75%). 源码 import 已修正；Go 编译/测试尚待用户工作树验证。CI 忽略。
+
+
+### P10-3352 — Reconcile lazy Join/Project/Filter retry assertions and pre-construction reservation failure（2026-12-26）
+
+- [x] 对照 StreamJoin Next 的真实顺序：先转移/申请输出 reservation，再构造 lazy joined record，最后通过取消检查并提交 candidate cursor、rightMatched 与输出 reservation。
+- [x] 修正 TestJoinFilterProjectPipelineResumesAfterProjectedFieldCancellation：Next 只发布 lazy row；首次取消发生在显式 FieldWithContext(payload, canceledContext)，健康 context 在同一已发布行上重试字段，不重复获取 Join 输入或执行 Filter predicate。
+- [x] 修正 TestJoinFilterProjectSkipsRejectedPayloadAcrossMultipleRows：使用 FieldWithContext 读取 lazy 输出字段，避免 context-free Field 将未物化字段报告为 invalid。
+- [x] 修正 TestStreamFullOuterJoinCommitsRightMatchOnlyAfterRetryPublishes：reservation 不足发生在输出构造之前，因此 pendingOutput 应保持 false；candidate cursor 与 right-match bitmap 保持未提交，健康 context 后续完成构造并发布。
+- [x] 沿用现有 runtime/table_join_filter_project_retry_test.go 与 runtime/table_join_full_outer_retry_test.go，未新增测试文件，生产代码不变。
+- [ ] 在同步到本次 main 提交的 Go 工作树运行上述三个精确用例及 Join/Project/Filter 邻近回归。
+- [ ] 运行 Runtime 包及全仓非 CI Go 测试；检查 gofmt。CI 结果忽略。
+- Status: 5/7 checkpoints complete (71%); 静态控制流与回归断言已对齐，尚未执行 Go 编译、测试或 gofmt，不宣称运行时通过。
