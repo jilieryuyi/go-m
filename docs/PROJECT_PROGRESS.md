@@ -3224,3 +3224,13 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - [ ] 本地运行用户报告的三个精确用例及 Join/NestedJoin 邻近回归。
 - [ ] 执行 Join runtime、全仓非 CI 测试与 gofmt。
 - Status: 代码/测试已提交；Go 测试/gofmt 未执行，CI 忽略。
+
+
+### P10-3319 — StreamJoin 右侧匹配位图提交与 tail 跳过验证（2026-12-25）
+
+- [x] FullOuter 测试验证匹配输出提交后 rightMatched[0] 为 true。
+- [x] 验证 probe EOF 后 right tail 跳过已匹配 build row，rightTailIndex 前进到 1，不重复输出右侧记录。
+- [x] 同时保留 lazy output payload 的 transient failure/retry 检查；测试集中在现有 stream Join 测试文件。
+- [ ] 本地运行 FullOuter output-field retry、tail retry 和 reservation cleanup 专项。
+- [ ] 执行 Join runtime、全仓非 CI Go 测试及 gofmt。
+- Status: 静态复核与测试增强已提交；Go 测试/gofmt 未执行，CI 忽略。
