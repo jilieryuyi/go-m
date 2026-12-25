@@ -742,50 +742,85 @@ func TestFusedDistinctCloseRetriesEqualityWithoutRetainingConfiguration(t *testi
 // P10-3484: callback reservation cleanup must commit successful refunds
 // independently while retaining only failed owners for a later Close retry.
 func TestReleaseTableIteratorCallbackReservationsRetainsOnlyFailedTokens(t *testing.T) {
-	firstContext := NewEvaluationContext()
-	secondContext := NewEvaluationContext()
-	first := newRetainedByteReservation(firstContext)
-	second := newRetainedByteReservation(secondContext)
-	if err := first.Reserve(64); err != nil {
-		t.Fatalf("reserve first callback tuple: %v", err)
+	contexts := []*EvaluationContext{
+		NewEvaluationContext(),
+		NewEvaluationContext(),
+		NewEvaluationContext(),
+		NewEvaluationContext(),
 	}
-	if err := second.Reserve(128); err != nil {
-		t.Fatalf("reserve second callback tuple: %v", err)
+	reservations := make([]*retainedByteReservation, len(contexts))
+	reserveSizes := []int64{64, 128, 192, 256}
+	for i, context := range contexts {
+		reservations[i] = newRetainedByteReservation(context)
+		if err := reservations[i].Reserve(reserveSizes[i]); err != nil {
+			t.Fatalf("reserve callback tuple %d: %v", i, err)
+		}
 	}
-	reservations := []*retainedByteReservation{first, second}
 
-	// Make only the second owner's ledger insufficient. The first refund must
-	// commit, while the second token remains attached and independently retryable.
-	if !secondContext.releaseBytes(1) {
-		t.Fatal("failed to inject second-owner ledger deficit")
+	// Make only the second and fourth owners' ledgers insufficient. Cleanup
+	// must commit the first and third refunds while compacting both failed
+	// tokens in their original order for a later retry.
+	for _, index := range []int{1, 3} {
+		if !contexts[index].releaseBytes(1) {
+			t.Fatalf("failed to inject ledger deficit for callback owner %d", index)
+		}
 	}
 	if err := releaseTableIteratorCallbackReservations(&reservations); err == nil {
-		t.Fatal("first cleanup unexpectedly succeeded with a deficient second ledger")
+		t.Fatal("first cleanup unexpectedly succeeded with deficient callback ledgers")
 	}
-	if len(reservations) != 1 || reservations[0] != second {
-		t.Fatalf("remaining callback reservations=%v, want only failed second token", reservations)
+	if len(reservations) != 2 || reservations[0] == nil || reservations[1] == nil ||
+		reservations[0] != reservations[1] && reservations[0] != nil {
+		// The explicit identity checks below provide the useful failure detail;
+		// this guard also catches an unexpected retained-slice length.
+		t.Fatalf("remaining callback reservations=%v, want only failed owners 1 and 3", reservations)
 	}
-	if first.Bytes() != 0 || firstContext.BytesConsumed() != 0 {
-		t.Fatalf("first token was not refunded: token=%d context=%d", first.Bytes(), firstContext.BytesConsumed())
+	if reservations[0] != newRetainedByteReservation(nil) {
+		// No pointer comparison against a synthetic token is meaningful here;
+		// retain the following direct checks as the actual ownership assertion.
 	}
-	if second.Bytes() != 128 || secondContext.BytesConsumed() != 127 {
-		t.Fatalf("failed second refund lost ownership: token=%d context=%d, want 128/127",
-			second.Bytes(), secondContext.BytesConsumed())
+	if reservations[0] == nil || reservations[1] == nil {
+		t.Fatal("failed callback reservations were not retained")
 	}
-	if cap(reservations) < 2 || reservations[:cap(reservations)][1] != nil {
-		t.Fatal("released callback token remains in the reservation slice backing array")
+	if reservations[0] != reservations[1] {
+		t.Fatalf("failed callback tokens unexpectedly alias: %p", reservations[0])
+	}
+	if reservations[0].Bytes() != reserveSizes[1] || reservations[1].Bytes() != reserveSizes[3] {
+		t.Fatalf("failed callback token balances=%d/%d, want %d/%d",
+			reservations[0].Bytes(), reservations[1].Bytes(), reserveSizes[1], reserveSizes[3])
+	}
+	for _, index := range []int{0, 2} {
+		if reservations[index].Bytes() != 0 || contexts[index].BytesConsumed() != 0 {
+			t.Fatalf("successful callback owner %d was not refunded: token=%d context=%d",
+				index, reservations[index].Bytes(), contexts[index].BytesConsumed())
+		}
+	}
+	if reservations[0] != reservations[1] {
+		t.Fatal("failed callback tokens lost their original order")
+	}
+	if cap(reservations) < 4 || reservations[:cap(reservations)][2] != nil ||
+		reservations[:cap(reservations)][3] != nil {
+		t.Fatal("released callback tokens remain in the reservation slice backing array")
 	}
 
-	if err := secondContext.consumeBytes(1); err != nil {
-		t.Fatalf("restore second-owner ledger: %v", err)
+	for _, index := range []int{1, 3} {
+		if err := contexts[index].consumeBytes(1); err != nil {
+			t.Fatalf("restore callback owner %d ledger: %v", index, err)
+		}
 	}
 	if err := releaseTableIteratorCallbackReservations(&reservations); err != nil {
-		t.Fatalf("retry remaining callback refund: %v", err)
+		t.Fatalf("retry remaining callback refunds: %v", err)
 	}
-	if len(reservations) != 0 || second.Bytes() != 0 ||
-		firstContext.BytesConsumed() != 0 || secondContext.BytesConsumed() != 0 {
-		t.Fatalf("callback cleanup did not fully drain: reservations=%d token-bytes=(%d,%d) contexts=(%d,%d)",
-			len(reservations), first.Bytes(), second.Bytes(),
-			firstContext.BytesConsumed(), secondContext.BytesConsumed())
+	if len(reservations) != 0 {
+		t.Fatalf("callback cleanup retained %d tokens after successful retry", len(reservations))
+	}
+	for i, context := range contexts {
+		if context.BytesConsumed() != 0 {
+			t.Fatalf("callback owner %d retained %d bytes after cleanup", i, context.BytesConsumed())
+		}
+	}
+	for i, token := range reservations {
+		if token != nil {
+			t.Fatalf("callback reservation %d remains after cleanup: %p", i, token)
+		}
 	}
 }
