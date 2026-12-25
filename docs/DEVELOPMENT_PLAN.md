@@ -561,3 +561,15 @@
 - [ ] Run Runtime and full Go test suites in a Go-capable environment; not available here. Ignore CI.
 - Status: 3/6 checkpoints complete (50%); code committed, tests pending.
 
+
+
+### P10-3441 — Join fallback memoization, EOF draining and reservation accounting (2026-12-26)
+
+- [x] Restore ordinary `FieldWithContext` memoization for a probe key's first evaluation; use `ForceFresh` only for fields already identified as candidate-local deferred List/Record producers. This preserves one-time evaluation for immutable cached key values.
+- [x] When one nested table cursor reaches EOF before its sibling, retain the mismatch checkpoint, drain the sibling to EOF, and only then close both cursors. Retryable EOF cleanup remains attached to the same Equality frame until a later successful Close.
+- [x] Mark a probe row as Join-owned only when the source actually implements `ownedTableIterator`; avoid claiming a release handoff from iterators that publish rows through the ordinary `Next` path.
+- [x] Make the reservation-transfer regression fixture explicitly omit its right key column, matching its asserted one-column escaped output charge (48 bytes); the previous fixture counted two output columns while expecting a one-column charge.
+- [ ] Verify `TestJoinFallbackProbeCacheFailedTransferPreservesOriginalOwner`, `TestStreamJoinCompositeKeyCacheReusesValuesAcrossCandidates`, and `TestStreamJoinDeferredProbeReplaySurvivesEqualityCloseRetry`.
+- [ ] Run focused Runtime tests and full `go test ./... -json -timeout=300s` in a Go-capable environment; Go execution is unavailable here. Ignore CI.
+- Status: 4/6 checkpoints complete (67%); code and fixture updated, runtime verification pending.
+
