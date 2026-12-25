@@ -590,7 +590,9 @@ func TestStreamJoinCompositeKeyReplayDecisionIsScopedPerField(t *testing.T) {
 		})},
 		{Name: "second", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 			deferredFieldCalls++
-			return ListValue(NumberFromInt64(1)), nil
+			return lazyListValue([]*Thunk{NewThunk(func(*EvaluationContext) (Value, error) {
+				return NumberFromInt64(1), nil
+			})}), nil
 		})},
 	})
 	candidateOne := mustRecord(t,
