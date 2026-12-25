@@ -318,6 +318,12 @@ func (it *filterProjectDistinctTableIterator) tableIteratorCleanupPending() bool
 	return it.inner != nil || it.distinct.resourceReservation != nil || it.distinct.pendingEquality != nil
 }
 
+// tableIteratorNextErrorIsRetryable preserves this fusion's row checkpoint when
+// an outer validating iterator decides whether a transient Next error can retry.
+func (it *filterProjectDistinctTableIterator) tableIteratorNextErrorIsRetryable() bool {
+	return it != nil && !it.closed && (it.hasPendingRow || it.hasProjected || it.hasPendingKeep || it.pendingSourceRowOwned || it.distinct.pendingEquality != nil || tableIteratorHasRetryableNextError(it.inner))
+}
+
 func (it *filterProjectDistinctTableIterator) Close() error {
 	if !it.closed {
 		it.closed = true
@@ -591,6 +597,12 @@ func (it *filterThenProjectDistinctTableIterator) closedNextResult(context *Eval
 
 func (it *filterThenProjectDistinctTableIterator) tableIteratorCleanupPending() bool {
 	return it.inner != nil || it.distinct.resourceReservation != nil || it.distinct.pendingEquality != nil
+}
+
+// tableIteratorNextErrorIsRetryable preserves this fusion's row checkpoint when
+// an outer validating iterator decides whether a transient Next error can retry.
+func (it *filterThenProjectDistinctTableIterator) tableIteratorNextErrorIsRetryable() bool {
+	return it != nil && !it.closed && (it.hasPendingRow || it.hasProjected || it.hasPendingKeep || it.pendingSourceRowOwned || it.distinct.pendingEquality != nil || tableIteratorHasRetryableNextError(it.inner))
 }
 
 func (it *filterThenProjectDistinctTableIterator) Close() error {
