@@ -8835,3 +8835,13 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [x] 静态追踪三个回归实际构造的工厂链：`Join.Iterate → SelectRowsLazy(fusedFilter) → SelectColumnsLazy(filterProject) → DistinctLazy(filterThenProjectDistinct)`；Distinct 融合层使用 deferred child，实际消费后应继续追踪其 opened iterator。
 - [x] 将既有诊断递归扩展到 `fusedFilterTableIterator`、`projectFilterTableIterator`、`filterProjectTableIterator` 和 `transformTableIterator`，打印 pending/published ownership、working-set 与 source-row release 状态。
 - Status: 5/7 checkpoints complete (71%). 已静态确认融合路径并补全中间 wrapper 追踪；仍需最新运行输出确认真实 owner，未对生产清理路径作猜测性修改。
+
+
+### P10-3368 — Preserve reservation-token identity across iterator teardown (2026-12-26)
+
+- [x] 确认 EOF/Close 后的 `owners` 只能看到 root validating wrapper，是因为关闭链已 detach 子迭代器；事后递归对象图不足以定位已脱离的 reservation token。
+- [x] 在既有 Join → Filter → Project → Distinct 回归测试文件中增加 reservation token 快照：在终态清理前保存各 validating、Distinct、StreamJoin token 指针，清理后读取同一 token 的余额。
+- [x] 将 token 余额诊断加入 EOF、显式 Close、失败 Close 三个现有用例；不新增测试文件，不更改测试预期。
+- [ ] 根据下一次本地运行的 `reservations=[...]` 输出锁定残留 token 的真实 owner，并修复其释放/转移路径。
+- [ ] 执行三个精确回归、邻近所有权测试、gofmt 和全仓非 CI Go 测试；忽略 CI。
+- Status: 3/5 checkpoints complete (60%). 诊断现已保留 teardown 前 token 身份；尚未获得本地执行结果，未宣称根因已定位或测试通过。
