@@ -3758,3 +3758,10 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Corrected `TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts`: the outer validator's schema index is created under the first context and must be released there at EOF, not subtracted from the second context's published output. The second context retains its complete 88-byte output charge.
 - Commits: `22d336ae` (nested validator transfer), `115fabdf` (ownership regression), `cf66785a` (Group accounting).
 - P10-3418: 4/5. Go tests/gofmt not executed; verification pending.
+
+
+## 2026-12-26 — Validating iterator independent published-row cleanup retry coverage
+
+- Added a colocated regression in the existing runtime/table_iterator_test.go for independent published-row and schema-index reservation refund failures, staged ledger recovery, one-time child Close, zero final balances, and idempotent repeated Close.
+- No production implementation changed: the static audit found the existing retry ownership handles remain reachable. This adds regression coverage only; local gofmt/Go execution remains pending and CI is ignored.
+- Commits: f1ff8f9, c5bdef6.
