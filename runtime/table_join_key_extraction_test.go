@@ -2,8 +2,8 @@ package runtime
 
 import (
 	"context"
-	"fmt"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -80,7 +80,7 @@ func TestLazyRecordIndexedFreshFieldReplayAfterOrdinaryForce(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("indexed fresh field force = (found=%t, err=%v)", found, err)
 	}
-	if got, ok := value.Number(); !ok || got != 2 {
+	if got, ok := value.Number(); !ok || got.RatString() != "2" {
 		t.Fatalf("fresh field value = (%v, %t), want 2", got, ok)
 	}
 	if calls != 2 {
