@@ -616,3 +616,13 @@
 - [x] Ensure both left- and right-side nested-Close regression tests defer `streamJoinIterator.Close`, so an early assertion failure still retries retained equality cleanup and releases the probe-key cache.
 - [ ] Execute left- and right-side nested Close retry regressions, composite-key replay/cache tests, adjacent Equality EOF cleanup tests, then Runtime and full Go suites. Go execution and gofmt are unavailable in this GitHub-only session; ignore CI.
 - Status: 3/4 checkpoints complete (75%); symmetric regression and failure-path cleanup committed, runtime verification pending.
+
+
+### P10-3446 — Correct Join EOF Close terminal classification and pre-forced deferred-key replay (2026-12-26)
+
+- [x] Trace the reported EOF failures to the distinction between a completed Close diagnostic (child detached) and retryable cleanup (child remains attached); preserve one Close attempt per demand.
+- [x] Make a completed probe Close diagnostic terminal and replayable instead of misclassifying it as retryable EOF cleanup.
+- [x] Correct the pending-EOF regression to exercise the second Close attempt through a second `Next` demand, while retaining the probe owner until explicit Close completes.
+- [x] Detect an already-forced lazy record field whose retained producer yields a deferred List/Record and use a fresh thunk cell for the first Join candidate as well as subsequent candidates.
+- [ ] Run the three supplied regressions, adjacent EOF cleanup and candidate-replay/cache tests, then Runtime and full Go suites. Go execution is unavailable in this GitHub-only session; ignore CI.
+- Status: 4/5 checkpoints complete (80%); source and regression corrections committed, runtime verification pending.

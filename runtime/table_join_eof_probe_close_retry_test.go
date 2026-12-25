@@ -57,6 +57,12 @@ func TestStreamJoinRetainsProbeOwnerWhenEOFCloseRemainsPending(t *testing.T) {
 	if hasRow || !errors.Is(nextErr, closeFailure) {
 		t.Fatalf("EOF Next=(%t,%v), want probe cleanup failure", hasRow, nextErr)
 	}
+	// Each demand owns one Close attempt. A second Next retries the retained
+	// child after durable EOF without polling its source again.
+	_, hasRow, retryErr := iterator.Next(NewEvaluationContext())
+	if hasRow || !errors.Is(retryErr, closeFailure) {
+		t.Fatalf("EOF cleanup retry=(%t,%v), want second probe cleanup failure", hasRow, retryErr)
+	}
 	if probe.nextCalls != 1 {
 		t.Fatalf("probe Next calls=%d, want exactly one EOF observation", probe.nextCalls)
 	}

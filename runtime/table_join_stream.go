@@ -319,6 +319,34 @@ func joinProbeKeyRequiresCandidateReplay(value Value) bool {
 	return false
 }
 
+// completedLazyFieldValue returns an already-forced lazy record field only
+// when its original producer is retained for explicit candidate replay. The
+// returned Value is used solely to classify whether that producer is deferred.
+func (v Value) completedLazyFieldValue(name string) (Value, bool) {
+	if v.kind == KindEmbeddedDocument {
+		if v.embeddedDocument == nil || v.embeddedDocument.document == nil {
+			return Value{}, false
+		}
+		return v.embeddedDocument.document.exports.completedLazyFieldValue(name)
+	}
+	if v.kind != KindRecord || v.lazyFields == nil {
+		return Value{}, false
+	}
+	index, found := v.lazyRecordIndex[name]
+	if !found {
+		for i := range v.lazyFields {
+			if v.lazyFields[i].Name == name {
+				index, found = i, true
+				break
+			}
+		}
+	}
+	if !found || index < 0 || index >= len(v.lazyFields) {
+		return Value{}, false
+	}
+	return v.lazyFields[index].Thunk.completedValueForReplay()
+}
+
 // compareFallbackCandidate compares one composite-key candidate while
 // retaining the structural equality cursor across transient failures.
 
@@ -378,15 +406,20 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 			if keyIndex < len(it.fallbackLeftKeyValueReady) && it.fallbackLeftKeyValueReady[keyIndex] {
 				leftValue = it.fallbackLeftKeyValues[keyIndex]
 			}
+			replayField := it.fallbackLeftKeyReplayFields[keyIndex]
+			if !replayField {
+				if completed, completedOK := it.currentLeft.completedLazyFieldValue(it.leftKeys[keyIndex]); completedOK {
+					replayField = joinProbeKeyRequiresCandidateReplay(completed)
+				}
+			}
 			if keyIndex >= len(it.fallbackLeftKeyValueReady) || !it.fallbackLeftKeyValueReady[keyIndex] {
 				var leftFound bool
 				var fieldErr error
 				restore := context.deferPostCancellationForCallback()
-				// Use ordinary field forcing for the first candidate so the source
-				// thunk memoizes immutable results exactly once. Lazy records retain
-				// their producer before Force; only fields proven deferred by a
-				// completed candidate are re-evaluated through a fresh thunk cell.
-				if it.fallbackLeftKeyReplayFields[keyIndex] {
+				// A field may have been forced before Join sees this probe row.
+				// If that cached value is itself deferred, replay its producer for
+				// this first candidate instead of comparing an already-consumed value.
+				if replayField {
 					leftValue, leftFound, fieldErr = it.currentLeft.fieldWithFreshThunkContext(it.leftKeys[keyIndex], context)
 				} else {
 					leftValue, leftFound, fieldErr = it.currentLeft.FieldWithContext(it.leftKeys[keyIndex], context)
@@ -411,8 +444,7 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 			// cursor, making post-comparison inspection incorrectly classify the
 			// now-materialized value as reusable across candidates.
 			if !it.pendingEqualityReplayKeySet {
-				it.pendingEqualityReplayProbeKey = it.fallbackLeftKeyReplayFields[keyIndex] ||
-					joinProbeKeyRequiresCandidateReplay(leftValue)
+				it.pendingEqualityReplayProbeKey = replayField || joinProbeKeyRequiresCandidateReplay(leftValue)
 				it.pendingEqualityReplayKeySet = true
 			}
 			restoreRight := context.deferPostCancellationForCallback()
@@ -873,7 +905,7 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 		// cleanup completed despite returning an error. Its diagnostic remains
 		// cached in closeErr and must still be replayed on later Next calls.
 		if it.closeErr != nil {
-			return false, joinCleanupOnlyError{err: it.closeErr}
+			return false, fmt.Errorf("join probe iterator close: %w", it.closeErr)
 		}
 		return false, nil
 	}
@@ -928,7 +960,7 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 				return false, joinCleanupOnlyError{err: fmt.Errorf("join probe iterator close: %w", attemptErr)}
 			}
 			if it.closeErr != nil {
-				return false, joinCleanupOnlyError{err: it.closeErr}
+				return false, fmt.Errorf("join probe iterator close: %w", it.closeErr)
 			}
 		}
 		if err := ctx.HostContext().Err(); err != nil {

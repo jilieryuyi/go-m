@@ -689,6 +689,21 @@ func (t *Thunk) enableFreshReplay() {
 	t.mu.Unlock()
 }
 
+// completedValueForReplay exposes a read-only-by-convention snapshot for
+// classifying a previously forced lazy record field. Join only inspects the
+// returned Value's deferred shape; it never consumes or mutates the cached value.
+func (t *Thunk) completedValueForReplay() (Value, bool) {
+	if t == nil {
+		return Value{}, false
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.state != thunkEvaluated || t.replayEvaluator == nil {
+		return Value{}, false
+	}
+	return t.value, true
+}
+
 // newDepthTransparentThunk creates a thunk whose wrapper does not consume an
 // evaluation depth frame and whose callback panics propagate unchanged. It is
 // reserved for standard-library transform wrappers that delegate their only
