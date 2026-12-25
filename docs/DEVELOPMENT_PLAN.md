@@ -28,6 +28,7 @@ Follow-up static ownership audit (2026-12-26):
 - Re-fetch `runtime/table_iterator.go` and confirm validating Close releases published/pending row reservations and schema-index reservations before/while closing its child.
 - No concrete missing release was proven by this static pass. The 384-byte root owner remains unresolved; do not change production cleanup based only on the aggregate byte balance.
 - Required next evidence: execute the three existing EOF / explicit-Close / failed-Close regressions locally and capture the complete `ownersBefore...`, `ownersAfter...`, and reservation-snapshot breakdown already emitted by the tests. Use that exact owner/token to make the next production change.
+- Diagnostic refinement: the three existing regressions now also capture `BytesConsumed()` immediately before EOF/Close and print it on a balance failure. This distinguishes charges already detached before terminal cleanup from tokens still owned by an iterator at the cleanup boundary; no production behavior was changed.
 
 ### P10-3367 — Forward retry checkpoints through deferred Table iterators (2026-12-26)
 
