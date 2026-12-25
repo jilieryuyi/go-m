@@ -1286,3 +1286,13 @@
 - [ ] 本地执行 P10-3501 与相邻 right-tail/cancellation/refund 测试。
 - [ ] 执行 Runtime 全量和全仓本地测试；CI 忽略。
 - 状态：4/6（66.7%）。仅远程源码静态审查与回读；未运行 gofmt/Go 测试。
+
+
+#### P10-3502 — 校准 Join lazy 输出与取消回归测试（2026-12-26）
+- [x] 根据本地失败报告定位三项旧测试仍假设 Join 在 `Next()` 构造 outer/unmatched 输出时会强制执行 payload thunk；当前实现保留 lazy fields，故 thunk 不会在输出构造阶段运行，取消回调也不会触发。
+- [x] Left Outer 用例改为在 probe key thunk 中触发取消，验证 `prepareLeftKey` 的取消检查、已完成 key thunk 不重复执行，以及恢复后 unmatched lazy row 正常发布。
+- [x] Right Outer 用例改为验证尾部发布不提前强制 lazy payload，字段在消费者访问时才执行。
+- [x] Match tracking refund 用例改为在尾行成功发布后注入退款记账错误，验证 Join 可重试自身 reservation，而不退还调用方已取得的 output budget。
+- [ ] 本地重跑三个失败用例及同文件相关测试；本轮环境不能执行 Go 测试，等待用户提供本地结果。
+- [ ] 根据定向测试结果继续修复；随后执行 Runtime 与全仓本地测试。CI 忽略。
+- 状态：4/6（66.7%）。依据失败行号和源码语义修订测试；尚未运行 gofmt/Go tests。
