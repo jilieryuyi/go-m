@@ -3836,3 +3836,10 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Added `closeErr error` to the fixture. Its zero value is nil, preserving existing test behavior while making the Close implementation compile and allowing future explicit close-error cases.
 - Commits: `fbf71904` (fixture), `8029cbb2` (plan). No production code changed; no new test file.
 - Not run: gofmt, Go tests, Runtime suite, or repository-wide tests. This is source-level correction only; synchronize local main and rerun. CI ignored.
+
+
+### P10-3497 follow-up — repeated compile report
+
+- Re-fetched the current main version of `runtime/table_join_cancel_close_retry_test.go`: `p8211CancelProbeIterator` declares `closeErr error`, and its `Close()` returns that field. The original fixture fix commit `fbf71904` is present in main history.
+- The repeated local compiler error therefore does not match current main source; treat local branch/worktree synchronization as the next blocker, not an unpatched remote source defect.
+- No duplicate code change made. Tests remain unrun here.
