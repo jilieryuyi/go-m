@@ -905,6 +905,13 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 			return
 		}
 		if cleanupOnlyResult {
+			// loadLeft can encounter a retryable probe Close failure while
+			// the Join still has a right-side tail to emit. Surface that
+			// attempt-local diagnostic without caching it as a completed Join
+			// Close result; the next demand or explicit Close owns the retry.
+			if !it.closed {
+				return
+			}
 			// EOF already closed the iterator. Preserve its cleanup diagnostics
 			// without promoting them into an execution terminal error or
 			// retrying Close a second time in the same call.
