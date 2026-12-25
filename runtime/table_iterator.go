@@ -844,9 +844,9 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 	// remain charged to the caller's context. This field is retained only for
 	// compatibility with older in-flight iterator states.
 
-	// The schema lookup index remains iterator-owned and follows each resumed
-	// context. Pending and published row reservations follow the same checkpoint
-	// so a parent-held row is never stranded in an abandoned context.
+	// The public cursor's schema lookup index remains charged to its creating
+	// context; nested validator indexes and pending/published child rows follow
+	// the retained checkpoint so parent-held work is not stranded on handoff.
 	var row Value
 	if it.hasPendingRow {
 		row = it.pendingRow
@@ -1201,8 +1201,9 @@ func (it *validatingTableIterator) Close() error {
 			it.pendingRowReservation = nil
 		}
 	}
-	// Refund the last public row when the iterator closes. The caller may keep
-	// the immutable Value, but its iterator working-set charge ends here.
+	// Compatibility cleanup for any legacy in-flight state that still uses
+	// returnedRowReservation. Newly published public rows detach their charge
+	// at the publication boundary and are never stored in this field.
 	if it.returnedRowReservation != nil {
 		if err := it.returnedRowReservation.Release(); err != nil {
 			it.pendingRowReleaseErr = errors.Join(it.pendingRowReleaseErr, fmt.Errorf("Table iterator returned row release: %w", err))
