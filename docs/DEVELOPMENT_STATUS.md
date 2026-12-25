@@ -5278,3 +5278,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Corrected `TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts`: its initial second-context balance includes the validator's 64-byte schema index as well as the 88-byte public output row. The schema index is iterator-owned and is intentionally refunded at EOF; the test now snapshots and excludes it when asserting caller-owned output survives EOF/Close.
 - Commits: `a29aff9742a952b1c5afb017c65b564ac1e95af4`, `7bd364971e9a97cf7501936b56371445d09bcd1a`.
 - No Go test, gofmt, race, or vet execution performed. CI ignored; do not mark regressions passed until a local run against updated main.
+
+
+## 2026-12-26 continuation — P10-3411
+
+- Audited concrete iterator structs against `transferTableIteratorRetainedReservations` and found `transformColumnsTableIterator` was not traversed. Its own `workingSet.reservation` and `pendingResultReservation` could therefore be omitted when an outer operator performed the context handoff.
+- Added a walker case to transfer both tokens and recurse into `inner`. Added `TestTransferRetainedReservationsTraversesTransformColumnsIterator` to the existing reservation lifecycle test file, asserting both reservations move to the destination and refund without leaks.
+- Commits: `91e2e3647c55a599a3fb30a45ef4ec1e7696de82`, `aae67a7da8b4da95ec1408fabd1a085deb13ee1c` (test file's final isolated-fixture version; intermediate test commit `fe92e6f7`).
+- No Go tests, gofmt, race, or vet executed. CI ignored. P10-3411: 4/6 (66.7%); test acceptance pending.
