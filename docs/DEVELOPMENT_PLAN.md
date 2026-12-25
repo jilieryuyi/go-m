@@ -1,3 +1,11 @@
+### P10-3322 StreamJoin matched-tail EOF assertion and NestedJoin nested-schema expectations (2026-12-25)
+
+- [x] Reconcile `TestStreamJoinOutputFieldFailureRetriesSameCandidate`: the matched build row is committed by `commitRightTailRow`; exhausting the final build row closes the iterator, and `Close` intentionally resets `rightTailIndex` to zero while dropping retained state. Replace the post-EOF cursor assertion with checks for closed state and released build snapshot/match bitmap.
+- [x] Reconcile `TestNestedJoinPreservesNestedRowSchemaForZeroRowInputs`: NestedJoin stores original right rows in a nested table. LeftOuter/FullOuter unmatched left rows contain an empty nested table, not synthetic NULL right records. Preserve the nested right row field type (`text`) and its independent `Optional=true` metadata for every join kind.
+- [x] Update the two existing Runtime test files only; no new test files and no production change where implementation matches the documented contracts.
+- [ ] Run the two focused tests, then related StreamJoin tail/cleanup and NestedJoin schema/expansion tests, Runtime suite, and full `go test ./... -json -timeout=300s`. Ignore CI results.
+- Status: 3/4 checkpoints complete (75%); source/test semantics reconciled and test assertions corrected, but local gofmt and Go execution remain outstanding. No test pass is claimed.
+
 ### P10-3321 RightOuter tail matched-row skip and retry between emissions (2026-12-25)
 
 - [x] Reconcile the reported matched-row/tail retry scenario with current `main`: the existing RightOuter tail regression already covers an unmatched row, a matched build row, and a later unmatched row; keep this coverage in `runtime/table_join_right_outer_tail_retry_test.go`.
