@@ -435,6 +435,44 @@ func TestTransferRetainedReservationsTraversesLocalGroupEqualityCheckpoint(t *te
 	}
 }
 
+// P10-3414: a validator's schema index remains owned by its creating
+// context during a parent-driven row handoff; row and child checkpoints move.
+func TestTransferRetainedReservationsKeepsValidatorIndexOwner(t *testing.T) {
+	source := NewEvaluationContextWithLimits(nil, 100, 1024)
+	destination := NewEvaluationContextWithLimits(nil, 100, 1024)
+	index := newRetainedByteReservation(source)
+	pendingRow := newRetainedByteReservation(source)
+	childCallback := newRetainedByteReservation(source)
+	for token, size := range map[*retainedByteReservation]int64{
+		index: 64, pendingRow: 32, childCallback: 16,
+	} {
+		if err := token.Reserve(size); err != nil { t.Fatalf("Reserve(%d): %v", size, err) }
+	}
+	iterator := &validatingTableIterator{
+		indexReservation: index,
+		pendingRowReservation: pendingRow,
+		inner: &filterTableIterator{callbackArgumentReservations: []*retainedByteReservation{childCallback}},
+	}
+	if err := transferTableIteratorRetainedReservations(iterator, destination); err != nil {
+		t.Fatalf("validator subtree transfer: %v", err)
+	}
+	if index.Context() != source {
+		t.Fatal("validator schema index moved away from its creating context")
+	}
+	if pendingRow.Context() != destination || childCallback.Context() != destination {
+		t.Fatal("pending row or child callback reservation did not follow the handoff")
+	}
+	if source.BytesConsumed() != 64 || destination.BytesConsumed() != 48 {
+		t.Fatalf("balances after transfer: source=%d destination=%d, want 64/48", source.BytesConsumed(), destination.BytesConsumed())
+	}
+	for _, token := range []*retainedByteReservation{index, pendingRow, childCallback} {
+		if err := token.Release(); err != nil { t.Fatalf("release reservation: %v", err) }
+	}
+	if source.BytesConsumed() != 0 || destination.BytesConsumed() != 0 {
+		t.Fatalf("balances after release: source=%d destination=%d, want 0/0", source.BytesConsumed(), destination.BytesConsumed())
+	}
+}
+
 // P10-1965: Reserve and Transfer must linearize against one another. A Reserve
 // racing a handoff is charged to whichever context owns the token at the
 // operation's linearization point, and the final token owner must hold the
