@@ -211,6 +211,7 @@ type streamJoinIterator struct {
 	trackRight         bool
 	leftIndex          int
 	leftDone           bool
+	leftRowOwned       bool
 	rightTailIndex     int
 	currentLeft        Value
 	leftKeyPending     bool
@@ -761,7 +762,24 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 	if err := it.clearFallbackLeftKeyValues(); err != nil {
 		return false, err
 	}
-	row, ok, err := invokeTableIteratorNext(it.left, ctx)
+	// A probe row is temporary input for ordinary joins. Keep its
+	// validating reservation attached until every candidate has been
+	// processed; the next probe or Close then releases it deterministically.
+	if it.leftRowOwned {
+		if err := releaseOwnedTableIteratorRow(it.left); err != nil {
+			return false, fmt.Errorf("Table.Join left row release: %w", err)
+		}
+		it.leftRowOwned = false
+	}
+	ownedProbe := it.kind != JoinKindLeftSemi && it.kind != JoinKindLeftAnti
+	var row Value
+	var ok bool
+	var err error
+	if ownedProbe {
+		row, ok, err = invokeTableIteratorNextOwned(it.left, ctx)
+	} else {
+		row, ok, err = invokeTableIteratorNext(it.left, ctx)
+	}
 	if err != nil {
 		return false, err
 	}
@@ -798,6 +816,7 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 		return false, nil
 	}
 	it.currentLeft = row
+	it.leftRowOwned = ownedProbe && ok
 	it.resetPendingEquality()
 	it.leftIndex++
 	it.candidateIndex = 0
