@@ -227,6 +227,21 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			if it.workingSet != nil { add(it.workingSet.reservation) }
 			add(it.pendingResultReservation)
 			visit(it.inner)
+		case *groupLazyIterator:
+			// Lazy Group can be interrupted while it owns either the source
+			// schema/row snapshot or its materialized snapshot. Its source
+			// iterator may itself retain callback and row reservations.
+			add(it.sourceReservation)
+			add(it.materializedReservation)
+			visit(it.sourceIterator)
+			visit(it.inner)
+		case *localGroupStreamingIterator:
+			// Local Group keeps active rows and a lookahead candidate in one
+			// token. Transfer that checkpoint before the parent resumes so a
+			// parent-held child row cannot strand the Group charge in its old
+			// EvaluationContext.
+			add(it.retainedReservation)
+			visit(it.inner)
 		case *filterThenProjectDistinctTableIterator:
 			// The fused Filter callback tuples and Distinct comparer tuples
 			// are both retained iterator state and follow the resumed context.
