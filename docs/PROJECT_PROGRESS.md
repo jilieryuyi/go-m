@@ -1,3 +1,10 @@
+## 2026-12-26 — Project→Filter owned-row handoff fix
+
+- Identified missing owned-iterator propagation in both fused Project→Filter and Filter→Project wrappers. This caused child row reservations to be released before an outer owned consumer finished with a lazy output.
+- Added owned acquisition/release delegation and grouped regression coverage in the existing iterator test file.
+- Commits: `8dfb2f70a067ed08847be991d472b721ef5ef627`, `bf509dd46ef0c9b0a7dc4aeaa02e330ad2352d2b`.
+- Pending local Go/gofmt validation; CI ignored.
+
 ## 2026-12-26 — Reopen Project→Filter owned-row handoff
 
 - Reconciled the three newly reported failures against current-main tests and source. All fail at the next owned read because a validating iterator still holds `publishedRowReservation`.
