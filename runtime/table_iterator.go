@@ -3127,9 +3127,6 @@ type distinctTableIterator struct {
 	pendingEquality        *valueEqualityState
 	resourceReservation    *retainedByteReservation
 	callbackArgumentReservations []*retainedByteReservation
-	// keepCallbackReservationOwners preserves the originating contexts for
-	// comparer argument charges in fused Filter/Project/Distinct pipelines.
-	keepCallbackReservationOwners bool
 	resourceReleaseErr     error
 }
 
@@ -3144,6 +3141,15 @@ func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, 
 	}
 	if err := context.HostContext().Err(); err != nil {
 		return Value{}, false, err
+	}
+	// Standalone Distinct transfers comparer callback charges with its retained
+	// state. Fused wrappers call reserveResource directly and intentionally keep
+	// callback charges with the contexts that invoked those callbacks.
+	if err := transferTableIteratorCallbackReservations(it.callbackArgumentReservations, context); err != nil {
+		if isTransientEvaluationError(err) {
+			return Value{}, false, err
+		}
+		return Value{}, false, it.finish(err)
 	}
 	started := time.Now()
 	defer func() {
@@ -3604,11 +3610,6 @@ func (it *projectDistinctTableIterator) Close() error {
 // owner token so Close can refund it. If a retry switches evaluation contexts,
 // acquire the complete new-context balance before releasing the old one.
 func (it *distinctTableIterator) reserveResource(context *EvaluationContext, kind tableResourceKind, bytes int64) error {
-	if !it.keepCallbackReservationOwners {
-		if err := transferTableIteratorCallbackReservations(it.callbackArgumentReservations, context); err != nil {
-			return err
-		}
-	}
 	if bytes < 0 {
 		return fmt.Errorf("negative Distinct retained resource size: %d", bytes)
 	}
