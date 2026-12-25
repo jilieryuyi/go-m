@@ -426,13 +426,17 @@ func TestStreamJoinOutputFieldFailureRetriesSameCandidate(t *testing.T) {
 		})},
 		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 			payloadCalls++
-			if payloadCalls == 1 { return Value{}, ErrEvaluationByteLimit }
+			if payloadCalls == 1 {
+				return Value{}, ErrEvaluationByteLimit
+			}
 			return TextValue("ready"), nil
 		})},
 	})
 	rightRow := mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(7)})
 	key, hashable, err := tableRowKey(rightRow, []string{"key"}, NewEvaluationContext())
-	if err != nil || !hashable { t.Fatalf("right key hashable=%t err=%v", hashable, err) }
+	if err != nil || !hashable {
+		t.Fatalf("right key hashable=%t err=%v", hashable, err)
+	}
 	source := &countingJoinIterator{rows: []Value{leftRow}}
 	iterator := &streamJoinIterator{
 		left: source,
@@ -448,25 +452,46 @@ func TestStreamJoinOutputFieldFailureRetriesSameCandidate(t *testing.T) {
 		hashable: true,
 	}
 
-	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, ErrEvaluationByteLimit) {
-		t.Fatalf("first Next = (ok=%v, err=%v), want transient output-field error", ok, err)
-	}
-	if iterator.closed { t.Fatal("Join closed after transient output-field error") }
-	if !iterator.haveLeft || iterator.candidateIndex != 0 {
-		t.Fatalf("state after output failure: haveLeft=%t candidateIndex=%d; want retained left row and candidate 0", iterator.haveLeft, iterator.candidateIndex)
-	}
-
 	row, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("retry Next = (ok=%v, err=%v), want joined row", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("Next = (ok=%v, err=%v), want lazily constructed joined row", ok, err)
+	}
+	if iterator.closed {
+		t.Fatal("Join closed after publishing a lazy output row")
+	}
+	if iterator.candidateIndex != 1 {
+		t.Fatalf("candidate cursor=%d, want 1 after publishing row", iterator.candidateIndex)
+	}
+	if _, found, err := row.FieldWithContext("payload", NewEvaluationContext()); !found || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first payload read = (found=%v, err=%v), want transient output-field error", found, err)
+	}
+	if payloadCalls != 1 {
+		t.Fatalf("payload evaluations after first read = %d, want 1", payloadCalls)
+	}
 	payload, found, err := row.FieldWithContext("payload", NewEvaluationContext())
-	if err != nil || !found { t.Fatalf("payload found=%v err=%v", found, err) }
-	if got, _ := payload.Text(); got != "ready" { t.Fatalf("payload=%q, want ready", got) }
-	if source.nextCalls != 1 { t.Fatalf("left source pulls=%d, want exactly 1", source.nextCalls) }
-	if payloadCalls != 2 { t.Fatalf("payload evaluations=%d, want 2", payloadCalls) }
-	if iterator.candidateIndex != 1 { t.Fatalf("candidate cursor=%d, want 1 after successful emission", iterator.candidateIndex) }
+	if err != nil || !found {
+		t.Fatalf("retry payload read = (found=%v, err=%v), want value", found, err)
+	}
+	if got, _ := payload.Text(); got != "ready" {
+		t.Fatalf("payload=%q, want ready", got)
+	}
+	if payloadCalls != 2 {
+		t.Fatalf("payload evaluations after retry = %d, want 2", payloadCalls)
+	}
+	if source.nextCalls != 1 {
+		t.Fatalf("left source pulls=%d, want exactly 1", source.nextCalls)
+	}
+	if iterator.candidateIndex != 1 {
+		t.Fatalf("candidate cursor=%d, want 1 after lazy field retry", iterator.candidateIndex)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("Next after emitted row = (ok=%v, err=%v), want EOF", ok, err)
+	}
+	if source.nextCalls != 1 {
+		t.Fatalf("left source pulls after EOF=%d, want exactly 1", source.nextCalls)
+	}
 	_ = iterator.Close()
 }
-
 
 func TestStreamJoinCloseReleasesCompositeProbeCacheReservationExactlyOnce(t *testing.T) {
 	source := &closeTrackingJoinIterator{}
