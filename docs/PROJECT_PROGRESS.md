@@ -3599,3 +3599,11 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Confirmed the implementation makes `leftDone` durable, releases probe index state at probe EOF, skips Join-owned token rebinding after probe exhaustion in both handoff paths, and independently attempts final build-snapshot and match-bitmap refunds. Cleanup failures remain recorded for retry.
 - Existing direct right-tail eager-release and index-admission retry regressions are present in `runtime/table_join_reservation_test.go`; no duplicate tests or new files added.
 - Local Go execution is still unavailable in this GitHub-only editing session. Focused tail-refund, fused projection budget, adjacent lifecycle, and full-suite verification remain pending. CI ignored; no test pass claimed.
+
+
+## 2026-12-26 — P10-3402 Join independent-owner handoff and fused budget calibration
+
+- Fixed the Join handoff path to group retained tokens by their current EvaluationContext owner and atomically transfer each same-owner group. Join no longer rejects a legitimate set of independently owned build, match, index, and output reservations merely because their source contexts differ.
+- Corrected the existing fused projection budget test helpers to read the actual retained callback-token byte balances instead of approximating them with `unsafe.Sizeof(Value{})`. The Project→Filter retry budget now includes the measured callback charge plus its 64-byte projection working set; Filter→Project uses the measured callback charge to leave only 63 bytes for the projection reservation on the initial attempt.
+- Commits: `f5aa0aac` (Join transfer) and `fd94450c` (fused budget test calibration). No new test files.
+- The supplied two failing tests have not been executed in this GitHub-only session. Focused tests and full `go test ./...` remain pending; CI ignored and no pass claimed.
