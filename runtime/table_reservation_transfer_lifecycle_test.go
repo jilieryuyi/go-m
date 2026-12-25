@@ -55,6 +55,39 @@ func TestTransferRetainedReservationsIsAtomicForSharedOwner(t *testing.T) {
 	}
 }
 
+// P10-3397: a lazy deferred child must remain visible to the subtree
+// reservation handoff even when its parent is the only iterator resumed.
+func TestTransferRetainedReservationsTraversesDeferredIterator(t *testing.T) {
+	source := NewEvaluationContextWithLimits(nil, 100, 256)
+	destination := NewEvaluationContextWithLimits(nil, 100, 256)
+	callbackReservation := newRetainedByteReservation(source)
+	if err := callbackReservation.Reserve(48); err != nil {
+		t.Fatalf("callback reservation: %v", err)
+	}
+	deferred := &deferredTableIterator{
+		inner: &filterTableIterator{
+			callbackArgumentReservations: []*retainedByteReservation{callbackReservation},
+		},
+	}
+
+	if err := transferTableIteratorRetainedReservations(deferred, destination); err != nil {
+		t.Fatalf("deferred subtree transfer: %v", err)
+	}
+	if callbackReservation.Context() != destination ||
+		callbackReservation.Bytes() != 48 ||
+		source.BytesConsumed() != 0 ||
+		destination.BytesConsumed() != 48 {
+		t.Fatalf("deferred handoff owner=%p bytes=%d source=%d destination=%d, want destination/48/0/48",
+			callbackReservation.Context(), callbackReservation.Bytes(), source.BytesConsumed(), destination.BytesConsumed())
+	}
+	if err := callbackReservation.Release(); err != nil {
+		t.Fatalf("release callback reservation: %v", err)
+	}
+	if destination.BytesConsumed() != 0 {
+		t.Fatalf("destination retains %d bytes after release, want 0", destination.BytesConsumed())
+	}
+}
+
 // P10-1053: Transfer and Release must linearize on the reservation token.
 // Regardless of which operation wins, no context may retain the token's charge.
 func TestRetainedByteReservationConcurrentTransferAndReleaseUnrelatedCharges(t *testing.T) {
