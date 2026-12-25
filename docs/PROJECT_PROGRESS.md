@@ -3213,3 +3213,14 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - [ ] 本地执行相关专项与取消/重试邻近测试。
 - [ ] 执行 Join runtime、全仓非 CI 测试及 gofmt。
 - Status: 静态复核完成；Go 测试/gofmt 未执行。CI 忽略。
+
+
+### P10-3318 — NestedJoin 行 schema 与 Join EOF 断言修正（2026-12-25）
+
+- [x] NestedJoin nested row schema 不再错误 nullable 化；LeftOuter 未匹配行以空 nested table 表示，不产生 nested NULL row。
+- [x] nullableJoinColumns 对仅含 legacy TypeName 的列保持 Type=nil，仅更新 TypeName nullable 后缀。
+- [x] 修正 StreamJoin 测试 EOF poll 计数，区分一次数据读取和一次 EOF 检查。
+- [x] 修改集中在既有生产文件和同模块测试文件，无新增测试文件。
+- [ ] 本地运行用户报告的三个精确用例及 Join/NestedJoin 邻近回归。
+- [ ] 执行 Join runtime、全仓非 CI 测试与 gofmt。
+- Status: 代码/测试已提交；Go 测试/gofmt 未执行，CI 忽略。
