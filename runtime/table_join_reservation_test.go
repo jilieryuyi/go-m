@@ -444,3 +444,76 @@ func TestStreamJoinIndexAdmissionFailureRollsBackMatchTrackingReservation(t *tes
 		t.Fatalf("first context bytes after Close=%d, want 0", got)
 	}
 }
+
+
+func TestStreamJoinIndexAdmissionFailureRetriesAcrossMultipleContexts(t *testing.T) {
+	left, err := NewTable([]TableColumn{{Name: "id"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(10)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined, err := left.JoinLazyWithPhysicalPlan(right, []string{"id"}, []string{"key"}, JoinPhysicalPlan{
+		Kind: JoinKindRightOuter,
+		BuildSide: JoinBuildSideRight,
+		PreferredStrategy: JoinStrategyHash,
+		ExecutableStrategy: JoinStrategyHash,
+		Executable: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := joined.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	first := NewEvaluationContextWithLimits(nil, 100, 100)
+	if _, ok, got := iterator.Next(first); ok || !errors.Is(got, ErrEvaluationByteLimit) {
+		t.Fatalf("first Next=(ok=%v, err=%v), want transient hash-index admission failure", ok, got)
+	}
+	if got := first.BytesConsumed(); got != 88 {
+		t.Fatalf("first context retained %d bytes, want only the 88-byte build snapshot", got)
+	}
+
+	// The second failed attempt must transfer the snapshot owner rather than
+	// charge a second snapshot or leave ownership attached to the first context.
+	second := NewEvaluationContextWithLimits(nil, 100, 100)
+	if _, ok, got := iterator.Next(second); ok || !errors.Is(got, ErrEvaluationByteLimit) {
+		t.Fatalf("second Next=(ok=%v, err=%v), want another transient index-admission failure", ok, got)
+	}
+	if got := first.BytesConsumed(); got != 0 {
+		t.Fatalf("first context retained %d bytes after transfer, want 0", got)
+	}
+	if got := second.BytesConsumed(); got != 88 {
+		t.Fatalf("second context retained %d bytes after rollback, want only the 88-byte build snapshot", got)
+	}
+
+	third := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	row, ok, err := iterator.Next(third)
+	if err != nil || !ok {
+		t.Fatalf("third Next=(ok=%v, err=%v), want unmatched right-tail row", ok, err)
+	}
+	if value, found, fieldErr := row.FieldWithContext("key", third); fieldErr != nil || !found || value.String() != "10" {
+		t.Fatalf("right-tail key=(%v, found=%v, err=%v), want 10", value, found, fieldErr)
+	}
+	if got := second.BytesConsumed(); got != 0 {
+		t.Fatalf("second context retained %d bytes after successful transfer, want 0", got)
+	}
+	if got, want := third.BytesConsumed(), int64(72); got != want {
+		t.Fatalf("third context retained %d bytes, want only emitted output charge %d", got, want)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if first.BytesConsumed() != 0 || second.BytesConsumed() != 0 {
+		t.Fatalf("old contexts retained bytes after Close: first=%d second=%d", first.BytesConsumed(), second.BytesConsumed())
+	}
+	if got := third.BytesConsumed(); got != 72 {
+		t.Fatalf("third context bytes after Close=%d, want escaped output charge 72", got)
+	}
+}
