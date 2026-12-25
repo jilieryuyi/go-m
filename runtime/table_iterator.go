@@ -1090,6 +1090,10 @@ func (it *filterTableIterator) Close() error {
 	// Both errors describe this Close attempt. A successful retry must clear
 	// the prior pending diagnostic rather than append nil to the old snapshot.
 	it.pendingChildErr = joinTableIteratorCloseErrors(releaseErr, childErr)
+	if it.inner == nil {
+		it.pendingSourceRowOwned = false
+		it.publishedRowOwned = false
+	}
 	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, nil)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
@@ -1312,6 +1316,14 @@ func (it *fusedFilterTableIterator) Close() error {
 		it.nodeIDs = nil
 	}
 	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	if it.inner == nil {
+		// Closing the child also releases any row reservation still published
+		// through this wrapper, or any source row retained for a pending
+		// predicate decision. Do not leave stale ownership markers behind:
+		// cleanup-state probes must reflect resources that are still owned.
+		it.pendingSourceRowOwned = false
+		it.publishedRowOwned = false
+	}
 	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, nil)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
