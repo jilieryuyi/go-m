@@ -54,8 +54,12 @@ func TestStreamFullOuterJoinCommitsRightMatchOnlyAfterRetryPublishes(t *testing.
 	if _, ok, got := iterator.Next(limited); ok || !errors.Is(got, ErrEvaluationByteLimit) {
 		t.Fatalf("output reservation = (ok=%t, err=%v), want byte-limit failure", ok, got)
 	}
-	if iterator.rightMatched[0] || iterator.candidateIndex != 0 || !iterator.hasPendingOutput {
-		t.Fatalf("before publish: matched=%v candidate=%d pending=%t", iterator.rightMatched, iterator.candidateIndex, iterator.hasPendingOutput)
+	// Reservation is acquired before output construction. An undersized
+	// context therefore leaves no constructed pending row and must not commit
+	// the candidate or right-match bitmap.
+	if iterator.rightMatched[0] || iterator.candidateIndex != 0 || iterator.hasPendingOutput {
+		t.Fatalf("after reservation failure: matched=%v candidate=%d pending=%t, want uncommitted candidate without constructed output",
+			iterator.rightMatched, iterator.candidateIndex, iterator.hasPendingOutput)
 	}
 	if keyCalls != 1 || payloadCalls != 0 || source.nextCalls != 1 {
 		t.Fatalf("pre-publish calls key=%d payload=%d source=%d, want 1/0/1", keyCalls, payloadCalls, source.nextCalls)
