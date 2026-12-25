@@ -46,7 +46,7 @@ func TestStreamJoinOutputReservationIsNotDoubleChargedOnSameContextRetry(t *test
 		t.Fatalf("published output reservation = %d; want 72", got)
 	}
 
-	if _, found, err := row.FieldWithContext("payload", ctx); found || !errors.Is(err, ErrEvaluationByteLimit) {
+	if _, found, err := row.FieldWithContext("payload", ctx); !found || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("first payload read = (found=%v, err=%v), want transient field error", found, err)
 	}
 	payload, found, err := row.FieldWithContext("payload", ctx)
