@@ -796,3 +796,12 @@
 - [ ] Trace the first unowned byte charge at the exact Validate publication/normalization boundary; implement the minimal production fix and add a focused assertion in the existing grouped lifecycle test file.
 - [ ] Run adjacent validating-wrapper, Join → Distinct → Group Close retry tests and full `go test ./...`; ignore CI results.
 - Status: 8/11 checkpoints complete (72.7%). The Close release path and expanded snapshot are audited; the remaining 384 bytes are still not attributable to a specific token from the abbreviated failure excerpt, so no speculative production change is safe.
+
+
+### P10-3465 — Capture live reservation owners before grouped Close (2026-12-26)
+
+- [x] Confirm the supplied failure excerpt is from the pre-expanded diagnostic format; current `main` has a richer owner walker, so the excerpt cannot identify the surviving 384-byte charge.
+- [x] Add pre-Close reservation-owner snapshots to all three existing Join → Distinct → Group Close regressions. The snapshots include token byte counts and owner-context matches while the ownership graph is still live, before Close clears iterator fields.
+- [ ] Re-run the three focused regressions from the updated `main` and compare the pre-Close token sum with `owner.BytesConsumed()`; identify any gap before changing production code.
+- [ ] Apply the smallest ownership fix only when the live snapshot identifies the exact owner; run adjacent cleanup regressions and full `go test ./...`. Ignore CI.
+- Status: 2/4 checkpoints complete (50%). Test-only instrumentation committed; Go tests have not been run in the GitHub editing environment.
