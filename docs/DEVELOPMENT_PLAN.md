@@ -742,6 +742,16 @@
 - Status: 3/5 checkpoints complete (60%). Diagnostic-only; production behavior unchanged. Go tests not run by the repository editing tool; CI results remain ignored.
 
 
+
+
+### P10-3461 — Audit adjacent grouped Close tests for public-row ownership (2026-12-26)
+
+- [x] Scan adjacent Join → Distinct → Group cleanup regressions for public `Next(owner)` calls followed by assertions that `Close()` refunds all owner bytes.
+- [x] Convert the cleanup-state probe panic regression to `invokeTableIteratorNextOwned`, matching its full-refund assertion to iterator-owned output semantics.
+- [ ] Run the affected focused tests and confirm the cleanup retry behavior and byte accounting.
+- [ ] Continue the adjacent test audit only where the same ownership/refund contract is asserted; do not rewrite tests that intentionally exercise public caller ownership.
+- Status: 2/4 checkpoints complete (50%). Test-only ownership alignment; production behavior unchanged. Go tests not run by the repository editing tool.
+
 ### P10-3460 — Align grouped Close regressions with owned-row semantics (2026-12-26)
 
 - [x] Trace the reported 736/856-byte remainder to the outer validating iterator's public `Next` publication boundary: the row reservation is detached to the caller, so no iterator-owned token remains for Close to refund.
