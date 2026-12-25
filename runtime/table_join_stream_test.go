@@ -1101,3 +1101,44 @@ func TestStreamJoinEOFProbeCloseFailureCanBeRetriedExplicitly(t *testing.T) {
 		t.Fatalf("Next after recovered EOF = (ok=%v, err=%v), want clean EOF", ok, err)
 	}
 }
+
+
+func TestStreamJoinNextRetriesPendingProbeCleanupAfterEOF(t *testing.T) {
+	closeFailure := errors.New("EOF probe cleanup requires retry")
+	source := &eofRetryCloseJoinIterator{closeErr: closeFailure}
+	iterator := &streamJoinIterator{
+		left:        source,
+		initialized: true,
+	}
+
+	_, ok, firstErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(firstErr, closeFailure) {
+		t.Fatalf("first EOF Next = (ok=%v, err=%v), want cleanup failure", ok, firstErr)
+	}
+	if _, ok := firstErr.(joinCleanupOnlyError); !ok {
+		t.Fatalf("first EOF error type = %T, want joinCleanupOnlyError", firstErr)
+	}
+	if source.closeCalls != 1 || !source.pending || !iterator.tableIteratorCleanupPending() {
+		t.Fatalf("after first Next: close calls=%d child pending=%v join pending=%v; want 1/true/true",
+			source.closeCalls, source.pending, iterator.tableIteratorCleanupPending())
+	}
+
+	_, ok, retryErr := iterator.Next(NewEvaluationContext())
+	if ok || retryErr != nil {
+		t.Fatalf("second Next after EOF cleanup failure = (ok=%v, err=%v), want clean EOF", ok, retryErr)
+	}
+	if source.closeCalls != 2 || source.pending {
+		t.Fatalf("after Next retry: child Close calls=%d pending=%v, want 2 and false", source.closeCalls, source.pending)
+	}
+	if iterator.left != nil || iterator.tableIteratorCleanupPending() {
+		t.Fatal("successful Next cleanup retry retained probe ownership")
+	}
+
+	_, ok, finalErr := iterator.Next(NewEvaluationContext())
+	if ok || finalErr != nil {
+		t.Fatalf("repeated Next after cleanup recovery = (ok=%v, err=%v), want stable clean EOF", ok, finalErr)
+	}
+	if source.closeCalls != 2 {
+		t.Fatalf("repeated Next reclosed completed child: calls=%d, want 2", source.closeCalls)
+	}
+}
