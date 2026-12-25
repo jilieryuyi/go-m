@@ -268,9 +268,9 @@ func TestStreamJoinRetriesAllFinalTailReservationRefundsIndependently(t *testing
 	if err != nil || !ok {
 		t.Fatalf("final tail Next=(ok=%t, err=%v), want published row", ok, err)
 	}
-	payload, found := row.FieldWithContext("payload", NewEvaluationContext())
-	if err != nil || !found || payload.String() != `"published"` {
-		t.Fatalf("published payload=(%v, found=%t, err=%v)", payload, found, err)
+	payload, found, fieldErr := row.FieldWithContext("payload", NewEvaluationContext())
+	if fieldErr != nil || !found || payload.String() != `"published"` {
+		t.Fatalf("published payload=(%v, found=%t, err=%v)", payload, found, fieldErr)
 	}
 	if iterator.rightRows != nil || iterator.rightTailIndex != 1 {
 		t.Fatalf("final tail state rows=%p index=%d, want nil/1", iterator.rightRows, iterator.rightTailIndex)
