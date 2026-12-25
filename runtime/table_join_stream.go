@@ -407,7 +407,8 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 			// cursor, making post-comparison inspection incorrectly classify the
 			// now-materialized value as reusable across candidates.
 			if !it.pendingEqualityReplayKeySet {
-				it.pendingEqualityReplayProbeKey = joinProbeKeyRequiresCandidateReplay(leftValue)
+				it.pendingEqualityReplayProbeKey = it.fallbackLeftKeyReplayFields[keyIndex] ||
+					joinProbeKeyRequiresCandidateReplay(leftValue)
 				it.pendingEqualityReplayKeySet = true
 			}
 			restoreRight := context.deferPostCancellationForCallback()
