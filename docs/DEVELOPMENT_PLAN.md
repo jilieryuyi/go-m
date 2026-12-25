@@ -1,3 +1,11 @@
+### P10-3369 — Reconcile ProjectDistinct callback reservation compile failure (2026-12-26)
+
+- [x] Re-fetch `runtime/table_iterator.go` from current `main` and inspect the complete `projectDistinctTableIterator` definition, cleanup-state probe, retryability probe, and Close path.
+- [x] Confirm callback argument reservations belong to the embedded `distinctTableIterator`; the ProjectDistinct wrapper must access them through `it.distinct.callbackArgumentReservations`, not a nonexistent top-level `it.callbackArgumentReservations`.
+- [x] Confirm `projectDistinctTableIterator.Close` delegates callback/equality/index reservation release to `it.distinct.releaseState()`; do not add a second reservation owner or duplicate release.
+- [ ] Run local compile and focused ProjectDistinct/Distinct cleanup regressions against the exact updated `main` checkout; then run Runtime and full Go tests. Ignore CI results.
+- Status: 3/4 checkpoints complete (75%); current remote `main` already contains the correctly qualified field access at the cleanup and retryability probes; reported compile error is not present in the fetched source snapshot. Local build/runtime verification remains pending.
+
 ### P10-3368 — Attribute the 384-byte Join→Filter→Project→Distinct terminal leak (2026-12-26)
 
 - [x] Re-fetch the three reported EOF/explicit-Close/failed-Close tests and verify the same 384-byte assertion failures are present in current `main`.
