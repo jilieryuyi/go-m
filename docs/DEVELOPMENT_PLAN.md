@@ -155,3 +155,15 @@
 - [x] Trace the current Join reservation release sites: `releaseProbeIndexState` is reached on probe EOF and final right-tail completion; the ordinary second-row inner-join path does not itself release the build snapshot or probe index.
 - [x] Confirm the current Join handoff gate remains aligned between direct Join retry and the parent retained-reservation walker: both require `!leftDone && hasPendingProbeWork()`.
 - [ ] The reported 268-failure run still cannot be used to infer current-main behavior because its Group test assertion and fused budget values differ from the checked-in sources. Obtain a fresh test run from the synchronized HEAD before changing runtime ownership semantics.
+
+
+### P10-3409 — Reconcile Join ownership audit with exact current main (2026-12-26)
+
+- [x] Re-fetch the branch metadata and pin the current remote `main` HEAD as `c3de5332c722828768f355dd99c4079b015cabdf`; the prior P10-3408 baseline `fb0d5d3` is no longer the branch tip.
+- [x] Re-read the current retained-reservation subtree walker, including validating/deferred wrappers, fused Filter/Project/Distinct wrappers, and StreamJoin's pending-probe gate.
+- [x] Re-read StreamJoin's direct retry gate, probe EOF transition, and `releaseProbeIndexState`; confirm the checked-in implementation still gates migration on `!leftDone && hasPendingProbeWork()` and releases probe index state at EOF.
+- [x] Confirm the latest HEAD commit only adds the source-release-path audit note; it does not include a new production ownership change.
+- [x] Check local execution capability: Go 1.23.2 is present, but cloning the exact repository revision failed because the environment cannot resolve `github.com`.
+- [ ] Obtain a local checkout synchronized to exactly `c3de5332c722828768f355dd99c4079b015cabdf` and run the targeted Join/Distinct, fused projection budget, reservation lifecycle, and full `go test ./...` suites. Ignore CI.
+- [ ] Use exact-HEAD test output to determine whether P10-3408's stale-snapshot diagnosis remains valid; only then change production ownership semantics.
+- Status: 5/7 checkpoints complete (71.4%). Current-main source audit is complete; runtime acceptance remains blocked by repository checkout/network access. No production code changed and no test pass is claimed.
