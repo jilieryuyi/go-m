@@ -754,9 +754,9 @@ type validatingTableIterator struct {
 	// caller's context.
 	pendingRowReservation *retainedByteReservation
 	publishedRowReservation *retainedByteReservation
-	// returnedRowReservation is retained only as a compatibility diagnostic
-	// slot. Public Next detaches the row charge at publication; the iterator
-	// must not refund a charge already transferred to its caller.
+	// returnedRowReservation tracks the most recently published public row.
+	// The row is borrowed until the next advance or Close, so its charge can
+	// move with a cross-context handoff and be refunded at that boundary.
 	returnedRowReservation *retainedByteReservation
 	pendingRowReleaseErr  error
 }
@@ -848,9 +848,9 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 		it.returnedRowReservation = nil
 	}
 
-	// The schema lookup index is iterator-owned state: keep its reservation
-	// with the context that created it until Close. Only the pending normalized
-	// row reservation transfers to the context that eventually publishes it.
+	// The schema lookup index remains iterator-owned and follows each resumed
+	// context. Pending and published row reservations follow the same checkpoint
+	// so a parent-held row is never stranded in an abandoned context.
 	var row Value
 	if it.hasPendingRow {
 		row = it.pendingRow
@@ -1202,9 +1202,8 @@ func (it *validatingTableIterator) Close() error {
 			it.pendingRowReservation = nil
 		}
 	}
-	// Publicly returned row charges are detached at publication and are not
-	// owned by Close. Keep this nil guard for compatibility with any retained
-	// diagnostic state created by older wrapper paths.
+	// Refund the last public row when the iterator closes. The caller may keep
+	// the immutable Value, but its iterator working-set charge ends here.
 	if it.returnedRowReservation != nil {
 		if err := it.returnedRowReservation.Release(); err != nil {
 			it.pendingRowReleaseErr = errors.Join(it.pendingRowReleaseErr, fmt.Errorf("Table iterator returned row release: %w", err))
