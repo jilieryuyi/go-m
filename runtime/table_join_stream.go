@@ -911,16 +911,7 @@ func (it *streamJoinIterator) transferRetainedReservations(context *EvaluationCo
 		it.fallbackLeftKeyValuesReservation,
 		it.outputReservation,
 	}
-	for _, reservation := range reservations {
-		if reservation == nil || reservation.Context() == context {
-			continue
-		}
-		if err := reservation.Transfer(context); err != nil {
-			return err
-		}
-	}
-	return nil
-}
+	return transferRetainedReservations(reservations, context)
 
 func (it *streamJoinIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
 	return it.next(ctx, false)
