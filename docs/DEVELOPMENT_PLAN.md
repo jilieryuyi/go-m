@@ -1439,3 +1439,13 @@
 - [ ] Synchronize the local checkout to the exact current-main commit containing P10-3515/P10-3516, verify `git rev-parse HEAD`, then rerun the three supplied failing tests.
 - [ ] If the failures reproduce on that exact HEAD, capture the complete wrapper chain and per-layer state before changing runtime behavior; then run Runtime and full Go tests. Ignore CI.
 - Status: 5/7 checkpoints complete (71.4%). Static source reconciliation only; no Go tests or gofmt executed in this workspace.
+
+#### P10-3519 — Clear transient validating-wrapper EOF cleanup diagnostics after retry (2026-12-26)
+
+- [x] Trace the new EOF retry failures through `streamJoinIterator.loadLeft`, `validatingTableIterator.finish`, and repeated validating-wrapper Close calls; identify that cleanup-only errors were being persisted in `terminalErr` as permanent source failures.
+- [x] Update `validatingTableIterator.finish` so `joinCleanupOnlyError` remains attempt-local and is not copied into the stable `terminalErr` field. A later successful child Close can now clear the pending diagnostic instead of replaying it forever.
+- [x] Correct the existing match-tracking refund regression setup: inject the accounting deficit before the final right-tail row is committed, because `commitRightTailRow` now releases the bitmap at that commit boundary.
+- [x] Reuse the existing `runtime/table_join_cancel_close_retry_test.go` EOF retry, FullOuter tail, and match-tracking refund tests; no new test file.
+- [ ] Run gofmt and the three focused tests locally against the resulting main HEAD; confirm one Close attempt per demand and clean terminal EOF after successful retry.
+- [ ] Run Runtime package tests and `go test ./... -json -timeout=300s`; use local results only and ignore CI.
+- Status: 4/6 (66.7%). Runtime and test-fixture changes committed to main; this environment cannot execute Go tests or gofmt, so no test pass is claimed.
