@@ -1325,8 +1325,8 @@ func (it *streamJoinIterator) reserveOutput(ctx *EvaluationContext, fieldCount i
 }
 
 // commitOutputReservation transfers the successful output charge to the
-// emitted record. The context remains charged, but the iterator relinquishes
-// ownership so Close cannot refund memory now owned by the caller.
+// iterator's current-row owner. Owned child reads keep the published-row
+// handoff; public reads retain the token locally until the next Next or Close.
 func (it *streamJoinIterator) commitOutputReservation(owned bool) {
 	if it.outputReservation == nil {
 		return
