@@ -8197,3 +8197,14 @@
 - [ ] 本地运行 canceled-context handoff、cache transfer rejection、partial-key transient retry 及 Join fallback retry 专项。
 - [ ] 执行 Join runtime 回归与全仓非 CI 测试。
 - Status: 3/5 checkpoints complete (60%). 静态检查确认 Transfer 的 destination-first 原子交接；新增测试覆盖 compareFallbackCandidate 的取消前置条件。未执行 gofmt/Go 测试，运行时验收待执行。CI 忽略。
+
+
+### P10-3313 — Join pipeline / statistics CAS / lazy output regression alignment（2026-12-25）
+
+- [x] 修正 Sort+Distinct 测试的文本断言：`Value.String()` 是调试表示，文本值包含引号；测试改用 `Value.Text()` 比较实际文本内容，不改排序或去重语义。
+- [x] 修正并发 CAS 测试输入：多个 publisher 先前只修改 `Relation.Rows`，却未同步 exact key-frequency 分布，构造出无效 statistics，因而触发参数校验错误而不是竞争失败。并发竞争者现在发布同一份有效快照，断言只有一个 revision CAS 成功。
+- [x] 修正 Join 输出字段重试测试：`Next()` 交付惰性输出行后不应强制 payload；瞬时错误发生在调用者读取 payload 时，随后对同一行字段重试，验证成功且不重复拉取 probe row。
+- [x] 沿用现有同模块测试文件，没有新增文件。
+- [ ] 本地运行上述 3 个失败用例及其邻近回归。
+- [ ] 执行 Join runtime 专项与全仓非 CI 测试；确认没有新的生产行为回归。
+- Status: 4/6 checkpoints complete (67%). 修改为测试合同/输入数据修正，未改生产代码；未执行 gofmt 或 Go 测试，运行时验证待本地执行。CI 忽略。
