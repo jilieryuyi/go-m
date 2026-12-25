@@ -5341,3 +5341,6 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Added an equality dynamic-generator accounting regression in the existing evaluator test file.
 - Corrected TransformColumns lifecycle expectations: retry context owns 520 bytes of escaped normalized output plus a 128-byte outer schema index until EOF; after EOF it retains only 520 bytes.
 - Commits: `1a0e0843`, `3116fc4c`, `8277415c`. Tests/gofmt not executed; no pass claimed.
+
+
+- P10-3417 (2026-12-26): equality generator-cache traversal and TransformColumns schema-index accounting corrections committed; 4/5 checkpoints complete, Go test/gofmt verification pending. Commits: `1a0e0843`, `3116fc4c`, `8277415c`.
