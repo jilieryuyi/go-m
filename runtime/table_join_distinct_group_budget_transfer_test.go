@@ -17,7 +17,7 @@ func reservationBytes(token *retainedByteReservation) int64 {
 // logJoinDistinctGroupReservations records the concrete token owners in the
 // composed pipeline. Keep this probe in the existing Join/Distinct/Group test
 // file so a failed handoff identifies the iterator boundary and owner context.
-func logJoinDistinctGroupReservations(t *testing.T, label string, iterator TableRowIterator, contexts ...*EvaluationContext) (balanceTotal, reachableTotal, untrackedTotal int64) {
+func logJoinDistinctGroupReservations(t *testing.T, label string, iterator TableRowIterator, contexts ...*EvaluationContext) (int64, int64, int64) {
 	t.Helper()
 	ownerName := func(owner *EvaluationContext) string {
 		for i, context := range contexts {
