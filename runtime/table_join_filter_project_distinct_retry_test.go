@@ -602,13 +602,14 @@ func p10802JoinDistinctReservationOwners(iterator TableRowIterator) string {
 type p10802JoinDistinctReservationSnapshot struct {
 	label string
 	token *retainedByteReservation
+	before int64
 }
 
 func p10802JoinDistinctReservationSnapshots(iterator TableRowIterator) []p10802JoinDistinctReservationSnapshot {
 	var snapshots []p10802JoinDistinctReservationSnapshot
 	add := func(label string, token *retainedByteReservation) {
 		if token != nil {
-			snapshots = append(snapshots, p10802JoinDistinctReservationSnapshot{label: label, token: token})
+			snapshots = append(snapshots, p10802JoinDistinctReservationSnapshot{label: label, token: token, before: token.Bytes()})
 		}
 	}
 	var visit func(string, TableRowIterator)
@@ -660,9 +661,7 @@ func p10802JoinDistinctReservationSnapshots(iterator TableRowIterator) []p10802J
 func p10802JoinDistinctReservationSnapshotBalances(snapshots []p10802JoinDistinctReservationSnapshot) string {
 	parts := make([]string, 0, len(snapshots))
 	for _, snapshot := range snapshots {
-		if bytes := snapshot.token.Bytes(); bytes != 0 {
-			parts = append(parts, fmt.Sprintf("%s=%d", snapshot.label, bytes))
-		}
+		parts = append(parts, fmt.Sprintf("%s=%d→%d", snapshot.label, snapshot.before, snapshot.token.Bytes()))
 	}
 	return fmt.Sprintf("[%s]", strings.Join(parts, " "))
 }
