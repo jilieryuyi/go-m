@@ -8976,3 +8976,14 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] If HEAD matches, instrument existing retry test around predicate invocation to compare `BytesConsumed` before reservation, after scoped callback, after first output, and after Close; identify any additional callback/field charge before changing production code.
 - [ ] Rerun the three EOF/Close regressions and adjacent fused callback tests, then gofmt and full local Go suite; ignore CI.
 - Status: 3/6 checkpoints complete (50%). No additional production change until worktree identity and charge delta are confirmed.
+
+
+### P10-3381 — Reconcile fused callback accounting contract (2026-12-26)
+
+- [x] Re-read `EvaluationContext.chargeBytes/releaseBytes`: both are aggregate counters; `releaseBytes` can only decrement the same context's current balance and has no per-owner identity.
+- [x] Confirm `invokeTableIteratorCallbackWithEntryScoped` reserves one `Value` slot and releases exactly one slot after the fused callback; `invokeHostFunction`/`NativeFunction.Invoke` do not independently reserve the same argument slot.
+- [x] Inspect existing `TestFusedDistinctBudgetTransferFailureAndCleanupMatrix`: it explicitly treats fused predicate callback tuple charges as retained evaluation work, transfers only the Distinct index reservation across contexts, and expects callback charges to remain after iterator Close.
+- [ ] Reconcile that existing retained-callback contract with the new Join→Filter→Project→Distinct regressions, which expect zero aggregate bytes after EOF/Close. Do not blanket-scope/refund callbacks until both expectations have a coherent ownership rule.
+- [ ] Confirm local worktree HEAD and run both the matrix test and three reported regressions on the same checkout; then add per-stage accounting to existing tests if needed.
+- [ ] Implement the smallest ownership-consistent fix, update focused tests, gofmt, and full local suite.
+- Status: 3/6 checkpoints complete (50%).
