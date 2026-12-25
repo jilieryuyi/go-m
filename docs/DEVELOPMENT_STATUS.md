@@ -4829,3 +4829,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Fix commit: `6960a45a27bb9495db5ebfd0cbfc70c98b44f280`.
 - Corrected the P10-3332 plan's stale 3/5 status to 4/5 (80%). Plan correction commit: `a705a691afae45cf4dee88837b064454d3840e55`.
 - No local Go toolchain execution is available through the GitHub repository editing connection, so compilation/test status remains unverified. CI ignored. Next continuation should run the focused regression and adjacent Join tests from an executable worktree before closing P10-3332.
+
+
+## 2026-12-25 continuation — closed Next semantics consistency
+
+- Corrected the stale comment in `runtime/table_join_stream.go`: the closed branch does not retry pending cleanup from `Next`; it replays the last Close attempt, and explicit `Close` owns retries. This now matches the actual branch implementation and the new regression test. Comment-only production source change, no behavior change.
+- Commit: `8109d325c185471732989006214af6b172a3b999`.
+- Corrected the P10-3332 status line to 4/5 checkpoints (80%); prior status text had remained stale after the earlier documentation edit. Plan commit: `4f49d9aebbbc7cfca898109fb5ee676e1a5305bf`.
+- The regression test import fix is in `6960a45a27bb9495db5ebfd0cbfc70c98b44f280`. Static inspection confirms the retryable equality iterator helper exists in the existing evaluator equality test file and the context constructor is used by existing tests.
+- No local Go compiler/test execution or gofmt was performed. CI ignored. P10-3332 remains open pending local focused and full test execution.
