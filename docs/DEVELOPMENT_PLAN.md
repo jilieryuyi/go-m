@@ -1249,3 +1249,4 @@
 - [ ] 同步 main 后执行该测试文件相关用例及 Runtime 包编译/测试。
 - [ ] 执行 Runtime 全量和全仓本地测试；CI 结果忽略。
 - 状态：2/4（50%）；仅完成静态编译缺陷修复，未运行 gofmt 或 Go 测试。
+- 复核补充：用户后续仍报告同一 `closeErr undefined` 编译错误；远程 main 文件已确认 `p8211CancelProbeIterator` 在字段声明中包含 `closeErr error`，Close 方法也引用该字段。当前阻塞转为本地源码版本/工作树同步核验，不能通过重复修改远程代码解决。
