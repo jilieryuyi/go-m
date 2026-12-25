@@ -8134,3 +8134,12 @@
 - [x] 修正 `TestTableJoinExpandDistinctCompositionPreservesRowsAndOrder`：文本值应通过 `Text()` 比较 payload，不应使用会带引号的 `Value.String()` 与裸文本比较。
 - [ ] 在 Go 环境运行三个 targeted tests、NestedJoin/Expand 语义矩阵及 runtime 回归；执行 gofmt。
 - Status: test expectation/consumption corrections committed; production NestedJoin/Expand logic unchanged; runtime verification pending. CI ignored.
+
+
+### P10-3305 follow-up — canceled-context probe-cache transfer guard（2026-12-25）
+
+- [x] 复核复合键比较与预算转移顺序，发现 `compareFallbackCandidate` 在转移 `fallbackLeftKeyValuesReservation` 前未像 `valueEqualityState.Next` 一样检查 host cancellation；已取消的新 context 可能先接管缓存预算，随后比较才因取消退出。
+- [x] 在 `compareFallbackCandidate` 入口规范化 nil context，并在 reservation Transfer 前检查 `context.HostContext().Err()`；取消时不推进 equality checkpoint、不改变缓存预算 owner。
+- [x] 在既有 `runtime/table_join_fallback_retry_matrix_test.go` 增加 `TestJoinSemanticFallbackDoesNotTransferProbeCacheToCanceledContext`，断言取消优先、旧 owner 保持原 charge、新 context 不承担预算，清理后旧 owner 归零。
+- [ ] 在 Go 环境运行该测试、empty-cache transfer 测试、fallback retry matrix、Join equality/cancellation 与 runtime 回归；执行 gofmt。
+- Status: source and regression test committed; runtime verification pending. CI ignored.
