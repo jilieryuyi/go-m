@@ -385,3 +385,13 @@
 - [ ] Compile Runtime and run Join cache/retry/cancellation regression tests.
 - [ ] Run TransformColumns lifecycle coverage, adjacent Runtime tests, and full `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: 3/5 checkpoints complete (60%). Source-level verification only; Go compilation and tests have not been run in this session.
+
+
+### P10-3430 — Reconcile repeated Join compile diagnostic with current main (2026-12-26)
+
+- [x] Confirm latest plan/main tip is `8ca9d83085ecde76c04b16d6909c7a25af8c6b73`; Join source includes the function-scope declaration committed in `61028211cf8e2a93932fd370388b27861f3e614b`.
+- [x] Verify current `runtime/table_join_stream.go` line 437 is a comment; the replay predicate at line 440 reads `it.fallbackLeftKeyValues[keyIndex]`. No out-of-scope `leftValue` reference remains in `compareFallbackCandidate`.
+- [x] Review existing composite-key cache and transient-field-retry tests in `runtime/table_join_key_extraction_test.go`; both exercise the cache reuse/readiness behavior without adding test files.
+- [ ] Ensure the failing checkout is updated to main commit `8ca9d83085ecde76c04b16d6909c7a25af8c6b73` (at minimum source commit `61028211cf8e2a93932fd370388b27861f3e614b`), then compile `./runtime`.
+- [ ] Run the two cache regression tests, cancellation/retry coverage, TransformColumns lifecycle coverage, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 3/5 checkpoints complete (60%). This is a source/test review only; no Go compiler or tests were run in this GitHub-only session.
