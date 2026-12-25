@@ -5585,3 +5585,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - 复核 `runtime/table_join_distinct_group_budget_transfer_test.go`：当前断言已在释放首行后重建预算基线，并验证失败交接后保留 checkpoint；旧输出中的 `want unchanged 1026` 属于旧版本断言，不应作为当前 HEAD 的失败根因。
 - 本轮仅完成远程源码审查和计划细化；当前执行环境未提供该仓库的本地 Go checkout，未运行 gofmt、Go 单测、race 或 vet。CI 忽略，未引用 CI 结果。
 - 下一步：本地同步到精确 HEAD，执行 P10-3488 中的专项测试并收集完整失败日志，再决定是否需要生产代码修复。
+
+
+## 2026-12-26 — P10-3489 validating iterator published-row/schema-index retry coverage
+
+- Reviewed validatingTableIterator.releasePublishedRowReservation and Close: the published-row token and schema-index token are separate refund owners. The former is cleared only after its own Release succeeds; the index remains independently retryable, and child cleanup is detached independently.
+- Added TestValidatingIteratorCloseRetriesPublishedRowAndSchemaIndexReservationsIndependently to the existing runtime/table_iterator_test.go. It injects independent ledger deficits, repairs the published-row owner before the schema-index owner, checks each token remains reachable until its refund succeeds, verifies the child is closed only once, and confirms zero final balances plus idempotent repeated Close. No new test file.
+- Adjusted the third-attempt diagnostic assertion to account for the schema-index failure being wrapped by releasePublishedRowReservation as well as reported by Close's separate index-release attempt; ownership state and balances are the decisive assertions.
+- Commits: f1ff8f901adf1fae89d9e2eb8c596f5f100d01f7 (regression) and c5bdef6695e3b5289686016aa1dc27ef0d9f520b (assertion correction).
+- Validation: remote source review only. No local gofmt or Go test execution is available in this session; CI ignored and no pass claimed.
+- P10-3489: 3/5 (60%); formatting and runtime verification pending.
