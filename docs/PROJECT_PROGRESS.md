@@ -1,3 +1,9 @@
+## 2026-12-26 — Simplify fused iterator regression test
+
+- Replaced the builder-slice construction in `TestFusedProjectionFilterPropagatesOwnedSourceRow` with two explicit subtests, avoiding the syntax area implicated by the repeated parser diagnostic.
+- Commit: `2f62eac40b30503edd08994887bb87176bd280c8`.
+- Local verification remains pending; CI ignored.
+
 ## 2026-12-26 — Repair fused iterator test parser error
 
 - Fixed the extra closing brace in `TestFusedProjectionFilterPropagatesOwnedSourceRow` reported by the latest package-level compile error.
