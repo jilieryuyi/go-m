@@ -1159,3 +1159,13 @@
 - [ ] 根据精确 HEAD 的完整本地失败日志定位真实失败点；仅在确认存在生产代码缺陷后修改对应实现，若只是旧测试断言/旧 checkout 则修正同步或测试契约。
 - [ ] 运行 Runtime 包测试及 `go test ./... -json -timeout=300s`，分别记录实际结果；CI 忽略。
 - 状态：3/6（50%）。远程源码和测试契约已核对；本地精确版本执行、失败归因与必要修复尚未完成。本环境未执行 Go 命令，不声称测试通过。
+
+
+#### P10-3489 — validating iterator published-row 与 schema-index 独立退款重试（2026-12-26）
+
+- [x] 复核 validatingTableIterator.releasePublishedRowReservation 与 Close：published-row token、schema-index token 是独立所有者；任一退款失败时必须保留对应 token，子迭代器关闭不得重复执行。
+- [x] 在现有 runtime/table_iterator_test.go 增加 TestValidatingIteratorCloseRetriesPublishedRowAndSchemaIndexReservationsIndependently，分别注入 published-row 与 schema-index ledger deficit，逐阶段恢复并验证 token 清理、子 Close 单次执行、最终余额归零及重复 Close 幂等；未新建测试文件。
+- [x] 修正第三次 Close 的错误断言：schema-index 退款失败会沿 releasePublishedRowReservation 错误链表现为 published-row release 包装错误，同时也由 Close 的独立 schema-index 尝试报告；以 token 是否已清空和 owner 余额作为准确完成判据。
+- [ ] 在同步的本地 main checkout 执行 gofmt -w runtime/table_iterator_test.go、新测试及相邻 validating iterator cleanup tests。
+- [ ] 运行 Runtime 全量测试与 go test ./... -json -timeout=300s；只记录本地执行结果，CI 忽略。
+- 状态：3/5（60%）。新增同文件独立所有者重试回归已提交；尚未执行 Go 格式化与测试，不声称通过。
