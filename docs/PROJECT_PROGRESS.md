@@ -3176,3 +3176,12 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - [x] Join lazy output 测试改为先成功取得输出行，再对 payload 字段触发瞬时错误并在同一行重试。
 - [ ] 本地运行 3 个专项用例、Join runtime 回归和全仓非 CI 测试。
 - Status: 静态修改完成；未执行 gofmt/Go 测试。CI 忽略。
+
+
+### P10-3314 — Join 混合清理失败重试（2026-12-25）
+
+- [x] 新增组合回归：nested equality cursor Close 失败与 probe-key cache reservation refund 失败同时发生。
+- [x] 验证首次 Close 保留两类清理 owner；修复 reservation owner 账本后，第二次 Close 完成 cursor 清理与预算退款。
+- [x] 验证 probe source 不重复关闭，成功后 Join 不再报告 pending cleanup。
+- [ ] 本地执行组合专项、Join Close / reservation cleanup 邻近专项及全仓非 CI 测试。
+- Status: 测试代码与计划记录已提交；未执行 gofmt/Go 测试。CI 忽略。
