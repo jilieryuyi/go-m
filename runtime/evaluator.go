@@ -498,6 +498,7 @@ type valueEqualityPair struct {
 	rightTableReady    bool
 	leftTableDone      bool
 	rightTableDone     bool
+	tableLengthMismatch bool
 	leftTableRow       Value
 	rightTableRow      Value
 }
@@ -1149,27 +1150,39 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 					pair.rightTableDone = true
 				}
 			}
-			if pair.leftTableDone || pair.rightTableDone {
-				if pair.leftTableDone && pair.rightTableDone {
-					if closeErr := closeValueEqualityPairTableIterators(pair, &state.cleanupErr); closeErr != nil {
-						// A retryable EOF Close failure is attempt-local. Keep the
-						// completed read checkpoint and owned iterator attached; calling
-						// finish here would immediately Close it a second time in this
-						// Next call and could hide a transient first failure.
-						return false, closeErr
-					}
-					if err := state.popPending(); err != nil {
-						state.terminalErr = errors.Join(state.terminalErr, err)
-						state.finish(false)
-						return false, state.terminalErr
-					}
-					continue
+			if pair.leftTableDone != pair.rightTableDone {
+				// A table-length mismatch is known as soon as one side reaches
+				// EOF, but the sibling cursor must still be drained to EOF before
+				// either cursor can be released. Discard any unmatched buffered
+				// row and preserve both cursor checkpoints across cleanup retries.
+				pair.tableLengthMismatch = true
+				pair.leftTableReady = false
+				pair.rightTableReady = false
+				pair.leftTableRow = Value{}
+				pair.rightTableRow = Value{}
+				continue
+			}
+			if pair.leftTableDone && pair.rightTableDone {
+				if closeErr := closeValueEqualityPairTableIterators(pair, &state.cleanupErr); closeErr != nil {
+					// A retryable EOF Close failure is attempt-local. Keep the
+					// completed read checkpoint and owned iterator attached; the
+					// next Next call retries this exact cleanup boundary.
+					return false, closeErr
 				}
-				state.finish(false)
-				if state.terminalErr != nil {
+				mismatch := pair.tableLengthMismatch
+				if err := state.popPending(); err != nil {
+					state.terminalErr = errors.Join(state.terminalErr, err)
+					state.finish(false)
 					return false, state.terminalErr
 				}
-				return false, nil
+				if mismatch {
+					state.finish(false)
+					if state.terminalErr != nil {
+						return false, state.terminalErr
+					}
+					return false, nil
+				}
+				continue
 			}
 		}
 		// Reserve one child frame before advancing the parent cursor. If the
