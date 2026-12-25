@@ -3244,3 +3244,12 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - [ ] 本地运行 RightOuter tail 两个专项和两个 schema 专项。
 - [ ] 执行 Join runtime、全仓非 CI Go 测试及 gofmt。
 - Status: 测试契约修正已提交；未运行 Go 测试/gofmt，CI 忽略。
+
+## 2026-12-25 — P10-3321 RightOuter tail retry between unmatched emissions
+
+- Added an explicit inter-emission retry regression to the existing RightOuter tail test file: emit unmatched row 0, skip matched row 1, reject unmatched row 2 on byte budget, then retry and emit row 2 exactly once.
+- This makes the matched-row cursor commit boundary observable across a failed following-row reservation and verifies the failed context is fully refunded. No production code or new test file.
+- Main commits: test `e63b343df4904d4d1498932cb750501be3080a95`; plan/status/progress updates follow in this batch.
+- Local gofmt and Go tests were not executable through the GitHub editing interface. Focused/runtime/full test results remain unverified; CI ignored.
+- P10-3321: 3/4 (75%). Whole-project estimate remains 43–53% (central estimate 48%, low confidence); this targeted regression adds confidence but does not materially change overall feature coverage.
+
