@@ -676,8 +676,16 @@ func newValueEqualityStateWithListCallbackCommit(left, right Value, commit bool)
 	return &valueEqualityState{
 		pending:                  []valueEqualityPair{{left: left, right: right}},
 		commitListCallbackResult: commit,
-		deferTableEOFCleanupRetry: !commit,
 	}
+}
+
+// newJoinFallbackValueEqualityState gives Join fallback its own candidate
+// retry boundary: callback results are not committed on cancellation, and a
+// validating table cursor's retryable EOF Close is resumed on the next call.
+func newJoinFallbackValueEqualityState(left, right Value) *valueEqualityState {
+	state := newValueEqualityStateWithListCallbackCommit(left, right, false)
+	state.deferTableEOFCleanupRetry = true
+	return state
 }
 
 // tableReadError keeps transient table cursor failures resumable while making
