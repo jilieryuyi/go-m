@@ -1,3 +1,9 @@
+## 2026-12-25 continuation — repeated failures still use pre-fix test/source snapshots
+
+- User's latest report still names `TestStreamJoinRetainsConstructedOutputAcrossPrePublishCancellation` and expects the old fixed Distinct balance `164 + 72`. Neither matches current GitHub `main`: the existing publish retry test now contains `TestStreamJoinDoesNotForceLazyOutputFieldsBeforePublication`, and the reservation assertion reads `iterator.resourceReservation.Bytes()` after the second admission before adding the escaped output charge.
+- Re-read current `runtime/table_combine.go`: `Close` calls `closeTableIteratorOnceAttempt`, recomputes `aggregateTableIteratorClosedResult`, then passes the result to `cacheTableIteratorResult`; successful retry clears `closedResultErr`. Existing lifecycle test still exercises pending child → closed Next replay → successful explicit Close retry.
+- The three reported diagnostics are therefore not fresh evidence against current main. The repeated old Combine diagnostic is consistent with running an older local checkout, but local HEAD/worktree state has not been supplied, so synchronization is not yet proven.
+- Latest GitHub main HEAD at this check: `55466d0f3fa8fe75488edd9abeff9791dd34458b`. No further runtime patch was made. Go tests/gofmt not run; CI ignored.
 ## 2026-12-25 — user-reported Join/Combine test failures
 
 - User supplied three current test failures. Re-read the relevant main source/tests before editing; current base before fixes was 930d9acb0528b01813a8473f9d7e74cad1c1e96b.
