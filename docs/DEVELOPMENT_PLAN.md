@@ -1,3 +1,11 @@
+### P10-3366 — Propagate retry checkpoints through fused Distinct iterators (2026-12-26)
+
+- [x] Audit `tableIteratorHasRetryableNextError` and identify that `filterProjectDistinctTableIterator` and `filterThenProjectDistinctTableIterator` retained pending-row checkpoints but did not expose them through the retryability interface.
+- [x] Implement `tableIteratorNextErrorIsRetryable` on both fused iterators, including pending source-row ownership, projected/predicate checkpoints, nested equality state, and retryable child state.
+- [x] Add a grouped regression to the existing `runtime/table_iterator_test.go` verifying each fusion order is recognized as retryable by an outer `validatingTableIterator`; no new test file.
+- [ ] Run gofmt, the focused regression, adjacent iterator retry tests, and `go test ./... -json -timeout=300s` locally; ignore CI.
+- Status: 3/4 checkpoints complete (75%); source and regression commits are on `main`; local Go verification pending.
+
 ### P10-3363 — Propagate owned-row lifecycle through Project→Distinct fusion (2026-12-26)
 
 - [x] Initial static investigation and attempted ownership propagation in `projectDistinctTableIterator` (not the active Filter→Project→Distinct fused path in the reported regression).
