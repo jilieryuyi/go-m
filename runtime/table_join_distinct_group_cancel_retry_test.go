@@ -104,7 +104,7 @@ func joinDistinctGroupReservationSnapshot(iterator TableRowIterator, owner *Eval
 			addWorkingSet("transform", it.workingSet)
 			visit(it.inner)
 		case *distinctTableIterator:
-			entries = append(entries, fmt.Sprintf("distinct-standalone(closed=%t, child=%T, pending-row=%t)", it.closed, it.inner, it.hasPendingRow))
+			entries = append(entries, fmt.Sprintf("distinct-standalone(closed=%t, child=%T, pending-row=%t, pending-source-row=%t, published-source-row=%t, pending-keep=%t)", it.closed, it.inner, it.hasPendingRow, it.pendingSourceRowOwned, it.publishedRowOwned, it.hasPendingKeep))
 			add("distinct-standalone", "index-fallback", it.resourceReservation)
 			visitEquality("distinct-standalone", it.pendingEquality)
 			addCallbacks("distinct-standalone", it.callbackArgumentReservations)
