@@ -1,3 +1,14 @@
+## 2026-12-26 continuation — Project→Filter owned source-row refund
+
+- User reported 257 full-suite failures; the three retained failures were `TestLazyProjectionThenFilterUsesCombinedPipeline`, `TestTableIterateWithStatsCapturesOperatorCounters`, and `TestFusedProjectFilterAttributesCountersToEachLogicalNode`, each failing with `previous owned table row reservation was not released`.
+- Root cause in `projectFilterTableIterator.Next`: it already acquired the source through `invokeTableIteratorNextOwned` and tracked `pendingSourceRowOwned`, but after completing projection and predicate evaluation it cleared the pending row and either published or skipped it without calling `releaseOwnedTableIteratorRow(it.inner)`. The next source acquisition therefore hit the validating iterator's guard while its previous `publishedRowReservation` remained set.
+- Fixed the publication/skip boundary: after the predicate decision and before clearing retry state, release the owned source row. If release fails, return the contextual error without clearing the pending row or decision, allowing the next Next to retry the refund without replaying projection/predicates. Successful child Close clears the ownership marker only after detach; cleanup-state and retryable-next probes include the marker.
+- Production commits: `e42aad0bbd5e0f4c378639b4304fcfd901027695` (release at decision boundary), `86139b4f95a7e83fb79721a2af14952137138efc` (retryable-state propagation).
+- Existing same-module regressions in `runtime/table_projection_lazy_test.go` and `runtime/table_stats_test.go` exercise multiple rejected/accepted rows through this fused path; no additional test file was created.
+- Static re-fetch confirms the release now occurs before pending state is cleared, the retryable probe includes `pendingSourceRowOwned`, and Close retains the marker while the child remains attached.
+- P10-3354 advanced to 4/5 checkpoints (80%); exact-main Go execution remains outstanding.
+- No local gofmt, compilation, or tests were run in this GitHub-only session. CI ignored; no pass claimed.
+
 ## 2026-12-26 continuation — regression coverage for Filter Close ownership markers
 
 - Extended the existing `TestFilterIteratorRetainsValidatingChildWithPendingReservationCleanup` in `runtime/table_iterator_test.go` to exercise both ordinary `filterTableIterator` and `fusedFilterTableIterator`; no new test file.
