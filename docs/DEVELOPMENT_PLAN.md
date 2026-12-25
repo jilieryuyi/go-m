@@ -1,3 +1,13 @@
+### P10-3328 — Join EOF Probe Close 失败后的显式重试（2026-12-25）
+
+- [x] 在既有 `runtime/table_join_stream_test.go` 加入可报告 pending cleanup 的 EOF probe iterator。
+- [x] 验证 EOF 自动 Close 失败以 `joinCleanupOnlyError` 返回，不升级为业务 terminal error。
+- [x] 验证后续显式 Close 重试成功，释放 probe 所有权并清除 pending 状态。
+- [x] 验证恢复后的重复 Close 不再次调用已完成的子迭代器，Next 返回干净 EOF。
+- [ ] 执行本专项及 Join EOF/Close 邻近回归。
+- [ ] 执行 Runtime/全仓 Go 测试并检查 gofmt。
+- Status: 4/6 checkpoints complete (67%); 回归测试已提交，Go 执行/gofmt 未验证。
+
 ### P10-3327 — Join 清理重试保留原始终止错误（2026-12-25）
 
 - [x] 为 Join 构造原始 terminal error 与可重试的 Build Snapshot refund failure。
