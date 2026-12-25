@@ -5456,3 +5456,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Corrected `TestTransformColumnsIteratorPropagatesWorkingSetReleaseFailure`: the direct inner iterator releases its temporary 256-byte RecordValue staging token before return; the validating wrapper, not this raw inner iterator, owns normalized public-row charging. The test now asserts no temporary balance remains instead of refunding an already-released token.
 - No production code changed. No local Go toolchain execution available in this GitHub editing session; focused tests, adjacent tests, and full local suite remain unverified. CI ignored.
 - P10-3477: 4/6 (66.7%); test-contract corrections committed, verification pending.
+
+
+## 2026-12-26 — P10-3478 logger compile fix
+
+- The reported `missing return` is confirmed: `logJoinDistinctGroupReservations` has named return values `(balanceTotal, reachableTotal, untrackedTotal int64)` but the function ended after logging without an explicit or naked return.
+- Added `return balanceTotal, reachableTotal, untrackedTotal` to the helper. This is a test-only compile fix; no production behavior changed.
+- No local Go compiler/toolchain execution available in this GitHub editing session. `gofmt`, focused tests, and full local suite are not claimed as run. CI ignored.
+- P10-3478: 2/4 (50%); source fix committed, verification pending.
