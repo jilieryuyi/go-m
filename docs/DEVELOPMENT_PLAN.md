@@ -1381,3 +1381,13 @@
 - [ ] 定向验证两个 probe Close 计数回归及 RightTail 恢复。
 - [ ] 核对 32/96 字节输出预算断言与实际公开输出形态，并执行 Runtime/全仓测试；CI 忽略。
 - 状态：2/5（40%）；Go 验证待执行。
+
+#### P10-3513 — Cancel 恢复后的 StreamJoin probe EOF Close 重试失败归因（2026-12-26）
+
+- [x] 以用户最近报告的失败用例 `TestStreamJoinRetriesPendingProbeCloseAfterCancellationRecovery` 为入口，重新读取当前 `main` 的 `runtime/table_join_cancel_close_retry_test.go`、`runtime/table_join_stream.go` 与 `runtime/table_iterator.go`；沿用现有 Join lifecycle 测试文件，不新建测试文件。
+- [x] 核对测试 fixture：`p8211CancelProbeIterator.Close` 首次返回注入错误；仅当 `pendingClose=true` 时，第二次 Close 成功；`tableIteratorCleanupPending` 仅在首次失败后报告 pending。
+- [x] 静态追踪取消恢复状态：取消时 probe row 由 validating iterator 保留；健康重试发布同一行；下一次 demand 才读取 EOF；EOF Close 失败被包装为 `joinCleanupOnlyError`，Join 将 `leftDone` 和 `pendingChildErr` 固化。
+- [x] 核对后续 demand 的重试入口：Join 在输出循环前重试仍附着的 probe child；成功后清除 `pendingChildErr`，不再次读取 probe、不重开 factory，随后继续右侧尾部或稳定 EOF。外层 validating wrapper 对 cleanup-only 错误保留 child ownership，避免同一调用重复 Close。
+- [ ] 根据本地完整失败断言和精确 checkout HEAD，确认失败发生在首次 EOF 错误传播、第二次 Close 重试、还是外层 validating wrapper 的错误/EOF 分类；目前只有失败用例名称，不能据此安全修改生产状态机。
+- [ ] 在精确同步的本地 main checkout 执行该用例、`TestStreamFullOuterJoinResumesRightTailAfterPendingProbeCloseRetry`、同文件取消/Close retry 用例及 Runtime 全量测试；再执行 `go test ./... -json -timeout=300s`。只采信本地结果，忽略 CI。
+- 状态：4/6（66.7%）。当前 main 的 fixture、Join EOF 重试入口及 validating cleanup-only 传播已完成静态复核；未运行 gofmt 或 Go 测试，未声称通过。下一步需要本地完整失败断言做精确归因。
