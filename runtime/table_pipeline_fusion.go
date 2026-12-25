@@ -5,6 +5,79 @@ import (
 	"time"
 )
 
+// deferredTableIterator postpones opening a lazy Table until the first Next.
+// Closing an iterator that has never been advanced therefore never invokes
+// the source factory. Owned-row publication is forwarded to the opened child.
+type deferredTableIterator struct {
+	table           *Table
+	inner           TableRowIterator
+	closed          bool
+	closeErr        error
+	pendingChildErr error
+	closedResultErr error
+}
+
+func (it *deferredTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, false)
+}
+
+func (it *deferredTableIterator) nextOwned(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, true)
+}
+
+func (it *deferredTableIterator) next(context *EvaluationContext, owned bool) (Value, bool, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if it.closed {
+		err, _ := tableIteratorClosedNextResult(context, true, nil, it.closeErr, it.pendingChildErr, nil, &it.closedResultErr)
+		return Value{}, false, err
+	}
+	if it.inner == nil {
+		if it.table == nil {
+			return Value{}, false, nil
+		}
+		inner, err := it.table.Iterate()
+		if err != nil {
+			return Value{}, false, err
+		}
+		it.inner = inner
+		it.table = nil
+	}
+	if owned {
+		return invokeTableIteratorNextOwned(it.inner, context)
+	}
+	return invokeTableIteratorNext(it.inner, context)
+}
+
+func (it *deferredTableIterator) releasePublishedRowReservation() error {
+	if it == nil || it.inner == nil {
+		return nil
+	}
+	return releaseOwnedTableIteratorRow(it.inner)
+}
+
+func (it *deferredTableIterator) releaseTransientCaches() error {
+	if it == nil || it.inner == nil {
+		return nil
+	}
+	return releaseTableIteratorTransientCaches(it.inner)
+}
+
+func (it *deferredTableIterator) tableIteratorCleanupPending() bool {
+	return it != nil && it.inner != nil
+}
+
+func (it *deferredTableIterator) Close() error {
+	if !it.closed {
+		it.closed = true
+		it.table = nil
+	}
+	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, nil)
+	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
+}
+
 // filterProjectDistinctTableIterator fuses Project -> Filter -> Distinct.
 // Pending state keeps the current row and stage position across transient errors.
 type filterProjectDistinctTableIterator struct {
