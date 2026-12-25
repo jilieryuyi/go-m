@@ -158,6 +158,49 @@ func TestStreamJoinDeferredCompositeKeyReplaysAcrossCandidates(t *testing.T) {
 	}
 }
 
+func TestStreamJoinDeferredProbeReplaySurvivesPreviouslyForcedFieldThunk(t *testing.T) {
+	fieldCalls := 0
+	left := lazyRecordValue([]LazyRecordField{{
+		Name: "key",
+		Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			fieldCalls++
+			return lazyListValue([]*Thunk{NewThunk(func(*EvaluationContext) (Value, error) {
+				return NumberFromInt64(1), nil
+			})}), nil
+		}),
+	}})
+	// Hash/key preparation elsewhere may already have forced the source thunk.
+	// Candidate-local replay must still be able to invoke its original producer.
+	if _, found, err := left.FieldWithContext("key", NewEvaluationContext()); err != nil || !found {
+		t.Fatalf("prime lazy probe field = (found=%t, err=%v)", found, err)
+	}
+	candidateOne := mustRecord(t, RecordField{
+		Name: "other", Value: ListValue(NumberFromInt64(2)),
+	})
+	candidateTwo := mustRecord(t, RecordField{
+		Name: "other", Value: ListValue(NumberFromInt64(1)),
+	})
+	iterator := &streamJoinIterator{
+		currentLeft: left,
+		leftKeys: []string{"key"},
+		rightKeys: []string{"other"},
+		fallbackRows: []int{0, 1},
+		fallbackLeftKeyValues: make([]Value, 1),
+		fallbackLeftKeyValueReady: make([]bool, 1),
+	}
+	if equal, err := iterator.compareFallbackCandidate(candidateOne, NewEvaluationContext()); err != nil || equal {
+		t.Fatalf("first candidate = (%t, %v), want non-match", equal, err)
+	}
+	iterator.candidateIndex = 1
+	iterator.resetPendingEquality()
+	if equal, err := iterator.compareFallbackCandidate(candidateTwo, NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("second candidate = (%t, %v), want match", equal, err)
+	}
+	if fieldCalls != 3 {
+		t.Fatalf("probe field evaluator calls = %d, want initial force plus two candidate replays (3)", fieldCalls)
+	}
+}
+
 func TestStreamJoinCompositeKeyCacheReusesValuesAcrossCandidates(t *testing.T) {
 	leftFirstCalls := 0
 	left := lazyRecordValue([]LazyRecordField{
