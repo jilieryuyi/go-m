@@ -3253,3 +3253,14 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - Local gofmt and Go tests were not executable through the GitHub editing interface. Focused/runtime/full test results remain unverified; CI ignored.
 - P10-3321: 3/4 (75%). Whole-project estimate remains 43–53% (central estimate 48%, low confidence); this targeted regression adds confidence but does not materially change overall feature coverage.
 
+
+## 2026-12-25 — P10-3322 StreamJoin / NestedJoin failure triage
+
+- Reconciled two reported diagnostics against current implementation contracts and corrected the tests rather than changing correct runtime behavior:
+  - StreamJoin terminal tail exhaustion closes the iterator and resets its cursor; assert released snapshot/match state, not the post-Close cursor value.
+  - NestedJoin's nested right table retains the original right schema for LeftOuter/FullOuter; empty nested tables do not imply nullable fields in nested rows.
+- Existing test files reused; no new test files or production changes.
+- Commits: `2b2a8977dd907eef490f185f30dfe5bd9b68aece`, `fff507aa0642369f511f22208a0e71142dcdb2bf`.
+- Focused Go tests, Runtime and full-suite tests remain unrun in this environment; CI ignored.
+- P10-3322: 3/4 (75%). Whole-project estimate remains 43–53% (central estimate 48%, low confidence); this is test-contract correction, not new feature completion.
+
