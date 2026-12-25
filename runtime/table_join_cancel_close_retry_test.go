@@ -107,6 +107,7 @@ type p8211CancelProbeIterator struct {
 	cancel     context.CancelFunc
 	nextCalls  int
 	closeCalls int
+	closeErr   error
 }
 
 func (it *p8211CancelProbeIterator) Next(*EvaluationContext) (Value, bool, error) {
