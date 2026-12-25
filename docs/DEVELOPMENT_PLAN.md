@@ -1,3 +1,13 @@
+### P10-3331 — Join Hash Index 多次 admission 失败后的跨上下文所有权转移（2026-12-25）
+
+- [x] 在既有 `runtime/table_join_reservation_test.go` 增加多次失败重试用例，强制执行 Hash + RightOuter 路径。
+- [x] 验证第一次 100-byte context 无法容纳 index 时仅保留 88-byte build snapshot。
+- [x] 验证第二个 100-byte context 重试仍失败时，snapshot owner 从第一个上下文转移，旧上下文归零且新上下文仍只保留 88 bytes。
+- [x] 验证第三个充足上下文成功构建并输出最后一条 RightOuter tail row，前一上下文归零，最终仅保留 72-byte escaped output。
+- [ ] 执行新专项及 Join reservation 邻近回归测试。
+- [ ] 执行 Runtime/全仓 Go 测试并检查 gofmt。
+- Status: 4/6 checkpoints complete (67%); 仅增加既有测试文件，无生产代码改动；Go 执行/gofmt 未验证。
+
 ### P10-3330 — Join Reservation 回归用例输入与生命周期断言校正（2026-12-25）
 
 - [x] Distinct + Inner Join fixture 补齐第二个匹配 build key，使第二个 distinct row 的预期与 Join 输入一致。
