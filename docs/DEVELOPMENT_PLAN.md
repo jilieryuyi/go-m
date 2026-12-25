@@ -9096,6 +9096,7 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [x] Transfer retained comparer callback reservations together with Distinct state when a retry uses a new `EvaluationContext`.
 - [x] Transfer ordinary and fused Filter callback reservations, including a not-yet-entered pending callback tuple, to the current context before resuming Next.
 - [x] Include nested comparer and fused Filter callback reservations in cleanup-pending diagnostics.
+- [x] Preserve Distinct/projected-Distinct retry checkpoints when a caller arrives with a pre-canceled context after a comparer failure; keep recovered panics terminal.
 - [ ] Run `TestJoinFilterProjectDistinctRetriesTransientComparerFailure`, `TestJoinFilterProjectDistinctCloseRefundsBudgetAfterComparerFailure`, and `TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs`.
 - [ ] Run comparer budget tests, Filter handoff/retry tests, fused Distinct budget matrices, adjacent cleanup tests, and full `go test ./...` locally. Ignore CI results.
-- Status: 6/8 checkpoints complete (75%). Code and plan updates are committed to `main`; local Go test verification remains pending.
+- Status: 7/9 checkpoints complete (78%). Code and plan updates are committed to `main`; local Go test verification remains pending.
