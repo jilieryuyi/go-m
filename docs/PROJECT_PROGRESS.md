@@ -3573,3 +3573,11 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - Rechecked the suspected 384-byte callback charge. The scoped helper pairs one `Value` slot reservation with one aggregate refund; host/native invocation does not double-charge that slot.
 - Found an existing test contract that explicitly expects fused callback tuple charges to remain retained after iterator Close (`TestFusedDistinctBudgetTransferFailureAndCleanupMatrix`). This conflicts with treating every fused predicate tuple as temporary. The new Join→Filter→Project→Distinct EOF/Close tests expect zero total context bytes, so ownership semantics need to be reconciled before any further refund logic is changed.
 - The 384-byte symptom is not yet proven to be the same charge as the retained callback tuple. No production code changed in this checkpoint. Next: compare local HEAD and run both test groups on the same checkout, then instrument byte deltas in existing tests.
+
+
+## 2026-12-26 — restore fused Predicate retained-budget accounting
+
+- Fixed the fallback retry budget regression by restoring retained callback tuple accounting for both fused pipeline orders. The prior scoped refund reduced charged bytes below the test's designed failure threshold, causing the third row / first fallback insertion to succeed unexpectedly.
+- Removed the now-unused scoped fused-callback helper. Other scoped callback paths were not changed.
+- Commits: `468e6ec2`, `e4175294`. Remote source reread and local Go tests/gofmt remain pending; no test pass claimed.
+- Follow-up: resolve the earlier 384-byte EOF/Close diagnostics while preserving the established retained-callback contract.
