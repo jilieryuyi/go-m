@@ -1,3 +1,12 @@
+## 2026-12-26 continuation — RightOuter lazy tail publication
+
+- Continued the StreamJoin lifecycle audit after P10-3344. Inspected the unmatched right-tail path: after probe EOF, `Next` emits unmatched build rows through `joinRecordWithNullLeftWithCancellationDeferral`; lazy build-row thunks should be preserved until explicit field demand.
+- Added `TestStreamJoinRightOuterTailPreservesLazyBuildFields` to the existing `runtime/table_join_stream_test.go`. It verifies that right-tail publication does not force the payload thunk, the null-extended left field remains available as null, explicit payload demand evaluates once, and the probe source is observed only through one EOF pull.
+- Updated stale comments in `runtime/table_join_stream.go` to describe the actual cancellation-before-publication boundary rather than implying that lazy payload fields are forced during row construction.
+- No new test file. Commits: `369469832d2e4b47ec5833f41772d800d5ee651c` (source comments), `c1816de234f035f7a8d507a4cc4a8ec787a21fc0` (test).
+- P10-3345: 3/4 checkpoints (75%); focused RightOuter/FullOuter and lazy-output tests not executed because this GitHub-only session has no local Go worktree/toolchain. CI remains ignored.
+- No production behavior change.
+
 ## 2026-12-26 continuation — StreamJoin lazy output contract test corrections
 
 - User supplied three failures from `go test ./...`: two tests expected a transient payload-field error directly from `Next`, and one expected a payload callback to cancel the host context during output construction.
