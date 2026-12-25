@@ -522,3 +522,5 @@
 - [ ] Run the three deferred composite-key regressions and adjacent nested-table equality cleanup tests.
 - [ ] Run Runtime and full `go test ./... -json -timeout=300s`; Go execution remains unavailable in this GitHub-only environment. Ignore CI.
 - Status: 3/5 checkpoints complete (60%); source committed, runtime verification pending.
+
+- [x] Scope this deferred-EOF policy to the dedicated `newJoinFallbackValueEqualityState` constructor. Ordinary `valueEqualityState` keeps its existing eager EOF cleanup/retry behavior, preserving the standalone Equality lifecycle contract. Commits: `55f81db4c7bf3e6e140145f88c935a61eea85890`, `ba6fb453d658668dbae92489b729db59517338c3`.
