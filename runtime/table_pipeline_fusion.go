@@ -108,8 +108,8 @@ type filterProjectDistinctTableIterator struct {
 	pendingProjectionFields []RecordField
 	projectionCursor        int
 	predicateCursor         int
-	pendingKeep             bool
-	hasPendingKeep          bool
+	pendingKeep                  bool
+	hasPendingKeep               bool
 	callbackArgumentReservations []*retainedByteReservation
 }
 
