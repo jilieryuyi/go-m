@@ -1217,6 +1217,54 @@ func (v Value) FieldWithContext(name string, context *EvaluationContext) (Value,
 	return v.fieldWithContext(name, context, false)
 }
 
+// fieldWithFreshThunkContext forces one lazy record field through a fresh
+// thunk memoization cell. The original record/thunk is left untouched. Join
+// uses this only after classifying a key as candidate-local deferred work.
+func (v Value) fieldWithFreshThunkContext(name string, context *EvaluationContext) (Value, bool, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
+	if v.kind == KindEmbeddedDocument {
+		if v.embeddedDocument == nil || v.embeddedDocument.document == nil {
+			return Value{}, false, ErrInvalidEmbeddedDocument
+		}
+		return v.embeddedDocument.document.exports.fieldWithFreshThunkContext(name, context)
+	}
+	if v.kind != KindRecord || v.lazyFields == nil {
+		return v.FieldWithContext(name, context)
+	}
+	if index, exists := v.lazyRecordIndex[name]; exists {
+		field := v.lazyFields[index]
+		var value Value
+		var err error
+		if context.postCancellationDeferred() {
+			value, err = field.Thunk.ForceFreshWithCallbackCompletion(context)
+		} else {
+			value, err = field.Thunk.ForceFresh(context)
+		}
+		return value, true, err
+	}
+	if v.lazyRecordIndex == nil {
+		for _, field := range v.lazyFields {
+			if field.Name != name {
+				continue
+			}
+			var value Value
+			var err error
+			if context.postCancellationDeferred() {
+				value, err = field.Thunk.ForceFreshWithCallbackCompletion(context)
+			} else {
+				value, err = field.Thunk.ForceFresh(context)
+			}
+			return value, true, err
+		}
+	}
+	return Value{}, false, nil
+}
+
 // fieldWithContextCommitCallbackResult is used by resumable iterators that
 // retain a successfully evaluated field before returning post-callback cancel.
 func (v Value) fieldWithContextCommitCallbackResult(name string, context *EvaluationContext) (Value, bool, error) {
