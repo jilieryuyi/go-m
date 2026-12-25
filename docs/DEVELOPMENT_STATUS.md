@@ -5302,3 +5302,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Added `TestTransferRetainedReservationsTraversesGroupIterators` in the existing reservation lifecycle test file. The regression checks that Group-owned and nested callback reservations migrate to the destination together and release to zero.
 - Commits: `cf38af5c02f67bbfad8e600a27f313956c411249`, `952e377a5ac7bda5542942ae084d58bd8c906c83`.
 - No Go tests, gofmt, race, or vet executed; no pass claimed. CI ignored. P10-3412: 5/7 (71.4%), pending targeted and full-suite execution.
+
+
+## 2026-12-26 continuation — Local Group nested equality reservation
+
+- Extended the Local Group subtree walker to include `candidateEquality.pendingReservation`. The active/lookahead Group token alone did not cover the independently owned reservation held by an in-progress nested key comparison.
+- Added a focused regression in the existing reservation lifecycle test file; no new test file.
+- Commits: `a1b837ae4b547ad1a4df19ae460251d2e1bf075f`, `475a8611e734592750fdaa2acd27578a7d60eb70`.
+- Go tests, gofmt, race, and vet remain unrun; no pass claimed. CI ignored. P10-3413: 4/6 (66.7%), pending verification.
