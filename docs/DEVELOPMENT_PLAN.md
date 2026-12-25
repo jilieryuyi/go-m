@@ -1464,3 +1464,14 @@
 - [ ] 在精确 main checkout 执行该用例及相邻 final-right-tail/refund/Close retry 测试；若复现，按实际失败断言继续追踪，不放宽预算不变量。
 - [ ] 执行 Join Close/refund 相关定向测试、Runtime 全量及 `go test ./... -json -timeout=300s`；只记录本地结果，CI 忽略。
 - 状态：6/8（75%）。远程 main 的测试契约、尾行提交与 Close 重试路径已完成静态交叉验证；未取得本地 HEAD/测试日志，未声称测试通过。
+
+
+#### P10-3521 — Join EOF child-close retry marker 与 RightTail fault injection 修复（2026-12-26）
+
+- [x] 根据本轮三个失败用例拆分问题：MatchTracking 用例在单一 16-byte token 下调用 owner `releaseBytes(16)`，并未建立“前一 reservation 退款成功、后一 reservation 退款失败”的真实场景；同一文件已有 P10-3501 双 reservation 模式可复用。
+- [x] 修正 `TestStreamJoinRetriesMatchTrackingRefundAfterRightTailPublication`：先分别 reserve 16-byte build snapshot 与 match bitmap，将 snapshot token 交给 Join，再扣减 owner 的 16-byte 聚合余额。尾行提交先成功退 snapshot，再按预期失败退 match bitmap；保留原文件，不新增测试文件。
+- [x] 定位两个 EOF/FullOuter 用例的共同根因：外层 `validatingTableIterator` 在收到 child cleanup-only Next error 时设置 `skipChildCloseOnce/pendingChildErr`；下一次 child Next 已成功完成内部 Close retry，但外层成功路径未清理已解决的延迟标记，导致 `finish(nil)` 仍聚合旧 Close 错误。
+- [x] 修复 `validatingTableIterator.next` 成功边界：若本轮成功后 `hasTableIteratorCloseAttempted(inner)` 已为 false，清除已解决的 `skipChildCloseOnce` 和 `pendingChildErr`，再处理 EOF 或发布恢复的 RightTail 行；未改变仍 pending 的子级所有权。
+- [ ] 在用户本地同步最新 main 后运行三个失败用例，确认 EOF retry 返回 clean EOF，FullOuter 在 Close retry 后恢复 RightTail，match reservation fault injection 在预期阶段失败。
+- [ ] 运行相邻 EOF probe close retry、right/full outer tail、reservation refund 定向测试；随后运行 Runtime 与 `go test ./... -json -timeout=300s`。仅采信本地结果，忽略 CI。
+- 状态：4/6（66.7%）。两个源码/测试修复已提交 main；尚未获得本地 Go 测试结果，不声称通过。
