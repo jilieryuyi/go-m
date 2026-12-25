@@ -14,6 +14,35 @@ func (c *equalityIdentityCallable) Call(arguments []Value) Value {
 	return NullValue()
 }
 
+// Structural equality is a traversal over existing values. It must not
+// charge a second persistent generator memoization cache to the caller's
+// EvaluationContext; the owning operator accounts for its retained row.
+func TestValueEqualityDynamicListTraversalDoesNotChargeGeneratorCache(t *testing.T) {
+	leftCalls, rightCalls := 0, 0
+	makeList := func(calls *int) Value {
+		generator := &listGeneratorData{}
+		generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+			*calls++
+			if index > 0 {
+				return Value{}, false, nil
+			}
+			return NumberFromInt64(7), true, nil
+		}
+		return Value{kind: KindList, listGenerator: generator}
+	}
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+	state := newValueEqualityState(makeList(&leftCalls), makeList(&rightCalls))
+	if equal, err := state.Next(ctx); err != nil || !equal {
+		t.Fatalf("equality Next = (%t, %v), want equal", equal, err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("equality traversal retained %d generator-cache bytes, want 0", got)
+	}
+	if leftCalls != 2 || rightCalls != 2 {
+		t.Fatalf("generator calls left=%d right=%d, want one item and one EOF read each", leftCalls, rightCalls)
+	}
+}
+
 func TestValueEqualityComparesTypeValuesStructurally(t *testing.T) {
 	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
 	left := TypeValue(semantic.Type{
