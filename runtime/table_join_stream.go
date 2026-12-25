@@ -1010,9 +1010,9 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 					}
 					continue
 				}
-				// Construct the output before committing the candidate cursor.
-				// Lazy record fields can fail transiently while being forced; on
-				// retry the same candidate must still be available for emission.
+				// Construct the output before committing the candidate cursor. If
+				// construction completes but the caller is canceled before publication,
+				// retain the row and retry this same candidate on the next live turn.
 				if it.kind != JoinKindLeftAnti && it.kind != JoinKindRightAnti && it.kind != JoinKindLeftSemi && it.kind != JoinKindRightSemi {
 					if rowErr := it.reserveOutput(ctx, it.outputFieldCount()); rowErr != nil {
 						return Value{}, false, rowErr
@@ -1025,8 +1025,8 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 						it.pendingOutput = row
 						it.hasPendingOutput = true
 					}
-					// A lazy field may cancel the consumer while constructing the
-					// record. Retain it so a healthy retry does not force fields again.
+					// Keep a completed output row pending until the cancellation
+					// checkpoint passes; a healthy retry can publish it unchanged.
 					if err := ctx.HostContext().Err(); err != nil {
 						return Value{}, false, err
 					}
