@@ -1152,6 +1152,11 @@ func tableIteratorStableTerminalError(iterator TableRowIterator) error {
 			return childErr
 		}
 		return it.terminalErr
+	case *conditionTableIterator:
+		// Condition is a transparent operator wrapper for terminal diagnostics.
+		// Continue through it so an inner validating iterator remains the
+		// source of the stable read error rather than an opaque adapter.
+		return tableIteratorStableTerminalError(it.inner)
 	case *windowTableIterator:
 		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
 			return childErr
