@@ -9091,7 +9091,7 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 ### P10-3391 — Retry comparer callback failures and transfer all callback budget owners (2026-12-26)
 
 - [x] Reproduce the retry defect from the reported comparer case: plain host callback errors were not recognized by `isTransientEvaluationError`, so Distinct terminalized and replayed the first failure instead of invoking the comparer again.
-- [x] Mark Distinct comparer callback failures (including recovered panics) with a dedicated retry classification while preserving the original error for `errors.Is`.
+- [x] Mark returned Distinct comparer callback errors with a dedicated retry classification while preserving the original error for `errors.Is`; keep recovered panics terminal.
 - [x] Give each comparer invocation a two-`Value` `retainedByteReservation` owned by the Distinct iterator; retain the charge on callback error and refund it from `releaseState`/Close.
 - [x] Transfer retained comparer callback reservations together with Distinct state when a retry uses a new `EvaluationContext`.
 - [x] Transfer ordinary and fused Filter callback reservations, including a not-yet-entered pending callback tuple, to the current context before resuming Next.
