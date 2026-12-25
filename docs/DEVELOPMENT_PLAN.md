@@ -8906,3 +8906,13 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] Run the three focused EOF/explicit-Close/failed-Close regressions locally and inspect the newly exposed owner/token balances before changing production ownership logic.
 - [ ] If returned-row ownership remains after terminal cleanup, trace the exact wrapper that fails to release it; otherwise use the expanded ledger to identify the actual residual owner. Then run adjacent lifecycle tests.
 - Status: diagnostics updated; root owner still unproven; runtime verification pending (0/2 execution checkpoints).
+
+
+### P10-3376 — Reconcile repeated 384-byte report against current-main test revision (2026-12-26)
+
+- [x] Compare the newly supplied failure text with the exact current-main test source for the three named regressions.
+- [x] Confirm the supplied output omits both the `reservations=[label=before→after]` ledger and the `returned` owner field, while current `runtime/table_join_filter_project_distinct_retry_test.go` emits both.
+- [x] Confirm current `main` contains P10-3374's `returnedRowReservation` lifecycle and P10-3375's owner/snapshot diagnostics; the supplied run therefore cannot establish whether that source was compiled.
+- [ ] Synchronize the local checkout to current `main` HEAD `58d35c9e1541c7311c70a199ae7964df03840592` and rerun the three exact tests with `-count=1`; capture the complete failure line including `returned=` and `reservations=`.
+- [ ] If the current-main run still reports a non-zero context balance, use the returned-row token snapshot to identify its exact wrapper and repair only that ownership boundary; then run adjacent iterator lifecycle tests and the full local Go suite.
+- Status: source-version mismatch confirmed from diagnostic-format evidence; no new production change. 3/5 checkpoints complete (60%); current-main runtime verification pending. CI ignored.
