@@ -834,9 +834,12 @@
 - [x] Consume the latest local output: both CountRows calls report `delta=0`, ruling out nested row consumption as the source of the residual.
 - [x] Compare callback completion with the final owner ledger: after the CountRows observer, the context gains a further 192 bytes before the first output row is returned in both fixtures.
 - [x] Add a synchronized, opt-in per-iterator Next budget observer and enable it in the three composed Close regressions; it reports iterator concrete type, owned/public path, and before/after byte balance.
-- [ ] Use the per-iterator deltas to identify the exact stage that contributes the remaining untracked bytes; do not broaden Close refunds or reset the context ledger.
-- [ ] Run the three focused Close regressions, the Group retry-budget regression, and local `go test ./...`; ignore CI.
-- Status: 10/13 checkpoints complete (76.9%). CountRows is ruled out (zero delta); the residual is still 384 bytes. The next local run will attribute the additional charges to concrete iterator Next boundaries.
+- [x] Attribute the new cross-context failures to the root validating iterator: its schema-index reservation was deliberately excluded from subtree transfers, while public output-row reservations were detached and could neither transfer nor be refunded by Close.
+- [x] Change public iterator rows to remain iterator-owned until the next advance or Close; a failed row refund remains attached for retry.
+- [x] Include the root validator schema-index reservation in transactional context handoff so the previous context is not left charged after a successful resume.
+- [ ] Consume the next local run to verify the three context-handoff regressions and inspect per-iterator deltas for the original 384-byte Close residual.
+- [ ] Run the focused Close regressions, Group retry-budget regression, and local `go test ./...`; ignore CI.
+- Status: 13/15 checkpoints complete (86.7%). The 112/240-byte transfer failures have a concrete ownership fix committed; the original 384-byte composed Close residual remains separately under investigation.
 
 #### P10-3467 investigation update — 2026-12-26
 
@@ -848,5 +851,7 @@
 - [x] Add a CountRows callback-boundary observer to the existing shared test helper and enable it in the composed Close regressions.
 - [x] Confirm from the supplied run that nested CountRows changes the owner byte balance by zero.
 - [x] Add synchronized per-iterator Next budget tracing to identify which operator boundary adds bytes after the aggregation callback.
-- [ ] Attribute and fix the exact charge owner from the next focused local run.
-- Status: 4/5 investigation checkpoints complete. CountRows and the Group callback tuple are ruled out as the 384-byte Close residual source; per-iterator tracing is ready for attribution.
+- [x] Attribute the context-handoff residual to the root validating iterator's intentionally untransferred schema index and detached public output-row reservation.
+- [x] Keep the public output-row reservation attached until the next advance or Close, and transfer the root schema-index token with the resumed iterator.
+- [ ] Verify the transfer regression fixes and continue using per-iterator tracing to attribute the independent 384-byte Close residual.
+- Status: 5/6 investigation checkpoints complete. The newly supplied 112/240-byte transfer failures are addressed in code; the separate 384-byte composed Close residual remains unproven.
