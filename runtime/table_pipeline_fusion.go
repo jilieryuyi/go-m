@@ -369,6 +369,12 @@ type filterThenProjectDistinctTableIterator struct {
 	hasPendingKeep          bool
 }
 
+// tableRowsAlreadyNormalized reports that this fused iterator emits complete
+// records assembled only from fields of its already schema-validated input.
+// The projection is a subset/reordering of that input schema, so the outer
+// Table.Iterate validator must not normalize and charge the same row again.
+func (it *filterThenProjectDistinctTableIterator) tableRowsAlreadyNormalized() {}
+
 func (it *filterThenProjectDistinctTableIterator) addOperator(name string, delta TableOperatorStats) {
 	if it.stats != nil {
 		it.stats.addOperatorAtNode(name, it.nodeIDs[name], delta)
