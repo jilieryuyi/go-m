@@ -2862,11 +2862,12 @@ func (t *Table) distinctLazy(keyColumns []string, comparer Value) (*Table, error
 			filtered := t.projectionSource
 			inner := &deferredTableIterator{table: filtered.filterSource}
 			return &filterThenProjectDistinctTableIterator{
-				inner:      inner,
-				predicates: append([]Value(nil), filtered.filterPredicates...),
-				indexes:    make([]int, len(filtered.filterPredicates)),
-				names:      append([]string(nil), projected.projectionNames...),
-				distinct:   distinctTableIterator{keyNames: keys, comparer: comparer, seen: make(map[string]struct{})},
+				inner:       inner,
+				predicates:  append([]Value(nil), filtered.filterPredicates...),
+				indexes:     make([]int, len(filtered.filterPredicates)),
+				names:       append([]string(nil), projected.projectionNames...),
+				outputNames: tableColumnNameList(projected.Columns()),
+				distinct:    distinctTableIterator{keyNames: keys, comparer: comparer, seen: make(map[string]struct{})},
 			}, nil
 		}
 		// Project -> Filter -> Distinct predicates observe projected rows.
@@ -3228,10 +3229,6 @@ type projectDistinctTableIterator struct {
 	closedResultErr  error
 	closedResultIgnoresContext bool
 }
-
-// tableRowsAlreadyNormalized reports that Project→Distinct emits a projection
-// of rows already validated by its deferred source table.
-func (it *projectDistinctTableIterator) tableRowsAlreadyNormalized() {}
 
 
 func (it *projectDistinctTableIterator) resetPending() {
