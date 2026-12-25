@@ -100,3 +100,13 @@
 - [ ] Synchronize the local checkout to current `main` and rerun both supplied regressions to determine whether the 272-failure report is from a stale worktree or an additional uncommitted local change.
 - [ ] Run adjacent Join transfer, final-tail cleanup, fused projection retry, and full `go test ./...`. Ignore CI.
 - Status: 4/6 checkpoints complete (66.7%). Added a targeted partial-handoff retry regression; execution and local/main reconciliation remain pending.
+
+
+### P10-3404 — Fix fused Distinct callback handoff and avoid idle Join owner migration (2026-12-26)
+
+- [x] Add fused `filterThenProjectDistinctTableIterator` and `filterProjectDistinctTableIterator` comparer callback reservation tokens to the retained-iterator ownership walker; these wrappers previously migrated the Distinct index/equality checkpoint but omitted the callback token slice.
+- [x] Restrict Join's post-initialization owner transfer to an actual in-flight probe checkpoint (`haveLeft`, `leftKeyPending`, `hasPendingOutput`, or pending equality). A clean boundary between emitted rows no longer migrates long-lived Join build/index reservations merely because a parent Distinct advances with another context.
+- [x] Compare the reported Group 88→152 assertion with current `runtime/table_join_group_streaming_handoff_test.go`: current test snapshots the actual published output balance and requires it remain unchanged after EOF/Close; the supplied fixed 152 expectation is not present in current `main`.
+- [ ] Run `TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs`, `TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts`, and adjacent Join retry tests on current main.
+- [ ] Run `TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts` and confirm the output baseline remains stable through EOF/Close; then run full `go test ./...`. Ignore CI.
+- Status: 3/5 checkpoints complete (60%). Two production ownership-path corrections committed; runtime execution remains pending.
