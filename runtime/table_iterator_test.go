@@ -10602,3 +10602,18 @@ func TestFusedDistinctIteratorsExposeRetryablePendingRows(t *testing.T) {
 		})
 	}
 }
+
+func TestDeferredTableIteratorPropagatesRetryableChildState(t *testing.T) {
+	child := &filterThenProjectDistinctTableIterator{hasPendingRow: true}
+	deferred := &deferredTableIterator{inner: child}
+	if !tableIteratorHasRetryableNextError(deferred) {
+		t.Fatal("deferred iterator did not expose its child's retry checkpoint")
+	}
+	outer := &validatingTableIterator{inner: deferred}
+	if !outer.tableIteratorNextErrorIsRetryable() {
+		t.Fatal("outer validating iterator did not preserve deferred child's retry checkpoint")
+	}
+	if err := outer.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+}
