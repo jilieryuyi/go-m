@@ -481,3 +481,5 @@
 
 - [x] Remove the cache-readiness prerequisite from deferred probe-key classification. The direct regression constructs a Join iterator without allocating the optional key-cache slices; classification must still inspect the freshly extracted field value and mark lazy List/Record producers for per-candidate replay. Commit: `0f64e3b15cf6de65e3c31bf3181704ddd906e851`.
 - [ ] Re-run the original deferred composite-key test and both EOF cleanup retry tests. The EOF handler currently retains both the typed cleanup-only check and explicit pending-child ownership guard; if the reported EOF failures reproduce on this exact revision, add a direct diagnostic trace/test around the first Close attempt and deferred return path before changing cleanup semantics again. Go tests/gofmt remain unavailable in this GitHub-only session; ignore CI.
+
+- [x] Correct the cleanup-retry regression assertions after changing its nested-table fixture to a factory-created cursor list; remove stale references to the former single cursor variable. Commit: `e42d5a9897b85ebb104187c2df58dc8686fb9f46`.
