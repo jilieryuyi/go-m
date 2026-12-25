@@ -3363,3 +3363,15 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - [ ] Reconcile the reported index-admission/72-byte ownership diagnostics against the exact current-main test sources and run their focused regressions.
 - [ ] Run Join runtime tests, full non-CI Go tests, and gofmt. CI ignored.
 - Status: production fix committed; tests and gofmt not executed. P10-3332: 3/6 (50%). Whole-project estimate unchanged at 43–53% (central estimate 48%, low confidence).
+
+
+## 2026-12-25 — P10-3333 fix Join reservation regression compile error
+
+- Corrected the reservation-owner assertion in the existing `runtime/table_join_reservation_test.go` regression. `Table.Iterate()` intentionally returns a `*validatingTableIterator`; the underlying `*streamJoinIterator` is reached through its `inner` field before inspecting build/index reservation owners.
+- No production behavior changed; no new test file.
+- Commit: `21a2ce5e957d453c25f4f36718117bafbbaf5c5f`.
+- [ ] Run the focused reservation tests to confirm compilation and behavior.
+- [ ] Run EOF cleanup retry tests and Join stream/reservation suites.
+- [ ] Continue investigating the reported index-admission error propagation and cross-context reservation ownership.
+- [ ] Run full non-CI Go tests and gofmt. CI ignored.
+- Status: compile-level test correction committed; tests and gofmt not executed. P10-3333: 1/5 (20%).
