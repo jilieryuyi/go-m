@@ -98,9 +98,9 @@ func invokeTableIteratorCallbackWithEntryPrecharged(function, argument Value, co
 
  
 // invokeTableIteratorCallbackWithEntryOwned retains the admitted argument
-// charge for the lifetime of a fused iterator. The owner refunds it on Close,
-// while keeping callback-budget accounting intact between publication and
-// cleanup, including when later Next calls use a different context.
+// charge for the lifetime of a stateful lazy filter iterator. The owner refunds
+// it on Close while preserving callback-budget accounting across publication,
+// retries, and later Next calls that use a different context.
 func invokeTableIteratorCallbackWithEntryOwned(function, argument Value, context *EvaluationContext, operation string, reservations *[]*retainedByteReservation) (Value, bool, error) {
 	if context == nil {
 		context = NewEvaluationContext()
