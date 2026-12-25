@@ -439,7 +439,7 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 			// If that attempt left nested ownership pending but surfaced no
 			// diagnostic, do not immediately invoke Close again in this same
 			// candidate attempt. The next call skips Next and retries Close.
-			if it.pendingEquality.hasPendingCleanup() {
+			if it.pendingEquality.hasPendingIteratorCleanup() {
 				return false, ErrTableRetainedResourceCleanup
 			}
 		}
