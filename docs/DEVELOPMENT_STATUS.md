@@ -5690,3 +5690,9 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Added `deferChildCloseAfterAttempt` for terminal and cleanup-only error paths. When a nested child has attempted Close but still owns cleanup, the validating wrapper now defers another Close and retains the original diagnostic in `pendingChildErr`.
 - This prevents a wrapper Close from returning nil and being detached by its parent while the child still has pending resources; the next separate Close demand retries the child.
 - Go tests/gofmt not run in this execution; CI ignored. P10-3511: 2/5 (40%).
+
+
+## 2026-12-26 — P10-3512 EOF cleanup-only error typing
+
+- `validatingTableIterator.finish` now wraps an EOF Close failure as `joinCleanupOnlyError` when cleanup ownership remains pending. This lets Join recognize durable probe EOF and defer the child Close retry to a later demand, rather than re-entering terminal cleanup in the same Next call.
+- The 32/96-byte right-tail budget expectation remains under review; no Go tests or gofmt were run here. P10-3512: 2/5 (40%). CI ignored.

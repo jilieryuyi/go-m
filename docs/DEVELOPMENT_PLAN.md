@@ -1373,3 +1373,11 @@
 - [ ] 定向验证两个 EOF Close 计数用例及组合包装器重试用例。
 - [ ] 执行 Runtime 与全仓 Go 测试；CI 忽略。
 - 状态：2/5（40%）；Go 验证待执行。
+
+
+#### P10-3512 — EOF Close 错误在 validating 边界保持 cleanup-only 类型
+- [x] validating iterator 在 EOF 后执行 Close 若失败且仍有清理所有权，显式返回 `joinCleanupOnlyError`。
+- [x] 父 Join 可识别 durable EOF，保留子 iterator 并将 Close 重试延后到下一次 demand，避免同一次 Next 的终止错误清理再次 Close。
+- [ ] 定向验证两个 probe Close 计数回归及 RightTail 恢复。
+- [ ] 核对 32/96 字节输出预算断言与实际公开输出形态，并执行 Runtime/全仓测试；CI 忽略。
+- 状态：2/5（40%）；Go 验证待执行。

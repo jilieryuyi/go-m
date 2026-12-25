@@ -3943,3 +3943,9 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 
 - Preserve the original cleanup-only diagnostic when deferring a repeated child Close, so the parent retains ownership and retries cleanup on a later demand.
 - Go tests/gofmt not run; CI ignored.
+
+
+## 2026-12-26 — P10-3512 EOF cleanup-only error typing
+
+- Propagate a pending EOF Close failure as a typed cleanup-only error from the validating boundary, preventing parent Join from retrying child Close in the same Next call.
+- Right-tail output budget assertion remains under review. Go tests/gofmt not run; CI ignored.

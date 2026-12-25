@@ -816,7 +816,18 @@ func (it *validatingTableIterator) finish(err error) error {
 	// pending cleanup while propagating the terminal Next error up the wrapper
 	// stack; keep ownership here for the next explicit cleanup demand.
 	it.deferChildCloseAfterAttempt(err)
-	return it.Close()
+	closeErr := it.Close()
+	if err == nil && closeErr != nil {
+		// EOF is durable even when closing the exhausted child fails. Mark the
+		// cleanup diagnostic explicitly so a parent operator can retain this
+		// validator and retry Close on a later demand instead of treating the
+		// failure as a terminal read error and closing the same child twice.
+		pending, stateErr := tableIteratorCleanupPendingSafely(it)
+		if pending || stateErr != nil {
+			return joinCleanupOnlyError{err: errors.Join(closeErr, stateErr)}
+		}
+	}
+	return closeErr
 }
 
 func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
