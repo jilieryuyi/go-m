@@ -28,6 +28,16 @@ func joinDistinctGroupReservationSnapshot(iterator TableRowIterator, owner *Eval
 		}
 		entries = append(entries, fmt.Sprintf("%s.%s=%d bytes (owner-match=%t)", layer, name, token.Bytes(), token.Context() == owner))
 	}
+	addWorkingSet := func(layer string, workingSet *tableWorkingSet) {
+		if workingSet != nil {
+			add(layer, "working-set", workingSet.reservation)
+		}
+	}
+	addCallbacks := func(layer string, reservations []*retainedByteReservation) {
+		for i, token := range reservations {
+			add(layer, fmt.Sprintf("callback-argument[%d]", i), token)
+		}
+	}
 	visited := make(map[TableRowIterator]bool)
 	var visit func(TableRowIterator)
 	var visitEquality func(string, *valueEqualityState)
@@ -49,12 +59,43 @@ func joinDistinctGroupReservationSnapshot(iterator TableRowIterator, owner *Eval
 		}
 		visited[current] = true
 		switch it := current.(type) {
+		case *sliceTableIterator:
+			entries = append(entries, fmt.Sprintf("slice(index=%d, rows=%d)", it.index, len(it.rows)))
 		case *validatingTableIterator:
 			entries = append(entries, fmt.Sprintf("validate(closed=%t, child=%T, child-pending=%t)", it.closed, it.inner, it.inner != nil && tableIteratorHasPendingCleanupForDiagnostic(it.inner)))
 			add("validate", "index", it.indexReservation)
 			add("validate", "pending-row", it.pendingRowReservation)
 			add("validate", "published-row", it.publishedRowReservation)
 			add("validate", "returned-row", it.returnedRowReservation)
+			visit(it.inner)
+		case *filterTableIterator:
+			entries = append(entries, fmt.Sprintf("filter(closed=%t, child=%T, source-row-pending=%t, published-row=%t)", it.closed, it.inner, it.pendingSourceRowOwned, it.publishedRowOwned))
+			add("filter", "pending-callback", it.pendingCallbackArgumentReservation)
+			addCallbacks("filter", it.callbackArgumentReservations)
+			visit(it.inner)
+		case *fusedFilterTableIterator:
+			entries = append(entries, fmt.Sprintf("fused-filter(closed=%t, child=%T, source-row-pending=%t, published-row=%t)", it.closed, it.inner, it.pendingSourceRowOwned, it.publishedRowOwned))
+			addCallbacks("fused-filter", it.callbackArgumentReservations)
+			visit(it.inner)
+		case *projectFilterTableIterator:
+			entries = append(entries, fmt.Sprintf("project-filter(closed=%t, child=%T, source-row-pending=%t, published-row=%t)", it.closed, it.inner, it.pendingSourceRowOwned, it.publishedRowOwned))
+			addWorkingSet("project-filter", it.workingSet)
+			addCallbacks("project-filter", it.callbackArgumentReservations)
+			visit(it.inner)
+		case *filterProjectTableIterator:
+			entries = append(entries, fmt.Sprintf("filter-project(closed=%t, child=%T, source-row-pending=%t, published-row=%t)", it.closed, it.inner, it.pendingSourceRowOwned, it.publishedRowOwned))
+			addWorkingSet("filter-project", it.workingSet)
+			addCallbacks("filter-project", it.callbackArgumentReservations)
+			visit(it.inner)
+		case *transformTableIterator:
+			entries = append(entries, fmt.Sprintf("transform(closed=%t, child=%T, source-row-pending=%t)", it.closed, it.inner, it.pendingSourceRowOwned))
+			addWorkingSet("transform", it.workingSet)
+			visit(it.inner)
+		case *distinctTableIterator:
+			entries = append(entries, fmt.Sprintf("distinct-standalone(closed=%t, child=%T, pending-row=%t)", it.closed, it.inner, it.hasPendingRow))
+			add("distinct-standalone", "index-fallback", it.resourceReservation)
+			visitEquality("distinct-standalone", it.pendingEquality)
+			addCallbacks("distinct-standalone", it.callbackArgumentReservations)
 			visit(it.inner)
 		case *localGroupStreamingIterator:
 			entries = append(entries, fmt.Sprintf("group(closed=%t, child=%T, source-row-pending=%t)", it.closed, it.inner, it.candidateSourceRowPendingRelease))
