@@ -736,6 +736,65 @@ func TestStreamJoinCloseRetriesPendingNestedEqualityCursor(t *testing.T) {
 // A failed cancellation rollback must keep the old cache reservation owned.
 // Once its byte ledger is repaired, the next key-preparation attempt releases
 // that token before reserving storage for the retry context.
+func TestStreamJoinCloseRetriesNestedCursorAndReservationCleanupTogether(t *testing.T) {
+	closeFailure := errors.New("nested table cursor cleanup failed")
+	source := &retryableEqualityCloseIterator{closeErr: closeFailure}
+	state := &valueEqualityState{
+		pending: []valueEqualityPair{{leftTableIterator: source}},
+	}
+	owner := NewEvaluationContext()
+	reservation := newRetainedByteReservation(owner)
+	if err := reservation.Reserve(1); err != nil {
+		t.Fatal(err)
+	}
+	if !owner.releaseBytes(1) {
+		t.Fatal("failed to inject reservation refund inconsistency")
+	}
+
+	iterator := &streamJoinIterator{
+		pendingEquality: state,
+		fallbackLeftKeyValues: make([]Value, 1),
+		fallbackLeftKeyValueReady: make([]bool, 1),
+		fallbackLeftKeyValuesReservation: reservation,
+	}
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, closeFailure) ||
+		!strings.Contains(firstErr.Error(), "join probe key cache release") {
+		t.Fatalf("first Close error = %v, want nested cursor and probe-cache cleanup failures", firstErr)
+	}
+	if source.calls != 1 || !source.pending {
+		t.Fatalf("nested cleanup after first Close: calls=%d pending=%v, want 1 and true", source.calls, source.pending)
+	}
+	if iterator.pendingEquality == nil || !iterator.pendingEquality.hasPendingCleanup() {
+		t.Fatal("first Close dropped nested equality cleanup ownership")
+	}
+	if iterator.fallbackLeftKeyValuesReservation != reservation || reservation.Bytes() != 1 {
+		t.Fatal("first Close dropped the failed probe-cache reservation owner")
+	}
+	if !iterator.tableIteratorCleanupPending() {
+		t.Fatal("first Close did not report combined pending cleanup")
+	}
+
+	if err := owner.consumeBytes(1); err != nil {
+		t.Fatalf("repair reservation owner ledger: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("retry Close = %v, want all retained cleanup to complete", err)
+	}
+	if source.calls != 2 || source.pending {
+		t.Fatalf("nested cleanup after retry: calls=%d pending=%v, want 2 and false", source.calls, source.pending)
+	}
+	if iterator.pendingEquality != nil {
+		t.Fatal("successful retry retained nested equality state")
+	}
+	if iterator.fallbackLeftKeyValuesReservation != nil || reservation.Bytes() != 0 || owner.BytesConsumed() != 0 {
+		t.Fatal("successful retry retained probe-cache reservation or owner charge")
+	}
+	if iterator.tableIteratorCleanupPending() {
+		t.Fatal("successful retry still reports pending cleanup")
+	}
+}
+
 func TestStreamJoinProbeCacheRollbackRefundRetriesBeforeReplacement(t *testing.T) {
 	oldContext := NewEvaluationContext()
 	oldReservation := newRetainedByteReservation(oldContext)
