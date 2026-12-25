@@ -481,3 +481,57 @@ func TestStreamRightOuterTailCloseRetriesOnlyRemainingReservationRefunds(t *test
 		t.Fatal("final retry left cleanup pending")
 	}
 }
+
+
+func TestStreamJoinCloseRetryPreservesTerminalErrorAfterRefundRecovery(t *testing.T) {
+	terminalErr := errors.New("join probe evaluation failed")
+	owner := NewEvaluationContext()
+	reservation := newRetainedByteReservation(owner)
+	if err := reservation.Reserve(23); err != nil {
+		t.Fatalf("reserve build snapshot: %v", err)
+	}
+	// Force the first Close refund to fail without changing the reservation.
+	if !owner.releaseBytes(23) {
+		t.Fatal("failed to inject refund inconsistency")
+	}
+	iterator := &streamJoinIterator{
+		terminalErr:                   terminalErr,
+		materializedRightReservation: reservation,
+	}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, terminalErr) {
+		t.Fatalf("first Close error = %v, want terminal cause", firstErr)
+	}
+	if !errors.Is(firstErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("first Close error = %v, want retained-resource cleanup cause", firstErr)
+	}
+	if reservation.Bytes() != 23 || iterator.materializedRightReservation != reservation {
+		t.Fatal("failed first refund lost the retained reservation")
+	}
+
+	if err := owner.consumeBytes(23); err != nil {
+		t.Fatalf("repair owner ledger: %v", err)
+	}
+	retryErr := iterator.Close()
+	if !errors.Is(retryErr, terminalErr) {
+		t.Fatalf("recovered Close error = %v, want original terminal cause", retryErr)
+	}
+	if errors.Is(retryErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("recovered Close retained transient cleanup cause: %v", retryErr)
+	}
+	if iterator.materializedRightReservation != nil || reservation.Bytes() != 0 {
+		t.Fatal("recovered Close retained the refunded reservation")
+	}
+	if iterator.tableIteratorCleanupPending() {
+		t.Fatal("recovered Close reports pending cleanup")
+	}
+
+	replayedErr := iterator.Close()
+	if replayedErr != retryErr {
+		t.Fatalf("repeated Close error identity = %p, want stable retry result %p", replayedErr, retryErr)
+	}
+	if !errors.Is(replayedErr, terminalErr) {
+		t.Fatalf("repeated Close error = %v, lost original terminal cause", replayedErr)
+	}
+}
