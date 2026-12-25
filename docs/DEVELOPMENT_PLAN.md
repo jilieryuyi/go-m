@@ -1182,6 +1182,7 @@
 - 状态：3/5（60%）。两处诊断已完成归因；预算测试矛盾已修正并提交，尚未本地运行 Go 测试。
 
 #### P10-3491 — Stream Join 输出构造与惰性 payload 契约（2026-12-26）
+- [x] 追加审查跨 Context Close 失败恢复：Join 在 child Close 已完成但 probe-row refund 失败时保留原 child handle；下一次 Close 可重试相同 row refund。Group 先独立尝试自身 retained token，再尝试 child Close，失败 token 保持可达；Validating iterator 分别重试 published-row、transient schema-index 与 child cleanup。
 
 - [x] 对照 `runtime/table_join_stream.go`：`joinRecord` 对 lazy record 保留字段 thunk，不在 Join 输出行组装阶段强制 payload；取消回调因此不会在该阶段执行。
 - [x] 修正现有 `runtime/table_join_close_suspended_fallback_test.go` 中与当前惰性语义冲突的测试：改为验证 Join 发布输出时不强制 payload、不遗留 provisional output reservation，且 Close 只关闭 probe source 一次；未新增测试文件。
