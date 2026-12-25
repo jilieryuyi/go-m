@@ -96,6 +96,26 @@ func invokeTableIteratorCallbackWithEntryPrecharged(function, argument Value, co
 	return invokeTableIteratorCallbackWithEntryBudget(function, argument, context, operation, true)
 }
 
+// invokeTableIteratorCallbackWithEntryScoped gives callers an explicitly
+// temporary callback-argument budget. Unlike the retained-budget helpers,
+// this helper refunds its tuple on every exit, including callback errors and
+// panics. Stateful lazy iterators must use the owner-backed helper instead.
+func invokeTableIteratorCallbackWithEntryScoped(function, argument Value, context *EvaluationContext, operation string) (result Value, entered bool, resultErr error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	reservation := newRetainedByteReservation(context)
+	if err := reservation.Reserve(int64(unsafe.Sizeof(Value{}))); err != nil {
+		return Value{}, false, fmt.Errorf("%s arguments: %w", operation, err)
+	}
+	defer func() {
+		if err := reservation.Release(); err != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("%s arguments: scoped callback tuple release: %w", operation, err))
+		}
+	}()
+	return invokeTableIteratorCallbackWithEntryPrecharged(function, argument, context, operation)
+}
+
  
 // invokeTableIteratorCallbackWithEntryOwned retains the admitted argument
 // charge for the lifetime of a stateful lazy filter iterator. The owner refunds
