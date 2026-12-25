@@ -138,3 +138,13 @@
 - [ ] Use the next targeted test result to distinguish an unexpected Join handoff from early Join cleanup; then fix the production transition and add a positive pending-checkpoint handoff assertion in this same test file.
 - [ ] Run Join/Distinct ownership and fused projection budget subtests, adjacent lifecycle tests, and full `go test ./...`.
 - Status: 2/4 checkpoints complete (50%). Diagnostic regression coverage committed; runtime test execution and root-cause correction pending.
+
+
+### P10-3408 — Reconcile local test output with current main (2026-12-26)
+
+- [x] Compare the reported Group handoff failure with the current remote test: remote `runtime/table_join_group_streaming_handoff_test.go` captures `secondOutputBytes` dynamically and asserts it remains unchanged; the reported failure still expects a hard-coded 152 bytes.
+- [x] Compare the reported fused projection budget failures with the current remote test: remote `runtime/table_pipeline_fusion_budget_test.go` measures callback slots using `unsafe.Sizeof(Value{})`; the reported retry limit of 128 is inconsistent with this current helper on the reported 384-byte callback reservation path.
+- [x] Verify remote `main` HEAD is `fb0d5d363583698c78fef9512f2dd40a2946f52b`, containing the P10-3406 budget helper correction and P10-3407 Join diagnostics.
+- [ ] Ask for a fresh `git pull origin main` (or checkout the exact HEAD above), confirm `git rev-parse HEAD`, then rerun the focused Group handoff, fused projection budget, and Join ownership tests.
+- [ ] Only diagnose or change runtime behavior from results produced by that synchronized revision; then run adjacent tests and full `go test ./...`.
+- Status: 3/5 checkpoints complete (60%). Source mismatch confirmed; runtime verification pending.
