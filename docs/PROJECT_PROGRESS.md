@@ -3080,3 +3080,12 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - [ ] 用户本地先同步 main 至上述 SHA，再执行两个精确专项；若仍失败，提供本地 HEAD、工作区状态和完整输出，确认是否有新问题。
 - [ ] 精确专项通过后继续 Join/Lineage 邻近回归，并按新失败逐项推进。
 - 本轮没有代码修改；GitHub-only 环境未执行 Go 测试/gofmt。CI 忽略。
+
+
+### P10-3305 Join marker 信任边界复核（2026-12-25）
+
+- [x] 确认 Join 左输入通过 `t.Iterate()` 的 validating iterator；右输入通过 `materializeWithReservation`，该过程也经 `Table.Iterate()` 校验后才发布 build snapshot。
+- [x] 确认 `tableRowsAlreadyNormalized()` 只让外层 validating iterator 跳过重复 schema row normalization；外层 wrapper 仍保留 row-budget accounting、reservation ownership 与 Close 清理。
+- [x] 确认 Join 输出仅拼接已验证输入字段并按 schema 顺序生成记录，Outer Join 缺失侧显式补 NULL；目前没有证据表明 marker 绕过公开输入校验边界。
+- [ ] 在 Go 环境执行三个 lazy projection 精确专项及相邻回归。静态复核不等同运行时验收。
+- 本轮未修改代码；Go 测试/gofmt 未执行，CI 忽略。
