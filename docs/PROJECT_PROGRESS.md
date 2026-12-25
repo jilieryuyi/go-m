@@ -3203,3 +3203,13 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - [ ] 本地同步最新 main 后运行上述 3 个专项用例；确认是否仍有任何失败。
 - [ ] 运行 Join runtime 回归、全仓非 CI 测试与 gofmt。
 - Status: CAS 测试隔离和文档已提交；本轮无法执行 Go 测试/gofmt。CI 忽略。
+
+
+### P10-3317 — Join 输出预算转移失败状态机复核（2026-12-25）
+
+- [x] 确认匹配候选仅在输出预算成功转移、输出行可交付后推进 `candidateIndex` 并清空 `pendingOutput`。
+- [x] 确认 Right/Full outer tail 仅在输出预算成功后推进 `rightTailIndex`。
+- [x] 复用已有 pending-output transfer 和 tail budget retry 测试覆盖，不新增测试文件；未发现需要修改的生产缺陷。
+- [ ] 本地执行相关专项与取消/重试邻近测试。
+- [ ] 执行 Join runtime、全仓非 CI 测试及 gofmt。
+- Status: 静态复核完成；Go 测试/gofmt 未执行。CI 忽略。
