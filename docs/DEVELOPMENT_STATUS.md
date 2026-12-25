@@ -5516,3 +5516,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Validation: `git clone https://github.com/jilieryuyi/go-m.git /tmp/go-m` could not start because this environment cannot resolve `github.com`. Therefore `gofmt`, the focused Go test, adjacent Distinct cleanup tests, full `go test ./...`, race, and vet were not run. CI is ignored; no pass is claimed.
 - Commit: `f436f67249d026cf067b9c775762d071d0c322e0` (`test(runtime): cover partial callback reservation cleanup retries`).
 - P10-3484: 2/3 (66.7%); runtime verification remains pending. The overall project estimate is unchanged because this is regression coverage, not a newly accepted capability milestone.
+
+## 2026-12-26 — P10-3485 caller-owned output budget versus iterator cleanup
+
+- Investigated the two reported residuals. The 112-byte amount matches one normalized output-row reservation. The public `validatingTableIterator.Next` path detaches this reservation at publication so the caller owns its charge; it is intentionally no longer reachable from iterator cleanup. The 224-byte residual in the Filter/Group resume test corresponds to two rows retained in the test's result slice.
+- This is a test ownership mismatch, not evidence of a lost iterator token: both tests asserted all contexts returned to zero while using public `Next`, whose contract deliberately leaves returned-row charges with the caller.
+- Updated `runtime/table_join_distinct_group_budget_transfer_test.go` and `runtime/table_join_distinct_filter_group_resume_test.go` to consume outputs through `invokeTableIteratorNextOwned` and explicitly release each row via `releaseOwnedTableIteratorRow` after inspection. This preserves the intended assertion that Join/Distinct/Filter/Group iterator-owned reservations all drain to zero after Close/EOF.
+- No production behavior changed. Commits: `b1283d5` (transactional Join/Distinct/Group budget test) and `2d4ad7e` (Filter/Group resume budget test).
+- Validation: this session has GitHub API access but no local Go worktree/toolchain and cannot resolve `github.com`; focused Go tests and full local tests remain unrun. CI ignored; no pass claimed.
+- P10-3485: 3/4 (75%); test ownership semantics corrected, runtime verification pending.
