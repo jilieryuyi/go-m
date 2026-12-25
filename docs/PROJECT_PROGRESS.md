@@ -3333,3 +3333,12 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - Go tests/gofmt not run; CI ignored.
 - P10-3329: 4/6 (67%). Whole-project estimate unchanged at 43–53% (central estimate 48%, low confidence).
 
+
+## 2026-12-25 — P10-3330 Join reservation regression test corrections
+
+- Corrected three existing reservation regressions: add the missing second matching build row for the Distinct composition test; align the hash-index admission test's byte limit with its intended 100-byte failure boundary; and assert eager release of build/index/match owners after the final RightOuter tail row, retaining only the 72-byte escaped output.
+- All edits remain in the existing Join reservation test file; no production code or new test file.
+- Commit: `c4a054391a9de7c17fd2541e5a8e00c04aed7015`.
+- Go tests/gofmt not run; CI ignored.
+- P10-3330: 4/6 (67%). Whole-project estimate unchanged at 43–53% (central estimate 48%, low confidence).
+
