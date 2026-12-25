@@ -1092,6 +1092,18 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			if !pair.leftTableReady && !pair.leftTableDone {
 				row, ok, err := invokeTableIteratorNext(pair.leftTableIterator, context)
 				if err != nil {
+					// Table.Iterate's validating wrapper closes itself when its
+					// child reaches EOF. If that automatic Close is retryable,
+					// preserve the EOF checkpoint and let the next equality call
+					// retry cleanup after the sibling cursor reaches EOF. Calling
+					// finish here would immediately Close the same child twice.
+					if hasTableIteratorCloseAttempted(pair.leftTableIterator) &&
+						tableIteratorStableTerminalError(pair.leftTableIterator) == nil {
+						if pending, _ := tableIteratorCleanupPendingSafely(pair.leftTableIterator); pending {
+							pair.leftTableDone = true
+							return false, err
+						}
+					}
 					return state.tableReadError(err)
 				}
 				if ok {
@@ -1103,6 +1115,16 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			if !pair.rightTableReady && !pair.rightTableDone {
 				row, ok, err := invokeTableIteratorNext(pair.rightTableIterator, context)
 				if err != nil {
+					// Mirror the left-side EOF checkpoint. The validating wrapper
+					// already attempted its child Close as part of Next; defer its
+					// retry until a later equality call rather than closing twice.
+					if hasTableIteratorCloseAttempted(pair.rightTableIterator) &&
+						tableIteratorStableTerminalError(pair.rightTableIterator) == nil {
+						if pending, _ := tableIteratorCleanupPendingSafely(pair.rightTableIterator); pending {
+							pair.rightTableDone = true
+							return false, err
+						}
+					}
 					return state.tableReadError(err)
 				}
 				if ok {
