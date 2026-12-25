@@ -366,14 +366,11 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 	}
 	for it.pendingEqualityKeyIndex < len(it.leftKeys) {
 		keyIndex := it.pendingEqualityKeyIndex
-		if keyIndex < len(it.fallbackLeftKeyValueReady) && it.fallbackLeftKeyValueReady[keyIndex] {
-			// A transient equality error keeps its cursor alive. Recover the
-			// same cached probe value before resuming so replay policy is based
-			// on the value that this cursor actually compared.
-			leftValue = it.fallbackLeftKeyValues[keyIndex]
-		}
 		if it.pendingEquality == nil {
 			var leftValue Value
+			if keyIndex < len(it.fallbackLeftKeyValueReady) && it.fallbackLeftKeyValueReady[keyIndex] {
+				leftValue = it.fallbackLeftKeyValues[keyIndex]
+			}
 			if keyIndex >= len(it.fallbackLeftKeyValueReady) || !it.fallbackLeftKeyValueReady[keyIndex] {
 				var leftFound bool
 				var fieldErr error
