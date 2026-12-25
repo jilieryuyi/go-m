@@ -61,6 +61,18 @@ func joinDistinctGroupReservationSnapshot(iterator TableRowIterator, owner *Eval
 		switch it := current.(type) {
 		case *sliceTableIterator:
 			entries = append(entries, fmt.Sprintf("slice(index=%d, rows=%d)", it.index, len(it.rows)))
+		case *windowTableIterator:
+			entries = append(entries, fmt.Sprintf("window(closed=%t, child=%T, pending-row=%t)", it.closed, it.inner, it.hasPendingRow))
+			visit(it.inner)
+		case *lastNTableIterator:
+			entries = append(entries, fmt.Sprintf("last-n(closed=%t, child=%T, rows=%d, pending-row=%t, retained=%d bytes, context-match=%t)", it.closed, it.inner, len(it.rows), it.hasPendingRow, it.retainedBytes, it.context == owner))
+			visit(it.inner)
+		case *groupLazyIterator:
+			entries = append(entries, fmt.Sprintf("group-lazy(closed=%t, source-child=%T, result-child=%T)", it.closed, it.sourceIterator, it.inner))
+			add("group-lazy", "source", it.sourceReservation)
+			add("group-lazy", "materialized", it.materializedReservation)
+			visit(it.sourceIterator)
+			visit(it.inner)
 		case *validatingTableIterator:
 			entries = append(entries, fmt.Sprintf("validate(closed=%t, child=%T, child-pending=%t)", it.closed, it.inner, it.inner != nil && tableIteratorHasPendingCleanupForDiagnostic(it.inner)))
 			add("validate", "index", it.indexReservation)
