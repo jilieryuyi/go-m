@@ -3704,3 +3704,12 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Added `TestTransferRetainedReservationsTraversesGroupIterators` to the existing `runtime/table_reservation_transfer_lifecycle_test.go`; it covers lazy Group snapshot/source-child ownership and local Group checkpoint/child ownership in one focused test. No new test file.
 - Commits: `cf38af5c` (walker), `952e377a` (regression).
 - No gofmt or Go tests executed in this session. CI ignored; P10-3412 is 5/7 (71.4%) pending runtime verification.
+
+
+## 2026-12-26 — P10-3413 Local Group equality checkpoint
+
+- A further nested-state review found that `localGroupStreamingIterator` can retain a `candidateEquality` while comparing the lookahead key. That `valueEqualityState` owns its own `pendingReservation`, separate from the Group row/key checkpoint token.
+- Added the equality token to the Local Group branch in `transferTableIteratorRetainedReservations`, alongside `retainedReservation`.
+- Added `TestTransferRetainedReservationsTraversesLocalGroupEqualityCheckpoint` to the existing `runtime/table_reservation_transfer_lifecycle_test.go`. It checks both tokens move to the destination context and both refund to zero.
+- Commits: `a1b837ae` (walker), `475a8611` (regression).
+- No gofmt or Go tests executed in this session. CI ignored; P10-3413 is 4/6 (66.7%) pending runtime verification.
