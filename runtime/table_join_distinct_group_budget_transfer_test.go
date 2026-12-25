@@ -392,7 +392,9 @@ func TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic(t *testing.T) {
 		t.Fatalf("Iterate: %v", err)
 	}
 	owner := NewEvaluationContextWithLimits(nil, 100, 1<<20)
-	if _, ok, nextErr := iterator.Next(owner); nextErr != nil || !ok {
+	// Keep the emitted row iterator-owned because this test asserts that Close
+	// refunds the complete pipeline reservation set.
+	if _, ok, nextErr := invokeTableIteratorNextOwned(iterator, owner); nextErr != nil || !ok {
 		t.Fatalf("first Next=(%t,%v), want first group", ok, nextErr)
 	}
 	if owner.BytesConsumed() <= 0 {
