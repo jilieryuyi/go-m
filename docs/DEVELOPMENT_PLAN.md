@@ -1,3 +1,13 @@
+### P10-3394 — Move comparer callback transfer to standalone Distinct.Next (2026-12-26)
+
+- [x] Re-evaluate the unchanged 768-byte transfer failures: a policy flag inside reserveResource was too indirect and did not establish the ownership boundary at the call site.
+- [x] Remove callback-token migration from distinctTableIterator.reserveResource entirely; that method now migrates only retained Distinct index/fallback state.
+- [x] Move comparer callback-token migration to distinctTableIterator.Next, the standalone iterator entry point. Fused wrappers call reserveResource directly and therefore retain callback charges with their originating contexts without relying on mutable mode flags.
+- [x] Remove the temporary fused ownership flag and its assignments; preserve existing callback-token release in releaseState/Close.
+- [ ] Run both reported fused comparer/fallback-growth tests and verify exact expected context balances.
+- [ ] Run standalone Distinct retry/context-handoff tests, ProjectDistinct tests, adjacent fused Distinct cleanup tests, then full go test ./.... Ignore CI.
+- Status: 4/6 checkpoints complete (67%). Source changes committed; local Go test execution remains pending.
+
 ### P10-3393 — Preserve comparer callback owners in fused Distinct retries (2026-12-26)
 
 - [x] Re-inspect the two reported failures after the first P10-3392 change and identify the remaining transfer inside distinctTableIterator.reserveResource: it moved comparer callback tokens even though fused predicate tokens stayed at their origin.
