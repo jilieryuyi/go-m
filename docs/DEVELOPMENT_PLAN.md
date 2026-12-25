@@ -8208,3 +8208,14 @@
 - [ ] 本地运行上述 3 个失败用例及其邻近回归。
 - [ ] 执行 Join runtime 专项与全仓非 CI 测试；确认没有新的生产行为回归。
 - Status: 4/6 checkpoints complete (67%). 修改为测试合同/输入数据修正，未改生产代码；未执行 gofmt 或 Go 测试，运行时验证待本地执行。CI 忽略。
+
+
+### P10-3314 — Join mixed cleanup retry integration（2026-12-25）
+
+- [x] 复核 `streamJoinIterator.Close` 的 child iterator、nested equality cursor、probe-key cache reservation 释放顺序；确认各资源清理错误独立聚合，失败 owner 保留到后续 Close 重试。
+- [x] 在既有 `runtime/table_join_stream_test.go` 增加组合故障测试：nested equality cursor Close 暂时失败，同时 probe-key cache reservation refund 失败；修复预算账本后再次 Close，验证两个资源均完成释放。
+- [x] 验证首次 Close 不丢失任一清理 owner，第二次 Close 不重复关闭已成功关闭的 probe source，并且最终不再报告 pending cleanup。
+- [x] 沿用现有 Join stream 测试文件，不新增文件。
+- [ ] 本地运行组合清理专项及 Join Close / reservation cleanup 邻近测试。
+- [ ] 执行 Join runtime 回归与全仓非 CI 测试。
+- Status: 4/6 checkpoints complete (67%). 本轮增加混合故障的静态回归覆盖；未执行 gofmt/Go 测试，运行时验收待本地执行。CI 忽略。
