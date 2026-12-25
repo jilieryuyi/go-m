@@ -1,3 +1,12 @@
+### P10-3356 — Complete fused Filter owned-row protocol and restore buildability (2026-12-26)
+
+- [x] Trace the reported compile error to owned-row release code in `fusedFilterTableIterator.Next` referencing a missing state field.
+- [x] Add pending-source and published-row ownership state.
+- [x] Add `nextOwned` plus a mode-aware internal Next path; preserve ordinary `Next` acquisition semantics.
+- [x] Propagate owned acquisition to the child, release rejected rows after the decision, and forward kept-row release responsibility to the parent.
+- [ ] Run `go test ./...` locally and verify compilation plus the three reported EOF/Close budget regressions.
+- Status: 4/5 checkpoints complete (80%); compile-path source correction committed, local Go execution pending.
+
 ### P10-3355 — Propagate owned-row handoff through ordinary Filter wrapper (2026-12-26)
 
 - [x] Reconcile the updated 592-byte residual with the remaining ownership boundary: the fused Project→Filter wrapper asked its child for an owned row, but the intervening `filterTableIterator` did not implement the owned-row protocol.
