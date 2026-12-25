@@ -979,3 +979,43 @@ func TestStreamJoinCloseRetriesIndependentReservationRefunds(t *testing.T) {
 	if iterator.tableIteratorCleanupPending() { t.Fatal("successful Close retry still reports pending cleanup") }
 	if source.closeCalls != 1 { t.Fatalf("probe source Close calls after retry = %d, want 1", source.closeCalls) }
 }
+
+
+func TestStreamJoinPublishedOutputReservationRemainsChargedAfterClose(t *testing.T) {
+	originalContext := NewEvaluationContext()
+	retryContext := NewEvaluationContext()
+	iterator := &streamJoinIterator{}
+	const outputFields = 2
+	const outputBytes = int64(24 + outputFields*24)
+
+	if err := iterator.reserveOutput(originalContext, outputFields); err != nil {
+		t.Fatalf("reserve output: %v", err)
+	}
+	if got := originalContext.BytesConsumed(); got != outputBytes {
+		t.Fatalf("original context bytes = %d, want %d", got, outputBytes)
+	}
+
+	if err := iterator.reserveOutput(retryContext, outputFields); err != nil {
+		t.Fatalf("transfer output reservation: %v", err)
+	}
+	if got := originalContext.BytesConsumed(); got != 0 {
+		t.Fatalf("original context after transfer = %d, want 0", got)
+	}
+	if got := retryContext.BytesConsumed(); got != outputBytes {
+		t.Fatalf("retry context after transfer = %d, want %d", got, outputBytes)
+	}
+
+	iterator.commitOutputReservation()
+	if iterator.outputReservation != nil {
+		t.Fatal("published output reservation is still owned by Join")
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close after publishing output: %v", err)
+	}
+	if got := retryContext.BytesConsumed(); got != outputBytes {
+		t.Fatalf("consumer context after Join Close = %d, want retained output charge %d", got, outputBytes)
+	}
+	if iterator.tableIteratorCleanupPending() {
+		t.Fatal("Join reports pending cleanup after published output Close")
+	}
+}
