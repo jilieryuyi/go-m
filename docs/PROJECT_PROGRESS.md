@@ -3377,3 +3377,12 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - Status: compile-level test correction committed; tests and gofmt not executed. P10-3333: 1/5 (20%).
 - 2026-12-25 follow-up: rechecked the reported compile-error location against current `main`. The current line 437 begins the `*validatingTableIterator` assertion and lines 441–445 unwrap/check `*streamJoinIterator`; the three direct `TableRowIterator` field accesses from the report are absent. The reported output therefore does not match the current-main file revision and should be rerun after synchronizing the local checkout to `56020d6154479eeb4b1e0213436d05bf0c24e16c` (or a later main HEAD). No duplicate code edit was made. Runtime tests and gofmt remain unverified.
 - 2026-12-25 verification checkpoint: fetched the complete current-main reservation test source (blob `347847466edebb66a15cad8b6887758b31792add`). `TestStreamJoinIndexAdmissionFailureRollsBackMatchTrackingReservation` now unwraps `*validatingTableIterator.inner` and inspects `*streamJoinIterator`; the stale direct interface-field expressions are not present. The existing regression also checks the 88-byte retained snapshot after first admission failure, zero bytes in the original context after retry, and exactly 72 bytes for the escaped output row. Existing EOF retry regressions are present in `runtime/table_join_stream_test.go`. No source changes made because execution evidence is still missing; local Go tests and gofmt remain pending.
+
+## 2026-12-25 — P10-3334 replay completed Join EOF probe-close diagnostics
+
+- Fixed `streamJoinIterator.loadLeft`: when EOF child Close returns an error but reports cleanup complete, the child is detached and the diagnostic is cached in `closeErr`. Later Next calls now replay that diagnostic instead of silently advancing into a RightOuter/FullOuter tail.
+- Added a regression in the existing `runtime/table_join_stream_test.go` using a child whose Close returns an error while reporting no pending cleanup. It asserts repeated Next calls retain the diagnostic and do not invoke Close again or emit the right tail.
+- Production commit: `f7878484134cfe5dbceccf69aa94f728679feb83`; test commit: `0537183153608684cf948844e25166b558efedb6`.
+- [ ] Run the new completed-close regression and both existing EOF retry regressions.
+- [ ] Run Join stream/reservation suites, then full non-CI Go tests and gofmt. CI ignored.
+- Status: source fix and regression committed; tests and gofmt not executed. P10-3334: 2/5 (40%).
