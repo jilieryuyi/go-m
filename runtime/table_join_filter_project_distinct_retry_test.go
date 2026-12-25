@@ -548,8 +548,8 @@ func p10802JoinDistinctReservationOwners(iterator TableRowIterator) string {
 	visit = func(label string, current TableRowIterator) {
 		switch it := current.(type) {
 		case *validatingTableIterator:
-			parts = append(parts, fmt.Sprintf("%s{index=%d pending=%d published=%d}", label,
-				reservationBytes(it.indexReservation), reservationBytes(it.pendingRowReservation), reservationBytes(it.publishedRowReservation)))
+			parts = append(parts, fmt.Sprintf("%s{index=%d schemaColumns=%d pending=%d published=%d}", label,
+				reservationBytes(it.indexReservation), len(it.columns), reservationBytes(it.pendingRowReservation), reservationBytes(it.publishedRowReservation)))
 			visit(label+".inner", it.inner)
 		case *deferredTableIterator:
 			visit(label+".inner", it.inner)
