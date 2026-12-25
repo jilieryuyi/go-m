@@ -264,6 +264,20 @@
 
 
 
+
+### P10-3421 — Preserve per-candidate lazy probe evaluation across semantic fallback retries (2026-12-26)
+
+- [x] Reproduce the reported state from the current fallback tests: the same probe-side lazy key Value was cached after a completed candidate comparison and reused for the next candidate.
+- [x] Distinguish a suspended comparison from a committed comparison. A transient `valueEqualityState.Next` error returns before the cache slot is cleared, preserving the exact candidate/equality cursor and avoiding duplicate producer calls on retry.
+- [x] Clear the completed key slot only after equality cleanup succeeds. The next build candidate now re-reads the probe field and independently evaluates its lazy List/Record producer, preserving callback semantics and left-to-right laziness.
+- [x] Reuse the existing fallback regression tests in `table_join_fallback_retry_matrix_test.go` and `table_join_fallback_test.go`; no new test file added.
+- [ ] Run `TestJoinSemanticFallbackResumesAtCanceledSecondCandidate`, `TestJoinSemanticFallbackRetainsCandidateAcrossCompositeComparisonCancellation`, and adjacent fallback retry tests.
+- [ ] Diagnose TransformColumns EOF balance: after the P10-3420 index reconstruction, the reported retry context drops from 648 bytes while open to 392 at EOF, but the test expects 520. Inspect which 128-byte row/output token is released in addition to the intended 128-byte outer schema index; preserve caller-owned output charge.
+- [ ] Re-run the three previously tracked context-handoff regressions, Runtime tests, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 4/7 checkpoints complete (57.1%). Join semantic fallback production fix committed; tests and TransformColumns EOF accounting remain unverified.
+
+
+
 ### P10-3420 — Rebuild validator schema index for already-normalized retry rows (2026-12-26)
 
 - [x] Trace the 520-byte TransformColumns retry balance to the outer validator: a transient child error releases its schema index through `releaseTransientCaches`, while the child may already have completed and retained a normalized pending row.
