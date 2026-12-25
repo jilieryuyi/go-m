@@ -1042,10 +1042,11 @@ func (it *filterTableIterator) Close() error {
 		it.hasPendingKeep = false
 		it.predicate = Value{}
 	}
-	if releaseErr := it.releasePendingCallbackArgument(); releaseErr != nil {
-		it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, releaseErr)
-	}
-	it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, closeTableIteratorOnceAttempt(&it.inner, &it.closeErr))
+	releaseErr := it.releasePendingCallbackArgument()
+	childErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	// Both errors describe this Close attempt. A successful retry must clear
+	// the prior pending diagnostic rather than append nil to the old snapshot.
+	it.pendingChildErr = joinTableIteratorCloseErrors(releaseErr, childErr)
 	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, nil)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
