@@ -1033,3 +1033,71 @@ func TestStreamJoinPublishedOutputReservationRemainsChargedAfterClose(t *testing
 		t.Fatal("Join reports pending cleanup after published output Close")
 	}
 }
+
+
+type eofRetryCloseJoinIterator struct {
+	closeCalls int
+	pending    bool
+	closeErr   error
+}
+
+func (*eofRetryCloseJoinIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *eofRetryCloseJoinIterator) Close() error {
+	it.closeCalls++
+	if it.pending {
+		it.pending = false
+		return nil
+	}
+	it.pending = true
+	return it.closeErr
+}
+
+func (it *eofRetryCloseJoinIterator) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+func TestStreamJoinEOFProbeCloseFailureCanBeRetriedExplicitly(t *testing.T) {
+	closeFailure := errors.New("EOF probe cleanup requires retry")
+	source := &eofRetryCloseJoinIterator{closeErr: closeFailure}
+	iterator := &streamJoinIterator{
+		left:        source,
+		initialized: true,
+	}
+
+	_, ok, eofErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(eofErr, closeFailure) {
+		t.Fatalf("EOF Next = (ok=%v, err=%v), want cleanup-only close failure", ok, eofErr)
+	}
+	if _, ok := eofErr.(joinCleanupOnlyError); !ok {
+		t.Fatalf("EOF error type = %T, want joinCleanupOnlyError", eofErr)
+	}
+	if source.closeCalls != 1 || !source.pending {
+		t.Fatalf("after EOF: child Close calls=%d pending=%v, want 1 and true", source.closeCalls, source.pending)
+	}
+	if iterator.left != source || !iterator.tableIteratorCleanupPending() {
+		t.Fatal("EOF cleanup failure lost ownership of the pending probe iterator")
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("explicit Close retry = %v, want successful cleanup", err)
+	}
+	if source.closeCalls != 2 || source.pending {
+		t.Fatalf("after explicit retry: child Close calls=%d pending=%v, want 2 and false", source.closeCalls, source.pending)
+	}
+	if iterator.left != nil || iterator.tableIteratorCleanupPending() {
+		t.Fatal("successful explicit retry retained probe cleanup ownership")
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("repeated Close after recovery = %v, want nil", err)
+	}
+	if source.closeCalls != 2 {
+		t.Fatalf("repeated Close invoked completed child again: calls=%d, want 2", source.closeCalls)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err != nil {
+		t.Fatalf("Next after recovered EOF = (ok=%v, err=%v), want clean EOF", ok, err)
+	}
+}
