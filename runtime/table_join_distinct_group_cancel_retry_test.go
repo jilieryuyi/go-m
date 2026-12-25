@@ -22,11 +22,17 @@ func tableIteratorHasPendingCleanupForDiagnostic(iterator TableRowIterator) bool
 // the concrete owner layer instead of only reporting an aggregate byte count.
 func joinDistinctGroupReservationSnapshot(iterator TableRowIterator, owner *EvaluationContext) []string {
 	var entries []string
+	var trackedOwnerBytes int64
 	add := func(layer, name string, token *retainedByteReservation) {
 		if token == nil {
 			return
 		}
-		entries = append(entries, fmt.Sprintf("%s.%s=%d bytes (owner-match=%t)", layer, name, token.Bytes(), token.Context() == owner))
+		tokenBytes := token.Bytes()
+		ownerMatch := token.Context() == owner
+		if ownerMatch {
+			trackedOwnerBytes += tokenBytes
+		}
+		entries = append(entries, fmt.Sprintf("%s.%s=%d bytes (owner-match=%t)", layer, name, tokenBytes, ownerMatch))
 	}
 	addWorkingSet := func(layer string, workingSet *tableWorkingSet) {
 		if workingSet != nil {
@@ -144,6 +150,10 @@ func joinDistinctGroupReservationSnapshot(iterator TableRowIterator, owner *Eval
 		}
 	}
 	visit(iterator)
+	if owner != nil {
+		ownerBytes := owner.BytesConsumed()
+		entries = append(entries, fmt.Sprintf("reservation-accounting(owner-bytes=%d, tracked-owner-tokens=%d, untracked=%d)", ownerBytes, trackedOwnerBytes, ownerBytes-trackedOwnerBytes))
+	}
 	return entries
 }
 
