@@ -754,7 +754,7 @@
 
 ### P10-3460 — Align grouped Close regressions with owned-row semantics (2026-12-26)
 
-- [x] Trace the reported 736/856-byte remainder to the outer validating iterator's public `Next` publication boundary: the row reservation is detached to the caller, so no iterator-owned token remains for Close to refund.
+- [x] Initially aligned the three regressions with owned reads at the outer validating boundary. The subsequent failure showed this was insufficient: standalone Distinct still called public `Next` on its child and detached the upstream row reservation; the actual production fix is tracked in P10-3462.
 - [x] Change the three Close-lifecycle regressions to consume their output through `invokeTableIteratorNextOwned`, keeping the published row reservation attached to the iterator under test until explicit Close.
 - [x] Verify the helper dispatches to `validatingTableIterator.nextOwned` and document why these tests intentionally use owned reads.
 - [ ] Run the three focused regressions and confirm Close refunds the owned output row as well as all child reservations.
