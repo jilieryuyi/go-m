@@ -375,3 +375,13 @@
 - [ ] Compile `./runtime` and run the two Join key-cache regression tests plus cancellation/retry coverage.
 - [ ] Run TransformColumns lifecycle coverage, adjacent Runtime tests, and full `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: 2/4 checkpoints complete (50%). The compile-error correction is committed; Go compiler/test execution is unavailable in this GitHub-only session.
+
+
+### P10-3429 — Widen Join probe-value scope to the full comparison function (2026-12-26)
+
+- [x] Re-check the latest `main`: the prior replay-predicate replacement is present; its current source line 437 is a comment, not a `leftValue` reference.
+- [x] Move `leftValue` declaration to function scope and reset it at the start of each key iteration, making its lifetime explicit across setup and replay classification.
+- [x] Re-fetch `main` and verify the declaration/reset and all remaining references in `compareFallbackCandidate`.
+- [ ] Compile Runtime and run Join cache/retry/cancellation regression tests.
+- [ ] Run TransformColumns lifecycle coverage, adjacent Runtime tests, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 3/5 checkpoints complete (60%). Source-level verification only; Go compilation and tests have not been run in this session.
