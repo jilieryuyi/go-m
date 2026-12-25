@@ -1,7 +1,28 @@
+### P10-3340 — Distinct 跨 Context 测试计入新增 Hash Key Entry（2026-12-25）
+
+- [x] 对照 Distinct.accept：第二个唯一键会在转移既有 index reservation 后，再为新 key entry 增加保留预算。
+- [x] 将既有 `runtime/table_join_reservation_test.go` 的第二 Context 断言改为比较本次 admission 后的 reservation 总额 + escaped output，而不是只比较转移前的 index 余额。
+- [ ] 执行该测试及 Distinct/Join 跨 Context 邻近专项。
+- Status: 2/3 checkpoints complete (67%); 修正的是测试预算契约，不改生产预算逻辑；Go 测试未执行。
+
+### P10-3339 — StreamJoin 测试遵循 Lazy Output 不提前 Force 的契约（2026-12-25）
+
+- [x] 对照 `joinRecord`：当任一输入为 lazy record 时，Join 保留原始 field thunks，不在构造输出时提前读取 payload。
+- [x] 将既有 `runtime/table_join_publish_retry_test.go` 从“payload callback 在 Next 内取消”改为验证输出发布不提前 force payload、后续字段读取只执行一次。
+- [ ] 执行该测试及 StreamJoin lazy field / cancellation 邻近专项。
+- Status: 2/3 checkpoints complete (67%); 调整测试契约，没有放宽生产取消检查；Go 测试未执行。
+
+### P10-3338 — Table.Combine Close Retry 清除过期的 Closed Result Cache（2026-12-25）
+
+- [x] 定位根因：显式 Close retry 使用 `tableIteratorClosedNextResult`，其缓存优先返回上次错误快照，不会在本次 cleanup 成功后重新聚合状态。
+- [x] 修改 `tableCombineIterator.Close`：每次显式 Close 尝试后重新聚合 terminal/completed/pending cleanup 诊断，并通过 `cacheTableIteratorResult` 更新或清除缓存。
+- [x] 复用 `runtime/table_multi_source_iterator_lifecycle_test.go` 中的 pending-child → closed Next replay → successful explicit Close retry 测试。
+- [ ] 执行 Combine lifecycle 专项和 Runtime 回归。
+- Status: 3/4 checkpoints complete (75%); 生产修复已提交，Go 测试未执行。
 ### P10-3337 — 重复 unused context 编译报告的工作树同步门禁（2026-12-25）
 
 - [x] 对照用户再次提供的编译错误与 GitHub `main` 当前文件，确认 `runtime/table_join_stream_test.go` import block 不包含 `context`。
-- [x] 重新核对当前远端文件：`runtime/table_join_stream_test.go` import block 不包含 `context`；`main` HEAD 基线已推进至 `71d6283c5cd1d39503d259b4b31ba44f3d5342ec`（后续提交仅更新开发文档；运行时代码与测试文件 blob 未变化）。此前记录的 `2e495c58...` / `e132fe01...` 已过期，不能作为当前同步基准。
+- [x] 重新核对当前远端文件：`runtime/table_join_stream_test.go` import block 不包含 `context`；`main` 当前 HEAD 为 `f8d3af3c2d2ddad501bca0cd82882d104a0dc6d8`；本轮代码/测试修复记录见下方 P10-3338 至 P10-3340。此前记录的 `2e495c58...` / `e132fe01...` 已过期，不能作为当前同步基准。
 - [ ] 取得用户本地 `HEAD`、`origin/main`、工作区状态及本地文件前 10 行，确认是否同步到修复提交。
 - [ ] 在完全同步的工作树上重跑 StreamJoin 专项和全仓测试，再依据新结果继续修复；CI 结果忽略。
 - Status: 2/4 checkpoints complete (50%); 远端源码已确认无该 import，重复错误尚未在当前 main 上复现；Go tests 未执行。
