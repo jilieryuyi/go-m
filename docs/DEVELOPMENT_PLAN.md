@@ -831,3 +831,13 @@
 - [ ] Convert the identified direct charge into explicit retained ownership (or refund it at the correct temporary-read boundary), preserving public-row ownership semantics; add regression assertions for both variants in this existing test file.
 - [ ] Run the three focused Close tests and local `go test ./...`; ignore CI.
 - Status: 4/7 checkpoints complete (57.1%). The new evidence narrows the leak to a common 384-byte charge outside the live token graph, independent of the leaf Close error and injected refund failure. Its exact charging operation is not yet isolated; production changes remain blocked pending attribution.
+
+#### P10-3467 investigation update — 2026-12-26
+
+- [x] Inspect `GroupLocalStreamingWithContext` construction and compare it with `GroupLazyWithComparerAndContext`.
+- [x] Identify a suspicious ownership asymmetry: GroupLocalStreaming creates a `staging` retained-byte reservation for the copied input schema and calls `staging.Detach()` after publishing the lazy plan, but neither the plan nor `localGroupStreamingIterator` stores that reservation handle. The ordinary GroupLazy constructor does not detach this staging token.
+- [ ] Verify whether this detached schema charge is the observed 384 bytes in the failing execution context (including the exact per-column reservation size and context identity); do not yet treat the code smell as proven root cause.
+- [ ] Design correct lifetime for schema snapshot ownership across repeated `Iterate()` calls; do not attach a single consumable token to a reusable plan or mix schema bytes into the active-row token without explicit accounting.
+- [ ] Implement per-iterator schema ownership / balanced release, and add focused tests for repeated traversals, explicit Close before/after first Next, and both grouped Close failure variants.
+- [ ] Run focused tests and local `go test ./...`; ignore CI.
+- Status: 2/6 new checkpoints complete. A concrete suspicious detach-without-owner path has been found in the exact operator used by the regression, but context identity and the 384-byte equivalence still need proof before production changes.
