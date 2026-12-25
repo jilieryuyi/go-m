@@ -5389,3 +5389,14 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Commits: `5942e1b9969bf2a16be8f1671254e6dfa15e64bd` (public row detach), `67b1528007264ad805e98a9272eb4df9461e0905` (TransformColumns staging refund), `5696b6c668e610e917987a42420468bc09ffb111` (ownership comments), `b46b4dc69242f9291a2b06398ab29fb6dbb45784` (plan).
 - Static source review only. No Go tests, gofmt, race, or vet executed; no pass is claimed. CI ignored.
 - Next: run the three supplied regressions on exact main; then adjacent ExpandList/ExpandTable, validator transfer, and TransformColumns lifecycle tests before full suite.
+
+
+## 2026-12-26 — P10-3472 repeated reservation failures require exact-checkout reconciliation
+
+- Re-fetched remote `main`: `3c4edcb24ba4efc5e2b7f899fe87eef4acb52a0c`.
+- Re-read current `runtime/table_iterator.go`: the subtree walker starts with `visit(iterator, true)` and adds a validating iterator's `indexReservation` only when `!root`. The root-index test's reported “root validator schema index moved” cannot occur through this checked-in walker implementation.
+- Also confirmed current source detaches public normalized-row charges at publication and releases TransformColumns' staging reservation in both immediate and pending-result retry paths.
+- The newly supplied output repeats the same three assertions and values from before those changes. Since the root-index assertion contradicts the current implementation, do not make another speculative production change based on this run. The local checkout SHA and working-tree state are not present in the supplied log.
+- Next required evidence: local `git rev-parse HEAD`, `git status --short`, current source excerpts for the root-aware walker and publication paths, then rerun the three named tests with `-count=1`. If exact HEAD still reproduces, instrument owner/balance deltas in the existing tests and trace the 112-byte residuals to specific tokens.
+- No Go tests, gofmt, race, or vet were executed in this GitHub editing session. No pass is claimed; CI ignored.
+- P10-3472: 4/7 (57.1%). P10-3470 and P10-3471 remain runtime-unverified.
