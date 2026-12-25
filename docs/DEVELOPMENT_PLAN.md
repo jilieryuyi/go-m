@@ -1180,3 +1180,12 @@
 - [ ] 同步本地 checkout 至最新 main HEAD；执行 gofmt、上述两个 Join/Distinct/Group 测试及 CloseRetriesRefundAfterContextHandoff。
 - [ ] 执行 runtime 全量测试和 go test ./... -json -timeout=300s，按本地日志继续归因其余失败；忽略 CI。
 - 状态：3/5（60%）。两处诊断已完成归因；预算测试矛盾已修正并提交，尚未本地运行 Go 测试。
+
+#### P10-3491 — Stream Join 输出构造与惰性 payload 契约（2026-12-26）
+
+- [x] 对照 `runtime/table_join_stream.go`：`joinRecord` 对 lazy record 保留字段 thunk，不在 Join 输出行组装阶段强制 payload；取消回调因此不会在该阶段执行。
+- [x] 修正现有 `runtime/table_join_close_suspended_fallback_test.go` 中与当前惰性语义冲突的测试：改为验证 Join 发布输出时不强制 payload、不遗留 provisional output reservation，且 Close 只关闭 probe source 一次；未新增测试文件。
+- [x] 核对本轮预算失败日志：用户日志中的断言文本与当前 main 测试不一致。当前测试在 owned-row release 前检查 schema-index token，并在 release 后要求 token detach；该失败仍指向旧 checkout。
+- [ ] 同步本地 checkout 至本次提交后 HEAD，执行 gofmt 与新测试/相邻 Join close tests。
+- [ ] 执行 Runtime 全量测试及 `go test ./... -json -timeout=300s`；继续按最新完整失败日志逐项归因，CI 忽略。
+- 状态：3/5（60%）。测试契约已修正并提交；本地格式化和 Go 测试尚未执行。
