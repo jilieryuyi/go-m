@@ -13,7 +13,7 @@
 
 - [ ] Attribute the exact 1173-byte and 974-byte balances to each individual token; diagnostic failure output now reports the owner chain and token owner transitions.
 - [x] Transfer live retained reservations across the complete iterator subtree at the outer validator retry boundary. This covers parent-held published child rows and Join state even when the Join's own Next is not called again; same-owner token groups transfer atomically.
-- [x] Transfer fused Distinct callback tokens at retry boundaries without replaying committed callback decisions.
+- [x] Keep fused Distinct predicate/comparer callback tuples charged to their invoking contexts; transfer only the retained index and pending equality reservation.
 - [x] Keep Filter→Project callback tuple budget while projection is pending, then release it only after projection succeeds; rejected rows release immediately. This preserves the 384-byte callback charge on a transient projection-budget failure and refunds it after successful retry.
 - [x] Add aggregate-transfer lifecycle coverage in the existing reservation lifecycle test and owner diagnostics in the existing Join retry test file.
 - [ ] Run the supplied Join/Distinct and fused projection regressions, adjacent reservation-handoff tests, and full `go test ./...`. Ignore CI.
@@ -28,3 +28,13 @@
 - [ ] Resolve any remaining token owner identified by diagnostics without weakening byte-budget assertions.
 - [ ] Run adjacent reservation lifecycle and fused Distinct retry tests, then full `go test ./...`. Ignore CI.
 - Status: 2/5 checkpoints complete (40%). Static ownership-walker audit found and fixed a missing deferred-iterator traversal edge, with a focused lifecycle regression added; Go test execution remains outstanding.
+
+### P10-3398 — Correct fused Distinct cancellation handoff and callback budget ownership (2026-12-26)
+
+- [x] Move the fused Distinct retained-index zero-byte rebind ahead of the host-cancellation check, so a canceled incoming context still receives the iterator's retained index ownership before cancellation is returned.
+- [x] Remove fused predicate callback-token migration from both Distinct wrappers; callback tuple charges remain with the contexts that invoked those callbacks.
+- [x] Exclude fused Distinct predicate/comparer callback tuples from the outer iterator-subtree handoff walker while retaining index and pending-equality reservations in the transfer set.
+- [ ] Run `TestFusedDistinctBudgetTransferAcrossCanceledContext` and verify both fused variants transfer the index to the canceled context before returning `context.Canceled`.
+- [ ] Run `TestFusedDistinctFallbackGrowthBudgetFailureResumesWithoutRecompare` and verify callback charges remain on the limited context while only index/fallback-growth charges move to retry.
+- [ ] Run adjacent fused Distinct cancellation, fallback-growth, reservation lifecycle tests, and full `go test ./...`. Ignore CI.
+- Status: 3/6 checkpoints complete (50%). Production ownership semantics are corrected; targeted Go test execution remains outstanding.
