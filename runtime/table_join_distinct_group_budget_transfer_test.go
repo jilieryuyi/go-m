@@ -17,7 +17,7 @@ func reservationBytes(token *retainedByteReservation) int64 {
 // logJoinDistinctGroupReservations records the concrete token owners in the
 // composed pipeline. Keep this probe in the existing Join/Distinct/Group test
 // file so a failed handoff identifies the iterator boundary and owner context.
-func logJoinDistinctGroupReservations(t *testing.T, label string, iterator TableRowIterator, contexts ...*EvaluationContext) {
+func logJoinDistinctGroupReservations(t *testing.T, label string, iterator TableRowIterator, contexts ...*EvaluationContext) (balanceTotal, reachableTotal, untrackedTotal int64) {
 	t.Helper()
 	ownerName := func(owner *EvaluationContext) string {
 		for i, context := range contexts {
@@ -109,12 +109,17 @@ func logJoinDistinctGroupReservations(t *testing.T, label string, iterator Table
 		if context == nil {
 			continue
 		}
+		balance := context.BytesConsumed()
+		reachable := ownerTotals[context]
+		untracked := balance - reachable
+		balanceTotal += balance
+		untrackedTotal += untracked
 		t.Logf("%s reservation summary: context[%d]=%p balance=%d reachable-token-bytes=%d untracked-balance=%d",
-			label, i, context, context.BytesConsumed(), ownerTotals[context],
-			context.BytesConsumed()-ownerTotals[context])
+			label, i, context, balance, reachable, untracked)
 	}
-	t.Logf("%s reservation summary: reachable-token-total=%d unique-tokens=%d",
-		label, retainedTotal, len(seenTokens))
+	reachableTotal = retainedTotal
+	t.Logf("%s reservation summary: balance-total=%d reachable-token-total=%d untracked-balance-total=%d unique-tokens=%d",
+		label, balanceTotal, reachableTotal, untrackedTotal, len(seenTokens))
 }
 
 // P8-178 verifies budget ownership when Join, Distinct, and streaming Group
@@ -422,9 +427,10 @@ func TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently(t *testin
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("third Close after ledger repair=%v", err)
 	}
-	logJoinDistinctGroupReservations(t, "leaf-retry-after-recovery", iterator, owner, nil, nil, nil)
-	if owner.BytesConsumed() != 0 {
-		t.Fatalf("owner bytes after recovery=%d, want 0", owner.BytesConsumed())
+	balance, reachable, untracked := logJoinDistinctGroupReservations(t, "leaf-retry-after-recovery", iterator, owner, nil, nil, nil)
+	if balance != 0 {
+		t.Fatalf("owner bytes after recovery=%d, want 0 (reachable reservation bytes=%d, untracked balance=%d)",
+			balance, reachable, untracked)
 	}
 	if source.closeCalls != 2 {
 		t.Fatalf("leaf Close calls after recovery=%d, want still 2", source.closeCalls)
