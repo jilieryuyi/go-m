@@ -10556,3 +10556,49 @@ func TestFusedProjectionFilterPropagatesOwnedSourceRow(t *testing.T) {
 	}
 	assertFusedProjectionFilterOwnedSourceRow(t, filterThenProject, filterThenProjectChild)
 }
+
+// TestFusedDistinctIteratorsExposeRetryablePendingRows verifies that both
+// Project/Filter/Distinct fusion orders advertise their saved row checkpoint
+// through an outer validating iterator.
+func TestFusedDistinctIteratorsExposeRetryablePendingRows(t *testing.T) {
+	builders := []struct {
+		name string
+		build func() TableRowIterator
+		markPending func(TableRowIterator)
+	}{
+		{
+			name: "project-filter-distinct",
+			build: func() TableRowIterator { return &filterProjectDistinctTableIterator{} },
+			markPending: func(iterator TableRowIterator) {
+				it := iterator.(*filterProjectDistinctTableIterator)
+				it.hasPendingRow = true
+				it.pendingSourceRowOwned = true
+			},
+		},
+		{
+			name: "filter-project-distinct",
+			build: func() TableRowIterator { return &filterThenProjectDistinctTableIterator{} },
+			markPending: func(iterator TableRowIterator) {
+				it := iterator.(*filterThenProjectDistinctTableIterator)
+				it.hasPendingRow = true
+				it.pendingSourceRowOwned = true
+			},
+		},
+	}
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			iterator := builder.build()
+			builder.markPending(iterator)
+			if !tableIteratorHasRetryableNextError(iterator) {
+				t.Fatal("fusion iterator did not expose its pending row as retryable")
+			}
+			outer := &validatingTableIterator{inner: iterator}
+			if !outer.tableIteratorNextErrorIsRetryable() {
+				t.Fatal("outer validating iterator did not preserve the fusion retry checkpoint")
+			}
+			if err := outer.Close(); err != nil {
+				t.Fatalf("Close() error = %v", err)
+			}
+		})
+	}
+}
