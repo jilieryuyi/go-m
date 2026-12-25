@@ -1,7 +1,7 @@
 ### P10-3337 — 重复 unused context 编译报告的工作树同步门禁（2026-12-25）
 
 - [x] 对照用户再次提供的编译错误与 GitHub `main` 当前文件，确认 `runtime/table_join_stream_test.go` import block 不包含 `context`。
-- [x] 重新核对当前远端文件：`runtime/table_join_stream_test.go` import block 不包含 `context`；`main` HEAD 为 `e59ceb9ecc958f669004951452c196ec4dfb2978`。此前记录的 `2e495c58...` / `e132fe01...` 已过期，不能作为当前同步基准。
+- [x] 重新核对当前远端文件：`runtime/table_join_stream_test.go` import block 不包含 `context`；`main` HEAD 为 `c7779572531ef51bc9acd42190e4261eaff5cdb2`（本次仅有后续开发文档提交；运行时代码与测试文件 blob 未变化）。此前记录的 `2e495c58...` / `e132fe01...` 已过期，不能作为当前同步基准。
 - [ ] 取得用户本地 `HEAD`、`origin/main`、工作区状态及本地文件前 10 行，确认是否同步到修复提交。
 - [ ] 在完全同步的工作树上重跑 StreamJoin 专项和全仓测试，再依据新结果继续修复；CI 结果忽略。
 - Status: 2/4 checkpoints complete (50%); 远端源码已确认无该 import，重复错误尚未在当前 main 上复现；Go tests 未执行。
