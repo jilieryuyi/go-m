@@ -840,15 +840,9 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 			return Value{}, false, fmt.Errorf("Table iterator retained reservation transfer: %w", err)
 		}
 	}
-	// A public row is borrowed from the iterator until its next advance or
-	// Close. Transfer it atomically with the rest of the checkpoint first, so
-	// a failed handoff leaves the previous context completely unchanged.
-	if it.returnedRowReservation != nil {
-		if err := it.returnedRowReservation.Release(); err != nil {
-			return Value{}, false, fmt.Errorf("Table iterator returned row release: %w", err)
-		}
-		it.returnedRowReservation = nil
-	}
+	// Publicly returned rows have already detached their reservation and
+	// remain charged to the caller's context. This field is retained only for
+	// compatibility with older in-flight iterator states.
 
 	// The schema lookup index remains iterator-owned and follows each resumed
 	// context. Pending and published row reservations follow the same checkpoint
@@ -1005,12 +999,15 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 	// in the publishing context, so the iterator relinquishes the token.
 	if it.pendingRowReservation != nil {
 		if owned {
+			// A parent owns this row only until it consumes or replaces the
+			// checkpoint. Keep the token attached so that parent can refund it.
 			it.publishedRowReservation = it.pendingRowReservation
 		} else {
-			// Public rows are borrowed until the next Next or Close. Retain
-			// the token so advancing can refund it and a context handoff can
-			// release the previous row before transferring iterator state.
-			it.returnedRowReservation = it.pendingRowReservation
+			// A public Next publishes the immutable row to the caller. Its
+			// normalized-byte charge now belongs to the caller's evaluation
+			// context, not to this cursor; relinquish the token without
+			// refunding the charge so Close/next-Next cannot reclaim it.
+			it.pendingRowReservation.Detach()
 		}
 		it.pendingRowReservation = nil
 	}
