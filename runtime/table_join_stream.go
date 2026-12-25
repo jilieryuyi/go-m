@@ -249,9 +249,9 @@ type streamJoinIterator struct {
 	// outputReservation owns the provisional charge for one unpublished row.
 	outputReservation         *retainedByteReservation
 	publishedOutputReservation *retainedByteReservation
-	// returnedOutputReservation owns a public Next() row until the next
-	// advance or Close. It must not be detached: the iterator is the lifetime
-	// boundary for the row's retained output charge.
+	// returnedOutputReservation is retained only as a compatibility
+	// diagnostic slot. Public Next detaches the output charge at publication;
+	// the iterator must not refund a charge already transferred to its caller.
 	returnedOutputReservation *retainedByteReservation
 	resourceCleanupErr         error
 	// Keep a fully constructed output row until the candidate cursor and
