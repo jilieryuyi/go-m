@@ -153,9 +153,8 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 	if it.closed {
 		return Value{}, false, it.closedNextResult(context)
 	}
-	if err := transferTableIteratorCallbackReservations(it.callbackArgumentReservations, context); err != nil {
-		return Value{}, false, err
-	}
+	// Callback argument reservations remain charged to the context that invoked
+	// each callback. Only Distinct's retained index state follows a retry context.
 	started := time.Now()
 	defer func() {
 		if it.stats != nil {
@@ -437,9 +436,8 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 	if it.closed {
 		return Value{}, false, it.closedNextResult(context)
 	}
-	if err := transferTableIteratorCallbackReservations(it.callbackArgumentReservations, context); err != nil {
-		return Value{}, false, err
-	}
+	// Callback argument reservations remain charged to the context that invoked
+	// each callback. Only Distinct's retained index state follows a retry context.
 	started := time.Now()
 	defer func() {
 		if it.stats != nil {
