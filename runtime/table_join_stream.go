@@ -382,11 +382,14 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 				var leftFound bool
 				var fieldErr error
 				restore := context.deferPostCancellationForCallback()
-				if it.fallbackLeftKeyReplayFields[keyIndex] {
-					leftValue, leftFound, fieldErr = it.currentLeft.fieldWithFreshThunkContext(it.leftKeys[keyIndex], context)
-				} else {
-					leftValue, leftFound, fieldErr = it.currentLeft.FieldWithContext(it.leftKeys[keyIndex], context)
-				}
+				// Evaluate lazy probe fields through a fresh thunk cell from the
+				// first candidate. Ordinary Force memoizes the source thunk and
+				// discards its evaluator on success, which makes a later
+				// candidate-local replay impossible. Fresh forcing leaves the
+				// source thunk untouched; immutable results are still cached in
+				// fallbackLeftKeyValues, while deferred List/Record results are
+				// deliberately invalidated after each candidate.
+				leftValue, leftFound, fieldErr = it.currentLeft.fieldWithFreshThunkContext(it.leftKeys[keyIndex], context)
 				restore()
 				if fieldErr != nil {
 					return false, fieldErr
