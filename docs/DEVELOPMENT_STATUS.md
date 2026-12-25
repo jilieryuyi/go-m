@@ -4668,3 +4668,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - The M integration failure was a lazy-consumption assertion issue: the standard-library `Table.ExpandTableColumn` returns a lazy table, while `Table.RowCount()` on the Go Table struct reports currently materialized rows. The test now explicitly materializes the returned table and checks the single matching row.
 - The Join/Expand/Distinct test compared `Value.String()` for a text value (`\"x\"`) with an unquoted payload (`x`). It now compares `Text()` payloads.
 - Changes are confined to existing `runtime/table_join_test.go`; no production code or additional test file was added. Focused Go tests/gofmt remain pending because this environment cannot execute Go. CI ignored.
+
+
+### P10-3305 — canceled-context probe-cache transfer guard
+
+- Static review found that `compareFallbackCandidate` transferred an existing probe-cache reservation before checking the retry context's host cancellation. This differed from `valueEqualityState.Next`, which checks cancellation before transferring its pending reservation, and could charge a canceled context for work that must immediately stop.
+- Added an early host-context cancellation check (and nil-context normalization) before cache reservation transfer. The comparison checkpoint and reservation owner remain untouched on an already-canceled retry.
+- Added `TestJoinSemanticFallbackDoesNotTransferProbeCacheToCanceledContext` to the existing fallback retry matrix file, covering exact old/new context accounting and release.
+- Go tests/gofmt remain pending; no runtime pass is claimed. CI ignored.
