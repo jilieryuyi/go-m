@@ -4708,3 +4708,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Go tests and gofmt were not executable via the GitHub editing interface. Focused tests, Runtime suite, and full suite remain unverified. CI ignored; no pass claimed.
 - P10-3322: 3/4 (75%); exact-main execution remains outstanding.
 
+
+## 2026-12-25 continuation — P10-3323 RightOuter final tail reservation release
+
+- Static audit of `commitRightTailRow` confirms the final build row is the ownership boundary for the retained build snapshot and right-match bitmap. The helper also releases the probe index state once no build row can be referenced.
+- Added `TestStreamRightOuterTailFinalCommitReleasesBuildReservations` to the existing `runtime/table_join_right_outer_tail_retry_test.go`. It supplies independent snapshot and match-tracking reservations, commits the final tail row, and asserts state references/owners are cleared and both original contexts are refunded.
+- No production change and no additional test file.
+- Commit: `3dd985cb28e4bfcdcd11a829579060e3ca275d69`.
+- Go test/gofmt execution is unavailable through the GitHub editing interface. Focused and full suites remain unrun; CI ignored. No pass claimed.
+- P10-3323: 3/4 (75%).
+
