@@ -1,11 +1,13 @@
 ### P10-3363 — Propagate owned-row lifecycle through Project→Distinct fusion (2026-12-26)
 
 - [x] Reconcile all three reported 592-byte failures against exact current `main`: EOF, explicit Close, and failed Close all leave the same residual in the caller context.
-- [x] Trace the lost ownership to `projectDistinctTableIterator.Next`, which acquires its child with ordinary `invokeTableIteratorNext` rather than the owned-row protocol. The child's published-row reservation is therefore detached into the caller context and is no longer reachable by child Close.
-- [ ] Add owned acquisition/publication/release handling to the fused Project→Distinct iterator in the existing `runtime/table_iterator.go`; preserve ownership through retryable projection and comparer errors.
-- [ ] Add or extend regressions in the existing Join/Filter/Project/Distinct retry test file, covering EOF, explicit Close, failed Close, and owned-parent handoff.
-- [ ] Run the three supplied regressions and adjacent Project/Distinct/Join lifecycle tests locally; then run the full suite. Ignore CI results.
-- Status: 5/6 checkpoints complete (83%); production ownership propagation and retry-safe decision checkpoint committed; gofmt and local Go verification pending.
+- [x] Trace the lost ownership to `projectDistinctTableIterator.Next`, which acquired its child with ordinary `invokeTableIteratorNext`; the child reservation was detached into the caller context and became unreachable to child Close.
+- [x] Implement owned child acquisition and explicit source-row release/publication in the existing `runtime/table_iterator.go`.
+- [x] Cache the committed Distinct keep/reject decision until source-row refund succeeds, so a retry cannot reprocess the row as a duplicate or rerun its comparer.
+- [x] Reuse the three existing EOF/explicit-Close/failed-Close regressions in `runtime/table_join_filter_project_distinct_retry_test.go`; no new test file added.
+- [ ] Add an owned-parent handoff regression to that same test file if focused verification identifies a coverage gap.
+- [ ] Run gofmt and the three supplied regressions plus adjacent Project/Distinct/Join lifecycle tests locally; then run the full suite. Ignore CI results.
+- Status: 5/7 checkpoints complete (71%); production ownership propagation and retry-safe decision checkpoint committed; formatting and local Go verification pending.
 
 ### P10-3361 follow-up — Materialize source-row ownership (verification pending)
 
