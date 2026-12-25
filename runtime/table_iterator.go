@@ -3557,6 +3557,12 @@ func (it *projectDistinctTableIterator) tableIteratorCleanupPending() bool {
 		it.distinct.resourceReservation != nil || it.distinct.pendingEquality != nil || len(it.distinct.callbackArgumentReservations) > 0
 }
 
+func (it *projectDistinctTableIterator) tableIteratorNextErrorIsRetryable() bool {
+	return it != nil && !it.closed && (it.hasPendingRow || it.hasProjected || it.hasPendingKeep ||
+		it.pendingSourceRowOwned || it.distinct.pendingEquality != nil ||
+		len(it.distinct.callbackArgumentReservations) > 0 || tableIteratorHasRetryableNextError(it.inner))
+}
+
 func (it *projectDistinctTableIterator) releasePublishedRowReservation() error {
 	if !it.publishedRowOwned {
 		return nil
@@ -3702,6 +3708,10 @@ func (it *distinctTableIterator) releaseState() error {
 
 func (it *distinctTableIterator) tableIteratorCleanupPending() bool {
 	return it.inner != nil || it.resourceReservation != nil || it.pendingEquality != nil || len(it.callbackArgumentReservations) > 0
+}
+
+func (it *distinctTableIterator) tableIteratorNextErrorIsRetryable() bool {
+	return it != nil && !it.closed && (it.hasPendingRow || it.pendingEquality != nil || len(it.callbackArgumentReservations) > 0)
 }
 
 func (it *distinctTableIterator) Close() error {
