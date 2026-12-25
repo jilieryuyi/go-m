@@ -1,3 +1,9 @@
+## 2026-12-26 — Remove nested closures from fused iterator regression
+
+- Moved the assertion body in `TestFusedProjectionFilterPropagatesOwnedSourceRow` into a top-level helper and removed nested local closures/subtests, since the same parser diagnostic continued to be reported at the previous helper's closing brace.
+- Commit: `d98b2cd3c96562ea2eb9be3e0e7ece96ca403af1`.
+- Local gofmt/compile/tests remain pending; CI ignored.
+
 ## 2026-12-26 — Simplify fused iterator regression test
 
 - Replaced the builder-slice construction in `TestFusedProjectionFilterPropagatesOwnedSourceRow` with two explicit subtests, avoiding the syntax area implicated by the repeated parser diagnostic.
