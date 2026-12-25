@@ -1,3 +1,11 @@
+### P10-3342 — FilterTableIterator 清除已成功重试的 attempt-local cleanup 错误（2026-12-25）
+
+- [x] 静态审查 `runtime/table_iterator.go` 中 wrapper Close retry 的 pending child 错误归属。
+- [x] 发现 `filterTableIterator.Close` 将旧 `pendingChildErr` 与本次 child Close 结果 append；当 child 在后续 Close 成功时，append(nil) 保留旧错误，导致 wrapper 永远报告 pending。
+- [x] 将 callback-argument release 与 child Close 错误作为本次 attempt 的局部结果重新聚合；成功重试会清空旧 pending 诊断，独立的已完成 Close 诊断仍由 `closeErr` 保存。
+- [x] 复用 `runtime/table_iterator_test.go` 中现有 `TestIteratorWrappersPropagatePendingChildCleanup` 和 `TestIteratorWrappersRetainAndRetryFailedChildClose` 覆盖，不新增测试文件。
+- [ ] 执行 Filter/iterator lifecycle 专项与 Runtime 回归。
+- Status: 4/5 checkpoints complete (80%); 生产修复已提交，Go 测试未执行。
 ### P10-3341 — 运行测试前的 Main 同步与源码指纹核验（2026-12-25）
 
 - [x] 对照本轮失败日志中的旧测试名与远端 `main`：`TestStreamJoinRetainsConstructedOutputAcrossPrePublishCancellation` 已被替换为 lazy-output 契约测试。
