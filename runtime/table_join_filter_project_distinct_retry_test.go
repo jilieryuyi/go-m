@@ -599,6 +599,74 @@ func p10802JoinDistinctReservationOwners(iterator TableRowIterator) string {
 	return fmt.Sprintf("[%s]", strings.Join(parts, " "))
 }
 
+type p10802JoinDistinctReservationSnapshot struct {
+	label string
+	token *retainedByteReservation
+}
+
+func p10802JoinDistinctReservationSnapshots(iterator TableRowIterator) []p10802JoinDistinctReservationSnapshot {
+	var snapshots []p10802JoinDistinctReservationSnapshot
+	add := func(label string, token *retainedByteReservation) {
+		if token != nil {
+			snapshots = append(snapshots, p10802JoinDistinctReservationSnapshot{label: label, token: token})
+		}
+	}
+	var visit func(string, TableRowIterator)
+	visit = func(label string, current TableRowIterator) {
+		switch it := current.(type) {
+		case *validatingTableIterator:
+			add(label+".index", it.indexReservation)
+			add(label+".pending", it.pendingRowReservation)
+			add(label+".published", it.publishedRowReservation)
+			visit(label+".inner", it.inner)
+		case *deferredTableIterator:
+			visit(label+".inner", it.inner)
+		case *filterTableIterator:
+			visit(label+".inner", it.inner)
+		case *fusedFilterTableIterator:
+			visit(label+".inner", it.inner)
+		case *projectFilterTableIterator:
+			visit(label+".inner", it.inner)
+		case *filterProjectTableIterator:
+			visit(label+".inner", it.inner)
+		case *transformTableIterator:
+			visit(label+".inner", it.inner)
+		case *filterThenProjectDistinctTableIterator:
+			add(label+".distinct", it.distinct.resourceReservation)
+			visit(label+".inner", it.inner)
+		case *filterProjectDistinctTableIterator:
+			add(label+".distinct", it.distinct.resourceReservation)
+			visit(label+".inner", it.inner)
+		case *projectDistinctTableIterator:
+			add(label+".distinct", it.distinct.resourceReservation)
+			visit(label+".inner", it.inner)
+		case *distinctTableIterator:
+			add(label+".distinct", it.resourceReservation)
+			visit(label+".inner", it.inner)
+		case *streamJoinIterator:
+			add(label+".materializedRight", it.materializedRightReservation)
+			add(label+".fallbackKeys", it.fallbackLeftKeyValuesReservation)
+			add(label+".output", it.outputReservation)
+			add(label+".publishedOutput", it.publishedOutputReservation)
+			add(label+".index", it.indexReservation)
+			add(label+".matchTracking", it.matchTrackingReservation)
+			visit(label+".left", it.left)
+		}
+	}
+	visit("root", iterator)
+	return snapshots
+}
+
+func p10802JoinDistinctReservationSnapshotBalances(snapshots []p10802JoinDistinctReservationSnapshot) string {
+	parts := make([]string, 0, len(snapshots))
+	for _, snapshot := range snapshots {
+		if bytes := snapshot.token.Bytes(); bytes != 0 {
+			parts = append(parts, fmt.Sprintf("%s=%d", snapshot.label, bytes))
+		}
+	}
+	return fmt.Sprintf("[%s]", strings.Join(parts, " "))
+}
+
 func TestJoinFilterProjectDistinctRepeatedEOFAndCloseAreStable(t *testing.T) {
 	predicateCalls := 0
 	source := &p8200JoinDistinctSource{rows: []Value{
@@ -655,11 +723,12 @@ func TestJoinFilterProjectDistinctRepeatedEOFAndCloseAreStable(t *testing.T) {
 			t.Fatalf("output id=%v/%t payload=%v/%t", id, found, payload, payloadFound)
 		}
 	}
+	reservations := p10802JoinDistinctReservationSnapshots(iterator)
 	if _, ok, nextErr := iterator.Next(ctx); nextErr != nil || ok {
 		t.Fatalf("first EOF: ok=%t err=%v, want clean EOF", ok, nextErr)
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("context retained %d bytes at EOF, want 0; owners=%s", got, p10802JoinDistinctReservationOwners(iterator))
+		t.Fatalf("context retained %d bytes at EOF, want 0; owners=%s reservations=%s", got, p10802JoinDistinctReservationOwners(iterator), p10802JoinDistinctReservationSnapshotBalances(reservations))
 	}
 	if source.nextCalls != 2 || source.closeCalls != 1 || predicateCalls != 1 {
 		t.Fatalf("at EOF: sourceNext=%d sourceClose=%d predicate=%d, want 2,1,1",
@@ -751,11 +820,12 @@ func TestJoinFilterProjectDistinctNextAfterExplicitCloseIsStableEOF(t *testing.T
 	if source.nextCalls != 1 || predicateCalls != 1 {
 		t.Fatalf("before Close: sourceNext=%d predicate=%d, want 1/1", source.nextCalls, predicateCalls)
 	}
+	reservations := p10802JoinDistinctReservationSnapshots(iterator)
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("explicit Close: %v", err)
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("context retained %d bytes after explicit Close, want 0; owners=%s", got, p10802JoinDistinctReservationOwners(iterator))
+		t.Fatalf("context retained %d bytes after explicit Close, want 0; owners=%s reservations=%s", got, p10802JoinDistinctReservationOwners(iterator), p10802JoinDistinctReservationSnapshotBalances(reservations))
 	}
 	if source.closeCalls != 1 {
 		t.Fatalf("source Close calls=%d, want exactly one", source.closeCalls)
@@ -865,12 +935,13 @@ func TestJoinFilterProjectDistinctCachesExplicitCloseFailureForNextAndClose(t *t
 	if _, ok, nextErr := iterator.Next(ctx); nextErr != nil || !ok {
 		t.Fatalf("first Next: ok=%t err=%v, want row", ok, nextErr)
 	}
+	reservations := p10802JoinDistinctReservationSnapshots(iterator)
 	closeErr := iterator.Close()
 	if !errors.Is(closeErr, errP10801SourceClose) {
 		t.Fatalf("Close error=%v, want source close error", closeErr)
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("context retained %d bytes after failed Close, want 0; owners=%s", got, p10802JoinDistinctReservationOwners(iterator))
+		t.Fatalf("context retained %d bytes after failed Close, want 0; owners=%s reservations=%s", got, p10802JoinDistinctReservationOwners(iterator), p10802JoinDistinctReservationSnapshotBalances(reservations))
 	}
 	if source.closeCalls != 1 || source.nextCalls != 1 {
 		t.Fatalf("after Close: source Next=%d Close=%d, want 1/1", source.nextCalls, source.closeCalls)
