@@ -110,3 +110,13 @@
 - [ ] Run `TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs`, `TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts`, and adjacent Join retry tests on current main.
 - [ ] Run `TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts` and confirm the output baseline remains stable through EOF/Close; then run full `go test ./...`. Ignore CI.
 - Status: 3/5 checkpoints complete (60%). Two production ownership-path corrections committed; runtime execution remains pending.
+
+
+### P10-3405 — Scope Join handoff to genuinely pending probe work (2026-12-26)
+
+- [x] Audit the outer validating iterator's retained-reservation traversal and confirm it runs before the child Join's own `Next`; therefore the previous Join-only guard did not prevent idle Join tokens from being migrated by a parent Distinct.
+- [x] Add `streamJoinIterator.hasPendingProbeWork` to distinguish an unfinished candidate/key/output/equality checkpoint or parent-owned published row from a completed probe row still cached in `haveLeft`.
+- [x] Apply the same predicate in both the Join's direct retry handoff and the retained-iterator subtree walker.
+- [x] Strengthen `TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts` to assert the exact idle state (`haveLeft=true`, no remaining candidate) before the context handoff.
+- [ ] Run the Join/Distinct ownership regression and adjacent transient probe retry tests; then run full `go test ./...`.
+- Status: 4/5 checkpoints complete (80%). Source and regression test committed; Go execution pending.
