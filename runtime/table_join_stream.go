@@ -367,7 +367,7 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 			if !rightFound {
 				return false, fmt.Errorf("join key missing from row")
 			}
-			it.pendingEquality = newValueEqualityState(leftValue, rightValue)
+			it.pendingEquality = newValueEqualityStateWithListCallbackCommit(leftValue, rightValue, false)
 		}
 		if !it.pendingEqualityCursorComplete {
 			equal, err := it.pendingEquality.Next(context)
