@@ -9018,3 +9018,13 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] Run the focused tests locally and inspect the new ledger. If pre-growth bytes differ, correct the test's accounting assumption; if they match, trace the context's reservation/limit enforcement before changing production code.
 - [ ] Correct the common root cause and run both fallback retry tests, adjacent Distinct retry/budget-transfer tests, then `go test ./...` locally. Ignore CI results.
 - Status: 3/5 checkpoints complete (60%). Instrumentation committed on `main`; execution and production correction remain pending because this GitHub editing session has no local Go test runner.
+
+
+### P10-3385 — Make fused Distinct fallback budgets architecture- and stage-accurate (2026-12-26)
+
+- [x] Replace the fixed 1024-byte fallback retry-test limit with a derived limit: Distinct base-index reservation + one predicate argument slot + first fallback-entry growth cost - one byte. This targets the fallback admission boundary without assuming a particular `Value` size or allocator growth class.
+- [x] Correct the growth-ledger checkpoint: before the third row, only two predicate calls and one comparer call have happened; the third predicate and two remaining comparer calls are charged during the third `Next`. The prior diagnostic incorrectly compared the pre-third-row balance against all three rows' callback costs.
+- [x] Keep the final growth-failure expectation based on all three predicate and comparer calls, so the third row's callback charges are included before the fallback growth request is rejected.
+- [ ] Run the two focused fused fallback tests locally; inspect the resulting byte ledger and adjust only if runtime accounting differs from the shared helper contract.
+- [ ] If the dynamically bounded tests still succeed unexpectedly, trace the byte reservation implementation and fix the common production path; then run adjacent Distinct budget/retry tests and the full Go suite locally. Ignore CI results.
+- Status: 3/5 checkpoints complete (60%). The regression budget setup and stage-specific diagnostics are corrected on `main`; local execution and any production fix remain outstanding.
