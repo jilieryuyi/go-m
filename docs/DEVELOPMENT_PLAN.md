@@ -1,3 +1,13 @@
+### P10-3330 — Join Reservation 回归用例输入与生命周期断言校正（2026-12-25）
+
+- [x] Distinct + Inner Join fixture 补齐第二个匹配 build key，使第二个 distinct row 的预期与 Join 输入一致。
+- [x] Hash index admission failure 用例将 byte limit 从 4096 修正为 100，确保 88-byte snapshot 可保留而 64-byte index 无法 admission。
+- [x] RightOuter final tail 用例按最终尾行提交时立即释放 snapshot/index/match tracking 的生命周期，断言 retry context 只保留 72-byte escaped output charge。
+- [x] 增加最终尾行提交后三个 reservation owner 均已清空的断言。
+- [ ] 执行三个专项用例及 Join reservation 邻近回归。
+- [ ] 执行 Runtime/全仓 Go 测试并检查 gofmt。
+- Status: 4/6 checkpoints complete (67%); 仅修正既有测试契约，没有生产代码改动；Go 执行/gofmt 未验证。
+
 ### P10-3329 — EOF 后 Next 驱动 pending cleanup 重试（2026-12-25）
 
 - [x] 修复 Join 已 closed 时的 Next 路径：若仍有 pending cleanup，则先重试 Close。
