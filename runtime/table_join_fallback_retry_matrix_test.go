@@ -104,8 +104,13 @@ func TestJoinSemanticFallbackTransfersEmptyProbeCacheOnRetry(t *testing.T) {
 		t.Fatalf("reserve probe cache: %v", err)
 	}
 
+	fieldCalls := 0
 	left := lazyRecordValue([]LazyRecordField{
 		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			fieldCalls++
+			if fieldCalls == 1 {
+				return Value{}, ErrEvaluationByteLimit
+			}
 			return ListValue(NumberFromInt64(7)), nil
 		})},
 	})
@@ -121,9 +126,22 @@ func TestJoinSemanticFallbackTransfersEmptyProbeCacheOnRetry(t *testing.T) {
 		fallbackLeftKeyValuesReservation: reservation,
 	}
 
+	if equal, err := iterator.compareFallbackCandidate(right, firstOwner); !errors.Is(err, ErrEvaluationByteLimit) || equal {
+		t.Fatalf("initial compareFallbackCandidate = (%t, %v), want transient field budget failure", equal, err)
+	}
+	if iterator.fallbackLeftKeyValueReady[0] {
+		t.Fatal("probe cache slot became ready despite the transient field failure")
+	}
+	if got := firstOwner.BytesConsumed(); got != cacheBytes {
+		t.Fatalf("original context retained %d bytes after first failure, want cache charge %d", got, cacheBytes)
+	}
+
 	equal, err := iterator.compareFallbackCandidate(right, retryOwner)
 	if err != nil || !equal {
-		t.Fatalf("compareFallbackCandidate = (%t, %v), want equal", equal, err)
+		t.Fatalf("retry compareFallbackCandidate = (%t, %v), want equal", equal, err)
+	}
+	if fieldCalls != 2 {
+		t.Fatalf("left key field calls = %d, want failed call plus retry", fieldCalls)
 	}
 	if got := firstOwner.BytesConsumed(); got != 0 {
 		t.Fatalf("original context retained %d bytes after retry, want 0", got)
