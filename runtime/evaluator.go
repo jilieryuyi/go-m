@@ -567,8 +567,25 @@ func closeValueEqualityPairTableIterators(pair *valueEqualityPair, completedErr 
 	return closeErr
 }
 
-// hasPendingCleanup reports whether a nested table cursor still owns resources
-// after a failed Close attempt.
+// hasPendingIteratorCleanup reports whether a nested table cursor still owns
+// resources after a failed Close attempt. It intentionally excludes the frame
+// reservation, which may remain after a successful comparison until its owner
+// performs the normal final Close.
+func (state *valueEqualityState) hasPendingIteratorCleanup() bool {
+	if state == nil {
+		return false
+	}
+	for i := range state.pending {
+		pair := &state.pending[i]
+		if pair.leftTableIterator != nil || pair.rightTableIterator != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// hasPendingCleanup reports whether a nested table cursor or its frame
+// reservation still owns resources after a failed Close attempt.
 func (state *valueEqualityState) hasPendingCleanup() bool {
 	if state == nil {
 		return false
