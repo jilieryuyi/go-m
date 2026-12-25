@@ -1148,3 +1148,14 @@
 - [x] 修正 `TestJoinDistinctFilterLocalGroupResumesAfterCancellation`：挂起期间要求左侧 probe source 仍打开，同时允许已物化的右侧 build source 已关闭；最终仍要求两个 source 各关闭一次。
 - [ ] 同步最新 main 后运行该取消恢复测试、预算转移测试及 Runtime 全量测试。用户提供的预算失败仍显示旧断言文本 `want unchanged 1026`；当前远程测试已在释放首行后重新取基线，并检查 `want retained checkpoint`，应先确认本地工作树已包含该提交再判断是否存在新回归。
 - 状态：2/3（66.7%）；生命周期断言修正已提交，等待本地验证。CI 忽略。
+
+
+#### P10-3488 — Join/Distinct/Group 当前 main 精确版本验证与失败归因（2026-12-26）
+
+- [x] 核对远程 `main` 当前 HEAD 为 `733e2e3d865ef03500ec72bad432fd1df97ff8ba`，确认 P10-3487 生命周期断言修正已包含在当前分支。
+- [x] 复核现有取消恢复测试：挂起时右侧 build source 已关闭、左侧 probe source 保持打开；恢复循环使用 owned-row 获取并释放输出，最终要求两个 source 各关闭一次。
+- [x] 复核预算转移测试当前版本：释放首个 owned 输出行后重新建立基线；失败交接只保留 pipeline checkpoint，并排除 transient schema-index cache。旧诊断中的 `want unchanged 1026` 不可直接用于当前版本归因。
+- [ ] 在本地同步到上述精确 HEAD，核对工作树与提交文件一致；先运行 `gofmt` 和 Join/Distinct/Group 取消恢复、预算转移、关闭重试及 Distinct callback reservation 专项测试。
+- [ ] 根据精确 HEAD 的完整本地失败日志定位真实失败点；仅在确认存在生产代码缺陷后修改对应实现，若只是旧测试断言/旧 checkout 则修正同步或测试契约。
+- [ ] 运行 Runtime 包测试及 `go test ./... -json -timeout=300s`，分别记录实际结果；CI 忽略。
+- 状态：3/6（50%）。远程源码和测试契约已核对；本地精确版本执行、失败归因与必要修复尚未完成。本环境未执行 Go 命令，不声称测试通过。
