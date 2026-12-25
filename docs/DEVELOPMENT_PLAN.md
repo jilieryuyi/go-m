@@ -948,10 +948,21 @@
 
 #### P10-3474 follow-up — test checkout synchronization gate (2026-12-26)
 
-- [x] Re-fetch current `main`: HEAD is `9e044fe2933b6641eda045bef22410c250a95d57`; both failure-only diagnostic helpers are present in their existing runtime test files.
-- [x] Compare the supplied output with committed diagnostics: neither Join validator/Join state lines nor the TransformColumns `owner snapshot` line appears. The supplied run does not establish behavior of the diagnostic revision; likely the local checkout/test binary is behind remote main.
+- [x] Re-fetch current `main`: HEAD is `b67dab1973ca668dea6f919764696f87c0fd765d`; both failure-only diagnostic helpers remain present in their existing runtime test files.
+- [x] Compare the latest supplied output with committed diagnostics: neither Join validator/Join state lines nor the TransformColumns `owner snapshot` line appears. The supplied run still does not establish behavior of the diagnostic revision; the local checkout/test binary must be synchronized before interpreting the unchanged 112-byte result.
 - [x] Re-check Join ownership implementation: `streamJoinIterator.Close` retains `leftRowOwned` when row refund fails, and the validator retains failed published-row tokens in `tableIteratorCleanupPending`. No production change is justified without the missing state snapshot.
 - [ ] Synchronize local checkout to `9e044fe` (or later main) and run `go test ./runtime -run 'TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently|TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches' -count=1 -v`; capture the full diagnostic output.
 - [ ] Use that output to identify the exact lost handle/owner transition; make the smallest production fix and keep regression coverage in existing module test files.
 - [ ] Re-run adjacent lifecycle tests, then local `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: 3/6 follow-up checkpoints complete (50%). No speculative production change; immediate blocker is that the supplied run omits diagnostics already present on remote `main`.
+
+
+#### P10-3474 latest supplied run review — 2026-12-26
+
+- [x] Verify remote `main` is still at `b67dab1973ca668dea6f919764696f87c0fd765d`; no intervening production changes were made.
+- [x] Confirm both diagnostics are in the exact current test sources: Join state is emitted by the existing reservation traversal, and TransformColumns owner details are emitted at the existing retry-context assertion.
+- [x] Reconcile the user's latest output: it again contains only the original token-byte logs and the 112-byte assertion, without either diagnostic signature. Therefore it is not evidence from the instrumented test source; preserve the production ownership code until a synchronized run provides the missing state.
+- [ ] Run the two focused tests from a checkout whose `git rev-parse HEAD` is `b67dab1973ca668dea6f919764696f87c0fd765d` or later; capture output from both tests without truncation.
+- [ ] Diagnose and repair the actual pending-token owner transition; keep tests in the existing Join/TransformColumns test files.
+- [ ] Re-run neighboring lifecycle tests and the local full Go suite; ignore CI.
+- Status: 3/6 checkpoints complete (50%). This round corrected the recorded HEAD and reconfirmed the source/output mismatch; production repair remains blocked on diagnostics from the current test source.
