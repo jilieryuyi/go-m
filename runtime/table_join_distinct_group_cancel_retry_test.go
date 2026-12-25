@@ -585,7 +585,7 @@ func TestJoinDistinctGroupClosePropagatesLeafErrorAndRefundsBudget(t *testing.T)
 	}
 	if got := owner.BytesConsumed(); got != 0 {
 		t.Logf("remaining reservation owners after Close: %v", joinDistinctGroupReservationSnapshot(iterator, owner))
-		t.Fatalf("owner bytes after Close=%d, want 0 (before Close=%d)", got, charged)
+		t.Fatalf("owner bytes after Close=%d, want 0 (before Close=%d); remaining reservation owners=%v", got, charged, joinDistinctGroupReservationSnapshot(iterator, owner))
 	}
 	if source.closeCalls != 1 {
 		t.Fatalf("leaf Close calls after failed outer Close=%d, want 1", source.closeCalls)
@@ -652,7 +652,7 @@ func TestJoinDistinctGroupCloseRetriesAllReservationRefunds(t *testing.T) {
 	}
 	if got := owner.BytesConsumed(); got != 0 {
 		t.Logf("remaining reservation owners after successful retry: %v", joinDistinctGroupReservationSnapshot(iterator, owner))
-		t.Fatalf("owner bytes after successful cleanup retry=%d, want 0", got)
+		t.Fatalf("owner bytes after successful cleanup retry=%d, want 0; remaining reservation owners=%v", got, joinDistinctGroupReservationSnapshot(iterator, owner))
 	}
 	if leftCloses != 1 || rightCloses != 1 {
 		t.Fatalf("leaf closes after retry=(%d,%d), want still one each", leftCloses, rightCloses)
@@ -718,7 +718,7 @@ func TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures(t *testing.T) {
 	}
 	if owner.BytesConsumed() != 0 {
 		t.Logf("remaining reservation owners after leaf-error retry: %v", joinDistinctGroupReservationSnapshot(iterator, owner))
-		t.Fatalf("owner bytes after cleanup retry=%d, want 0", owner.BytesConsumed())
+		t.Fatalf("owner bytes after cleanup retry=%d, want 0; remaining reservation owners=%v", owner.BytesConsumed(), joinDistinctGroupReservationSnapshot(iterator, owner))
 	}
 	if source.closeCalls != 1 {
 		t.Fatalf("source Close calls after retry=%d, want still one", source.closeCalls)
