@@ -5533,3 +5533,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - 提交：`5c35fe0f2d90a089e47174d86a099899c3d4c525`（`fix(runtime): declare Join Group reservation summary totals`）。
 - 验证：远程源码修改已提交；当前环境没有本地 Go worktree，尚未执行 gofmt 或 go test。CI 按要求忽略，不宣称测试通过。
 - P10-3486：2/3（66.7%），等待本地验证。
+
+## 2026-12-26 — P10-3484 callback reservation multi-failure coverage
+
+- Expanded the existing `TestReleaseTableIteratorCallbackReservationsRetainsOnlyFailedTokens` in `runtime/table_distinct_cleanup_test.go` from two to four callback reservations with independent owners.
+- Injected ledger deficits into the second and fourth owners. The regression now verifies that first/third refunds commit, only second/fourth tokens remain in original order, the backing-array tail is cleared, and both failed refunds succeed after their ledgers are restored.
+- Production helper remains unchanged: static inspection of `releaseTableIteratorCallbackReservations` confirms failed tokens are retained while successful tokens are compacted out and stale backing slots are cleared.
+- Commits: `0c4707f` (initial test expansion), `db79c56` (corrected identity and retry assertions).
+- Validation: remote source review only. No local Go toolchain/worktree is available here, so gofmt and tests have not run. CI ignored; no pass claimed.
