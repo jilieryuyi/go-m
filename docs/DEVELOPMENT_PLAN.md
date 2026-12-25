@@ -8861,3 +8861,11 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] 使用包含 P10-3370 的最新 main 执行三个精确回归，依据 `reservations=[label=before→after]` 确认是否存在工作集或其他 token 残留。
 - [ ] 依照实测 token owner 修复对应释放路径，运行邻近测试与全仓 Go 测试（忽略 CI）。
 - Status: 2/4 checkpoints complete (50%). 仅补全诊断覆盖，尚未证明工作集是 384-byte 来源。
+
+### P10-3371 — Preserve the live iterator chain in teardown failures (2026-12-26)
+
+- [x] 确认当前 main 的三个断言均已输出 reservation 快照；用户提供的失败行号与错误格式不匹配，不能用于判断当前代码。
+- [x] 在 EOF、显式 Close、Close 失败三个用例中，关闭前保存完整 owner/type 链，失败时同时输出 teardown 前后链及 token 余额，避免 `inner=nil` 后丢失链路信息。
+- [ ] 用户同步最新 main 后运行三个精确回归，返回 `ownersBefore...` 与 `reservations=[label=before→after]` 诊断。
+- [ ] 依据明确残留 token 修复生产清理路径并验证相邻及全量测试（忽略 CI）。
+- Status: 2/4 checkpoints complete (50%).
