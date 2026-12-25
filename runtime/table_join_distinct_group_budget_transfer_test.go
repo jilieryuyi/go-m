@@ -226,24 +226,37 @@ func TestJoinDistinctGroupCloseRetriesRefundAfterContextHandoff(t *testing.T) {
 	if err != nil { t.Fatalf("Iterate: %v", err) }
 
 	origin := NewEvaluationContextWithLimits(nil, 100, 1<<20)
-	if _, ok, nextErr := iterator.Next(origin); nextErr != nil || !ok {
-		t.Fatalf("first Next=(%t,%v), want first group", ok, nextErr)
+	if _, ok, nextErr := invokeTableIteratorNextOwned(iterator, origin); nextErr != nil || !ok {
+		t.Fatalf("first owned Next=(%t,%v), want first group", ok, nextErr)
 	}
 	originCharge := origin.BytesConsumed()
 	logJoinDistinctGroupReservations(t, "origin-first", iterator, origin, nil, nil, nil)
 	if originCharge <= 0 { t.Fatal("origin context retained no pipeline budget") }
 
 	receiver := NewEvaluationContextWithLimits(nil, 100, 1<<20)
-	if _, ok, nextErr := iterator.Next(receiver); nextErr != nil || !ok {
-		t.Fatalf("second Next=(%t,%v), want second group after ownership transfer", ok, nextErr)
+	// The previous owned output is no longer needed; release it before the
+	// next cursor demand so its row charge does not remain caller-owned.
+	if err := releaseOwnedTableIteratorRow(iterator); err != nil {
+		t.Fatalf("release first owned group row: %v", err)
+	}
+	if _, ok, nextErr := invokeTableIteratorNextOwned(iterator, receiver); nextErr != nil || !ok {
+		t.Fatalf("second owned Next=(%t,%v), want second group after ownership transfer", ok, nextErr)
 	}
 	receiverCharge := receiver.BytesConsumed()
 	logJoinDistinctGroupReservations(t, "receiver-second", iterator, origin, receiver, nil, nil)
 	if receiverCharge <= 0 {
 		t.Fatal("receiving context retained no budget after cross-context handoff")
 	}
-	if got := origin.BytesConsumed(); got != 0 {
-		t.Fatalf("origin context after handoff=%d, want 0", got)
+	rootValidator, ok := iterator.(*validatingTableIterator)
+	if !ok {
+		t.Fatalf("root iterator type=%T, want validatingTableIterator", iterator)
+	}
+	// The root cursor schema index intentionally remains with the context
+	// that created the public cursor. All nested retained ownership, including
+	// the second published row, has moved to receiver.
+	wantOrigin := reservationBytes(rootValidator.indexReservation)
+	if got := origin.BytesConsumed(); got != wantOrigin {
+		t.Fatalf("origin context after handoff=%d, want root cursor index %d", got, wantOrigin)
 	}
 
 	// The receiving context now owns the retained reservations. Simulate a
