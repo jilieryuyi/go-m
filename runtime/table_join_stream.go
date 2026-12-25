@@ -898,6 +898,30 @@ func (it *streamJoinIterator) outputFieldCount() int {
 	return len(it.leftColumns) + it.outputRightColumnCount()
 }
 
+// transferRetainedReservations rebinds every live Join-owned allocation
+// when an already-built streaming Join is resumed by a different evaluation
+// context. initialize handles the build snapshot while the index is being
+// constructed; after publication it returns early, so the steady-state
+// iterator must explicitly move its retained owners on each new context.
+func (it *streamJoinIterator) transferRetainedReservations(context *EvaluationContext) error {
+	reservations := []*retainedByteReservation{
+		it.materializedRightReservation,
+		it.indexReservation,
+		it.matchTrackingReservation,
+		it.fallbackLeftKeyValuesReservation,
+		it.outputReservation,
+	}
+	for _, reservation := range reservations {
+		if reservation == nil || reservation.Context() == context {
+			continue
+		}
+		if err := reservation.Transfer(context); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (it *streamJoinIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
 	return it.next(ctx, false)
 }
@@ -934,6 +958,11 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 	}
 	if err := ctx.HostContext().Err(); err != nil {
 		return Value{}, false, err
+	}
+	if it.initialized {
+		if err := it.transferRetainedReservations(ctx); err != nil {
+			return Value{}, false, fmt.Errorf("Table.Join retained reservation transfer: %w", err)
+		}
 	}
 	// Every terminal failure closes the probe source and drops retained build
 	// state. The public validating iterator also caches the terminal error.
