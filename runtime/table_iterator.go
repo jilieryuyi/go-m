@@ -1933,14 +1933,12 @@ func (it *filterProjectTableIterator) next(context *EvaluationContext, ownSource
 			return Value{}, false, err
 		}
 		keep = it.pendingKeep
-		// The predicate decision is committed. Its callback tuple is temporary
-		// working state, not retained iterator state; refund it before
-		// projection or the next source row. A failed refund keeps the token
-		// attached and the committed decision intact for a later retry.
-		if err := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations); err != nil {
-			return Value{}, false, fmt.Errorf("Table.SelectRows callback argument release: %w", err)
-		}
 		if !keep {
+			// A rejected row has no projection phase; once its predicate decision
+			// is committed, its callback tuple is no longer needed.
+			if err := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations); err != nil {
+				return Value{}, false, fmt.Errorf("Table.SelectRows callback argument release: %w", err)
+			}
 			if it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{RowsRejected: 1})
 			}
@@ -1986,6 +1984,13 @@ func (it *filterProjectTableIterator) next(context *EvaluationContext, ownSource
 				return Value{}, false, projectionErr
 			}
 			return Value{}, false, it.finish(projectionErr)
+		}
+		// Keep the callback tuple charged while projection is pending so a
+		// transient working-set failure can resume without under-accounting.
+		// Once projection succeeds, both predicate and projection have consumed
+		// the tuple and its temporary reservation can be refunded.
+		if err := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations); err != nil {
+			return Value{}, false, fmt.Errorf("Table.SelectRows callback argument release: %w", err)
 		}
 		if it.pendingSourceRowOwned {
 			if ownSource {
