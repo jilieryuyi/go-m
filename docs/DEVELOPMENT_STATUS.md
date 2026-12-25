@@ -5481,3 +5481,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - The repeated compiler diagnostic points at line 123 as the missing-return location, whereas current `main` line 123 is the explicit return and line 124 is the closing brace. This is a strong stale/different-checkout indicator, not evidence of a new defect in current `main`.
 - Correct verification must inspect both `git show HEAD:runtime/table_join_distinct_group_budget_transfer_test.go` and the working-tree file in the same checkout used by `go test`; no local Go execution available here. CI ignored.
 - P10-3480: 2/4 (50%); static call-contract audit complete, synchronized local verification pending.
+
+
+## 2026-12-26 — P10-3481 Join/Distinct/Group close-retry audit
+
+- Statically reviewed the complete post-handoff cleanup path in `TestJoinDistinctGroupCloseRetriesRefundAfterContextHandoff`: failed Close is followed by receiver-ledger restoration, successful retry, zero balances in both contexts, stable leaf Close counts, and a further idempotent Close check. The assertions consistently cover both ownership ledgers.
+- Reviewed the leaf-close retry test tail: after restoring the owner ledger, the final retry requires zero balance and a subsequent Close must not replay leaf cleanup. No additional test or production change is justified by this source-only review.
+- The outstanding blocker remains environmental/version synchronization: current `main` line 123 is an explicit three-value return, but the reported diagnostic labels line 123 as the function terminator. Need the test runner's actual `git rev-parse HEAD`, working-tree status, and the two line excerpts (committed vs working tree) before making further code edits.
+- No local Go compiler/test execution available; CI ignored. P10-3481: 2/3 (66.7%); runtime verification pending.
