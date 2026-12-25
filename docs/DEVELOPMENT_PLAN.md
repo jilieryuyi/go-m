@@ -584,3 +584,16 @@
 - [ ] Re-run focused Runtime and full Go suites in a Go-capable environment; unavailable here. Ignore CI.
 - Status: 3/5 checkpoints complete (60%); fixtures and diagnostic assertions committed, runtime validation pending.
 
+
+
+### P10-3443 — Preserve Join hash-probe prefix and diagnose nested Close replay (2026-12-26)
+
+- [x] Extend lazy probe-key extraction to report the exact key-field prefix already forced before the first non-hashable value.
+- [x] After fallback-cache reservation succeeds, seed only that visited prefix into the cache; leave all later composite fields untouched so short-circuit order and error timing remain unchanged.
+- [x] Keep build-side key extraction allocation behavior unchanged by disabling visited-prefix capture outside the probe fallback path.
+- [x] Update the short-circuit regression to expect the already-forced first field in cache while asserting the later field remains unforced.
+- [x] Add failure diagnostics to `TestStreamJoinDeferredProbeReplaySurvivesEqualityCloseRetry` showing each nested cursor's Close count and pending state if the next-candidate retry still fails.
+- [ ] Verify the short-circuit test, cross-candidate cache reuse test, and deferred nested-Close retry test; the latter still needs root-cause confirmation from its new cursor-state diagnostics.
+- [ ] Run focused Runtime and full Go tests in a Go-capable environment; unavailable here. Ignore CI.
+- Status: 5/7 checkpoints complete (71%); probe-cache production fix and diagnostics committed, nested Close verification pending.
+
