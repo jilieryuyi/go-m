@@ -657,6 +657,10 @@ type Thunk struct {
 	cond             *sync.Cond
 	state            thunkState
 	evaluator        ThunkEvaluator
+	// replayEvaluator retains the original producer for explicit ForceFresh
+	// operations even after ordinary Force has memoized the value and cleared
+	// evaluator. It is never invoked by ordinary Force.
+	replayEvaluator  ThunkEvaluator
 	value            Value
 	err              error
 	staticType       *semantic.Type
@@ -666,7 +670,7 @@ type Thunk struct {
 
 // NewThunk creates a pending delayed computation.
 func NewThunk(evaluator ThunkEvaluator) *Thunk {
-	t := &Thunk{evaluator: evaluator}
+	t := &Thunk{evaluator: evaluator, replayEvaluator: evaluator}
 	t.cond = sync.NewCond(&t.mu)
 	return t
 }
@@ -752,7 +756,10 @@ func (t *Thunk) forceFresh(evalContext *EvaluationContext, commitCallbackResult 
 		return Value{}, ErrInvalidThunk
 	}
 	t.mu.Lock()
-	evaluator := t.evaluator
+	evaluator := t.replayEvaluator
+	if evaluator == nil {
+		evaluator = t.evaluator
+	}
 	depthTransparent := t.depthTransparent
 	propagatePanic := t.propagatePanic
 	var staticType *semantic.Type
