@@ -1,3 +1,13 @@
+## 2026-12-26 continuation — Filter owned-row markers after child Close
+
+- Re-fetched the current `main` implementation and confirmed `fusedFilterTableIterator` declares `pendingSourceRowOwned` and `publishedRowOwned`; the reported missing-field compiler diagnostic still does not match this remote source snapshot.
+- Continued the ownership audit beyond the compile diagnostic. Both ordinary `filterTableIterator.Close` and `fusedFilterTableIterator.Close` close the child (which owns the underlying published-row reservation), but previously retained their local ownership flags after the child had been detached. That made `tableIteratorCleanupPending()` report stale cleanup indefinitely after successful child cleanup.
+- Updated both Close paths to clear `pendingSourceRowOwned` and `publishedRowOwned` only when `it.inner == nil`. If child Close fails and remains attached for retry, ownership flags are preserved. This avoids clearing ownership prematurely and keeps retryable cleanup visible.
+- Production commit: `9f123921c38d5ccd58896d6f0fd9f7b989d5a6b6`.
+- Corrected a duplicate plan identifier: the later Join→Filter→Project→Distinct lazy-source item is now P10-3357; the original fused Filter owned-row protocol remains P10-3356.
+- Added P10-3358 to track the Close ownership-marker fix. Status: 2/4 checkpoints (50%); focused regression coverage and exact-main Go execution remain pending.
+- No local Go compiler, gofmt, or tests were run in this GitHub-only session. CI ignored; no test pass claimed.
+
 ## 2026-12-26 repeated fused Filter compile report reconciliation
 
 - User repeated the package compile error for `fusedFilterTableIterator.pendingSourceRowOwned`.
