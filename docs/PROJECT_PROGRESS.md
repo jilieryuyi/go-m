@@ -3133,3 +3133,11 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - [x] 确认 Close/cleanup-pending 覆盖 pending output、build snapshot、probe cache、index、match tracking 和嵌套 equality 的可重试所有权。
 - [ ] 在 Go 环境运行 lazy projection、outer join、取消重试、输出预算转移、Close cleanup 专项与 runtime 回归；执行 gofmt。
 - Status: 静态审查完成，未发现新的确定性缺陷，未作猜测性修改；Go 测试/gofmt 待执行，CI 忽略。
+
+
+### P10-3309 — NestedJoin / Join 当前 main 版本对齐（2026-12-25）
+
+- [x] 核对 main HEAD `710617d7682aac32e79efec5fdecea73bf3eb4bc`：NestedJoin expansion 的 LeftOuter/FullOuter 期望分别为 2/3 行；M 标准库集成测试先 Materialize 再检查行数；Join → Filter → Project 惰性测试集中在既有测试文件。
+- [x] 将旧测试日志与当前源码区分，避免重复修复已更新的测试断言或误把 lazy table 未消费时的 0 行当作生产缺陷。
+- [ ] Go 工作树同步精确 main HEAD 后运行 NestedJoin expansion、M 集成、Join lazy projection、取消/预算专项；再运行 runtime 与全仓非 CI 测试。
+- Status: 静态版本核对完成；GitHub 文件 API 无法执行本地 Go/gofmt，运行时验证待本地完成。CI 忽略。
