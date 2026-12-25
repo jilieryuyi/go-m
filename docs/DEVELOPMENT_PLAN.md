@@ -1,3 +1,11 @@
+### P10-3362 — Repair syntax error in fused iterator regression test
+
+- [x] Reproduce the reported parser location from remote `runtime/table_iterator_test.go`.
+- [x] Identify the extra closing brace in the `builders` composite literal in `TestFusedProjectionFilterPropagatesOwnedSourceRow`.
+- [x] Remove the unmatched brace without changing test intent.
+- [ ] Run gofmt and compile/runtime tests locally.
+- Status: 3/4 checkpoints complete (75%); syntax correction committed; local verification pending.
+
 ### P10-3361 — Trace 592-byte retained reservation in Join→Filter→Project→Distinct terminal cleanup
 
 - [x] Re-fetch the three failing regression cases and confirm all report the same 592-byte balance at EOF, explicit Close, and failed Close.
