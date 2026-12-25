@@ -234,6 +234,22 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			if it.workingSet != nil { add(it.workingSet.reservation) }
 			add(it.pendingResultReservation)
 			visit(it.inner, false)
+		case *expandListColumnIterator:
+			// ExpandList can retain its source row owner across cancellation.
+			// Its child validator (and any nested retained checkpoint) must
+			// follow the public cursor when a parent resumes this subtree.
+			visit(it.inner, false)
+			visit(it.pendingRowOwner, false)
+		case *expandTableColumnIterator:
+			// ExpandTable owns two independent cursor branches and may retain
+			// rows from either branch while assembling an output record.
+			// Traverse both live children and their explicit row owners so
+			// nested validator indexes and row reservations move together.
+			visit(it.outer, false)
+			visit(it.nested, false)
+			visit(it.pendingSourceOwner, false)
+			visit(it.pendingOuterOwner, false)
+			visit(it.pendingNestedOwner, false)
 		case *groupLazyIterator:
 			// Lazy Group can be interrupted while it owns either the source
 			// schema/row snapshot or its materialized snapshot. Its source
