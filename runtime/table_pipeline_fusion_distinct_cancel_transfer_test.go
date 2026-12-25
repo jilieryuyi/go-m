@@ -9,11 +9,11 @@ import (
 func TestFusedDistinctBudgetTransferAcrossCanceledContext(t *testing.T) {
 	builders := []struct {
 		name string
-		build func(Value, *retainedByteReservation) TableRowIterator
+		build func(Value, *retainedByteReservation, *retainedByteReservation) TableRowIterator
 	}{
 		{
 			name: "project-filter-distinct",
-			build: func(row Value, reservation *retainedByteReservation) TableRowIterator {
+			build: func(row Value, reservation, callbackReservation *retainedByteReservation) TableRowIterator {
 				return &filterProjectDistinctTableIterator{
 					inner: &sliceTableIterator{}, names: []string{"id"},
 					pendingRow: row, hasPendingRow: true,
@@ -21,6 +21,7 @@ func TestFusedDistinctBudgetTransferAcrossCanceledContext(t *testing.T) {
 					distinct: distinctTableIterator{
 						initialized: true, seen: make(map[string]struct{}),
 						hasPendingDecision: true, resourceReservation: reservation,
+						callbackArgumentReservations: []*retainedByteReservation{callbackReservation},
 					},
 				}
 			},
@@ -48,8 +49,13 @@ func TestFusedDistinctBudgetTransferAcrossCanceledContext(t *testing.T) {
 			if err := reservation.Reserve(tableHashIndexBaseBytes); err != nil {
 				t.Fatal(err)
 			}
+			callbackReservation := newRetainedByteReservation(oldOwner)
+			const callbackBytes int64 = 32
+			if err := callbackReservation.Reserve(callbackBytes); err != nil {
+				t.Fatal(err)
+			}
 			row := retryTestRow(881)
-			iterator := builder.build(row, reservation)
+			iterator := builder.build(row, reservation, callbackReservation)
 
 			host, cancel := context.WithCancel(context.Background())
 			cancel()
@@ -60,9 +66,12 @@ func TestFusedDistinctBudgetTransferAcrossCanceledContext(t *testing.T) {
 			if reservation.Context() != canceledOwner {
 				t.Fatal("budget was not transferred to the canceled context before cancellation was observed")
 			}
-			if oldOwner.BytesConsumed() != 0 || canceledOwner.BytesConsumed() != tableHashIndexBaseBytes {
-				t.Fatalf("charges after cancellation: old=%d canceled=%d, want 0/%d",
-					oldOwner.BytesConsumed(), canceledOwner.BytesConsumed(), tableHashIndexBaseBytes)
+			if oldOwner.BytesConsumed() != callbackBytes || canceledOwner.BytesConsumed() != tableHashIndexBaseBytes {
+				t.Fatalf("charges after cancellation: old=%d canceled=%d, want callback=%d/index=%d",
+					oldOwner.BytesConsumed(), canceledOwner.BytesConsumed(), callbackBytes, tableHashIndexBaseBytes)
+			}
+			if callbackReservation.Context() != oldOwner {
+				t.Fatal("callback tuple reservation moved away from its invoking context")
 			}
 
 			retryOwner := NewEvaluationContextWithLimits(nil, 100, 4096)
@@ -77,20 +86,26 @@ func TestFusedDistinctBudgetTransferAcrossCanceledContext(t *testing.T) {
 			if reservation.Context() != retryOwner {
 				t.Fatal("retry did not transfer reservation away from canceled context")
 			}
-			if canceledOwner.BytesConsumed() != 0 || retryOwner.BytesConsumed() != tableHashIndexBaseBytes {
-				t.Fatalf("charges after retry: canceled=%d retry=%d, want 0/%d",
-					canceledOwner.BytesConsumed(), retryOwner.BytesConsumed(), tableHashIndexBaseBytes)
+			if canceledOwner.BytesConsumed() != 0 || retryOwner.BytesConsumed() != tableHashIndexBaseBytes || oldOwner.BytesConsumed() != callbackBytes {
+				t.Fatalf("charges after retry: old=%d canceled=%d retry=%d, want callback=%d/0/%d",
+					oldOwner.BytesConsumed(), canceledOwner.BytesConsumed(), retryOwner.BytesConsumed(), callbackBytes, tableHashIndexBaseBytes)
 			}
 
 			if err := iterator.Close(); err != nil {
 				t.Fatalf("Close: %v", err)
 			}
 			for name, ctx := range map[string]*EvaluationContext{
-				"old": oldOwner, "canceled": canceledOwner, "retry": retryOwner,
+				"canceled": canceledOwner, "retry": retryOwner,
 			} {
 				if got := ctx.BytesConsumed(); got != 0 {
 					t.Fatalf("%s context retains %d bytes after Close, want 0", name, got)
 				}
+			}
+			if err := callbackReservation.Release(); err != nil {
+				t.Fatalf("release callback reservation: %v", err)
+			}
+			if oldOwner.BytesConsumed() != 0 {
+				t.Fatalf("old context retains %d callback bytes after release, want 0", oldOwner.BytesConsumed())
 			}
 		})
 	}
