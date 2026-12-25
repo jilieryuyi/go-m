@@ -120,3 +120,12 @@
 - [x] Strengthen `TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts` to assert the exact idle state (`haveLeft=true`, no remaining candidate) before the context handoff.
 - [ ] Run the Join/Distinct ownership regression and adjacent transient probe retry tests; then run full `go test ./...`.
 - Status: 4/5 checkpoints complete (80%). Source and regression test committed; Go execution pending.
+
+
+### P10-3406 — Correct fused callback budget measurement and isolate Join ownership loss (2026-12-26)
+
+- [x] Fix `TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume` budget measurement: successful fused callbacks release their temporary Reservation before `Next` returns, so inspecting `callbackArgumentReservations` after success under-measures the callback tuple. Use the exact `unsafe.Sizeof(Value{})` charge basis instead.
+- [x] Project→Filter retry budget now includes its 64-byte projection working set plus one actual callback Value slot; Filter→Project retry budget includes the callback Value slot, while its deliberately failing first attempt leaves 63 bytes short of the 64-byte projection working set.
+- [ ] Investigate why `TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts` sees only the escaped 72-byte output charge in the first context after the second row. The pre-handoff fixture confirms `haveLeft=true` and `nextCandidate=false`, but the observed balance implies Join snapshot/index charges were either moved or released. Add owner-state diagnostics / determine whether Join reached EOF or cleanup before changing the handoff predicate.
+- [ ] Run the two fused subtests and Join/Distinct ownership test, then adjacent Join lifecycle tests and full `go test ./...`.
+- Status: 2/4 checkpoints complete (50%). Fused budget test correction committed; Join root cause and runtime execution remain pending.
