@@ -998,3 +998,16 @@
 - [ ] If a source published-row token remains after the third Close, add a failure-only snapshot immediately after the owned-row release in Join Close and trace the validator token's `Release` result; otherwise treat the owned-output test correction as the complete fix for this assertion.
 - [ ] Run adjacent Join/Distinct/Group lifecycle tests and local full Go suite; CI remains out of scope.
 - Status: 3/6 checkpoints complete (50%). The test contract is aligned, but runtime verification is still required; no production code change is justified by the currently available aggregate balance alone.
+
+
+
+#### P10-3474 follow-up audit — deferred adapter forwarding confirmed (2026-12-26)
+
+- [x] Locate the concrete `deferredTableIterator` implementation in `runtime/table_pipeline_fusion.go`.
+- [x] Verify that `nextOwned` forwards to `invokeTableIteratorNextOwned(it.inner, context)`, and `releasePublishedRowReservation` forwards to `releaseOwnedTableIteratorRow(it.inner)`; the adapter therefore preserves both ownership operations across the deferred boundary.
+- [x] Verify that `releaseTransientCaches` is also forwarded and that deferred cleanup state remains pending while the opened child is retained. `Close` delegates to `closeTableIteratorOnceAttempt`, which detaches the child after successful cleanup and retains it only when cleanup remains pending.
+- [x] Rule out the deferred adapter's immediate-interface forwarding as the demonstrated cause of the residual 112 bytes. No production change is justified by this audit.
+- [ ] Run `TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently` on the exact current main checkout after the existing owned-Next test correction; confirm the final zero balance and exactly two leaf Close calls.
+- [ ] If the 112-byte balance remains, compare the post-recovery token snapshot with the aggregate owner balance and instrument the exact release result; do not infer token identity from byte size alone.
+- [ ] Run adjacent Join/Distinct/Group lifecycle tests and local `go test ./... -json -timeout=300s`; record actual local outcomes only. CI remains ignored.
+- Status: 4/7 checkpoints complete (57.1%). Deferred ownership forwarding and retryable child-detachment semantics are source-audited; the owned-output regression correction remains unverified because this session cannot execute the local Go test suite.
