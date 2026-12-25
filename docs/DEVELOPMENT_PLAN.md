@@ -69,3 +69,13 @@
 - [ ] Synchronize the local worktree to the current `main` HEAD and rerun the reported compile/test command; do not use CI results.
 - [ ] Continue P10-3400 focused Join tail-owner and fused projection budget verification, then resume P10-3399 ownership diagnostics if its regressions still fail.
 - Status: 3/5 checkpoints complete (60%). Remote source inspection is complete; no code change or test-pass claim. Local Go execution remains pending; CI ignored.
+
+
+### P10-3400 follow-up — current-main tail ownership source audit (2026-12-26)
+
+- [x] Re-read the current `streamJoinIterator.loadLeft` EOF transition: `leftDone` becomes durable before the probe index state is released, and the exhausted probe source is closed before right-tail publication.
+- [x] Re-read `streamJoinIterator.next` and `transferTableIteratorRetainedReservations`: both guard Join-owned reservation migration with `!leftDone`, preserving the build/match/index token owners after probe exhaustion.
+- [x] Re-read `commitRightTailRow`: the final tail commit independently releases the build snapshot and match bitmap, then attempts probe-index cleanup; cleanup failures are retained for retry.
+- [x] Confirm existing direct regressions cover eager final-tail release and index-admission retry in `runtime/table_join_reservation_test.go`; keep coverage in existing files.
+- [ ] Execute the focused tail-refund and fused projection budget tests locally; then run adjacent lifecycle tests and full `go test ./...`. Ignore CI.
+- Status: 4/5 source-review checkpoints complete (80%); runtime acceptance remains pending. No test pass claimed.
