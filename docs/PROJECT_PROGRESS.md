@@ -3159,3 +3159,11 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 
 
 - P10-3311 补充说明：此前 P10-3310 对 cache 首次比较沿用原 owner 的临时测试修正已被更完整的跨 context transfer 断言取代；当前测试覆盖首次失败后转移至 retry context、下一次 retry 再转移及最终释放。
+
+
+### P10-3312 — Join cache canceled-context handoff guard（2026-12-25）
+
+- [x] 核对 reservation Transfer 原子性：destination 先成功扣费后才变更 token owner；失败转移不改变原 owner。
+- [x] 新增回归断言：已取消的 comparison context 不接管 retained cache reservation，不推进 equality/cache 状态；健康 retry 才执行 handoff。
+- [ ] 本地 Go 专项、Join runtime 回归和全仓非 CI 验证待执行。
+- Status: 静态审查及测试编写完成；未执行 gofmt/Go 测试。CI 忽略。
