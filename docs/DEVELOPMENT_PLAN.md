@@ -1,3 +1,11 @@
+### P10-3345 — RightOuter tail preserves lazy build-row payloads (2026-12-26)
+
+- [x] Trace the unmatched right-tail publication path through `loadLeft`, output Reservation, and `joinRecordWithNullLeft`.
+- [x] Add regression coverage in the existing `runtime/table_join_stream_test.go`: tail publication does not force a lazy build payload; null-extended left fields remain readable; explicit payload demand evaluates exactly once.
+- [x] Correct stale StreamJoin comments that described eager lazy-field forcing during output construction.
+- [ ] Run the focused RightOuter/FullOuter tail and lazy-output Join tests on exact current `main`.
+- Status: 3/4 checkpoints complete (75%); static source review and regression coverage added, execution remains pending.
+
 ### P10-3344 — StreamJoin output retry tests aligned with lazy-field publication (2026-12-26)
 
 - [x] Trace all three supplied failures to the current `joinRecord` lazy-field preservation contract and `streamJoinIterator.Next` publication boundary.
