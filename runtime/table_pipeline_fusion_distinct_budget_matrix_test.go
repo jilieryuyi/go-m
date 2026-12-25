@@ -113,11 +113,11 @@ func TestFusedDistinctBudgetTransferFailureAndCleanupMatrix(t *testing.T) {
 			if err := iterator.Close(); err != nil {
 				t.Fatalf("Close: %v", err)
 			}
-			if got := retryContext.BytesConsumed(); got != fusionBudgetCallbackSlotBytes() {
-				t.Fatalf("retry context charge after Close=%d, want retained callback tuple %d", got, fusionBudgetCallbackSlotBytes())
+			if got := retryContext.BytesConsumed(); got != 0 {
+				t.Fatalf("retry context charge after Close=%d, want 0 after owner releases callback tuple", got)
 			}
-			if got := firstContext.BytesConsumed(); got != callbackCharge {
-				t.Fatalf("first context charge after Close=%d, want %d", got, callbackCharge)
+			if got := firstContext.BytesConsumed(); got != 0 {
+				t.Fatalf("first context charge after Close=%d, want 0 after owner releases callback tuple", got)
 			}
 			if got := undersized.BytesConsumed(); got != 0 {
 				t.Fatalf("undersized context charge after Close=%d, want 0", got)
