@@ -162,3 +162,71 @@ func TestLocalGroupCandidateKeyCloseRetriesAfterRefundFailure(t *testing.T) {
 		t.Fatalf("repeated Close replayed source cleanup: calls=%d, want 1", source.closeCalls)
 	}
 }
+
+// P10-3485 verifies that Group keeps the source-row release checkpoint when
+// the child validator cannot refund its published owned-row reservation.
+// Retrying the charge must retry that exact refund without pulling a second row.
+func TestLocalGroupSourceRowRefundFailureRetriesBeforeCandidateAdvance(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	source := &p8203GroupCloseSource{
+		row: mustRecord(t, RecordField{Name: "key", Value: TextValue("north")}),
+	}
+	child := &validatingTableIterator{
+		inner: source,
+		columns: []TableColumn{{Name: "key", TypeName: "text"}},
+		normalizeRows: true,
+	}
+	group := &localGroupStreamingIterator{
+		inner: child,
+		keys: []string{"key"},
+	}
+
+	if err := group.pullCandidate(ctx); err != nil {
+		t.Fatalf("pullCandidate: %v", err)
+	}
+	if source.nextCalls != 1 || !group.hasCandidate || !group.candidateSourceRowPendingRelease {
+		t.Fatalf("candidate checkpoint: source reads=%d hasCandidate=%t pendingRelease=%t",
+			source.nextCalls, group.hasCandidate, group.candidateSourceRowPendingRelease)
+	}
+	if child.publishedRowReservation == nil || child.publishedRowReservation.Bytes() <= 0 {
+		t.Fatal("child did not retain its published owned-row reservation")
+	}
+	publishedBytes := child.publishedRowReservation.Bytes()
+	if !ctx.releaseBytes(publishedBytes) {
+		t.Fatal("failed to inject child published-row ledger mismatch")
+	}
+
+	firstErr := group.chargeCandidate(ctx)
+	if firstErr == nil || !errors.Is(firstErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("first chargeCandidate=%v, want retryable child-row refund failure", firstErr)
+	}
+	if !group.candidateCharged || !group.candidateSourceRowPendingRelease ||
+		child.publishedRowReservation == nil || child.publishedRowReservation.Bytes() != publishedBytes {
+		t.Fatal("failed child-row refund lost Group checkpoint or child reservation")
+	}
+	if source.nextCalls != 1 {
+		t.Fatalf("source reads after failed child-row refund=%d, want 1", source.nextCalls)
+	}
+
+	if err := ctx.consumeBytes(publishedBytes); err != nil {
+		t.Fatalf("repair child ledger: %v", err)
+	}
+	if err := group.chargeCandidate(ctx); err != nil {
+		t.Fatalf("retry chargeCandidate after ledger repair: %v", err)
+	}
+	if group.candidateSourceRowPendingRelease || child.publishedRowReservation != nil {
+		t.Fatal("successful retry retained the source-row release checkpoint")
+	}
+	if source.nextCalls != 1 {
+		t.Fatalf("source reads after successful release retry=%d, want still 1", source.nextCalls)
+	}
+	if err := group.Close(); err != nil {
+		t.Fatalf("Group Close: %v", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("context bytes after Group cleanup=%d, want 0", got)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want 1", source.closeCalls)
+	}
+}
