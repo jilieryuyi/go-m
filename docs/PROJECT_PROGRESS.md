@@ -3882,3 +3882,10 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Reworked the match-tracking refund regression to inject a refund-accounting failure after successful tail publication and verify caller-owned output budget remains charged while Join independently retries its match reservation.
 - Test source commit: d4fe1813. No production code changed and no new test file.
 - Not run: gofmt or Go tests in this environment. Awaiting local rerun results; CI ignored.
+
+
+## 2026-12-26 — P10-3503 Left Outer cancellation retry audit
+
+- Compared the reported `TestStreamLeftOuterJoinRetriesUnmatchedOutputAfterCancellation` with the exact current-main test and implementation. The regression already resides in the existing Join cancellation/Close retry test file; no new file was created.
+- Static review confirms cancellation is injected during probe-key evaluation, while the Join retains the probe checkpoint and retries unmatched output with lazy payload fields. No production defect can be established from the test name alone.
+- No whole-project percentage adjustment: this is an unresolved Runtime validation/triage item, not a newly completed capability. A full local test run on the exact main HEAD is still required. CI ignored.

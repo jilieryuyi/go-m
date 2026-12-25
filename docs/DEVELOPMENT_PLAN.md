@@ -1296,3 +1296,12 @@
 - [ ] 本地重跑三个失败用例及同文件相关测试；本轮环境不能执行 Go 测试，等待用户提供本地结果。
 - [ ] 根据定向测试结果继续修复；随后执行 Runtime 与全仓本地测试。CI 忽略。
 - 状态：4/6（66.7%）。依据失败行号和源码语义修订测试；尚未运行 gofmt/Go tests。
+
+
+#### P10-3503 — Left Outer unmatched-output cancellation retry failure reconciliation（2026-12-26）
+- [x] 核对当前远程 `main` HEAD：`371def5039dd8a581b0969386d7a6cb488895ba8`；确认 `runtime/table_join_cancel_close_retry_test.go` 已包含 `TestStreamLeftOuterJoinRetriesUnmatchedOutputAfterCancellation`，无需重复新增测试文件。
+- [x] 静态追踪取消点：测试在 probe key thunk 中取消；`prepareLeftKey` 在 key 提取后检查 HostContext，保留 `haveLeft/leftKeyPending`；健康重试复用已完成的 key thunk，再走 unmatched LeftOuter 输出路径。输出 payload 保持惰性，只有消费者读取字段时才求值。
+- [ ] 获取本地失败的完整断言行、错误文本和本地 HEAD，确认失败是否来自旧 checkout 或当前实现中的真实状态差异；仅凭失败用例名称不改生产代码。
+- [ ] 在精确同步的 `371def5039dd` 上执行该用例及同文件 Join cancellation/Close retry 专项，记录 gofmt 与测试实际结果。
+- [ ] 执行 Runtime 全量及全仓本地测试；CI 结果忽略。
+- 状态：2/5（40%）。完成远程源码与状态机静态核对；没有本地 Go 执行环境，尚未验证测试通过。

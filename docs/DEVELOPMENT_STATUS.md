@@ -5618,3 +5618,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - The supplied budget-transfer failure text says the root validator has no retained schema-index reservation before row release. Current main instead checks that reservation exists before release, captures its bytes, then checks it is detached after release. The supplied assertion text is therefore from a different/older checkout; do not change the corrected current-main test based on that log.
 - The third CloseRetriesRefundAfterContextHandoff diagnostic was truncated, so its failure cannot yet be attributed safely.
 - Validation: source/test review only. No local gofmt or Go test execution; CI ignored. P10-3491 remains 3/5 (60%) pending local verification.
+
+
+## 2026-12-26 — P10-3503 Left Outer unmatched-output cancellation failure reconciliation
+
+- 最新远程 `main` HEAD 为 `371def5039dd8a581b0969386d7a6cb488895ba8`。已回读 `runtime/table_join_cancel_close_retry_test.go`，目标用例 `TestStreamLeftOuterJoinRetriesUnmatchedOutputAfterCancellation` 已存在于该文件；未创建额外测试文件。
+- 静态核对目标测试：取消发生在左侧 probe key thunk；Join 应保留已读取的 probe row 和待完成的 key 状态，健康重试后输出 unmatched LeftOuter row。payload thunk 不应在构造/发布阶段被强制执行。
+- 对照 `runtime/table_join_stream.go` 的 `prepareLeftKey`、`loadLeft` 和 unmatched output 分支，当前远程代码包含取消后检查与可恢复状态；单凭用例名称和失败总数不足以证明生产代码缺陷。
+- 本轮没有修改生产代码或新增测试。下一步需要本地失败断言行、完整错误文本及 checkout HEAD，随后在精确远程 HEAD 上执行定向测试。
+- 验证：本轮仅远程源码静态审查和 GitHub 回读；未运行 gofmt、Go 定向测试、Runtime 全量、全仓测试、race 或 vet。CI 忽略，不引用 CI 结果。
+- P10-3503：2/5（40%），等待完整本地失败证据与可执行的 Go 验证环境。
