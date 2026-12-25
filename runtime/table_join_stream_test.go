@@ -487,8 +487,10 @@ func TestStreamJoinOutputFieldFailureRetriesSameCandidate(t *testing.T) {
 	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
 		t.Fatalf("Next after emitted row = (ok=%v, err=%v), want EOF", ok, err)
 	}
-	if source.nextCalls != 1 {
-		t.Fatalf("left source pulls after EOF=%d, want exactly 1", source.nextCalls)
+	// The iterator must make one additional source call to observe EOF;
+	// the already-emitted row must not be pulled or emitted a second time.
+	if source.nextCalls != 2 {
+		t.Fatalf("left source pulls after EOF=%d, want one row pull plus one EOF poll", source.nextCalls)
 	}
 	_ = iterator.Close()
 }
