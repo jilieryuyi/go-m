@@ -4811,3 +4811,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - No speculative production change was made. The focused regression should assert the error identity/classification and ensure closed `Next` does not initiate another cleanup attempt; keep it in existing `runtime/table_join_stream_test.go`.
 - Plan updated in `docs/DEVELOPMENT_PLAN.md` (P10-3332, 3/5 checkpoints). Plan commit: `79b062a8066461f5135758636544b425a346796d`.
 - Go execution and gofmt are not available through the GitHub file-editing interface; no test pass is claimed. CI ignored.
+
+
+## 2026-12-25 continuation — P10-3332 closed Next cleanup diagnostic regression
+
+- Added `TestStreamJoinClosedNextPrioritizesPendingEqualityCleanupBeforeCancellation` to existing `runtime/table_join_stream_test.go`; no new test file.
+- The test creates a pending nested equality cursor cleanup failure, closes the Join, then calls closed `Next` with an already-canceled context. It asserts the cleanup cause wins, `context.Canceled` is not surfaced, the child Close count remains unchanged, and the equality cleanup owner remains retained. A subsequent explicit Close performs the retry and releases the owner.
+- Test commit: `70d4ccef5da6888c2ef885e21ee0270d7975add4`.
+- Plan advanced to P10-3332 4/5 (80%); documentation update commit: `b2f656e510996056efe4fa0a90e8cf8927ee8874`.
+- Go tests and gofmt were not run through the GitHub editing interface. No test pass is claimed; CI ignored. Next: run the focused regression plus Join EOF/Close/Equality neighbors and then Runtime/full repository tests in an executable main worktree.
