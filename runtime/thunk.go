@@ -894,8 +894,8 @@ func evaluateThunk(evaluator ThunkEvaluator, context *EvaluationContext) (value 
 	return evaluator(context)
 }
 
-// isTransientEvaluationError reports failures that are scoped to an individual
-// evaluation context and therefore must not permanently poison a memoized thunk.
+// isTransientEvaluationError reports evaluation-scoped failures and explicitly
+// retryable callback failures that must not permanently poison a memoized thunk.
 func isTransientEvaluationError(err error) bool {
 	return errors.Is(err, ErrTableWorkingSetCleanup) ||
 		errors.Is(err, errTableDistinctComparerRetry) ||
