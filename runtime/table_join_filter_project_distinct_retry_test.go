@@ -553,6 +553,8 @@ func p10802JoinDistinctReservationOwners(iterator TableRowIterator) string {
 			visit(label+".inner", it.inner)
 		case *deferredTableIterator:
 			visit(label+".inner", it.inner)
+		case *filterTableIterator:
+			visit(label+".inner", it.inner)
 		case *filterThenProjectDistinctTableIterator:
 			parts = append(parts, fmt.Sprintf("%s{distinct=%d pendingSourceOwned=%t}", label,
 				reservationBytes(it.distinct.resourceReservation), it.pendingSourceRowOwned))
