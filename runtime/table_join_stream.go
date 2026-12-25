@@ -883,10 +883,9 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 		started := time.Now()
 		defer func() { stats.addOperatorElapsedAtNode("Join", nodeID, time.Since(started)) }()
 	}
-	// Closed diagnostics take precedence over caller cancellation. If EOF
-	// previously left child/resource cleanup pending, another Next call is a
-	// valid demand to retry that cleanup rather than merely replaying the
-	// transient failure forever.
+	// Closed diagnostics take precedence over caller cancellation.
+	// Closed Next only replays the last Close attempt; explicit Close owns
+	// retries for any child or resource cleanup that remains pending.
 	if it.closed {
 		// A closed Next call replays the last Close attempt's diagnostics; it
 		// must not perform another cleanup attempt. Explicit Close owns retries.
