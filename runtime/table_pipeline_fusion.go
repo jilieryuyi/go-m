@@ -264,9 +264,6 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 		if err := it.releasePendingSourceRow(); err != nil {
 			return Value{}, false, err
 		}
-		if err := it.releasePendingSourceRow(); err != nil {
-			return Value{}, false, err
-		}
 		unique, err := it.distinct.accept(it.pendingProjected, context)
 		if err != nil {
 			if isTransientEvaluationError(err) {
@@ -522,6 +519,9 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 			if it.stats != nil {
 				it.addOperator("Project", TableOperatorStats{RowsOut: 1})
 			}
+		}
+		if err := it.releasePendingSourceRow(); err != nil {
+			return Value{}, false, err
 		}
 		unique, err := it.distinct.accept(it.pendingProjected, context)
 		if err != nil {
