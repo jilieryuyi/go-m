@@ -557,6 +557,22 @@ func p10802JoinDistinctReservationOwners(iterator TableRowIterator) string {
 			parts = append(parts, fmt.Sprintf("%s{pendingSourceOwned=%t publishedRowOwned=%t callbackCharged=%t}",
 				label, it.pendingSourceRowOwned, it.publishedRowOwned, it.pendingCallbackArgumentCharged))
 			visit(label+".inner", it.inner)
+		case *fusedFilterTableIterator:
+			parts = append(parts, fmt.Sprintf("%s{pendingSourceOwned=%t publishedRowOwned=%t pending=%t}", label,
+				it.pendingSourceRowOwned, it.publishedRowOwned, it.hasPendingRow))
+			visit(label+".inner", it.inner)
+		case *projectFilterTableIterator:
+			parts = append(parts, fmt.Sprintf("%s{pendingSourceOwned=%t publishedRowOwned=%t pending=%t}", label,
+				it.pendingSourceRowOwned, it.publishedRowOwned, it.hasPendingRow))
+			visit(label+".inner", it.inner)
+		case *filterProjectTableIterator:
+			parts = append(parts, fmt.Sprintf("%s{pendingSourceOwned=%t publishedRowOwned=%t pending=%t}", label,
+				it.pendingSourceRowOwned, it.publishedRowOwned, it.hasPendingRow))
+			visit(label+".inner", it.inner)
+		case *transformTableIterator:
+			parts = append(parts, fmt.Sprintf("%s{label=%q pendingSourceOwned=%t pendingReleaseErr=%v pending=%t workingSet=%t}",
+				label, it.label, it.pendingSourceRowOwned, it.pendingSourceRowReleaseErr, it.hasPendingRow, it.workingSet != nil))
+			visit(label+".inner", it.inner)
 		case *filterThenProjectDistinctTableIterator:
 			parts = append(parts, fmt.Sprintf("%s{distinct=%d pendingSourceOwned=%t}", label,
 				reservationBytes(it.distinct.resourceReservation), it.pendingSourceRowOwned))
