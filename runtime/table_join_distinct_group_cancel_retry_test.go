@@ -583,6 +583,18 @@ func TestJoinDistinctGroupCloseAfterCancellationReleasesAllRetainedBudget(t *tes
 // P10-1986: a leaf source Close error must remain observable at the outer
 // Join -> Distinct -> Group boundary without preventing retained-budget refund.
 // The terminal diagnostic is stable, while the source itself is not closed twice.
+func invokeTableIteratorNextOwnedWithBudgetTrace(t *testing.T, iterator TableRowIterator, owner *EvaluationContext) (Value, bool, error) {
+	t.Helper()
+	restore := setTableIteratorNextBudgetObserver(func(observation tableIteratorNextBudgetObservation) {
+		if observation.context != owner || observation.before == observation.after {
+			return
+		}
+		t.Logf("iterator budget: type=%T owned=%t before=%d after=%d delta=%d err=%v", observation.iterator, observation.owned, observation.before, observation.after, observation.after-observation.before, observation.err)
+	})
+	defer restore()
+	return invokeTableIteratorNextOwned(iterator, owner)
+}
+
 func TestJoinDistinctGroupClosePropagatesLeafErrorAndRefundsBudget(t *testing.T) {
 	source := &p10801CloseErrorSource{rows: []Value{
 		mustRecord(t, RecordField{Name: "dept_id", Value: NumberFromInt64(1)}, RecordField{Name: "amount", Value: NumberFromInt64(10)}),
@@ -611,7 +623,7 @@ func TestJoinDistinctGroupClosePropagatesLeafErrorAndRefundsBudget(t *testing.T)
 	owner := NewEvaluationContextWithLimits(nil, 1<<20, 1<<20)
 	// This is an iterator-owned read: explicit Close below must refund the
 	// output row reservation, not leave it detached to a public caller.
-	if _, ok, nextErr := invokeTableIteratorNextOwned(iterator, owner); nextErr != nil || !ok {
+	if _, ok, nextErr := invokeTableIteratorNextOwnedWithBudgetTrace(t, iterator, owner); nextErr != nil || !ok {
 		t.Fatalf("first Next=(ok=%t, err=%v), want first grouped row", ok, nextErr)
 	}
 	charged := owner.BytesConsumed()
@@ -669,7 +681,7 @@ func TestJoinDistinctGroupCloseRetriesAllReservationRefunds(t *testing.T) {
 	owner := NewEvaluationContextWithLimits(nil, 1<<20, 1<<20)
 	// This is an iterator-owned read: explicit Close below must refund the
 	// output row reservation, not leave it detached to a public caller.
-	if _, ok, nextErr := invokeTableIteratorNextOwned(iterator, owner); nextErr != nil || !ok {
+	if _, ok, nextErr := invokeTableIteratorNextOwnedWithBudgetTrace(t, iterator, owner); nextErr != nil || !ok {
 		t.Fatalf("first Next=(ok=%t, err=%v), want first grouped row", ok, nextErr)
 	}
 	retained := owner.BytesConsumed()
@@ -745,7 +757,7 @@ func TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures(t *testing.T) {
 	owner := NewEvaluationContextWithLimits(nil, 1<<20, 1<<20)
 	// This is an iterator-owned read: explicit Close below must refund the
 	// output row reservation, not leave it detached to a public caller.
-	if _, ok, nextErr := invokeTableIteratorNextOwned(iterator, owner); nextErr != nil || !ok {
+	if _, ok, nextErr := invokeTableIteratorNextOwnedWithBudgetTrace(t, iterator, owner); nextErr != nil || !ok {
 		t.Fatalf("first Next=(%t,%v), want first grouped row", ok, nextErr)
 	}
 	retained := owner.BytesConsumed()
