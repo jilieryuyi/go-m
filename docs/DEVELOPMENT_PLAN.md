@@ -1092,3 +1092,11 @@
 - [ ] On the test machine, compare `git show HEAD:runtime/table_join_distinct_group_budget_transfer_test.go` with the working-tree file and ensure the test runner uses that same checkout.
 - [ ] Re-run the focused compile/test after confirming the checked-out commit contains the explicit return.
 - Status: 2/4 checkpoints complete (50%); source/call contract verified statically, local execution pending.
+
+
+#### P10-3481 audit Join/Distinct/Group close-retry assertions (2026-12-26)
+
+- [x] Review `TestJoinDistinctGroupCloseRetriesRefundAfterContextHandoff` from the second owned Next through repeated Close: it restores the injected receiver ledger deficit, retries Close, checks both origin and receiver balances reach zero, and verifies leaf Close counts remain unchanged on subsequent idempotent Close.
+- [x] Review `TestJoinDistinctGroupClosePropagatesLeafErrorAndRefundsBudget` retry tail: after ledger restoration it requires zero owner balance and confirms repeated Close does not replay leaf cleanup.
+- [ ] Run the focused tests in the exact synchronized checkout; static review cannot replace Go compilation or execution.
+- Status: 2/3 checkpoints complete (66.7%); no additional production change indicated by this audit.
