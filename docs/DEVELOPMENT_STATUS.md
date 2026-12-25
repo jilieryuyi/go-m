@@ -1,3 +1,12 @@
+## 2026-12-26 continuation — Table iterator wrapper Close retry audit
+
+- Confirmed repository default branch is `main`; exact HEAD before this documentation update: `d7d2137e5ec602240a0aea2b88fd06be85a81103`.
+- Re-read the current `runtime/table_iterator.go` and the existing `runtime/table_iterator_test.go`. Audited Close retry behavior for validating, Filter, fused Filter, Project+Filter, Filter+Project, Transform, Distinct, and ProjectDistinct wrappers.
+- The wrappers intentionally distinguish pending cleanup from historical diagnostics. In particular, Filter recomputes attempt-local callback-argument/child cleanup errors; ProjectFilter/Transform preserve historical working-set Close diagnostics; FilterProject clears its retryable working-set diagnostic after successful release. No source patch was justified by static inspection alone.
+- Added P10-3343 to `docs/DEVELOPMENT_PLAN.md`; follow-up is exact-main focused execution of the existing wrapper cleanup retry matrix and adjacent Runtime tests. Tests remain grouped in `runtime/table_iterator_test.go`; no new test file.
+- This session used GitHub repository APIs and did not have a local Go worktree/toolchain, so no `gofmt`, `go test`, `go test -race`, or `go vet` command was executed. CI results are ignored and are not used as acceptance evidence.
+- Whole-project progress estimate is unchanged pending a current conformance inventory; the audit is a Runtime lifecycle-hardening task, not a completed user-visible capability milestone.
+
 ## 2026-12-25 continuation — filter wrapper retained stale pending cleanup diagnostic
 
 - During a broader static audit of `runtime/table_iterator.go`, found a separate production lifecycle defect in `filterTableIterator.Close`: it appended the prior `pendingChildErr` to the result of each new Close attempt. Since `appendTableIteratorCloseError(old, nil)` intentionally preserves `old`, a successful child Close retry could never clear the old pending diagnostic.
