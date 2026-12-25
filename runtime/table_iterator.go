@@ -946,7 +946,24 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 		// old diagnostic is replayed even though the cleanup owner is gone.
 		if it.skipChildCloseOnce {
 			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
-			if !pending && stateErr == nil {
+			if stateErr != nil {
+				return Value{}, false, joinCleanupOnlyError{err: errors.Join(it.pendingChildErr, stateErr)}
+			}
+			if pending {
+				// The successful child Next established the durable EOF boundary,
+				// but some leaf iterators do not retry Close from Next itself.
+				// Complete the deferred Close attempt here rather than skipping it
+				// again in finish(nil); otherwise nested validators can retain a
+				// stale pendingChildErr forever and every EOF demand replays it.
+				attemptErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+				if attemptErr != nil {
+					it.pendingChildErr = attemptErr
+					return Value{}, false, joinCleanupOnlyError{err: attemptErr}
+				}
+			}
+			// A successful retry detaches the child. A completed Close diagnostic
+			// is cached in closeErr and will be returned by finish(nil) below.
+			if it.inner == nil || !pending {
 				it.skipChildCloseOnce = false
 				it.pendingChildErr = nil
 			}
