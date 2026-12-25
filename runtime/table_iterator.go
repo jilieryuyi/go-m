@@ -3062,7 +3062,7 @@ func invokeTableDistinctComparer(comparer, left, right Value, context *Evaluatio
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			equal = false
-			resultErr = fmt.Errorf("Table.Distinct comparer panicked: %v", recovered)
+			resultErr = fmt.Errorf("%w: Table.Distinct comparer panicked: %v", errTableDistinctComparerRetry, recovered)
 		}
 	}()
 	if context == nil {
@@ -3075,8 +3075,9 @@ func invokeTableDistinctComparer(comparer, left, right Value, context *Evaluatio
 	// same way List.Generate publishes its computed state.
 	restore := context.deferPostCancellationForCallback()
 	defer restore()
-	// Use the shared budget-aware host invocation path so comparer arguments
-	// are charged and cancellation/error behavior matches Join, Group and Sort.
+	// Charge the two callback slots under a Distinct-owned reservation. The
+	// reservation survives callback errors and context handoffs, then Close
+	// refunds the exact originating charge.
 	reservation := newRetainedByteReservation(context)
 	if err := reservation.Reserve(2 * int64(unsafe.Sizeof(Value{}))); err != nil {
 		return false, fmt.Errorf("Table.Distinct comparer arguments: %w", err)
