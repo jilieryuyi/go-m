@@ -5605,3 +5605,5 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Commit: 41618233ccd5c91d00fc5df64f4ce017a30def38.
 - Validation: remote source/test review only. Local gofmt and Go tests not run; CI ignored. Supplied 255-failure count is not treated as current-main evidence until checkout synchronization.
 - P10-3490: 3/5 (60%); local verification and full failure triage pending.
+
+- Additional static audit of `TestJoinDistinctGroupCloseRetriesRefundAfterContextHandoff` and `streamJoinIterator.Close`: root schema-index remains charged to the origin cursor context; nested retained tokens transfer to the receiver; failed refunds keep owner handles reachable, while completed child Close is not replayed. The test repairs the receiver ledger and verifies both contexts return to zero after retry. This is source-level reasoning only, not an executed test.
