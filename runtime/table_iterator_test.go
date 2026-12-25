@@ -10133,9 +10133,9 @@ func TestDistinctIteratorReportsPendingEqualityCleanupOwnership(t *testing.T) {
 
 func TestFilterIteratorRetainsValidatingChildWithPendingReservationCleanup(t *testing.T) {
 	builders := []struct {
-		name  string
-		build func(TableRowIterator) TableRowIterator
-		markOwned func(TableRowIterator)
+		name        string
+		build       func(TableRowIterator) TableRowIterator
+		markOwned   func(TableRowIterator)
 		ownsMarkers func(TableRowIterator) bool
 	}{
 		{
@@ -10195,10 +10195,10 @@ func TestFilterIteratorRetainsValidatingChildWithPendingReservationCleanup(t *te
 			if err := parent.Close(); err == nil {
 				t.Fatal("parent Close unexpectedly succeeded with pending child reservation")
 			}
-			if parent.(tableIteratorCleanupState).tableIteratorCleanupPending() != true {
+			if !parent.(tableIteratorCleanupState).tableIteratorCleanupPending() {
 				t.Fatal("parent stopped reporting cleanup while child reservation remained pending")
 			}
-			if parentInner := child; parentInner.inner != nil || child.pendingRowReservation != reservation {
+			if child.inner != nil || child.pendingRowReservation != reservation {
 				t.Fatal("expected child iterator closed while retaining its failed reservation")
 			}
 			if !builder.ownsMarkers(parent) {
