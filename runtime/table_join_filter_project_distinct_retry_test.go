@@ -594,14 +594,36 @@ func p10802JoinDistinctReservationOwners(iterator TableRowIterator) string {
 				reservationBytes(it.distinct.resourceReservation), pendingEqualityBytes, pendingEqualityDepth, it.pendingSourceRowOwned, it.hasPendingRow))
 			visit(label+".inner", it.inner)
 		case *projectDistinctTableIterator:
-			parts = append(parts, fmt.Sprintf("%s{distinct=%d pendingSourceOwned=%t publishedSourceOwned=%t pending=%t}", label,
-				reservationBytes(it.distinct.resourceReservation), it.pendingSourceRowOwned, it.publishedRowOwned, it.hasPendingRow))
+			equalityBytes := int64(0)
+			equalityDepth := 0
+			if it.distinct.pendingEquality != nil {
+				equalityBytes = reservationBytes(it.distinct.pendingEquality.pendingReservation)
+				equalityDepth = len(it.distinct.pendingEquality.pending)
+			}
+			parts = append(parts, fmt.Sprintf("%s{distinct=%d equality=%d equalityDepth=%d pendingSourceOwned=%t publishedSourceOwned=%t pending=%t}", label,
+				reservationBytes(it.distinct.resourceReservation), equalityBytes, equalityDepth, it.pendingSourceRowOwned, it.publishedRowOwned, it.hasPendingRow))
+			visit(label+".inner", it.inner)
+		case *distinctTableIterator:
+			equalityBytes := int64(0)
+			equalityDepth := 0
+			if it.pendingEquality != nil {
+				equalityBytes = reservationBytes(it.pendingEquality.pendingReservation)
+				equalityDepth = len(it.pendingEquality.pending)
+			}
+			parts = append(parts, fmt.Sprintf("%s{distinct=%d equality=%d equalityDepth=%d pending=%t}", label,
+				reservationBytes(it.resourceReservation), equalityBytes, equalityDepth, it.hasPendingRow))
 			visit(label+".inner", it.inner)
 		case *streamJoinIterator:
-			parts = append(parts, fmt.Sprintf("%s{materializedRight=%d fallbackKeys=%d output=%d publishedOutput=%d index=%d matchTracking=%d leftRowOwned=%t}",
+			equalityBytes := int64(0)
+			equalityDepth := 0
+			if it.pendingEquality != nil {
+				equalityBytes = reservationBytes(it.pendingEquality.pendingReservation)
+				equalityDepth = len(it.pendingEquality.pending)
+			}
+			parts = append(parts, fmt.Sprintf("%s{materializedRight=%d fallbackKeys=%d output=%d publishedOutput=%d index=%d matchTracking=%d equality=%d equalityDepth=%d leftRowOwned=%t}",
 				label, reservationBytes(it.materializedRightReservation), reservationBytes(it.fallbackLeftKeyValuesReservation),
 				reservationBytes(it.outputReservation), reservationBytes(it.publishedOutputReservation),
-				reservationBytes(it.indexReservation), reservationBytes(it.matchTrackingReservation), it.leftRowOwned))
+				reservationBytes(it.indexReservation), reservationBytes(it.matchTrackingReservation), equalityBytes, equalityDepth, it.leftRowOwned))
 			visit(label+".left", it.left)
 		default:
 			parts = append(parts, fmt.Sprintf("%s{type=%T}", label, current))
