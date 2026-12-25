@@ -68,6 +68,12 @@ func (it *deferredTableIterator) tableIteratorCleanupPending() bool {
 	return it != nil && it.inner != nil
 }
 
+// tableIteratorNextErrorIsRetryable forwards a pending checkpoint from the
+// lazily opened child without forcing the deferred table to open early.
+func (it *deferredTableIterator) tableIteratorNextErrorIsRetryable() bool {
+	return it != nil && !it.closed && it.inner != nil && tableIteratorHasRetryableNextError(it.inner)
+}
+
 func (it *deferredTableIterator) Close() error {
 	if !it.closed {
 		it.closed = true
