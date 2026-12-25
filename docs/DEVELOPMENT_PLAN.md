@@ -1,3 +1,12 @@
+### P10-3361 follow-up — Materialize source-row ownership (verification pending)
+
+- [x] Change `materializeWithReservationAndStats` to acquire child rows through `invokeTableIteratorNextOwned`.
+- [x] After reserving and appending the independent snapshot row slot, release the child iterator's published-row reservation.
+- [x] Confirm existing `TestStreamJoinRetryAcrossContextsPreservesReservationOwners` asserts that a one-column build snapshot retains exactly 88 bytes after a retryable index-admission failure, rather than retaining an additional source-row charge.
+- [ ] Obtain a fresh local run of the three 592-byte terminal-lifecycle regressions to establish whether this change resolves them.
+- [ ] If any failure remains, instrument the concrete reservation owner; the 592-byte balance has not yet been independently decomposed.
+- Status: code change committed; static path and adjacent ownership assertion reviewed; runtime verification pending.
+
 ### P10-3361 follow-up — Materialize source-row reservation handoff
 
 - [x] Trace the common 592-byte leak to materialization consuming a child iterator through ordinary `Next`, which detaches the child's published-row reservation into the caller context.
