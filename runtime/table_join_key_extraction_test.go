@@ -63,6 +63,30 @@ func TestStreamJoinFallbackProbeKeyCacheReleasesReservation(t *testing.T) {
 }
 
 
+func TestLazyRecordIndexedFreshFieldReplayAfterOrdinaryForce(t *testing.T) {
+	calls := 0
+	record := lazyRecordValue([]LazyRecordField{{
+		Name: "key",
+		Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			calls++
+			return NumberFromInt64(int64(calls)), nil
+		}),
+	}})
+	if _, found, err := record.FieldWithContext("key", NewEvaluationContext()); err != nil || !found {
+		t.Fatalf("ordinary field force = (found=%t, err=%v)", found, err)
+	}
+	value, found, err := record.fieldWithFreshThunkContext("key", NewEvaluationContext())
+	if err != nil || !found {
+		t.Fatalf("indexed fresh field force = (found=%t, err=%v)", found, err)
+	}
+	if got, ok := value.Number(); !ok || got != 2 {
+		t.Fatalf("fresh field value = (%v, %t), want 2", got, ok)
+	}
+	if calls != 2 {
+		t.Fatalf("field evaluator calls = %d, want 2", calls)
+	}
+}
+
 func TestStreamJoinCompositeKeyCachePreservesShortCircuitEvaluation(t *testing.T) {
 	leftLaterCalls := 0
 	rightLaterCalls := 0
