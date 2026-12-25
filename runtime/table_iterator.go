@@ -495,10 +495,9 @@ type validatingTableIterator struct {
 	// caller's context.
 	pendingRowReservation *retainedByteReservation
 	publishedRowReservation *retainedByteReservation
-	// returnedRowReservation keeps the public Next result charged until the
-	// caller advances or closes this iterator. Unlike an owned child row, the
-	// charge must not be detached because this iterator still defines its
-	// lifetime boundary.
+	// returnedRowReservation is retained only as a compatibility diagnostic
+	// slot. Public Next detaches the row charge at publication; the iterator
+	// must not refund a charge already transferred to its caller.
 	returnedRowReservation *retainedByteReservation
 	pendingRowReleaseErr  error
 }
