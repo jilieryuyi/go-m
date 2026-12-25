@@ -1192,3 +1192,13 @@
 - [ ] 同步本地 checkout 至本次提交后 HEAD，执行 gofmt 与新测试/相邻 Join close tests。
 - [ ] 执行 Runtime 全量测试及 `go test ./... -json -timeout=300s`；继续按最新完整失败日志逐项归因，CI 忽略。
 - 状态：3/5（60%）。测试契约已修正并提交；本地格式化和 Go 测试尚未执行。
+
+
+#### P10-3492 — Stream Join Close pending-state ownership audit（2026-12-26）
+- [x] 核对当前远程 `main` HEAD：`a969b3552150acb2b43e3f4bf4c0bf741d0ee2a7`；最近提交仅补充 Close 重试诊断，没有 CI 结果参与判断。
+- [x] 静态审查 `streamJoinIterator.Close`：首次 Close 清理数据引用但保留 reservation owner；owned probe-row 退款失败时保留 child handle；child Close 即使与 row refund 独立失败也会执行；嵌套 equality cleanup 仅在无 pending cleanup 后清空。
+- [x] 核对 Close 的资源退款清单覆盖 build snapshot、fallback probe-key cache、provisional/published/returned output、hash index 与 match tracking；失败项由对应 token 保持可达并进入 retryable cleanup 分类。
+- [x] 确认输出发布契约已有同模块测试覆盖：`runtime/table_join_close_suspended_fallback_test.go` 验证惰性 payload 不在发布时求值；`runtime/table_join_stream_test.go` 集中覆盖 Join 的 Next/Close/EOF 生命周期；不新增测试文件。
+- [ ] 对照用户最新本地失败输出中的具体测试名与断言，确认其 checkout 对齐本 HEAD 后再定位未覆盖的 pending-output 状态；不得根据旧日志猜测生产缺陷。
+- [ ] 在同步的本地 checkout 执行 Join Close/输出挂起相关定向测试、相邻 reservation/equality cleanup 测试及 Runtime 全量测试；仅记录本地结果，CI 忽略。
+- 状态：4/6（66.7%）。Close 资源所有权路径完成静态核对；仍缺精确失败日志对齐和本地 Go 执行，未声称测试通过。
