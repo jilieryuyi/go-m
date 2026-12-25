@@ -740,3 +740,12 @@
 - [ ] Run the focused Close regressions and use the embedded owner paths to identify any remaining untracked bytes.
 - [ ] Add further iterator cases only when the concrete composed path requires them; then fix the confirmed production ownership defect.
 - Status: 3/5 checkpoints complete (60%). Diagnostic-only; production behavior unchanged. Go tests not run by the repository editing tool; CI results remain ignored.
+
+
+### P10-3460 — Align grouped Close regressions with owned-row semantics (2026-12-26)
+
+- [x] Trace the reported 736/856-byte remainder to the outer validating iterator's public `Next` publication boundary: the row reservation is detached to the caller, so no iterator-owned token remains for Close to refund.
+- [x] Change the three Close-lifecycle regressions to consume their output through `invokeTableIteratorNextOwned`, keeping the published row reservation attached to the iterator under test until explicit Close.
+- [ ] Run the three focused regressions and confirm Close refunds the owned output row as well as all child reservations.
+- [ ] Run adjacent runtime tests and the full Go suite; ignore CI results as requested.
+- Status: 2/4 checkpoints complete (50%). This corrects test ownership semantics; no production behavior change. Go tests not run by the repository editing tool.
