@@ -3535,3 +3535,11 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - Added a refundable returned-output token, releasing it on next advance or Close; owned reads retain the published-output handoff.
 - Extended the existing Join/Filter/Project/Distinct diagnostic to include `returnedOutput`.
 - Implementation and plan committed; local verification pending. No test or gofmt result claimed. CI ignored.
+
+
+## 2026-12-26 — P10-3378 Caller-owned output accounting
+
+- Corrected the public output ownership boundary: charges detach when public `Next()` successfully returns a row; EOF/Close only release iterator-owned cursor and working-set reservations.
+- Preserved explicit published-row ownership for internal `nextOwned()` calls, which are released by the consuming parent.
+- This supersedes the earlier P10-3374/P10-3377 assumption that public rows remained iterator-owned until the next call or Close.
+- Source committed; local Go verification pending. CI ignored.
