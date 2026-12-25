@@ -8240,3 +8240,14 @@
 - [ ] 将本地工作树 fast-forward 到本轮 main HEAD，确认三个日志对应源码已更新；运行三个专项用例。
 - [ ] 执行 Join runtime 邻近回归及全仓非 CI Go 测试，并检查 gofmt。
 - Status: 4/6 checkpoints complete (67%). CAS 测试隔离已提交；Sort+Distinct 与 lazy-output 两项在当前 main 已是修正后的合同，所给日志疑似来自未同步/旧源码。未执行 Go 测试/gofmt。CI 忽略。
+
+
+### P10-3317 — Join 输出预算转移失败状态机复核（2026-12-25）
+
+- [x] 复核 `Next` 中匹配候选的输出提交顺序：先 Transfer/Reserve，再构造或复用 `pendingOutput`，最后才清空 pending row、推进 `candidateIndex`、更新 match bitmap 并 Detach reservation。
+- [x] 复核右侧 tail 输出顺序：预算转移成功且 context 未取消后才提交 `rightTailIndex`；预算不足/取消时保留当前 tail checkpoint。
+- [x] 对照现有回归：`TestStreamJoinPendingOutputReservationSurvivesRepeatedFailedTransfers` 覆盖 pending row、原 reservation owner、重复失败 transfer 和成功提交；FullOuter/RightOuter tail budget retry 测试覆盖 tail index；无需重复新增测试文件或改生产逻辑。
+- [x] 保持现有测试文件组织；本轮未新增测试文件、未改生产代码。
+- [ ] 本地运行 pending-output transfer、output reservation retry、FullOuter/RightOuter tail budget retry 及相邻取消测试。
+- [ ] 执行 Join runtime 与全仓非 CI Go 测试，检查 gofmt。
+- Status: 4/6 checkpoints complete (67%). 静态状态机审查未发现游标提前推进或 pending output 丢失的缺陷；既有专项已覆盖关键失败/重试分支。运行时验证仍待本地 Go 环境执行。CI 忽略。
