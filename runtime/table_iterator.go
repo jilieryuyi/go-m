@@ -1018,7 +1018,11 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 // issue a second Close after receiving that terminal Next error; the retained
 // child remains owned and can be retried on a later demand.
 func (it *validatingTableIterator) tableIteratorCloseAttempted() bool {
-	return it != nil && it.closed
+	// Table iteration may layer validating wrappers. An inner wrapper can
+	// already have attempted EOF cleanup while the outer wrapper is still
+	// propagating that result; expose the nested attempt to the parent so it
+	// does not immediately retry the same child Close in this Next call.
+	return it != nil && (it.closed || hasTableIteratorCloseAttempted(it.inner))
 }
 
 func hasTableIteratorCloseAttempted(iterator TableRowIterator) bool {
