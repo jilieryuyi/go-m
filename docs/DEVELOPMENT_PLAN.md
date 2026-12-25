@@ -9059,7 +9059,13 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - Status: hypothesis rejected (3/3 investigation checkpoints complete). No production fix or passing test is claimed.
 
 
-### P10-3389 — Attribute and own the 384-byte fused predicate charge (2026-12-26)
+### P10-3389 — Initial fused-only callback ownership (2026-12-26)
+
+- [x] Confirm the generic Table callback argument charge is intentionally retained after callback return.
+- [x] Add explicit owners to the two fused Filter→Project→Distinct iterator variants and update their budget-transfer matrix.
+- [x] Re-examine the three reported EOF/Close failures: the fused-only ownership change was insufficient because ordinary and intermediate lazy Filter iterator variants also retained callback charges without owning release tokens.
+- [ ] Verify the broader callback ownership fix in P10-3390 against the reported EOF/Close cases and the full fused budget matrix.
+- Status: 3/4 checkpoints complete (75%). The earlier P10-3389 change did not resolve the reported residual; no passing test is claimed.
 
 - [x] Confirm the 384-byte residual matches one retained `Value` callback-argument slot; the callback budget helper charges exactly one slot for a unary Table predicate.
 - [x] Preserve the established lifetime: charge before callback entry and retain the charge after callback return/publication; do not refund it immediately.
@@ -9069,3 +9075,15 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] Run the three reported Join→Filter→Project→Distinct EOF/Close regressions, the fused Distinct budget matrix/retry/fallback tests, and adjacent cleanup tests locally.
 - [ ] Run full `go test ./...` locally after focused tests pass. Ignore CI results; do not mark unexecuted tests as passing.
 - Status: 5/7 checkpoints complete (71%). The owner-backed lifecycle fix and regression expectation are committed on `main`; local Go test verification remains pending.
+
+
+### P10-3390 — Own callback argument reservations across all lazy Filter iterators (2026-12-26)
+
+- [x] Identify the missing owners in `filterTableIterator`, `fusedFilterTableIterator`, `projectFilterTableIterator`, and `filterProjectTableIterator`: successful Predicate invocations retained their admitted argument bytes but discarded the context/charge bookkeeping before Close.
+- [x] Convert the pre-admitted callback tuple in `filterTableIterator` into a `retainedByteReservation`; release it before callback entry on source failure/cancellation, and retain it after callback entry until Close.
+- [x] Route the other three lazy Filter iterator variants through the owner-backed callback helper; release all retained callback tuples during Close and report them in cleanup-pending state.
+- [x] Extend the existing Join→Filter→Project→Distinct diagnostic helper to display and snapshot callback argument owners, including intermediate Filter wrappers.
+- [x] Extend `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback` to assert the callback slot remains charged after successful Next and is released by Close.
+- [ ] Run the three reported EOF/explicit Close/failed Close regressions and inspect the new per-owner callback reservation ledger.
+- [ ] Run lazy Filter retry/cancellation tests, fused Distinct budget transfer tests, adjacent iterator cleanup tests, and full `go test ./...` locally. Ignore CI results.
+- Status: 5/7 checkpoints complete (71%). Production ownership changes and targeted diagnostics are committed to `main`; local Go test verification is pending.
