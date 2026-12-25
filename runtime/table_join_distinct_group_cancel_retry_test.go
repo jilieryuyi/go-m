@@ -28,8 +28,26 @@ func joinDistinctGroupReservationSnapshot(iterator TableRowIterator, owner *Eval
 		}
 		entries = append(entries, fmt.Sprintf("%s.%s=%d bytes (owner-match=%t)", layer, name, token.Bytes(), token.Context() == owner))
 	}
+	visited := make(map[TableRowIterator]bool)
 	var visit func(TableRowIterator)
+	var visitEquality func(string, *valueEqualityState)
+	visitEquality = func(layer string, state *valueEqualityState) {
+		if state == nil {
+			return
+		}
+		add(layer, "equality-pending", state.pendingReservation)
+		for i := range state.pending {
+			pair := &state.pending[i]
+			entries = append(entries, fmt.Sprintf("%s.equality-frame[%d](left=%T, right=%T)", layer, i, pair.leftTableIterator, pair.rightTableIterator))
+			visit(pair.leftTableIterator)
+			visit(pair.rightTableIterator)
+		}
+	}
 	visit = func(current TableRowIterator) {
+		if current == nil || visited[current] {
+			return
+		}
+		visited[current] = true
 		switch it := current.(type) {
 		case *validatingTableIterator:
 			entries = append(entries, fmt.Sprintf("validate(closed=%t, child=%T, child-pending=%t)", it.closed, it.inner, it.inner != nil && tableIteratorHasPendingCleanupForDiagnostic(it.inner)))
@@ -41,10 +59,15 @@ func joinDistinctGroupReservationSnapshot(iterator TableRowIterator, owner *Eval
 		case *localGroupStreamingIterator:
 			entries = append(entries, fmt.Sprintf("group(closed=%t, child=%T, source-row-pending=%t)", it.closed, it.inner, it.candidateSourceRowPendingRelease))
 			add("group", "retained", it.retainedReservation)
+			visitEquality("group", it.candidateEquality)
 			visit(it.inner)
 		case *projectDistinctTableIterator:
 			entries = append(entries, fmt.Sprintf("distinct(closed=%t, child=%T, pending-source-row=%t, published-source-row=%t)", it.closed, it.inner, it.pendingSourceRowOwned, it.publishedRowOwned))
 			add("distinct", "index", it.distinct.resourceReservation)
+			visitEquality("distinct", it.distinct.pendingEquality)
+			for i, token := range it.distinct.callbackArgumentReservations {
+				add("distinct", fmt.Sprintf("callback-argument[%d]", i), token)
+			}
 			visit(it.inner)
 		case *streamJoinIterator:
 			entries = append(entries, fmt.Sprintf("join(closed=%t, child=%T, left-row-owned=%t)", it.closed, it.left, it.leftRowOwned))
@@ -55,6 +78,7 @@ func joinDistinctGroupReservationSnapshot(iterator TableRowIterator, owner *Eval
 			add("join", "returned-output", it.returnedOutputReservation)
 			add("join", "index", it.indexReservation)
 			add("join", "match-tracking", it.matchTrackingReservation)
+			visitEquality("join", it.pendingEquality)
 			visit(it.left)
 		}
 	}
