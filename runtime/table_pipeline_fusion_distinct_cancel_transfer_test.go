@@ -65,7 +65,8 @@ func TestFusedDistinctBudgetTransferAcrossCanceledContext(t *testing.T) {
 				t.Fatalf("canceled Next: ok=%t err=%v, want context.Canceled", ok, err)
 			}
 			if reservation.Context() != canceledOwner {
-				t.Fatal("budget was not transferred to the canceled context before cancellation was observed")
+				t.Fatalf("budget was not transferred before cancellation: token owner=%p old=%p canceled=%p token bytes=%d old balance=%d canceled balance=%d",
+					reservation.Context(), oldOwner, canceledOwner, reservation.Bytes(), oldOwner.BytesConsumed(), canceledOwner.BytesConsumed())
 			}
 			if oldOwner.BytesConsumed() != callbackBytes || canceledOwner.BytesConsumed() != tableHashIndexBaseBytes {
 				t.Fatalf("charges after cancellation: old=%d canceled=%d, want callback=%d/index=%d",
