@@ -1,3 +1,11 @@
+### P10-3353 — Fused Filter→Project owned-row refund at publication boundary (2026-12-26)
+
+- [x] Reproduce the common cause from the three supplied assertions: Join's committed output charge remains attached to its published row, but fused Filter→Project consumed the child with ordinary `Next` and did not release its owned-row reservation after it had finished filtering/projecting.
+- [x] Change `filterProjectTableIterator` to acquire through `invokeTableIteratorNextOwned`, retain ownership through retryable predicate/projection work, and refund the source row only after a rejected row is fully decided or a projected output is ready to publish.
+- [x] Keep cleanup retry-safe: if source-row refund fails, preserve the pending row/decision so the next call retries the same refund; Close still delegates outstanding ownership to the child.
+- [ ] Run the three supplied regressions and adjacent Filter/Project/Distinct/Join lifecycle tests locally against this exact main.
+- Status: 3/4 checkpoints complete (75%); production fix committed, local Go execution pending.
+
 ### P10-3352 — Reconcile ExplicitClose/EOF Distinct pipeline failure against current main (2026-12-26)
 
 - [x] Search exact current-main test sources for the reported `TestJoinFilterProjectDistinctNextAfterExplicitCloseIsStableEOF` regression; no matching declaration or indexed source was found.
