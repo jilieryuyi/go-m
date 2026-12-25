@@ -507,3 +507,5 @@
 - [ ] Verify first attempt performs exactly one nested Close and the retry performs exactly one additional Close; verify field replay for the next candidate.
 - [ ] Run the three reported regressions, adjacent Join fallback/EOF cleanup tests, Runtime tests, and full `go test ./... -json -timeout=300s`. Go test/gofmt remain unavailable in this GitHub-only environment; ignore CI.
 - Status: 3/5 checkpoints complete (60%); source change committed, runtime verification pending.
+
+- [x] Refine the guard to run only immediately after a fresh `Next` call; a subsequent retry with `pendingEqualityCursorComplete` skips `Next` and reaches the explicit `Close`, so the retained child is retried rather than blocked by the guard. Commit: `aef0091450bb8eadd2b6e328473edcee0bef519c`.
