@@ -3647,3 +3647,11 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Extended `TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts` to verify that the full `hasPendingProbeWork()` predicate is false at the completed-probe-row boundary. This catches hidden pending equality/output state that a `nextCandidate()` assertion alone would miss.
 - If the ownership balance fails again, the test now reports materialized snapshot and hash-index token sizes and whether each token is still owned by the first context, along with second-context consumption and Join lifecycle/pending-work state. This separates transfer from cleanup without changing production semantics or weakening the expected ownership contract.
 - Commit: `413ee125`. Go tests were not executed in this session; CI ignored.
+
+
+## 2026-12-26 — P10-3408 local test/source revision reconciliation
+
+- Compared the user's reported Group failure with current remote `main`: the current test records the published output charge dynamically and checks that EOF/Close leave it unchanged, whereas the reported diagnostic still contains a hard-coded expected value of 152.
+- Compared the fused budget failure with current remote `main`: the current helper uses `unsafe.Sizeof(Value{})` to derive the callback tuple charge, while the reported retry error uses limit 128, which does not reflect that helper's calculated retry budget for the 384-byte callback argument charge.
+- Verified current remote HEAD: `fb0d5d363583698c78fef9512f2dd40a2946f52b`. This includes the prior fused-budget test correction and expanded Join ownership diagnostics. The newly reported test run therefore appears to come from a stale or otherwise different local checkout; no production change is justified from these logs yet.
+- Next action: synchronize local `main`, report `git rev-parse HEAD`, and rerun the focused regressions before further code changes. No Go tests were executed in this session; CI ignored.
