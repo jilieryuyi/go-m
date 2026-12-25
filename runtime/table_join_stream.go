@@ -287,6 +287,8 @@ func (it *streamJoinIterator) resetPendingEquality() {
 func joinProbeKeyRequiresCandidateReplay(value Value) bool {
 	switch value.kind {
 	case KindList:
+		// Numeric ranges are immutable arithmetic descriptors: indexing them
+		// has no deferred producer or candidate-local side effect.
 		if value.lazyList != nil || value.listView != nil ||
 			value.listConcat != nil || value.listZip != nil ||
 			value.listGenerator != nil {
