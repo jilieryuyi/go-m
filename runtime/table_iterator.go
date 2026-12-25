@@ -240,14 +240,20 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			addAll(it.callbackArgumentReservations)
 			visit(it.inner)
 		case *streamJoinIterator:
-			add(it.materializedRightReservation)
-			add(it.indexReservation)
-			add(it.matchTrackingReservation)
-			add(it.fallbackLeftKeyValuesReservation)
-			add(it.outputReservation)
-			add(it.publishedOutputReservation)
-			add(it.returnedOutputReservation)
-			if it.pendingEquality != nil { add(it.pendingEquality.pendingReservation) }
+			// Once the probe side is exhausted, Join only emits its retained
+			// right-side tail. Build/index reservations remain with their
+			// independent owners until the tail commit refunds them; a parent
+			// retry must not rebind those no-longer-active allocations.
+			if !it.leftDone {
+				add(it.materializedRightReservation)
+				add(it.indexReservation)
+				add(it.matchTrackingReservation)
+				add(it.fallbackLeftKeyValuesReservation)
+				add(it.outputReservation)
+				add(it.publishedOutputReservation)
+				add(it.returnedOutputReservation)
+				if it.pendingEquality != nil { add(it.pendingEquality.pendingReservation) }
+			}
 			visit(it.left)
 		}
 	}
