@@ -212,6 +212,9 @@ type streamJoinIterator struct {
 	leftIndex          int
 	leftDone           bool
 	leftRowOwned       bool
+	// leftCloseComplete records a completed child Close while left remains attached
+	// solely as the retry handle for an owned probe-row refund.
+	leftCloseComplete  bool
 	rightTailIndex     int
 	currentLeft        Value
 	leftKeyPending     bool
@@ -2015,12 +2018,21 @@ func (it *streamJoinIterator) Close() error {
 	// temporary ownership slot: if Close detaches the child while the row
 	// refund is still pending, retain the original child handle so the row
 	// release can be retried against its validator on the next Close.
-	if it.left != nil {
+	if it.left != nil && !it.leftCloseComplete {
 		child := it.left
 		it.pendingChildErr = closeTableIteratorOnceAttempt(&child, &it.closeErr)
+		if child == nil {
+			it.leftCloseComplete = true
+		}
 		if leftRowReleaseErr == nil || child != nil {
 			it.left = child
 		}
+	}
+	// A successfully closed child may remain attached only while its owned
+	// probe-row refund still needs the original validator handle. Detach it
+	// once that refund succeeds, without invoking child Close a second time.
+	if it.leftCloseComplete && !it.leftRowOwned {
+		it.left = nil
 	}
 
 	// A failed nested equality cleanup remains owned by the Join and is retried
