@@ -4846,3 +4846,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - This addresses both reported StreamJoin symptoms: canceled context masking a pending cleanup error, and a later cleanup diagnostic replacing the first Close attempt's diagnostic during closed Next replay. Tests are present in `runtime/table_join_reservation_close_retry_test.go`; runtime execution remains pending.
 - `runtime/table_join_reservation_test.go`: corrected the intermediate accounting assertion. The first published output row's 72-byte charge remains with its original caller context; only the Distinct index reservation transfers to the second context. The test's own final assertions already require both published output charges to remain after Close. Commit: `62f89ec722538313d9ed109c8ba8f71fc5461305`.
 - No Go tests or gofmt were run through the GitHub editing connection. The reported full-suite count (280 failures) is treated as local diagnostic input only; CI ignored. Plan tracks focused/runtime/full local verification as outstanding.
+
+
+## 2026-12-25 continuation — compile error: duplicate StreamJoin test
+
+- Local test report showed a package compile failure: `TestStreamJoinClosedNextPrioritizesPendingEqualityCleanupBeforeCancellation` was declared in both `runtime/table_join_stream_test.go` and `runtime/table_join_reservation_close_retry_test.go`; the stream test file also lacked a `context` import in the submitted revision.
+- Kept the reservation-close-retry file's existing, more comprehensive test (it additionally verifies repeated closed Next error identity, retained equality reservation, successful explicit retry, and clean-close cancellation semantics).
+- Removed the duplicate test declaration from `runtime/table_join_stream_test.go`. Its `context` import remains necessary for other tests in that file (two context references remain).
+- Fix commit: `bb4806468af2446ab36aca00ea40548345324eab`.
+- Go compilation/test was not executable through this GitHub editing session; the reported compiler errors are addressed in source, but verification is pending. CI ignored.
