@@ -1066,3 +1066,12 @@
 - [ ] Run all three focused tests locally and inspect any remaining ownership mismatches before changing production code.
 - [ ] Run adjacent Join/Distinct/Group and TransformColumns lifecycle tests, then local `go test ./... -json -timeout=300s`; CI ignored.
 - Status: 4/6 checkpoints complete (66.7%). Three stale test ownership/size expectations corrected; runtime verification pending.
+
+
+#### P10-3478 fix logger named-return compile failure (2026-12-26)
+
+- [x] Reproduce the compile diagnosis from the supplied output against current main: `logJoinDistinctGroupReservations` declares three named `int64` return values but its body ended without a return statement.
+- [x] Add an explicit return of aggregate balance, reachable token bytes, and untracked balance at the end of the existing helper; no production code or new files changed.
+- [ ] Run `gofmt` and the focused Join/Distinct/Group budget-transfer test on the local checkout.
+- [ ] Run the three P10-3477 focused tests and local `go test ./... -json -timeout=300s`; CI ignored.
+- Status: 2/4 checkpoints complete (50%). Compile blocker corrected in source; runtime verification pending.
