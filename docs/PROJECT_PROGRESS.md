@@ -3865,3 +3865,11 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Added TestStreamFullOuterJoinResumesRightTailAfterPendingProbeCloseRetry, covering cancellation recovery, unmatched probe output, pending EOF Close failure, resumed unmatched build-side tail, and stable EOF.
 - Asserts probe Next/Close/factory counts of 2/2/1. Commit: 8a9a799e. No production code or new test file.
 - Not run: gofmt or Go tests; static review and remote read-back only. CI ignored.
+
+
+### P10-3501 — Final right-tail row refund retry
+- Reviewed `commitRightTailRow`: the final tail cursor advances and snapshot references are cleared before snapshot, match-bitmap, and probe-index reservations are refunded. Failed reservation handles remain attached for later cleanup.
+- Added `TestStreamJoinRetriesFinalRightTailRefundWithoutRepublishingRow`. It injects a partial refund failure across separate snapshot and match reservations, checks the final tail row is committed exactly once, verifies successful and failed refunds remain independently accounted, and checks caller-owned published output budget is not reclaimed by Join cleanup.
+- The test repairs the deliberately inconsistent owner accounting, retries Close, and asserts the remaining match reservation is released without rewinding the tail cursor.
+- Commit: cafe2870. No production code or new test file.
+- Not run: gofmt or Go tests; static review and remote read-back only. CI ignored.
