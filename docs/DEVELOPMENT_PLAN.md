@@ -827,20 +827,20 @@
 - [x] Reconcile the first test's reachable token inventory: validator index/row 240 + Group retained 48 + Distinct fallback 298 + Join build/index 440 + leaf validator index/row 240 = 1266 bytes; owner ledger is 1650 bytes, leaving exactly 384 untracked bytes.
 - [x] Reconcile the second test's inventory: outer validator 240 + Group retained 48 + Distinct fallback 298 + Join build/index 440 = 1026 bytes; owner ledger is 1410 bytes, again leaving exactly 384 untracked bytes.
 - [x] Confirm that the residual is invariant across the leaf-source Close-error and injected-refund-failure variants; it is not one of the currently reachable retained reservation tokens, and the post-Close root validator has cleared its child chain.
-- [x] Inspect the Group aggregation nested read path: the callback invokes `group.CountRows(ctx)`, but the attempted change to refund its per-row evaluation charges did not change the reported 384-byte Close residual and altered the documented evaluation-budget semantics.
-- [x] Revert the unsupported `CountRows` behavior change and remove its unvalidated refund regression test; preserve the original evaluation-wide row accounting contract.
-- [x] Add a focused observer to the shared `joinGroupCountAggregation` test helper and enable before/after `BytesConsumed` diagnostics in the two failing Close tests, so the next local run isolates whether `CountRows` itself introduces the residual.
-- [ ] Use the new callback delta and targeted stage accounting to identify the exact direct charge and its lifecycle owner; implement only after attribution.
-- [ ] Run the three focused Close tests and local `go test ./...`; ignore CI.
-- Status: 7/9 checkpoints complete (77.8%). The prior CountRows root-cause claim is withdrawn. The production behavior change was reverted; the new test instrumentation is diagnostic only. The 384-byte charge remains unattributed pending a fresh run with callback-level before/after values.
+- [x] Inspect the Group aggregation callback boundary and identify the exact unscoped charge: `prepareGroupResult` called `invokeMFunctionWithBudgetedArg`, which permanently charged the temporary one-`Value` argument tuple on every aggregation invocation.
+- [x] Compare the existing scoped callback helper: `invokeMFunctionWithScopedBudgetedArg` refunds only the temporary argument slot after callback completion/error/panic while preserving charges created by callback work and Group's separately retained working set.
+- [x] Switch Group aggregation to the scoped helper and update the existing Group retry-budget assertions to exclude the released callback slot (120→96 bytes on the failed attempt; 48→24 bytes on the successful fresh-context retry).
+- [x] Remove temporary CountRows observers; retain the shared aggregation helper and existing lifecycle tests without extra diagnostic noise.
+- [ ] Run the two supplied Close regressions, the Group retry-budget regression, and local `go test ./...`; ignore CI.
+- Status: 8/9 checkpoints complete (88.9%). The untracked charge is attributed to temporary Group aggregation argument slots being charged cumulatively instead of scoped. The production call site and existing Group budget regression expectations are updated; runtime verification is still pending.
 
 #### P10-3467 investigation update — 2026-12-26
 
 - [x] Inspect `GroupLocalStreamingWithContext` construction and compare it with `GroupLazyWithComparerAndContext`.
 - [x] Identify a suspicious ownership asymmetry: GroupLocalStreaming creates a `staging` retained-byte reservation for the copied input schema and calls `staging.Detach()` after publishing the lazy plan, but neither the plan nor `localGroupStreamingIterator` stores that reservation handle. The ordinary GroupLazy constructor does not detach this staging token.
 - [x] Rule out the detached GroupLocalStreaming schema snapshot as the direct owner-ledger leak: the convenience call creates its own evaluation context, while the failing test's residual appears in the consumer context.
-- [x] Identify the actual common nested-read path: `joinGroupCountAggregation` calls `group.CountRows(ctx)`; `CountRows` previously used public Next and discarded rows, detaching their reservations.
-- [x] Revert the CountRows ownership experiment because the supplied failure log showed the same 384-byte residual; do not count it as a fix.
-- [x] Add test-only observation of the CountRows callback's context balance before and after the nested read in the two failing Close cases.
-- [ ] Re-run the focused Close cases and use the callback delta to distinguish aggregation-read charges from Group/Join/Distinct staging charges.
-- Status: 3/4 investigation checkpoints complete. No root cause is currently claimed; the next test run will provide the first callback-boundary measurement.
+- [x] Withdraw the CountRows discarded-row hypothesis; it did not explain the invariant 384-byte residual.
+- [x] Attribute the residual to Group aggregation's unscoped one-Value callback tuple charge in `prepareGroupResult`; use the existing scoped callback helper so the tuple is refunded while callback-created and retained Group charges remain intact.
+- [x] Update the existing Group retry-budget regression to verify only retained rows/key vectors remain charged after callback completion.
+- [ ] Verify the two composed Close regressions and full local test suite.
+- Status: 3/4 investigation checkpoints complete. A concrete production call-site fix is committed; the user-provided local test run is still required to confirm the 384-byte residual is eliminated.
