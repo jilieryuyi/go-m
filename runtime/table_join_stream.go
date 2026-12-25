@@ -1954,6 +1954,19 @@ func joinRecordWithNullLeft(columns []TableColumn, right Value, omitRightColumns
 	return RecordValue(fields...)
 }
 
+// A probe EOF Close failure is an attempt-local cleanup error. Report it as
+// retryable to validating parents so they do not terminalize the Join and call
+// Close a second time while propagating the same Next result.
+func (it *streamJoinIterator) tableIteratorNextErrorIsRetryable() bool {
+	return it != nil && !it.closed && it.leftDone && it.pendingChildErr != nil
+}
+
+// Expose the EOF cleanup attempt through operator/validating wrappers. The
+// child remains owned by this Join until a later Next or explicit Close retries it.
+func (it *streamJoinIterator) tableIteratorCloseAttempted() bool {
+	return it != nil && it.leftDone && it.pendingChildErr != nil
+}
+
 // Close releases the probe iterator. It is idempotent so callers may close
 // after exhaustion, cancellation, or an earlier error without double-closing
 // the underlying source.
@@ -1997,7 +2010,9 @@ func (it *streamJoinIterator) Close() error {
 		it.trackRight = false
 		it.stats = nil
 		it.nodeID = ""
-		it.rightTailIndex = 0
+		// Keep committed tail cursors stable across cleanup retries. In particular,
+		// a final right-tail row may already have been published before a retained
+		// reservation refund fails; Close must not rewind that committed position.
 		it.candidateIndex = 0
 	}
 	// The current probe row is an owned child output. Return its published

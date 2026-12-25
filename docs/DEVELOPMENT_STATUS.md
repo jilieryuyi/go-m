@@ -5636,3 +5636,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Preserved the existing assertions for one-time key thunk evaluation, lazy payload evaluation, and successful unmatched-row publication. No new test file and no production change.
 - Go formatting and execution remain unverified in this environment. CI ignored.
 - P10-3504: 2/4 (50%).
+
+
+## 2026-12-26 — P10-3505 Join EOF Close and right-tail commit repair
+
+- Fixed duplicate probe Close during a single EOF Next error: StreamJoin now exposes its pending EOF cleanup as retryable/close-attempted state through the optional iterator interfaces, allowing validating wrappers to propagate the error without immediately terminalizing and closing the Join again.
+- Fixed committed right-tail cursor rewind: `Close` no longer resets `rightTailIndex`. A final tail row published before a retained-reservation refund error remains committed across cleanup retry.
+- Updated only `runtime/table_join_stream.go`; reused existing cancellation/Close/refund tests. No new test file.
+- Local Go/gofmt verification not available in this execution. CI ignored.
+- P10-3505: 3/5 (60%), awaiting focused and full local Go verification.

@@ -3896,3 +3896,10 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Tightened the existing Left Outer cancellation/retry regression to assert the precise resumable state: the probe row remains held and key preparation remains pending after cancellation; both flags clear after successful retry.
 - Kept coverage in the existing Join cancellation/Close retry test file. No new file or production code.
 - Not run: gofmt or Go tests. Local verification remains required; CI ignored.
+
+
+## 2026-12-26 — P10-3505 Join EOF cleanup and tail cursor fix
+
+- Added retryable-next/close-attempted state exposure for StreamJoin when EOF child Close is pending, preventing validating wrappers from issuing a second child Close while propagating the same failed Next.
+- Preserved `rightTailIndex` through Close so cleanup failures after final-tail publication cannot rewind an already committed row.
+- Production change in existing `runtime/table_join_stream.go`; no new tests/files added. Go tests and gofmt not run here; CI ignored.

@@ -1313,3 +1313,12 @@
 - [ ] 对精确 main HEAD 运行该测试及同文件测试，并执行 gofmt。
 - [ ] 依据本地结果决定是否需要生产修复；随后执行 Runtime 与全仓测试。CI 忽略。
 - 状态：2/4（50%）。测试断言已增强并提交；Go 执行验证待完成。
+
+
+#### P10-3505 — Join EOF Close 单次尝试与 RightTail 提交游标稳定性（2026-12-26）
+- [x] 根据最新失败报告定位 EOF Close 重复调用路径：StreamJoin 已在 `loadLeft` 尝试子 Close 并保留 `pendingChildErr`，但该 retryable 状态未通过可选接口传递给外层 validating iterator，外层可能将同一错误终结化并再次 Close。
+- [x] 为 StreamJoin 暴露 `tableIteratorNextErrorIsRetryable` / `tableIteratorCloseAttempted`，使 validating 包装层识别 Join 已拥有待重试清理，避免同一 Next 调用重复关闭子迭代器。
+- [x] 修复 `Close` 首次清理时重置 `rightTailIndex` 的问题；已提交的最终尾行游标在资源退款失败和后续 Close 重试期间保持不回退。
+- [ ] 在本地执行两个 pending probe Close 测试和 final right-tail refund 测试，确认调用次数 2/1 → 2/2 且尾行 index 保持 1。
+- [ ] 执行 Join cancellation/Close/refund 同文件测试、Runtime 全量和全仓 Go 测试；CI 忽略。
+- 状态：3/5（60%）。已根据三项失败做针对性生产修复并提交；本环境未执行 Go 测试。
