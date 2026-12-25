@@ -512,3 +512,13 @@
 
 - [x] Make the guard iterator-specific (`hasPendingIteratorCleanup`) rather than treating a still-owned frame reservation as a pending child cursor. Successful nested comparisons still proceed to their normal single `Close`; only a retained child iterator defers cleanup to the next call. Commits: `c83d90be86b7328b52cc01e928a6c52275c08983`, `13cbc1d0cf037c6ec9a028a2deb5911b287ebbec`.
 - [ ] Run the targeted regressions and Go test suites when a Go-capable execution environment is available.
+
+
+### P10-3437 — Preserve Equality EOF cleanup checkpoint through validating iterators (2026-12-26)
+
+- [x] Trace duplicate nested Close to `Table.Iterate`'s `validatingTableIterator`: its `Next` closes the child on EOF, then Equality's terminal error path called `finish` and immediately closed the same child again.
+- [x] When a table-side `Next` reports an EOF-triggered retryable child Close, detect the already-attempted wrapper with no stable source error, persist that side's EOF checkpoint, and return the attempt error without terminalizing Equality. The sibling can reach EOF on the next call, after which the retained child Close is retried once.
+- [x] Keep regression coverage in the existing `runtime/table_join_key_extraction_test.go` test `TestStreamJoinDeferredProbeReplaySurvivesEqualityCloseRetry`; no new test file.
+- [ ] Run the three deferred composite-key regressions and adjacent nested-table equality cleanup tests.
+- [ ] Run Runtime and full `go test ./... -json -timeout=300s`; Go execution remains unavailable in this GitHub-only environment. Ignore CI.
+- Status: 3/5 checkpoints complete (60%); source committed, runtime verification pending.
