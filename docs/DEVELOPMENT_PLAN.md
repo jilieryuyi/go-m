@@ -1400,3 +1400,13 @@
 - [ ] 在本地运行上述三个定向测试，确认首次 EOF 仅 Close 一次，下一次 demand 才重试；确认 FullOuter 右侧尾行继续正确输出。
 - [ ] 运行 Runtime 包测试及 `go test ./... -json -timeout=300s`；忽略 CI 结果。
 - 状态：3/5（60%）。修复已提交到 main，尚未取得本地 Go 测试结果，不标记为验证通过。
+
+#### P10-3515 — condition wrapper retryable-next 状态透传（2026-12-26）
+
+- [x] 复核当前 `main` 的 `hasTableIteratorCloseAttempted` 已包含 `conditionTableIterator`，但同一 wrapper traversal 回归还会检查 `tableIteratorHasRetryableNextError`。
+- [x] 确认 retryable-next 类型分派缺少 `conditionTableIterator`，导致 condition 子测试即使能看见 Close attempt，仍无法识别内层 StreamJoin 的 retryable cleanup 状态。
+- [x] 在 `runtime/table_iterator.go` 的 retryable-next 分派中增加 condition wrapper 递归，沿 `inner` 查询；不改变 condition 本身的行/回调语义。
+- [x] 沿用 `runtime/table_join_cancel_close_retry_test.go` 中现有 13-wrapper traversal 测试，不新增测试文件。
+- [ ] 本地执行 wrapper traversal 测试，确认 condition 子测试的 Close-attempt 与 retryable-next 两项断言均通过。
+- [ ] 本地执行两个 probe EOF Close 次数测试、FullOuter right-tail retry、Runtime 全量及全仓测试；忽略 CI。
+- 状态：4/6（66.7%）。修复已提交 main；Go 测试与 gofmt 尚未在本环境执行。
