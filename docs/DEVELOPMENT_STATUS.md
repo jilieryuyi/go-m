@@ -1,3 +1,10 @@
+## 2026-12-26 fused Filter ownership checkpoint follow-up
+
+- Extended fused Filter cleanup-pending detection to include both pending source ownership and a published row whose release responsibility has been handed to its parent.
+- Extended retryable-checkpoint detection to preserve pending source ownership across cancellation/retry decisions.
+- Follow-up production commit: `8aa14ef3eb0ed79d921204f3d986529e71755aec`.
+- Static inspection only; Go compilation and tests remain unexecuted locally.
+
 ## 2026-12-26 continuation — fused Filter compile failure
 
 - User reported a package-level compile error: `fusedFilterTableIterator.Next` referenced `pendingSourceRowOwned`, but the struct did not declare it.
