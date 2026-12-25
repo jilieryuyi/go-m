@@ -4685,3 +4685,15 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Confirmed matched-row publication reserves/transfers the provisional output charge, retains pendingOutput, and does not advance the candidate cursor or match bitmap until the cancellation checkpoint succeeds. Successful publication detaches the reservation to the emitted row.
 - Confirmed Close and tableIteratorCleanupPending retain retryable ownership for provisional output, build snapshot, probe cache, indexes, match tracking, and nested equality cleanup.
 - No new deterministic defect found; no speculative code change. Go tests/gofmt remain pending and are not claimed as passing. CI ignored.
+
+## 2026-12-25 continuation — P10-3321 RightOuter tail retry between unmatched emissions
+
+- Current base was main HEAD `66cd0b2660fa47c7439a9fef24d2b841aa975228`; branch confirmed as `main`.
+- Reused `runtime/table_join_right_outer_tail_retry_test.go`. The budget regression now emits an initial unmatched build row, skips a matched build row, then rejects the following unmatched output because the retry context has insufficient byte budget.
+- The regression asserts that the committed matched-row skip is retained (`rightTailIndex == 2`), no pending output remains, the rejected context is fully refunded, and a healthy context emits the final unmatched row exactly once.
+- Clarified the adjacent lazy-payload cancellation test comment: row publication remains lazy; cancellation is exercised when the consumer later demands the payload field.
+- Test-file commit: `e63b343df4904d4d1498932cb750501be3080a95`.
+- No production change was justified by the source audit. The current implementation commits matched-row skips before attempting the next row's output reservation, while the failed reservation leaves the cursor at that next unmatched row.
+- GitHub editing interface cannot run gofmt or Go tests. Focused tests, Runtime tests, and full `go test ./... -json -timeout=300s` remain not run here. CI ignored; no validation pass claimed.
+- P10-3321: 3/4 (75%); local exact-HEAD verification remains outstanding.
+
