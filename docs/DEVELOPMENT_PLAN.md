@@ -22,8 +22,9 @@
 ### P10-3397 — Verify complete iterator-subtree handoff (2026-12-26)
 
 - [x] Compare the production reservation walker against the existing Join retry-test ownership walker; add the previously omitted `deferredTableIterator` edge so a lazily opened child Join is not skipped.
+- [x] Add a focused deferred-subtree ownership-transfer regression to the existing `runtime/table_reservation_transfer_lifecycle_test.go`; no new test file.
 - [ ] Run the two Join→Filter→Project→Distinct cancellation/handoff tests and inspect the per-token owner diagnostics if any first-context balance remains.
 - [ ] Run `TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume/filter-project` and verify callback tuple bytes remain charged on failed projection but return to zero after successful retry.
 - [ ] Resolve any remaining token owner identified by diagnostics without weakening byte-budget assertions.
 - [ ] Run adjacent reservation lifecycle and fused Distinct retry tests, then full `go test ./...`. Ignore CI.
-- Status: 1/5 checkpoints complete (20%). Static ownership-walker audit found and fixed a missing deferred-iterator traversal edge; Go test execution remains outstanding.
+- Status: 2/5 checkpoints complete (40%). Static ownership-walker audit found and fixed a missing deferred-iterator traversal edge, with a focused lifecycle regression added; Go test execution remains outstanding.
