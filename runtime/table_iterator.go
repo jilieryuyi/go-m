@@ -96,6 +96,59 @@ func invokeTableIteratorCallbackWithEntryPrecharged(function, argument Value, co
 	return invokeTableIteratorCallbackWithEntryBudget(function, argument, context, operation, true)
 }
 
+ 
+// invokeTableIteratorCallbackWithEntryOwned retains the admitted argument
+// charge for the lifetime of a fused iterator. The owner refunds it on Close,
+// while keeping callback-budget accounting intact between publication and
+// cleanup, including when later Next calls use a different context.
+func invokeTableIteratorCallbackWithEntryOwned(function, argument Value, context *EvaluationContext, operation string, reservations *[]*retainedByteReservation) (Value, bool, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	reservation := newRetainedByteReservation(context)
+	if err := reservation.Reserve(int64(unsafe.Sizeof(Value{}))); err != nil {
+		return Value{}, false, fmt.Errorf("%s arguments: %w", operation, err)
+	}
+	result, entered, invokeErr := invokeTableIteratorCallbackWithEntryPrecharged(function, argument, context, operation)
+	if !entered {
+		if releaseErr := reservation.Release(); releaseErr != nil {
+			invokeErr = errors.Join(invokeErr, fmt.Errorf("%s arguments: release rejected callback tuple: %w", operation, releaseErr))
+		}
+		return result, entered, invokeErr
+	}
+	if reservations == nil {
+		releaseErr := reservation.Release()
+		if releaseErr != nil {
+			invokeErr = errors.Join(invokeErr, fmt.Errorf("%s arguments: release unowned callback tuple: %w", operation, releaseErr))
+		}
+		return result, entered, invokeErr
+	}
+	*reservations = append(*reservations, reservation)
+	return result, entered, invokeErr
+}
+
+// releaseTableIteratorCallbackReservations releases every callback tuple
+// owned by a fused iterator. Failed tokens remain attached so a later Close
+// can retry without losing the originating EvaluationContext.
+func releaseTableIteratorCallbackReservations(reservations *[]*retainedByteReservation) error {
+	if reservations == nil || len(*reservations) == 0 {
+		return nil
+	}
+	var releaseErr error
+	remaining := (*reservations)[:0]
+	for _, reservation := range *reservations {
+		if reservation == nil {
+			continue
+		}
+		if err := reservation.Release(); err != nil {
+			releaseErr = errors.Join(releaseErr, err)
+			remaining = append(remaining, reservation)
+		}
+	}
+	*reservations = remaining
+	return releaseErr
+}
+
 func invokeTableIteratorCallbackWithEntryBudget(function, argument Value, context *EvaluationContext, operation string, precharged bool) (result Value, entered bool, resultErr error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
