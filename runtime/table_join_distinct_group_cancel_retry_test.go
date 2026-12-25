@@ -580,7 +580,7 @@ func TestJoinDistinctGroupClosePropagatesLeafErrorAndRefundsBudget(t *testing.T)
 	if err != nil { t.Fatalf("Iterate: %v", err) }
 
 	owner := NewEvaluationContextWithLimits(nil, 1<<20, 1<<20)
-	if _, ok, nextErr := iterator.Next(owner); nextErr != nil || !ok {
+	if _, ok, nextErr := invokeTableIteratorNextOwned(iterator, owner); nextErr != nil || !ok {
 		t.Fatalf("first Next=(ok=%t, err=%v), want first grouped row", ok, nextErr)
 	}
 	charged := owner.BytesConsumed()
@@ -632,7 +632,7 @@ func TestJoinDistinctGroupCloseRetriesAllReservationRefunds(t *testing.T) {
 	if err != nil { t.Fatalf("Iterate: %v", err) }
 
 	owner := NewEvaluationContextWithLimits(nil, 1<<20, 1<<20)
-	if _, ok, nextErr := iterator.Next(owner); nextErr != nil || !ok {
+	if _, ok, nextErr := invokeTableIteratorNextOwned(iterator, owner); nextErr != nil || !ok {
 		t.Fatalf("first Next=(ok=%t, err=%v), want first grouped row", ok, nextErr)
 	}
 	retained := owner.BytesConsumed()
@@ -702,7 +702,7 @@ func TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures(t *testing.T) {
 	if err != nil { t.Fatalf("Iterate: %v", err) }
 
 	owner := NewEvaluationContextWithLimits(nil, 1<<20, 1<<20)
-	if _, ok, nextErr := iterator.Next(owner); nextErr != nil || !ok {
+	if _, ok, nextErr := invokeTableIteratorNextOwned(iterator, owner); nextErr != nil || !ok {
 		t.Fatalf("first Next=(%t,%v), want first grouped row", ok, nextErr)
 	}
 	retained := owner.BytesConsumed()
