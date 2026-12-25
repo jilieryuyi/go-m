@@ -1,3 +1,10 @@
+## 2026-12-26 follow-up — Materialize ownership review
+
+- Rechecked the committed change in `materializeWithReservationAndStats`: the child row is acquired as owned, the independent snapshot slot is reserved and appended, then the source row reservation is released.
+- Rechecked existing `TestStreamJoinRetryAcrossContextsPreservesReservationOwners` in `runtime/table_join_context_retry_test.go`. It asserts that the retained build snapshot is exactly 88 bytes after index admission fails, covering the Join materialization ownership boundary.
+- Important qualification: this supports the materialization fix but does **not** independently prove that the three reported 592-byte terminal failures have been resolved or identify the exact byte decomposition. A fresh local test result is still required.
+- No new code commit in this review. Local Go tests/gofmt unavailable here; CI ignored.
+
 ## 2026-12-26 continuation — P10-3361 materialization ownership fix
 
 - The three reported failures share Join's build-side materialization path. `materializeWithReservationAndStats` previously used ordinary `invokeTableIteratorNext`; a validating child therefore detached its published-row reservation into the evaluation context. Materialize separately reserved its snapshot row slot, but had no token to refund the detached source-row charge.
