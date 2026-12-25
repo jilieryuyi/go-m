@@ -5653,3 +5653,5 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Added a regression to the existing Join cancellation/Close retry test file covering 13 wrapper entry points around a StreamJoin with pending EOF cleanup.
 - No new test file. Go tests/gofmt not run in this execution; CI ignored.
 - P10-3506: 3/5 (60%), awaiting local verification.
+
+- Follow-up static symbol audit removed a stale `conditionTableIterator` type branch (the type is not present in this repository); remaining traversal cases were checked against current source definitions.

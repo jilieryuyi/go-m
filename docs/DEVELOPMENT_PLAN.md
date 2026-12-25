@@ -1331,3 +1331,5 @@
 - [ ] 本地执行新增 traversal 测试及 Join/Expand/Group/Distinct 清理重试测试，确认外层不会在同一 Next 调用重复 Close。
 - [ ] 执行 Runtime 和全仓 Go 测试；CI 忽略。
 - 状态：3/5（60%）。静态实现和回归覆盖已提交；Go 验证待执行。
+
+- [x] 提交前静态符号核对时移除不存在的 `conditionTableIterator` 分支；其余新增类型均已在当前 main 源码中确认定义及对应子字段。

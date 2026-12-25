@@ -1072,8 +1072,6 @@ func hasTableIteratorCloseAttempted(iterator TableRowIterator) bool {
 		return hasTableIteratorCloseAttempted(it.inner)
 	case *deferredTableIterator:
 		return hasTableIteratorCloseAttempted(it.inner)
-	case *conditionTableIterator:
-		return hasTableIteratorCloseAttempted(it.inner)
 	case *transformColumnsTableIterator:
 		return hasTableIteratorCloseAttempted(it.inner)
 	case *expandListColumnIterator:

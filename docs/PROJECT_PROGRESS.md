@@ -3910,3 +3910,5 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Expanded close-attempt detection through deferred, condition, transform-columns, expand-list/table, lazy/local group, and distinct-composition wrappers so a nested StreamJoin EOF cleanup failure is not hidden from an outer validating iterator.
 - Added 13 wrapper traversal subtests to the existing `table_join_cancel_close_retry_test.go`; no new test file.
 - Not run: gofmt or Go tests. CI ignored.
+
+- Follow-up symbol audit removed a non-existent condition iterator type reference before verification.
