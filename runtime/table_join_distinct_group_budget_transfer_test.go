@@ -120,6 +120,7 @@ func logJoinDistinctGroupReservations(t *testing.T, label string, iterator Table
 	reachableTotal = retainedTotal
 	t.Logf("%s reservation summary: balance-total=%d reachable-token-total=%d untracked-balance-total=%d unique-tokens=%d",
 		label, balanceTotal, reachableTotal, untrackedTotal, len(seenTokens))
+	return balanceTotal, reachableTotal, untrackedTotal
 }
 
 // P8-178 verifies budget ownership when Join, Distinct, and streaming Group
