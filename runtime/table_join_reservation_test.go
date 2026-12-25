@@ -246,8 +246,10 @@ func TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts(t *te
 	if err != nil || !found || value.String() != "2" {
 		t.Fatalf("second joined id=(%v, found=%v, err=%v), want 2", value, found, err)
 	}
-	if got := first.BytesConsumed(); got != joinOwned {
-		t.Fatalf("first context retained %d bytes, want only join-owned %d", got, joinOwned)
+	// The first row has escaped to the caller. Its output charge remains
+	// with the first context; only the Distinct index reservation transfers.
+	if got := first.BytesConsumed(); got != joinOwned+outputBytes {
+		t.Fatalf("first context retained %d bytes, want join-owned %d + published output %d", got, joinOwned, outputBytes)
 	}
 	if got := second.BytesConsumed(); got != distinctOwned+outputBytes {
 		t.Fatalf("second context retained %d bytes, want transferred Distinct index %d + emitted output %d", got, distinctOwned, outputBytes)
