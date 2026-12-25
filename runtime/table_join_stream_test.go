@@ -1019,7 +1019,7 @@ func TestStreamJoinPublishedOutputReservationRemainsChargedAfterClose(t *testing
 		t.Fatalf("retry context after transfer = %d, want %d", got, outputBytes)
 	}
 
-	iterator.commitOutputReservation()
+	iterator.commitOutputReservation(false)
 	if iterator.outputReservation != nil {
 		t.Fatal("published output reservation is still owned by Join")
 	}
