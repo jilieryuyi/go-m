@@ -5286,3 +5286,10 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Added a walker case to transfer both tokens and recurse into `inner`. Added `TestTransferRetainedReservationsTraversesTransformColumnsIterator` to the existing reservation lifecycle test file, asserting both reservations move to the destination and refund without leaks.
 - Commits: `91e2e3647c55a599a3fb30a45ef4ec1e7696de82`, `aae67a7da8b4da95ec1408fabd1a085deb13ee1c` (test file's final isolated-fixture version; intermediate test commit `fe92e6f7`).
 - No Go tests, gofmt, race, or vet executed. CI ignored. P10-3411: 4/6 (66.7%); test acceptance pending.
+
+
+## 2026-12-26 recheck — stale failure excerpt
+
+- Revalidated current `main` at `14d6fef59c9c36ea0edae9bc6d1267307d657645`. The reported 384-byte callback reservation and 152/88-byte Group accounting failures are already addressed in this revision; the supplied excerpt matches the pre-fix diagnostics and must not be counted as a current-HEAD regression.
+- P10-3411 remains unverified: the TransformColumns walker case and same-file regression exist, but no local Go test/gofmt run was available. No claims of passing tests.
+- Narrowed the P10-3411 plan statement so it does not imply every concrete iterator in the repository has been exhaustively audited.
