@@ -428,3 +428,14 @@
 - [ ] Run the focused deferred-replay and existing cache-reuse/retry/cancellation tests; compile ./runtime.
 - [ ] Run Join Close/cancellation lifecycle coverage, adjacent TransformColumns lifecycle tests, and full go test ./... -json -timeout=300s. Ignore CI.
 - Status: 3/5 checkpoints complete (60%). Regression source added; Go compilation and tests have not been run in this GitHub-only session.
+
+
+### P10-3434 — Retry pending StreamJoin probe cleanup at the EOF boundary (2026-12-26)
+
+- [x] Re-fetch the three reported regression tests and the current `main` implementation; confirm the EOF fixture expects two bounded Close attempts during the failing Next call, followed by one explicit Close retry.
+- [x] Trace the missing attempt to the `cleanupOnlyResult` branch in `streamJoinIterator.next`, which returned before the deferred cleanup-only handler could perform its documented one-time retry.
+- [x] Remove that suppression for `joinCleanupOnlyError` results. The deferred handler now performs the second attempt; if cleanup remains pending, the child stays attached for explicit Close. Commit: `07379cf353b925bcb2e42e92a55b699bc83f0bd8`.
+- [ ] Run `TestStreamJoinRetainsProbeOwnerWhenEOFCloseRemainsPending` and adjacent EOF/Close retry tests; verify the observed call sequence is 2 after Next and 3 after explicit Close.
+- [ ] Trace the unexplained additional 24-byte charge in both fallback reservation-transfer tests through the complete retained-owner chain (probe cache, equality cursor/list traversal, source-row ownership, and output token); change production cleanup only after identifying the exact token owner. Keep both regressions in `runtime/table_join_fallback_reservation_transfer_test.go`.
+- [ ] Run both fallback reservation-transfer tests, adjacent Join fallback cancellation/cache/Close tests, then Runtime and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 3/6 checkpoints complete (50%). EOF retry correction committed and source-reviewed; the two 24-byte accounting mismatches remain under ownership tracing. This GitHub-only session cannot execute Go tests or `gofmt`; do not claim runtime verification.
