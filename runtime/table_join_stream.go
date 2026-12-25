@@ -909,7 +909,9 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 			// A completed EOF Close diagnostic is terminal even when this Join
 			// would otherwise continue with an unmatched build-side tail.
 			closeErr := fmt.Errorf("join probe iterator close: %w", it.closeErr)
-			_ = it.Close()
+			// Return the completed diagnostic as an ordinary terminal error.
+			// next's terminal-error path performs the single Join Close attempt
+			// and records the terminal state without retrying cleanup here.
 			return false, closeErr
 		}
 		return false, nil
