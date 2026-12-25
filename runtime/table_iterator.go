@@ -4181,7 +4181,7 @@ func tableIteratorHasRetryableNextError(iterator TableRowIterator) bool {
 	case *expandListColumnIterator:
 		return !it.closed && (it.hasPendingRow || it.hasPendingItem || it.hasPendingOutput || tableIteratorHasRetryableNextError(it.inner))
 	case *expandTableColumnIterator:
-		return !it.closed && (it.hasPendingSourceRow || it.hasPendingNestedRow || it.nested != nil || tableIteratorHasRetryableNextError(it.outer))
+		return !it.closed && (it.hasPendingSourceRow || it.hasPendingNestedRow || it.nested != nil || tableIteratorHasRetryableNextError(it.outer) || tableIteratorHasRetryableNextError(it.nested))
 	case *deferredTableIterator:
 		return !it.closed && (it.pendingChildErr != nil || hasTableIteratorCloseAttempted(it.inner) || tableIteratorHasRetryableNextError(it.inner))
 	case *transformColumnsTableIterator:
