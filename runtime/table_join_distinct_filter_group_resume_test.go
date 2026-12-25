@@ -189,6 +189,12 @@ func TestJoinDistinctFilterLocalGroupBudgetTransferFailureIsRetryable(t *testing
 	finalContext := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 	var rows []Value
 	for {
+		// Cancellation can leave a parent-published checkpoint at the public
+		// cursor boundary. The prior row has already been copied into rows, so
+		// make the release idempotent before asking the cursor to advance.
+		if releaseErr := releaseOwnedTableIteratorRow(iterator); releaseErr != nil {
+			t.Fatalf("release prior owned group row before retry: %v", releaseErr)
+		}
 		row, ok, nextErr := invokeTableIteratorNextOwned(iterator, finalContext)
 		if nextErr != nil {
 			t.Fatalf("final retry: %v", nextErr)
