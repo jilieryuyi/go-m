@@ -132,6 +132,78 @@ func TestTransferRetainedReservationsTraversesTransformColumnsIterator(t *testin
 	}
 }
 
+// P10-3412: Group iterators own retained reservations outside their child
+// iterators. Parent-triggered subtree handoff must move those tokens too.
+func TestTransferRetainedReservationsTraversesGroupIterators(t *testing.T) {
+	source := NewEvaluationContextWithLimits(nil, 100, 1024)
+	destination := NewEvaluationContextWithLimits(nil, 100, 1024)
+
+	newToken := func(bytes int64) *retainedByteReservation {
+		t.Helper()
+		token := newRetainedByteReservation(source)
+		if err := token.Reserve(bytes); err != nil {
+			t.Fatalf("Reserve(%d): %v", bytes, err)
+		}
+		return token
+	}
+	lazySource := newToken(32)
+	lazyMaterialized := newToken(48)
+	lazyChild := newToken(16)
+	lazy := &groupLazyIterator{
+		sourceReservation: lazySource,
+		materializedReservation: lazyMaterialized,
+		sourceIterator: &filterTableIterator{
+			callbackArgumentReservations: []*retainedByteReservation{lazyChild},
+		},
+		inner: &filterTableIterator{},
+	}
+
+	if err := transferTableIteratorRetainedReservations(lazy, destination); err != nil {
+		t.Fatalf("lazy Group subtree transfer: %v", err)
+	}
+	if lazySource.Context() != destination ||
+		lazyMaterialized.Context() != destination ||
+		lazyChild.Context() != destination {
+		t.Fatal("lazy Group or source-child reservation did not transfer to destination")
+	}
+	if got := source.BytesConsumed(); got != 0 {
+		t.Fatalf("source bytes after lazy Group transfer=%d, want 0", got)
+	}
+	if got := destination.BytesConsumed(); got != 96 {
+		t.Fatalf("destination bytes after lazy Group transfer=%d, want 96", got)
+	}
+
+	localRetained := newToken(64)
+	localChild := newToken(24)
+	local := &localGroupStreamingIterator{
+		retainedReservation: localRetained,
+		inner: &filterTableIterator{
+			callbackArgumentReservations: []*retainedByteReservation{localChild},
+		},
+	}
+	if err := transferTableIteratorRetainedReservations(local, destination); err != nil {
+		t.Fatalf("local Group subtree transfer: %v", err)
+	}
+	if localRetained.Context() != destination || localChild.Context() != destination {
+		t.Fatal("local Group checkpoint or child reservation did not transfer to destination")
+	}
+	if got := source.BytesConsumed(); got != 0 {
+		t.Fatalf("source bytes after local Group transfer=%d, want 0", got)
+	}
+	if got := destination.BytesConsumed(); got != 184 {
+		t.Fatalf("destination bytes after Group transfers=%d, want 184", got)
+	}
+
+	for _, token := range []*retainedByteReservation{lazySource, lazyMaterialized, lazyChild, localRetained, localChild} {
+		if err := token.Release(); err != nil {
+			t.Fatalf("release transferred Group reservation: %v", err)
+		}
+	}
+	if got := destination.BytesConsumed(); got != 0 {
+		t.Fatalf("destination retains %d bytes after releasing Group reservations, want 0", got)
+	}
+}
+
 // P10-1053: Transfer and Release must linearize on the reservation token.
 // Regardless of which operation wins, no context may retain the token's charge.
 func TestRetainedByteReservationConcurrentTransferAndReleaseUnrelatedCharges(t *testing.T) {
