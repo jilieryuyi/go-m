@@ -148,7 +148,7 @@ func TestJoinDistinctGroupTransfersRetainedBudgetTransactionally(t *testing.T) {
 	defer iterator.Close()
 
 	firstContext := NewEvaluationContextWithLimits(nil, 100, 1<<20)
-	first, ok, err := iterator.Next(firstContext)
+	first, ok, err := invokeTableIteratorNextOwned(iterator, firstContext)
 	if err != nil || !ok {
 		t.Fatalf("first Next: ok=%t err=%v", ok, err)
 	}
@@ -162,6 +162,11 @@ func TestJoinDistinctGroupTransfersRetainedBudgetTransactionally(t *testing.T) {
 	logJoinDistinctGroupReservations(t, "after-first", iterator, firstContext, nil, nil, nil)
 	if firstCharge == 0 {
 		t.Fatal("first EvaluationContext retained no Join/Distinct/Group budget")
+	}
+	// This test validates iterator-owned cleanup, not caller-retained public
+	// output memory. Return the first published row before attempting handoff.
+	if err := releaseOwnedTableIteratorRow(iterator); err != nil {
+		t.Fatalf("release first owned group row: %v", err)
 	}
 
 	// A context too small to accept any retained state must fail atomically:
@@ -179,7 +184,7 @@ func TestJoinDistinctGroupTransfersRetainedBudgetTransactionally(t *testing.T) {
 	}
 
 	retryContext := NewEvaluationContextWithLimits(nil, 100, 1<<20)
-	second, ok, err := iterator.Next(retryContext)
+	second, ok, err := invokeTableIteratorNextOwned(iterator, retryContext)
 	if err != nil || !ok {
 		t.Fatalf("retry with sufficient context: ok=%t err=%v", ok, err)
 	}
@@ -188,6 +193,9 @@ func TestJoinDistinctGroupTransfersRetainedBudgetTransactionally(t *testing.T) {
 	if !found || !foundCount || region.String() != `"South"` || count.String() != "1" {
 		t.Fatalf("second group: region=%v found=%t rowCount=%v found=%t, want South/1",
 			region, found, count, foundCount)
+	}
+	if err := releaseOwnedTableIteratorRow(iterator); err != nil {
+		t.Fatalf("release second owned group row: %v", err)
 	}
 
 	logJoinDistinctGroupReservations(t, "after-second", iterator, firstContext, retryContext, tooSmall, nil)
