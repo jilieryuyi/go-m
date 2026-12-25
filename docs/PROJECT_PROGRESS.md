@@ -3551,3 +3551,11 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - Current-main source recheck: public validator publication calls Detach(), and retainedByteReservation.Detach() leaves aggregate context bytes charged. The 128-byte two-column schema-index token is a distinct iterator-owned reservation. This rules out Detach() itself as the direct refunding operation, but does not yet identify the later cleanup path responsible for the zero balance.
 - Reviewed the nested expansion iterator paths and their releaseOwnedTableIteratorRow calls. Further source tracing is required before changing production ownership; no speculative edit made.
 - P10-3379 opened at 3/7 (43%). Existing tests will be extended in place; no new test file. Go tests/gofmt remain unexecuted in this GitHub-only editing session. CI ignored.
+
+
+## 2026-12-26 — P10-3380 fused predicate callback accounting
+
+- Identified the untracked 384-byte charge left by the Join→Filter→Project→Distinct regressions: fused Filter/Project/Distinct predicates used the generic callback helper, which charged a Value-sized argument tuple but had no iterator-owned cleanup. All explicit reservation tokens therefore reached zero while the callback tuple remained in EvaluationContext.
+- Added a scoped table-iterator callback helper that refunds the temporary argument slot on success, callback error, or panic, and reports refund failures. Updated both fused predicate pipeline variants to use it.
+- Commits: 96fcdc4c and 6572cff. Existing EOF/Close regressions cover the accounting expectation; no test file added. Local Go tests and gofmt were not run in this GitHub-only editing pass. CI ignored.
+- P10-3380 is 5/7 (71%); verify the three focused tests locally before declaring the 384-byte issue resolved.
