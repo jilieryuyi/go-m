@@ -1084,6 +1084,8 @@ func hasTableIteratorCloseAttempted(iterator TableRowIterator) bool {
 	switch it := iterator.(type) {
 	case *validatingTableIterator:
 		return it.closed || hasTableIteratorCloseAttempted(it.inner)
+	case *conditionTableIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
 	case *windowTableIterator:
 		return hasTableIteratorCloseAttempted(it.inner)
 	case *filterTableIterator:
