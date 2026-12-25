@@ -5325,3 +5325,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 
 - P10-3415 opened for the two 408-byte Join fallback Close deltas. The Join's direct fallback key-cache release path is present; the remaining ownership may be in nested equality completion or lazy key state retained by the emitted row. Exact attribution remains pending.
 - No Join assertion was weakened and no production change was made without identifying the owner.
+
+
+## 2026-12-26 — Join fallback equality cleanup fix
+
+- Completed structural equality cursors are now explicitly closed before Join drops them. Their result is cached across cleanup retries, preventing callback/comparison replay.
+- Commit: `cbfbdd2c0788dcc3ee4d6147b761050215ca490a`.
+- Existing Join fallback reservation tests cover the reported failure paths. Go tests and gofmt not executed; no pass claimed.
+- TransformColumns' 128-byte discrepancy remains unverified and is still open.
