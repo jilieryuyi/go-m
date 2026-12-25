@@ -3559,3 +3559,10 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - Added a scoped table-iterator callback helper that refunds the temporary argument slot on success, callback error, or panic, and reports refund failures. Updated both fused predicate pipeline variants to use it.
 - Commits: 96fcdc4c and 6572cff. Existing EOF/Close regressions cover the accounting expectation; no test file added. Local Go tests and gofmt were not run in this GitHub-only editing pass. CI ignored.
 - P10-3380 is 5/7 (71%); verify the three focused tests locally before declaring the 384-byte issue resolved.
+
+
+## 2026-12-26 — P10-3381 unchanged Join/Distinct result
+
+- Rechecked the fused callback patch on current main. Both Filter→Project→Distinct and Project→Filter→Distinct predicate call sites now use the scoped callback helper; the user's failing test constructs the former order.
+- The unchanged 384-byte output does not establish whether the local worktree contains the patch because the report omits its commit hash. Avoided another speculative source change; next step is to compare local HEAD with current main, then instrument byte deltas at callback entry/exit and iterator cleanup if the hashes match.
+- P10-3381 opened at 3/6 (50%). No local Go test or gofmt execution in this GitHub-only session; CI ignored.
