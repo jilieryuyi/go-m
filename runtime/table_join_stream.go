@@ -229,6 +229,8 @@ type streamJoinIterator struct {
 	pendingEqualityResult         bool
 	pendingEqualityCursorComplete bool
 	pendingEqualityCursorResult   bool
+	pendingEqualityReplayProbeKey bool
+	pendingEqualityReplayKeySet   bool
 	// The probe-side composite key values are reused across every fallback
 	// candidate for this row, avoiding repeated lazy-record field lookups.
 	fallbackLeftKeyValues            []Value
@@ -278,6 +280,8 @@ func (it *streamJoinIterator) resetPendingEquality() {
 	it.pendingEqualityResult = false
 	it.pendingEqualityCursorComplete = false
 	it.pendingEqualityCursorResult = false
+	it.pendingEqualityReplayProbeKey = false
+	it.pendingEqualityReplayKeySet = false
 }
 
 // joinProbeKeyRequiresCandidateReplay reports whether comparing this value
@@ -416,10 +420,14 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 		// Capture replay semantics before closing the equality cursor: Close
 		// may release/mutate nested lazy-list state, but that must not turn a
 		// candidate-local deferred probe key into a reusable immutable snapshot.
-		replayProbeKey := keyIndex >= 0 &&
-			keyIndex < len(it.fallbackLeftKeyValueReady) &&
-			it.fallbackLeftKeyValueReady[keyIndex] &&
-			joinProbeKeyRequiresCandidateReplay(it.fallbackLeftKeyValues[keyIndex])
+		// Persist the decision across a failed/pending Close retry as well.
+		if !it.pendingEqualityReplayKeySet {
+			it.pendingEqualityReplayProbeKey = keyIndex >= 0 &&
+				keyIndex < len(it.fallbackLeftKeyValueReady) &&
+				it.fallbackLeftKeyValueReady[keyIndex] &&
+				joinProbeKeyRequiresCandidateReplay(it.fallbackLeftKeyValues[keyIndex])
+			it.pendingEqualityReplayKeySet = true
+		}
 		// A completed structural comparison can still own nested iterator
 		// cursors and their retained reservations. Close before dropping the
 		// state; otherwise a successful comparison silently abandons those
@@ -440,7 +448,7 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 		// Deferred List/Record values are different: their producers are
 		// intentionally evaluated independently for each candidate, so retain
 		// them only while this candidate's equality cursor is suspended.
-		if replayProbeKey {
+		if it.pendingEqualityReplayProbeKey {
 			it.fallbackLeftKeyValues[keyIndex] = Value{}
 			it.fallbackLeftKeyValueReady[keyIndex] = false
 		}
