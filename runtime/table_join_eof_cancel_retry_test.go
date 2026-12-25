@@ -127,6 +127,15 @@ func TestStreamingJoinProbeCloseFailureAtEOFIsTerminalAndReplayed(t *testing.T) 
 	if left.nextCalls != 1 || left.closeCalls != 1 {
 		t.Fatalf("probe calls Next=%d Close=%d, want exactly 1/1", left.nextCalls, left.closeCalls)
 	}
+	// Replaying the terminal diagnostic must not re-enter either the probe
+	// source or its already-completed Close callback.
+	_, ok, replayErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(replayErr, closeErr) {
+		t.Fatalf("terminal Next replay=(%t,%v), want cached probe close error", ok, replayErr)
+	}
+	if left.nextCalls != 1 || left.closeCalls != 1 {
+		t.Fatalf("terminal replay changed probe calls Next=%d Close=%d, want 1/1", left.nextCalls, left.closeCalls)
+	}
 	if iterator.left != nil || !iterator.closed {
 		t.Fatalf("terminal state: left=%v closed=%t, want nil/true", iterator.left, iterator.closed)
 	}

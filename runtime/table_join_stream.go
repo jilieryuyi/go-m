@@ -981,7 +981,9 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 				// completed diagnostic, not pending cleanup. Close the Join now
 				// instead of allowing right-tail processing to continue.
 				closeErr := fmt.Errorf("join probe iterator close: %w", it.closeErr)
-				_ = it.Close()
+				// Let next's terminal-error defer perform the sole Join Close.
+				// Closing here as well would duplicate reservation/equality
+					// cleanup in the same Next demand.
 				return false, closeErr
 			}
 		}

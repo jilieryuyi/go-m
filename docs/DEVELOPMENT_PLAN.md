@@ -642,3 +642,10 @@
 - [x] Persist candidate-local deferred-key replay before equality consumes the lazy value; strengthen the pre-forced field regression with detection and replay-state assertions.
 - [ ] Run the three reported regressions, adjacent Join EOF/replay tests, Runtime and full Go suites. Go execution unavailable in this GitHub-only session; ignore CI.
 - Status: 3/4 checkpoints complete (75%); changes committed, runtime verification pending.
+
+### P10-3449 — Keep completed EOF diagnostics on the single terminal cleanup path (2026-12-26)
+
+- [x] Remove the eager Join.Close from the EOF loader; return the completed child diagnostic and let next's terminal-error defer own the one Join cleanup path.
+- [x] Extend the terminal EOF regression to replay the cached diagnostic once more and assert that neither probe Next nor Close is invoked again.
+- [ ] Run all three reported regressions, adjacent Join EOF/replay tests, Runtime and full Go suites. Go execution unavailable in this GitHub-only session; ignore CI.
+- Status: 2/3 checkpoints complete (67%); source and regression updated, runtime verification pending.
