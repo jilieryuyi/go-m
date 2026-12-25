@@ -28,7 +28,7 @@ func TestFusedDistinctBudgetTransferAcrossCanceledContext(t *testing.T) {
 		},
 		{
 			name: "filter-project-distinct",
-			build: func(row Value, reservation *retainedByteReservation) TableRowIterator {
+			build: func(row Value, reservation, callbackReservation *retainedByteReservation) TableRowIterator {
 				return &filterThenProjectDistinctTableIterator{
 					inner: &sliceTableIterator{}, names: []string{"id"},
 					pendingRow: row, hasPendingRow: true,
@@ -36,6 +36,7 @@ func TestFusedDistinctBudgetTransferAcrossCanceledContext(t *testing.T) {
 					distinct: distinctTableIterator{
 						initialized: true, seen: make(map[string]struct{}),
 						hasPendingDecision: true, resourceReservation: reservation,
+						callbackArgumentReservations: []*retainedByteReservation{callbackReservation},
 					},
 				}
 			},
