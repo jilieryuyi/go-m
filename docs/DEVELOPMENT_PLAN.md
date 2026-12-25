@@ -1108,3 +1108,11 @@
 - [x] Audit `localGroupStreamingIterator.Close`: retain the candidate source-row checkpoint while the child remains attached, retry retained reservation release, and detach the child only when cleanup is complete or terminally classified.
 - [ ] Verify the cleanup retry matrix with focused Go tests in a synchronized local checkout.
 - Status: 2/3 checkpoints complete (66.7%); no source defect established by static inspection.
+
+
+#### P10-3483 Distinct callback reservation cleanup audit (2026-12-26)
+
+- [x] Inspect `releaseTableIteratorCallbackReservations`: successful tokens are removed, failed tokens remain attached for retry, and the vacated backing-array tail is cleared to avoid retaining released token objects.
+- [x] Cross-check Distinct and fused Project/Filter-Distinct Close paths: child cleanup, pending equality cleanup, callback tuple refunds, and aggregate retained reservation refunds are all represented in cleanup-pending state or retried by `releaseState`.
+- [ ] Run the existing callback/equality/reservation close-retry tests in the synchronized local checkout.
+- Status: 2/3 checkpoints complete (66.7%); no implementation change indicated by static audit.
