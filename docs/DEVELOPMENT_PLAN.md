@@ -39,3 +39,13 @@
 - [ ] Run `TestFusedDistinctFallbackGrowthBudgetFailureResumesWithoutRecompare` and verify callback charges remain on the limited context while only index/fallback-growth charges move to retry.
 - [ ] Run adjacent fused Distinct cancellation, fallback-growth, reservation lifecycle tests, and full `go test ./...`. Ignore CI.
 - Status: 4/7 checkpoints complete (57.1%). Production ownership semantics and a focused regression assertion are committed; targeted Go test execution remains outstanding.
+
+### P10-3399 — Pinpoint fused Distinct handoff owner mismatch (2026-12-26)
+
+- [x] Re-read the reported canceled-context and fallback-growth failures against the current `main` implementations and regression setup.
+- [x] Confirm `EvaluationContext.transferBytesTo` is intentionally cancellation-independent; the remaining canceled-context failure is not explained by a cancellation check inside the byte-transfer primitive.
+- [x] Add precise owner-pointer, token-byte and context-balance diagnostics to the existing fused Distinct cancellation and fallback-growth tests. Keep all tests in their existing module files.
+- [ ] Run the two failing regressions on the updated commit and use the new diagnostics to identify whether the resource token is missing, replaced, or transferred through another ownership path.
+- [ ] Correct the actual owner path and add a focused assertion without relaxing the expected budget split.
+- [ ] Run adjacent fused Distinct retry/cancellation and reservation lifecycle tests, then full `go test ./...`. Ignore CI.
+- Status: 3/6 checkpoints complete (50%). Diagnostic instrumentation is committed; the remaining ownership path cannot be conclusively identified without executing the updated tests.
