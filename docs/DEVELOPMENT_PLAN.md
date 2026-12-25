@@ -395,3 +395,14 @@
 - [ ] Ensure the failing checkout is updated to main commit `8ca9d83085ecde76c04b16d6909c7a25af8c6b73` (at minimum source commit `61028211cf8e2a93932fd370388b27861f3e614b`), then compile `./runtime`.
 - [ ] Run the two cache regression tests, cancellation/retry coverage, TransformColumns lifecycle coverage, and full `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: 3/5 checkpoints complete (60%). This is a source/test review only; no Go compiler or tests were run in this GitHub-only session.
+
+
+### P10-3431 — Narrow Join probe value lifetime after cache-based replay classification (2026-12-26)
+
+- [x] Review candidate advancement, transient comparison retry, probe-row rollover, EOF cleanup, and explicit Join.Close ownership paths.
+- [x] Confirm suspended equality cursors are closed by Join.Close before their checkpoint is reset; normal completed comparisons close before candidate advancement.
+- [x] Narrow `leftValue` to the `pendingEquality == nil` setup branch; cache restoration and field extraction both occur inside that branch, while replay classification uses the cache slot independently.
+- [x] Re-fetch latest `main` and verify the declaration and all four uses remain within the setup branch.
+- [ ] Compile `./runtime` and run composite-key cache reuse, partial-cache retry, cancellation, and close-cleanup regression tests.
+- [ ] Run adjacent Join tests, TransformColumns lifecycle tests, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 4/6 checkpoints complete (66.7%). GitHub source review only; Go compilation and tests remain unexecuted.
