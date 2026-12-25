@@ -772,3 +772,14 @@
 - [ ] Run the three supplied Join → Distinct → Group Close regressions and verify the 736/856-byte remainder is eliminated without weakening assertions.
 - [ ] Run adjacent standalone Distinct, Group, Join ownership/retry tests and full `go test ./...`. Ignore CI results.
 - Status: 5/7 checkpoints complete (71.4%). Production fix and focused diagnostics are committed; Go execution remains unavailable in the GitHub-only workspace.
+
+
+### P10-3463 — Trace residual validating-wrapper bytes after Distinct ownership handoff (2026-12-26)
+
+- [x] Re-read the latest three failure snapshots: all retain 624 or 744 bytes and the only reachable owner layer is `validate(closed=true, child=<nil>)`.
+- [x] Re-audit the standalone Distinct owned-row handoff and Join's `nextOwned` / `releasePublishedRowReservation`; both expose the owned-row contract, so do not make an unverified second production change there.
+- [x] Extend the existing grouped lifecycle snapshot to report Validate's schema-index, pending-row, published-row, and returned-row token byte counts, column-index state, and local release errors.
+- [ ] Run the three focused Close regressions and capture the expanded Validate diagnostics to distinguish an attached token whose release failed from aggregate bytes that were detached without a reachable token.
+- [ ] Trace the first unowned byte charge at the exact Validate publication/normalization boundary; implement the minimal production fix and add a focused assertion in the existing grouped lifecycle test file.
+- [ ] Run adjacent validating-wrapper, Join → Distinct → Group Close retry tests and full `go test ./...`; ignore CI results.
+- Status: 3/6 checkpoints complete (50%). Diagnostic update committed; no production change until the residual owner is identified.
