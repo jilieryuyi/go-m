@@ -1044,3 +1044,14 @@
 - [ ] At the exact failing local checkout, retain the complete log after the third Close: left validator token pointers/bytes, `leftRowOwned`, owner balance, and returned error. If the left validator's 112-byte token remains while the third Close returns nil, instrument `releasePublishedRowReservation` around that exact token's Release; if it clears, trace the remaining 112 bytes to another token/context before modifying production code.
 - [ ] Once the exact token transition is established, add/adjust regression coverage in the existing `runtime/table_join_distinct_group_budget_transfer_test.go`; then run the focused test, adjacent Join/Distinct/Group cleanup tests, and local `go test ./...`. CI ignored.
 - Status: 3/6 checkpoints complete (50%). The source ownership path is consistent with retry retention; the failing local checkout's exact token transition is not yet proven. No speculative production change made.
+
+
+#### P10-3476 expose post-recovery reservation ownership gap (2026-12-26)
+
+- [x] Re-read the latest committed retry test and confirm the existing logger already deduplicates reservation pointers and reports reachable-token bytes versus aggregate context balance.
+- [x] Extend the existing logger to return aggregate balance, unique reachable-token bytes, and untracked balance while preserving all existing call sites and per-token path output.
+- [x] Include reachable and untracked byte totals directly in the post-recovery fatal assertion, so truncated test output still distinguishes a live iterator-owned token from an orphaned aggregate charge.
+- [ ] Run the focused regression on the local checkout and inspect the new post-recovery totals. If reachable bytes are nonzero, identify the exact remaining token path; if untracked balance is nonzero, trace the reservation allocation/detach path that is missing from the iterator ownership tree.
+- [ ] Fix the proven production ownership defect (or correct the faulty test ownership contract if the charge is intentionally caller-owned), keeping tests in the existing Join/Distinct/Group budget-transfer file.
+- [ ] Run adjacent Join/Distinct/Group cleanup tests and local `go test ./... -json -timeout=300s`; CI ignored.
+- Status: 3/6 checkpoints complete (50%). Diagnostic instrumentation is committed; production fix and runtime verification remain pending.
