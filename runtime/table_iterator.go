@@ -961,7 +961,14 @@ func (it *filterTableIterator) next(context *EvaluationContext, ownSource bool) 
 			it.pendingCallbackContext = context
 		}
 		if !it.hasPendingRow {
-			row, ok, err := invokeTableIteratorNextOwned(it.inner, context)
+			var row Value
+			var ok bool
+			var err error
+			if ownSource {
+				row, ok, err = invokeTableIteratorNextOwned(it.inner, context)
+			} else {
+				row, ok, err = invokeTableIteratorNext(it.inner, context)
+			}
 			if err != nil {
 				if refundErr := it.releasePendingCallbackArgument(); refundErr != nil {
 					err = errors.Join(err, refundErr)
