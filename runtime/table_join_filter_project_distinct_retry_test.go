@@ -816,3 +816,53 @@ func TestJoinFilterProjectDistinctCachesExplicitCloseFailureForNextAndClose(t *t
 		t.Fatalf("after terminal replay: source Next=%d Close=%d, want unchanged 1/1", source.nextCalls, source.closeCalls)
 	}
 }
+
+
+// P10-3364 verifies that a streaming Join keeps its output reservation attached
+// when an upstream fused operator requests an owned row, and refunds it when
+// that parent releases the row before closing the Join.
+func TestStreamJoinOwnedOutputReservationIsReleasedByParent(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(3364)},
+			RecordField{Name: "payload", Value: TextValue("left")},
+		),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(3364)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := joined.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := NewEvaluationContext()
+	if _, ok, nextErr := invokeTableIteratorNextOwned(iterator, ctx); nextErr != nil || !ok {
+		t.Fatalf("owned Join Next: ok=%t err=%v, want one row", ok, nextErr)
+	}
+	beforeRelease := ctx.BytesConsumed()
+	if beforeRelease == 0 {
+		t.Fatal("owned Join output retained no budget")
+	}
+	if err := releaseOwnedTableIteratorRow(iterator); err != nil {
+		t.Fatalf("release owned Join output: %v", err)
+	}
+	if got := ctx.BytesConsumed(); got >= beforeRelease {
+		t.Fatalf("owned-row release left %d bytes, not below pre-release %d", got, beforeRelease)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("context retained %d bytes after owned Join release and Close, want 0", got)
+	}
+}
