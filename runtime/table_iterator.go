@@ -1670,6 +1670,12 @@ func (it *projectFilterTableIterator) next(context *EvaluationContext, ownSource
 			return Value{}, false, err
 		}
 		keep = it.pendingKeep
+		// The predicate decision is committed; callback tuples are temporary
+		// working state and must not remain charged until iterator Close.
+		// Keep the pending row/decision intact if a refund needs retry.
+		if err := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations); err != nil {
+			return Value{}, false, fmt.Errorf("Table.SelectRows callback argument release: %w", err)
+		}
 		// Projection and predicates have finished consuming the source row.
 		// Refund its owned reservation before dropping the retryable decision;
 		// if refund fails, keep the row and decision intact for the next call.
@@ -1927,6 +1933,13 @@ func (it *filterProjectTableIterator) next(context *EvaluationContext, ownSource
 			return Value{}, false, err
 		}
 		keep = it.pendingKeep
+		// The predicate decision is committed. Its callback tuple is temporary
+		// working state, not retained iterator state; refund it before
+		// projection or the next source row. A failed refund keeps the token
+		// attached and the committed decision intact for a later retry.
+		if err := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations); err != nil {
+			return Value{}, false, fmt.Errorf("Table.SelectRows callback argument release: %w", err)
+		}
 		if !keep {
 			if it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{RowsRejected: 1})
