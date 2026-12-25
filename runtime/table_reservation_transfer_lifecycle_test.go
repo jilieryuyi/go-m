@@ -7,6 +7,54 @@ import (
 	"testing"
 )
 
+// P10-3396: a Join handoff moves all retained tokens charged to one source
+// context as a single budget operation. A destination that cannot fit the
+// aggregate must not leave a subset of the iterator's state migrated.
+func TestTransferRetainedReservationsIsAtomicForSharedOwner(t *testing.T) {
+	source := NewEvaluationContextWithLimits(nil, 100, 256)
+	tooSmall := NewEvaluationContextWithLimits(nil, 100, 100)
+	destination := NewEvaluationContextWithLimits(nil, 100, 256)
+	first := newRetainedByteReservation(source)
+	second := newRetainedByteReservation(source)
+	if err := first.Reserve(60); err != nil {
+		t.Fatalf("first Reserve: %v", err)
+	}
+	if err := second.Reserve(60); err != nil {
+		t.Fatalf("second Reserve: %v", err)
+	}
+
+	if err := transferRetainedReservations([]*retainedByteReservation{first, second}, tooSmall); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("aggregate transfer error=%v, want byte-limit error", err)
+	}
+	if first.Context() != source || second.Context() != source ||
+		first.Bytes() != 60 || second.Bytes() != 60 {
+		t.Fatalf("failed aggregate transfer changed token owners/balances: first=%p/%d second=%p/%d",
+			first.Context(), first.Bytes(), second.Context(), second.Bytes())
+	}
+	if source.BytesConsumed() != 120 || tooSmall.BytesConsumed() != 0 {
+		t.Fatalf("balances after rejected aggregate transfer: source=%d destination=%d, want 120/0",
+			source.BytesConsumed(), tooSmall.BytesConsumed())
+	}
+
+	if err := transferRetainedReservations([]*retainedByteReservation{first, second}, destination); err != nil {
+		t.Fatalf("aggregate transfer retry: %v", err)
+	}
+	if first.Context() != destination || second.Context() != destination ||
+		source.BytesConsumed() != 0 || destination.BytesConsumed() != 120 {
+		t.Fatalf("successful aggregate transfer ownership/balances: first=%p second=%p source=%d destination=%d",
+			first.Context(), second.Context(), source.BytesConsumed(), destination.BytesConsumed())
+	}
+	if err := first.Release(); err != nil {
+		t.Fatalf("release first: %v", err)
+	}
+	if err := second.Release(); err != nil {
+		t.Fatalf("release second: %v", err)
+	}
+	if destination.BytesConsumed() != 0 {
+		t.Fatalf("destination retains %d bytes after token release, want 0", destination.BytesConsumed())
+	}
+}
+
 // P10-1053: Transfer and Release must linearize on the reservation token.
 // Regardless of which operation wins, no context may retain the token's charge.
 func TestRetainedByteReservationConcurrentTransferAndReleaseUnrelatedCharges(t *testing.T) {
