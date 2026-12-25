@@ -452,6 +452,11 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 			it.fallbackLeftKeyValues[keyIndex] = Value{}
 			it.fallbackLeftKeyValueReady[keyIndex] = false
 		}
+		// Replay semantics belong to one key slot, not the whole candidate.
+		// Composite keys can mix deferred and immutable fields, so the next
+		// key must capture its own decision after this cursor is committed.
+		it.pendingEqualityReplayProbeKey = false
+		it.pendingEqualityReplayKeySet = false
 		if !equal {
 			it.pendingEqualityComplete = true
 			it.pendingEqualityResult = false
