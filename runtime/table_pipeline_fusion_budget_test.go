@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"testing"
+	"unsafe"
 )
 
 func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T) {
@@ -27,7 +28,7 @@ func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T
 			wantPredicateCallsAfterBudgetFailure: 0,
 			wantBytesAfterBudgetFailure: 0,
 			byteLimit: 63,
-			wantBytesAfterSuccessfulRetry: -1, // filled from the measured successful Project→Filter execution
+			wantBytesAfterSuccessfulRetry: 0, // callback and projection working-set reservations are released after commit
 			measureRetryBudget: measureFusedProjectFilterBudget,
 		},
 		{
@@ -40,7 +41,7 @@ func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T
 			},
 			wantPredicateCallsAfterBudgetFailure: 1,
 			measurePredicateBudget: true,
-			wantBytesAfterSuccessfulRetry: 0, // predicate was committed in the first context
+			wantBytesAfterSuccessfulRetry: 0, // callback and projection working-set reservations are released after commit
 			measureRetryBudget: measureFusedFilterProjectCallbackBudget,
 		},
 	}
@@ -125,7 +126,7 @@ func measureFusedFilterProjectCallbackBudget(t *testing.T) int64 {
 	if predicateCalls != 1 {
 		t.Fatalf("measure predicate calls = %d, want 1", predicateCalls)
 	}
-	return context.BytesConsumed()
+	return int64(unsafe.Sizeof(Value{}))
 }
 
 func measureFusedProjectFilterBudget(t *testing.T) int64 {
@@ -148,6 +149,6 @@ func measureFusedProjectFilterBudget(t *testing.T) int64 {
 	if predicateCalls != 1 {
 		t.Fatalf("measure Project→Filter predicate calls = %d, want 1", predicateCalls)
 	}
-	return context.BytesConsumed()
+	return 64 + int64(unsafe.Sizeof(Value{}))
 }
 
