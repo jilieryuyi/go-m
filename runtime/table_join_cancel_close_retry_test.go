@@ -392,6 +392,13 @@ func TestStreamRightOuterJoinPreservesLazyUnmatchedTailAfterNext(t *testing.T) {
 // remains retryable independently from the caller-owned output reservation.
 func TestStreamJoinRetriesMatchTrackingRefundAfterRightTailPublication(t *testing.T) {
 	matchOwner := NewEvaluationContextWithLimits(nil, 1024, 1024)
+	// Keep two independent reservations on the owner. Remove the aggregate
+	// charge for the snapshot only, so its refund succeeds at the tail commit
+	// while the following match-bitmap refund exposes the intended deficit.
+	snapshotReservation := newRetainedByteReservation(matchOwner)
+	if err := snapshotReservation.Reserve(16); err != nil {
+		t.Fatalf("reserve build snapshot: %v", err)
+	}
 	matchReservation := newRetainedByteReservation(matchOwner)
 	if err := matchReservation.Reserve(16); err != nil {
 		t.Fatalf("reserve match bitmap: %v", err)
@@ -408,6 +415,7 @@ func TestStreamJoinRetriesMatchTrackingRefundAfterRightTailPublication(t *testin
 		rightRows: &Table{columns: []TableColumn{{Name: "key"}, {Name: "payload"}}, rows: []Value{rightRow}},
 		trackRight: true,
 		rightMatched: []bool{false},
+		materializedRightReservation: snapshotReservation,
 		matchTrackingReservation: matchReservation,
 	}
 	// Inject the ledger deficit before publishing the final tail row:
