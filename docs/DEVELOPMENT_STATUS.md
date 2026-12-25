@@ -1,3 +1,12 @@
+## 2026-12-26 continuation — P10-3360 owned-row handoff fix
+
+- Root cause identified: `projectFilterTableIterator` and `filterProjectTableIterator` consumed source rows through `invokeTableIteratorNextOwned`, but did not themselves implement `ownedTableIterator`. An outer owned acquisition therefore fell back to ordinary `Next`; the fused operator released the source reservation before the outer consumer finished using the returned lazy row.
+- Added `nextOwned` to both fused operators. For accepted rows, an owned caller now keeps the child source reservation attached until its explicit release; ordinary `Next` and rejected rows continue to release immediately.
+- Added `releasePublishedRowReservation` delegation, included published ownership in cleanup-pending state, and clear ownership markers only after successful release or child detachment.
+- Added `TestFusedProjectionFilterPropagatesOwnedSourceRow` to the existing `runtime/table_iterator_test.go`, covering both fusion orders and idempotent release.
+- Commits: production `8dfb2f70a067ed08847be991d472b721ef5ef627`; regression `bf509dd46ef0c9b0a7dc4aeaa02e330ad2352d2b`.
+- P10-3360: 6/7 checkpoints (86%). Go compiler, gofmt, and tests have not been run in this GitHub-only session; do not treat the reported 259 failures as resolved until local tests confirm. CI ignored.
+
 ## 2026-12-26 continuation — Reopen Project→Filter owned-row handoff (P10-3360)
 
 - User reports 259 full-suite failures; the three retained failures are `TestLazyProjectionThenFilterUsesCombinedPipeline`, `TestTableIterateWithStatsCapturesOperatorCounters`, and `TestFusedProjectFilterAttributesCountersToEachLogicalNode`. All report `previous owned table row reservation was not released`.
