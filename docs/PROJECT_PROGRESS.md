@@ -3658,3 +3658,12 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 
 
 - Additional source trace: on current `main`, Join's probe index is released by `releaseProbeIndexState` at probe EOF (and final right-tail completion); the ordinary second-row inner-join path does not directly release the build snapshot/index. The direct retry gate and parent subtree walker both use `!leftDone && hasPendingProbeWork()`. This narrows the future diagnosis but does not establish the reported failure's root cause because the supplied run is from a different source revision.
+
+
+## 2026-12-26 — P10-3409 current-main Join ownership audit
+
+- Reconciled the ongoing Join reservation investigation with exact remote `main` HEAD `c3de5332c722828768f355dd99c4079b015cabdf`.
+- Static source review confirms retained-reservation traversal includes deferred and fused iterator edges, while StreamJoin's own retained build/index state is transferred only for a genuinely pending probe checkpoint. Probe EOF releases probe-index state; right-tail cleanup retains independently refundable owners.
+- No production code changed because no exact-HEAD runtime failure was available to establish a new defect. Existing Join/Distinct and fused projection regressions still require local execution.
+- Go 1.23.2 is installed, but repository checkout failed because the environment could not resolve `github.com`; gofmt, targeted tests, full tests, race, and vet were not run. CI ignored.
+- Whole-project completion estimate is unchanged: this source audit adds no verified feature/conformance acceptance evidence. Current workstream P10-3409 is 5/7 (71.4%), with runtime verification blocked.
