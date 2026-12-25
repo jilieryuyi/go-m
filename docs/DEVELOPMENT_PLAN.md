@@ -260,3 +260,16 @@
 - [x] Correct the Join→Local Group handoff test: the outer schema index belongs to the first context that created it, while the final Group output belongs to the second context. Assert both balances independently across EOF/Close.
 - [ ] Run repeated-cancellation Distinct handoff tests, three-context Close test, Join→Local Group handoff test, reservation lifecycle tests, Runtime and full Go suites.
 - Status: 4/5 checkpoints complete (80%). Code and focused accounting assertions committed; formatting and Go execution pending.
+
+
+
+### P10-3419 — Reconcile reported multi-context failures against current main (2026-12-26)
+
+- [x] Re-fetch the current `docs/DEVELOPMENT_PLAN.md` and the three reported runtime test files from `main`; preserve the existing module test files.
+- [x] Confirm the reported Group assertion is from a different test snapshot: current `TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts` captures the actual published-output balance dynamically and verifies that EOF/Close releases only the outer validator's schema index. The reported fixed 24-byte expectation is not present in current `main`.
+- [x] Confirm the TransformColumns report still targets the current test assertion: 520 bytes is the normalized output row alone, while the current test requires another 128-byte two-column validator schema index while the iterator remains open; EOF subsequently releases that index.
+- [x] Re-read the validator handoff contract: the public/root schema index is intentionally not migrated by the retained-subtree walker; nested validator indexes are migrated with their retained child checkpoint. `releaseTransientCaches` releases the root index after a retryable child error so a later successful normalization can rebuild it in the retry context.
+- [ ] Trace why the reported TransformColumns retry returns with only the 520-byte output charge despite the current test requiring the 128-byte root schema index; inspect the exact `transformColumnsTableIterator` retry/publication path and add owner diagnostics in the existing TransformColumns lifecycle test if needed.
+- [ ] Trace the remaining 128-byte first-context owner in `TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs` through every wrapper between StreamJoin and its left validator; verify the nested validator is reachable by `transferTableIteratorRetainedReservations` on each handoff before changing any ownership gate.
+- [ ] Obtain a test run from the exact current `main` checkout. The supplied Group output proves the reported run is not using the current Group test source; do not infer current-main behavior from that assertion. Then run the three focused regressions, adjacent lifecycle tests, Runtime tests, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 4/7 checkpoints complete (57.1%). Current-main test/source reconciliation is complete; TransformColumns and nested Join ownership paths remain under investigation. No production change or test-pass claim is made in this checkpoint.
