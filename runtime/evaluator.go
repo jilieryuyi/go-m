@@ -653,6 +653,11 @@ type valueEqualityState struct {
 	cleanupErr               error
 	pendingReservation       *retainedByteReservation
 	commitListCallbackResult bool
+	// Join fallback treats one candidate comparison as a retry boundary. A
+	// validating table iterator may already have attempted child Close while
+	// returning EOF; defer a retryable EOF cleanup to the next candidate call
+	// instead of immediately retrying it during terminalization.
+	deferTableEOFCleanupRetry bool
 	done                     bool
 	equal                    bool
 	terminalErr              error
@@ -671,6 +676,7 @@ func newValueEqualityStateWithListCallbackCommit(left, right Value, commit bool)
 	return &valueEqualityState{
 		pending:                  []valueEqualityPair{{left: left, right: right}},
 		commitListCallbackResult: commit,
+		deferTableEOFCleanupRetry: !commit,
 	}
 }
 
@@ -1097,7 +1103,8 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 					// preserve the EOF checkpoint and let the next equality call
 					// retry cleanup after the sibling cursor reaches EOF. Calling
 					// finish here would immediately Close the same child twice.
-					if hasTableIteratorCloseAttempted(pair.leftTableIterator) &&
+					if state.deferTableEOFCleanupRetry &&
+						hasTableIteratorCloseAttempted(pair.leftTableIterator) &&
 						tableIteratorStableTerminalError(pair.leftTableIterator) == nil {
 						if pending, _ := tableIteratorCleanupPendingSafely(pair.leftTableIterator); pending {
 							pair.leftTableDone = true
@@ -1118,7 +1125,8 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 					// Mirror the left-side EOF checkpoint. The validating wrapper
 					// already attempted its child Close as part of Next; defer its
 					// retry until a later equality call rather than closing twice.
-					if hasTableIteratorCloseAttempted(pair.rightTableIterator) &&
+					if state.deferTableEOFCleanupRetry &&
+						hasTableIteratorCloseAttempted(pair.rightTableIterator) &&
 						tableIteratorStableTerminalError(pair.rightTableIterator) == nil {
 						if pending, _ := tableIteratorCleanupPendingSafely(pair.rightTableIterator); pending {
 							pair.rightTableDone = true
