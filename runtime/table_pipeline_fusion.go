@@ -612,7 +612,7 @@ func (it *filterThenProjectDistinctTableIterator) closedNextResult(context *Eval
 }
 
 func (it *filterThenProjectDistinctTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.distinct.resourceReservation != nil || it.distinct.pendingEquality != nil
+	return it.inner != nil || it.distinct.resourceReservation != nil || it.distinct.pendingEquality != nil || len(it.callbackArgumentReservations) > 0 || len(it.distinct.callbackArgumentReservations) > 0
 }
 
 // tableIteratorNextErrorIsRetryable preserves this fusion's row checkpoint when
