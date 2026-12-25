@@ -1291,10 +1291,10 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 		if err != nil {
 			var cleanupErr joinCleanupOnlyError
 			if errors.As(err, &cleanupErr) {
-				// loadLeft has already attempted the probe Close at EOF. Do not
-				// retry it again in this same Next call; preserve the diagnostic
-				// for an explicit Close or a subsequent Next demand.
-				cleanupOnlyResult = true
+				// loadLeft has made the first probe Close attempt at EOF. Let the
+				// deferred cleanup-only path make one bounded retry in this same
+				// Next call; a still-pending child remains attached for explicit
+				// Close, while a completed retry clears the transient diagnostic.
 			}
 			return Value{}, false, err
 		}
