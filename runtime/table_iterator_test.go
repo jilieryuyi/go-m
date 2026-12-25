@@ -10509,6 +10509,29 @@ func (it *ownedRowTrackingTableIterator) releasePublishedRowReservation() error 
 
 func (it *ownedRowTrackingTableIterator) Close() error { return nil }
 
+func assertFusedProjectionFilterOwnedSourceRow(t *testing.T, parent TableRowIterator, child *ownedRowTrackingTableIterator) {
+	t.Helper()
+	got, ok, err := invokeTableIteratorNextOwned(parent, NewEvaluationContext())
+	if err != nil || !ok || !got.IsValid() {
+		t.Fatalf("owned Next = (%v, %t, %v), want one row", got, ok, err)
+	}
+	if child.releases != 0 {
+		t.Fatalf("source row released before consumer finished: releases=%d", child.releases)
+	}
+	if err := releaseOwnedTableIteratorRow(parent); err != nil {
+		t.Fatalf("release published row: %v", err)
+	}
+	if child.releases != 1 {
+		t.Fatalf("source row release count = %d, want 1", child.releases)
+	}
+	if err := releaseOwnedTableIteratorRow(parent); err != nil {
+		t.Fatalf("idempotent release: %v", err)
+	}
+	if child.releases != 1 {
+		t.Fatalf("repeated release count = %d, want 1", child.releases)
+	}
+}
+
 func TestFusedProjectionFilterPropagatesOwnedSourceRow(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
 	predicate := FunctionValue(&NativeFunction{
@@ -10519,43 +10542,17 @@ func TestFusedProjectionFilterPropagatesOwnedSourceRow(t *testing.T) {
 		},
 	})
 
-	check := func(t *testing.T, parent TableRowIterator, child *ownedRowTrackingTableIterator) {
-		t.Helper()
-		got, ok, err := invokeTableIteratorNextOwned(parent, NewEvaluationContext())
-		if err != nil || !ok || !got.IsValid() {
-			t.Fatalf("owned Next = (%v, %t, %v), want one row", got, ok, err)
-		}
-		if child.releases != 0 {
-			t.Fatalf("source row released before consumer finished: releases=%d", child.releases)
-		}
-		if err := releaseOwnedTableIteratorRow(parent); err != nil {
-			t.Fatalf("release published row: %v", err)
-		}
-		if child.releases != 1 {
-			t.Fatalf("source row release count = %d, want 1", child.releases)
-		}
-		if err := releaseOwnedTableIteratorRow(parent); err != nil {
-			t.Fatalf("idempotent release: %v", err)
-		}
-		if child.releases != 1 {
-			t.Fatalf("repeated release count = %d, want 1", child.releases)
-		}
+	projectThenFilterChild := &ownedRowTrackingTableIterator{row: row}
+	projectThenFilter := &projectFilterTableIterator{
+		inner: projectThenFilterChild, names: []string{"id"},
+		predicates: []Value{predicate}, indexes: []int{0},
 	}
+	assertFusedProjectionFilterOwnedSourceRow(t, projectThenFilter, projectThenFilterChild)
 
-	t.Run("project-then-filter", func(t *testing.T) {
-		child := &ownedRowTrackingTableIterator{row: row}
-		parent := &projectFilterTableIterator{
-			inner: child, names: []string{"id"},
-			predicates: []Value{predicate}, indexes: []int{0},
-		}
-		check(t, parent, child)
-	})
-	t.Run("filter-then-project", func(t *testing.T) {
-		child := &ownedRowTrackingTableIterator{row: row}
-		parent := &filterProjectTableIterator{
-			inner: child, names: []string{"id"},
-			predicates: []Value{predicate}, indexes: []int{0},
-		}
-		check(t, parent, child)
-	})
+	filterThenProjectChild := &ownedRowTrackingTableIterator{row: row}
+	filterThenProject := &filterProjectTableIterator{
+		inner: filterThenProjectChild, names: []string{"id"},
+		predicates: []Value{predicate}, indexes: []int{0},
+	}
+	assertFusedProjectionFilterOwnedSourceRow(t, filterThenProject, filterThenProjectChild)
 }
