@@ -1247,3 +1247,28 @@ func TestLocalGroupTerminalNextErrorSurvivesRetryableCloseFailure(t *testing.T) 
 		t.Fatalf("Next after Close replayed source cleanup: calls=%d, want 2", source.closeCalls)
 	}
 }
+
+
+// CountRows consumes rows internally and must refund every published-row
+// reservation rather than transferring discarded row charges to its caller.
+func TestCountRowsReleasesConsumedRowReservations(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("a")}, RecordField{Name: "value", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("b")}, RecordField{Name: "value", Value: NumberFromInt64(2)}),
+	}
+	table, err := NewTable([]TableColumn{{Name: "key"}, {Name: "value"}}, rows)
+	if err != nil {
+		t.Fatalf("NewTable: %v", err)
+	}
+	context := NewEvaluationContextWithLimits(nil, 16, 1<<20)
+	count, err := table.CountRows(context)
+	if err != nil {
+		t.Fatalf("CountRows: %v", err)
+	}
+	if count != int64(len(rows)) {
+		t.Fatalf("CountRows = %d, want %d", count, len(rows))
+	}
+	if got := context.BytesConsumed(); got != 0 {
+		t.Fatalf("CountRows retained %d bytes after consuming and closing its iterator, want 0", got)
+	}
+}
