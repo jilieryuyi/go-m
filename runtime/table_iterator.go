@@ -3062,7 +3062,7 @@ func invokeTableDistinctComparer(comparer, left, right Value, context *Evaluatio
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			equal = false
-			resultErr = fmt.Errorf("%w: Table.Distinct comparer panicked: %v", errTableDistinctComparerRetry, recovered)
+			resultErr = fmt.Errorf("Table.Distinct comparer panicked: %v", recovered)
 		}
 	}()
 	if context == nil {
