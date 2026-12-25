@@ -712,3 +712,12 @@
 - [ ] Run the three targeted regressions on this commit and capture the complete owner snapshot. The supplied test summary does not include the diagnostic log lines, so it does not establish which token remains charged.
 - [ ] Apply the minimal production fix only after the snapshot identifies the owning equality frame or child cursor; then run adjacent and full Go tests.
 - Status: 2/4 checkpoints complete (50%). This is diagnostic-only; no production cleanup behavior changed and CI results remain ignored.
+
+
+### P10-3457 — Cover standalone Distinct and base iterator owners (2026-12-26)
+
+- [x] Found a concrete gap in P10-3456's snapshot: the type switch handled the fused `projectDistinctTableIterator` but omitted standalone `distinctTableIterator`, which owns its own retained index/fallback reservation, nested equality state, and comparer callback reservations.
+- [x] Add standalone Distinct plus slice, filter, fused-filter, project-filter, filter-project, and transform iterator ownership to the existing snapshot. Include working-set and callback-argument tokens where present.
+- [ ] Run the three grouped Close regressions on current `main`; capture the full `remaining reservation owners` line(s), not only the final byte mismatch.
+- [ ] Based on the concrete token path, implement the smallest production ownership/cleanup fix and verify adjacent plus full Go tests.
+- Status: 2/4 checkpoints complete (50%). Diagnostic-only; production behavior unchanged. CI results remain ignored.
