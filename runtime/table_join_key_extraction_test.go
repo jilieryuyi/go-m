@@ -517,9 +517,11 @@ func (it *joinReplayCloseRetryIterator) tableIteratorCleanupPending() bool {
 func TestStreamJoinDeferredProbeReplaySurvivesEqualityCloseRetry(t *testing.T) {
 	leftRow := mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(1)})
 	rightRow := mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(1)})
-	leftCursor := &joinReplayCloseRetryIterator{row: leftRow}
+	var leftCursors []*joinReplayCloseRetryIterator
 	leftTable, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
-		return leftCursor, nil
+		cursor := &joinReplayCloseRetryIterator{row: leftRow}
+		leftCursors = append(leftCursors, cursor)
+		return cursor, nil
 	})
 	if err != nil { t.Fatal(err) }
 	rightTable, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
