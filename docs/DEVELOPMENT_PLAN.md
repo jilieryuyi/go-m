@@ -1419,3 +1419,12 @@
 - [ ] 本地执行 wrapper traversal 全部 13 个子用例，重点确认 ExpandTable nested 的 Close-attempt 与 retryable-next 两项状态均可见。
 - [ ] 本地执行 probe EOF Close 重试、FullOuter right-tail 恢复、Runtime 全量与全仓测试；忽略 CI。
 - 状态：3/5（60%）。修复已提交 main；Go 测试与 gofmt 尚未执行。
+
+#### P10-3517 — condition wrapper 稳定终止错误诊断透传（2026-12-26）
+
+- [x] 审查 `tableIteratorStableTerminalError` 与 Close-attempt/retryable-next 两个遍历入口，发现 stable terminal error 的显式 wrapper 分派遗漏 `conditionTableIterator`。
+- [x] 在稳定终止错误查询中穿过 condition wrapper，继续定位内层 validating iterator 的原始 source terminal error，避免诊断在透明适配器边界丢失。
+- [x] 在现有 `runtime/table_join_cancel_close_retry_test.go` 增加 `TestTableIteratorStableTerminalErrorTraversesConditionWrapper`，验证原始错误身份保持；未新增测试文件。
+- [ ] 本地执行新增诊断测试与现有 13-wrapper traversal 测试，确认 stable error 身份和两种 cleanup 状态透传均正确。
+- [ ] 执行 probe EOF 重试、FullOuter right-tail、Runtime 全量及全仓 Go 测试；忽略 CI。
+- 状态：3/5（60%）。代码与回归测试已提交 main；Go 测试/gofmt 尚未执行。
