@@ -63,8 +63,10 @@ func TestFusedPipelinesRetryCompositeDistinctFallbackBudget(t *testing.T) {
 			// argument slot but not the 832-byte fallback entry, so the budget
 			// failure lands on the Distinct fallback reservation after the
 			// predicate has already run.
-			if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 200, 1024)); ok || !errors.Is(err, ErrEvaluationByteLimit) {
-				t.Fatalf("first Next: ok=%t err=%v, want fallback budget failure", ok, err)
+			limited := NewEvaluationContextWithLimits(nil, 200, 1024)
+			if _, ok, err := iterator.Next(limited); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+				t.Fatalf("first Next: ok=%t err=%v, consumed=%d, want fallback budget failure (budget=1024)",
+					ok, err, limited.BytesConsumed())
 			}
 			if consumed != 1 || predicateCalls != 1 {
 				t.Fatalf("after failed Next consumed=%d predicateCalls=%d, want 1 and 1", consumed, predicateCalls)
