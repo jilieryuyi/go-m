@@ -200,3 +200,14 @@
 - [ ] Run focused Group handoff, Group retry/lifecycle, and reservation-transfer tests; run the Runtime package suite.
 - [ ] Run full `go test ./... -json -timeout=300s` against the exact updated main revision. Ignore CI.
 - Status: 5/7 checkpoints complete (71.4%). Production walker and same-file regression committed; formatting and Go execution remain unverified.
+
+
+### P10-3413 — Transfer Local Group nested equality checkpoint (2026-12-26)
+
+- [x] Inspect Local Group's retained lookahead-comparison state in addition to its row/key reservation.
+- [x] Identify the nested `candidateEquality.pendingReservation` as a separately owned token that was not included in the parent-driven subtree handoff.
+- [x] Add the pending equality reservation to the Local Group walker case.
+- [x] Add `TestTransferRetainedReservationsTraversesLocalGroupEqualityCheckpoint` to the existing reservation lifecycle test file; verify both Group and nested equality tokens transfer and release cleanly.
+- [ ] Run focused Group/equality handoff tests and the Runtime package suite.
+- [ ] Run full `go test ./... -json -timeout=300s` on the exact main revision. Ignore CI.
+- Status: 4/6 checkpoints complete (66.7%). Code and same-file regression committed; gofmt and Go execution remain unverified.
