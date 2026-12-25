@@ -5344,3 +5344,6 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 
 
 - P10-3417 (2026-12-26): equality generator-cache traversal and TransformColumns schema-index accounting corrections committed; 4/5 checkpoints complete, Go test/gofmt verification pending. Commits: `1a0e0843`, `3116fc4c`, `8277415c`.
+
+
+- P10-3418 (2026-12-26): nested validator schema-index ownership now follows retained child handoffs; root schema index remains with creator context. Group handoff accounting now distinguishes creator-context index from second-context output. Commits: `22d336ae`, `115fabdf`, `cf66785a`. Verification pending.
