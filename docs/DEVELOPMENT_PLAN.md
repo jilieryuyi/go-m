@@ -29,8 +29,9 @@
 - [x] Audit the opposite fused operator order after fixing Filter→Project; `projectFilterTableIterator` also consumed upstream rows with ordinary `Next`.
 - [x] Switch to owned-row acquisition and retain the source ownership across retryable projection/predicate work.
 - [x] Release the source row only after projection and predicate decision are complete, before either discarding the row or publishing the projected result; preserve state if refund fails.
-- [ ] Add/extend same-module lifecycle regression coverage and run focused Project→Filter plus Join/Filter/Project/Distinct tests locally.
-- Status: 3/4 checkpoints complete (75%); production fix committed, test coverage and local execution pending.
+- [x] Reconcile the reported lazy-projection and stats failures with the existing multi-row regressions in `runtime/table_projection_lazy_test.go` and `runtime/table_stats_test.go`; they cover both rejected and accepted rows through the fused Project→Filter path.
+- [ ] Run focused Project→Filter plus Join/Filter/Project/Distinct tests locally against the exact updated main worktree.
+- Status: 4/5 checkpoints complete (80%); source refund fix and existing regression coverage are present, local Go execution pending.
 
 ### P10-3353 — Fused Filter→Project owned-row refund at publication boundary (2026-12-26)
 
