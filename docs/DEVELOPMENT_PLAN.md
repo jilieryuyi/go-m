@@ -1022,3 +1022,14 @@
 - [ ] Use the first boundary where token totals and owner balance diverge to identify the exact detach/refund transition; change production cleanup only after that evidence exists.
 - [ ] Run adjacent Join/Distinct/Group lifecycle regressions and the local full Go suite; ignore CI.
 - Status: 3/6 checkpoints complete (50%). Additional test-only accounting diagnostics are committed; runtime evidence is still required and no Go test pass is claimed.
+
+
+#### P10-3474 latest-main ownership audit — owned output boundary (2026-12-26)
+
+- [x] Re-pin the remote `main` checkout at `d37708c74a085e74737d10cd3c4df5a149dbadf4`; confirm the latest commit records the Join reservation-ledger reconciliation.
+- [x] Re-read `TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently` in the existing `runtime/table_join_distinct_group_budget_transfer_test.go`. The test now obtains its Group output with `invokeTableIteratorNextOwned(iterator, owner)`, matching its assertion that the complete iterator-owned pipeline reservation set is refunded by Close.
+- [x] Trace the owned-output boundary: the root `validatingTableIterator.nextOwned` retains its normalized published-row token; `deferredTableIterator` forwards owned Next and published-row release; the root validator's Close retries that token release. The local streaming Group itself is not an `ownedTableIterator`, so its public output is normalized/charged by the outer validator rather than being misidentified as a Group-owned child token.
+- [x] Recheck `streamJoinIterator.Close`: probe-row release and child Close are attempted independently; the child handle remains reachable when the owned-row refund is still pending. No new production defect is established by source inspection alone.
+- [ ] Run `go test ./runtime -run '^TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently$' -count=1 -v` on a local checkout at this exact HEAD or later; preserve the complete assertion and owner-ledger diagnostics. The latest supplied excerpt reports 256 failing tests overall but does not include this test's complete post-change assertion/diagnostic output.
+- [ ] If the focused test still fails, compare the root validator's published-row token, unique reachable-token totals, and owner balance at each Close boundary; change production cleanup only after identifying the exact token/release transition. Then run adjacent Join/Distinct/Group lifecycle tests and local `go test ./...`.
+- Status: 4/6 checkpoints complete (66.7%). The test contract and source ownership path are aligned; runtime verification is still pending. No test pass, formatting, race, or vet result is claimed. CI ignored.
