@@ -3375,3 +3375,4 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - [ ] Continue investigating the reported index-admission error propagation and cross-context reservation ownership.
 - [ ] Run full non-CI Go tests and gofmt. CI ignored.
 - Status: compile-level test correction committed; tests and gofmt not executed. P10-3333: 1/5 (20%).
+- 2026-12-25 follow-up: rechecked the reported compile-error location against current `main`. The current line 437 begins the `*validatingTableIterator` assertion and lines 441–445 unwrap/check `*streamJoinIterator`; the three direct `TableRowIterator` field accesses from the report are absent. The reported output therefore does not match the current-main file revision and should be rerun after synchronizing the local checkout to `56020d6154479eeb4b1e0213436d05bf0c24e16c` (or a later main HEAD). No duplicate code edit was made. Runtime tests and gofmt remain unverified.
