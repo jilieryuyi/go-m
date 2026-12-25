@@ -8987,3 +8987,13 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] Confirm local worktree HEAD and run both the matrix test and three reported regressions on the same checkout; then add per-stage accounting to existing tests if needed.
 - [ ] Implement the smallest ownership-consistent fix, update focused tests, gofmt, and full local suite.
 - Status: 3/6 checkpoints complete (50%).
+
+### P10-3382 — Restore fused Predicate retained-budget contract (2026-12-26)
+
+- [x] Trace the three supplied failures to the two fused Predicate callback call sites and compare their budget assumptions with `distinctCallbackBytes`.
+- [x] Restore `invokeTableIteratorCallbackWithEntry` at both fused Predicate call sites so callback tuple charges remain retained evaluation work, matching the existing fallback retry and transfer matrix tests.
+- [x] Remove the now-unused scoped fused-callback helper; retain scoped helpers for unrelated operations whose ownership contract is explicitly temporary.
+- [x] Re-read both call sites and verify no scoped fused callback helper remains in the pipeline.
+- [ ] User runs the two fallback retry test groups plus the existing callback budget matrix on this exact main HEAD.
+- [ ] Reconcile the earlier 384-byte EOF/Close failures against the retained-callback contract without weakening fallback budget admission; then run the full local suite.
+- Status: 4/6 checkpoints complete (67%); Go tests/gofmt not run here.
