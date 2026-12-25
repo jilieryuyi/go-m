@@ -3850,3 +3850,10 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - The regression asserts the Close diagnostic is surfaced, the exhausted child is closed only once, the source is not reopened, and subsequent closed Next replays the stable diagnostic without repeating cleanup.
 - Commit: `fb60ca00`. No production code changed and no new test file was created.
 - Not run: gofmt or Go tests; this GitHub-only session cannot execute the Go toolchain. CI ignored.
+
+
+### P10-3499 — Retryable probe Close after cancellation recovery
+- Extended the existing p8211CancelProbeIterator fixture with an opt-in pending-cleanup state; the zero value preserves existing test behavior.
+- Added TestStreamJoinRetriesPendingProbeCloseAfterCancellationRecovery. It verifies cancellation recovery and row publication, a retryable child Close failure at EOF, successful Close retry on the next demand, clean stable EOF, and no repeated source pulls/reopens.
+- Commit: 88ed8993. No production code changed and no new test file was created.
+- Not run: gofmt or Go tests; source-level review only. CI ignored.
