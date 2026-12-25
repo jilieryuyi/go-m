@@ -733,6 +733,45 @@ func (t *Thunk) ForceWithCallbackCompletion(evalContext *EvaluationContext) (Val
 	return t.force(evalContext, true)
 }
 
+// ForceFresh evaluates the thunk's evaluator in an independent memoization
+// cell. It is intended for explicitly candidate-local replay operations; the
+// original thunk's cached value and state are never changed.
+func (t *Thunk) ForceFresh(evalContext *EvaluationContext) (Value, error) {
+	return t.forceFresh(evalContext, false)
+}
+
+// ForceFreshWithCallbackCompletion is the callback-completing variant of
+// ForceFresh. A successful evaluator result is committed to the temporary
+// thunk before post-callback cancellation is reported.
+func (t *Thunk) ForceFreshWithCallbackCompletion(evalContext *EvaluationContext) (Value, error) {
+	return t.forceFresh(evalContext, true)
+}
+
+func (t *Thunk) forceFresh(evalContext *EvaluationContext, commitCallbackResult bool) (Value, error) {
+	if t == nil {
+		return Value{}, ErrInvalidThunk
+	}
+	t.mu.Lock()
+	evaluator := t.evaluator
+	depthTransparent := t.depthTransparent
+	propagatePanic := t.propagatePanic
+	var staticType *semantic.Type
+	if t.staticType != nil {
+		copied := semantic.CloneType(*t.staticType)
+		staticType = &copied
+	}
+	t.mu.Unlock()
+
+	fresh := NewThunk(evaluator)
+	fresh.depthTransparent = depthTransparent
+	fresh.propagatePanic = propagatePanic
+	fresh.staticType = staticType
+	if commitCallbackResult {
+		return fresh.ForceWithCallbackCompletion(evalContext)
+	}
+	return fresh.Force(evalContext)
+}
+
 func (t *Thunk) force(evalContext *EvaluationContext, commitCallbackResult bool) (Value, error) {
 	if t == nil {
 		return Value{}, ErrInvalidThunk
