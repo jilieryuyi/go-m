@@ -5366,3 +5366,6 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Commits: 11a3e99d112af5d3930f534ffb3915f531215c34 (production handoff fix), 1ce04667e63ea44bce5892d1318a02c70af0f9ba and 5ebdcc09a5c6755c493e21f292dc5ea09e8c4578 (existing-file diagnostics).
 - No Go tests, gofmt, race, or vet were executed in this GitHub editing session. The supplied failures remain the last runtime evidence; the post-fix result is unverified. The 112-byte same-context Close residual is not yet attributed. CI ignored.
 - Next: rerun the three supplied tests and use the emitted token path/owner to fix the remaining 112-byte cleanup owner without weakening assertions.
+
+
+- Follow-up on P10-3469 diagnostics: corrected the origin-context snapshot to avoid referencing the receiver before its declaration and removed reliance on the Go 1.21 min builtin. Commit: 3365e2dbb7377dad1c46b3ff1c783ec226b2c442. Still awaiting a local focused rerun; no test pass is claimed.
