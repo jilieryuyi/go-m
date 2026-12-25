@@ -3141,3 +3141,11 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - [x] 将旧测试日志与当前源码区分，避免重复修复已更新的测试断言或误把 lazy table 未消费时的 0 行当作生产缺陷。
 - [ ] Go 工作树同步精确 main HEAD 后运行 NestedJoin expansion、M 集成、Join lazy projection、取消/预算专项；再运行 runtime 与全仓非 CI 测试。
 - Status: 静态版本核对完成；GitHub 文件 API 无法执行本地 Go/gofmt，运行时验证待本地完成。CI 忽略。
+
+
+### P10-3310 — Join right-tail lazy output / cache reservation（2026-12-25）
+
+- [x] 纠正 FullOuter/RightOuter tail 测试：lazy build-side payload 不会在 Next 中被强制；回归改为验证 lazy row 发布、tail cursor 单次推进、payload 读取时取消及健康 context EOF 恢复。
+- [x] 修正 partial composite-key cache 测试的 reservation context：首次失败沿用创建 reservation 的 owner，重试时再验证跨 context Transfer；保留原有 802-byte 断言。
+- [ ] Go 环境执行相关专项、Join runtime 回归和全量非 CI 测试。
+- Status: 测试契约静态修正已提交；未执行 gofmt/Go 测试，验收待本地完成。CI 忽略。
