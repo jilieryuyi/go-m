@@ -760,3 +760,15 @@
 - [ ] Run the three focused regressions and confirm Close refunds the owned output row as well as all child reservations.
 - [ ] Run adjacent runtime tests and the full Go suite; ignore CI results as requested.
 - Status: 3/5 checkpoints complete (60%). This corrects test ownership semantics; no production behavior change. Go tests not run by the repository editing tool.
+
+
+### P10-3462 — Preserve owned source rows through standalone Distinct (2026-12-26)
+
+- [x] Trace the remaining grouped Close budget to standalone `distinctTableIterator`: it always used public `invokeTableIteratorNext` for its child, even when Group requested an owned row, detaching the upstream validating iterator's row reservation.
+- [x] Add `nextOwned` support to standalone Distinct and propagate owned reads to its child only when the caller requests ownership.
+- [x] Retain the source-row ownership checkpoint and committed keep/drop decision across cancellation and retryable refund failures; release duplicate rows before advancing and hand accepted rows to the parent.
+- [x] Add `releasePublishedRowReservation` so Group can refund a Distinct-published child row after it has incorporated the candidate.
+- [x] Keep child ownership pending through Close retries and extend the existing grouped reservation diagnostic with standalone Distinct ownership flags.
+- [ ] Run the three supplied Join → Distinct → Group Close regressions and verify the 736/856-byte remainder is eliminated without weakening assertions.
+- [ ] Run adjacent standalone Distinct, Group, Join ownership/retry tests and full `go test ./...`. Ignore CI results.
+- Status: 5/7 checkpoints complete (71.4%). Production fix and focused diagnostics are committed; Go execution remains unavailable in the GitHub-only workspace.
