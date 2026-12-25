@@ -983,13 +983,14 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 	if err := ctx.HostContext().Err(); err != nil {
 		return Value{}, false, err
 	}
-	if it.initialized && !it.leftDone {
-		// Once the probe side is exhausted, the iterator only emits the
-		// materialized right-side tail. Those build/index reservations are
-		// no longer consumed by evaluation; keep their independent original
-		// owners so each can be refunded independently at the tail boundary.
-		// In particular, do not require unrelated build, bitmap and index
-		// tokens to share one source context merely to publish a tail row.
+	if it.initialized && !it.leftDone &&
+		(it.haveLeft || it.leftKeyPending || it.hasPendingOutput || it.pendingEquality != nil) {
+		// Move Join state only when resuming an in-flight probe checkpoint.
+		// A clean boundary between emitted rows does not transfer the build
+		// snapshot/index merely because the caller chose a new context: those
+		// long-lived Join allocations keep their original owner until a real
+		// retry handoff or final cleanup. This also keeps a parent Distinct
+		// handoff scoped to its own index while preserving pending Join work.
 		if err := it.transferRetainedReservations(ctx); err != nil {
 			return Value{}, false, fmt.Errorf("Table.Join retained reservation transfer: %w", err)
 		}
