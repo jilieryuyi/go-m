@@ -632,3 +632,66 @@ func TestStreamJoinRetriesPendingChildCloseAlongsideProbeRefund(t *testing.T) {
 		t.Fatalf("repeated Close replayed cleanup: release=%d Close=%d, want 2/2", probe.releaseCalls, probe.closeCalls)
 	}
 }
+
+
+// A completed probe Close failure after a cancellation retry is diagnostic,
+// not pending cleanup: Join must surface it once and must not reopen or re-close
+// the exhausted probe source.
+func TestStreamJoinReportsCompletedProbeCloseErrorAfterCancellationRetry(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	probeRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(11)})
+	buildRow := mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(11)})
+	closeFailure := errors.New("probe close failed after cancellation retry")
+	probeSource := &p8211CancelProbeIterator{
+		row: probeRow, cancel: cancel, closeErr: closeFailure,
+	}
+	probeFactoryCalls := 0
+	left, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		probeFactoryCalls++
+		return probeSource, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := TableFromRecords([]Value{buildRow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joinedIterator, err := joined.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	firstCtx := NewEvaluationContextWithContext(host)
+	if _, ok, got := joinedIterator.Next(firstCtx); ok || !errors.Is(got, context.Canceled) {
+		t.Fatalf("first Next=(ok=%t, err=%v), want cancellation", ok, got)
+	}
+	retryCtx := NewEvaluationContext()
+	if _, ok, got := joinedIterator.Next(retryCtx); got != nil || !ok {
+		t.Fatalf("retry Next=(ok=%t, err=%v), want joined row", ok, got)
+	}
+	if probeSource.closeCalls != 0 {
+		t.Fatalf("probe Close calls before EOF=%d, want 0", probeSource.closeCalls)
+	}
+
+	_, eofOK, eofErr := joinedIterator.Next(retryCtx)
+	if eofOK || !errors.Is(eofErr, closeFailure) {
+		t.Fatalf("EOF Next=(ok=%t, err=%v), want completed probe Close diagnostic", eofOK, eofErr)
+	}
+	if probeSource.nextCalls != 2 || probeSource.closeCalls != 1 || probeFactoryCalls != 1 {
+		t.Fatalf("probe calls Next=%d Close=%d factory=%d, want 2/1/1",
+			probeSource.nextCalls, probeSource.closeCalls, probeFactoryCalls)
+	}
+	if _, ok, got := joinedIterator.Next(retryCtx); ok || !errors.Is(got, closeFailure) {
+		t.Fatalf("closed Next=(ok=%t, err=%v), want stable Close diagnostic", ok, got)
+	}
+	if probeSource.closeCalls != 1 {
+		t.Fatalf("closed Next repeated probe Close %d times, want exactly once", probeSource.closeCalls)
+	}
+}
