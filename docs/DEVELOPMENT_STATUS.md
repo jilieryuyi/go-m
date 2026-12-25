@@ -5400,3 +5400,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Next required evidence: local `git rev-parse HEAD`, `git status --short`, current source excerpts for the root-aware walker and publication paths, then rerun the three named tests with `-count=1`. If exact HEAD still reproduces, instrument owner/balance deltas in the existing tests and trace the 112-byte residuals to specific tokens.
 - No Go tests, gofmt, race, or vet were executed in this GitHub editing session. No pass is claimed; CI ignored.
 - P10-3472: 4/7 (57.1%). P10-3470 and P10-3471 remain runtime-unverified.
+
+
+## 2026-12-26 — P10-3473 expansion-adapter reservation traversal
+
+- Re-audited the live iterator subtree walker and found that it did not descend through expandListColumnIterator or expandTableColumnIterator. Those adapters own child validators outside the common inner-only wrapper chain, so parent-driven context handoff could leave nested schema/row reservations behind in the previous EvaluationContext.
+- Added walker cases for ExpandList's inner iterator and pending source-row owner, and for ExpandTable's outer/nested iterators plus pending source/outer/nested row owners. The root validator index remains excluded by the existing root flag.
+- Added TestTransferRetainedReservationsTraversesExpandAdapters to the existing runtime/table_reservation_transfer_lifecycle_test.go; no test file was added.
+- Commits: 2819f9d55e7aeca20aad0b108bbbcec7bf9a931b (regression), 8f507922327ae0b1ae715d8a687640f34fb6ab15 (production walker fix).
+- No Go tests, gofmt, race, or vet were executed in this session. The new test and all supplied regressions are unverified; no pass is claimed. CI ignored.
+- Next: run the focused expansion-adapter regression and the three supplied tests on the updated main checkout. If the 112-byte public output charge still disappears, add stage-level owner/balance assertions to the existing NestedList test and trace the exact release path.
