@@ -1199,3 +1199,50 @@ func TestStreamJoinNextRetriesPendingProbeCleanupAfterEOF(t *testing.T) {
 		t.Fatalf("repeated Next reclosed completed child: calls=%d, want 2", source.closeCalls)
 	}
 }
+
+
+// A closed Join must replay pending equality cleanup diagnostics before
+// observing cancellation on the caller's context. Closed Next is diagnostic
+// replay, not an implicit second cleanup attempt.
+func TestStreamJoinClosedNextPrioritizesPendingEqualityCleanupBeforeCancellation(t *testing.T) {
+	closeFailure := errors.New("nested equality cleanup still pending")
+	source := &retryableEqualityCloseIterator{closeErr: closeFailure}
+	state := &valueEqualityState{
+		pending: []valueEqualityPair{{leftTableIterator: source}},
+	}
+	iterator := &streamJoinIterator{pendingEquality: state}
+
+	firstCloseErr := iterator.Close()
+	if !errors.Is(firstCloseErr, closeFailure) {
+		t.Fatalf("first Close error = %v, want pending equality cleanup failure", firstCloseErr)
+	}
+	if source.calls != 1 || !source.pending {
+		t.Fatalf("after Close: child calls=%d pending=%v, want 1/true", source.calls, source.pending)
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	canceledContext := NewEvaluationContextWithContext(host)
+	_, ok, nextErr := iterator.Next(canceledContext)
+	if ok || !errors.Is(nextErr, closeFailure) {
+		t.Fatalf("closed Next = (ok=%v, err=%v), want pending cleanup diagnostic before context cancellation", ok, nextErr)
+	}
+	if errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("closed Next returned context cancellation instead of cleanup diagnostic: %v", nextErr)
+	}
+	if source.calls != 1 || !source.pending {
+		t.Fatalf("closed Next retried cleanup: child calls=%d pending=%v, want 1/true", source.calls, source.pending)
+	}
+	if iterator.pendingEquality == nil || !iterator.pendingEquality.hasPendingCleanup() {
+		t.Fatal("closed Next dropped the pending equality cleanup owner")
+	}
+
+	// Explicit Close, rather than closed Next, owns the retry.
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("explicit Close retry = %v, want successful cleanup", err)
+	}
+	if source.calls != 2 || source.pending || iterator.pendingEquality != nil {
+		t.Fatalf("after explicit retry: calls=%d pending=%v equality=%p, want 2/false/nil",
+			source.calls, source.pending, iterator.pendingEquality)
+	}
+}
