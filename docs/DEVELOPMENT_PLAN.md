@@ -8823,3 +8823,13 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] 基于同步最新 main 的三个失败用例输出，定位唯一未释放 owner，并按所有权转移契约修复 EOF、显式 Close 与失败 Close 的共同清理路径。
 - [ ] 运行三个精确用例及相关 Filter/Project/Distinct/Join reservation retry 回归；执行 gofmt 和全仓非 CI Go 测试。CI 结果忽略。
 - Status: 3/5 checkpoints complete (60%). 目前完成诊断增强；尚未获得包含 owner 明细的本地测试输出，因此不猜测 384 bytes 的归属，也不宣称修复完成。
+
+
+### P10-3367 — Complete iterator-chain attribution for residual 384-byte Join/Distinct budget (2026-12-26)
+
+- [x] 根据最新三项失败日志确认 `owners=[root{index=0 pending=0 published=0}]`：外层 validating iterator 的 schema/pending/published reservation 均为 0，之前的诊断没有识别其实际 child 类型，不能再将泄漏归因于外层 validator。
+- [x] 扩展既有诊断的 fallback，遇到未识别迭代器时输出动态类型；补齐 `filterProjectDistinctTableIterator` 与 `projectDistinctTableIterator` 的 Distinct reservation、pending/published source ownership 追踪。
+- [x] 在 stream Join 诊断中同时显示 `leftRowOwned`，便于判断 384 bytes 是否仍由 probe-row ownership 持有。
+- [ ] 使用最新诊断输出确认 root.inner 的真实类型及 384-byte reservation owner，再修复其终态释放/所有权转移。
+- [ ] 运行 EOF、显式 Close、失败 Close 三个精确回归及邻近用例；执行 gofmt 与全仓非 CI Go 测试。忽略 CI。
+- Status: 3/5 checkpoints complete (60%). 诊断增强已提交；尚无新的带动态类型输出，未对生产资源清理路径作猜测性修改。
