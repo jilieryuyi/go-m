@@ -211,3 +211,13 @@
 - [ ] Run focused Group/equality handoff tests and the Runtime package suite.
 - [ ] Run full `go test ./... -json -timeout=300s` on the exact main revision. Ignore CI.
 - Status: 4/6 checkpoints complete (66.7%). Code and same-file regression committed; gofmt and Go execution remain unverified.
+
+
+### P10-3414 — Keep validator schema-index ownership local during subtree handoff (2026-12-26)
+
+- [x] Trace the TransformColumns multi-context delta to the validating-wrapper subtree walker.
+- [x] Confirm schema-index reservations are iterator-local caches whose documented lifetime is the creating EvaluationContext through validator Close; they are not pending-row ownership.
+- [x] Stop transferring `validatingTableIterator.indexReservation` during recursive subtree handoff. Continue transferring pending and published row reservations.
+- [x] Add `TestTransferRetainedReservationsKeepsValidatorIndexOwner` to the existing reservation lifecycle test file.
+- [ ] Run TransformColumns multi-context and validator lifecycle tests, then Runtime and full suites.
+- Status: 4/5 checkpoints complete (80%). Fix and focused ownership regression committed; Go execution and formatting pending.
