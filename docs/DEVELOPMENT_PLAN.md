@@ -1457,7 +1457,10 @@
 - [x] 核对测试契约：在最终尾行发布前制造 match-tracking ledger deficit；Next 应成功发布并 detach caller-owned output；首次 Close 应保留失败的 match reservation；修复 ledger 后 Close retry 应只退款 Join reservation，且不退款 caller-owned output。
 - [x] 静态追踪 `commitRightTailRow`：最终尾行提交时独立尝试释放 build snapshot、match bitmap 与 probe index；退款失败保留对应 reservation token，并记录到 `resourceCleanupErr`。
 - [x] 静态追踪 Next/Close 边界：后续 Next 优先返回 `resourceCleanupErr` 并走 cleanup-only Close；显式 Close 重试仍附着的 reservation，published output 已 detach，不应被 Join 再次退款。
-- [ ] 获取该用例本地完整失败断言/错误文本及本地 `git rev-parse HEAD`，与当前远程 main 精确对齐；仅凭用例名不足以判断是首次 Close、退款重试、余额核算还是旧 checkout 差异。
-- [ ] 在精确 main checkout 执行该用例及相邻 final-right-tail/refund/Close retry 测试；依据失败阶段添加最小同文件断言或修复生产逻辑，不放宽预算不变量。
+- [x] 读取既有测试完整断言：故障注入使 owner ledger 少记 16 bytes；最终 right-tail Next 必须仍发布独立输出，首次显式 Close 报 `join match tracking reservation release` 且保留 16-byte token，修复 ledger 后 Close retry 必须归零 Join 余额且不触碰 caller-owned output。
+- [x] 对照当前 main 的 Close 实现：每次 Close 都重新调用 `releaseJoinReservation(&it.matchTrackingReservation, ...)`；释放失败时 token 不会置 nil，成功时才清空，符合测试的重试契约。Close 也没有把已 detach 的 caller output reservation 纳入 Join 退款。
+- [x] 对照最终尾行提交：`commitRightTailRow` 在清空 bitmap/snapshot 后独立释放 match reservation；失败被保留在 `resourceCleanupErr`，而 token 仍由 Close 再试，不会因尾行已经提交而丢失。
+- [ ] 获取失败运行的完整断言/错误文本及本地 `git rev-parse HEAD`，确认失败来自当前远程 main，而不是旧 checkout；当前可用 GitHub 接口只能读取远程文件，不能取得用户本机运行日志或 HEAD。
+- [ ] 在精确 main checkout 执行该用例及相邻 final-right-tail/refund/Close retry 测试；若复现，按实际失败断言继续追踪，不放宽预算不变量。
 - [ ] 执行 Join Close/refund 相关定向测试、Runtime 全量及 `go test ./... -json -timeout=300s`；只记录本地结果，CI 忽略。
-- 状态：4/7（57.1%）。已完成当前 main 的测试契约和资源生命周期静态核对；尚无完整失败断言、精确本地 HEAD 或 Go 执行结果，未声称测试通过。
+- 状态：6/8（75%）。远程 main 的测试契约、尾行提交与 Close 重试路径已完成静态交叉验证；未取得本地 HEAD/测试日志，未声称测试通过。
