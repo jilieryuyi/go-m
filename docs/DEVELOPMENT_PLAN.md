@@ -1213,3 +1213,12 @@
 - [ ] 在精确当前 main checkout 执行上述两个修改后的定向测试、Join Close 重试邻接测试、Group/Distinct handoff 专项测试。
 - [ ] 执行 Runtime 全量与 `go test ./... -json -timeout=300s`，只采信本地结果；CI 忽略。
 - 状态：5/7（71.4%）。实现与测试断言已提交；尚未执行 gofmt 和 Go 测试，不声称通过。
+
+
+#### P10-3494 — Join completed-child diagnostic 与独立 row-refund retry（2026-12-26）
+- [x] 复核 `closeTableIteratorOnceAttempt`：child Close 返回错误但 child 无 retryable cleanup 时，helper 会 detach child 并将错误归档到稳定的 `closeErr`；若 child 仍报告 pending cleanup，则保留 handle 并通过 `pendingChildErr` 重试。
+- [x] 新增同文件回归 `TestStreamJoinRetainsCompletedChildCloseErrorAcrossProbeRefundRetry`：同时注入非 retryable child Close 错误和 owned probe-row refund 错误，验证首次同时报告两错、退款重试不重复 Close、永久 child 错误持续可见、后续 Close 不重放释放。
+- [x] 复用 `runtime/table_join_cancel_close_retry_test.go` 的既有 probe mock，增加可配置 Close 错误；未新增测试文件。
+- [ ] 在本地执行本测试与相邻 Join Close retry 测试，确认稳定错误聚合及错误身份/分类符合现有契约。
+- [ ] 执行 Runtime 全量与全仓本地测试；CI 结果忽略。
+- 状态：3/5（60%）。测试源码已提交并远程回读核对；未执行 gofmt/Go 测试，尚未验收。
