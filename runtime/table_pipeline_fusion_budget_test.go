@@ -3,7 +3,6 @@ package runtime
 import (
 	"errors"
 	"testing"
-	"unsafe"
 )
 
 func TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume(t *testing.T) {
@@ -126,7 +125,7 @@ func measureFusedFilterProjectCallbackBudget(t *testing.T) int64 {
 	if predicateCalls != 1 {
 		t.Fatalf("measure predicate calls = %d, want 1", predicateCalls)
 	}
-	return int64(unsafe.Sizeof(Value{}))
+	return retainedCallbackReservationBytes(iterator.callbackArgumentReservations)
 }
 
 func measureFusedProjectFilterBudget(t *testing.T) int64 {
@@ -149,6 +148,16 @@ func measureFusedProjectFilterBudget(t *testing.T) int64 {
 	if predicateCalls != 1 {
 		t.Fatalf("measure Project→Filter predicate calls = %d, want 1", predicateCalls)
 	}
-	return 64 + int64(unsafe.Sizeof(Value{}))
+	return 64 + retainedCallbackReservationBytes(iterator.callbackArgumentReservations)
+}
+
+func retainedCallbackReservationBytes(reservations []*retainedByteReservation) int64 {
+	var total int64
+	for _, reservation := range reservations {
+		if reservation != nil {
+			total += reservation.Bytes()
+		}
+	}
+	return total
 }
 
