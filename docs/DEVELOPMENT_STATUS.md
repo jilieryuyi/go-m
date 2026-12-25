@@ -1,3 +1,10 @@
+## 2026-12-26 continuation — RightOuter tail reservation transfer
+
+- Audited the unmatched RightOuter/FullOuter tail branch against the matched-candidate branch. Both use `reserveOutput`, but the existing cross-context transfer tests covered the generic helper and matched-output paths, not the actual right-tail publication branch.
+- Added `TestStreamRightOuterTailOutputReservationTransferRetry` to the existing `runtime/table_join_right_outer_tail_retry_test.go`. It reserves the output charge under one context, forces an undersized transfer failure, verifies the tail cursor and old owner remain unchanged, then retries under a sufficient context and checks exactly one lazy row publication, one explicit payload evaluation, and retention of the escaped output charge after Close.
+- No production change and no new test file. Commit: `4e58ff2e14f3b19010abf1d0e6daa0c0ee3865fa`.
+- P10-3346: 3/4 checkpoints (75%); focused Go tests not executed in this GitHub-only session. CI ignored.
+
 ## 2026-12-26 — Repeated StreamJoin failures checked against current main
 
 - User supplied the same three failure messages previously reported for `TestStreamJoinCloseRefundsUnpublishedOutputReservation`, `TestStreamJoinOutputRetryMovesReservationBetweenContexts`, and `TestStreamJoinPendingOutputReservationSurvivesRepeatedFailedTransfers`.
