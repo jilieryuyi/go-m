@@ -74,7 +74,7 @@ func joinDistinctGroupReservationSnapshot(iterator TableRowIterator, owner *Eval
 			visit(it.sourceIterator)
 			visit(it.inner)
 		case *validatingTableIterator:
-			entries = append(entries, fmt.Sprintf("validate(closed=%t, child=%T, child-pending=%t)", it.closed, it.inner, it.inner != nil && tableIteratorHasPendingCleanupForDiagnostic(it.inner)))
+			entries = append(entries, fmt.Sprintf("validate(closed=%t, child=%T, child-pending=%t, columns=%d, index-token=%d, pending-row-token=%d, published-row-token=%d, returned-row-token=%d, index-release-err=%v, row-release-err=%v)", it.closed, it.inner, it.inner != nil && tableIteratorHasPendingCleanupForDiagnostic(it.inner), len(it.columnIndexes), it.indexReservation.Bytes(), it.pendingRowReservation.Bytes(), it.publishedRowReservation.Bytes(), it.returnedRowReservation.Bytes(), it.indexReleaseErr, it.pendingRowReleaseErr))
 			add("validate", "index", it.indexReservation)
 			add("validate", "pending-row", it.pendingRowReservation)
 			add("validate", "published-row", it.publishedRowReservation)
