@@ -27,9 +27,13 @@ func logJoinDistinctGroupReservations(t *testing.T, label string, iterator Table
 		}
 		return "other"
 	}
+	seenTokens := make(map[*retainedByteReservation]string)
 	logToken := func(path string, token *retainedByteReservation) {
 		if token == nil || token.Bytes() == 0 {
 			return
+		}
+		if _, exists := seenTokens[token]; !exists {
+			seenTokens[token] = path
 		}
 		t.Logf("%s %s: bytes=%d owner=%s(%p)", label, path, token.Bytes(), ownerName(token.Context()), token.Context())
 	}
@@ -88,6 +92,29 @@ func logJoinDistinctGroupReservations(t *testing.T, label string, iterator Table
 		}
 	}
 	visit("root", iterator)
+
+	// Compare the aggregate owner balance with the exact reservation tokens
+	// still reachable from the iterator tree. Equal-sized tokens at different
+	// pipeline layers must not be conflated when diagnosing a residual balance.
+	var retainedTotal int64
+	var ownerTotals = make(map[*EvaluationContext]int64)
+	for token := range seenTokens {
+		bytes := token.Bytes()
+		retainedTotal += bytes
+		if context := token.Context(); context != nil {
+			ownerTotals[context] += bytes
+		}
+	}
+	for i, context := range contexts {
+		if context == nil {
+			continue
+		}
+		t.Logf("%s reservation summary: context[%d]=%p balance=%d reachable-token-bytes=%d untracked-balance=%d",
+			label, i, context, context.BytesConsumed(), ownerTotals[context],
+			context.BytesConsumed()-ownerTotals[context])
+	}
+	t.Logf("%s reservation summary: reachable-token-total=%d unique-tokens=%d",
+		label, retainedTotal, len(seenTokens))
 }
 
 // P8-178 verifies budget ownership when Join, Distinct, and streaming Group
