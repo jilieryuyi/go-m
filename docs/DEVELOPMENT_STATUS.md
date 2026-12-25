@@ -1,3 +1,10 @@
+## 2026-12-26 continuation — Staged final-tail reservation refunds
+
+- Audited `commitRightTailRow` and `releaseProbeIndexState`: the final tail commit independently releases build snapshot, match bitmap, and probe index reservations. Existing staged retry coverage exercised build and match owners but not the probe index owner in the same final-tail lifecycle.
+- Added `TestStreamJoinRetriesAllFinalTailReservationRefundsIndependently` to the existing `runtime/table_join_right_tail_snapshot_lifecycle_test.go`. It injects all three refund failures, repairs them one at a time, retries explicit Close, and checks that completed refunds are not repeated, outstanding owners remain attached, and the published output charge survives.
+- No production changes and no new test files. Test commit: `5e781f7eaeae252c912cfc2f9fbacab7b6f032fe`.
+- P10-3351: 3/4 checkpoints (75%); Go execution unavailable in this GitHub-only session. CI ignored.
+
 ## 2026-12-26 continuation — RightSemi/RightAnti all-skipped tail cleanup
 
 - Audited the terminal tail skip cases in `commitRightTailRow`: RightSemi skips unmatched rows and RightAnti skips matched rows. Existing tests covered empty materialization and mixed output tails, but not explicit retained snapshot/bitmap refunds when every build row is skipped.
