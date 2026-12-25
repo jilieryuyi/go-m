@@ -9008,3 +9008,13 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] Obtain a fresh local run of both test groups and the existing Distinct budget-transfer matrix; use the added ledger to identify whether callback, index, or fallback growth admission is bypassed.
 - [ ] Apply the smallest production correction only after the ledger confirms the mismatched reservation owner or byte calculation; run adjacent fused Distinct retry tests and the full local Go suite. Ignore CI.
 - Status: 5/7 checkpoints complete (71%). Diagnostic test changes are committed on `main`; production root cause and local Go verification remain pending.
+
+
+### P10-3384 — Verify fused Distinct growth budget ledger (2026-12-26)
+
+- [x] Re-read current `main` implementations and the two existing regression tests; confirm both fused orders converge on `distinctTableIterator.accept` and its common fallback growth reservation.
+- [x] Verify the regression's expected callback accounting against the shared test helper: one `Value` slot per predicate invocation and two per comparer invocation.
+- [x] Strengthen the existing growth retry test to assert the exact pre-growth byte balance after the first two rows and report budget, retained bytes, fallback capacity/state, pending decision, and callback/source counts when the third row unexpectedly succeeds.
+- [ ] Run the focused tests locally and inspect the new ledger. If pre-growth bytes differ, correct the test's accounting assumption; if they match, trace the context's reservation/limit enforcement before changing production code.
+- [ ] Correct the common root cause and run both fallback retry tests, adjacent Distinct retry/budget-transfer tests, then `go test ./...` locally. Ignore CI results.
+- Status: 3/5 checkpoints complete (60%). Instrumentation committed on `main`; execution and production correction remain pending because this GitHub editing session has no local Go test runner.
