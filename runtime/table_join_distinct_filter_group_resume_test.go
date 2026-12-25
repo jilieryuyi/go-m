@@ -53,8 +53,11 @@ func TestJoinDistinctFilterLocalGroupResumesAfterCancellation(t *testing.T) {
 	if predicateCalls != 1 {
 		t.Fatalf("predicate calls after cancellation=%d, want 1", predicateCalls)
 	}
-	if leftOpens != 1 || rightOpens != 1 || leftCloses != 0 || rightCloses != 0 {
-		t.Fatalf("source lifecycle while suspended: opens=(%d,%d) closes=(%d,%d), want opened once and still retained",
+	// The Join build side is fully materialized before the left-side
+	// streaming cursor is consumed. Its source may therefore be closed while
+	// the pipeline is suspended; only the probe side must remain open.
+	if leftOpens != 1 || rightOpens != 1 || leftCloses != 0 || rightCloses != 1 {
+		t.Fatalf("source lifecycle while suspended: opens=(%d,%d) closes=(%d,%d), want build source closed and probe source retained",
 			leftOpens, rightOpens, leftCloses, rightCloses)
 	}
 
