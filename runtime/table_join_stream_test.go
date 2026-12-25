@@ -497,8 +497,12 @@ func TestStreamJoinOutputFieldFailureRetriesSameCandidate(t *testing.T) {
 	if source.nextCalls != 2 {
 		t.Fatalf("left source pulls after EOF=%d, want one row pull plus one EOF poll", source.nextCalls)
 	}
-	if iterator.rightTailIndex != 1 {
-		t.Fatalf("right tail cursor=%d, want 1 after skipping matched build row", iterator.rightTailIndex)
+	// Exhausting the final matched build row commits the tail and then
+	// closes the iterator. Close deliberately resets cursors while dropping
+	// retained state, so assert the observable cleanup boundary instead.
+	if !iterator.closed || iterator.rightRows != nil || iterator.rightMatched != nil {
+		t.Fatalf("after matched tail exhaustion: closed=%t rightRows=%p rightMatched=%v; want closed and released",
+			iterator.closed, iterator.rightRows, iterator.rightMatched)
 	}
 	_ = iterator.Close()
 }
