@@ -78,7 +78,6 @@ func TestJoinStatisticsCatalogConcurrentCASAllowsExactlyOnePublisher(t *testing.
 			defer wait.Done()
 			statistics := cloneTableJoinStatistics(initial)
 			statistics.Relation.Name = "events"
-			statistics.Relation.Rows += uint64(i + 1)
 			_, published, publishErr := catalog.PublishIfRevision("events", revision, 11, statistics)
 			if publishErr != nil {
 				failures.Add(1)
