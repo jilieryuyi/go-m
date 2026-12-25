@@ -8916,3 +8916,15 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] Synchronize the local checkout to current `main` HEAD `58d35c9e1541c7311c70a199ae7964df03840592` and rerun the three exact tests with `-count=1`; capture the complete failure line including `returned=` and `reservations=`.
 - [ ] If the current-main run still reports a non-zero context balance, use the returned-row token snapshot to identify its exact wrapper and repair only that ownership boundary; then run adjacent iterator lifecycle tests and the full local Go suite.
 - Status: source-version mismatch confirmed from diagnostic-format evidence; no new production change. 3/5 checkpoints complete (60%); current-main runtime verification pending. CI ignored.
+
+
+### P10-3377 — Retain public StreamJoin output reservation through iterator lifetime (2026-12-26)
+
+- [x] Trace the Join output publication path: `streamJoinIterator.commitOutputReservation(false)` previously called `Detach()`, leaving the context charged while discarding the iterator's refundable token.
+- [x] Add `returnedOutputReservation` for public `Next()` results; release it before the next advance and during `Close()`.
+- [x] Preserve the existing `publishedOutputReservation` ownership protocol for `nextOwned()` consumers.
+- [x] Include the returned output token in StreamJoin cleanup-pending state and Close cleanup aggregation, so a failed refund remains retryable.
+- [x] Extend the existing Join→Filter→Project→Distinct owner and token snapshot diagnostics in `runtime/table_join_filter_project_distinct_retry_test.go`; no new test file.
+- [ ] Run the three exact EOF/explicit-Close/failed-Close regressions against current `main`, and inspect whether `returnedOutput` accounts for the residual bytes.
+- [ ] Run adjacent StreamJoin output ownership/Close retry tests, gofmt, Runtime tests, and `go test ./... -json -timeout=300s` locally; ignore CI.
+- Status: source ownership path and diagnostics updated; runtime verification pending. 5/7 checkpoints complete (71%); do not mark the 384-byte leak fixed until local test evidence confirms it.
