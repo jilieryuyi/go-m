@@ -290,14 +290,16 @@ func TestStreamJoinRetriesAcrossProbeKeyAndPendingOutputCancellations(t *testing
 func TestStreamLeftOuterJoinRetriesUnmatchedOutputAfterCancellation(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	keyCalls := 0
 	payloadCalls := 0
 	leftRow := lazyRecordValue([]LazyRecordField{
 		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			keyCalls++
+			cancel()
 			return NumberFromInt64(1), nil
 		})},
 		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 			payloadCalls++
-			cancel()
 			return TextValue("left-only"), nil
 		})},
 	})
@@ -316,12 +318,13 @@ func TestStreamLeftOuterJoinRetriesUnmatchedOutputAfterCancellation(t *testing.T
 	if _, ok, got := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(got, context.Canceled) {
 		t.Fatalf("left-outer unmatched construction = (ok=%t, err=%v), want cancellation", ok, got)
 	}
-	if !iterator.haveLeft || !iterator.hasPendingOutput || iterator.matched {
+	if !iterator.haveLeft || iterator.hasPendingOutput || iterator.matched {
 		t.Fatalf("left-outer checkpoint: haveLeft=%t pending=%t matched=%t",
 			iterator.haveLeft, iterator.hasPendingOutput, iterator.matched)
 	}
-	if payloadCalls != 1 || iterator.candidateIndex != 0 {
-		t.Fatalf("left-outer work: payload=%d candidate=%d, want 1/0", payloadCalls, iterator.candidateIndex)
+	if keyCalls != 1 || payloadCalls != 0 || iterator.candidateIndex != 0 {
+		t.Fatalf("left-outer work: key=%d payload=%d candidate=%d, want 1/0/0",
+			keyCalls, payloadCalls, iterator.candidateIndex)
 	}
 
 	row, ok, got := iterator.Next(NewEvaluationContext())
@@ -336,16 +339,19 @@ func TestStreamLeftOuterJoinRetriesUnmatchedOutputAfterCancellation(t *testing.T
 	if err != nil || !found || rightKey.Kind() != KindNull {
 		t.Fatalf("right key=(%v, found=%t, err=%v), want null", rightKey, found, err)
 	}
-	if payloadCalls != 1 || iterator.haveLeft || iterator.hasPendingOutput {
-		t.Fatalf("left-outer retry duplicated work or retained state: payload=%d haveLeft=%t pending=%t",
-			payloadCalls, iterator.haveLeft, iterator.hasPendingOutput)
+	if keyCalls != 1 || payloadCalls != 0 || iterator.haveLeft || iterator.hasPendingOutput {
+		t.Fatalf("left-outer retry duplicated work or retained state: key=%d payload=%d haveLeft=%t pending=%t",
+			keyCalls, payloadCalls, iterator.haveLeft, iterator.hasPendingOutput)
+	}
+	payload, found, err := row.FieldWithContext("payload", NewEvaluationContext())
+	if err != nil || !found || payload.String() != `"left-only"` || payloadCalls != 1 {
+		t.Fatalf("lazy left payload=(%v, found=%t, err=%v), calls=%d; want left-only/1",
+			payload, found, err, payloadCalls)
 	}
 	_ = iterator.Close()
 }
 
-func TestStreamRightOuterJoinRetriesUnmatchedTailAfterCancellation(t *testing.T) {
-	host, cancel := context.WithCancel(context.Background())
-	defer cancel()
+func TestStreamRightOuterJoinPreservesLazyUnmatchedTailAfterNext(t *testing.T) {
 	payloadCalls := 0
 	rightRow := lazyRecordValue([]LazyRecordField{
 		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
@@ -353,7 +359,6 @@ func TestStreamRightOuterJoinRetriesUnmatchedTailAfterCancellation(t *testing.T)
 		})},
 		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 			payloadCalls++
-			cancel()
 			return TextValue("right-only"), nil
 		})},
 	})
@@ -367,59 +372,39 @@ func TestStreamRightOuterJoinRetriesUnmatchedTailAfterCancellation(t *testing.T)
 		rightMatched: []bool{false},
 	}
 
-	if _, ok, got := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(got, context.Canceled) {
-		t.Fatalf("right-tail construction = (ok=%t, err=%v), want cancellation", ok, got)
-	}
-	if !iterator.leftDone || iterator.rightTailIndex != 0 || !iterator.hasPendingOutput {
-		t.Fatalf("right-tail checkpoint: leftDone=%t tailIndex=%d pending=%t",
-			iterator.leftDone, iterator.rightTailIndex, iterator.hasPendingOutput)
-	}
-	if payloadCalls != 1 {
-		t.Fatalf("right-tail field evaluations after cancellation=%d, want 1", payloadCalls)
-	}
-
 	row, ok, got := iterator.Next(NewEvaluationContext())
 	if got != nil || !ok {
-		t.Fatalf("right-tail retry = (ok=%t, err=%v), want unmatched row", ok, got)
+		t.Fatalf("right-tail Next=(ok=%t, err=%v), want unmatched row", ok, got)
+	}
+	if payloadCalls != 0 || iterator.rightTailIndex != 1 || iterator.hasPendingOutput {
+		t.Fatalf("right-tail publication eagerly evaluated lazy payload or retained state: calls=%d tail=%d pending=%t",
+			payloadCalls, iterator.rightTailIndex, iterator.hasPendingOutput)
 	}
 	key, found, err := row.FieldWithContext("key", NewEvaluationContext())
 	if err != nil || !found || key.String() != "9" {
 		t.Fatalf("right key=(%v, found=%t, err=%v), want 9", key, found, err)
 	}
 	payload, found, err := row.FieldWithContext("payload", NewEvaluationContext())
-	if err != nil || !found || payload.String() != `"right-only"` {
-		t.Fatalf("right payload=(%v, found=%t, err=%v), want right-only", payload, found, err)
-	}
-	if payloadCalls != 1 || iterator.rightTailIndex != 1 || iterator.hasPendingOutput {
-		t.Fatalf("right-tail retry state: fieldCalls=%d tailIndex=%d pending=%t, want 1/1/false",
-			payloadCalls, iterator.rightTailIndex, iterator.hasPendingOutput)
+	if err != nil || !found || payload.String() != `"right-only"` || payloadCalls != 1 {
+		t.Fatalf("right payload=(%v, found=%t, err=%v), calls=%d; want right-only/1",
+			payload, found, err, payloadCalls)
 	}
 	_ = iterator.Close()
 }
 
-
 // P10-2332: cancellation while constructing a right-tail output leaves the
 // match bitmap reservation owned by Join. A failed refund must remain
 // retryable independently from the provisional output reservation.
-func TestStreamJoinRetriesMatchTrackingRefundAfterRightTailCancellation(t *testing.T) {
-	host, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	payloadCalls := 0
-	rightRow := lazyRecordValue([]LazyRecordField{
-		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
-			return NumberFromInt64(9), nil
-		})},
-		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
-			payloadCalls++
-			cancel()
-			return TextValue("right-tail"), nil
-		})},
-	})
+func TestStreamJoinRetriesMatchTrackingRefundAfterRightTailPublication(t *testing.T) {
 	matchOwner := NewEvaluationContextWithLimits(nil, 1024, 1024)
 	matchReservation := newRetainedByteReservation(matchOwner)
 	if err := matchReservation.Reserve(16); err != nil {
 		t.Fatalf("reserve match bitmap: %v", err)
 	}
+	rightRow := mustRecord(t,
+		RecordField{Name: "key", Value: NumberFromInt64(9)},
+		RecordField{Name: "payload", Value: TextValue("right-tail")},
+	)
 	iterator := &streamJoinIterator{
 		kind: JoinKindRightOuter,
 		initialized: true,
@@ -430,16 +415,17 @@ func TestStreamJoinRetriesMatchTrackingRefundAfterRightTailCancellation(t *testi
 		rightMatched: []bool{false},
 		matchTrackingReservation: matchReservation,
 	}
-	outputOwner := NewEvaluationContextWithContext(host)
-	if _, ok, err := iterator.Next(outputOwner); ok || !errors.Is(err, context.Canceled) {
-		t.Fatalf("right-tail Next=(ok=%t, err=%v), want context cancellation", ok, err)
+	outputOwner := NewEvaluationContext()
+	row, ok, err := iterator.Next(outputOwner)
+	if err != nil || !ok {
+		t.Fatalf("right-tail Next=(ok=%t, err=%v), want published unmatched row", ok, err)
 	}
-	if !iterator.hasPendingOutput || iterator.rightTailIndex != 0 || payloadCalls != 1 {
-		t.Fatalf("cancel checkpoint: pending=%t tail=%d payloadCalls=%d, want true/0/1",
-			iterator.hasPendingOutput, iterator.rightTailIndex, payloadCalls)
+	if value, found, fieldErr := row.FieldWithContext("payload", outputOwner); fieldErr != nil || !found || value.String() != `"right-tail"` {
+		t.Fatalf("right-tail payload=(%v, found=%t, err=%v), want right-tail", value, found, fieldErr)
 	}
-	if iterator.outputReservation == nil || iterator.matchTrackingReservation != matchReservation {
-		t.Fatal("canceled tail lost its provisional output or match-tracking reservation")
+	if iterator.rightTailIndex != 1 || iterator.hasPendingOutput {
+		t.Fatalf("right-tail commit state: tail=%d pending=%t, want 1/false",
+			iterator.rightTailIndex, iterator.hasPendingOutput)
 	}
 
 	if !matchOwner.releaseBytes(16) {
@@ -452,12 +438,9 @@ func TestStreamJoinRetriesMatchTrackingRefundAfterRightTailCancellation(t *testi
 	if iterator.matchTrackingReservation != matchReservation || matchReservation.Bytes() != 16 {
 		t.Fatal("failed Close lost the match-tracking reservation owner")
 	}
-	if iterator.outputReservation != nil || outputOwner.BytesConsumed() != 0 {
-		t.Fatalf("independent output reservation was not released: owner=%p bytes=%d",
-			iterator.outputReservation, outputOwner.BytesConsumed())
-	}
-	if payloadCalls != 1 {
-		t.Fatalf("Close retry path replayed tail payload thunk %d times, want 1", payloadCalls)
+	if iterator.publishedOutputReservation != nil || outputOwner.BytesConsumed() == 0 {
+		t.Fatalf("published output ownership was not detached to caller: reservation=%p bytes=%d",
+			iterator.publishedOutputReservation, outputOwner.BytesConsumed())
 	}
 
 	if err := matchOwner.consumeBytes(16); err != nil {
@@ -469,14 +452,13 @@ func TestStreamJoinRetriesMatchTrackingRefundAfterRightTailCancellation(t *testi
 	if iterator.matchTrackingReservation != nil || matchReservation.Bytes() != 0 || matchOwner.BytesConsumed() != 0 {
 		t.Fatal("successful retry left match-tracking reservation charged or attached")
 	}
+	if outputOwner.BytesConsumed() == 0 {
+		t.Fatal("Join Close refunded caller-owned published output")
+	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("terminal Close=%v, want idempotent success", err)
 	}
-	if payloadCalls != 1 {
-		t.Fatalf("terminal Close replayed tail payload thunk %d times, want 1", payloadCalls)
-	}
 }
-
 
 type p8212OwnedProbeReleaseRetryIterator struct {
 	closeCalls   int
