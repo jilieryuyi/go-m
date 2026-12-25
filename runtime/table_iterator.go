@@ -1813,7 +1813,7 @@ func (it *filterProjectTableIterator) finish(err error) error {
 }
 
 func (it *filterProjectTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.workingSet != nil
+	return it.inner != nil || it.workingSet != nil || it.pendingSourceRowOwned
 }
 
 func (it *filterProjectTableIterator) Close() error {
@@ -1843,6 +1843,9 @@ func (it *filterProjectTableIterator) Close() error {
 		}
 	}
 	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	if it.inner == nil {
+		it.pendingSourceRowOwned = false
+	}
 	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, it.workingSetReleaseErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
