@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 )
 
@@ -528,6 +529,45 @@ func TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs(t *testing.T) {
 // P10-799 pins the terminal contract after natural EOF: repeated Next calls
 // remain EOF, Close remains idempotent, and no terminal operation reopens or
 // advances the upstream source or refunds retained budget more than once.
+
+
+// p10802JoinDistinctReservationOwners reports retained reservation owners in
+// the Join -> Filter -> Project -> Distinct iterator chain. It is included in
+// terminal-budget failures so a non-zero aggregate can be attributed without
+// changing iterator behavior or introducing a new test file.
+func p10802JoinDistinctReservationOwners(iterator TableRowIterator) string {
+	parts := make([]string, 0, 16)
+	reservationBytes := func(reservation *retainedByteReservation) int64 {
+		if reservation == nil {
+			return 0
+		}
+		return reservation.Bytes()
+	}
+	var visit func(string, TableRowIterator)
+	visit = func(label string, current TableRowIterator) {
+		switch it := current.(type) {
+		case *validatingTableIterator:
+			parts = append(parts, fmt.Sprintf("%s{index=%d pending=%d published=%d}", label,
+				reservationBytes(it.indexReservation), reservationBytes(it.pendingRowReservation), reservationBytes(it.publishedRowReservation)))
+			visit(label+".inner", it.inner)
+		case *deferredTableIterator:
+			visit(label+".inner", it.inner)
+		case *filterThenProjectDistinctTableIterator:
+			parts = append(parts, fmt.Sprintf("%s{distinct=%d pendingSourceOwned=%t}", label,
+				reservationBytes(it.distinct.resourceReservation), it.pendingSourceRowOwned))
+			visit(label+".inner", it.inner)
+		case *streamJoinIterator:
+			parts = append(parts, fmt.Sprintf("%s{materializedRight=%d fallbackKeys=%d output=%d publishedOutput=%d index=%d matchTracking=%d}",
+				label, reservationBytes(it.materializedRightReservation), reservationBytes(it.fallbackLeftKeyValuesReservation),
+				reservationBytes(it.outputReservation), reservationBytes(it.publishedOutputReservation),
+				reservationBytes(it.indexReservation), reservationBytes(it.matchTrackingReservation)))
+			visit(label+".left", it.left)
+		}
+	}
+	visit("root", iterator)
+	return fmt.Sprintf("[%s]", strings.Join(parts, " "))
+}
+
 func TestJoinFilterProjectDistinctRepeatedEOFAndCloseAreStable(t *testing.T) {
 	predicateCalls := 0
 	source := &p8200JoinDistinctSource{rows: []Value{
@@ -588,7 +628,7 @@ func TestJoinFilterProjectDistinctRepeatedEOFAndCloseAreStable(t *testing.T) {
 		t.Fatalf("first EOF: ok=%t err=%v, want clean EOF", ok, nextErr)
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("context retained %d bytes at EOF, want 0", got)
+		t.Fatalf("context retained %d bytes at EOF, want 0; owners=%s", got, p10802JoinDistinctReservationOwners(iterator))
 	}
 	if source.nextCalls != 2 || source.closeCalls != 1 || predicateCalls != 1 {
 		t.Fatalf("at EOF: sourceNext=%d sourceClose=%d predicate=%d, want 2,1,1",
@@ -684,7 +724,7 @@ func TestJoinFilterProjectDistinctNextAfterExplicitCloseIsStableEOF(t *testing.T
 		t.Fatalf("explicit Close: %v", err)
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("context retained %d bytes after explicit Close, want 0", got)
+		t.Fatalf("context retained %d bytes after explicit Close, want 0; owners=%s", got, p10802JoinDistinctReservationOwners(iterator))
 	}
 	if source.closeCalls != 1 {
 		t.Fatalf("source Close calls=%d, want exactly one", source.closeCalls)
@@ -799,7 +839,7 @@ func TestJoinFilterProjectDistinctCachesExplicitCloseFailureForNextAndClose(t *t
 		t.Fatalf("Close error=%v, want source close error", closeErr)
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("context retained %d bytes after failed Close, want 0", got)
+		t.Fatalf("context retained %d bytes after failed Close, want 0; owners=%s", got, p10802JoinDistinctReservationOwners(iterator))
 	}
 	if source.closeCalls != 1 || source.nextCalls != 1 {
 		t.Fatalf("after Close: source Next=%d Close=%d, want 1/1", source.nextCalls, source.closeCalls)
