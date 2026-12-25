@@ -8280,3 +8280,20 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] 本地运行 FullOuter output-field retry 专项、Right/FullOuter tail retry 与 reservation cleanup 专项。
 - [ ] 执行 Join runtime 和全仓非 CI Go 测试，检查 gofmt。
 - Status: 5/7 checkpoints complete (71%). 静态状态机复核完成，新增断言覆盖 rightMatched 到 rightTailIndex 的闭环；Go 测试/gofmt 未执行，运行时验证待本地执行。CI 忽略。
+
+
+### P10-3320 — RightOuter tail lazy payload cancellation contract（2026-12-25）
+
+- [x] 核对失败用例：build row 的 payload 是 lazy thunk，`joinRecordWithNullLeft` 通过 `joinLazyRecordFields` 保留原 thunk；因此 `Next` 发布 tail row 时不应执行 payload callback，也不应因该 callback 的取消而失败。
+- [x] 修正既有 `runtime/table_join_right_outer_tail_retry_test.go`：先验证匹配行被跳过、最终 unmatched tail row 以 lazy 形式发布且 tail cursor 到 3；随后在 payload 读取时触发 context cancellation，并使用健康 context 重试同一字段，验证 callback 不重复执行。
+- [x] 对照当前 main 的 schema 回归：`nullableJoinColumns` 对 Type=nil 的 legacy column 仅修改 TypeName 后缀；NestedJoin 的嵌套行 schema 直接复制右侧列 Type/Optional，不做 nullable 包装。用户报告的两个 schema 失败与当前 main 的代码/测试版本不一致，暂不重复修改。
+- [ ] 本地运行 RightOuter tail cancellation/budget retry 专项，以及相关 lazy output / tail cleanup 回归。
+- [ ] 本地运行 NestedJoin schema 与 legacy nullable metadata 两个精确用例，确认工作树已同步包含 P10-3318 后再判定结果。
+- [ ] 执行 Join runtime 与全仓非 CI Go 测试、gofmt。
+- Status: 3/6 checkpoints complete (50%). 测试契约修正已提交；schema 失败已完成版本对齐但尚待同步 main 后复测。Go 测试/gofmt 未执行，CI 忽略。
+
+建议验证：
+```bash
+go test -count=1 -run='^(TestStreamRightOuterTailLazyPayloadCancellationAfterMatchedRows|TestStreamRightOuterTailBudgetRetryAfterMatchedRows|TestNestedJoinPropagatesNestedTableRowSchema|TestNullableJoinColumnsPreservesLegacyTypeNames)$' -v -parallel=1 -timeout=1m ./runtime
+go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
+```
