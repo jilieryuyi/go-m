@@ -263,6 +263,31 @@
 
 
 
+
+### P10-3420 — Rebuild validator schema index for already-normalized retry rows (2026-12-26)
+
+- [x] Trace the 520-byte TransformColumns retry balance to the outer validator: a transient child error releases its schema index through `releaseTransientCaches`, while the child may already have completed and retained a normalized pending row.
+- [x] Confirm the publication path skipped index construction whenever `pendingRowNormalized` was already true. The pending row therefore transferred/published under the retry context without recreating the validator's 128-byte schema lookup reservation.
+- [x] Move schema-index admission/reconstruction ahead of the `pendingRowNormalized` branch. A normalized pending row now rebuilds the iterator-local index without repeating normalization or re-running TransformColumns callbacks.
+- [x] Reuse the existing `TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches` assertion in `table_transform_columns_multicontext_lifecycle_test.go`; no new test file added. The existing assertion checks 520-byte output plus 128-byte schema index while open, then verifies EOF releases the index.
+- [ ] Run the focused TransformColumns multi-context lifecycle test and adjacent validator normalization/retry tests.
+- [ ] Run Join three-context handoff and Group handoff regressions, then Runtime and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 4/6 checkpoints complete (66.7%). Production change committed; execution and formatting remain unverified in this GitHub-only session.
+
+
+### P10-3419 — Reconcile reported multi-context failures against current main (2026-12-26)
+
+- [x] Re-fetch the current `docs/DEVELOPMENT_PLAN.md` and the three reported runtime test files from `main`; preserve the existing module test files.
+- [x] Confirm the reported Group assertion is from a different test snapshot: current `TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts` captures the actual published-output balance dynamically and verifies that EOF/Close releases only the outer validator's schema index. The reported fixed 24-byte expectation is not present in current `main`.
+- [x] Confirm the TransformColumns report still targets the current test assertion: 520 bytes is the normalized output row alone, while the current test requires another 128-byte two-column validator schema index while the iterator remains open; EOF subsequently releases that index.
+- [x] Re-read the validator handoff contract: the public/root schema index is intentionally not migrated by the retained-subtree walker; nested validator indexes are migrated with their retained child checkpoint. `releaseTransientCaches` releases the root index after a retryable child error so a later successful normalization can rebuild it in the retry context.
+- [x] Trace the TransformColumns retry mismatch to a normalized pending row whose schema index had been released; repair the publication path in P10-3420.
+- [ ] Trace the remaining 128-byte first-context owner in `TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs` through every wrapper between StreamJoin and its left validator; verify the nested validator is reachable by `transferTableIteratorRetainedReservations` on each handoff before changing any ownership gate.
+- [ ] Obtain a test run from the exact current `main` checkout. The supplied Group output proves the reported run is not using the current Group test source; do not infer current-main behavior from that assertion. Then run the three focused regressions, adjacent lifecycle tests, Runtime tests, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 5/7 checkpoints complete (71.4%). TransformColumns production fix committed; Join nested ownership path and local Go verification remain open.
+
+
+
 ### P10-3419 — Reconcile reported multi-context failures against current main (2026-12-26)
 
 - [x] Re-fetch the current `docs/DEVELOPMENT_PLAN.md` and the three reported runtime test files from `main`; preserve the existing module test files.
