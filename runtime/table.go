@@ -1405,9 +1405,9 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	for _, column := range rightMaterialized.columns {
 		columnType := semanticTypeFromName(column.TypeName)
 		if column.Type != nil { columnType = cloneType(*column.Type) }
-		if kind == JoinKindLeftOuter || kind == JoinKindFullOuter {
-			columnType = semantic.NullableType(columnType)
-		}
+		// NestedJoin stores the original right rows in a nested table. An
+		// unmatched outer row receives an empty nested table, not a synthetic
+		// NULL right row, so the nested row schema remains unchanged.
 		rowFields = append(rowFields, semantic.TypeField{Name:column.Name, Type:columnType, Optional:column.Optional})
 	}
 	rowType := semantic.Type{Kind:semantic.TypeRecord, Fields:rowFields}
