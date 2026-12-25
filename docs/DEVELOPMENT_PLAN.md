@@ -1,3 +1,11 @@
+### P10-3368 — Attribute the 384-byte Join→Filter→Project→Distinct terminal leak (2026-12-26)
+
+- [x] Re-fetch the three reported EOF/explicit-Close/failed-Close tests and verify the same 384-byte assertion failures are present in current `main`.
+- [x] Trace the active composition to `filterThenProjectDistinctTableIterator` over `deferredTableIterator` and a validating `streamJoinIterator`; do not conflate this with the earlier 592-byte normalization issue.
+- [x] Add reservation-owner diagnostics to the three existing regressions in `runtime/table_join_filter_project_distinct_retry_test.go`, covering validating schema/row tokens, fused Distinct state, and Join retained tokens; no new test file.
+- [ ] Run the three focused tests locally and use the emitted owner breakdown to patch only the proven leaked token; then run adjacent lifecycle tests.
+- Status: 3/4 checkpoints complete (75%); diagnostics committed; root owner and runtime verification pending.
+
 ### P10-3367 — Forward retry checkpoints through deferred Table iterators (2026-12-26)
 
 - [x] Audit lazy/deferred iterator wrapping and identify that `deferredTableIterator` forwarded `Next` but did not forward retryability from an opened child.
