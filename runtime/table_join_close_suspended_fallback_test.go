@@ -112,7 +112,7 @@ func TestStreamJoinCloseWhileFallbackComparisonIsSuspended(t *testing.T) {
 	}
 }
 
-func TestStreamJoinCloseWhileOutputRowIsPending(t *testing.T) {
+func TestStreamJoinDoesNotForceLazyOutputWhilePublishingRow(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -124,7 +124,7 @@ func TestStreamJoinCloseWhileOutputRowIsPending(t *testing.T) {
 		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 			payloadCalls++
 			cancel()
-			return TextValue("not-published"), nil
+			return TextValue("deferred-payload"), nil
 		})},
 	})
 	rightRow := mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(23)})
@@ -146,34 +146,32 @@ func TestStreamJoinCloseWhileOutputRowIsPending(t *testing.T) {
 		hashable:    true,
 	}
 
-	// Three output fields are charged as 24 + 3*24 = 96 bytes.
-	const outputBytes int64 = 96
-	owner := NewEvaluationContextWithLimits(host, 100, outputBytes)
-	if _, ok, got := iterator.Next(owner); ok || !errors.Is(got, context.Canceled) {
-		t.Fatalf("Next = (ok=%t, err=%v), want cancellation after output construction", ok, got)
+	// Join output construction preserves lazy payload thunks. The callback
+	// that cancels the host context must not run until a consumer forces payload.
+	owner := NewEvaluationContextWithLimits(host, 100, 1<<20)
+	row, ok, nextErr := iterator.Next(owner)
+	if nextErr != nil || !ok {
+		t.Fatalf("Next = (ok=%t, err=%v), want one lazily assembled output row", ok, nextErr)
 	}
-	if !iterator.hasPendingOutput || iterator.outputReservation == nil {
-		t.Fatal("canceled output did not retain its pending row and provisional charge")
+	if count, valid := row.RecordFieldCount(); !valid || count != 3 {
+		t.Fatalf("output field count=(%d,%t), want (3,true)", count, valid)
 	}
-	if got := owner.BytesConsumed(); got != outputBytes {
-		t.Fatalf("owner bytes=%d, want provisional output charge %d", got, outputBytes)
+	if payloadCalls != 0 {
+		t.Fatalf("Join forced %d lazy payload callbacks, want none during output construction", payloadCalls)
 	}
-	if payloadCalls != 1 || source.nextCalls != 1 {
-		t.Fatalf("pre-close work payload=%d pulls=%d, want 1/1", payloadCalls, source.nextCalls)
+	if iterator.hasPendingOutput || iterator.outputReservation != nil {
+		t.Fatalf("published output left provisional state: pending=%t reservation=%v",
+			iterator.hasPendingOutput, iterator.outputReservation)
+	}
+	if got := owner.BytesConsumed(); got != 0 {
+		t.Fatalf("public output retained %d bytes in iterator context, want detached caller ownership", got)
 	}
 
 	if err := iterator.Close(); err != nil {
-		t.Fatalf("Close pending output: %v", err)
+		t.Fatalf("Close after output publication: %v", err)
 	}
-	if got := owner.BytesConsumed(); got != 0 {
-		t.Fatalf("owner retained %d bytes after Close, want provisional output refunded", got)
-	}
-	if iterator.outputReservation != nil || iterator.hasPendingOutput || iterator.pendingOutput.kind != KindInvalid {
-		t.Fatalf("Close retained unpublished output state: reservation=%v pending=%t value=%v",
-			iterator.outputReservation, iterator.hasPendingOutput, iterator.pendingOutput)
-	}
-	if source.closeCalls != 1 || payloadCalls != 1 || source.nextCalls != 1 {
-		t.Fatalf("Close repeated work or source close: closes=%d payload=%d pulls=%d, want 1/1/1",
+	if source.closeCalls != 1 || payloadCalls != 0 || source.nextCalls != 1 {
+		t.Fatalf("Close repeated work or source close: closes=%d payload=%d pulls=%d, want 1/0/1",
 			source.closeCalls, payloadCalls, source.nextCalls)
 	}
 }
