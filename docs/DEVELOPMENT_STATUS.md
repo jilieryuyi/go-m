@@ -5472,3 +5472,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Made the function signature use unnamed return types `(int64, int64, int64)` while preserving the explicit return, to eliminate any ambiguity in the helper's contract.
 - Required next action on the test machine: `git fetch origin && git switch main && git pull --ff-only origin main`, then verify `git rev-parse HEAD` and inspect the helper before rerunning tests. No local Go execution is available here; CI ignored.
 - P10-3479: 2/3 (66.7%); awaiting synchronized-checkout verification.
+
+
+## 2026-12-26 — P10-3480 helper call-contract audit
+
+- Audited every call to `logJoinDistinctGroupReservations` in `runtime/table_join_distinct_group_budget_transfer_test.go`. Most calls use it for diagnostic side effects; one recovery assertion destructures all three returned totals, so removing the helper's return values is not a valid workaround.
+- Current `main` has signature `(int64, int64, int64)` and returns `balanceTotal, reachableTotal, untrackedTotal` immediately before the closing brace. This is consistent with all call sites.
+- The repeated compiler diagnostic points at line 123 as the missing-return location, whereas current `main` line 123 is the explicit return and line 124 is the closing brace. This is a strong stale/different-checkout indicator, not evidence of a new defect in current `main`.
+- Correct verification must inspect both `git show HEAD:runtime/table_join_distinct_group_budget_transfer_test.go` and the working-tree file in the same checkout used by `go test`; no local Go execution available here. CI ignored.
+- P10-3480: 2/4 (50%); static call-contract audit complete, synchronized local verification pending.
