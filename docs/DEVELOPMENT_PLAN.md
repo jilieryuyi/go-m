@@ -538,3 +538,14 @@
 
 
 - [x] Narrow producer retention after reviewing thunk lifetime: `NewThunk` no longer retains every evaluator. `lazyRecordValue` opts its field thunks into `enableFreshReplay`, so ordinary transient thunks still release their closures after `Force`. Follow-up commits: `6faced5c458940451204480a6fd51181a511ae33`, `5f475c478d26383af3141c1f7dd0fe1a34af7f66`.
+
+
+### P10-3439 — Cover direct lazy-record construction and wrapped EOF cleanup (2026-12-26)
+
+- [x] Trace the remaining `thunk evaluator is nil` cases to tests and internal callers constructing `Value{kind: KindRecord, lazyFields: ...}` directly, bypassing `lazyRecordValue`.
+- [x] Enable fresh replay immediately before every ordinary lazy-record field force (`FieldWithContext` and indexed field access), so directly constructed records preserve their producer before the first Force clears it.
+- [x] Extend EOF-close-attempt detection through known table operator wrappers (`window`, `filter`, `transform`, fused projection/filter and `lastN`) instead of checking only adjacent validating wrappers.
+- [ ] Verify composite-key short-circuit/cache tests and nested Equality close retry regression.
+- [ ] Run Runtime and full Go test suites; execution unavailable in this GitHub-only environment. Ignore CI.
+- Status: 3/5 checkpoints complete (60%); changes committed, runtime verification pending.
+
