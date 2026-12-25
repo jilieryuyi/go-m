@@ -783,10 +783,10 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 	}
 
 	// The caller may be retrying a parent-held child row. In that case the
-	// child Join/validator is not entered again, so migrate the complete live
-	// ownership chain here rather than relying on each child's Next method.
+	// child Join/validator is not entered again, so migrate this validator's
+	// schema/row tokens and the complete live child ownership chain together.
 	if err := context.HostContext().Err(); err == nil {
-		if err := transferTableIteratorRetainedReservations(it.inner, context); err != nil {
+		if err := transferTableIteratorRetainedReservations(it, context); err != nil {
 			return Value{}, false, fmt.Errorf("Table iterator retained reservation transfer: %w", err)
 		}
 	}
