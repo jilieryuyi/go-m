@@ -10623,3 +10623,83 @@ func TestDeferredTableIteratorPropagatesRetryableChildState(t *testing.T) {
 		t.Fatalf("Close() error = %v", err)
 	}
 }
+
+
+// P10-3489: a published-row refund and the validator's schema-index refund
+// are independent cleanup owners. A failed row refund must remain reachable;
+// once it succeeds, a later index refund failure must also remain retryable.
+func TestValidatingIteratorCloseRetriesPublishedRowAndSchemaIndexReservationsIndependently(t *testing.T) {
+	rowOwner := NewEvaluationContext()
+	indexOwner := NewEvaluationContext()
+	publishedRow := newRetainedByteReservation(rowOwner)
+	index := newRetainedByteReservation(indexOwner)
+	if err := publishedRow.Reserve(40); err != nil {
+		t.Fatalf("reserve published row: %v", err)
+	}
+	if err := index.Reserve(24); err != nil {
+		t.Fatalf("reserve schema index: %v", err)
+	}
+	if !rowOwner.releaseBytes(40) || !indexOwner.releaseBytes(24) {
+		t.Fatal("failed to inject independent published-row and schema-index refund faults")
+	}
+	child := &lifecycleTestIterator{}
+	iterator := &validatingTableIterator{
+		inner: child,
+		publishedRowReservation: publishedRow,
+		indexReservation: index,
+	}
+
+	firstErr := iterator.Close()
+	if firstErr == nil ||
+		!strings.Contains(firstErr.Error(), "published row release") ||
+		!strings.Contains(firstErr.Error(), "schema index release") {
+		t.Fatalf("first Close=%v, want both published-row and schema-index refund failures", firstErr)
+	}
+	if iterator.publishedRowReservation != publishedRow || iterator.indexReservation != index ||
+		publishedRow.Bytes() != 40 || index.Bytes() != 24 || child.closeCalls != 1 {
+		t.Fatal("first Close lost a reservation owner or failed to close the independent child")
+	}
+
+	secondErr := iterator.Close()
+	if secondErr == nil ||
+		!strings.Contains(secondErr.Error(), "published row release") ||
+		!strings.Contains(secondErr.Error(), "schema index release") {
+		t.Fatalf("second Close=%v, want both independent reservation retries to remain pending", secondErr)
+	}
+	if child.closeCalls != 1 {
+		t.Fatalf("completed child Close replayed %d times, want once", child.closeCalls)
+	}
+
+	if err := rowOwner.consumeBytes(40); err != nil {
+		t.Fatalf("repair published-row ledger: %v", err)
+	}
+	thirdErr := iterator.Close()
+	if thirdErr == nil || !strings.Contains(thirdErr.Error(), "schema index release") ||
+		strings.Contains(thirdErr.Error(), "published row release") {
+		t.Fatalf("third Close=%v, want only schema-index refund failure", thirdErr)
+	}
+	if iterator.publishedRowReservation != nil || rowOwner.BytesConsumed() != 0 ||
+		iterator.indexReservation != index || index.Bytes() != 24 {
+		t.Fatal("published-row refund did not complete independently of the schema index")
+	}
+
+	if err := indexOwner.consumeBytes(24); err != nil {
+		t.Fatalf("repair schema-index ledger: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("final Close=%v, want successful schema-index refund", err)
+	}
+	if iterator.indexReservation != nil || index.Bytes() != 0 ||
+		indexOwner.BytesConsumed() != 0 || iterator.tableIteratorCleanupPending() {
+		t.Fatal("final retry retained validator cleanup ownership")
+	}
+	if child.closeCalls != 1 {
+		t.Fatalf("completed child Close replayed %d times, want once", child.closeCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("repeated Close=%v, want idempotent success", err)
+	}
+	if rowOwner.BytesConsumed() != 0 || indexOwner.BytesConsumed() != 0 || child.closeCalls != 1 {
+		t.Fatal("idempotent Close changed completed reservation or child ownership")
+	}
+}
