@@ -1,3 +1,11 @@
+### P10-3323 RightOuter final tail commit releases retained build reservations (2026-12-25)
+
+- [x] Add a focused regression in the existing `runtime/table_join_right_outer_tail_retry_test.go` for the final tail commit boundary.
+- [x] Verify committing the final build row clears the build snapshot, materialized snapshot reference, match bitmap, and both reservation owners; verify the original owner contexts are refunded to zero.
+- [x] Keep this as a direct lifecycle test of the existing `commitRightTailRow` contract; no production code or new test file.
+- [ ] Run the focused test and adjacent RightOuter/FullOuter tail, budget retry, lazy payload cancellation, and Close-refund tests; then Runtime and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 3/4 checkpoints complete (75%); test committed, but gofmt and Go execution remain unverified.
+
 ### P10-3322 StreamJoin matched-tail EOF assertion and NestedJoin nested-schema expectations (2026-12-25)
 
 - [x] Reconcile `TestStreamJoinOutputFieldFailureRetriesSameCandidate`: the matched build row is committed by `commitRightTailRow`; exhausting the final build row closes the iterator, and `Close` intentionally resets `rightTailIndex` to zero while dropping retained state. Replace the post-EOF cursor assertion with checks for closed state and released build snapshot/match bitmap.
