@@ -4838,3 +4838,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Corrected the P10-3332 status line to 4/5 checkpoints (80%); prior status text had remained stale after the earlier documentation edit. Plan commit: `4f49d9aebbbc7cfca898109fb5ee676e1a5305bf`.
 - The regression test import fix is in `6960a45a27bb9495db5ebfd0cbfc70c98b44f280`. Static inspection confirms the retryable equality iterator helper exists in the existing evaluator equality test file and the context constructor is used by existing tests.
 - No local Go compiler/test execution or gofmt was performed. CI ignored. P10-3332 remains open pending local focused and full test execution.
+
+
+## 2026-12-25 continuation — three Join regressions from local test report
+
+- `runtime/table_iterator.go`: changed `tableIteratorClosedNextResult` to replay a non-nil cached closed-result snapshot before recomputing diagnostics from mutable cleanup fields. This preserves the last explicit Close attempt's error across closed Next calls; a subsequent explicit Close updates or clears the cache. Commit: `ea0dc1f0718c219a6890686b93c57e7e1164d251`.
+- This addresses both reported StreamJoin symptoms: canceled context masking a pending cleanup error, and a later cleanup diagnostic replacing the first Close attempt's diagnostic during closed Next replay. Tests are present in `runtime/table_join_reservation_close_retry_test.go`; runtime execution remains pending.
+- `runtime/table_join_reservation_test.go`: corrected the intermediate accounting assertion. The first published output row's 72-byte charge remains with its original caller context; only the Distinct index reservation transfers to the second context. The test's own final assertions already require both published output charges to remain after Close. Commit: `62f89ec722538313d9ed109c8ba8f71fc5461305`.
+- No Go tests or gofmt were run through the GitHub editing connection. The reported full-suite count (280 failures) is treated as local diagnostic input only; CI ignored. Plan tracks focused/runtime/full local verification as outstanding.
