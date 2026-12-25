@@ -8115,3 +8115,12 @@
 - [x] 复核 `Close`：先丢弃数据引用但保留 reservation owner；逐项释放 build snapshot、pending output、index、match tracking 与 fallback key cache，失败保留 owner 供重试。
 - [ ] Go 环境专项验收：`table_join_cancel_close_retry_test.go`、`table_join_output_retry_budget_test.go`、`table_join_pending_output_transfer_retry_test.go`、`table_join_publish_retry_test.go`、`table_join_context_retry_test.go`；之后再执行 runtime 回归。
 - Status: static ownership/publication audit complete; no confirmed defect, so no speculative code change. Runtime tests/gofmt not run here; CI ignored.
+
+
+### P10-3305 follow-up — empty probe-key cache retry ownership（2026-12-25）
+
+- [x] 发现确定性预算归属缺陷：`compareFallbackCandidate` 仅在至少一个 ready slot 时转移 cache reservation；若首次左键字段求值以 transient error 失败，两个 backing slice 已分配且已计费，但 ready flags 全 false，换 EvaluationContext 重试会复用旧 allocation 却不转移预算。
+- [x] 修复 `runtime/table_join_stream.go`：只要 probe-key cache reservation 存在且 owner context 不同，就在重用 cache slices/values 前执行 transactional Transfer；不再用 ready 状态判断 allocation 是否仍被保留。
+- [x] 在既有 `runtime/table_join_fallback_retry_matrix_test.go` 增加 `TestJoinSemanticFallbackTransfersEmptyProbeCacheOnRetry`：首次字段读取返回 `ErrEvaluationByteLimit`，确认 cache slot 未就绪且旧 context 持有 allocation charge；换 context 重试后断言旧 owner 归零、新 owner 接管精确 charge，Close cache 后新 owner 归零。
+- [ ] 在 Go 环境执行该专项、fallback retry matrix、Join nested equality/cancellation、repeated-context retry 及 runtime 回归；检查 gofmt。
+- Status: source and regression test committed; runtime verification pending. CI ignored.
