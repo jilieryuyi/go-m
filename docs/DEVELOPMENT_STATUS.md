@@ -5293,3 +5293,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Revalidated current `main` at `14d6fef59c9c36ea0edae9bc6d1267307d657645`. The reported 384-byte callback reservation and 152/88-byte Group accounting failures are already addressed in this revision; the supplied excerpt matches the pre-fix diagnostics and must not be counted as a current-HEAD regression.
 - P10-3411 remains unverified: the TransformColumns walker case and same-file regression exist, but no local Go test/gofmt run was available. No claims of passing tests.
 - Narrowed the P10-3411 plan statement so it does not imply every concrete iterator in the repository has been exhaustively audited.
+
+
+## 2026-12-26 continuation — P10-3412 Group subtree reservations
+
+- Added missing retained-subtree walker cases for `groupLazyIterator` and `localGroupStreamingIterator`.
+- Lazy Group now contributes its source/materialized snapshot reservation tokens and exposes both its source iterator and grouped-output iterator to recursive traversal. Local streaming Group contributes its retained active/lookahead checkpoint and exposes its child iterator.
+- Added `TestTransferRetainedReservationsTraversesGroupIterators` in the existing reservation lifecycle test file. The regression checks that Group-owned and nested callback reservations migrate to the destination together and release to zero.
+- Commits: `cf38af5c02f67bbfad8e600a27f313956c411249`, `952e377a5ac7bda5542942ae084d58bd8c906c83`.
+- No Go tests, gofmt, race, or vet executed; no pass claimed. CI ignored. P10-3412: 5/7 (71.4%), pending targeted and full-suite execution.
