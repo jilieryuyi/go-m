@@ -850,3 +850,90 @@ func TestStreamFullOuterJoinResumesRightTailAfterPendingProbeCloseRetry(t *testi
 			probeSource.nextCalls, probeSource.closeCalls)
 	}
 }
+
+
+// P10-3501: the final right-tail row is committed before retained snapshot
+// refunds run. A failed refund must not replay that row, and Close must keep
+// retrying the remaining reservation independently.
+func TestStreamJoinRetriesFinalRightTailRefundWithoutRepublishingRow(t *testing.T) {
+	reservationOwner := NewEvaluationContextWithLimits(nil, 1024, 1024)
+	snapshotReservation := newRetainedByteReservation(reservationOwner)
+	if err := snapshotReservation.Reserve(16); err != nil {
+		t.Fatalf("reserve build snapshot: %v", err)
+	}
+	matchReservation := newRetainedByteReservation(reservationOwner)
+	if err := matchReservation.Reserve(16); err != nil {
+		t.Fatalf("reserve match tracking: %v", err)
+	}
+	// Leave accounting for only one of the two refunds. The final-tail cleanup
+	// must release the first reservation and retain the second for retry.
+	if !reservationOwner.releaseBytes(16) {
+		t.Fatal("failed to inject one outstanding reservation refund")
+	}
+
+	buildRow := mustRecord(t,
+		RecordField{Name: "key", Value: NumberFromInt64(21)},
+		RecordField{Name: "payload", Value: TextValue("right-only")},
+	)
+	iterator := &streamJoinIterator{
+		kind: JoinKindRightOuter,
+		initialized: true,
+		leftDone: true,
+		leftColumns: []TableColumn{{Name: "id"}},
+		rightRows: &Table{
+			columns: []TableColumn{{Name: "key"}, {Name: "payload"}},
+			rows: []Value{buildRow},
+		},
+		trackRight: true,
+		rightMatched: []bool{false},
+		materializedRightReservation: snapshotReservation,
+		matchTrackingReservation: matchReservation,
+	}
+	outputCtx := NewEvaluationContext()
+	row, ok, err := iterator.Next(outputCtx)
+	if err != nil || !ok {
+		t.Fatalf("final tail Next=(ok=%t, err=%v), want one unmatched row", ok, err)
+	}
+	if value, found, fieldErr := row.FieldWithContext("key", outputCtx); fieldErr != nil || !found || value.String() != "21" {
+		t.Fatalf("published tail key=(%v, found=%t, err=%v), want 21", value, found, fieldErr)
+	}
+	if iterator.rightTailIndex != 1 || iterator.rightRows != nil {
+		t.Fatalf("final tail commit index=%d rightRows=%p, want committed index 1 and released snapshot", iterator.rightTailIndex, iterator.rightRows)
+	}
+	if iterator.materializedRightReservation != nil || iterator.matchTrackingReservation != matchReservation {
+		t.Fatal("tail cleanup did not independently release snapshot and retain failed match reservation")
+	}
+	if snapshotReservation.Bytes() != 0 || matchReservation.Bytes() != 16 {
+		t.Fatalf("reservation bytes snapshot=%d match=%d, want 0/16", snapshotReservation.Bytes(), matchReservation.Bytes())
+	}
+
+	// The next demand surfaces the retained cleanup failure. It must not
+	// reconstruct or republish the already committed final tail row.
+	if repeated, repeatedOK, repeatedErr := iterator.Next(outputCtx); repeatedOK || repeatedErr == nil {
+		t.Fatalf("post-tail Next=(%v, ok=%t, err=%v), want cleanup error without row", repeated, repeatedOK, repeatedErr)
+	}
+	if iterator.rightTailIndex != 1 || iterator.matchTrackingReservation != matchReservation {
+		t.Fatalf("cleanup failure changed committed tail state: index=%d matchReservation=%p",
+			iterator.rightTailIndex, iterator.matchTrackingReservation)
+	}
+	if outputCtx.BytesConsumed() != 32 {
+		t.Fatalf("published output budget=%d, want retained caller-owned 32 bytes", outputCtx.BytesConsumed())
+	}
+
+	// Repair the deliberately inconsistent owner accounting and retry Close.
+	if err := reservationOwner.consumeBytes(16); err != nil {
+		t.Fatalf("repair match reservation accounting: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close retry=%v, want successful independent refund retry", err)
+	}
+	if iterator.matchTrackingReservation != nil || matchReservation.Bytes() != 0 || reservationOwner.BytesConsumed() != 0 {
+		t.Fatal("successful Close retry left match-tracking reservation charged")
+	}
+	if iterator.rightTailIndex != 1 {
+		t.Fatalf("Close retry rewound final tail index to %d, want 1", iterator.rightTailIndex)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("terminal Close=%v, want idempotent success", err)
+	}
+}
