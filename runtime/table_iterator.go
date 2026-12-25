@@ -1513,6 +1513,15 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 			return Value{}, false, err
 		}
 		keep = it.pendingKeep
+		// Projection and predicates have finished consuming the source row.
+		// Refund its owned reservation before dropping the retryable decision;
+		// if refund fails, keep the row and decision intact for the next call.
+		if it.pendingSourceRowOwned {
+			if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+				return Value{}, false, fmt.Errorf("Table.SelectRows projected source row release: %w", err)
+			}
+			it.pendingSourceRowOwned = false
+		}
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
 		it.pendingKeep = false
@@ -1540,7 +1549,7 @@ func (it *projectFilterTableIterator) fail(err error) error {
 }
 
 func (it *projectFilterTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.workingSet != nil
+	return it.inner != nil || it.workingSet != nil || it.pendingSourceRowOwned
 }
 
 func (it *projectFilterTableIterator) Close() error {
@@ -1573,6 +1582,9 @@ func (it *projectFilterTableIterator) Close() error {
 		}
 	}
 	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	if it.inner == nil {
+		it.pendingSourceRowOwned = false
+	}
 	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, it.workingSetReleaseErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
