@@ -442,7 +442,7 @@ func TestStreamJoinOutputFieldFailureRetriesSameCandidate(t *testing.T) {
 		left: source,
 		leftKeys: []string{"id"},
 		rightKeys: []string{"key"},
-		kind: JoinKindInner,
+		kind: JoinKindFullOuter,
 		initialized: true,
 		rightRows: &Table{
 			columns: []TableColumn{{Name: "key"}},
@@ -450,6 +450,8 @@ func TestStreamJoinOutputFieldFailureRetriesSameCandidate(t *testing.T) {
 		},
 		buckets: map[string][]int{key: {0}},
 		hashable: true,
+		trackRight: true,
+		rightMatched: []bool{false},
 	}
 
 	row, ok, err := iterator.Next(NewEvaluationContext())
@@ -461,6 +463,9 @@ func TestStreamJoinOutputFieldFailureRetriesSameCandidate(t *testing.T) {
 	}
 	if iterator.candidateIndex != 1 {
 		t.Fatalf("candidate cursor=%d, want 1 after publishing row", iterator.candidateIndex)
+	}
+	if len(iterator.rightMatched) != 1 || !iterator.rightMatched[0] {
+		t.Fatalf("right match bitmap after publishing row = %v, want [true]", iterator.rightMatched)
 	}
 	if _, found, err := row.FieldWithContext("payload", NewEvaluationContext()); !found || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("first payload read = (found=%v, err=%v), want transient output-field error", found, err)
@@ -491,6 +496,9 @@ func TestStreamJoinOutputFieldFailureRetriesSameCandidate(t *testing.T) {
 	// the already-emitted row must not be pulled or emitted a second time.
 	if source.nextCalls != 2 {
 		t.Fatalf("left source pulls after EOF=%d, want one row pull plus one EOF poll", source.nextCalls)
+	}
+	if iterator.rightTailIndex != 1 {
+		t.Fatalf("right tail cursor=%d, want 1 after skipping matched build row", iterator.rightTailIndex)
 	}
 	_ = iterator.Close()
 }
