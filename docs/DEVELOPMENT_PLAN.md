@@ -497,3 +497,13 @@
 - [ ] Run the three reported deferred replay/cleanup tests and related transient retry tests.
 - [ ] Diagnose and correct the duplicate nested Close attempt in TestStreamJoinDeferredProbeReplaySurvivesEqualityCloseRetry; then run adjacent Join lifecycle tests, Runtime tests, and full go test ./... -json -timeout=300s. Ignore CI.
 - Status: 3/5 checkpoints complete (60%). Source fix committed; Go tests and gofmt have not been executed in this GitHub-only environment.
+
+
+### P10-3436 — Avoid duplicate nested Equality Close attempts (2026-12-26)
+
+- [x] Trace the cleanup retry boundary in `compareFallbackCandidate`: `valueEqualityState.Next` may already call `finish` and attempt child cleanup; the caller must not immediately call `Close` again when that first attempt leaves nested ownership pending.
+- [x] Add a pending-cleanup guard after `Next` and before the explicit final `Close`. It returns `ErrTableRetainedResourceCleanup` while preserving the equality state and candidate replay decision; the next call owns the retry.
+- [x] Reuse `TestStreamJoinDeferredProbeReplaySurvivesEqualityCloseRetry` in `runtime/table_join_key_extraction_test.go`; no new test file.
+- [ ] Verify first attempt performs exactly one nested Close and the retry performs exactly one additional Close; verify field replay for the next candidate.
+- [ ] Run the three reported regressions, adjacent Join fallback/EOF cleanup tests, Runtime tests, and full `go test ./... -json -timeout=300s`. Go test/gofmt remain unavailable in this GitHub-only environment; ignore CI.
+- Status: 3/5 checkpoints complete (60%); source change committed, runtime verification pending.
