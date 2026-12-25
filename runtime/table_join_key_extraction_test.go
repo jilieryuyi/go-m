@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -324,6 +325,63 @@ func TestStreamJoinPartialCompositeKeyCacheResumesAfterTransientFieldFailure(t *
 		t.Fatal("cache cleanup retained slots or reservation token")
 	}
 }
+
+func TestStreamJoinCompositeKeyCacheDoesNotTransferToCanceledContext(t *testing.T) {
+	left := mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(7)})
+	right := mustRecord(t, RecordField{Name: "other", Value: NumberFromInt64(7)})
+	iterator := &streamJoinIterator{
+		currentLeft: left,
+		leftKeys:    []string{"key"},
+		rightKeys:   []string{"other"},
+	}
+	cacheBytes, err := tableJoinProbeKeyCacheBytes(len(iterator.leftKeys))
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := NewEvaluationContext()
+	reservation := newRetainedByteReservation(owner)
+	if err := reservation.Reserve(cacheBytes); err != nil {
+		t.Fatal(err)
+	}
+	iterator.fallbackLeftKeyValues = make([]Value, len(iterator.leftKeys))
+	iterator.fallbackLeftKeyValueReady = make([]bool, len(iterator.leftKeys))
+	iterator.fallbackLeftKeyValuesReservation = reservation
+
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	canceled := NewEvaluationContextWithContext(host)
+	if _, err := iterator.compareFallbackCandidate(right, canceled); !errors.Is(err, context.Canceled) {
+		t.Fatalf("comparison with canceled context error = %v, want context.Canceled", err)
+	}
+	if reservation.Context() != owner || reservation.Bytes() != cacheBytes {
+		t.Fatal("canceled comparison transferred or changed the retained cache reservation")
+	}
+	if got := owner.BytesConsumed(); got != cacheBytes {
+		t.Fatalf("original owner bytes = %d, want %d", got, cacheBytes)
+	}
+	if got := canceled.BytesConsumed(); got != 0 {
+		t.Fatalf("canceled context consumed %d bytes, want 0", got)
+	}
+	if iterator.pendingEqualityActive || iterator.fallbackLeftKeyValueReady[0] {
+		t.Fatal("canceled comparison advanced equality or cache state")
+	}
+
+	retry := NewEvaluationContext()
+	equal, err := iterator.compareFallbackCandidate(right, retry)
+	if err != nil || !equal {
+		t.Fatalf("healthy retry = (equal=%t, err=%v), want match", equal, err)
+	}
+	if reservation.Context() != retry || owner.BytesConsumed() != 0 {
+		t.Fatal("healthy retry did not transfer cache ownership from the original context")
+	}
+	if err := iterator.clearFallbackLeftKeyValues(); err != nil {
+		t.Fatalf("clear cache: %v", err)
+	}
+	if got := retry.BytesConsumed(); got != 0 {
+		t.Fatalf("retry context bytes after cache cleanup = %d, want 0", got)
+	}
+}
+
 func TestWriteTableValueKeyPreservesByteLengthEncoding(t *testing.T) {
 	rational, err := NumberFromString("1/3")
 	if err != nil { t.Fatal(err) }
