@@ -912,3 +912,14 @@
 - [ ] Re-run the three named tests with `-count=1` against that exact checkout. If root-index still fails, capture the actual iterator root passed to the walker; if the other two still fail, add stage-by-stage balance deltas to their existing test files and attribute each 112-byte difference to a concrete token.
 - [ ] Run adjacent ExpandList/ExpandTable, validator handoff, and TransformColumns lifecycle tests, then full `go test ./... -json -timeout=300s`. Record local results only; ignore CI.
 - Status: 4/7 checkpoints complete (57.1%). Source-level corrections are present on remote main; local execution remains unreconciled and the three runtime outcomes are not marked fixed or passing.
+
+
+### P10-3473 — Traverse reservation ownership through ExpandList/ExpandTable adapters (2026-12-26)
+
+- [x] Audit the complete parent-driven subtree walker against the NestedList iterator chain. The walker handled common single-child operators but had no cases for ExpandList and ExpandTable, even though both retain child cursors and published-row owners.
+- [x] Add explicit traversal through ExpandList's inner cursor and pending source-row owner.
+- [x] Add explicit traversal through ExpandTable's outer/nested cursors and pending source/outer/nested row owners.
+- [x] Add one focused regression in the existing runtime/table_reservation_transfer_lifecycle_test.go covering root-index preservation and child-index transfer through both expansion adapters; no new test file.
+- [ ] Run the new regression, the three supplied regressions, adjacent ExpandList/ExpandTable lifecycle tests, and the full Go suite on the exact updated main checkout.
+- [ ] If NestedList early-Close still loses the 112-byte output charge, instrument publication and Close owner balances in the existing test and identify the exact token; do not change its expected balance.
+- Status: 4/6 checkpoints complete (66.7%). Expansion-adapter traversal and regression are committed; runtime verification is pending. Root-index and TransformColumns discrepancies remain unverified against the user's exact local checkout. CI ignored.
