@@ -3543,3 +3543,11 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - Preserved explicit published-row ownership for internal `nextOwned()` calls, which are released by the consuming parent.
 - This supersedes the earlier P10-3374/P10-3377 assumption that public rows remained iterator-owned until the next call or Close.
 - Source committed; local Go verification pending. CI ignored.
+
+
+## 2026-12-26 — P10-3379 ownership trace checkpoint
+
+- The latest 264-failure run reproduces all three P10-3378 regressions. Two nested expansion paths lose the 112-byte public output charge on EOF/early Close; TransformColumns loses the expected 112-byte source-row remainder after EOF.
+- Current-main source recheck: public validator publication calls Detach(), and retainedByteReservation.Detach() leaves aggregate context bytes charged. The 128-byte two-column schema-index token is a distinct iterator-owned reservation. This rules out Detach() itself as the direct refunding operation, but does not yet identify the later cleanup path responsible for the zero balance.
+- Reviewed the nested expansion iterator paths and their releaseOwnedTableIteratorRow calls. Further source tracing is required before changing production ownership; no speculative edit made.
+- P10-3379 opened at 3/7 (43%). Existing tests will be extended in place; no new test file. Go tests/gofmt remain unexecuted in this GitHub-only editing session. CI ignored.
