@@ -289,9 +289,12 @@ func TestJoinDistinctGroupCloseRetriesRefundAfterContextHandoff(t *testing.T) {
 	// transient schema-index cache. The second Next rebuilds that cache under
 	// receiver, so the origin owns no bytes and receiver owns both the new
 	// root index and the second published row.
-	if rootValidator.indexReservation == nil || rootValidator.indexReservation.Context() != receiver {
-		t.Fatalf("root cursor index owner=%p, want receiving context %p",
-			rootValidator.indexReservation.Context(), receiver)
+	var rootIndexOwner *EvaluationContext
+	if rootValidator.indexReservation != nil {
+		rootIndexOwner = rootValidator.indexReservation.Context()
+	}
+	if rootIndexOwner != receiver {
+		t.Fatalf("root cursor index owner=%p, want receiving context %p", rootIndexOwner, receiver)
 	}
 	if got := origin.BytesConsumed(); got != 0 {
 		t.Fatalf("origin context after handoff=%d, want 0 after owned-row cache release", got)
