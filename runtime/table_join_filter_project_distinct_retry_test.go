@@ -554,6 +554,8 @@ func p10802JoinDistinctReservationOwners(iterator TableRowIterator) string {
 		case *deferredTableIterator:
 			visit(label+".inner", it.inner)
 		case *filterTableIterator:
+			parts = append(parts, fmt.Sprintf("%s{pendingSourceOwned=%t publishedRowOwned=%t callbackCharged=%t}",
+				label, it.pendingSourceRowOwned, it.publishedRowOwned, it.pendingCallbackArgumentCharged))
 			visit(label+".inner", it.inner)
 		case *filterThenProjectDistinctTableIterator:
 			parts = append(parts, fmt.Sprintf("%s{distinct=%d pendingSourceOwned=%t}", label,
