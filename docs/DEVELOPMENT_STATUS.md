@@ -4652,3 +4652,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - `commitRightTailRow` releases snapshot/match/index ownership at the final tail boundary. Refund failures remain represented by reservation owners and `resourceCleanupErr`; `Close` retries cleanup without claiming the output row's detached charge.
 - `Close` drops value references but keeps reservation tokens reachable until all refunds succeed. Reviewed existing grouped tests for cancellation, failed context transfers, output publication, tail cleanup and repeated Close.
 - No concrete defect justified a code change. Focused Go tests/gofmt remain pending; this environment cannot execute Go. CI ignored.
+
+
+### P10-3305 — Join empty probe-cache reservation correction
+
+- Found a concrete ownership gap in `compareFallbackCandidate`: transfer was gated on a ready cached value, but `fallbackLeftKeyValues` and its ready-flag slice are already retained allocations and charged before the first field lookup. If that lookup fails transiently, all flags remain false; a retry using another EvaluationContext reuses the arrays while the reservation remains charged to the old context.
+- Changed the retry boundary to transfer any existing probe-cache reservation whenever the context changes, regardless of slot readiness. Transactional `retainedByteReservation.Transfer` preserves the old owner if the new context cannot accept the charge.
+- Added `TestJoinSemanticFallbackTransfersEmptyProbeCacheOnRetry` to the existing fallback retry matrix file. It exercises an initial transient field-budget failure, a cross-context retry with an empty cache, exact ownership transfer, and final refund.
+- Go tests/gofmt are not executable in this environment; focused runtime verification remains pending. CI ignored.
