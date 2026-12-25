@@ -10,7 +10,7 @@
 Follow-up to repeated compiler report (2026-12-26):
 - The reported expression `it.callbackArgumentReservations` is from a source revision that does not match current `main`.
 - Verified current `main` blob `runtime/table_iterator.go` SHA `a5b8e2d946462a4063b87822a65ceb73c892d660`: `projectDistinctTableIterator` embeds `distinct distinctTableIterator`; the latter owns `callbackArgumentReservations`. Both cleanup-pending and retryability probes already use `it.distinct.callbackArgumentReservations`.
-- Do not add the field to the wrapper: that would duplicate ownership and risk double release. Synchronize the local checkout to the current `main` HEAD (`5172a0b739cc6d5f7ecec769ccd8c106684d8d98`) before rerunning tests. The supplied compile output is not evidence of a current-main defect.
+- Do not add the field to the wrapper: that would duplicate ownership and risk double release. Synchronize the local checkout to the current `main` HEAD (`7f04cd9a1cd49cca1208a4e135a35b4918245d97`; this supersedes the earlier `5172a0b739cc6d5f7ecec769ccd8c106684d8d98` reference) before rerunning tests. The supplied compile output is not evidence of a current-main defect.
 - Verification remains pending because no local Go test execution is available through the repository connection.
 
 ### P10-3368 — Attribute the 384-byte Join→Filter→Project→Distinct terminal leak (2026-12-26)
