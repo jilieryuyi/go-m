@@ -3342,3 +3342,12 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - Go tests/gofmt not run; CI ignored.
 - P10-3330: 4/6 (67%). Whole-project estimate unchanged at 43–53% (central estimate 48%, low confidence).
 
+
+## 2026-12-25 — P10-3331 repeated Join index-admission retries
+
+- Added a multi-context regression in the existing Join reservation test file: two consecutive index-admission failures, transactional build-snapshot ownership transfer across contexts, then a successful third-context RightOuter tail emission.
+- Verified in source assertions: old contexts return to zero; final tail retains only 72-byte output charge. No production changes or new test files.
+- Commit: `6f1e5236658c09dd18e8b38d0bd884f6799340be`.
+- Go tests/gofmt not run; CI ignored.
+- P10-3331: 4/6 (67%). Whole-project estimate unchanged at 43–53% (central estimate 48%, low confidence).
+
