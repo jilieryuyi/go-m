@@ -8268,3 +8268,15 @@
 go test -count=1 -run='^(TestNestedJoinPropagatesNestedTableRowSchema|TestNullableJoinColumnsPreservesLegacyTypeNames|TestStreamJoinOutputFieldFailureRetriesSameCandidate)$' -v -parallel=1 -timeout=1m ./runtime
 go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 ```
+
+
+### P10-3319 — StreamJoin 右侧匹配位图提交与 tail 跳过验证（2026-12-25）
+
+- [x] 复核匹配输出提交顺序：构造/复用 pending output 且确认 consumer context 仍有效后，才推进 candidateIndex、提交 rightMatched 并发布输出。
+- [x] 复核 FullOuter/RightOuter tail：命中位为 true 的 build row 被跳过并推进 rightTailIndex；未命中行才构造 right-only 输出。最终 tail commit 清理 build snapshot 与 match bitmap reservation。
+- [x] 加强既有 `TestStreamJoinOutputFieldFailureRetriesSameCandidate`：切换为 FullOuter 并显式启用 right tracking，断言发布匹配行后 rightMatched 为 true，后续 EOF/tail 遍历跳过该 build row 且 rightTailIndex 正确推进；继续验证 lazy payload 首次失败、重试成功。
+- [x] 与 P10-3318 的 EOF 计数修正配套：一次 probe row Next + 一次 EOF poll，counting iterator 的调用次数为 2；tail 跳过不再次拉取 probe source。
+- [x] 复用既有 `runtime/table_join_stream_test.go`，没有新增测试文件或生产代码改动。
+- [ ] 本地运行 FullOuter output-field retry 专项、Right/FullOuter tail retry 与 reservation cleanup 专项。
+- [ ] 执行 Join runtime 和全仓非 CI Go 测试，检查 gofmt。
+- Status: 5/7 checkpoints complete (71%). 静态状态机复核完成，新增断言覆盖 rightMatched 到 rightTailIndex 的闭环；Go 测试/gofmt 未执行，运行时验证待本地执行。CI 忽略。
