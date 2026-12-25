@@ -60,7 +60,7 @@ func TestJoinDistinctFilterLocalGroupResumesAfterCancellation(t *testing.T) {
 
 	rows := make([]Value, 0, 2)
 	for {
-		row, ok, nextErr := iterator.Next(NewEvaluationContext())
+		row, ok, nextErr := invokeTableIteratorNextOwned(iterator, NewEvaluationContext())
 		if nextErr != nil {
 			t.Fatalf("resumed Next: %v", nextErr)
 		}
@@ -68,10 +68,10 @@ func TestJoinDistinctFilterLocalGroupResumesAfterCancellation(t *testing.T) {
 			break
 		}
 		rows = append(rows, row)
-		// The output is inspected below, but the iterator budget assertion is
-		// about retained pipeline state. Release each parent-owned row now.
+		// The output is inspected below, but this regression measures retained
+		// pipeline state. Release each owned output row before requesting the next.
 		if releaseErr := releaseOwnedTableIteratorRow(iterator); releaseErr != nil {
-			t.Fatalf("release final owned group row: %v", releaseErr)
+			t.Fatalf("release resumed owned group row: %v", releaseErr)
 		}
 	}
 	if predicateCalls != 2 {
@@ -197,6 +197,9 @@ func TestJoinDistinctFilterLocalGroupBudgetTransferFailureIsRetryable(t *testing
 			break
 		}
 		rows = append(rows, row)
+		if releaseErr := releaseOwnedTableIteratorRow(iterator); releaseErr != nil {
+			t.Fatalf("release final owned group row: %v", releaseErr)
+		}
 	}
 	if predicateCalls != 2 {
 		t.Fatalf("predicate calls after retry=%d, want 2 distinct rows", predicateCalls)
