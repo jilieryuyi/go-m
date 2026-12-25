@@ -1,3 +1,12 @@
+## 2026-12-25 continuation — current main recheck and plan baseline correction
+
+- Re-read `refs/heads/main`: current HEAD is `e59ceb9ecc958f669004951452c196ec4dfb2978`.
+- Re-read `runtime/table_join_stream_test.go`: import block contains `errors`, `fmt`, `strings`, and `testing`; there is no `context` import. Its blob remains `a5f34f298bbb5bf208f7b950a50e9a36cc477951`.
+- Re-read `runtime/table_join_stream.go`: StreamJoin still retains retryable ownership for build snapshot, index, match tracking, probe-key cache, output reservation, and nested equality cleanup. EOF and final right-tail commit have explicit release boundaries; `Close` preserves owners whose refunds fail.
+- Corrected the development-plan P10-3337 baseline: its previous HEAD references were stale. The current remote source does not reproduce the reported unused-import compiler error.
+- No speculative runtime change was made. Local HEAD/origin/main/worktree state and fresh non-CI Go test output are still required to close P10-3337 and verify the accumulated Join lifecycle tests.
+- No Go tests or gofmt were run in this environment. CI results ignored.
+
 ## 2026-12-25 continuation — main HEAD recheck after repeated StreamJoin compile report
 
 - Re-read `main` ref: HEAD is `2e495c58a133b59a6786158ee9867d14a77ef1de`; latest commit only adds this diagnostic note to `docs/DEVELOPMENT_STATUS.md`.
