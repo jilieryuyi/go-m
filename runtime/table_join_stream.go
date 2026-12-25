@@ -395,6 +395,17 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 					it.fallbackLeftKeyValueReady[keyIndex] = true
 				}
 			}
+			// Capture candidate-replay semantics before equality consumes or
+			// closes the lazy value. List equality may exhaust/mutate its lazy
+			// cursor, making post-comparison inspection incorrectly classify the
+			// now-materialized value as reusable across candidates.
+			if !it.pendingEqualityReplayKeySet {
+				it.pendingEqualityReplayProbeKey = keyIndex >= 0 &&
+					keyIndex < len(it.fallbackLeftKeyValueReady) &&
+					it.fallbackLeftKeyValueReady[keyIndex] &&
+					joinProbeKeyRequiresCandidateReplay(leftValue)
+				it.pendingEqualityReplayKeySet = true
+			}
 			restoreRight := context.deferPostCancellationForCallback()
 			rightValue, rightFound, err := right.FieldWithContext(it.rightKeys[keyIndex], context)
 			restoreRight()
@@ -421,13 +432,6 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 		// may release/mutate nested lazy-list state, but that must not turn a
 		// candidate-local deferred probe key into a reusable immutable snapshot.
 		// Persist the decision across a failed/pending Close retry as well.
-		if !it.pendingEqualityReplayKeySet {
-			it.pendingEqualityReplayProbeKey = keyIndex >= 0 &&
-				keyIndex < len(it.fallbackLeftKeyValueReady) &&
-				it.fallbackLeftKeyValueReady[keyIndex] &&
-				joinProbeKeyRequiresCandidateReplay(it.fallbackLeftKeyValues[keyIndex])
-			it.pendingEqualityReplayKeySet = true
-		}
 		// A completed structural comparison can still own nested iterator
 		// cursors and their retained reservations. Close before dropping the
 		// state; otherwise a successful comparison silently abandons those
