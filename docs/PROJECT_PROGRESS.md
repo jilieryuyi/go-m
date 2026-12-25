@@ -3282,3 +3282,13 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - Go tests/gofmt remain unrun; CI ignored.
 - P10-3324: 4/6 (67%). Whole-project estimate unchanged at 43–53% (central estimate 48%, low confidence).
 
+
+## 2026-12-25 — P10-3325 multi-reservation final-tail refund retry
+
+- Added one failure-injection regression covering all four independently owned Join reservations at the final RightOuter tail boundary: build snapshot, match tracking, probe index, and probe key cache.
+- The regression checks that simultaneous refund failures preserve every owner, while data references are dropped; after repairing the original ledgers, one Close retry refunds all four exactly once.
+- Reused the existing RightOuter tail retry test file. No production change or new test file.
+- Commit: `86ae681cb52ef8978f4676a0b8244aa684bdcb5b`.
+- Go tests/gofmt remain unrun; CI ignored.
+- P10-3325: 4/6 (67%). Whole-project estimate unchanged at 43–53% (central estimate 48%, low confidence).
+
