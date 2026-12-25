@@ -542,15 +542,10 @@ func (it *validatingTableIterator) nextOwned(context *EvaluationContext) (Value,
 }
 
 func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) (Value, bool, error) {
-	// A public Next result remains charged only while it is the iterator's
-	// current row. Release it before advancing, including before cancellation
-	// checks, so EOF and retryable next attempts cannot strand the prior row.
-	if it.returnedRowReservation != nil {
-		if err := it.returnedRowReservation.Release(); err != nil {
-			return Value{}, false, fmt.Errorf("previous returned table row reservation release: %w", err)
-		}
-		it.returnedRowReservation = nil
-	}
+	// Public Next transfers the normalized row and its retained charge to
+	// the caller. That charge is no longer iterator-owned: a later Next or
+	// Close must not refund memory that has already escaped this boundary.
+	// returnedRowReservation remains reserved for legacy diagnostics only.
 	if it.publishedRowReservation != nil {
 		return Value{}, false, fmt.Errorf("previous owned table row reservation was not released")
 	}
@@ -729,7 +724,9 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 		if owned {
 			it.publishedRowReservation = it.pendingRowReservation
 		} else {
-			it.returnedRowReservation = it.pendingRowReservation
+			// The public caller now owns the emitted row. Detach its charge
+			// from iterator cleanup so EOF/Close cannot refund caller memory.
+			it.pendingRowReservation.Detach()
 		}
 		it.pendingRowReservation = nil
 	}
@@ -895,6 +892,9 @@ func (it *validatingTableIterator) Close() error {
 			it.pendingRowReservation = nil
 		}
 	}
+	// Publicly returned row charges are detached at publication and are not
+	// owned by Close. Keep this nil guard for compatibility with any retained
+	// diagnostic state created by older wrapper paths.
 	if it.returnedRowReservation != nil {
 		if err := it.returnedRowReservation.Release(); err != nil {
 			it.pendingRowReleaseErr = errors.Join(it.pendingRowReleaseErr, fmt.Errorf("Table iterator returned row release: %w", err))
