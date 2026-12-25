@@ -756,7 +756,7 @@ func TestReleaseTableIteratorCallbackReservationsRetainsOnlyFailedTokens(t *test
 			t.Fatalf("reserve callback tuple %d: %v", i, err)
 		}
 	}
-	reservations := append([]*retainedByteReservation(nil), tokens...)
+	reservations := []*retainedByteReservation{tokens[0], nil, tokens[1], tokens[2], nil, tokens[3]}
 
 	// Make only the second and fourth owners' ledgers insufficient. Cleanup
 	// must commit the first and third refunds while compacting both failed
@@ -787,7 +787,7 @@ func TestReleaseTableIteratorCallbackReservationsRetainsOnlyFailedTokens(t *test
 		}
 	}
 	backing := reservations[:cap(reservations)]
-	if backing[2] != nil || backing[3] != nil {
+	if backing[2] != nil || backing[3] != nil || backing[4] != nil || backing[5] != nil {
 		t.Fatal("released callback tokens remain in the reservation slice backing array")
 	}
 
@@ -801,6 +801,9 @@ func TestReleaseTableIteratorCallbackReservationsRetainsOnlyFailedTokens(t *test
 	}
 	if len(reservations) != 0 {
 		t.Fatalf("callback cleanup retained %d tokens after successful retry", len(reservations))
+	}
+	if err := releaseTableIteratorCallbackReservations(&reservations); err != nil {
+		t.Fatalf("repeated empty callback cleanup=%v, want idempotent success", err)
 	}
 	for i, context := range contexts {
 		if context.BytesConsumed() != 0 || tokens[i].Bytes() != 0 {
