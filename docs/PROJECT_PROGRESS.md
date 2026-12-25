@@ -3116,3 +3116,10 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - [x] M 标准库 Expand 返回 lazy table，测试先显式 Materialize 再读取 RowCount/rows，避免将尚未消费的 lazy table 误判为零行。
 - [x] Distinct 组合测试改用 `Text()` 比较文本 payload，避免 `Value.String()` 的带引号格式与裸文本期望不匹配。
 - [ ] targeted tests、语义矩阵、runtime 回归与 gofmt 待 Go 环境执行。本轮仅调整既有测试文件，无生产逻辑修改；CI 忽略。
+
+
+### P10-3305 Join canceled-context probe cache ownership（2026-12-25）
+
+- [x] 修正 `compareFallbackCandidate` 的取消检查顺序：已取消 context 在 probe-cache reservation 转移前直接返回，不再改变预算 owner。
+- [x] 复用既有 `table_join_fallback_retry_matrix_test.go` 增加取消场景回归，检查 reservation owner、双方预算、equality checkpoint 与最终退款。
+- [ ] Go 专项、相邻 retry/cancellation 测试、runtime 回归和 gofmt 待执行；本轮代码/测试已提交，运行时验收未完成。CI 忽略。
