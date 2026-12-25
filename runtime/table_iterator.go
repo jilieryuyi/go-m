@@ -192,16 +192,11 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 	visit = func(current TableRowIterator) {
 		switch it := current.(type) {
 		case *validatingTableIterator:
-			// The iterator passed to this helper is the public/root validator:
-			// its schema index remains local until that validator closes. A
-			// nested validator is part of the retained child checkpoint and
-			// must move with the parent when the child is resumed elsewhere.
-			// This distinction prevents nested Join source indexes from being
-			// stranded in an abandoned context without migrating the caller's
-			// still-live outer schema cache.
-			if current != iterator {
-				add(it.indexReservation)
-			}
+			// Every validator schema index is retained iterator state. The
+			// root validator is resumed under the new context just like nested
+			// validators, so keeping its index in the old context would strand
+			// budget there after a successful cross-context handoff.
+			add(it.indexReservation)
 			add(it.pendingRowReservation)
 			add(it.publishedRowReservation)
 			visit(it.inner)
@@ -834,6 +829,15 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 		it.pendingRowReleaseErr = nil
 	}
 
+	// A public row is borrowed from the iterator until its next advance or
+	// Close. Refund its charge before moving the iterator to another context;
+	// a failed refund keeps the token attached for an exact retry.
+	if it.returnedRowReservation != nil {
+		if err := it.returnedRowReservation.Release(); err != nil {
+			return Value{}, false, fmt.Errorf("Table iterator returned row release: %w", err)
+		}
+		it.returnedRowReservation = nil
+	}
 	// The caller may be retrying a parent-held child row. In that case the
 	// child Join/validator is not entered again, so migrate this validator's
 	// schema/row tokens and the complete live child ownership chain together.
@@ -1000,9 +1004,10 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 		if owned {
 			it.publishedRowReservation = it.pendingRowReservation
 		} else {
-			// The public caller now owns the emitted row. Detach its charge
-			// from iterator cleanup so EOF/Close cannot refund caller memory.
-			it.pendingRowReservation.Detach()
+			// Public rows are borrowed until the next Next or Close. Retain
+			// the token so advancing can refund it and a context handoff can
+			// release the previous row before transferring iterator state.
+			it.returnedRowReservation = it.pendingRowReservation
 		}
 		it.pendingRowReservation = nil
 	}
