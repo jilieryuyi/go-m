@@ -10132,47 +10132,98 @@ func TestDistinctIteratorReportsPendingEqualityCleanupOwnership(t *testing.T) {
 }
 
 func TestFilterIteratorRetainsValidatingChildWithPendingReservationCleanup(t *testing.T) {
-	context := NewEvaluationContextWithLimits(nil, 10, 1024)
-	reservation := newRetainedByteReservation(context)
-	if err := reservation.Reserve(64); err != nil {
-		t.Fatal(err)
+	builders := []struct {
+		name  string
+		build func(TableRowIterator) TableRowIterator
+		markOwned func(TableRowIterator)
+		ownsMarkers func(TableRowIterator) bool
+	}{
+		{
+			name: "ordinary-filter",
+			build: func(child TableRowIterator) TableRowIterator {
+				return &filterTableIterator{inner: child}
+			},
+			markOwned: func(iterator TableRowIterator) {
+				filter := iterator.(*filterTableIterator)
+				filter.pendingSourceRowOwned = true
+				filter.publishedRowOwned = true
+			},
+			ownsMarkers: func(iterator TableRowIterator) bool {
+				filter := iterator.(*filterTableIterator)
+				return filter.pendingSourceRowOwned && filter.publishedRowOwned
+			},
+		},
+		{
+			name: "fused-filter",
+			build: func(child TableRowIterator) TableRowIterator {
+				return &fusedFilterTableIterator{inner: child}
+			},
+			markOwned: func(iterator TableRowIterator) {
+				filter := iterator.(*fusedFilterTableIterator)
+				filter.pendingSourceRowOwned = true
+				filter.publishedRowOwned = true
+			},
+			ownsMarkers: func(iterator TableRowIterator) bool {
+				filter := iterator.(*fusedFilterTableIterator)
+				return filter.pendingSourceRowOwned && filter.publishedRowOwned
+			},
+		},
 	}
-	child := &validatingTableIterator{
-		inner:                 &sliceTableIterator{},
-		pendingRow:            mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(95)}),
-		hasPendingRow:         true,
-		pendingRowNormalized:  true,
-		pendingRowReservation: reservation,
-	}
-	parent := &filterTableIterator{inner: child}
 
-	// Simulate an accounting inconsistency so the child's local reservation
-	// cannot be released on the first Close attempt. Its upstream iterator
-	// itself closes successfully, leaving only local cleanup pending.
-	if !context.releaseBytes(64) {
-		t.Fatal("test setup could not invalidate aggregate byte balance")
-	}
-	if err := parent.Close(); err == nil {
-		t.Fatal("parent Close unexpectedly succeeded with pending child reservation")
-	}
-	if parent.inner != child {
-		t.Fatal("parent detached validating child with a pending local reservation")
-	}
-	if child.inner != nil || child.pendingRowReservation != reservation {
-		t.Fatal("expected child iterator closed while retaining its failed reservation")
-	}
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			context := NewEvaluationContextWithLimits(nil, 10, 1024)
+			reservation := newRetainedByteReservation(context)
+			if err := reservation.Reserve(64); err != nil {
+				t.Fatal(err)
+			}
+			child := &validatingTableIterator{
+				inner:                 &sliceTableIterator{},
+				pendingRow:            mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(95)}),
+				hasPendingRow:         true,
+				pendingRowNormalized:  true,
+				pendingRowReservation: reservation,
+			}
+			parent := builder.build(child)
+			builder.markOwned(parent)
 
-	if err := context.consumeBytes(64); err != nil {
-		t.Fatalf("restore aggregate byte balance: %v", err)
-	}
-	if err := parent.Close(); err != nil {
-		t.Fatalf("parent Close retry: %v", err)
-	}
-	if parent.inner != nil || child.pendingRowReservation != nil || reservation.Bytes() != 0 {
-		t.Fatal("successful parent Close retry did not release child reservation")
-	}
-	if got := context.BytesConsumed(); got != 0 {
-		t.Fatalf("bytes after cleanup retry=%d, want 0", got)
+			// Simulate an accounting inconsistency so the child's local
+			// reservation cannot be released on the first Close attempt.
+			if !context.releaseBytes(64) {
+				t.Fatal("test setup could not invalidate aggregate byte balance")
+			}
+			if err := parent.Close(); err == nil {
+				t.Fatal("parent Close unexpectedly succeeded with pending child reservation")
+			}
+			if parent.(tableIteratorCleanupState).tableIteratorCleanupPending() != true {
+				t.Fatal("parent stopped reporting cleanup while child reservation remained pending")
+			}
+			if parentInner := child; parentInner.inner != nil || child.pendingRowReservation != reservation {
+				t.Fatal("expected child iterator closed while retaining its failed reservation")
+			}
+			if !builder.ownsMarkers(parent) {
+				t.Fatal("parent cleared owned-row markers while child cleanup was still pending")
+			}
+
+			if err := context.consumeBytes(64); err != nil {
+				t.Fatalf("restore aggregate byte balance: %v", err)
+			}
+			if err := parent.Close(); err != nil {
+				t.Fatalf("parent Close retry: %v", err)
+			}
+			if parent.(tableIteratorCleanupState).tableIteratorCleanupPending() {
+				t.Fatal("parent still reports cleanup after successful child retry")
+			}
+			if child.pendingRowReservation != nil || reservation.Bytes() != 0 {
+				t.Fatal("successful parent Close retry retained child reservation")
+			}
+			if builder.ownsMarkers(parent) {
+				t.Fatal("parent retained owned-row markers after child cleanup completed")
+			}
+			if got := context.BytesConsumed(); got != 0 {
+				t.Fatalf("bytes after cleanup retry=%d, want 0", got)
+			}
+		})
 	}
 }
 
