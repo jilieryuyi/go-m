@@ -1428,3 +1428,14 @@
 - [ ] 本地执行新增诊断测试与现有 13-wrapper traversal 测试，确认 stable error 身份和两种 cleanup 状态透传均正确。
 - [ ] 执行 probe EOF 重试、FullOuter right-tail、Runtime 全量及全仓 Go 测试；忽略 CI。
 - 状态：3/5（60%）。代码与回归测试已提交 main；Go 测试/gofmt 尚未执行。
+
+#### P10-3518 — Reconcile reported condition-wrapper EOF retry failures with current main (2026-12-26)
+
+- [x] Re-read current-main `hasTableIteratorCloseAttempted`: its `conditionTableIterator` branch recursively checks `inner`.
+- [x] Re-read current-main `tableIteratorHasRetryableNextError`: its `conditionTableIterator` branch also recursively checks `inner`.
+- [x] Re-read the current wrapper traversal regression: the condition case wraps a StreamJoin with `leftDone=true` and non-nil `pendingChildErr`, and asserts both helpers; the current-main implementation satisfies those conditions by inspection.
+- [x] Re-read StreamJoin's retry predicates: pending EOF Close is retryable while Join is open and `leftDone && pendingChildErr != nil`; subsequent Next retries the child Close before right-tail work.
+- [x] Classify the supplied condition subtest and EOF retry failures as inconsistent with the checked-in current-main helper branches; do not make another speculative code change.
+- [ ] Synchronize the local checkout to the exact current-main commit containing P10-3515/P10-3516, verify `git rev-parse HEAD`, then rerun the three supplied failing tests.
+- [ ] If the failures reproduce on that exact HEAD, capture the complete wrapper chain and per-layer state before changing runtime behavior; then run Runtime and full Go tests. Ignore CI.
+- Status: 5/7 checkpoints complete (71.4%). Static source reconciliation only; no Go tests or gofmt executed in this workspace.
