@@ -8886,3 +8886,13 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] 获取最新 main 上三个回归用例的 `ownersBefore...` 与 token before→after，确认 384 bytes 的真实 owner。
 - [ ] 若 validator index token 在 Close 后仍有余额，沿其释放错误/重复Close路径修复并补回归。
 - Status: 3/5 checkpoints complete (60%).
+
+### P10-3374 — Own public iterator row reservations through their lifetime (2026-12-26)
+
+- [x] 根据失败快照确认所有已捕获 token 均已归零，而 EvaluationContext 仍残留 384 bytes。
+- [x] 定位 validating iterator 普通 `Next()` 发布路径：此前对 normalized row reservation 调用 `Detach()`，丢失可退款 owner。
+- [x] 增加 `returnedRowReservation`，普通 `Next()` 的行预算由 iterator 持有，直到下一次 Next 或 Close；owned child row 仍使用原有 published reservation 协议。
+- [x] 将 returned-row token 纳入 retryable state / cleanup-pending 判断，并在 Close 中可重试释放。
+- [ ] 在最新 main 上运行三个 EOF/Close 回归用例，确认 384 bytes 归零且 Close 错误缓存语义不变。
+- [ ] 运行相关 runtime 测试与全量 go test（忽略 CI），修复可能的兼容问题。
+- Status: 4/6 checkpoints complete (67%); source fix committed, test execution not yet verified.
