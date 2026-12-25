@@ -280,6 +280,23 @@ func (it *streamJoinIterator) resetPendingEquality() {
 	it.pendingEqualityCursorResult = false
 }
 
+// joinProbeKeyRequiresCandidateReplay reports whether comparing this value
+// can invoke a deferred producer that must be replayed for each build candidate.
+// Materialized scalar/composite values are stable snapshots and remain cached
+// for the lifetime of the current probe row.
+func joinProbeKeyRequiresCandidateReplay(value Value) bool {
+	switch value.kind {
+	case KindList:
+		return value.lazyList != nil || value.listRange != nil ||
+			value.listView != nil || value.listConcat != nil ||
+			value.listZip != nil || value.listGenerator != nil
+	case KindRecord:
+		return value.lazyFields != nil
+	default:
+		return false
+	}
+}
+
 // compareFallbackCandidate compares one composite-key candidate while
 // retaining the structural equality cursor across transient failures.
 
@@ -396,14 +413,13 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 		equal := it.pendingEqualityCursorResult
 		it.pendingEqualityCursorComplete = false
 		it.pendingEqualityCursorResult = false
-		// A probe key may contain a lazy List/Record value whose producer is
-		// intentionally evaluated independently for each build candidate.
-		// Keep the value only while this candidate's equality cursor is
-		// suspended; once the comparison commits, force the next candidate
-		// to obtain a fresh value from the probe row. A transient comparison
-		// error returns above and therefore retains the exact value/cursor.
+		// Reuse ordinary immutable probe-key values across build candidates.
+		// Deferred List/Record values are different: their producers are
+		// intentionally evaluated independently for each candidate, so retain
+		// them only while this candidate's equality cursor is suspended.
 		keyIndex := it.pendingEqualityKeyIndex
-		if keyIndex >= 0 && keyIndex < len(it.fallbackLeftKeyValueReady) {
+		if keyIndex >= 0 && keyIndex < len(it.fallbackLeftKeyValueReady) &&
+			joinProbeKeyRequiresCandidateReplay(leftValue) {
 			it.fallbackLeftKeyValues[keyIndex] = Value{}
 			it.fallbackLeftKeyValueReady[keyIndex] = false
 		}
