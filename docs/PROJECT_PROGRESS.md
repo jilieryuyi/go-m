@@ -3583,3 +3583,11 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - Follow-up: resolve the earlier 384-byte EOF/Close diagnostics while preserving the established retained-callback contract.
 
 P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e4175294`). Both fused call sites now retain callback tuple charges; local validation remains pending.
+
+
+## 2026-12-26 — P10-3401 reported fmt compile error reconciled
+
+- Fetched `runtime/table_pipeline_fusion_distinct_fallback_growth_retry_test.go` directly from current `main`; its import block already contains `"fmt"`, and the reported `fmt.Sprintf` diagnostic is therefore absent from the current remote source.
+- No duplicate import or unrelated code edit made. Treat the supplied compile error as a stale local checkout/test snapshot until reproduced against the exact current-main commit.
+- Next: synchronize local worktree and rerun the reported test/build; continue P10-3400 Join tail-owner and fused projection budget verification. P10-3399 owner diagnostics remain pending execution.
+- No local Go tests or gofmt run in this GitHub editing session. CI ignored; no test pass claimed.
