@@ -935,7 +935,7 @@
 - [ ] Apply the smallest production fix only after the retry-state snapshot identifies the broken transition; preserve independent leaf Close and refund retries and the exact 112-byte assertion.
 - [ ] Separately recover the complete `TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches` failure line (the supplied excerpt truncates the expected balance after `retry context retains 368 bytes, want`) and compare it with the current TransformColumns staging/publication token path before editing production code.
 - [ ] Run both focused regressions, adjacent Join/Distinct/Group and TransformColumns lifecycle tests, then local `go test ./... -json -timeout=300s`. Ignore CI.
-- Status: 4/7 checkpoints complete (57.1%). The 112-byte owner is now identified as the Join probe child's published-row token and retry-state diagnostics are committed (`66745e0`); the exact failed state transition and TransformColumns balance remain to be established by a complete local test output.
+- Status: 6/10 checkpoints complete (60%). The 112-byte owner is identified as the Join probe child's published-row token; retry-state diagnostics for Join and TransformColumns are committed (`66745e0`, `83cf040`). The exact failed state transition and TransformColumns balance remain to be established by a complete local test output.
 
 
 #### P10-3474 investigation update — 2026-12-26
