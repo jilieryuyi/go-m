@@ -703,3 +703,12 @@
 - [ ] Run the three targeted grouped Close regressions on current `main` and inspect the new chain-state snapshot. No Go runtime is available in this GitHub-only execution, so no test result is inferred.
 - [ ] Use the first layer that reports a missing child/token while owner bytes remain to implement the minimal production fix; then run adjacent and full Go tests.
 - Status: 2/4 checkpoints complete (50%). No production behavior changed; CI remains ignored.
+
+
+### P10-3456 — Trace nested equality-state reservation owners (2026-12-26)
+
+- [x] Correlate the unchanged 736/856-byte failures with an ownership path omitted by the prior diagnostic: Join/Group/Distinct each retain nested `valueEqualityState` objects.
+- [x] Extend the existing snapshot to include equality-frame reservations, nested table iterators held by each equality frame, and Distinct callback-argument reservations.
+- [ ] Run the three targeted regressions on this commit and capture the complete owner snapshot. The supplied test summary does not include the diagnostic log lines, so it does not establish which token remains charged.
+- [ ] Apply the minimal production fix only after the snapshot identifies the owning equality frame or child cursor; then run adjacent and full Go tests.
+- Status: 2/4 checkpoints complete (50%). This is diagnostic-only; no production cleanup behavior changed and CI results remain ignored.
