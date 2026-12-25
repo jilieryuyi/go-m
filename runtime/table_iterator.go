@@ -1185,6 +1185,12 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 			return Value{}, false, err
 		}
 		keep = it.pendingKeep
+		if it.pendingSourceRowOwned {
+			if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+				return Value{}, false, fmt.Errorf("Table.SelectRows source row release: %w", err)
+			}
+			it.pendingSourceRowOwned = false
+		}
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
 		it.predicateCursor = 0
@@ -1241,6 +1247,7 @@ type projectFilterTableIterator struct {
 
 	pendingRow              Value
 	hasPendingRow           bool
+	pendingSourceRowOwned   bool
 	pendingProjected        Value
 	hasPendingProjected     bool
 	pendingProjectionFields []RecordField
@@ -1304,7 +1311,7 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 	}
 	for {
 		if !it.hasPendingRow {
-			row, ok, err := invokeTableIteratorNext(it.inner, context)
+			row, ok, err := invokeTableIteratorNextOwned(it.inner, context)
 			if err != nil {
 				if isTransientEvaluationError(err) {
 					return Value{}, false, err
@@ -1316,6 +1323,7 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 			}
 			it.pendingRow = row
 			it.hasPendingRow = true
+			_, it.pendingSourceRowOwned = it.inner.(ownedTableIterator)
 			it.hasPendingProjected = false
 			it.predicateCursor = 0
 			if it.stats != nil {
