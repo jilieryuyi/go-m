@@ -532,7 +532,9 @@ func TestStreamJoinDeferredProbeReplaySurvivesEqualityCloseRetry(t *testing.T) {
 		Name: "key",
 		Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 			fieldCalls++
-			return ListValue(TableValue(leftTable)), nil
+			return lazyListValue([]*Thunk{NewThunk(func(*EvaluationContext) (Value, error) {
+				return TableValue(leftTable), nil
+			})}), nil
 		}),
 	}})
 	candidate := mustRecord(t, RecordField{
