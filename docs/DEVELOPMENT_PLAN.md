@@ -815,7 +815,7 @@
 ### P10-3466 — Reconcile the latest grouped Close suite failure with live owner diagnostics (2026-12-26)
 
 - [x] Record the latest supplied local suite result: `go test ./... -json -timeout=300s` failed with 260 test failures; the retained failure excerpt includes `TestJoinDistinctGroupClosePropagatesLeafErrorAndRefundsBudget`.
-- [x] Verify that current `main` contains the expanded grouped reservation snapshot and ledger assertion (test commit `3150ed3` or later), plus the iterator diagnostic-coverage audit; the latest observed `main` commit is `288cc30`.
+- [x] Verify that current `main` contains the expanded grouped reservation snapshot and ledger assertion (test commit `3150ed3` or later), plus the iterator diagnostic-coverage audit; the latest source commit before this plan-only update was `288cc30`.
 - [ ] Re-run the three focused Join → Distinct → Group Close tests locally against the current `main`; capture the complete fatal assertion, especially `before-Close ledger`, token owner matches, and remaining post-Close owners.
 - [ ] Compare the live reachable-token sum with `owner.BytesConsumed()` and identify the exact missing or failed-release owner before changing production code.
 - [ ] Apply the minimal ownership fix only after attribution; run the focused cleanup regressions and local `go test ./...`. Ignore CI.
