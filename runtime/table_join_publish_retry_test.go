@@ -6,8 +6,9 @@ import (
 	"testing"
 )
 
-func TestStreamJoinRetainsConstructedOutputAcrossPrePublishCancellation(t *testing.T) {
+func TestStreamJoinDoesNotForceLazyOutputFieldsBeforePublication(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	payloadCalls := 0
 	leftRow := lazyRecordValue([]LazyRecordField{
 		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
@@ -38,41 +39,26 @@ func TestStreamJoinRetainsConstructedOutputAcrossPrePublishCancellation(t *testi
 		leftColumns: []TableColumn{{Name: "id"}, {Name: "payload"}},
 	}
 
-	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
-		t.Fatalf("first Next = (ok=%t, err=%v), want cancellation before publication", ok, err)
+	row, ok, err := iterator.Next(NewEvaluationContextWithContext(host))
+	if err != nil || !ok {
+		t.Fatalf("Next = (ok=%t, err=%v), want joined row without forcing lazy payload", ok, err)
 	}
-	if payloadCalls != 1 {
-		t.Fatalf("payload thunk calls after canceled publication = %d, want 1", payloadCalls)
+	if payloadCalls != 0 {
+		t.Fatalf("payload thunk calls before publication = %d, want 0", payloadCalls)
 	}
-	if !iterator.hasPendingOutput {
-		t.Fatal("completed join output was not retained for retry")
-	}
-	if iterator.candidateIndex != 0 || iterator.matched {
-		t.Fatalf("join match state committed before publication: candidateIndex=%d matched=%t", iterator.candidateIndex, iterator.matched)
+	if iterator.hasPendingOutput || iterator.candidateIndex != 1 || !iterator.matched {
+		t.Fatalf("join publication state: pending=%t candidateIndex=%d matched=%t, want false/1/true",
+			iterator.hasPendingOutput, iterator.candidateIndex, iterator.matched)
 	}
 
-	row, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok {
-		t.Fatalf("healthy retry = (ok=%t, err=%v), want retained joined row", ok, err)
-	}
-	id, found, err := row.FieldWithContext("id", NewEvaluationContext())
-	if err != nil || !found || id.String() != "7" {
-		t.Fatalf("joined id = (%v, found=%t, err=%v), want 7", id, found, err)
-	}
 	payload, found, err := row.FieldWithContext("payload", NewEvaluationContext())
 	if err != nil || !found || payload.String() != `"payload"` {
 		t.Fatalf("joined payload = (%v, found=%t, err=%v), want payload", payload, found, err)
 	}
 	if payloadCalls != 1 {
-		t.Fatalf("payload thunk calls after retry = %d, want exactly 1", payloadCalls)
+		t.Fatalf("payload thunk calls after field access = %d, want exactly 1", payloadCalls)
 	}
-	if iterator.candidateIndex != 1 || !iterator.matched {
-		t.Fatalf("join match state after retry: candidateIndex=%d matched=%t, want 1/true", iterator.candidateIndex, iterator.matched)
-	}
-	if iterator.hasPendingOutput {
-		t.Fatal("successful publication retained pending output")
-	}
-	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
-		t.Fatalf("final Next = (ok=%t, err=%v), want EOF", ok, err)
+	if host.Err() != context.Canceled {
+		t.Fatalf("payload callback host context error = %v, want cancellation after row publication", host.Err())
 	}
 }
