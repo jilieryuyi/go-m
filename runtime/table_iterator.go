@@ -430,12 +430,16 @@ func tableIteratorClosedNextResult(context *EvaluationContext, closed bool, term
 	if !closed {
 		return nil, false
 	}
+	// A Close attempt publishes the diagnostic snapshot for that attempt.
+	// Recompute only when no snapshot exists: cleanup owners may have changed
+	// since the last Close, but closed Next is diagnostic replay, not a new
+	// cleanup attempt. Explicit Close refreshes or clears this cache.
+	if cached != nil && *cached != nil {
+		return *cached, true
+	}
 	result := aggregateTableIteratorClosedResult(terminalErr, closeErr, pendingErr, localErr)
 	if result != nil {
 		return cacheTableIteratorResult(cached, result), true
-	}
-	if cached != nil {
-		*cached = nil
 	}
 	if context != nil {
 		return context.HostContext().Err(), true
