@@ -1118,6 +1118,14 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 		// failed attempt for the caller; the next Next or explicit Close owns
 		// the retry. Retrying here would hide a transient failure when the
 		// second Close succeeds in the same call.
+		// A probe EOF Close failure is attempt-local while the child still
+		// reports pending cleanup. Do not let the generic terminal-error path
+		// call Close again in this same Next and hide a transient first failure.
+		// The explicit ownership marker is authoritative even if the error was
+		// wrapped/aggregated by an intermediate iterator layer.
+		if it.leftDone && it.pendingChildErr != nil {
+			return
+		}
 		var cleanupErr joinCleanupOnlyError
 		if errors.As(resultErr, &cleanupErr) {
 			return
