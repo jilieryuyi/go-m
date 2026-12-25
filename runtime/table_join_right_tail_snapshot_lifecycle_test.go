@@ -324,3 +324,64 @@ func TestStreamJoinRetriesAllFinalTailReservationRefundsIndependently(t *testing
 		t.Fatal("reservation retries refunded output already transferred to caller")
 	}
 }
+
+
+func TestStreamJoinTransfersIndependentReservationOwnersAndRetriesPartialHandoff(t *testing.T) {
+	buildOwner := NewEvaluationContextWithLimits(nil, 1024, 1024)
+	indexOwner := NewEvaluationContextWithLimits(nil, 1024, 1024)
+	matchOwner := NewEvaluationContextWithLimits(nil, 1024, 1024)
+	buildReservation := newRetainedByteReservation(buildOwner)
+	indexReservation := newRetainedByteReservation(indexOwner)
+	matchReservation := newRetainedByteReservation(matchOwner)
+	for _, item := range []struct {
+		name string
+		reservation *retainedByteReservation
+		bytes int64
+	}{
+		{name: "build", reservation: buildReservation, bytes: 32},
+		{name: "index", reservation: indexReservation, bytes: 48},
+		{name: "match", reservation: matchReservation, bytes: 16},
+	} {
+		if err := item.reservation.Reserve(item.bytes); err != nil {
+			t.Fatalf("reserve %s: %v", item.name, err)
+		}
+	}
+
+	iterator := &streamJoinIterator{
+		materializedRightReservation: buildReservation,
+		indexReservation: indexReservation,
+		matchTrackingReservation: matchReservation,
+	}
+	firstDestination := NewEvaluationContextWithLimits(nil, 1024, 40)
+	if err := iterator.transferRetainedReservations(firstDestination); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first transfer = %v, want destination byte-limit error", err)
+	}
+	if buildOwner.BytesConsumed() != 0 || firstDestination.BytesConsumed() != 32 {
+		t.Fatalf("partial build handoff source=%d destination=%d, want 0/32",
+			buildOwner.BytesConsumed(), firstDestination.BytesConsumed())
+	}
+	if indexOwner.BytesConsumed() != 48 || matchOwner.BytesConsumed() != 16 {
+		t.Fatalf("failed transfer changed untouched owners: index=%d match=%d, want 48/16",
+			indexOwner.BytesConsumed(), matchOwner.BytesConsumed())
+	}
+
+	secondDestination := NewEvaluationContextWithLimits(nil, 1024, 96)
+	if err := iterator.transferRetainedReservations(secondDestination); err != nil {
+		t.Fatalf("retry independent-owner transfer: %v", err)
+	}
+	if firstDestination.BytesConsumed() != 0 || buildOwner.BytesConsumed() != 0 ||
+		indexOwner.BytesConsumed() != 0 || matchOwner.BytesConsumed() != 0 ||
+		secondDestination.BytesConsumed() != 96 {
+		t.Fatalf("retry owner balances first=%d build=%d index=%d match=%d destination=%d, want 0/0/0/0/96",
+			firstDestination.BytesConsumed(), buildOwner.BytesConsumed(), indexOwner.BytesConsumed(),
+			matchOwner.BytesConsumed(), secondDestination.BytesConsumed())
+	}
+	for _, reservation := range []*retainedByteReservation{buildReservation, indexReservation, matchReservation} {
+		if err := reservation.Release(); err != nil {
+			t.Fatalf("release transferred reservation: %v", err)
+		}
+	}
+	if secondDestination.BytesConsumed() != 0 {
+		t.Fatalf("destination retained %d bytes after releasing all tokens, want 0", secondDestination.BytesConsumed())
+	}
+}
