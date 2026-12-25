@@ -3351,3 +3351,15 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - Go tests/gofmt not run; CI ignored.
 - P10-3331: 4/6 (67%). Whole-project estimate unchanged at 43–53% (central estimate 48%, low confidence).
 
+
+
+## 2026-12-25 — P10-3332 StreamJoin EOF probe cleanup retry boundary
+
+- Fixed the EOF probe cleanup path so a transient child Close failure is surfaced by the current Next call instead of being retried immediately and silently consumed in the same call.
+- Retained the pending child cleanup diagnostic and retry ownership; a subsequent Next retries the pending probe Close before advancing into a RightOuter/FullOuter tail, while explicit Close remains a valid cleanup retry.
+- Reused the existing EOF retry regressions in `runtime/table_join_stream_test.go`; no new test file.
+- Commit: `f298103438cff1e125d7e6c31ae72fd0aae375c6`.
+- [ ] Run the two existing EOF cleanup retry tests and related Join stream tests locally.
+- [ ] Reconcile the reported index-admission/72-byte ownership diagnostics against the exact current-main test sources and run their focused regressions.
+- [ ] Run Join runtime tests, full non-CI Go tests, and gofmt. CI ignored.
+- Status: production fix committed; tests and gofmt not executed. P10-3332: 3/6 (50%). Whole-project estimate unchanged at 43–53% (central estimate 48%, low confidence).
