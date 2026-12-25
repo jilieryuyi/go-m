@@ -2009,13 +2009,18 @@ func (it *streamJoinIterator) Close() error {
 			it.leftRowOwned = false
 		}
 	}
-	// Child cleanup is attempt-local while the child still reports pending
-	// cleanup. Completed cleanup diagnostics are moved into closeErr so a
-	// successful retry clears only transient failures and preserves history.
-	if leftRowReleaseErr == nil {
-		it.pendingChildErr = closeTableIteratorOnceAttempt(&it.left, &it.closeErr)
-	} else {
-		it.pendingChildErr = nil
+	// Child cleanup is independent of returning the currently published
+	// row reservation. Attempt it even when that refund fails so leaf Close
+	// diagnostics and unrelated child resources are not skipped. Use a
+	// temporary ownership slot: if Close detaches the child while the row
+	// refund is still pending, retain the original child handle so the row
+	// release can be retried against its validator on the next Close.
+	if it.left != nil {
+		child := it.left
+		it.pendingChildErr = closeTableIteratorOnceAttempt(&child, &it.closeErr)
+		if leftRowReleaseErr == nil || child != nil {
+			it.left = child
+		}
 	}
 
 	// A failed nested equality cleanup remains owned by the Join and is retried

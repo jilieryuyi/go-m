@@ -649,3 +649,11 @@
 - [x] Extend the terminal EOF regression to replay the cached diagnostic once more and assert that neither probe Next nor Close is invoked again.
 - [ ] Run all three reported regressions, adjacent Join EOF/replay tests, Runtime and full Go suites. Go execution unavailable in this GitHub-only session; ignore CI.
 - Status: 2/3 checkpoints complete (67%); source and regression updated, runtime verification pending.
+
+### P10-3450 — Do not skip Join child cleanup when probe-row refund fails (2026-12-26)
+
+- [x] Attempt the probe child Close independently of the owned-row reservation refund, preserving leaf diagnostics and unrelated cleanup.
+- [x] Retain the original child handle when its Close completes but the row refund remains pending, so a later Close can retry the exact row handoff without losing ownership.
+- [x] Reuse the Join → Distinct → Group dual-failure and refund-retry regressions in the existing grouped lifecycle test file.
+- [ ] Run the three reported regressions, adjacent Join/Distinct/Group cleanup tests, Runtime and full Go suites. Go execution unavailable in this GitHub-only session; ignore CI.
+- Status: 3/4 checkpoints complete (75%); production fix committed, runtime verification pending.
