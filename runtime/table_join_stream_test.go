@@ -1199,3 +1199,61 @@ func TestStreamJoinNextRetriesPendingProbeCleanupAfterEOF(t *testing.T) {
 		t.Fatalf("repeated Next reclosed completed child: calls=%d, want 2", source.closeCalls)
 	}
 }
+
+
+func TestStreamJoinRightOuterTailPreservesLazyBuildFields(t *testing.T) {
+	payloadCalls := 0
+	rightRow := lazyRecordValue([]LazyRecordField{
+		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(9), nil
+		})},
+		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			payloadCalls++
+			return TextValue("tail-payload"), nil
+		})},
+	})
+	source := &countingJoinIterator{}
+	iterator := &streamJoinIterator{
+		left:        source,
+		kind:        JoinKindRightOuter,
+		initialized: true,
+		leftColumns: []TableColumn{{Name: "left_id"}},
+		rightRows: &Table{
+			columns: []TableColumn{{Name: "key"}, {Name: "payload"}},
+			rows:    []Value{rightRow},
+		},
+		trackRight:   true,
+		rightMatched: []bool{false},
+	}
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("right tail Next = (ok=%v, err=%v), want unmatched build row", ok, err)
+	}
+	if payloadCalls != 0 {
+		t.Fatalf("right payload evaluations before demand = %d, want 0", payloadCalls)
+	}
+	if iterator.rightTailIndex != 1 {
+		t.Fatalf("right tail cursor = %d, want 1 after publication", iterator.rightTailIndex)
+	}
+	leftID, found, err := row.FieldWithContext("left_id", NewEvaluationContext())
+	if err != nil || !found || leftID.kind != KindNull {
+		t.Fatalf("null-extended left field = (%v, found=%v, err=%v), want null", leftID, found, err)
+	}
+	payload, found, err := row.FieldWithContext("payload", NewEvaluationContext())
+	if err != nil || !found {
+		t.Fatalf("right payload = (found=%v, err=%v), want lazy value", found, err)
+	}
+	if value, _ := payload.Text(); value != "tail-payload" {
+		t.Fatalf("right payload = %q, want tail-payload", value)
+	}
+	if payloadCalls != 1 {
+		t.Fatalf("right payload evaluations after demand = %d, want 1", payloadCalls)
+	}
+	if source.nextCalls != 1 {
+		t.Fatalf("probe source pulls = %d, want one EOF observation", source.nextCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+}
