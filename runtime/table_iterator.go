@@ -211,21 +211,21 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 		case *filterTableIterator:
 			add(it.pendingCallbackArgumentReservation)
 			addAll(it.callbackArgumentReservations)
-			visit(it.inner)
+			visit(it.inner, false)
 		case *fusedFilterTableIterator:
 			addAll(it.callbackArgumentReservations)
-			visit(it.inner)
+			visit(it.inner, false)
 		case *projectFilterTableIterator:
 			if it.workingSet != nil { add(it.workingSet.reservation) }
 			addAll(it.callbackArgumentReservations)
-			visit(it.inner)
+			visit(it.inner, false)
 		case *filterProjectTableIterator:
 			if it.workingSet != nil { add(it.workingSet.reservation) }
 			addAll(it.callbackArgumentReservations)
-			visit(it.inner)
+			visit(it.inner, false)
 		case *transformTableIterator:
 			if it.workingSet != nil { add(it.workingSet.reservation) }
-			visit(it.inner)
+			visit(it.inner, false)
 		case *transformColumnsTableIterator:
 			// TransformColumns may retain both a temporary row working set
 			// and a completed output record while a parent operator holds the
@@ -233,7 +233,7 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			// rest of the iterator subtree before the parent resumes.
 			if it.workingSet != nil { add(it.workingSet.reservation) }
 			add(it.pendingResultReservation)
-			visit(it.inner)
+			visit(it.inner, false)
 		case *groupLazyIterator:
 			// Lazy Group can be interrupted while it owns either the source
 			// schema/row snapshot or its materialized snapshot. Its source
@@ -249,7 +249,7 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			// EvaluationContext.
 			add(it.retainedReservation)
 			if it.candidateEquality != nil { add(it.candidateEquality.pendingReservation) }
-			visit(it.inner)
+			visit(it.inner, false)
 		case *filterThenProjectDistinctTableIterator:
 			// The fused Filter callback tuples and Distinct comparer tuples
 			// are both retained iterator state and follow the resumed context.
@@ -257,7 +257,7 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			add(it.distinct.resourceReservation)
 			addAll(it.distinct.callbackArgumentReservations)
 			if it.distinct.pendingEquality != nil { add(it.distinct.pendingEquality.pendingReservation) }
-			visit(it.inner)
+			visit(it.inner, false)
 		case *filterProjectDistinctTableIterator:
 			// Keep the fused Filter callback tuples with the same checkpoint
 			// as the nested Distinct index and comparer state.
@@ -265,17 +265,17 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			add(it.distinct.resourceReservation)
 			addAll(it.distinct.callbackArgumentReservations)
 			if it.distinct.pendingEquality != nil { add(it.distinct.pendingEquality.pendingReservation) }
-			visit(it.inner)
+			visit(it.inner, false)
 		case *projectDistinctTableIterator:
 			add(it.distinct.resourceReservation)
 			if it.distinct.pendingEquality != nil { add(it.distinct.pendingEquality.pendingReservation) }
 			addAll(it.distinct.callbackArgumentReservations)
-			visit(it.inner)
+			visit(it.inner, false)
 		case *distinctTableIterator:
 			add(it.resourceReservation)
 			if it.pendingEquality != nil { add(it.pendingEquality.pendingReservation) }
 			addAll(it.callbackArgumentReservations)
-			visit(it.inner)
+			visit(it.inner, false)
 		case *streamJoinIterator:
 			// A parent-driven subtree handoff also transfers completed Join
 			// allocations that remain owned until Close. The Join's own Next
