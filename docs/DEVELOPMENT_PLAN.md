@@ -8421,3 +8421,11 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] 在本地运行该测试及 Distinct/Join reservation transfer、Close 邻近测试，核对两个 context 的完整预算变化。
 - [ ] 运行 Join/Distinct runtime 回归和全仓非 CI Go 测试、gofmt。
 - Status: 2/4 checkpoints complete (50%). 这是根据资源所有权语义修正测试断言，尚未本地执行验证。CI 忽略。
+
+
+### P10-3334 — Remove duplicate StreamJoin closed-Next regression declaration（2026-12-25）
+
+- [x] 根据本轮编译错误确认同名测试已存在于 `runtime/table_join_reservation_close_retry_test.go`，且该处版本覆盖 pending cleanup、取消上下文、错误身份稳定、显式 Close 重试及 clean-close cancellation。
+- [x] 从 `runtime/table_join_stream_test.go` 删除重复声明，保留已有的 `context` import（该文件其他测试仍使用 context）。不新增测试文件，不删除更完整的 reservation/cleanup retry 回归。
+- [ ] 在可执行工作树执行 `go test -run '^TestStreamJoinClosedNextPrioritizesPendingEqualityCleanupBeforeCancellation$' ./runtime`，确认包级编译和该测试通过；随后执行相关 Join 测试及全仓测试。
+- Status: 2/3 checkpoints complete (67%). 当前仅修复已报告的重复声明和 import 编译错误，未声称本地编译通过。CI 忽略。
