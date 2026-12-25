@@ -5310,3 +5310,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Added a focused regression in the existing reservation lifecycle test file; no new test file.
 - Commits: `a1b837ae4b547ad1a4df19ae460251d2e1bf075f`, `475a8611e734592750fdaa2acd27578a7d60eb70`.
 - Go tests, gofmt, race, and vet remain unrun; no pass claimed. CI ignored. P10-3413: 4/6 (66.7%), pending verification.
+
+
+## 2026-12-26 continuation — validator index ownership correction
+
+- Corrected the retained-subtree walker so `validatingTableIterator.indexReservation` stays in its creating context until Close. Pending/published row reservations still follow handoff.
+- Added a same-file regression for validator schema-index ownership and nested child callback migration.
+- Commits: `d2cf567ff0905978d514c450355c588daeb5fefb`, `706a19606165c883d479d967449ec62671cdccb3`.
+- TransformColumns' extra 128-byte retry charge is traced to this unconditional nested index transfer. Go tests and gofmt remain unrun. CI ignored.
+- The two Join fallback reports remain under investigation; the 408-byte delta is not yet attributed conclusively, so no Join assertion or production code was changed on a guess.
