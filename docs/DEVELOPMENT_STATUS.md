@@ -5607,3 +5607,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - P10-3490: 3/5 (60%); local verification and full failure triage pending.
 
 - Additional static audit of `TestJoinDistinctGroupCloseRetriesRefundAfterContextHandoff` and `streamJoinIterator.Close`: root schema-index remains charged to the origin cursor context; nested retained tokens transfer to the receiver; failed refunds keep owner handles reachable, while completed child Close is not replayed. The test repairs the receiver ledger and verifies both contexts return to zero after retry. This is source-level reasoning only, not an executed test.
+
+## 2026-12-26 — P10-3491 Stream Join output laziness regression
+
+- Investigated `TestStreamJoinCloseWhileOutputRowIsPending`: current `joinRecord` intentionally preserves lazy record field thunks during Join output assembly. The test's payload thunk therefore does not run during `Next`, so expecting that callback to cancel the context before publication contradicted the current lazy-output contract.
+- Reworked the existing test in `runtime/table_join_close_suspended_fallback_test.go` as `TestStreamJoinDoesNotForceLazyOutputWhilePublishingRow`. It now checks that output construction preserves all fields without forcing payload, public publication detaches the provisional output reservation, and Close closes the probe source once. No new test file.
+- Commit: 0d27c9d80e08096827d02f55f2ed266f5e3e76d0.
+- The supplied budget-transfer failure text says the root validator has no retained schema-index reservation before row release. Current main instead checks that reservation exists before release, captures its bytes, then checks it is detached after release. The supplied assertion text is therefore from a different/older checkout; do not change the corrected current-main test based on that log.
+- The third CloseRetriesRefundAfterContextHandoff diagnostic was truncated, so its failure cannot yet be attributed safely.
+- Validation: source/test review only. No local gofmt or Go test execution; CI ignored. P10-3491 remains 3/5 (60%) pending local verification.
