@@ -524,3 +524,15 @@
 - Status: 3/5 checkpoints complete (60%); source committed, runtime verification pending.
 
 - [x] Scope this deferred-EOF policy to the dedicated `newJoinFallbackValueEqualityState` constructor. Ordinary `valueEqualityState` keeps its existing eager EOF cleanup/retry behavior, preserving the standalone Equality lifecycle contract. Commits: `55f81db4c7bf3e6e140145f88c935a61eea85890`, `ba6fb453d658668dbae92489b729db59517338c3`.
+
+
+### P10-3438 — Restore candidate replay after an earlier ordinary thunk force (2026-12-26)
+
+- [x] Reproduce the `thunk evaluator is nil` mechanism: `ForceFresh` copied only `Thunk.evaluator`, but ordinary `Force` clears that field after memoizing; a later candidate replay therefore had no producer to invoke.
+- [x] Retain the original producer separately as `replayEvaluator` at `NewThunk` construction. Ordinary `Force` continues to use and clear its one-shot evaluator; explicit `ForceFresh` uses the retained producer and does not mutate the source thunk's memoized state.
+- [x] Add `TestStreamJoinDeferredProbeReplaySurvivesPreviouslyForcedFieldThunk` to the existing `runtime/table_join_key_extraction_test.go`; no new test file.
+- [x] Propagate `tableIteratorCloseAttempted` through nested validating wrappers. This lets Equality detect an EOF Close already attempted by an inner wrapper before it tries to unwind the outer wrapper again.
+- [ ] Verify the three reported Join regressions, the new prior-force replay regression, and standalone Equality EOF cleanup regressions.
+- [ ] Run Runtime and full `go test ./... -json -timeout=300s`; Go execution and gofmt remain unavailable in this GitHub-only environment. Ignore CI.
+- Status: 4/6 checkpoints complete (67%); code and regression committed, runtime verification pending.
+
