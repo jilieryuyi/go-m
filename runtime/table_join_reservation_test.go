@@ -434,7 +434,15 @@ func TestStreamJoinIndexAdmissionFailureRollsBackMatchTrackingReservation(t *tes
 	if got, want := retry.BytesConsumed(), int64(72); got != want {
 		t.Fatalf("retry context retained %d bytes, want only emitted output charge %d", got, want)
 	}
-	if iterator.materializedRightReservation != nil || iterator.matchTrackingReservation != nil || iterator.indexReservation != nil {
+	validated, ok := iterator.(*validatingTableIterator)
+	if !ok {
+		t.Fatalf("iterator type = %T, want *validatingTableIterator", iterator)
+	}
+	joinIterator, ok := validated.inner.(*streamJoinIterator)
+	if !ok {
+		t.Fatalf("validated inner iterator type = %T, want *streamJoinIterator", validated.inner)
+	}
+	if joinIterator.materializedRightReservation != nil || joinIterator.matchTrackingReservation != nil || joinIterator.indexReservation != nil {
 		t.Fatal("final right-tail commit retained build/index reservation owners")
 	}
 	if err := iterator.Close(); err != nil {
