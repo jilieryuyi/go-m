@@ -1200,8 +1200,3 @@ func TestStreamJoinNextRetriesPendingProbeCleanupAfterEOF(t *testing.T) {
 		t.Fatalf("repeated Next reclosed completed child: calls=%d, want 2", source.closeCalls)
 	}
 }
-
-
-// A closed Join must replay pending equality cleanup diagnostics before
-// observing cancellation on the caller's context. Closed Next is diagnostic
-// replay, not an implicit second cleanup attempt.
