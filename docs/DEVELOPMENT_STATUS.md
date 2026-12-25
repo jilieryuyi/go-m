@@ -4676,3 +4676,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Added an early host-context cancellation check (and nil-context normalization) before cache reservation transfer. The comparison checkpoint and reservation owner remain untouched on an already-canceled retry.
 - Added `TestJoinSemanticFallbackDoesNotTransferProbeCacheToCanceledContext` to the existing fallback retry matrix file, covering exact old/new context accounting and release.
 - Go tests/gofmt remain pending; no runtime pass is claimed. CI ignored.
+
+
+### P10-3308 — Join lazy-output ownership/publication review
+
+- Confirmed that joinRecord preserves original lazy field thunks whenever either input row is lazy; materialized-side values are wrapped as constant thunks. Non-key payloads are not forced during joined-row assembly.
+- Confirmed outer-join null synthesis uses null thunks and coalesced keys reuse the present-side field thunk.
+- Confirmed matched-row publication reserves/transfers the provisional output charge, retains pendingOutput, and does not advance the candidate cursor or match bitmap until the cancellation checkpoint succeeds. Successful publication detaches the reservation to the emitted row.
+- Confirmed Close and tableIteratorCleanupPending retain retryable ownership for provisional output, build snapshot, probe cache, indexes, match tracking, and nested equality cleanup.
+- No new deterministic defect found; no speculative code change. Go tests/gofmt remain pending and are not claimed as passing. CI ignored.
