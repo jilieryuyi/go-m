@@ -8410,4 +8410,4 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [x] 检查 `streamJoinIterator.Close`：未完成的 `pendingEquality` 在 nested cursor cleanup 仍 pending 时保留，并将本次 cleanup error 置于 `closeCleanupErr`，供 closed Next 稳定重放。
 - [x] 在既有 `runtime/table_join_stream_test.go` 增加 pending equality cleanup + canceled context 优先级回归：closed Next 重放 cleanup cause、不返回 context.Canceled、不重复触发子 Close；显式 Close 才完成重试。
 - [ ] 在可执行 Go 的 main 工作树运行该专项及 Join EOF/Close/Equality 邻近测试；再运行 Runtime 与全仓测试、gofmt。CI 结果忽略。
-- Status: 3/5 checkpoints complete (60%); 静态控制流与错误优先级已核实，尚无本地 Go 执行结果，不宣称测试通过。
+- Status: 4/5 checkpoints complete (80%); 静态控制流与专项回归已补充，Go 编译/测试与 gofmt 尚未执行，不宣称测试通过。
