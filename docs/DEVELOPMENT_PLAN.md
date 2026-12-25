@@ -188,3 +188,15 @@
 - [ ] Run the new subtree regression and existing TransformColumns multi-context lifecycle tests; then run the broader reservation transfer and full Runtime suites.
 - [ ] Run full `go test ./... -json -timeout=300s` against the exact updated main revision. Ignore CI.
 - Status: 4/6 checkpoints complete (66.7%). Source and regression test committed; runtime verification and gofmt remain pending.
+
+
+### P10-3412 — Include Group-owned checkpoints in retained-subtree handoff (2026-12-26)
+
+- [x] Inspect Group iterator state against the parent-driven retained-subtree handoff path.
+- [x] Identify two missing ownership edges: `groupLazyIterator` owns source/materialized snapshot reservations and a source iterator; `localGroupStreamingIterator` owns its active/lookahead checkpoint reservation and a child iterator.
+- [x] Extend the walker to collect both lazy Group snapshot tokens and recurse through its source/output children.
+- [x] Extend the walker to collect the local Group retained checkpoint and recurse through its child.
+- [x] Add `TestTransferRetainedReservationsTraversesGroupIterators` to the existing reservation lifecycle test file; verify Group-owned and child callback tokens transfer and refund.
+- [ ] Run focused Group handoff, Group retry/lifecycle, and reservation-transfer tests; run the Runtime package suite.
+- [ ] Run full `go test ./... -json -timeout=300s` against the exact updated main revision. Ignore CI.
+- Status: 5/7 checkpoints complete (71.4%). Production walker and same-file regression committed; formatting and Go execution remain unverified.
