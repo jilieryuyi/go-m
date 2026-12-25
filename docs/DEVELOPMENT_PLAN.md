@@ -694,3 +694,12 @@
 - [ ] Run the three targeted tests and use the snapshot to distinguish a still-reachable token from a detached/orphaned charge; then fix the first layer that loses ownership or fails to retry its token.
 - [ ] Run adjacent Join/Distinct/Group cleanup tests and full Go tests. Ignore CI; Go execution must come from the local test result.
 - Status: 3/5 checkpoints complete (60%). Diagnostic tests committed; production fix intentionally deferred until the next test output identifies the remaining owner.
+
+
+### P10-3455 — Extend iterator-chain cleanup diagnostics (2026-12-26)
+
+- [x] Re-audit cleanup-pending contracts for the outer validating wrapper, streaming Group, fused Project/Distinct, and streaming Join. Each implements an explicit pending-cleanup signal that retains child ownership when local reservations or published source rows remain.
+- [x] Extend the existing grouped lifecycle diagnostic to print each reachable layer's closed state, child dynamic type, child-pending state, and row-ownership checkpoints alongside token byte balances.
+- [ ] Run the three targeted grouped Close regressions on current `main` and inspect the new chain-state snapshot. No Go runtime is available in this GitHub-only execution, so no test result is inferred.
+- [ ] Use the first layer that reports a missing child/token while owner bytes remain to implement the minimal production fix; then run adjacent and full Go tests.
+- Status: 2/4 checkpoints complete (50%). No production behavior changed; CI remains ignored.
