@@ -2,9 +2,9 @@
 
 - [x] Audit ordinary Filter and fused Filter Close paths after adding owned-row handoff.
 - [x] Clear pending/published source-row ownership markers only after child Close has detached the child, indicating its cleanup completed.
-- [ ] Add or confirm focused regression coverage for Close after an owned row was published and for retryable child Close failure.
+- [x] Extend the existing `runtime/table_iterator_test.go` Close-retry regression to cover both ordinary Filter and fused Filter; assert ownership markers survive a retryable child reservation-release failure and clear only after the child cleanup succeeds.
 - [ ] Run focused Filter/Join ownership tests and the Runtime/full repository suites on the exact updated main worktree.
-- Status: 2/4 checkpoints complete (50%); production cleanup-state correction committed, runtime verification pending.
+- Status: 3/4 checkpoints complete (75%); production cleanup-state correction and grouped regression coverage committed, runtime verification pending.
 
 ### P10-3356 — Complete fused Filter owned-row protocol and restore buildability (2026-12-26)
 
