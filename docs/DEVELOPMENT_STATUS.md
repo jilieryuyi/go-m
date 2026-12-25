@@ -1,3 +1,11 @@
+## 2026-12-26 continuation — Fused Filter→Project source-row ownership leak
+
+- Rechecked the exact supplied test file on current `main`; all three failing tests are present in `runtime/table_join_filter_project_distinct_retry_test.go`. They share the same 704-byte residual charge assertion at EOF, after explicit Close, and after a source Close diagnostic.
+- Root cause: `filterProjectTableIterator` (the fused SelectRows→SelectColumns path) fetched the Join child through ordinary `Next`. StreamJoin intentionally detaches a successfully published output reservation to the consumer, and the validating child exposes the corresponding owned-row release hook. The fused wrapper completed predicate/projection work without invoking that hook, leaving the Join output row charge in the original EvaluationContext.
+- Fixed `filterProjectTableIterator`: acquire via `invokeTableIteratorNextOwned`; retain ownership while cancellation/predicate/projection work is retryable; release the source row after a rejected decision or immediately before publishing the independent projected record. A failed refund keeps the pending row/decision intact for retry. No new test file was added; the three existing tests already cover EOF, explicit Close, and completed-close diagnostic paths.
+- Production commit: `96af731d1285027963debbaa0ee5a56da617d784` (ownership tracking follow-up: `a954a0fcd6952c5ee52a29e82493ed6104b86d1b`).
+- P10-3353: 3/4 checkpoints (75%). Local Go tests have not been run in this GitHub-only session; CI ignored.
+
 ## 2026-12-26 continuation — StreamJoin probe-row ownership audit
 
 - Re-read `invokeTableIteratorNextOwned`, `releaseOwnedTableIteratorRow`, `validatingTableIterator.nextOwned`, and `releasePublishedRowReservation` alongside `streamJoinIterator.loadLeft` and `Close`.
