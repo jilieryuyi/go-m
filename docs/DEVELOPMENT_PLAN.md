@@ -1,3 +1,10 @@
+### P10-3362 follow-up — Simplify regression test syntax
+
+- [x] Re-check the committed test source after the repeated parser report.
+- [x] Replace the nested anonymous-struct builder literal with two explicit subtests and a shared assertion closure, removing the disputed composite-literal structure entirely.
+- [ ] Run gofmt and compile/runtime tests locally.
+- Status: source simplification committed; verification pending.
+
 ### P10-3362 — Repair syntax error in fused iterator regression test
 
 - [x] Reproduce the reported parser location from remote `runtime/table_iterator_test.go`.
