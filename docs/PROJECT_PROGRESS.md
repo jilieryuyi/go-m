@@ -1,3 +1,9 @@
+## 2026-12-26 — Repair fused iterator test parser error
+
+- Fixed the extra closing brace in `TestFusedProjectionFilterPropagatesOwnedSourceRow` reported by the latest package-level compile error.
+- Commit: `873a2f4cbbc7af9d4301047f07b61f64cb97a6ef`.
+- Local gofmt and test verification remain pending; CI ignored.
+
 ## 2026-12-26 — Investigating 592-byte terminal reservation leak
 
 - The three latest Join→Filter→Project→Distinct lifecycle failures share a 592-byte retained context balance at EOF, explicit Close, and failed Close.
