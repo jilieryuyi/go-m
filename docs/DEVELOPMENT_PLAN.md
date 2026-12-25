@@ -835,8 +835,8 @@
 - [x] Compare callback completion with the final owner ledger: after the CountRows observer, the context gains a further 192 bytes before the first output row is returned in both fixtures.
 - [x] Add a synchronized, opt-in per-iterator Next budget observer and enable it in the three composed Close regressions; it reports iterator concrete type, owned/public path, and before/after byte balance.
 - [x] Attribute the new cross-context failures to the root validating iterator: its schema-index reservation was deliberately excluded from subtree transfers, while public output-row reservations were detached and could neither transfer nor be refunded by Close.
-- [x] Change public iterator rows to remain iterator-owned until the next advance or Close; a failed row refund remains attached for retry.
-- [x] Include the root validator schema-index reservation in transactional context handoff so the previous context is not left charged after a successful resume.
+- [x] Change public iterator rows to remain iterator-owned until the next advance or Close; transfer the row token atomically with the full checkpoint before refunding it on advance.
+- [x] Include the root validator schema-index and returned-row reservations in transactional context handoff so a failed transfer leaves the old context unchanged and a successful resume clears its old ownership.
 - [ ] Consume the next local run to verify the three context-handoff regressions and inspect per-iterator deltas for the original 384-byte Close residual.
 - [ ] Run the focused Close regressions, Group retry-budget regression, and local `go test ./...`; ignore CI.
 - Status: 13/15 checkpoints complete (86.7%). The 112/240-byte transfer failures have a concrete ownership fix committed; the original 384-byte composed Close residual remains separately under investigation.
