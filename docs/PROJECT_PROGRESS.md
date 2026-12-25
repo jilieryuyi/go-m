@@ -3873,3 +3873,12 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - The test repairs the deliberately inconsistent owner accounting, retries Close, and asserts the remaining match reservation is released without rewinding the tail cursor.
 - Commit: cafe2870. No production code or new test file.
 - Not run: gofmt or Go tests; static review and remote read-back only. CI ignored.
+
+
+### P10-3502 — Correct stale cancellation expectations for lazy Join output
+- Investigated the three reported failures. The tests expected payload thunks to run during unmatched outer-row construction, but the current Join output path intentionally preserves lazy fields; those thunks run only when the consumer accesses the returned row. Consequently their cancellation callbacks never ran during `Next()` and the old assertions were invalid.
+- Updated the Left Outer regression to cancel from the probe-key thunk, where `prepareLeftKey` explicitly checks host cancellation; verifies the completed key thunk is not replayed and the output payload remains lazy until consumer access.
+- Updated the Right Outer tail regression to assert lazy payload preservation and consumer-triggered evaluation rather than expecting cancellation during row construction.
+- Reworked the match-tracking refund regression to inject a refund-accounting failure after successful tail publication and verify caller-owned output budget remains charged while Join independently retries its match reservation.
+- Test source commit: d4fe1813. No production code changed and no new test file.
+- Not run: gofmt or Go tests in this environment. Awaiting local rerun results; CI ignored.
