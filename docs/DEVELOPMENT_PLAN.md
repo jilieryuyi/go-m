@@ -1083,3 +1083,12 @@
 - [x] Remove named return values from the helper signature while retaining its explicit three-value return, making the return contract unambiguous to the compiler.
 - [ ] User checkout must fast-forward to the latest `main`; then run `gofmt` and the focused runtime tests.
 - Status: 2/3 checkpoints complete (66.7%); no local Go test execution claimed.
+
+
+#### P10-3480 verify helper call contract and reconcile stale diagnostics (2026-12-26)
+
+- [x] Inspect all call sites of `logJoinDistinctGroupReservations` in the same test file: callers intentionally consume its three returned totals (including tuple assignment in the leaf-retry recovery assertion), so the explicit three-value return must remain.
+- [x] Reconfirm current `main` source has unnamed result types `(int64, int64, int64)` and an explicit return immediately before the closing brace.
+- [ ] On the test machine, compare `git show HEAD:runtime/table_join_distinct_group_budget_transfer_test.go` with the working-tree file and ensure the test runner uses that same checkout.
+- [ ] Re-run the focused compile/test after confirming the checked-out commit contains the explicit return.
+- Status: 2/4 checkpoints complete (50%); source/call contract verified statically, local execution pending.
