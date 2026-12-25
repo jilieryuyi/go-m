@@ -381,9 +381,10 @@ type filterThenProjectDistinctTableIterator struct {
 	pendingProjectionFields []RecordField
 	projectionCursor        int
 	pendingProjectCounted   bool
-	predicateCursor         int
-	pendingKeep             bool
-	hasPendingKeep          bool
+	predicateCursor              int
+	pendingKeep                  bool
+	hasPendingKeep               bool
+	callbackArgumentReservations []*retainedByteReservation
 }
 
 // tableRowsAlreadyNormalized reports that this fused iterator emits complete
