@@ -341,9 +341,12 @@ func TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently(t *testin
 	}
 
 	owner := NewEvaluationContextWithLimits(nil, 100, 1<<20)
-	first, ok, nextErr := iterator.Next(owner)
+	// Keep the emitted group row iterator-owned: this regression asserts
+	// that Close refunds the complete pipeline reservation set. Public Next
+	// transfers the normalized output-row charge to the caller instead.
+	first, ok, nextErr := invokeTableIteratorNextOwned(iterator, owner)
 	if nextErr != nil || !ok {
-		t.Fatalf("first Next=(%t,%v), want first group", ok, nextErr)
+		t.Fatalf("first owned Next=(%t,%v), want first group", ok, nextErr)
 	}
 	region, found := first.Field("region")
 	if !found || region.String() != `"North"` {
