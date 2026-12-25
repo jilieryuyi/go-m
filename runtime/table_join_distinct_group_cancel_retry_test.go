@@ -530,6 +530,7 @@ func TestJoinDistinctGroupCloseAfterCancellationReleasesAllRetainedBudget(t *tes
 		t.Fatalf("aggregation calls after cancellation=%d, want 1", aggregationCalls)
 	}
 	retained := owner.BytesConsumed()
+	t.Logf("reservation owners before injected refund failure (bytes=%d): %v", retained, joinDistinctGroupReservationSnapshot(iterator, owner))
 	if retained <= 0 {
 		t.Fatal("canceled composed pipeline retained no budget; test did not reach retained-state checkpoint")
 	}
@@ -594,6 +595,7 @@ func TestJoinDistinctGroupClosePropagatesLeafErrorAndRefundsBudget(t *testing.T)
 		t.Fatalf("first Next=(ok=%t, err=%v), want first grouped row", ok, nextErr)
 	}
 	charged := owner.BytesConsumed()
+	t.Logf("reservation owners before Close (bytes=%d): %v", charged, joinDistinctGroupReservationSnapshot(iterator, owner))
 	if charged <= 0 {
 		t.Fatal("pipeline retained no budget before explicit Close")
 	}
@@ -648,6 +650,7 @@ func TestJoinDistinctGroupCloseRetriesAllReservationRefunds(t *testing.T) {
 		t.Fatalf("first Next=(ok=%t, err=%v), want first grouped row", ok, nextErr)
 	}
 	retained := owner.BytesConsumed()
+	t.Logf("reservation owners before injected refund failure (bytes=%d): %v", retained, joinDistinctGroupReservationSnapshot(iterator, owner))
 	if retained <= 0 { t.Fatal("pipeline retained no budget before injected refund failure") }
 	if leftOpens != 1 || rightOpens != 1 {
 		t.Fatalf("source opens=(%d,%d), want one each", leftOpens, rightOpens)
