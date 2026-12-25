@@ -8429,3 +8429,12 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [x] 从 `runtime/table_join_stream_test.go` 删除重复声明，保留已有的 `context` import（该文件其他测试仍使用 context）。不新增测试文件，不删除更完整的 reservation/cleanup retry 回归。
 - [ ] 在可执行工作树执行 `go test -run '^TestStreamJoinClosedNextPrioritizesPendingEqualityCleanupBeforeCancellation$' ./runtime`，确认包级编译和该测试通过；随后执行相关 Join 测试及全仓测试。
 - Status: 2/3 checkpoints complete (67%). 当前仅修复已报告的重复声明和 import 编译错误，未声称本地编译通过。CI 忽略。
+
+
+### P10-3335 — 清理 StreamJoin 测试文件残留注释并复核重复声明（2026-12-25）
+
+- [x] 重新核对用户报告的重复声明与 GitHub `main` 当前文件；函数声明已在 P10-3334 修复提交中删除。
+- [x] 进一步删除 `runtime/table_join_stream_test.go` 中紧邻旧测试位置的孤立注释，避免旧测试残留造成误判。
+- [x] 对两个相关测试文件逐一检查同名函数声明：stream 测试文件 0 处，reservation close retry 测试文件 1 处。
+- [ ] 确认用户实际执行测试的工作树已同步到包含本次修复的最新 `main`，再运行定向测试与全仓测试。
+- Status: 3/4 checkpoints complete (75%). 远端 main 源码重复声明已消除；仍需用户工作树同步及 Go 测试验证。CI 忽略。
