@@ -5167,3 +5167,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Re-inspected the complete current file: after removal of the duplicate test, there are no `context.` package-qualified references; other textual occurrences refer to ordinary identifiers/comments. Removed the stale import.
 - Fix commit: `96b28481635dcf66b422dbe38b70001f01c515da`.
 - Go compilation and tests were not run in this GitHub editing session. Please sync this commit before the next test run. CI ignored.
+
+
+## 2026-12-26 — P10-3375 returned-row ownership diagnostics
+
+- P10-3374 added `validatingTableIterator.returnedRowReservation` to retain public `Next()` row charges until the next call or Close. The existing Join→Filter→Project→Distinct owner report and reservation snapshots did not include this new token, leaving a potential 384-byte owner invisible in the repeated EOF/Close failures.
+- Extended the existing `runtime/table_join_filter_project_distinct_retry_test.go` diagnostics to report and snapshot `returnedRowReservation`; no test file was added.
+- This is diagnostic coverage only. It does not establish that the 384-byte leak is fixed or that the new token is the residual owner. Next: run the three focused lifecycle regressions locally and follow the concrete token balance.
+- No Go tests or gofmt executed in this GitHub-only editing pass; CI ignored.
