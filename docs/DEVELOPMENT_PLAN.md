@@ -1,3 +1,13 @@
+### P10-3324 — RightOuter 最终尾部 Reservation 退款失败重试（2026-12-25）
+
+- [x] 在既有 `runtime/table_join_right_outer_tail_retry_test.go` 增加退款失败注入：仅破坏 build snapshot owner 的 byte ledger。
+- [x] 验证最终 tail commit 清理数据引用，但保留失败退款的 snapshot reservation owner。
+- [x] 验证 match-tracking reservation 可独立成功退款并释放 owner，不被失败项拖住或重复退款。
+- [x] 修复原 owner ledger 后通过正常 `Close()` 重试，验证 reservation 清零、cleanup 状态消失。
+- [ ] 执行本专项、P10-3323 正常退款测试、Join Close reservation retry 邻近测试及 Runtime 回归。
+- [ ] 执行全仓非 CI Go 测试并检查 gofmt。
+- Status: 4/6 checkpoints complete (67%). 测试已提交；Go 执行/gofmt 尚未完成。CI 忽略。
+
 ### P10-3323 RightOuter final tail commit releases retained build reservations (2026-12-25)
 
 - [x] Add a focused regression in the existing `runtime/table_join_right_outer_tail_retry_test.go` for the final tail commit boundary.
