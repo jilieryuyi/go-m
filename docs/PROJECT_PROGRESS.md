@@ -3323,3 +3323,13 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - Go tests/gofmt remain unrun; CI ignored.
 - P10-3328: 4/6 (67%). Whole-project estimate unchanged at 43–53% (central estimate 48%, low confidence).
 
+
+## 2026-12-25 — P10-3329 Next-driven EOF cleanup retry
+
+- Fixed Join's closed-state Next path so a pending child/resource cleanup is retried on subsequent demand instead of replaying a transient EOF cleanup failure forever.
+- Preserved cleanup-only error classification and cached diagnostics on retry failure; after successful cleanup, later Next calls return clean EOF without reclosing the child.
+- Added regression coverage in the existing Join stream test file; no new test file.
+- Commits: `559f7e4e9b6858fd0db068683b9f6ea0780ddc05`, `0527e917b549ada99bd99d38d421b55aa6c7d2ae`.
+- Go tests/gofmt not run; CI ignored.
+- P10-3329: 4/6 (67%). Whole-project estimate unchanged at 43–53% (central estimate 48%, low confidence).
+
