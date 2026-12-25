@@ -820,3 +820,14 @@
 - [ ] Compare the live reachable-token sum with `owner.BytesConsumed()` and identify the exact missing or failed-release owner before changing production code.
 - [ ] Apply the minimal ownership fix only after attribution; run the focused cleanup regressions and local `go test ./...`. Ignore CI.
 - Status: 2/5 checkpoints complete (40%). The latest failure count and affected regression are recorded, and the current branch contains the richer diagnostics; the retained excerpt does not include the decisive ledger line, and Go tests cannot be executed in the GitHub editing environment, so no speculative production change is made.
+
+### P10-3467 — Attribute the 384-byte untracked charge in Join → Distinct → Group Close (2026-12-26)
+
+- [x] Consume the complete local failure diagnostics for both `TestJoinDistinctGroupClosePropagatesLeafErrorAndRefundsBudget` and `TestJoinDistinctGroupCloseRetriesAllReservationRefunds`.
+- [x] Reconcile the first test's reachable token inventory: validator index/row 240 + Group retained 48 + Distinct fallback 298 + Join build/index 440 + leaf validator index/row 240 = 1266 bytes; owner ledger is 1650 bytes, leaving exactly 384 untracked bytes.
+- [x] Reconcile the second test's inventory: outer validator 240 + Group retained 48 + Distinct fallback 298 + Join build/index 440 = 1026 bytes; owner ledger is 1410 bytes, again leaving exactly 384 untracked bytes.
+- [x] Confirm that the residual is invariant across the leaf-source Close-error and injected-refund-failure variants; it is not one of the currently reachable retained reservation tokens, and the post-Close root validator has cleared its child chain.
+- [ ] Trace the common 384-byte delta across the Group aggregation's nested table reads/materialization and all direct (non-token) `consumeBytes` paths; add narrowly scoped before/after accounting at the existing regression boundary to isolate the operation that charges it.
+- [ ] Convert the identified direct charge into explicit retained ownership (or refund it at the correct temporary-read boundary), preserving public-row ownership semantics; add regression assertions for both variants in this existing test file.
+- [ ] Run the three focused Close tests and local `go test ./...`; ignore CI.
+- Status: 4/7 checkpoints complete (57.1%). The new evidence narrows the leak to a common 384-byte charge outside the live token graph, independent of the leaf Close error and injected refund failure. Its exact charging operation is not yet isolated; production changes remain blocked pending attribution.
