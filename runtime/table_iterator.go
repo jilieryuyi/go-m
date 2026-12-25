@@ -3057,8 +3057,8 @@ func (t *Table) distinctLazy(keyColumns []string, comparer Value) (*Table, error
 
 func invokeTableDistinctComparer(comparer, left, right Value, context *EvaluationContext, reservations *[]*retainedByteReservation) (equal bool, resultErr error) {
 	// Comparers are user-provided M/native callbacks. Contain panics at this
-	// runtime boundary so one faulty callback becomes a normal iterator error
-	// and the owning iterator can run its standard terminal cleanup path.
+	// runtime boundary so one faulty callback becomes a normal iterator error.
+	// Returned callback errors are retryable; a recovered panic remains terminal.
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			equal = false
