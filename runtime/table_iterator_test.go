@@ -10168,6 +10168,18 @@ func TestFilterIteratorRetainsValidatingChildWithPendingReservationCleanup(t *te
 				return filter.pendingSourceRowOwned && filter.publishedRowOwned
 			},
 		},
+		{
+			name: "fused-filter-project",
+			build: func(child TableRowIterator) TableRowIterator {
+				return &filterProjectTableIterator{inner: child}
+			},
+			markOwned: func(iterator TableRowIterator) {
+				iterator.(*filterProjectTableIterator).pendingSourceRowOwned = true
+			},
+			ownsMarkers: func(iterator TableRowIterator) bool {
+				return iterator.(*filterProjectTableIterator).pendingSourceRowOwned
+			},
+		},
 	}
 
 	for _, builder := range builders {
