@@ -5541,3 +5541,10 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Production helper remains unchanged: static inspection of `releaseTableIteratorCallbackReservations` confirms failed tokens are retained while successful tokens are compacted out and stale backing slots are cleared.
 - Commits: `0c4707f` (initial test expansion), `db79c56` (corrected identity and retry assertions).
 - Validation: remote source review only. No local Go toolchain/worktree is available here, so gofmt and tests have not run. CI ignored; no pass claimed.
+
+## 2026-12-26 — P10-3484 callback reservation edge-case coverage
+
+- Extended the same regression in `runtime/table_distinct_cleanup_test.go` with nil entries interleaved among four tokens, ensuring successful compaction skips nils without disturbing failed-token order and clears the entire vacated backing-array tail.
+- Added a repeated cleanup call after all tokens have been released to verify empty-slice cleanup is idempotent.
+- Commit: `66fde50b7f6a8099fc29fc0e1e8880cb4fbc9b86` (`test(runtime): cover nil callback reservations and empty retry`).
+- Validation remains remote source review only; gofmt and Go tests have not run locally. CI ignored; no pass claimed.
