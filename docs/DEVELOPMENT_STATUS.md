@@ -5525,3 +5525,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - No production behavior changed. Commits: `b1283d5` (transactional Join/Distinct/Group budget test) and `2d4ad7e` (Filter/Group resume budget test).
 - Validation: this session has GitHub API access but no local Go worktree/toolchain and cannot resolve `github.com`; focused Go tests and full local tests remain unrun. CI ignored; no pass claimed.
 - P10-3485: 3/4 (75%); test ownership semantics corrected, runtime verification pending.
+
+## 2026-12-26 — P10-3486 Join/Distinct/Group 预算诊断测试编译修复
+
+- 用户反馈 Runtime 测试包编译失败：`logJoinDistinctGroupReservations` 使用了未声明的 `balanceTotal`、`reachableTotal`、`untrackedTotal`。
+- 已在 `runtime/table_join_distinct_group_budget_transfer_test.go` 函数局部声明三个 int64 聚合计数器；保留原有余额、可达 Reservation、未跟踪余额统计行为。
+- 提交：`5c35fe0f2d90a089e47174d86a099899c3d4c525`（`fix(runtime): declare Join Group reservation summary totals`）。
+- 验证：远程源码修改已提交；当前环境没有本地 Go worktree，尚未执行 gofmt 或 go test。CI 按要求忽略，不宣称测试通过。
+- P10-3486：2/3（66.7%），等待本地验证。
