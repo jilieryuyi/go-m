@@ -8896,3 +8896,13 @@ go test -count=1 -run='Join|NestedJoin' -parallel=1 -timeout=5m ./runtime
 - [ ] 在最新 main 上运行三个 EOF/Close 回归用例，确认 384 bytes 归零且 Close 错误缓存语义不变。
 - [ ] 运行相关 runtime 测试与全量 go test（忽略 CI），修复可能的兼容问题。
 - Status: 4/6 checkpoints complete (67%); source fix committed, test execution not yet verified.
+
+
+### P10-3375 — Expose public returned-row reservation ownership in Join pipeline diagnostics (2026-12-26)
+
+- [x] Reconcile P10-3374's new `validatingTableIterator.returnedRowReservation` lifecycle with the existing Join→Filter→Project→Distinct diagnostic helpers.
+- [x] Identify a diagnostic blind spot: the existing owner report and reservation snapshots included index/pending/published tokens but omitted `returnedRowReservation`, so a public `Next()` row charge could remain invisible in the exact 384-byte EOF/Close failure.
+- [x] Extend the existing `runtime/table_join_filter_project_distinct_retry_test.go` owner report and token snapshots to include returned-row reservations; no new test file.
+- [ ] Run the three focused EOF/explicit-Close/failed-Close regressions locally and inspect the newly exposed owner/token balances before changing production ownership logic.
+- [ ] If returned-row ownership remains after terminal cleanup, trace the exact wrapper that fails to release it; otherwise use the expanded ledger to identify the actual residual owner. Then run adjacent lifecycle tests.
+- Status: diagnostics updated; root owner still unproven; runtime verification pending (0/2 execution checkpoints).
