@@ -748,14 +748,15 @@ func TestReleaseTableIteratorCallbackReservationsRetainsOnlyFailedTokens(t *test
 		NewEvaluationContext(),
 		NewEvaluationContext(),
 	}
-	reservations := make([]*retainedByteReservation, len(contexts))
+	tokens := make([]*retainedByteReservation, len(contexts))
 	reserveSizes := []int64{64, 128, 192, 256}
 	for i, context := range contexts {
-		reservations[i] = newRetainedByteReservation(context)
-		if err := reservations[i].Reserve(reserveSizes[i]); err != nil {
+		tokens[i] = newRetainedByteReservation(context)
+		if err := tokens[i].Reserve(reserveSizes[i]); err != nil {
 			t.Fatalf("reserve callback tuple %d: %v", i, err)
 		}
 	}
+	reservations := append([]*retainedByteReservation(nil), tokens...)
 
 	// Make only the second and fourth owners' ledgers insufficient. Cleanup
 	// must commit the first and third refunds while compacting both failed
@@ -768,37 +769,25 @@ func TestReleaseTableIteratorCallbackReservationsRetainsOnlyFailedTokens(t *test
 	if err := releaseTableIteratorCallbackReservations(&reservations); err == nil {
 		t.Fatal("first cleanup unexpectedly succeeded with deficient callback ledgers")
 	}
-	if len(reservations) != 2 || reservations[0] == nil || reservations[1] == nil ||
-		reservations[0] != reservations[1] && reservations[0] != nil {
-		// The explicit identity checks below provide the useful failure detail;
-		// this guard also catches an unexpected retained-slice length.
-		t.Fatalf("remaining callback reservations=%v, want only failed owners 1 and 3", reservations)
-	}
-	if reservations[0] != newRetainedByteReservation(nil) {
-		// No pointer comparison against a synthetic token is meaningful here;
-		// retain the following direct checks as the actual ownership assertion.
-	}
-	if reservations[0] == nil || reservations[1] == nil {
-		t.Fatal("failed callback reservations were not retained")
-	}
-	if reservations[0] != reservations[1] {
-		t.Fatalf("failed callback tokens unexpectedly alias: %p", reservations[0])
-	}
-	if reservations[0].Bytes() != reserveSizes[1] || reservations[1].Bytes() != reserveSizes[3] {
-		t.Fatalf("failed callback token balances=%d/%d, want %d/%d",
-			reservations[0].Bytes(), reservations[1].Bytes(), reserveSizes[1], reserveSizes[3])
+	if len(reservations) != 2 || reservations[0] != tokens[1] || reservations[1] != tokens[3] {
+		t.Fatalf("remaining callback reservations=%v, want failed tokens 1 and 3 in order", reservations)
 	}
 	for _, index := range []int{0, 2} {
-		if reservations[index].Bytes() != 0 || contexts[index].BytesConsumed() != 0 {
+		if tokens[index].Bytes() != 0 || contexts[index].BytesConsumed() != 0 {
 			t.Fatalf("successful callback owner %d was not refunded: token=%d context=%d",
-				index, reservations[index].Bytes(), contexts[index].BytesConsumed())
+				index, tokens[index].Bytes(), contexts[index].BytesConsumed())
 		}
 	}
-	if reservations[0] != reservations[1] {
-		t.Fatal("failed callback tokens lost their original order")
+	for _, index := range []int{1, 3} {
+		if tokens[index].Bytes() != reserveSizes[index] ||
+			contexts[index].BytesConsumed() != reserveSizes[index]-1 {
+			t.Fatalf("failed callback owner %d lost ownership: token=%d context=%d, want %d/%d",
+				index, tokens[index].Bytes(), contexts[index].BytesConsumed(),
+				reserveSizes[index], reserveSizes[index]-1)
+		}
 	}
-	if cap(reservations) < 4 || reservations[:cap(reservations)][2] != nil ||
-		reservations[:cap(reservations)][3] != nil {
+	backing := reservations[:cap(reservations)]
+	if backing[2] != nil || backing[3] != nil {
 		t.Fatal("released callback tokens remain in the reservation slice backing array")
 	}
 
@@ -814,13 +803,14 @@ func TestReleaseTableIteratorCallbackReservationsRetainsOnlyFailedTokens(t *test
 		t.Fatalf("callback cleanup retained %d tokens after successful retry", len(reservations))
 	}
 	for i, context := range contexts {
-		if context.BytesConsumed() != 0 {
-			t.Fatalf("callback owner %d retained %d bytes after cleanup", i, context.BytesConsumed())
+		if context.BytesConsumed() != 0 || tokens[i].Bytes() != 0 {
+			t.Fatalf("callback owner %d retained resources after cleanup: token=%d context=%d",
+				i, tokens[i].Bytes(), context.BytesConsumed())
 		}
 	}
-	for i, token := range reservations {
+	for i, token := range reservations[:cap(reservations)] {
 		if token != nil {
-			t.Fatalf("callback reservation %d remains after cleanup: %p", i, token)
+			t.Fatalf("callback reservation backing slot %d remains populated: %p", i, token)
 		}
 	}
 }
