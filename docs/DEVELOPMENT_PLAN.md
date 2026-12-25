@@ -1,3 +1,11 @@
+### P10-3350 — RightSemi/RightAnti all-skipped tail cleanup (2026-12-26)
+
+- [x] Audit the terminal right-tail skip branches: RightSemi skips unmatched build rows; RightAnti skips matched build rows.
+- [x] Add a table-driven regression to the existing `runtime/table_join_tail_row_release_test.go` for both zero-output terminal cases.
+- [x] Assert the final skipped slot advances the tail, drops snapshot/match references, refunds build and bitmap reservations, and returns clean EOF without output.
+- [ ] Run the focused tail lifecycle and adjacent Join reservation cleanup tests on exact current `main`.
+- Status: 3/4 checkpoints complete (75%); static source/test review complete; Go execution pending.
+
 ### P10-3349 — Reconcile repeated Join/Project/Filter failures against current main (2026-12-26)
 
 - [x] Re-fetch all three reported test files from exact remote `main`.
