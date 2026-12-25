@@ -5183,3 +5183,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Re-fetched current `main`: `runtime/table_join_filter_project_distinct_retry_test.go` includes both diagnostics, and `runtime/table_iterator.go` contains `returnedRowReservation` release on next public Next and Close. The exact reported output therefore does not prove that the current diagnostic/test source was compiled.
 - No speculative production edit made. Next required evidence is a local rerun against HEAD `58d35c9e1541c7311c70a199ae7964df03840592` of the three exact tests, preserving the full new diagnostic line.
 - GitHub editing connection cannot execute local Go tests or gofmt. CI ignored.
+
+
+## 2026-12-26 — P10-3377 StreamJoin public output ownership
+
+- Static inspection found a distinct untracked-output path: `streamJoinIterator.commitOutputReservation(false)` detached the public Join output reservation. The context remained charged, but the iterator could no longer refund it on EOF or Close.
+- Added `returnedOutputReservation` to retain public output charges until the next `Next()` or `Close()`; owned child reads continue to use `publishedOutputReservation`.
+- Added returned-output cleanup to `tableIteratorCleanupPending`, `Close()`, and the existing regression diagnostic/token snapshot helper. No new test file was created.
+- Commits: `89a7d8f1` (ownership), `8c48ef25` (diagnostics), `4930af4c` (comment).
+- This is a source-level fix candidate, not a verified resolution: no Go tests or gofmt could be run through the GitHub editing connection. The next required step is to run the three exact regressions against current main and check the `returnedOutput` token's before→after balance. CI ignored.
