@@ -1,3 +1,9 @@
+## 2026-12-26 — Repeated stale StreamJoin failure report triaged
+
+- The three reported assertions were compared against exact current-main test blobs and are absent; the current tests already encode lazy output publication and transactional reservation retry.
+- Classified this report as a local checkout/snapshot mismatch pending exact-HEAD reproduction. Avoided duplicating or reverting the prior fixes.
+- Next step: synchronize to `3f936a394b4b0677999dfc2005bfa7ce80911d12`, verify clean worktree, and rerun focused tests. CI ignored.
+
 ## 2026-12-26 — RightOuter lazy tail publication coverage
 
 - Audited the unmatched right-tail output path and added a same-file regression test for preserving lazy build-row payloads through null-left extension.
