@@ -810,7 +810,14 @@ func (it *validatingTableIterator) deferChildCloseAfterAttempt(err error) {
 }
 
 func (it *validatingTableIterator) finish(err error) error {
-	it.terminalErr = err
+	// Cleanup-only errors describe an unfinished Close attempt, not a
+	// terminal source-read failure. Persisting one in terminalErr makes every
+	// later Close replay the first transient diagnostic even after the child
+	// has completed cleanup, preventing an EOF retry from reaching clean EOF.
+	var cleanupOnlyErr joinCleanupOnlyError
+	if !errors.As(err, &cleanupOnlyErr) {
+		it.terminalErr = err
+	}
 	// A nested validating iterator may already have attempted its child's
 	// Close and retained it for retry. Do not immediately retry that same
 	// pending cleanup while propagating the terminal Next error up the wrapper
