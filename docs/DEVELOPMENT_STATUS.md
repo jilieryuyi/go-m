@@ -5489,3 +5489,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Reviewed the leaf-close retry test tail: after restoring the owner ledger, the final retry requires zero balance and a subsequent Close must not replay leaf cleanup. No additional test or production change is justified by this source-only review.
 - The outstanding blocker remains environmental/version synchronization: current `main` line 123 is an explicit three-value return, but the reported diagnostic labels line 123 as the function terminator. Need the test runner's actual `git rev-parse HEAD`, working-tree status, and the two line excerpts (committed vs working tree) before making further code edits.
 - No local Go compiler/test execution available; CI ignored. P10-3481: 2/3 (66.7%); runtime verification pending.
+
+
+## 2026-12-26 — P10-3482 Join and Group cleanup-state audit
+
+- Inspected `streamJoinIterator.Close` and its cleanup-pending predicate. The implementation keeps the owned left-row release checkpoint when refund fails, independently attempts child Close, retries retained build/index/output reservations, and preserves retryable-cleanup classification while tokens remain reachable.
+- Inspected `localGroupStreamingIterator.Close`. It retains the candidate source-row checkpoint while the child is attached, retries the aggregate retained reservation, and clears the child/checkpoint only after Close succeeds or the child reports no pending cleanup.
+- These paths are internally consistent on static review; no speculative production edits made. Runtime tests remain necessary to validate the retry matrix.
+- The separate compile diagnostic remains unresolved until the test runner's actual checkout is identified: current `main` has the explicit return on line 123. Go tests were not run here; CI ignored.
+- P10-3482: 2/3 (66.7%); static audit complete, runtime verification pending.
