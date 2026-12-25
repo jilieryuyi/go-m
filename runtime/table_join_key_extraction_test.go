@@ -113,8 +113,8 @@ func TestStreamJoinCompositeKeyCachePreservesShortCircuitEvaluation(t *testing.T
 	ctx := NewEvaluationContext()
 	if err := iterator.prepareLeftKey(ctx); err != nil { t.Fatal(err) }
 	if leftLaterCalls != 0 { t.Fatalf("later left key forced during preparation: %d", leftLaterCalls) }
-	if len(iterator.fallbackLeftKeyValues) != 2 || iterator.fallbackLeftKeyValueReady[0] || iterator.fallbackLeftKeyValueReady[1] {
-		t.Fatal("preparation eagerly populated composite key cache")
+	if len(iterator.fallbackLeftKeyValues) != 2 || !iterator.fallbackLeftKeyValueReady[0] || iterator.fallbackLeftKeyValueReady[1] {
+		t.Fatal("preparation did not retain only the key field already forced by hash probing")
 	}
 	equal, err := iterator.compareFallbackCandidate(right, ctx)
 	if err != nil { t.Fatal(err) }
