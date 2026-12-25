@@ -181,7 +181,7 @@
 
 ### P10-3411 — Complete retained-subtree coverage for TransformColumns (2026-12-26)
 
-- [x] Audit all concrete iterator structs in the table pipeline against `transferTableIteratorRetainedReservations` type-switch coverage.
+- [x] Review the concrete iterator types encountered in the retained-subtree handoff audit; this checkpoint does not claim an exhaustive audit of every iterator implementation in the repository.
 - [x] Identify the missing `transformColumnsTableIterator` case. It retains both `workingSet.reservation` and `pendingResultReservation`, but neither token was previously visible to a parent iterator's context handoff.
 - [x] Add both reservation edges and recurse into the TransformColumns child iterator.
 - [x] Add `TestTransferRetainedReservationsTraversesTransformColumnsIterator` to the existing reservation lifecycle test file. It verifies both tokens transfer together and release cleanly.
