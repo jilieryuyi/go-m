@@ -627,10 +627,13 @@ func p10802JoinDistinctReservationSnapshots(iterator TableRowIterator) []p10802J
 		case *fusedFilterTableIterator:
 			visit(label+".inner", it.inner)
 		case *projectFilterTableIterator:
+			if it.workingSet != nil { add(label+".workingSet", it.workingSet.reservation) }
 			visit(label+".inner", it.inner)
 		case *filterProjectTableIterator:
+			if it.workingSet != nil { add(label+".workingSet", it.workingSet.reservation) }
 			visit(label+".inner", it.inner)
 		case *transformTableIterator:
+			if it.workingSet != nil { add(label+".workingSet", it.workingSet.reservation) }
 			visit(label+".inner", it.inner)
 		case *filterThenProjectDistinctTableIterator:
 			add(label+".distinct", it.distinct.resourceReservation)
