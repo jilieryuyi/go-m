@@ -4697,3 +4697,14 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - GitHub editing interface cannot run gofmt or Go tests. Focused tests, Runtime tests, and full `go test ./... -json -timeout=300s` remain not run here. CI ignored; no validation pass claimed.
 - P10-3321: 3/4 (75%); local exact-HEAD verification remains outstanding.
 
+
+## 2026-12-25 continuation — P10-3322 StreamJoin / NestedJoin failure triage
+
+- User supplied full-suite summary: 279 failures; the three retained diagnostics include one StreamJoin assertion and two NestedJoin subtests.
+- `TestStreamJoinOutputFieldFailureRetriesSameCandidate`: the emitted candidate correctly marks the build row. On the following EOF call, right-tail processing commits the matched row; because it is the final build row, `commitRightTailRow` releases the snapshot and calls Close. Close intentionally resets `rightTailIndex` to zero. The old assertion inspected a reset cursor after terminal cleanup and incorrectly expected 1. Updated it to assert the externally meaningful terminal state: iterator closed and build snapshot/match bitmap released.
+- `TestNestedJoinPreservesNestedRowSchemaForZeroRowInputs`: production code preserves right-side nested row field types and Optional metadata for every kind. LeftOuter/FullOuter produce an empty nested table when there are no matches; they do not synthesize NULL right-side records within the nested table. The old test incorrectly expected Optional text to become nullable text. Updated the test to require the original text type and `Optional=true` across all kinds.
+- No production behavior was changed; the existing comments and implementation establish these contracts. Reused `runtime/table_join_stream_test.go` and `runtime/table_nested_join_zero_row_schema_test.go`; no new files.
+- Commits: `2b2a8977dd907eef490f185f30dfe5bd9b68aece` (StreamJoin assertion), `fff507aa0642369f511f22208a0e71142dcdb2bf` (NestedJoin schema assertion).
+- Go tests and gofmt were not executable via the GitHub editing interface. Focused tests, Runtime suite, and full suite remain unverified. CI ignored; no pass claimed.
+- P10-3322: 3/4 (75%); exact-main execution remains outstanding.
+
