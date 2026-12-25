@@ -1,3 +1,11 @@
+### P10-3344 — StreamJoin output retry tests aligned with lazy-field publication (2026-12-26)
+
+- [x] Trace all three supplied failures to the current `joinRecord` lazy-field preservation contract and `streamJoinIterator.Next` publication boundary.
+- [x] Replace eager-payload failure expectations with explicit-demand lazy-field retry coverage.
+- [x] Keep provisional output reservation refund/transfer coverage, exercising transactional transfer independently from payload evaluation.
+- [ ] Run the focused StreamJoin output reservation tests and adjacent Join Runtime tests on the exact updated `main`.
+- Status: 3/4 checkpoints complete (75%); production code unchanged because the reported behavior is consistent with the current lazy-output contract. Local Go verification remains outstanding.
+
 ### P10-3343 — Table iterator wrapper Close retry consistency audit (2026-12-26)
 
 - [x] Re-read the current `main` implementations of validating, filter, fused-filter, project-filter, filter-project, transform, distinct, and project-distinct iterator Close paths.
