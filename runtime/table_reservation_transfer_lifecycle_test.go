@@ -105,7 +105,6 @@ func TestTransferRetainedReservationsTraversesTransformColumnsIterator(t *testin
 	iterator := &transformColumnsTableIterator{
 		workingSet: workingSet,
 		pendingResultReservation: pendingResult,
-		inner: &p8200JoinDistinctSource{},
 	}
 
 	if err := transferTableIteratorRetainedReservations(iterator, destination); err != nil {
