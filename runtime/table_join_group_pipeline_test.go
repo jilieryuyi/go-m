@@ -41,6 +41,10 @@ func (it *joinGroupLifecycleIterator) tableRowsAlreadyNormalized() {}
 func (it *joinGroupLifecycleIterator) tableIteratorCleanupPending() bool { return false }
 
 func joinGroupCountAggregation() TableAggregation {
+	return joinGroupCountAggregationWithObserver(nil)
+}
+
+func joinGroupCountAggregationWithObserver(observer func(before, after int64, count int64, err error)) TableAggregation {
 	return TableAggregation{
 		Name: "rowCount",
 		Function: FunctionValue(&NativeFunction{
@@ -51,7 +55,11 @@ func joinGroupCountAggregation() TableAggregation {
 				if !ok {
 					return Value{}, ErrTypeMismatch
 				}
+				before := ctx.BytesConsumed()
 				count, err := group.CountRows(ctx)
+				if observer != nil {
+					observer(before, ctx.BytesConsumed(), count, err)
+				}
 				if err != nil {
 					return Value{}, err
 				}
