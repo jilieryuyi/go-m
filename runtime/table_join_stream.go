@@ -249,6 +249,10 @@ type streamJoinIterator struct {
 	// outputReservation owns the provisional charge for one unpublished row.
 	outputReservation         *retainedByteReservation
 	publishedOutputReservation *retainedByteReservation
+	// returnedOutputReservation owns a public Next() row until the next
+	// advance or Close. It must not be detached: the iterator is the lifetime
+	// boundary for the row's retained output charge.
+	returnedOutputReservation *retainedByteReservation
 	resourceCleanupErr         error
 	// Keep a fully constructed output row until the candidate cursor and
 	// match bitmap can be committed under a live consumer context.
@@ -903,6 +907,13 @@ func (it *streamJoinIterator) nextOwned(ctx *EvaluationContext) (Value, bool, er
 }
 
 func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Value, ok bool, resultErr error) {
+	// A public output remains charged only while it is the current row. A
+	// subsequent Next (public or owned) ends that row's iterator-owned lifetime.
+	if it.returnedOutputReservation != nil {
+		if err := releaseJoinReservation(&it.returnedOutputReservation, "join returned output reservation release"); err != nil {
+			return Value{}, false, err
+		}
+	}
 	if it.publishedOutputReservation != nil {
 		return Value{}, false, fmt.Errorf("previous owned Join output reservation was not released")
 	}
@@ -1323,7 +1334,7 @@ func (it *streamJoinIterator) commitOutputReservation(owned bool) {
 	if owned {
 		it.publishedOutputReservation = it.outputReservation
 	} else {
-		it.outputReservation.Detach()
+		it.returnedOutputReservation = it.outputReservation
 	}
 	it.outputReservation = nil
 }
@@ -1688,6 +1699,7 @@ func (it *streamJoinIterator) tableIteratorCleanupPending() bool {
 		it.fallbackLeftKeyValuesReservation != nil ||
 		it.outputReservation != nil ||
 		it.publishedOutputReservation != nil ||
+		it.returnedOutputReservation != nil ||
 		it.indexReservation != nil ||
 		it.matchTrackingReservation != nil ||
 		(it.pendingEquality != nil && it.pendingEquality.hasPendingCleanup())
@@ -1752,6 +1764,7 @@ func (it *streamJoinIterator) Close() error {
 		it.clearFallbackLeftKeyValues(),
 		it.releaseOutputReservation(),
 		releaseJoinReservation(&it.publishedOutputReservation, "join published output reservation release"),
+		releaseJoinReservation(&it.returnedOutputReservation, "join returned output reservation release"),
 		releaseJoinReservation(&it.indexReservation, "join hash index reservation release"),
 		releaseJoinReservation(&it.matchTrackingReservation, "join match tracking reservation release"),
 	)
