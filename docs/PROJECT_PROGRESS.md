@@ -3632,3 +3632,11 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Reused the predicate in both direct Join handoff and the subtree ownership walker, so they agree on which Join reservations are eligible to move.
 - Strengthened the existing `TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts` fixture to pin the cached-completed-row state before handoff. No new test file.
 - Commits: `1019dc11` (Join pending-work predicate), `df81c80f` (subtree walker), `3ecf8dfd` (regression assertion). Go tests remain unexecuted in this session; CI ignored.
+
+
+## 2026-12-26 — P10-3406 fused callback budget measurement correction
+
+- Corrected `runtime/table_pipeline_fusion_budget_test.go`: the fused callback Reservation is deliberately released after its decision/projection phase commits, so reading the retained token slice after a successful `Next` yields zero and cannot measure retry admission requirements.
+- The tests now use the same exact accounting basis as production, `int64(unsafe.Sizeof(Value{}))`, for the single callback argument slot. Project→Filter adds its 64-byte projection working set, giving a retry budget that covers both simultaneous charges. The Filter→Project failure setup still admits the callback and then fails the projection working-set reservation by 1 byte.
+- Join/Distinct remains under investigation: the strengthened pre-handoff assertion passes in the reported run (otherwise it would have failed earlier), yet the first context drops to the 72-byte escaped output charge after the second row. That means Join's 376 bytes have either moved to the second owner or been released by a lifecycle transition. The next change must establish which path occurred; do not weaken the expected ownership contract or modify Join's transfer guard speculatively.
+- Commit: `57a56ace`. No Go tests executed in this session; CI ignored.
