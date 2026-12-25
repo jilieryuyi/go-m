@@ -1,3 +1,13 @@
+### P10-3326 — Join Close 部分退款成功后的剩余 owner 重试（2026-12-25）
+
+- [x] 在既有 `runtime/table_join_right_outer_tail_retry_test.go` 增加 Close 分阶段重试回归，注入四类 reservation owner 的退款失败。
+- [x] 首次 Close 失败后，仅修复 Snapshot 与 Match Tracking owner，再次 Close 验证两者释放、Probe Index 与 Probe Key Cache 仍保留。
+- [x] 再修复剩余两个 owner，第三次 Close 验证全部退款归零且 cleanup pending 清除。
+- [x] 验证部分成功的 owner 不会被重复退款，失败 owner 不会因部分清理而丢失。
+- [ ] 执行本测试及 P10-3323/3324/3325 专项和 Join Close 邻近回归。
+- [ ] 执行 Runtime/全仓 Go 测试并检查 gofmt。
+- Status: 4/6 checkpoints complete (67%); 回归测试已提交，Go 执行/gofmt 未验证。
+
 ### P10-3325 — RightOuter 最终尾部多 Reservation 同时退款失败（2026-12-25）
 
 - [x] 在既有 RightOuter tail retry 测试文件中加入多账本失败注入，覆盖 Build Snapshot、Match Tracking、Probe Index、Probe Key Cache 四类 Reservation。
