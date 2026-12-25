@@ -1267,3 +1267,13 @@
 - [ ] 本地执行新增测试及同文件 Cancel/Close retry 定向测试。
 - [ ] 执行 Runtime 全量和全仓本地测试；CI 忽略。
 - 状态：3/5（60%）。仅静态审查和远程源码更新，未运行 gofmt/Go 测试。
+
+
+#### P10-3500 — Pending probe Close retry 与 Full Outer 右侧尾部续跑（2026-12-26）
+- [x] 静态审查 EOF cleanup-only 路径：`pendingChildErr` 在下一次 Next 开始时优先重试；成功后应继续原有右侧尾部游标，不得重新拉取 probe。
+- [x] 修正 `p8211CancelProbeIterator.Close` fixture：pendingClose=true 时仅首次 Close 返回注入错误，第二次成功；pendingClose=false 时保留永久 Close 诊断语义。该修正使 P10-3499 的 retry mock 真正模拟一次性失败。
+- [x] 新增 `TestStreamFullOuterJoinResumesRightTailAfterPendingProbeCloseRetry`，覆盖取消恢复、左侧 unmatched row 发布、EOF Close 首次失败、下次 Next 成功清理并续发右侧 unmatched row、最终稳定 EOF。
+- [x] 断言 child Next/Close/factory 调用次数为 2/2/1，防止重复拉取或重新打开。
+- [ ] 本地执行 P10-3499/P10-3500 定向测试及同文件相关取消/Close retry 测试。
+- [ ] 执行 Runtime 全量和全仓本地测试；CI 忽略。
+- 状态：4/6（66.7%）。源码静态核对并已远程回读；未运行 gofmt/Go 测试。
