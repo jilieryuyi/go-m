@@ -8124,3 +8124,13 @@
 - [x] 在既有 `runtime/table_join_fallback_retry_matrix_test.go` 增加 `TestJoinSemanticFallbackTransfersEmptyProbeCacheOnRetry`：首次字段读取返回 `ErrEvaluationByteLimit`，确认 cache slot 未就绪且旧 context 持有 allocation charge；换 context 重试后断言旧 owner 归零、新 owner 接管精确 charge，Close cache 后新 owner 归零。
 - [ ] 在 Go 环境执行该专项、fallback retry matrix、Join nested equality/cancellation、repeated-context retry 及 runtime 回归；检查 gofmt。
 - Status: source and regression test committed; runtime verification pending. CI ignored.
+
+
+### P10-3307 — NestedJoin / ExpandTableColumn regression report reconciliation（2026-12-25）
+
+- [x] 对照当前 `Table.NestedJoin` 实现及 `m_source_nested_join_expand_all_kinds_test.go` 的关系语义：LeftOuter unmatched left row 保留为空 nested table；Expand 不合成 NULL right row，因此给定 3×3 fixture 的 expanded row count 应为 2，而非 3。FullOuter 的 2 个匹配行加 1 个 unmatched right row，展开后应为 3，而非 4。
+- [x] 修正 `TestTableNestedJoinKindsAndExpansion` 的 left/full outer 展开行数及标签/右侧孤立行索引断言。
+- [x] 核对 `TestNestedJoinMStandardLibraryIntegration`：标准库 `Table.ExpandTableColumn` 返回 lazy table；直接 `RowCount()` 读取尚未 materialize 的 `rows` 长度会得到 0。测试现显式 Materialize 后断言 1 条匹配结果。
+- [x] 修正 `TestTableJoinExpandDistinctCompositionPreservesRowsAndOrder`：文本值应通过 `Text()` 比较 payload，不应使用会带引号的 `Value.String()` 与裸文本比较。
+- [ ] 在 Go 环境运行三个 targeted tests、NestedJoin/Expand 语义矩阵及 runtime 回归；执行 gofmt。
+- Status: test expectation/consumption corrections committed; production NestedJoin/Expand logic unchanged; runtime verification pending. CI ignored.
