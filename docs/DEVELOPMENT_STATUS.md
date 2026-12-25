@@ -4748,3 +4748,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Go tests/gofmt remain unrun through the GitHub editing interface. CI ignored; no pass claimed.
 - P10-3326: 4/6 (67%).
 
+
+## 2026-12-25 continuation — P10-3327 preserve terminal error across Join cleanup retry
+
+- Audited Join.Close's error aggregation: cleanup-attempt errors are reset on each Close, while terminalErr remains permanent; the retry result should drop the transient retained-resource cause but keep the original operation failure.
+- Added `TestStreamJoinCloseRetryPreservesTerminalErrorAfterRefundRecovery` to the existing RightOuter tail retry test file. It injects a failed snapshot refund alongside a permanent terminal error, repairs the owner ledger, and verifies the next and repeated Close calls preserve the terminal cause without replaying the transient cleanup failure.
+- No production change and no new test file.
+- Test commit: `86b6ea27001531ef6750c4a72bdaad4208006aef`.
+- Go tests/gofmt remain unrun through the GitHub editing interface. CI ignored; no pass claimed.
+- P10-3327: 4/6 (67%).
+
