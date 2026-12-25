@@ -684,3 +684,13 @@
 - [ ] Execute the three grouped lifecycle regressions on exact `main` HEAD `4872ec7e77ca76d2c2221905294bc19375e4f066`, then adjacent Join/Distinct/Group cleanup tests and full Runtime tests. This GitHub-only session cannot execute Go; ignore CI.
 - [ ] If any regression still fails on that exact revision, add per-token owner/byte diagnostics to the existing grouped lifecycle test file before changing production cleanup semantics.
 - Status: 4/6 checkpoints complete (66.7%). The P10-3450–3452 ownership fixes are present on main and their cleanup chain has been statically audited; the reported 736/856-byte balances and leaf-error propagation are not claimed fixed until local Go execution confirms them.
+
+
+### P10-3454 — Identify detached retained-byte owners in Join → Distinct → Group Close (2026-12-26)
+
+- [x] Reproduce the reported failure shape from user output: 736 bytes remain after first Close; 856 bytes remain after a successful cleanup retry; leaf Close error remains observable.
+- [x] Confirm the previous P10-3453 static audit did not establish the owner of those bytes; do not mark the regressions fixed.
+- [x] Extend the existing `runtime/table_join_distinct_group_cancel_retry_test.go` grouped lifecycle tests with a reservation-owner snapshot. It reports each reachable validator, Group, Distinct, and Join token's byte count and whether it still belongs to the test owner context.
+- [ ] Run the three targeted tests and use the snapshot to distinguish a still-reachable token from a detached/orphaned charge; then fix the first layer that loses ownership or fails to retry its token.
+- [ ] Run adjacent Join/Distinct/Group cleanup tests and full Go tests. Ignore CI; Go execution must come from the local test result.
+- Status: 3/5 checkpoints complete (60%). Diagnostic tests committed; production fix intentionally deferred until the next test output identifies the remaining owner.
