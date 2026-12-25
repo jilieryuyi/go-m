@@ -3640,3 +3640,10 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - The tests now use the same exact accounting basis as production, `int64(unsafe.Sizeof(Value{}))`, for the single callback argument slot. Project→Filter adds its 64-byte projection working set, giving a retry budget that covers both simultaneous charges. The Filter→Project failure setup still admits the callback and then fails the projection working-set reservation by 1 byte.
 - Join/Distinct remains under investigation: the strengthened pre-handoff assertion passes in the reported run (otherwise it would have failed earlier), yet the first context drops to the 72-byte escaped output charge after the second row. That means Join's 376 bytes have either moved to the second owner or been released by a lifecycle transition. The next change must establish which path occurred; do not weaken the expected ownership contract or modify Join's transfer guard speculatively.
 - Commit: `57a56ace`. No Go tests executed in this session; CI ignored.
+
+
+## 2026-12-26 — P10-3407 Join idle-boundary diagnostics
+
+- Extended `TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts` to verify that the full `hasPendingProbeWork()` predicate is false at the completed-probe-row boundary. This catches hidden pending equality/output state that a `nextCandidate()` assertion alone would miss.
+- If the ownership balance fails again, the test now reports materialized snapshot and hash-index token sizes and whether each token is still owned by the first context, along with second-context consumption and Join lifecycle/pending-work state. This separates transfer from cleanup without changing production semantics or weakening the expected ownership contract.
+- Commit: `413ee125`. Go tests were not executed in this session; CI ignored.
