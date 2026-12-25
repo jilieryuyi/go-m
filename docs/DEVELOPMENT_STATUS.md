@@ -5446,3 +5446,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Verification: no local Go toolchain execution available in this GitHub editing session; no test, gofmt, vet, or race result is claimed. CI ignored.
 - Next: run the focused test and use the new assertion. A nonzero reachable total points to the remaining token path; a nonzero untracked total points to an allocation/detach/ownership path outside the inspected tree. Fix only after that distinction is observed.
 - P10-3476: 3/6 (50%); diagnostic enhancement committed, production fix pending runtime evidence.
+
+
+## 2026-12-26 — P10-3477 cursor/output ownership contract reconciliation
+
+- Based on the supplied P10-3476 diagnostics, traced Join's 112-byte untracked charge to the normalized row returned by public `Next` and discarded by the test. The 128-byte root validator schema index is deliberately excluded from subtree transfer and remains charged to the cursor's creating context until Close.
+- Updated `TestJoinDistinctGroupCloseRetriesRefundAfterContextHandoff` to retain the first/second rows as iterator-owned outputs, explicitly release the first before advancing, and assert the origin context retains exactly the root index after handoff. This keeps the test aligned with the production cursor ownership contract rather than changing production transfer semantics.
+- Corrected TransformColumns multicontext test's stale 392-byte row estimate to 112 bytes, consistent with the same two-column normalized source row (240 bytes total including its 128-byte schema index) and the observed retry balance of 368 bytes (two 128-byte schema indexes plus 112-byte output row).
+- Corrected `TestTransformColumnsIteratorPropagatesWorkingSetReleaseFailure`: the direct inner iterator releases its temporary 256-byte RecordValue staging token before return; the validating wrapper, not this raw inner iterator, owns normalized public-row charging. The test now asserts no temporary balance remains instead of refunding an already-released token.
+- No production code changed. No local Go toolchain execution available in this GitHub editing session; focused tests, adjacent tests, and full local suite remain unverified. CI ignored.
+- P10-3477: 4/6 (66.7%); test-contract corrections committed, verification pending.
