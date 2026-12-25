@@ -1,3 +1,16 @@
+## 2026-12-26 continuation — StreamJoin lazy output contract test corrections
+
+- User supplied three failures from `go test ./...`: two tests expected a transient payload-field error directly from `Next`, and one expected a payload callback to cancel the host context during output construction.
+- Re-read current `runtime/table_join_stream.go`: `joinRecord` deliberately preserves source Lazy Thunks, and `Next` charges the output record then publishes the lazy row without forcing non-key payload fields. The Join key is evaluated before candidate matching; unrelated payloads are deferred until caller field access.
+- Therefore the three reported expectations contradicted the current implementation's established laziness contract. No production behavior was changed.
+- Reworked `runtime/table_join_output_retry_budget_test.go`: verifies `Next` publishes without evaluating payload, an explicitly demanded payload can fail transiently and retry, published output bytes are not double-charged/refunded by Close, Close refunds a manually retained unpublished reservation, and reservation transfer between contexts is transactional.
+- Reworked `runtime/table_join_pending_output_transfer_retry_test.go`: replaced the obsolete "payload callback cancels during Join construction" scenario with repeated failed output-reservation transfers, followed by successful transfer/publication; verifies no payload evaluation before demand and one source pull.
+- Kept both test groups in their existing files; no new test files. Commits: `a2ac3a6d`, `55e5aebb`, `53780f17`.
+- The first payload-read assertion explicitly checks `found=true` alongside the transient error, matching `Value.fieldWithContext` semantics (field exists even when its thunk evaluation fails).
+- Exact current main HEAD after these changes: `53780f17a82a10b4562df06eba0c71d619dfde1a`.
+- No local Go worktree/toolchain was available through this GitHub editing session, so no gofmt or focused/Runtime/full Go test was run. The reported 276 failures are user-provided local output; CI results remain ignored and are not used as acceptance evidence.
+- P10-3344: 3/4 checkpoints (75%); focused local verification remains pending.
+
 ## 2026-12-26 continuation — Table iterator wrapper Close retry audit
 
 - Confirmed repository default branch is `main`; exact HEAD before this documentation update: `d7d2137e5ec602240a0aea2b88fd06be85a81103`.
