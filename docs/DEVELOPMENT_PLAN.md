@@ -1391,3 +1391,12 @@
 - [ ] 根据本地完整失败断言和精确 checkout HEAD，确认失败发生在首次 EOF 错误传播、第二次 Close 重试、还是外层 validating wrapper 的错误/EOF 分类；目前只有失败用例名称，不能据此安全修改生产状态机。
 - [ ] 在精确同步的本地 main checkout 执行该用例、`TestStreamFullOuterJoinResumesRightTailAfterPendingProbeCloseRetry`、同文件取消/Close retry 用例及 Runtime 全量测试；再执行 `go test ./... -json -timeout=300s`。只采信本地结果，忽略 CI。
 - 状态：4/6（66.7%）。当前 main 的 fixture、Join EOF 重试入口及 validating cleanup-only 传播已完成静态复核；未运行 gofmt 或 Go 测试，未声称通过。下一步需要本地完整失败断言做精确归因。
+
+#### P10-3514 — conditionTableIterator 隐藏 StreamJoin EOF Close attempt（2026-12-26）
+
+- [x] 根据最新本地失败断言确认根因：`hasTableIteratorCloseAttempted` 的已知包装器遍历缺少 `conditionTableIterator`，导致 Join 内层 EOF Close attempt 无法穿透 condition 包装器。
+- [x] 在 `runtime/table_iterator.go` 的 `hasTableIteratorCloseAttempted` 类型分派中增加 `conditionTableIterator`，沿其 `inner` 继续查询；不改变 Close 重试状态机。
+- [x] 沿用 `runtime/table_join_cancel_close_retry_test.go` 已有覆盖：wrapper traversal 的 condition 子测试，以及取消恢复和 FullOuter EOF Close 次数断言；不新增测试文件。
+- [ ] 在本地运行上述三个定向测试，确认首次 EOF 仅 Close 一次，下一次 demand 才重试；确认 FullOuter 右侧尾行继续正确输出。
+- [ ] 运行 Runtime 包测试及 `go test ./... -json -timeout=300s`；忽略 CI 结果。
+- 状态：3/5（60%）。修复已提交到 main，尚未取得本地 Go 测试结果，不标记为验证通过。
