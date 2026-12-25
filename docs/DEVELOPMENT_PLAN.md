@@ -673,3 +673,14 @@
 - [x] Keep child Close diagnostics in the Group aggregate without duplicating the same refund attempt in one Close demand.
 - [ ] Re-run the three reported Join → Distinct → Group regressions and adjacent lifecycle tests, Runtime and full Go suites. Go execution unavailable in this GitHub-only session; ignore CI.
 - Status: 3/4 checkpoints complete (75%); production change committed, runtime verification pending.
+
+
+### P10-3453 — Reconcile Join → Distinct → Group Close failures with current ownership chain (2026-12-26)
+
+- [x] Re-fetch the three reported regressions from the existing `runtime/table_join_distinct_group_cancel_retry_test.go` file; preserve all coverage in this existing grouped lifecycle test file.
+- [x] Audit the current `streamJoinIterator.Close` path: the leaf child Close is attempted independently of probe-row refund, and a detached child handle is retained when the row refund remains pending.
+- [x] Audit `distinctTableIterator.Close/releaseState` and `localGroupStreamingIterator.Close`: Distinct retains failed reservation tokens for retry; Group delegates published source-row refund to child Close exactly once and retains a child while cleanup remains pending.
+- [x] Audit the validating wrapper's close aggregation and cleanup-pending predicate to confirm child diagnostics and local reservation owners remain reachable through the wrapper chain.
+- [ ] Execute the three grouped lifecycle regressions on exact `main` HEAD `4872ec7e77ca76d2c2221905294bc19375e4f066`, then adjacent Join/Distinct/Group cleanup tests and full Runtime tests. This GitHub-only session cannot execute Go; ignore CI.
+- [ ] If any regression still fails on that exact revision, add per-token owner/byte diagnostics to the existing grouped lifecycle test file before changing production cleanup semantics.
+- Status: 4/6 checkpoints complete (66.7%). The P10-3450–3452 ownership fixes are present on main and their cleanup chain has been statically audited; the reported 736/856-byte balances and leaf-error propagation are not claimed fixed until local Go execution confirms them.
