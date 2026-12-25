@@ -509,3 +509,6 @@
 - Status: 3/5 checkpoints complete (60%); source change committed, runtime verification pending.
 
 - [x] Refine the guard to run only immediately after a fresh `Next` call; a subsequent retry with `pendingEqualityCursorComplete` skips `Next` and reaches the explicit `Close`, so the retained child is retried rather than blocked by the guard. Commit: `aef0091450bb8eadd2b6e328473edcee0bef519c`.
+
+- [x] Make the guard iterator-specific (`hasPendingIteratorCleanup`) rather than treating a still-owned frame reservation as a pending child cursor. Successful nested comparisons still proceed to their normal single `Close`; only a retained child iterator defers cleanup to the next call. Commits: `c83d90be86b7328b52cc01e928a6c52275c08983`, `13cbc1d0cf037c6ec9a028a2deb5911b287ebbec`.
+- [ ] Run the targeted regressions and Go test suites when a Go-capable execution environment is available.
