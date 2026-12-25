@@ -811,3 +811,12 @@
 - [ ] Re-run the three focused regressions from the updated `main` and compare the pre-Close token sum with `owner.BytesConsumed()`; identify any gap before changing production code.
 - [ ] Apply the smallest ownership fix only when the live snapshot identifies the exact owner; run adjacent cleanup regressions and full `go test ./...`. Ignore CI.
 - Status: 7/9 checkpoints complete (77.8%). All three regressions capture pre-Close owners and print the accounting delta separately; the core iterator-type inventory is covered by the walker. The supplied run does not include that decisive field; Go tests have not been run in the GitHub editing environment.
+
+### P10-3466 — Reconcile the latest grouped Close suite failure with live owner diagnostics (2026-12-26)
+
+- [x] Record the latest supplied local suite result: `go test ./... -json -timeout=300s` failed with 260 test failures; the retained failure excerpt includes `TestJoinDistinctGroupClosePropagatesLeafErrorAndRefundsBudget`.
+- [x] Verify that current `main` contains the expanded grouped reservation snapshot and ledger assertion (test commit `3150ed3` or later), plus the iterator diagnostic-coverage audit; the latest observed `main` commit is `288cc30`.
+- [ ] Re-run the three focused Join → Distinct → Group Close tests locally against the current `main`; capture the complete fatal assertion, especially `before-Close ledger`, token owner matches, and remaining post-Close owners.
+- [ ] Compare the live reachable-token sum with `owner.BytesConsumed()` and identify the exact missing or failed-release owner before changing production code.
+- [ ] Apply the minimal ownership fix only after attribution; run the focused cleanup regressions and local `go test ./...`. Ignore CI.
+- Status: 2/5 checkpoints complete (40%). The latest failure count and affected regression are recorded, and the current branch contains the richer diagnostics; the retained excerpt does not include the decisive ledger line, and Go tests cannot be executed in the GitHub editing environment, so no speculative production change is made.
