@@ -10483,3 +10483,88 @@ func TestValidatingIteratorRetriesChildAndBothLocalReservationsIndependently(t *
 		t.Fatalf("completed child Close replayed %d times, want 2", child.calls)
 	}
 }
+
+type ownedRowTrackingTableIterator struct {
+	row      Value
+	calls    int
+	releases int
+}
+
+func (it *ownedRowTrackingTableIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.calls++
+	if it.calls > 1 {
+		return Value{}, false, nil
+	}
+	return it.row, true, nil
+}
+
+func (it *ownedRowTrackingTableIterator) nextOwned(context *EvaluationContext) (Value, bool, error) {
+	return it.Next(context)
+}
+
+func (it *ownedRowTrackingTableIterator) releasePublishedRowReservation() error {
+	it.releases++
+	return nil
+}
+
+func (it *ownedRowTrackingTableIterator) Close() error { return nil }
+
+func TestFusedProjectionFilterPropagatesOwnedSourceRow(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	predicate := FunctionValue(&NativeFunction{
+		Name: "predicate",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) { return LogicalValue(true), nil },
+	})
+
+	builders := []struct {
+		name  string
+		build func(TableRowIterator) TableRowIterator
+	}{
+		{
+			name: "project-then-filter",
+			build: func(inner TableRowIterator) TableRowIterator {
+				return &projectFilterTableIterator{
+					inner: inner, names: []string{"id"},
+					predicates: []Value{predicate}, indexes: []int{0},
+				}
+			},
+		},
+		{
+			name: "filter-then-project",
+			build: func(inner TableRowIterator) TableRowIterator {
+				return &filterProjectTableIterator{
+					inner: inner, names: []string{"id"},
+					predicates: []Value{predicate}, indexes: []int{0},
+				}
+			},
+		},
+		},
+	}
+
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			child := &ownedRowTrackingTableIterator{row: row}
+			parent := builder.build(child)
+			got, ok, err := invokeTableIteratorNextOwned(parent, NewEvaluationContext())
+			if err != nil || !ok || !got.IsValid() {
+				t.Fatalf("owned Next = (%v, %t, %v), want one row", got, ok, err)
+			}
+			if child.releases != 0 {
+				t.Fatalf("source row released before consumer finished: releases=%d", child.releases)
+			}
+			if err := releaseOwnedTableIteratorRow(parent); err != nil {
+				t.Fatalf("release published row: %v", err)
+			}
+			if child.releases != 1 {
+				t.Fatalf("source row release count = %d, want 1", child.releases)
+			}
+			if err := releaseOwnedTableIteratorRow(parent); err != nil {
+				t.Fatalf("idempotent release: %v", err)
+			}
+			if child.releases != 1 {
+				t.Fatalf("repeated release count = %d, want 1", child.releases)
+			}
+		})
+	}
+}
