@@ -923,3 +923,16 @@
 - [ ] Run the new regression, the three supplied regressions, adjacent ExpandList/ExpandTable lifecycle tests, and the full Go suite on the exact updated main checkout.
 - [ ] If NestedList early-Close still loses the 112-byte output charge, instrument publication and Close owner balances in the existing test and identify the exact token; do not change its expected balance.
 - Status: 4/6 checkpoints complete (66.7%). Expansion-adapter traversal and regression are committed; runtime verification is pending. Root-index and TransformColumns discrepancies remain unverified against the user's exact local checkout. CI ignored.
+
+
+### P10-3474 — Attribute Join child published-row ownership after independent Close retries (2026-12-26)
+
+- [x] Incorporate the supplied exact failure: `TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently` still has 112 bytes in the owner context after the ledger is repaired and the third root Close succeeds.
+- [x] Match the 112-byte residual to the reachable token path in the supplied snapshot: `root.inner.inner.inner.inner.deferred.inner.left.published-row`. This is the Join probe child's published-row reservation, not the Group, Distinct, Join build, or Join index token.
+- [x] Re-read `streamJoinIterator.Close`, `validatingTableIterator.releasePublishedRowReservation`, and the validating cleanup-pending contract. Join intentionally retains `leftRowOwned` and its child while a row refund fails; the child validator retains its published token across Close while cleanup is pending.
+- [x] Add state diagnostics to the existing `runtime/table_join_distinct_group_budget_transfer_test.go`: each reachable validator reports closed/child/pending-row/token state, and each Join reports `leftRowOwned`, child cleanup-pending state, and pending child error. No new test file.
+- [ ] Run the focused regression against the latest main and capture the full state snapshot after each of the three Close attempts; determine whether `leftRowOwned` is lost, the child is detached prematurely, or the validator's token remains reachable but is not released.
+- [ ] Apply the smallest production fix only after the retry-state snapshot identifies the broken transition; preserve independent leaf Close and refund retries and the exact 112-byte assertion.
+- [ ] Separately recover the complete `TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches` failure line (the supplied excerpt truncates the expected balance after `retry context retains 368 bytes, want`) and compare it with the current TransformColumns staging/publication token path before editing production code.
+- [ ] Run both focused regressions, adjacent Join/Distinct/Group and TransformColumns lifecycle tests, then local `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 4/7 checkpoints complete (57.1%). The 112-byte owner is now identified as the Join probe child's published-row token and retry-state diagnostics are committed (`66745e0`); the exact failed state transition and TransformColumns balance remain to be established by a complete local test output.
