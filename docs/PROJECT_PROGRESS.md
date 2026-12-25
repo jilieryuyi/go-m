@@ -3358,7 +3358,7 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 - Fixed the EOF probe cleanup path so a transient child Close failure is surfaced by the current Next call instead of being retried immediately and silently consumed in the same call.
 - Retained the pending child cleanup diagnostic and retry ownership; a subsequent Next retries the pending probe Close before advancing into a RightOuter/FullOuter tail, while explicit Close remains a valid cleanup retry.
 - Reused the existing EOF retry regressions in `runtime/table_join_stream_test.go`; no new test file.
-- Commit: `f298103438cff1e125d7e6c31ae72fd0aae375c6`.
+- Commits: `f298103438cff1e125d7e6c31ae72fd0aae375c6`, `1e0e821e632b1cba746d8eb26b4346a52d42b484`.
 - [ ] Run the two existing EOF cleanup retry tests and related Join stream tests locally.
 - [ ] Reconcile the reported index-admission/72-byte ownership diagnostics against the exact current-main test sources and run their focused regressions.
 - [ ] Run Join runtime tests, full non-CI Go tests, and gofmt. CI ignored.
