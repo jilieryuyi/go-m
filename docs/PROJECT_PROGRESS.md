@@ -3239,7 +3239,7 @@ go test -count=1 -run='Join|NestedJoin|Project|Filter|Validat' -parallel=1 -time
 ### P10-3320 — RightOuter tail lazy payload cancellation contract（2026-12-25）
 
 - [x] 现有 RightOuter tail retry 测试改为符合 lazy row 合同：Next 只发布 lazy row 并推进 tail；取消发生在 payload 字段求值期间。
-- [x] 健康 context 重读同一 payload，验证 callback 只执行一次、tail 不回退也不重复发射。
+- [x] 健康 context 重读同一 payload，验证 transient cancellation 保持 thunk 可重试，健康 context 会再次执行 callback；tail 不回退也不重复发射。
 - [x] 对齐 schema 日志与 main：NestedJoin 行 schema 和 legacy TypeName nil-preservation 修复已存在于当前 main；旧失败日志不能作为当前 HEAD 的回归证据。
 - [ ] 本地运行 RightOuter tail 两个专项和两个 schema 专项。
 - [ ] 执行 Join runtime、全仓非 CI Go 测试及 gofmt。
