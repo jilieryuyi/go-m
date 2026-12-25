@@ -153,15 +153,9 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 	if it.closed {
 		return Value{}, false, it.closedNextResult(context)
 	}
-	// Callback tuples and Distinct's retained index are both live iterator
-	// state. Move the callback tokens as one transaction before resuming a
-	// pending decision in a new EvaluationContext.
-	if err := context.HostContext().Err(); err != nil {
-		return Value{}, false, err
-	}
-	if err := transferRetainedReservations(it.callbackArgumentReservations, context); err != nil {
-		return Value{}, false, fmt.Errorf("Table.SelectRows callback reservation transfer: %w", err)
-	}
+	// Predicate/comparer callback tuples remain charged to the contexts
+	// that invoked them. Only Distinct's retained index and pending equality
+	// state follow the iterator when a later context resumes it.
 	started := time.Now()
 	defer func() {
 		if it.stats != nil {
@@ -179,6 +173,12 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 			return Value{}, false, err
 		}
 		return Value{}, false, it.fail(err)
+	}
+	// Preserve the handoff even when the incoming host context is already
+	// canceled: ownership transfer is part of resuming the retained iterator
+	// state and must precede observing cancellation.
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
 	}
 	if err := it.distinct.initialize(context); err != nil {
 		if isTransientEvaluationError(err) {
@@ -443,15 +443,9 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 	if it.closed {
 		return Value{}, false, it.closedNextResult(context)
 	}
-	// Callback tuples and Distinct's retained index are both live iterator
-	// state. Move the callback tokens as one transaction before resuming a
-	// pending decision in a new EvaluationContext.
-	if err := context.HostContext().Err(); err != nil {
-		return Value{}, false, err
-	}
-	if err := transferRetainedReservations(it.callbackArgumentReservations, context); err != nil {
-		return Value{}, false, fmt.Errorf("Table.SelectRows callback reservation transfer: %w", err)
-	}
+	// Predicate/comparer callback tuples remain charged to the contexts
+	// that invoked them. Only Distinct's retained index and pending equality
+	// state follow the iterator when a later context resumes it.
 	started := time.Now()
 	defer func() {
 		if it.stats != nil {
@@ -469,6 +463,12 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 			return Value{}, false, err
 		}
 		return Value{}, false, it.fail(err)
+	}
+	// Preserve the handoff even when the incoming host context is already
+	// canceled: ownership transfer is part of resuming the retained iterator
+	// state and must precede observing cancellation.
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
 	}
 	if err := it.distinct.initialize(context); err != nil {
 		if isTransientEvaluationError(err) {
