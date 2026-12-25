@@ -574,12 +574,24 @@ func p10802JoinDistinctReservationOwners(iterator TableRowIterator) string {
 				label, it.label, it.pendingSourceRowOwned, it.pendingSourceRowReleaseErr, it.hasPendingRow, it.workingSet != nil))
 			visit(label+".inner", it.inner)
 		case *filterThenProjectDistinctTableIterator:
-			parts = append(parts, fmt.Sprintf("%s{distinct=%d pendingSourceOwned=%t}", label,
-				reservationBytes(it.distinct.resourceReservation), it.pendingSourceRowOwned))
+			pendingEqualityBytes := int64(0)
+			pendingEqualityDepth := 0
+			if it.distinct.pendingEquality != nil {
+				pendingEqualityDepth = len(it.distinct.pendingEquality.pending)
+				pendingEqualityBytes = reservationBytes(it.distinct.pendingEquality.pendingReservation)
+			}
+			parts = append(parts, fmt.Sprintf("%s{distinct=%d equality=%d equalityDepth=%d pendingSourceOwned=%t}", label,
+				reservationBytes(it.distinct.resourceReservation), pendingEqualityBytes, pendingEqualityDepth, it.pendingSourceRowOwned))
 			visit(label+".inner", it.inner)
 		case *filterProjectDistinctTableIterator:
-			parts = append(parts, fmt.Sprintf("%s{distinct=%d pendingSourceOwned=%t pending=%t}", label,
-				reservationBytes(it.distinct.resourceReservation), it.pendingSourceRowOwned, it.hasPendingRow))
+			pendingEqualityBytes := int64(0)
+			pendingEqualityDepth := 0
+			if it.distinct.pendingEquality != nil {
+				pendingEqualityDepth = len(it.distinct.pendingEquality.pending)
+				pendingEqualityBytes = reservationBytes(it.distinct.pendingEquality.pendingReservation)
+			}
+			parts = append(parts, fmt.Sprintf("%s{distinct=%d equality=%d equalityDepth=%d pendingSourceOwned=%t pending=%t}", label,
+				reservationBytes(it.distinct.resourceReservation), pendingEqualityBytes, pendingEqualityDepth, it.pendingSourceRowOwned, it.hasPendingRow))
 			visit(label+".inner", it.inner)
 		case *projectDistinctTableIterator:
 			parts = append(parts, fmt.Sprintf("%s{distinct=%d pendingSourceOwned=%t publishedSourceOwned=%t pending=%t}", label,
@@ -637,17 +649,22 @@ func p10802JoinDistinctReservationSnapshots(iterator TableRowIterator) []p10802J
 			visit(label+".inner", it.inner)
 		case *filterThenProjectDistinctTableIterator:
 			add(label+".distinct", it.distinct.resourceReservation)
+			if it.distinct.pendingEquality != nil { add(label+".equality", it.distinct.pendingEquality.pendingReservation) }
 			visit(label+".inner", it.inner)
 		case *filterProjectDistinctTableIterator:
 			add(label+".distinct", it.distinct.resourceReservation)
+			if it.distinct.pendingEquality != nil { add(label+".equality", it.distinct.pendingEquality.pendingReservation) }
 			visit(label+".inner", it.inner)
 		case *projectDistinctTableIterator:
 			add(label+".distinct", it.distinct.resourceReservation)
+			if it.distinct.pendingEquality != nil { add(label+".equality", it.distinct.pendingEquality.pendingReservation) }
 			visit(label+".inner", it.inner)
 		case *distinctTableIterator:
 			add(label+".distinct", it.resourceReservation)
+			if it.pendingEquality != nil { add(label+".equality", it.pendingEquality.pendingReservation) }
 			visit(label+".inner", it.inner)
 		case *streamJoinIterator:
+			if it.pendingEquality != nil { add(label+".equality", it.pendingEquality.pendingReservation) }
 			add(label+".materializedRight", it.materializedRightReservation)
 			add(label+".fallbackKeys", it.fallbackLeftKeyValuesReservation)
 			add(label+".output", it.outputReservation)
