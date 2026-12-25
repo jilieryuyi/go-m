@@ -1120,7 +1120,7 @@
 #### P10-3484 — Partial Distinct callback-reservation cleanup retry (2026-12-26)
 
 - [x] Audit the callback-reservation cleanup helper's in-place compaction: successful refunds are removed, failed tokens remain reachable, and released backing-array slots are cleared.
-- [x] Add `TestReleaseTableIteratorCallbackReservationsRetainsOnlyFailedTokens` to the existing `runtime/table_distinct_cleanup_test.go`. The test gives two callback tokens separate owners, injects a ledger deficit into only the second owner, verifies the first refund commits exactly once, verifies only the failed token remains (including a cleared backing-array tail), then repairs the ledger and drains the remaining token.
+- [x] Add `TestReleaseTableIteratorCallbackReservationsRetainsOnlyFailedTokens` to the existing `runtime/table_distinct_cleanup_test.go`. The test gives four callback tokens separate owners, injects independent ledger deficits into the second and fourth owners, verifies successful first/third refunds, stable compaction of both failed tokens, cleared backing-array tail, and successful retry after repairing both ledgers.
 - [ ] Run `gofmt -w runtime/table_distinct_cleanup_test.go`, the focused test, adjacent Distinct cleanup tests, and the local full `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: 2/3 checkpoints complete (66.7%). Expanded multi-failure regression source is committed; local formatting and runtime verification remain outstanding because this session cannot resolve GitHub for a checkout. No test pass is claimed.
 
