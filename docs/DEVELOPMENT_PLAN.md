@@ -1055,3 +1055,14 @@
 - [ ] Fix the proven production ownership defect (or correct the faulty test ownership contract if the charge is intentionally caller-owned), keeping tests in the existing Join/Distinct/Group budget-transfer file.
 - [ ] Run adjacent Join/Distinct/Group cleanup tests and local `go test ./... -json -timeout=300s`; CI ignored.
 - Status: 3/6 checkpoints complete (50%). Diagnostic instrumentation is committed; production fix and runtime verification remain pending.
+
+
+#### P10-3477 reconcile cursor/output ownership expectations (2026-12-26)
+
+- [x] Correlate the Join handoff's 112-byte untracked balance with a public `Next` result whose caller-owned normalized row was discarded by the test; the remaining 128 bytes are the root cursor schema index, which the transfer helper intentionally keeps with the cursor's creating context.
+- [x] Change the Join handoff regression to use owned-row delivery, release the first owned row before advancing, and assert that the origin retains exactly the root cursor index rather than incorrectly expecting zero before Close.
+- [x] Reconcile TransformColumns' two-column normalized row estimate with the existing 112-byte retained-row contract; correct the stale 392-byte expected value and post-EOF caller-owned output expectation.
+- [x] Correct the direct TransformColumns inner-iterator test: its temporary RecordValue staging reservation is released before return; only the validating wrapper charges the normalized public row. Assert zero temporary balance instead of manually refunding a reservation that no longer exists.
+- [ ] Run all three focused tests locally and inspect any remaining ownership mismatches before changing production code.
+- [ ] Run adjacent Join/Distinct/Group and TransformColumns lifecycle tests, then local `go test ./... -json -timeout=300s`; CI ignored.
+- Status: 4/6 checkpoints complete (66.7%). Three stale test ownership/size expectations corrected; runtime verification pending.
