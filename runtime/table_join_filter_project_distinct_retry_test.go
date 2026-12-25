@@ -620,9 +620,9 @@ func p10802JoinDistinctReservationOwners(iterator TableRowIterator) string {
 				equalityBytes = reservationBytes(it.pendingEquality.pendingReservation)
 				equalityDepth = len(it.pendingEquality.pending)
 			}
-			parts = append(parts, fmt.Sprintf("%s{materializedRight=%d fallbackKeys=%d output=%d publishedOutput=%d index=%d matchTracking=%d equality=%d equalityDepth=%d leftRowOwned=%t}",
+			parts = append(parts, fmt.Sprintf("%s{materializedRight=%d fallbackKeys=%d output=%d publishedOutput=%d returnedOutput=%d index=%d matchTracking=%d equality=%d equalityDepth=%d leftRowOwned=%t}",
 				label, reservationBytes(it.materializedRightReservation), reservationBytes(it.fallbackLeftKeyValuesReservation),
-				reservationBytes(it.outputReservation), reservationBytes(it.publishedOutputReservation),
+				reservationBytes(it.outputReservation), reservationBytes(it.publishedOutputReservation), reservationBytes(it.returnedOutputReservation),
 				reservationBytes(it.indexReservation), reservationBytes(it.matchTrackingReservation), equalityBytes, equalityDepth, it.leftRowOwned))
 			visit(label+".left", it.left)
 		default:
@@ -692,6 +692,7 @@ func p10802JoinDistinctReservationSnapshots(iterator TableRowIterator) []p10802J
 			add(label+".fallbackKeys", it.fallbackLeftKeyValuesReservation)
 			add(label+".output", it.outputReservation)
 			add(label+".publishedOutput", it.publishedOutputReservation)
+			add(label+".returnedOutput", it.returnedOutputReservation)
 			add(label+".index", it.indexReservation)
 			add(label+".matchTracking", it.matchTrackingReservation)
 			visit(label+".left", it.left)
