@@ -418,3 +418,13 @@
 - [ ] Run the two focused Join cache tests and compile `./runtime` on a checkout at the latest main commit.
 - [ ] Run Join cancellation/Close coverage, TransformColumns lifecycle tests, and full `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: 5/7 checkpoints complete (71.4%). GitHub source/test review only; Go execution remains unavailable here.
+
+
+### P10-3433 — Cover deferred Join key replay between fallback candidates (2026-12-26)
+
+- [x] Review candidate mismatch advancement and confirm replay-classified key slots are invalidated only after the current equality cursor closes successfully.
+- [x] Add a focused regression in the existing runtime/table_join_key_extraction_test.go file: a deferred List-valued probe key is re-evaluated for each fallback candidate, while the candidate-local equality cursor is reset between candidates.
+- [x] Assert the first candidate mismatches, the second matches, the deferred probe field is evaluated exactly twice, and the retained cache reservation is refunded.
+- [ ] Run the focused deferred-replay and existing cache-reuse/retry/cancellation tests; compile ./runtime.
+- [ ] Run Join Close/cancellation lifecycle coverage, adjacent TransformColumns lifecycle tests, and full go test ./... -json -timeout=300s. Ignore CI.
+- Status: 3/5 checkpoints complete (60%). Regression source added; Go compilation and tests have not been run in this GitHub-only session.
