@@ -3772,3 +3772,5 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - The reported cancellation lifecycle counts match the current main test's build/probe contract; the failure text reflects an older local test version and should be re-evaluated after syncing main.
 - Corrected the budget-transfer regression test's contradictory expectation: owned-row release also drops the root transient schema-index cache. The test now checks the token is detached and that a failed undersized transfer leaves remaining retained ownership unchanged.
 - Commit: 4161823. Local Go execution remains pending; CI ignored.
+
+- Audited the context-handoff Close retry path: the public root schema index stays with its origin context, nested reservations move to the receiver, and Join retains the child handle if an owned-row refund fails after child cleanup. Existing regression coverage repairs the ledger and checks both contexts return to zero without replaying completed leaf Close. Static review only; local Go tests remain unexecuted.
