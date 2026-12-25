@@ -1,3 +1,11 @@
+## 2026-12-25 continuation — repeated unused context import report
+
+- The user reported the same package compile error again. Re-read current GitHub `main`: `runtime/table_join_stream_test.go` imports only `errors`, `fmt`, `strings`, and `testing`; its current blob SHA is `a5f34f298bbb5bf208f7b950a50e9a36cc477951`.
+- Current main HEAD is `e132fe01c394b078887f1f54b4afc81aaabcefad`, which includes commit `96b28481635dcf66b422dbe38b70001f01c515da` removing the unused `context` import. The reported diagnostic therefore does not match the current remote file.
+- No source change was made: repeating the already-landed import deletion would not address an unsynchronized local worktree or local modification. Requested local HEAD/origin-main/status and file-header comparison before further source edits.
+- Re-audited the closed StreamJoin diagnostic replay helper and its regression coverage: the named test exists once in `runtime/table_join_reservation_close_retry_test.go`, and not in `runtime/table_join_stream_test.go`. No new lifecycle change is justified without a fresh failure from current main.
+- No Go tests were executed here. CI results are ignored.
+
 ## 2026-12-25 continuation — user test log is from an older source revision
 
 - Compared the reported `875 vs 1019` with current `main`: the expected outer NestedJoin table now passes `"matches"` to `newTableWithContext`, matching production deferred nested-column validation. The reported 1019 expectation corresponds to the pre-fix reconstruction that recursively charged the nested table again.
