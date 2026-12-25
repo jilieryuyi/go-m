@@ -1122,7 +1122,7 @@
 - [x] Audit the callback-reservation cleanup helper's in-place compaction: successful refunds are removed, failed tokens remain reachable, and released backing-array slots are cleared.
 - [x] Add `TestReleaseTableIteratorCallbackReservationsRetainsOnlyFailedTokens` to the existing `runtime/table_distinct_cleanup_test.go`. The test gives two callback tokens separate owners, injects a ledger deficit into only the second owner, verifies the first refund commits exactly once, verifies only the failed token remains (including a cleared backing-array tail), then repairs the ledger and drains the remaining token.
 - [ ] Run `gofmt -w runtime/table_distinct_cleanup_test.go`, the focused test, adjacent Distinct cleanup tests, and the local full `go test ./... -json -timeout=300s`. Ignore CI.
-- Status: 2/3 checkpoints complete (66.7%). Focused regression source is committed; local formatting and runtime verification remain outstanding because this session cannot resolve GitHub for a checkout. No test pass is claimed.
+- Status: 2/3 checkpoints complete (66.7%). Expanded multi-failure regression source is committed; local formatting and runtime verification remain outstanding because this session cannot resolve GitHub for a checkout. No test pass is claimed.
 
 #### P10-3485 — Distinguish caller-owned output charges from iterator-retained cleanup (2026-12-26)
 
@@ -1138,3 +1138,5 @@
 - [x] 在函数局部显式声明 `balanceTotal`、`reachableTotal`、`untrackedTotal`，保留现有汇总诊断逻辑。
 - [ ] 执行 gofmt、该测试文件所属的两个预算转移专项测试及 Runtime 全量测试。
 - 状态：2/3（66.7%）；编译错误修复已提交，等待本地验证。CI 忽略。
+
+- Follow-up coverage expansion: extended the existing regression to four independently charged callback tokens with failures at positions 2 and 4. It now checks stable retention order, successful refunds for positions 1 and 3, backing-array clearing, and retry of both failed tokens. This is test-only; local execution remains pending.
