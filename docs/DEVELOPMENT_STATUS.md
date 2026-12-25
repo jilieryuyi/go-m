@@ -4768,3 +4768,14 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Go tests/gofmt remain unrun through the GitHub editing interface. CI ignored; no pass claimed.
 - P10-3328: 4/6 (67%).
 
+
+## 2026-12-25 continuation — P10-3329 Next-driven EOF cleanup retry
+
+- Found a real gap: after EOF cleanup failed, Join was marked closed and subsequent Next calls only replayed the cached diagnostic; they did not retry a child still owned with pending cleanup.
+- Updated the closed branch of `streamJoinIterator.Next` to retry `Close()` only while `tableIteratorCleanupPending()` is true. Retry failures remain cleanup-only; successful cleanup clears transient diagnostics, after which Next reports clean EOF. Already-completed child cleanup is not repeated.
+- Added `TestStreamJoinNextRetriesPendingProbeCleanupAfterEOF` to the existing `runtime/table_join_stream_test.go`.
+- Production commit: `559f7e4e9b6858fd0db068683b9f6ea0780ddc05`.
+- Test commit: `0527e917b549ada99bd99d38d421b55aa6c7d2ae`.
+- No new test file. Go tests/gofmt not run through the GitHub editing interface; CI ignored, no pass claimed.
+- P10-3329: 4/6 (67%).
+
