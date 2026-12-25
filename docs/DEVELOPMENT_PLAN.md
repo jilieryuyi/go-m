@@ -880,3 +880,14 @@
 - [ ] Run adjacent Join/Distinct/Group cleanup and transfer tests in the existing Runtime test files; then run go test ./... -count=1 -timeout=300s.
 - [ ] If a 112-byte token remains after same-context Close recovery, fix the exact owner identified by the snapshot rather than changing expected balances; run gofmt, focused tests, full tests, race, and vet as available.
 - Status: 4/7 checkpoints complete (57.1%). The known leftDone subtree-transfer omission is fixed in source; the remaining 112-byte Close owner is instrumented but not yet identified by a fresh local run. CI ignored.
+
+
+### P10-3470 — Preserve public cursor ownership while transferring nested reservations (2026-12-26)
+
+- [x] Incorporate the supplied failures: nested-list early Close refunds the caller-owned 112-byte output charge; root validator schema-index ownership is incorrectly moved; TransformColumns retry context retains 112 bytes beyond the expected 648.
+- [x] Re-read the reservation walker and the root-index regression. The walker treated the root public cursor validator exactly like nested validators, contradicting the explicit ownership contract.
+- [x] Change the subtree walker to distinguish the root validator from nested validators. Keep only the root schema-index token in its creating context; continue transferring nested validator indexes and all other retained checkpoint tokens. Recursive traversal now explicitly marks descendants as non-root.
+- [ ] Re-run `TestTransferRetainedReservationsKeepsRootIndexAndMovesNestedValidatorIndex` and adjacent reservation-transfer tests on exact current main.
+- [ ] Trace the nested-list 112-byte caller-owned output token and TransformColumns' extra 112 bytes to their exact token owners; correct publication/Close ownership without weakening balance assertions.
+- [ ] Run the three supplied regressions, adjacent nested-list/TransformColumns lifecycle tests, and full `go test ./...` locally; record actual results. CI remains ignored.
+- Status: 3/6 checkpoints complete (50%). The root-vs-nested schema-index transfer rule is corrected in source; caller-output Close semantics and the TransformColumns 112-byte excess remain unverified and unresolved. No Go test or gofmt execution is claimed.
