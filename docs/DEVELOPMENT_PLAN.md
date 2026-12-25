@@ -1141,3 +1141,10 @@
 - 状态：2/3（66.7%）；编译错误修复已提交，等待本地验证。CI 忽略。
 
 - Follow-up coverage expansion: extended the existing regression to four independently charged callback tokens with failures at positions 2 and 4. It now checks stable retention order, successful refunds for positions 1 and 3, backing-array clearing, and retry of both failed tokens. This is test-only; local execution remains pending.
+
+#### P10-3487 — Join 构建侧提前关闭与取消恢复断言（2026-12-26）
+
+- [x] 根据取消挂起时的实际生命周期 `opens=(1,1), closes=(0,1)`，确认右侧是已物化完成的 Join build source；它在左侧 probe 流继续消费前关闭属于正常生命周期，不代表暂停管线被提前关闭。
+- [x] 修正 `TestJoinDistinctFilterLocalGroupResumesAfterCancellation`：挂起期间要求左侧 probe source 仍打开，同时允许已物化的右侧 build source 已关闭；最终仍要求两个 source 各关闭一次。
+- [ ] 同步最新 main 后运行该取消恢复测试、预算转移测试及 Runtime 全量测试。用户提供的预算失败仍显示旧断言文本 `want unchanged 1026`；当前远程测试已在释放首行后重新取基线，并检查 `want retained checkpoint`，应先确认本地工作树已包含该提交再判断是否存在新回归。
+- 状态：2/3（66.7%）；生命周期断言修正已提交，等待本地验证。CI 忽略。
