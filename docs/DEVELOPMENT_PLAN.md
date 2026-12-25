@@ -52,7 +52,7 @@
 
 ### P10-3400 — Preserve independent Join tail owners and correct fused projection budget tests (2026-12-26)
 
-- [x] Stop rebinding build/index reservations after StreamJoin has exhausted the probe side and entered right-tail-only emission; preserve their independent owners for independent final refunds.
+- [x] Stop rebinding build/index reservations after StreamJoin has exhausted the probe side in both direct Next handoff and the outer iterator-subtree reservation walker; preserve independent owners for final refunds.
 - [x] Correct the existing fused Project/Filter budget helpers to account for peak live callback and working-set reservations rather than post-release balances.
 - [x] Keep the existing assertions for callback invocation count and post-commit zero-byte cleanup; no new test files.
 - [ ] Run `TestStreamJoinRetriesAllFinalTailReservationRefundsIndependently` and adjacent right-tail cleanup/retry tests.
