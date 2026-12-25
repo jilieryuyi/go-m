@@ -150,3 +150,76 @@ func TestRightTailJoinKindsReleaseRowsAndSnapshot(t *testing.T) {
 		})
 	}
 }
+
+
+// A right-anchored semi/anti join can consume the entire build tail without
+// emitting any rows: RightSemi skips unmatched build rows, while RightAnti
+// skips matched build rows. The final skipped slot still owns the snapshot
+// release boundary and must refund both retained build-side reservations.
+func TestRightSemiAndAntiReleaseSnapshotWhenEveryTailRowIsSkipped(t *testing.T) {
+	tests := []struct {
+		name    string
+		kind    JoinKind
+		matched []bool
+	}{
+		{name: "right semi skips all unmatched rows", kind: JoinKindRightSemi, matched: []bool{false, false}},
+		{name: "right anti skips all matched rows", kind: JoinKindRightAnti, matched: []bool{true, true}},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			snapshot := &Table{
+				columns: []TableColumn{{Name: "key"}, {Name: "tag"}},
+				rows: []Value{
+					mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}, RecordField{Name: "tag", Value: TextValue("one")}),
+					mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}, RecordField{Name: "tag", Value: TextValue("two")}),
+				},
+			}
+			ctx := NewEvaluationContextWithLimits(nil, 4096, 4096)
+			buildReservation := newRetainedByteReservation(ctx)
+			if err := buildReservation.Reserve(80); err != nil {
+				t.Fatal(err)
+			}
+			matchReservation := newRetainedByteReservation(ctx)
+			if err := matchReservation.Reserve(16); err != nil {
+				t.Fatal(err)
+			}
+			iterator := &streamJoinIterator{
+				kind:                         test.kind,
+				initialized:                  true,
+				leftDone:                     true,
+				trackRight:                   true,
+				rightRows:                    snapshot,
+				materializedRight:            snapshot,
+				materializedRightReservation: buildReservation,
+				matchTrackingReservation:     matchReservation,
+				rightMatched:                 append([]bool(nil), test.matched...),
+			}
+
+			if got := ctx.BytesConsumed(); got != 96 {
+				t.Fatalf("initial retained bytes=%d, want 96", got)
+			}
+			if row, ok, err := iterator.Next(ctx); err != nil || ok || row.Kind() != KindInvalid {
+				t.Fatalf("all-skipped tail Next=(%v, ok=%t, err=%v), want clean EOF", row, ok, err)
+			}
+			if iterator.rightTailIndex != len(test.matched) {
+				t.Fatalf("tail index=%d, want %d", iterator.rightTailIndex, len(test.matched))
+			}
+			if iterator.rightRows != nil || iterator.materializedRight != nil || snapshot.rows != nil {
+				t.Fatal("all-skipped tail retained build snapshot references")
+			}
+			if iterator.rightMatched != nil || iterator.materializedRightReservation != nil || iterator.matchTrackingReservation != nil {
+				t.Fatal("all-skipped tail retained match state or reservation owners")
+			}
+			if got := ctx.BytesConsumed(); got != 0 {
+				t.Fatalf("retained bytes after all-skipped tail=%d, want 0", got)
+			}
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("Close after all-skipped EOF: %v", err)
+			}
+			if got := ctx.BytesConsumed(); got != 0 {
+				t.Fatalf("bytes after Close=%d, want 0", got)
+			}
+		})
+	}
+}
