@@ -4791,3 +4791,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Go tests/gofmt not run via GitHub editing interface; CI ignored and no pass claimed.
 - P10-3330: 4/6 (67%).
 
+
+## 2026-12-25 continuation — P10-3331 repeated Join index-admission retries
+
+- Added `TestStreamJoinIndexAdmissionFailureRetriesAcrossMultipleContexts` to the existing `runtime/table_join_reservation_test.go`.
+- The test forces Hash + RightOuter and exercises two consecutive 100-byte index-admission failures followed by a successful retry in a third context. It checks snapshot ownership transfers exactly once per retry, prior contexts return to zero, and final-tail commit releases build/index state while retaining only the 72-byte escaped output.
+- No production code changes and no new test file.
+- Test commit: `6f1e5236658c09dd18e8b38d0bd884f6799340be`.
+- Go tests/gofmt not run through the GitHub editing interface; CI ignored, no pass claimed.
+- P10-3331: 4/6 (67%).
+
