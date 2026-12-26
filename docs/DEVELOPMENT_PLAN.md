@@ -1589,6 +1589,23 @@
 
 
 
+
+
+#### P10-3533 — Per-token Close retry trace for nested reservation refunds（2026-12-26）
+
+- [x] 复核 P10-3532 当前日志：首次 Close 后 reservation token 仍完整保留，恢复 owner ledger 后 retry 只在 Join build/index refund 处失败；仅有最终错误无法证明此前哪些 token 实际消费了余额。
+- [x] 在 `retainedByteReservation.Release` 增加可选、线程安全的测试观察钩子，记录 token identity、owner identity、bytes、退款前后余额及错误；默认无观察器时不产生副作用。
+- [x] 在现有 `runtime/table_join_distinct_group_cancel_retry_test.go` 的 `TestJoinDistinctGroupCloseRetriesAllReservationRefunds` 中启用该观察器，并在 retry 前后记录每层 Close 的 permanent/attempt-local 错误字段；不新增测试文件。
+- [ ] 根据本地重跑的逐 token 顺序确认是否存在重复退款或 child/parent 释放顺序错误，再修复生产逻辑。
+- 状态：3/4（75%）。诊断钩子与现有测试接入已完成；等待本地重跑提供 token 顺序证据。
+
+#### P10-3534 — Trace retryable leaf Close diagnostic promotion through Join/Distinct/Group（2026-12-26）
+
+- [x] 复核现有 `P10-3529` 变更已从 nested stats snapshot 排除 `pendingChildErr`，但用户仍观察到首次 leaf Close 与 probe panic 泄漏到第二次 Close，说明至少还有一条独立字段传播路径。
+- [x] 在现有 Join/Distinct/Group reservation retry 测试文件加入递归 Close 字段快照，覆盖 validating、LocalGroup、Distinct、StreamJoin 与 deferred wrapper。
+- [ ] 根据同步最新 main 后的字段快照定位首次 Close 错误进入永久 `closeErr` 或 `closedResultErr` 的具体层，修复其 attempt-local 生命周期。
+- 状态：2/3（66.7%）。已完成测试诊断接入；尚未本地执行。
+
 #### P10-3531 — Nested Close retry must discard attempt-local leaf diagnostics（2026-12-26）
 
 - [x] 根据最新 `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` 日志确认：第二次 Close 同时包含首次 leaf Close failure、首次 cleanup-state probe panic 和第二次 Close 的 completed retry diagnostic；因此 P10-3530 的 sentinel 传播修复不足以满足错误生命周期断言。
