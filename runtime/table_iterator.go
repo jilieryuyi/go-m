@@ -1071,10 +1071,18 @@ func (it *validatingTableIterator) finish(err error) error {
 		}
 	}
 	// A nested validating iterator may already have attempted its child's
-	// Close and retained it for retry. Do not immediately retry that same
-	// pending cleanup while propagating the terminal Next error up the wrapper
-	// stack; keep ownership here for the next explicit cleanup demand.
+	// Close and retained it for retry. For cleanup-only EOF, this validator is
+	// itself an explicit owner boundary: drain its complete child chain before
+	// publishing EOF. Merely calling Close once can consume another nested
+	// Next-close deferral and leave the synthetic "child cleanup remains
+	// pending" marker stranded at the public iterator boundary.
 	it.deferChildCloseAfterAttempt(err)
+	if cleanupOnly {
+		if cleanupErr := retryTableIteratorEOFCleanup(it, err); cleanupErr != nil {
+			return joinCleanupOnlyError{err: cleanupErr}
+		}
+		return nil
+	}
 	var deferredCleanupErr error
 	if err == nil && it.inner != nil {
 		if tail, ok := it.inner.(interface{ tableIteratorHasPendingOutput() bool }); ok && tail.tableIteratorHasPendingOutput() {
