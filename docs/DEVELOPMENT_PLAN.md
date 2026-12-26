@@ -6109,3 +6109,12 @@
 - [x] Add a regression to the existing `runtime/table_group_local_streaming_close_error_test.go`: filtering a recovered refund marker must retain an independent completed cleanup diagnostic that shares the public sentinel.
 - [ ] Run gofmt, the new focused regression, the Join and Equality refund-retry regressions, adjacent Group cleanup tests, and full `go test ./... -json -timeout=300s` on the latest main SHA. Ignore CI.
 - Status: 4/5 checkpoints complete (80%). Source and regression are committed; executable verification remains pending, and no test pass is claimed.
+
+
+### P10-3632 — Stabilize LocalGroup recovered-refund diagnostic identity (2026-12-26)
+
+- [x] Reconcile the three supplied Join/Equality failures against the current main implementation. Both shared iterator-close and value-equality cleanup paths consult the LocalGroup reservation-specific exclusion hook after cleanup completes.
+- [x] Replace per-call reconstruction of the recovered-refund marker with one package-stable error value. Preserve the public ErrTableRetainedResourceCleanup classification and the private recovery-specific cause.
+- [x] Extend the existing LocalGroup close-error regression to assert that repeated recovery-diagnostic queries return the identical error value, and continue asserting that filtering does not discard an independent cleanup error sharing the public sentinel.
+- [ ] Run gofmt, the new focused regression, all three supplied Join/Equality regressions, adjacent Group cleanup tests, and full `go test ./... -json -timeout=300s` on the latest main SHA. Ignore CI.
+- Status: 4/5 checkpoints complete (80%). The identity-stability correction and regression are committed; runtime execution remains pending and no test pass is claimed.
