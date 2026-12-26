@@ -1,3 +1,13 @@
+## 2026-12-26 — P10-3640: Audit nested Close recovery propagation
+
+- Audited current-main `closeTableIteratorOnceAttempt`, `closeTableIteratorOnceAttemptWithNestedStats`, LocalGroup direct Close, and recovered-reservation hooks.
+- Confirmed both shared helper paths remove only the child's explicitly identified recovered reservation diagnostic after detachment, preserving independent completed child diagnostics. The retry-success path also removes a previously cached recovered cause when the child returns nil on a later Close.
+- Confirmed existing grouped regressions in `runtime/table_iterator_test.go` cover recovered-only history suppression, suppression of only the recovered component when an independent child diagnostic is joined, and removal of stale parent history after successful retry. P10-3639 strengthens Distinct/ProjectDistinct retry assertions to reject the cleanup sentinel after refund succeeds.
+- No additional production edit or test file was justified by this static audit; changing the shared close primitive without a fresh failing signature risks discarding independent cleanup diagnostics.
+- P10-3640: source/helper audit 3/3 (100%); local focused tests, gofmt, and full `go test ./...` remain unrun. CI ignored.
+- Validation blocker: the latest user-provided test output predates P10-3638/P10-3639 and cannot validate current HEAD. A local run against latest main is required before selecting another production fix.
+- Next: run the two focused regressions, then full `go test ./... -json -timeout=300s`; use new failures and checkout SHA to continue. Do not use CI results.
+
 ## 2026-12-26 — P10-3639: Strengthen recovered-refund retry regression assertions
 
 - Reviewed the P10-3638 fix against the existing focused tests on current `main`. The LocalGroup regression already requires a nil result after a repaired refund; the Distinct/ProjectDistinct table-driven regression also requires the original upstream Close error to remain.
