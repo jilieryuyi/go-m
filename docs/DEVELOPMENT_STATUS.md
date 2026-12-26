@@ -6544,3 +6544,13 @@ User-provided failures were traced to current-main source and existing regressio
 - Next required evidence is a fresh local run after synchronizing to main at least `7b58c076e028eedb78d14dbf7784f68bc1c4a784`; then address only failures reproduced against that exact tree.
 - Go tests/gofmt not run here because Go execution is unavailable. No pass claimed; CI ignored.
 - P10-3608 follow-up 30: 3/5 checkpoints (60%); source/report comparison and status update complete, synchronized local verification pending. Whole-project completion estimate unchanged.
+
+
+## 2026-12-26 continuation — nested Group/Distinct/Join ownership audit (P10-3608 follow-up 31)
+
+- Audited current main implementations of LocalGroupStreaming, GroupLazy, Distinct, ProjectDistinct, StreamJoin, and `transferTableIteratorRetainedReservations`.
+- Confirmed the inspected Close paths retain failed reservation tokens for retry, preserve child handles while transitive cleanup remains pending, and distinguish attempt-local refund failures from completed child-close diagnostics. StreamJoin preserves the validator handle when an owned probe-row refund fails even if child Close itself has completed.
+- Confirmed subtree transfer enumerates retained reservations for validators, deferred wrappers, filters/projections/transforms, expansion branches, both Group iterators, Distinct/fused Distinct, and Join. The shared transfer routine deduplicates tokens, locks them in stable pointer order, aggregates source-context charges, performs the context transfer before changing token owners, and leaves owners unchanged on failed admission.
+- Existing tests already cover Join → Group → Distinct multi-owner Close retries, independent Group/Distinct/Join refund phases, atomic aggregate transfer failure, and healthy-context retry. This audit did not substantiate a new runtime defect; no code changes were made merely to create a commit.
+- Go tests and gofmt were not run in this environment. A synchronized local run against current main is still required; no pass claimed and CI ignored.
+- P10-3608 follow-up 31: 5/6 checkpoints (83%); source audit and documentation complete, local runtime verification pending. Whole-project completion estimate unchanged.
