@@ -6035,3 +6035,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Reused the existing tests in `runtime/table_plan_test.go`, `runtime/table_plan_execution_test.go`, and `runtime/table_stats_test.go`; no test files were added.
 - Production commit: `2b15e9351294f01fcc5c104b51b0bf346a75f976`. Plan tracking commit: `ca20fb7f256531334eb0a3a4db3a45f83b23b693` (P10-3559, 4/5 checkpoints, 80%).
 - The connected GitHub environment cannot run `gofmt` or Go tests. The focused tests and full `go test ./...` remain pending on a local checkout of the resulting main HEAD. No test pass is claimed; CI ignored.
+
+
+## 2026-12-26 continuation — Keep logical projection details independent of physical field mapping
+
+- Found a follow-on metadata defect after unifying the public operation name: `SelectColumnsLazy` stores resolved physical source names in `projectionNames` (needed to read through Rename lazily), but `tablePlanNodeHeader` also used that slice for public `Details`. A Rename(name→label) followed by SelectColumns(label) could therefore describe `columns=name` while outputting `label`.
+- Updated the plan description to use the table's output schema (`columns`) and leave `projectionNames` exclusively as physical source mapping. Execution and lineage behavior are unchanged.
+- Added `TestTablePlanProjectionDetailsUseLogicalOutputNames` to the existing `runtime/table_plan_test.go`, covering the Rename→SelectColumns case and checking both logical and physical names. No new test file.
+- Production commit: `433e1296e8c013915b899f95989894b47e4403f4`; test commit: `297d2e1b90f1d81ed95fe9daccb17035359e1986`. Plan tracking: P10-3560, 3/4 checkpoints (75%).
+- Go tests and gofmt remain unexecuted because this session has no local Go runner. No test pass is claimed; CI ignored.
