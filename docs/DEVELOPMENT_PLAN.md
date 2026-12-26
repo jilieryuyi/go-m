@@ -6090,3 +6090,13 @@
 - [x] Confirm the regression already resides in the consolidated `runtime/table_iterator_test.go`; no new test file or weakened assertion is needed.
 - [ ] Execute the focused subtest, adjacent Distinct/Project-Distinct cleanup retries, gofmt, and full `go test ./... -json -timeout=300s` on this exact HEAD or a later descendant. Ignore CI.
 - Status: 4/5 checkpoints complete (80%). Static source/test audit supports the P10-3628 fix, but the supplied failure predates the current checked-in correction and runtime execution is still required; no test pass claimed.
+
+
+### P10-3630 — Filter both LocalGroup refund failure and recovery marker in parent Close (2026-12-26)
+
+- [x] Reconcile the three supplied failures against current `main` and identify one shared contract mismatch: LocalGroup's parent hook exposed only the original failed refund cause, while a successful retry's direct `Close` returns a separate stable recovery marker.
+- [x] Update `localGroupStreamingIterator.tableIteratorRecoveredReservationCloseDiagnostic` to expose both reservation-only diagnostics after the reservation token is released: the original refund history and the synthetic recovery marker.
+- [x] Keep filtering constrained to the reservation-specific hook; independent completed child and Equality close diagnostics remain separately aggregated and are not included in the exclusion set.
+- [x] Reuse existing regressions in `runtime/table_join_group_reservation_handoff_test.go` and `runtime/table_stats_test.go`; no new test file and no weakened assertion.
+- [ ] Run the two Join regressions, Equality retry regression, adjacent Group nested-close tests, gofmt, and full `go test ./... -json -timeout=300s` on the updated main SHA. Ignore CI.
+- Status: 4/5 checkpoints complete (80%). Runtime source fix committed; executable verification remains pending and no test pass is claimed.
