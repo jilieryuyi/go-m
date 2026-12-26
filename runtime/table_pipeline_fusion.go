@@ -380,7 +380,7 @@ func (it *filterProjectDistinctTableIterator) closedNextResult(context *Evaluati
 
 func (it *filterProjectDistinctTableIterator) tableIteratorCleanupPending() bool {
 	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
-	return it.inner != nil || childPending || childStateErr != nil || it.pendingSourceRowOwned || it.hasPendingRow ||
+	return childPending || childStateErr != nil || it.pendingSourceRowOwned || it.hasPendingRow ||
 		it.hasProjected || it.hasPendingKeep || it.distinct.resourceReservation != nil ||
 		it.distinct.pendingEquality != nil || len(it.callbackArgumentReservations) > 0 ||
 		len(it.distinct.callbackArgumentReservations) > 0
@@ -743,7 +743,7 @@ func (it *filterThenProjectDistinctTableIterator) closedNextResult(context *Eval
 
 func (it *filterThenProjectDistinctTableIterator) tableIteratorCleanupPending() bool {
 	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
-	return it.inner != nil || childPending || childStateErr != nil || it.pendingSourceRowOwned || it.hasPendingRow ||
+	return childPending || childStateErr != nil || it.pendingSourceRowOwned || it.hasPendingRow ||
 		it.hasProjected || it.hasPendingKeep || it.distinct.resourceReservation != nil ||
 		it.distinct.pendingEquality != nil || len(it.callbackArgumentReservations) > 0 ||
 		len(it.distinct.callbackArgumentReservations) > 0
