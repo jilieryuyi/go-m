@@ -266,7 +266,7 @@ func (it *groupLazyIterator) Close() error {
 	// behind caller cancellation. A later successful Close refreshes the
 	// cached result and clears the resolved pending diagnostic.
 	it.pendingChildErr = childCleanupErr
-	return cacheTableIteratorResult(&it.closedResultErr, errors.Join(it.closeErr, childCleanupErr, reservationCleanupErr))
+	return cacheTableIteratorResult(&it.closedResultErr, errors.Join(it.terminalErr, it.closeErr, childCleanupErr, reservationCleanupErr))
 }
 
 func (it *groupLazyIterator) tableIteratorCleanupPending() bool {
@@ -984,7 +984,10 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 	}
 
 	if err := it.prepareGroupResult(context); err != nil { return Value{}, false, err }
-	if err := context.consumeRows(1); err != nil { return Value{}, false, err }
+	// Table.Iterate wraps this streaming iterator in validatingTableIterator,
+	// which owns the public output-row budget charge. Charging here as well
+	// double-counts every published group and makes a retry fail even when its
+	// new context has sufficient budget.
 	result := it.completedResult
 	it.groupIndex++
 	if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{Groups: 1, RowsOut: 1}) }
