@@ -166,7 +166,9 @@ func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T
 			t.Fatalf("Next #%d = (hasRow=%v, err=%v), want row", i+1, hasRow, nextErr)
 		}
 		logReservations(fmt.Sprintf("after Next #%d", i+1))
+		t.Logf("after Next #%d context bytes=%d", i+1, test.ctx.BytesConsumed())
 		item, found, fieldErr := row.FieldWithContext("items", test.ctx)
+		t.Logf("after FieldWithContext #%d context bytes=%d", i+1, test.ctx.BytesConsumed())
 
 		if fieldErr != nil || !found || item.String() != test.want {
 			t.Fatalf("row #%d items=(%v, found=%v, err=%v), want %s", i+1, item, found, fieldErr, test.want)
@@ -196,6 +198,7 @@ func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T
 		t.Fatalf("EOF context retained %d bytes, want 0", got)
 	}
 
+	t.Logf("after EOF contexts bytes: first=%d second=%d eof=%d", firstContext.BytesConsumed(), secondContext.BytesConsumed(), eofContext.BytesConsumed())
 	if err := cursor.Close(); err != nil {
 		t.Fatalf("Close after EOF: %v", err)
 	}
@@ -269,7 +272,9 @@ func TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations(t *testing.T) {
 	if err != nil || !hasRow {
 		t.Fatalf("first Next = (hasRow=%v, err=%v), want row", hasRow, err)
 	}
+	t.Logf("early Close test after Next context bytes=%d", ctx.BytesConsumed())
 	item, found, err := row.FieldWithContext("items", ctx)
+	t.Logf("early Close test after FieldWithContext context bytes=%d", ctx.BytesConsumed())
 	if err != nil || !found || item.String() != "31" {
 		t.Fatalf("first output item=(%v, found=%v, err=%v), want 31", item, found, err)
 	}
