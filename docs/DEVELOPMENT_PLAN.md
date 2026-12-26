@@ -1711,3 +1711,12 @@
 - [ ] Join→LocalGroup 在本轮用户结果中仍失败；当前 main 的 transfer walker 对直接包裹 `localGroupStreamingIterator` 的 outer validator 明确跳过 schema index token。需要先核对本地 `git rev-parse HEAD` 是否包含 `b70afd59`，若已包含则在现有回归测试中增加 transfer 前后 token owner/identity 与 context balance 诊断，定位另一条 owner 变更路径。
 - [ ] 在精确同步的 main 上运行 sparse-row retry、Join→LocalGroup、Window→Filter→Project stats 三个定向测试及相邻用例；再运行 Runtime 和全仓测试。不得以远端静态审查替代本地测试。
 - 状态：2/4（50%）。稀疏行 schema cache 生命周期与 nested stats terminal-cause 过滤已按明确断言修复；LocalGroup owner 回归尚未解释，全部改动仍待本地 Go 测试验证。
+
+#### P10-3537 diagnostic follow-up（2026-12-26）
+
+- [x] 加强现有 `TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts`：在第一次 Next 后立即断言 outer schema token 已创建且 owner 为 firstContext；跨第二次 Next 保存 token identity，并在变化时输出前后 owner、bytes 与两侧 context balance。提交：`1bf14778`、`02c8575c`。
+- [x] 重新核对最新 main 的 transfer 调用点：public validating iterator 在每次非取消 Next 前调用 subtree walker；LocalGroup 自身只迁移 retained checkpoint；outer validator 直接包裹 LocalGroup 时 walker 不应收集其 index token。尚无新的运行时证据证明 token 被该 walker 转移。
+- [ ] 在用户本地运行前确认 `git rev-parse HEAD` 至少包含 `02c8575c`，再执行 sparse retry、Join→LocalGroup、Window→Filter→Project 三个定向测试。根据 Join 新诊断区分首次建缓存 owner 错误、token identity 被替换、还是 handoff 时 owner 改变。
+- [ ] 若 Window stats 仍失败，进一步检查 source `CloseError` 是由 public validating fallback 还是嵌套 stats snapshot 提供；保留 `LastError` 中 read+close 两个原因，不能通过丢弃整个 aggregate 修复。
+- [ ] 完成 ExpandList/ExpandTable、相关 cleanup retry、Runtime 全量及全仓测试；本会话不运行 Go tests/gofmt，CI 忽略。
+- 状态：3/6（50%）。已补充能区分 LocalGroup token 创建与 handoff 阶段的测试诊断；三个最新生产修复均未在本地验证。
