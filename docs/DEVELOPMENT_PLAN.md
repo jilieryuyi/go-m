@@ -389,3 +389,12 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Run `TestValidatingIteratorRetriesDeferredChildCleanupAtEOF`, `TestFusedDistinctIteratorsDoNotPromoteCleanupOnlyEOFToTerminalFailure`, and adjacent lifecycle regressions from a checkout whose `HEAD` includes the latest `main` commit.
 - [ ] Run `gofmt` and the full local `go test ./... -json -timeout=300s`; record actual local results only and ignore CI.
 - Progress: 3/5 checkpoints (60%); the missing nested synthetic-handoff retry is fixed on `main`; executable validation and local-checkout synchronization remain pending. No test pass is claimed.
+
+
+### P10-3762 — Avoid phantom fused Distinct Close deferrals on clean EOF (2026-12-27)
+
+- [x] Trace the remaining fused cleanup retry shape: both clean-EOF-with-pending-child branches armed `skipChildCloseOnce` unconditionally. When the child exposed pending cleanup state but had not attempted Close during Next, the first explicit fused Close was incorrectly consumed as a phantom handoff; the actual first child Close then happened only on the second caller Close.
+- [x] In both Filter → Project → Distinct fusion orders, retain the cleanup-only diagnostic but arm `skipChildCloseOnce` only when `hasTableIteratorCloseAttempted(it.inner)` confirms a real descendant Next-close attempt. Pending ownership alone keeps the child attached; it does not create a Close-attempt boundary.
+- [ ] Run both subtests in `TestFusedDistinctIteratorsDoNotPromoteCleanupOnlyEOFToTerminalFailure`, plus fused Distinct EOF/Close retry regressions, from the latest main checkout.
+- [ ] Run the nested Validator EOF regression after P10-3761, then run `gofmt` and the full local Go suite. Ignore CI and do not claim unexecuted tests.
+- Progress: 2/4 checkpoints (50%); both production branches are fixed on main, with focused and full local execution outstanding.
