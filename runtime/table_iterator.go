@@ -522,6 +522,19 @@ func removeTableIteratorCloseCause(result, excluded error) error {
 	if sameTableIteratorCloseCauses(result, excluded) {
 		return nil
 	}
+	// A terminal diagnostic may be a joined Next+Close aggregate while a
+	// wrapper's pendingChildErr retains only the original Next cause. In that
+	// case the pending diagnostic is still wholly contained in the terminal
+	// aggregate and must not leak into CloseError. Match against individual
+	// causes only when the excluded value is a genuine errors.Join aggregate;
+	// never split contextual multi-errors on the result side.
+	if isTableIteratorJoinedError(excluded) {
+		for _, cause := range excluded.(interface{ Unwrap() []error }).Unwrap() {
+			if sameTableIteratorCloseCauses(result, cause) {
+				return nil
+			}
+		}
+	}
 	if !isTableIteratorJoinedError(result) {
 		return result
 	}
