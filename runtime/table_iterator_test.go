@@ -11866,10 +11866,16 @@ func TestClosedValidatingNextPreservesCleanupOnlyForPendingDeferredChild(t *test
 	// cleanup-only so Materialize can invoke retryTableIteratorEOFCleanup.
 	nested := &validatingTableIterator{closed: true}
 	deferred := &deferredTableIterator{inner: nested}
-	root := &validatingTableIterator{
+	cleanupErr := fmt.Errorf("%w: child cleanup remains pending", ErrTableRetainedResourceCleanup)
+	fused := &filterThenProjectDistinctTableIterator{
 		inner:           deferred,
 		closed:          true,
-		pendingChildErr: fmt.Errorf("%w: child cleanup remains pending", ErrTableRetainedResourceCleanup),
+		pendingChildErr: cleanupErr,
+	}
+	root := &validatingTableIterator{
+		inner:           fused,
+		closed:          true,
+		pendingChildErr: cleanupErr,
 	}
 
 	_, ok, err := root.Next(NewEvaluationContext())
