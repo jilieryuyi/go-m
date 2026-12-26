@@ -1,3 +1,13 @@
+## 2026-12-26 — P10-3701: Treat detached iterator cleanup as complete
+
+- The user reran the suite after P10-3700 and the same 106-failure timeout and same three NestedJoin/Expand failures remained. The previous ExpandTableColumn retry did not resolve this cluster.
+- Further tracing found a more fundamental EOF-state bug in `validatingTableIterator.finish`: after a child Close succeeds and the child interface is set to nil, the final cleanup-state probe could call `tableIteratorCleanupPendingSafely(nil)`. That helper treated every iterator without a cleanup-state interface as pending, including nil, and synthesized `child cleanup remains pending` after ownership had already been detached. This polluted EOF in otherwise-clean nested/materialized traversals and explains why the previous layer-specific retry was ineffective.
+- Updated `tableIteratorCleanupPendingSafely` so a nil iterator is explicitly complete; live iterators without a cleanup-state probe remain conservatively pending.
+- Added `TestTableIteratorCleanupPendingSafelyTreatsNilAsComplete` and `TestValidatingIteratorCleanEOFAfterChildDetach` in the existing `runtime/table_iterator_test.go`; no new test file was added.
+- Commits: `cccd719d57fbc26c4cb5d27786bb692009f5bdf4` (implementation), `28f9d3a02e0a9d6bd381833bc8c3eaa9f156dfe1` and `e7e23c405732495519d6ff9c5de761b6316b4605` (regressions).
+- Go tests/gofmt cannot be run in this GitHub-only workspace. The unchanged 106-failure report is not claimed fixed until the focused NestedJoin tests and full local suite are rerun. CI ignored.
+- Status: 3/4 checkpoints (75%); source and regressions committed, executable verification pending.
+
 ## 2026-12-26 — P10-3700: Drain deferred nested EOF cleanup in ExpandTableColumn
 
 - New user report: `go test ./... -json -timeout=300s` exceeded 5m15s with 106 failures. The latest three are NestedJoin multi-expand cross-product and independent-consumer EOF tests, all reporting `child cleanup remains pending`. This is a different failure cluster from the previously reported temporal conversion cases; no claim is made that the earlier 1,448 failures or the current 106 failures are resolved.
