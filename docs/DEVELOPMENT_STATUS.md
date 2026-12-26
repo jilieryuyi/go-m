@@ -5807,3 +5807,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Commit: `158746d850615bd295da02e4eca5275c5e6d4b63`.
 - The prior root/child transfer fix and TransformColumns EOF-accounting test correction remain in `main` (`3bb443d`, `73a927f`, `97fdb81`).
 - No local Go tests or gofmt were run; CI ignored. The three reported tests still require a fresh run against the updated main HEAD.
+
+## 2026-12-26 continuation — reconcile reported failures against current main
+
+- Compared the latest local test report with the exact files on GitHub `main`. The report is not from the current remote source snapshot: the transfer lifecycle test currently asserts that the root validator index stays in its creating context, and the implementation has the corresponding root-aware traversal; the ExpandList/ExpandTable adapter regression is present with the same root/child ownership contract.
+- The TransformColumns multi-context lifecycle test on current `main` expects the canceled context to retain 233 bytes after EOF, not 105. Its comments and accounting explain that the detached normalized source row remains with the canceled context after both schema-index reservations have already been refunded.
+- Verified the relevant implementation commits are present in main: `3bb443d81ab3b4327bd9c7d210a33028cb629bd2` (root/child reservation transfer) and `73a927f61ed3fe82c3c5d081ddaf6d819d1dbefd` (TransformColumns EOF ownership expectation).
+- Re-audited `statsTableIterator.Next`: transient errors return without closing; terminal/EOF paths attempt inner Close before nested cleanup inspection; a primary read error remains the Next result. The nested stats traversal covers the cleanup-owning validating, Window, Filter, transform/project wrappers, and LastN state.
+- No speculative production or test change was made because all three supplied assertions conflict with current-main source. Required next validation: synchronize the local checkout to current main, confirm `git rev-parse HEAD`, then rerun the three focused tests before using any remaining failures as a basis for edits.
+- This was remote source/history inspection only. No local gofmt, Go tests, race, or vet were run. CI ignored.
