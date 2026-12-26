@@ -1434,31 +1434,13 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 				}
 			}
 			if errors.As(err, &cleanupOnlyErr) {
-				// A nested validator publishes a cleanup-only EOF handoff
-				// together with ownership of the next child cleanup boundary.
-				// The parent validator is the next owner in that chain, so it
-				// must advance the nested retry even when the diagnostic is the
-				// synthetic nil-but-pending marker. Non-validator leaves keep
-				// their marker for the caller's explicit Close boundary.
-				if nested, ok := it.inner.(*validatingTableIterator); ok && nested.pendingChildErr != nil {
-					if retryErr := retryTableIteratorEOFCleanup(nested, err); retryErr == nil {
-						// The bounded retry owns and completes the nested
-						// validator's entire child chain. The nested validator
-						// is now a closed, cleanup-free wrapper; detach it here
-						// rather than letting finish(nil) issue another Close
-						// against the already-settled handoff and replay its
-						// attempt-local synthetic marker.
-						if pending, stateErr := tableIteratorCleanupPendingSafely(nested); stateErr == nil && !pending {
-							it.inner = nil
-							it.pendingChildErr = nil
-							it.skipChildCloseOnce = false
-							clearTableIteratorCloseAttemptedFromNext(nested)
-							return Value{}, false, it.finish(nil)
-						}
-					} else {
-						err = retryErr
-					}
-				}
+				// A nested validator may publish a cleanup-only handoff without
+				// having attempted its leaf Close (for example, when cleanup state
+				// is pending but Close-attempt provenance is explicitly false).
+				// Do not drain that nested owner from this Next stack: doing so
+				// consumes the caller's distinct retry boundary and can turn a
+				// required cleanup diagnostic into clean EOF. The public Close or
+				// bounded EOF cleanup owner advances the nested chain later.
 				it.deferChildCloseAfterAttempt(err)
 			}
 			if errors.As(err, &cleanupOnlyErr) || isTransientEvaluationError(err) || tableIteratorHasRetryableNextError(it.inner) {
