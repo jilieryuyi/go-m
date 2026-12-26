@@ -1720,3 +1720,12 @@
 - [ ] 若 Window stats 仍失败，进一步检查 source `CloseError` 是由 public validating fallback 还是嵌套 stats snapshot 提供；保留 `LastError` 中 read+close 两个原因，不能通过丢弃整个 aggregate 修复。
 - [ ] 完成 ExpandList/ExpandTable、相关 cleanup retry、Runtime 全量及全仓测试；本会话不运行 Go tests/gofmt，CI 忽略。
 - 状态：3/6（50%）。已补充能区分 LocalGroup token 创建与 handoff 阶段的测试诊断；三个最新生产修复均未在本地验证。
+
+#### P10-3537 reservation handoff follow-up（2026-12-26）
+
+- [x] 修正 validating iterator 的 retained reservation walker：当 pending row 已完成 normalization 时，只迁移该 row reservation，不迁移已建立的 schema index；raw pending row 仍迁移 schema index，以便在目标 context 完成 normalization。对应 `TestValidatingIteratorRetriesRejectedPendingRowTransfer` 的原 context schema 余额断言。提交：`df5ae5ee`。
+- [x] 核对 sparse normalization transient 分支：当前 main 的 normalization error 路径只释放 inner transient caches，不释放本层已建立的 schema index。用户仍报告失败，但尚未提供本地 HEAD；需先排除 checkout 未包含 `bdc403b0` 的情况。
+- [ ] 继续定位 Window→Filter→Project stats.CloseError 聚合路径，重点检查 `tableIteratorStableTerminalError` 与 nested stats close snapshot 对真实 iterator wrapper 链的覆盖；不通过放宽断言处理。
+- [ ] 用户同步至包含 `df5ae5ee` 的 main 后运行四项定向测试，并提供 `git rev-parse HEAD`；按结果再做 production 修复。
+- [ ] 完成相关 ExpandList/ExpandTable、Runtime 全量与全仓测试。当前会话不运行 Go tests/gofmt/race/vet；CI 忽略。
+- 状态：3/6（50%）。normalized pending-row 与 raw pending-row 的 schema cache ownership 已区分；stats.CloseError 与 sparse test 报告仍待本地 HEAD 对齐及验证。
