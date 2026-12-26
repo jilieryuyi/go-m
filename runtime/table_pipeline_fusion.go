@@ -392,6 +392,10 @@ func (it *filterProjectDistinctTableIterator) fail(err error) error {
 		if it.pendingChildErr == nil {
 			it.pendingChildErr = tableIteratorDeferredCleanupError{}
 		}
+		// The descendant already attempted cleanup during this Next call.
+		// Calling fused Close now would immediately consume the marker just
+		// published above, erasing the caller's distinct retry boundary.
+		return err
 	}
 	return joinTableIteratorCloseErrors(err, it.Close())
 }
@@ -814,6 +818,10 @@ func (it *filterThenProjectDistinctTableIterator) fail(err error) error {
 		if it.pendingChildErr == nil {
 			it.pendingChildErr = tableIteratorDeferredCleanupError{}
 		}
+		// The descendant already attempted cleanup during this Next call.
+		// Calling fused Close now would immediately consume the marker just
+		// published above, erasing the caller's distinct retry boundary.
+		return err
 	}
 	return joinTableIteratorCloseErrors(err, it.Close())
 }
