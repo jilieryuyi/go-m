@@ -214,12 +214,14 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 				// cleanup explicitly instead of making this diagnostic terminal.
 				var cleanupOnlyErr joinCleanupOnlyError
 				if errors.As(err, &cleanupOnlyErr) {
-					// A cleanup-only error proves that a descendant has
-					// already crossed a cleanup boundary, even when an inner
-					// validator consumed the concrete provenance marker while
-					// retrying its own child. Preserve this fused owner's
-					// caller-visible one-shot handoff unconditionally.
-					it.skipChildCloseOnce = true
+					// Cleanup-only classification alone does not prove that a
+					// descendant attempted Close: a source may report retained
+					// cleanup directly from Next. Publish a one-shot handoff only
+					// when the owned child chain exposes attempt provenance; otherwise
+					// this fused owner must issue the first Close on caller cleanup.
+					if hasTableIteratorCloseAttempted(it.inner) {
+						it.skipChildCloseOnce = true
+					}
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
 				}
@@ -589,12 +591,14 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 				// cleanup boundary instead of passing this through fail().
 				var cleanupOnlyErr joinCleanupOnlyError
 				if errors.As(err, &cleanupOnlyErr) {
-					// A cleanup-only error proves that a descendant has
-					// already crossed a cleanup boundary, even when an inner
-					// validator consumed the concrete provenance marker while
-					// retrying its own child. Preserve this fused owner's
-					// caller-visible one-shot handoff unconditionally.
-					it.skipChildCloseOnce = true
+					// Cleanup-only classification alone does not prove that a
+					// descendant attempted Close: a source may report retained
+					// cleanup directly from Next. Publish a one-shot handoff only
+					// when the owned child chain exposes attempt provenance; otherwise
+					// this fused owner must issue the first Close on caller cleanup.
+					if hasTableIteratorCloseAttempted(it.inner) {
+						it.skipChildCloseOnce = true
+					}
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
 				}
