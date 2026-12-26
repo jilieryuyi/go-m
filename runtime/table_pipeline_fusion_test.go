@@ -657,9 +657,9 @@ func TestFusedDistinctEOFConsumesDeferredChildCloseAtDistinctBoundary(t *testing
 			if err := iterator.Close(); err != nil {
 				t.Fatalf("third Close=%v, want successful cleanup retry", err)
 			}
-			if child.calls != 2 || tableIteratorCleanupPending(iterator) {
+			if child.calls != 2 || iteratorCleanupPending(iterator) {
 				t.Fatalf("after third Close: child calls=%d cleanup pending=%t, want 2/false",
-					child.calls, tableIteratorCleanupPending(iterator))
+					child.calls, iteratorCleanupPending(iterator))
 			}
 		})
 	}
