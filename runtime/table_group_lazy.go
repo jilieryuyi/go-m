@@ -201,11 +201,7 @@ func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, erro
 }
 
 func (it *groupLazyIterator) Close() error {
-	// An explicit Close before lazy initialization is terminal, not a clean
-	// exhausted cursor. Preserve that distinction for every later Next call.
-	if !it.initialized && it.terminalErr == nil {
-		it.closedBeforeInitialization = true
-	}
+	firstAttempt := !it.closed
 	it.closed = true
 	// A child may own retryable resources even after the lazy Group has
 	// released its materialized-plan references. Keep that ownership handle
@@ -278,6 +274,13 @@ func (it *groupLazyIterator) Close() error {
 	// behind caller cancellation. A later successful Close refreshes the
 	// cached result and clears the resolved pending diagnostic.
 	it.pendingChildErr = childCleanupErr
+	// Only a clean, first explicit Close before initialization represents
+	// intentional abandonment. A failed cleanup Close must not leave this
+	// marker behind after a later retry successfully releases its child.
+	if firstAttempt && !it.initialized && it.terminalErr == nil &&
+		it.closeErr == nil && childCleanupErr == nil && reservationCleanupErr == nil {
+		it.closedBeforeInitialization = true
+	}
 	return cacheTableIteratorResult(&it.closedResultErr, tableIteratorClosedError(it.terminalErr, errors.Join(it.closeErr, childCleanupErr, reservationCleanupErr)))
 }
 
@@ -899,7 +902,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// an explicit Close retry invalidates that snapshot before refreshing it.
 		historyErr := it.reservationReleaseHistoryErr
 		terminalReservationErr := it.terminalReservationErr
-		if it.retainedReservation == nil && it.reservationReleaseErr == nil {
+		if it.sourceDone || (it.retainedReservation == nil && it.reservationReleaseErr == nil) {
 			historyErr = nil
 			terminalReservationErr = nil
 		}
@@ -1112,10 +1115,12 @@ func (it *localGroupStreamingIterator) Close() error {
 	if it.candidateEquality != nil {
 		equalityCleanupErr = it.candidateEquality.Close()
 		if !it.candidateEquality.hasPendingCleanup() {
+			// Completed nested iterator diagnostics survive alongside sibling
+			// retryable cleanup. Close() returns only the current attempt error,
+			// while cleanupErr/terminalErr retain already-completed failures.
+			completedEqualityErr := errors.Join(equalityCleanupErr, it.candidateEquality.cleanupErr, it.candidateEquality.terminalErr)
 			it.candidateEquality = nil
-			// Once the nested comparer confirms cleanup is complete its
-			// diagnostic becomes a permanent part of the cached close result.
-			it.closeErr = appendTableIteratorCloseError(it.closeErr, equalityCleanupErr)
+			it.closeErr = appendTableIteratorCloseError(it.closeErr, completedEqualityErr)
 			equalityCleanupErr = nil
 		} else {
 			// Still pending: this failure belongs to this attempt only.
@@ -1218,7 +1223,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	// attempt as a fresh Close failure; permanent child diagnostics remain.
 	historyErr := it.reservationReleaseHistoryErr
 	terminalReservationErr := it.terminalReservationErr
-	if it.retainedReservation == nil && it.reservationReleaseErr == nil {
+	if it.sourceDone || (it.retainedReservation == nil && it.reservationReleaseErr == nil) {
 		historyErr = nil
 		terminalReservationErr = nil
 	}
