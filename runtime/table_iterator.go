@@ -1267,6 +1267,31 @@ func (it *validatingTableIterator) finish(err error) error {
 			it.terminalErr = err
 		}
 	}
+	// EOF is not a close boundary while the child still has committed output.
+	// Keep the validator and child attached so the next demand can publish the
+	// tail row; a cleanup-only EOF signal must never discard that output.
+	if err == nil && tableIteratorHasPendingOutput(it.inner) {
+		return joinCleanupOnlyError{err: ErrTableRetainedResourceCleanup}
+	}
+	// A child can expose retained cleanup without implementing the optional
+	// Close-attempt provenance contract. Treat that state as a handoff rather
+	// than issuing a duplicate Close in this same EOF stack. The validator
+	// remains open, and its next explicit Close is the caller-owned retry.
+	if err == nil && it.inner != nil {
+		attempted, _ := tableIteratorCloseAttemptState(it.inner)
+		if !attempted {
+			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+			if pending || stateErr != nil {
+				diagnostic := tableIteratorPendingCloseDiagnostic(it.inner)
+				diagnostic = appendTableIteratorCloseError(diagnostic, stateErr)
+				if diagnostic == nil {
+					diagnostic = ErrTableRetainedResourceCleanup
+				}
+				it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
+				return joinCleanupOnlyError{err: diagnostic}
+			}
+		}
+	}
 	// A fused Distinct child can already own the Next-triggered retry
 	// boundary. Do not call its Close again from this validator's finish:
 	// that would consume the fused handoff inside the same Next stack and
