@@ -331,37 +331,8 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 	}
 	visit(iterator)
 
-	type ownerGroup struct {
-		owner *EvaluationContext
-		tokens []*retainedByteReservation
-	}
-	groups := make([]ownerGroup, 0, len(tokens))
-	for _, token := range tokens {
-		owner := token.Context()
-		bytes := token.Bytes()
-		if bytes == 0 || owner == context {
-			continue
-		}
-		if owner == nil {
-			return fmt.Errorf("retained iterator reservation has %d bytes without an owner context", bytes)
-		}
-		groupIndex := -1
-		for i := range groups {
-			if groups[i].owner == owner {
-				groupIndex = i
-				break
-			}
-		}
-		if groupIndex < 0 {
-			groups = append(groups, ownerGroup{owner: owner, tokens: []*retainedByteReservation{token}})
-		} else {
-			groups[groupIndex].tokens = append(groups[groupIndex].tokens, token)
-		}
-	}
-	for _, group := range groups {
-		if err := transferRetainedReservations(group.tokens, context); err != nil {
-			return err
-		}
+	if err := transferRetainedReservations(tokens, context); err != nil {
+		return err
 	}
 	return nil
 }
