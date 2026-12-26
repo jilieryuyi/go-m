@@ -819,6 +819,41 @@ func (it *persistentCloseErrorStatsIterator) Close() error {
 
 func (*persistentCloseErrorStatsIterator) tableIteratorCleanupPending() bool { return true }
 
+// P10-3524: Distinct wrappers keep cleanup failures outside their terminal
+// read result. Stats must inspect those owners after the public validator
+// strips the same cause from its terminal error.
+func TestTableIteratorNestedStatsCloseErrorCapturesDistinctCleanup(t *testing.T) {
+	closeErr := errors.New("Distinct close failed")
+	childErr := errors.New("Distinct child close failed")
+	resourceErr := errors.New("Distinct resource release failed")
+	distinct := &distinctTableIterator{
+		closeErr: closeErr,
+		pendingChildErr: childErr,
+		resourceReleaseErr: resourceErr,
+	}
+	got := tableIteratorNestedStatsCloseError(distinct)
+	for _, want := range []error{closeErr, childErr, resourceErr} {
+		if !errors.Is(got, want) {
+			t.Errorf("Distinct nested cleanup %v missing from %v", want, got)
+		}
+	}
+
+	projectCloseErr := errors.New("ProjectDistinct close failed")
+	projectChildErr := errors.New("ProjectDistinct child close failed")
+	projectResourceErr := errors.New("ProjectDistinct resource release failed")
+	projectDistinct := &projectDistinctTableIterator{
+		closeErr: projectCloseErr,
+		pendingChildErr: projectChildErr,
+		distinct: distinctTableIterator{resourceReleaseErr: projectResourceErr},
+	}
+	got = tableIteratorNestedStatsCloseError(projectDistinct)
+	for _, want := range []error{projectCloseErr, projectChildErr, projectResourceErr} {
+		if !errors.Is(got, want) {
+			t.Errorf("ProjectDistinct nested cleanup %v missing from %v", want, got)
+		}
+	}
+}
+
 func TestTableIterateWithStatsCapturesLastNPendingChildCloseError(t *testing.T) {
 	closeErr := errors.New("LastN source close failed")
 	inner := &persistentCloseErrorStatsIterator{closeErr: closeErr}
