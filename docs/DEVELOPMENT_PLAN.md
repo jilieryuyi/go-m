@@ -571,3 +571,13 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Run `gofmt` on the changed Go file and compile/test the runtime package from a local checkout at the resulting main commit.
 - [ ] Run the focused fused Distinct cleanup/Close retry tests, adjacent Validator and LocalGroup cleanup retry tests, then `go test ./... -json -timeout=300s` locally. Ignore CI; record only locally executed results.
 - Progress: 3/5 checkpoints (60%); compile-blocking duplicate declarations removed and committed, but no Go execution is available through this GitHub editing interface. No test pass is claimed.
+
+
+#### P10-3774 follow-up — Reconcile repeated duplicate-method report (2026-12-27)
+
+- [x] Re-fetch `runtime/table_pipeline_fusion.go` from current `main` after the repeated report.
+- [x] Count exact receiver-qualified declarations in the fetched source: `filterProjectDistinctTableIterator.tableIteratorCleanupPending` occurs once (line 392); `filterThenProjectDistinctTableIterator.tableIteratorCleanupPending` occurs once (line 791).
+- [x] Inspect the former reported first-declaration regions: the current source has no `tableIteratorCleanupPending` declaration near lines 131 or 540; the only methods are the comprehensive retained-state implementations.
+- [ ] Reconcile the user's test checkout with `main` commit `8b4f48d98ed8624b7442910948819f425cca29ba` (which includes source fix `a74fc7be7a68a0572903634f2c8c16c66522d8c6`). Capture local `git rev-parse HEAD` and `git rev-parse origin/main`, then rerun the exact compile command.
+- [ ] If the error persists at that exact HEAD, capture the complete local file around both declarations and inspect build tags/generated or duplicate workspace copies before changing production code again.
+- Progress: 6/7 checkpoints (86%); current remote main is statically verified to contain exactly one declaration per receiver. Runtime verification remains blocked by the mismatch between the supplied line numbers and current main; no Go test pass is claimed.
