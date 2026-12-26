@@ -3653,7 +3653,18 @@ func (t *Table) CountRows(context *EvaluationContext) (count int64, resultErr er
 		}
 		_, ok, err := invokeTableIteratorNext(iterator, context)
 		if err != nil {
-			return 0, err
+			// EOF cleanup diagnostics are retryable ownership signals, not
+			// row-read failures. Materialize already drains these boundaries;
+			// CountRows must do the same or a reusable lazy table can fail its
+			// first count despite having reached EOF successfully.
+			var cleanupOnlyErr joinCleanupOnlyError
+			if errors.As(err, &cleanupOnlyErr) {
+				if cleanupErr := retryTableIteratorEOFCleanup(iterator, err); cleanupErr != nil {
+					return count, cleanupErr
+				}
+				return count, nil
+			}
+			return count, err
 		}
 		if !ok {
 			return count, nil
