@@ -903,7 +903,13 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// retry with a fresh context after depth exhaustion or cancellation too.
 		if resultErr == nil || isTransientEvaluationError(resultErr) || errors.Is(resultErr, ErrTableRetainedResourceCleanup) { return }
 		operationErr := resultErr
+		// Publish the operation failure before cleanup starts. Nested cleanup
+		// can re-enter iterator lifecycle code, so assigning only after Close
+		// risks losing the primary terminal cause during that transition.
+		it.terminalErr = operationErr
 		closeErr := it.Close()
+		// Close is allowed to update cleanup diagnostics, but it must never
+		// erase the operation failure that caused this terminal transition.
 		it.terminalErr = operationErr
 		// Close may have populated a closed-Next snapshot before the terminal
 		// operation cause was attached. Force the next closed Next to rebuild
