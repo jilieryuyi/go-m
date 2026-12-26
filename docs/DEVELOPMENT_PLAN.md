@@ -803,3 +803,12 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Run the two fused subtests and nested retained-source public-Close regression against the exact updated checkout.
 - [ ] Run adjacent EOF cleanup tests, gofmt, and full local `go test ./... -json -timeout=300s`. CI remains ignored.
 - Progress: 3/5 checkpoints (60%). A second-order handoff consumption defect was found and corrected by static call-path tracing; runtime validation remains outstanding.
+
+
+
+### P10-3790 follow-up — Return the republished fused EOF diagnostic (2026-12-27)
+
+- [x] Completed a second static pass over the new post-Close re-arm path and found that the nil Close result returned early before exposing the newly retained synthetic diagnostic.
+- [x] Updated `runtime/table_iterator.go` so a still-owned child plus a republished `pendingChildErr` returns a cleanup-only EOF result rather than clean EOF.
+- [ ] Run both fused Distinct subtests and verify the caller sees `ErrTableRetainedResourceCleanup`, both outer/fused markers remain published, first Close does not call the leaf again, and second Close settles it.
+- Progress for this follow-up: 2/3 checkpoints (67%); static source verification only, no Go test execution.
