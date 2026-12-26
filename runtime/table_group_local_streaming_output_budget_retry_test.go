@@ -40,7 +40,10 @@ func TestLocalGroupRetainsCompletedResultWhenOutputRowBudgetIsExhausted(t *testi
 	}
 	defer groupIterator.Close()
 
-	limited := NewEvaluationContextWithLimits(nil, 1, 1<<20)
+	limited := NewEvaluationContextWithLimits(nil, 2, 1<<20)
+	// Leave room for the source iterator to read its input row. The second
+	// row admission is the public Group output boundary and must fail only
+	// after the aggregation result has been checkpointed.
 	if err := limited.consumeRows(1); err != nil {
 		t.Fatalf("exhaust output row budget: %v", err)
 	}
@@ -111,7 +114,9 @@ func TestLocalGroupOutputRetryKeepsCheckpointWhenNewContextCannotAdmitRetainedSt
 	}
 	defer groupIterator.Close()
 
-	original := NewEvaluationContextWithLimits(nil, 1, 1<<20)
+	original := NewEvaluationContextWithLimits(nil, 2, 1<<20)
+	// The source row consumes the remaining row slot; the public output row
+	// then fails admission after aggregation has completed.
 	if err := original.consumeRows(1); err != nil {
 		t.Fatalf("exhaust original output row budget: %v", err)
 	}
