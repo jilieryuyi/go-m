@@ -966,3 +966,12 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Await local focused regression results on the exact `main` commit; then run the full local suite and formatting check. Ignore CI.
 - Progress: 7/8 checkpoints (87.5%) across the P10-3795 implementation and static follow-up; runtime validation remains the only outstanding item.
 - Comment-only follow-up commit: `dc11fd0154529d52571e0c2c1957ba7769200e62`.
+
+
+### P10-3795 follow-up — Cross-check shared nested EOF helper (2026-12-27)
+
+- [x] Located `p3699NestedEOFCleanupIterator` in the existing `runtime/table_expand_table_column_nested_eof_cleanup_test.go` (not in `table_iterator_test.go`); it reports cleanup pending from its failure counter and has no optional Close-attempt provenance method.
+- [x] Confirmed the same helper is already exercised by `TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals`, which expects one initial EOF Close plus two cleanup retries.
+- [x] Static trace of the nested validating case: the inner validator records its Next-triggered Close attempt and retains the concrete failure; the outer cleanup-only EOF boundary then invokes the bounded retry helper, which clears stale Next-close markers and advances the nested owner until the leaf's third Close settles ownership.
+- [ ] Confirm the expected 3-call sequence and the three P10-3795 regressions with local Go tests on current `main`; run full suite only after focused tests pass. Ignore CI.
+- Progress: 10/11 checkpoints (91%) across P10-3795 and its static follow-ups. Code-path inspection is complete; runtime confirmation remains outstanding.
