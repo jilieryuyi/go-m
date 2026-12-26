@@ -1,3 +1,12 @@
+## 2026-12-26 — P10-3697: Preserve retryable EOF cleanup through Transform adapters
+
+- Follow-up analysis showed P10-3696's Materialize retry could still be poisoned by the transform wrapper below the outer validator: `transformTableIterator.finish` stored the cleanup-only marker in `terminalErr`. The parallel `transformColumnsTableIterator` had the same behavior.
+- Both adapters now recognize the typed `joinCleanupOnlyError` before terminal-error handling and return it unchanged, leaving the child attached for the next explicit Close retry.
+- Added `TestTransformIteratorsKeepCleanupOnlyEOFRetryable` to the existing `runtime/table_iterator_test.go`; it covers both adapters, verifies no terminal error is recorded, and checks that explicit Close detaches the child. No new test file.
+- Commits: `9332db79f1805743e13b558650b7f8b555aba3e2` (Transform), `2c735c070a498d648fc444a3206fb1b3338b4b08` (TransformColumns), `c86c7493e376f14f1e80fe1361101030e3f8a2a5` (regression).
+- Go tests/gofmt cannot be run in this GitHub-only workspace. The earlier 1,449-failure report predates this follow-up; none of those failures are claimed fixed until focused and full local tests pass. CI ignored.
+- Status: 3/4 checkpoints (75%); source and regression committed, executable verification pending.
+
 ## 2026-12-26 — P10-3696: Retry deferred child cleanup at Materialize EOF
 
 - The new temporal conversion failures all surface from `Materialize` after lazy `TransformColumnTypes` iteration reaches EOF. The diagnostic is the typed cleanup-only EOF marker (`child cleanup remains pending`), not a temporal conversion error.
