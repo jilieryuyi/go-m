@@ -1146,12 +1146,11 @@ func (it *validatingTableIterator) finish(err error) error {
 					diagnostic = errors.Join(diagnostic, stateErr)
 				}
 				it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
-				// Legacy children without close-attempt provenance may already
-				// have deferred their EOF Close; preserve that handoff. A child
-				// with an authoritative negative marker has explicitly said no
-				// Close was attempted, so this validator must perform the first
-				// EOF Close even when cleanup state is pending.
-				it.skipChildCloseOnce = true
+				// Unknown legacy provenance is enough to publish the
+				// cleanup boundary to ancestors, but it is not proof that this
+				// validator's child Close was actually attempted. Keep the
+				// caller-visible marker while allowing the first explicit Close
+				// to reach the retained child instead of consuming a phantom skip.
 				it.closeAttemptedFromNext = true
 				return joinCleanupOnlyError{err: it.pendingChildErr}
 			}
