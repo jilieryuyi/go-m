@@ -148,11 +148,8 @@ func (it *lastNTableIterator) load(context *EvaluationContext) error {
 	}
 	if it.count == 0 {
 		it.loaded = true
-		if it.inner != nil {
-			it.closeErr = it.inner.Close()
-			it.inner = nil
-		}
-		return it.closeErr
+		it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+		return joinTableIteratorCloseErrors(it.closeErr, it.pendingChildErr)
 	}
 	for rowIndex := 0; ; rowIndex++ {
 		// Do not rely on every host-provided iterator to observe cancellation.
@@ -267,7 +264,7 @@ func (it *lastNTableIterator) finish(err error) error {
 		return errors.Join(err, fmt.Errorf("Table.LastN iterator close: %w", closeErr))
 	}
 	if err != nil { return err }
-	return it.closeErr
+	return closeErr
 }
 
 func (it *lastNTableIterator) tableIteratorCleanupPending() bool {
