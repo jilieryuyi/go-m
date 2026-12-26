@@ -1,3 +1,11 @@
+### P10-3675 — Pinpoint stale LocalGroup test checkout (2026-12-26)
+
+- [x] Compare every reported compiler-error line with the current `main` version of `runtime/table_group_lazy.go`; all nine locations are exactly four lines earlier in the supplied output.
+- [x] Verify commit `36b18c6f41f3cb8d75a0b7c447302ed5e446c0be` adds exactly the two comments and two fields missing from the reported source, and that this commit is on current `main` ancestry.
+- [x] Confirm the current `localGroupStreamingIterator` declaration contains both fields; do not add duplicate declarations or alter runtime behavior to mask a stale checkout.
+- [ ] Validate the test runner is at or beyond `36b18c6f41f3cb8d75a0b7c447302ed5e446c0be`, has no stale working-tree copy, then compile `./runtime` and resume focused/full tests.
+- Status: 3/4 checkpoints (75%). Root cause narrowed to test checkout/source mismatch; local checkout cannot be inspected from this GitHub-only session. No test pass claimed. CI ignored.
+
 ### P10-3674 — Restore LocalGroup close provenance fields (2026-12-26)
 
 - [x] Trace the reported undefined selectors to the `localGroupStreamingIterator` declaration; similarly named fields existed on a different iterator type, not this struct.
