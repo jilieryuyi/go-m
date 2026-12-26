@@ -9,6 +9,17 @@
 - [ ] Run the three named regressions locally on the synchronized checkout, then adjacent Validating/Fused-Distinct EOF and Close-retry coverage, followed by the full Go suite. Ignore CI results and record only local execution.
 - Progress: 4/7 checkpoints (57%); source/test contract re-audited and all three failures mapped to the same two-owner handoff, but the tested SHA and runtime trace are still unavailable. No speculative production change and no test-pass claim.
 
+### P10-3780 — Trace Group/Fused Distinct and nested Validator cleanup retries (2026-12-27)
+
+- [x] Re-read the three latest local failures: repeated Group→Filter→Project→Distinct EOF cleanup does not advance the source on the second explicit Close; the same pipeline after a source Next failure returns a synthetic deferred-cleanup marker on retry; nested Validating EOF reports pending cleanup with zero leaf Close calls.
+- [x] Confirmed the regressions already exist in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go` and `runtime/table_iterator_test.go`; keep any additional assertions in those existing module test files.
+- [x] Inspected `retryTableIteratorEOFCleanup`, `clearTableIteratorCloseAttemptedFromNext`, `validatingTableIterator.finish`, and `validatingTableIterator.Close`. The failures point to an owner-boundary retry not reaching the retained leaf/source, rather than a source-read replay; exact runtime owner state is still needed before changing shared cleanup semantics.
+- [ ] Trace the exact failing local checkout against current `main`; capture SHA and working-tree diff for `runtime/table_iterator.go`, `runtime/table_pipeline_fusion.go`, and the Group iterator implementation.
+- [ ] Reproduce the three named tests on that exact checkout with state snapshots for each owner boundary: wrapper chain, `skipChildCloseOnce`, `closeAttemptedFromNext`, `pendingChildErr`, cleanup-pending state, and leaf/source Close-call counts.
+- [ ] Make the smallest correction supported by the trace, keeping regressions in the existing Group/Fused Distinct and table iterator test files.
+- [ ] Run the three focused tests, adjacent Group/Distinct/Validating cleanup retry tests, and the full `go test ./... -json -timeout=300s` locally. Ignore CI results; record only local results.
+- Progress: 3/7 checkpoints (43%); three failures are mapped to retained-owner retry boundaries and relevant existing tests/helpers have been inspected. No speculative production patch and no local test-pass claim.
+
 ### P10-3778 — Trace fused Distinct EOF retry through nested Validating ownership (2026-12-27)
 
 - [x] Reconciled the latest reported regression, `TestFusedDistinctEOFRetryReachesNestedValidatingSource/filter-project-distinct`, with the current `main` implementation and the preceding P10-3777 validator Close-boundary change.
