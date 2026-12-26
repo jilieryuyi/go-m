@@ -557,6 +557,7 @@ type localGroupStreamingIterator struct {
 	pendingChildErr error
 	reservationReleaseErr error
 	reservationReleaseHistoryErr error
+	reservationReleaseEverFailed bool
 	// A failed context handoff remains attempt-local while Next can retry it.
 	// If the caller closes before a successful retry, preserve that abandoned
 	// handoff as a stable cleanup diagnostic.
@@ -1090,7 +1091,7 @@ var errLocalGroupReservationReleaseRecovered = fmt.Errorf(
 )
 
 func (it *localGroupStreamingIterator) recoveredReservationReleaseDiagnostic() error {
-	if it.retainedReservation != nil || it.reservationReleaseHistoryErr == nil {
+	if it.retainedReservation != nil || !it.reservationReleaseEverFailed {
 		return nil
 	}
 	// Use one stable error value so every parent observes the exact same
@@ -1108,7 +1109,7 @@ func (it *localGroupStreamingIterator) tableIteratorRecoveredCloseDiagnostic() e
 }
 
 func (it *localGroupStreamingIterator) tableIteratorRecoveredReservationCloseDiagnostic() error {
-	if it.retainedReservation != nil || it.reservationReleaseHistoryErr == nil {
+	if it.retainedReservation != nil || !it.reservationReleaseEverFailed {
 		return nil
 	}
 	// Parent owners may have cached either the original failed refund attempt
@@ -1210,13 +1211,30 @@ func (it *localGroupStreamingIterator) Close() error {
 			// distinguish it from completed child diagnostics. A parent may
 			// suppress this recovered reservation error once this iterator
 			// proves that all cleanup ownership has been released.
+			it.reservationReleaseEverFailed = true
 			it.reservationReleaseHistoryErr = appendTableIteratorCloseError(it.reservationReleaseHistoryErr, reservationCleanupErr)
 		}
 	}
 	// A child that still owns cleanup keeps its failure attempt-local so a
 	// later retry can succeed; a completed cleanup diagnostic is permanent.
 	if it.inner != nil {
-		if err := invokeTableIteratorClose(it.inner); err == nil {
+		// A child validator may already have attempted Close while returning
+		// the terminal Next error that brought LocalGroup here. Do not consume
+		// its retry in this same propagation; retain ownership for the caller's
+		// next explicit Close and preserve only the cleanup portion of Next.
+		if hasTableIteratorCloseAttempted(it.inner) {
+			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+			if pending {
+				childCleanupErr = errors.Join(
+					removeTableIteratorCloseCause(it.terminalErr, tableIteratorStableTerminalError(it.inner)),
+					stateErr,
+				)
+			} else {
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, removeTableIteratorCloseCause(it.terminalErr, tableIteratorStableTerminalError(it.inner)))
+				it.inner = nil
+				it.candidateSourceRowPendingRelease = false
+			}
+		} else if err := invokeTableIteratorClose(it.inner); err == nil {
 			it.inner = nil
 			it.candidateSourceRowPendingRelease = false
 		} else {
