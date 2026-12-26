@@ -1460,6 +1460,11 @@ func tableIteratorStableTerminalError(iterator TableRowIterator) error {
 		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
 	case *conditionTableIterator:
 		return tableIteratorStableTerminalError(it.inner)
+	case *tableViewIterator:
+		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+			return childErr
+		}
+		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
 	case *windowTableIterator:
 		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
 			return childErr
