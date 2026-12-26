@@ -36,7 +36,6 @@ type groupLazyIterator struct {
 	// closeCallFromNext marks only the active Next-to-Close call; unlike the
 	// durable closeAttemptedFromNext marker, it cannot leak into explicit retries.
 	closeCallFromNext bool
-	lastCloseWasNext bool
 	closeErr         error
 	terminalErr      error
 	pendingChildErr  error
@@ -565,9 +564,6 @@ type localGroupStreamingIterator struct {
 	// closeCallFromNext is scoped to one Next-triggered Close call. It is
 	// consumed by Close and must not be confused with the persistent retry marker.
 	closeCallFromNext bool
-	// lastCloseWasNext records the provenance of the most recently published
-	// closed snapshot so a later explicit Close retry preserves its diagnostics.
-	lastCloseWasNext bool
 	closeErr error
 	terminalErr error
 	// Reservation cleanup failures are retryable and must not become permanent
@@ -1180,19 +1176,14 @@ func (it *localGroupStreamingIterator) Close() error {
 	// failed refund alongside a still-reported child cleanup failure.
 	if it.reservationReleaseEverFailed && !wasCloseCallFromNext &&
 		it.pendingChildErr != nil {
-		// An explicit Close followed by closed Next publishes a durable
-		// refund diagnostic. A Next-triggered Close is different: its caller
-		// receives the completed row first, and the later closed-Next snapshot
-		// must not turn a repaired refund into a permanent Close error.
+		// Preserve the recovered-refund classification once a prior failure
+		// coexists with a child cleanup diagnostic on an explicit retry.
 		it.reservationRecoveryDiagnosticRequired = true
 	}
 	it.closed = true
 	// If the caller abandons a failed handoff by closing before Next can retry
 	// it, retain that diagnostic as completed cleanup history. A later
 	// successful Next handoff clears pendingTransferErr before reaching here.
-	// Record this Close's provenance for any closed-Next snapshot published
-	// after the attempt. An explicit retry clears the prior Next provenance.
-	it.lastCloseWasNext = wasCloseCallFromNext
 	if it.pendingTransferErr != nil {
 		it.closeErr = appendTableIteratorCloseError(it.closeErr, it.pendingTransferErr)
 		it.pendingTransferErr = nil
