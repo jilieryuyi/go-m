@@ -5525,3 +5525,13 @@
 - [x] Preserve `closeErr` and completed child diagnostics, so independent cleanup failures remain observable. Reuse the existing `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics`, `TestJoinRetainsGroupUntilRetainedReservationRefundCompletes`, and `TestJoinGroupDistinctRetriesMultipleRetainedReservations`; no new test file.
 - [ ] Run those focused regressions plus Join/Distinct/Group retry tests, gofmt, and full `go test ./... -json -timeout=300s` against exact main SHA. Ignore CI.
 - Status: production fix committed; Go execution and formatting remain unverified in this GitHub-only session. No test pass claimed.
+
+
+### P10-3608 follow-up 108 — Apply recovered-child filtering to every parent Close path (2026-12-26)
+
+- [x] Trace remaining Join→Group and Join→Distinct→Group propagation: `streamJoinIterator.Close` calls `closeTableIteratorOnceAttempt` directly, while recovered LocalGroup refund filtering previously existed only in `closeTableIteratorOnceAttemptWithNestedStats`.
+- [x] Move recovered-child diagnostic filtering into the shared `closeTableIteratorOnceAttempt` completion path, after the child is detached. This covers Join and other direct callers without suppressing diagnostics while cleanup remains pending.
+- [x] Preserve independent causes in joined child diagnostics; extend the existing `TestNestedCloseSuppressesOnlyRecoveredReservationDiagnostic` to exercise the shared primitive and assert completed diagnostics are cached, not returned as retryable attempt errors.
+- [x] Keep the existing nested-stats wrapper for terminal-error and nested-stats handling. No new test file.
+- [ ] Run `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics`, both nested-close regressions, `TestJoinRetainsGroupUntilRetainedReservationRefundCompletes`, `TestJoinGroupDistinctRetriesMultipleRetainedReservations`, `TestJoinDistinctGroupCloseRetriesAllReservationRefunds`, adjacent Join/Distinct/Group retry tests, gofmt, and full `go test ./... -json -timeout=300s` against exact main SHA. Ignore CI.
+- Status: shared close-path fix and focused regression update committed; Go execution and formatting remain unverified in this GitHub-only session. No test pass claimed.
