@@ -1,3 +1,12 @@
+### P10-3798 — Instrument the reproduced EOF handoff failure (2026-12-27)
+
+- [x] Confirmed the new failure output now includes the P10-3796 Group assertion diagnostics, so the current test source is being exercised; the supplied log still omits the requested HEAD SHA.
+- [x] Re-traced the two Group failures. Both are surfacing the synthetic deferred-cleanup marker instead of the concrete source Close error / recovered-cleanup success. The relevant ownership chain crosses fused Filter/Project/Distinct, LocalGroup, and validating wrappers; the next correction must preserve the concrete pending attempt diagnostic while allowing it to be cleared after a successful source retry.
+- [x] Strengthened the existing `TestValidatingIteratorRetainsEOFChildWithoutCloseAttemptMarker` in-place (no new test file): it now verifies the fixture's cleanup-pending and unknown-provenance state before calling `finish`, and prints post-finish calls, pending state, provenance, pending-output state, and retained child diagnostics if the expectation fails. This isolates whether the helper preconditions or the finish branch are diverging.
+- [ ] Run the three focused regressions against the latest main commit `123f1b3252bf9b09513eb07573f2b4846891b211`; use the expanded validator failure diagnostic and Group source call counts / iterator dump to select the narrow fix.
+- [ ] Fix the shared retry-owner propagation only after the diagnostic run identifies which wrapper consumes or replaces the concrete child error; rerun focused and adjacent cleanup tests, then full `go test ./...`. Ignore CI.
+- Progress: 4/6 checkpoints (67%). Diagnostic instrumentation is committed; production behavior remains unresolved and no tests are claimed passing.
+
 ### P10-3797 — Verify the reported failures against the current main checkout (2026-12-27)
 
 - [x] Re-read the exact current `main` versions of `runtime/table_iterator.go`, `runtime/table_group_lazy.go`, `runtime/table_pipeline_fusion.go`, `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`, and `runtime/table_iterator_test.go`.
