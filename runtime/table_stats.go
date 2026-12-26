@@ -827,11 +827,15 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 		}
 		child = it.inner
 	case *lastNTableIterator:
-		// LastN stores source cleanup diagnostics in dedicated fields. They
-		// remain CloseError causes even when Next surfaces the same failure as
-		// its terminal result; stripping terminalErr here loses the only
-		// durable record of an EOF-time source Close failure.
-		local = appendTableIteratorCloseError(it.closeErr, it.pendingChildErr)
+		// LastN stores source cleanup diagnostics in dedicated fields, but a
+		// child's Close result can replay the stable terminal read cause along
+		// with an independent cleanup failure. Stats.CloseError must retain
+		// only the cleanup portion; EOF-time Close failures remain present
+		// because they are not part of terminalErr.
+		local = joinTableIteratorCloseErrors(
+			removeTableIteratorCloseCause(it.closeErr, it.terminalErr),
+			removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr),
+		)
 		child = it.inner
 	default:
 		return nil
