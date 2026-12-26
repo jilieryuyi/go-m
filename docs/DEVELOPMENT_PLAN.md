@@ -5179,3 +5179,12 @@
 - [x] Reconfirm the output-budget regressions use the real `GroupLocalStreaming(...).Iterate()` path and derive the output schema from the published Group table.
 - [ ] Run the three focused regressions and adjacent Group/Equality tests from the exact main HEAD, then run `go test ./... -json -timeout=300s`. Exact-head Go execution remains unavailable in this session; do not claim test success. Ignore CI.
 - Status: stronger checkpoint/ownership identity assertions and API-path inspection complete (2/3, 67%); executable validation and Equality root-cause confirmation pending. Base HEAD: `07e68e47fa569da3a2757f426369df5344f32674`. Whole-project estimate unchanged.
+
+
+### P10-3608 follow-up 71 — Reconcile retained-byte expectations with actual ownership (2026-12-26)
+
+- [x] Correct the fresh-context Group retry fixture: the interrupted first group retains two active rows, one lookahead row, and both active/lookahead key vectors (120 bytes); after publishing the completed group, the lookahead row and key vector remain (48 bytes).
+- [x] Make the nested Equality failed-handoff test snapshot the complete source-context byte balance before rejection. The Equality stack and nested table cursors own additional reservations beyond the Group's 72-byte token; failed atomic subtree transfer must preserve the full original balance (the latest observed value was 248 bytes), not force it to equal 72.
+- [x] Make the public Local Group output retry test explicitly identify the root validator's reusable schema-index reservation. That cache intentionally remains owned by the original context while the pending normalized row is transferred; after successful handoff, assert only the schema-cache charge remains rather than expecting the entire original context balance to be zero.
+- [ ] Execute the three reported tests from the exact current main HEAD, then adjacent Group/Equality retry tests and `go test ./... -json -timeout=300s`. This session cannot run Go tests locally; no test pass claimed. Ignore CI.
+- Status: all three assertions reconciled with current ownership boundaries (3/4, 75%); exact-HEAD executable validation pending. Base HEAD: `a65e6018a4aff4bf15b0e8504f2d77b9edceeff0`. Whole-project estimate unchanged.

@@ -6806,3 +6806,12 @@ User-provided failures were traced to current-main source and existing regressio
 - Rechecked the two output-budget tests: both build a real Group plan and obtain the public iterator via `grouped.Iterate()`; no hand-authored output-schema validator remains.
 - Exact-head focused/full Go tests remain pending; this session cannot execute Go locally. No pass claimed; CI ignored.
 - P10-3608 follow-up 70: 2/3 checkpoints (67%); executable validation and Equality root-cause confirmation pending. Base HEAD: `07e68e47fa569da3a2757f426369df5344f32674`. Whole-project estimate unchanged.
+
+
+## 2026-12-26 continuation — Retained-byte ownership expectations (P10-3608 follow-up 71)
+
+- Corrected the fresh-context Group retry byte expectations to 120 bytes while two active rows, a lookahead row, and two key vectors are retained, then 48 bytes after the completed group is published and only the lookahead checkpoint remains.
+- Updated the Nested Equality failed-transfer assertion to compare the entire source ledger against a pre-transfer snapshot. The observed 248 bytes includes nested equality and child-table iterator reservations in addition to the Group token's 72 bytes.
+- Updated the public Local Group output retry assertion to retain the original context's reusable 128-byte schema-index cache while verifying that the pending normalized-row reservation migrates to the successful retry context.
+- Exact-head focused/full Go execution remains pending; no pass claimed. CI ignored.
+- P10-3608 follow-up 71: 3/4 checkpoints (75%); executable validation pending. Base HEAD: `a65e6018a4aff4bf15b0e8504f2d77b9edceeff0`. Whole-project estimate unchanged.

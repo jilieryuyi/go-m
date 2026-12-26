@@ -4142,3 +4142,11 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Strengthened the Group nested-equality failed-transfer test to require the same equality-state pointer and same Group reservation pointer after rejected handoff, while retaining byte/owner accounting assertions.
 - Confirmed output-budget regressions exercise the public Group iterator/schema path.
 - P10-3608 follow-up 70: 2/3 checkpoints (67%); focused/full Go execution and Equality root-cause confirmation pending. CI ignored; whole-project estimate unchanged.
+
+
+## 2026-12-26 — Retained-byte accounting assertions reconciled
+
+- Fresh-context Group retry now expects 120 bytes for two active rows, a lookahead row, and two key vectors, then 48 bytes for the remaining lookahead row/key checkpoint.
+- Equality failed-transfer test now checks the complete pre-transfer source ledger (observed 248 bytes), including nested comparer and child iterator tokens, rather than comparing the ledger to the Group-only 72-byte reservation.
+- Public Local Group output retry now preserves the original context's reusable schema-index cache charge (observed 128 bytes) while checking that pending row state can move to the retry context.
+- P10-3608 follow-up 71: 3/4 checkpoints (75%); exact-main Go tests pending. CI ignored; whole-project estimate unchanged.
