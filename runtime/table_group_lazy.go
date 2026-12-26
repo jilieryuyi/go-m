@@ -557,8 +557,8 @@ type localGroupStreamingIterator struct {
 	pendingChildErr error
 	reservationReleaseErr error
 	reservationReleaseHistoryErr error
-	reservationReleaseEverFailed bool
-	deferredChildCloseOnce bool
+	reservationReleaseEverFailed  bool
+	deferredChildCloseOnce       bool
 	// A failed context handoff remains attempt-local while Next can retry it.
 	// If the caller closes before a successful retry, preserve that abandoned
 	// handoff as a stable cleanup diagnostic.
@@ -1271,7 +1271,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	// history is exposed separately through the parent-facing hook so an owner
 	// can filter that history without hiding completed Equality diagnostics.
 	recoveredReservationErr := error(nil)
-	if it.retainedReservation == nil && it.reservationReleaseHistoryErr != nil {
+	if it.retainedReservation == nil && it.reservationReleaseEverFailed {
 		// Direct Close callers retain the historical refund diagnostic after
 		// a successful retry. Parent close helpers remove this reservation-only
 		// cause through tableIteratorRecoveredReservationCloseDiagnostic.
