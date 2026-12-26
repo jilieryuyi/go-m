@@ -1124,7 +1124,10 @@ func (it *validatingTableIterator) finish(err error) error {
 		if pending || stateErr != nil {
 			diagnostic := stateErr
 			if diagnostic == nil {
-				diagnostic = fmt.Errorf("%w: child cleanup remains pending", ErrTableRetainedResourceCleanup)
+				diagnostic = it.pendingChildErr
+			}
+			if diagnostic == nil {
+				diagnostic = tableIteratorDeferredCleanupError{}
 			}
 			it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
 			closeErr = appendTableIteratorCloseError(closeErr, diagnostic)
@@ -1209,7 +1212,7 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 			// authoritative handoff diagnostic. Retained ownership plus that
 			// diagnostic must remain cleanup-only; a detached child with only
 			// historical CloseError must not be reclassified.
-			retainedCleanupHandoff := it.inner != nil && errors.Is(cleanupCause, ErrTableRetainedResourceCleanup)
+			retainedCleanupHandoff := it.inner != nil && errors.Is(err, ErrTableRetainedResourceCleanup)
 			if (pending && errors.Is(cleanupCause, ErrTableRetainedResourceCleanup)) || retainedCleanupHandoff || stateErr != nil {
 				return Value{}, false, joinCleanupOnlyError{err: errors.Join(err, stateErr)}
 			}
@@ -1890,10 +1893,10 @@ func (it *validatingTableIterator) Close() error {
 	wasNextClose := it.closeAttemptedFromNext
 	it.closeAttemptedFromNext = false
 	if wasNextClose {
-		// The Close performed while unwinding Next already consumed this
-		// validator's one-shot skip marker. This caller-driven Close is the
-		// next distinct cleanup boundary, so clear descendant provenance and
-		// let the retained owner receive its retry now.
+		// This caller-driven Close is the next distinct cleanup boundary.
+		// Consume any remaining local one-shot skip as well as descendant
+		// Next-close provenance, then reach the retained owner for its retry.
+		it.skipChildCloseOnce = false
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	} else if it.terminalErr != nil || it.pendingChildErr != nil {
 		// A later explicit Close is a fresh retry boundary. Clear descendant
