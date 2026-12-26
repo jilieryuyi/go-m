@@ -1173,9 +1173,11 @@ func (it *localGroupStreamingIterator) Close() error {
 	// Preserve refund history when an explicit Close observes a previously
 	// failed refund alongside a still-reported child cleanup failure.
 	if it.reservationReleaseEverFailed && !wasCloseCallFromNext &&
-		it.pendingChildErr != nil {
-		// Preserve the recovered-refund classification once a prior failure
-		// coexists with a child cleanup diagnostic on an explicit retry.
+		it.pendingChildErr != nil && it.candidateEquality == nil {
+		// Preserve the recovered-refund classification when a prior refund
+		// failure coexists with an independently pending child cleanup. A
+		// pending nested Equality is a separate owner and must not promote the
+		// refund history merely because both retries are outstanding.
 		it.reservationRecoveryDiagnosticRequired = true
 	}
 	it.closed = true
