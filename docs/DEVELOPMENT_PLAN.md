@@ -5575,3 +5575,13 @@
 - [x] Strengthen the existing `TestLocalGroupStreamingCloseRetriesActiveGroupRefund` in `runtime/table_group_streaming_refund_retry_test.go`: assert Close fails while the accounting inconsistency remains, retains the reservation owner, and succeeds after ledger repair. No new test file.
 - [ ] Verify this regression and the other two reported tests, adjacent LocalGroup/Join/Distinct cleanup retry tests, gofmt, and full `go test ./... -json -timeout=300s` locally. Ignore CI.
 - Status: source correction committed as `57a3b44d2e21c5db862fffa75a5cdb2fe0a0b6cc`; regression strengthened and committed as `6fe56b98d1c9c7eeb9c12e8accf19a8956c23604`. Execution and formatting remain unverified in this GitHub-only session. No test pass claimed.
+
+
+
+### P10-3608 follow-up 113 — Align refund-retry regression with separated diagnostic state (2026-12-26)
+
+- [x] Re-audit the existing LocalGroup refund-retry regression after introducing `terminalReservationErr`.
+- [x] Correct the regression to assert that retryable reservation cleanup failures do not populate `terminalErr`, and that the cleanup checkpoint is recorded in `terminalReservationErr`.
+- [x] Preserve the existing assertions for failed Close, retained reservation ownership, successful ledger repair, successful retry, zero final byte balance, and idempotent repeated Close. Keep the test in the existing refund-retry test file.
+- [ ] Run the focused LocalGroup tests and the three original regressions, then adjacent iterator-family reservation retry tests and full `go test ./... -json -timeout=300s`; run gofmt. Ignore CI.
+- Status: regression correction committed as `31ae889445ec9e65c2e156581ca46cd44b1f7187`. Static source review completed; Go execution and gofmt remain unverified in this GitHub-only session.
