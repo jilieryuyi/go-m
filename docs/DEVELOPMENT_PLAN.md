@@ -5017,3 +5017,13 @@
 - [x] Commit the correction to `main` as `90c50558b7842bc0177816fd5baac577610ccd0c`; keep coverage in the existing Group/Equality test file.
 - [ ] Run this test plus the adjacent partial-transfer and partial-Close tests, `gofmt`, and full `go test ./... -json -timeout=300s` on a synchronized checkout. The current execution container cannot resolve `github.com` to clone the repository, so local test and formatting execution remain unavailable. Ignore CI.
 - Status: the remaining impossible setup budget discovered in the adjacent regression has been corrected; executable acceptance pending (4/5 checkpoints, 80%).
+
+
+
+### P10-3608 follow-up 54 — audit adjacent Group/Equality retry paths (2026-12-26)
+
+- [x] Re-read the current Group streaming `Next`/candidate comparison/Close paths and Equality `Next`/finish/Close paths against the cancellation-after-comparison contract. The completed Equality state remains attached until its transient cleanup is retried; Group advances `candidateCompareIndex` only after the post-comparison cancellation boundary succeeds.
+- [x] Inspect adjacent Group completed-equality cancellation, retained-reservation transfer, source retry, and Close/refund retry tests. The 23-byte transfer destination in the completion-cancellation test and the 64/768-byte split-ledger reservations in the Close test are intentional independent-ledger scenarios, not undersized combined-origin fixtures.
+- [x] No additional impossible nested-Equality origin budget or source-level runtime defect was established in this static pass; make no speculative runtime or assertion changes.
+- [ ] Executable acceptance remains required: run focused Group/Equality retry tests, `gofmt`, and full `go test ./... -json -timeout=300s` from a clean checkout at current `main`. This container has Go 1.23.2 but no checkout at `/tmp/go-m`; earlier clone attempts failed DNS resolution for `github.com`. No local test or formatting result is available. Ignore CI.
+- Status: adjacent static audit complete; test acceptance blocked on a synchronized local checkout (3/4 checkpoints, 75%).
