@@ -892,6 +892,9 @@ func TestIteratorWrappersRetainAndRetryFailedChildClose(t *testing.T) {
 		{"condition", func(inner TableRowIterator) TableRowIterator { return &conditionTableIterator{inner: inner} }},
 		{"remove-last-n", func(inner TableRowIterator) TableRowIterator { return &removeLastNTableIterator{inner: inner} }},
 		{"table-view", func(inner TableRowIterator) TableRowIterator { return &tableViewIterator{inner: inner} }},
+		{"matching-rows", func(inner TableRowIterator) TableRowIterator { return &matchingRowsIterator{inner: inner} }},
+		{"remove-rows", func(inner TableRowIterator) TableRowIterator { return &removeRowsTableIterator{inner: inner} }},
+		{"reverse-rows", func(inner TableRowIterator) TableRowIterator { return &reverseRowsTableIterator{inner: inner} }},
 	}
 	for _, builder := range builders {
 		t.Run(builder.name, func(t *testing.T) {
@@ -923,6 +926,12 @@ func TestIteratorWrappersRetainAndRetryFailedChildClose(t *testing.T) {
 			case *removeLastNTableIterator:
 				retained = it.inner
 			case *tableViewIterator:
+				retained = it.inner
+			case *matchingRowsIterator:
+				retained = it.inner
+			case *removeRowsTableIterator:
+				retained = it.inner
+			case *reverseRowsTableIterator:
 				retained = it.inner
 			}
 			if retained == nil {
