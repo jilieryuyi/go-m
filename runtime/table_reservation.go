@@ -34,7 +34,10 @@ func (r *retainedByteReservation) Reserve(bytes int64) error {
 	if r.context == nil { return ErrEvaluationByteLimit }
 	const maxInt64 = int64(^uint64(0) >> 1)
 	if r.bytes > maxInt64-bytes { return fmt.Errorf("retained byte reservation overflow") }
-	if err := r.context.consumeBytes(bytes); err != nil { return err }
+	// Use the combined admission primitive even for a byte-only token.
+	// It commits neither budget dimension when the byte limit rejects the
+	// reservation, keeping failed callback admission at zero net consumption.
+	if err := r.context.consumeResources(0, bytes); err != nil { return err }
 	r.bytes += bytes
 	return nil
 }
