@@ -3988,6 +3988,15 @@ func (it *distinctTableIterator) next(context *EvaluationContext, ownSource bool
 }
 
 func (it *distinctTableIterator) finish(err error) error {
+	// Join can report a durable EOF together with a cleanup-only diagnostic.
+	// Do not turn that Close result into Distinct's terminal read error, and
+	// do not immediately retry the child Close in this same Next call. The
+	// enclosing validator/owner will retain the diagnostic and perform the
+	// next cleanup attempt through its ordinary Close path.
+	var cleanupOnlyErr joinCleanupOnlyError
+	if errors.As(err, &cleanupOnlyErr) {
+		return err
+	}
 	it.terminalErr = tableIteratorStableTerminalError(it.inner)
 	if it.terminalErr == nil {
 		it.terminalErr = err
