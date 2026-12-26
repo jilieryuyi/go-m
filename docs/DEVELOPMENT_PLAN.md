@@ -1,4 +1,12 @@
 
+### P10-3716 — Preserve pending validator output and consume fused EOF retry (2026-12-26)
+
+- [x] Preserve a child's committed pending output before any validator Close, even when the child has not yet published a Next-triggered Close-attempt marker. Return a cleanup-only boundary while leaving the validator open so the next Next can deliver the tail.
+- [x] Fix Filter→Project→Distinct Close: when the EOF deferral marker is present, the caller's explicit Close is already the distinct retry boundary and must attempt the child Close rather than only clearing the marker.
+- [x] Compare the reported Combine failure against current main: the committed regression assertion already uses Value.Text() and its diagnostic includes the text-type flag; the supplied failure still shows the previous Value.String()-based diagnostic, indicating the test runner is not executing the current main test file.
+- [ ] Re-run the pending-output validator test, both fused-distinct EOF subtests, and Combine cleanup-only EOF using a checkout containing the latest main commits; then run adjacent cleanup tests and the full local Go suite. Ignore CI.
+- Status: 3/4 checkpoints (75%). Two runtime fixes committed; Combine discrepancy requires a synchronized local checkout and executable verification. No test pass claimed.
+
 ### P10-3715 — Restore Unpivot row-refund boundary and correct Combine regression assertion (2026-12-26)
 
 - [x] Reconcile the latest failures against the existing post-child-close row-refund contract: Unpivot must attempt the parent-held row refund before child Close; a failed refund stays independently owned while child Close runs, and a later explicit Close retries only the row refund.
