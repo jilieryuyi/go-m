@@ -6887,3 +6887,5 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Test corrected: source schema-index reservation is expected to be released after source EOF/Close, not transferred to the final context. The independent Group checkpoint and public output ownership remain separately accounted.
 - Validation pending: focused tests, neighboring Group/Equality tests, and full Go suite have not been executed here. Require runner SHA and `git rev-parse HEAD`; CI ignored.
 - Runtime commit: `315b0d306bbe5440542c91c929c7a1e7366e351c`; test commit: `3d218062382f4e81629128e252838820afd0e2e8`.
+
+- Follow-up correction to the resource assertion: this test source is `NewTable` (materialized rows), so its source validating wrapper sets `normalizeRows=false`, skips schema-index allocation, and remains open while holding the lookahead row. The test now checks that contract; it does not expect a source schema reservation. Test commit: `5702e64d4d4e78bfd28bfcd168e6db4687f929a8`.
