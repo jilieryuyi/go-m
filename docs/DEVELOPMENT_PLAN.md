@@ -955,3 +955,14 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Run `gofmt` on changed Go files and the full local `go test ./... -json -timeout=300s`; ignore CI.
 - Progress: 3/5 checkpoints (60%). Production fix committed; runtime validation and formatting remain unverified in this environment.
 - Production commit: `a859aabae2cc5c99ad63b5baac9936fd44bd5ea5`.
+
+
+### P10-3795 follow-up — Verify first-Close and retry handoff paths (2026-12-27)
+
+- [x] Inspected `p103704NilClosePendingIterator`: it explicitly returns `tableIteratorCloseAttempted() == false`, starts pending, and clears pending only after its second Close. The removed preflight therefore skipped a required first Close; the corrected path reaches it.
+- [x] Traced the nested-validator case: after the leaf's first Close, the inner validator retains its cleanup-only result and positive Next-close provenance; the outer validator preserves that distinct caller retry boundary.
+- [x] Traced the child-close-error case: the validating wrapper now enters its ordinary Close path instead of returning the retained-resource sentinel before invoking the child, allowing the concrete child error to remain discoverable.
+- [x] Updated the downstream cleanup-only branch comment so it no longer refers to the removed clean-EOF preflight.
+- [ ] Await local focused regression results on the exact `main` commit; then run the full local suite and formatting check. Ignore CI.
+- Progress: 7/8 checkpoints (87.5%) across the P10-3795 implementation and static follow-up; runtime validation remains the only outstanding item.
+- Comment-only follow-up commit: `dc11fd0154529d52571e0c2c1957ba7769200e62`.
