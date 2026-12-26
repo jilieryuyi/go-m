@@ -1,3 +1,11 @@
+## 2026-12-26 — P10-3655: Reconcile nested Equality cleanup with partial Group reservation handoff
+
+- [x] Re-read the existing regression `TestGroupCloseRetriesNestedEqualityAndReservationAfterPartialHandoff` in `runtime/table_group_local_key_equality_retry_test.go`. It deliberately transfers the 96-byte Group checkpoint to a destination context while the 24-byte nested Equality frame remains owned by the origin because the destination has no remaining budget.
+- [x] Traced the exact retry path through `localGroupStreamingIterator.Close`, `valueEqualityState.Close`, `closeValueEqualityPairTableIterators`, and `retainedByteReservation.Release`. The intended contract is independent ownership: first Close retains both failed owners; after restoring the destination balance, the next Close retries the Equality child and both refunds, detaches only after cleanup completes, and does not close the already-completed source again.
+- [ ] Obtain the complete focused failure assertion and reservation-release observations from the failing run, then reconcile that evidence against the exact main source before changing runtime behavior. The current report identifies the test but does not include the failing assertion/observed token balances.
+- [ ] Run this regression and its neighboring Group/Equality partial-handoff and refund-retry cases, followed by the full local Go suite and gofmt when a synchronized Go checkout is available.
+- Status: 2/4 checkpoints complete (50%). Static ownership-path review only; no speculative runtime edit and no new test file. Go execution/gofmt unavailable in this GitHub-only workspace. CI ignored; no test pass claimed.
+
 ## 2026-12-26 — P10-3654: Scope LocalGroup recovered-refund diagnostics
 
 - [x] Reconciled the latest failures against the exact existing contracts. A repaired LocalGroup refund alone must not make a later Close fail; this is required by active-group refund retry, partial Group/Equality handoff, and the generic historical-child-diagnostic regression.
