@@ -195,6 +195,13 @@ func TestSynchronousMaterializersRetainFailedRollbackTokens(t *testing.T) {
 		call func(*EvaluationContext, *Table) error
 	}{
 		{
+			name: "Materialize",
+			call: func(context *EvaluationContext, table *Table) error {
+				_, err := table.Materialize(context, 0)
+				return err
+			},
+		},
+		{
 			name: "Group",
 			call: func(context *EvaluationContext, table *Table) error {
 				_, err := table.Group(context, nil, nil, GroupKindGlobal)
