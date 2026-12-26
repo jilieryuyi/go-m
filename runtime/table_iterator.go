@@ -1335,6 +1335,11 @@ func clearTableIteratorCloseAttemptedFromNext(iterator TableRowIterator) {
 	switch it := iterator.(type) {
 	case *validatingTableIterator:
 		it.closeAttemptedFromNext = false
+		// An explicit retry at an ancestor starts a new cleanup attempt for
+		// the entire owned chain. Descendant validators must not each consume
+		// their own stale Next-close deferral; the nearest semantic owner
+		// (for example LocalGroup) retains its own retry boundary.
+		it.skipChildCloseOnce = false
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	case *conditionTableIterator:
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
