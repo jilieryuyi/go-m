@@ -1189,6 +1189,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	// attached until a later Close successfully finishes cleanup.
 	var equalityCleanupErr error
 	var childCleanupErr error
+	var sourceCleanupErr error
 	if it.candidateEquality != nil {
 		equalityCleanupErr = it.candidateEquality.Close()
 		// Equality can complete one nested cursor with a durable diagnostic
@@ -1310,6 +1311,7 @@ func (it *localGroupStreamingIterator) Close() error {
 				if pending {
 					// Keep only the child's still-pending cleanup diagnostic on
 					// this Close attempt; it is not a second cleanup failure.
+					sourceCleanupErr = errors.Join(sourceCleanupErr, cleanupAttemptErr)
 					childCleanupErr = errors.Join(childCleanupErr, cleanupAttemptErr)
 				} else {
 					// A completed child cleanup diagnostic is permanent history,
@@ -1329,12 +1331,11 @@ func (it *localGroupStreamingIterator) Close() error {
 	// pending in this same explicit Close attempt. Do not depend on a later
 	// retry observing the transient child error: that error is intentionally
 	// cleared as soon as the sibling cleanup succeeds.
-	// A refund failure and any sibling cleanup failure published by the same
-	// explicit Close form one recovery sequence, including when Equality still
-	// owns a retryable cursor. Record that relationship now: pendingChildErr
-	// was empty at the beginning of this first Close, so classifying only at
-	// the next retry boundary loses the historical refund.
-	if reservationCleanupErr != nil && childCleanupErr != nil && !wasCloseCallFromNext {
+	// A refund failure and a retryable source cleanup failure published by
+	// the same explicit Close form one recovery sequence. Equality may remain
+	// independently retryable too, but an Equality-only failure must not
+	// promote an unrelated refund into durable recovery history.
+	if reservationCleanupErr != nil && sourceCleanupErr != nil && !wasCloseCallFromNext {
 		it.reservationRecoveryDiagnosticRequired = true
 	}
 	// Keep only the current refund attempt here. A successful retry must
