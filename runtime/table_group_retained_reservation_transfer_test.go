@@ -39,14 +39,14 @@ func TestGroupLocalStreamingRetainedReservationTransfersAcrossRetry(t *testing.T
 	}
 	inner := iterator.(*validatingTableIterator).inner.(*localGroupStreamingIterator)
 	reservation := inner.retainedReservation
-	if reservation == nil || reservation.Bytes() != 24 || reservation.Context() != first {
-		t.Fatalf("retained reservation=%#v, want 24 bytes owned by first context", reservation)
+	if reservation == nil || reservation.Bytes() != 72 || reservation.Context() != first {
+		t.Fatalf("retained reservation=%#v, want 72 bytes for retained row and key checkpoints owned by first context", reservation)
 	}
-	if first.BytesConsumed() != 24 {
-		t.Fatalf("first context bytes=%d, want 24", first.BytesConsumed())
+	if first.BytesConsumed() != 72 {
+		t.Fatalf("first context bytes=%d, want 72", first.BytesConsumed())
 	}
 
-	tooSmall := NewEvaluationContextWithLimits(nil, 100, 23)
+	tooSmall := NewEvaluationContextWithLimits(nil, 100, 71)
 	if _, ok, err := iterator.Next(tooSmall); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("undersized retry=(ok=%t, err=%v), want byte-limit error", ok, err)
 	}
@@ -90,24 +90,20 @@ func TestGroupLocalStreamingTransfersOnlyLookaheadAfterGroupCommit(t *testing.T)
 	if key, found := first.Field("key"); !found || key.String() != "1" {
 		t.Fatalf("first group key=%v found=%t, want 1", key, found)
 	}
-	if got := firstContext.BytesConsumed(); got != 24 {
-		validator := iterator.(*validatingTableIterator)
-		inner := validator.inner.(*localGroupStreamingIterator)
+	validator := iterator.(*validatingTableIterator)
+	inner := validator.inner.(*localGroupStreamingIterator)
+	if inner.retainedReservation == nil || inner.retainedReservation.Bytes() != 48 ||
+		inner.retainedReservation.Context() != firstContext || len(inner.activeRows) != 0 ||
+		!inner.candidateCharged || !inner.hasCandidate {
 		groupBytes := int64(0)
 		var groupOwner *EvaluationContext
 		if inner.retainedReservation != nil {
 			groupBytes = inner.retainedReservation.Bytes()
 			groupOwner = inner.retainedReservation.Context()
 		}
-		indexBytes := int64(0)
-		var indexOwner *EvaluationContext
-		if validator.indexReservation != nil {
-			indexBytes = validator.indexReservation.Bytes()
-			indexOwner = validator.indexReservation.Context()
-		}
-		t.Fatalf("first context retained bytes=%d, want only one lookahead row (24); Group token bytes=%d owner=%p resource context=%p active rows=%d candidate charged=%t has candidate=%t source done=%t pending source-row refund=%t validator index bytes=%d owner=%p",
-			got, groupBytes, groupOwner, inner.resourceContext, len(inner.activeRows), inner.candidateCharged,
-			inner.hasCandidate, inner.sourceDone, inner.candidateSourceRowPendingRelease, indexBytes, indexOwner)
+		t.Fatalf("Group retained checkpoint after commit: bytes=%d owner=%p resource context=%p active rows=%d candidate charged=%t has candidate=%t source done=%t pending source-row refund=%t; want only one lookahead row plus its key slot (48 bytes)",
+			groupBytes, groupOwner, inner.resourceContext, len(inner.activeRows), inner.candidateCharged,
+			inner.hasCandidate, inner.sourceDone, inner.candidateSourceRowPendingRelease)
 	}
 
 	secondContext := NewEvaluationContext()
