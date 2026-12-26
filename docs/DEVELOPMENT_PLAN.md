@@ -5293,6 +5293,14 @@
 - Status: current-main test and lifecycle source audit complete (4/5 checkpoints, 80%); exact-HEAD executable validation remains outstanding. Whole-project estimate unchanged.
 
 
+### P10-3608 follow-up 85 — Rebuild Local Group diagnostics after cleanup retries (2026-12-26)
+
+- [x] Reconcile the three reported regressions: aggregation-error replay returned nil, terminal source-Next error disappeared after a successful Close retry, and independent read/Close causes disappeared on closed Next.
+- [x] Publish the operation error before invoking cleanup and reassert it after Close returns, so cleanup lifecycle transitions cannot overwrite the primary terminal cause.
+- [x] Stop using the cached closed-Next snapshot for Local Group. Rebuild the diagnostic from current terminal, completed-close, pending-child, and reservation-release state on every closed Next; this avoids replaying a snapshot captured before terminal publication or before a cleanup retry changed ownership state.
+- [ ] Run the three reported regressions, adjacent Local Group/GroupLazy cleanup tests, gofmt, and full `go test ./... -json -timeout=300s` on exact current main. No executable local Go checkout is available in this session; no test or formatting pass is claimed. Ignore CI.
+- Status: corrective implementation committed (3/4, 75%); exact-HEAD executable validation pending. Commits: terminal-cause publication around cleanup `f0b0627cf7090817abe243bd5fd0fecdeac13cb3`; uncached closed-Next diagnostic reconstruction `147e6bb0854db566913e0e7d80559c9a74b80c72`.
+
 ### P10-3608 follow-up 84 — Preserve terminal Local Group errors across closed-Next replay (2026-12-26)
 
 - [x] Reconcile the three reported failures: `terminalErrorReported` caused closed Local Group Next to return EOF after a terminal operation error, dropping aggregation/read failures and independent cleanup diagnostics.
