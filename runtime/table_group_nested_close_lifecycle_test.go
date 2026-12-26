@@ -190,8 +190,10 @@ func TestThreeNestedLocalGroupsTransferRetainedBudgetAcrossRetries(t *testing.T)
 	if err != nil || !ok {
 		t.Fatalf("first Next=(%t,%v), want first group", ok, err)
 	}
-	if key, found := first.Field("key"); !found || key.String() != `"K00"` {
+	if key, found := first.Field("key"); !found {
 		t.Fatalf("first group key=%v found=%t, want K00", key, found)
+	} else if text, isText := key.Text(); !isText || text != "K00" {
+		t.Fatalf("first group key=%v text=%q isText=%t, want K00", key, text, isText)
 	}
 	firstCharge := firstContext.BytesConsumed()
 	if firstCharge <= 0 {
@@ -268,8 +270,10 @@ func TestThreeNestedLocalGroupsTransferRetainedBudgetAcrossRetries(t *testing.T)
 	if err != nil || !ok {
 		t.Fatalf("healthy transfer retry=(%t,%v), want second group", ok, err)
 	}
-	if key, found := second.Field("key"); !found || key.String() != `"K01"` {
+	if key, found := second.Field("key"); !found {
 		t.Fatalf("second group key=%v found=%t, want K01", key, found)
+	} else if text, isText := key.Text(); !isText || text != "K01" {
+		t.Fatalf("second group key=%v text=%q isText=%t, want K01", key, text, isText)
 	}
 	if got := firstContext.BytesConsumed(); got != publishedBaseline {
 		t.Fatalf("old context after successful transfer=%d, want published-value baseline %d after transferring %d iterator-owned bytes", got, publishedBaseline, transferableBytes)
@@ -341,10 +345,10 @@ func TestThreeNestedLocalGroupsTransferRetainedBudgetAcrossRetries(t *testing.T)
 }
 
 
-// P10-1899 exercises a deliberately partial ownership handoff. The outer
-// Group reservation fits in the destination context, while the combined
-// middle/inner reservations do not. The failed nested call must remain
-// retryable even though the outer layer has already transferred successfully.
+// P10-1899 exercises an undersized subtree ownership handoff. All retained
+// reservations owned by the original EvaluationContext are admitted atomically:
+// a destination that cannot fit the complete set must leave every token with
+// its original owner so a later context can retry the complete transfer.
 func TestThreeNestedLocalGroupsRecoverFromPartialBudgetTransfer(t *testing.T) {
 	rows := make([]Value, 8)
 	for i := range rows {
