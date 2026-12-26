@@ -1,3 +1,14 @@
+P10-3743 — Preserve the first explicit Close after EOF at the validating boundary (2026-12-27)
+
+- [x] Reproduce the reported fused Distinct contract from the existing regression assertions: EOF Next retains child ownership, first explicit Close must report the retained diagnostic without advancing nested cleanup.
+- [x] Make validating Close inspect retained cleanup ownership when consuming `closeAttemptedFromNext`; arm its one-shot skip boundary and preserve a retryable diagnostic.
+- [x] Keep direct `finish(nil)` with unknown provenance distinct: it does not set the Next-close marker, so the first explicit Close remains the child's first real cleanup attempt.
+- [ ] Run fused Distinct and unmarked-child EOF regressions locally.
+- [ ] Run nested validating EOF retry, runtime package, and full `go test ./... -json -timeout=300s`; ignore CI.
+- Status: 3/5 checkpoints (60%). Source fix committed; local verification pending.
+
+---
+
 P10-3742 — Allow the first explicit Close after ambiguous EOF provenance (2026-12-27)
 
 - [x] Keep the synthetic retained-cleanup diagnostic when a pending child has no authoritative Close-attempt marker.
