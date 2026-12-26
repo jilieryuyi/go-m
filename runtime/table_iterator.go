@@ -1176,6 +1176,13 @@ func (it *validatingTableIterator) finish(err error) error {
 			it.skipChildCloseOnce = false
 			return nil
 		}
+		if nested, nestedValidator := it.inner.(*validatingTableIterator); nestedValidator &&
+			nested.pendingChildErr != nil && isOnlyTableIteratorDeferredCleanupError(nested.pendingChildErr) {
+			// Do not route a synthetic nested handoff through this validator's
+			// own Close: that would invoke the leaf a second time before Next
+			// returns and consume the diagnostic intended for the caller.
+			return err
+		}
 		// A synthetic deferred marker is an intentional ownership handoff,
 		// not an instruction for this Next/finish stack to retry immediately.
 		// Preserve it for the caller's explicit Close boundary. Only a
