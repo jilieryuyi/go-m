@@ -1,3 +1,12 @@
+### P10-3803 — Do not spend nested EOF Close retries inside LocalGroup (2026-12-27)
+
+- [x] Traced the reported EOF count regression to LocalGroup's final-group lifecycle: after the final group had already triggered a Next-owned Close, the following `Next` entered the `done` branch and called `Close` again. Changed that branch to publish the existing cleanup diagnostic and cleanup-only classification without issuing a second Close; the caller's explicit Close remains the retry boundary.
+- [x] Traced the source-Next-failure retry loss to nested ownership: the source's validating child can already attempt Close while its own Next unwinds. LocalGroup previously cleared that descendant's attempt marker at the first parent Close and immediately retried it, so the original attempt failure was hidden by the successful retry. LocalGroup now detects a pending descendant Next-close handoff, preserves its provenance, and surfaces the nested diagnostic without invoking the child again in that same boundary.
+- [x] Reused the existing integration regressions `TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF` and `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`; no new test file was added.
+- [ ] Run those two regressions plus `TestEOFChildCloseErrorIsNotDuplicatedByClosedNext` and the LocalGroup pending-child/provenance tests on latest `main`.
+- [ ] Run adjacent cleanup retry tests and then `go test ./...`; verify one source Close per cleanup boundary and no source Next replay. Ignore CI.
+- Progress: 3/5 checkpoints (60%). Production fix committed; local Go tests have not been run or claimed passing.
+
 ### P10-3802 — Preserve one-shot Close provenance and distinguish unknown cleanup state (2026-12-27)
 
 - [x] Diagnosed the two Group pipeline regressions: `tableIteratorCloseAttemptState` already recognized LocalGroup's Next-triggered Close marker, but `hasTableIteratorCloseAttempted` did not. Parent wrappers therefore failed to see that LocalGroup had already attempted cleanup and could invoke its child Close again during the same Next/EOF unwind, consuming a retry that belongs to the caller.
