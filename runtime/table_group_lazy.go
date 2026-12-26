@@ -1315,29 +1315,31 @@ func (it *localGroupStreamingIterator) Close() error {
 				it.candidateSourceRowPendingRelease = false
 			}
 		} else {
+			// Capture the stable read/operation cause before Close can detach
+			// the child. A child's Close result may itself be a joined
+			// Next+Close diagnostic; strip only the stable Next cause from
+			// that result, never the other way around. In particular, an EOF
+			// CloseError can be the LocalGroup terminalErr while still being
+			// an independent cleanup diagnostic that outer owners must retain.
+			stableChildTerminalErr := tableIteratorStableTerminalError(it.inner)
 			if err := invokeTableIteratorClose(it.inner); err == nil {
 				it.inner = nil
 				it.candidateSourceRowPendingRelease = false
 			} else {
 				pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, err)
+				cleanupAttemptErr := joinTableIteratorCloseErrors(
+					removeTableIteratorCloseCause(err, stableChildTerminalErr),
+					removeTableIteratorCloseCause(stateErr, stableChildTerminalErr),
+				)
 				if pending {
-					// The terminal read failure was already returned by Next.
 					// Keep only the child's still-pending cleanup diagnostic on
 					// this Close attempt; it is not a second cleanup failure.
-					childCleanupErr = errors.Join(
-						childCleanupErr,
-						removeTableIteratorCloseCause(it.terminalErr, err),
-						removeTableIteratorCloseCause(it.terminalErr, stateErr),
-					)
+					childCleanupErr = errors.Join(childCleanupErr, cleanupAttemptErr)
 				} else {
-					// A child can surface its stable terminal read cause again
-					// while completing Close. Do not promote that operation
-					// error into permanent cleanup history.
-					it.closeErr = appendTableIteratorCloseError(it.closeErr,
-						joinTableIteratorCloseErrors(
-							removeTableIteratorCloseCause(it.terminalErr, err),
-							removeTableIteratorCloseCause(it.terminalErr, stateErr),
-						))
+					// A completed child cleanup diagnostic is permanent history,
+					// even when the same Close result also replays a terminal
+					// read cause already returned by Next.
+					it.closeErr = appendTableIteratorCloseError(it.closeErr, cleanupAttemptErr)
 					it.inner = nil
 					it.candidateSourceRowPendingRelease = false
 				}
