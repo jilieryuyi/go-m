@@ -323,6 +323,33 @@ func TestRetryTableIteratorEOFCleanupAdvancesFusedCloseDeferral(t *testing.T) {
 	}
 }
 
+func TestValidatingEOFRetryReachesNestedRetainedSource(t *testing.T) {
+	child := &p103704NilClosePendingIterator{pending: true}
+	inner := &validatingTableIterator{inner: child}
+	outer := &validatingTableIterator{inner: inner}
+
+	_, ok, nextErr := outer.Next(NewEvaluationContext())
+	if ok {
+		t.Fatal("Next returned a row at EOF")
+	}
+	if nextErr == nil || !errors.Is(nextErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("Next error=%v, want retained cleanup diagnostic", nextErr)
+	}
+	if child.calls != 1 || !child.pending {
+		t.Fatalf("after EOF Next: child Close calls=%d pending=%t, want 1/true", child.calls, child.pending)
+	}
+
+	if err := retryTableIteratorEOFCleanup(outer, nextErr); err != nil {
+		t.Fatalf("EOF cleanup retry=%v, want nil", err)
+	}
+	if child.calls != 2 || child.pending {
+		t.Fatalf("after EOF retry: child Close calls=%d pending=%t, want 2/false", child.calls, child.pending)
+	}
+	if outer.inner != nil {
+		t.Fatal("outer validator retained nested ownership after EOF cleanup completed")
+	}
+}
+
 func TestIteratorWrappersRetainChildWhenNilCloseStillPending(t *testing.T) {
 	builders := []struct {
 		name  string
