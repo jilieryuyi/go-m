@@ -871,7 +871,13 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 		// or comparer cleanup retry. Resource-release errors remain
 		// attempt-local until every cleanup owner has completed.
 		if it.inner == nil {
-			local = appendTableIteratorCloseError(local, it.pendingChildErr)
+			// A detached child may retain its joined terminal Next + Close
+			// result. CloseError owns only the cleanup cause; LastError
+			// already publishes the stable terminal read cause.
+			local = appendTableIteratorCloseError(
+				local,
+				removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr),
+			)
 		}
 		if !it.tableIteratorCleanupPending() {
 			local = appendTableIteratorCloseError(local, it.resourceReleaseErr)
@@ -880,7 +886,13 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 	case *projectDistinctTableIterator:
 		local = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
 		if it.inner == nil {
-			local = appendTableIteratorCloseError(local, it.pendingChildErr)
+			// A detached child may retain its joined terminal Next + Close
+			// result. CloseError owns only the cleanup cause; LastError
+			// already publishes the stable terminal read cause.
+			local = appendTableIteratorCloseError(
+				local,
+				removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr),
+			)
 		}
 		if !it.tableIteratorCleanupPending() {
 			local = appendTableIteratorCloseError(local, it.distinct.resourceReleaseErr)
