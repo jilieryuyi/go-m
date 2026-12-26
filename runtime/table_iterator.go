@@ -4576,7 +4576,7 @@ func (it *distinctTableIterator) Close() error {
 		it.stats = nil
 		it.nodeID = ""
 	}
-	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
 	if it.inner == nil {
 		it.pendingSourceRowOwned = false
 		it.publishedRowOwned = false
