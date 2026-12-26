@@ -937,7 +937,13 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 	// the retained checkpoint so cancellation neither moves ownership to a
 	// context that will not consume it nor gets masked by that context's budget.
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-	if it.resourceContext != context {
+	// Once source EOF is known and there is no lookahead candidate, this
+	// checkpoint can only be consumed to publish the final active group (or
+	// released on EOF). Keep its reservation with the context that originally
+	// owns it instead of transferring bytes that are about to be refunded.
+	// In particular, a damaged source ledger must not prevent an already
+	// completed final row from being published.
+	if it.resourceContext != context && !(it.sourceDone && !it.hasCandidate) {
 		if err := it.rechargeRetainedRows(context); err != nil { return Value{}, false, err }
 	}
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
