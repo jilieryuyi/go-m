@@ -801,3 +801,44 @@ func TestTableExecutionStatsNilReceiverOperatorUpdatesAreNoops(t *testing.T) {
 	stats.addOperatorAtNode("Filter", "node-1", TableOperatorStats{RowsOut: 1})
 	stats.addOperatorElapsedAtNode("Filter", "node-1", time.Second)
 }
+
+
+type persistentCloseErrorStatsIterator struct {
+	closeErr error
+	closeCalls int
+}
+
+func (it *persistentCloseErrorStatsIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *persistentCloseErrorStatsIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func (*persistentCloseErrorStatsIterator) tableIteratorCleanupPending() bool { return true }
+
+func TestTableIterateWithStatsCapturesLastNPendingChildCloseError(t *testing.T) {
+	closeErr := errors.New("LastN source close failed")
+	inner := &persistentCloseErrorStatsIterator{closeErr: closeErr}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return inner, nil
+	})
+	if err != nil { t.Fatal(err) }
+	last, err := source.LastNRowsLazy(0)
+	if err != nil { t.Fatal(err) }
+	iterator, stats, err := last.IterateWithStats()
+	if err != nil { t.Fatal(err) }
+	_, ok, nextErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(nextErr, closeErr) {
+		t.Fatalf("Next: ok=%v err=%v, want close error %v", ok, nextErr, closeErr)
+	}
+	snapshot := stats.Snapshot()
+	if snapshot.CloseError != closeErr.Error() {
+		t.Fatalf("CloseError = %q, want %q", snapshot.CloseError, closeErr)
+	}
+	if inner.closeCalls < 1 {
+		t.Fatalf("source close calls = %d, want at least 1", inner.closeCalls)
+	}
+}
