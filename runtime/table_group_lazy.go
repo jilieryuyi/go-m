@@ -1266,8 +1266,14 @@ func (it *localGroupStreamingIterator) Close() error {
 			// Keep history only for an isolated reservation failure, whose
 			// terminal diagnostic remains part of the iterator's contract.
 			if it.reservationRecoveryDiagnosticRequired {
-				it.reservationReleaseHistoryErr = nil
-				it.reservationReleaseEverFailed = false
+				// Keep the original failure as an internal recovery token.
+				// Parent wrappers may already have cached it in closeErr and
+				// need this exact cause to remove that stale history when the
+				// child is detached. Clearing history here makes the recovery
+				// hook return nil too early, permanently poisoning parent Close.
+				// The flag is cleared so this successful direct Close returns
+				// nil; the retained history is exposed only to parent cleanup
+				// helpers through tableIteratorRecoveredReservationCloseDiagnostic.
 				it.reservationRecoveryDiagnosticRequired = false
 			}
 		} else {
