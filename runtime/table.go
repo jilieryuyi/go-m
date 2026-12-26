@@ -1838,7 +1838,7 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 	if context == nil { context = NewEvaluationContext() }
 	if kind != GroupKindGlobal && kind != GroupKindLocal { return nil, fmt.Errorf("unsupported group kind %d", kind) }
 	materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
-	if err != nil { return nil, err }
+	if err != nil { return nil, retainTableReservationCleanup("Table.Group materialization rollback", err, snapshotReservation) }
 	result, resultErr := t.groupMaterializedWithStats(context, materialized, keys, aggregations, kind, stats, comparer...)
 	if snapshotReservation != nil {
 		if cleanupErr := snapshotReservation.Release(); cleanupErr != nil {
@@ -2066,7 +2066,7 @@ func (t *Table) AggregateTableColumn(context *EvaluationContext, columnName stri
 	if context == nil { context = NewEvaluationContext() }
 	if len(aggregations) == 0 { return nil, fmt.Errorf("Table.AggregateTableColumn requires aggregations") }
 	materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
-	if err != nil { return nil, err }
+	if err != nil { return nil, retainTableReservationCleanup("Table.AggregateTableColumn materialization rollback", err, snapshotReservation) }
 	defer func() { if cleanupErr := snapshotReservation.Release(); cleanupErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("Table.AggregateTableColumn snapshot release: %w", cleanupErr)); result = nil } }()
 	index := tableColumnIndex(materialized.columns, columnName)
 	if index < 0 { return nil, fmt.Errorf("unknown nested table column %q", columnName) }
@@ -2162,7 +2162,7 @@ func (t *Table) sortBy(context *EvaluationContext, criteria []SortCriterion, com
 	if context == nil { context = NewEvaluationContext() }
 	if t.iteratorFactory != nil {
 		materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
-		if err != nil { return nil, err }
+		if err != nil { return nil, retainTableReservationCleanup("Table.Sort materialization rollback", err, snapshotReservation) }
 		defer func() { if cleanupErr := snapshotReservation.Release(); cleanupErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("Table.Sort snapshot release: %w", cleanupErr)); result = nil } }()
 		return materialized.sortBy(context, criteria, comparer, false)
 	}
@@ -2472,7 +2472,7 @@ func (t *Table) RemoveColumnsWithContext(context *EvaluationContext, names []str
 	if context == nil { context = NewEvaluationContext() }
 	if t.iteratorFactory != nil {
 		materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
-		if err != nil { return nil, err }
+		if err != nil { return nil, retainTableReservationCleanup("Table.RemoveColumns materialization rollback", err, snapshotReservation) }
 		defer func() { if cleanupErr := snapshotReservation.Release(); cleanupErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("Table.RemoveColumns snapshot release: %w", cleanupErr)); result = nil } }()
 		return materialized.RemoveColumnsWithContext(context, names)
 	}
@@ -2744,7 +2744,7 @@ func (t *Table) Distinct(context *EvaluationContext) (result *Table, resultErr e
 	if context == nil { context = NewEvaluationContext() }
 	if t.iteratorFactory != nil {
 		materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
-		if err != nil { return nil, err }
+		if err != nil { return nil, retainTableReservationCleanup("Table.Distinct materialization rollback", err, snapshotReservation) }
 		defer func() { if cleanupErr := snapshotReservation.Release(); cleanupErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("Table.Distinct snapshot release: %w", cleanupErr)); result = nil } }()
 		return materialized.Distinct(context)
 	}
