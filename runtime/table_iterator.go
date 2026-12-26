@@ -799,7 +799,22 @@ func isOnlyTableIteratorDeferredCleanupError(err error) bool {
 	if errors.As(err, &cleanupOnly) && cleanupOnly.err != nil {
 		err = cleanupOnly.err
 	}
-	return sameTableIteratorCloseCauses(err, tableIteratorDeferredCleanupError{})
+	// Multiple owners can independently publish the same synthetic
+	// handoff while the diagnostic is propagated through nested validators.
+	// Multiplicity does not make that handoff concrete: classify it as
+	// synthetic when every leaf cause is the deferred marker, rather than
+	// requiring the joined cause set to contain exactly one copy.
+	causes := tableIteratorCloseCauseSet(err)
+	if len(causes) == 0 {
+		return false
+	}
+	deferred := tableIteratorDeferredCleanupError{}
+	for _, cause := range causes {
+		if !containsEquivalentIteratorCloseError(cause, deferred) {
+			return false
+		}
+	}
+	return true
 }
 
 func closeTableIteratorOnce(inner *TableRowIterator, closed *bool, closeErr *error) error {
