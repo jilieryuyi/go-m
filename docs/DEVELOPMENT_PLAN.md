@@ -1,6 +1,8 @@
 ### P10-3729 — latest verification checkpoint (2026-12-27)
 
-- [ ] Re-run the latest reported LocalGroup regression, `TestLocalGroupStreamingCloseRetriesActiveGroupRefund`, against current `main`; inspect the active-group reservation/refund and streaming Close retry boundary before changing implementation.
+- [x] Trace `TestLocalGroupStreamingCloseRetriesActiveGroupRefund` through the existing regression in `runtime/table_group_streaming_refund_retry_test.go`: active-group refund failure is retained on the token, the first explicit Close retries and retains ownership on failure, and the repaired retry must return nil once token bytes and context balance reach zero.
+- [x] Correct direct LocalGroup Close classification in `runtime/table_group_lazy.go`: recovered reservation history remains available through `tableIteratorRecoveredReservationCloseDiagnostic` for parent-cache reconciliation, but is excluded from direct Close after the reservation token has been released. Commit: `7197ca01b370f1725b88d89b8b848bcc0bf35e18`.
+- [ ] Verify the focused regression locally. Its existing assertions already check repaired Close is nil, token bytes are zero, terminal reservation diagnostics are cleared, subsequent Next has no stale retained-resource error, and repeated Close does not re-close the source. Keep this test in its existing file.
 - [ ] Confirm the nested validating EOF and recovered-refund corrections committed in `da941a43` and `7197ca01` against their focused regressions; the prior user report is not a passing verification result.
 - [ ] Keep related LocalGroup lifecycle regressions in the existing Group lifecycle test file and iterator EOF regressions in the existing iterator/fusion test files; do not add one-off test files.
 - Status: P10-3729 remains implementation-complete for the listed fixes but acceptance is pending. The most recent user-provided full-suite report had 291 failures; CI results are excluded from all decisions.
