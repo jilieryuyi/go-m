@@ -1,3 +1,13 @@
+### P10-3785 — Preserve nested EOF handoffs across public Close boundaries (2026-12-27)
+
+- [x] Recorded the latest user-provided local test result: 287 failures; the retained regressions are both fused Distinct handoff cases and the nested validating retained-source EOF case. CI remains out of scope.
+- [x] Traced the fused failure to the outer validator's first explicit Close: its `skipChildCloseOnce` branch consumed the root handoff and also recursively cleared the fused Distinct owner's independent one-shot marker. This contradicted the Close method's own contract comment and caused `fused.skipChildCloseOnce` to become false one caller boundary too early.
+- [x] Traced the nested validating failure to `validatingTableIterator.finish` eagerly retrying a pure synthetic deferred-cleanup marker while propagating the same Next/EOF stack. That converted the required caller-visible retained-cleanup diagnostic into clean EOF before the caller could advance the next explicit cleanup boundary.
+- [x] Updated `runtime/table_iterator.go` so a validator consumes only its own skip marker on the first explicit Close, preserving descendant semantic-owner markers; a subsequent explicit Close clears the full descendant chain before retrying. Also made `finish` propagate a pure synthetic handoff instead of retrying it during Next.
+- [ ] Obtain the local checkout SHA and working-tree diff, then run the three reported regressions plus adjacent nested-validator and fused-Distinct cleanup tests against the exact committed source.
+- [ ] Reconcile any remaining failures from the full local run, then verify the complete local Go test suite. Ignore CI results.
+- Progress: 4/6 checkpoints (67%). Two narrowly scoped ownership-boundary fixes are committed; local execution is still required to validate them and expose any remaining regressions.
+
 ### P10-3784 — Narrow the nested EOF cleanup failure to the validator-to-leaf retry boundary (2026-12-27)
 
 - [x] Reconfirmed latest `main` HEAD is `08e9800a9c653750f9f3e81b135533c2feb876cd`; no intervening code commit has appeared since the trace prerequisite was recorded.
