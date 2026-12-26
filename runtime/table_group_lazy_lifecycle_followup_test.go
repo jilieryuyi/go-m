@@ -18,6 +18,12 @@ func (it *groupCloseFailureIterator) Close() error {
 	return it.closeErr
 }
 
+// This fixture has no retained resources: its Close error is a completed
+// diagnostic, not a request for the parent to keep the iterator alive.
+func (it *groupCloseFailureIterator) tableIteratorCleanupPending() bool {
+	return false
+}
+
 type groupSiblingRetryCloseIterator struct {
 	calls int
 	cause error
