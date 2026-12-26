@@ -4901,3 +4901,10 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - The Combine cleanup-only EOF regression now checks the unquoted text payload through Value.Text(), avoiding a false negative caused by Value.String() formatting.
 - Source commit: 2dbb36768a51038f56d7e2b6b8257a0e5ce2ed69; test commit: 84517db76d8afcb0c87880b53f81a581f358eb84. No new test file.
 - Go execution/gofmt not available in this session; CI ignored. P10-3715: 3/4 checkpoints (75%); no test pass claimed.
+
+## 2026-12-26 — P10-3716: Preserve pending validator output and consume fused EOF retry
+
+- Validator EOF finalization now preserves a child that has a committed pending output tail: it returns a cleanup-only boundary without closing the child or validator, allowing the next Next to publish the row.
+- Filter→Project→Distinct consumes an EOF close-deferral marker on the current explicit Close and invokes the child Close retry immediately, instead of merely clearing the marker.
+- The current main Combine regression uses Value.Text() and includes a text-type flag in its failure message. The supplied report still shows the previous Value.String() diagnostic, which points to a stale local test checkout rather than a new failure in the current test source.
+- Commits: 98b8337312aa97290e1c52681f8bcac3d8cc201e; 931db615886afdd9f376ed08343db9ba744af927. Local Go execution/gofmt not available; CI ignored. P10-3716: 3/4 checkpoints (75%); no test pass claimed.
