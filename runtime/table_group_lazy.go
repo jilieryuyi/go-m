@@ -174,14 +174,14 @@ func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, erro
 		if isTransientEvaluationError(err) { return Value{}, false, err }
 		it.terminalErr = err
 		closeErr := it.Close()
-		return Value{}, false, errors.Join(it.terminalErr, closeErr)
+		return Value{}, false, tableIteratorClosedError(it.terminalErr, closeErr)
 	}
 	row, ok, err := it.inner.Next(context)
 	if err != nil {
 		if isTransientEvaluationError(err) { return Value{}, false, err }
 		it.terminalErr = err
 		closeErr := it.Close()
-		return Value{}, false, errors.Join(it.terminalErr, closeErr)
+		return Value{}, false, tableIteratorClosedError(it.terminalErr, closeErr)
 	}
 	if !ok {
 		if closeErr := it.Close(); closeErr != nil {
