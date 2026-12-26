@@ -1,3 +1,12 @@
+### P10-3732 — Reconcile repeated Join EOF failures against the synchronized checkout (2026-12-27)
+
+- [x] Re-read the reported three failing test bodies and current `main` implementations.
+- [x] Verify current `main` contains the empty-slice EOF release in `sliceTableIterator.Next`, the completed-child state update in both Join EOF paths, and the existing assertions that require those states.
+- [x] Confirm the current remote test `TestStreamJoinDiscoveredEOFCompletedProbeCloseDiagnosticPrecedesRightTail` fails if `leftCloseComplete` remains false after a completed child Close; current remote implementation explicitly sets it true when the child is detached.
+- [ ] Obtain the local checkout's `git rev-parse HEAD` and `git status --short`; compare them with remote main `7abaca7c429eed5ece93b5741cc75730240d2280` before making another production change.
+- [ ] Re-run the three named tests after syncing local main. If the first two still fail on the synchronized SHA, capture the full nested iterator state/Close attempt counts and fix the actual remaining owner instead of masking the pending-cleanup error.
+- Status: 3/5 checkpoints (60%). The repeated report is not sufficient evidence for a new code change because its third assertion contradicts the current remote implementation; no local Go test result is claimed.
+
 ### P10-3731 — Verify empty-table EOF through the public validating boundary (2026-12-26)
 
 - [x] Extend the existing slice-iterator lifecycle test to exercise `NewTable(..., nil).Iterate()`, not only the leaf `sliceTableIterator`.
