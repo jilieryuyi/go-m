@@ -6790,3 +6790,11 @@ User-provided failures were traced to current-main source and existing regressio
 - No production ownership change made without evidence identifying which invariant moved. The two budget tests' schema issue is corrected in source; the nested Equality root cause still needs a fresh executable result.
 - Local gofmt and Go tests remain unavailable without a checkout; exact focused tests, adjacent handoff tests, and full suite remain pending. CI ignored; no pass claimed.
 - P10-3608 follow-up 68: 2/3 checkpoints (67%); exact-HEAD execution and Equality root-cause confirmation pending. HEAD before docs update: `977f549aea09f6b9c18592e7999860b8d49cf862`. Whole-project estimate unchanged.
+
+
+## 2026-12-26 continuation — Use the published Group schema in output-budget tests (P10-3608 follow-up 69)
+
+- Reworked both output-budget tests to create a real input Table, call `GroupLocalStreaming`, and obtain the validating iterator from `grouped.Iterate()`. This removes manually duplicated output-schema metadata and makes the regression exercise the public API path while retaining direct assertions on the validator's pending row and Group aggregation checkpoint.
+- The latest user-provided Equality failure still shows the old generic assertion text. Current remote `main` contains the expanded diagnostic from follow-up 68, so that report is not evidence from the exact current test-source revision. Do not change production reservation transfer without a fresh failure from the current test.
+- Exact focused/full Go tests and gofmt remain pending because this session has no local checkout. CI ignored; no test pass claimed.
+- P10-3608 follow-up 69: 2/3 checkpoints (67%); exact-main execution and Equality diagnosis pending. Base HEAD: `e77e9ec772953486843acdaa38df786615c7ea73`. Whole-project estimate unchanged.

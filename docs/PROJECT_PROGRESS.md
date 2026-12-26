@@ -4127,3 +4127,11 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Expanded the failed nested Equality handoff assertion with exact checkpoint, reservation owner/size, and source/destination byte-ledger diagnostics. Atomicity assertions remain unchanged.
 - P10-3608 follow-up 68: 2/3 checkpoints (67%); nested Equality diagnosis and exact-main gofmt/focused/full Go tests pending. CI ignored.
 - Whole-project completion estimate unchanged; this is a focused test-fixture correction and lifecycle diagnostic, not a new top-level capability.
+
+
+## 2026-12-26 — Public Group schema test-path correction
+
+- Both Local Group output-budget regressions now construct the actual Group plan and call its public `Iterate()`, instead of manually recreating the validating wrapper and output schema.
+- Reconciled the Equality diagnostic: latest supplied output has the old generic assertion, whereas current main has expanded reservation/checkpoint diagnostics; exact test-source provenance must be established before production changes.
+- P10-3608 follow-up 69: 2/3 checkpoints (67%); exact-main focused/full Go validation and Equality root-cause confirmation pending. CI ignored.
+- Whole-project completion estimate unchanged.
