@@ -784,8 +784,8 @@ func TestLocalGroupFinalRowSurvivesReservationReleaseRetry(t *testing.T) {
 		t.Fatal("Close retry did not release final group reservation")
 	}
 	_, ok, finalErr := iterator.Next(NewEvaluationContext())
-	if ok || !errors.Is(finalErr, ErrTableRetainedResourceCleanup) {
-		t.Fatalf("terminal Next=(ok=%t, err=%v), want stable historical cleanup diagnostic", ok, finalErr)
+	if ok || finalErr != nil {
+		t.Fatalf("terminal Next=(ok=%t, err=%v), want clean EOF after recovered reservation cleanup", ok, finalErr)
 	}
 }
 
@@ -855,8 +855,8 @@ func TestLocalGroupFinalRowSurvivesConcurrentSourceAndReservationCleanupFailures
 			iterator.inner, iterator.tableIteratorCleanupPending(), source.calls)
 	}
 	_, ok, finalErr := iterator.Next(NewEvaluationContext())
-	if ok || !errors.Is(finalErr, ErrTableRetainedResourceCleanup) || !errors.Is(finalErr, sourceFailure) {
-		t.Fatalf("terminal Next=(ok=%t, err=%v), want stable historical diagnostics", ok, finalErr)
+	if ok || finalErr != nil {
+		t.Fatalf("terminal Next=(ok=%t, err=%v), want clean EOF after both cleanup owners recover", ok, finalErr)
 	}
 }
 
