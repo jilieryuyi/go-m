@@ -700,6 +700,13 @@ func retryTableIteratorEOFCleanup(iterator TableRowIterator, initialErr error) e
 			)
 		}
 		if !pending {
+			// A pure synthetic handoff is not a durable failure. If this owner
+			// boundary has now detached the deferred child, the handoff has
+			// completed even when the initial recursive probe could not see the
+			// wrapper's retained ownership.
+			if isOnlyTableIteratorDeferredCleanupError(initialErr) {
+				return nil
+			}
 			// An initial concrete Close failure is attempt-local when the child
 			// explicitly remained pending and a later retry settles ownership.
 			// Do not replay that recovered failure (or a synthetic deferred
