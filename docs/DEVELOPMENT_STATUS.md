@@ -237,3 +237,12 @@
 - Their probes now include `it.inner != nil`. This is important for deferred EOF wrappers (which must continue to expose the child owner until Close detaches it) and for both fusion orders, whose Close paths may deliberately retain the child while a source-row refund or Next-triggered deferral is pending.
 - Implementation commit: `f696b990a9f57c01d51ab005d6ee747a06366b7f`. Existing runtime ownership/EOF tests remain the regression coverage; no new test file and no weakened expectations.
 - P10-3729 remains 5/6 (83%). No gofmt or local Go tests were run in this GitHub-only session; this change is not locally verified. CI results are ignored.
+
+
+## 2026-12-27 — P10-3729 follow-up: cross-family cleanup-state semantics audit
+
+- Confirmed current main HEAD before this audit: `1e5c9616aa231ac47baf2b2f621693e2e1321045`. Reviewed cleanup-state probes and Close implementations in `runtime/table_iterator.go`, `runtime/table_pipeline_fusion.go`, `runtime/table_window.go`, `runtime/table_unpivot.go`, and `runtime/table_expand_table_column.go`.
+- The remaining Window, LastN, Condition, and Unpivot probes intentionally report the child's actual pending cleanup state plus their own retained buffers/working sets; they do not treat a non-nil child pointer alone as pending. This is required by the existing `TestFusedDistinctCleanupPendingReflectsChildStateNotOwnership`, whose completed-owner matrix explicitly covers these four families and expects a retained pointer to an already-completed leaf not to become pending work.
+- This is distinct from the explicit owner-close contract covered by `TestAllCleanupStateOwnersClearTransitiveOwnershipOnClose` for Validator/Filter and the fused/project/transform/distinct wrappers: those wrappers retain close obligations until their Close helper detaches the child. Do not homogenize the two semantics by blindly adding `inner != nil` to every probe.
+- ExpandTableColumn already tracks its independently owned outer/nested/pending-owner references and working set. No additional production change is justified by this audit; the existing tests encode the distinction and were not weakened. No new test file was added.
+- P10-3729 remains 5/6 checkpoints complete (83%). The remaining checkpoint is still local `gofmt`, focused ownership/EOF/Window/Unpivot regressions, and `go test ./... -json -timeout=300s`. This GitHub-only session cannot execute those commands; no test pass is claimed. Ignore all CI results.
