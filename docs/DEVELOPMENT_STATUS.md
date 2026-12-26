@@ -6950,3 +6950,10 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Static parent/child audit found that LocalGroup's direct Close retry returned the new stable recovered-cleanup marker, while `tableIteratorRecoveredCloseDiagnostic()` still exposed the old low-level refund error. Parent close helpers could therefore fail to remove the cached child cause consistently.
 - Added one shared recovered-reservation diagnostic method and used it for both direct Close composition and parent recovery filtering. Extended the existing lifecycle test to assert the stable category.
 - Targeted tests, gofmt, and full suite remain unrun in this GitHub-only environment. CI ignored; no pass claimed.
+
+
+## 2026-12-26 — P10-3611: LocalGroup recovered-refund predicate
+
+- The supplied failures exposed a logic contradiction: `recoveredReservationReleaseDiagnostic` required `reservationReleaseErr != nil`, but successful retry clears that attempt-local field before the recovered diagnostic is queried. The predicate now checks only that the token is no longer retained and a prior release failure exists.
+- The GroupLazy close path statically appears to detach a child that reports cleanup complete and clear its plan references. Since the supplied failure did not identify which field remained, the existing test now prints per-field ownership and cleanup state instead of a generic assertion.
+- Tests and gofmt remain unrun in this GitHub-only workspace. CI ignored; no pass claimed.
