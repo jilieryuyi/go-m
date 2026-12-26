@@ -1004,6 +1004,13 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 		// cached in closeErr and replayed without invoking the child again.
 		if it.left != nil {
 			attemptErr := closeTableIteratorOnceAttempt(&it.left, &it.closeErr)
+			if it.left == nil {
+				// A Close diagnostic can accompany completed cleanup. The shared
+				// close helper detaches that child and caches its diagnostic; record
+				// the completed boundary before returning it so the next demand
+				// replays the diagnostic instead of publishing the right tail early.
+				it.leftCloseComplete = true
+			}
 			if attemptErr != nil {
 				it.pendingChildErr = attemptErr
 				return false, joinCleanupOnlyError{err: fmt.Errorf("join probe iterator close: %w", attemptErr)}
