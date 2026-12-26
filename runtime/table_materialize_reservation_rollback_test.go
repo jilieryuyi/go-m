@@ -120,3 +120,53 @@ func TestNestedJoinRetainsFailedMaterializationRollbackToken(t *testing.T) {
 		t.Fatalf("retried rollback token bytes = %d, want 64", got)
 	}
 }
+
+
+func TestRetryableTableCleanupErrorRetainsTokenAcrossRepeatedFailures(t *testing.T) {
+	context := NewEvaluationContextWithLimits(nil, 10, 256)
+	reservation := newRetainedByteReservation(context)
+	if err := reservation.Reserve(64); err != nil {
+		t.Fatalf("reserve retained bytes: %v", err)
+	}
+	// Simulate an unrelated refund that invalidates the aggregate balance
+	// while the token continues to own its exact 64-byte charge.
+	if !context.releaseBytes(64) {
+		t.Fatal("failed to create synthetic aggregate-balance mismatch")
+	}
+
+	cause := errors.New("original materialization failure")
+	err := retainTableReservationCleanup("test rollback", cause, reservation)
+	var retryable RetryableTableCleanupError
+	if !errors.As(err, &retryable) {
+		t.Fatalf("error %T does not expose RetryableTableCleanupError", err)
+	}
+	if !errors.Is(err, cause) {
+		t.Fatalf("retryable error %v does not preserve original cause", err)
+	}
+
+	if retryErr := retryable.RetryCleanup(); retryErr == nil {
+		t.Fatal("first cleanup retry succeeded despite missing aggregate balance")
+	}
+	if got := reservation.Bytes(); got != 64 {
+		t.Fatalf("reservation bytes after failed retry = %d, want 64", got)
+	}
+	if !errors.Is(err, cause) {
+		t.Fatalf("retryable error lost original cause after failed retry: %v", err)
+	}
+
+	if err := context.consumeBytes(64); err != nil {
+		t.Fatalf("restore aggregate balance: %v", err)
+	}
+	if retryErr := retryable.RetryCleanup(); retryErr != nil {
+		t.Fatalf("second cleanup retry = %v, want success", retryErr)
+	}
+	if got := reservation.Bytes(); got != 0 {
+		t.Fatalf("reservation bytes after successful retry = %d, want 0", got)
+	}
+	if got := context.BytesConsumed(); got != 0 {
+		t.Fatalf("context bytes after successful retry = %d, want 0", got)
+	}
+	if retryErr := retryable.RetryCleanup(); retryErr != nil {
+		t.Fatalf("cleanup retry after completion = %v, want nil", retryErr)
+	}
+}
