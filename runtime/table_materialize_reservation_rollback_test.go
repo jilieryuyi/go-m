@@ -273,10 +273,15 @@ func TestSynchronousMaterializersRetainFailedRollbackTokens(t *testing.T) {
 		{
 			name: "AggregateTableColumn",
 			call: func(context *EvaluationContext, table *Table) error {
-				_, err := table.AggregateTableColumn(context, "nested", []TableAggregation{{
+				aggregations := make([]TableAggregation, 1)
+				aggregations[0] = TableAggregation{
 					Name: "count",
 					Function: FunctionValue(materializationRollbackTestCallable{}),
-				}})
+				}
+				if aggregations[0].Function.Kind() != KindFunction {
+					return errors.New("AggregateTableColumn rollback test function is not callable")
+				}
+				_, err := table.AggregateTableColumn(context, "nested", aggregations)
 				return err
 			},
 		},
