@@ -907,6 +907,10 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 		// EOF is durable, but a failed child Close still belongs to this
 		// iterator. Retry pending cleanup before advancing into a right-side tail.
 		if it.left != nil {
+			// This Next call is a new cleanup boundary. Clear deferrals left by
+			// the previous Next-triggered EOF Close so the retained child can
+			// advance its own cleanup instead of replaying the same no-op Close.
+			clearTableIteratorCloseAttemptedFromNext(it.left)
 			attemptErr := closeTableIteratorOnceAttempt(&it.left, &it.closeErr)
 			if attemptErr != nil {
 				it.pendingChildErr = attemptErr
