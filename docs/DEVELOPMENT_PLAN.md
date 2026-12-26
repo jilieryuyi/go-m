@@ -4283,3 +4283,12 @@
 - [ ] 在最新 main HEAD 执行 gofmt、目标 GroupLazy 生命周期测试及完整 go test ./... -json -timeout=300s。当前会话无法执行 Go 命令；不宣称测试通过，忽略 CI。
 - Status: 3/4 checkpoints complete (75%); local compile/runtime verification pending.
 - Production commit: cb7eb8218fbff48ae575af8f17d66da31dd2b236; regression-test commit: e3b02d8495f73ca9ae49496423ec8a1e9ec5a16a.
+
+
+### P10-3586 — Fix Materialize multi-row budget test compile error
+
+- [x] Reconcile the reported undefined `normalizationStageBytes` reference with the existing single-row Materialize budget model and its lifecycle comments.
+- [x] Remove the staging-byte term from the multi-row peak expression: normalization staging is refunded before the output row slot is reserved, so the two charges do not overlap.
+- [x] Keep the regression in the existing `runtime/table_iterator_test.go`; no new test file and no production runtime change.
+- [ ] Verify the exact updated `main` revision with `gofmt`, the focused Materialize test, and `go test ./...` locally. Ignore CI.
+- Status: 3/4 checkpoints complete (75%). Source-level compile error is corrected; runtime verification remains pending.
