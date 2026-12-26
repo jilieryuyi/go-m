@@ -918,6 +918,12 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		if it.retainedReservation == nil && it.reservationReleaseErr == nil {
 			historyErr = nil
 			terminalReservationErr = nil
+		} else if it.reservationReleaseEverFailed && historyErr != nil {
+			// Publish the refund classification as durable history at the
+			// closed-Next boundary. Close invalidates the cached result before
+			// retrying, so deriving this flag from closedResultErr in Close is
+			// too late for that retry.
+			it.reservationRecoveryDiagnosticRequired = true
 		}
 		localErr := errors.Join(terminalReservationErr, it.reservationReleaseErr, historyErr)
 		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, localErr, &it.closedResultErr)
