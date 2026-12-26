@@ -156,6 +156,10 @@ func (it *reverseRowsTableIterator) finish(err error) error {
 	return it.closeErr
 }
 
+func (it *reverseRowsTableIterator) tableIteratorCleanupPending() bool {
+	return it.inner != nil || it.reservation != nil || it.pendingSourceRowOwned || len(it.rows) > 0
+}
+
 func (it *reverseRowsTableIterator) Close() error {
 	if !it.closed {
 		it.closed = true
