@@ -1,3 +1,12 @@
+## 2026-12-27 — P10-3742: First explicit Close after unknown EOF provenance
+
+- Follow-up review found that P10-3741 correctly retained an ambiguous pending child at EOF but also armed `skipChildCloseOnce`. That flag is reserved for a child whose prior Next-triggered Close is actually known; setting it for unknown provenance made the first explicit Close skip the child's first real cleanup attempt.
+- Removed that flag assignment while retaining the synthetic cleanup-only diagnostic. The first explicit Close now reaches the child; known prior attempts continue using the separate deferral path.
+- Commit: `1dfb57feecb714f5e5110ce92a9019e3e2f91d0a` (`fix(runtime): allow first close for unknown EOF provenance`).
+- No local Go tests executed; CI ignored. Regression verification remains pending.
+
+---
+
 ## 2026-12-27 — P10-3741: Unknown Close provenance and fused first-retry boundary
 
 - Latest user run still showed fused Distinct first explicit Close returning nil, plus a regression where `finish(nil)` immediately closed a child that exposed pending ownership but no Close-attempt marker.
