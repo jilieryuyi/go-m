@@ -1016,8 +1016,9 @@ func (it *localGroupStreamingIterator) Close() error {
 	// A prior local refund or nested Close may have failed. Keep both
 	// ownership handles reachable so repeated Close can retry the complete
 	// cleanup chain without invoking an already-closed source twice. A child
-	// cleanup failure is a historical diagnostic: it is cached once and
-	// replayed by every later Close, even after a later retry succeeds.
+	// that proves cleanup complete contributes a stable diagnostic; a child
+	// that still owns resources contributes only this attempt's error and stays
+	// attached until a later Close successfully finishes cleanup.
 	var equalityCleanupErr error
 	var childCleanupErr error
 	if it.candidateEquality != nil {
