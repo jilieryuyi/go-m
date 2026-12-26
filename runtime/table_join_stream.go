@@ -1113,6 +1113,11 @@ func (it *streamJoinIterator) transferRetainedReservations(context *EvaluationCo
 	return transferRetainedReservations(reservations, context)
 }
 
+func (it *streamJoinIterator) tableIteratorHasPendingOutput() bool {
+	return !it.closed && it.leftDone && it.trackRight && it.rightRows != nil &&
+		it.rightTailIndex < len(it.rightRows.rows)
+}
+
 func (it *streamJoinIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
 	return it.next(ctx, false)
 }

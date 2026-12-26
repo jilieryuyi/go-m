@@ -6609,3 +6609,13 @@
 - [x] Add a focused regression for both fusion orders to the existing runtime/table_pipeline_fusion_test.go.
 - [ ] Run fused repeatability, standard transformation pipeline, Expand-Unpivot-Combine composition, adjacent fusion cleanup tests, and full local Go suite. Ignore CI.
 - Status: 3/4 checkpoints (75%); source and regression committed, Go validation pending.
+
+
+### P10-3709 — Preserve FullOuter right tail across probe cleanup retry (2026-12-26)
+
+- [x] The FullOuter regression showed that an outer validating iterator treated a probe-side cleanup-only EOF as permission to retry Close on the entire Join. That can close the Join before its committed unmatched-right tail is emitted.
+- [x] Add an explicit pending-output capability to streamJoinIterator and make validating EOF propagation defer the Join Close retry while a right tail remains. The next demand can retry the probe child and then resume the committed tail.
+- [x] ExpandListColumn and Unpivot now retry a failed published-row refund after child Close has independently released the child's row token; preserve the row-owner handle until that second attempt completes.
+- [x] Add regressions for both row-owner retry paths to the existing runtime/table_pipeline_resource_composition_test.go. Existing TestStreamFullOuterJoinResumesRightTailAfterPendingProbeCloseRetry covers the Join scenario.
+- [ ] Run the FullOuter pending-probe-close retry, standard transformation pipeline, Expand-Unpivot-Combine composition, focused EOF/Close retry tests, and full Go suite. Ignore CI.
+- Status: 3/4 checkpoints (75%); source and regression committed, Go validation pending.

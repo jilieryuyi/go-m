@@ -4852,3 +4852,10 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 
 - Fixed both fused Distinct orders to actually retry a child whose EOF Close had previously been deferred, rather than only clearing the deferral marker.
 - Added existing-module regression coverage for both fusion orders. Go tests/gofmt unavailable; CI ignored.
+
+
+## 2026-12-26 — P10-3709: Preserve pending Join output and retry row-owner refunds
+
+- Prevented the outer validating EOF retry from closing FullOuter Join while unmatched-right tail rows remain; the probe cleanup retry is resumed before the remaining tail is emitted.
+- ExpandListColumn and Unpivot retry their row-owner refund after child Close has released the child's published row token. Added focused tests in the existing composition test module.
+- Go tests/gofmt unavailable; CI ignored.

@@ -7283,3 +7283,11 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Added regression coverage for both fusion orders in the existing table_pipeline_fusion_test.go.
 - Validation remains static only; Go tests/gofmt unavailable in this session. CI ignored.
 - P10-3708: 3/4 checkpoints (75%).
+
+
+## 2026-12-26 — P10-3709: Do not close FullOuter Join before its right tail
+
+- A cleanup-only probe EOF was propagated through the outer validator. Its generic EOF retry could call Join.Close while the Join still held unmatched-right rows, discarding that committed tail. Join now advertises pending output, and the validator defers that whole-owner retry until the tail drains.
+- ExpandListColumn and Unpivot also had a two-phase cleanup gap: a published-row refund could fail before child Close, then remain held after child Close had released the child token. Both now retry the retained row-owner refund after child cleanup.
+- Added row-refund regressions to the existing composition test file. Go execution/gofmt unavailable; CI ignored.
+- P10-3709: 3/4 checkpoints (75%).

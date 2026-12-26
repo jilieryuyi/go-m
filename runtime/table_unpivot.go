@@ -93,6 +93,14 @@ func (it *unpivotTableIterator) Close() error {
 	_ = it.releaseWorkingSet("close cleanup")
 	it.closeRetryErr = nil
 	it.closeRetryErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	// The child Close may release a published row token that made the first
+	// refund attempt fail. Keep the independent row-owner handle and retry it
+	// after the child has had its cleanup opportunity.
+	if it.pendingRowOwner != nil {
+		if err := it.releaseSourceRow(); err != nil {
+			it.pendingRowReleaseErr = appendTableIteratorCloseError(it.pendingRowReleaseErr, err)
+		}
+	}
 	return joinTableIteratorCloseErrors(it.closeErr, it.closeRetryErr, it.workingSetReleaseErr, it.outputWorkingSetReleaseErr, it.pendingRowReleaseErr)
 }
 

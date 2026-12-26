@@ -338,6 +338,14 @@ func (it *expandListColumnIterator) Close() error {
 	// Closing the wrapper is terminal, but a failed child cleanup remains
 	// owned and must be retried by a later Close call.
 	it.closeRetryErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	// A row refund can fail while the child still owns its published token.
+	// Closing the child may release that token; retry the retained row owner
+	// before reporting cleanup pending to the parent.
+	if it.pendingRowOwner != nil {
+		if err := it.releasePendingRowOwner(); err != nil {
+			it.pendingRowReleaseErr = appendTableIteratorCloseError(it.pendingRowReleaseErr, err)
+		}
+	}
 	_ = it.releaseWorkingSet("close cleanup")
 	return joinTableIteratorCloseErrors(it.closeErr, it.closeRetryErr, it.workingSetReleaseErr, it.pendingRowReleaseErr)
 }

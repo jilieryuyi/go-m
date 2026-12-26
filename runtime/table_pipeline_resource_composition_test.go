@@ -473,3 +473,58 @@ func TestComposedTableIteratorsRetainNilClosePendingChildren(t *testing.T) {
 		}
 	})
 }
+
+
+type p3709OwnedRowReleaseAfterCloseIterator struct {
+	closed bool
+	closeCalls int
+	releaseCalls int
+}
+
+func (it *p3709OwnedRowReleaseAfterCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+func (it *p3709OwnedRowReleaseAfterCloseIterator) Close() error {
+	it.closeCalls++
+	it.closed = true
+	return nil
+}
+func (it *p3709OwnedRowReleaseAfterCloseIterator) releasePublishedRowReservation() error {
+	it.releaseCalls++
+	if !it.closed {
+		return errors.New("published row remains owned until child Close")
+	}
+	return nil
+}
+func (it *p3709OwnedRowReleaseAfterCloseIterator) tableIteratorCleanupPending() bool {
+	return !it.closed
+}
+
+func TestExpandListAndUnpivotRetryOwnedRowRefundAfterChildClose(t *testing.T) {
+	t.Run("expand-list", func(t *testing.T) {
+		child := &p3709OwnedRowReleaseAfterCloseIterator{}
+		iterator := &expandListColumnIterator{inner: child, pendingRowOwner: child, hasPendingRow: true}
+		if err := iterator.Close(); err != nil {
+			t.Fatalf("Close() = %v, want successful post-child row refund", err)
+		}
+		if iterator.pendingRowOwner != nil || iterator.tableIteratorCleanupPending() {
+			t.Fatal("ExpandListColumn retained row owner after child Close released its token")
+		}
+		if child.closeCalls != 1 || child.releaseCalls != 2 {
+			t.Fatalf("child Close=%d row releases=%d, want 1/2", child.closeCalls, child.releaseCalls)
+		}
+	})
+	t.Run("unpivot", func(t *testing.T) {
+		child := &p3709OwnedRowReleaseAfterCloseIterator{}
+		iterator := &unpivotTableIterator{inner: child, pendingRowOwner: child, hasPendingRow: true}
+		if err := iterator.Close(); err != nil {
+			t.Fatalf("Close() = %v, want successful post-child row refund", err)
+		}
+		if iterator.pendingRowOwner != nil || iterator.tableIteratorCleanupPending() {
+			t.Fatal("Unpivot retained row owner after child Close released its token")
+		}
+		if child.closeCalls != 1 || child.releaseCalls != 2 {
+			t.Fatalf("child Close=%d row releases=%d, want 1/2", child.closeCalls, child.releaseCalls)
+		}
+	})
+}
