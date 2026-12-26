@@ -1,3 +1,11 @@
+### P10-3669 — Distinguish explicit-close and Next-triggered refund snapshots (2026-12-26)
+
+- [x] Inspect the remaining closed-Next promotion condition and identify the missing provenance bit: whether the preceding Close was invoked by Next.
+- [x] Capture `closeAttemptedFromNext` before Close resets it.
+- [x] Preserve recovered refund history only for a snapshot published after an explicit Close; do not promote the Next-triggered final-row cleanup snapshot into a durable direct-Close error.
+- [ ] Verify the closed-Next reservation regression, final-row concurrent cleanup regression, Equality-only regression, and adjacent retry tests; then run full Go tests on exact main SHA. Reuse existing tests; ignore CI.
+- Status: 3/4 (75%). Source change committed; validation pending.
+
 ### P10-3668 — Keep recovered LocalGroup refund diagnostics attempt-local (2026-12-26)
 
 - [x] Trace the three new failures to the P10-3667 change that promoted every closed-Next refund history into a durable direct-Close diagnostic.
