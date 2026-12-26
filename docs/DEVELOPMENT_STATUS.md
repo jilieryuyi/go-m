@@ -6283,3 +6283,10 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 
 - Fixed the undefined `normalizationStageBytes` reference in the existing `TestTableMaterializeBudgetsOwnedSchemaAndRowSlots` multi-row peak expression. The expression now matches the documented lifecycle: per-row normalization staging is refunded before the materialized result slot is reserved.
 - No production code changed and no test file was added. Tracked as P10-3595 at 3/4 (75%), with local formatting and Go test execution pending. CI ignored.
+
+
+## 2026-12-26 continuation — Materialize exact peak budget cross-check
+
+- Cross-checked the actual implementation path: lazy-table validation reserves the schema index (64 bytes), row normalization retains the one-column row (88 bytes), and its temporary staging (24 bytes) is released before the iterator publishes the row. Materialize then retains one 24-byte output slot per row alongside its detached 64-byte schema.
+- Correct peaks for this one-column regression are therefore 240 bytes for one row and 264 bytes for two rows. Added explicit total assertions to the existing `TestTableMaterializeBudgetsOwnedSchemaAndRowSlots`; no new test file or production change.
+- Corrected the superseded P10-3583 plan note. P10-3596 is 3/4 (75%); local gofmt and Go tests remain pending. CI ignored.
