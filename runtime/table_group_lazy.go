@@ -562,9 +562,11 @@ type localGroupStreamingIterator struct {
 	groupIndex int
 	closed bool
 	closeAttemptedFromNext bool
-	// closeCallFromNext identifies the active Next-triggered Close invocation;
-	// lastCloseWasNext records the provenance of the published closed snapshot.
+	// closeCallFromNext is scoped to one Next-triggered Close call. It is
+	// consumed by Close and must not be confused with the persistent retry marker.
 	closeCallFromNext bool
+	// lastCloseWasNext records the provenance of the most recently published
+	// closed snapshot so a later explicit Close retry preserves its diagnostics.
 	lastCloseWasNext bool
 	closeErr error
 	terminalErr error
