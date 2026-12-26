@@ -1,3 +1,12 @@
+### P10-3800 — Preserve nested concrete cleanup diagnostics across transparent wrappers (2026-12-27)
+
+- [x] Traced the shared nil-but-pending Close path in `closeTableIteratorOnceAttempt`. It previously inspected `pendingChildErr` only when the immediate child was one of four owner types. If a transparent wrapper (for example, Filter) sat between the current owner and the diagnostic-owning iterator, the concrete source Close failure was dropped and only the synthetic deferred-cleanup marker survived.
+- [x] Updated the shared helper to collect `tableIteratorPendingCloseDiagnostic(child)`, which recursively traverses the known wrapper chain, while retaining the synthetic pending marker and cleanup-state probe error.
+- [x] Added an in-place regression test in `runtime/table_iterator_test.go` proving a nested validator's concrete pending Close error remains discoverable through a transparent Filter wrapper.
+- [ ] Run the focused regression and the new helper test on the synchronized `main` checkout; inspect the full Group iterator dump if either pipeline regression remains.
+- [ ] Run adjacent cleanup-retry tests and then the full `go test ./...`; resolve any newly exposed ownership issue without suppressing durable cleanup diagnostics. Ignore CI.
+- Progress: 3/5 checkpoints (60%). Production and test changes are committed; no local Go test has been run or claimed passing.
+
 ### P10-3799 — Require post-instrumentation reproduction before changing retry ownership (2026-12-27)
 
 - [x] Rechecked current `main` after P10-3798. The EOF validator regression now asserts its fixture preconditions and emits post-`finish` state (Close calls, pending probe, provenance, pending output, retained child type, and pending diagnostic).
