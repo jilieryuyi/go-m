@@ -5385,3 +5385,13 @@
 - [x] Cross-check the final-row EOF guard from follow-up 90: it bypasses only the transfer that cannot be needed after source EOF with no lookahead; it does not remove the retained token from parent-driven subtree handoff while a Group checkpoint is still live.
 - [ ] Execute Group/equality subtree-handoff tests, Local Group final-row retry tests, adjacent reservation-transfer tests, and full `go test ./... -json -timeout=300s` against exact current main. The session still has no mounted checkout and its container cannot resolve GitHub; no Go test or gofmt result is claimed. Ignore CI.
 - Status: ownership-path source audit complete (4/5, 80%); exact-main execution remains the acceptance gate. No additional walker or Group production change justified by this audit.
+
+
+### P10-3608 follow-up 93 — Reconcile repeated Local Group failures with current main (2026-12-26)
+
+- [x] Re-fetch all three reported runtime files from exact current main `3f4197356c9e9c46263d3278a870cc737355eb17`.
+- [x] Verify the two final-row retry tests are present with the damaged-ledger fixtures (`sourceDone=true`, no lookahead candidate), and the current `Next` transfer guard explicitly skips `rechargeRetainedRows` for exactly `sourceDone && !hasCandidate`.
+- [x] Verify the reported Close-after-Close assertion is stale: current `TestGroupLocalStreamingCloseIsIdempotentAndStopsIteration` requires `ok=false` and the identical `want` Close diagnostic, whereas the supplied failure says the checkout expects error-free exhaustion.
+- [x] Verify both fix commits are ancestors of current main: `0c1f02cee01c680122820dbf5b163ef409b50975` (final-row transfer guard) and `c8446aaac8a2df0cfa115f56f472e0c64792638b` (Close diagnostic assertion); GitHub compare reports current main ahead of each and not behind.
+- [ ] Update the failing checkout to `3f4197356c9e9c46263d3278a870cc737355eb17` and rerun the two final-row tests plus Close idempotency test. The reported output cannot be from this exact source snapshot because it contradicts both checked-in test code and the executed branch condition. Then inspect the omitted 264 failures from the refreshed run; do not infer their status from this excerpt. Full Go execution remains unavailable in this GitHub-only session. Ignore CI.
+- Status: current-main/source reconciliation complete (4/5, 80%); exact-checkout execution and the 264 omitted failures remain open. No duplicate code/test changes made.
