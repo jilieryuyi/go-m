@@ -92,13 +92,22 @@ func (r *retainedByteReservation) TransferAndReserve(context *EvaluationContext,
 			return err
 		}
 	} else if r.context != nil {
+		// Admit the complete destination balance first, then refund only the
+		// old token's source balance. Roll back destination admission if the
+		// source refund cannot be committed.
 		if total > 0 {
-			if err := r.context.transferBytesTo(context, total); err != nil {
-				return fmt.Errorf("transfer and reserve retained bytes: %w", err)
+			if err := context.consumeBytes(total); err != nil {
+				return err
 			}
 		}
+		if r.bytes > 0 && !r.context.releaseBytes(r.bytes) {
+			if total > 0 && !context.releaseBytes(total) {
+				return fmt.Errorf("transfer and reserve retained bytes: source refund failed and destination rollback failed")
+			}
+			return fmt.Errorf("transfer and reserve retained bytes: source reservation refund failed")
+		}
 	} else if total > 0 {
-		if err := context.consumeResources(0, total); err != nil {
+		if err := context.consumeBytes(total); err != nil {
 			return err
 		}
 	}
