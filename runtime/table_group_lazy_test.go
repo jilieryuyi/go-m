@@ -381,8 +381,26 @@ func TestGroupLocalStreamingRechargesRetainedRowsForFreshContext(t *testing.T) {
 	if err != nil || !ok { t.Fatalf("final retry = (ok=%v, err=%v)", ok, err) }
 	key, _ := result.Field("key")
 	if key.String() != "\"a\"" { t.Fatalf("result key = %s; want a", key) }
-	if finalContext.BytesConsumed() != 48 {
-		t.Fatalf("final retained-state charge = %d; want 48 bytes for the lookahead row and its key vector", finalContext.BytesConsumed())
+	group, ok := iterator.(*validatingTableIterator)
+	if !ok {
+		t.Fatalf("group iterator = %T; want validatingTableIterator", iterator)
+	}
+	local, ok := group.inner.(*localGroupStreamingIterator)
+	if !ok {
+		t.Fatalf("group iterator inner = %T; want localGroupStreamingIterator", group.inner)
+	}
+	if local.retainedReservation == nil ||
+		local.retainedReservation.Context() != finalContext ||
+		local.retainedReservation.Bytes() != 48 {
+		t.Fatalf("final Group checkpoint reservation = %#v; want 48 bytes for the lookahead row and its key vector in the final context", local.retainedReservation)
+	}
+	// The public output validator also publishes a normalized result row,
+	// and the source validator retains its reusable schema index. Those
+	// independent charges remain live in finalContext; BytesConsumed is not
+	// synonymous with the Group checkpoint token's balance.
+	if finalContext.BytesConsumed() < local.retainedReservation.Bytes() {
+		t.Fatalf("final context charge = %d; smaller than Group checkpoint %d",
+			finalContext.BytesConsumed(), local.retainedReservation.Bytes())
 	}
 	if calls != 2 { t.Fatalf("aggregation calls = %d; want 2", calls) }
 }
