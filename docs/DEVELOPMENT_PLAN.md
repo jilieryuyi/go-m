@@ -5867,3 +5867,13 @@
 - [ ] Run the two instrumented focused regressions on the latest `main`, capture the observer output, and identify why the token owner balance differs from the repaired context.
 - [ ] Apply the minimal ownership/accounting fix only after the observed owner/balance is known; rerun the three supplied regressions, adjacent Group/Equality cleanup tests, gofmt, and full `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: diagnostics committed (4/6); exact-HEAD execution and root-cause confirmation pending. No test pass claimed.
+
+
+### P10-3608 follow-up 142 — Complete retry-release diagnostics across all reported regressions (2026-12-26)
+
+- [x] Verify `retainedByteReservation.Release` emits the reservation pointer, captured owner context, token bytes, and aggregate balances before/after the actual refund attempt; the observer runs after the token mutex is released.
+- [x] Extend the same release-observer diagnostics to `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics/local-group`, covering all three supplied failures.
+- [x] Normalize the touched test import blocks and keep all diagnostics in existing test files.
+- [ ] Run the three focused tests on the exact latest `main` and capture owner/balance observations; do not infer the root cause from static inspection alone.
+- [ ] Based on observed token/context/balance, implement the smallest production fix, then run adjacent cleanup tests, gofmt, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: instrumentation coverage complete (3/5); focused execution and production fix pending. No test pass claimed.
