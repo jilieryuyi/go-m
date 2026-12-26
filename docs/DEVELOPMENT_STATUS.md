@@ -499,3 +499,12 @@ Rechecked the live branch pointer: `main` was at `16d335ae35ed920645d22173e3ee65
 The outstanding blocker is still the user's local checkout/build input. Request the local HEAD/origin HEAD, worktree status, repository-wide method search, and focused test output. This interface did not execute gofmt or Go tests; no local pass is claimed. CI remains ignored.
 
 Documentation refresh commit: `9f20d53ac4052b3b436f6be4d05048e2ee639059`.
+
+
+## 2026-12-27 — P10-3775: Fused cleanup-only EOF retry boundary
+
+The latest reported regression, `TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF`, exercises a Group/Filter/Project/Distinct pipeline whose source Close fails repeatedly after EOF. Static tracing found that both fused Distinct iterator implementations set `skipChildCloseOnce` from descendant Next-Close provenance while propagating a cleanup-only EOF error. That provenance described the cleanup attempt that had already failed and been returned by Next; carrying it forward caused the caller's first explicit Close to consume a phantom boundary instead of retrying the source.
+
+Updated both cleanup-only EOF branches in `runtime/table_pipeline_fusion.go` to preserve the pending diagnostic but leave `skipChildCloseOnce` false. The separate behavior for an explicitly pre-armed deferred Close boundary remains unchanged. The existing integration regression is retained in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`; no additional test file was created.
+
+Commit: `6607e37dbfb177b4b8f62435ae94bfd3a7304406`. P10-3775 is 3/5 (60%). This GitHub editing interface cannot execute `gofmt` or Go tests. The focused repeated-EOF-close regression, adjacent fused Distinct/LocalGroup/Validator tests, and full local suite still need to run. CI is ignored; no test pass is claimed.
