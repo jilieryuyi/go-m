@@ -401,6 +401,25 @@ func TestFusedDistinctEOFRetryReachesNestedValidatingSource(t *testing.T) {
 			if child.calls != 1 || !child.pending {
 				t.Fatalf("after first explicit Close: child Close calls=%d pending=%t, want 1/true", child.calls, child.pending)
 			}
+			// The outer validator consumes its own first Close boundary but
+			// must clear the fused owner's stale handoff for the next explicit
+			// retry. Otherwise the second Close is silently consumed again.
+			outer, ok := root.(*validatingTableIterator)
+			if !ok {
+				t.Fatalf("root type=%T, want validating iterator", root)
+			}
+			switch fused := outer.inner.(type) {
+			case *filterThenProjectDistinctTableIterator:
+				if fused.skipChildCloseOnce {
+					t.Fatal("fused filter-project-distinct retained stale child-close handoff after ancestor boundary")
+				}
+			case *filterProjectDistinctTableIterator:
+				if fused.skipChildCloseOnce {
+					t.Fatal("fused project-filter-distinct retained stale child-close handoff after ancestor boundary")
+				}
+			default:
+				t.Fatalf("outer child type=%T, want fused distinct iterator", outer.inner)
+			}
 			if err := root.Close(); err != nil {
 				t.Fatalf("second explicit Close=%v, want nil after cleanup completes", err)
 			}
