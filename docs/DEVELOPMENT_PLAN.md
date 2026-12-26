@@ -1,3 +1,11 @@
+### P10-3718 — Empty-side outer Join row preservation (2026-12-26) — validation checkpoint
+
+- [x] Compare the supplied failure locations with the diagnostic assertions committed to the current remote `main`.
+- [x] Confirm that the supplied output still reports the pre-diagnostic terminal assertions (`rows=0; want 1` and `expanded row count = 0`), rather than the newer Join iterator / NestedJoin pre-Expand checks.
+- [ ] Re-run the two focused tests from a checkout containing commits `49ca66f` and `2033885`; use the first failing boundary to identify the production path.
+- [ ] Implement the smallest confirmed production fix and run focused, adjacent, and full local tests. Ignore CI.
+- Status: 2/4 checkpoints (50%) for this validation checkpoint. No production correction is claimed until the diagnostic revision has been exercised.
+
 ### P10-3718 — Empty-side outer Join row preservation (2026-12-26) — diagnostic refinement
 
 - [x] Add a direct lazy-iterator assertion to the existing zero-row Join conformance test, before Materialize, to distinguish Join tail emission from downstream materialization/ownership handoff.
