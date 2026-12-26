@@ -90,7 +90,7 @@ func TestGroupLocalStreamingResumesNestedKeyEqualityAfterCancellation(t *testing
 	if leftFactoryCalls != 1 || rightFactoryCalls != 1 {
 		t.Fatalf("nested iterator factories left=%d right=%d, want one each (comparison state must resume)", leftFactoryCalls, rightFactoryCalls)
 	}
-	if leftIterator.nextCalls != 2 || rightIterator.nextCalls != 3 {
+	if leftIterator.nextCalls != 2 || rightIterator.nextCalls != 2 {
 		t.Fatalf("nested iterator Next calls left=%d right=%d, want 2 each", leftIterator.nextCalls, rightIterator.nextCalls)
 	}
 
