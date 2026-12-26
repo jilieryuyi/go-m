@@ -1068,7 +1068,7 @@ func (it *validatingTableIterator) deferChildCloseAfterAttempt(err error) {
 	if it.pendingChildErr != nil || it.inner == nil {
 		return
 	}
-	attempted, attemptKnown := tableIteratorCloseAttemptState(it.inner)
+	attempted, _ := tableIteratorCloseAttemptState(it.inner)
 	// An authoritative negative marker means this child has not crossed a
 	// Close boundary; pending resources must not defer the first attempt.
 	// Unknown legacy provenance remains conservative on clean EOF because
