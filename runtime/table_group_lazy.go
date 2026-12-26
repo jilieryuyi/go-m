@@ -432,7 +432,11 @@ func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys 
 			result = nil
 		}
 	}()
-	if err := reserveTableColumnsSchema(inputSchemaReservation, t.columns, "Table.GroupLocalStreaming input schema snapshot"); err != nil { return nil, err }
+	// cloneTableColumns copies the outer TableColumn slice while semantic
+	// Type descriptors are immutable shared references. Charge only the
+	// independently owned outer column slots here; charging the reachable
+	// semantic graph would double-count storage that this plan does not clone.
+	if err := inputSchemaReservation.ReserveSchema(int64(len(t.columns)), "Table.GroupLocalStreaming input schema snapshot"); err != nil { return nil, err }
 	inputColumns := cloneTableColumns(t.columns)
 	if err := context.HostContext().Err(); err != nil { return nil, err }
 	seen := make(map[string]struct{}, len(keys)+len(aggregations))
@@ -714,9 +718,13 @@ func (it *localGroupStreamingIterator) rechargeRetainedRows(context *EvaluationC
 		if err := it.retainedReservation.Reserve(bytes); err != nil { return err }
 	} else if err := it.retainedReservation.Transfer(context); err != nil {
 		// A failed ownership handoff leaves the retained checkpoint and its
-		// original context intact. Treat it as retryable cleanup so Next's
-		// terminal-error handler does not close the iterator and discard it.
-		return fmt.Errorf("%w: group retained reservation transfer: %w", ErrTableRetainedResourceCleanup, err)
+		// original context intact. Keep the diagnostic as stable history as
+		// well as returning it attempt-locally: a later Close may successfully
+		// refund the old owner after its ledger is repaired, but that must not
+		// erase the fact that this iterator previously failed a cleanup handoff.
+		transferErr := fmt.Errorf("%w: group retained reservation transfer: %w", ErrTableRetainedResourceCleanup, err)
+		it.closeErr = appendTableIteratorCloseError(it.closeErr, transferErr)
+		return transferErr
 	}
 	it.resourceContext = context
 	return nil
