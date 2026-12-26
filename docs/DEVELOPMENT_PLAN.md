@@ -1,3 +1,11 @@
+### P10-3673 — Align nested LocalGroup cleanup retry and recovered diagnostics (2026-12-26)
+
+- [x] Reconcile the three supplied failures with the current-main implementations and existing regression tests; keep coverage in the existing Group/iterator test files.
+- [x] Fix the Next-triggered child-close deferral boundary: the first explicit Close may defer the already-attempted child, but the next explicit Close now performs the actual retry rather than deferring a second time.
+- [x] Preserve the recovered reservation classification when a nested Equality diagnostic completes, while excluding unrelated completed child-close diagnostics and stale refund causes.
+- [ ] Run gofmt, the three named focused regressions, adjacent Group/Distinct cleanup tests, then the full Go suite on the exact main SHA. Reconcile the test runner SHA if its result still differs from current main.
+- Status: 3/4 checkpoints (75%). Runtime source committed; Go execution/gofmt unavailable in this GitHub-only session. No test pass claimed. CI ignored.
+
 ### P10-3672 — Normalize LocalGroup Next close-error statements after reported parser failures (2026-12-26)
 
 - [x] Verify the current `main` HEAD and inspect all three reported LocalGroup Next close sites in `runtime/table_group_lazy.go`.
