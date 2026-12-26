@@ -1,3 +1,12 @@
+### P10-3718 — Repair empty-side outer Join row preservation (2026-12-26)
+
+- [x] Reproduce and classify the three reported regressions: flat JoinLazy drops right-tail rows when the left input is empty; NestedJoin/Expand loses the right-only full-outer row when the left side has no match.
+- [x] Trace flat Join output to `streamJoinIterator.loadLeft`, right-tail state, and EOF cleanup; confirm the regression is in the runtime data path, not schema construction.
+- [x] Trace NestedJoin unmatched-right synthesis and ExpandTableColumn nested-row consumption; preserve the established nested contract (right-only outer row has NULL left fields and a one-row nested right table).
+- [ ] Implement the minimal shared lifecycle/state correction without changing inner/left-outer semantics; add the empty-left right-outer/full-outer/right-anti matrix to the existing join conformance test file and keep NestedJoin/Expand coverage in the existing nullable-schema test file.
+- [ ] Verify all focused empty-side Join/NestedJoin/Expand cases, then adjacent join-kind differential/outer-tail tests and the full local Go suite. Ignore CI.
+- Status: 3/5 checkpoints (60%). Investigation and affected-path classification complete; production correction and local executable verification remain pending. Do not claim tests pass.
+
 
 ### P10-3717 — Exercise Validator pending-output EOF through public Next (2026-12-26)
 
