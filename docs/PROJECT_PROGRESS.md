@@ -4260,3 +4260,9 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - LocalGroup now distinguishes recovered cleanup history from an outstanding refund failure: direct Close retains the stable cleanup category, while the resolved byte-balance cause and pending reservation state are cleared.
 - GroupLazy test fixture now explicitly declares completed cleanup after its one-shot Close diagnostic, validating reference detachment without losing closed-Next error replay.
 - Runtime verification and formatting remain pending; no test pass claimed. CI ignored.
+
+
+## 2026-12-26 — Parent/child recovered-close diagnostic alignment
+
+- LocalGroup now exposes the same stable recovered-reservation diagnostic to direct Close callers and parent iterator cleanup filtering. This prevents the parent from attempting to suppress a different low-level cause than the one present in the child's returned error.
+- Added an assertion to the existing lifecycle test. Runtime test execution and gofmt remain pending; no pass claimed. CI ignored.
