@@ -27,6 +27,18 @@ func (it *expandListLifecycleIterator) Close() error {
 
 func (it *expandListLifecycleIterator) tableIteratorCleanupPending() bool { return false }
 
+func TestExpandListCleanupPendingReflectsChildStateNotOwnership(t *testing.T) {
+	inner := &expandListLifecycleIterator{}
+	iterator := &expandListColumnIterator{inner: inner}
+	pending, stateErr := tableIteratorCleanupPendingSafely(iterator)
+	if stateErr != nil || pending {
+		t.Fatalf("completed child cleanup state = (pending=%t, err=%v), want false/nil", pending, stateErr)
+	}
+	if iterator.inner != inner {
+		t.Fatal("cleanup-state probe detached the retained child")
+	}
+}
+
 func TestExpandListColumnReplaysExplicitCloseFailure(t *testing.T) {
 	closeErr := errors.New("expand-list source close failed")
 	inner := &expandListLifecycleIterator{closeErr: closeErr}
