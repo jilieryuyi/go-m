@@ -1,3 +1,12 @@
+
+
+### P10-3714 — Close Unpivot children before refunding parent-held source rows (2026-12-26)
+
+- [x] Reproduce the ownership-order mismatch from the supplied Unpivot regressions and the existing post-child-close row-refund regression.
+- [x] Change Unpivot Close ordering so the child drops its publication state before the parent refunds the retained source row.
+- [x] Preserve a failed row refund as an independent owner across Close calls; when a child remains attached only because the parent-held row was outstanding, retry the child Close boundary after a successful refund.
+- [ ] Re-run the three reported Unpivot/composition cases and adjacent ExpandList/FillUp cleanup retry tests, then the local Go suite. Ignore CI.
+- Status: 3/4 checkpoints (75%). Source fix committed; local Go verification remains outstanding. No test pass claimed.
 ### P10-3704 — Reconcile fused Distinct and Materialize EOF ownership (2026-12-26)
 
 - [x] Reassess the latest failure report: fused Filter→Project→Distinct EOF and ExecuteTablePlan materialization fail together, pointing to shared child-ownership cleanup rather than an isolated operator.
