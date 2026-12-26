@@ -185,6 +185,9 @@ func TestGroupLocalStreamingTransferRetriesAfterSourceLedgerMismatch(t *testing.
 		t.Fatalf("reservation after successful retry: bytes=%d owner=%p old/new=%d/%d",
 			reservation.Bytes(), reservation.Context(), oldContext.BytesConsumed(), newContext.BytesConsumed())
 	}
+	if iterator.pendingTransferErr != nil || iterator.closeErr != nil {
+		t.Fatalf("successful handoff retry retained stale diagnostics: pending=%v close=%v", iterator.pendingTransferErr, iterator.closeErr)
+	}
 	if source.nextCalls != 1 || source.closeCalls != 1 {
 		t.Fatalf("source lifecycle after retry: Next=%d Close=%d, want 1/1",
 			source.nextCalls, source.closeCalls)
