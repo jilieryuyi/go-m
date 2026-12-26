@@ -1572,11 +1572,18 @@ func (it *validatingTableIterator) Close() error {
 	wasNextClose := it.closeAttemptedFromNext
 	it.closeAttemptedFromNext = false
 	if wasNextClose {
-		// Consume this validator's own one-shot deferral, but preserve the
-		// descendant provenance until the semantic cleanup owner sees it.
-		// LocalGroup and fused operators distinguish EOF cleanup from a
-		// terminal source-read failure and must make that retry decision.
+		// Consume this validator's own deferral. EOF cleanup retries on this
+		// first explicit Close; terminal read failures retain descendant
+		// provenance for one more explicit boundary.
 		it.skipChildCloseOnce = false
+		if it.terminalErr == nil {
+			clearTableIteratorCloseAttemptedFromNext(it.inner)
+		}
+	} else if it.terminalErr != nil {
+		// The first explicit retry after a terminal read failure has now
+		// consumed the deferral. Clear descendant markers so this second
+		// explicit Close reaches the retained source cleanup owner.
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	}
 	// Explicit Close is a fresh cleanup attempt. A previous snapshot may contain
 	// an attempt-local child failure that this call is about to repair.
