@@ -4569,3 +4569,12 @@
 - [x] Re-fetch and verify exactly one schemaReservation.Detach() remains, inside GroupLocalStreamingWithContext; GroupLazy contains no reference to that Local-only token.
 - [ ] Runtime tests and gofmt remain pending because this session cannot execute Go. No test pass is claimed; ignore CI.
 - Commit: b9f58e24ca32be51e32a3255535ba3d7f79c0561.
+### P10-3608 follow-up 8 — preserve stable EOF cleanup through validators and separate Group schema owners (2026-12-26)
+
+- [x] Reclassify every validating-iterator EOF Close failure as cleanup-only, including the case where Close has completed and only a stable diagnostic remains. Previously the marker was emitted only while cleanup was still pending, so a nested validator converted a completed cleanup diagnostic into an ordinary error.
+- [x] When Join receives a cleanup-only probe EOF from a child whose cleanup is complete, close the Join's own retained state before returning the marker to a parent that may detach the Join. Preserve the original source Close cause once and retain independent Join reservation cleanup diagnostics.
+- [x] Give GroupLocalStreaming's captured input schema and published output schema separate retained-byte reservation owners. Reserve the full input schema/type graph before cloning and the output schema separately; detach both only after successful plan publication, and release both on every rejected/canceled path.
+- [x] Keep all regression coverage in the existing Group schema-budget and Group terminal-cleanup test files; no new test file and no weakened assertion.
+- [ ] Run the two schema-budget tests and the final-group-before-Join-cleanup regression, then adjacent Group/Join lifecycle tests, gofmt, and full go test ./... -json -timeout=300s. This GitHub-only session cannot execute Go; no test pass is claimed. Ignore CI.
+- Status: targeted corrections committed for the two remaining reported regression families; Lazy Key cancellation did not appear in the latest three reported failures and remains covered by its strengthened regression. Runtime verification pending.
+- Commits: 69e3b985a83c3c81c406f67af0f6ec1765079b2f; b0c7ae388d8e5ad8e47e4889d06b2e151d001a6c; 3cd7a3510b665476a037d4dd6450dcfd996b6004; 5d370ca5b5148ee6f9f1bfe7e08d444760bd11a3.
