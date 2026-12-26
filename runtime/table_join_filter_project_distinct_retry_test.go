@@ -93,12 +93,12 @@ func TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation(t *testing.T
 
 	plan := distinct.Plan()
 	if plan.Operation != "Distinct" || len(plan.Children) != 1 ||
-		plan.Children[0].Operation != "Project" ||
+		plan.Children[0].Operation != "SelectColumns" ||
 		len(plan.Children[0].Children) != 1 ||
 		plan.Children[0].Children[0].Operation != "Filter" ||
 		len(plan.Children[0].Children[0].Children) != 1 ||
 		plan.Children[0].Children[0].Children[0].Operation != "Join" {
-		t.Fatalf("unexpected Join -> Filter -> Project -> Distinct plan: %#v", plan)
+		t.Fatalf("unexpected Distinct -> SelectColumns -> Filter -> Join plan: %#v", plan)
 	}
 
 	iterator, err := distinct.Iterate()
