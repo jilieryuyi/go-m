@@ -1171,7 +1171,8 @@ func TestTableIteratorNestedStatsCloseErrorCapturesDistinctCleanup(t *testing.T)
 				t.Errorf("nested CloseError = %v, want distinct resource release error", got)
 			}
 		})
-	}}
+	}
+}
 
 func TestTableIterateWithStatsCapturesLastNPendingChildCloseError(t *testing.T) {
 	closeErr := errors.New("LastN source close failed")
