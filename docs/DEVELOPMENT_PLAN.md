@@ -410,3 +410,13 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Run adjacent Join/LocalGroup EOF-close tests, nested Validator EOF retry tests, and fused Distinct handoff/Close retry tests; inspect exact Close counts and diagnostic multiplicity.
 - [ ] Run `gofmt` and `go test ./... -json -timeout=300s` locally. Ignore CI; record only tests actually executed.
 - Progress: 4/7 checkpoints (57%); three production-path corrections committed to main, focused/full local execution outstanding. No test pass is claimed.
+
+
+### P10-3764 — Propagate streaming Join EOF Close provenance into LocalGroup (2026-12-27)
+
+- [x] Trace why the completed Join probe EOF diagnostic still escaped LocalGroup's cleanup-only branch: the Join owned the Next-triggered probe Close, but did not expose that provenance through the optional iterator hook. The outer validating wrapper therefore could not distinguish a completed EOF cleanup diagnostic from an ordinary source error.
+- [x] Add `streamJoinIterator.tableIteratorCloseAttempted` backed by explicit Next-owned probe Close provenance. Mark the provenance when Next observes cleanup-only probe EOF or initiates the EOF Close/retry itself; do not infer it from a generic pending flag.
+- [x] Extend LocalGroup candidate pull to recognize a plain diagnostic as completed EOF cleanup only when the owned source chain reports Next-Close provenance and has no stable terminal read error. Preserve the diagnostic for the next lifecycle boundary and allow the already-accumulated final group to publish.
+- [ ] Run `TestLocalStreamingGroupPublishesFinalGroupBeforeJoinEOFCloseFailure` and adjacent LocalGroup/Join EOF cleanup tests from latest main; verify the probe Close count remains exactly one and the final group is returned first.
+- [ ] Re-run nested Validator deferred EOF retry and both Fused Distinct cleanup-only EOF subtests; then run `gofmt` and full `go test ./... -json -timeout=300s` locally. Ignore CI and report only executed tests.
+- Progress: 3/5 checkpoints (60%); provenance and Group propagation changes committed, local execution outstanding. No test pass is claimed.
