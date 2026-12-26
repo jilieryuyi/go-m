@@ -4486,3 +4486,13 @@
 - [ ] Run the focused TransferAndReserve tests, reservation transfer tests, gofmt, and full `go test ./... -json -timeout=300s` against current main. Go execution is unavailable in this GitHub-only session; no test pass is claimed. Ignore CI.
 - Status: targeted regression added; runtime verification and dual-failure recovery design remain pending.
 - Commit: `c609bea95104079ae457a01d5f114e9ba91aaa95`.
+
+
+### P10-3607 — Preserve failed destination rollback ownership (2026-12-26)
+
+- [x] Change `TransferAndReserve` so a failed source refund plus failed destination rollback returns a `RetryableTableCleanupError` retaining a dedicated token for the exact destination admission.
+- [x] Preserve the source-refund failure as the wrapped cause; the cleanup token remains live when `RetryCleanup` cannot refund and is cleared only after a successful retry.
+- [x] Add the regression to existing `runtime/table_reservation_test.go`: verify `errors.Is`, `errors.As`, failed cleanup retry under an underfunded aggregate balance, successful retry after balance repair, zero final usage, and idempotent repeated cleanup.
+- [ ] Run focused reservation transfer/cleanup tests, gofmt, and full `go test ./... -json -timeout=300s`. Go execution is unavailable in this GitHub-only session; no test pass is claimed. Ignore CI.
+- Status: retryable destination-side rollback ownership is implemented and statically inspected; runtime verification remains pending.
+- Commits: `05125e857085b961c3c603c20386f64454c7b853`, `9ad1d8da985b3a831873d35340384f2d52dc47f4`.
