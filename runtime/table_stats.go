@@ -768,8 +768,17 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 		// terminal Next, which can include both the source read error and
 		// the subsequent child Close error. Stats.CloseError must expose
 		// only the cleanup portion; LastError retains the full Next result.
+		terminalErr := tableIteratorStableTerminalError(it)
+		if terminalErr == nil {
+			// A detached validator may have only the aggregate Next diagnostic
+			// left in terminalErr after its pending child Close result was
+			// subtracted by the stable-error walker. Keep that original read
+			// cause as the exclusion key when splitting the detached Close
+			// aggregate below.
+			terminalErr = it.terminalErr
+		}
 		local = joinTableIteratorCloseErrors(
-			removeTableIteratorCloseCause(it.closeErr, tableIteratorStableTerminalError(it)),
+			removeTableIteratorCloseCause(it.closeErr, terminalErr),
 			it.indexReleaseErr,
 			it.pendingRowReleaseErr,
 		)
@@ -784,7 +793,7 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 			// CloseError; LastError already owns the stable terminal read cause.
 			pendingCloseErr := removeTableIteratorCloseCause(
 				it.pendingChildErr,
-				tableIteratorStableTerminalError(it),
+				terminalErr,
 			)
 			local = appendTableIteratorCloseError(local, pendingCloseErr)
 		}
