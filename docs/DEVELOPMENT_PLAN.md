@@ -1,3 +1,11 @@
+### P10-3728 — Reconcile projected Join failure report with the committed assertion (2026-12-26)
+
+- [x] Inspect the latest `main` version of `runtime/table_join_zero_row_schema_conformance_test.go` and confirm the RightOuter, FullOuter, and RightAnti projected-tail assertions use `big.Rat.RatString()` rather than the quoted `String()` representation.
+- [x] Confirm the regression remains grouped in the existing Join zero-row/schema conformance test file; no additional test file is needed.
+- [ ] Obtain the exact local failure diagnostic and local `git rev-parse HEAD`; compare both with the latest remote `main` before changing the already-corrected assertion or Join production logic.
+- [ ] On a synchronized checkout, run the focused projected-tail test, adjacent empty-side/outer-tail Join tests, then the local Go suite. Ignore CI results.
+- Status: 2/4 checkpoints (50%). Remote source inspection confirms the assertion correction is present; the supplied failure report is not sufficient to identify a remaining production defect. No Go execution or test pass is claimed.
+
 ### P10-3720 — Separate Join EOF cleanup retry from zero-row semantics (2026-12-26)
 
 - [x] Extend the empty-side Join stream regression to retry cleanup-only EOF diagnostics on distinct Next demands.
