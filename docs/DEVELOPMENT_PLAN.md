@@ -4209,3 +4209,12 @@
 - [x] Assert both causes remain discoverable, no partial snapshot is returned, Close is invoked once, and all materialization reservations roll back.
 - [ ] Run gofmt, focused Materialize error/limit/budget tests, iterator lifecycle tests, and `go test ./...` on exact main SHA. Not run in this GitHub-only session; no pass claimed. CI ignored.
 - Status: 2/3 checkpoints complete (67%); local verification pending.
+
+### P10-3586 — Reconcile iterator Close retry and caller-budget assertions (2026-12-26)
+
+- [x] Trace `TestIteratorCloseRetriesChildAndLocalResourceIndependently/project-filter-working-set` to `projectFilterTableIterator.Close`: after a retained working-set refund succeeds, clear the attempt-local `workingSetReleaseErr` along with the token. Keep the token reachable when Release fails so a later Close can retry it. Existing test remains in `runtime/table_iterator_test.go`.
+- [x] Reconcile `TestLazyTableTypeValidationUsesCallerResourceBudget`: `NewLazyTable` validates/snapshots its schema through `NewTable(columns, nil)` using a separate constructor context. The caller retry context therefore accounts for only the 64-byte iterator schema index, 88-byte normalized row, and 64-byte nested list item (216 bytes), not the constructor's detached schema and row-slice charges. Correct the colocated expectation and explanation; preserve the nested-item and published-row count assertions.
+- [x] Reconcile `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback`: the public Next boundary detaches the normalized 88-byte output-row charge to the caller. Close must refund the 88-byte callback tuple and 64-byte iterator schema index, leaving exactly 88 bytes for the returned row; strengthen the existing test to assert the 240-byte pre-Close balance and 88-byte post-Close balance rather than incorrectly expecting zero.
+- [ ] Run the three focused regressions and adjacent iterator/reservation lifecycle tests against the resulting main SHA; run gofmt and full `go test ./...` locally. This GitHub-only workspace cannot execute Go commands; do not claim a pass. Ignore CI.
+- [ ] Recheck cleanup retry diagnostics and caller-owned published-row accounting after obtaining a local test run from the exact main SHA.
+- Status: 3/5 checkpoints complete (60%). Production fix committed as `a6556a360926526b2d4c5f12a8e5414918d309ff`; colocated test corrections committed as `a72e2f3dab364e4762feeb19dc8579d51785a55c`. Runtime verification remains pending.
