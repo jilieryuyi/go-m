@@ -7487,3 +7487,13 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Added `TestJoinMaterializePreservesRightTailThroughProjection` to the existing Join schema-conformance test file.
 - The regression composes a zero-row left input with a one-row right input, then applies lazy `SelectColumns` before `Materialize`. It checks RightOuter, FullOuter, and RightAnti output rows and values, covering the Transform adapter's pending-output forwarding.
 - Test is committed but not executed in this environment. Run the focused test and the original zero-row Join regression on local main; then run the runtime package and full suite. CI remains ignored.
+
+
+## 2026-12-26 — P10-3726: Join statistics EOF cleanup and completed probe-close diagnostics
+
+- Latest user report: 308 tests fail; highlighted failures include two statistics collection paths returning `child cleanup remains pending`, plus `TestStreamJoinEOFCompletedProbeCloseFailureRemainsObservable` emitting a right-tail row before replaying the completed probe Close diagnostic.
+- Updated `runtime/table_join_stats.go`: statistics scans now recognize typed cleanup-only EOF and the retained-resource-cleanup sentinel. They continue reading when a committed output tail remains, otherwise they use the shared bounded EOF cleanup retry before treating the scan as complete. Ordinary read errors remain fatal; cleanup retries are bounded to 64.
+- Updated `runtime/table_join_stream.go`: a durable probe EOF now completes/retries the probe Close boundary before right-tail publication. A completed probe Close diagnostic is cached as cleanup-only and replayed on subsequent Next calls without invoking the child Close again.
+- Commits: `fdbc244f5261a2aaa104265e560f4d9ea5f94b63` (statistics retry loop), `6e49367a341b9188abc5fc17c72d0a6e38b35948` (statistics error import), `2b10b88a57384eedfb1f8c84420f0897c02c042e` (probe-close diagnostic ordering), `c5571b585edba25f9c6250494da4dba7e092e817` (completed-close state marker).
+- No new test file was added; the three reported tests already exercise the affected paths. Static source review only: this environment cannot run Go tests or gofmt. Run the two statistics regressions, `TestStreamJoinEOFCompletedProbeCloseFailureRemainsObservable`, the broader Join statistics/stream tests, then the full suite locally. CI remains ignored; no test pass is claimed.
+- Status: implementation committed and statically reviewed; executable verification pending.
