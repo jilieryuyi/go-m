@@ -370,7 +370,7 @@ func TestRandomizedFilterThenProjectDistinctPreservesDeferredEOFCleanupOnly(t *t
 					deferred = it.skipChildCloseOnce && errors.Is(it.pendingChildErr, ErrTableRetainedResourceCleanup)
 				}
 				if !deferred {
-					t.Fatalf("after EOF deferral: skipChildCloseOnce/pendingChildErr not preserved; iterator=%s", describeTableIteratorCleanupState(iterator))
+					t.Fatalf("after EOF deferral: skipChildCloseOnce/pendingChildErr not preserved; iterator=%s", describeRandomizedCleanupOwner(iterator))
 				}
 
 				// The fused owner published a one-shot cleanup boundary from
