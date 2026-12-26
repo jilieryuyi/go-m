@@ -627,7 +627,7 @@ func TestJoinDistinctGroupClosePropagatesLeafErrorAndRefundsBudget(t *testing.T)
 	owner := NewEvaluationContextWithLimits(nil, 1<<20, 1<<20)
 	// This is an iterator-owned read: explicit Close below must refund the
 	// output row reservation, not leave it detached to a public caller.
-	if _, ok, nextErr := invokeTableIteratorNextOwned(iterator, owner); nextErr != nil || !ok {
+	if _, ok, nextErr := invokeTableIteratorNextOwnedWithBudgetTrace(t, iterator, owner); nextErr != nil || !ok {
 		t.Fatalf("first Next=(ok=%t, err=%v), want first grouped row", ok, nextErr)
 	}
 	charged := owner.BytesConsumed()
@@ -675,9 +675,7 @@ func TestJoinDistinctGroupCloseRetriesAllReservationRefunds(t *testing.T) {
 	if err != nil { t.Fatalf("JoinLazy: %v", err) }
 	distinct, err := joined.DistinctLazy()
 	if err != nil { t.Fatalf("DistinctLazy: %v", err) }
-	grouped, err := distinct.GroupLocalStreaming([]string{"region"}, []TableAggregation{joinGroupCountAggregationWithObserver(func(before, after int64, count int64, countErr error) {
-		t.Logf("nested CountRows budget: before=%d after=%d delta=%d rows=%d err=%v", before, after, after-before, count, countErr)
-	})})
+	grouped, err := distinct.GroupLocalStreaming([]string{"region"}, []TableAggregation{joinGroupCountAggregationWithObserver(func(int64, int64, int64, error) {})})
 	if err != nil { t.Fatalf("GroupLocalStreaming: %v", err) }
 	iterator, err := grouped.Iterate()
 	if err != nil { t.Fatalf("Iterate: %v", err) }
