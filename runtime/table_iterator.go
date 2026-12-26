@@ -659,6 +659,24 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 	return nil
 }
 
+// closeTableIteratorOnceAttemptWithNestedStats preserves the child's cleanup-only
+// diagnostic before the parent drops its final reference to a completed child.
+// Wrapper Close results may also contain the child's terminal Next error; the
+// nested snapshot keeps CloseError independent from that terminal diagnostic.
+func closeTableIteratorOnceAttemptWithNestedStats(inner *TableRowIterator, closeErr *error) error {
+	if inner == nil || *inner == nil {
+		return nil
+	}
+	child := *inner
+	attemptErr := closeTableIteratorOnceAttempt(inner, closeErr)
+	if *inner == nil {
+		if nestedErr := tableIteratorNestedStatsCloseError(child); nestedErr != nil {
+			*closeErr = appendTableIteratorCloseError(nil, nestedErr)
+		}
+	}
+	return attemptErr
+}
+
 // cacheTableIteratorResult returns the previously published aggregate when a
 // repeated call observes the same diagnostic, preserving error identity for
 // callers that compare repeated Close/Next results. A changed outcome replaces
@@ -1567,7 +1585,7 @@ func (it *filterTableIterator) Close() error {
 	releaseErr := it.releasePendingCallbackArgument()
 	callbackErr := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations)
 	releaseErr = errors.Join(releaseErr, callbackErr)
-	childErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	childErr := closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
 	// Both errors describe this Close attempt. A successful retry must clear
 	// the prior pending diagnostic rather than append nil to the old snapshot.
 	it.pendingChildErr = joinTableIteratorCloseErrors(releaseErr, childErr)
@@ -2673,7 +2691,7 @@ func (it *transformTableIterator) Close() error {
 	if releaseErr := it.releasePendingSourceRow(); releaseErr != nil {
 		it.pendingSourceRowReleaseErr = releaseErr
 	}
-	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
 	if it.inner == nil && it.closeErr == nil {
 		it.pendingSourceRowOwned = false
 	}
