@@ -6381,3 +6381,11 @@
 - [x] Use the predicate for both direct Distinct marker publication and the parent recovered-diagnostic hook; add focused cases to the existing `runtime/table_iterator_test.go` rather than creating a new test file.
 - [ ] Run focused predicate, Distinct refund retry, historical diagnostic, Join-Distinct-Group independent retry, nested-close, and full `go test ./... -json -timeout=300s` locally. Ignore CI.
 - Status: 4/5 checkpoints complete (80%); implementation and regression tests committed, local test verification pending.
+
+
+### P10-3687 — Remove unreachable synthetic EOF cleanup fallback (2026-12-26)
+
+- [x] Re-check the exact main implementation against the reported diagnostic. The only remaining literal producer was a fallback inside `deferChildCloseAfterAttempt`, after an unconditional `err == nil` return; the fallback was unreachable.
+- [x] Remove the dead fallback so the reported text cannot be manufactured by this validator path. Preserve real non-nil child cleanup diagnostics and the existing EOF deferral behavior.
+- [ ] Confirm the test workspace is running the updated main SHA, rerun randomized lazy/eager seeds 137–139, focused EOF Close retry regressions, adjacent Distinct/Group lifecycle tests, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 2/3 checkpoints (67%). Dead-code cleanup committed; no runtime test pass claimed because Go execution is unavailable in this session.
