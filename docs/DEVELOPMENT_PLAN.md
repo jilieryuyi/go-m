@@ -4454,3 +4454,14 @@
 - [ ] Run the focused retryable-cleanup tests, materialization rollback/NestedJoin tests, adjacent reservation transfer/Close retry tests, gofmt, and full `go test ./... -json -timeout=300s` on the exact current main SHA. Go execution unavailable in this GitHub-only session; no test pass claimed. Ignore CI.
 - Status: regression added and committed; runtime verification pending.
 - Commit: `8c6baf15f2117f2f96544c38cb0ee761385d64d4`.
+
+
+### P10-3604 — Mixed-owner retained reservation handoff idempotency (2026-12-26)
+
+- [x] Extend the existing `runtime/table_reservation_test.go`; no new test file.
+- [x] Cover a transfer set containing a token already charged to the destination, tokens owned by two distinct source contexts, a live zero-byte token, and a duplicate token pointer.
+- [x] Assert every live token converges on the destination, each source context is fully refunded, the destination is charged exactly once for the three non-empty tokens, and repeating the handoff does not double-charge.
+- [x] Release all tokens and assert the destination and both source contexts return to zero.
+- [ ] Run the focused reservation transfer tests (including multi-owner atomic failure, callback duplicate-token, TransferAndReserve, and concurrent transfer/release), gofmt, and full `go test ./... -json -timeout=300s` on current main. Go execution unavailable in this GitHub-only session; no pass claimed. Ignore CI.
+- Status: mixed-owner/idempotency regression committed; runtime verification pending.
+- Commit: `c819ac4e01c96895c36fc099f1688f5482fc1fba`.
