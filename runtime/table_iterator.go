@@ -1014,8 +1014,25 @@ func (it *validatingTableIterator) finish(err error) error {
 	var deferredCleanupErr error
 	if err == nil && it.skipChildCloseOnce && it.inner != nil {
 		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
-		if pending || stateErr != nil {
+		if pending && stateErr == nil {
+			// This validator has reached its own durable EOF boundary. If the
+			// child previously deferred a Next-triggered Close, there may be no
+			// higher owner left to issue the distinct retry (notably for a
+			// public nested-table consumer). Advance the retained child chain
+			// here, before publishing a cleanup-only EOF marker.
+			deferredCleanupErr = fmt.Errorf("%w: child cleanup remains pending", ErrTableRetainedResourceCleanup)
+			if retryErr := retryTableIteratorEOFCleanup(it.inner, deferredCleanupErr); retryErr == nil {
+				it.skipChildCloseOnce = false
+				it.pendingChildErr = nil
+				clearTableIteratorCloseAttemptedFromNext(it.inner)
+				pending = false
+			} else {
+				deferredCleanupErr = retryErr
+			}
+		} else if stateErr != nil {
 			deferredCleanupErr = stateErr
+		}
+		if pending || deferredCleanupErr != nil {
 			if deferredCleanupErr == nil {
 				deferredCleanupErr = fmt.Errorf("%w: child cleanup remains pending", ErrTableRetainedResourceCleanup)
 			}
