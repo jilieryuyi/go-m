@@ -11730,9 +11730,20 @@ func TestValidatingIteratorRetainsEOFChildWithoutCloseAttemptMarker(t *testing.T
 	child := &p103660UnmarkedDeferredCloseChild{calls: 1, pending: true}
 	iterator := &validatingTableIterator{inner: child}
 
+	pendingBefore, stateErrBefore := tableIteratorCleanupPendingSafely(child)
+	attemptedBefore, knownAttemptBefore := tableIteratorCloseAttemptState(child)
+	if !pendingBefore || stateErrBefore != nil || attemptedBefore || knownAttemptBefore {
+		t.Fatalf("invalid EOF fixture state before finish: pending=%t stateErr=%v attempted=%t knownAttempt=%t",
+			pendingBefore, stateErrBefore, attemptedBefore, knownAttemptBefore)
+	}
+
 	firstErr := iterator.finish(nil)
 	if !errors.Is(firstErr, ErrTableRetainedResourceCleanup) {
-		t.Fatalf("EOF finish=%v, want retained-cleanup diagnostic", firstErr)
+		pendingAfter, stateErrAfter := tableIteratorCleanupPendingSafely(child)
+		attemptedAfter, knownAttemptAfter := tableIteratorCloseAttemptState(child)
+		t.Fatalf("EOF finish=%v, want retained-cleanup diagnostic (calls=%d pending=%t stateErr=%v attempted=%t knownAttempt=%t pendingOutput=%t inner=%T pendingChildErr=%v)",
+			firstErr, child.calls, pendingAfter, stateErrAfter, attemptedAfter, knownAttemptAfter,
+			tableIteratorHasPendingOutput(child), iterator.inner, iterator.pendingChildErr)
 	}
 	if child.calls != 1 || iterator.inner != child || !iterator.tableIteratorCleanupPending() {
 		t.Fatalf("deferred child state: calls=%d inner=%T pending=%t, want retained without another Close",
