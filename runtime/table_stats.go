@@ -715,7 +715,7 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 	switch it := iterator.(type) {
 	case *validatingTableIterator:
 		local = joinTableIteratorCloseErrors(
-			removeTableIteratorCloseCause(it.closeErr, it.terminalErr),
+			it.closeErr,
 			removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr),
 			it.indexReleaseErr,
 			it.pendingRowReleaseErr,
