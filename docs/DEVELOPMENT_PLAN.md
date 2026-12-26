@@ -4416,10 +4416,10 @@
 
 ### P10-3601 — Cover durable rollback-token handoff in synchronous materializers (2026-12-26)
 
-- [x] Re-read the current implementations of Group, AggregateTableColumn, SortBy, RemoveColumnsWithContext, and Distinct; confirm each wraps a failed materialization reservation in RetryableTableCleanupError ownership.
-- [x] Add one table-driven regression to the existing `runtime/table_materialize_reservation_rollback_test.go` covering all five public entry points with the same injected rollback-refund failure.
+- [x] Re-read the current implementations of Materialize, Group, AggregateTableColumn, SortBy, RemoveColumnsWithContext, and Distinct; confirm each preserves a failed materialization reservation through RetryableTableCleanupError ownership.
+- [x] Add one table-driven regression to the existing `runtime/table_materialize_reservation_rollback_test.go` covering all six public entry points (including Materialize's outer rollback retry) with the same injected rollback-refund failure.
 - [x] Assert each returned error exposes the retryable cleanup interface, preserves the live 64-byte token across a failed retry, releases it after aggregate-balance repair, and remains idempotent after success.
 - [x] Keep all coverage colocated; no new test file and no production behavior change.
 - [ ] Run gofmt, `TestSynchronousMaterializersRetainFailedRollbackTokens`, the existing materialization rollback/NestedJoin tests, adjacent blocking-operator lifecycle tests, and full `go test ./... -json -timeout=300s` on the exact updated main SHA. This GitHub-only session cannot execute Go; no test pass is claimed. Ignore CI.
 - Status: 4/5 checkpoints complete (80%); regression coverage is committed, runtime compile/test verification remains pending.
-- Regression commit: `5993ae27bcf1fc5d2fb2ce33792e3e252f2b4d07`.
+- Regression commits: `5993ae27bcf1fc5d2fb2ce33792e3e252f2b4d07`, `50f8353a89f091dbc23308896c9b04bb15defe64`.
