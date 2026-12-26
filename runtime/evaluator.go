@@ -609,6 +609,20 @@ func closeValueEqualityPairTableIterators(pair *valueEqualityPair, completedErr 
 // resources after a failed Close attempt. It intentionally excludes the frame
 // reservation, which may remain after a successful comparison until its owner
 // performs the normal final Close.
+// clearValueEqualityStateCloseAttemptedFromNext advances every retained table
+// cursor owned by an interrupted equality comparison to the caller's new
+// explicit cleanup boundary.
+func clearValueEqualityStateCloseAttemptedFromNext(state *valueEqualityState) {
+	if state == nil {
+		return
+	}
+	for i := range state.pending {
+		pair := &state.pending[i]
+		clearTableIteratorCloseAttemptedFromNext(pair.leftTableIterator)
+		clearTableIteratorCloseAttemptedFromNext(pair.rightTableIterator)
+	}
+}
+
 func (state *valueEqualityState) hasPendingIteratorCleanup() bool {
 	if state == nil {
 		return false
