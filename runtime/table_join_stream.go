@@ -1169,6 +1169,16 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 			return Value{}, false, joinCleanupOnlyError{err: fmt.Errorf("join probe iterator close: %w", attemptErr)}
 		}
 		it.pendingChildErr = nil
+		if it.left == nil {
+			it.leftCloseComplete = true
+		} else if pending, stateErr := tableIteratorCleanupPendingSafely(it.left); stateErr != nil {
+			return Value{}, false, joinCleanupOnlyError{err: errors.Join(
+				fmt.Errorf("join probe iterator cleanup state: %w", stateErr),
+				it.closeErr,
+			)}
+		} else if !pending {
+			it.leftCloseComplete = true
+		}
 		if it.closeErr != nil {
 			closeErr := joinCleanupOnlyError{err: fmt.Errorf("join probe iterator close: %w", it.closeErr)}
 			it.closedResultErr = cacheTableIteratorResult(&it.closedResultErr, closeErr)
