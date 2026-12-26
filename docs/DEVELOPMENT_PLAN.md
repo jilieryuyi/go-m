@@ -4,8 +4,9 @@
 - [x] When a retained Group reservation release succeeds, clear attempt-local errors; discard recovered-refund history only when a sibling child/Equality cleanup was pending in the same recovery sequence, while preserving the established historical diagnostic for an isolated reservation failure.
 - [x] During LocalGroup child Close retry, remove the terminal operation error already returned by Next from both pending and completed child-close diagnostics, without suppressing independent cleanup failures.
 - [x] Treat a pending nested Equality as a sibling cleanup owner when classifying a refund recovery; a successful retry of both owners must not replay the refund failure.
+- [x] Retain the exact recovered-refund cause for parent wrappers to remove already-cached historical diagnostics, while suppressing it from a successful direct Close retry.
 - [ ] Run the three reported regressions plus adjacent Group/Distinct retry tests and the full Go suite on the exact updated main SHA. Keep tests in existing module files; ignore CI.
-- Status: 4/5 checkpoints (80%). Source correction committed; Go execution/gofmt unavailable in this GitHub-only session. No test pass claimed.
+- Status: 5/6 checkpoints (83%). Source correction committed; Go execution/gofmt unavailable in this GitHub-only session. No test pass claimed.
 
 ### P10-3680 — Retry Group child cleanup on the first explicit Close (2026-12-26)
 
