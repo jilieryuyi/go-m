@@ -1459,7 +1459,8 @@ func (it *validatingTableIterator) tableIteratorCloseAttempted() bool {
 // to Close for the first time at this EOF boundary.
 func tableIteratorCloseAttemptStateKnown(iterator TableRowIterator) bool {
 	if iterator == nil {
-		return false
+		// A missing child has no Close attempt whose provenance could be unknown.
+		return true
 	}
 	// Keep this traversal aligned with hasTableIteratorCloseAttempted: every
 	// adapter that owns a child must preserve the distinction between a
@@ -1492,7 +1493,9 @@ func tableIteratorCloseAttemptStateKnown(iterator TableRowIterator) bool {
 	case *expandListColumnIterator:
 		return tableIteratorCloseAttemptStateKnown(it.inner)
 	case *expandTableColumnIterator:
-		return tableIteratorCloseAttemptStateKnown(it.outer) || tableIteratorCloseAttemptStateKnown(it.nested)
+		// Both independently owned branches must expose provenance before the
+		// combined iterator can claim its aggregate state is known.
+		return tableIteratorCloseAttemptStateKnown(it.outer) && tableIteratorCloseAttemptStateKnown(it.nested)
 	case *groupLazyIterator:
 		return true
 	case *localGroupStreamingIterator:
