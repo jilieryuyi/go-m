@@ -6908,3 +6908,5 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Existing grouped tests reused; no new test files. Runtime commit: `6f6ab15d4864a6fe1481897cb4803544dd5d1d2b`.
 - Go tests and gofmt not run in this GitHub-only session. CI ignored; no pass claimed.
 - P10-3608 follow-up 139: 4/5 checkpoints (80%); executable validation pending.
+
+- Implementation follow-up: aligned both closed-Next snapshot construction and explicit Close return filtering with the same repaired-token condition. Final runtime commits: `6f6ab15d4864a6fe1481897cb4803544dd5d1d2b`, `c111a8e798e7364f278cf478e5b41464b824dcbd`.
