@@ -6077,3 +6077,14 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Distinct now uses this method for cross-context growth, while zero-delta handoffs use `Transfer`. Both paths preserve token identity; same-context growth still uses `Reserve`.
 - Added a colocated regression to `runtime/table_reservation_test.go` covering successful growth, failed destination admission with unchanged owner/balance, and retry with a smaller increment.
 - Commits: reservation API `174002f590eff847a6019fea5bd2434909598b04`; atomic rollback correction `6a252c2b8344082bf4073050eaf9fa136516874c`; Distinct integration `b1665d56e9d2e7a07f6f7c136668ab36824062a0`; regression `eeb4cf5fb5405d8152f7a90e3f4d514a9bfda64f`. P10-3564 is 5/6 checkpoints (83%); focused/full Go tests remain unexecuted. No pass is claimed; CI ignored.
+
+
+## 2026-12-26 continuation — Atomic multi-owner iterator reservation handoff
+
+- Audited `transferTableIteratorRetainedReservations`: it previously grouped tokens by source EvaluationContext and committed each group in sequence. If a later group failed destination admission, earlier groups had already moved, leaving one iterator subtree split across old and new owners.
+- Added `EvaluationContext.transferBytesFromMany`, which holds the shared cross-context transfer gate and relevant context locks while validating all source balances and the destination's aggregate byte limit, then commits every balance change together.
+- Updated `transferRetainedReservations` to deduplicate and lock all tokens, aggregate bytes by source context, perform one multi-source transfer, and only then update token owners. Iterator subtree traversal now submits the complete token set in one operation rather than committing owner groups independently.
+- Added `TestTransferRetainedReservationsAcrossContextsIsAtomic` to the existing `runtime/table_reservation_test.go`. It verifies failed destination admission leaves both source contexts and token owners untouched, then verifies a sufficient destination moves both tokens and cleanup refunds the destination.
+- Commits: multi-source context transfer `63e5e58729a99c9c5756db9313714dd852f2871f`; reservation aggregation `c52e610b90e35f0902a53b87abd72f04e3e46bf5`; iterator integration `aacef2f0b3d1feef256f894eaaf9324156c7f5cb`; regression `1943e328a860001a14cb706f134eda346c62c92f`.
+- P10-3565 is 5/6 checkpoints (83%). Go tests were not run in this session; no pass is claimed. CI ignored.
+- The previously reported fused Distinct failures are still not confirmed against this exact main SHA because the test runner's local `git rev-parse HEAD` has not been provided. Their current main-branch handoff paths remain present; do not mark them resolved without a matching local run.
