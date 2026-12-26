@@ -1189,6 +1189,18 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 			closedContext = nil
 		}
 		err, _ := tableIteratorClosedNextResult(closedContext, true, it.terminalErr, it.closeErr, it.pendingChildErr, errors.Join(it.indexReleaseErr, it.pendingRowReleaseErr), &it.closedResultErr)
+		// Closed Next replays the stable diagnostic snapshot, but that
+		// snapshot must retain its cleanup-only classification while this
+		// validator still owns a child or local reservation. Materialize uses
+		// the marker to distinguish a retryable EOF cleanup boundary from a
+		// terminal read error; without it, a nested deferred child is closed
+		// only once and its retry owner is stranded.
+		if err != nil && it.terminalErr == nil {
+			pending, stateErr := tableIteratorCleanupPendingSafely(it)
+			if pending || stateErr != nil {
+				return Value{}, false, joinCleanupOnlyError{err: errors.Join(err, stateErr)}
+			}
+		}
 		return Value{}, false, err
 	}
 	// A failed normalization may leave a partially charged staging token.
