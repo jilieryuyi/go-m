@@ -6004,3 +6004,12 @@
 - [x] Correct `TestGroupFilterProjectResumesCanceledPredicateDecision` to assert the documented logical plan operation `SelectColumns` (the physical iterator adapter remains `Project`).
 - [ ] Run the three reported regressions plus adjacent LocalGroup/Equality retry tests, then full `go test ./... -json -timeout=300s` against this exact main SHA.
 - Status: source and focused expectation corrections committed; Go test verification pending because Go execution is unavailable in this GitHub-only workspace. The supplied run reports 258 failures; only the three latest cases were analyzed in this increment.
+
+
+### P10-3621 — Align LocalGroup recovered-diagnostic contract comments (2026-12-26)
+
+- [x] Reconcile stale comments that said recovered reservation history was not replayed by direct `Close()` even though the implementation and lifecycle tests intentionally preserve it.
+- [x] Document the distinction between the general LocalGroup diagnostic accessor and the reservation-specific parent-filtering hook; parent helpers now filter only the latter.
+- [x] Keep the runtime behavior unchanged from P10-3620; this is a contract/documentation consistency correction, not a substitute for executing the reported tests.
+- [ ] Verify the P10-3620 three-test regression set and full `go test ./... -json -timeout=300s` on the exact resulting main SHA.
+- Status: stale lifecycle comments corrected and committed; executable verification remains pending. No Go tests were run or claimed passing.
