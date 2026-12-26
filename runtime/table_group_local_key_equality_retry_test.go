@@ -68,21 +68,31 @@ func TestGroupLocalStreamingResumesNestedKeyEqualityAfterCancellation(t *testing
 		leftFactoryCalls++
 		return leftIterator, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	rightKey, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		rightFactoryCalls++
 		return rightIterator, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	first := mustRecord(t, RecordField{Name: "key", Value: TableValue(leftKey)})
 	second := mustRecord(t, RecordField{Name: "key", Value: TableValue(rightKey)})
 	source, err := NewTable([]TableColumn{{Name: "key"}}, []Value{first, second})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	grouped, err := source.GroupLocalStreaming([]string{"key"}, nil)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := grouped.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	_, ok, firstErr := iterator.Next(NewEvaluationContextWithContext(host))
 	if ok || !errors.Is(firstErr, context.Canceled) {
@@ -125,17 +135,27 @@ func TestGroupLocalStreamingClosePropagatesPendingKeyEqualityErrors(t *testing.T
 	leftIterator := &groupRetryKeyIterator{row: nestedRow, cancel: cancel, closeErr: leftCloseErr}
 	rightIterator := &groupRetryKeyIterator{row: nestedRow, closeErr: rightCloseErr}
 	leftKey, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) { return leftIterator, nil })
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	rightKey, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) { return rightIterator, nil })
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	first := mustRecord(t, RecordField{Name: "key", Value: TableValue(leftKey)})
 	second := mustRecord(t, RecordField{Name: "key", Value: TableValue(rightKey)})
 	source, err := NewTable([]TableColumn{{Name: "key"}}, []Value{first, second})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	grouped, err := source.GroupLocalStreaming([]string{"key"}, nil)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := grouped.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	_, _, firstErr := iterator.Next(NewEvaluationContextWithContext(host))
 	if !errors.Is(firstErr, context.Canceled) { t.Fatalf("first Next error=%v, want cancellation", firstErr) }
 
@@ -682,22 +702,32 @@ func TestGroupLocalStreamingResumesCompletedEqualityAfterCleanupCancellation(t *
 		leftFactoryCalls++
 		return leftIterator, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	rightKey, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		rightFactoryCalls++
 		return rightIterator, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	first := mustRecord(t, RecordField{Name: "key", Value: TableValue(leftKey)})
 	second := mustRecord(t, RecordField{Name: "key", Value: TableValue(rightKey)})
 	third := mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)})
 	source, err := NewTable([]TableColumn{{Name: "key"}}, []Value{first, second, third})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	grouped, err := source.GroupLocalStreaming([]string{"key"}, nil)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := grouped.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	_, ok, firstErr := iterator.Next(NewEvaluationContextWithContext(host))
 	if ok || !errors.Is(firstErr, context.Canceled) {
@@ -1117,26 +1147,40 @@ func TestGroupLocalStreamingRetainsCompletedNestedEqualityAtCancellationBoundary
 		leftFactoryCalls++
 		return leftIterator, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	rightKey, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		rightFactoryCalls++
 		return rightIterator, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	first := mustRecord(t, RecordField{Name: "key", Value: TableValue(leftKey)})
 	second := mustRecord(t, RecordField{Name: "key", Value: TableValue(rightKey)})
 	source, err := NewTable([]TableColumn{{Name: "key"}}, []Value{first, second})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	grouped, err := source.GroupLocalStreaming([]string{"key"}, nil)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	groupIterator, err := grouped.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer groupIterator.Close()
 	validating, ok := groupIterator.(*validatingTableIterator)
-	if !ok { t.Fatalf("GroupLocalStreaming wrapper = %T, want validatingTableIterator", groupIterator) }
+	if !ok {
+		t.Fatalf("GroupLocalStreaming wrapper = %T, want validatingTableIterator", groupIterator)
+	}
 	iterator, ok := validating.inner.(*localGroupStreamingIterator)
-	if !ok { t.Fatalf("GroupLocalStreaming inner iterator = %T", validating.inner) }
+	if !ok {
+		t.Fatalf("GroupLocalStreaming inner iterator = %T", validating.inner)
+	}
 
 	firstContext := NewEvaluationContextWithContext(host)
 	_, ok, err = groupIterator.Next(firstContext)
