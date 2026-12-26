@@ -1633,7 +1633,13 @@ func (it *filterTableIterator) releasePendingCallbackArgument() error {
 }
 
 func (it *filterTableIterator) finish(err error) error {
-	it.terminalErr = err
+	// The child may already have combined its terminal read failure with an
+	// independent Close failure. Capture the stable read cause before Close
+	// detaches that child so Filter keeps terminalErr and closeErr separate.
+	it.terminalErr = tableIteratorStableTerminalError(it.inner)
+	if it.terminalErr == nil {
+		it.terminalErr = err
+	}
 	return it.Close()
 }
 func (it *filterTableIterator) tableIteratorCleanupPending() bool {
