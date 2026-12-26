@@ -7356,3 +7356,10 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Audited current Combine regression: it checks `Value.Text()` and its failure message includes `text=%t`; supplied local output omits that field and therefore reflects an older test file.
 - Current main HEAD at audit time: `13f8ad8e20d46884105e695f693b9a9617d0f440`.
 - No runtime source changed in this reconciliation pass because all three observed outputs are inconsistent with the current main test/source state; editing source without a synchronized reproduction would risk introducing a false fix. Local Go tests/gofmt were not run here. P10-3718: source audit complete; checkout reconciliation and post-sync tests pending. No test pass claimed; CI ignored.
+
+## 2026-12-26 — P10-3719: Preserve single-attempt EOF cleanup and detached transform ownership
+
+- `runtime/table_iterator.go` commit `cc1beaa960fab61c6c2ad984119252dde0a32076`: when Transform's child has been detached by a successful Close, clear `pendingSourceRowOwned` even if the same attempt still returns an independent cache/row cleanup diagnostic. The diagnostic remains visible for that call; the next explicit retry can clear the resolved attempt-local error.
+- Same commit: Validator EOF finish no longer invokes `retryTableIteratorEOFCleanup` immediately after detecting a child whose Next path already attempted Close. It retains the child and emits a cleanup-only marker, preserving a distinct subsequent retry boundary. This also targets Stream Join's expected first-EOF Close failure not being consumed by an implicit retry.
+- Focused tests requested: `TestTransformIteratorCloseClearsResolvedSourceCacheReleaseError`, `TestValidatingIteratorDefersNextTriggeredChildCloseWithoutDetaching`, `TestStreamJoinRetriesPendingProbeCloseAfterCancellationRecovery`.
+- No local Go test/gofmt execution available in this session; CI ignored. P10-3719: 2/3 checkpoints (67%); no test pass claimed.
