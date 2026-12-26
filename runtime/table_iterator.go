@@ -4396,7 +4396,7 @@ func (it *distinctTableIterator) releaseState() error {
 }
 
 func (it *distinctTableIterator) tableIteratorRecoveredReservationCloseDiagnostic() error {
-	if it == nil || it.resourceReservation != nil {
+	if it == nil || it.resourceReservation != nil || it.resourceReleaseHistoryErr == nil {
 		return nil
 	}
 	// Parent owners may have cached either the original failed attempt or
