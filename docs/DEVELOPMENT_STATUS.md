@@ -6772,3 +6772,12 @@ User-provided failures were traced to current-main source and existing regressio
 - Commits: budget test correction `8da50a48ef3dcf78580f113f1af97b2f899b2bea`; GroupLazy error identity fix `097ae78c81c1f1b668e17b9722d91395aaa87645`.
 - Remote files re-fetched and checked. No local checkout; gofmt and Go tests were not run. Do not infer the remaining 275 reported failures are resolved. Ignore CI.
 - P10-3608 follow-up 66: targeted source/test corrections complete (3/4, 75%); exact-HEAD executable validation pending. HEAD before docs update: `097ae78c81c1f1b668e17b9722d91395aaa87645`. Whole-project completion estimate unchanged.
+
+
+## 2026-12-26 continuation — Local Group output-row retry source reconciliation (P10-3608 follow-up 67)
+
+- Audited current `main` HEAD `16944553308b0291ec0db3495657f4a97e70f9d8` and re-fetched the existing Local Group output-budget regression. It already exercises the public validating iterator, explicitly exhausts a one-row context, verifies the normalized pending row survives admission failure, and checks that a fresh-context retry does not repeat aggregation.
+- Re-read the production boundary: `localGroupStreamingIterator.Next` completes and returns the Group result; `validatingTableIterator` owns the one public output-row charge and pending-row retry. No duplicate Group-side charge or new test file is warranted.
+- Rechecked GroupLazy terminal replay: permanent failure paths use `tableIteratorClosedError` so a lone terminal error retains object identity, while independent cleanup failures remain discoverable.
+- No production change made without an exact-HEAD executable counterexample. Local Go/gofmt execution remains unavailable because this session has no repository checkout and the container cannot resolve `github.com`. Exact focused and full tests remain pending; CI ignored and no pass claimed.
+- P10-3608 follow-up 67: source/test reconciliation 5/6 (83%); executable acceptance pending. Whole-project estimate unchanged.

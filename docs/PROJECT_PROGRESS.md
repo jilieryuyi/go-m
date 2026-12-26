@@ -4111,3 +4111,11 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Documented exact schema accounting: 316-byte input snapshot plus 48-byte output schema = 364 bytes; output-schema rejection boundary is 363 bytes with full rollback.
 - Updated retry and lookahead assertions to measure Group-owned retained checkpoints (72 bytes across nested-key cancellation; 48 bytes for one lookahead row plus its key slot) rather than an unrelated aggregate context total.
 - P10-3608 follow-up 16: 4/5 checkpoints (80%); Go tests and gofmt pending. CI ignored.
+
+
+## 2026-12-26 — Local Group output-row retry reconciliation
+
+- Revalidated the latest Group output-budget regression and production publication boundary on `main` HEAD `16944553308b0291ec0db3495657f4a97e70f9d8`. The existing test uses the public validating iterator, explicitly exhausts its one-row budget, checks retention of the normalized completed row, and retries without repeating aggregation.
+- Reconfirmed GroupLazy terminal-error identity handling and independent cleanup-diagnostic preservation. No further code change is justified by source inspection alone.
+- P10-3608 follow-up 67: 5/6 checkpoints (83%); exact-HEAD gofmt, focused Group/Equality tests, and full Go suite remain unexecuted because no local checkout is available. CI ignored.
+- Whole-project completion estimate unchanged; this maintenance batch does not add a new top-level M capability.
