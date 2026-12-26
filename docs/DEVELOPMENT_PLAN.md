@@ -1933,3 +1933,14 @@
 
 - Follow-up audit (2026-12-26): re-read the table-driven `TestTableIteratorFinishPreservesNestedTerminalCause` in the existing `runtime/table_stats_test.go`. It already covers Filter, fused Filter, Filter→Project, Transform, Distinct, and LastN, asserting stable read-cause identity and cleanup-only nested CloseError. No additional test file or duplicate regression is warranted. This source review is not a substitute for executing the test.
 - Environment limitation remains: the connected GitHub workflow can inspect and commit repository files but does not provide a local Go command runner in this session. Do not use CI as a substitute; keep both execution checkpoints open until a local test run against the recorded HEAD is available.
+
+
+### P10-3557 — Repair lazy projection metadata and isolate SelectRows admission regression (2026-12-26)
+
+- [x] Reproduce the lineage failure from the reported assertion: `SelectColumnsLazy` resolved physical read field `label` and then overwrote the existing lineage `SourceName=source_label`, despite preserving `SourcePath=[record,label]`.
+- [x] Fix `runtime/table_projection_lazy.go`: retain the original `SourceName`/`SourcePath` when projecting an existing lineage edge; use `sourceNames` only for physical row access. Newly synthesized lineage still uses the resolved physical name.
+- [x] Reconcile plan-node semantics: lazy `SelectColumnsLazy` now exposes its existing `projectionSource` as a first-class `Project` node; `SelectColumnsWithContext` restores its API-level `SelectColumns` label so the lazy-context regression contract remains intact.
+- [ ] Run `TestSelectColumnsWithContextKeepsLazyInputLazy`, `TestJoinDistinctGroupFilterProjectPipelineSharesBudgetAndProjectsOutput`, and related projection/lineage tests locally.
+- [ ] Trace the 152-byte failed-admission charge in `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback` through `EvaluationContext.consumeBytes` and its caller. Do not add a compensating refund until the accounting contract is confirmed; a failed consume may already be atomic or may have partially charged.
+- [ ] Fix the underlying byte-admission path and add any regression beside existing SelectRows tests in `runtime/table_iterator_test.go`; then run the focused test and `go test ./...` locally.
+- Status: 3/6 checkpoints complete (50%). Two production fixes committed; no Go test execution available in this GitHub-only session, so behavior remains unverified. CI is intentionally ignored.
