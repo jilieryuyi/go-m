@@ -5346,7 +5346,7 @@ func tableIteratorHasRetryableNextError(iterator TableRowIterator) bool {
 	case *groupLazyIterator:
 		return !it.closed && (it.pendingChildErr != nil || it.sourcePendingRow != nil || tableIteratorHasRetryableNextError(it.sourceIterator) || tableIteratorHasRetryableNextError(it.inner))
 	case *localGroupStreamingIterator:
-		return !it.closed && (it.hasCandidate || it.pendingChildErr != nil || tableIteratorHasRetryableNextError(it.inner))
+		return !it.closed && (it.hasCandidate || it.candidateSourceRowPendingRelease || it.retainedReservation != nil || (it.candidateEquality != nil && it.candidateEquality.hasPendingCleanup()) || it.pendingChildErr != nil || tableIteratorHasRetryableNextError(it.inner))
 	case *filterThenProjectDistinctTableIterator:
 		return !it.closed && (it.hasPendingRow || it.hasPendingKeep || it.pendingChildErr != nil || tableIteratorHasRetryableNextError(it.inner))
 	case *filterProjectDistinctTableIterator:
