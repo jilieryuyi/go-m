@@ -1,3 +1,11 @@
+## 2026-12-27 — P10-3734 follow-up 3: preserve concrete EOF Close causes
+
+- No newer local test output was supplied in this turn; the last reported run remains 296 failures with the same three visible validating EOF failures.
+- Re-read the EOF finalization path and Close ownership helpers. A successful/nil Close with retained ownership needs a synthetic pending-cleanup diagnostic. A non-nil Close already supplies the concrete cleanup diagnostic; probing pending ownership again at the same boundary is redundant and risks obscuring the original cause.
+- Change: run the post-Close pending-state synthesis only when both the source operation and Close returned nil. Concrete Close failures now remain the cleanup result without an additional synthetic pending sentinel.
+- Expected coverage: the nil-Close/pending test still performs exactly one Close during EOF Next and retains the owner for explicit retry; the concrete child-Close-error test keeps its original cause; nested validators with concrete failed Close diagnostics remain eligible for bounded retry at the parent propagation boundary.
+- Validation: source review only. Go tests and gofmt cannot be executed through this GitHub-only interface; CI ignored. Re-run the three exact tests and the full suite locally.
+
 ## 2026-12-27 — P10-3734 follow-up 2: retry at the actual nested cleanup boundary
 
 - Latest user run: 296 failures; the three visible failures remain the nested validating EOF cases.

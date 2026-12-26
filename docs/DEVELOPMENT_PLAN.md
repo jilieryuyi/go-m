@@ -8,7 +8,8 @@ P10-3734 — Fix nested validating EOF cleanup and Join Close diagnostic retenti
 - [ ] Run the full local `go test ./... -json -timeout=300s` and `go test -race ./...`; ignore CI.
 - Status: 4/6 checkpoints (67%). Source changes committed; Go execution is unavailable through the GitHub-only interface, so runtime verification is pending.
 - Follow-up: move nested failed-Close retries to the parent's cleanup-only error boundary (the previous finish-only retry was unreachable when child Next returned cleanup-only), and remove the speculative pre-Close pending probe that could mask a first Close cause.
-- Follow-up: narrow the nested EOF drain to concrete failed child-Close diagnostics; a nil Close with pending ownership remains deferred to the next explicit cleanup boundary. Await local regression tests.
+- Follow-up: narrow the nested EOF drain to concrete failed child-Close diagnostics; a nil Close with pending ownership remains deferred to the next explicit cleanup boundary.
+- Follow-up 2: only synthesize a pending-state diagnostic after a nil Close. A concrete Close error already identifies the failed cleanup attempt and must remain the surfaced cause; do not append a second conservative pending sentinel over it. Await local regression tests.
 
 
 P10-3733 — Finalize Join cleanup after a completed probe Close diagnostic (2026-12-27)

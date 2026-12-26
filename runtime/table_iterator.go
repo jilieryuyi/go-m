@@ -1072,11 +1072,11 @@ func (it *validatingTableIterator) finish(err error) error {
 
 	closeErr := it.Close()
 	it.closeAttemptedFromNext = true
-	if err == nil {
-		// Close may intentionally defer a child that already crossed its own
-		// EOF cleanup boundary. Ensure that retained ownership is observable
-		// at this validator boundary even when the child exposes only a
-		// pending-state bit and Close itself returned no diagnostic.
+	if err == nil && closeErr == nil {
+		// A nil Close can intentionally defer a child that already crossed
+		// its own EOF cleanup boundary. When Close itself reports a failure,
+		// however, that concrete diagnostic is already the cleanup result;
+		// probing pending state again must not replace or obscure its cause.
 		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 		if pending || stateErr != nil {
 			diagnostic := stateErr
