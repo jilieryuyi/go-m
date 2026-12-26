@@ -895,7 +895,8 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 			historyErr = nil
 			terminalReservationErr = nil
 		}
-		err := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, errors.Join(terminalReservationErr, it.reservationReleaseErr, historyErr))
+		localErr := errors.Join(terminalReservationErr, it.reservationReleaseErr, historyErr)
+		err := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, localErr)
 		if err == nil {
 			err = context.HostContext().Err()
 		}
