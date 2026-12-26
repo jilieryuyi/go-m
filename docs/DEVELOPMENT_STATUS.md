@@ -5832,3 +5832,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Added `errTableIteratorCleanupStateProbePanicked` as a wrapped sentinel. Once the sentinel appears in a child Close diagnostic, parent wrappers now conservatively retain the child without re-running the cleanup-state probe. A later explicit Close remains the retry boundary and can query again.
 - Reused the existing regression in `runtime/table_join_distinct_group_budget_transfer_test.go`; no test file added.
 - This change is based on remote source tracing and GitHub file edits. No local `gofmt`, Go test, race, or vet command was executed. CI ignored.
+
+
+## 2026-12-26 continuation — follow-up failures after P10-3530
+
+- User reran `go test ./... -json -timeout=300s` locally; 262 tests failed. CI results ignored.
+- `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` still returns the first leaf Close failure and cleanup-state probe panic on the second Close, alongside the second-attempt completed retry diagnostic. This proves the earlier sentinel-only fix did not fully isolate attempt-local diagnostics from persistent nested Close state. Added P10-3531 for field-by-field tracing; no assertion weakened.
+- `TestJoinDistinctGroupCloseRetriesAllReservationRefunds` shows 1026 bytes of live tokens exactly matching the owner ledger before injection. Setting the ledger to zero leaves all tokens intact; restoring 1026 bytes still fails specifically when Join releases its 176-byte build and 264-byte index reservations. The exact intermediate balance/release sequence is not yet logged, so P10-3532 adds an explicit per-token retry-order investigation rather than guessing at a production fix.
+- Audited current `retainedByteReservation.Release` and Join/validator/LocalGroup Close paths remotely. No local Go environment is available in this session; no gofmt, tests, race, or vet executed. CI ignored.
