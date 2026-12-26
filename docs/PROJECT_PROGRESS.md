@@ -1,3 +1,10 @@
+## 2026-12-26 — P10-3720: Isolate Join EOF cleanup and FullOuter payload
+
+- Updated `TestJoinLazyPreservesSchemaAndRowsWhenExactlyOneInputIsEmpty` to treat `joinCleanupOnlyError` as a retryable EOF cleanup boundary. It retries on a distinct Next demand, with an eight-attempt bound, before asserting the final stream row count. This reflects the Join iterator's retained-child ownership contract; it does not suppress ordinary terminal errors.
+- Extended the NestedJoin/Expand regression to inspect the actual `rightPayload` value in the right-only nested row for FullOuter and RightOuter, rather than checking only that the nested table has one row.
+- The reported FullOuter eager expansion count of zero remains a separate issue: this new assertion determines whether the right-only payload is already missing before Expand. No production code was changed without that distinction.
+- Go tests remain unexecuted through GitHub file access; CI is ignored.
+
 ## 2026-12-26 — P10-3719 test fixture refinement
 
 - Refined the missing-optional-field regression to use a lazy source iterator. The eager NewTable constructor normalizes omitted optional columns to explicit NULL, which would exercise the NULL branch rather than the intended field-not-found branch.
