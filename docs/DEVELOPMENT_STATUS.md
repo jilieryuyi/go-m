@@ -447,3 +447,12 @@ A follow-up ownership audit found that LocalGroup has a second retained cleanup 
 Regression coverage now arms a StreamJoin marker in a pending `candidateEquality` frame and asserts that clearing the LocalGroup boundary disarms it. Commits: evaluator helper `00ac32e1f6989744534ea68f3145f7db36895605`; LocalGroup integration `9700b85df92412e75027c25fe92c7c739776409e`; regression test `435901cca6433b4a8d93a62958f11b27660e1a35`.
 
 No Go tests or gofmt were run in this remote-edit environment. Targeted local verification is still required; CI remains ignored.
+
+
+## 2026-12-27 — Nested Validator EOF handoff repair
+
+The supplied `TestValidatingIteratorRetriesDeferredChildCleanupAtEOF` diagnostics show both validators still own their child and the leaf Close callback was never reached. Static tracing identified that the parent `validatingTableIterator.next` returns immediately on a cleanup-only child error, before its EOF `finish` path can advance an already-closed nested Validator. Added a bounded retry at this boundary only when EOF is not deferred for structural Equality, the child is itself a closed Validator, and it has no terminal read error. On successful cleanup, the parent detaches the nested owner and continues through clean EOF. Commit: `e21a43dbeb0fc42a452b754cf6071d3b1a837643`.
+
+The same audit confirms `clearTableIteratorCloseAttemptedFromNext` already has a StreamJoin branch for its probe-side marker and left child; it did not yet recurse into `streamJoinIterator.pendingEquality`, which is now handled by commit `76838f0a9d2720b91e55e829fb46eda2eb821cad`. A dedicated nested-Equality provenance regression was added in `93d8880641cbd64c002dea775a7f2e6433b4d0b5`.
+
+The user's reported LocalGroup provenance and fused Distinct retry failures remain unverified against these latest commits. No local Go tests or gofmt were run in this environment; do not treat these changes as passing. CI remains ignored.
