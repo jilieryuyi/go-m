@@ -194,3 +194,12 @@
 - Existing tests already cover these contracts in `runtime/table_iterator_test.go` and `runtime/table_transform_rows_terminal_followup_test.go`; no test file was added and no assertion was weakened.
 - Commits: `4f586c13db8d1f3d029a416ef24d9e701c2c8d05` (settled synthetic EOF handoff), `6dec162caab8e3231a5fa958fcc9fc692b14e148` (TransformRows snapshot and waiter distinction), `b9dafee32717a685724ec0918dc4d8ebe34edb65` (stable source-cause snapshot).
 - P10-3729 remains 5/6 (83%). No gofmt or local Go tests were run in this GitHub-only editing session; these changes remain unverified. CI results are ignored.
+
+
+## 2026-12-27 — P10-3729 follow-up: preserve completed Close errors after deferred EOF handoff
+
+- Static review of `retryTableIteratorEOFCleanup` found one diagnostic-loss edge case: when the initial result was a pure synthetic deferred marker and the retry detached the child, the helper returned nil unconditionally. That incorrectly discarded a concrete error returned by the final Close attempt, despite cleanup having completed and the error therefore being durable Close history.
+- The settled-handoff branch now suppresses only the original synthetic marker and a retry result that is itself only synthetic. A concrete retry failure is returned with EOF-retry context, even when the cleanup-state probe reports no remaining ownership.
+- Added `TestRetryTableIteratorEOFCleanupPreservesConcreteFinalErrorAfterDeferredHandoff` in the existing `runtime/table_iterator_test.go`. It verifies one distinct retry boundary, completed cleanup state, and preservation of the final concrete Close error. No new test file.
+- Commits: `db28bc671158d5ee271445b075628637aed266ac` (implementation), `4d16b420700f032c23fce39496992cb70e793793` (regression), `a7c8c5...` (test fixture formatting; exact commit recorded in repository history).
+- P10-3729 remains 5/6 (83%). No gofmt or local Go tests were run in this GitHub-only session; the new regression and existing suite remain unverified. CI results are ignored.
