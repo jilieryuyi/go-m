@@ -6678,3 +6678,13 @@ User-provided failures were traced to current-main source and existing regressio
 - Two unresolved behaviors remain: (1) cancellation triggered by the left nested cursor's EOF cleanup leaves the right cursor unclosed at the first Next boundary; (2) transient nested Close failures are replayed by Group Close retry instead of clearing after successful child cleanup. The test fixture's `tableIteratorCleanupPending` currently always reports false even when its Close error is configured as one-shot; reconcile that contract before changing runtime classification.
 - No production code or tests changed in this follow-up; the precise fix requires completing the wrapper/Equality lifecycle trace. Go tests and gofmt were not run in this GitHub-only session; no pass claimed. CI ignored.
 - P10-3608 follow-up 44: 2/5 checkpoints (40%); failures mapped and ownership traced, fix and synchronized validation pending.
+
+
+## 2026-12-26 continuation — completed Equality diagnostic versus repaired Group refund (P10-3608 follow-up 57)
+
+- Re-fetched exact `main` sources for Group Close, Equality Close, and the existing Group/Equality retry test. Test blob: `cdea87ebaf6ff7de9813da82ea69f658a675886c`; inspected HEAD: `1d01958a391f8b297839b40c1a02be742ff98cd9`.
+- Verified the correction is already present in commit `a01d40202921223300cb4e27942d542c119c54b5`: successful retry preserves the completed Equality diagnostic but does not replay the repaired Group retained-reservation refund error.
+- Lifecycle trace: Equality stores completed child-close diagnostics as stable cleanup history, but returns only errors from the current Close attempt. Group detaches a completed Equality owner and promotes its diagnostic to stable `closeErr`; a still-pending child remains attached for retry. Group reservation refund errors are attempt-local and disappear after successful release.
+- The reported test name therefore matches a current-main test whose expectation has already been corrected. Do not infer a fresh runtime defect or change assertions again until the local run is synchronized to exact HEAD.
+- No runtime or test files changed; no new test file. Go tests and gofmt were not run because this environment has no local checkout and clone DNS resolution is unavailable. No test pass claimed. CI ignored.
+- P10-3608 follow-up 57: source/assertion reconciliation complete (4/5, 80%); exact-HEAD focused and full-suite verification pending. Whole-project progress estimate unchanged.
