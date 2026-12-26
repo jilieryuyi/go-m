@@ -1270,18 +1270,66 @@ func (it *validatingTableIterator) finish(err error) error {
 	}
 }
 
-// Restored declarations from the last complete runtime iterator source snapshot.
+// Restored missing table iterator declarations from complete historical source.
 
 func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, false, false)
+}
+
+// nextDeferredEOF is used by structural Equality, which must advance both
+// table cursors to EOF before invoking either cursor's user-owned Close.
+// Otherwise the first EOF Close can cancel the shared host context and prevent
+// the sibling cursor from proving equal length.
+
+func (it *validatingTableIterator) nextDeferredEOF(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, false, true)
+}
+
+// nextOwned is used only by parent iterators that consume a child row as
+// temporary input. It keeps the row's reservation attached until the parent
+// explicitly releases it after constructing its own output.
+
+func (it *validatingTableIterator) nextOwned(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, true, false)
+}
+
+func (it *validatingTableIterator) next(context *EvaluationContext, owned, deferEOF bool) (Value, bool, error) {
+	// Public Next transfers the normalized row and its retained charge to
+	// the caller. That charge is no longer iterator-owned: a later Next or
+	// Close must not refund memory that has already escaped this boundary.
+	// returnedRowReservation remains reserved for legacy diagnostics only.
+	if it.publishedRowReservation != nil {
+		return Value{}, false, fmt.Errorf("previous owned table row reservation was not released")
+	}
 	if context == nil {
 		context = NewEvaluationContext()
 	}
 	if it.closed {
-		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, errors.Join(it.indexReleaseErr, it.pendingRowReleaseErr), &it.closedResultErr)
-		return Value{}, false, err
-	}
-	// Cancellation takes precedence over open iterator state.
-	if err := context.HostContext().Err(); err != nil {
+		closedContext := context
+		if it.closedResultIgnoresContext {
+			closedContext = nil
+		}
+		err, _ := tableIteratorClosedNextResult(closedContext, true, it.terminalErr, it.closeErr, it.pendingChildErr, errors.Join(it.indexReleaseErr, it.pendingRowReleaseErr), &it.closedResultErr)
+		// Closed Next replays the stable diagnostic snapshot, but that
+		// snapshot must retain its cleanup-only classification while this
+		// validator still owns a child or local reservation. Materialize uses
+		// the marker to distinguish a retryable EOF cleanup boundary from a
+		// terminal read error; without it, a nested deferred child is closed
+		// only once and its retry owner is stranded.
+		if err != nil && it.terminalErr == nil {
+			pending, stateErr := tableIteratorCleanupPendingSafely(it)
+			cleanupCause := errors.Join(it.closeErr, it.pendingChildErr, it.indexReleaseErr, it.pendingRowReleaseErr)
+			// A closed wrapper can retain an owned child solely to advance its
+			// deferred Close boundary. The child's cleanup probe may already be
+			// false (its leaf is closed), while pendingChildErr is still the
+			// authoritative handoff diagnostic. Retained ownership plus that
+			// diagnostic must remain cleanup-only; a detached child with only
+			// historical CloseError must not be reclassified.
+			retainedCleanupHandoff := it.inner != nil && errors.Is(err, ErrTableRetainedResourceCleanup)
+			if (pending && errors.Is(cleanupCause, ErrTableRetainedResourceCleanup)) || retainedCleanupHandoff || stateErr != nil {
+				return Value{}, false, joinCleanupOnlyError{err: errors.Join(err, stateErr)}
+			}
+		}
 		return Value{}, false, err
 	}
 	// A failed normalization may leave a partially charged staging token.
@@ -1296,37 +1344,140 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 		it.pendingRowReleaseErr = nil
 	}
 
-	// The cached schema snapshot and lookup index remain owned by the
-	// iterator across rows. Transfer them before any row normalization so
-	// both schema metadata and row-local allocations are charged to this
-	// call's EvaluationContext. This also covers normalized-row publication
-	// retries, where normalization itself is skipped.
-	if it.indexReservation != nil {
-		if err := it.indexReservation.Transfer(context); err != nil {
-			if isTransientEvaluationError(err) {
-				return Value{}, false, err
+	// The caller may be retrying a parent-held child row. In that case the
+	// child Join/validator is not entered again, so migrate this validator's
+	// schema/row tokens and the complete live child ownership chain together.
+	if err := context.HostContext().Err(); err == nil {
+		if err := transferTableIteratorRetainedReservations(it, context); err != nil {
+			if it.pendingRowNormalized && it.indexReservation != nil {
+				it.schemaReservationTransferRejected = true
 			}
-			return Value{}, false, it.finish(err)
+			return Value{}, false, fmt.Errorf("Table iterator retained reservation transfer: %w", err)
 		}
 	}
+	// Publicly returned rows have already detached their reservation and
+	// remain charged to the caller's context. This field is retained only for
+	// compatibility with older in-flight iterator states.
 
+	// Iterator-owned schema indexes and pending child reservations follow
+	// the active context during handoff. Already-published public row charges
+	// remain with the context that received those rows.
 	var row Value
 	if it.hasPendingRow {
 		row = it.pendingRow
 	} else {
 		if err := context.HostContext().Err(); err != nil {
-			// Cancellation belongs to this caller; the iterator remains reusable.
+			// Preserve the general iterator contract: caller cancellation is
+			// retryable. A Filter pipeline explicitly terminates when canceled
+			// before acquiring its first row; let the outer validator honor that
+			// policy instead of masking it with this preflight check.
+			if !it.hasPendingRow &&
+				!tableIteratorHasRetryableNextError(it.inner) &&
+				tableIteratorShouldCloseOnPreCanceledContext(it.inner) {
+				return Value{}, false, it.finish(err)
+			}
 			return Value{}, false, err
 		}
+		// The child iterator owns completion of its callbacks and lazy fields.
+		// Deferring cancellation around its entire Next call would also commit
+		// unrelated nested thunks (for example, an Expand payload) when one of
+		// them cancels the host. Retain only a row that the child actually
+		// publishes; if it returns a transient error, retry its own state.
 		var ok bool
 		var err error
-		row, ok, err = invokeTableIteratorNext(it.inner, context)
-		if err != nil || !ok {
-			if err != nil && isTransientEvaluationError(err) {
+		if deferEOF {
+			row, ok, err = invokeTableIteratorNextDeferredEOF(it.inner, context)
+		} else if owned {
+			row, ok, err = invokeTableIteratorNextOwned(it.inner, context)
+		} else {
+			row, ok, err = invokeTableIteratorNext(it.inner, context)
+		}
+		if err != nil {
+			var cleanupOnlyErr joinCleanupOnlyError
+			if errors.As(err, &cleanupOnlyErr) {
+				it.deferChildCloseAfterAttempt(err)
+				if it.skipChildCloseOnce {
+					// The child already attempted Close during this Next demand.
+					// Do not retry it while propagating the same cleanup-only
+					// result through another validating boundary. A later Next
+					// or explicit Close is the distinct retry attempt.
+					it.closeAttemptedFromNext = true
+				}
+			}
+			if errors.As(err, &cleanupOnlyErr) {
+				// A nested validator publishes a cleanup-only EOF handoff
+				// together with ownership of the next child cleanup boundary.
+				// The parent validator is the next owner in that chain, so it
+				// must advance the nested retry even when the diagnostic is the
+				// synthetic nil-but-pending marker. Non-validator leaves keep
+				// their marker for the caller's explicit Close boundary.
+				if nested, ok := it.inner.(*validatingTableIterator); ok &&
+					nested.pendingChildErr != nil && !isOnlyTableIteratorDeferredCleanupError(nested.pendingChildErr) {
+					if retryErr := retryTableIteratorEOFCleanup(nested, err); retryErr == nil {
+						// The bounded retry owns and completes the nested
+						// validator's entire child chain. The nested validator
+						// is now a closed, cleanup-free wrapper; detach it here
+						// rather than letting finish(nil) issue another Close
+						// against the already-settled handoff and replay its
+						// attempt-local synthetic marker.
+						if pending, stateErr := tableIteratorCleanupPendingSafely(nested); stateErr == nil && !pending {
+							it.inner = nil
+							it.pendingChildErr = nil
+							it.skipChildCloseOnce = false
+							clearTableIteratorCloseAttemptedFromNext(nested)
+							return Value{}, false, it.finish(nil)
+						}
+					} else {
+						err = retryErr
+					}
+				}
+				it.deferChildCloseAfterAttempt(err)
+			}
+			if errors.As(err, &cleanupOnlyErr) || isTransientEvaluationError(err) || tableIteratorHasRetryableNextError(it.inner) {
+				// A retry may use a different evaluation context. Drop this
+				// wrapper's schema index as well as nested transient caches;
+				// the pending child state remains owned by its iterator.
+				if cacheErr := it.releaseTransientCaches(); cacheErr != nil {
+					return Value{}, false, errors.Join(err, cacheErr)
+				}
 				return Value{}, false, err
 			}
-			if err != nil {
-				return Value{}, false, it.finish(err)
+			return Value{}, false, it.finish(err)
+		}
+		// A previous child Next may have surfaced an attempt-local EOF
+		// cleanup failure. The wrapper deliberately deferred its own Close
+		// once so the child could retry on a later demand. If this successful
+		// demand completed that child Close attempt, discard the stale marker
+		// before EOF finalization (or publishing a resumed row); otherwise the
+		// old diagnostic is replayed even though the cleanup owner is gone.
+		if it.skipChildCloseOnce && !deferEOF {
+			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+			if stateErr != nil {
+				return Value{}, false, joinCleanupOnlyError{err: errors.Join(it.pendingChildErr, stateErr)}
+			}
+			if pending && !ok {
+				// The child reached durable EOF, but some leaf iterators do not
+				// retry Close from Next itself. Complete the deferred Close attempt
+				// here rather than skipping it again in finish(nil); otherwise
+				// nested validators can retain a stale pendingChildErr forever.
+				attemptErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+				if attemptErr != nil {
+					it.pendingChildErr = attemptErr
+					return Value{}, false, joinCleanupOnlyError{err: attemptErr}
+				}
+			}
+			// A successful retry detaches the child. A completed Close diagnostic
+			// is cached in closeErr and will be returned by finish(nil) below.
+			if it.inner == nil || !pending {
+				it.skipChildCloseOnce = false
+				it.pendingChildErr = nil
+			}
+		}
+		if !ok {
+			if deferEOF {
+				// The parent Equality state owns this durable EOF checkpoint.
+				// It will Close both siblings together after both EOF probes.
+				return Value{}, false, nil
 			}
 			return Value{}, false, it.finish(nil)
 		}
@@ -1337,6 +1488,9 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 	// An upstream iterator may acquire a row and cancel the consumer before
 	// returning it. Retain the row, but do not publish it to the canceled turn.
 	if err := context.HostContext().Err(); err != nil {
+		if cacheErr := it.releaseTransientCaches(); cacheErr != nil {
+			return Value{}, false, errors.Join(err, cacheErr)
+		}
 		return Value{}, false, err
 	}
 
@@ -1345,28 +1499,45 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 	// cancellation. In either case the pending row remains available for retry,
 	// and this evaluation has not published or charged that outer row.
 	publishedRow := row
-	if it.normalizeRows && !it.pendingRowNormalized {
-		if it.columnIndexes == nil {
-			reservation := newRetainedByteReservation(context)
-			if err := reservation.ReserveSchema(int64(len(it.columns)), "Table iterator schema lookup"); err != nil {
-				return Value{}, false, err
+	// A transient child error can invalidate this validator's schema cache
+	// after the child has already completed and retained a normalized row.
+	// Rebuild the iterator-local index before publishing that pending row too;
+	// otherwise the row charge transfers to the retry context but the cache
+	// silently disappears from the iterator's lifetime accounting.
+	if it.normalizeRows && it.columnIndexes == nil {
+		reservation := newRetainedByteReservation(context)
+		if err := reservation.ReserveSchema(int64(len(it.columns)), "Table iterator schema lookup"); err != nil {
+			// A nested source validator may already own a schema cache from
+			// an earlier successful row. If this layer cannot admit its own
+			// index, release that nested transient cache so a fresh-context
+			// retry does not inherit an otherwise unreachable charge.
+			if cacheErr := it.releaseTransientCaches(); cacheErr != nil {
+				return Value{}, false, errors.Join(err, cacheErr)
 			}
-			// Attach ownership before building the index so even an invalid
-			// defensive schema follows the same retryable Close cleanup path.
-			it.indexReservation = reservation
-			indexes := make(map[string]int, len(it.columns))
-			for index, column := range it.columns {
-				if column.Name == "" {
-					return Value{}, false, it.finish(fmt.Errorf("table column name must not be empty"))
-				}
-				if _, exists := indexes[column.Name]; exists {
-					return Value{}, false, it.finish(fmt.Errorf("duplicate table column %q", column.Name))
-				}
-				indexes[column.Name] = index
-			}
-			it.columnIndexes = indexes
+			return Value{}, false, err
 		}
+		// Attach ownership before building the index so even an invalid
+		// defensive schema follows the same retryable Close cleanup path.
+		it.indexReservation = reservation
+		indexes := make(map[string]int, len(it.columns))
+		for index, column := range it.columns {
+			if column.Name == "" {
+				return Value{}, false, it.finish(fmt.Errorf("table column name must not be empty"))
+			}
+			if _, exists := indexes[column.Name]; exists {
+				return Value{}, false, it.finish(fmt.Errorf("duplicate table column %q", column.Name))
+			}
+			indexes[column.Name] = index
+		}
+		it.columnIndexes = indexes
+	}
+	if it.normalizeRows && !it.pendingRowNormalized {
 		rowReservation := newRetainedByteReservation(context)
+		// Normalization may force lazy source fields. It is not a callback
+		// commit boundary: if one of those fields cancels its evaluator, its
+		// thunk must remain retryable. The child iterator owns completion of
+		// any stateful transform callback; this wrapper only commits the fully
+		// normalized row and its reservation after normalization succeeds.
 		normalized, err := normalizeTableRowWithIndexes(it.columns, it.columnIndexes, row, it.index, context, rowReservation)
 		if err != nil {
 			if releaseErr := rowReservation.Release(); releaseErr != nil {
@@ -1376,6 +1547,13 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 			}
 			wrapped := fmt.Errorf("table row %d: %w", it.index, err)
 			if isTransientEvaluationError(err) {
+				// The row remains raw, but this validator's schema index was
+				// already admitted and used to resolve the sparse fields. Keep
+				// that reusable cache with the pending row across a fresh-context
+				// retry; only nested source caches are transient at this boundary.
+				if cacheErr := releaseTableIteratorTransientCaches(it.inner); cacheErr != nil {
+					return Value{}, false, errors.Join(wrapped, cacheErr)
+				}
 				return Value{}, false, wrapped
 			}
 			return Value{}, false, it.finish(wrapped)
@@ -1415,26 +1593,465 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 	// Publication is committed. The returned row now owns its retained charge
 	// in the publishing context, so the iterator relinquishes the token.
 	if it.pendingRowReservation != nil {
-		it.pendingRowReservation.Detach()
+		if owned {
+			// A parent owns this row only until it consumes or replaces the
+			// checkpoint. Keep the token attached so that parent can refund it.
+			it.publishedRowReservation = it.pendingRowReservation
+		} else {
+			// A public Next publishes the immutable row to the caller. Its
+			// normalized-byte charge now belongs to the caller's evaluation
+			// context, not to this cursor; relinquish the token without
+			// refunding the charge so Close/next-Next cannot reclaim it.
+			it.pendingRowReservation.Detach()
+		}
 		it.pendingRowReservation = nil
 	}
 	it.index++
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.pendingRowNormalized = false
+	it.schemaReservationTransferRejected = false
 	return publishedRow, true, nil
 }
 
+// tableIteratorCloseAttempted reports whether Next already terminalized this
+// validating wrapper and attempted child cleanup. A parent must not immediately
+// issue a second Close after receiving that terminal Next error; the retained
+// child remains owned and can be retried on a later demand.
+
+func (it *validatingTableIterator) tableIteratorCloseAttempted() bool {
+	// Table iteration may layer validating wrappers. An inner wrapper can
+	// already have attempted EOF cleanup while the outer wrapper is still
+	// propagating that result; expose both an in-flight Close attempt and its
+	// one-shot deferred boundary so the parent can own the next retry.
+	return it != nil && (it.closeAttemptedFromNext || it.skipChildCloseOnce || hasTableIteratorCloseAttempted(it.inner))
+}
+
+// tableIteratorCloseAttemptState reports whether an owned iterator chain
+// exposes authoritative Close-attempt provenance. A missing marker is
+// unknown, not equivalent to an explicit report that no Close was attempted.
+
+func tableIteratorCloseAttemptState(iterator TableRowIterator) (attempted bool, known bool) {
+	if iterator == nil {
+		return false, true
+	}
+	switch it := iterator.(type) {
+	case *validatingTableIterator:
+		if it.closeAttemptedFromNext || it.skipChildCloseOnce {
+			return true, true
+		}
+		return tableIteratorCloseAttemptState(it.inner)
+	case *filterThenProjectDistinctTableIterator:
+		if it.skipChildCloseOnce {
+			return true, true
+		}
+		return tableIteratorCloseAttemptState(it.inner)
+	case *filterProjectDistinctTableIterator:
+		if it.skipChildCloseOnce {
+			return true, true
+		}
+		return tableIteratorCloseAttemptState(it.inner)
+	case *projectDistinctTableIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *distinctTableIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *localGroupStreamingIterator:
+		if it.closeAttemptedFromNext {
+			return true, true
+		}
+		return tableIteratorCloseAttemptState(it.inner)
+	case *conditionTableIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *tableViewIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *renameTableRowsIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *demoteHeadersIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *windowTableIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *filterTableIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *transformTableIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *projectFilterTableIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *filterProjectTableIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *fusedFilterTableIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *lastNTableIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *deferredTableIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *transformColumnsTableIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *expandListColumnIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *expandTableColumnIterator:
+		a, ak := tableIteratorCloseAttemptState(it.outer)
+		b, bk := tableIteratorCloseAttemptState(it.nested)
+		return a || b, ak && bk
+	case *groupLazyIterator:
+		a, ak := tableIteratorCloseAttemptState(it.sourceIterator)
+		b, bk := tableIteratorCloseAttemptState(it.inner)
+		return it.closeAttemptedFromNext || a || b, ak && bk
+	}
+	if owner, ok := iterator.(interface{ tableIteratorCloseAttempted() bool }); ok {
+		return owner.tableIteratorCloseAttempted(), true
+	}
+	return false, false
+}
+
+func hasTableIteratorCloseAttempted(iterator TableRowIterator) bool {
+	if iterator == nil {
+		return false
+	}
+	// Operator wrappers can sit between two validating wrappers. Walk the
+	// same owned-child chain used by terminal-error inspection so an inner
+	// validating iterator's EOF Close attempt is not hidden by an adapter.
+	switch it := iterator.(type) {
+	case *validatingTableIterator:
+		return it.closeAttemptedFromNext || it.skipChildCloseOnce || hasTableIteratorCloseAttempted(it.inner)
+	case *conditionTableIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *tableViewIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *renameTableRowsIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *demoteHeadersIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *windowTableIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *filterTableIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *transformTableIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *projectFilterTableIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *filterProjectTableIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *fusedFilterTableIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *lastNTableIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *deferredTableIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *transformColumnsTableIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *expandListColumnIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *expandTableColumnIterator:
+		return hasTableIteratorCloseAttempted(it.outer) || hasTableIteratorCloseAttempted(it.nested)
+	case *groupLazyIterator:
+		return it.closeAttemptedFromNext || hasTableIteratorCloseAttempted(it.sourceIterator) || hasTableIteratorCloseAttempted(it.inner)
+	case *localGroupStreamingIterator:
+		return it.closeAttemptedFromNext || hasTableIteratorCloseAttempted(it.inner)
+	case *filterThenProjectDistinctTableIterator:
+		return it.skipChildCloseOnce || hasTableIteratorCloseAttempted(it.inner)
+	case *filterProjectDistinctTableIterator:
+		return it.skipChildCloseOnce || hasTableIteratorCloseAttempted(it.inner)
+	case *projectDistinctTableIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *distinctTableIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	}
+	owner, ok := iterator.(interface{ tableIteratorCloseAttempted() bool })
+	return ok && owner.tableIteratorCloseAttempted()
+}
+
+// clearTableIteratorCloseAttemptedFromNext advances an owned iterator chain
+// to its next explicit cleanup boundary. Semantic owners retain their marker
+// through the first caller Close after terminal Next, then clear it when an
+// ancestor begins the following explicit retry so the actual child cleanup
+// is reached exactly once.
+
+func clearTableIteratorCloseAttemptedFromNext(iterator TableRowIterator) {
+	if iterator == nil { return }
+	switch it := iterator.(type) {
+	case *validatingTableIterator:
+		it.closeAttemptedFromNext = false
+		// An explicit retry at an ancestor starts a new cleanup attempt for
+		// the entire owned chain. Descendant validators must not each consume
+		// their own stale Next-close deferral; the nearest semantic owner
+		// (for example LocalGroup) retains its own retry boundary.
+		it.skipChildCloseOnce = false
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *conditionTableIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *tableViewIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *renameTableRowsIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *demoteHeadersIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *windowTableIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *filterTableIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *transformTableIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *projectFilterTableIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *filterProjectTableIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *fusedFilterTableIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *lastNTableIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *deferredTableIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *transformColumnsTableIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *expandListColumnIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *expandTableColumnIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.outer)
+		clearTableIteratorCloseAttemptedFromNext(it.nested)
+	case *groupLazyIterator:
+		it.closeAttemptedFromNext = false
+		clearTableIteratorCloseAttemptedFromNext(it.sourceIterator)
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *localGroupStreamingIterator:
+		// Preserve LocalGroup's own Next-close marker through the first
+		// caller-driven Close. LocalGroup consumes that boundary without
+		// invoking its source a second time. Its marker is cleared by that
+		// Close; the following ancestor retry can then clear descendant
+		// provenance and reach the retained source owner.
+		// Do not clear descendant state while the LocalGroup boundary is
+		// still armed: doing so would turn the first caller Close into a
+		// duplicate source Close attempt.
+		if !it.closeAttemptedFromNext {
+			clearTableIteratorCloseAttemptedFromNext(it.inner)
+		}
+	case *filterThenProjectDistinctTableIterator:
+		// An ancestor has advanced to a new explicit Close boundary. Clear
+		// this fused owner's stale one-shot handoff as well as descendant
+		// provenance so this Close can reach the retained child.
+		it.skipChildCloseOnce = false
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *filterProjectDistinctTableIterator:
+		it.skipChildCloseOnce = false
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *projectDistinctTableIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *distinctTableIterator:
+		it.skipChildCloseOnce = false
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *streamJoinIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.left)
+	default:
+		if owner, ok := iterator.(interface{ tableIteratorClearCloseAttemptedFromNext() }); ok {
+			owner.tableIteratorClearCloseAttemptedFromNext()
+		}
+	}
+}
+
+// tableIteratorStableTerminalError returns the original terminal Next error,
+// preferring the innermost validating wrapper so attempt-local Close failures
+// do not become part of the stable source-read diagnostic.
+
+func (it *validatingTableIterator) tableIteratorStableTerminalError() error {
+	if it == nil {
+		return nil
+	}
+	if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+		return childErr
+	}
+	return it.terminalErr
+}
+
+func tableIteratorStableTerminalError(iterator TableRowIterator) error {
+	if iterator == nil {
+		return nil
+	}
+	// Walk known operator wrappers instead of stopping at the first wrapper
+	// that lacks the optional diagnostic method. A wrapper may have cached a
+	// joined Next+Close result in terminalErr; remove its separately retained
+	// closeErr before returning the stable source/read cause to stats.
+	switch it := iterator.(type) {
+	case *validatingTableIterator:
+		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+			return childErr
+		}
+		// A terminal Next result may already include a child Close failure
+		// that was retained as pendingChildErr rather than promoted to closeErr.
+		// Exclude both attempt-local cleanup fields for concurrent waiters.
+		stable := removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
+		return removeTableIteratorCloseCause(stable, it.pendingChildErr)
+	case *conditionTableIterator:
+		return tableIteratorStableTerminalError(it.inner)
+	case *tableViewIterator:
+		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+			return childErr
+		}
+		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
+	case *windowTableIterator:
+		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+			return childErr
+		}
+		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
+	case *filterTableIterator:
+		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+			return childErr
+		}
+		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
+	case *transformTableIterator:
+		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+			return childErr
+		}
+		// finish snapshots the stable child terminal cause before Close
+		// detaches the child. Do not subtract closeErr here: the cached close
+		// aggregate can itself contain the same terminal cause when cleanup
+		// completed through a plain close helper.
+		return it.terminalErr
+	case *transformColumnsTableIterator:
+		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+			return childErr
+		}
+		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
+	case *projectFilterTableIterator:
+		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+			return childErr
+		}
+		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
+	case *filterProjectTableIterator:
+		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+			return childErr
+		}
+		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
+	case *fusedFilterTableIterator:
+		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+			return childErr
+		}
+		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
+	case *filterThenProjectDistinctTableIterator:
+		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+			return childErr
+		}
+		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
+	case *filterProjectDistinctTableIterator:
+		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+			return childErr
+		}
+		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
+	case *distinctTableIterator:
+		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+			return childErr
+		}
+		// finish snapshots the stable child terminal cause before Close
+		// detaches the child. Do not subtract closeErr here: the cached close
+		// aggregate can itself contain the same terminal cause when cleanup
+		// completed through a plain close helper.
+		return it.terminalErr
+	case *streamJoinIterator:
+		if childErr := tableIteratorStableTerminalError(it.left); childErr != nil {
+			return childErr
+		}
+		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
+	case *lastNTableIterator:
+		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+			return childErr
+		}
+		// finish snapshots the stable child terminal cause before Close
+		// detaches the child. Do not subtract closeErr here: the cached close
+		// aggregate can itself contain the same terminal cause when cleanup
+		// completed through a plain close helper.
+		return it.terminalErr
+	case *groupLazyIterator:
+		if childErr := tableIteratorStableTerminalError(it.sourceIterator); childErr != nil {
+			return childErr
+		}
+		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+			return childErr
+		}
+		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
+	case *localGroupStreamingIterator:
+		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+			return childErr
+		}
+		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
+	}
+	owner, ok := iterator.(interface{ tableIteratorStableTerminalError() error })
+	if !ok {
+		return nil
+	}
+	return owner.tableIteratorStableTerminalError()
+}
+
 func (it *validatingTableIterator) tableIteratorCleanupPending() bool {
-	// A parent wrapper owns this iterator until both its child and every local
-	// reservation have been released. Close may successfully close the child
-	// while a local reservation release fails; reporting only inner != nil
-	// would let the parent detach this iterator and lose the retry owner.
-	return it.inner != nil || it.indexReservation != nil || it.pendingRowReservation != nil
+	// A retained child reference is an ownership relationship, not proof of
+	// outstanding cleanup. Forward the child's actual state and include only
+	// reservations/checkpoints that this validator must still release.
+	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
+	return childPending || childStateErr != nil || it.indexReservation != nil || it.pendingRowReservation != nil || it.publishedRowReservation != nil || it.returnedRowReservation != nil
+}
+
+func (it *validatingTableIterator) releasePublishedRowReservation() error {
+	if it == nil {
+		return nil
+	}
+	if it.publishedRowReservation != nil {
+		if err := it.publishedRowReservation.Release(); err != nil {
+			return err
+		}
+		it.publishedRowReservation = nil
+	}
+	// A parent consuming this row has finished with the child iterator's
+	// transient schema lookup cache as well as its row reservation. Drop the
+	// cache along the owned-row chain so composed operators do not accumulate
+	// one iterator-local index per expansion layer in the caller's context.
+	// The next row rebuilds the index under its own active context.
+	if it.indexReservation != nil {
+		if err := it.indexReservation.Release(); err != nil {
+			return fmt.Errorf("Table iterator schema index published-row release: %w", err)
+		}
+		it.indexReservation = nil
+	}
+	it.columnIndexes = nil
+	// Table pipelines may contain multiple validating/projection wrappers.
+	// Release the complete owned source-row chain, not only the outer token.
+	return releaseOwnedTableIteratorRow(it.inner)
+}
+
+func (it *validatingTableIterator) releaseTransientCaches() error {
+	if it == nil {
+		return nil
+	}
+	// A normalized pending row and its schema index form one retained
+	// checkpoint, so keep that index with the row across retry. A raw pending
+	// row has not consumed the index yet: its parent may be unable to admit the
+	// normalization working set, and the index must be refunded to the failed
+	// context so the retry can rebuild it under the new context.
+	if (!it.hasPendingRow || !it.pendingRowNormalized) && it.indexReservation != nil {
+		if err := it.indexReservation.Release(); err != nil {
+			return fmt.Errorf("Table iterator schema index transient release: %w", err)
+		}
+		it.indexReservation = nil
+		it.columnIndexes = nil
+	}
+	return releaseTableIteratorTransientCaches(it.inner)
 }
 
 func (it *validatingTableIterator) Close() error {
+	wasNextClose := it.closeAttemptedFromNext
+	it.closeAttemptedFromNext = false
+	// The first caller-driven Close after terminal Next consumes this
+	// validator's own skip boundary below without entering the child. Keep
+	// descendant provenance intact so a semantic owner such as fused Distinct
+	// retains its one-shot boundary for the following caller Close.
+	if !wasNextClose && !it.skipChildCloseOnce && (it.terminalErr != nil || it.pendingChildErr != nil) {
+		// A later explicit Close is a fresh retry boundary. Clear descendant
+		// Next-close provenance so the retained cleanup owner is reached now.
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	}
+	// Explicit Close is a fresh cleanup attempt. A previous snapshot may contain
+	// an attempt-local child failure that this call is about to repair.
+	it.closedResultErr = nil
 	if !it.closed {
+		_, it.closedResultIgnoresContext = it.inner.(interface {
+			tableIteratorClosedResultIgnoresContext()
+		})
 		it.closed = true
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
@@ -1443,11 +2060,24 @@ func (it *validatingTableIterator) Close() error {
 		it.columnIndexes = nil
 	}
 	it.pendingRowReleaseErr = nil
+	if err := it.releasePublishedRowReservation(); err != nil {
+		it.pendingRowReleaseErr = fmt.Errorf("Table iterator published row release: %w", err)
+	}
 	if it.pendingRowReservation != nil {
 		if err := it.pendingRowReservation.Release(); err != nil {
-			it.pendingRowReleaseErr = fmt.Errorf("Table iterator pending row release: %w", err)
+			it.pendingRowReleaseErr = errors.Join(it.pendingRowReleaseErr, fmt.Errorf("Table iterator pending row release: %w", err))
 		} else {
 			it.pendingRowReservation = nil
+		}
+	}
+	// Compatibility cleanup for any legacy in-flight state that still uses
+	// returnedRowReservation. Newly published public rows detach their charge
+	// at the publication boundary and are never stored in this field.
+	if it.returnedRowReservation != nil {
+		if err := it.returnedRowReservation.Release(); err != nil {
+			it.pendingRowReleaseErr = errors.Join(it.pendingRowReleaseErr, fmt.Errorf("Table iterator returned row release: %w", err))
+		} else {
+			it.returnedRowReservation = nil
 		}
 	}
 	it.indexReleaseErr = nil
@@ -1458,7 +2088,30 @@ func (it *validatingTableIterator) Close() error {
 			it.indexReservation = nil
 		}
 	}
-	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	if it.skipChildCloseOnce {
+		it.skipChildCloseOnce = false
+	} else {
+		// Capture cleanup-only diagnostics from nested operator wrappers
+		// before a completed child is detached. The validating iterator is
+		// commonly the public root, so using the plain close helper here
+		// would otherwise discard Window/Filter/Project source CloseError.
+		it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
+	}
+	// A deferred Next-triggered cleanup marker is attempt-local. Once the
+	// child has relinquished its ownership chain, any completed Close
+	// diagnostic is already retained in closeErr/terminalErr; keeping the
+	// marker would replay a stale cleanup-only error after a successful retry.
+	if it.inner == nil {
+		it.pendingChildErr = nil
+		// A synthetic nil-but-pending marker belongs to the failed attempt,
+		// not to completed Close history. Once the child is detached by a
+		// successful retry, remove any copy that an earlier owner boundary
+		// may have cached alongside the child diagnostic.
+		var deferred tableIteratorDeferredCleanupError
+		if errors.As(it.closeErr, &deferred) {
+			it.closeErr = removeTableIteratorCloseCause(it.closeErr, deferred)
+		}
+	}
 	aggregate := aggregateTableIteratorClosedResult(
 		it.terminalErr,
 		it.closeErr,
@@ -1472,10 +2125,16 @@ type filterTableIterator struct {
 	inner           TableRowIterator
 	predicate       Value
 	index           int
+	pendingCallbackArgumentCharged bool
+	pendingCallbackContext *EvaluationContext
+	pendingCallbackArgumentReservation *retainedByteReservation
+	callbackArgumentReservations []*retainedByteReservation
 	pendingRow      Value
 	hasPendingRow   bool
 	pendingKeep     bool
 	hasPendingKeep  bool
+	pendingSourceRowOwned bool
+	publishedRowOwned bool
 	closeErr        error
 	terminalErr     error
 	pendingChildErr error
@@ -1483,7 +2142,22 @@ type filterTableIterator struct {
 	closed          bool
 }
 
+func (it *filterTableIterator) tableIteratorHasPendingOutput() bool {
+	if it == nil || it.closed || it.inner == nil {
+		return false
+	}
+	return tableIteratorHasPendingOutput(it.inner)
+}
+
 func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, false)
+}
+
+func (it *filterTableIterator) nextOwned(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, true)
+}
+
+func (it *filterTableIterator) next(context *EvaluationContext, ownSource bool) (Value, bool, error) {
 	if context == nil {
 		context = NewEvaluationContext()
 	}
@@ -1492,32 +2166,88 @@ func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, er
 		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, nil, &it.closedResultErr)
 		return Value{}, false, err
 	}
+	if err := transferTableIteratorCallbackReservations(it.callbackArgumentReservations, context); err != nil {
+		return Value{}, false, err
+	}
+	if it.pendingCallbackArgumentReservation != nil {
+		if err := it.pendingCallbackArgumentReservation.Transfer(context); err != nil {
+			return Value{}, false, err
+		}
+		it.pendingCallbackContext = context
+	}
 	if err := context.HostContext().Err(); err != nil {
+		// Before the filter has acquired any row or entered a callback, there
+		// is no resumable work to preserve. Terminate this unopened pipeline
+		// attempt and release its already-open child chain. Once a row or
+		// predicate result is pending, cancellation remains retryable below.
+		if !it.hasPendingRow && !it.hasPendingKeep && !it.pendingCallbackArgumentCharged {
+			return Value{}, false, it.finish(err)
+		}
 		return Value{}, false, err
 	}
 
 	for {
+		// Admit the callback tuple before asking the source for another row.
+		// If this fails, no source schema/row budget has been consumed yet.
+		if !it.hasPendingKeep && !it.pendingCallbackArgumentCharged {
+			reservation := newRetainedByteReservation(context)
+			if err := reservation.Reserve(int64(unsafe.Sizeof(Value{}))); err != nil {
+				return Value{}, false, fmt.Errorf("Table.SelectRows predicate arguments: %w", err)
+			}
+			it.pendingCallbackArgumentReservation = reservation
+			it.pendingCallbackArgumentCharged = true
+			it.pendingCallbackContext = context
+		}
 		if !it.hasPendingRow {
-			row, ok, err := invokeTableIteratorNext(it.inner, context)
+			var row Value
+			var ok bool
+			var err error
+			if ownSource {
+				row, ok, err = invokeTableIteratorNextOwned(it.inner, context)
+			} else {
+				row, ok, err = invokeTableIteratorNext(it.inner, context)
+			}
 			if err != nil {
-				if isTransientEvaluationError(err) {
+				if refundErr := it.releasePendingCallbackArgument(); refundErr != nil {
+					err = errors.Join(err, refundErr)
+				}
+				var cleanupOnlyErr joinCleanupOnlyError
+				if errors.As(err, &cleanupOnlyErr) || isTransientEvaluationError(err) {
 					return Value{}, false, err
 				}
 				return Value{}, false, it.finish(err)
 			}
 			if !ok {
+				if err := it.releasePendingCallbackArgument(); err != nil {
+					return Value{}, false, it.finish(err)
+				}
 				return Value{}, false, it.Close()
 			}
 			it.pendingRow = row
 			it.hasPendingRow = true
+			_, it.pendingSourceRowOwned = it.inner.(ownedTableIterator)
+			if !ownSource {
+				it.pendingSourceRowOwned = false
+			}
 		}
-		// The source may cancel the consumer while producing a row. Retain the
-		// row, but do not invoke user predicates under an already-canceled context.
+		// The source may cancel the consumer while producing a row. No user
+		// callback has started, so refund the pre-admitted tuple and retry later.
 		if err := context.HostContext().Err(); err != nil {
+			if refundErr := it.releasePendingCallbackArgument(); refundErr != nil {
+				return Value{}, false, errors.Join(err, refundErr)
+			}
 			return Value{}, false, err
 		}
 		if !it.hasPendingKeep {
-			result, err := invokeTableIteratorCallback(it.predicate, it.pendingRow, context, "Table.SelectRows predicate")
+			result, entered, err := invokeTableIteratorCallbackWithEntryPrecharged(it.predicate, it.pendingRow, context, "Table.SelectRows predicate")
+			if entered {
+				it.callbackArgumentReservations = append(it.callbackArgumentReservations, it.pendingCallbackArgumentReservation)
+				it.pendingCallbackArgumentReservation = nil
+				it.pendingCallbackArgumentCharged = false
+				it.pendingCallbackContext = nil
+			} else if refundErr := it.releasePendingCallbackArgument(); refundErr != nil {
+				err = errors.Join(err, refundErr)
+			}
 			if err != nil {
 				wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.index, err)
 				if isTransientEvaluationError(err) {
@@ -1537,6 +2267,17 @@ func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, er
 		}
 		keep := it.pendingKeep
 		row := it.pendingRow
+		if it.pendingSourceRowOwned {
+			if keep && ownSource {
+				it.publishedRowOwned = true
+				it.pendingSourceRowOwned = false
+			} else {
+				if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+					return Value{}, false, fmt.Errorf("Table.SelectRows source row release: %w", err)
+				}
+				it.pendingSourceRowOwned = false
+			}
+		}
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
 		it.pendingKeep = false
@@ -1548,12 +2289,54 @@ func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, er
 	}
 }
 
+func (it *filterTableIterator) releasePublishedRowReservation() error {
+	if !it.publishedRowOwned {
+		return nil
+	}
+	if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+		return err
+	}
+	it.publishedRowOwned = false
+	return nil
+}
+
+func (it *filterTableIterator) releasePendingCallbackArgument() error {
+	if !it.pendingCallbackArgumentCharged {
+		return nil
+	}
+	reservation := it.pendingCallbackArgumentReservation
+	if reservation == nil {
+		return fmt.Errorf("Table.SelectRows predicate arguments: missing pending reservation owner")
+	}
+	if err := reservation.Release(); err != nil {
+		return fmt.Errorf("Table.SelectRows predicate arguments: temporary callback tuple release failed: %w", err)
+	}
+	it.pendingCallbackArgumentReservation = nil
+	it.pendingCallbackArgumentCharged = false
+	it.pendingCallbackContext = nil
+	return nil
+}
+
 func (it *filterTableIterator) finish(err error) error {
-	it.terminalErr = err
+	// The child may already have combined its terminal read failure with an
+	// independent Close failure. Capture the stable read cause before Close
+	// detaches that child so Filter keeps terminalErr and closeErr separate.
+	it.terminalErr = tableIteratorStableTerminalError(it.inner)
+	if it.terminalErr == nil {
+		it.terminalErr = err
+	}
 	return it.Close()
 }
 
-func (it *filterTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil }
+func (it *filterTableIterator) tableIteratorCleanupPending() bool {
+	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
+	// Keep the child owner visible until Close has detached it; a leaf may
+	// report no internal cleanup state while still requiring its owner Close.
+	return childPending || childStateErr != nil ||
+		it.pendingSourceRowOwned || it.publishedRowOwned ||
+		it.pendingCallbackArgumentCharged || it.pendingCallbackArgumentReservation != nil ||
+		len(it.callbackArgumentReservations) > 0
+}
 
 func (it *filterTableIterator) Close() error {
 	if !it.closed {
@@ -1564,7 +2347,17 @@ func (it *filterTableIterator) Close() error {
 		it.hasPendingKeep = false
 		it.predicate = Value{}
 	}
-	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	releaseErr := it.releasePendingCallbackArgument()
+	callbackErr := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations)
+	releaseErr = errors.Join(releaseErr, callbackErr)
+	childErr := closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
+	// Both errors describe this Close attempt. A successful retry must clear
+	// the prior pending diagnostic rather than append nil to the old snapshot.
+	it.pendingChildErr = joinTableIteratorCloseErrors(releaseErr, childErr)
+	if it.inner == nil {
+		it.pendingSourceRowOwned = false
+		it.publishedRowOwned = false
+	}
 	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, nil)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
@@ -1579,11 +2372,15 @@ type fusedFilterTableIterator struct {
 	indexes    []int
 	stats      *TableExecutionStats
 	nodeIDs    map[string]string
+	callbackArgumentReservations []*retainedByteReservation
+	pendingCallbackArgumentReservation *retainedByteReservation
 
 	// A filter callback can fail transiently after the source iterator has
 	// advanced. Retain the row and the first predicate not yet committed.
 	pendingRow      Value
 	hasPendingRow   bool
+	pendingSourceRowOwned bool
+	publishedRowOwned bool
 	predicateCursor int
 	pendingKeep     bool
 	hasPendingKeep  bool
@@ -1593,6 +2390,14 @@ type fusedFilterTableIterator struct {
 	closedResultErr error
 	closed          bool
 }
+
+// tableRowsAlreadyNormalized marks Filter as a row-preserving adapter.
+// Its source is opened through Table.Iterate, which already validates and
+// normalizes each row; a second public validator would only rebuild the same
+// schema index after predicate execution and could consume budget after the
+// callback has been admitted.
+
+func (*fusedFilterTableIterator) tableRowsAlreadyNormalized() {}
 
 func (it *fusedFilterTableIterator) addOperator(name string, delta TableOperatorStats) {
 	if it.stats != nil {
@@ -1607,6 +2412,14 @@ func (it *fusedFilterTableIterator) addElapsed(name string, elapsed time.Duratio
 }
 
 func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, false)
+}
+
+func (it *fusedFilterTableIterator) nextOwned(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, true)
+}
+
+func (it *fusedFilterTableIterator) next(context *EvaluationContext, ownSource bool) (Value, bool, error) {
 	if context == nil {
 		context = NewEvaluationContext()
 	}
@@ -1615,7 +2428,23 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, nil, &it.closedResultErr)
 		return Value{}, false, err
 	}
+	if err := transferTableIteratorCallbackReservations(it.callbackArgumentReservations, context); err != nil {
+		return Value{}, false, err
+	}
+	if it.pendingCallbackArgumentReservation != nil {
+		if err := it.pendingCallbackArgumentReservation.Transfer(context); err != nil {
+			return Value{}, false, err
+		}
+	}
 	if err := context.HostContext().Err(); err != nil {
+		// Match the unfused Filter contract: cancellation before acquiring a
+		// source row is terminal for a fresh filter pipeline, so its opened
+		// upstream chain must be closed. Preserve any checkpoint already owned
+		// by the fused stage or a retryable child.
+		if !it.hasPendingRow && !it.hasPendingKeep &&
+			!tableIteratorHasRetryableNextError(it.inner) {
+			return Value{}, false, it.finish(err)
+		}
 		return Value{}, false, err
 	}
 
@@ -1625,19 +2454,47 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 		defer func() { stats.addOperatorElapsedAtNode("Filter", nodeIDs["Filter"], time.Since(started)) }()
 	}
 	for {
+		// Admit the first predicate's callback tuple before asking the source
+		// for a row. Source validators may reserve schema/index bytes while
+		// producing that row; a tuple-budget rejection must happen first so a
+		// failed admission consumes no upstream budget and invokes no callback.
+		if !it.hasPendingRow && it.pendingCallbackArgumentReservation == nil && len(it.predicates) > 0 {
+			reservation := newRetainedByteReservation(context)
+			if err := reservation.Reserve(int64(unsafe.Sizeof(Value{}))); err != nil {
+				return Value{}, false, fmt.Errorf("Table.SelectRows predicate arguments: %w", err)
+			}
+			it.pendingCallbackArgumentReservation = reservation
+		}
 		if !it.hasPendingRow {
-			row, ok, err := invokeTableIteratorNext(it.inner, context)
+			var row Value
+			var ok bool
+			var err error
+			if ownSource {
+				row, ok, err = invokeTableIteratorNextOwned(it.inner, context)
+			} else {
+				row, ok, err = invokeTableIteratorNext(it.inner, context)
+			}
 			if err != nil {
+				if releaseErr := it.releasePendingCallbackArgument(); releaseErr != nil {
+					err = errors.Join(err, releaseErr)
+				}
 				if isTransientEvaluationError(err) {
 					return Value{}, false, err
 				}
 				return Value{}, false, it.finish(err)
 			}
 			if !ok {
+				if err := it.releasePendingCallbackArgument(); err != nil {
+					return Value{}, false, it.finish(err)
+				}
 				return Value{}, false, it.Close()
 			}
 			it.pendingRow = row
 			it.hasPendingRow = true
+			_, it.pendingSourceRowOwned = it.inner.(ownedTableIterator)
+			if !ownSource {
+				it.pendingSourceRowOwned = false
+			}
 			it.predicateCursor = 0
 			if it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{RowsIn: 1})
@@ -1645,6 +2502,9 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 		}
 		// Preserve the acquired row across cancellation before predicate execution.
 		if err := context.HostContext().Err(); err != nil {
+			if releaseErr := it.releasePendingCallbackArgument(); releaseErr != nil {
+				return Value{}, false, errors.Join(err, releaseErr)
+			}
 			return Value{}, false, err
 		}
 		row := it.pendingRow
@@ -1653,11 +2513,26 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 			keep = it.pendingKeep
 		}
 		for i := it.predicateCursor; !it.hasPendingKeep && i < len(it.predicates); i++ {
-			result, entered, invokeErr := invokeTableIteratorCallbackWithEntry(it.predicates[i], row, context, "Table.SelectRows predicate")
+			if it.pendingCallbackArgumentReservation == nil {
+				reservation := newRetainedByteReservation(context)
+				if err := reservation.Reserve(int64(unsafe.Sizeof(Value{}))); err != nil {
+					return Value{}, false, fmt.Errorf("Table.SelectRows predicate arguments: %w", err)
+				}
+				it.pendingCallbackArgumentReservation = reservation
+			}
+			restoreCompletion := context.deferPostCancellationForCallback()
+			result, entered, invokeErr := invokeTableIteratorCallbackWithEntryPrecharged(it.predicates[i], row, context, "Table.SelectRows predicate")
+			if entered {
+				it.callbackArgumentReservations = append(it.callbackArgumentReservations, it.pendingCallbackArgumentReservation)
+				it.pendingCallbackArgumentReservation = nil
+			} else if releaseErr := it.releasePendingCallbackArgument(); releaseErr != nil {
+				invokeErr = errors.Join(invokeErr, releaseErr)
+			}
 			if entered && it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
 			}
 			if invokeErr != nil {
+				restoreCompletion()
 				wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr)
 				if isTransientEvaluationError(invokeErr) {
 					return Value{}, false, wrapped
@@ -1666,6 +2541,7 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 			}
 			value, valid := result.Logical()
 			if !valid {
+				restoreCompletion()
 				return Value{}, false, it.finish(fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.indexes[i], ErrTypeMismatch))
 			}
 			it.indexes[i]++
@@ -1678,6 +2554,7 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 				it.pendingKeep = true
 				it.hasPendingKeep = true
 			}
+			restoreCompletion()
 			if err := context.HostContext().Err(); err != nil {
 				return Value{}, false, err
 			}
@@ -1693,6 +2570,17 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 			return Value{}, false, err
 		}
 		keep = it.pendingKeep
+		if it.pendingSourceRowOwned {
+			if keep && ownSource {
+				it.publishedRowOwned = true
+				it.pendingSourceRowOwned = false
+			} else {
+				if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+					return Value{}, false, fmt.Errorf("Table.SelectRows source row release: %w", err)
+				}
+				it.pendingSourceRowOwned = false
+			}
+		}
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
 		it.predicateCursor = 0
@@ -1710,12 +2598,43 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 	}
 }
 
+func (it *fusedFilterTableIterator) releasePublishedRowReservation() error {
+	if !it.publishedRowOwned {
+		return nil
+	}
+	if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+		return err
+	}
+	it.publishedRowOwned = false
+	return nil
+}
+
 func (it *fusedFilterTableIterator) finish(err error) error {
-	it.terminalErr = err
+	it.terminalErr = tableIteratorStableTerminalError(it.inner)
+	if it.terminalErr == nil {
+		it.terminalErr = err
+	}
 	return it.Close()
 }
 
-func (it *fusedFilterTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil }
+func (it *fusedFilterTableIterator) releasePendingCallbackArgument() error {
+	if it.pendingCallbackArgumentReservation == nil {
+		return nil
+	}
+	if err := it.pendingCallbackArgumentReservation.Release(); err != nil {
+		return fmt.Errorf("Table.SelectRows predicate arguments: temporary callback tuple release failed: %w", err)
+	}
+	it.pendingCallbackArgumentReservation = nil
+	return nil
+}
+
+func (it *fusedFilterTableIterator) tableIteratorCleanupPending() bool {
+	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
+	// The wrapper owns the child reference until Close detaches it, even when
+	// the child's own probe says that it has no internal cleanup work.
+	return childPending || childStateErr != nil || it.pendingSourceRowOwned || it.publishedRowOwned ||
+		it.pendingCallbackArgumentReservation != nil || len(it.callbackArgumentReservations) > 0
+}
 
 func (it *fusedFilterTableIterator) Close() error {
 	if !it.closed {
@@ -1731,8 +2650,19 @@ func (it *fusedFilterTableIterator) Close() error {
 		it.stats = nil
 		it.nodeIDs = nil
 	}
-	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
-	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, nil)
+	it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
+	pendingCallbackErr := it.releasePendingCallbackArgument()
+	callbackErr := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations)
+	callbackErr = errors.Join(pendingCallbackErr, callbackErr)
+	if it.inner == nil {
+		// Closing the child also releases any row reservation still published
+		// through this wrapper, or any source row retained for a pending
+		// predicate decision. Do not leave stale ownership markers behind:
+		// cleanup-state probes must reflect resources that are still owned.
+		it.pendingSourceRowOwned = false
+		it.publishedRowOwned = false
+	}
+	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, errors.Join(it.pendingChildErr, callbackErr), nil)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
@@ -1747,9 +2677,12 @@ type projectFilterTableIterator struct {
 	indexes    []int
 	stats      *TableExecutionStats
 	nodeIDs    map[string]string
+	callbackArgumentReservations []*retainedByteReservation
 
 	pendingRow              Value
 	hasPendingRow           bool
+	pendingSourceRowOwned   bool
+	publishedRowOwned       bool
 	pendingProjected        Value
 	hasPendingProjected     bool
 	pendingProjectionFields []RecordField
@@ -1778,7 +2711,22 @@ func (it *projectFilterTableIterator) addElapsed(name string, elapsed time.Durat
 	}
 }
 
+func (it *projectFilterTableIterator) tableIteratorHasPendingOutput() bool {
+	if it == nil || it.closed || it.inner == nil {
+		return false
+	}
+	return tableIteratorHasPendingOutput(it.inner)
+}
+
 func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, false)
+}
+
+func (it *projectFilterTableIterator) nextOwned(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, true)
+}
+
+func (it *projectFilterTableIterator) next(context *EvaluationContext, ownSource bool) (Value, bool, error) {
 	if context == nil {
 		context = NewEvaluationContext()
 	}
@@ -1787,11 +2735,12 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, it.workingSetReleaseErr, &it.closedResultErr)
 		return Value{}, false, err
 	}
+	if err := transferTableIteratorCallbackReservations(it.callbackArgumentReservations, context); err != nil {
+		return Value{}, false, err
+	}
 	if err := context.HostContext().Err(); err != nil {
 		return Value{}, false, err
 	}
-	// A prior projection may have completed but failed to refund its temporary
-	// workspace. Retry the same owner before reading another source row.
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
 			cleanupErr := fmt.Errorf("%w: Table.SelectColumns working set cleanup retry: %w", ErrTableWorkingSetCleanup, err)
@@ -1816,9 +2765,10 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 	}
 	for {
 		if !it.hasPendingRow {
-			row, ok, err := invokeTableIteratorNext(it.inner, context)
+			row, ok, err := invokeTableIteratorNextOwned(it.inner, context)
 			if err != nil {
-				if isTransientEvaluationError(err) {
+				var cleanupOnlyErr joinCleanupOnlyError
+				if errors.As(err, &cleanupOnlyErr) || isTransientEvaluationError(err) {
 					return Value{}, false, err
 				}
 				return Value{}, false, it.fail(err)
@@ -1828,6 +2778,7 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 			}
 			it.pendingRow = row
 			it.hasPendingRow = true
+			_, it.pendingSourceRowOwned = it.inner.(ownedTableIterator)
 			it.hasPendingProjected = false
 			it.predicateCursor = 0
 			if it.stats != nil {
@@ -1879,11 +2830,13 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 			keep = it.pendingKeep
 		}
 		for i := it.predicateCursor; !it.hasPendingKeep && i < len(it.predicates); i++ {
-			result, entered, invokeErr := invokeTableIteratorCallbackWithEntry(it.predicates[i], projected, context, "Table.SelectRows projected predicate")
+			restoreCompletion := context.deferPostCancellationForCallback()
+			result, entered, invokeErr := invokeTableIteratorCallbackWithEntryOwned(it.predicates[i], projected, context, "Table.SelectRows projected predicate", &it.callbackArgumentReservations)
 			if entered && it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
 			}
 			if invokeErr != nil {
+				restoreCompletion()
 				wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr)
 				if isTransientEvaluationError(invokeErr) {
 					return Value{}, false, wrapped
@@ -1892,6 +2845,7 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 			}
 			value, valid := result.Logical()
 			if !valid {
+				restoreCompletion()
 				return Value{}, false, it.fail(fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.indexes[i], ErrTypeMismatch))
 			}
 			it.indexes[i]++
@@ -1904,6 +2858,7 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 				it.pendingKeep = true
 				it.hasPendingKeep = true
 			}
+			restoreCompletion()
 			if err := context.HostContext().Err(); err != nil {
 				return Value{}, false, err
 			}
@@ -1919,6 +2874,25 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 			return Value{}, false, err
 		}
 		keep = it.pendingKeep
+		// The predicate decision is committed; callback tuples are temporary
+		// working state and must not remain charged until iterator Close.
+		// Keep the pending row/decision intact if a refund needs retry.
+		if err := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations); err != nil {
+			return Value{}, false, fmt.Errorf("Table.SelectRows callback argument release: %w", err)
+		}
+		// Projection and predicates have finished consuming the source row.
+		// Refund its owned reservation before dropping the retryable decision;
+		// if refund fails, keep the row and decision intact for the next call.
+		if it.pendingSourceRowOwned {
+			if keep && ownSource {
+				it.publishedRowOwned = true
+			} else {
+				if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+					return Value{}, false, fmt.Errorf("Table.SelectRows projected source row release: %w", err)
+				}
+				it.pendingSourceRowOwned = false
+			}
+		}
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
 		it.pendingKeep = false
@@ -1945,8 +2919,21 @@ func (it *projectFilterTableIterator) fail(err error) error {
 	return it.Close()
 }
 
+func (it *projectFilterTableIterator) releasePublishedRowReservation() error {
+	if !it.publishedRowOwned {
+		return nil
+	}
+	if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+		return err
+	}
+	it.publishedRowOwned = false
+	it.pendingSourceRowOwned = false
+	return nil
+}
+
 func (it *projectFilterTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.workingSet != nil
+	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
+	return childPending || childStateErr != nil || it.workingSet != nil || it.pendingSourceRowOwned || it.publishedRowOwned || len(it.callbackArgumentReservations) > 0
 }
 
 func (it *projectFilterTableIterator) Close() error {
@@ -1973,11 +2960,18 @@ func (it *projectFilterTableIterator) Close() error {
 			it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, fmt.Errorf("%w: Table.SelectColumns working set close cleanup: %w", ErrTableWorkingSetCleanup, err))
 		} else {
 			it.workingSet = nil
+			// A successful refund resolves the local cleanup obligation. Do not
+			// keep replaying an attempt-local error after the reservation is gone.
 			it.workingSetReleaseErr = nil
 		}
 	}
-	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
-	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, it.workingSetReleaseErr)
+	it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
+	callbackErr := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations)
+	if it.inner == nil {
+		it.pendingSourceRowOwned = false
+		it.publishedRowOwned = false
+	}
+	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, errors.Join(it.pendingChildErr, callbackErr), it.workingSetReleaseErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
@@ -1992,11 +2986,14 @@ type filterProjectTableIterator struct {
 	outputNames []string
 	stats       *TableExecutionStats
 	nodeIDs     map[string]string
+	callbackArgumentReservations []*retainedByteReservation
 
 	// Retain the source row across transient predicate/projection failures.
 	// The source cursor has already advanced when Next returns such an error.
 	pendingRow              Value
 	hasPendingRow           bool
+	pendingSourceRowOwned   bool
+	publishedRowOwned       bool
 	pendingProjectionFields []RecordField
 	projectionCursor        int
 	predicateCursor         int
@@ -2023,13 +3020,31 @@ func (it *filterProjectTableIterator) addElapsed(name string, elapsed time.Durat
 	}
 }
 
+func (it *filterProjectTableIterator) tableIteratorHasPendingOutput() bool {
+	if it == nil || it.closed || it.inner == nil {
+		return false
+	}
+	return tableIteratorHasPendingOutput(it.inner)
+}
+
 func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, false)
+}
+
+func (it *filterProjectTableIterator) nextOwned(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, true)
+}
+
+func (it *filterProjectTableIterator) next(context *EvaluationContext, ownSource bool) (Value, bool, error) {
 	if context == nil {
 		context = NewEvaluationContext()
 	}
 	// Pending/closed diagnostics take precedence over caller cancellation.
 	if it.closed {
 		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, it.workingSetReleaseErr, &it.closedResultErr)
+		return Value{}, false, err
+	}
+	if err := transferTableIteratorCallbackReservations(it.callbackArgumentReservations, context); err != nil {
 		return Value{}, false, err
 	}
 	if err := context.HostContext().Err(); err != nil {
@@ -2059,9 +3074,10 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 	}
 	for {
 		if !it.hasPendingRow {
-			row, ok, err := invokeTableIteratorNext(it.inner, context)
+			row, ok, err := invokeTableIteratorNextOwned(it.inner, context)
 			if err != nil {
-				if isTransientEvaluationError(err) {
+				var cleanupOnlyErr joinCleanupOnlyError
+				if errors.As(err, &cleanupOnlyErr) || isTransientEvaluationError(err) {
 					return Value{}, false, err
 				}
 				return Value{}, false, it.finish(err)
@@ -2071,6 +3087,7 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 			}
 			it.pendingRow = row
 			it.hasPendingRow = true
+			_, it.pendingSourceRowOwned = it.inner.(ownedTableIterator)
 			it.predicateCursor = 0
 			if it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{RowsIn: 1})
@@ -2087,11 +3104,13 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 			keep = it.pendingKeep
 		}
 		for i := it.predicateCursor; !it.hasPendingKeep && i < len(it.predicates); i++ {
-			result, entered, invokeErr := invokeTableIteratorCallbackWithEntry(it.predicates[i], row, context, "Table.SelectRows predicate")
+			restoreCompletion := context.deferPostCancellationForCallback()
+			result, entered, invokeErr := invokeTableIteratorCallbackWithEntryOwned(it.predicates[i], row, context, "Table.SelectRows predicate", &it.callbackArgumentReservations)
 			if entered && it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
 			}
 			if invokeErr != nil {
+				restoreCompletion()
 				wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr)
 				if isTransientEvaluationError(invokeErr) {
 					return Value{}, false, wrapped
@@ -2100,6 +3119,7 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 			}
 			value, valid := result.Logical()
 			if !valid {
+				restoreCompletion()
 				return Value{}, false, it.finish(fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.indexes[i], ErrTypeMismatch))
 			}
 			it.indexes[i]++
@@ -2112,6 +3132,7 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 				it.pendingKeep = true
 				it.hasPendingKeep = true
 			}
+			restoreCompletion()
 			if err := context.HostContext().Err(); err != nil {
 				return Value{}, false, err
 			}
@@ -2128,8 +3149,19 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 		}
 		keep = it.pendingKeep
 		if !keep {
+			// A rejected row has no projection phase; once its predicate decision
+			// is committed, its callback tuple is no longer needed.
+			if err := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations); err != nil {
+				return Value{}, false, fmt.Errorf("Table.SelectRows callback argument release: %w", err)
+			}
 			if it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{RowsRejected: 1})
+			}
+			if it.pendingSourceRowOwned {
+				if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+					return Value{}, false, fmt.Errorf("Table.SelectRows source row release: %w", err)
+				}
+				it.pendingSourceRowOwned = false
 			}
 			it.pendingRow = Value{}
 			it.hasPendingRow = false
@@ -2168,6 +3200,23 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 			}
 			return Value{}, false, it.finish(projectionErr)
 		}
+		// Keep the callback tuple charged while projection is pending so a
+		// transient working-set failure can resume without under-accounting.
+		// Once projection succeeds, both predicate and projection have consumed
+		// the tuple and its temporary reservation can be refunded.
+		if err := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations); err != nil {
+			return Value{}, false, fmt.Errorf("Table.SelectRows callback argument release: %w", err)
+		}
+		if it.pendingSourceRowOwned {
+			if ownSource {
+				it.publishedRowOwned = true
+			} else {
+				if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+					return Value{}, false, fmt.Errorf("Table.SelectColumns source row release: %w", err)
+				}
+				it.pendingSourceRowOwned = false
+			}
+		}
 		if it.stats != nil {
 			it.addOperator("Filter", TableOperatorStats{RowsOut: 1})
 			it.addOperator("Project", TableOperatorStats{RowsIn: 1})
@@ -2185,12 +3234,28 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 }
 
 func (it *filterProjectTableIterator) finish(err error) error {
-	it.terminalErr = err
+	it.terminalErr = tableIteratorStableTerminalError(it.inner)
+	if it.terminalErr == nil {
+		it.terminalErr = err
+	}
 	return it.Close()
 }
 
+func (it *filterProjectTableIterator) releasePublishedRowReservation() error {
+	if !it.publishedRowOwned {
+		return nil
+	}
+	if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+		return err
+	}
+	it.publishedRowOwned = false
+	it.pendingSourceRowOwned = false
+	return nil
+}
+
 func (it *filterProjectTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.workingSet != nil
+	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
+	return childPending || childStateErr != nil || it.workingSet != nil || it.pendingSourceRowOwned || it.publishedRowOwned || len(it.callbackArgumentReservations) > 0
 }
 
 func (it *filterProjectTableIterator) Close() error {
@@ -2219,8 +3284,13 @@ func (it *filterProjectTableIterator) Close() error {
 			it.workingSetReleaseErr = nil
 		}
 	}
-	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
-	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, it.workingSetReleaseErr)
+	it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
+	callbackErr := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations)
+	if it.inner == nil {
+		it.pendingSourceRowOwned = false
+		it.publishedRowOwned = false
+	}
+	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, errors.Join(it.pendingChildErr, callbackErr), it.workingSetReleaseErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
@@ -2238,7 +3308,8 @@ type transformTableIterator struct {
 	// The upstream cursor has already advanced when a row transformation
 	// fails. Keep that row until the callback succeeds so transient context
 	// failures can be retried with a fresh EvaluationContext without dropping
-	// input. The source row is charged only by the upstream iterator.
+	// input. When the source supports owned-row publication, this iterator
+	// retains and refunds that row reservation around the transform attempt.
 	pendingRow           Value
 	hasPendingRow        bool
 	pendingResult        Value
@@ -2250,6 +3321,15 @@ type transformTableIterator struct {
 	closed               bool
 	workingSet           *tableWorkingSet
 	workingSetReleaseErr error
+	pendingSourceRowOwned bool
+	pendingSourceRowReleaseErr error
+}
+
+func (it *transformTableIterator) tableIteratorHasPendingOutput() bool {
+	if it == nil || it.closed || it.inner == nil {
+		return false
+	}
+	return tableIteratorHasPendingOutput(it.inner)
 }
 
 func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -2258,7 +3338,10 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 	}
 	// Pending/closed diagnostics take precedence over caller cancellation.
 	if it.closed {
-		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, it.workingSetReleaseErr, &it.closedResultErr)
+		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, errors.Join(it.workingSetReleaseErr, it.pendingSourceRowReleaseErr), &it.closedResultErr)
+		return Value{}, false, err
+	}
+	if err := it.releasePendingSourceRow(); err != nil {
 		return Value{}, false, err
 	}
 	if err := context.HostContext().Err(); err != nil {
@@ -2303,9 +3386,20 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 	} else {
 		var ok bool
 		var err error
-		row, ok, err = invokeTableIteratorNext(it.inner, context)
+		row, ok, err = invokeTableIteratorNextOwned(it.inner, context)
 		if err != nil {
+			// A child can reach durable EOF while deferring its Next-triggered
+			// Close to the next explicit cleanup boundary. Keep that marker
+			// retryable here; finish() would incorrectly promote it to a
+			// permanent terminal read error and poison every later Close.
+			var cleanupOnlyErr joinCleanupOnlyError
+			if errors.As(err, &cleanupOnlyErr) {
+				return Value{}, false, err
+			}
 			if isTransientEvaluationError(err) {
+				if cacheErr := releaseTableIteratorTransientCaches(it.inner); cacheErr != nil {
+					return Value{}, false, errors.Join(err, cacheErr)
+				}
 				return Value{}, false, err
 			}
 			return Value{}, false, it.finish(err)
@@ -2313,6 +3407,7 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 		if !ok {
 			return Value{}, false, it.Close()
 		}
+		it.pendingSourceRowOwned = true
 		it.pendingRow = row
 		it.hasPendingRow = true
 		if it.stats != nil && it.label == "Table.SelectColumns" {
@@ -2322,12 +3417,24 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 	// The pending row is retained if the source canceled this consumer while
 	// returning it; avoid running a transform callback in that canceled turn.
 	if err := context.HostContext().Err(); err != nil {
+		if releaseErr := it.releasePendingSourceRow(); releaseErr != nil {
+			return Value{}, false, errors.Join(err, releaseErr)
+		}
 		return Value{}, false, err
 	}
 	workingSet := newTableWorkingSet(context)
 	it.workingSet = workingSet
 	if err := workingSet.Reserve(64); err != nil {
-		return Value{}, false, it.fail(fmt.Errorf("%s row %d working set: %w", it.label, it.index, err))
+		wrapped := fmt.Errorf("%s row %d working set: %w", it.label, it.index, err)
+		if releaseErr := it.releasePendingSourceRow(); releaseErr != nil {
+			wrapped = errors.Join(wrapped, releaseErr)
+		}
+		if isTransientEvaluationError(err) {
+			if cacheErr := releaseTableIteratorTransientCaches(it.inner); cacheErr != nil {
+				wrapped = errors.Join(wrapped, cacheErr)
+			}
+		}
+		return Value{}, false, it.fail(wrapped)
 	}
 	if !it.hasPendingResult {
 		var result Value
@@ -2339,6 +3446,9 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 		}
 		if transformErr != nil {
 			wrapped := fmt.Errorf("%s row %d: %w", it.label, it.index, transformErr)
+			if releaseErr := it.releasePendingSourceRow(); releaseErr != nil {
+				return Value{}, false, errors.Join(wrapped, releaseErr)
+			}
 			if releaseErr := workingSet.Release(); releaseErr != nil {
 				cleanupErr := fmt.Errorf("%w: %s working set cleanup: %w", ErrTableWorkingSetCleanup, it.label, releaseErr)
 				it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, cleanupErr)
@@ -2348,12 +3458,18 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 				it.workingSetReleaseErr = nil
 			}
 			if isTransientEvaluationError(transformErr) {
+				if cacheErr := releaseTableIteratorTransientCaches(it.inner); cacheErr != nil {
+					return Value{}, false, errors.Join(wrapped, cacheErr)
+				}
 				return Value{}, false, wrapped
 			}
 			return Value{}, false, it.finish(wrapped)
 		}
 		it.pendingResult = result
 		it.hasPendingResult = true
+		if releaseErr := it.releasePendingSourceRow(); releaseErr != nil {
+			return Value{}, false, releaseErr
+		}
 	}
 	if err := context.HostContext().Err(); err != nil {
 		return Value{}, false, err
@@ -2376,6 +3492,41 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 	return result, true, nil
 }
 
+func (it *transformTableIterator) releasePendingSourceRow() error {
+	if it == nil || !it.pendingSourceRowOwned {
+		return nil
+	}
+	if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+		it.pendingSourceRowReleaseErr = fmt.Errorf("%s source row reservation release: %w", it.label, err)
+		return it.pendingSourceRowReleaseErr
+	}
+	// The transformed output is now independent of its source checkpoint.
+	// Drop any remaining transient schema/index caches in the source subtree
+	// as well as the owned row token; otherwise nested validators can retain
+	// their indexes in the first caller context after the output is staged.
+	if err := releaseTableIteratorTransientCaches(it.inner); err != nil {
+		it.pendingSourceRowReleaseErr = fmt.Errorf("%s source transient cache release: %w", it.label, err)
+		return it.pendingSourceRowReleaseErr
+	}
+	it.pendingSourceRowOwned = false
+	it.pendingSourceRowReleaseErr = nil
+	return nil
+}
+
+func (it *transformTableIterator) releasePublishedRowReservation() error {
+	if it == nil {
+		return nil
+	}
+	return it.releasePendingSourceRow()
+}
+
+func (it *transformTableIterator) releaseTransientCaches() error {
+	if it == nil {
+		return nil
+	}
+	return releaseTableIteratorTransientCaches(it.inner)
+}
+
 func (it *transformTableIterator) fail(err error) error {
 	if isTransientEvaluationError(err) {
 		return err
@@ -2384,15 +3535,31 @@ func (it *transformTableIterator) fail(err error) error {
 }
 
 func (it *transformTableIterator) finish(err error) error {
-	it.terminalErr = err
+	// Preserve the child's stable read cause separately from any joined
+	// terminal Next+Close result before Close detaches the child.
+	it.terminalErr = tableIteratorStableTerminalError(it.inner)
+	if it.terminalErr == nil {
+		it.terminalErr = err
+	}
 	return it.Close()
 }
 
 func (it *transformTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.workingSet != nil
+	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
+	return childPending || childStateErr != nil || it.workingSet != nil || it.pendingSourceRowOwned
 }
 
 func (it *transformTableIterator) Close() error {
+	// An explicit Close call is a fresh cleanup attempt. Do not replay a
+	// cached result from the preceding attempt after the child Close has
+	// detached the source subtree and resolved its transient cache release.
+	it.closedResultErr = nil
+	// A previous source-row/cache release may have failed before the child
+	// Close completed that cleanup. Once the child is detached and no owned
+	// source row remains, discard that attempt-local diagnostic on retry.
+	if !it.pendingSourceRowOwned && it.inner == nil {
+		it.pendingSourceRowReleaseErr = nil
+	}
 	if !it.closed {
 		it.closed = true
 		it.pendingRow = Value{}
@@ -2416,8 +3583,19 @@ func (it *transformTableIterator) Close() error {
 			it.workingSetReleaseErr = nil
 		}
 	}
-	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
-	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, it.workingSetReleaseErr)
+	if releaseErr := it.releasePendingSourceRow(); releaseErr != nil {
+		it.pendingSourceRowReleaseErr = releaseErr
+	}
+	it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
+	// Once the child has been detached, its Close completed the source
+	// subtree cleanup even if an earlier row/cache release attempt produced
+	// an independent diagnostic. Do not keep the source-row ownership bit
+	// armed after that ownership chain is gone; the diagnostic remains
+	// available to this Close caller and is cleared on the next explicit retry.
+	if it.inner == nil {
+		it.pendingSourceRowOwned = false
+	}
+	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, errors.Join(it.pendingChildErr, it.pendingSourceRowReleaseErr), it.workingSetReleaseErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
@@ -2483,9 +3661,12 @@ func (t *Table) Materialize(context *EvaluationContext, maxRows int) (*Table, er
 			// keep the budget charge, but do not leave an unreachable owner token.
 			reservation.Detach()
 		} else {
-			// The internal materializer already attempted rollback. Retry once
-			// here and, critically, surface any still-unrecoverable refund error.
-			err = releaseReservationError(reservation, "Table.Materialize rollback", err)
+			// The internal materializer already attempted rollback. Retry once;
+			// if that also fails, return an error that continues to own the token.
+			if cleanupErr := reservation.Release(); cleanupErr != nil {
+				err = errors.Join(err, fmt.Errorf("Table.Materialize rollback: %w", cleanupErr))
+				err = retainTableReservationCleanup("Table.Materialize rollback", err, reservation)
+			}
 		}
 	}
 	if err != nil {
@@ -2567,17 +3748,50 @@ func (t *Table) materializeWithReservationAndStats(context *EvaluationContext, m
 		if maxRows > 0 && len(rows) >= maxRows {
 			return nil, reservation, statsSnapshot, ErrTableMaterializationLimit
 		}
-		row, ok, err := invokeTableIteratorNext(iterator, context)
+		row, ok, err := invokeTableIteratorNextOwned(iterator, context)
 		if err != nil {
+			// EOF remains authoritative when a nested validator reports only
+			// that its Next-triggered child cleanup was deferred. Materialize
+			// owns the cursor and can advance that cleanup boundary immediately;
+			// do not fail a completed snapshot for a retryable EOF-only marker.
+			var cleanupOnlyErr joinCleanupOnlyError
+			if errors.As(err, &cleanupOnlyErr) {
+				// A cleanup-only diagnostic can be reported after the probe side
+				// has reached EOF while a Join still owns committed right-tail
+				// rows. Those rows remain part of the materialized result: advance
+				// the iterator again instead of closing the Join and discarding
+				// its build snapshot.
+				if tail, ok := iterator.(interface{ tableIteratorHasPendingOutput() bool }); ok && tail.tableIteratorHasPendingOutput() {
+					continue
+				}
+				if cleanupErr := retryTableIteratorEOFCleanup(iterator, nil); cleanupErr != nil {
+					return nil, reservation, statsSnapshot, errors.Join(err, cleanupErr)
+				}
+				break
+			}
 			return nil, reservation, statsSnapshot, err
 		}
 		if !ok {
+			// Some adapters complete their EOF transition before the root
+			// validator observes it. Drain cleanup here as well as in the
+			// cleanup-only Next-error path; the deferred Close below is only a
+			// final safety net, not the retry protocol.
+			if cleanupErr := retryTableIteratorEOFCleanup(iterator, nil); cleanupErr != nil {
+				return nil, reservation, statsSnapshot, cleanupErr
+			}
 			break
 		}
 		if err := reservation.Reserve(24); err != nil {
 			return nil, reservation, statsSnapshot, fmt.Errorf("Table.Materialize row %d result slot: %w", len(rows), err)
 		}
 		rows = append(rows, row)
+		// Materialization now owns an independent snapshot slot for this row.
+		// Release the source iterator's published-row reservation immediately;
+		// ordinary Next would detach that charge into the evaluation context,
+		// leaving an unowned retained-byte balance after the source is closed.
+		if err := releaseOwnedTableIteratorRow(iterator); err != nil {
+			return nil, reservation, statsSnapshot, fmt.Errorf("Table.Materialize row %d source reservation release: %w", len(rows)-1, err)
+		}
 	}
 	materialized := &Table{
 		columns:      columns,
@@ -2625,14 +3839,33 @@ func (t *Table) CountRows(context *EvaluationContext) (count int64, resultErr er
 		if err := context.HostContext().Err(); err != nil {
 			return 0, err
 		}
-		_, ok, err := invokeTableIteratorNext(iterator, context)
+		_, ok, err := invokeTableIteratorNextOwned(iterator, context)
 		if err != nil {
+			// EOF cleanup diagnostics are retryable ownership signals, not
+			// row-read failures. Match Materialize's EOF handling, including
+			// committed output tails that must be drained before closing.
+			var cleanupOnlyErr joinCleanupOnlyError
+			if errors.As(err, &cleanupOnlyErr) {
+				if tail, ok := iterator.(interface{ tableIteratorHasPendingOutput() bool }); ok && tail.tableIteratorHasPendingOutput() {
+					continue
+				}
+				if cleanupErr := retryTableIteratorEOFCleanup(iterator, err); cleanupErr != nil {
+					return 0, cleanupErr
+				}
+				return count, nil
+			}
 			return 0, err
 		}
 		if !ok {
 			return count, nil
 		}
 		count++
+		// CountRows is a terminal consumer, not the recipient of a public row.
+		// Keep the row's retained-byte reservation owned until the count has
+		// committed, then refund it rather than detaching it into the context.
+		if releaseErr := releaseOwnedTableIteratorRow(iterator); releaseErr != nil {
+			return 0, fmt.Errorf("Table.CountRows row %d source reservation release: %w", count-1, releaseErr)
+		}
 	}
 }
 
@@ -2770,6 +4003,18 @@ func (t *Table) AddColumnTypedLazy(name string, columnType *semantic.Type, gener
 			value, err := invokeTableIteratorCallback(generator, row, context, "Table.AddColumn generator")
 			if err != nil {
 				return Value{}, err
+			}
+			// Enforce the declared output contract at the generator boundary.
+			// In particular, a non-nullable primitive must not silently accept
+			// an explicit NullValue merely because the row is assembled lazily.
+			if column.Type != nil {
+				matches, typeErr := valueMatchesType(value, *column.Type, context)
+				if typeErr != nil {
+					return Value{}, fmt.Errorf("Table.AddColumn column %q: %w", name, typeErr)
+				}
+				if !matches {
+					return Value{}, fmt.Errorf("Table.AddColumn column %q: value does not conform to %s: %w", name, column.Type.String(), ErrTypeMismatch)
+				}
 			}
 			fields, err := row.FieldsWithContext(context)
 			if err != nil {
@@ -2915,6 +4160,9 @@ type tableRecordsListState struct {
 	index     int64
 	closed    bool
 	closeErr  error
+	// Defer the generator's immediate cleanup hook after fail() has already
+	// attempted Close. The next cached-error access may retry pending cleanup.
+	deferPendingCloseRetry bool
 }
 
 // diagnosticSnapshot renders at most limit rows through an independent
@@ -2973,6 +4221,10 @@ func (s *tableRecordsListState) retryPendingClose() error {
 	if !s.closed || s.iterator == nil {
 		return nil
 	}
+	if s.deferPendingCloseRetry {
+		s.deferPendingCloseRetry = false
+		return nil
+	}
 	return s.closeIteratorLocked()
 }
 
@@ -2985,6 +4237,10 @@ func (s *tableRecordsListState) fail(err error) error {
 	if closeErr != nil {
 		s.closed = true
 		s.table = nil
+		// The list generator invokes retryPendingClose while publishing this
+		// callback's cached terminal error. That hook belongs to the same
+		// ListItem attempt, so defer it; a later cached-error access can retry.
+		s.deferPendingCloseRetry = s.iterator != nil
 		return joinTableIteratorCloseErrors(err, fmt.Errorf("Table.ToRecords iterator close: %w", closeErr))
 	}
 	if isTransientEvaluationError(err) {
@@ -3003,10 +4259,14 @@ func (s *tableRecordsListState) next(context *EvaluationContext, requested int64
 		return Value{}, false, fmt.Errorf("Table.ToRecords list cursor mismatch: requested %d, current %d", requested, s.index)
 	}
 	if s.closed {
-		// A prior EOF/terminal path may have failed while the source still
-		// owned retryable resources. Retry that cleanup before reporting EOF.
-		if closeErr := s.closeIterator(); closeErr != nil {
-			return Value{}, false, fmt.Errorf("Table.ToRecords iterator close: %w", closeErr)
+		// A completed close failure is reported by the operation that made
+		// the adapter terminal, but must not be replayed as a new failure on
+		// subsequent list reads. Retain/retry only children whose cleanup is
+		// still pending.
+		if s.iterator != nil {
+			if closeErr := s.closeIterator(); closeErr != nil {
+				return Value{}, false, fmt.Errorf("Table.ToRecords iterator close: %w", closeErr)
+			}
 		}
 		return Value{}, false, nil
 	}
@@ -3109,26 +4369,21 @@ func (t *Table) distinctLazy(keyColumns []string, comparer Value) (*Table, error
 		if t.projectionSource != nil && t.projectionSource.filterSource != nil {
 			projected := t
 			filtered := t.projectionSource
-			inner, openErr := filtered.filterSource.Iterate()
-			if openErr != nil {
-				return nil, openErr
-			}
+			inner := &deferredTableIterator{table: filtered.filterSource}
 			return &filterThenProjectDistinctTableIterator{
-				inner:      inner,
-				predicates: append([]Value(nil), filtered.filterPredicates...),
-				indexes:    make([]int, len(filtered.filterPredicates)),
-				names:      append([]string(nil), projected.projectionNames...),
-				distinct:   distinctTableIterator{keyNames: keys, comparer: comparer, seen: make(map[string]struct{})},
+				inner:       inner,
+				predicates:  append([]Value(nil), filtered.filterPredicates...),
+				indexes:     make([]int, len(filtered.filterPredicates)),
+				names:       append([]string(nil), projected.projectionNames...),
+				outputNames: tableColumnNameList(projected.Columns()),
+				distinct:    distinctTableIterator{keyNames: keys, comparer: comparer, seen: make(map[string]struct{})},
 			}, nil
 		}
 		// Project -> Filter -> Distinct predicates observe projected rows.
 		if t.filterSource != nil && t.filterSource.projectionSource != nil {
 			filtered := t.filterSource
 			projected := filtered.projectionSource
-			inner, openErr := projected.Iterate()
-			if openErr != nil {
-				return nil, openErr
-			}
+			inner := &deferredTableIterator{table: projected}
 			return &filterProjectDistinctTableIterator{
 				inner:      inner,
 				names:      append([]string(nil), filtered.projectionNames...),
@@ -3138,20 +4393,14 @@ func (t *Table) distinctLazy(keyColumns []string, comparer Value) (*Table, error
 			}, nil
 		}
 		if t.projectionSource != nil {
-			source, openErr := t.projectionSource.Iterate()
-			if openErr != nil {
-				return nil, openErr
-			}
+			source := &deferredTableIterator{table: t.projectionSource}
 			return &projectDistinctTableIterator{
 				inner:    source,
 				names:    append([]string(nil), t.projectionNames...),
 				distinct: distinctTableIterator{keyNames: keys, comparer: comparer, seen: make(map[string]struct{})},
 			}, nil
 		}
-		source, openErr := t.Iterate()
-		if openErr != nil {
-			return nil, openErr
-		}
+		source := &deferredTableIterator{table: t}
 		return &distinctTableIterator{inner: source, keyNames: keys, comparer: comparer, seen: make(map[string]struct{})}, nil
 	})
 	if err != nil {
@@ -3161,10 +4410,10 @@ func (t *Table) distinctLazy(keyColumns []string, comparer Value) (*Table, error
 	return result, nil
 }
 
-func invokeTableDistinctComparer(comparer, left, right Value, context *EvaluationContext) (equal bool, resultErr error) {
+func invokeTableDistinctComparer(comparer, left, right Value, context *EvaluationContext, reservations *[]*retainedByteReservation) (equal bool, resultErr error) {
 	// Comparers are user-provided M/native callbacks. Contain panics at this
-	// runtime boundary so one faulty callback becomes a normal iterator error
-	// and the owning iterator can run its standard terminal cleanup path.
+	// runtime boundary so one faulty callback becomes a normal iterator error.
+	// Returned callback errors are retryable; a recovered panic remains terminal.
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			equal = false
@@ -3181,11 +4430,22 @@ func invokeTableDistinctComparer(comparer, left, right Value, context *Evaluatio
 	// same way List.Generate publishes its computed state.
 	restore := context.deferPostCancellationForCallback()
 	defer restore()
-	// Use the shared budget-aware host invocation path so comparer arguments
-	// are charged and cancellation/error behavior matches Join, Group and Sort.
-	result, err := invokeHostFunctionWithBudgetedArgs2(comparer, left, right, context, "Table.Distinct comparer")
+	// Charge the two callback slots under a Distinct-owned reservation. The
+	// reservation survives callback errors and context handoffs, then Close
+	// refunds the exact originating charge.
+	reservation := newRetainedByteReservation(context)
+	if err := reservation.Reserve(2 * int64(unsafe.Sizeof(Value{}))); err != nil {
+		return false, fmt.Errorf("Table.Distinct comparer arguments: %w", err)
+	}
+	arguments := [2]Value{left, right}
+	// Once callback execution begins, retain its tuple charge under the
+	// Distinct iterator even when the comparer returns an error or panics.
+	if reservations != nil {
+		*reservations = append(*reservations, reservation)
+	}
+	result, err := invokeHostFunction(comparer, arguments[:], context)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("%w: %w", errTableDistinctComparerRetry, err)
 	}
 	value, ok := result.Logical()
 	if !ok {
@@ -3193,6 +4453,12 @@ func invokeTableDistinctComparer(comparer, left, right Value, context *Evaluatio
 	}
 	return value, nil
 }
+
+var errDistinctReservationReleaseRecovered = fmt.Errorf(
+	"%w: %w",
+	ErrTableRetainedResourceCleanup,
+	errors.New("Distinct retained resource release recovered"),
+)
 
 type distinctTableIterator struct {
 	inner                  TableRowIterator
@@ -3207,6 +4473,10 @@ type distinctTableIterator struct {
 	index                  uint64
 	pendingRow             Value
 	hasPendingRow          bool
+	pendingSourceRowOwned  bool
+	publishedRowOwned      bool
+	pendingKeep            bool
+	hasPendingKeep         bool
 	closeErr               error
 	terminalErr            error
 	pendingChildErr        error
@@ -3221,10 +4491,21 @@ type distinctTableIterator struct {
 	hasPendingDecision     bool
 	pendingEquality        *valueEqualityState
 	resourceReservation    *retainedByteReservation
+	callbackArgumentReservations []*retainedByteReservation
 	resourceReleaseErr     error
+	resourceReleaseHistoryErr error
+	skipChildCloseOnce bool
 }
 
 func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, false)
+}
+
+func (it *distinctTableIterator) nextOwned(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, true)
+}
+
+func (it *distinctTableIterator) next(context *EvaluationContext, ownSource bool) (Value, bool, error) {
 	if context == nil {
 		context = NewEvaluationContext()
 	}
@@ -3233,8 +4514,20 @@ func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, 
 		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, it.resourceReleaseErr, &it.closedResultErr)
 		return Value{}, false, err
 	}
+	if it.publishedRowOwned {
+		return Value{}, false, fmt.Errorf("previous owned Distinct row reservation was not released")
+	}
 	if err := context.HostContext().Err(); err != nil {
 		return Value{}, false, err
+	}
+	// Standalone Distinct transfers comparer callback charges with its retained
+	// state. Fused wrappers call reserveResource directly and intentionally keep
+	// callback charges with the contexts that invoked those callbacks.
+	if err := transferTableIteratorCallbackReservations(it.callbackArgumentReservations, context); err != nil {
+		if isTransientEvaluationError(err) {
+			return Value{}, false, err
+		}
+		return Value{}, false, it.finish(err)
 	}
 	started := time.Now()
 	defer func() {
@@ -3242,9 +4535,6 @@ func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, 
 			it.stats.addOperatorElapsedAtNode("Distinct", it.nodeID, time.Since(started))
 		}
 	}()
-	if context == nil {
-		context = NewEvaluationContext()
-	}
 
 	// Retained indexes belong to the context currently driving this iterator.
 	// Transfer the complete existing balance before any retry/EOF path can
@@ -3269,7 +4559,14 @@ func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, 
 			return Value{}, false, it.finish(err)
 		}
 		if !it.hasPendingRow {
-			row, ok, err := invokeTableIteratorNext(it.inner, context)
+			var row Value
+			var ok bool
+			var err error
+			if ownSource {
+				row, ok, err = invokeTableIteratorNextOwned(it.inner, context)
+			} else {
+				row, ok, err = invokeTableIteratorNext(it.inner, context)
+			}
 			if err != nil {
 				if isTransientEvaluationError(err) {
 					return Value{}, false, err
@@ -3281,22 +4578,49 @@ func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, 
 			}
 			it.pendingRow = row
 			it.hasPendingRow = true
+			_, it.pendingSourceRowOwned = it.inner.(ownedTableIterator)
+			if !ownSource {
+				it.pendingSourceRowOwned = false
+			}
 		}
 		// An upstream iterator may cancel the consumer while returning a row.
-		// Keep the row pending and defer key extraction/index mutation until retry.
+		// Keep the row and its source ownership checkpoint until retry.
 		if err := context.HostContext().Err(); err != nil {
 			return Value{}, false, err
 		}
-		keep, err := it.accept(it.pendingRow, context)
-		if err != nil {
-			if isTransientEvaluationError(err) {
-				return Value{}, false, err
+		if !it.hasPendingKeep {
+			keep, err := it.accept(it.pendingRow, context)
+			if err != nil {
+				if isTransientEvaluationError(err) {
+					return Value{}, false, err
+				}
+				return Value{}, false, it.finish(err)
 			}
-			return Value{}, false, it.finish(err)
+			it.pendingKeep = keep
+			it.hasPendingKeep = true
+		}
+		// The Distinct decision is committed before source-row refund. Keep it
+		// checkpointed if cancellation or a transient refund failure intervenes.
+		if err := context.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
+		keep := it.pendingKeep
+		if it.pendingSourceRowOwned {
+			if keep && ownSource {
+				it.publishedRowOwned = true
+				it.pendingSourceRowOwned = false
+			} else {
+				if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+					return Value{}, false, fmt.Errorf("Table.Distinct source row release: %w", err)
+				}
+				it.pendingSourceRowOwned = false
+			}
 		}
 		row := it.pendingRow
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
+		it.pendingKeep = false
+		it.hasPendingKeep = false
 		if keep {
 			return row, true, nil
 		}
@@ -3304,7 +4628,31 @@ func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, 
 }
 
 func (it *distinctTableIterator) finish(err error) error {
-	it.terminalErr = err
+	// Join can report a durable EOF together with a cleanup-only diagnostic.
+	// Do not turn that Close result into Distinct's terminal read error, and
+	// do not immediately retry the child Close in this same Next call. The
+	// enclosing validator/owner will retain the diagnostic and perform the
+	// next cleanup attempt through its ordinary Close path.
+	var cleanupOnlyErr joinCleanupOnlyError
+	if errors.As(err, &cleanupOnlyErr) {
+		return err
+	}
+	it.terminalErr = tableIteratorStableTerminalError(it.inner)
+	if it.terminalErr == nil {
+		it.terminalErr = err
+	}
+	// A descendant may already have attempted Close while producing this
+	// terminal Next error. Defer that child's retry until the caller's next
+	// explicit Close so a single Next propagation consumes only one attempt.
+	if hasTableIteratorCloseAttempted(it.inner) {
+		if pending, _ := tableIteratorCleanupPendingSafely(it.inner); pending {
+			it.skipChildCloseOnce = true
+			it.pendingChildErr = removeTableIteratorCloseCause(
+				err,
+				tableIteratorStableTerminalError(it.inner),
+			)
+		}
+	}
 	return it.Close()
 }
 
@@ -3414,7 +4762,7 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 		var equal bool
 		var compareErr error
 		if it.comparer.Kind() == KindFunction {
-			equal, compareErr = invokeTableDistinctComparer(it.comparer, it.pendingCompositeKey, it.fallback[it.fallbackCursor], context)
+			equal, compareErr = invokeTableDistinctComparer(it.comparer, it.pendingCompositeKey, it.fallback[it.fallbackCursor], context, &it.callbackArgumentReservations)
 		} else {
 			equal, compareErr = it.pendingEquality.Next(context)
 		}
@@ -3476,6 +4824,10 @@ type projectDistinctTableIterator struct {
 	closed           bool
 	pendingRow       Value
 	hasPendingRow    bool
+	pendingSourceRowOwned bool
+	publishedRowOwned bool
+	pendingKeep bool
+	hasPendingKeep bool
 	pendingProjected Value
 	hasProjected     bool
 	pendingFields    []RecordField
@@ -3484,11 +4836,14 @@ type projectDistinctTableIterator struct {
 	terminalErr      error
 	pendingChildErr  error
 	closedResultErr  error
+	closedResultIgnoresContext bool
 }
 
 func (it *projectDistinctTableIterator) resetPending() {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
+	it.pendingKeep = false
+	it.hasPendingKeep = false
 	it.pendingProjected = Value{}
 	it.hasProjected = false
 	it.pendingFields = nil
@@ -3496,6 +4851,14 @@ func (it *projectDistinctTableIterator) resetPending() {
 }
 
 func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, false)
+}
+
+func (it *projectDistinctTableIterator) nextOwned(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, true)
+}
+
+func (it *projectDistinctTableIterator) next(context *EvaluationContext, ownSource bool) (Value, bool, error) {
 	if context == nil {
 		context = NewEvaluationContext()
 	}
@@ -3516,8 +4879,19 @@ func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value,
 			it.stats.addOperatorElapsed("Distinct", elapsed)
 		}
 	}()
-	// The fused wrapper owns the same retained distinct index. Rebind it
-	// even when this call only resumes a pending decision or reaches EOF.
+	// A comparer may have completed its decision immediately before
+	// cancellation. Its callback tuple remains retained by Distinct even
+	// though the pending decision prevents the comparer from being invoked
+	// again; move that tuple with the retained index before committing it.
+	if err := it.distinct.transferRetainedResources(context); err != nil {
+		if isTransientEvaluationError(err) {
+			return Value{}, false, err
+		}
+		return Value{}, false, it.fail(err)
+	}
+	// The fused wrapper owns the same retained distinct index. The atomic
+	// handoff above has already rebound it; this call preserves the ordinary
+	// resource/statistics path and is a zero-delta no-op for the same owner.
 	if err := it.distinct.reserveResource(context, tableResourceDistinctHashIndex, 0); err != nil {
 		if isTransientEvaluationError(err) {
 			return Value{}, false, err
@@ -3535,7 +4909,7 @@ func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value,
 			return Value{}, false, err
 		}
 		if !it.hasPendingRow {
-			row, ok, err := invokeTableIteratorNext(it.inner, context)
+			row, ok, err := invokeTableIteratorNextOwned(it.inner, context)
 			if err != nil {
 				if isTransientEvaluationError(err) {
 					return Value{}, false, err
@@ -3547,6 +4921,7 @@ func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value,
 			}
 			it.pendingRow = row
 			it.hasPendingRow = true
+			_, it.pendingSourceRowOwned = it.inner.(ownedTableIterator)
 			if it.stats != nil {
 				it.stats.addOperator("Project", TableOperatorStats{RowsIn: 1})
 			}
@@ -3585,12 +4960,36 @@ func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value,
 				it.stats.addOperator("Project", TableOperatorStats{RowsOut: 1})
 			}
 		}
-		keep, err := it.distinct.accept(it.pendingProjected, context)
-		if err != nil {
-			if isTransientEvaluationError(err) {
-				return Value{}, false, err
+		keep := it.pendingKeep
+		if !it.hasPendingKeep {
+			var err error
+			keep, err = it.distinct.accept(it.pendingProjected, context)
+			if err != nil {
+				if isTransientEvaluationError(err) {
+					return Value{}, false, err
+				}
+				return Value{}, false, it.fail(err)
 			}
-			return Value{}, false, it.fail(err)
+			// Distinct commits its index decision before source-row release.
+			// Cache that decision so a retryable refund never replays the row
+			// as a duplicate or invokes a comparer twice.
+			it.pendingKeep = keep
+			it.hasPendingKeep = true
+		}
+		// The projected record has forced every selected source field. Its
+		// independent value graph can now outlive the source row slot. Keep
+		// ownership only when the caller explicitly requested an owned row;
+		// otherwise refund it before publishing or skipping this result.
+		if it.pendingSourceRowOwned {
+			if keep && ownSource {
+				it.publishedRowOwned = true
+				it.pendingSourceRowOwned = false
+			} else {
+				if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+					return Value{}, false, fmt.Errorf("Table.SelectColumns Distinct source row release: %w", err)
+				}
+				it.pendingSourceRowOwned = false
+			}
 		}
 		projected := it.pendingProjected
 		it.resetPending()
@@ -3607,7 +5006,26 @@ func (it *projectDistinctTableIterator) fail(err error) error {
 }
 
 func (it *projectDistinctTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.distinct.resourceReservation != nil || it.distinct.pendingEquality != nil
+	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
+	return childPending || childStateErr != nil || it.pendingSourceRowOwned || it.publishedRowOwned ||
+		it.distinct.resourceReservation != nil || it.distinct.pendingEquality != nil || len(it.distinct.callbackArgumentReservations) > 0
+}
+
+func (it *projectDistinctTableIterator) tableIteratorNextErrorIsRetryable() bool {
+	return it != nil && !it.closed && (it.hasPendingRow || it.hasProjected || it.hasPendingKeep ||
+		it.pendingSourceRowOwned || it.distinct.pendingEquality != nil ||
+		len(it.distinct.callbackArgumentReservations) > 0 || tableIteratorHasRetryableNextError(it.inner))
+}
+
+func (it *projectDistinctTableIterator) releasePublishedRowReservation() error {
+	if !it.publishedRowOwned {
+		return nil
+	}
+	if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+		return err
+	}
+	it.publishedRowOwned = false
+	return nil
 }
 
 func (it *projectDistinctTableIterator) Close() error {
@@ -3621,15 +5039,45 @@ func (it *projectDistinctTableIterator) Close() error {
 		it.distinct.nodeID = ""
 		it.stats = nil
 	}
-	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
+	if it.inner == nil {
+		// Child Close has completed its reservation cleanup, including a
+		// pending or published source row retained by this fused iterator.
+		it.pendingSourceRowOwned = false
+		it.publishedRowOwned = false
+	}
 	resourceErr := it.distinct.releaseState()
 	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
+func (it *projectDistinctTableIterator) tableIteratorRecoveredReservationCloseDiagnostic() error {
+	if it == nil || it.inner != nil {
+		return nil
+	}
+	completed := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, nil)
+	return it.distinct.recoveredReservationCloseDiagnostic(completed)
+}
+
 // reserveResource charges memory retained by this iterator and keeps an exact
 // owner token so Close can refund it. If a retry switches evaluation contexts,
 // acquire the complete new-context balance before releasing the old one.
+// transferRetainedResources moves the Distinct index and comparer callback
+// tuples as one ownership transaction. A fused retry must not move callback
+// arguments first and then fail to move the index, leaving one logical
+// Distinct checkpoint split across EvaluationContexts.
+
+func (it *distinctTableIterator) transferRetainedResources(context *EvaluationContext) error {
+	if it == nil || context == nil {
+		return ErrEvaluationByteLimit
+	}
+	reservations := make([]*retainedByteReservation, 0, len(it.callbackArgumentReservations)+1)
+	reservations = append(reservations, it.callbackArgumentReservations...)
+	if it.resourceReservation != nil {
+		reservations = append(reservations, it.resourceReservation)
+	}
+	return transferRetainedReservations(reservations, context)
+}
 
 func (it *distinctTableIterator) reserveResource(context *EvaluationContext, kind tableResourceKind, bytes int64) error {
 	if bytes < 0 {
@@ -3649,31 +5097,19 @@ func (it *distinctTableIterator) reserveResource(context *EvaluationContext, kin
 			return err
 		}
 	} else if bytes == 0 {
-		// A zero-byte rebind is only an ownership transfer. Keep the existing
-		// token stable so callers and cleanup paths continue to observe the
-		// same reservation object after a successful context switch.
+		// A zero-delta handoff changes only the owner, not the reservation's
+		// identity. Callers and fused wrappers may retain this token pointer to
+		// observe ownership across cancellation and retry boundaries.
 		if err := it.resourceReservation.Transfer(context); err != nil {
 			return err
 		}
 	} else {
-		// When new retained bytes are added during a context switch, reserve
-		// the combined balance before releasing the old token. This keeps a
-		// failed admission from moving the existing charge to the new owner.
-		previous := it.resourceReservation
-		previousBytes := previous.Bytes()
-		const maxInt64 = int64(^uint64(0) >> 1)
-		if previousBytes > maxInt64-bytes {
-			return fmt.Errorf("Distinct retained resource size overflow: retained=%d additional=%d", previousBytes, bytes)
-		}
-		reservation := newRetainedByteReservation(context)
-		if err := reservation.Reserve(previousBytes + bytes); err != nil {
+		// Preserve the reservation token when a context handoff also grows
+		// the retained index. Admission and ownership change are one atomic
+		// operation, so failure leaves the original token and owner untouched.
+		if err := it.resourceReservation.TransferAndReserve(context, bytes); err != nil {
 			return err
 		}
-		if err := previous.Release(); err != nil {
-			_ = reservation.Release()
-			return err
-		}
-		it.resourceReservation = reservation
 	}
 	if it.stats != nil {
 		delta := TableOperatorStats{}
@@ -3696,6 +5132,9 @@ func (it *distinctTableIterator) releaseState() error {
 	// and byte reservation. Close it before dropping the last owner reference;
 	// if cleanup fails, keep the state reachable for a later Close retry.
 	var cleanupErr error
+	if callbackErr := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations); callbackErr != nil {
+		cleanupErr = appendTableIteratorCloseError(cleanupErr, fmt.Errorf("%w: Distinct comparer argument cleanup: %w", ErrTableRetainedResourceCleanup, callbackErr))
+	}
 	if it.pendingEquality != nil {
 		if err := it.pendingEquality.Close(); err != nil {
 			cleanupErr = appendTableIteratorCloseError(cleanupErr, fmt.Errorf("%w: Distinct pending equality cleanup: %w", ErrTableRetainedResourceCleanup, err))
@@ -3707,11 +5146,16 @@ func (it *distinctTableIterator) releaseState() error {
 	// Close can retry it independently of the equality-state cleanup.
 	if it.resourceReservation != nil {
 		if err := it.resourceReservation.Release(); err != nil {
-			cleanupErr = appendTableIteratorCloseError(cleanupErr, fmt.Errorf("%w: Distinct retained resource release: %w", ErrTableRetainedResourceCleanup, err))
+			releaseErr := fmt.Errorf("%w: Distinct retained resource release: %w", ErrTableRetainedResourceCleanup, err)
+			it.resourceReleaseHistoryErr = appendTableIteratorCloseError(it.resourceReleaseHistoryErr, releaseErr)
+			cleanupErr = appendTableIteratorCloseError(cleanupErr, releaseErr)
 		} else {
 			it.resourceReservation = nil
 		}
 	}
+	// A repaired refund is no longer a cleanup failure. Keep its history
+	// available only through the parent-facing recovery hook; direct Close
+	// reports the current cleanup attempt and independent upstream diagnostics.
 	it.resourceReleaseErr = cleanupErr
 	// Drop ordinary transient references even if either retained-resource
 	// cleanup failed; the corresponding owner objects above remain reachable.
@@ -3732,8 +5176,49 @@ func (it *distinctTableIterator) releaseState() error {
 	return it.resourceReleaseErr
 }
 
+func (it *distinctTableIterator) recoveredReservationCloseDiagnostic(completedCloseErr error) error {
+	if it == nil || it.resourceReservation != nil || it.resourceReleaseHistoryErr == nil {
+		return nil
+	}
+	// The completed aggregate can itself contain only the historical
+	// reservation failure from an earlier Close attempt. That history is not
+	// an independent child diagnostic and must not cause a recovery marker to
+	// be published on an otherwise successful retry.
+	if tableIteratorHasIndependentCloseCause(completedCloseErr, it.resourceReleaseHistoryErr) {
+		return errors.Join(it.resourceReleaseHistoryErr, errDistinctReservationReleaseRecovered)
+	}
+	return it.resourceReleaseHistoryErr
+}
+
+func (it *distinctTableIterator) tableIteratorRecoveredReservationCloseDiagnostic() error {
+	if it == nil || it.inner != nil {
+		return nil
+	}
+	completed := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, nil)
+	return it.recoveredReservationCloseDiagnostic(completed)
+}
+
 func (it *distinctTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.resourceReservation != nil || it.pendingEquality != nil
+	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
+	return childPending || childStateErr != nil || it.pendingSourceRowOwned || it.publishedRowOwned ||
+		it.resourceReservation != nil || it.pendingEquality != nil || len(it.callbackArgumentReservations) > 0
+}
+
+func (it *distinctTableIterator) tableIteratorNextErrorIsRetryable() bool {
+	return it != nil && !it.closed && (it.hasPendingRow || it.hasPendingKeep ||
+		it.pendingSourceRowOwned || it.pendingEquality != nil || len(it.callbackArgumentReservations) > 0 ||
+		tableIteratorHasRetryableNextError(it.inner))
+}
+
+func (it *distinctTableIterator) releasePublishedRowReservation() error {
+	if !it.publishedRowOwned {
+		return nil
+	}
+	if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+		return fmt.Errorf("Table.Distinct published source row release: %w", err)
+	}
+	it.publishedRowOwned = false
+	return nil
 }
 
 func (it *distinctTableIterator) Close() error {
@@ -3741,11 +5226,21 @@ func (it *distinctTableIterator) Close() error {
 		it.closed = true
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
+		it.pendingKeep = false
+		it.hasPendingKeep = false
 		it.keyNames = nil
 		it.stats = nil
 		it.nodeID = ""
 	}
-	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	if it.skipChildCloseOnce {
+		it.skipChildCloseOnce = false
+	} else {
+		it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
+	}
+	if it.inner == nil {
+		it.pendingSourceRowOwned = false
+		it.publishedRowOwned = false
+	}
 	// Retry a failed resource refund without invoking upstream Close twice.
 	resourceErr := it.releaseState()
 	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr)
@@ -3760,11 +5255,152 @@ func tableColumnNameList(columns []TableColumn) []string {
 	return names
 }
 
-// invokeTableIteratorNext contains panics raised by a source iterator and
-// converts them into ordinary errors. Wrappers then apply their normal
-// terminal/transient-error policy and run their existing Close path.
+// tableIteratorShouldCloseOnPreCanceledContext reports whether a composed
+// pipeline contains an operator whose contract treats cancellation before any
+// row/callback work as terminal. It deliberately does not make cancellation
+// terminal for arbitrary source iterators or for pipelines with a saved retry
+// checkpoint.
 
-func invokeTableIteratorNext(iterator TableRowIterator, context *EvaluationContext) (row Value, ok bool, err error) {
+func tableIteratorShouldCloseOnPreCanceledContext(iterator TableRowIterator) bool {
+	if iterator == nil {
+		return false
+	}
+	switch it := iterator.(type) {
+	case *validatingTableIterator:
+		return !it.hasPendingRow &&
+			!tableIteratorHasRetryableNextError(it.inner) &&
+			tableIteratorShouldCloseOnPreCanceledContext(it.inner)
+	case *windowTableIterator:
+		return !it.closed && !it.hasPendingRow &&
+			!tableIteratorHasRetryableNextError(it.inner) &&
+			tableIteratorShouldCloseOnPreCanceledContext(it.inner)
+	case *transformTableIterator:
+		return !it.closed && !it.hasPendingRow && !it.hasPendingResult &&
+			!tableIteratorHasRetryableNextError(it.inner) &&
+			tableIteratorShouldCloseOnPreCanceledContext(it.inner)
+	case *filterTableIterator:
+		if it.closed || it.hasPendingRow || it.hasPendingKeep || it.pendingCallbackArgumentCharged ||
+			tableIteratorHasRetryableNextError(it.inner) {
+			return false
+		}
+		return true
+	case *projectFilterTableIterator:
+		return !it.closed && !it.hasPendingRow && !it.hasPendingProjected && !it.hasPendingKeep &&
+			!tableIteratorHasRetryableNextError(it.inner)
+	case *filterProjectTableIterator:
+		return !it.closed && !it.hasPendingRow && !it.hasPendingKeep &&
+			!tableIteratorHasRetryableNextError(it.inner)
+	case *fusedFilterTableIterator:
+		return !it.closed && !it.hasPendingRow && !it.hasPendingKeep &&
+			!tableIteratorHasRetryableNextError(it.inner)
+	default:
+		return false
+	}
+}
+
+func tableIteratorHasRetryableNextError(iterator TableRowIterator) bool {
+	if iterator == nil {
+		return false
+	}
+	// Retryable state can be owned by any wrapper in a composed pipeline, not
+	// only by the innermost source iterator. Inspect each wrapper's checkpoint
+	// before deciding that a pre-canceled caller has no work worth preserving.
+	switch it := iterator.(type) {
+	case *validatingTableIterator:
+		return it.tableIteratorNextErrorIsRetryable()
+	case *conditionTableIterator:
+		return tableIteratorHasRetryableNextError(it.inner)
+	case *windowTableIterator:
+		return !it.closed && (it.hasPendingRow || tableIteratorHasRetryableNextError(it.inner))
+	case *filterTableIterator:
+		return !it.closed && (it.hasPendingRow || it.hasPendingKeep || it.pendingCallbackArgumentCharged || tableIteratorHasRetryableNextError(it.inner))
+	case *transformTableIterator:
+		return !it.closed && (it.hasPendingRow || it.hasPendingResult || it.pendingSourceRowOwned || tableIteratorHasRetryableNextError(it.inner))
+	case *projectFilterTableIterator:
+		return !it.closed && (it.hasPendingRow || it.hasPendingProjected || it.hasPendingKeep || it.pendingSourceRowOwned || tableIteratorHasRetryableNextError(it.inner))
+	case *filterProjectTableIterator:
+		return !it.closed && (it.hasPendingRow || it.hasPendingKeep || tableIteratorHasRetryableNextError(it.inner))
+	case *fusedFilterTableIterator:
+		return !it.closed && (it.hasPendingRow || it.hasPendingKeep || it.pendingSourceRowOwned || tableIteratorHasRetryableNextError(it.inner))
+	case *lastNTableIterator:
+		return !it.closed && (it.hasPendingRow || it.retryableNextErr || tableIteratorHasRetryableNextError(it.inner))
+	case *expandListColumnIterator:
+		return !it.closed && (it.hasPendingRow || it.hasPendingItem || it.hasPendingOutput || tableIteratorHasRetryableNextError(it.inner))
+	case *expandTableColumnIterator:
+		return !it.closed && (it.hasPendingSourceRow || it.hasPendingNestedRow || it.nested != nil || tableIteratorHasRetryableNextError(it.outer) || tableIteratorHasRetryableNextError(it.nested))
+	case *deferredTableIterator:
+		return !it.closed && (it.pendingChildErr != nil || hasTableIteratorCloseAttempted(it.inner) || tableIteratorHasRetryableNextError(it.inner))
+	case *transformColumnsTableIterator:
+		return !it.closed && (it.hasPendingRow || it.hasPendingResult || it.pendingChildErr != nil || tableIteratorHasRetryableNextError(it.inner))
+	case *groupLazyIterator:
+		return !it.closed && (it.pendingChildErr != nil || it.sourcePendingRow != nil || tableIteratorHasRetryableNextError(it.sourceIterator) || tableIteratorHasRetryableNextError(it.inner))
+	case *localGroupStreamingIterator:
+		return !it.closed && (it.hasCandidate || it.pendingChildErr != nil || tableIteratorHasRetryableNextError(it.inner))
+	case *filterThenProjectDistinctTableIterator:
+		return !it.closed && (it.hasPendingRow || it.hasPendingKeep || it.pendingChildErr != nil || tableIteratorHasRetryableNextError(it.inner))
+	case *filterProjectDistinctTableIterator:
+		return !it.closed && (it.hasPendingRow || it.hasPendingKeep || it.pendingChildErr != nil || tableIteratorHasRetryableNextError(it.inner))
+	case *projectDistinctTableIterator:
+		return !it.closed && (it.hasPendingRow || it.hasPendingKeep || it.hasProjected || it.pendingSourceRowOwned || it.pendingChildErr != nil || tableIteratorHasRetryableNextError(it.inner))
+	case *distinctTableIterator:
+		return !it.closed && (it.hasPendingRow || it.pendingChildErr != nil || tableIteratorHasRetryableNextError(it.inner))
+	}
+	owner, ok := iterator.(interface {
+		tableIteratorNextErrorIsRetryable() bool
+	})
+	return ok && owner.tableIteratorNextErrorIsRetryable()
+}
+
+type ownedTableIterator interface {
+	nextOwned(*EvaluationContext) (Value, bool, error)
+	releasePublishedRowReservation() error
+}
+
+type tableIteratorNextBudgetObservation struct {
+	iterator TableRowIterator
+	context *EvaluationContext
+	before int64
+	after int64
+	owned bool
+	err error
+}
+
+var tableIteratorNextBudgetObserver struct {
+	sync.RWMutex
+	fn func(tableIteratorNextBudgetObservation)
+}
+
+func setTableIteratorNextBudgetObserver(observer func(tableIteratorNextBudgetObservation)) func() {
+	tableIteratorNextBudgetObserver.Lock()
+	previous := tableIteratorNextBudgetObserver.fn
+	tableIteratorNextBudgetObserver.fn = observer
+	tableIteratorNextBudgetObserver.Unlock()
+	return func() {
+		tableIteratorNextBudgetObserver.Lock()
+		tableIteratorNextBudgetObserver.fn = previous
+		tableIteratorNextBudgetObserver.Unlock()
+	}
+}
+
+func notifyTableIteratorNextBudgetObserver(observation tableIteratorNextBudgetObservation) {
+	tableIteratorNextBudgetObserver.RLock()
+	observer := tableIteratorNextBudgetObserver.fn
+	tableIteratorNextBudgetObserver.RUnlock()
+	if observer != nil {
+		observer(observation)
+	}
+}
+
+func invokeTableIteratorNextObserved(iterator TableRowIterator, context *EvaluationContext, owned bool, next func() (Value, bool, error)) (row Value, ok bool, err error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	before := context.BytesConsumed()
+	defer func() {
+		notifyTableIteratorNextBudgetObserver(tableIteratorNextBudgetObservation{
+			iterator: iterator, context: context, before: before, after: context.BytesConsumed(), owned: owned, err: err,
+		})
+	}()
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			row = Value{}
@@ -3772,7 +5408,62 @@ func invokeTableIteratorNext(iterator TableRowIterator, context *EvaluationConte
 			err = fmt.Errorf("table iterator Next panicked: %v", recovered)
 		}
 	}()
-	return iterator.Next(context)
+	return next()
+}
+
+func invokeTableIteratorNextOwned(iterator TableRowIterator, context *EvaluationContext) (Value, bool, error) {
+	if owned, ok := iterator.(ownedTableIterator); ok {
+		return invokeTableIteratorNextObserved(iterator, context, true, func() (Value, bool, error) {
+			return owned.nextOwned(context)
+		})
+	}
+	return invokeTableIteratorNext(iterator, context)
+}
+
+func releaseOwnedTableIteratorRow(iterator TableRowIterator) error {
+	owner, ok := iterator.(interface{ releasePublishedRowReservation() error })
+	if !ok {
+		return nil
+	}
+	return owner.releasePublishedRowReservation()
+}
+
+// releaseTableIteratorTransientCaches drops per-iterator lookup caches after
+// a parent hits a retryable budget boundary. The cursor and pending row remain
+// intact; the cache is rebuilt on the next demand under that demand's context.
+
+func releaseTableIteratorTransientCaches(iterator TableRowIterator) error {
+	owner, ok := iterator.(interface{ releaseTransientCaches() error })
+	if !ok {
+		return nil
+	}
+	return owner.releaseTransientCaches()
+}
+
+// invokeTableIteratorNext contains panics raised by a source iterator and
+// converts them into ordinary errors. Wrappers then apply their normal
+// terminal/transient-error policy and run their existing Close path.
+
+func invokeTableIteratorNext(iterator TableRowIterator, context *EvaluationContext) (Value, bool, error) {
+	return invokeTableIteratorNextObserved(iterator, context, false, func() (Value, bool, error) {
+		return iterator.Next(context)
+	})
+}
+
+// invokeTableIteratorNextDeferredEOF propagates Equality's paired-EOF boundary
+// through nested validating wrappers. Deferring only the outer wrapper is not
+// sufficient: an inner validator would still auto-Close its child at EOF and
+// could run a user Close callback before the sibling cursor is probed.
+
+func invokeTableIteratorNextDeferredEOF(iterator TableRowIterator, context *EvaluationContext) (Value, bool, error) {
+	if deferred, ok := iterator.(interface {
+		nextDeferredEOF(*EvaluationContext) (Value, bool, error)
+	}); ok {
+		return invokeTableIteratorNextObserved(iterator, context, false, func() (Value, bool, error) {
+			return deferred.nextDeferredEOF(context)
+		})
+	}
+	return invokeTableIteratorNext(iterator, context)
 }
 
 // invokeTableIteratorClose contains cleanup panics. Callers mark ownership
