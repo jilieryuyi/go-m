@@ -334,17 +334,31 @@ func TestRandomizedFilterThenProjectDistinctPreservesDeferredEOFCleanupOnly(t *t
 			if ok || !errors.As(err, &cleanupOnly) || !errors.Is(err, ErrTableRetainedResourceCleanup) {
 				t.Fatalf("Next() = (ok=%t, err=%v), want cleanup-only retained-resource diagnostic", ok, err)
 			}
-			if child.closeCalls != 0 || !child.pending || iterator == nil {
-				t.Fatalf("after EOF deferral: closeCalls=%d pending=%t; want 0/true",
-					child.closeCalls, child.pending)
+			attached := false
+			switch it := iterator.(type) {
+			case *filterProjectDistinctTableIterator:
+				attached = it.inner == child
+			case *filterThenProjectDistinctTableIterator:
+				attached = it.inner == child
+			}
+			if child.closeCalls != 0 || !child.pending || !attached {
+				t.Fatalf("after EOF deferral: closeCalls=%d pending=%t childAttached=%t; want 0/true/true",
+					child.closeCalls, child.pending, attached)
 			}
 
 			if err := iterator.Close(); err != nil {
 				t.Fatalf("explicit Close retry = %v, want success", err)
 			}
-			if child.closeCalls != 1 || child.pending {
-				t.Fatalf("after explicit retry: closeCalls=%d pending=%t; want 1/false",
-					child.closeCalls, child.pending)
+			attached = false
+			switch it := iterator.(type) {
+			case *filterProjectDistinctTableIterator:
+				attached = it.inner != nil
+			case *filterThenProjectDistinctTableIterator:
+				attached = it.inner != nil
+			}
+			if child.closeCalls != 1 || child.pending || attached {
+				t.Fatalf("after explicit retry: closeCalls=%d pending=%t childAttached=%t; want 1/false/false",
+					child.closeCalls, child.pending, attached)
 			}
 		})
 	}
