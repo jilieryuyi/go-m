@@ -1,3 +1,10 @@
+## 2026-12-26 — P10-3718: Verify NestedJoin synthesized outer values
+
+- Extended the existing NestedJoin regression to check that unmatched-left rows retain their non-null left key, and that right-only rows in RightOuter, RightAnti, and FullOuter carry NULL in synthesized left-side fields.
+- These assertions complement the existing outer-row count, nested-table cardinality, lazy Expand iteration, and eager expansion checks.
+- The previously reported failure still carries the old assertion text and expected count, unlike current main's updated test. No production behavior was changed on the basis of a stale-checkout failure.
+- Go tests remain unexecuted through GitHub file access; CI is ignored.
+
 ## 2026-12-26 — P10-3718: Assert unmatched-left NestedJoin payloads
 
 - Strengthened the existing `runtime/table_nested_join_expand_nullable_schema_test.go` regression: LeftOuter and LeftAnti must retain the unmatched left outer row with an empty `matches` table; FullOuter must contain that row plus a right-only row whose nested table contains one right record.
