@@ -5675,3 +5675,8 @@
 - [x] Keep changes in existing module test files; no new test files and no production-code change.
 - [ ] Run the three reported tests, related LocalGroup final-row/refund and nested Close helper regressions, gofmt, then full `go test ./... -json -timeout=300s` on exact current main SHA. Ignore CI.
 - Status: test-contract corrections committed as `9da37ca14a1d20952105b1017fa1c5d3a641f056` and `431088cbf45d66a83a9f46c7c914ff3c4856fece`. Go execution and gofmt remain unverified in this GitHub-only session; no test pass claimed.
+
+
+- [x] Follow-up review of the two final-row tests: after the successful refund retry, closed `Next` must also stop replaying the recovered reservation/source cleanup diagnostics and return clean EOF. Updated both post-retry terminal assertions accordingly; the pre-repair closed-Next assertions still require the pending diagnostics.
+- [ ] Re-run focused tests and full suite after this additional assertion correction.
+- Additional test correction committed as `cdf16abd80db282eabb1c82a80662697c3e68a3a`; execution remains unverified.
