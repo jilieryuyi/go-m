@@ -4076,3 +4076,14 @@
 - [ ] Add the regression beside existing SelectRows iterator tests in `runtime/table_iterator_test.go`; fix only the proven ownership/cache-lifetime defect, not by raising budgets or suppressing schema accounting.
 - [ ] Run focused SelectRows/schema-reservation tests, gofmt, and `go test ./...` locally. GitHub-only session cannot run Go; no pass claimed. CI ignored.
 - Status: 3/6 checkpoints complete (50%); current-main path audited, mismatch documented, exact failing-source reproduction pending.
+
+
+### P10-3572 — Align StreamJoin reservation handoff regression with atomic transfer (2026-12-26)
+
+- [x] Trace `streamJoinIterator.transferRetainedReservations` to the shared `transferRetainedReservations` implementation.
+- [x] Confirm the helper locks and preflights the complete distinct token set, calls the aggregate `transferBytesFromMany` operation, and updates token owners only after the aggregate transfer succeeds.
+- [x] Correct the existing StreamJoin regression: a 40-byte destination cannot admit the 96-byte token set, so the expected first attempt is source=32/destination=0 (no partial build-token movement); keep retry coverage for the 96-byte destination.
+- [x] Confirm the reported Distinct assertion is already corrected on current main to verify token identity and the new owner; the supplied failure output is from a stale/different worktree.
+- [ ] Reconcile the SelectRows 384+64 failure with its exact source; current main's corresponding test is a one-column, pre-normalized slice source and uses a 64-byte retry limit.
+- [ ] Run focused reservation/Join/Distinct/SelectRows tests, gofmt, and `go test ./...` locally. This GitHub-only session cannot execute Go; no pass claimed. CI ignored.
+- Status: 4/6 checkpoints complete (67%); atomic Join regression corrected; SelectRows exact-source reproduction and local validation pending.
