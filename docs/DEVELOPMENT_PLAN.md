@@ -1873,3 +1873,13 @@
 - [x] Strengthen the existing `TestTableIterateWithStatsCapturesOperatorCounters` in `runtime/table_stats_test.go` to assert `NodeOperations[n0.0.0] == SelectColumns` and exact equality between Project aggregate and SelectColumns node counters. No new test file.
 - [ ] Run the three reported tests and full `go test ./...` against exact current main; record the tested HEAD. Do not classify the supplied failure as resolved based on remote source inspection alone; CI ignored.
 - Status: 3/4 checkpoints complete (75%). Regression assertion committed; local Go execution remains pending.
+
+
+### P10-3551 — Align plan assertions and isolate Window/Filter/Project close diagnostics (2026-12-26)
+
+- [x] Reconcile `TestFilterProjectDistinctFusesAndPreservesProjectedSemantics`: current `Table.Plan()` exposes the logical `SelectColumns` operation, not the internal physical `Project` alias; update the existing assertion accordingly.
+- [x] Reconcile `TestExecuteTablePlanMaterializesLazyPipelineAndPreservesPlanSnapshot`: root plan and lineage graph both describe the logical root as `SelectColumns`; update both existing assertions while retaining the stable plan-node ID check.
+- [x] Keep edits in the existing `runtime/table_pipeline_fusion_test.go` and `runtime/table_plan_execution_test.go`; no new test file.
+- [ ] Trace why the Window → Filter → Project terminal read+close aggregate remains in `Stats.CloseError` despite the current stable-terminal stripping helpers; add a focused regression only after identifying the exact wrapper retaining the aggregate.
+- [ ] Run the three reported tests and full `go test ./...` against the exact updated main HEAD. This workspace cannot run Go tests; CI ignored.
+- Status: 3/5 checkpoints complete (60%). Two stale logical-operation expectations aligned; CloseError cause separation remains open and runtime execution is pending.
