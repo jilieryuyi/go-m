@@ -1147,7 +1147,6 @@ func (it *localGroupStreamingIterator) tableIteratorCleanupPending() bool {
 }
 
 func (it *localGroupStreamingIterator) Close() error {
-	wasNextClose := it.closeAttemptedFromNext
 	wasDeferredChildClose := it.deferredChildCloseOnce
 	it.closeAttemptedFromNext = false
 	// The first explicit Close may have been consumed solely to defer a
