@@ -2051,6 +2051,54 @@ func hasLocalGroupNextCloseHandoff(iterator TableRowIterator) bool {
 	return false
 }
 
+// consumeLocalGroupNextCloseHandoff advances only the semantic LocalGroup
+// handoff. Descendant provenance remains intact until the next explicit Close,
+// which clears the full chain immediately before performing the actual retry.
+func consumeLocalGroupNextCloseHandoff(iterator TableRowIterator) bool {
+	if iterator == nil {
+		return false
+	}
+	switch it := iterator.(type) {
+	case *localGroupStreamingIterator:
+		if !it.closeAttemptedFromNext {
+			return false
+		}
+		it.closeAttemptedFromNext = false
+		return true
+	case *validatingTableIterator:
+		return consumeLocalGroupNextCloseHandoff(it.inner)
+	case *filterThenProjectDistinctTableIterator:
+		return consumeLocalGroupNextCloseHandoff(it.inner)
+	case *filterProjectDistinctTableIterator:
+		return consumeLocalGroupNextCloseHandoff(it.inner)
+	case *projectDistinctTableIterator:
+		return consumeLocalGroupNextCloseHandoff(it.inner)
+	case *distinctTableIterator:
+		return consumeLocalGroupNextCloseHandoff(it.inner)
+	case *filterTableIterator:
+		return consumeLocalGroupNextCloseHandoff(it.inner)
+	case *projectFilterTableIterator:
+		return consumeLocalGroupNextCloseHandoff(it.inner)
+	case *filterProjectTableIterator:
+		return consumeLocalGroupNextCloseHandoff(it.inner)
+	case *fusedFilterTableIterator:
+		return consumeLocalGroupNextCloseHandoff(it.inner)
+	case *transformTableIterator:
+		return consumeLocalGroupNextCloseHandoff(it.inner)
+	case *conditionTableIterator:
+		return consumeLocalGroupNextCloseHandoff(it.inner)
+	case *tableViewIterator:
+		return consumeLocalGroupNextCloseHandoff(it.inner)
+	case *renameTableRowsIterator:
+		return consumeLocalGroupNextCloseHandoff(it.inner)
+	case *demoteHeadersIterator:
+		return consumeLocalGroupNextCloseHandoff(it.inner)
+	case *windowTableIterator:
+		return consumeLocalGroupNextCloseHandoff(it.inner)
+	}
+	return false
+}
+
 // clearTableIteratorCloseAttemptedFromNext advances an owned iterator chain
 // to its next explicit cleanup boundary. Semantic owners retain their marker
 // through the first caller Close after terminal Next, then clear it when an
