@@ -916,6 +916,18 @@ func tableIteratorClosedError(terminalErr, closeErr error) error {
 	return appendTableIteratorCloseError(terminalErr, closeErr)
 }
 
+// tableIteratorHasPendingOutput forwards a child's committed output tail
+// through the validating boundary. Blocking consumers such as Materialize must
+// not interpret a cleanup-only EOF diagnostic as permission to Close a child
+// that still has rows to publish.
+func (it *validatingTableIterator) tableIteratorHasPendingOutput() bool {
+	if it == nil || it.closed || it.inner == nil {
+		return false
+	}
+	tail, ok := it.inner.(interface{ tableIteratorHasPendingOutput() bool })
+	return ok && tail.tableIteratorHasPendingOutput()
+}
+
 type validatingTableIterator struct {
 	inner            TableRowIterator
 	columns          []TableColumn
@@ -3364,6 +3376,14 @@ func (t *Table) materializeWithReservationAndStats(context *EvaluationContext, m
 			// do not fail a completed snapshot for a retryable EOF-only marker.
 			var cleanupOnlyErr joinCleanupOnlyError
 			if errors.As(err, &cleanupOnlyErr) {
+				// A cleanup-only diagnostic can be reported after the probe side
+				// has reached EOF while a Join still owns committed right-tail
+				// rows. Those rows remain part of the materialized result: advance
+				// the iterator again instead of closing the Join and discarding
+				// its build snapshot.
+				if tail, ok := iterator.(interface{ tableIteratorHasPendingOutput() bool }); ok && tail.tableIteratorHasPendingOutput() {
+					continue
+				}
 				if cleanupErr := retryTableIteratorEOFCleanup(iterator, nil); cleanupErr != nil {
 					return nil, reservation, statsSnapshot, errors.Join(err, cleanupErr)
 				}
