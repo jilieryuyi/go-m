@@ -1148,6 +1148,7 @@ func (it *localGroupStreamingIterator) tableIteratorCleanupPending() bool {
 
 func (it *localGroupStreamingIterator) Close() error {
 	wasDeferredChildClose := it.deferredChildCloseOnce
+	wasCloseAttemptedFromNext := it.closeAttemptedFromNext
 	it.closeAttemptedFromNext = false
 	// The first explicit Close may have been consumed solely to defer a
 	// child that already closed itself from Next. On the following explicit
@@ -1159,7 +1160,11 @@ func (it *localGroupStreamingIterator) Close() error {
 	firstAttempt := !it.closed
 	// A closed-Next snapshot is an externally published cleanup diagnostic.
 	// Preserve its historical refund classification across an explicit retry.
-	if it.closedResultErr != nil && it.reservationReleaseEverFailed {
+	if it.closedResultErr != nil && it.reservationReleaseEverFailed && !wasCloseAttemptedFromNext {
+		// An explicit Close followed by closed Next publishes a durable
+		// refund diagnostic. A Next-triggered Close is different: its caller
+		// receives the completed row first, and the later closed-Next snapshot
+		// must not turn a repaired refund into a permanent Close error.
 		it.reservationRecoveryDiagnosticRequired = true
 	}
 	it.closed = true
