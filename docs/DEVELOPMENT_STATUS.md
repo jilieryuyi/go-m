@@ -5908,3 +5908,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - ExpandList/ExpandTable walker 已逐项静态复核：ExpandList 遍历 inner 与 pendingRowOwner，ExpandTable 遍历 outer/nested 及三个 pending owners；测试断言已拆分 root/child token owner。未发现可证明的遗漏，不做推测性修改。
 - 更新 `docs/DEVELOPMENT_PLAN.md` 的 P10-3537 至 7/8（87.5%）。
 - 本轮仅通过 GitHub 远程读取/提交；未运行 gofmt、Go 测试、race 或 vet，测试状态未验证。CI 忽略。
+
+## 2026-12-26 continuation — sparse-row retry cache and nested stats terminal cause
+
+- 用户最新全仓测试仍有 249 个失败；最近三个失败分别为 sparse lazy row budget retry、Join→LocalGroup schema index owner、Window→Filter→Project CloseError。
+- `TestValidatingIteratorSparseLazyRowBudgetFailureRetriesWithoutDoubleCharge` 明确要求在本层 schema index 已成功建立、随后 sparse row reservation 失败时，limited context 保留 256-byte schema index。原 normalization rollback 分支调用 `it.releaseTransientCaches()`，把该 index 与 child transient caches 一并释放。改为只释放 `it.inner` 的 transient caches，保留本层已使用的 index token 与 raw pending row，供 retry context 一并迁移。提交 `bdc403b0`。
+- Window stats 仍可能从外层 validating/window/filter wrapper 的 cached `closeErr` 读到 joined read+close aggregate，而该 wrapper 自身 `terminalErr` 并不一定是最深层 read cause。nested stats 各 wrapper 改用 `tableIteratorStableTerminalError(it)` 过滤其 local close snapshot，保留独立 source close failure。提交 `523b2a80`。
+- Join→LocalGroup 失败尚未获得新的根因证据：当前 main 的 walker 对 `validatingTableIterator` 直接包裹 `localGroupStreamingIterator` 的情况跳过 outer schema index 转移。需要用户本地 HEAD 与 token owner/identity 诊断确认是否同步到包含 `b70afd59` 的提交，以及是否存在另一条 handoff 路径；本轮不重复猜测修改。
+- 本轮仅远程读取和修改 GitHub 文件；未运行 gofmt、Go 测试、race 或 vet，测试状态未验证。CI 忽略。
