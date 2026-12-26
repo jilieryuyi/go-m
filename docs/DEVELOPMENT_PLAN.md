@@ -742,3 +742,16 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Run `TestFusedDistinctEOFRetryReachesNestedValidatingSource` (both orders), `TestValidatingEOFRetryReachesNestedRetainedSource`, the repeated-source-close regression, and adjacent cleanup tests locally.
 - [ ] Run gofmt and the complete local Go test suite. Ignore CI; do not record unexecuted commands as passing.
 - Progress: 3/5 checkpoints (60%). Source commit: `364c54607bf2db45970e4e1a11e985ce68d7f468`. Tests and gofmt remain unverified in this environment.
+
+
+
+### P10-3778 — Reconcile latest EOF cleanup retry reports with current main (2026-12-27)
+
+- [x] Refresh the authoritative branch snapshot: current `main` HEAD before this plan update is `826d6317e3e8a4ffb829b69d330ef1b7f125eace`.
+- [x] Confirm the latest implementation history includes the fused cleanup-only EOF retry fixes (P10-3775), nested Validator EOF handoff preservation (P10-3776), first explicit Validator EOF handoff preservation (P10-3777), and descendant EOF handoff advancement on explicit Close (source commit `4c055f7115c3aa7c537392796ab2265c8badd537`).
+- [x] Reinspect both fused Filter/Project/Distinct Close implementations: both use the same retained-child retry protocol and keep their existing tests in the existing runtime test file.
+- [x] Reinspect `validatingTableIterator.finish` and `Close`: the current main source marks Next-triggered Close provenance before invoking Close, and clears descendant provenance on a later explicit retry when appropriate.
+- [ ] Reconcile the reported local 284-failure run with this exact remote snapshot: capture local `git rev-parse HEAD`, `git rev-parse origin/main`, `git status --short`, and the complete output for the first three failing tests.
+- [ ] If the local checkout matches this HEAD, trace the first deterministic failure through its concrete iterator chain and add/extend the regression in the existing runtime test file before changing lifecycle logic.
+- [ ] Run gofmt, the focused EOF/Validator/LocalGroup cleanup tests, and the full local `go test ./... -json -timeout=300s`; ignore CI and record only locally executed results.
+- Progress: 4/7 checkpoints (57%). Remote source reconciliation is complete; local failure reproduction and runtime verification remain outstanding because this GitHub editing interface cannot execute Go commands. No test pass is claimed.
