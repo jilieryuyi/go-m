@@ -4167,3 +4167,12 @@
 - [x] Confirm the other reported retry-after-budget-failure assertion is already corrected on current main; its failure output comes from an older local test snapshot.
 - [ ] Run gofmt, the three reported focused regressions, adjacent reservation tests, and `go test ./...` on exact main SHA. Not run in this GitHub-only session; no pass claimed. CI ignored.
 - Status: 4/5 checkpoints complete (80%); local verification pending.
+
+
+### P10-3581 — Account Materialize iterator and snapshot peak allocations (2026-12-26)
+
+- [x] Trace the 88-byte test failure to two independent 64-byte schema structures: the detached Materialize schema and validating iterator lookup index.
+- [x] Include the normalized one-column row (88 bytes), 24-byte temporary staging slot, and 24-byte materialized result slot in peak admission.
+- [x] Keep the post-return assertion focused on retained ownership: iterator-owned schema/row charges are released on Close; detached schema plus result slot remain (88 bytes).
+- [ ] Run gofmt, focused Materialize/SelectRows/Distinct regressions, adjacent iterator lifecycle tests, and `go test ./...` on exact main SHA. Not run in this GitHub-only session; no pass claimed. CI ignored.
+- Status: 3/4 checkpoints complete (75%); local verification pending.

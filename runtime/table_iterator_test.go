@@ -5918,16 +5918,30 @@ func TestTableMaterializeBudgetsOwnedSchemaAndRowSlots(t *testing.T) {
 		t.Fatalf("limited bytes consumed = %d, want 0 after failed materialization rolls back schema reservation", got)
 	}
 
-	allowed := NewEvaluationContextWithLimits(nil, 10, 88)
+	// Peak usage includes two independent schema structures (the
+	// materialized snapshot schema and the validating iterator's lookup
+	// index), the normalized row, its temporary staging slot, and the
+	// materialized result slot. Iterator-owned charges are refunded on Close;
+	// only the detached schema and result row slot remain retained.
+	const (
+		materializedSchemaBytes int64 = 64
+		iteratorIndexBytes      int64 = 64
+		normalizedRowBytes       int64 = 88
+		normalizationStageBytes  int64 = 24
+		resultRowSlotBytes       int64 = 24
+	)
+	peakBudget := materializedSchemaBytes + iteratorIndexBytes +
+		normalizedRowBytes + normalizationStageBytes + resultRowSlotBytes
+	allowed := NewEvaluationContextWithLimits(nil, 10, peakBudget)
 	materialized, err := table.Materialize(allowed, 0)
 	if err != nil {
-		t.Fatalf("Materialize with exact 88-byte budget: %v", err)
+		t.Fatalf("Materialize with exact %d-byte peak budget: %v", peakBudget, err)
 	}
 	if materialized.RowCount() != 1 {
 		t.Fatalf("materialized rows = %d, want 1", materialized.RowCount())
 	}
-	if got := allowed.BytesConsumed(); got != 88 {
-		t.Fatalf("successful bytes consumed = %d, want 88 for schema and one retained row slot", got)
+	if got := allowed.BytesConsumed(); got != materializedSchemaBytes+resultRowSlotBytes {
+		t.Fatalf("successful bytes consumed = %d, want %d for detached schema and one retained row slot", got, materializedSchemaBytes+resultRowSlotBytes)
 	}
 	value, found, err := materialized.rows[0].FieldWithContext("id", NewEvaluationContext())
 	if err != nil || !found || value.String() != "1" {

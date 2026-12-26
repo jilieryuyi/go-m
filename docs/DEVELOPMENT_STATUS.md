@@ -6233,3 +6233,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Updated the test to distinguish peak budget (560 bytes on the supported 64-bit layout) from final retained consumption (536 bytes). This avoids treating the temporary staging charge as retained state.
 - No production runtime code changed. Local gofmt/Go tests unavailable in this GitHub-only session; no pass claimed. CI ignored.
 - Tracking: P10-3580 is 4/5 (80%), pending exact-SHA local verification.
+
+
+## 2026-12-26 continuation — Materialize peak allocation accounting
+
+- Updated `TestTableMaterializeBudgetsOwnedSchemaAndRowSlots` to distinguish peak allocation from final retained bytes.
+- The peak includes the detached snapshot schema (64), validating iterator lookup index (64), normalized one-column row (88), temporary normalization staging (24), and materialized output row slot (24): 264 bytes.
+- On successful completion, iterator-owned index/normalization reservations are released; the returned materialized snapshot retains its detached schema and one output row slot: 88 bytes.
+- The reported Distinct and SelectRows failures still show pre-`556bc1d` test source. Current main contains the identity-preserving Distinct assertion and the 560-byte SelectRows peak budget.
+- No production code changed. Local gofmt/tests/race detector unavailable; no pass claimed. CI ignored.
+- Tracking: P10-3581 is 3/4 (75%), pending exact-SHA local verification.

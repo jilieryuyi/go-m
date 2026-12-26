@@ -4052,3 +4052,11 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Aligned the remaining complete-balance Distinct test with in-place reservation ownership transfer and exact source/destination accounting.
 - Corrected SelectRows retry sizing for the 88-byte retained normalized row and 24-byte temporary staging peak; test distinguishes peak 560-byte admission from final 536-byte retained usage.
 - P10-3580: 4/5 checkpoints (80%); exact-SHA gofmt, focused tests, and full suite pending. CI ignored.
+
+
+## 2026-12-26 — Materialize peak allocation accounting
+
+- Corrected the Materialize budget regression to include both independently owned schema structures, normalized row storage, temporary staging, and output slot at peak (264 bytes).
+- Kept the successful final retained balance at 88 bytes: detached schema plus one materialized row slot.
+- The Distinct and SelectRows failures in the latest report are stale-snapshot evidence; their current-main fixes are present in `556bc1d`.
+- P10-3581: 3/4 checkpoints (75%); exact-SHA gofmt, focused tests, and full suite pending. CI ignored.
