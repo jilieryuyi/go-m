@@ -854,8 +854,17 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 		)
 		child = it.inner
 	case *conditionTableIterator:
-		// Condition is another transparent adapter in the terminal-error
-		// walker. Preserve source cleanup diagnostics through it as well.
+		// Condition is a transparent adapter, but after its child is detached
+		// its cached Close result is the only remaining source of cleanup data.
+		local = joinTableIteratorCloseErrors(
+			removeTableIteratorCloseCause(it.closeErr, it.terminalErr),
+			func() error {
+				if it.inner != nil {
+					return nil
+				}
+				return removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr)
+			}(),
+		)
 		child = it.inner
 	case *streamJoinIterator:
 		// Join retains completed probe-source Close diagnostics separately
@@ -889,6 +898,30 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 			// A detached child may retain its joined terminal Next + Close
 			// result. CloseError owns only the cleanup cause; LastError
 			// already publishes the stable terminal read cause.
+			local = appendTableIteratorCloseError(
+				local,
+				removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr),
+			)
+		}
+		if !it.tableIteratorCleanupPending() {
+			local = appendTableIteratorCloseError(local, it.distinct.resourceReleaseErr)
+		}
+		child = it.inner
+	case *filterProjectDistinctTableIterator:
+		local = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
+		if it.inner == nil {
+			local = appendTableIteratorCloseError(
+				local,
+				removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr),
+			)
+		}
+		if !it.tableIteratorCleanupPending() {
+			local = appendTableIteratorCloseError(local, it.distinct.resourceReleaseErr)
+		}
+		child = it.inner
+	case *filterThenProjectDistinctTableIterator:
+		local = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
+		if it.inner == nil {
 			local = appendTableIteratorCloseError(
 				local,
 				removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr),
