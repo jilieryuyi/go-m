@@ -1175,13 +1175,9 @@ func (it *localGroupStreamingIterator) Close() error {
 	if wasDeferredChildClose {
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	}
-	// Check the provenance of the already-published closed-Next snapshot
-	// before recording the source of this new Close attempt.
-	closedSnapshotWasNextClose := it.lastCloseWasNext
 	firstAttempt := !it.closed
-	// A closed-Next snapshot is an externally published cleanup diagnostic.
-	// Preserve refund history only when an explicit Close left a child cleanup
-	// pending; completed child diagnostics alone do not make refunds durable.
+	// Preserve refund history when an explicit Close observes a previously
+	// failed refund alongside a still-reported child cleanup failure.
 	if it.reservationReleaseEverFailed && !wasCloseCallFromNext &&
 		it.pendingChildErr != nil {
 		// An explicit Close followed by closed Next publishes a durable
