@@ -4278,3 +4278,9 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 
 - Confirmed statically that the LocalGroup recovered diagnostic now survives a successful refund retry, and GroupLazy's completed-child Close path detaches the child and clears plan references. The expanded test failure message will distinguish a stale test result from a remaining ownership bug.
 - Latest targeted runtime results are still needed. Go tests and gofmt have not been run in this environment; no pass claimed. CI ignored.
+
+
+## 2026-12-26 — Join recovered-refund diagnostic regression
+
+- Latest Join failures isolate a diagnostic propagation bug: LocalGroup correctly retains a stable historical cleanup marker for direct Close, but Join must suppress that marker after successful child refund recovery. Independent completed child diagnostics must remain visible.
+- Shared close helpers support this filtering, but the actual `streamJoinIterator.Close` path still needs to be located and connected to the helper. No speculative code change made. Tests and gofmt remain unrun; CI ignored.
