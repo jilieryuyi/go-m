@@ -45,15 +45,18 @@ func TestTableExpandTableColumnSkipsMissingOptionalNestedColumnAndContinues(t *t
 	nestedType := semantic.Type{Kind: semantic.TypeTable, Row: &semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
 		{Name: "value", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}},
 	}}}
-	source, err := NewTable([]TableColumn{
-		{Name: "id", TypeName: "number"},
-		{Name: "nested", TypeName: nestedType.String(), Type: &nestedType, Optional: true},
-	}, []Value{
+	sourceRows := []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
 		mustRecord(t,
 			RecordField{Name: "id", Value: NumberFromInt64(2)},
 			RecordField{Name: "nested", Value: TableValue(nested)},
 		),
+	}
+	source, err := NewLazyTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "nested", TypeName: nestedType.String(), Type: &nestedType, Optional: true},
+	}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: sourceRows}, nil
 	})
 	if err != nil { t.Fatal(err) }
 
