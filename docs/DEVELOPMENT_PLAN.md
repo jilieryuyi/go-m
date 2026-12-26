@@ -1585,6 +1585,17 @@
 - [ ] 验证 Window → Filter → Project CloseError 用例，确认移除 pending snapshot 后仍保留已完成的 source Close diagnostic；再运行相邻 iterator cleanup tests 与全量测试。
 - 状态：2/4 检查点完成（50%）。修正 attempt-local 与 permanent close diagnostics 的边界；定向测试尚未运行。
 
+
+
+#### P10-3530 — Cleanup-state probe panic must propagate as pending through wrapper Close retries（2026-12-26）
+
+- [x] 对照 `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` 与当前 `main` 的 Close 调用链，确认子 wrapper 的 cleanup-state probe 已 panic 并返回 pending 诊断后，父 wrapper 会再次递归调用 cleanup-state probe，导致同一次 Close 重入用户探针，破坏 exactly-once 诊断边界。
+- [x] 引入可识别的 cleanup-state probe panic sentinel；探针 panic 后仍保守保留 child，并通过错误链向上传播该状态。
+- [x] `retainTableIteratorAfterCloseFailure` 遇到已传播的 probe-panic sentinel 时不再重复查询 cleanup state，保持本次 Close 的 probe 单次调用；后续显式 Close 仍可重新尝试 child Close 与 cleanup-state probe。
+- [x] 沿用 `runtime/table_join_distinct_group_budget_transfer_test.go` 中现有回归用例，不新建测试文件；保持其对第二次 Close 清除首次 attempt-local failure、第三次 Close 稳定缓存的断言。
+- [ ] 本地运行 `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic`、相邻 Join/Distinct/Group Close retry 用例及 Runtime/全仓 Go 测试；仅记录本地结果，忽略 CI。
+- 状态：3/4（75%）。已完成根因定位与生产修复，现有回归测试覆盖目标路径；由于当前执行环境仅能远程修改 GitHub 文件，Go 测试与 gofmt 尚未运行。
+
 ### P10-3528 — Join → Distinct → Local Group retained refund retry diagnostic (2026-12-26)
 
 - [x] 根据 `TestJoinDistinctGroupCloseRetriesAllReservationRefunds` 的最新日志确认失败发生在恢复 owner aggregate ledger 后，Join 的 build snapshot（176 bytes）与 hash index（264 bytes）token 仍无法退款；首次 Close 前 tracked tokens 与 owner ledger 均为 1026 bytes，未见 untracked charge。
