@@ -4357,3 +4357,12 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Added `TestLocalGroupRecoveredRefundFilteringPreservesIndependentCleanupCause` to the existing `runtime/table_group_local_streaming_close_error_test.go`; no new test file.
 - Runtime commit: `be8b8d1448ca10643aeaef9ab502db6a44b087c8`; regression commit: `26e55ed8fd580a17cea66fe7921030345bc73db9`; import correction: `e9f63dc1bfe1201077092aec6366ce0a7214e88f`.
 - gofmt and all runtime/full-suite execution remain pending in a synchronized local checkout. CI ignored; no pass claimed.
+
+
+## 2026-12-26 — P10-3632: Stable recovered-refund diagnostic identity
+
+- The supplied 274-failure run still reported the recovered LocalGroup marker in both Join and Equality parent Close results. Source audit confirmed both parent cleanup paths use the reservation-specific hook; the marker was still reconstructed on each query, leaving exclusion dependent on structural cause comparison.
+- Changed recoveredReservationReleaseDiagnostic to return one package-stable error value. It continues to match ErrTableRetainedResourceCleanup and retains a private recovery-specific cause, but parent filtering can now identify the exact same marker instance on every attempt.
+- Extended the existing runtime/table_group_local_streaming_close_error_test.go regression to assert stable marker identity, while retaining the assertion that an independent completed cleanup error with the same public sentinel survives filtering.
+- Runtime commit: ac98f6ca31852edca1cd01766c438ee43b16f523; regression commit: 4ea0d078991aa4a58e9f0a91d7e954cef9fa0a1a.
+- gofmt and focused/full Go tests remain pending in a synchronized local checkout. CI ignored; no pass claimed.
