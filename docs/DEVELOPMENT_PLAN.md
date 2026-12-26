@@ -4711,3 +4711,11 @@
 - [ ] Run the focused Join equality retry and cancellation tests, Join fallback/snapshot transfer tests, nested Join→Group→Distinct handoff test, gofmt, and full go test ./... -json -timeout=300s against exact main. Go execution is unavailable in this GitHub-only session; no runtime or formatting pass is claimed. Ignore CI.
 - Status: production omission fixed and regression committed; runtime verification pending (3/4 checkpoints complete, 75%).
 - Commits: 203858748a2a04f8b92d2c9ab87b8c63cccb5364 (production fix), 336aca464b0405791fe369a73d59fd634715ee72 (regression), 67cd728ea7780ab3668d7c65f2d78d6329143100 and bc1dd212bb973564c5f3e433a2bd44dc6459a8fd (test formatting follow-ups).
+### P10-3608 follow-up 24 — cover parent-held published Join output ownership (2026-12-26)
+
+- [x] Audit public versus parent-owned Join output publication. Public Next detaches the output charge to the caller; nextOwned keeps publishedOutputReservation attached until the parent explicitly releases the row.
+- [x] Confirm the parent-driven subtree transfer visitor includes publishedOutputReservation, while Join's narrower in-flight retry transfer intentionally handles provisional outputReservation and does not reclassify an already-published parent row as pending output.
+- [x] Extend the existing Join → Group → Distinct subtree lifecycle regression with a parent-held published-row token. Verify the token transfers with the nested subtree, then releaseOwnedTableIteratorRow refunds it from the destination exactly once before releasing remaining subtree tokens.
+- [ ] Run the nested subtree handoff test, Join owned-row and output-budget tests, adjacent Group/Distinct/Join transfer and Close retry tests, gofmt, and full go test ./... -json -timeout=300s against exact main. Go execution is unavailable in this GitHub-only session; no runtime or formatting pass is claimed. Ignore CI.
+- Status: ownership boundary audited and parent-held published-row transfer/release coverage added; runtime verification pending (3/4 checkpoints complete, 75%).
+- Commits: b1580ea192cf9a8b800296cabef7ca2744c9e2a8 (include published output token), 931b7ad2b9f5462cd8ac92e2bcbaf4dace836bdb (assert parent release), e31940a383779d3e94c919d65d18d23dbbd5021b (preserve expected byte amount), 1854ca22e33ba2e4db578c8a558c49a020dab067 (test literal formatting).
