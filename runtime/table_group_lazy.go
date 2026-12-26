@@ -202,11 +202,6 @@ func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, erro
 
 func (it *groupLazyIterator) Close() error {
 	firstAttempt := !it.closed
-	// A closed-Next snapshot is an externally published cleanup diagnostic.
-	// Preserve its historical refund classification across an explicit retry.
-	if it.closedResultErr != nil && it.reservationReleaseEverFailed {
-		it.reservationRecoveryDiagnosticRequired = true
-	}
 	it.closed = true
 	// A child may own retryable resources even after the lazy Group has
 	// released its materialized-plan references. Keep that ownership handle
