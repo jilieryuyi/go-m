@@ -57,15 +57,15 @@ func (it *removeLastNTableIterator) Next(context *EvaluationContext) (Value, boo
 	}
 }
 
+func (it *removeLastNTableIterator) tableIteratorCleanupPending() bool {
+	return it.inner != nil || len(it.rows) > 0
+}
+
 func (it *removeLastNTableIterator) Close() error {
-	if it.closed { return it.closeErr }
 	it.closed = true
 	it.rows = nil
-	if it.inner != nil {
-		it.closeErr = it.inner.Close()
-		it.inner = nil
-	}
-	return it.closeErr
+	attemptErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	return joinTableIteratorCloseErrors(it.closeErr, attemptErr)
 }
 
 // RemoveLastNRows preserves the eager Go API style used by the other
