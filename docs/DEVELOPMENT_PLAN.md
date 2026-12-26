@@ -4662,8 +4662,8 @@
 ### P10-3608 follow-up 18 — preserve validator index bytes in failed Group handoff assertion (2026-12-26)
 
 - [x] Recheck the entire existing canceled nested-key retry test after follow-up 17, not only its initial-context assertion.
-- [x] Fix the subsequent undersized-destination assertion: a rejected atomic handoff leaves the Group's 72-byte retained checkpoint and the Local Group root validator's independent schema-index reservation with their original owner. Compare the old context against the previously computed combined `wantFirstBytes`, while asserting the destination consumed zero bytes.
+- [x] Fix the subsequent undersized-destination assertion: a rejected atomic handoff leaves the Group's 72-byte retained checkpoint with its original owner; if the Local Group root validator still has a schema-index token at this checkpoint, include that independently owned token too. Compare the old context against the previously computed combined `wantFirstBytes`, while asserting the destination consumed zero bytes.
 - [x] Improve failure diagnostics to report Group token owner/bytes, old-context balance, expected combined balance, and destination balance. Keep the regression in the existing Group test file.
 - [ ] Run focused Group retry/lookahead/schema-budget tests, adjacent Group/Distinct/Join ownership and cleanup tests, `gofmt`, and full `go test ./... -json -timeout=300s` against exact main. Go execution is unavailable in this GitHub-only session; no runtime pass is claimed. Ignore CI.
-- Status: source audit and second stale assertion correction committed; runtime verification remains pending (3/4 checkpoints complete, 75%).
+- Status: source audit and second stale assertion correction committed; the schema-index term is conditional because transient-cache cleanup may already have released it on the canceled attempt. Runtime verification remains pending (3/4 checkpoints complete, 75%).
 - Commit: `d9def9afc99c6820074e271153ff4d4b822cfca6`.
