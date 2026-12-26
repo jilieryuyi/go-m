@@ -610,7 +610,8 @@ func (it *conditionTableIterator) Next(context *EvaluationContext) (Value, bool,
 }
 
 func (it *conditionTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil
+	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
+	return childPending || childStateErr != nil
 }
 
 func (it *conditionTableIterator) Close() error {
