@@ -4586,3 +4586,12 @@
 - [ ] Re-run package compilation (`go test ./runtime -run '^$'`) before the focused Group tests and full suite. This GitHub-only session cannot execute Go or gofmt; no compilation or test pass is claimed.
 - Status: current `main` source no longer contains the reported undefined identifier; if the same diagnostic persists, the test runner is building a stale checkout or generated copy rather than the latest `main` file. Runtime verification pending.
 - Commit: 043b4d968693ca1aaad827931d509714e0fcc120.
+### P10-3608 follow-up 10 — preserve Group transfer history, avoid schema graph double-counting, and retain Join EOF ownership (2026-12-26)
+
+- [x] Preserve a failed Local Group retained-reservation transfer as a stable historical cleanup diagnostic in `closeErr`; a later successful refund/Close retry must release ownership without erasing the original failed handoff.
+- [x] Charge only the independently cloned outer `TableColumn` slots for GroupLocalStreaming's input snapshot. Semantic type descriptors are immutable shared references in `cloneTableColumns`, so reserving their reachable graph again double-counted shared storage. Expected accounting for the regression fixture is input slots 128 bytes plus output slots 48 bytes.
+- [x] In Local Group's cleanup-only EOF path, inspect the child cleanup state before detaching it. Completed cleanup is cached as a stable diagnostic and detached; pending cleanup remains attached so Group.Close can retry its exact owner after the final group is published.
+- [x] When Join receives a cleanup-only EOF from a probe validator whose cleanup is already complete, detach that validator before calling Join.Close. This prevents the same stable child diagnostic from being replayed into both Join pending-child and completed-close aggregates.
+- [ ] Run `go test ./runtime -run '^$'`, the three reported regressions, adjacent Group/Join cleanup tests, gofmt, and full `go test ./... -json -timeout=300s`. This GitHub-only session cannot execute Go; no compilation or test pass is claimed. Ignore CI.
+- Status: targeted source corrections committed for all three reported failures; runtime verification pending.
+- Commits: db4a379d5177f89252b8645641f509af4f0097b6; a48b1dfbb855f2801f80ac94cac59ee78ffddf25; e3cf12ff2738c87e812dc5328f72e71211af1370.
