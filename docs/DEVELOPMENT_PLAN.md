@@ -4496,3 +4496,14 @@
 - [ ] Run focused reservation transfer/cleanup tests, gofmt, and full `go test ./... -json -timeout=300s`. Go execution is unavailable in this GitHub-only session; no test pass is claimed. Ignore CI.
 - Status: retryable destination-side rollback ownership is implemented and statically inspected; runtime verification remains pending.
 - Commits: `05125e857085b961c3c603c20386f64454c7b853`, `9ad1d8da985b3a831873d35340384f2d52dc47f4`.
+
+
+### P10-3608 — Fix Local Group schema budget, lazy-key retry, and Join EOF cleanup publication (2026-12-26)
+
+- [x] `GroupLocalStreamingWithContext` now shares the immutable source schema retained by its plan instead of deep-copying and charging a second nested semantic-type graph; the independently owned output schema remains admitted by `reserveLazyProjectionSchema`.
+- [x] `prepareCandidateKeys` commits each successfully forced lazy key into its indexed checkpoint before checking host cancellation, preventing a completed one-shot thunk from running again on retry.
+- [x] When the source returns a typed cleanup-only EOF diagnostic, Local Group records that diagnostic as its completed close diagnostic and detaches the exhausted child; final-group publication no longer calls the already-finished child Close a second time.
+- [x] Reuse the three supplied regressions in `table_group_schema_snapshot_budget_test.go`, `table_group_source_cancel_retry_test.go`, and `table_group_terminal_cleanup_separation_test.go`; no new test file or weakened assertion.
+- [ ] Run the three focused tests, adjacent Local Group/Join EOF cleanup tests, gofmt, and full `go test ./... -json -timeout=300s`. Go execution is unavailable in this GitHub-only session; no test pass is claimed. Ignore CI.
+- Status: all three reported failure paths have targeted source changes; runtime verification remains pending.
+- Commits: `0a391994d5fdb36dc76e7a1d5c9948e6078a8727`, `8aac69b42456da01a421175dfc24d93025f1688b`.
