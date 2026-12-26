@@ -1486,3 +1486,13 @@
 - [ ] 在用户本地同步最新 main 后运行三个失败用例，确认 EOF retry 返回 clean EOF，FullOuter 在 Close retry 后恢复 RightTail，match reservation fault injection 在预期阶段失败。
 - [ ] 运行相邻 EOF probe close retry、right/full outer tail、reservation refund 定向测试；随后运行 Runtime 与 `go test ./... -json -timeout=300s`。仅采信本地结果，忽略 CI。
 - 状态：13/16（81.25%）。Join EOF cleanup retry 已补上嵌套 validator 的 Close 重试；pending-output 测试已调整为符合 Join 保留 lazy payload thunk 的契约；修复 transient normalization budget failure 下 schema index 的保留与 pending-row 跨 context 转移；本轮补齐窗口/视图、行变更与重排迭代器的 cleanup-state 透传和 Close retry，并扩展现有回归测试；进一步修正 schema index 随 cursor 跨 EvaluationContext 迁移，以及 eager normalized record 元数据计费。剩余透明包装器审查和本地 schema/Runtime 测试仍未完成，不声称通过。
+
+
+#### P10-3522 — 区分 pending normalized row 与普通 cursor 的 schema index 所有权（2026-12-26）
+- [x] 对照三个失败用例和最近提交 bd5ee196 的 diff，确认根因是 retained-reservation walker 无条件迁移 root validator 的 schema index：普通跨 context cursor handoff 需要迁移缓存索引，但 pending-row transfer 失败/重试只应迁移 row reservation，保留 root schema index 原 owner。
+- [x] 在 runtime/table_iterator.go 按 root/pending 状态区分：root 且存在 pending row 时不迁移本层 index；无 pending row 的 root handoff 及所有 nested validator 仍迁移 index；pending/published row reservation 继续随 checkpoint 迁移。
+- [x] 沿用 runtime/table_iterator_test.go 已有三个 schema reservation 回归，不新增测试文件。
+- [ ] 本地运行 TestValidatingIteratorRetriesRejectedPendingRowTransfer、TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts，确认前者 origin 保留 schema index、后者 cached index 转移。
+- [ ] 追踪并修复 TestValidatingIteratorTransfersSchemaReservationAcrossContexts 首次 Next 仅保留 152 bytes、缺少 iterator schema reservation 的问题；核对 LazyTable/validator 是否绕过 normalize/index 初始化。
+- [ ] 执行三个用例、相邻 validating iterator reservation/retry 测试、Runtime 全量及 go test ./... -json -timeout=300s；仅采信本地结果，忽略 CI。
+- 状态：3/6（50%）。已修正 root pending-row 与普通 cursor handoff 的索引迁移策略；第三个用例的首次 schema 计费缺失仍待归因，Go 测试未在 GitHub-only 环境执行。
