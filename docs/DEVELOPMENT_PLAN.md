@@ -4475,3 +4475,14 @@
 - [ ] Run the three focused tests and the full go test ./... -json -timeout=300s; run gofmt. This GitHub-only session cannot execute Go commands; test status remains unverified and no pass is claimed.
 - Status: test-source corrections committed; verify against the exact updated main checkout before interpreting remaining failures.
 - Commits: 40683733e0a28f3ed1476c077156be9e3a7dc623, 6f163f9b8294403102f9e4ebea9dbda8dce393fd, bb96a236b98c12fec6dab130826822ade93aa1fa.
+
+
+### P10-3606 — Verify TransferAndReserve source-refund rollback and retry (2026-12-26)
+
+- [x] Extend the existing `runtime/table_reservation_test.go` rather than creating a new test file.
+- [x] Simulate a stale/underfunded source aggregate balance while the token still owns its recorded bytes; verify `TransferAndReserve` rejects the handoff, rolls back the destination admission, and preserves the original token owner and byte count.
+- [x] Restore the source aggregate balance, retry the same token with the same incremental charge, and verify ownership moves exactly once and final release refunds the destination to zero.
+- [x] Static review confirms this covers the ordinary source-refund-failure / successful destination-rollback path. The rarer concurrent interference that makes the destination rollback itself fail remains an explicitly identified recovery-design question; this change does not claim to solve it.
+- [ ] Run the focused TransferAndReserve tests, reservation transfer tests, gofmt, and full `go test ./... -json -timeout=300s` against current main. Go execution is unavailable in this GitHub-only session; no test pass is claimed. Ignore CI.
+- Status: targeted regression added; runtime verification and dual-failure recovery design remain pending.
+- Commit: `c609bea95104079ae457a01d5f114e9ba91aaa95`.
