@@ -3985,3 +3985,11 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Fixed the Window → Filter → SelectColumns error path at its ownership boundary: Filter now snapshots the child's stable terminal read cause before Close can detach the child, rather than storing a joined Next+Close aggregate as its own terminal error.
 - Existing regression coverage in runtime/table_pipeline_composition_acceptance_test.go verifies repeated Next error causes and the independent public stats contract (LastError contains read+close; CloseError contains close only). No additional test file.
 - Commit: 03802c0a6180b108b08263eb4911824b868958c7. Go tests/gofmt not run in this GitHub-only workspace; CI ignored.
+
+
+## 2026-12-26 — Consistent nested terminal-cause ownership
+
+- Extended the Filter fix across fused Filter, Filter→Project, Transform, Distinct, and LastN so each wrapper snapshots its child's stable read cause before detaching the child. Distinct is now included in the stable-terminal traversal.
+- Added one table-driven regression to runtime/table_stats_test.go for six wrapper types. It verifies that the terminal diagnostic retains the original read error and nested CloseError does not retain it.
+- Commits: 874405103872eec12d44c3f67a1e06989cc51032, aec91a7d30fb69ca77cec9b95732933172666538, ef0a71b644078d114752469ed4f29f0f90cfe443.
+- Local gofmt and Go tests are not available in this GitHub-only workspace; runtime verification remains pending. CI ignored.
