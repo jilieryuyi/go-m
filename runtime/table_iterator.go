@@ -862,6 +862,7 @@ type validatingTableIterator struct {
 	normalizeRows    bool
 	index            int
 	closed           bool
+	closeAttemptedFromNext bool
 	closeErr         error
 	terminalErr      error
 	pendingChildErr  error
@@ -958,6 +959,7 @@ func (it *validatingTableIterator) finish(err error) error {
 	// stack; keep ownership here for the next explicit cleanup demand.
 	it.deferChildCloseAfterAttempt(err)
 	closeErr := it.Close()
+	it.closeAttemptedFromNext = true
 	if err == nil && closeErr != nil {
 		// EOF is durable whenever the child returned no row. A Close error is
 		// therefore a cleanup diagnostic even when cleanup has completed and
@@ -1263,7 +1265,7 @@ func (it *validatingTableIterator) tableIteratorCloseAttempted() bool {
 	// already have attempted EOF cleanup while the outer wrapper is still
 	// propagating that result; expose the nested attempt to the parent so it
 	// does not immediately retry the same child Close in this Next call.
-	return it != nil && (it.closed || hasTableIteratorCloseAttempted(it.inner))
+	return it != nil && (it.closeAttemptedFromNext || hasTableIteratorCloseAttempted(it.inner))
 }
 
 func hasTableIteratorCloseAttempted(iterator TableRowIterator) bool {
@@ -1275,7 +1277,7 @@ func hasTableIteratorCloseAttempted(iterator TableRowIterator) bool {
 	// validating iterator's EOF Close attempt is not hidden by an adapter.
 	switch it := iterator.(type) {
 	case *validatingTableIterator:
-		return it.closed || hasTableIteratorCloseAttempted(it.inner)
+		return it.closeAttemptedFromNext || hasTableIteratorCloseAttempted(it.inner)
 	case *conditionTableIterator:
 		return hasTableIteratorCloseAttempted(it.inner)
 	case *windowTableIterator:
@@ -1301,9 +1303,9 @@ func hasTableIteratorCloseAttempted(iterator TableRowIterator) bool {
 	case *expandTableColumnIterator:
 		return hasTableIteratorCloseAttempted(it.outer) || hasTableIteratorCloseAttempted(it.nested)
 	case *groupLazyIterator:
-		return it.closed || hasTableIteratorCloseAttempted(it.sourceIterator) || hasTableIteratorCloseAttempted(it.inner)
+		return it.closeAttemptedFromNext || hasTableIteratorCloseAttempted(it.sourceIterator) || hasTableIteratorCloseAttempted(it.inner)
 	case *localGroupStreamingIterator:
-		return it.closed || hasTableIteratorCloseAttempted(it.inner)
+		return it.closeAttemptedFromNext || hasTableIteratorCloseAttempted(it.inner)
 	case *filterThenProjectDistinctTableIterator:
 		return hasTableIteratorCloseAttempted(it.inner)
 	case *filterProjectDistinctTableIterator:
@@ -1466,6 +1468,7 @@ func (it *validatingTableIterator) releaseTransientCaches() error {
 }
 
 func (it *validatingTableIterator) Close() error {
+	it.closeAttemptedFromNext = false
 	// Explicit Close is a fresh cleanup attempt. A previous snapshot may contain
 	// an attempt-local child failure that this call is about to repair.
 	it.closedResultErr = nil
