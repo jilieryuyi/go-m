@@ -4938,15 +4938,13 @@
 
 ### P10-3608 follow-up 46 — deferred nested Equality EOF cleanup and retryable Close fixture (2026-12-26)
 
-- [x] Reproduce the reported left/right cleanup asymmetry from the call path: the first validating iterator automatically closed at EOF, and its user-owned Close canceled the shared host context before the sibling's Next.
-- [x] Add `validatingTableIterator.nextDeferredEOF` and route structural Equality table reads through it. EOF remains owned by the validator until Equality has probed both siblings, after which the existing paired cleanup helper closes them.
-- [x] Correct `groupRetryKeyIterator`'s one-shot Close fixture: after returning its configured transient error, it now reports cleanup pending until the next successful Close. Previously it cleared the error and immediately reported no pending cleanup, causing production code to correctly detach it as completed.
-- [x] Keep the existing regressions in `runtime/table_group_local_key_equality_retry_test.go`; no extra test file was created.
+- [x] Reproduce the reported left/right cleanup asymmetry: a nested validating wrapper auto-closed at EOF before its sibling cursor was probed.
+- [x] Add an Equality-only deferred-EOF path and propagate it recursively through nested validating wrappers, so both sides reach EOF before user-owned Close callbacks run.
+- [x] Correct the one-shot Close fixture: after its first transient failure it reports cleanup pending until a later successful Close.
+- [x] Refresh the validating iterator's cached closed-result snapshot for every explicit Close attempt, allowing a repaired child cleanup to publish a clean result.
+- [x] Keep all regressions in the existing `runtime/table_group_local_key_equality_retry_test.go`; no new test file.
 - [ ] Run the three reported Group nested Equality tests, adjacent cleanup/retry tests, `gofmt`, and full `go test ./... -json -timeout=300s` on synchronized main. This session has no local Go execution; no test pass claimed. Ignore CI.
-- [x] Follow-up inspection found deferred EOF had only been applied at the outer validator. Propagate it recursively through nested validating wrappers so an inner wrapper cannot auto-Close before the sibling probe.
-- [x] Invalidate the validating iterator's cached closed-result snapshot at the start of each explicit Close attempt, allowing a repaired child cleanup to publish a clean result instead of replaying an earlier attempt snapshot.
-- [ ] Run the three reported Group nested Equality tests, adjacent cleanup/retry tests, `gofmt`, and full `go test ./... -json -timeout=300s` on synchronized main. This session has no local Go execution; no test pass claimed. Ignore CI.
-- Status: recursive EOF propagation and explicit-Close snapshot refresh committed in `dd0ad96`; runtime verification pending (6/7 checkpoints, 86%).
+- Status: source/fixture changes committed in `818c09f`, `33e4152`, `10335dd`, and `dd0ad96`; runtime verification pending (5/6 checkpoints, 83%).
 
 ### P10-3608 follow-up 47 — nested validator EOF propagation and retry snapshot refresh (2026-12-26)
 
