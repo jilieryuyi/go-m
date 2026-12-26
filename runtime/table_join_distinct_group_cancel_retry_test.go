@@ -39,7 +39,11 @@ func joinDistinctGroupReservationSnapshot(iterator TableRowIterator, owner *Eval
 		if ownerMatch {
 			trackedOwnerBytes += tokenBytes
 		}
-		entries = append(entries, fmt.Sprintf("%s.%s=%d bytes (owner-match=%t)", layer, name, tokenBytes, ownerMatch))
+		ownerBalance := int64(-1)
+		if token != nil && token.Context() != nil {
+			ownerBalance = token.Context().BytesConsumed()
+		}
+		entries = append(entries, fmt.Sprintf("%s.%s=%d bytes (owner-match=%t owner-balance=%d)", layer, name, tokenBytes, ownerMatch, ownerBalance))
 	}
 	addWorkingSet := func(layer string, workingSet *tableWorkingSet) {
 		if workingSet != nil {
@@ -701,6 +705,7 @@ func TestJoinDistinctGroupCloseRetriesAllReservationRefunds(t *testing.T) {
 	if firstCloseErr == nil {
 		t.Fatal("first Close unexpectedly succeeded with all retained ledger entries removed")
 	}
+	t.Logf("after injected refund failure: owner bytes=%d reservations=%v", owner.BytesConsumed(), joinDistinctGroupReservationSnapshot(iterator, owner))
 	if leftCloses != 1 || rightCloses != 1 {
 		t.Fatalf("leaf closes after first Close=(%d,%d), want one each", leftCloses, rightCloses)
 	}
@@ -710,6 +715,7 @@ func TestJoinDistinctGroupCloseRetriesAllReservationRefunds(t *testing.T) {
 	if err := owner.consumeBytes(retained); err != nil {
 		t.Fatalf("restore owner ledger: %v", err)
 	}
+	t.Logf("after ledger restoration before retry: owner bytes=%d reservations=%v", owner.BytesConsumed(), joinDistinctGroupReservationSnapshot(iterator, owner))
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("Close after ledger restoration: %v", err)
 	}
