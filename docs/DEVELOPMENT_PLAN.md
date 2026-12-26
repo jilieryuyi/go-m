@@ -1212,7 +1212,7 @@
 - [x] 核对 `TestStreamJoinCloseWhileOutputRowIsPending` 不存在于当前远程 main；当前同模块测试 `TestStreamJoinDoesNotForceLazyOutputWhilePublishingRow` 已覆盖惰性 payload 不在 Join 输出发布阶段求值。用户日志该断言来自不同/旧 checkout，不复制过时用例。
 - [ ] 在精确当前 main checkout 执行上述两个修改后的定向测试、Join Close 重试邻接测试、Group/Distinct handoff 专项测试。
 - [ ] 执行 Runtime 全量与 `go test ./... -json -timeout=300s`，只采信本地结果；CI 忽略。
-- 状态：5/7（71.4%）。实现与测试断言已提交；尚未执行 gofmt 和 Go 测试，不声称通过。
+- 状态：6/8（75%）。实现与测试断言已提交；尚未执行 gofmt 和 Go 测试，不声称通过。
 
 
 #### P10-3494 — Join completed-child diagnostic 与独立 row-refund retry（2026-12-26）
@@ -1523,9 +1523,10 @@
 - [x] 修复 IterateWithStats 的 LastN CloseError 重复归因：LastN 的 closeErr 与 pendingChildErr 可能是同一 source cause 的不同上下文包装；统计层改用 appendTableIteratorCloseError 按底层 cause 去重，保留首个稳定诊断。
 
 - [x] 按当前回归契约修复 LastN EOF 传播：`finish(nil)` 返回 `Close()` 的 cleanup error，不再吞掉源迭代器 Close failure；真实 read error 仍优先返回，不被 cleanup error 覆盖。
+- [x] 在 `statsTableIterator.Next` 的 EOF 边界检查嵌套 cleanup owner；若 inner wrapper 把 LastN 的 pending source Close error 延后到 stats/Close 状态，仍将其作为 EOF 的 Next error 返回，并用同一 nested stats traversal 填充 CloseError。
 - [ ] 本地运行 Window 组合管线与 LastN pending-child 测试，确认 CloseError 精确等于 source close cause，LastError 保持原错误链，且 retryable cleanup 所有权不丢失。
 - [ ] 运行 Window Close/EOF 两个定向测试与相关 stats close-error 测试，再执行 Runtime 和全仓测试；忽略 CI。
-- 状态：9/11（81.8%）。Window 与 LastN 的 pendingChildErr 均已纳入统计提取；LastN EOF cleanup-only 与真实 read error 分离，并对多层重复 Close cause 去重，尚待本地验证。
+- 状态：10/12（83.3%）。Window 与 LastN 的 pendingChildErr 均已纳入统计提取；LastN EOF cleanup-only 与真实 read error 分离，并对多层重复 Close cause 去重，尚待本地验证。
 
 
 #### P10-3526 — Lazy RenameColumns 失败退款与跨层 reservation 归属（2026-12-26）
@@ -1533,6 +1534,7 @@
 - [x] 在 transformTableIterator 释放已发布 source row 后，继续清理 source subtree 中残留的 transient schema/index caches；输出行已独立于 source checkpoint，不应继续为 source cache 付费。
 - [x] 扩展既有失败诊断递归汇总 validating subtree 的 index/pending/published reservation，便于确认是否仍有嵌套 owner 残留。
 - [x] 根据最新失败快照修正预算归因：first context 保留 224 bytes = 96-byte output schema + 128-byte source-validator schema index；source validator 持有 raw pending row（pending reservation 为 0），transform working set 尚未建立。根因是 transient-cache cleanup 对所有 pending row 都保留 index，导致 raw-row normalization 的失败 context 无法退款。
+- [x] 静态复核 reservation transfer 的 root/child 语义：根 public validator 的 schema index 属于原 cursor context，不随 parent-driven subtree handoff 移动；ExpandList/ExpandTable 内部 child validator indexes 必须转移到 retry context。
 - [ ] 本地确认 first context 只保留 96-byte output schema；若仍有 128-byte 残留，根据 subtree 汇总进一步定位并修复。
 - [ ] 本地验证失败 context 只保留 96-byte output schema，retry context 能成功返回重命名行且不会重复消费 source。
 - [ ] 运行 RenameColumns/SelectColumns 相邻 budget、retry、close 测试及 Runtime/全仓 Go 测试；忽略 CI。
@@ -1552,6 +1554,7 @@
 - [x] 复核 Window identity 缓存路径：单一 closeErr/pendingChildErr/terminalErr 本身就是稳定错误对象，绕过等价错误重建与缓存比较，Close 与 closed Next 直接返回该对象；多原因聚合仍保留缓存。
 - [x] 为 canceled context 的 121-byte 残留增加 callback-return 时的 BytesConsumed 采样，区分回调执行内部新增 charge 与 scoped tuple/workset 的退款结果。
 - [x] 按 normalizeTableRowWithIndexes 的实际 reservation 公式核算两列 left/right 源记录：112-byte record header + 9-byte column names + 64-byte row wrapper + 48-byte field slots = 233 bytes；将断言从误算的 240 修正为 233，不改生产计费。
+- [x] 修正 EOF 后 canceled context 的预算归属断言：两个 schema index 已在 callback cancellation 时从各自 owner 退款，canceledOwner 后续只持有已 detach 的 233-byte normalized source row；EOF 在 retryOwner 关闭 public validator，其 schema index 不应从 canceledOwner 再扣 128 bytes。
 - [ ] 本地验证 canceled context 仅保留 233-byte normalized source row，retry context 正常完成两列回调，EOF 后各 context 退款符合断言。
 - [ ] 本地验证 Window first/second Close 与 Next-after-Close 返回同一错误对象，EOF finish 返回原始 Close error；运行相邻 Window/TransformColumns 测试、Runtime 和全仓测试，忽略 CI。
 - 状态：5/7（71.4%）。已修正两层 schema cache 释放、保留 Window 单一错误身份，并按源码计费公式校正 233-byte row 断言；尚待本地验证。
