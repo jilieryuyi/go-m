@@ -6650,3 +6650,13 @@ User-provided failures were traced to current-main source and existing regressio
 - Current implementation blob: e7ac1e54433e84f801b1342b344016059c754b0c; Group implementation blob: d3cdd6b770240569bc38de11d2482bc2b97fbfe1; lifecycle test blob: aeccd13387a72719c0710938275bcebfe61df32b.
 - Go tests/gofmt were not run in this GitHub-only session. No pass claimed; CI ignored. Local synchronized verification remains pending.
 - P10-3608 follow-up 41: 4/5 checkpoints (80%); static audit complete, runtime verification pending.
+
+
+## 2026-12-26 continuation — clarify public versus parent-owned row handoff (P10-3608 follow-up 42)
+
+- Traced the validator publication boundary: internal nextOwned keeps a publishedRowReservation attached to the child until its parent consumes or replaces the row; public Next detaches the token, leaving the normalized-byte charge with the caller's context.
+- Traced releasePublishedRowReservation/releaseOwnedTableIteratorRow and confirmed that a still-live parent-owned child row must transfer with the iterator subtree on a cross-context retry. This is distinct from an already detached public result.
+- Clarified the transfer-walker comment to distinguish parent-owned internal published rows from detached public Next rows. This is documentation-only; no runtime behavior changed.
+- Runtime comment commit: fcb9a8ba25091b4b0104fb7de44e1593f0bb6e6b.
+- Go tests/gofmt were not run in this GitHub-only session. No pass claimed; CI ignored. Synchronized local verification remains pending.
+- P10-3608 follow-up 42: 4/5 checkpoints (80%); ownership distinction reviewed, runtime validation pending.
