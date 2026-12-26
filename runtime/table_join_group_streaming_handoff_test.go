@@ -100,7 +100,7 @@ func TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts(t *testing.T
 	// second context's published output charge, even though its byte count is
 	// visible through the validator token.
 	if outerSchemaIndexBytes > 0 && outerValidator.indexReservation.Context() != firstContext {
-		t.Fatal("outer schema index should remain with the context that created the validator cache")
+		t.Fatalf("outer schema index owner=%p bytes=%d, want first context=%p; balances first=%d second=%d", outerValidator.indexReservation.Context(), outerSchemaIndexBytes, firstContext, firstContext.BytesConsumed(), secondContext.BytesConsumed())
 	}
 	publishedOutputBytes := secondOutputBytes
 	firstContextBeforeEOF := firstContext.BytesConsumed()
