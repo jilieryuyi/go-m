@@ -1,3 +1,14 @@
+P10-3739 — Preserve concrete EOF Close failures and refresh fused retry results (2026-12-27)
+
+- [x] Distinguish a synthetic pending-only deferral from a concrete child Close failure, even when the concrete error wraps ErrTableRetainedResourceCleanup.
+- [x] Allow the parent validator to drain a nested validator after a concrete failed EOF Close; keep synthetic nil-Close deferrals for a later explicit retry.
+- [x] Reset fused Filter/Project/Distinct Close-result caches at each explicit retry boundary so a cached nil from the EOF deferral cannot mask the retained-child diagnostic.
+- [ ] Run the three supplied EOF regressions and focused fused Distinct Close-retry tests locally.
+- [ ] Run runtime package and full go test ./... -json -timeout=300s; ignore CI.
+- Status: 3/5 checkpoints (60%). Source changes committed; local test execution remains pending.
+
+---
+
 P10-3738 — Do not infer a prior Close attempt from pending ownership alone (2026-12-27)
 
 - [x] Re-evaluate the three persistent EOF regressions against the pending-state/provenance distinction.
