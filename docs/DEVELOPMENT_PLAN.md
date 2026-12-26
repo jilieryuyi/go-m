@@ -1,3 +1,12 @@
+### P10-3810 — Make LocalGroup's first explicit Close perform the source retry (2026-12-27)
+
+- [x] Recorded supplied validation baseline: 268 failures; the three latest failures all report a second synthetic pending-cleanup diagnostic from the first explicit LocalGroup Close.
+- [x] Traced the shared failure to `localGroupStreamingIterator.Close`: after a Next-owned failed source Close, `preserveNextCloseHandoff` forced the first caller Close to skip the retained source again, although LocalGroup itself is the source owner and its explicit Close is the retry boundary.
+- [x] Removed that extra LocalGroup-only deferral. A caller-issued Close now proceeds to the retained source retry; nested descendant handoff preservation remains in place for wrappers that independently own that boundary.
+- [ ] Run the three reported LocalGroup retry tests and adjacent EOF/source-Next cleanup tests.
+- [ ] Run go test ./... and record actual results. Ignore CI.
+- Progress: 3/5 checkpoints (60%). Code and plan committed; tests remain unverified in this environment.
+
 ### P10-3809 — Traverse all iterator adapters when locating LocalGroup handoff (2026-12-27)
 
 - [x] Re-read the three reported failures and trace the Source.Next-error path through LocalGroup, fused Distinct, and the public validating iterator.
