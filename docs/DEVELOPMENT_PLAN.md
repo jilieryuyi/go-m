@@ -1694,3 +1694,12 @@
 - [ ] 重跑 ExpandList transfer 测试；若仍失败，补充 transfer 前后每个 token 的 owner 与 group-transfer 错误诊断，再决定是否修改遍历。
 - [ ] 执行相关相邻用例、Runtime 全量和 go test ./... -json -timeout=300s。忽略 CI。
 - 状态：6/8（75%）。两处有明确静态根因的生产修复已提交；ExpandList 的历史失败仍待同步 checkout 的定向测试结果确认。Go 测试/gofmt 未执行，不声称通过。
+
+#### P10-3537 implementation follow-up 2（2026-12-26）
+
+- [x] 修正 `tableIteratorNestedStatsCloseError` 的 validating 分支：从 validator 缓存的 `closeErr` 中剥离独立的 `terminalErr`，同时保留 index/pending-row release errors，并继续递归收集 child cleanup diagnostics。提交：49159c81。
+- [x] 复核 ExpandList 合成子树测试结构：root validator → ExpandList.inner → child validator 均被 walker 明确访问；ExpandTable 两分支同样遍历。当前 main 的拆分断言可以直接指出具体 token owner，暂无静态证据支持再改遍历。
+- [ ] 在本地同步最新 main 后运行 Join→LocalGroup、Window→Filter→Project stats、ExpandList/ExpandTable transfer 三个定向用例；确认旧失败是否来自旧 checkout。
+- [ ] 若 Window CloseError 仍包含 read cause，记录 validating/window/filter/project 每层 terminalErr、closeErr 与 nested stats snapshot，再定位首个污染层；不得直接丢弃所有 terminal aggregate。
+- [ ] 完成 P10-3537 相邻用例、Runtime 全量及 go test ./... -json -timeout=300s；忽略 CI。
+- 状态：7/8（87.5%）。Join Group owner 特例和 Window/Filter/Project/validator stats 分离均已提交；ExpandList walker 已静态核对但测试未执行。Go 测试/gofmt 未运行，不声称通过。
