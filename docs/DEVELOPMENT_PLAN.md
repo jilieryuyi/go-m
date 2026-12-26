@@ -4545,3 +4545,12 @@
 - [ ] Resolve Join EOF cleanup-only diagnostic propagation through nested Join/validator wrappers, then run focused Group/Join tests, gofmt, and full go test ./... -json -timeout=300s. Runtime execution is unavailable in this GitHub-only session; no runtime pass is claimed. Ignore CI.
 - Status: two of three reported regressions have targeted source corrections committed; Join EOF remains under investigation; runtime verification pending.
 - Commits: bd7f1ef418d4b585def2526780587578e9752b76; d60e99425970760ccae4d4538e7f8e402ff1ccbe.
+### P10-3608 follow-up 5 — preserve completed Join EOF cleanup as a deferred diagnostic (2026-12-26)
+
+- [x] Trace the reported failure through streamJoinIterator, the outer validating iterator, and localGroupStreamingIterator.
+- [x] Keep a probe-side EOF Close failure typed as joinCleanupOnlyError even when the child has completed cleanup and has already been detached. This distinguishes cleanup diagnostics from probe-read failures and lets the parent Group publish its completed final row first.
+- [x] Avoid a second Join Close in the same Next call; preserve the stable cleanup diagnostic for the following Group Next/Close boundary.
+- [x] Reset the Group per-key value-ready checkpoint at candidate boundaries and assert it remains set when cancellation leaves candidateKeyIndex unchanged.
+- [ ] Run focused Group schema-budget, lazy-key cancellation, and Join EOF cleanup regressions; then adjacent lifecycle tests, gofmt, and full go test ./... -json -timeout=300s. Runtime execution is unavailable in this GitHub-only session; no runtime pass is claimed. Ignore CI.
+- Status: targeted source and regression assertions committed for all three reported failures; runtime verification pending.
+- Commits: bd7f1ef418d4b585def2526780587578e9752b76; d60e99425970760ccae4d4538e7f8e402ff1ccbe; 002d090091406ec439a6c93f50ff0932107c80f8; e12ad616dd2f7b76e5518829adab77ea2216872b; 50fcaa91b968183bb0642360e465df07915a852c; 83f60c78f25a8f6507992efb5ee60b25eb082db2.
