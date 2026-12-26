@@ -1182,9 +1182,8 @@ func (it *localGroupStreamingIterator) Close() error {
 	// A closed-Next snapshot is an externally published cleanup diagnostic.
 	// Preserve refund history only when an explicit Close left a child cleanup
 	// pending; completed child diagnostics alone do not make refunds durable.
-	if it.reservationReleaseEverFailed && !closedSnapshotWasNextClose &&
-		it.pendingChildErr != nil &&
-		(it.inner != nil || (it.candidateEquality != nil && it.candidateEquality.hasPendingCleanup())) {
+	if it.reservationReleaseEverFailed && !wasCloseCallFromNext &&
+		it.pendingChildErr != nil {
 		// An explicit Close followed by closed Next publishes a durable
 		// refund diagnostic. A Next-triggered Close is different: its caller
 		// receives the completed row first, and the later closed-Next snapshot
@@ -1351,9 +1350,11 @@ func (it *localGroupStreamingIterator) Close() error {
 	// pending in this same explicit Close attempt. Do not depend on a later
 	// retry observing the transient child error: that error is intentionally
 	// cleared as soon as the sibling cleanup succeeds.
-	if reservationCleanupErr != nil && childCleanupErr != nil &&
-		!wasCloseCallFromNext && !closedSnapshotWasNextClose &&
-		(it.inner != nil || (it.candidateEquality != nil && it.candidateEquality.hasPendingCleanup())) {
+	if it.reservationReleaseEverFailed && childCleanupErr != nil && !wasCloseCallFromNext {
+		// A failed refund and a sibling cleanup failure observed in the same
+		// explicit Close sequence form one durable recovery diagnostic. The
+		// child may detach on the next retry, so classify this before its
+		// attempt-local error and ownership handle disappear.
 		it.reservationRecoveryDiagnosticRequired = true
 	}
 	// Keep only the current refund attempt here. A successful retry must
