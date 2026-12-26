@@ -1,3 +1,13 @@
+### P10-3813 — Preserve concrete source Close causes across fused retry probes (2026-12-27)
+
+- [x] Re-read the three Group → Filter → Project → Distinct failures and the P10-3812 retry branch.
+- [x] Confirmed that both fused Close implementations captured the nested pending diagnostic before retry, but replaced it with only `attemptErr/stateErr` when cleanup remained pending. A nil-returning intermediate wrapper plus a pending state probe therefore erased the original source Close cause.
+- [x] Updated both fused Distinct Close implementations to retain the pre-retry nested diagnostic alongside the current attempt and state-probe errors while ownership remains pending. Successful cleanup still clears the attempt-local pending diagnostic.
+- [ ] Run the three reported Group/Filter/Project/Distinct tests against the latest commit. In particular, verify the original source error remains visible and source Close call counts advance on each explicit retry.
+- [ ] If either EOF retry still leaves the source Close count unchanged, capture the exact local HEAD and full focused test output before changing retry traversal again; remote code inspection alone cannot establish the user's local iterator wrapper chain.
+- [ ] Run adjacent fused Distinct, LocalGroup, and nested Validator cleanup-retry tests, then full `go test ./... -json -timeout=300s`. Ignore CI.
+- Progress: 3/6 checkpoints (50%). Diagnostic preservation is committed; source retry reachability remains unverified locally.
+
 ### P10-3812 — Advance LocalGroup retries through fused Distinct on the first caller Close (2026-12-27)
 
 - [x] Recorded the latest user-supplied local result: 265 failures. The three retained Group → Filter → Project → Distinct failures show a synthetic pending-cleanup diagnostic replacing the source Close error, an EOF retry that does not reach the source, and a repeated-EOF retry whose source Close count remains 1 instead of advancing to 2.
