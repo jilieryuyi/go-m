@@ -177,16 +177,17 @@ func TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches(t *te
 	if opens != 1 || closes != 1 {
 		t.Fatalf("source lifecycle after EOF: opens=%d closes=%d, want 1/1", opens, closes)
 	}
-	// EOF closes the validating iterator and refunds its two-column
-	// schema-lookup index (2 * 64 bytes). The normalized source row itself
-	// remains retained by canceledOwner after the iterator is exhausted.
+	// Both schema indexes were already refunded when the callback canceled
+	// the first attempt; the canceled owner retains only the detached,
+	// normalized source row. EOF closes the public validator under retryOwner,
+	// so its schema index is refunded there, not retroactively from canceledOwner.
 	const sourceSchemaIndexBytes int64 = 2 * 64
 	for name, tc := range map[string]struct {
 		ctx  *EvaluationContext
 		want int64
 	}{
 		"undersized": {undersized, 0},
-		"canceled":   {canceledOwner, normalizedSourceRowBytes - sourceSchemaIndexBytes},
+		"canceled":   {canceledOwner, normalizedSourceRowBytes},
 		// EOF closes the one public validating iterator, releasing its schema
 		// index. Only the normalized output row remains with the caller.
 		"retry":      {retryOwner, normalizedOutputRowBytes},
