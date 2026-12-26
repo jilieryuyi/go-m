@@ -581,9 +581,25 @@ func TestGroupCloseRetriesNestedEqualityAndReservationAfterPartialHandoff(t *tes
 	if err := partial.consumeBytes(outerBytes); err != nil {
 		t.Fatalf("restore destination aggregate balance: %v", err)
 	}
+	if got := partial.BytesConsumed(); got != outerBytes {
+		t.Fatalf("restored destination balance=%d, want %d before retry", got, outerBytes)
+	}
+	var releaseObservations []retainedByteReservationReleaseObservation
+	restoreObserver := setRetainedByteReservationReleaseObserver(func(observation retainedByteReservationReleaseObservation) {
+		releaseObservations = append(releaseObservations, observation)
+	})
 	secondErr := iterator.Close()
+	restoreObserver()
 	if secondErr != nil {
-		t.Fatalf("second Close=%v, want successful cleanup after both retries", secondErr)
+		var diagnostics strings.Builder
+		for _, observation := range releaseObservations {
+			fmt.Fprintf(&diagnostics, " [token=%p owner=%p bytes=%d before=%d after=%d err=%v]",
+				observation.reservation, observation.context, observation.bytes,
+				observation.before, observation.after, observation.err)
+		}
+		t.Fatalf("second Close=%v, want successful cleanup after both retries; partial=%p balance=%d token=%p owner=%p bytes=%d observations:%s",
+			secondErr, partial, partial.BytesConsumed(), outerReservation,
+			outerReservation.Context(), outerReservation.Bytes(), diagnostics.String())
 	}
 	if iterator.pendingChildErr != nil || iterator.candidateEquality != nil ||
 		iterator.retainedReservation != nil || outerReservation.Context() != nil ||
