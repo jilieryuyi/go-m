@@ -4299,3 +4299,9 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Corrected the existing nested-close fake iterator to implement the reservation-specific recovered-diagnostic hook. Independent completed child diagnostics remain intact; no new test file.
 - Commits: runtime fdaaa00a6ed60e058ca35f122949ea611a1b5ef9; tests b0ac6e8185bfe7fc437cfbd658bcc3239a76b402; plan P10-3624 recorded.
 - Go tests/gofmt not run in this GitHub-only environment; no test pass claimed. CI ignored.
+
+## 2026-12-26 — P10-3624 exact-main validation access check
+
+- Rechecked main at 8267d1a5276d33cc7de5aaf9326e5d1ef875d453 before attempting validation.
+- The runtime has a Go toolchain but no repository checkout; outbound DNS prevents cloning github.com. No focused/full Go test or gofmt result can be produced in this environment.
+- P10-3624 remains source/test complete with executable validation pending. No speculative source edits; CI ignored.
