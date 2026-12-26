@@ -558,3 +558,11 @@ Root cause 1: fused Distinct had published its own one-shot EOF handoff, but the
 Committed a targeted correction in `runtime/table_iterator.go` (commit `c03704e796245001667312e6ac3167a767d42502`): mirror an already-published fused Distinct handoff into the outer Validator; publish the parent boundary before propagating nested retained-resource diagnostics; and preserve retained-resource sentinels for the caller's distinct retry instead of draining them during the same EOF Next. The two existing regression tests in `runtime/table_iterator_test.go` already cover both fusion orders and nested retained-source retry, so no test file was added.
 
 The GitHub editing interface cannot execute Go commands or gofmt. Focused tests, adjacent cleanup tests, and the full local suite remain unrun; no test pass is claimed. Next action is to run the three reported subtests on the exact updated main checkout, then adjacent regressions and the full local suite. CI remains ignored.
+
+
+
+## 2026-12-27 — P10-3789: Exercise nested retained-resource retry through public Close boundaries
+
+Reviewed P10-3788's nested retained-resource handoff and verified statically that the outer Validator's marker is consumed by the first explicit Close, while a later explicit Close clears descendant Next-close provenance and reaches the leaf retry. Strengthened the existing `TestValidatingEOFRetryReachesNestedRetainedSource` in `runtime/table_iterator_test.go` to assert this public caller contract and exact leaf Close counts. No new test file was created.
+
+Commit: `d0981f3aa10a92e51efdcce9a225125cc5fbb813`. The test has not been run; this GitHub interface cannot execute Go commands or gofmt. Next: run the focused nested regression and both fused Distinct subtests locally, then adjacent and full-suite tests. CI remains ignored.
