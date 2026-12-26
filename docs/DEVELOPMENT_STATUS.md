@@ -17,3 +17,13 @@
 - Updated `runtime/table_pipeline_fusion.go` in both `filterProjectDistinctTableIterator.Next` and `filterThenProjectDistinctTableIterator.Next`. Both cleanup-only-error and plain-EOF paths now use the existing bounded `retryTableIteratorEOFCleanup` helper against the complete fused iterator. This clears stale Next-close provenance and retries the entire owned subtree, including child wrappers and fused reservations, before reporting clean EOF. A still-pending or durable cleanup diagnostic remains observable as cleanup-only.
 - Commit: `a3c85cce3d6d14e5578b22237c6fc058bcbc8118` (runtime fix); `181b1d635042c356e02bdb8d67404fa524429b32` (plan progress update).
 - P10-3729: 4/5 checkpoints complete (80%). The remaining checkpoint is local executable verification: run the three reported tests, adjacent fusion/window cleanup tests, then `go test ./... -json -timeout=300s`. CI results remain ignored. This GitHub-only session cannot execute Go tests or gofmt; no test pass is claimed.
+
+
+## 2026-12-27 — P10-3729: Validator-owned cleanup-only EOF retry
+
+- User reran the three focused failures after the fused-iterator retry change; the same `child cleanup remains pending` diagnostic persisted. This disproves the earlier assumption that retrying only at the fused owner was sufficient.
+- Further trace located the missing ownership boundary in `validatingTableIterator.finish`: it received a cleanup-only EOF from its child, called its ordinary Close path while nested Next-close deferral state was still active, and could consume only the deferral marker. That propagated a synthetic pending-cleanup error instead of draining the validator-owned child chain.
+- Updated `runtime/table_iterator.go`: after preserving the child retry provenance, cleanup-only EOF now invokes bounded `retryTableIteratorEOFCleanup(it, err)` on the validator itself. This clears stale Next-close deferrals across the owned chain, retries the validator's actual Close boundary, and only publishes clean EOF after `tableIteratorCleanupPendingSafely` confirms ownership is gone. A real/persistent cleanup error remains surfaced as cleanup-only.
+- The previous fused-owner retry in `runtime/table_pipeline_fusion.go` remains in place so Distinct and callback reservations are still released at the fused owner boundary after child EOF is settled.
+- Commit: `0270c69e0c724a80edb1b41de10681a765d555cd` (validator cleanup retry); plan update recorded separately.
+- P10-3729 remains 4/5 (80%); the final checkpoint is local execution of the three reported regressions, adjacent cleanup tests, and full `go test ./... -json -timeout=300s`. This GitHub-only session cannot run Go tests or gofmt. No test pass is claimed; CI remains ignored.
