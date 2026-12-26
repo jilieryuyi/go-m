@@ -29,6 +29,10 @@ func (it *windowTableIterator) finish(err error) error {
 	// joined Next+Close error while still retaining the two causes separately.
 	terminalErr := tableIteratorStableTerminalError(it.inner)
 	childCloseErr := tableIteratorNestedStatsCloseError(it.inner)
+	// The nested snapshot can include a wrapper's cached terminal aggregate
+	// alongside its independent Close diagnostic. Strip only the stable read
+	// cause, not the aggregate: the source Close cause must remain observable.
+	childCloseErr = removeTableIteratorCloseCause(childCloseErr, terminalErr)
 	_ = it.Close()
 	closeErr := joinTableIteratorCloseErrors(childCloseErr, it.pendingChildErr)
 	if closeErr == nil {
