@@ -398,17 +398,17 @@ func TestGroupLocalStreamingRechargesRetainedRowsForFreshContext(t *testing.T) {
 	if !ok {
 		t.Fatalf("Group source iterator = %T; want validatingTableIterator", local.inner)
 	}
-	if sourceValidator.indexReservation == nil ||
-		sourceValidator.indexReservation.Context() != finalContext {
-		t.Fatalf("source schema index reservation = %#v; want reusable cache owned by final context", sourceValidator.indexReservation)
+	// The source has reached EOF while the Group result was prepared. Its
+	// validating iterator has closed and released the reusable schema index;
+	// only the Group lookahead checkpoint and the public output's detached
+	// normalized-row charge remain relevant in finalContext.
+	if !sourceValidator.closed || sourceValidator.indexReservation != nil {
+		t.Fatalf("source validator after EOF: closed=%t schema reservation=%#v; want closed with schema cache released",
+			sourceValidator.closed, sourceValidator.indexReservation)
 	}
-	// The public output validator publishes a normalized result row whose
-	// detached allocation remains charged to finalContext. The source schema
-	// cache is another independent owner. Neither belongs to the Group
-	// checkpoint token measured above.
-	if finalContext.BytesConsumed() <= local.retainedReservation.Bytes()+sourceValidator.indexReservation.Bytes() {
-		t.Fatalf("final context charge = %d; want Group checkpoint %d, source schema cache %d, and published output ownership",
-			finalContext.BytesConsumed(), local.retainedReservation.Bytes(), sourceValidator.indexReservation.Bytes())
+	if finalContext.BytesConsumed() <= local.retainedReservation.Bytes() {
+		t.Fatalf("final context charge = %d; want Group checkpoint %d plus published output ownership",
+			finalContext.BytesConsumed(), local.retainedReservation.Bytes())
 	}
 	if calls != 2 { t.Fatalf("aggregation calls = %d; want 2", calls) }
 }
