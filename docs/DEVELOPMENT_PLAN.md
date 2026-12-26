@@ -361,5 +361,5 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Verify `TestFilterThenProjectDistinctCloseDeduplicatesWrappedSourceErrors` (all three failing attempts must expose the original cause exactly once).
 - [ ] Verify `TestFusedDistinctEOFConsumesDeferredChildCloseAtDistinctBoundary` for both fusion orders (second Close reports the first child failure; third Close succeeds).
 - [ ] Run adjacent fused iterator cleanup tests and the full local Go suite; ignore CI results.
-- [ ] Inspect the resulting diff and confirm the commits are on `main`.
-- Progress: 3/7 checkpoints (43%); production fix committed, focused/local validation pending. No test pass is claimed.
+- [x] Inspect the resulting source and plan blobs on `main`; confirm the production and plan commits are the latest commits.
+- Progress: 4/7 checkpoints (57%); production fix committed and remote source/plan cross-checked, focused/local validation pending. No test pass is claimed.
