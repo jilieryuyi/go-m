@@ -211,7 +211,11 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 				// boundary instead of returning with no handoff state.
 				var cleanupOnlyErr joinCleanupOnlyError
 				if errors.As(err, &cleanupOnlyErr) {
-					it.skipChildCloseOnce = true
+					// The error may be a cleanup-only EOF handoff published by a
+					// child that has not attempted Close itself. Consume a one-shot
+					// boundary only when the child exposes positive Next-Close
+					// provenance; otherwise the caller's first Close must reach it.
+					it.skipChildCloseOnce = hasTableIteratorCloseAttempted(it.inner)
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
 				}
@@ -603,7 +607,11 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 				// order. It must publish this owner's one-shot Close handoff.
 				var cleanupOnlyErr joinCleanupOnlyError
 				if errors.As(err, &cleanupOnlyErr) {
-					it.skipChildCloseOnce = true
+					// The error may be a cleanup-only EOF handoff published by a
+					// child that has not attempted Close itself. Consume a one-shot
+					// boundary only when the child exposes positive Next-Close
+					// provenance; otherwise the caller's first Close must reach it.
+					it.skipChildCloseOnce = hasTableIteratorCloseAttempted(it.inner)
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
 				}
