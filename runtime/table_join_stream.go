@@ -1155,14 +1155,13 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 	if err := ctx.HostContext().Err(); err != nil {
 		return Value{}, false, err
 	}
-	// EOF is durable and a child that still owns cleanup must be retried on
-	// each subsequent Next demand, even when there is no pending probe row.
-	// Keep this retry ahead of the ordinary output loop so right-tail and
-	// zero-tail joins share the same one-attempt-per-demand behavior.
-	if it.leftDone && it.left != nil && it.pendingChildErr != nil {
-		// This is the retry boundary reached before loadLeft's leftDone
-		// branch. Clear stale Next-triggered deferrals here as well, otherwise
-		// the retained child can repeatedly report pending without advancing.
+	// EOF is durable. Complete the probe-side Close boundary before
+	// publishing any right-tail rows, and keep a completed Close diagnostic
+	// observable on every subsequent Next without invoking the child again.
+	if it.leftDone && it.left != nil && !it.leftCloseComplete {
+		// This is also the first cleanup boundary for callers that enter with
+		// leftDone already set. Clear stale Next-triggered deferrals so a
+		// retained child can advance its own cleanup instead of replaying it.
 		clearTableIteratorCloseAttemptedFromNext(it.left)
 		attemptErr := closeTableIteratorOnceAttempt(&it.left, &it.closeErr)
 		if attemptErr != nil {
@@ -1171,12 +1170,18 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 		}
 		it.pendingChildErr = nil
 		if it.closeErr != nil {
-			// The retained child completed cleanup on this retry. Report its
-			// historical diagnostic once as cleanup-only, then let the next
-			// demand resume the durable right-tail cursor.
-			closeErr := fmt.Errorf("join probe iterator close: %w", it.closeErr)
-			return Value{}, false, joinCleanupOnlyError{err: closeErr}
+			closeErr := joinCleanupOnlyError{err: fmt.Errorf("join probe iterator close: %w", it.closeErr)}
+			it.closedResultErr = cacheTableIteratorResult(&it.closedResultErr, closeErr)
+			return Value{}, false, it.closedResultErr
 		}
+	}
+	if it.leftDone && it.left == nil && it.leftCloseComplete && it.closeErr != nil {
+		// A completed probe Close diagnostic is historical, not retryable.
+		// Replay the same cleanup-only result before advancing the right tail.
+		if it.closedResultErr == nil {
+			it.closedResultErr = joinCleanupOnlyError{err: fmt.Errorf("join probe iterator close: %w", it.closeErr)}
+		}
+		return Value{}, false, it.closedResultErr
 	}
 
 	if it.initialized && !it.leftDone && it.hasPendingProbeWork() {
