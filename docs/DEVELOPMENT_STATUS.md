@@ -1,3 +1,13 @@
+## 2026-12-27 — P10-3743: First explicit Close after EOF at validating boundary
+
+- The reported fused Distinct assertion targets a separate boundary from unknown provenance: the public validating iterator had already returned from a Next-triggered EOF cleanup attempt, but its first caller-driven Close still advanced the nested retry and could return nil. The `closeAttemptedFromNext` marker was observed but did not itself arm the validator's one-shot skip.
+- Updated `validatingTableIterator.Close`: when consuming a Next-close marker, it probes whether child cleanup ownership remains. If pending (or the probe errors), it preserves/creates the retained-cleanup diagnostic and arms the validator's one-shot skip. The next explicit Close clears descendant Next-close markers and reaches the actual cleanup owner.
+- This does not alter the direct `finish(nil)` unknown-provenance regression: that path returns before setting `closeAttemptedFromNext`, so its first explicit Close still invokes the child.
+- Commit: `5853c1dfebf1b7e12c4a73e0dfff9f8181dc0625` (`fix(runtime): preserve first explicit close after EOF`).
+- No local Go tests executed; CI ignored. The user-provided failures are treated as the pre-fix baseline; rerun the targeted regressions against this commit.
+
+---
+
 ## 2026-12-27 — P10-3742: First explicit Close after unknown EOF provenance
 
 - Follow-up review found that P10-3741 correctly retained an ambiguous pending child at EOF but also armed `skipChildCloseOnce`. That flag is reserved for a child whose prior Next-triggered Close is actually known; setting it for unknown provenance made the first explicit Close skip the child's first real cleanup attempt.
