@@ -4695,3 +4695,11 @@
 - [ ] Run the focused Group retry test, adjacent Group retained-reservation/schema-budget and Local Group cancellation tests, `gofmt`, and full `go test ./... -json -timeout=300s` against exact main. Go execution is unavailable in this GitHub-only session; no runtime or formatting pass is claimed. Ignore CI.
 - Status: compile blocker corrected and committed; runtime verification pending (2/3 checkpoints complete, 67%).
 - Commit: `68edb8d2113e712babe81ac6ab6d61251a608798`.
+### P10-3608 follow-up 22 — cover nested Join → Group → Distinct reservation handoff (2026-12-26)
+
+- [x] Audit the retained-reservation visitor and confirm it descends from streamJoinIterator through its left child, localGroupStreamingIterator, and distinctTableIterator, including nested comparer and callback reservations.
+- [x] Add one focused regression to the existing reservation-transfer lifecycle test module. The test gives Join, Group, Distinct, the pending comparer, and leaf/fused callback state independent tokens, transfers the outer Join subtree to a new EvaluationContext, and verifies every owner moves exactly once.
+- [x] Verify the test also releases all transferred tokens and leaves both source and destination ledgers at zero. Keep the coverage in the existing test file.
+- [ ] Run the focused nested-handoff test, adjacent Group/Distinct/Join transfer and cleanup tests, gofmt, and full go test ./... -json -timeout=300s against exact main. Go execution is unavailable in this GitHub-only session; no runtime or formatting pass is claimed. Ignore CI.
+- Status: nested ownership traversal coverage added; runtime verification pending (3/4 checkpoints complete, 75%).
+- Commit: c7f692d0db326d4a1d9132c02253b82d8738e710.
