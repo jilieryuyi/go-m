@@ -6398,3 +6398,13 @@ User-provided failures were traced to current-main source and existing regressio
 - Re-read current main `runtime/table_pipeline_fusion.go`: both fused Distinct `Close` methods call `aggregateTableIteratorClosedResult(nil, ...)`, and attempt to remove `terminalErr` from retained child diagnostics. Both `fail` methods preserve the operation error for the Next/closed-Next path and return it joined with the current Close cleanup result. The existing colocated tests still assert exactly-once operation and child causes.
 - The supplied excerpt omits the tested checkout SHA. The current source state therefore cannot be reconciled with the observed duplicate solely from this report. No speculative second production patch was applied; first compare the tested SHA against current main `3a19721a384074d74b0bdc1144b9e23884b77f0f` and confirm it includes the fix commit `734d43bacd5a13973d554a981c009f57d5304b11` and subsequent source state.
 - P10-3600 remains source-fixed but runtime verification pending. Go tests and gofmt were not run in this GitHub session. CI ignored; no test pass claimed.
+
+
+## 2026-12-26 continuation — P10-3597 retryable rollback-token ownership implemented
+
+- Added exported `RetryableTableCleanupError` and its internal implementation in `runtime/table_reservation.go`. The returned error unwraps to the original operation error and owns all still-live reservation tokens. `RetryCleanup()` retries every pending token, retains failed tokens on the same error value, and drops tokens only after successful refunds.
+- Migrated the five remaining synchronous materialization error paths: Group, AggregateTableColumn, Sort, RemoveColumns, and Distinct. Also updated public `Table.Materialize` to return a retryable owner if its outer retry fails.
+- Updated NestedJoin's reverse-order reservation-stack cleanup to preserve tokens whose deferred refund attempt also fails, while continuing to attempt independent tokens.
+- Added `TestRetryableTableCleanupErrorRetainsTokenAcrossRepeatedFailures` to the existing `runtime/table_materialize_reservation_rollback_test.go`. It checks repeated failure, later repair and successful retry, idempotent completion, and `errors.Is/As` behavior.
+- Main HEAD after source/test commits: `8feb34eacac43c636884ecfbb2f35dbb11b59459`. Source readback confirms all five call sites, public Materialize, NestedJoin cleanup, and the regression are present.
+- P10-3597 implementation checkpoints are complete; gofmt, focused Go tests, adjacent lifecycle tests, and full `go test ./... -json -timeout=300s` remain unrun because this GitHub-only session cannot execute Go. No test pass claimed. CI ignored.
