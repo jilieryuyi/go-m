@@ -90,13 +90,10 @@ func (s *MemoryTableIncrementalExecutionCheckpointStore) saveCheckpointLocked(ch
 	if checkpoint.Run.RunID == "" {
 		return fmt.Errorf("incremental execution checkpoint run ID must not be empty")
 	}
-	if err := validateIncrementalRunSnapshot(checkpoint.Run); err != nil {
-		return err
-	}
-	// Fence attempts to rebind an already-persisted RunID before validating
-	// the incoming run/revision pair. Otherwise a modified revision identity
-	// is reported as an internal pair mismatch instead of the stable conflict
-	// sentinel promised by the checkpoint-store contract.
+	// Fence an existing RunID before validating the proposed snapshot. A
+	// caller attempting to reopen a terminal run may also provide an otherwise
+	// invalid pending snapshot (for example, with all tasks still terminal);
+	// identity and terminal-state conflicts must remain the stable first error.
 	if previous, exists := s.items[checkpoint.Run.RunID]; exists {
 		if previous.Run.ScheduleFingerprint != checkpoint.Run.ScheduleFingerprint ||
 			previous.Run.BeforeVersionID != checkpoint.Run.BeforeVersionID ||
@@ -105,6 +102,17 @@ func (s *MemoryTableIncrementalExecutionCheckpointStore) saveCheckpointLocked(ch
 			previous.Revision.Generation != checkpoint.Revision.Generation {
 			return ErrTableIncrementalExecutionCheckpointConflict
 		}
+		if !validTableLineageRevisionCheckpointTransition(previous.Revision.State, checkpoint.Revision.State) {
+			return fmt.Errorf("%w: revision state %s -> %s", ErrTableIncrementalExecutionCheckpointConflict, previous.Revision.State, checkpoint.Revision.State)
+		}
+		if previous.Run.State == TableIncrementalRunSucceeded && checkpoint.Run.State != TableIncrementalRunSucceeded ||
+			previous.Run.State == TableIncrementalRunFailed && checkpoint.Run.State != TableIncrementalRunFailed ||
+			previous.Run.State == TableIncrementalRunCancelled && checkpoint.Run.State != TableIncrementalRunCancelled {
+			return fmt.Errorf("%w: terminal run state %s cannot be reopened as %s", ErrTableIncrementalExecutionCheckpointConflict, previous.Run.State, checkpoint.Run.State)
+		}
+	}
+	if err := validateIncrementalRunSnapshot(checkpoint.Run); err != nil {
+		return err
 	}
 	if checkpoint.Run.RevisionExecutionContext != checkpoint.Revision.ExecutionContext ||
 		checkpoint.Run.RevisionGeneration != checkpoint.Revision.Generation {
@@ -129,16 +137,6 @@ func (s *MemoryTableIncrementalExecutionCheckpointStore) saveCheckpointLocked(ch
 	}
 	copy := cloneTableIncrementalExecutionCheckpoint(checkpoint)
 
-	if previous, exists := s.items[checkpoint.Run.RunID]; exists {
-		if !validTableLineageRevisionCheckpointTransition(previous.Revision.State, checkpoint.Revision.State) {
-			return fmt.Errorf("%w: revision state %s -> %s", ErrTableIncrementalExecutionCheckpointConflict, previous.Revision.State, checkpoint.Revision.State)
-		}
-		if previous.Run.State == TableIncrementalRunSucceeded && checkpoint.Run.State != TableIncrementalRunSucceeded ||
-			previous.Run.State == TableIncrementalRunFailed && checkpoint.Run.State != TableIncrementalRunFailed ||
-			previous.Run.State == TableIncrementalRunCancelled && checkpoint.Run.State != TableIncrementalRunCancelled {
-			return fmt.Errorf("%w: terminal run state %s cannot be reopened as %s", ErrTableIncrementalExecutionCheckpointConflict, previous.Run.State, checkpoint.Run.State)
-		}
-	}
 	if previous, exists := s.items[checkpoint.Run.RunID]; exists {
 		if previous.Version == ^uint64(0) {
 			return fmt.Errorf("incremental execution checkpoint version exhausted")
