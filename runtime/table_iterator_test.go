@@ -252,6 +252,68 @@ func TestDistinctIteratorsRetainRowsAcrossSourceCancellation(t *testing.T) {
 }
 
 // ---- runtime/table_iterator_cleanup_ownership_test.go ----
+// p103704NilClosePendingIterator models wrappers that intentionally defer
+// cleanup while returning nil from the current Close boundary.
+type p103704NilClosePendingIterator struct {
+	calls   int
+	pending bool
+}
+
+func (*p103704NilClosePendingIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *p103704NilClosePendingIterator) Close() error {
+	it.calls++
+	if it.calls > 1 {
+		it.pending = false
+	}
+	return nil
+}
+
+func (it *p103704NilClosePendingIterator) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+func TestIteratorWrappersRetainChildWhenNilCloseStillPending(t *testing.T) {
+	builders := []struct {
+		name  string
+		build func(TableRowIterator) TableRowIterator
+	}{
+		{"validating", func(child TableRowIterator) TableRowIterator { return &validatingTableIterator{inner: child} }},
+		{"filter", func(child TableRowIterator) TableRowIterator { return &filterTableIterator{inner: child} }},
+		{"fused-filter-project-distinct", func(child TableRowIterator) TableRowIterator {
+			return &filterThenProjectDistinctTableIterator{inner: child}
+		}},
+	}
+
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			child := &p103704NilClosePendingIterator{pending: true}
+			wrapper := builder.build(child)
+			if err := wrapper.Close(); !errors.Is(err, ErrTableRetainedResourceCleanup) {
+				t.Fatalf("first Close=%v, want retained-cleanup diagnostic", err)
+			}
+			if state := wrapper.(tableIteratorCleanupState); !state.tableIteratorCleanupPending() {
+				t.Fatal("wrapper detached a child whose nil Close still reported pending cleanup")
+			}
+			if child.calls != 1 || !child.pending {
+				t.Fatalf("after first Close: calls=%d pending=%t, want 1/true", child.calls, child.pending)
+			}
+
+			if err := wrapper.Close(); err != nil {
+				t.Fatalf("retry Close=%v, want nil after cleanup completes", err)
+			}
+			if child.calls != 2 || child.pending {
+				t.Fatalf("after retry: calls=%d pending=%t, want 2/false", child.calls, child.pending)
+			}
+			if state := wrapper.(tableIteratorCleanupState); state.tableIteratorCleanupPending() {
+				t.Fatal("wrapper still reports pending cleanup after child completed")
+			}
+		})
+	}
+}
+
 type p101965PendingCloseIterator struct {
 	calls    int
 	pending  bool
