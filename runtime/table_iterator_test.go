@@ -323,6 +323,54 @@ func TestRetryTableIteratorEOFCleanupAdvancesFusedCloseDeferral(t *testing.T) {
 	}
 }
 
+func TestFusedDistinctEOFRetryReachesNestedValidatingSource(t *testing.T) {
+	builders := []struct {
+		name string
+		build func(TableRowIterator) TableRowIterator
+	}{
+		{"filter-project-distinct", func(child TableRowIterator) TableRowIterator {
+			inner := &validatingTableIterator{inner: child}
+			fused := &filterThenProjectDistinctTableIterator{inner: inner}
+			return &validatingTableIterator{inner: fused}
+		}},
+		{"project-filter-distinct", func(child TableRowIterator) TableRowIterator {
+			inner := &validatingTableIterator{inner: child}
+			fused := &filterProjectDistinctTableIterator{inner: inner}
+			return &validatingTableIterator{inner: fused}
+		}},
+	}
+
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			child := &p103704NilClosePendingIterator{pending: true}
+			root := builder.build(child)
+			_, ok, nextErr := root.Next(NewEvaluationContext())
+			if ok {
+				t.Fatal("Next returned a row at EOF")
+			}
+			if nextErr == nil || !errors.Is(nextErr, ErrTableRetainedResourceCleanup) {
+				t.Fatalf("Next error=%v, want retained cleanup diagnostic", nextErr)
+			}
+			if child.calls != 1 || !child.pending {
+				t.Fatalf("after EOF Next: child Close calls=%d pending=%t, want 1/true", child.calls, child.pending)
+			}
+
+			if err := retryTableIteratorEOFCleanup(root, nextErr); err != nil {
+				t.Fatalf("EOF cleanup retry=%v, want nil", err)
+			}
+			if child.calls != 2 || child.pending {
+				t.Fatalf("after EOF retry: child Close calls=%d pending=%t, want 2/false", child.calls, child.pending)
+			}
+			if state := root.(tableIteratorCleanupState); state.tableIteratorCleanupPending() {
+				t.Fatal("fused root retained ownership after EOF cleanup completed")
+			}
+			if outer, ok := root.(*validatingTableIterator); ok && outer.inner != nil {
+				t.Fatal("validating root retained fused ownership after EOF cleanup completed")
+			}
+		})
+	}
+}
+
 func TestValidatingEOFRetryReachesNestedRetainedSource(t *testing.T) {
 	child := &p103704NilClosePendingIterator{pending: true}
 	inner := &validatingTableIterator{inner: child}
