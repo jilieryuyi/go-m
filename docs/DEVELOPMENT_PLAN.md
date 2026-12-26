@@ -5655,3 +5655,13 @@
 - [x] Assert the LocalGroup still exposes its recovered refund diagnostic through `tableIteratorRecoveredCloseDiagnostic`, preserving the distinction between direct diagnostic history and parent pipeline cleanup success.
 - [ ] Run the new focused test and related Close/Window/LocalGroup regressions, then full `go test ./... -json -timeout=300s` and gofmt. Ignore CI.
 - Status: regression test committed as `e38ef487d667ac3b03697e6cc0014f234e10c3e0`; test execution and gofmt remain unverified in this GitHub-only session.
+
+
+
+### P10-3608 follow-up 121 — Preserve independent parent Close diagnostics after recovered LocalGroup refund (2026-12-26)
+
+- [x] Extend the existing `TestCloseHelperRetriesRecoveredLocalGroupRefundWithoutCachingHistory` in `runtime/table_stats_test.go`; keep the shared Close-helper regression in its existing module test file.
+- [x] Strengthen the retry scenario by seeding the parent Close cache with both the child's failed refund attempt and an independent parent failure before retry.
+- [x] Assert a successful LocalGroup refund retry removes only the recovered `ErrTableRetainedResourceCleanup` cause while preserving the independent parent Close failure; retain direct access to the child's recovered diagnostic.
+- [ ] Run the focused shared Close-helper test, adjacent LocalGroup/Window/nested Close regressions, gofmt, and full `go test ./... -json -timeout=300s` against this exact main SHA. Ignore CI.
+- Status: regression strengthened and committed as `da8a2cbe62f1d27a16e5963b7590927ef3deac40`. Source-level control-flow review completed; Go execution and formatting remain unverified in this GitHub-only session. No test pass claimed.
