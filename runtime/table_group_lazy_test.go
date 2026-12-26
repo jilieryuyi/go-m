@@ -394,13 +394,21 @@ func TestGroupLocalStreamingRechargesRetainedRowsForFreshContext(t *testing.T) {
 		local.retainedReservation.Bytes() != 48 {
 		t.Fatalf("final Group checkpoint reservation = %#v; want 48 bytes for the lookahead row and its key vector in the final context", local.retainedReservation)
 	}
-	// The public output validator also publishes a normalized result row,
-	// and the source validator retains its reusable schema index. Those
-	// independent charges remain live in finalContext; BytesConsumed is not
-	// synonymous with the Group checkpoint token's balance.
-	if finalContext.BytesConsumed() < local.retainedReservation.Bytes() {
-		t.Fatalf("final context charge = %d; smaller than Group checkpoint %d",
-			finalContext.BytesConsumed(), local.retainedReservation.Bytes())
+	sourceValidator, ok := local.inner.(*validatingTableIterator)
+	if !ok {
+		t.Fatalf("Group source iterator = %T; want validatingTableIterator", local.inner)
+	}
+	if sourceValidator.indexReservation == nil ||
+		sourceValidator.indexReservation.Context() != finalContext {
+		t.Fatalf("source schema index reservation = %#v; want reusable cache owned by final context", sourceValidator.indexReservation)
+	}
+	// The public output validator publishes a normalized result row whose
+	// detached allocation remains charged to finalContext. The source schema
+	// cache is another independent owner. Neither belongs to the Group
+	// checkpoint token measured above.
+	if finalContext.BytesConsumed() <= local.retainedReservation.Bytes()+sourceValidator.indexReservation.Bytes() {
+		t.Fatalf("final context charge = %d; want Group checkpoint %d, source schema cache %d, and published output ownership",
+			finalContext.BytesConsumed(), local.retainedReservation.Bytes(), sourceValidator.indexReservation.Bytes())
 	}
 	if calls != 2 { t.Fatalf("aggregation calls = %d; want 2", calls) }
 }
