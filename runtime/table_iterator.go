@@ -192,14 +192,11 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 	visit = func(current TableRowIterator, root bool) {
 		switch it := current.(type) {
 		case *validatingTableIterator:
-			// The root validator is normally the public cursor boundary, so its
-			// schema index stays with the context that created the cursor.
-			// Exception: while a source row is retained but not yet published,
-			// the schema index is part of that retry checkpoint and must move
-			// with the pending row into the context that resumes normalization.
-			if !root || it.hasPendingRow {
-				add(it.indexReservation)
-			}
+			// The schema lookup index belongs to the live cursor, not to the
+			// EvaluationContext that happened to create it. Every Next call may
+			// resume in a different context, so transfer the root index together
+			// with nested indexes and any retained row checkpoint.
+			add(it.indexReservation)
 			add(it.pendingRowReservation)
 			add(it.publishedRowReservation)
 			add(it.returnedRowReservation)
