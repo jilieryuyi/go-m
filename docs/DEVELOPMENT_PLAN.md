@@ -1,9 +1,11 @@
 ### P10-3695 — Preserve cleanup-only EOF through fused Distinct pipelines (2026-12-26)
 
-- [x] Recognize cleanup-only EOF in both fused Filter→Project→Distinct iterator variants instead of routing it through terminal-failure handling.
+- [x] Recognize cleanup-only EOF in both fused Filter→Project→Distinct iterator variants instead of routing it through terminal-failure handling; follow-up inspection caught and fixed the second variant's distinct error branch as well.
 - [x] Add focused regressions for both fused iterator shapes in the existing `runtime/table_pipeline_fusion_test.go`.
 - [ ] Verify the randomized Window→Filter→Project→Distinct differential cases, adjacent cleanup retry tests, and full local Go suite. Ignore CI.
 - Status: 2/3 checkpoints (67%). Source and regression tests committed; local verification remains blocked by missing Go build-cache artifacts. No test pass claimed.
+
+- Verification note (2026-12-26): the latest parser/runtime/semantic linker and vet failures all reference the same missing archive under `E:\\go-build\\98`. Because the path remains unchanged, the isolated `GOCACHE`/`GOTMPDIR` settings have not taken effect in this run. Confirm `go env GOCACHE GOTMPDIR` in the exact shell that launches tests; then retry with `go test -p 1 ./... -json -timeout=300s`.
 
 ### P10-3694 — Treat deferred EOF cleanup as retryable in Window (2026-12-26)
 
