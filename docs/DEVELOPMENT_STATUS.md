@@ -6480,3 +6480,11 @@ User-provided failures were traced to current-main source and existing regressio
 - Updated `TestGroupLocalStreamingTransferRetriesAfterSourceLedgerMismatch` to restore the retained source ledger with `consumeResources(0, retainedBytes)`, matching the primitive used by `retainedByteReservation.Reserve`; aggregate-only `consumeBytes` was insufficient for the transfer ledger.
 - Commits: `6b16da932b7f56d3454307f665be7b16493b78eb`, `3e8ac7a930e5b8ed85bd1c089d901d7a91bb7660`; plan commit: `e5c44bbc54f77bb0f9b0c56bcf6e931f20521d06`.
 - Go tests and gofmt not run in this GitHub-only session; CI ignored. No test pass claimed.
+
+## 2026-12-26 continuation — Group retained checkpoint accounting (P10-3608 follow-up 16)
+
+- Reconciled the reported 364-byte Group plan balance: 316 bytes for the detached input schema snapshot (64 outer column slots plus 252 nested semantic type graph) and 48 bytes for the independent output schema. Updated the output-failure rollback boundary to 363 bytes.
+- Updated the nested-key cancellation retry test to expect a 72-byte checkpoint (active row, active key vector, candidate key vector); a 71-byte retry must fail without changing the first context's ownership or balance.
+- Updated the lookahead test to inspect the Group-owned token directly (48 bytes for one lookahead row and its key slot), rather than incorrectly equating the whole evaluation context's aggregate usage with one row.
+- Commits: `0ece879547b224e5c613f63bfecbfcf7f2ba06d0`, `f309b15c2c16f4eb879c052ef865398ed82dd63f`, `67015b632791b9117014c295f5467bd1699062c1`, `3f01078b9a5549f7cae070d76fc98e696ee6cb80`, `6d5632fb67649993a87f5788afe3a45635060aec`; plan commit: `0be6ec7bf1828f55f3826a3bfe95ca4863c7aac4`.
+- Go tests and gofmt not run in this GitHub-only session; CI ignored. No pass claimed.
