@@ -214,9 +214,19 @@ func TestThreeNestedLocalGroupsTransferRetainedBudgetAcrossRetries(t *testing.T)
 	reservations := []*retainedByteReservation{
 		outer.retainedReservation, middle.retainedReservation, inner.retainedReservation,
 	}
-	for _, validator := range validators {
-		if validator.indexReservation != nil {
+	for i, validator := range validators {
+		if validator.indexReservation == nil {
+			continue
+		}
+		_, isLocalGroupRoot := validator.inner.(*localGroupStreamingIterator)
+		transferable := !isLocalGroupRoot && !validator.schemaReservationTransferRejected &&
+			!(validator.hasPendingRow && validator.pendingRowNormalized)
+		if transferable {
 			reservations = append(reservations, validator.indexReservation)
+			continue
+		}
+		if validator.indexReservation.Context() != firstContext {
+			t.Fatalf("non-transferable validation layer %d schema owner=%p, want original context %p", i, validator.indexReservation.Context(), firstContext)
 		}
 	}
 	var transferableBytes int64
@@ -365,8 +375,25 @@ func TestThreeNestedLocalGroupsRecoverFromPartialBudgetTransfer(t *testing.T) {
 	if total <= outerBytes {
 		t.Fatalf("nested reservation total=%d, outer-only=%d; need inner reservations", total, outerBytes)
 	}
-	if outerSchemaBytes <= 0 || middleSchemaBytes <= 0 || innerSchemaBytes <= 0 {
-		t.Fatalf("schema reservations=(%d,%d,%d), want positive reservations at all validation layers", outerSchemaBytes, middleSchemaBytes, innerSchemaBytes)
+	for i, validator := range []*validatingTableIterator{outerValidator, middleValidator, innerValidator} {
+		if !validator.normalizeRows {
+			if validator.columnIndexes != nil || validator.indexReservation != nil {
+				t.Fatalf("validation layer %d skips normalization but retains schema cache/token", i)
+			}
+			continue
+		}
+		if validator.columnIndexes == nil {
+			if validator.indexReservation != nil {
+				t.Fatalf("validation layer %d has schema reservation without a live cache", i)
+			}
+			continue
+		}
+		if validator.indexReservation == nil || validator.indexReservation.Bytes() <= 0 {
+			t.Fatalf("validation layer %d has an uncharged live schema cache", i)
+		}
+		if validator.indexReservation.Context() != origin {
+			t.Fatalf("validation layer %d schema owner=%p, want origin context %p", i, validator.indexReservation.Context(), origin)
+		}
 	}
 
 	// The outer validation schema and Group reservations, followed by the
@@ -490,13 +517,22 @@ func TestThreeNestedLocalGroupsRetryAllReservationsAfterCloseFailure(t *testing.
 	var schemaTotal int64
 	for i, validator := range validators {
 		if !validator.normalizeRows {
+			if validator.columnIndexes != nil || validator.indexReservation != nil {
+				t.Fatalf("validation layer %d skips normalization but retains schema cache/token", i)
+			}
+			continue
+		}
+		// A parent may already have consumed this layer's published row and
+		// released its transient schema cache. Only a live cache must retain a
+		// matching reservation; normalizeRows alone does not imply a cache is live.
+		if validator.columnIndexes == nil {
 			if validator.indexReservation != nil {
-				t.Fatalf("validation layer %d has schema reservation despite normalized-row source", i)
+				t.Fatalf("validation layer %d has schema reservation without a live cache", i)
 			}
 			continue
 		}
 		if validator.indexReservation == nil || validator.indexReservation.Bytes() <= 0 {
-			t.Fatalf("normalizing validation layer %d has no schema reservation", i)
+			t.Fatalf("normalizing validation layer %d has an uncharged live schema cache", i)
 		}
 		if validator.indexReservation.Context() != owner {
 			t.Fatalf("validation layer %d schema owner=%p, want shared owner %p", i, validator.indexReservation.Context(), owner)
