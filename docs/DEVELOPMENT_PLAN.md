@@ -4323,3 +4323,12 @@
 - [x] 在既有 `runtime/table_iterator_test.go` 的成功重试后 switch 中补齐三种 wrapper，确保读取最新 child 字段。
 - [ ] 在最新 main SHA 执行 gofmt、`TestIteratorWrappersRetainAndRetryFailedChildClose`、嵌套 wrapper Close 重试测试及完整 `go test ./... -json -timeout=300s`。本 GitHub 会话无法执行 Go；不宣称通过，忽略 CI。
 - Status: 3/4 checkpoints complete (75%); source and regression logic corrected, local verification pending.
+
+
+### P10-3599 — Preserve pending cleanup and terminal diagnostics across iterator Close retries (2026-12-26)
+
+- [x] Fix `localGroupStreamingIterator.Close` to publish the current retained-reservation refund error in `reservationReleaseErr`, so closed `Next` reports pending cleanup instead of masking it with a completed child-close diagnostic; clear the field on a successful retry.
+- [x] Fix `filterProjectDistinctTableIterator.Close` and `filterThenProjectDistinctTableIterator.Close` to include the persistent `terminalErr` in the refreshed Close result while leaving pending cleanup failures attempt-local.
+- [x] Reuse the existing regressions in `runtime/table_iterator_test.go`: `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics` and `TestTerminalAndCleanupErrorsRemainIndependentAcrossIteratorFamilies`; no test file added.
+- [ ] Run gofmt, the two focused tests, adjacent iterator/group lifecycle tests, and full `go test ./... -json -timeout=300s` on the exact updated main SHA. Go execution unavailable in this GitHub session; do not claim a pass. Ignore CI.
+- Status: 3/4 checkpoints complete (75%); both reported implementation defects are patched and read back from main, local Go verification remains.
