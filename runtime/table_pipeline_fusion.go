@@ -622,12 +622,11 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 					if stateErr != nil {
 						diagnostic = errors.Join(diagnostic, stateErr)
 					}
-					// Keep an already-attempted child boundary visible while this
-					// cleanup-only EOF result unwinds through validators. A pending
-					// probe alone is not evidence that Close has run.
-					if hasTableIteratorCloseAttempted(it.inner) {
-						it.skipChildCloseOnce = true
-					}
+					// Clean EOF with retained child cleanup publishes a distinct
+					// fused-owner handoff in both fusion orders. This boundary is
+					// independent of descendant Close-attempt provenance: the first
+					// caller Close consumes it, and the next Close retries the child.
+					it.skipChildCloseOnce = true
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
 					return Value{}, false, joinCleanupOnlyError{err: diagnostic}
 				}
