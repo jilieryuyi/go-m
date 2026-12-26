@@ -2604,6 +2604,14 @@ func (it *transformTableIterator) releasePendingSourceRow() error {
 		it.pendingSourceRowReleaseErr = fmt.Errorf("%s source row reservation release: %w", it.label, err)
 		return it.pendingSourceRowReleaseErr
 	}
+	// The transformed output is now independent of its source checkpoint.
+	// Drop any remaining transient schema/index caches in the source subtree
+	// as well as the owned row token; otherwise nested validators can retain
+	// their indexes in the first caller context after the output is staged.
+	if err := releaseTableIteratorTransientCaches(it.inner); err != nil {
+		it.pendingSourceRowReleaseErr = fmt.Errorf("%s source transient cache release: %w", it.label, err)
+		return it.pendingSourceRowReleaseErr
+	}
 	it.pendingSourceRowOwned = false
 	it.pendingSourceRowReleaseErr = nil
 	return nil
