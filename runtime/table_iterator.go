@@ -1322,12 +1322,10 @@ func (it *validatingTableIterator) finish(err error) error {
 			}
 		}
 	}
-	// At this point, the earlier clean-EOF preflight has already ruled out
-	// observable pending cleanup for children without positive Close-attempt
-	// provenance. Keep this later branch focused on children that positively
-	// report a prior attempt: those owners may defer cleanup to the caller's
-	// next explicit Close, while a child with no pending state follows the
-	// ordinary Close path below.
+	// Cleanup-only EOF is distinct from a first clean-EOF Close attempt.
+	// Here the child has already returned a cleanup-only result, so positive
+	// Next-triggered Close provenance can preserve its caller-visible retry
+	// boundary. Without that provenance, nested owners may be advanced below.
 	// A nested validating iterator may already have attempted its child's
 	// Close and retained it for retry. For cleanup-only EOF, resolve that
 	// distinct nested owner before publishing a new deferral on this parent.
