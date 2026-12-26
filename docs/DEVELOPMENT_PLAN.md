@@ -9,8 +9,9 @@
 - [x] Use the supplied seed-138/139 trace to identify the exact chain: root validating → fused Project→Filter→Distinct → deferred → detached validating child. The fused EOF path consumed a deferral Close but returned its synthetic pending marker as an ordinary terminal error.
 - [x] Fix the fused EOF `!ok` path in both Project→Filter→Distinct fusion variants to preserve cleanup-only classification; update validating EOF finish so the marker survives each parent boundary.
 - [x] Keep concrete Window child Close failures as their original direct error even while the child remains attached; only synthetic nil-but-pending cleanup is wrapped as cleanup-only.
+- [x] Remove the final Window identity fallback: after the child is detached, return the exact `closeErr` cached by the shared child-close helper rather than conditionally substituting a nested stats snapshot based on cause-set equality.
 - [ ] Run focused seeds, adjacent EOF cleanup tests, runtime package, and full suite locally (ignore CI).
-- Status: 8/9 checkpoints (89%). The supplied trace identified and the source now fixes the lost cleanup-only classification across fused EOF and validating Close boundaries. Window concrete Close error identity is also preserved. Local Go execution is unavailable in this session, so the fixes remain unverified until focused tests and the full suite are run.
+- Status: 9/10 checkpoints (90%). The supplied trace identified the fused EOF cleanup-only propagation defect, and the Window path now returns the exact cached child Close error after detachment. The randomized fix still needs confirmation from the next local trace; local Go execution is unavailable in this session, so no test pass is claimed.
 - Constraints: continue on main; keep tests grouped in runtime/table_pipeline_randomized_differential_test.go and existing window test file; do not add a separate test file; ignore CI.
 
 ---
