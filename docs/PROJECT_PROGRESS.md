@@ -3949,3 +3949,10 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 
 - Propagate a pending EOF Close failure as a typed cleanup-only error from the validating boundary, preventing parent Join from retrying child Close in the same Next call.
 - Right-tail output budget assertion remains under review. Go tests/gofmt not run; CI ignored.
+
+
+## 2026-12-26 — P10-3548 SelectColumns physical-mapping ambiguity
+
+- Added the ambiguity branch to the existing Runtime statistics test: one SelectColumns node maps exactly to Project; multiple SelectColumns candidates remain visible and force an ambiguous physical mapping summary.
+- Reused runtime/table_stats_test.go; no production change and no new test file. Commit: ef717a87e715142917056f7407a8702ec2662bb9.
+- This is observability/regression hardening, not a new end-user capability; whole-project completion estimate is unchanged. Local gofmt and Go tests are not available in this GitHub-only workspace; CI ignored.
