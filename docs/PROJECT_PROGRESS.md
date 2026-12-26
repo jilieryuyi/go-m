@@ -3993,3 +3993,11 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Added one table-driven regression to runtime/table_stats_test.go for six wrapper types. It verifies that the terminal diagnostic retains the original read error and nested CloseError does not retain it.
 - Commits: 874405103872eec12d44c3f67a1e06989cc51032, aec91a7d30fb69ca77cec9b95732933172666538, ef0a71b644078d114752469ed4f29f0f90cfe443.
 - Local gofmt and Go tests are not available in this GitHub-only workspace; runtime verification remains pending. CI ignored.
+
+
+## 2026-12-26 — Detached child Close result ownership
+
+- Fixed the shared close helper so a completed child's joined Next+Close result is not cached as a parent's CloseError: strip the child's stable terminal read cause before retaining the close result, then append the nested cleanup-only snapshot.
+- Added a focused regression in runtime/table_stats_test.go and corrected two tests that still expected the old Project plan label instead of SelectColumns.
+- Commits: f87cb0d5c5963b1a36e0a0bd6a57dc64e692d329, 4d6ec7b96200a91f8ab37cc9dda5c615a23e5510, e982eba5d0f5d881b4235e377d37c3ad002a1818, 542e6d0168ce2bae31a83c9b49339cf83901420d.
+- Tests/gofmt remain pending because this workspace cannot run Go; CI ignored.
