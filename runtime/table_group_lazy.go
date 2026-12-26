@@ -1329,14 +1329,11 @@ func (it *localGroupStreamingIterator) Close() error {
 	// pending in this same explicit Close attempt. Do not depend on a later
 	// retry observing the transient child error: that error is intentionally
 	// cleared as soon as the sibling cleanup succeeds.
-	// Do not promote an Equality-only retry failure into durable refund
-	// history. The reservation and Equality are independent owners; a repaired
-	// refund remains attempt-local unless an already-published child diagnostic
-	// was explicitly retained by the earlier Close snapshot.
-	// A refund failure and a retryable child failure published by the same
-	// explicit Close form one recovery sequence. Record that relationship now:
-	// pendingChildErr was empty at the beginning of this first Close, so
-	// classifying only at the next retry boundary loses the historical refund.
+	// A refund failure and any sibling cleanup failure published by the same
+	// explicit Close form one recovery sequence, including when Equality still
+	// owns a retryable cursor. Record that relationship now: pendingChildErr
+	// was empty at the beginning of this first Close, so classifying only at
+	// the next retry boundary loses the historical refund.
 	if reservationCleanupErr != nil && childCleanupErr != nil && !wasCloseCallFromNext {
 		it.reservationRecoveryDiagnosticRequired = true
 	}
