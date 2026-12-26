@@ -1,3 +1,9 @@
+## 2026-12-26 — P10-3718: Isolate lazy Expand from eager materialization
+
+- Extended `runtime/table_nested_join_expand_nullable_schema_test.go` to call the internal lazy `tableExpandTableColumn` path, fully consume its iterator through EOF, and assert the expected row count before invoking the public eager `ExpandTableColumn` wrapper.
+- The existing test already verifies the NestedJoin outer-row count and the right-only row's nested table row count. The new boundary separates Expand iterator row loss from eager materialization row loss.
+- No production fix is claimed until the strengthened regression is executed. Go tests are not runnable through the connected GitHub repository interface; CI remains ignored.
+
 ## 2026-12-26 — P10-3718: Consume complete empty-side Join streams
 
 - Updated `runtime/table_join_zero_row_schema_conformance_test.go`: instead of checking only the first lazy Join output and closing early, the test now consumes the iterator through EOF, guards against excess rows, compares the full stream count with the expected count, and then independently checks Materialize.
