@@ -572,8 +572,23 @@ func closeValueEqualityPairTableIterators(pair *valueEqualityPair, completedErr 
 		// current Close error is returned for this attempt but must not become
 		// sticky after a later successful retry.
 		if !pending {
-			*completedErr = appendTableIteratorCloseError(*completedErr, joinTableIteratorCloseErrors(err, stateErr))
+			completed := joinTableIteratorCloseErrors(err, stateErr)
+			*completedErr = appendTableIteratorCloseError(*completedErr, completed)
 			*owner = nil
+			// Match the shared iterator close helper: a child may return a
+			// recovered cleanup diagnostic even though this Close attempt has
+			// now completed all ownership release. Cache only diagnostics that
+			// remain meaningful after detaching that child. In particular, a
+			// LocalGroup refund failure that succeeded on retry must not become
+			// permanent Equality cleanup history or poison an enclosing Group.
+			if recovered, ok := iterator.(interface {
+				tableIteratorRecoveredCloseDiagnostic() error
+			}); ok {
+				if diagnostic := recovered.tableIteratorRecoveredCloseDiagnostic(); diagnostic != nil {
+					closeErr = removeTableIteratorCloseCause(closeErr, diagnostic)
+					*completedErr = removeTableIteratorCloseCause(*completedErr, diagnostic)
+				}
+			}
 		}
 	}
 	return closeErr
