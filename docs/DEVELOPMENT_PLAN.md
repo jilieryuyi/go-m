@@ -5,6 +5,7 @@ P10-3733 — Finalize Join cleanup after a completed probe Close diagnostic (202
 - [x] Allow completed-close diagnostics to enter the normal terminal Close path, releasing Join build snapshots and hash/match reservations while preserving the diagnostic for closed-Next replay.
 - [x] Clear the pending-child marker when a Close attempt detached the child despite returning a diagnostic; retain it only when the child still owns cleanup.
 - [x] Apply the same completed-versus-pending distinction to the immediate EOF Close branch (not only the later EOF preflight retry branch).
+- [x] Extend the existing retained-build-state regression to assert that completed EOF Close leaves Join terminal, detaches the probe, replays the stable diagnostic on closed Next, and keeps reservations released.
 - [ ] Run the three reported regressions: TestStreamJoinReportsCompletedProbeCloseErrorAfterCancellationRetry, TestStreamingJoinProbeCloseFailureAtEOFIsTerminalAndReplayed, and TestStreamJoinCloseErrorStillReleasesAllRetainedBuildState.
 - [ ] Run adjacent pending-EOF retry/right-tail tests and the user's local go test ./... -json -timeout=300s; ignore CI.
 - Status: 4/5 checkpoints (80%). Production fix committed; local Go tests have not been run in this session.
