@@ -887,6 +887,12 @@ func (g *listGeneratorData) itemWithCacheBudgetMode(ctx *EvaluationContext, inde
 			// without rerunning the callback or changing its cached result.
 			if retryCleanup != nil {
 				if cleanupErr := retryCleanup(); cleanupErr != nil {
+					// A caller already waiting for terminal publication observes
+					// the stable producer failure, not the attempt-local cleanup
+					// diagnostic produced by the serialized retry.
+					if waitedForProduction && stableWaiterErr != nil {
+						return Value{}, stableWaiterErr
+					}
 					return Value{}, joinTableIteratorCloseErrors(err, fmt.Errorf("list generator cleanup retry: %w", cleanupErr))
 				}
 			}
