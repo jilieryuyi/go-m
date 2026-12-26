@@ -1070,6 +1070,24 @@ func (it *validatingTableIterator) finish(err error) error {
 		}
 	}
 
+	// If the child explicitly exposes cleanup state and already reports
+	// retained ownership, do not issue another Close in this EOF boundary.
+	// Unknown cleanup state is different: let the first real Close run so its
+	// concrete error is not replaced by a conservative synthetic diagnostic.
+	if err == nil && it.inner != nil {
+		if _, observable := it.inner.(tableIteratorCleanupState); observable {
+			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+			if pending || stateErr != nil {
+				diagnostic := stateErr
+				if diagnostic == nil {
+					diagnostic = fmt.Errorf("%w: child cleanup remains pending", ErrTableRetainedResourceCleanup)
+				}
+				it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
+				it.skipChildCloseOnce = true
+			}
+		}
+	}
+
 	closeErr := it.Close()
 	it.closeAttemptedFromNext = true
 	if err == nil && closeErr == nil {

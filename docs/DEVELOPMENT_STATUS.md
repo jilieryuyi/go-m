@@ -1,3 +1,10 @@
+## 2026-12-27 — P10-3734 follow-up 4: distinguish explicit pending state from unknown state
+
+- Latest user run: 297 failures. Visible regressions: the validating variant of `TestEOFChildCloseErrorIsNotDuplicatedByClosedNext`, plus two tests requiring an already-pending EOF child to be retained without another Close.
+- Root cause: removing the pre-Close probe fixed masking of concrete Close causes but also removed the only way to preserve a child that explicitly reports pending before this validator calls Close. Conversely, the generic safe probe treats an iterator with no cleanup-state interface as conservatively pending, which must not suppress its first real Close.
+- Change: restore a pre-Close check only for children implementing `tableIteratorCleanupState`. Explicitly pending children are retained and receive a synthetic cleanup-only diagnostic; unknown-state children proceed to their first Close, preserving concrete causes. The post-Close synthetic diagnostic remains restricted to nil Close results.
+- Validation: source review only; no Go runtime/gofmt available through this GitHub-only interface. CI ignored. Re-run the three reported tests and the full suite.
+
 ## 2026-12-27 — P10-3734 follow-up 3: preserve concrete EOF Close causes
 
 - No newer local test output was supplied in this turn; the last reported run remains 296 failures with the same three visible validating EOF failures.
