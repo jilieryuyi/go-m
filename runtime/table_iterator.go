@@ -192,11 +192,12 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 	visit = func(current TableRowIterator, root bool) {
 		switch it := current.(type) {
 		case *validatingTableIterator:
-			// The root validator is the public cursor boundary: its schema
-			// index remains charged to the context that created the cursor.
-			// Nested validators are owned by the retained child checkpoint and
-			// therefore move with that checkpoint when a parent resumes it.
-			if !root {
+			// The root validator is normally the public cursor boundary, so its
+			// schema index stays with the context that created the cursor.
+			// Exception: while a source row is retained but not yet published,
+			// the schema index is part of that retry checkpoint and must move
+			// with the pending row into the context that resumes normalization.
+			if !root || it.hasPendingRow {
 				add(it.indexReservation)
 			}
 			add(it.pendingRowReservation)
