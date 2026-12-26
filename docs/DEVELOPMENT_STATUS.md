@@ -7470,3 +7470,13 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Commit: 18c84002421255b1eb9533145835f1de3be53de5.
 - Go tests/gofmt are not executable in this GitHub-only environment. Require the three reported subtests plus the full local suite on the exact main commit; CI ignored.
 - Status: implementation committed; static reasoning complete; executable validation pending (3/4 checkpoints, 75%).
+
+
+## 2026-12-26 — P10-3725: Forward committed Join tails through iterator adapters
+
+- Follow-up static audit found that P10-3724's pending-output signal was only forwarded by the public validating wrapper. A Join wrapped by Filter, Project→Filter, Filter→Project, or Transform could hide its committed right-tail state from Materialize; some filter adapters also terminalized a child cleanup-only EOF diagnostic via their ordinary failure path.
+- Added a shared `tableIteratorHasPendingOutput` probe and forwarding methods on Filter, Project→Filter, Filter→Project, and Transform adapters. These wrappers now preserve the child's pending-output state through nested pipelines.
+- Filter, Project→Filter, and Filter→Project now propagate typed cleanup-only errors without converting them into terminal operator failures, allowing a later Next demand to consume the retained Join tail. Filter still refunds its pending callback-argument reservation before returning the diagnostic.
+- Commits: `6d12a384d755f4f7d80775ca200483d13f9aa078` (adapter propagation), `bb18cdbca1915ca8900417a5dad855e0a704a251` (shared probe helper).
+- No new test was added in this pass; the existing Join zero-row-schema regression remains the direct Materialize coverage. Add wrapper-composition regressions and run the focused Join tests plus full local suite on the latest main.
+- Go tests/gofmt are not executable in this GitHub-only environment; CI ignored. No test pass claimed. P10-3725: implementation committed; static inspection complete; executable validation pending (3/4 checkpoints, 75%).
