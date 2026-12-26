@@ -6060,3 +6060,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - The branch reorder from P10-3561 would instead hide explicit wrapper operations on tables that retain `projectionSource` (for example, eager snapshot wrappers that set `planOperation` and detach their source plan). Restored explicit `planOperation` precedence; plain lazy projections still report `SelectColumns` because their `planOperation` is unset.
 - Added `TestTablePlanExplicitOperationOverridesLazyProjection` to the existing `runtime/table_plan_test.go`, covering both plain projection identity and an explicit `ExpandTableColumn` wrapper. No new test file.
 - Production commit: `5a911e48992a55997d96bb4b0858f5f4d9b97815`; regression commit: `9d6c24be63f3d628ac124e515c919e566ed927b4`. P10-3562 is 3/4 checkpoints (75%); Go tests and gofmt remain unexecuted in this environment. No pass is claimed; CI ignored.
+
+
+## 2026-12-26 continuation — Preserve Distinct reservation token identity on retry handoff
+
+- The reported retry and canceled-context failures both came from the zero-delta handoff in `distinctTableIterator.reserveResource`. It created a new token, reserved the previous byte balance under it, released the old token, and replaced the iterator's pointer. This moved aggregate accounting but did not update the original token reference retained by callers; its `Context()` continued to report the old owner.
+- Replaced that zero-delta sequence with the existing atomic `retainedByteReservation.Transfer(context)`. The original token now changes owner in place. Destination admission failure remains atomic, and the canceled-context path still performs the handoff before observing cancellation. The nonzero-delta path remains unchanged so it can reserve the combined balance before releasing the source token.
+- Both reported regressions already cover both fused operator orders, failed admission/retry, canceled-context handoff, and cleanup; tests remain colocated in their existing files.
+- Production commit: `d5bd9d94b89f2c8e59573e99bc7f1317ed0ef26e`. P10-3563 is 5/6 checkpoints (83%); local focused/full Go execution remains unavailable here. No pass is claimed; CI ignored.
