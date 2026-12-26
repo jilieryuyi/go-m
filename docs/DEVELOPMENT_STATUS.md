@@ -456,3 +456,12 @@ The supplied `TestValidatingIteratorRetriesDeferredChildCleanupAtEOF` diagnostic
 The same audit confirms `clearTableIteratorCloseAttemptedFromNext` already has a StreamJoin branch for its probe-side marker and left child; it did not yet recurse into `streamJoinIterator.pendingEquality`, which is now handled by commit `76838f0a9d2720b91e55e829fb46eda2eb821cad`. A dedicated nested-Equality provenance regression was added in `93d8880641cbd64c002dea775a7f2e6433b4d0b5`.
 
 The user's reported LocalGroup provenance and fused Distinct retry failures remain unverified against these latest commits. No local Go tests or gofmt were run in this environment; do not treat these changes as passing. CI remains ignored.
+
+
+## 2026-12-27 — Fused Distinct cleanup-state contract
+
+The supplied `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` expects the second explicit Close to finish cleanup. Static tracing found that both fused Filter/Project/Distinct iterator types lacked `tableIteratorCleanupState`. Their Close methods could successfully detach their child and release Distinct/callback reservations, but a parent `closeTableIteratorOnceAttempt` then treated the still-referenced fused wrapper as conservatively pending because no cleanup-state contract existed. It synthesized `ErrTableRetainedResourceCleanup: child cleanup remains pending`, causing the successful retry to appear unsuccessful.
+
+Added `tableIteratorCleanupPending` methods to `filterThenProjectDistinctTableIterator` and `filterProjectDistinctTableIterator`. They report child cleanup state, pending source-row ownership, callback reservations, and the embedded Distinct state. This allows parent owners to detach a fused wrapper once all retained resources are actually released. Commit: `7704eb7c906828f2c19ba2b04c9a4149d2522b1d`.
+
+The supplied regression test already exercises the required source Close retry (one failed Close followed by a successful Close) and will validate this contract. No Go tests or gofmt were run in this environment. The latest user-reported LocalGroup and nested Validator failures predate the latest recursive-provenance and nested-EOF changes and still require fresh HEAD results. CI remains ignored.
