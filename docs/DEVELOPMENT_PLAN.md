@@ -1977,3 +1977,13 @@
 - [x] Add `TestTablePlanProjectionDetailsUseLogicalOutputNames` to the existing `runtime/table_plan_test.go`; it asserts that Rename(name→label) followed by SelectColumns(label) reports `columns=label` while the physical source field remains `name`. No new test file added.
 - [ ] Run the focused table-plan tests and full `go test ./...` locally against the resulting main SHA; record exact output. This GitHub-only session cannot execute Go commands. Ignore CI.
 - Status: 3/4 checkpoints complete (75%). Production commit `433e1296e8c013915b899f95989894b47e4403f4`; regression commit `297d2e1b90f1d81ed95fe9daccb17035359e1986`. Tests/gofmt remain unverified; no test pass is claimed.
+
+
+### P10-3561 — Fix logical projection plan precedence over physical Project label (2026-12-26)
+
+- [x] Re-investigate the three repeated failures against the current `main` source rather than assuming the earlier P10-3559 change was effective.
+- [x] Identify why P10-3559 did not take effect: `tablePlanNodeHeader` checked generic `planOperation` before `projectionSource`. Lazy projection tables retain the physical `Project` label from their iterator construction, so the earlier `projectionSource` branch was unreachable. This explains all three symptoms: the plan child remained `Project`, lineage copied that operation, and stats node-operation attribution remained `Project`.
+- [x] Move the `projectionSource` case ahead of generic `planOperation`. The logical node is now `SelectColumns`, its details come from the output schema, and its source edge remains the resolved projection source. Physical iterator/statistics naming remains `Project`.
+- [x] Reuse existing colocated coverage: `TestTablePlanDescribesProjectionAndFusedFilters`, `TestExecuteTablePlanMaterializesLazyPipelineAndPreservesPlanSnapshot`, `TestTableIterateWithStatsCapturesOperatorCounters`, and the Rename→SelectColumns regression. No new test file.
+- [ ] Run the three reported focused tests, the Rename→SelectColumns plan test, and `go test ./...` locally against the resulting main SHA. This GitHub-only environment has no Go command runner; no pass is claimed. Ignore CI.
+- Status: 4/5 checkpoints complete (80%). Production fix commit `c2ba220de8aa98351e9d132e36a9696cc9c8a48d`; runtime verification remains pending.
