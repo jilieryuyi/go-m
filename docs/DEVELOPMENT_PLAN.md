@@ -16,7 +16,7 @@
 - [x] Strengthen the existing randomized regression so both fused orders exercise pending EOF with and without Close-attempt provenance; keep the cases in the existing module test file.
 - [x] Make both fused cleanup-state probes distinguish retained child ownership from actual pending cleanup; include local row checkpoints/reservations and conservatively retain unknown or panicking child state.
 - [x] Propagate child cleanup-state results through validating, filter/project/transform/Distinct, deferred, Window/Condition/LastN, and Unpivot owners; preserve each wrapper's independent local reservations and working sets.
-- [x] Drain nested validating-iterator Next-triggered Close deferrals at the Window EOF ownership boundary, so ordinary EOF does not leak a synthetic pending-cleanup marker; retain diagnostics when bounded retries genuinely remain pending.
+- [x] Drain synthetic nested validating-iterator Next-triggered Close deferrals at the Window EOF ownership boundary; keep concrete cleanup failures pending for the caller's next explicit Close retry.
 - [x] Extend the existing fusion regression to cover completed and pending descendants through nested validating/deferred and adjacent iterator-owner wrappers.
 - [ ] Run the focused Window/Filter/Project/Distinct tests and the local full suite; ignore all CI results.
 - Status: 5/6 checkpoints complete (83%); fused cleanup-state probes now distinguish ownership references from real child cleanup, focused/local executable validation remains pending. No test pass claimed.
