@@ -146,3 +146,12 @@
 - The regression already exists in the shared `runtime/table_iterator_test.go`; no new test file or duplicated fixture was added.
 - Commit: `b4bf324c866081c99335aa75c2938bc450747c14` (runtime compatibility fix).
 - P10-3729 remains 5/6 (83%): the final checkpoint is local gofmt, the focused validator EOF regressions, adjacent Window/fused cleanup tests, and `go test ./... -json -timeout=300s`. This GitHub-only editing session cannot execute Go tests or gofmt; the fix is not locally verified and no test pass is claimed. CI remains ignored.
+
+
+## 2026-12-27 — P10-3729 follow-up: fused source-row ownership and unmarked EOF
+
+- The latest local failures split into two ownership defects. Both fused Distinct Close methods reset the pending row but did not release/clear `pendingSourceRowOwned`; their cleanup-state probes therefore continued reporting a retained resource after a successful child Close. Both Close methods now release the source-row checkpoint before closing/detaching the child. If release fails, the child remains attached and the next Close retries the release first.
+- The unmarked Validator EOF regression persisted because the same finish stack still proceeded into Close after detecting pending state. Added an explicit clean-EOF guard: when the immediate child implements the cleanup-state contract, reports pending, and has no Close-attempt provenance, return a cleanup-only deferred handoff without spending another Close. The next caller-driven Close reaches the child directly. Children without an explicit cleanup-state contract retain their first-Close behavior.
+- Extended the existing `TestFusedDistinctIteratorsExposeRetryablePendingRows` in `runtime/table_iterator_test.go` to assert that cleanup state is clear after successful Close. No new test file was created.
+- Commits: `90ecba17002aa2088b876446752f086609867f5b` (Validator EOF handoff), `70bf2e3248704cfa3592743292eeb6d5705fde80` (fused source-row release), `22612ca9a72936c6c8942e1ac9959e84a32b7b36` (regression assertion).
+- P10-3729 remains 5/6 (83%); local gofmt, focused tests, and the full Go suite are still required. This session cannot execute Go tests; no test pass is claimed. CI results are ignored.
