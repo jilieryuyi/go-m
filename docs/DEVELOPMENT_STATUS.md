@@ -6341,3 +6341,13 @@ User-provided failures were traced to current-main source and existing regressio
 - Readback confirmed both source changes on main. Existing tests already cover these cases; no test file added.
 - P10-3599 added at 3/4 (75%). gofmt and Go tests were not run in this GitHub session. CI ignored.
 - The other 229 earlier failures in the supplied 232-failure summary remain unclassified; no cause inferred from omitted output.
+
+
+### P10-3599 follow-up — Refresh closed-Next snapshot after retry
+
+- A second pass through the existing local-group regression exposed an adjacent lifecycle requirement: after closed `Next` caches the first failed cleanup snapshot, a later explicit `Close` may repair the reservation. Without invalidating `closedResultErr`, the next `Next` would replay the stale byte-balance error even though `reservationReleaseErr` had cleared.
+- `localGroupStreamingIterator.Close` now clears `closedResultErr` after each cleanup attempt, forcing the next closed `Next` to rebuild its diagnostic snapshot from the current terminal, completed-child, pending-child, and reservation state.
+- Also aligned the explanatory comment on `filterThenProjectDistinctTableIterator.Close` with its behavior: persistent operation errors remain visible after cleanup retries.
+- Commits: `f8213f3336c8746f4ee5196ba471670de44ad85d` (snapshot invalidation); `675b3f63b65718cb7587fc41a0a717e505f170f8` (comment).
+- Source readback checks: `{"localRefundStored":true,"closedSnapshotInvalidated":true,"bothFusedTerminalAggregate":true}`. Existing regression covers both pending and post-repair Next observations; no new test file.
+- Go tests and gofmt still not run here. CI ignored.
