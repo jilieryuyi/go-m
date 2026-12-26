@@ -5816,3 +5816,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Re-audited `statsTableIterator.Next`: transient errors return without closing; terminal/EOF paths attempt inner Close before nested cleanup inspection; a primary read error remains the Next result. The nested stats traversal covers the cleanup-owning validating, Window, Filter, transform/project wrappers, and LastN state.
 - No speculative production or test change was made because all three supplied assertions conflict with current-main source. Required next validation: synchronize the local checkout to current main, confirm `git rev-parse HEAD`, then rerun the three focused tests before using any remaining failures as a basis for edits.
 - This was remote source/history inspection only. No local gofmt, Go tests, race, or vet were run. CI ignored.
+
+## 2026-12-26 continuation — Distinct cleanup diagnostics in execution stats
+
+- Static audit compared iterator structs carrying independent cleanup state against `tableIteratorNestedStatsCloseError`. Found two omitted owners: `distinctTableIterator` and `projectDistinctTableIterator`; both retain `closeErr` and `pendingChildErr`, while Distinct also retains `resourceReleaseErr` (the fused ProjectDistinct wrapper exposes its embedded Distinct resource-release diagnostic).
+- Added explicit traversal branches so these cleanup causes are included in stats CloseError extraction, while terminal read causes continue to be removed from ordinary wrapper close fields.
+- Added regression coverage to the existing `runtime/table_stats_test.go`, asserting all three independent cleanup causes remain discoverable for both standalone Distinct and ProjectDistinct.
+- Commits: production `7c75b692d94dbaea8e1e658733ffcb5e28852ae6`; test `a1f9dc24bf0424976018962d530cc2d3c5ce57e6`; plan `[plan commit pending]`.
+- This was static remote editing/review only. No local gofmt or Go tests were run; CI ignored.
