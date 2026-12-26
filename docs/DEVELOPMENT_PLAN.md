@@ -1,3 +1,12 @@
+### P10-3816 — Preserve LocalGroup's Next-owned Close attempt at the public validator boundary (2026-12-27)
+
+- [x] Analyzed the three latest failures: explicit Close returned nil after a successful second source Close, repeated-Close counts advanced to 2 on attempt 1, and the Next-failure case showed the same premature retry.
+- [x] Traced the duplicate attempt to `validatingTableIterator.Close`: when its child chain contained a LocalGroup Next-close handoff, it called `closeTableIteratorOnceAttemptWithNestedStats` immediately. That entered fused Distinct, whose caller-issued Close correctly advanced the retained LocalGroup source; however, this was still the *first* public Close and prematurely consumed the retry.
+- [x] Changed the validator's first explicit Close to publish the descendant's retained diagnostic and pending marker without invoking child Close. The next explicit Close is the retry boundary that advances the child exactly once.
+- [ ] Re-run the three supplied tests: `TestGroupFilterProjectDistinctRetriesTransientSourceClose`, `TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures`, and `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`.
+- [ ] Run neighboring Group/Filter/Project/Distinct EOF, nested Validator, and Runtime package tests. Ignore CI.
+- Progress: 3/5 checkpoints (60%). Root cause and patch committed; test execution is still required.
+
 ### P10-3815 — Align pending Close diagnostic traversal with owned iterator adapters (2026-12-27)
 
 - [x] Compared `tableIteratorPendingCloseDiagnostic` with the established Close-attempt/LocalGroup-handoff traversal in `runtime/table_iterator.go`.

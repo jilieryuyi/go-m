@@ -2477,13 +2477,23 @@ func (it *validatingTableIterator) Close() error {
 		}
 	}
 	if it.skipChildCloseOnce && hasLocalGroupNextCloseHandoff(it.inner) {
-		// A nested LocalGroup has its own already-spent Next-close attempt.
-		// Do not let this validator's generic one-shot deferral hide that
-		// semantic owner's diagnostic from the caller's first explicit Close.
-		// Delegate once: fused Distinct consumes only the LocalGroup handoff
-		// and returns its retained cleanup error without retrying the source.
+		// A nested LocalGroup has already attempted source Close while Next
+		// was unwinding. The first caller-issued Close must publish that
+		// attempt's diagnostic, not enter the child chain: fused Distinct's
+		// Close is itself a retry boundary and would otherwise advance the
+		// source a second time in this same caller operation.
 		it.skipChildCloseOnce = false
-		it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
+		diagnostic := tableIteratorPendingCloseDiagnostic(it.inner)
+		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+		if pending || stateErr != nil {
+			it.pendingChildErr = errors.Join(
+				diagnostic,
+				stateErr,
+				tableIteratorDeferredCleanupError{},
+			)
+		} else {
+			it.pendingChildErr = diagnostic
+		}
 	} else if it.skipChildCloseOnce {
 		it.skipChildCloseOnce = false
 		// This validator consumes only its own published handoff. Preserve
