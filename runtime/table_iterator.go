@@ -1301,9 +1301,9 @@ func hasTableIteratorCloseAttempted(iterator TableRowIterator) bool {
 	case *expandTableColumnIterator:
 		return hasTableIteratorCloseAttempted(it.outer) || hasTableIteratorCloseAttempted(it.nested)
 	case *groupLazyIterator:
-		return hasTableIteratorCloseAttempted(it.sourceIterator) || hasTableIteratorCloseAttempted(it.inner)
+		return it.closed || hasTableIteratorCloseAttempted(it.sourceIterator) || hasTableIteratorCloseAttempted(it.inner)
 	case *localGroupStreamingIterator:
-		return hasTableIteratorCloseAttempted(it.inner)
+		return it.closed || hasTableIteratorCloseAttempted(it.inner)
 	case *filterThenProjectDistinctTableIterator:
 		return hasTableIteratorCloseAttempted(it.inner)
 	case *filterProjectDistinctTableIterator:
