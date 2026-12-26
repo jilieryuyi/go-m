@@ -220,8 +220,11 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 					// handoff. Preserve one boundary for that wrapper; semantic
 					// owners that already returned the failed Close diagnostic
 					// must be retried on the caller's first explicit Close.
-					_, nestedValidator := it.inner.(*validatingTableIterator)
-					it.skipChildCloseOnce = nestedValidator && hasTableIteratorCloseAttempted(it.inner)
+					// The fused owner publishes its own caller-visible handoff even when
+					// the child is not a Validator. The cleanup-only Next result has
+					// already crossed one ownership boundary; the first explicit Close
+					// consumes this fused boundary, and the next Close retries the child.
+					it.skipChildCloseOnce = true
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
 				}
@@ -654,8 +657,11 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 					// handoff. Preserve one boundary for that wrapper; semantic
 					// owners that already returned the failed Close diagnostic
 					// must be retried on the caller's first explicit Close.
-					_, nestedValidator := it.inner.(*validatingTableIterator)
-					it.skipChildCloseOnce = nestedValidator && hasTableIteratorCloseAttempted(it.inner)
+					// The fused owner publishes its own caller-visible handoff even when
+					// the child is not a Validator. The cleanup-only Next result has
+					// already crossed one ownership boundary; the first explicit Close
+					// consumes this fused boundary, and the next Close retries the child.
+					it.skipChildCloseOnce = true
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
 				}
