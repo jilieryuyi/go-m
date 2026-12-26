@@ -1264,11 +1264,16 @@ func (it *localGroupStreamingIterator) Close() error {
 	// A child that still owns cleanup keeps its failure attempt-local so a
 	// later retry can succeed; a completed cleanup diagnostic is permanent.
 	if it.inner != nil {
-		// A child validator may already have attempted Close while returning
-		// the terminal Next error that brought LocalGroup here. Do not consume
-		// its retry in this same propagation; retain ownership for the caller's
-		// next explicit Close and preserve only the cleanup portion of Next.
-		if hasTableIteratorCloseAttempted(it.inner) && !it.deferredChildCloseOnce {
+		// The Next-triggered Close already consumed the child's first attempt.
+		// The first explicit Close after that publication is still a deferral
+		// boundary: report the retained cleanup state without consuming the
+		// child's retry. The following explicit Close performs the retry.
+		if wasDeferredChildClose {
+			it.deferredChildCloseOnce = false
+			_, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+			deferredErr := fmt.Errorf("%w: Group child cleanup deferred after Next-triggered close", ErrTableRetainedResourceCleanup)
+			childCleanupErr = errors.Join(stateErr, deferredErr)
+		} else if hasTableIteratorCloseAttempted(it.inner) && !it.deferredChildCloseOnce {
 			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 			if pending {
 				// Consume exactly one LocalGroup Close call as the deferral
@@ -1329,7 +1334,10 @@ func (it *localGroupStreamingIterator) Close() error {
 	// otherwise successful Close result.
 	recoveredReservationErr := error(nil)
 	if it.reservationRecoveryDiagnosticRequired {
-		recoveredReservationErr = it.recoveredReservationReleaseDiagnostic()
+		// Keep the original failed-refund cause as durable history as well as
+		// the stable recovery marker. Callers can classify the historical
+		// retained-resource failure after the reservation token is released.
+		recoveredReservationErr = errors.Join(it.reservationReleaseHistoryErr, it.recoveredReservationReleaseDiagnostic())
 	}
 	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr, recoveredReservationErr)
 }
