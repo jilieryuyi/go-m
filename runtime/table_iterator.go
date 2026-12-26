@@ -4263,6 +4263,13 @@ func (it *projectDistinctTableIterator) Close() error {
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
+func (it *projectDistinctTableIterator) tableIteratorRecoveredReservationCloseDiagnostic() error {
+	if it == nil {
+		return nil
+	}
+	return it.distinct.tableIteratorRecoveredReservationCloseDiagnostic()
+}
+
 // reserveResource charges memory retained by this iterator and keeps an exact
 // owner token so Close can refund it. If a retry switches evaluation contexts,
 // acquire the complete new-context balance before releasing the old one.
