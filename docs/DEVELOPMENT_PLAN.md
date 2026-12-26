@@ -36,5 +36,6 @@
 - [x] Include the validating iterator's published first-Close snapshot when TransformRows captures terminal cleanup diagnostics.
 - [x] Separate TransformRows' first caller diagnostic (source read plus first Close attempt) from the source-only stable error returned to callers that waited for concurrent terminal publication.
 - [x] Preserve a concrete error returned by the final Close attempt even when it settles a previously pure synthetic EOF handoff; add the regression to the existing iterator test file.
+- [x] Keep fused-filter child-reference ownership visible until detachment; classify wrapped cleanup-only EOF payloads independently of their outer wrapper; exclude pending attempt-local child Close diagnostics from TransformRows' stable waiter error.
 - [ ] Run gofmt, the focused validator EOF regressions, adjacent Window/fused cleanup tests, and the local full suite; ignore all CI results.
 - Status: 5/6 checkpoints complete (83%); fused cleanup-state probes now distinguish ownership references from real child cleanup, focused/local executable validation remains pending. No test pass claimed.
