@@ -555,14 +555,14 @@ func TestGroupCloseRetriesNestedEqualityAndReservationAfterPartialHandoff(t *tes
 	}
 
 	// Restore the destination aggregate balance. The next Close must finish
-	// both independent owners while preserving the historical Group refund
-	// diagnostic and dropping the retryable child error.
+	// both independent owners and clear both attempt-local failures: the Group
+	// refund and the nested child's retryable Close have now succeeded.
 	if err := partial.consumeBytes(outerBytes); err != nil {
 		t.Fatalf("restore destination aggregate balance: %v", err)
 	}
 	secondErr := iterator.Close()
-	if !errors.Is(secondErr, ErrTableRetainedResourceCleanup) || errors.Is(secondErr, childErr) {
-		t.Fatalf("second Close=%v, want historical Group refund diagnostic only", secondErr)
+	if secondErr != nil {
+		t.Fatalf("second Close=%v, want successful cleanup after both retries", secondErr)
 	}
 	if iterator.pendingChildErr != nil || iterator.candidateEquality != nil ||
 		iterator.retainedReservation != nil || outerReservation.Context() != nil ||
@@ -579,8 +579,8 @@ func TestGroupCloseRetriesNestedEqualityAndReservationAfterPartialHandoff(t *tes
 	if child.calls != 2 || source.closeCalls != 1 {
 		t.Fatalf("retry cleanup calls: child=%d source=%d, want 2/1", child.calls, source.closeCalls)
 	}
-	if thirdErr := iterator.Close(); !errors.Is(thirdErr, ErrTableRetainedResourceCleanup) {
-		t.Fatalf("terminal Close=%v, want stable historical Group refund diagnostic", thirdErr)
+	if thirdErr := iterator.Close(); thirdErr != nil {
+		t.Fatalf("terminal Close=%v, want stable successful terminal cleanup", thirdErr)
 	}
 	if child.calls != 2 || source.closeCalls != 1 {
 		t.Fatalf("terminal Close replayed cleanup: child=%d source=%d", child.calls, source.closeCalls)
