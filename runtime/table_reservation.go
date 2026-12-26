@@ -64,6 +64,49 @@ func (r *retainedByteReservation) Transfer(context *EvaluationContext) error {
 	return nil
 }
 
+// TransferAndReserve atomically moves this token to context and adds bytes.
+// The destination must admit the complete retained balance plus the
+// incremental charge before the token owner or balance is changed.
+func (r *retainedByteReservation) TransferAndReserve(context *EvaluationContext, bytes int64) error {
+	if r == nil || context == nil {
+		return ErrEvaluationByteLimit
+	}
+	if bytes < 0 {
+		return fmt.Errorf("negative retained reservation: %d", bytes)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.released {
+		return fmt.Errorf("retained byte reservation already released")
+	}
+	const maxInt64 = int64(^uint64(0) >> 1)
+	if r.bytes > maxInt64-bytes {
+		return fmt.Errorf("retained byte reservation overflow")
+	}
+	total := r.bytes + bytes
+	if r.context == context {
+		if bytes == 0 {
+			return nil
+		}
+		if err := context.consumeResources(0, bytes); err != nil {
+			return err
+		}
+	} else if r.context != nil {
+		if total > 0 {
+			if err := r.context.transferBytesTo(context, total); err != nil {
+				return fmt.Errorf("transfer and reserve retained bytes: %w", err)
+			}
+		}
+	} else if total > 0 {
+		if err := context.consumeResources(0, total); err != nil {
+			return err
+		}
+	}
+	r.context = context
+	r.bytes = total
+	return nil
+}
+
 // ReleaseBytes refunds part of this token's balance without releasing the
 // token itself. It is used when a retained structure shrinks while its owner
 // remains alive. A failed or oversized refund leaves both balances unchanged.
