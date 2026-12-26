@@ -37,6 +37,53 @@ func TestTableExpandTableColumnSkipsNullAndEmptyNestedTables(t *testing.T) {
 	if got := materialized.Rows()[0].String(); got != `[id = 1, value = "x"]` { t.Fatalf("expanded row = %s", got) }
 }
 
+func TestTableExpandTableColumnSkipsMissingOptionalNestedColumnAndContinues(t *testing.T) {
+	nested, err := NewTable([]TableColumn{{Name: "value", TypeName: "text"}}, []Value{
+		mustRecord(t, RecordField{Name: "value", Value: TextValue("kept")}),
+	})
+	if err != nil { t.Fatal(err) }
+	nestedType := semantic.Type{Kind: semantic.TypeTable, Row: &semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
+		{Name: "value", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}},
+	}}}
+	source, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "nested", TypeName: nestedType.String(), Type: &nestedType, Optional: true},
+	}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(2)},
+			RecordField{Name: "nested", Value: TableValue(nested)},
+		),
+	})
+	if err != nil { t.Fatal(err) }
+
+	lazyValue, err := tableExpandTableColumn([]Value{
+		TableValue(source), TextValue("nested"), ListValue(TextValue("value")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	lazy, ok := lazyValue.Table()
+	if !ok || lazy == nil { t.Fatal("lazy expansion did not return a table") }
+	iterator, err := lazy.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("Next() = (ok=%v, err=%v), want the row after the missing optional nested column", ok, err)
+	}
+	id, found, err := row.FieldWithContext("id", NewEvaluationContext())
+	if err != nil || !found || id.number != 2 {
+		t.Fatalf("expanded id = %v, found=%v, err=%v; want 2", id, found, err)
+	}
+	value, found, err := row.FieldWithContext("value", NewEvaluationContext())
+	if err != nil || !found || value.String() != "\"kept\"" {
+		t.Fatalf("expanded value = %v, found=%v, err=%v; want kept", value, found, err)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("Next() after emitted row = (ok=%v, err=%v), want EOF", ok, err)
+	}
+}
+
 func TestTableExpandTableColumnPreservesSchemaAndOrdering(t *testing.T) {
 	textType := semantic.Type{Kind:semantic.TypePrimitive, Name:"text"}
 	rowType := semantic.Type{Kind:semantic.TypeRecord, Fields:[]semantic.TypeField{
