@@ -571,6 +571,7 @@ func TestTerminalAndCleanupErrorsRemainIndependentAcrossIteratorFamilies(t *test
 		build    func(TableRowIterator) TableRowIterator
 		finish   func(TableRowIterator, error) error
 		terminal func(TableRowIterator) error
+		closeExcludesTerminal bool
 	}{
 		{"validating", func(child TableRowIterator) TableRowIterator { return &validatingTableIterator{inner: child} },
 			func(it TableRowIterator, err error) error { return it.(*validatingTableIterator).finish(err) },
@@ -602,14 +603,16 @@ func TestTerminalAndCleanupErrorsRemainIndependentAcrossIteratorFamilies(t *test
 			return &filterProjectDistinctTableIterator{inner: child}
 		},
 			func(it TableRowIterator, err error) error { return it.(*filterProjectDistinctTableIterator).fail(err) },
-			func(it TableRowIterator) error { return it.(*filterProjectDistinctTableIterator).terminalErr }},
+			func(it TableRowIterator) error { return it.(*filterProjectDistinctTableIterator).terminalErr },
+			true},
 		{"filter-then-project-distinct", func(child TableRowIterator) TableRowIterator {
 			return &filterThenProjectDistinctTableIterator{inner: child}
 		},
 			func(it TableRowIterator, err error) error {
 				return it.(*filterThenProjectDistinctTableIterator).fail(err)
 			},
-			func(it TableRowIterator) error { return it.(*filterThenProjectDistinctTableIterator).terminalErr }},
+			func(it TableRowIterator) error { return it.(*filterThenProjectDistinctTableIterator).terminalErr },
+			true},
 	}
 
 	for _, builder := range builders {
@@ -628,8 +631,13 @@ func TestTerminalAndCleanupErrorsRemainIndependentAcrossIteratorFamilies(t *test
 				t.Fatalf("closed Next=(ok=%v, err=%v), want both independent causes", ok, nextErr)
 			}
 
-			if err := iterator.Close(); !errors.Is(err, operationErr) || errors.Is(err, cleanupErr) {
-				t.Fatalf("Close retry=%v, want only the persistent operation error", err)
+			closeErr := iterator.Close()
+			if builder.closeExcludesTerminal {
+				if closeErr != nil {
+					t.Fatalf("Close retry=%v, want nil because fused Distinct Close reports cleanup only", closeErr)
+				}
+			} else if !errors.Is(closeErr, operationErr) || errors.Is(closeErr, cleanupErr) {
+				t.Fatalf("Close retry=%v, want only the persistent operation error", closeErr)
 			}
 			if child.calls != 2 || child.pending {
 				t.Fatalf("child calls=%d pending=%t, want completed second attempt", child.calls, child.pending)
