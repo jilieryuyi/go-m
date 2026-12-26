@@ -1,3 +1,12 @@
+### P10-3812 — Advance LocalGroup retries through fused Distinct on the first caller Close (2026-12-27)
+
+- [x] Recorded the latest user-supplied local result: 265 failures. The three retained Group → Filter → Project → Distinct failures show a synthetic pending-cleanup diagnostic replacing the source Close error, an EOF retry that does not reach the source, and a repeated-EOF retry whose source Close count remains 1 instead of advancing to 2.
+- [x] Traced the extra deferral to both fused Distinct Close implementations in `runtime/table_pipeline_fusion.go`: when `hasLocalGroupNextCloseHandoff` was true, the first caller-issued Close only consumed the LocalGroup marker. LocalGroup had already attempted Close during Next, so this created a second, redundant fused boundary and delayed the real source retry.
+- [x] Updated both `filterProjectDistinctTableIterator.Close` and `filterThenProjectDistinctTableIterator.Close`: Next-owned Close preserves the LocalGroup handoff, while caller-issued Close clears descendant attempt markers and invokes exactly one child cleanup attempt immediately. Concrete attempt-local errors remain visible while cleanup is pending.
+- [ ] Run the three reported tests: `TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures`, `TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF`, and `TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF`.
+- [ ] Run adjacent fused Distinct, LocalGroup, nested Validator cleanup-retry tests, then full `go test ./... -json -timeout=300s`. Ignore CI; record only user/local test results.
+- Progress: 3/5 checkpoints (60%). Both fused Close paths and this plan entry are committed; local test execution remains unverified.
+
 ### P10-3811 — Advance the entire LocalGroup child chain at its first explicit retry (2026-12-27)
 
 - [x] Re-examined the three supplied LocalGroup failures against the committed P10-3810 path.
