@@ -910,10 +910,24 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 	case *filterProjectDistinctTableIterator:
 		local = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
 		if it.inner == nil {
-			local = appendTableIteratorCloseError(
-				local,
-				removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr),
-			)
+			// A detached child may retain its completed Next+Close aggregate.
+			// Split that genuine Join explicitly so the stable read cause stays
+			// in LastError while the independent child Close cause reaches
+			// Stats.CloseError, alongside Distinct's resource-release failure.
+			pendingCloseErr := it.pendingChildErr
+			if it.terminalErr != nil && isTableIteratorJoinedError(pendingCloseErr) {
+				var cleanupOnlyErr error
+				for _, cause := range pendingCloseErr.(interface{ Unwrap() []error }).Unwrap() {
+					if sameTableIteratorCloseCauses(cause, it.terminalErr) {
+						continue
+					}
+					cleanupOnlyErr = appendTableIteratorCloseError(cleanupOnlyErr, cause)
+				}
+				pendingCloseErr = cleanupOnlyErr
+			} else {
+				pendingCloseErr = removeTableIteratorCloseCause(pendingCloseErr, it.terminalErr)
+			}
+			local = appendTableIteratorCloseError(local, pendingCloseErr)
 		}
 		if !it.tableIteratorCleanupPending() {
 			local = appendTableIteratorCloseError(local, it.distinct.resourceReleaseErr)
@@ -922,10 +936,22 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 	case *filterThenProjectDistinctTableIterator:
 		local = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
 		if it.inner == nil {
-			local = appendTableIteratorCloseError(
-				local,
-				removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr),
-			)
+			// Keep the detached child's independent Close cause separate from
+			// its stable terminal read cause, matching the other Distinct owners.
+			pendingCloseErr := it.pendingChildErr
+			if it.terminalErr != nil && isTableIteratorJoinedError(pendingCloseErr) {
+				var cleanupOnlyErr error
+				for _, cause := range pendingCloseErr.(interface{ Unwrap() []error }).Unwrap() {
+					if sameTableIteratorCloseCauses(cause, it.terminalErr) {
+						continue
+					}
+					cleanupOnlyErr = appendTableIteratorCloseError(cleanupOnlyErr, cause)
+				}
+				pendingCloseErr = cleanupOnlyErr
+			} else {
+				pendingCloseErr = removeTableIteratorCloseCause(pendingCloseErr, it.terminalErr)
+			}
+			local = appendTableIteratorCloseError(local, pendingCloseErr)
 		}
 		if !it.tableIteratorCleanupPending() {
 			local = appendTableIteratorCloseError(local, it.distinct.resourceReleaseErr)
