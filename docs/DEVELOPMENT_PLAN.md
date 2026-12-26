@@ -5964,3 +5964,13 @@
 - [ ] Obtain a fresh result for the three focused tests with `git rev-parse HEAD` equal to `eda168dffc8a20f65455de14e2f51223ecc2d696` (or a later descendant containing the same runtime blob); if failure persists, capture that SHA and full output before changing code.
 - [ ] Run adjacent retry tests and the full Go test suite in the synchronized checkout; run gofmt if any source is changed. Ignore CI.
 - Status: source and target-SHA audit complete (5/7 checkpoints, 71.4%); no runtime change made because the reported failure string is absent from the current source. Executable verification remains pending; no test pass claimed.
+
+
+### P10-3617 — Apply recovered-child filtering inside structural Equality cleanup (2026-12-26)
+
+- [x] Trace the nested Group/Equality close path into `valueEqualityState.Close` and `closeValueEqualityPairTableIterators`; unlike the shared `closeTableIteratorOnceAttempt` helper, the Equality helper cached every error from a child even when `retainTableIteratorAfterCloseFailure` proved that child cleanup was complete.
+- [x] When detaching a completed child, consult its optional `tableIteratorRecoveredCloseDiagnostic` and remove only that recovered cause from both the current Equality Close result and its completed-cleanup history. Preserve unrelated child failures and keep retryable children attached.
+- [x] Implement the filtering in the existing `runtime/evaluator.go`; no new source or test file.
+- [ ] Run focused structural Equality nested iterator cleanup tests and the three reported Group/LocalGroup retry tests against the resulting main SHA; include `git rev-parse HEAD` in the report.
+- [ ] Run adjacent Equality/Group/Join cleanup retries, gofmt, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: source fix committed (3/5 checkpoints, 60%). Executable Go verification remains pending; no test pass claimed. The repeated diagnostic text in the supplied report is still absent from current `main` source, so exact checkout SHA remains necessary to reconcile the report.
