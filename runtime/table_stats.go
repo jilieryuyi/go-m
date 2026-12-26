@@ -702,6 +702,28 @@ func (it *statsTableIterator) Close() error {
 	return err
 }
 
+// tableIteratorCleanupPending forwards the owned iterator's cleanup state.
+// ExecuteTablePlan materializes through statsTableIterator, so the EOF retry
+// boundary must observe the same completion signal as the wrapped public
+// iterator rather than conservatively treating this instrumentation wrapper
+// as permanently pending.
+func (it *statsTableIterator) tableIteratorCleanupPending() bool {
+	if it == nil || it.inner == nil {
+		return false
+	}
+	pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+	return pending || stateErr != nil
+}
+
+// tableIteratorClearCloseAttemptedFromNext forwards an explicit EOF retry
+// boundary through the instrumentation wrapper to the actual ownership chain.
+func (it *statsTableIterator) tableIteratorClearCloseAttemptedFromNext() {
+	if it == nil {
+		return
+	}
+	clearTableIteratorCloseAttemptedFromNext(it.inner)
+}
+
 // tableIteratorStatsCloseError separates cleanup diagnostics from the terminal
 // Next error. A validating wrapper can retain child cleanup failures separately
 // from its own Close attempt; both contribute to the public CloseError field.
