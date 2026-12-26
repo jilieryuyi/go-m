@@ -12195,3 +12195,18 @@ func TestTableIteratorPendingCloseDiagnosticTraversesTransparentWrappers(t *test
 		t.Fatalf("pending close diagnostic=%v, want nested source error", got)
 	}
 }
+
+
+func TestLocalGroupCloseAttemptProvenanceIsVisibleToParents(t *testing.T) {
+	iterator := &localGroupStreamingIterator{closeAttemptedFromNext: true}
+	if !hasTableIteratorCloseAttempted(iterator) {
+		t.Fatal("parent did not observe LocalGroup's Next-triggered Close attempt")
+	}
+	if attempted, known := tableIteratorCloseAttemptState(iterator); !attempted || !known {
+		t.Fatalf("Close attempt state=(%t,%t), want (true,true)", attempted, known)
+	}
+	clearTableIteratorCloseAttemptedFromNext(iterator)
+	if hasTableIteratorCloseAttempted(iterator) {
+		t.Fatal("explicit retry boundary did not clear LocalGroup Close provenance")
+	}
+}
