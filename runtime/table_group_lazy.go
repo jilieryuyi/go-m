@@ -622,11 +622,23 @@ func (it *localGroupStreamingIterator) pullCandidate(context *EvaluationContext)
 		// already accumulated from preceding rows.
 		var cleanupOnly joinCleanupOnlyError
 		if errors.As(err, &cleanupOnly) {
-			// EOF is complete, but the child has already supplied its stable
-			// cleanup diagnostic. Cache it on Group and detach the exhausted
-			// child so final-group publication does not call Close a second time
-			// and turn a cleanup-only EOF into a failed Next result.
+			// EOF is durable, but cleanup-only can describe either a completed
+			// Close with a stable diagnostic or a still-pending retry. Preserve
+			// child ownership in the latter case; detaching a pending validator
+			// here would orphan its reservation before Group.Close can retry it.
 			it.sourceDone = true
+			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+			if stateErr != nil {
+				it.pendingChildErr = errors.Join(err, stateErr)
+				return nil
+			}
+			if pending {
+				it.pendingChildErr = err
+				return nil
+			}
+			// A completed child Close leaves only a stable historical
+			// diagnostic. Cache it once and detach the exhausted child so the
+			// final group can be published without issuing another Close.
 			it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
 			it.inner = nil
 			return nil
