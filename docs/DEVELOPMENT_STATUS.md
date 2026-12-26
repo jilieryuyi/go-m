@@ -6107,3 +6107,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Commits: Stream Join integration `b89595fafd848cc90147cf504e6f6ef7eecb19bc`; regression `a407b9f4292c40a4ef4fce436b795e73459ab2f0`.
 - P10-3567: 3/4 checkpoints (75%). Go tests were not run in this session; no pass is claimed. CI ignored.
 - The user-provided `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback` report still cannot be matched to current main test source without the local checkout SHA; its reported 384-byte retry budget differs from the current source's `unsafe.Sizeof(Value{})` budget.
+
+
+## 2026-12-26 continuation — Atomic callback-argument reservation handoff
+
+- The user-reported failures were compared against the current main test source. The two fused Distinct failure messages do not match the current assertions (which explicitly check token identity, positive bytes, and retry-context ownership); the predicate-budget test also differs: current main constructs the retry context with `unsafe.Sizeof(Value{})`, while the report describes a 384-byte limit. The report therefore still appears to come from a different local revision or modified worktree. Exact local `git rev-parse HEAD` and `git status --short` are needed before treating those failures as current-main regressions.
+- A separate concrete defect was found in `transferTableIteratorCallbackReservations`: it moved callback tokens sequentially. If callback arguments had multiple source owners and a later transfer failed, earlier tokens remained migrated. This contradicted the atomic subtree and Join transfer contract.
+- Replaced the loop with one call to the deduplicating multi-owner `transferRetainedReservations` transaction.
+- Added `TestCallbackReservationTransferAcrossOwnersIsAtomic` to the existing `runtime/table_reservation_test.go`. It covers independent owners, duplicate token references, destination rejection without partial mutation, successful retry, and complete release.
+- Commits: implementation `3e5803dfca2e56fa4a186c29654809cf57bd9140`; regression `c23aedc95ef555d15b5766f5889e30e397d738c6`.
+- P10-3568: 3/5 checkpoints (60%). Go tests were not run in this session; no pass is claimed. CI ignored.
