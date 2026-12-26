@@ -12013,6 +12013,44 @@ func TestValidatingCloseAttemptStateIncludesDeferredChildBoundary(t *testing.T) 
 }
 
 
+func TestHeaderWrappersForwardCloseAttemptProvenance(t *testing.T) {
+	builders := []struct {
+		name  string
+		build func(TableRowIterator) TableRowIterator
+	}{
+		{"rename-headers", func(child TableRowIterator) TableRowIterator {
+			return &renameTableRowsIterator{inner: child}
+		}},
+		{"demote-headers", func(child TableRowIterator) TableRowIterator {
+			return &demoteHeadersIterator{inner: child}
+		}},
+	}
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			validator := &validatingTableIterator{
+				inner:              &p103704NilClosePendingIterator{pending: true},
+				skipChildCloseOnce: true,
+			}
+			iterator := builder.build(validator)
+			if attempted, known := tableIteratorCloseAttemptState(iterator); !attempted || !known {
+				t.Fatalf("close attempt state=(%t,%t), want authoritative attempted state", attempted, known)
+			}
+			if !hasTableIteratorCloseAttempted(iterator) {
+				t.Fatal("header wrapper hid nested validating deferred-close boundary")
+			}
+
+			clearTableIteratorCloseAttemptedFromNext(iterator)
+			if attempted, known := tableIteratorCloseAttemptState(iterator); attempted || !known {
+				t.Fatalf("cleared close attempt state=(%t,%t), want explicit no-attempt state", attempted, known)
+			}
+			if hasTableIteratorCloseAttempted(iterator) {
+				t.Fatal("header wrapper still reports close attempt after clearing nested boundary")
+			}
+		})
+	}
+}
+
+
 func TestWindowCleanEOFRetainsPendingChildAsCleanupOnly(t *testing.T) {
 	child := &p103704NilClosePendingIterator{pending: true}
 	window := &windowTableIterator{inner: child}
