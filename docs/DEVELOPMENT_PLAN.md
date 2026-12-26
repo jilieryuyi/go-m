@@ -1,3 +1,11 @@
+### P10-3696 — Retry deferred child cleanup when Materialize reaches EOF (2026-12-26)
+
+- [x] Trace the supplied temporal-conversion failures to the shared lazy-table materialization path: a nested validator can surface a cleanup-only EOF marker after a row stream has otherwise completed.
+- [x] Teach `Table.materializeWithReservationAndStats` to recognize only the typed cleanup-only EOF marker and issue the next explicit iterator Close boundary. A successful retry completes materialization; a failed retry preserves both the original EOF cleanup marker and the retry diagnostic.
+- [x] Reuse the existing temporal conversion materialization regressions in `runtime/temporal_conversion_context_test.go`; no new test file.
+- [ ] Verify the focused temporal conversion tests, adjacent materialization/iterator cleanup retry tests, and full local Go suite. Ignore CI.
+- Status: 3/4 checkpoints (75%). Source committed; executable Go verification pending.
+
 ### P10-3695 — Preserve cleanup-only EOF through fused Distinct pipelines (2026-12-26)
 
 - [x] Recognize cleanup-only EOF in both fused Filter→Project→Distinct iterator variants instead of routing it through terminal-failure handling; follow-up inspection caught and fixed the second variant's distinct error branch as well.
