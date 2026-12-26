@@ -35,8 +35,7 @@ func TestLocalGroupRetainsCompletedResultWhenOutputRowBudgetIsExhausted(t *testi
 	if !ok {
 		t.Fatalf("group iterator = %T, want validatingTableIterator", groupIterator)
 	}
-	iterator, ok := validating.inner.(*localGroupStreamingIterator)
-	if !ok {
+	if _, ok := validating.inner.(*localGroupStreamingIterator); !ok {
 		t.Fatalf("group iterator inner = %T, want localGroupStreamingIterator", validating.inner)
 	}
 	defer groupIterator.Close()
@@ -71,8 +70,8 @@ func TestLocalGroupRetainsCompletedResultWhenOutputRowBudgetIsExhausted(t *testi
 	if err != nil || !found || total.String() != "73" {
 		t.Fatalf("total=(%v, found=%t, err=%v), want 73", total, found, err)
 	}
-	if validating.hasPendingRow || iterator.active {
-		t.Fatalf("published group checkpoint remains retained: pending=%t active=%t", validating.hasPendingRow, iterator.active)
+	if validating.hasPendingRow || validating.inner.(*localGroupStreamingIterator).active {
+		t.Fatalf("published group checkpoint remains retained: pending=%t active=%t", validating.hasPendingRow, validating.inner.(*localGroupStreamingIterator).active)
 	}
 }
 
