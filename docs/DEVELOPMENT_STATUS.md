@@ -128,3 +128,11 @@
 - EOF pending-state probes now reuse the existing deferred marker rather than adding a second generic retained-resource error, preserving its synthetic/attempt-local identity.
 - Commits: `0e526cc73eb76e6ed0eba9c18d840f2737a77fda` (handoff classification and retry marker), `183e6d93be536be5c0e7c723177126f02ea8fa30` (Validating successful detach), `379ced7d44537826e301ae4fa09c04593d65d5d1` (Window successful detach).
 - P10-3729 remains 5/6 (83%). No local gofmt or Go tests were run; no test pass is claimed. CI remains ignored.
+
+
+## 2026-12-27 — P10-3729 follow-up: unmarked pending EOF ownership
+
+- Validating EOF previously relied on Close-attempt provenance before honoring cleanup-state evidence. A child with an explicit cleanup probe reporting pending, but no attempt-marker interface, was closed again during the same EOF unwind and detached prematurely. The validator now defers that boundary when the explicit probe says pending; legacy children without a cleanup-state contract still receive their first Close.
+- Window EOF now removes a synthetic deferred marker from a nested stats snapshot when the same marker is still represented by the current pending-child attempt. This prevents an attempt-local marker from being promoted into durable `closeErr`, allowing a later successful explicit Close to return nil.
+- Commits: `87096e0019d8629e289d6a79a5e356ddc81602f5` (Validating pending-state evidence), `8d4b09e279bdadee4151ecb7de786f2df0ad254a` (Window marker lifetime).
+- P10-3729 remains 5/6 (83%). No local gofmt or Go tests were run; no test pass is claimed. CI remains ignored.
