@@ -1,3 +1,12 @@
+## 2026-12-26 — P10-3641: Reconcile recovered-refund failures against current main
+
+- Reconciled the newly supplied LocalGroup and Distinct/ProjectDistinct failures against current remote `main` at `532084c5423cd7cc7afe8856079ef7ee92efdc31`.
+- Both reported messages are emitted by code explicitly removed from current main: commit `b451c764e7d5240761c3ab4e8ba5c143e65ff3b9` removed `recoveredReservationReleaseDiagnostic()` from LocalGroup's direct Close aggregate; commit `80ebcf87891e9df8fb4f8d0ce29ba8922cbb63e7` removed the recovered-refund marker append from Distinct and ProjectDistinct direct Close.
+- Current-main source confirms LocalGroup direct Close returns only terminal/pending/current-attempt and independent completed cleanup errors. Distinct/ProjectDistinct direct Close aggregate the upstream Close error and current resource-release attempt, without appending the recovered marker. The existing P10-3639 test additionally rejects `ErrTableRetainedResourceCleanup` after refund recovery while preserving the upstream error.
+- Therefore the supplied three failures cannot be reproduced from the current-main source snapshot as checked in; they indicate a source/checkout mismatch (for example, runtime files older than the test/docs commits, or uncommitted local modifications). No speculative runtime patch was made.
+- P10-3641: source-to-commit reconciliation 3/3 (100%); executable Go tests remain unrun here; CI ignored. The 266-failure count is recorded as user-reported but is not accepted as a current-main result until the runner SHA is known.
+- Required next evidence: local `git rev-parse HEAD`, `git status --short`, and confirmation that `runtime/table_group_lazy.go` and `runtime/table_iterator.go` include commits `b451c764` and `80ebcf87`. Then rerun the two focused tests before the full suite.
+
 ## 2026-12-26 — P10-3640: Audit nested Close recovery propagation
 
 - Audited current-main `closeTableIteratorOnceAttempt`, `closeTableIteratorOnceAttemptWithNestedStats`, LocalGroup direct Close, and recovered-reservation hooks.
