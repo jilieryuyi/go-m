@@ -1241,17 +1241,17 @@ func (it *localGroupStreamingIterator) Close() error {
 		} else {
 			it.deferredChildCloseOnce = false
 			if err := invokeTableIteratorClose(it.inner); err == nil {
-			it.inner = nil
-			it.candidateSourceRowPendingRelease = false
-		} else {
-			pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, err)
-			if pending {
-				childCleanupErr = errors.Join(childCleanupErr, err, stateErr)
-			} else {
-				it.closeErr = appendTableIteratorCloseError(it.closeErr, joinTableIteratorCloseErrors(err, stateErr))
 				it.inner = nil
 				it.candidateSourceRowPendingRelease = false
-			}
+			} else {
+				pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, err)
+				if pending {
+					childCleanupErr = errors.Join(childCleanupErr, err, stateErr)
+				} else {
+					it.closeErr = appendTableIteratorCloseError(it.closeErr, joinTableIteratorCloseErrors(err, stateErr))
+					it.inner = nil
+					it.candidateSourceRowPendingRelease = false
+				}
 			}
 		}
 	} else {
