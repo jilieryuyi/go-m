@@ -4687,3 +4687,11 @@
 - [ ] Run the focused new test, existing Local Group source-cancel/lazy-key retry tests, the retained-reservation transfer and schema-budget regressions, adjacent Group/Distinct/Join cleanup tests, `gofmt`, and full `go test ./... -json -timeout=300s`. This GitHub-only session cannot execute Go; no runtime pass is claimed. Ignore CI.
 - Status: regression scenario and ownership assertions committed; runtime verification pending (3/4 checkpoints complete, 75%).
 - Commits: `aa7d462902052ddbe29d2e90111712598cf51221`, `61d95fd6e7db7050fa454aba2ec9325c4f9c6632`.
+
+### P10-3608 follow-up 21 — fix duplicate schema-index local declaration (2026-12-26)
+
+- [x] Reproduce the reported compile-time scope issue by inspecting the current `TestGroupLocalStreamingRetainedReservationTransfersAcrossRetry` source: `indexBytes` was declared once before the undersized retry and redeclared with `:=` after the successful retry in the same function scope.
+- [x] Remove the redundant second declaration and reuse the existing local when reading the validator schema-index reservation; preserve the reservation ownership and post-Close assertions unchanged.
+- [ ] Run the focused Group retry test, adjacent Group retained-reservation/schema-budget and Local Group cancellation tests, `gofmt`, and full `go test ./... -json -timeout=300s` against exact main. Go execution is unavailable in this GitHub-only session; no runtime or formatting pass is claimed. Ignore CI.
+- Status: compile blocker corrected and committed; runtime verification pending (2/3 checkpoints complete, 67%).
+- Commit: `68edb8d2113e712babe81ac6ab6d61251a608798`.
