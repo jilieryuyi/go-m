@@ -1083,16 +1083,20 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 // that remains visible to direct callers after a successful retry. Parent
 // iterators use the reservation-specific hook to remove only this recovered
 // cause from their cached Close history after detaching the child.
-var errLocalGroupReservationReleaseRecovered = errors.New("prior group retained reservation release recovered")
+var errLocalGroupReservationReleaseRecovered = fmt.Errorf(
+	"%w: %w",
+	ErrTableRetainedResourceCleanup,
+	errors.New("prior group retained reservation release recovered"),
+)
 
 func (it *localGroupStreamingIterator) recoveredReservationReleaseDiagnostic() error {
 	if it.retainedReservation != nil || it.reservationReleaseHistoryErr == nil {
 		return nil
 	}
-	// Keep the recovery marker distinct from unrelated cleanup errors that
-	// share ErrTableRetainedResourceCleanup. The second %w gives the marker a
-	// private cause while preserving the public error classification.
-	return fmt.Errorf("%w: %w", ErrTableRetainedResourceCleanup, errLocalGroupReservationReleaseRecovered)
+	// Use one stable error value so every parent observes the exact same
+	// recovery cause. The private cause keeps it distinct from unrelated
+	// diagnostics that share the public retained-resource classification.
+	return errLocalGroupReservationReleaseRecovered
 }
 
 // tableIteratorRecoveredCloseDiagnostic remains the general diagnostic
