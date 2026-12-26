@@ -1,3 +1,15 @@
+## 2026-12-26 — P10-3673: LocalGroup nested cleanup retry and diagnostic alignment
+
+- [x] Confirmed the three failing tests and traced their assertions to LocalGroup Close provenance, deferred child retry, completed Equality diagnostics, and reservation recovery classification.
+- [x] Updated `runtime/table_group_lazy.go`: a child-close deferral is consumed once; the following explicit Close now invokes the retained child retry. This avoids returning the synthetic “Group child cleanup deferred” error indefinitely.
+- [x] Updated reservation recovery classification so a completed nested Equality diagnostic keeps the recovered resource-cleanup category, while an unrelated completed child diagnostic alone does not promote a repaired refund into a new cleanup error.
+- [ ] Run gofmt and focused tests:
+  - `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`
+  - `TestLocalGroupPreservesCompletedEqualityDiagnosticWhileSourceRetries`
+  - `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics`
+  Then run adjacent Group/Distinct cleanup tests and `go test ./... -json -timeout=300s` on the exact updated main SHA.
+- Status: 3/4 checkpoints complete (75%). Runtime source committed; this GitHub-only session cannot execute Go or gofmt. No test pass claimed. CI ignored.
+
 ## 2026-12-26 — P10-3672: Normalize LocalGroup Next close-error statements
 
 - [x] Confirmed repository default branch is `main` and inspected the three reported LocalGroup Next close sites at the current remote source revision.
