@@ -224,6 +224,7 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			visit(it.inner)
 		case *fusedFilterTableIterator:
 			addAll(it.callbackArgumentReservations)
+			add(it.pendingCallbackArgumentReservation)
 			visit(it.inner)
 		case *projectFilterTableIterator:
 			if it.workingSet != nil { add(it.workingSet.reservation) }
