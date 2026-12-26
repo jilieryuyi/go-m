@@ -4248,24 +4248,12 @@ func (it *distinctTableIterator) reserveResource(context *EvaluationContext, kin
 			return err
 		}
 	} else {
-		// When new retained bytes are added during a context switch, reserve
-		// the combined balance before releasing the old token. This keeps a
-		// failed admission from moving the existing charge to the new owner.
-		previous := it.resourceReservation
-		previousBytes := previous.Bytes()
-		const maxInt64 = int64(^uint64(0) >> 1)
-		if previousBytes > maxInt64-bytes {
-			return fmt.Errorf("Distinct retained resource size overflow: retained=%d additional=%d", previousBytes, bytes)
-		}
-		reservation := newRetainedByteReservation(context)
-		if err := reservation.Reserve(previousBytes + bytes); err != nil {
+		// Preserve the reservation token when a context handoff also grows
+		// the retained index. Admission and ownership change are one atomic
+		// operation, so failure leaves the original token and owner untouched.
+		if err := it.resourceReservation.TransferAndReserve(context, bytes); err != nil {
 			return err
 		}
-		if err := previous.Release(); err != nil {
-			_ = reservation.Release()
-			return err
-		}
-		it.resourceReservation = reservation
 	}
 	if it.stats != nil {
 		delta := TableOperatorStats{}
