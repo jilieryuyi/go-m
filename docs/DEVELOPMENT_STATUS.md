@@ -1,3 +1,12 @@
+## 2026-12-26 — P10-3720: preserve Join tails and conservatively detect nested cleanup
+
+- Join root cause: after probe EOF, a completed child Close could leave a historical closeErr. The EOF path called Join.Close before returning the diagnostic; Close clears the right build snapshot/match bitmap and disables right-tail tracking. This discarded FullOuter/RightAnti rows. Now it surfaces the completed diagnostic as cleanup-only without closing Join; subsequent Next proceeds from durable leftDone into right-tail emission. The early retained-child retry path follows the same one-time diagnostic behavior.
+- Commit: 8bbff06dd6004ad4bfca4b0fb2e632fb8bbcd1ae.
+- Expand root cause candidate: nested Next cleanup handling only entered the retry path when the child explicitly implemented tableIteratorCleanupState. A wrapper without that interface was incorrectly treated as a terminal evaluation error even though the shared conservative probe treats it as pending. Switched to tableIteratorCleanupPendingSafely, preserving wrappers conservatively.
+- Commit: 95089c0467d9eaeee9aa978f15c836224e8d6e5d.
+- Existing regression tests already cover empty-left FullOuter/RightAnti and NestedJoin FullOuter lazy Expand; no new test file was created.
+- Tests remain unexecuted in this GitHub-only environment. Pull latest main and run both focused tests before treating these fixes as verified.
+
 ## 2026-12-26 — P10-3720 additional nested EOF boundary
 
 - Follow-up inspection found a second nested-EOF path: a nested iterator can return clean EOF while its subsequent Close reports retryable cleanup. That branch also previously called finishCleanup on the entire Expand iterator.
