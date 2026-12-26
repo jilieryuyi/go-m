@@ -50,13 +50,17 @@ func TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts(t *testing.T
 		t.Fatalf("group iterator type=%T, want validatingTableIterator", iterator)
 	}
 	rootSchemaReservation := outerValidator.indexReservation
-	if rootSchemaReservation == nil || rootSchemaReservation.Bytes() <= 0 {
+	rootSchemaBytes := int64(0)
+	if rootSchemaReservation != nil {
+		rootSchemaBytes = rootSchemaReservation.Bytes()
+	}
+	if rootSchemaReservation == nil || rootSchemaBytes <= 0 {
 		t.Fatalf("first group Next did not retain the outer schema index: token=%p bytes=%d first=%d",
-			rootSchemaReservation, func() int64 { if rootSchemaReservation == nil { return 0 }; return rootSchemaReservation.Bytes() }(), firstContext.BytesConsumed())
+			rootSchemaReservation, rootSchemaBytes, firstContext.BytesConsumed())
 	}
 	if owner := rootSchemaReservation.Context(); owner != firstContext {
 		t.Fatalf("outer schema index owner after first Next=%p bytes=%d, want first context=%p (balance=%d)",
-			owner, rootSchemaReservation.Bytes(), firstContext, firstContext.BytesConsumed())
+			owner, rootSchemaBytes, firstContext, firstContext.BytesConsumed())
 	}
 
 	secondContext := NewEvaluationContext()
@@ -70,9 +74,15 @@ func TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts(t *testing.T
 	// publishes the B result to this caller, however, so its normalized output
 	// allocation remains charged to secondContext after Next returns.
 	if outerValidator.indexReservation != rootSchemaReservation {
+		afterOwner := (*EvaluationContext)(nil)
+		afterBytes := int64(0)
+		if outerValidator.indexReservation != nil {
+			afterOwner = outerValidator.indexReservation.Context()
+			afterBytes = outerValidator.indexReservation.Bytes()
+		}
 		t.Fatalf("outer schema index token changed across Group handoff: before=%p after=%p owner=%p bytes=%d first=%d second=%d",
-			rootSchemaReservation, outerValidator.indexReservation, outerValidator.indexReservation.Context(),
-			func() int64 { if outerValidator.indexReservation == nil { return 0 }; return outerValidator.indexReservation.Bytes() }(), firstContext.BytesConsumed(), secondContext.BytesConsumed())
+			rootSchemaReservation, outerValidator.indexReservation, afterOwner, afterBytes,
+			firstContext.BytesConsumed(), secondContext.BytesConsumed())
 	}
 	groupIterator, ok := outerValidator.inner.(*localGroupStreamingIterator)
 	if !ok {
