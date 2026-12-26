@@ -98,3 +98,6 @@
 - Existing acceptance coverage in `runtime/table_pipeline_composition_acceptance_test.go` exercises the exact Window/Filter/Project/Distinct composition and repeated-cancellation recovery; no new test file was added.
 - Commits: `087b05ae03b2974c04b44705efde410711c44076` (Window EOF drain), `8f12c19566e09a8303cf012edb93f0d6ee3be9c1` (preserve remaining retry diagnostics).
 - P10-3729 remains 5/6 (83%); local gofmt and Go tests are not available in this GitHub-only editing session. The user-provided `go test ./...` failures remain unverified after this patch; CI remains ignored.
+
+
+- Refined the Window EOF drain after reviewing the existing acceptance contract `TestWindowRetainsCleanupOnlyEOFUntilExplicitCloseRetrySucceeds`: only synthetic deferred-cleanup markers (or clean `err == nil` EOF) use bounded draining. A concrete cleanup failure remains at the first Close boundary for the caller's next explicit retry. Added `TestWindowDrainsSyntheticNestedEOFDeferral` to the existing `runtime/table_window_test.go`; it verifies that a nil-but-pending first Close is drained at the Window owner boundary, while the pre-existing concrete-failure test retains its one-attempt contract. Commits: `b9a78ce173a8102b424ea59ed096d2c7a4cc4c0a` (retry-boundary refinement), `25329f47e3211e26fcabae616590be2a03ce9dde` (regression test).
