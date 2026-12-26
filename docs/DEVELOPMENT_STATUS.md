@@ -424,3 +424,10 @@ Inspected the exact test fixture and assertions in `runtime/table_join_cancel_cl
 - Root cause found in `clearTableIteratorCloseAttemptedFromNext`: the LocalGroup case deliberately preserved its own Next-close marker and did not recurse into descendants while that marker was armed. The EOF retry helper calls this function before issuing a fresh Close, so it could not advance nested Validator/leaf retry boundaries.
 - Commit: `0dd0724b96fe3c15d367f0a76c0e6598f279b16b` — clear LocalGroup's marker and recurse into its retained child chain.
 - Updated plan P10-3773. Targeted and full local Go tests have not been run in this environment; no pass is claimed. CI ignored.
+
+
+## 2026-12-27 — P10-3773 follow-up call-site audit
+
+Audited every production call site of `clearTableIteratorCloseAttemptedFromNext` in the current `main` snapshot: EOF cleanup retry, GroupLazy's Next-owned Close handoff, LocalGroup's explicit retry boundary, Validator's later explicit retry, and both fused Distinct Close paths. In each path, clearing LocalGroup's own one-shot marker and recursively clearing its retained `inner` chain is consistent with starting a fresh explicit cleanup attempt. LocalGroup's retained cleanup child is `inner`; it has no separate `sourceIterator` field. No additional production change was justified by this audit.
+
+The three P10-3773 targeted tests, adjacent runtime tests, `gofmt`, and full `go test ./... -json -timeout=300s` remain unexecuted because this GitHub source-editing interface has no local Go execution environment. No test pass is claimed; CI remains intentionally ignored.
