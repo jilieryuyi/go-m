@@ -703,6 +703,19 @@ func TestNestedStatsCloseErrorDoesNotPromoteRetryableDistinctRelease(t *testing.
 			t.Fatalf("nested Close diagnostic=%v includes retryable resource-release error %v", got, transientErr)
 		}
 	})
+	t.Run("StreamJoin", func(t *testing.T) {
+		iterator := &streamJoinIterator{
+			closeErr: permanentErr,
+			resourceCleanupErr: transientErr,
+		}
+		got := tableIteratorNestedStatsCloseError(iterator)
+		if !errors.Is(got, permanentErr) {
+			t.Fatalf("nested Join Close diagnostic=%v, want permanent error %v", got, permanentErr)
+		}
+		if errors.Is(got, transientErr) {
+			t.Fatalf("nested Join Close diagnostic=%v includes retryable resource-release error %v", got, transientErr)
+		}
+	})
 }
 
 func TestJoinDistinctGroupCloseRetriesAllReservationRefunds(t *testing.T) {
