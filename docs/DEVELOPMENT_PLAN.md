@@ -1,3 +1,14 @@
+# P10-3751 — Do not let stale fused Close deferrals consume a fresh retry (2026-12-27)
+
+- [x] Trace both reported failures to the shared `skipChildCloseOnce` branch in the two fused Filter/Project/Distinct Close methods.
+- [x] Require live descendant `closeAttemptedFromNext` provenance before honoring the one-shot skip. If an ancestor has cleared that provenance to start a fresh retry, clear the stale marker and actually invoke child Close.
+- [x] Reuse the existing `TestFusedDistinctEOFConsumesDeferredChildCloseAtDistinctBoundary` cases in `runtime/table_pipeline_fusion_test.go`; they model the stale-marker/no-live-child-provenance boundary and verify first failure plus successful second Close.
+- [ ] Run the two reported tests, the focused fused EOF/Repeatable group, randomized seeds 137–139, runtime package, and full `go test ./... -json -timeout=300s` locally. Ignore CI.
+- Status: 3/4 checkpoints (75%). Both fused Close paths are updated on main; the regression is already present and covers both fusion orders. Local Go execution and gofmt remain unavailable through the current GitHub connection; no test pass claimed.
+- Constraints: main only; keep tests in existing `runtime/table_pipeline_fusion_test.go`; do not change expected results; ignore CI.
+
+---
+
 # P10-3750 — Preserve cleanup-only EOF classification on closed validating Next (2026-12-27)
 
 - [x] Reproduce the reported ownership shape from the trace: root validating and fused operator are closed, while a deferred wrapper still owns an already-closed/detached nested validator.
