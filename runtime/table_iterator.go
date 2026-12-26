@@ -187,7 +187,9 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			// A resumed cursor may be used with a different EvaluationContext.
 			// Its schema index is iterator-owned state just like nested schema
 			// indexes, so transfer every validator's token with the retained
-			// subtree. Published row reservations remain owned by their caller.
+			// subtree. Parent-owned published rows remain attached to the child
+			// until the parent consumes them, so their reservations move too;
+			// public Next rows have already detached their reservations.
 			// LocalGroup's public output validator owns a schema cache
 			// tied to the context that first opened that cache. Group moves
 			// only its retained checkpoint; moving this outer cache would
