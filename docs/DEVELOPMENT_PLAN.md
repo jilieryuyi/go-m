@@ -1846,3 +1846,12 @@
 - Commit: `f391d5a4`.
 - [ ] Run the two new regressions together with the three previously reported plan/statistics regressions, then run the full suite on the exact latest `main` HEAD.
 - Status: static code-path review and regression additions committed; tests have not been executed in this environment. CI remains out of scope.
+
+
+#### P10-3548 — Verify SelectColumns physical-mapping ambiguity (2026-12-26)
+
+- [x] Extend the existing runtime/table_stats_test.go physical-mapping regression: a unique SelectColumns candidate maps exactly to the physical Project adapter.
+- [x] Add a nested/multiple-SelectColumns case proving the physical adapter reports ambiguous, retains both logical candidate IDs, and does not select a node by traversal order.
+- [x] Assert SummarizeTablePhysicalMappings reports the ambiguous Project operation; no new test file.
+- [ ] Run the P10-3546/3547/3548 plan, stats, and physical-mapping regressions on the exact latest main checkout, then run go test ./...; ignore CI.
+- Status: 3/4 checkpoints complete (75%). Regression coverage is committed; Go formatting and execution remain unverified in this GitHub-only workspace.
