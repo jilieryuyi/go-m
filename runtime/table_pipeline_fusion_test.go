@@ -454,3 +454,25 @@ func TestFusedDistinctIteratorsDoNotPromoteCleanupOnlyEOFToTerminalFailure(t *te
 		}
 	})
 }
+
+
+func TestFusedDistinctEOFConsumesDeferredChildCloseAtDistinctBoundary(t *testing.T) {
+	builders := []struct {
+		name string
+		build func(TableRowIterator) TableRowIterator
+	}{
+		{"project-filter-distinct", func(child TableRowIterator) TableRowIterator { return &filterProjectDistinctTableIterator{inner: child, skipChildCloseOnce: true} }},
+		{"filter-project-distinct", func(child TableRowIterator) TableRowIterator { return &filterThenProjectDistinctTableIterator{inner: child, skipChildCloseOnce: true} }},
+	}
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			cause := errors.New("P10-3708 deferred EOF child cleanup")
+			child := &p1988FusionRetryCloseIterator{failures: 1, cause: cause}
+			iterator := builder.build(child)
+			if err := iterator.Close(); !errors.Is(err, cause) { t.Fatalf("EOF cleanup retry=%v, want first child close failure", err) }
+			if child.calls != 1 { t.Fatalf("first child Close calls=%d, want 1", child.calls) }
+			if err := iterator.Close(); err != nil { t.Fatalf("second Close=%v, want successful child cleanup retry", err) }
+			if child.calls != 2 { t.Fatalf("child Close calls=%d, want 2", child.calls) }
+		})
+	}
+}

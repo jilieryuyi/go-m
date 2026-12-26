@@ -6599,3 +6599,13 @@
 - [x] Add nil-Close/pending-child regressions for ExpandList, Unpivot, and FillUp to the existing runtime/table_pipeline_resource_composition_test.go.
 - [ ] Run the reported repeatable fused-distinct, standard transformation pipeline, Expand-Unpivot-Combine composition tests, adjacent cleanup tests, and full local Go suite. Ignore CI.
 - Status: 3/4 checkpoints (75%); source and regression committed, Go validation pending.
+
+
+### P10-3708 — Advance fused Distinct EOF deferral at the retry boundary (2026-12-26)
+
+- [x] Trace TestFilterProjectDistinctIsRepeatable to the fused iterator EOF branch. When the child had already attempted Close from Next and remained pending, the fused iterator set skipChildCloseOnce; its EOF Close then only cleared that bit and returned without actually issuing the distinct retry. The parent observed a live child and synthesized child cleanup remains pending.
+- [x] For EOF (no terminal read error), make that Close boundary clear the provenance marker and call closeTableIteratorOnceAttempt on the retained child. Preserve the existing deferral behavior for terminal read failures.
+- [x] Apply the fix to both Project→Filter→Distinct and Filter→Project→Distinct fusion iterators.
+- [x] Add a focused regression for both fusion orders to the existing runtime/table_pipeline_fusion_test.go.
+- [ ] Run fused repeatability, standard transformation pipeline, Expand-Unpivot-Combine composition, adjacent fusion cleanup tests, and full local Go suite. Ignore CI.
+- Status: 3/4 checkpoints (75%); source and regression committed, Go validation pending.

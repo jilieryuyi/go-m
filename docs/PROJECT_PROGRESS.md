@@ -4846,3 +4846,9 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Corrected FillUp EOF/Close to retain and retry its source iterator and retained-byte reservation instead of discarding ownership on the first Close attempt.
 - Added focused regressions in the existing table pipeline resource composition test file. No new test file.
 - Go execution/gofmt unavailable; CI ignored. Validation remains pending.
+
+
+## 2026-12-26 — P10-3708: Fused Distinct EOF retry boundary
+
+- Fixed both fused Distinct orders to actually retry a child whose EOF Close had previously been deferred, rather than only clearing the deferral marker.
+- Added existing-module regression coverage for both fusion orders. Go tests/gofmt unavailable; CI ignored.

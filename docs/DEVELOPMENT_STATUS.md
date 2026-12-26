@@ -7274,3 +7274,12 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Added focused nil-Close/pending-child regressions in the existing composition test module; no new test file.
 - Validation: static source review only; Go tests/gofmt unavailable in this session. CI ignored. User's 322-failure run is not claimed fixed.
 - P10-3707: 3/4 checkpoints (75%); exact-HEAD Go validation pending.
+
+
+## 2026-12-26 — P10-3708: Fused Distinct now retries deferred EOF child cleanup
+
+- The latest repeatability failure was traced to both fused Distinct Close methods: on EOF with skipChildCloseOnce set, they cleared the deferral but failed to execute the distinct child Close retry. Parent ownership probes therefore correctly reported the still-attached child as pending.
+- EOF Close now consumes the deferred provenance and issues the child retry through closeTableIteratorOnceAttempt. Terminal read-failure deferrals remain unchanged.
+- Added regression coverage for both fusion orders in the existing table_pipeline_fusion_test.go.
+- Validation remains static only; Go tests/gofmt unavailable in this session. CI ignored.
+- P10-3708: 3/4 checkpoints (75%).

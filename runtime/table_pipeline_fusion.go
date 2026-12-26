@@ -383,12 +383,13 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 
 	}
 	if it.skipChildCloseOnce {
-		// Keep the deferral armed across Next's internal Close propagation
-		// and the first explicit retry after a terminal read failure. The
-		// outer validator clears descendant provenance on the following
-		// explicit Close. EOF cleanup has no terminalErr and retries at once.
+		// A terminal read failure defers cleanup to a later explicit Close.
+		// At EOF, however, the child's Next already made its first Close
+		// attempt: this Close is the distinct retry boundary and must reach
+		// the retained child rather than merely clearing the provenance bit.
 		if it.terminalErr == nil {
 			it.skipChildCloseOnce = false
+			it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 		}
 	} else {
 		it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
