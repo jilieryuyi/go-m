@@ -128,6 +128,10 @@ func TestLocalGroupPreservesCompletedEqualityDiagnosticWhileSourceRetries(t *tes
 	if errors.Is(secondErr, equalityRetryFailure) || errors.Is(secondErr, sourceFailure) {
 		t.Fatalf("retry Close replayed resolved attempt errors: %v", secondErr)
 	}
+	recoveredDiagnostic := iterator.tableIteratorRecoveredCloseDiagnostic()
+	if !errors.Is(recoveredDiagnostic, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("recovered child diagnostic=%v, want stable reservation cleanup category", recoveredDiagnostic)
+	}
 	if iterator.candidateEquality != nil || iterator.inner != nil {
 		t.Fatal("successful retry retained nested cleanup ownership")
 	}
