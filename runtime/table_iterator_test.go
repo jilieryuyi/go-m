@@ -911,6 +911,9 @@ func TestIteratorWrappersRetainAndRetryFailedChildClose(t *testing.T) {
 			if retained == nil {
 				t.Fatal("wrapper discarded child after failed Close")
 			}
+			if pending, stateErr := tableIteratorCleanupPendingSafely(wrapper); stateErr != nil || !pending {
+				t.Fatalf("cleanup state after failed child Close = (pending=%t, err=%v), want pending", pending, stateErr)
+			}
 			_ = wrapper.Close()
 			if child.closeCalls != 2 {
 				t.Fatalf("child Close calls=%d, want 2", child.closeCalls)
@@ -931,6 +934,9 @@ func TestIteratorWrappersRetainAndRetryFailedChildClose(t *testing.T) {
 			}
 			if retained != nil {
 				t.Fatal("wrapper retained child after successful retry")
+			}
+			if pending, stateErr := tableIteratorCleanupPendingSafely(wrapper); stateErr != nil || pending {
+				t.Fatalf("cleanup state after successful retry = (pending=%t, err=%v), want complete", pending, stateErr)
 			}
 		})
 	}
