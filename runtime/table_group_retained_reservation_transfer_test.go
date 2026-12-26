@@ -61,8 +61,9 @@ func TestGroupLocalStreamingRetainedReservationTransfersAcrossRetry(t *testing.T
 		t.Fatalf("undersized retry=(ok=%t, err=%v), want byte-limit error", ok, err)
 	}
 	if reservation.Context() != first || reservation.Bytes() != 72 ||
-		first.BytesConsumed() != 72 || tooSmall.BytesConsumed() != 0 {
-		t.Fatal("failed transfer changed retained reservation ownership or budget")
+		first.BytesConsumed() != wantFirstBytes || tooSmall.BytesConsumed() != 0 {
+		t.Fatalf("failed transfer changed ownership/budget: Group owner=%p bytes=%d, first context=%d (want %d), retry context=%d",
+			reservation.Context(), reservation.Bytes(), first.BytesConsumed(), wantFirstBytes, tooSmall.BytesConsumed())
 	}
 
 	retry := NewEvaluationContext()
