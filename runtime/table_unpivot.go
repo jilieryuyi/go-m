@@ -87,19 +87,13 @@ func (it *unpivotTableIterator) Close() error {
 	it.hasPendingOutput = false
 	_ = it.releaseOutputWorkingSet()
 	_ = it.releaseWorkingSet("close cleanup")
-	// Close the child before refunding a parent-held published row. Some
-	// owned-row implementations cannot release that row until their own Close
-	// has dropped the child's publication state. The row-owner handle remains
-	// attached independently, so a failed refund is still retryable even when
-	// the child itself has already detached.
-	it.closeRetryErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	// Refund the published row before closing its child. The child may
+	// report cleanup pending while the parent still owns that row, and a
+	// failed refund must remain an explicit retry boundary. Closing the child
+	// afterwards releases its own state; a later Close can retry the retained
+	// row owner independently.
 	rowReleaseErr := it.releaseSourceRow()
-	if rowReleaseErr == nil && it.inner != nil && errors.Is(it.closeRetryErr, ErrTableRetainedResourceCleanup) {
-		// The first child Close may have reported pending solely because the
-		// parent still held its published row. Once that row is refunded, give
-		// the child one more Close boundary to confirm cleanup and detach it.
-		it.closeRetryErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
-	}
+	it.closeRetryErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 	if rowReleaseErr != nil {
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
