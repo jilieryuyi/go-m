@@ -11388,6 +11388,16 @@ func (it *materializeNestedEOFReleaseIterator) tableIteratorCleanupPending() boo
 	return it.pending
 }
 
+func TestTableIteratorCleanupPendingSafelyTreatsNilAsComplete(t *testing.T) {
+	pending, err := tableIteratorCleanupPendingSafely(nil)
+	if err != nil {
+		t.Fatalf("nil iterator cleanup-state probe: %v", err)
+	}
+	if pending {
+		t.Fatal("nil iterator reported cleanup pending; detached ownership must be complete")
+	}
+}
+
 func TestMaterializeRetriesNestedEOFCleanupUntilOwnershipSettles(t *testing.T) {
 	child := &materializeNestedEOFReleaseIterator{}
 	source, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
