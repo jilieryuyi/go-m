@@ -4595,3 +4595,8 @@
 - [ ] Run `go test ./runtime -run '^$'`, the three reported regressions, adjacent Group/Join cleanup tests, gofmt, and full `go test ./... -json -timeout=300s`. This GitHub-only session cannot execute Go; no compilation or test pass is claimed. Ignore CI.
 - Status: targeted source corrections committed for all three reported failures; runtime verification pending.
 - Commits: db4a379d5177f89252b8645641f509af4f0097b6; a48b1dfbb855f2801f80ac94cac59ee78ffddf25; e3cf12ff2738c87e812dc5328f72e71211af1370.
+### P10-3608 follow-up 11 — align Local Group schema ownership comments with accounting (2026-12-26)
+
+- [x] Correct the constructor comment to state that only the outer input-column slice is independently cloned and semantic Type descriptors remain immutable shared references; this matches the 128-byte input-slot reservation plus 48-byte output-slot reservation.
+- [ ] Runtime compilation and regression execution remain pending; this GitHub-only session cannot run Go or gofmt. No pass is claimed.
+- Commit: 391c34e8351170b53cb448dd6aed5fc7ecc8f9e3.
