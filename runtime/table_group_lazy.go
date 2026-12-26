@@ -1350,6 +1350,15 @@ func (it *localGroupStreamingIterator) Close() error {
 		it.candidateSourceRowPendingRelease = false
 	}
 	it.pendingChildErr = childCleanupErr
+	// Classify a refund failure together with sibling cleanup that remains
+	// pending in this same explicit Close attempt. Do not depend on a later
+	// retry observing the transient child error: that error is intentionally
+	// cleared as soon as the sibling cleanup succeeds.
+	if reservationCleanupErr != nil && childCleanupErr != nil &&
+		!wasCloseCallFromNext && !closedSnapshotWasNextClose &&
+		(it.inner != nil || (it.candidateEquality != nil && it.candidateEquality.hasPendingCleanup())) {
+		it.reservationRecoveryDiagnosticRequired = true
+	}
 	// Keep only the current refund attempt here. A successful retry must
 	// clear the pending diagnostic while preserving completed child-close
 	// diagnostics in closeErr.
