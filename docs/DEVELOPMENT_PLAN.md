@@ -6721,3 +6721,9 @@
 - [ ] Re-run the two focused iterator tests and `TestStreamJoinRetriesPendingProbeCloseAfterCancellationRecovery` on the latest main. The Stream Join failure remains unresolved pending a run against the current checkout; inspect exact HEAD and focused output before changing its state machine further.
 - [ ] Run adjacent runtime cleanup tests and `go test ./... -json -timeout=300s`; ignore CI.
 - Status: 2/3 changes/checkpoints addressed (67%); no local Go test/gofmt execution in this session and no pass claimed.
+
+### P10-3722 — Cover EOF cleanup when Close-attempt provenance is absent (2026-12-26)
+
+- [x] Add a focused regression test in `runtime/table_iterator_test.go` for a child that reports pending cleanup but does not implement `tableIteratorCloseAttempted`. `validatingTableIterator.finish(nil)` must still retain the child and return `ErrTableRetainedResourceCleanup`; a later explicit Close must perform exactly one retry and detach it.
+- [ ] Run the Transform, Validator, and Stream Join focused tests against the latest main, then the adjacent Runtime cleanup suite and full `go test ./... -json -timeout=300s`.
+- Status: regression coverage added; runtime behavior is not locally verified in this session. No Go test/gofmt pass claimed; CI ignored.
