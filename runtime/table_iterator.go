@@ -206,7 +206,7 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			// checkpoint. Once normalization has completed, the published-row
 			// reservation can move independently; keep the reusable schema
 			// cache charged to the context that built it.
-			if !isLocalGroupRoot && !it.pendingRowNormalized {
+			if !isLocalGroupRoot && !it.schemaReservationTransferRejected {
 				add(it.indexReservation)
 			}
 			add(it.pendingRowReservation)
@@ -834,6 +834,10 @@ type validatingTableIterator struct {
 	// move with a cross-context handoff and be refunded at that boundary.
 	returnedRowReservation *retainedByteReservation
 	pendingRowReleaseErr  error
+	// A rejected cross-context handoff leaves the reusable schema cache with
+	// its original owner. The normalized row can still move independently on
+	// a later successful retry.
+	schemaReservationTransferRejected bool
 }
 
 // tableIteratorHasRetryableNextError asks an iterator owner whether its most
@@ -948,6 +952,9 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 	// schema/row tokens and the complete live child ownership chain together.
 	if err := context.HostContext().Err(); err == nil {
 		if err := transferTableIteratorRetainedReservations(it, context); err != nil {
+			if it.pendingRowNormalized && it.indexReservation != nil {
+				it.schemaReservationTransferRejected = true
+			}
 			return Value{}, false, fmt.Errorf("Table iterator retained reservation transfer: %w", err)
 		}
 	}
@@ -1163,6 +1170,7 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.pendingRowNormalized = false
+	it.schemaReservationTransferRejected = false
 	return publishedRow, true, nil
 }
 
@@ -1652,6 +1660,7 @@ type fusedFilterTableIterator struct {
 	stats      *TableExecutionStats
 	nodeIDs    map[string]string
 	callbackArgumentReservations []*retainedByteReservation
+	pendingCallbackArgumentReservation *retainedByteReservation
 
 	// A filter callback can fail transiently after the source iterator has
 	// advanced. Retain the row and the first predicate not yet committed.
@@ -1700,6 +1709,11 @@ func (it *fusedFilterTableIterator) next(context *EvaluationContext, ownSource b
 	if err := transferTableIteratorCallbackReservations(it.callbackArgumentReservations, context); err != nil {
 		return Value{}, false, err
 	}
+	if it.pendingCallbackArgumentReservation != nil {
+		if err := it.pendingCallbackArgumentReservation.Transfer(context); err != nil {
+			return Value{}, false, err
+		}
+	}
 	if err := context.HostContext().Err(); err != nil {
 		// Match the unfused Filter contract: cancellation before acquiring a
 		// source row is terminal for a fresh filter pipeline, so its opened
@@ -1718,6 +1732,13 @@ func (it *fusedFilterTableIterator) next(context *EvaluationContext, ownSource b
 		defer func() { stats.addOperatorElapsedAtNode("Filter", nodeIDs["Filter"], time.Since(started)) }()
 	}
 	for {
+		if !it.hasPendingRow && len(it.predicates) > 0 && it.pendingCallbackArgumentReservation == nil {
+			reservation := newRetainedByteReservation(context)
+			if err := reservation.Reserve(int64(unsafe.Sizeof(Value{}))); err != nil {
+				return Value{}, false, fmt.Errorf("Table.SelectRows predicate arguments: %w", err)
+			}
+			it.pendingCallbackArgumentReservation = reservation
+		}
 		if !it.hasPendingRow {
 			var row Value
 			var ok bool
@@ -1728,12 +1749,18 @@ func (it *fusedFilterTableIterator) next(context *EvaluationContext, ownSource b
 				row, ok, err = invokeTableIteratorNext(it.inner, context)
 			}
 			if err != nil {
+				if releaseErr := it.releasePendingCallbackArgument(); releaseErr != nil {
+					err = errors.Join(err, releaseErr)
+				}
 				if isTransientEvaluationError(err) {
 					return Value{}, false, err
 				}
 				return Value{}, false, it.finish(err)
 			}
 			if !ok {
+				if err := it.releasePendingCallbackArgument(); err != nil {
+					return Value{}, false, it.finish(err)
+				}
 				return Value{}, false, it.Close()
 			}
 			it.pendingRow = row
@@ -1749,6 +1776,9 @@ func (it *fusedFilterTableIterator) next(context *EvaluationContext, ownSource b
 		}
 		// Preserve the acquired row across cancellation before predicate execution.
 		if err := context.HostContext().Err(); err != nil {
+			if releaseErr := it.releasePendingCallbackArgument(); releaseErr != nil {
+				return Value{}, false, errors.Join(err, releaseErr)
+			}
 			return Value{}, false, err
 		}
 		row := it.pendingRow
@@ -1757,8 +1787,21 @@ func (it *fusedFilterTableIterator) next(context *EvaluationContext, ownSource b
 			keep = it.pendingKeep
 		}
 		for i := it.predicateCursor; !it.hasPendingKeep && i < len(it.predicates); i++ {
+			if it.pendingCallbackArgumentReservation == nil {
+				reservation := newRetainedByteReservation(context)
+				if err := reservation.Reserve(int64(unsafe.Sizeof(Value{}))); err != nil {
+					return Value{}, false, fmt.Errorf("Table.SelectRows predicate arguments: %w", err)
+				}
+				it.pendingCallbackArgumentReservation = reservation
+			}
 			restoreCompletion := context.deferPostCancellationForCallback()
-			result, entered, invokeErr := invokeTableIteratorCallbackWithEntryOwned(it.predicates[i], row, context, "Table.SelectRows predicate", &it.callbackArgumentReservations)
+			result, entered, invokeErr := invokeTableIteratorCallbackWithEntryPrecharged(it.predicates[i], row, context, "Table.SelectRows predicate")
+			if entered {
+				it.callbackArgumentReservations = append(it.callbackArgumentReservations, it.pendingCallbackArgumentReservation)
+				it.pendingCallbackArgumentReservation = nil
+			} else if releaseErr := it.releasePendingCallbackArgument(); releaseErr != nil {
+				invokeErr = errors.Join(invokeErr, releaseErr)
+			}
 			if entered && it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
 			}
@@ -1845,8 +1888,20 @@ func (it *fusedFilterTableIterator) finish(err error) error {
 	return it.Close()
 }
 
+func (it *fusedFilterTableIterator) releasePendingCallbackArgument() error {
+	if it.pendingCallbackArgumentReservation == nil {
+		return nil
+	}
+	if err := it.pendingCallbackArgumentReservation.Release(); err != nil {
+		return fmt.Errorf("Table.SelectRows predicate arguments: temporary callback tuple release failed: %w", err)
+	}
+	it.pendingCallbackArgumentReservation = nil
+	return nil
+}
+
 func (it *fusedFilterTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.pendingSourceRowOwned || it.publishedRowOwned || len(it.callbackArgumentReservations) > 0
+	return it.inner != nil || it.pendingSourceRowOwned || it.publishedRowOwned ||
+		it.pendingCallbackArgumentReservation != nil || len(it.callbackArgumentReservations) > 0
 }
 
 func (it *fusedFilterTableIterator) Close() error {
@@ -1864,7 +1919,9 @@ func (it *fusedFilterTableIterator) Close() error {
 		it.nodeIDs = nil
 	}
 	it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
+	pendingCallbackErr := it.releasePendingCallbackArgument()
 	callbackErr := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations)
+	callbackErr = errors.Join(pendingCallbackErr, callbackErr)
 	if it.inner == nil {
 		// Closing the child also releases any row reservation still published
 		// through this wrapper, or any source row retained for a pending
