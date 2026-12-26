@@ -268,3 +268,11 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Reconcile the user's local checkout with `origin/main` and verify `git rev-parse HEAD` equals `9b7251c99c351071a90f88b4c73be89308322060`; inspect `git status --short` first and preserve uncommitted work.
 - [ ] After reconciliation, run `go test ./runtime -run '^$'` and report the new compiler output; do not continue changing iterator semantics until the local build is using the restored file.
 - Progress: 3/5 checkpoints (60%); remote verification complete, local revision reconciliation and compile verification pending.
+### P10-3752 — Restore validating iterator terminal finish Close path (2026-12-27)
+
+- [x] Inspect `validatingTableIterator.finish`: the cleanup-only branch returned on all paths, but the ordinary terminal-error/clean-EOF path fell through without returning an `error`.
+- [x] Compare sibling iterator `finish` methods (`filterTableIterator`, `fusedFilterTableIterator`, `filterProjectTableIterator`, and `transformTableIterator`), which all delegate ordinary terminal completion to `Close()`.
+- [x] Restore `return it.Close()` after the cleanup-only branch, preserving the dedicated cleanup-only retry path and reusing the validator's existing resource-release/child-close aggregation.
+- [ ] User reruns `go test ./runtime -run '^$'`; then address any next compiler diagnostic before behavioral tests.
+- [ ] After compilation, run focused validating EOF/deferred-cleanup regressions and the full suite.
+- Progress: 3/5 checkpoints (60%); missing return repaired on remote main, compile/test verification pending.
