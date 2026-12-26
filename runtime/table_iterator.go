@@ -674,8 +674,8 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 		// A child can complete successfully on a retry while still exposing
 		// a recovered diagnostic for direct callers. Remove that history from
 		// any parent diagnostic cached by an earlier cleanup attempt.
-		if recovered, ok := child.(interface{ tableIteratorRecoveredCloseDiagnostic() error }); ok {
-			if diagnostic := recovered.tableIteratorRecoveredCloseDiagnostic(); diagnostic != nil {
+		if recovered, ok := child.(interface{ tableIteratorRecoveredReservationCloseDiagnostic() error }); ok {
+			if diagnostic := recovered.tableIteratorRecoveredReservationCloseDiagnostic(); diagnostic != nil {
 				*closeErr = removeTableIteratorCloseCause(*closeErr, diagnostic)
 			}
 		}
@@ -693,8 +693,8 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 	// children through this path directly. A child may keep its recovered
 	// diagnostic for direct callers, but once it is detached that historical
 	// attempt must not become a permanent parent Close diagnostic.
-	if recovered, ok := child.(interface{ tableIteratorRecoveredCloseDiagnostic() error }); ok {
-		if diagnostic := recovered.tableIteratorRecoveredCloseDiagnostic(); diagnostic != nil {
+	if recovered, ok := child.(interface{ tableIteratorRecoveredReservationCloseDiagnostic() error }); ok {
+		if diagnostic := recovered.tableIteratorRecoveredReservationCloseDiagnostic(); diagnostic != nil {
 			*closeErr = removeTableIteratorCloseCause(*closeErr, diagnostic)
 		}
 	}
@@ -722,8 +722,8 @@ func closeTableIteratorOnceAttemptWithNestedStats(inner *TableRowIterator, close
 		// diagnostic visible to direct Close callers. Once its owner is
 		// detached, that diagnostic must not poison a parent pipeline whose
 		// complete cleanup retry succeeded.
-		if recovered, ok := child.(interface{ tableIteratorRecoveredCloseDiagnostic() error }); ok {
-			if diagnostic := recovered.tableIteratorRecoveredCloseDiagnostic(); diagnostic != nil {
+		if recovered, ok := child.(interface{ tableIteratorRecoveredReservationCloseDiagnostic() error }); ok {
+			if diagnostic := recovered.tableIteratorRecoveredReservationCloseDiagnostic(); diagnostic != nil {
 				*closeErr = removeTableIteratorCloseCause(*closeErr, diagnostic)
 				attemptErr = removeTableIteratorCloseCause(attemptErr, diagnostic)
 			}
