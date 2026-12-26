@@ -6637,3 +6637,13 @@
 - [x] Assert Combine retries that input's cleanup, advances to the next input, publishes its row, and reaches clean EOF.
 - [ ] Run focused Go tests and the full runtime suite. Go execution unavailable here; ignore CI.
 - Status: 3/4 checkpoints (75%); regression strengthened, local Go validation pending.
+
+
+### P10-3712 — Make Unpivot row-release retries explicit (2026-12-26)
+
+- [x] Keep Unpivot's failed published-row refund handle across Close calls. Do not silently retry the row refund a second time in the same Close; a later explicit Close is the retry boundary.
+- [x] Add the missing cleanup-state probe to the Unpivot owned-row test iterator so its nil Close result can be distinguished from unobservable cleanup.
+- [x] Update the post-child-close regression to assert retained ownership on the first Close and successful refund on the second.
+- [x] Make FillUp's source-child Close result attempt-local instead of merging it with a previous attempt's retry diagnostic.
+- [ ] Run the three reported Unpivot/FillUp cases and focused composition/Close retry tests. Go execution unavailable here; ignore CI.
+- Status: 3/4 checkpoints (75%); code and regression updated, local Go validation pending.

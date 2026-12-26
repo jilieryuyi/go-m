@@ -4873,3 +4873,10 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 
 - Added a deterministic cleanup-only EOF source and asserted Combine resumes with the next input row after cleanup retry.
 - Go tests/gofmt unavailable; CI ignored. P10-3711: 3/4 checkpoints (75%).
+
+
+## 2026-12-26 — P10-3712: Retry Unpivot row refunds on a subsequent Close
+
+- Preserved Unpivot's row-owner handle when refund fails and made the next explicit Close the retry boundary. Corrected the test iterator's cleanup-state contract.
+- FillUp now records only the current source-child Close attempt in its retry field.
+- Go tests/gofmt unavailable; CI ignored. P10-3712: 3/4 checkpoints (75%).

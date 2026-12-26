@@ -194,6 +194,10 @@ func (it *unpivotOwnedRowTestIterator) Close() error {
 	return nil
 }
 
+func (it *unpivotOwnedRowTestIterator) tableIteratorCleanupPending() bool {
+	return !it.closed
+}
+
 func (it *unpivotOwnedRowTestIterator) releasePublishedRowReservation() error {
 	it.releases++
 	if it.releaseFailure != nil {
@@ -517,14 +521,20 @@ func TestExpandListAndUnpivotRetryOwnedRowRefundAfterChildClose(t *testing.T) {
 	t.Run("unpivot", func(t *testing.T) {
 		child := &p3709OwnedRowReleaseAfterCloseIterator{}
 		iterator := &unpivotTableIterator{inner: child, pendingRowOwner: child, hasPendingRow: true}
+		if err := iterator.Close(); !errors.Is(err, ErrTableRetainedResourceCleanup) {
+			t.Fatalf("first Close() = %v, want retained row-owner diagnostic", err)
+		}
+		if iterator.pendingRowOwner == nil || child.closeCalls != 1 || child.releaseCalls != 1 {
+			t.Fatalf("first Close owner=%v child Close=%d row releases=%d, want retained/1/1", iterator.pendingRowOwner, child.closeCalls, child.releaseCalls)
+		}
 		if err := iterator.Close(); err != nil {
-			t.Fatalf("Close() = %v, want successful post-child row refund", err)
+			t.Fatalf("retry Close() = %v, want successful post-child row refund", err)
 		}
 		if iterator.pendingRowOwner != nil || iterator.tableIteratorCleanupPending() {
 			t.Fatal("Unpivot retained row owner after child Close released its token")
 		}
-		if child.closeCalls != 1 || child.releaseCalls != 2 {
-			t.Fatalf("child Close=%d row releases=%d, want 1/2", child.closeCalls, child.releaseCalls)
+		if child.closeCalls != 2 || child.releaseCalls != 2 {
+			t.Fatalf("child Close=%d row releases=%d, want 2/2", child.closeCalls, child.releaseCalls)
 		}
 	})
 }

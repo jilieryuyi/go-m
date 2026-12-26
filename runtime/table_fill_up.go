@@ -228,8 +228,7 @@ func (it *fillUpTableIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.pendingRowReserved = false
-	it.closeRetryErr = joinTableIteratorCloseErrors(it.closeRetryErr,
-		closeTableIteratorOnceAttempt(&it.sourceIterator, &it.closeErr))
+	it.closeRetryErr = closeTableIteratorOnceAttempt(&it.sourceIterator, &it.closeErr)
 	it.source = nil
 	it.selected = nil
 	return joinTableIteratorCloseErrors(it.closeErr, it.closeRetryErr)
