@@ -6964,3 +6964,11 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Rechecked current main after the supplied failures. The LocalGroup recovery predicate is now consistent with the state transition: a successful retry clears the attempt-local `reservationReleaseErr`, but keeps `reservationReleaseHistoryErr` and the released-token state, which produce the stable historical marker.
 - Re-traced GroupLazy explicit Close: `groupCloseFailureIterator.tableIteratorCleanupPending()` returns false; the failure branch appends its diagnostic and sets `inner=nil`; then `source`, `keys`, and `aggregations` are cleared. The existing test now prints exact field state if it still fails. This is static verification only; the reported failure predates the diagnostic-enhanced test run.
 - No Go execution or gofmt is available here. Await a rerun against latest main; CI ignored and no test pass claimed.
+
+
+## 2026-12-26 — P10-3613: Join leaks recovered LocalGroup refund marker
+
+- Supplied failures show that after the LocalGroup reservation is successfully refunded, Join still returns the stable historical marker `ErrTableRetainedResourceCleanup: prior group retained reservation release recovered`. This is a parent/child diagnostic-boundary regression, not a still-pending reservation: the Join tests also assert that the child and token are detached and accounting reaches zero after successful retry.
+- The required contract is asymmetric: direct LocalGroup Close keeps the historical marker (existing lifecycle tests depend on it); parent Join Close must filter that recovered-only marker, while retaining an independent permanent child Close diagnostic.
+- Shared iterator close helpers already contain recovered-child filtering, but the observed Join result means the concrete `streamJoinIterator.Close` path is not applying that filter to its returned aggregate. The precise Join implementation source has not yet been located in the GitHub file view, so no speculative production edit was made.
+- Next: locate the Join Close implementation and route its child cleanup through the recovered-diagnostic-aware helper; extend existing handoff tests. Runtime tests/gofmt unavailable here; CI ignored; no pass claimed.
