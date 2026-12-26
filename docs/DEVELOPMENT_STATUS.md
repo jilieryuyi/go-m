@@ -474,3 +474,12 @@ The latest local report exposed two additional manifestations of deferred-close 
 Second, a Validator with `skipChildCloseOnce` previously consumed that marker on the first caller-issued Close even after the originating Next had returned and left `pendingChildErr`. That turned the first explicit retry into another no-op and caused source Close call counts to remain unchanged. The Close path now clears descendant Next-close provenance and retries the retained child on that explicit boundary. Commits: `6b5c633b67509ebff4b33ac9592946b1ba78cbc6`, `5c04be71be0c27e89d75bfcfc951b75841acdae0`.
 
 No Go tests or gofmt were run in this environment. Awaiting targeted local verification; CI remains ignored.
+
+
+## 2026-12-27 — P10-3774: Remove duplicate fused Distinct cleanup-state methods
+
+The reported compiler errors came from duplicate `tableIteratorCleanupPending` methods for both fused Filter/Project/Distinct iterator shapes in `runtime/table_pipeline_fusion.go`. Compared the implementations and retained the later comprehensive methods, which include pending row/projection state, Distinct retained resources, and callback reservations; removed only the earlier simplified duplicate declarations.
+
+Commit: `a74fc7be7a68a0572903634f2c8c16c66522d8c6`.
+
+Plan: P10-3774 is 3/5 (60%). The source edit is committed directly to `main`. This GitHub editing interface cannot execute `gofmt` or Go tests, so the compile fix is not yet runtime-verified. Next local steps: gofmt, compile/runtime focused cleanup retry tests, adjacent Validator/LocalGroup tests, then full `go test ./... -json -timeout=300s`. Ignore CI; no test pass claimed.
