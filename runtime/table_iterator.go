@@ -1377,8 +1377,13 @@ func clearTableIteratorCloseAttemptedFromNext(iterator TableRowIterator) {
 		// boundary after its deferral has been consumed.
 		return
 	case *filterThenProjectDistinctTableIterator:
+		// These fused owners defer one child Close after a Next-triggered
+		// terminal transition. An ancestor's explicit retry must consume that
+		// stale deferral just like a validating wrapper's skip marker.
+		it.skipChildCloseOnce = false
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	case *filterProjectDistinctTableIterator:
+		it.skipChildCloseOnce = false
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	case *projectDistinctTableIterator:
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
