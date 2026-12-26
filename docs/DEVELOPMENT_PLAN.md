@@ -160,3 +160,14 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [x] Extend the existing EOF marker regression in `runtime/table_iterator_test.go` to cover wrapped synthetic markers, a real retained-resource failure, and a join containing both marker and real refund failure.
 - [ ] Run the focused marker, nested Validating EOF, and two LocalGroup retry tests; then adjacent lifecycle tests and full suite. No local Go test/gofmt execution is available from this GitHub editing environment.
 - Progress: implementation 5/5 (100%); executable verification remains outstanding (acceptance not complete).
+
+
+### P10-3743 — Nested synthetic EOF handoff drain and LocalGroup checkout reconciliation (2026-12-27)
+
+- [x] Reconcile the new nested EOF failure snapshot: parent has no pendingChildErr/skip marker; nested child has only a synthetic pendingChildErr, owns a still-pending leaf, and leaf Close calls remain zero. This is the unknown-provenance handoff case, not an already-attempted leaf Close.
+- [x] Change `validatingTableIterator.finish` so a synthetic marker retained by a nested validating child is advanced by the parent owner using `retryTableIteratorEOFCleanup(nested, err)`. Detach only after the nested cleanup probe reports settled ownership. A synthetic marker from a non-validator leaf remains caller-visible; concrete nested failures retain their existing retry path.
+- [ ] Verify `TestValidatingIteratorRetriesDeferredChildCleanupAtEOF`, `TestValidatingEOFRetryReachesNestedRetainedSource`, and adjacent nested/fused EOF cases locally.
+- [ ] Reconcile the two repeated LocalGroup failures against the tested checkout. Current main contains the recovery-history path: failed refund records `reservationReleaseHistoryErr`; source-coupled/standalone failures set `reservationRecoveryDiagnosticRequired`; after token release direct Close returns the stable recovery marker while preserving completed Equality diagnostics. Both supplied failures are inconsistent with that current source path, so do not add another speculative flag/diagnostic branch until the local tested HEAD is compared with current main.
+- [ ] Require the tested `git rev-parse HEAD` and `git status --short` if LocalGroup failures persist after syncing; verify the runtime files include commits `fdb800c`, `1a7a1d1`, and `7886ead` before further source edits.
+- [ ] Run all three supplied tests, adjacent lifecycle tests, gofmt, then the full suite. CI results remain ignored.
+- Progress: 2/5 checkpoints (40%); nested EOF source fix committed, LocalGroup mismatch and executable verification outstanding.
