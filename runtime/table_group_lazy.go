@@ -266,7 +266,7 @@ func (it *groupLazyIterator) Close() error {
 	// behind caller cancellation. A later successful Close refreshes the
 	// cached result and clears the resolved pending diagnostic.
 	it.pendingChildErr = childCleanupErr
-	return cacheTableIteratorResult(&it.closedResultErr, errors.Join(it.terminalErr, it.closeErr, childCleanupErr, reservationCleanupErr))
+	return cacheTableIteratorResult(&it.closedResultErr, tableIteratorClosedError(it.terminalErr, errors.Join(it.closeErr, childCleanupErr, reservationCleanupErr)))
 }
 
 func (it *groupLazyIterator) tableIteratorCleanupPending() bool {
