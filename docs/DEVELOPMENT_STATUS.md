@@ -6097,3 +6097,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Commit: `6bdc7ef1916d614b3d3f2ef3625dd60fe5e3bf06`.
 - The third reported failure cannot yet be reconciled with current main: current `runtime/table_iterator_test.go` line 8312 constructs the retry context with a byte limit of `unsafe.Sizeof(Value{})`, whereas the report says the limit is 384 and a 64-byte schema lookup was requested. This strongly indicates the test runner is not executing this exact main source revision (or the report is from a different checkout). The local SHA is required before changing schema-transfer logic.
 - P10-3566: 2/4 checkpoints (50%). Go tests were not run in this session; no pass is claimed. CI ignored.
+
+
+## 2026-12-26 continuation — Atomic Stream Join reservation handoff
+
+- Audited the direct `streamJoinIterator.transferRetainedReservations` path separately from the generic iterator-subtree traversal. It still grouped tokens by current owner and committed each owner group sequentially, so a Join whose retained allocations had multiple owners could be left partially migrated if a later group failed admission.
+- Replaced the owner-group loop with one call to the already-atomic `transferRetainedReservations` transaction over the complete Join-owned reservation set.
+- Added `TestStreamJoinReservationTransferAcrossOwnersIsAtomic` to the existing `runtime/table_join_reservation_test.go`. It creates two Join tokens with distinct source contexts, verifies a too-small destination leaves both token owners and balances unchanged, then verifies a retry transfers both and Close-style releases refund the destination.
+- Commits: Stream Join integration `b89595fafd848cc90147cf504e6f6ef7eecb19bc`; regression `a407b9f4292c40a4ef4fce436b795e73459ab2f0`.
+- P10-3567: 3/4 checkpoints (75%). Go tests were not run in this session; no pass is claimed. CI ignored.
+- The user-provided `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback` report still cannot be matched to current main test source without the local checkout SHA; its reported 384-byte retry budget differs from the current source's `unsafe.Sizeof(Value{})` budget.
