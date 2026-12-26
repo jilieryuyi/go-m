@@ -1272,63 +1272,57 @@ func tableIteratorStableTerminalError(iterator TableRowIterator) error {
 		return nil
 	}
 	// Walk known operator wrappers instead of stopping at the first wrapper
-	// that lacks the optional diagnostic method. Their terminalErr may contain
-	// child Close failures as part of the propagated Next result; prefer the
-	// innermost source terminal so stats can separate those causes again.
+	// that lacks the optional diagnostic method. A wrapper may have cached a
+	// joined Next+Close result in terminalErr; remove its separately retained
+	// closeErr before returning the stable source/read cause to stats.
 	switch it := iterator.(type) {
 	case *validatingTableIterator:
 		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
 			return childErr
 		}
-		return it.terminalErr
+		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
 	case *conditionTableIterator:
-		// Condition is a transparent operator wrapper for terminal diagnostics.
-		// Continue through it so an inner validating iterator remains the
-		// source of the stable read error rather than an opaque adapter.
 		return tableIteratorStableTerminalError(it.inner)
 	case *windowTableIterator:
 		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
 			return childErr
 		}
-		return it.terminalErr
+		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
 	case *filterTableIterator:
 		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
 			return childErr
 		}
-		return it.terminalErr
+		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
 	case *transformTableIterator:
 		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
 			return childErr
 		}
-		return it.terminalErr
+		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
 	case *transformColumnsTableIterator:
-		// SelectColumns can sit between Window and the source validator.
-		// Prefer the live source while attached; finish snapshots the stable
-		// source cause here before Close detaches that child.
 		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
 			return childErr
 		}
-		return it.terminalErr
+		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
 	case *projectFilterTableIterator:
 		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
 			return childErr
 		}
-		return it.terminalErr
+		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
 	case *filterProjectTableIterator:
 		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
 			return childErr
 		}
-		return it.terminalErr
+		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
 	case *fusedFilterTableIterator:
 		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
 			return childErr
 		}
-		return it.terminalErr
+		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
 	case *lastNTableIterator:
 		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
 			return childErr
 		}
-		return it.terminalErr
+		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
 	}
 	owner, ok := iterator.(interface{ tableIteratorStableTerminalError() error })
 	if !ok {
