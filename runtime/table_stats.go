@@ -791,10 +791,23 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 			// The detached child's completed Close result may replay the
 			// terminal Next+Close aggregate. Keep only its cleanup portion in
 			// CloseError; LastError already owns the stable terminal read cause.
-			pendingCloseErr := removeTableIteratorCloseCause(
-				it.pendingChildErr,
-				terminalErr,
-			)
+			pendingCloseErr := it.pendingChildErr
+			if terminalErr != nil && isTableIteratorJoinedError(pendingCloseErr) {
+				// pendingChildErr is the original errors.Join(terminal Next,
+				// child Close) aggregate. Split only this genuine Join so a
+				// detached terminal read cause cannot leak into CloseError;
+				// contextual multi-errors remain indivisible diagnostics.
+				var cleanupOnlyErr error
+				for _, cause := range pendingCloseErr.(interface{ Unwrap() []error }).Unwrap() {
+					if sameTableIteratorCloseCauses(cause, terminalErr) {
+						continue
+					}
+					cleanupOnlyErr = appendTableIteratorCloseError(cleanupOnlyErr, cause)
+				}
+				pendingCloseErr = cleanupOnlyErr
+			} else {
+				pendingCloseErr = removeTableIteratorCloseCause(pendingCloseErr, terminalErr)
+			}
 			local = appendTableIteratorCloseError(local, pendingCloseErr)
 		}
 		child = it.inner
