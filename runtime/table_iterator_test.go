@@ -5958,6 +5958,41 @@ func TestTableMaterializeBudgetsOwnedSchemaAndRowSlots(t *testing.T) {
 		t.Fatalf("bytes consumed after peak-budget rollback = %d, want 0", got)
 	}
 
+	// Each source row's normalized representation and staging allocation is
+	// released before the next row is requested, while every materialized
+	// result slot remains retained. The second row therefore raises the peak
+	// by exactly one additional 24-byte output slot, not by another complete
+	// normalized-row allocation.
+	secondRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)})
+	multiRowTable, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: []Value{row, secondRow}}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const multiRowPeakBudget = peakBudget + resultRowSlotBytes
+	multiRowContext := NewEvaluationContextWithLimits(nil, 10, multiRowPeakBudget)
+	multiRowSnapshot, err := multiRowTable.Materialize(multiRowContext, 0)
+	if err != nil {
+		t.Fatalf("Materialize two rows with exact %d-byte peak budget: %v", multiRowPeakBudget, err)
+	}
+	if multiRowSnapshot.RowCount() != 2 {
+		t.Fatalf("two-row materialized rows = %d, want 2", multiRowSnapshot.RowCount())
+	}
+	if got, want := multiRowContext.BytesConsumed(), materializedSchemaBytes+2*resultRowSlotBytes; got != want {
+		t.Fatalf("two-row retained bytes = %d, want %d for detached schema and two result slots", got, want)
+	}
+
+	multiRowUnderBudget := NewEvaluationContextWithLimits(nil, 10, multiRowPeakBudget-1)
+	if partial, err := multiRowTable.Materialize(multiRowUnderBudget, 0); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("Materialize two rows with %d-byte peak budget = (%v, %v), want byte budget error", multiRowPeakBudget-1, partial, err)
+	} else if partial != nil {
+		t.Fatalf("under-budget two-row Materialize returned partial snapshot %v", partial)
+	}
+	if got := multiRowUnderBudget.BytesConsumed(); got != 0 {
+		t.Fatalf("two-row bytes consumed after peak-budget rollback = %d, want 0", got)
+	}
+
 	value, found, err := materialized.rows[0].FieldWithContext("id", NewEvaluationContext())
 	if err != nil || !found || value.String() != "1" {
 		t.Fatalf("materialized row id = %v found=%t err=%v, want 1", value, found, err)

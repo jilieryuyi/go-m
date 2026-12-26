@@ -4184,3 +4184,12 @@
 - [x] Assert the under-budget traversal fails with `ErrEvaluationByteLimit`, publishes no partial snapshot, and refunds every intermediate schema/iterator/row reservation to zero.
 - [ ] Run gofmt, focused Materialize budget/close/limit tests, iterator lifecycle tests, and `go test ./...` on exact main SHA. Not run in this GitHub-only session; no pass claimed. CI ignored.
 - Status: 2/3 checkpoints complete (67%); local verification pending.
+
+
+### P10-3583 — Materialize multi-row cumulative result-slot peak (2026-12-26)
+
+- [x] Extend the Materialize budget regression to two rows using the same lazy source shape.
+- [x] Assert the second row increases the peak by one retained 24-byte result slot, while normalized-row and staging allocations are reused/released per row.
+- [x] Cover exact two-row peak success, final retained schema-plus-two-slots balance, and one-byte-under failure with complete rollback.
+- [ ] Run gofmt, focused Materialize budget/limit/close tests, iterator lifecycle tests, and `go test ./...` on exact main SHA. Not run in this GitHub-only session; no pass claimed. CI ignored.
+- Status: 3/4 checkpoints complete (75%); local verification pending.

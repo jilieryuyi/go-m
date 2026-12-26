@@ -4066,3 +4066,10 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 
 - Added an under-budget boundary check at 263 bytes against the 264-byte exact peak. It asserts an evaluation byte-limit error, no partial snapshot, and complete rollback to zero retained bytes.
 - P10-3582: 2/3 checkpoints (67%); exact-SHA gofmt, focused tests, and full suite pending. CI ignored.
+
+
+## 2026-12-26 — Materialize multi-row peak accounting
+
+- Added a two-row exact-peak case: 288 bytes peak, 112 bytes retained after success.
+- Added a 287-byte failure case requiring no partial snapshot and zero remaining byte consumption.
+- P10-3583: 3/4 checkpoints (75%); exact-SHA gofmt, focused tests, and full suite pending. CI ignored.

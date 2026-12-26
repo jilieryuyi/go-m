@@ -6252,3 +6252,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - No production code changed; this tightens the failure-atomicity contract around Materialize.
 - Local gofmt/focused tests/full suite/race detector were not run in this GitHub-only session; no pass claimed. CI ignored.
 - Tracking: P10-3582 is 2/3 (67%), pending exact-SHA local verification.
+
+
+## 2026-12-26 continuation — Materialize multi-row peak accounting
+
+- Extended the existing Materialize budget test with a two-row lazy source.
+- The expected peak is 288 bytes: the prior 264-byte single-row peak plus one retained 24-byte result slot. Normalized row and staging allocations are per-row transient charges; they must not accumulate across rows.
+- Exact-peak success retains 112 bytes (64-byte detached schema plus two 24-byte result slots). A 287-byte limit must fail without publishing a partial snapshot and roll all charges back to zero.
+- No production code changed. Local gofmt/focused tests/full suite/race detector not run; no pass claimed. CI ignored.
+- Tracking: P10-3583 is 3/4 (75%), pending exact-SHA local verification.
