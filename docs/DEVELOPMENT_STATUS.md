@@ -6135,5 +6135,16 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Both tests now assert that the current Distinct token is the captured token, has a positive balance, and is owned by the retry context.
 - Reconciled `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback`: current main uses a one-column source and a retry context limited to one Value slot; the reported failure describes 384 bytes already consumed and a further 64-byte schema lookup. Those conditions do not match the checked-in test. No runtime change was made based on the mismatched report.
 - Requested evidence for exact reproduction is the failing worktree's HEAD, test body, and dirty-worktree status; without those, changing schema-cache policy or raising limits would be speculative.
-- Commit: pending.
+- Test/documentation commit: `3fb09744d6c52803613689f20e71d0178dad2964`.
 - Local Go tests/gofmt unavailable in this GitHub-only session; no pass claimed. CI ignored.
+
+
+## 2026-12-26 continuation — SelectRows schema-cache retry investigation
+
+- Traced current-main SelectRows through the filter callback pre-admission, validating iterator normalization, schema index reservation, and subtree reservation transfer.
+- The checked-in `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback` constructs a one-column lazy table backed by `sliceTableIterator`; that iterator marks rows already normalized, so this regression intentionally isolates the predicate tuple budget and does not execute a 64-byte schema lookup on retry.
+- The reported `384 consumed, request 64` failure therefore comes from a different source/test topology than current main. Changing cache transfer or budget policy without that topology would risk breaking the normalized-pending-row ownership contract.
+- Added P10-3571 to obtain the exact failing HEAD/test body, reproduce the nested validator chain, then add the regression to the existing `runtime/table_iterator_test.go` before changing runtime behavior.
+- Current main at investigation start: `3fb09744d6c52803613689f20e71d0178dad2964`; no runtime code changed in this investigation.
+- Test/documentation commit for the preceding Distinct assertion correction: `3fb09744d6c52803613689f20e71d0178dad2964`.
+- Go tests/gofmt unavailable in this GitHub-only session; no pass claimed. CI ignored.
