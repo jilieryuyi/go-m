@@ -301,7 +301,10 @@ func (it *lastNTableIterator) Next(context *EvaluationContext) (Value, bool, err
 
 func (it *lastNTableIterator) finish(err error) error {
 	if err != nil {
-		it.terminalErr = err
+		it.terminalErr = tableIteratorStableTerminalError(it.inner)
+		if it.terminalErr == nil {
+			it.terminalErr = err
+		}
 	}
 	closeErr := it.Close()
 	if err != nil {
