@@ -1,3 +1,12 @@
+## 2026-12-26 — P10-3718: Empty-side outer Join row preservation
+
+- [x] Confirmed the supplied failures are functional runtime regressions, not CI findings: two flat JoinLazy outer/anti cases and one NestedJoin→Expand full-outer case.
+- [x] Inspected `streamJoinIterator` initialization, probe EOF transition, right-match tracking, and unmatched-right tail emission; inspected NestedJoin right-only row synthesis and ExpandTableColumn nested cursor handling.
+- [ ] Apply the smallest correction to preserve unmatched right rows when the left input is empty or has no matching key; retain existing cleanup/retry ownership guarantees.
+- [ ] Consolidate regressions in the existing `table_join_zero_row_schema_conformance_test.go` and `table_nested_join_expand_nullable_schema_test.go`; do not create additional test files.
+- [ ] Run focused join tests, adjacent outer-tail/differential tests, then `go test ./... -json -timeout=300s` locally. Ignore CI.
+- Status: investigation complete; implementation/verification pending. Reported baseline: 325 failing tests; latest three are the cases above. No local test run performed in this GitHub-only editing session.
+
 ## 2026-12-26 — P10-3690: Preserve stable terminal causes through fused Distinct
 
 - [x] Audited `tableIteratorStableTerminalError` against the iterator types handled by `clearTableIteratorCloseAttemptedFromNext`.
