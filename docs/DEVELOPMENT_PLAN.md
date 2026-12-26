@@ -1591,6 +1591,15 @@
 
 
 
+
+
+#### P10-3535 — Capture every token refund across both Close attempts（2026-12-26）
+
+- [x] 最新 255-failure 输出表明 retry 错误已进一步定位为 `Distinct retained resource release`；测试恢复 owner 1026 bytes 后仍失败。
+- [x] 将 reservation Release observer 前移到首次 Close 之前，并使用 phase 标签分别记录注入空账本时的首次 Close、恢复账本后的 retry；每条记录包含 token/owner identity、bytes、余额前后值及 owner 即时余额。
+- [ ] 根据完整日志确定 298-byte Distinct token 释放前是否已有未在 token snapshot 中体现的退款，或其他 token 是否存在重复/错误所有权；据此修复真实释放路径。
+- 状态：2/3（66.7%）。追踪覆盖两次 Close，等待本地日志确认。
+
 #### P10-3533 — Per-token Close retry trace for nested reservation refunds（2026-12-26）
 
 - [x] 复核 P10-3532 当前日志：首次 Close 后 reservation token 仍完整保留，恢复 owner ledger 后 retry 只在 Join build/index refund 处失败；仅有最终错误无法证明此前哪些 token 实际消费了余额。
