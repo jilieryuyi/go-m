@@ -1,3 +1,11 @@
+### P10-3720 — Separate Join EOF cleanup retry from zero-row semantics (2026-12-26)
+
+- [x] Extend the empty-side Join stream regression to retry cleanup-only EOF diagnostics on distinct Next demands.
+- [x] Bound cleanup retries so a permanently pending child fails with a focused diagnostic rather than hanging the suite.
+- [x] Assert the right-only NestedJoin row contains the expected right payload before testing Expand.
+- [ ] Run the focused Join and NestedJoin/Expand tests on the latest main checkout; isolate any remaining eager/lazy materialization mismatch.
+- Status: 3/4 checkpoints (75%). The tests now distinguish deferred EOF cleanup from row semantics and validate the actual right-only nested payload; execution remains pending.
+
 ### P10-3719 — Expand optional missing nested-column continuation (2026-12-26)
 
 - [x] Add a regression with an omitted optional nested-table field followed by a valid nested table row.
