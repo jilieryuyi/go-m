@@ -532,3 +532,11 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Run `TestLocalGroupCloseAttemptProvenanceIsIndependentOfPendingDiagnostic`, `TestValidatingIteratorRetriesDeferredChildCleanupAtEOF`, and `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` against this commit. Confirm leaf Close attempts are 3 and source Close attempts are 2, respectively.
 - [ ] Run adjacent LocalGroup/Validator/fused Distinct Close retry tests, then `gofmt` and `go test ./... -json -timeout=300s` locally. Ignore CI; record only commands actually executed.
 - Progress: 2/4 checkpoints (50%); targeted state-propagation fix committed, executable verification outstanding. No test pass is claimed.
+
+
+### P10-3773 follow-up: LocalGroup Equality-owned cursor boundary
+
+- [x] Audit all retained cleanup branches owned by `localGroupStreamingIterator`, including `candidateEquality`'s pending left/right table cursors.
+- [x] Clear Next-close provenance for both nested table cursors retained by `valueEqualityState` when LocalGroup advances an explicit cleanup boundary.
+- [x] Extend the provenance regression test with a StreamJoin cursor retained inside `candidateEquality`.
+- [ ] Run targeted and full local Go tests; execution remains with the local checkout.
