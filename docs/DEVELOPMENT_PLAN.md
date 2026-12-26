@@ -342,3 +342,13 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Run `TestExecuteTablePlanRetriesFusedEOFSourceCleanup`, adjacent iterator lifecycle tests, and `go test ./... -json -timeout=300s`; inspect remaining failures before further edits.
 - [ ] Confirm local HEAD includes this commit and preserve any uncommitted local work while syncing.
 - Progress: 3/6 checkpoints (50%); focused runtime change committed remotely, local validation pending.
+
+### P10-3758 — Make TransformRows honor nested Next-triggered Close provenance (2026-12-27, incremental update)
+
+- [x] Reconcile the latest known user-run failure report with the subsequent remote commits: the reported 302-failure result predates the P10-3758 source fix and therefore does not validate or invalidate that fix.
+- [x] Confirm the P10-3758 production change is on `main`: `tableIteratorCloseAlreadyAttempted` now delegates to `hasTableIteratorCloseAttempted`, which traverses owned iterator wrappers and can observe a nested Validating Close boundary through a fused root.
+- [x] Add a focused regression to the existing `runtime/table_transform_rows_test.go` (no new test file): `TestTableTransformRowsDetectsNestedCloseAttemptThroughFusedIterator`. It checks the no-attempt state, nested one-shot deferred-Close visibility, and visibility after clearing the boundary. Test commit: `3d10a81535538c20511c0381d98bec247161f9ea`.
+- [ ] Run the new regression and the existing `TestTransformRowsRetriesPendingSourceCloseAfterTerminalPublication`, `TestTransformRowsSerializesConcurrentTerminalCleanupRetries`, and `TestExecuteTablePlanRetriesFusedEOFSourceCleanup` locally; verify Close counts and waiter diagnostics.
+- [ ] Run adjacent iterator lifecycle regressions and `go test ./... -json -timeout=300s`; record only local results and ignore CI.
+- [ ] Confirm the local checkout contains the current `main` commits before interpreting another test report; preserve uncommitted local work.
+- Progress: 4/7 checkpoints (57%); production fix and focused regression are committed to `main`, executable validation remains pending. No test pass is claimed.
