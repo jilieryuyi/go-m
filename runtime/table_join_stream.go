@@ -953,6 +953,17 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 		if errors.As(err, &cleanupOnlyErr) {
 			it.leftDone = true
 			it.pendingChildErr = err
+			pending, stateErr := tableIteratorCleanupPendingSafely(it.left)
+			if stateErr != nil {
+				return false, joinCleanupOnlyError{err: errors.Join(fmt.Errorf("join probe iterator close: %w", err), stateErr)}
+			}
+			if !pending {
+				// The probe validator has completed its Close and retained only
+				// a stable diagnostic. Release the Join's own build/index state
+				// before returning cleanup-only to a parent that may detach us.
+				closeErr := it.Close()
+				return false, joinCleanupOnlyError{err: errors.Join(fmt.Errorf("join probe iterator close: %w", err), closeErr)}
+			}
 			return false, joinCleanupOnlyError{err: fmt.Errorf("join probe iterator close: %w", err)}
 		}
 		return false, err
