@@ -4148,3 +4148,12 @@
 - [x] Add a focused lifecycle regression that races opposite-order handoffs across two shared tokens, checks final single-owner accounting, and verifies complete release.
 - [ ] Run gofmt, the new concurrency regression repeatedly, reservation lifecycle tests (including race detector), and `go test ./...` locally against exact main SHA. Execution unavailable in this GitHub-only session; no pass claimed. CI ignored.
 - Status: 3/4 checkpoints complete (75%); local runtime verification pending.
+
+
+### P10-3579 — Mixed retained-token batch boundary coverage (2026-12-26)
+
+- [x] Add one focused batch-transfer regression mixing nil entries, duplicate token pointers, a released token, a zero-byte token, a source-owned live token, and a token already owned by the destination.
+- [x] Assert duplicate entries are charged once, destination-owned bytes are not transferred twice, zero-byte live tokens move owner, and released tokens are not resurrected.
+- [x] Verify final source/destination balances and release cleanup.
+- [ ] Run gofmt, this regression, all reservation lifecycle tests, race detector, and `go test ./...` on exact main SHA. Not executable in this GitHub-only session; no pass claimed. CI ignored.
+- Status: 3/4 checkpoints complete (75%); local verification pending.

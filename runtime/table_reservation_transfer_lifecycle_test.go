@@ -823,3 +823,76 @@ func TestTransferRetainedReservationsConcurrentOppositeOrder(t *testing.T) {
 		}
 	}
 }
+
+
+// P10-3579: mixed token sets must remain idempotent across nils, duplicates,
+// released tokens, zero-byte tokens, and tokens already owned by the target.
+func TestTransferRetainedReservationsMixedTokenSetIsIdempotent(t *testing.T) {
+	source := NewEvaluationContextWithLimits(nil, 100, 512)
+	destination := NewEvaluationContextWithLimits(nil, 100, 512)
+
+	liveSource := newRetainedByteReservation(source)
+	if err := liveSource.Reserve(32); err != nil {
+		t.Fatalf("live source Reserve: %v", err)
+	}
+	liveDestination := newRetainedByteReservation(destination)
+	if err := liveDestination.Reserve(16); err != nil {
+		t.Fatalf("live destination Reserve: %v", err)
+	}
+	zeroByte := newRetainedByteReservation(source)
+	released := newRetainedByteReservation(source)
+	if err := released.Reserve(8); err != nil {
+		t.Fatalf("released Reserve: %v", err)
+	}
+	if err := released.Release(); err != nil {
+		t.Fatalf("released token Release: %v", err)
+	}
+
+	if err := transferRetainedReservations([]*retainedByteReservation{
+		nil,
+		liveSource,
+		liveSource,
+		liveDestination,
+		zeroByte,
+		released,
+		nil,
+	}, destination); err != nil {
+		t.Fatalf("mixed token transfer: %v", err)
+	}
+
+	if liveSource.Context() != destination || liveSource.Bytes() != 32 {
+		t.Fatalf("source token owner=%p bytes=%d, want destination/32", liveSource.Context(), liveSource.Bytes())
+	}
+	if liveDestination.Context() != destination || liveDestination.Bytes() != 16 {
+		t.Fatalf("destination token owner=%p bytes=%d, want destination/16", liveDestination.Context(), liveDestination.Bytes())
+	}
+	if zeroByte.Context() != destination || zeroByte.Bytes() != 0 {
+		t.Fatalf("zero-byte token owner=%p bytes=%d, want destination/0", zeroByte.Context(), zeroByte.Bytes())
+	}
+	if released.Context() != nil || released.Bytes() != 0 {
+		t.Fatalf("released token was resurrected: owner=%p bytes=%d", released.Context(), released.Bytes())
+	}
+	if got := source.BytesConsumed(); got != 0 {
+		t.Fatalf("source balance after transfer=%d, want 0", got)
+	}
+	if got := destination.BytesConsumed(); got != 48 {
+		t.Fatalf("destination balance after transfer=%d, want 48 (no duplicate charge)", got)
+	}
+
+	for name, token := range map[string]*retainedByteReservation{
+		"live source": liveSource, "live destination": liveDestination, "zero byte": zeroByte,
+	} {
+		if err := token.Release(); err != nil {
+			t.Fatalf("release %s token: %v", name, err)
+		}
+	}
+	if got := destination.BytesConsumed(); got != 0 {
+		t.Fatalf("destination balance after releases=%d, want 0", got)
+	}
+	if got := source.BytesConsumed(); got != 0 {
+		t.Fatalf("source balance after releases=%d, want 0", got)
+	}
+	if released.Context() != nil || released.Bytes() != 0 {
+		t.Fatalf("released token changed after batch cleanup: owner=%p bytes=%d", released.Context(), released.Bytes())
+	}
+}

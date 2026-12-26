@@ -4038,3 +4038,10 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Added an opposite-order concurrent handoff regression to the existing lifecycle test file, including owner convergence, aggregate balance, and release checks.
 - P10-3578: 3/4 checkpoints (75%); local formatting, focused tests, race detector, and full suite remain pending. CI ignored.
 - Whole-project completion estimate unchanged: this is runtime lifecycle hardening, not a new user-facing capability; the project-wide conformance inventory remains the basis for the estimate.
+
+
+## 2026-12-26 — Mixed retained-token batch boundary regression
+
+- Added a mixed-set lifecycle test covering nil and duplicate entries, released and zero-byte tokens, source-owned live tokens, and already-destination-owned tokens in a single batch.
+- Verified by source-level assertions in the test that deduplication and accounting must remain idempotent and released tokens cannot be resurrected.
+- P10-3579: 3/4 checkpoints (75%); local gofmt, focused tests, race detector, and full suite pending. CI ignored.

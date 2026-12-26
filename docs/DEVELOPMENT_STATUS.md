@@ -6214,3 +6214,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Added `TestTransferRetainedReservationsConcurrentOppositeOrder` in the existing reservation lifecycle test file. It races opposite token orders, checks no deadlock, verifies all tokens converge on one owner with exact accounting, and releases the balances.
 - No additional test file. Local gofmt/tests/race detector not run in this GitHub-only session; no pass claimed. CI ignored.
 - Tracking: P10-3578 is 3/4 (75%), pending exact-SHA local verification.
+
+
+## 2026-12-26 continuation — Mixed retained-token batch boundaries
+
+- Added `TestTransferRetainedReservationsMixedTokenSetIsIdempotent` to the existing reservation lifecycle test file.
+- The test submits nil entries, duplicate pointers, a released token, a zero-byte live token, a live token owned by the source, and a live token already owned by the destination in one batch.
+- It verifies the duplicate is charged once, already-destination ownership is not double charged, zero-byte live ownership moves, released tokens remain released, and all remaining balances refund cleanly.
+- No production code changed in this step. Local gofmt/tests/race detector remain unavailable in this GitHub-only session; no pass claimed. CI ignored.
+- Tracking: P10-3579 is 3/4 (75%), pending exact-SHA verification.
