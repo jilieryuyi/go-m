@@ -890,9 +890,9 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// a later call with a live context.
 		if !it.active && !it.hasCandidate && it.retainedReservation == nil &&
 			it.candidateEquality == nil && !tableIteratorHasRetryableNextError(it.inner) {
-				if closeErr := it.Close(); closeErr != nil {
-					return Value{}, false, errors.Join(err, closeErr)
-				}
+			if closeErr := it.Close(); closeErr != nil {
+				return Value{}, false, errors.Join(err, closeErr)
+			}
 		}
 		return Value{}, false, err
 	}
