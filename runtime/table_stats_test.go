@@ -1094,6 +1094,37 @@ func TestTableIteratorNestedStatsCloseErrorCapturesDistinctCleanup(t *testing.T)
 			t.Errorf("ProjectDistinct nested cleanup %v missing from %v", want, got)
 		}
 	}
+
+	// Detached Distinct owners can retain the child's completed Next+Close
+	// aggregate in pendingChildErr. Stats must report only the cleanup cause,
+	// not duplicate the terminal read failure into CloseError.
+	readErr := errors.New("Distinct terminal read failure")
+	detachedCloseErr := errors.New("Distinct detached child close failure")
+	detachedDistinct := &distinctTableIterator{
+		terminalErr:     readErr,
+		pendingChildErr: errors.Join(readErr, detachedCloseErr),
+	}
+	got = tableIteratorNestedStatsCloseError(detachedDistinct)
+	if !errors.Is(got, detachedCloseErr) {
+		t.Errorf("detached Distinct nested CloseError = %v, want child close error", got)
+	}
+	if errors.Is(got, readErr) {
+		t.Errorf("detached Distinct nested CloseError = %v, unexpectedly includes terminal read error", got)
+	}
+
+	projectReadErr := errors.New("ProjectDistinct terminal read failure")
+	projectDetachedCloseErr := errors.New("ProjectDistinct detached child close failure")
+	detachedProjectDistinct := &projectDistinctTableIterator{
+		terminalErr:     projectReadErr,
+		pendingChildErr: errors.Join(projectReadErr, projectDetachedCloseErr),
+	}
+	got = tableIteratorNestedStatsCloseError(detachedProjectDistinct)
+	if !errors.Is(got, projectDetachedCloseErr) {
+		t.Errorf("detached ProjectDistinct nested CloseError = %v, want child close error", got)
+	}
+	if errors.Is(got, projectReadErr) {
+		t.Errorf("detached ProjectDistinct nested CloseError = %v, unexpectedly includes terminal read error", got)
+	}
 }
 
 func TestTableIterateWithStatsCapturesLastNPendingChildCloseError(t *testing.T) {
