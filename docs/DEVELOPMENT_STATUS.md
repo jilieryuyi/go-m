@@ -6437,3 +6437,10 @@ User-provided failures were traced to current-main source and existing regressio
 - The user's reported line 632 expectation (`Close retry=<nil>, want only the persistent operation error`) is the opposite of the current checked-in test contract. Together with the checkpoint result, this indicates the failing run is likely using a checkout older than the fixes or a different source tree; the excerpt does not include its tested SHA, so this cannot be proven yet.
 - No duplicate production patch was made: restoring the terminal cause to fused `Close` would reintroduce duplicate-cause behavior and contradict P10-3600. Next required input is the failing checkout's `git rev-parse HEAD` and, ideally, `git status --short` to identify local divergence.
 - Go tests and gofmt were not run in this GitHub-only session. No test pass claimed. CI ignored.
+
+
+## 2026-12-26 continuation — iterator test compile failure
+
+- Fixed the compile-time regression in `TestTerminalAndCleanupErrorsRemainIndependentAcrossIteratorFamilies`: adding `closeExcludesTerminal` to the positional builder struct required an explicit trailing boolean in the eight non-fused iterator literals. They now pass `false`; the two fused Distinct literals continue to pass `true`.
+- Source commit: `e3c1c8f91a7d6c25afdaf69dcdea3e2c13b1fc6e`. Readback confirms eight explicit `false` entries and two `true` entries in the builder table.
+- Go tests and gofmt were not run in this GitHub-only session. This resolves the reported compile diagnostic structurally, but does not establish a passing build. CI ignored.
