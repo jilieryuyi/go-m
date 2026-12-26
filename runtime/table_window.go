@@ -175,7 +175,8 @@ func (it *windowTableIterator) Next(context *EvaluationContext) (Value, bool, er
 }
 
 func (it *windowTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil
+	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
+	return childPending || childStateErr != nil
 }
 
 func (it *windowTableIterator) Close() error {
@@ -371,7 +372,8 @@ func (it *lastNTableIterator) finish(err error) error {
 }
 
 func (it *lastNTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.retainedBytes > 0 || len(it.rows) > 0
+	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
+	return childPending || childStateErr != nil || it.retainedBytes > 0 || len(it.rows) > 0
 }
 
 func (it *lastNTableIterator) Close() error {
