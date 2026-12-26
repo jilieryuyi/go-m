@@ -1737,3 +1737,10 @@
 - [ ] 用户同步至包含 `0dfd2e3c` 的 main 后，运行 `TestWindowFilterProjectPreservesSourceAndCloseErrorChain`、另外三个 reservation handoff 定向测试；提供 `git rev-parse HEAD`。若 sparse test 仍失败，必须基于当前 HEAD 和现场 reservation bytes 诊断，不再凭旧日志推断。
 - [ ] 完成 Runtime 与全仓测试、ExpandList/ExpandTable cleanup retry；本会话不运行 Go tests/gofmt/race/vet，CI 忽略。
 - 状态：4/6（67%）。Window stats traversal 已补齐已确认的透明 wrapper 缺口；本地验证待用户执行。
+
+#### P10-3537 transparent condition stats traversal（2026-12-26）
+
+- [x] 对照 `tableIteratorStableTerminalError` 与 `tableIteratorNestedStatsCloseError` 的 wrapper 覆盖范围，发现 `conditionTableIterator` 同样被 terminal-error walker 视为透明 child adapter，但 nested close-stats walker 未继续遍历它。
+- [x] 在 nested stats walker 增加 `conditionTableIterator` 透明递归分支，避免 Condition 包裹 validating source 时丢失 source cleanup diagnostic。提交：`1463a675`。
+- [ ] 用户同步当前 main 后复测 Window→Filter→SelectColumns stats 回归、Condition 包裹 source 的相邻 CloseError 测试（如有）、reservation handoff 四项定向测试；提供本地 HEAD 和完整失败断言。
+- 状态：5/7（71%）。两个已确认的透明 wrapper stats traversal 缺口均已修复；仍需本地验证，不能据此推断全仓测试通过。
