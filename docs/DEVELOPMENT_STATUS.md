@@ -6815,3 +6815,10 @@ User-provided failures were traced to current-main source and existing regressio
 - Updated the public Local Group output retry assertion to retain the original context's reusable 128-byte schema-index cache while verifying that the pending normalized-row reservation migrates to the successful retry context.
 - Exact-head focused/full Go execution remains pending; no pass claimed. CI ignored.
 - P10-3608 follow-up 71: 3/4 checkpoints (75%); executable validation pending. Base HEAD: `a65e6018a4aff4bf15b0e8504f2d77b9edceeff0`. Whole-project estimate unchanged.
+
+
+## 2026-12-26 continuation — Compile blocker in output-budget test
+
+- Removed the unused iterator variable binding while preserving the localGroupStreamingIterator type assertion.
+- Exact-HEAD Go compilation, focused tests, and full suite remain pending; no pass claimed. CI ignored.
+- P10-3608 follow-up 72: source correction complete; executable validation pending. Base HEAD: e5613a2732c5d5579c8e58355dc66ea64d3a8208.

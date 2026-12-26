@@ -4150,3 +4150,9 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Equality failed-transfer test now checks the complete pre-transfer source ledger (observed 248 bytes), including nested comparer and child iterator tokens, rather than comparing the ledger to the Group-only 72-byte reservation.
 - Public Local Group output retry now preserves the original context's reusable schema-index cache charge (observed 128 bytes) while checking that pending row state can move to the retry context.
 - P10-3608 follow-up 71: 3/4 checkpoints (75%); exact-main Go tests pending. CI ignored; whole-project estimate unchanged.
+
+
+## 2026-12-26 — Local Group test compile fix
+
+- Preserved the inner iterator type guard but changed the binding to the blank identifier to avoid Go's declared-and-not-used compile error.
+- P10-3608 follow-up 72: compile fix committed; Go test execution still pending and no pass is claimed.

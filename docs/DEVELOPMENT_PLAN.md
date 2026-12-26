@@ -5188,3 +5188,10 @@
 - [x] Make the public Local Group output retry test explicitly identify the root validator's reusable schema-index reservation. That cache intentionally remains owned by the original context while the pending normalized row is transferred; after successful handoff, assert only the schema-cache charge remains rather than expecting the entire original context balance to be zero.
 - [ ] Execute the three reported tests from the exact current main HEAD, then adjacent Group/Equality retry tests and `go test ./... -json -timeout=300s`. This session cannot run Go tests locally; no test pass claimed. Ignore CI.
 - Status: all three assertions reconciled with current ownership boundaries (3/4, 75%); exact-HEAD executable validation pending. Base HEAD: `a65e6018a4aff4bf15b0e8504f2d77b9edceeff0`. Whole-project estimate unchanged.
+
+
+### P10-3608 follow-up 72 — Remove compile-blocking unused binding (2026-12-26)
+
+- [x] Keep the Local Group inner-iterator type assertion while dropping its unused variable binding in the public output-budget retry test.
+- [ ] Re-run compilation and focused Group retry tests from exact current main HEAD; then rerun the full Go test command. This session cannot execute Go tests; no pass claimed. Ignore CI.
+- Status: source-level compile blocker corrected (1/2); executable validation pending. Base HEAD: e5613a2732c5d5579c8e58355dc66ea64d3a8208. Whole-project estimate unchanged.
