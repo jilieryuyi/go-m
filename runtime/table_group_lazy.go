@@ -416,10 +416,11 @@ func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys 
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return nil, err }
-	staging := newRetainedByteReservation(context)
-	defer func() { if cleanupErr := staging.Release(); cleanupErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("Table.GroupLocalStreaming schema staging release: %w", cleanupErr)); result = nil } }()
-	if err := reserveTableColumnsSchema(staging, t.columns, "Table.GroupLocalStreaming input schema snapshot"); err != nil { return nil, err }
-	inputColumns := t.Columns()
+	// Table schema metadata is immutable after construction. The published
+	// plan retains its source Table, so the iterator can safely share the
+	// source schema slice instead of deep-copying its semantic type graph.
+	// The output schema is independently cloned and charged below.
+	inputColumns := t.columns
 	if err := context.HostContext().Err(); err != nil { return nil, err }
 	seen := make(map[string]struct{}, len(keys)+len(aggregations))
 	for _, key := range keys {
@@ -443,9 +444,6 @@ func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys 
 	// cannot rewrite retained plan metadata after construction.
 	aggregationCopy := cloneTableAggregations(aggregations)
 	if err := context.HostContext().Err(); err != nil { return nil, err }
-	// The staging reservation already owns the captured inputColumns slice.
-	// Detach it only after the plan is published; a second schema reservation
-	// here would charge the same retained snapshot twice.
 	if err := reserveLazyProjectionSchema(context, len(columns), "Table.GroupLocalStreaming"); err != nil { return nil, err }
 	grouped, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		source, err := t.Iterate()
@@ -457,9 +455,6 @@ func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys 
 	grouped.planDetails = fmt.Sprintf("local-streaming, keys=%s, aggregations=%d", strings.Join(keyCopy, ","), len(aggregationCopy))
 	grouped.planSources = []*Table{t}
 	grouped.columnLineage = buildGroupColumnLineage(keyCopy, aggregationCopy)
-	// The input schema snapshot is captured by the lazy iterator factory.
-	// Transfer its staging charge to the published plan only after construction succeeds.
-	staging.Detach()
 	return grouped, nil
 }
 
