@@ -416,6 +416,28 @@ func TestFusedDistinctEOFRetryReachesNestedValidatingSource(t *testing.T) {
 			if child.calls != 1 || !child.pending {
 				t.Fatalf("after EOF Next: child Close calls=%d pending=%t, want 1/true", child.calls, child.pending)
 			}
+			outer, ok := root.(*validatingTableIterator)
+			if !ok {
+				t.Fatalf("root type=%T, want validating iterator", root)
+			}
+			var fusedHandoff func() bool
+			var fusedInner TableRowIterator
+			switch fused := outer.inner.(type) {
+			case *filterThenProjectDistinctTableIterator:
+				fusedHandoff = func() bool { return fused.skipChildCloseOnce }
+				fusedInner = fused.inner
+			case *filterProjectDistinctTableIterator:
+				fusedHandoff = func() bool { return fused.skipChildCloseOnce }
+				fusedInner = fused.inner
+			default:
+				t.Fatalf("outer child type=%T, want fused distinct iterator", outer.inner)
+			}
+			if !outer.skipChildCloseOnce {
+				t.Fatalf("outer validator failed to publish its EOF handoff: pendingChildErr=%v closeAttemptedFromNext=%t fusedHandoff=%t nested=%T", outer.pendingChildErr, outer.closeAttemptedFromNext, fusedHandoff(), fusedInner)
+			}
+			if !fusedHandoff() {
+				t.Fatalf("fused owner failed to retain its EOF handoff before caller Close: outerPendingChildErr=%v nested=%T", outer.pendingChildErr, fusedInner)
+			}
 
 			// Exercise the public Close retry contract rather than relying on
 			// the materializer's bounded retry helper. The fused wrapper may
@@ -430,19 +452,6 @@ func TestFusedDistinctEOFRetryReachesNestedValidatingSource(t *testing.T) {
 			// The first caller Close must preserve the fused owner's own
 			// one-shot handoff. The second caller Close advances that nested
 			// boundary and clears the marker before reaching the leaf.
-			outer, ok := root.(*validatingTableIterator)
-			if !ok {
-				t.Fatalf("root type=%T, want validating iterator", root)
-			}
-			var fusedHandoff func() bool
-			switch fused := outer.inner.(type) {
-			case *filterThenProjectDistinctTableIterator:
-				fusedHandoff = func() bool { return fused.skipChildCloseOnce }
-			case *filterProjectDistinctTableIterator:
-				fusedHandoff = func() bool { return fused.skipChildCloseOnce }
-			default:
-				t.Fatalf("outer child type=%T, want fused distinct iterator", outer.inner)
-			}
 			assertFusedHandoff := func(want bool) {
 				t.Helper()
 				if got := fusedHandoff(); got != want {
