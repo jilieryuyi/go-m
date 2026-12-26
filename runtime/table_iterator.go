@@ -799,24 +799,41 @@ func isOnlyTableIteratorDeferredCleanupError(err error) bool {
 	if errors.As(err, &cleanupOnly) && cleanupOnly.err != nil {
 		err = cleanupOnly.err
 	}
-	// Multiple owners can independently publish the same synthetic
-	// handoff while the diagnostic is propagated through nested validators.
-	// Multiplicity does not make that handoff concrete: classify it as
-	// synthetic when every leaf cause is the deferred marker, rather than
-	// requiring the joined cause set to contain exactly one copy.
-	causes := tableIteratorCloseCauseSet(err)
-	if len(causes) == 0 {
-		return false
-	}
-	deferred := tableIteratorDeferredCleanupError{}
-	for _, cause := range causes {
-		if !containsEquivalentIteratorCloseError(cause, deferred) {
-			return false
-		}
-	}
-	return true
+	return onlyTableIteratorDeferredCleanupCause(err)
 }
 
+// onlyTableIteratorDeferredCleanupCause distinguishes the synthetic handoff
+// type from ordinary errors that happen to wrap ErrTableRetainedResourceCleanup.
+// errors.Is is too broad here: tableIteratorDeferredCleanupError itself unwraps
+// to that sentinel, so comparing with errors.Is would also accept a real
+// reservation/refund failure with the same public classification. Preserve
+// duplicate markers in joins, but require every branch to terminate in the
+// actual synthetic marker type.
+func onlyTableIteratorDeferredCleanupCause(err error) bool {
+	if err == nil {
+		return false
+	}
+	switch err.(type) {
+	case tableIteratorDeferredCleanupError, *tableIteratorDeferredCleanupError:
+		return true
+	}
+	if many, ok := err.(interface{ Unwrap() []error }); ok {
+		children := many.Unwrap()
+		if len(children) == 0 {
+			return false
+		}
+		for _, child := range children {
+			if !onlyTableIteratorDeferredCleanupCause(child) {
+				return false
+			}
+		}
+		return true
+	}
+	if one, ok := err.(interface{ Unwrap() error }); ok {
+		return onlyTableIteratorDeferredCleanupCause(one.Unwrap())
+	}
+	return false
+}
 func closeTableIteratorOnce(inner *TableRowIterator, closed *bool, closeErr *error) error {
 	*closed = true
 	return joinTableIteratorCloseErrors(*closeErr, closeTableIteratorOnceAttempt(inner, closeErr))
