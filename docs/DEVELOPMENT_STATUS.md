@@ -1,3 +1,12 @@
+## 2026-12-26 — P10-3669: Distinguish explicit-close and Next-triggered refund snapshots
+
+- The remaining condition treated all non-nil `closedResultErr` snapshots identically. That conflated an explicit Close followed by closed Next (whose refund diagnostic is expected to remain visible after recovery) with a Next-triggered final-row Close (where the completed row is published first and the repaired refund must not pollute the subsequent successful Close).
+- LocalGroup Close now captures `closeAttemptedFromNext` before resetting it and promotes refund history only when the published snapshot followed an explicit Close, not a Next-triggered Close.
+- Commit: `ebd7275c6a3f20fade615ee69a64f29c4f96b425`.
+- Existing tests reused; no new test file.
+- Validation pending: GitHub-only environment cannot run gofmt or Go tests. No pass claimed; CI ignored.
+- P10-3669: 3/4 (75%).
+
 ## 2026-12-26 — P10-3668: Keep recovered LocalGroup refund diagnostics attempt-local
 
 - New regressions traced to over-promoting refund history: the closed-Next path set `reservationRecoveryDiagnosticRequired` for any historical refund, causing successful retry Close calls to replay a recovered marker. A second trigger tied to completed Equality diagnostics also polluted Equality-only results.
