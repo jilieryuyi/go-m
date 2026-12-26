@@ -1,3 +1,14 @@
+P10-3736 — Complete EOF Close provenance traversal across iterator wrappers (2026-12-27)
+
+- [x] Review the provenance traversal against the full owned-child chain in hasTableIteratorCloseAttempted.
+- [x] Add missing traversal for last-N, transform-columns, expand-list, expand-table, lazy-group, and local-group streaming wrappers.
+- [x] Keep wrapper traversal aligned so known-false leaf provenance is not downgraded to unknown between semantic operators.
+- [ ] Add/extend focused grouped regression coverage for the newly covered wrapper paths where constructors permit isolated fixtures.
+- [ ] Run the EOF cleanup regression set and full local Go test suite; ignore CI.
+- Status: 3/5 checkpoints (60%). Code committed; local execution remains unavailable through the GitHub connector.
+
+---
+
 P10-3735 — Distinguish known-unattempted EOF cleanup from unknown legacy ownership (2026-12-27)
 
 - [x] Reproduce the reported nested validating / fused Distinct EOF paths from the three supplied failures.
