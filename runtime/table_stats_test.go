@@ -826,10 +826,16 @@ func TestTableIterateWithStatsCapturesLastNPendingChildCloseError(t *testing.T) 
 		return inner, nil
 	})
 	if err != nil { t.Fatal(err) }
-	last, err := source.LastNRowsLazy(0)
+	last, err := source.LastNRowsLazy(1)
 	if err != nil { t.Fatal(err) }
 	iterator, stats, err := last.IterateWithStats()
 	if err != nil { t.Fatal(err) }
+	// Open and exhaust LastN so it reaches the source EOF/Close boundary.
+	// LastN must retain a failed source Close separately from its terminal
+	// read result, allowing both Close() and execution stats to report it.
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok || !errors.Is(nextErr, closeErr) {
+		t.Fatalf("Next at source EOF = (ok=%t, err=%v), want source close error", ok, nextErr)
+	}
 	closeResult := iterator.Close()
 	if !errors.Is(closeResult, closeErr) {
 		t.Fatalf("Close error = %v, want %v", closeResult, closeErr)
