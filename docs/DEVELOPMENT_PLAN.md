@@ -1,3 +1,12 @@
+### P10-3667 — Preserve LocalGroup deferral ownership and publish refund history before retry (2026-12-26)
+
+- [x] Trace the still-repeated Source.Close to the outer validating iterator clearing LocalGroup's Next-close marker before LocalGroup can enforce its own deferral protocol.
+- [x] Make the generic descendant-marker reset stop at LocalGroup; LocalGroup alone clears its descendants at its own retry boundary.
+- [x] Trace closed-Next refund history: Close invalidated `closedResultErr` before deriving the recovery-required flag, so the retry lost the publication signal.
+- [x] Set `reservationRecoveryDiagnosticRequired` when closed Next publishes an outstanding historical refund diagnostic, before any explicit Close can invalidate the snapshot.
+- [ ] Verify the three reported regressions and adjacent retry tests; then run full `go test ./... -json -timeout=300s` on the exact main SHA. Reuse existing tests; ignore CI.
+- Status: 5/6 (83%). Source fixes committed; runtime validation pending.
+
 ### P10-3666 — Correct LocalGroup explicit retry boundary and durable refund history (2026-12-26)
 
 - [x] Revisit the still-failing source Close count against the current main implementation.
