@@ -89,7 +89,8 @@ func TestLocalStreamingGroupPublishesFinalRowBeforeDualCleanupFailures(t *testin
 	if firstErr != nil || !ok {
 		t.Fatalf("final Next=(ok=%t, err=%v), want the completed final row before cleanup diagnostics", ok, firstErr)
 	}
-	if id, found := result.Field("id"); !found || id != NumberFromInt64(7) {
+	id, found := result.Field("id")
+	if number, numeric := id.Number(); !found || !numeric || number.RatString() != "7" {
 		t.Fatalf("final group row id=%v found=%t, want 7", id, found)
 	}
 
