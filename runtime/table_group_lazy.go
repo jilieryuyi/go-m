@@ -1264,9 +1264,15 @@ func (it *localGroupStreamingIterator) Close() error {
 				// Consume exactly one LocalGroup Close call as the deferral
 				// boundary. A later explicit Close is allowed to retry.
 				it.deferredChildCloseOnce = true
+				// Deferral is not successful cleanup. The parent must retain this
+				// Group until a later explicit Close actually retries the child;
+				// returning nil here would make closeTableIteratorOnceAttempt
+				// detach the Group and orphan every reservation below it.
+				deferredErr := fmt.Errorf("%w: Group child cleanup deferred after Next-triggered close", ErrTableRetainedResourceCleanup)
 				childCleanupErr = errors.Join(
 					removeTableIteratorCloseCause(it.terminalErr, tableIteratorStableTerminalError(it.inner)),
 					stateErr,
+					deferredErr,
 				)
 			} else {
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, removeTableIteratorCloseCause(it.terminalErr, tableIteratorStableTerminalError(it.inner)))
