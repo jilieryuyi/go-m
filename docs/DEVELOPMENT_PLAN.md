@@ -5877,3 +5877,14 @@
 - [ ] Run the three focused tests on the exact latest `main` and capture owner/balance observations; do not infer the root cause from static inspection alone.
 - [ ] Based on observed token/context/balance, implement the smallest production fix, then run adjacent cleanup tests, gofmt, and full `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: instrumentation coverage complete (3/5); focused execution and production fix pending. No test pass claimed.
+
+
+### P10-3609 — Preserve recovered LocalGroup refund category and detach completed GroupLazy child (2026-12-26)
+
+- [x] Reconcile the three supplied lifecycle failures against current source and isolate two independent state-contract issues.
+- [x] After a successful LocalGroup reservation retry, preserve a stable `ErrTableRetainedResourceCleanup` history marker while dropping the resolved byte-balance cause and clearing pending reservation state.
+- [x] Keep completed Equality diagnostics and resolved child/source attempt errors distinct; retain only the recovered reservation category for direct Close callers.
+- [x] Mark the GroupLazy close-failure fixture as having no pending cleanup, allowing the parent to detach the child while caching its completed Close diagnostic for closed Next replay.
+- [ ] Run the three supplied tests plus adjacent GroupLazy/LocalGroup close lifecycle tests; verify the recovered result contains no stale byte-balance cause and completed child references are nil.
+- [ ] Run gofmt and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: source and regression fixture updates committed (4/6); execution, formatting, and full-suite verification pending. No test pass claimed.
