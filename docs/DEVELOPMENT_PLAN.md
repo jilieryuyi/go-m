@@ -1512,9 +1512,20 @@
 - [x] 确认 Window Close 失败保存在 pendingChildErr，以便后续 Close 重试；统计遍历的 windowTableIterator 分支此前只读取 closeErr，漏掉了仍附着的 source Close 失败。
 - [x] 在 runtime/table_stats.go 的 Window 分支同时合并 closeErr 与 pendingChildErr，并分别剥离 terminalErr，避免把 source read error 误记为 CloseError。
 - [x] 沿用 runtime/table_pipeline_composition_acceptance_test.go 的 TestWindowFilterProjectPreservesSourceAndCloseErrorChain；扩展 runtime/table_stats_test.go，覆盖 LastN pendingChildErr 的统计传播，不新增测试文件。
+- [x] 修正 LastN EOF close 路径：不再把 source Close error 错记为 terminalErr；保留 closeErr/pendingChildErr 并在 loaded 状态下继续重试尚未完成的 cleanup。
+- [x] 修正 LastN stats 提取：专用 closeErr/pendingChildErr 不再因与 terminalErr 同因而被剥离，避免 EOF-time Close error 从 CloseError 消失。
+- [x] 调整 LastN 回归测试：使用 count=1 并实际推进至 source EOF/Close，避免 count=0 的空表快速路径根本不打开 source，却错误期待 source Close 被调用。
 - [ ] 本地运行 Window 组合管线与 LastN pending-child 测试，确认 CloseError 精确等于 source close cause，LastError 保持原错误链，且 retryable cleanup 所有权不丢失。
 - [ ] 运行 Window Close/EOF 两个定向测试与相关 stats close-error 测试，再执行 Runtime 和全仓测试；忽略 CI。
-- 状态：4/6（66.7%）。Window 与 LastN 的 pendingChildErr 均已纳入统计提取，并新增 LastN 回归覆盖；本环境无法执行 Go 测试，尚未标记验证通过。
+- 状态：4/6（66.7%）。Window 与 LastN 的 pendingChildErr 均已纳入统计提取；LastN EOF close ownership 与 count=1 测试路径已修正，尚待本地验证。
+
+
+#### P10-3526 — Lazy RenameColumns 失败退款与跨层 reservation 归属（2026-12-26）
+- [x] 复核 TestLazyRenameColumnsRetriesPendingRowAfterByteBudgetFailure：确认失败发生在 RenameColumns lazy transform 输出交给外层 validating iterator 的 normalization/admission 边界；新增诊断输出 outer schema/row token、transform working set、source validator schema/owned-row 状态，避免把 128-byte 残留归因于某个 token 的猜测。
+- [ ] 根据下一次本地诊断定位 first context 多出的 128 bytes；修复 transient byte-limit rollback，保留 retry row checkpoint，不释放已发布 schema。
+- [ ] 本地验证失败 context 只保留 96-byte output schema，retry context 能成功返回重命名行且不会重复消费 source。
+- [ ] 运行 RenameColumns/SelectColumns 相邻 budget、retry、close 测试及 Runtime/全仓 Go 测试；忽略 CI。
+- 状态：1/4（25%）。已补充可区分各层 reservation owner 的断言诊断，尚未执行 Go 测试。
 
 #### P10-3525 — TransformColumns cancellation cache refund 与 Window Close identity（2026-12-26）
 - [x] 根据 TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches 的 361 vs 240 bytes，定位回调成功后取消的边界：source normalized row 已交给 TransformColumns，但其 validating iterator 的 transient schema index 仍留在 canceled context。
@@ -1523,6 +1534,7 @@
 - [x] 扩展既有 runtime/table_transform_columns_multicontext_lifecycle_test.go：分别断言 outer/source validating iterator 的 schema index reservation 与 columnIndexes 均在取消后释放，避免只靠总字节数无法定位缓存归属。
 
 - [x] 复核 Window identity 缓存路径：单一 closeErr/pendingChildErr/terminalErr 本身就是稳定错误对象，绕过等价错误重建与缓存比较，Close 与 closed Next 直接返回该对象；多原因聚合仍保留缓存。
-- [ ] 本地验证 canceled context 仅保留 240-byte normalized source row；retry context 正常完成两列回调，EOF 后各 context 退款符合断言。
+- [x] 为 canceled context 的 121-byte 残留增加 callback-return 时的 BytesConsumed 采样，区分回调执行内部新增 charge 与 scoped tuple/workset 的退款结果。
+- [ ] 根据采样定位额外 121 bytes 的实际 owner 并修复；本地验证 canceled context 仅保留 240-byte normalized source row，retry context 正常完成两列回调，EOF 后各 context 退款符合断言。
 - [ ] 本地验证 Window first/second Close 与 Next-after-Close 返回同一错误对象，EOF finish 返回原始 Close error；运行相邻 Window/TransformColumns 测试、Runtime 和全仓测试，忽略 CI。
-- 状态：4/6（66.7%）。两个根因均已做代码修改，并补充既有多 context 测试对两层 schema cache 所有权的精确断言；尚未执行 Go 测试，需以本地断言确认 accounting 与 error identity。
+- 状态：4/6（66.7%）。已修正两层 schema cache 释放并保留 Window 单一错误身份；新增 callback-return 字节采样追踪 121-byte 残留，尚未执行 Go 测试。
