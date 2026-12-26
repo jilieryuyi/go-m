@@ -214,15 +214,10 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 				// cleanup explicitly instead of making this diagnostic terminal.
 				var cleanupOnlyErr joinCleanupOnlyError
 				if errors.As(err, &cleanupOnlyErr) {
-					// Cleanup-only classification alone does not prove that a
-					// descendant attempted Close: a source may report retained
-					// cleanup directly from Next. Publish a one-shot handoff only
-					// when the owned child chain exposes attempt provenance; otherwise
-					// this fused owner must issue the first Close on caller cleanup.
-					// A cleanup-only EOF result already publishes the child's deferred
-					// cleanup boundary. Preserve it even when the child does not expose
-					// optional Close-attempt provenance; the caller's first explicit
-					// Close consumes this handoff and the next Close retries the child.
+					// Cleanup-only EOF already publishes a deferred cleanup boundary.
+					// Do not require optional Close-attempt provenance: the fused
+					// owner retains the child, lets the caller consume this handoff,
+					// and retries the child on the following explicit Close.
 					it.skipChildCloseOnce = true
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
@@ -600,15 +595,10 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 				// cleanup boundary instead of passing this through fail().
 				var cleanupOnlyErr joinCleanupOnlyError
 				if errors.As(err, &cleanupOnlyErr) {
-					// Cleanup-only classification alone does not prove that a
-					// descendant attempted Close: a source may report retained
-					// cleanup directly from Next. Publish a one-shot handoff only
-					// when the owned child chain exposes attempt provenance; otherwise
-					// this fused owner must issue the first Close on caller cleanup.
-					// A cleanup-only EOF result already publishes the child's deferred
-					// cleanup boundary. Preserve it even when the child does not expose
-					// optional Close-attempt provenance; the caller's first explicit
-					// Close consumes this handoff and the next Close retries the child.
+					// Cleanup-only EOF already publishes a deferred cleanup boundary.
+					// Do not require optional Close-attempt provenance: the fused
+					// owner retains the child, lets the caller consume this handoff,
+					// and retries the child on the following explicit Close.
 					it.skipChildCloseOnce = true
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
