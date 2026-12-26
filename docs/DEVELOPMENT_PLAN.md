@@ -4301,3 +4301,13 @@
 - [x] 修订 P10-3583 中已过时的预算描述，以当前资源生命周期为准；未增加测试文件、未修改生产代码。
 - [ ] 对最新 main SHA 执行 gofmt、目标测试和完整 `go test ./... -json -timeout=300s`。本 GitHub 会话无法执行 Go；不宣称测试通过，忽略 CI。
 - Status: 3/4 checkpoints complete (75%); source-level accounting cross-check complete, local verification pending.
+
+
+### P10-3597 — Preserve Materialize rollback tokens at internal call sites (2026-12-26)
+
+- [x] Trace the failure contract of `materializeWithReservationAndStats`: a failed rollback returns its live reservation token with the error rather than discarding ownership.
+- [x] Confirm the existing `TestMaterializePreservesReservationWhenRollbackRefundFails` covers the token-retention contract and retry after the aggregate balance is repaired.
+- [ ] Audit all seven `runtime/table.go` internal call sites (including both NestedJoin inputs) so error paths do not silently drop a non-nil rollback token; preserve all independent cleanup errors.
+- [ ] Add/extend regressions in the existing Materialize/iterator reservation test files, without creating another test file; cover rollback-token ownership for each distinct call-site shape.
+- [ ] Run gofmt, focused tests, adjacent blocking-operator lifecycle tests, and full `go test ./... -json -timeout=300s` on exact main SHA. Go execution unavailable in this GitHub session; do not claim a pass. Ignore CI.
+- Status: 2/5 checkpoints complete (40%); ownership gap identified, implementation and verification pending.
