@@ -5451,3 +5451,11 @@
 - [x] Keep such attempt-local errors out of `terminalErr`; a later explicit Close can retry the still-attached child. Completed cleanup failures and non-cleanup terminal operation failures retain their historical/terminal handling.
 - [ ] Re-run `TestLocalGroupEOFPreservesRetryableSourceCleanup` and the two final-row reservation regressions against the exact main SHA, followed by adjacent cleanup tests, gofmt, and full Go tests. No executable Go workspace is available in this session; no runtime validation is claimed. Ignore CI.
 - Status: ownership-state classification tightened; the reported EOF assertion still requires executable confirmation. Final-row `Close()` aggregation fix remains in place.
+
+### P10-3608 follow-up 99 — Keep recovered Local Group refunds from poisoning parent Close (2026-12-26)
+
+- [x] Diagnosed `TestJoinDistinctGroupCloseRetriesAllReservationRefunds`: LocalGroup cached a retryable reservation-release failure in its permanent `closeErr`; after the ledger was restored and every token was refunded, the parent validating iterator still received the stale diagnostic and failed the whole-pipeline retry.
+- [x] Split the LocalGroup reservation history from unrelated completed `closeErr` diagnostics. Direct LocalGroup `Close()` and closed `Next()` continue to expose the historical refund diagnostic, preserving the focused lifecycle contract.
+- [x] Added a narrow child-to-parent signal: once the LocalGroup has detached its reservation after successful retry, the parent close helper removes only that recovered reservation diagnostic instead of caching it as a permanent pipeline failure.
+- [ ] Run `TestJoinDistinctGroupCloseRetriesAllReservationRefunds`, the focused LocalGroup reservation-history tests, adjacent Join/Distinct/Group retry tests, gofmt, and full `go test ./... -json -timeout=300s` against the exact main SHA. This GitHub-only session cannot execute Go tests; no pass is claimed. Ignore CI.
+- Status: source change committed; regression confirmation remains pending.
