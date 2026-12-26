@@ -1380,12 +1380,10 @@ func (it *localGroupStreamingIterator) Close() error {
 	// cleanup remains a durable direct-Close classification. A completed
 	// Equality diagnostic by itself does not make an independently repaired
 	// refund failure part of the caller's later Close result.
-	recoveredReservationErr := error(nil)
-	if it.reservationRecoveryDiagnosticRequired {
-		// Keep the original failed-refund cause as durable history as well as
-		// the stable recovery marker. Callers can classify the historical
-		// retained-resource failure after the reservation token is released.
-		recoveredReservationErr = errors.Join(it.reservationReleaseHistoryErr, it.recoveredReservationReleaseDiagnostic())
-	}
-	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr, recoveredReservationErr)
+	// Recovered reservation failures remain available through the
+	// reservation-specific diagnostic hook for parent-cache reconciliation.
+	// They are historical metadata, not failures of this Close attempt: once
+	// the token has been released, direct Close must report only current
+	// cleanup errors and independently completed child diagnostics.
+	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
 }
