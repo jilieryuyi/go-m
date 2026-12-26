@@ -1,3 +1,12 @@
+### P10-3730 — unchanged 289-failure checkpoint and trace-first investigation (2026-12-27)
+
+- [x] Confirmed the reported 289-failure run still reproduces the same three named assertions; this is not evidence that the latest main commits were included in the tested checkout.
+- [x] Confirmed current main contains the previous P10-3729 commits c470f012c4b13fcc629563d277fc823428ee5cd4 and dea794655e841f8b88a486801121cc7a826850a4; current branch tip before this plan update was dea794655e841f8b88a486801121cc7a826850a4.
+- [x] Re-inspected both fused Distinct Close implementations in runtime/table_pipeline_fusion.go. They currently consume skipChildCloseOnce as a separate Close boundary, and only perform bounded nested cleanup retry after that marker is cleared. Re-inspected retryTableIteratorEOFCleanup in runtime/table_iterator.go; it clears Next-close provenance and retries up to 64 times, detaching only after cleanup-state settles.
+- [ ] Do not add another speculative ownership-state patch: all three failures are unchanged after several prior attempts, and this environment cannot execute Go tests or capture runtime state. Obtain the exact tested checkout revision with git rev-parse HEAD and verify it contains the current main tip. If it does, capture focused state at: (a) entry/exit of the first and second public Close in the fused pipeline, including each wrapper's pendingChildErr, skipChildCloseOnce, child type, cleanup-pending result, and source Close count; (b) entry to validatingTableIterator.finish and retryTableIteratorEOFCleanup, including nested validator markers and leaf Close count.
+- [ ] Based on that trace, make one ownership-boundary correction and add assertions to the existing runtime/table_iterator_test.go and runtime/table_group_filter_project_distinct_explicit_close_error_test.go only. Then run the three focused tests and full Go suite locally. Ignore CI results.
+- Status: investigation checkpoint only; no runtime code changed in this step. P10-3730 acceptance 0% until checkout identity and runtime trace are available.
+
 ### P10-3729 — retry-boundary regression follow-up (2026-12-27)
 
 - [x] Fix LocalGroup's Next-triggered source-Close handoff: when the descendant still reports pending cleanup but supplies no concrete Close error, retain a synthetic deferred-cleanup marker in `pendingChildErr`. This makes the first caller-issued Close advance the source retry instead of consuming a phantom handoff and requiring an extra Close. Commit: `c470f012c4b13fcc629563d277fc823428ee5cd4`.
