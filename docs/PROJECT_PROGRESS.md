@@ -1,3 +1,11 @@
+## 2026-12-26 — P10-3649: Reconcile retry report with exact tested main revision
+
+- [x] Re-read the latest `main` implementation and the three reported regression tests. `distinctTableIterator.Close` and `projectDistinctTableIterator.Close` now return only the current `releaseState` attempt plus their completed upstream/terminal diagnostics; neither direct Close path invokes or appends `recoveredReservationCloseDiagnostic`.
+- [x] Re-read `localGroupStreamingIterator.Close`: after a successful reservation retry it clears `retainedReservation` and `terminalReservationErr`, and its direct return joins only terminal, completed child/Equality, current child-attempt, and current reservation-attempt errors. The recovered marker is exposed only by the separate parent-facing hook.
+- [x] Confirmed the supplied Distinct regression constructs the iterator directly (not through a parent wrapper), and the Group regression also invokes LocalGroup.Close directly. Therefore the reported recovered-marker text cannot be produced by these exact latest-main direct Close return expressions; the report likely came from a different/stale tested revision or a different source tree.
+- [ ] Obtain the exact commit SHA tested by the failing runner and compare its four relevant source/test blobs with current `main`; then reproduce the test against that exact revision before making another behavioral change.
+- Status: 3/4 checkpoints complete (75%). No speculative runtime change made; CI ignored. Executable Go tests/gofmt unavailable in this GitHub-only workspace.
+ 
 ## 2026-12-26 — P10-3648: Keep recovered refund history out of direct Close results
 
 - [x] Reconcile the supplied Group and Distinct retry failures against current `main`: both direct Close paths append a recovered-reservation marker after a successful refund when an independent completed child/Equality diagnostic remains; the marker unwraps to `ErrTableRetainedResourceCleanup` and violates the direct-Close retry contract.
