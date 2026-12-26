@@ -830,9 +830,9 @@ func TestTableIterateWithStatsCapturesLastNPendingChildCloseError(t *testing.T) 
 	if err != nil { t.Fatal(err) }
 	iterator, stats, err := last.IterateWithStats()
 	if err != nil { t.Fatal(err) }
-	_, ok, nextErr := iterator.Next(NewEvaluationContext())
-	if ok || !errors.Is(nextErr, closeErr) {
-		t.Fatalf("Next: ok=%v err=%v, want close error %v", ok, nextErr, closeErr)
+	closeResult := iterator.Close()
+	if !errors.Is(closeResult, closeErr) {
+		t.Fatalf("Close error = %v, want %v", closeResult, closeErr)
 	}
 	snapshot := stats.Snapshot()
 	if snapshot.CloseError != closeErr.Error() {
