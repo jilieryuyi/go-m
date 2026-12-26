@@ -4203,3 +4203,9 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Fixed the row-budget setup so the input row can be read and aggregation can complete before the public output row is rejected.
 - Separated the 48-byte Group lookahead checkpoint reservation from aggregate destination-context accounting, which also includes the source schema cache and detached published output row.
 - Existing runtime test files updated; production logic unchanged. Exact-HEAD execution remains blocked by GitHub DNS failure; focused/full Go tests pending and CI ignored.
+
+
+## 2026-12-26 — Follow-up 81: stale test-run source mismatch
+
+- Compared supplied diagnostics to current main blobs: old `final retained-state charge` assertion and reported output-test line numbers do not match the committed files. Current tests contain the direct reservation-token assertion and updated row-budget setup.
+- Next validation must identify exact tested commit and use `0644fa68570052f31386941aedee2655b7940587` or newer. No runtime changes based on stale test output; CI ignored.
