@@ -63,7 +63,7 @@ func TestExecuteTablePlanMaterializesLazyPipelineAndPreservesPlanSnapshot(t *tes
 			break
 		}
 	}
-	if rootLineage == nil || rootLineage.Operation != "Project" || rootLineage.PlanNodeID != "n0" {
+	if rootLineage == nil || rootLineage.Operation != "SelectColumns" || rootLineage.PlanNodeID != "n0" {
 		t.Fatalf("root lineage mapping = %#v", rootLineage)
 	}
 	if got := result.LineageNodeIDsByPlanNodeID["n0"]; len(got) != 1 || got[0] != rootLineageID {
