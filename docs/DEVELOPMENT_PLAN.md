@@ -6013,3 +6013,14 @@
 - [x] Keep the runtime behavior unchanged from P10-3620; this is a contract/documentation consistency correction, not a substitute for executing the reported tests.
 - [ ] Verify the P10-3620 three-test regression set and full `go test ./... -json -timeout=300s` on the exact resulting main SHA.
 - Status: stale lifecycle comments corrected and committed; executable verification remains pending. No Go tests were run or claimed passing.
+
+
+### P10-3622 — Reconcile repeated retry failures with the tested checkout (2026-12-26)
+
+- [x] Re-fetch `main` and confirm the current source HEAD is `92944733d52536e3e7bf1eb09669f0c610aec1c8`.
+- [x] Verify the current `TestGroupFilterProjectResumesCanceledPredicateDecision` assertion expects `SelectColumns`, and the reported plan (`SelectColumns -> Filter -> Group`) satisfies every structural condition in that assertion. The reported failure at this assertion therefore cannot originate from this exact test source revision.
+- [x] Verify current LocalGroup `Close()` appends failed refund diagnostics to `reservationReleaseHistoryErr`, preserves that history in direct Close results after successful retry, and exposes it through the reservation-specific recovered-diagnostic hook. Closed `Next()` intentionally suppresses recovered history after the reservation is released; explicit `Close()` retry does not.
+- [x] Verify parent filtering in `runtime/table_iterator.go` and `runtime/evaluator.go` uses only `tableIteratorRecoveredReservationCloseDiagnostic`, not the broad diagnostic hook.
+- [ ] Obtain `git rev-parse HEAD` from the failing checkout and rerun the three focused tests after syncing to `92944733d52536e3e7bf1eb09669f0c610aec1c8` or a later descendant. Do not change runtime behavior based on output that contradicts the checked-in test assertion.
+- [ ] Once the focused run is demonstrably from the synchronized SHA, investigate any remaining LocalGroup failures against that exact source; then run adjacent retry tests and full `go test ./... -json -timeout=300s`.
+- Status: source/test mismatch established for the plan assertion; LocalGroup implementation paths audited. No speculative runtime edit made. Go execution remains unavailable here; no test pass claimed.
