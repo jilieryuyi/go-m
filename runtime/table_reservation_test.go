@@ -987,8 +987,12 @@ func TestTransferRetainedReservationsAcrossContextsIsAtomic(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := transferRetainedReservations([]*retainedByteReservation{first, second}, tooSmall); !errors.Is(err, ErrEvaluationByteLimit) {
-		t.Fatalf("transfer to undersized destination error=%v, want ErrEvaluationByteLimit", err)
+	iterator := &filterProjectDistinctTableIterator{
+		distinct: distinctTableIterator{resourceReservation: first},
+		callbackArgumentReservations: []*retainedByteReservation{second},
+	}
+	if err := transferTableIteratorRetainedReservations(iterator, tooSmall); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("iterator transfer to undersized destination error=%v, want ErrEvaluationByteLimit", err)
 	}
 	if first.Context() != firstOwner || second.Context() != secondOwner {
 		t.Fatal("failed multi-owner transfer changed a reservation owner")
@@ -999,8 +1003,8 @@ func TestTransferRetainedReservationsAcrossContextsIsAtomic(t *testing.T) {
 	}
 
 	destination := NewEvaluationContextWithLimits(nil, 100, 128)
-	if err := transferRetainedReservations([]*retainedByteReservation{first, second}, destination); err != nil {
-		t.Fatalf("retry multi-owner transfer: %v", err)
+	if err := transferTableIteratorRetainedReservations(iterator, destination); err != nil {
+		t.Fatalf("retry iterator multi-owner transfer: %v", err)
 	}
 	if first.Context() != destination || second.Context() != destination {
 		t.Fatal("successful multi-owner transfer did not update every token owner")
