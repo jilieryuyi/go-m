@@ -1053,6 +1053,13 @@ func (it *validatingTableIterator) deferChildCloseAfterAttempt(err error) {
 	// retain the historical first-Close behavior unless attempt provenance
 	// explicitly says otherwise.
 	if !attempted {
+		// A pending cleanup-state probe alone does not prove that Close was
+		// attempted. On a terminal Next error this validator still owns the
+		// first cleanup attempt; only clean EOF may use an unmarked pending
+		// state as evidence that an earlier owner already crossed that boundary.
+		if err != nil {
+			return
+		}
 		if _, ok := it.inner.(tableIteratorCleanupState); !ok {
 			return
 		}
@@ -1349,9 +1356,9 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 				// Close that intentionally deferred cleanup belongs to the
 				// caller's next explicit retry.
 				if nested, ok := it.inner.(*validatingTableIterator); ok &&
-					hasTableIteratorCloseAttempted(nested) &&
+					(nested.skipChildCloseOnce || hasTableIteratorCloseAttempted(nested)) &&
 					nested.pendingChildErr != nil &&
-					!isOnlyTableIteratorDeferredCleanupError(nested.pendingChildErr) {
+					(!isOnlyTableIteratorDeferredCleanupError(nested.pendingChildErr) || nested.skipChildCloseOnce) {
 					if retryErr := retryTableIteratorEOFCleanup(nested, err); retryErr == nil {
 						it.pendingChildErr = nil
 						it.skipChildCloseOnce = false
@@ -1551,9 +1558,9 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 func (it *validatingTableIterator) tableIteratorCloseAttempted() bool {
 	// Table iteration may layer validating wrappers. An inner wrapper can
 	// already have attempted EOF cleanup while the outer wrapper is still
-	// propagating that result; expose the nested attempt to the parent so it
-	// does not immediately retry the same child Close in this Next call.
-	return it != nil && (it.closeAttemptedFromNext || hasTableIteratorCloseAttempted(it.inner))
+	// propagating that result; expose both an in-flight Close attempt and its
+	// one-shot deferred boundary so the parent can own the next retry.
+	return it != nil && (it.closeAttemptedFromNext || it.skipChildCloseOnce || hasTableIteratorCloseAttempted(it.inner))
 }
 
 // tableIteratorCloseAttemptState reports whether an owned iterator chain
@@ -1565,7 +1572,7 @@ func tableIteratorCloseAttemptState(iterator TableRowIterator) (attempted bool, 
 	}
 	switch it := iterator.(type) {
 	case *validatingTableIterator:
-		if it.closeAttemptedFromNext {
+		if it.closeAttemptedFromNext || it.skipChildCloseOnce {
 			return true, true
 		}
 		return tableIteratorCloseAttemptState(it.inner)
