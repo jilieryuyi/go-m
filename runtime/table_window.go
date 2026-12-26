@@ -539,10 +539,29 @@ type conditionTableIterator struct {
 }
 
 func (it *conditionTableIterator) finish(err error) error {
-	if err != nil { it.terminalErr = err }
-	closeErr := it.Close()
-	if err != nil && closeErr != nil { return errors.Join(err, fmt.Errorf("table condition iterator close: %w", closeErr)) }
-	if err != nil { return err }
+	var cleanupOnlyErr joinCleanupOnlyError
+	cleanupOnly := errors.As(err, &cleanupOnlyErr)
+	if err != nil && !cleanupOnly {
+		it.terminalErr = err
+	}
+	var closeErr error
+	if cleanupOnly && isTableIteratorDeferredCleanupError(err) {
+		// A nested source can reach EOF while carrying a Next-triggered Close
+		// deferral. Drain that synthetic handoff at the Condition owner boundary
+		// rather than publishing it as a terminal read failure.
+		closeErr = retryTableIteratorEOFCleanup(it, err)
+	} else {
+		closeErr = it.Close()
+	}
+	if cleanupOnly {
+		return closeErr
+	}
+	if err != nil && closeErr != nil {
+		return errors.Join(err, fmt.Errorf("table condition iterator close: %w", closeErr))
+	}
+	if err != nil {
+		return err
+	}
 	return closeErr
 }
 
