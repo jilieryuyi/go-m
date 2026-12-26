@@ -1283,7 +1283,7 @@ func (it *validatingTableIterator) finish(err error) error {
 	// terminal read failure. Preserve EOF and classify the result as a
 	// cleanup-only handoff so the owner can advance a distinct retry boundary.
 	pending, stateErr := tableIteratorCleanupPendingSafely(it)
-	if pending || stateErr != nil {
+	if err == nil && (pending || stateErr != nil) {
 		return joinCleanupOnlyError{err: errors.Join(closeErr, stateErr)}
 	}
 	return closeErr
