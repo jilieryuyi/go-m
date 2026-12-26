@@ -412,7 +412,7 @@ func TestFusedDistinctFailurePreservesRetryableChildCleanupError(t *testing.T) {
 
 func TestFusedDistinctIteratorsDoNotPromoteCleanupOnlyEOFToTerminalFailure(t *testing.T) {
 	t.Run("filter-project-distinct", func(t *testing.T) {
-		child := &windowCleanupOnlyEOFIterator{pending: true}
+		child := &windowCleanupOnlyEOFIterator{pending: true, failFirstClose: true}
 		iterator := &filterProjectDistinctTableIterator{inner: child}
 		_, ok, err := iterator.Next(NewEvaluationContext())
 		var cleanupOnly joinCleanupOnlyError
@@ -422,9 +422,18 @@ func TestFusedDistinctIteratorsDoNotPromoteCleanupOnlyEOFToTerminalFailure(t *te
 		if iterator.terminalErr != nil {
 			t.Fatalf("cleanup-only EOF promoted to terminal error: %v", iterator.terminalErr)
 		}
+		if err := iterator.Close(); err == nil || iterator.inner == nil || !child.pending {
+			t.Fatalf("first Close retry = %v, childAttached=%t pending=%t; want failure and retained child", err, iterator.inner != nil, child.pending)
+		}
+		if err := iterator.Close(); err != nil || iterator.inner != nil || child.pending {
+			t.Fatalf("second Close retry = %v, childAttached=%t pending=%t; want successful detach", err, iterator.inner != nil, child.pending)
+		}
+		if iterator.terminalErr != nil || iterator.closeErr != nil || iterator.pendingChildErr != nil {
+			t.Fatalf("successful retry retained terminal=%v close=%v pending=%v", iterator.terminalErr, iterator.closeErr, iterator.pendingChildErr)
+		}
 	})
 	t.Run("filter-then-project-distinct", func(t *testing.T) {
-		child := &windowCleanupOnlyEOFIterator{pending: true}
+		child := &windowCleanupOnlyEOFIterator{pending: true, failFirstClose: true}
 		iterator := &filterThenProjectDistinctTableIterator{inner: child}
 		_, ok, err := iterator.Next(NewEvaluationContext())
 		var cleanupOnly joinCleanupOnlyError
@@ -433,6 +442,15 @@ func TestFusedDistinctIteratorsDoNotPromoteCleanupOnlyEOFToTerminalFailure(t *te
 		}
 		if iterator.terminalErr != nil {
 			t.Fatalf("cleanup-only EOF promoted to terminal error: %v", iterator.terminalErr)
+		}
+		if err := iterator.Close(); err == nil || iterator.inner == nil || !child.pending {
+			t.Fatalf("first Close retry = %v, childAttached=%t pending=%t; want failure and retained child", err, iterator.inner != nil, child.pending)
+		}
+		if err := iterator.Close(); err != nil || iterator.inner != nil || child.pending {
+			t.Fatalf("second Close retry = %v, childAttached=%t pending=%t; want successful detach", err, iterator.inner != nil, child.pending)
+		}
+		if iterator.terminalErr != nil || iterator.closeErr != nil || iterator.pendingChildErr != nil {
+			t.Fatalf("successful retry retained terminal=%v close=%v pending=%v", iterator.terminalErr, iterator.closeErr, iterator.pendingChildErr)
 		}
 	})
 }
