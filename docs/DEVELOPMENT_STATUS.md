@@ -536,3 +536,13 @@ Refreshed the authoritative remote snapshot at `826d6317e3e8a4ffb829b69d330ef1b7
 Static inspection confirms both fused Filter/Project/Distinct Close implementations use the same retained-child retry protocol. The Validator now marks Next-triggered Close provenance before entering Close and clears descendant provenance on a later explicit retry when required. Existing regression tests remain grouped in the existing runtime test file; no new test file was created.
 
 The reported local 284-failure run is not yet attributable to this remote snapshot because its local HEAD and complete first failing stack/output are not available here. Next: reconcile local HEAD/origin HEAD and worktree status, then reproduce the first deterministic failure at the exact current main revision before making another lifecycle change. This GitHub editing interface cannot run gofmt or Go tests; no local validation pass is claimed. CI remains ignored.
+
+
+
+## 2026-12-27 — P10-3787: Audit nested Validator deferred-EOF retry ownership
+
+Refreshed current main at `539dd7a3461076d1c748d44f1ce2dd2c2aef4323`. Re-read the Validator's `deferChildCloseAfterAttempt`, `finish`, and `Close` paths and the existing nested/fused EOF regression assertions.
+
+The early return for an already-populated `pendingChildErr` is confirmed in source, but it is not independently a proven defect: it prevents the same Validator from re-arming its one-shot skip marker during a distinct retry. The existing `TestValidatingIteratorRetriesDeferredChildCleanupAtEOF` already specifies the critical nested case precisely: two transient leaf Close failures followed by success, exactly three leaf Close calls, clean EOF, and complete detachment. `TestValidatingEOFRetryReachesNestedRetainedSource` separately covers nil-but-pending cleanup and must preserve its caller-visible retained-resource diagnostic. The fused regression separately covers both fusion orders and the first/second public Close handoff sequence.
+
+No production code or test files were changed in this audit; existing test organization is sufficient. Next step is to compare the user's local HEAD/worktree with the exact main SHA, then run the three focused regressions and capture owner state at each retry boundary if a failure reproduces. This GitHub interface cannot run gofmt or Go tests. CI is ignored; no test pass is claimed.
