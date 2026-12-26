@@ -142,3 +142,13 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Apply the smallest state-transition fix and add/extend the regression in the existing LocalGroup dual-failure test file.
 - [ ] Verify with gofmt, the focused LocalGroup dual-failure/lifecycle tests, adjacent retry tests, and the full local Go suite. Ignore CI results; no test pass is claimed until local output is supplied.
 - Progress: 1/5 checkpoints (20%). The GitHub editing connection can inspect and commit source but cannot run local Go tests or gofmt. No production change is made yet because the exact failing fixture/trace is not present in the repository checkout; avoid a speculative ownership patch.
+
+
+### P10-3742 — LocalGroup recovered refund history and nested Validating EOF handoff (2026-12-27)
+
+- [x] Reconcile the three latest user-reported failures: `TestLocalGroupPreservesCompletedEqualityDiagnosticWhileSourceRetries`, `TestLocalGroupClosedNextPreservesReservationAndPendingChildDiagnostics`, and `TestValidatingEOFRetryReachesNestedRetainedSource`.
+- [x] Trace LocalGroup Close classification: a refund failure concurrent with source cleanup sets `reservationRecoveryDiagnosticRequired`, but the successful retry returned only `closeErr` and omitted the stable recovered reservation marker. Preserve that marker in direct Close results for this recovery class while excluding resolved attempt-local source/Equality errors and retaining Equality's completed diagnostic.
+- [ ] Verify the two LocalGroup regressions above, plus Equality-only refund retry and parent-cache filtering tests. Keep tests in `runtime/table_group_lazy_lifecycle_followup_test.go`.
+- [ ] Reconcile the nested Validating EOF regression against the current main source. The existing test fixture explicitly reports `tableIteratorCloseAttempted() == false`; trace the first EOF Close and the parent handoff without changing the established one-attempt Next boundary. If source-level inspection cannot explain the reported nil result, request the tested `git rev-parse HEAD` and focused trace before changing retry semantics.
+- [ ] Run the nested EOF test and adjacent nested/fused EOF cases, then gofmt and the full local Go suite. CI results are ignored.
+- Progress: 2/5 checkpoints (40%); LocalGroup source fix committed, executable verification pending; nested EOF diagnosis remains open.
