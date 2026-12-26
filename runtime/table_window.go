@@ -42,7 +42,7 @@ func (it *windowTableIterator) finish(err error) error {
 	if err != nil {
 		return appendTableIteratorCloseError(err, joinTableIteratorCloseErrors(it.closeErr, it.pendingChildErr))
 	}
-	return joinTableIteratorCloseErrors(it.closeErr, it.pendingChildErr)
+	return appendTableIteratorCloseError(it.closeErr, it.pendingChildErr)
 }
 
 func (it *windowTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -152,11 +152,13 @@ func (it *lastNTableIterator) load(context *EvaluationContext) error {
 	if it.loaded {
 		// EOF can be reached before the source's Close succeeds. Keep that
 		// cleanup owner attached and retry it on later demand instead of
-		// treating the first Close failure as a terminal read error.
+		// treating the first Close failure as a terminal read error. Cleanup
+		// diagnostics are reported by Close/stats, never as a repeated read
+		// result from an already exhausted LastN iterator.
 		if it.inner != nil {
 			it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 		}
-		return joinTableIteratorCloseErrors(it.terminalErr, it.closeErr, it.pendingChildErr)
+		return it.terminalErr
 	}
 	if context == nil { context = NewEvaluationContext() }
 	if it.context != context {
@@ -288,11 +290,15 @@ func (it *lastNTableIterator) Next(context *EvaluationContext) (Value, bool, err
 func (it *lastNTableIterator) finish(err error) error {
 	if err != nil { it.terminalErr = err }
 	closeErr := it.Close()
-	if err != nil && closeErr != nil {
-		return errors.Join(err, fmt.Errorf("Table.LastN iterator close: %w", closeErr))
+	if err != nil {
+		// Keep the primary read error as Next's result. Close diagnostics are
+		// retained independently and surfaced by explicit Close/stats.
+		return err
 	}
-	if err != nil { return err }
-	return closeErr
+	// EOF is a successful read outcome. A source Close failure is cleanup
+	// state, not an iteration failure; stats and explicit Close still expose it.
+	_ = closeErr
+	return nil
 }
 
 func (it *lastNTableIterator) tableIteratorCleanupPending() bool {
