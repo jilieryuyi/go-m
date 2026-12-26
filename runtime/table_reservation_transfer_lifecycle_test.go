@@ -896,3 +896,89 @@ func TestTransferRetainedReservationsMixedTokenSetIsIdempotent(t *testing.T) {
 		t.Fatalf("released token changed after batch cleanup: owner=%p bytes=%d", released.Context(), released.Bytes())
 	}
 }
+
+// P10-3608 follow-up 22: parent-driven handoff must traverse the complete
+// Join -> Group -> Distinct chain, including each operator's independent
+// retained token and the nested comparer checkpoint.
+func TestTransferRetainedReservationsTraversesJoinGroupDistinctChain(t *testing.T) {
+	source := NewEvaluationContextWithLimits(nil, 100, 1024)
+	destination := NewEvaluationContextWithLimits(nil, 100, 1024)
+	newToken := func(bytes int64) *retainedByteReservation {
+		t.Helper()
+		token := newRetainedByteReservation(source)
+		if err := token.Reserve(bytes); err != nil {
+			t.Fatalf("Reserve(%d): %v", bytes, err)
+		}
+		return token
+	}
+
+	joinIndex := newToken(64)
+	joinMatchTracking := newToken(16)
+	joinFallbackKeys := newToken(24)
+	joinOutput := newToken(32)
+	groupRetained := newToken(48)
+	distinctIndex := newToken(56)
+	distinctComparer := newToken(40)
+	distinctCallback := newToken(8)
+	leafCallback := newToken(12)
+
+	leaf := &filterTableIterator{
+		callbackArgumentReservations: []*retainedByteReservation{leafCallback},
+	}
+	distinct := &distinctTableIterator{
+		inner: leaf,
+		seen: make(map[string]struct{}),
+		resourceReservation: distinctIndex,
+		pendingEquality: &valueEqualityState{pendingReservation: distinctComparer},
+		callbackArgumentReservations: []*retainedByteReservation{distinctCallback},
+	}
+	group := &localGroupStreamingIterator{
+		inner: distinct,
+		retainedReservation: groupRetained,
+	}
+	join := &streamJoinIterator{
+		left: group,
+		indexReservation: joinIndex,
+		matchTrackingReservation: joinMatchTracking,
+		fallbackLeftKeyValuesReservation: joinFallbackKeys,
+		outputReservation: joinOutput,
+	}
+
+	if err := transferTableIteratorRetainedReservations(join, destination); err != nil {
+		t.Fatalf("Join -> Group -> Distinct subtree transfer: %v", err)
+	}
+	tokens := map[string]*retainedByteReservation{
+		"Join index": joinIndex,
+		"Join match tracking": joinMatchTracking,
+		"Join fallback keys": joinFallbackKeys,
+		"Join output": joinOutput,
+		"Group retained checkpoint": groupRetained,
+		"Distinct index": distinctIndex,
+		"Distinct comparer": distinctComparer,
+		"Distinct callback": distinctCallback,
+		"leaf callback": leafCallback,
+	}
+	var wantBytes int64
+	for name, token := range tokens {
+		if token.Context() != destination {
+			t.Fatalf("%s owner=%p, want destination context", name, token.Context())
+		}
+		wantBytes += token.Bytes()
+	}
+	if got := source.BytesConsumed(); got != 0 {
+		t.Fatalf("source bytes after nested handoff=%d, want 0", got)
+	}
+	if got := destination.BytesConsumed(); got != wantBytes {
+		t.Fatalf("destination bytes after nested handoff=%d, want %d", got, wantBytes)
+	}
+
+	for name, token := range tokens {
+		if err := token.Release(); err != nil {
+			t.Fatalf("release %s: %v", name, err)
+		}
+	}
+	if source.BytesConsumed() != 0 || destination.BytesConsumed() != 0 {
+		t.Fatalf("balances after nested release: source=%d destination=%d, want 0/0",
+			source.BytesConsumed(), destination.BytesConsumed())
+	}
+}
