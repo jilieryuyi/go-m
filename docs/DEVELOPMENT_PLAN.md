@@ -4855,3 +4855,14 @@
 - [x] Inspect `transferTableIteratorRetainedReservations` and `validatingTableIterator.next`: the transfer walk intentionally excludes LocalGroup-root schema cache, previously rejected schema token, and normalized pending-row schema cache; pending row tokens remain independently transferable. No production change is justified without a reproducible mismatch.
 - [ ] Synchronize local checkout and run the focused nested Group lifecycle tests, gofmt, and full Go suite; capture the exact failing assertion if any. This session has no Go execution environment, so no test pass is claimed. Ignore CI.
 - Status: source/test coverage audit complete; runtime validation pending (4/5 checkpoints, 80%). Main source inspected: test blob `6a83a51e5f9df7cabea8dff738273e7f34ebc13d`, implementation blob `d3cdd6b770240569bc38de11d2482bc2b97fbfe1`, validator blob `e7ac1e54433e84f801b1342b344016059c754b0c`.
+
+
+### P10-3608 follow-up 38 — reconcile three supplied Group retry failures (2026-12-26)
+
+- [x] Correct the Join → Filter → Group cancellation regression to inspect text with `Value.Text()`; `Value.String()` is a diagnostic formatter and quotes text values.
+- [x] Correct nested Group Close accounting to preserve the detached charge of the second publicly returned result. Derive the published-value baseline by subtracting live iterator-owned reservations, then assert Close refunds only those reservations.
+- [x] Reconcile the partial-transfer regression with the current iterator-subtree handoff contract: reservations sharing the original EvaluationContext transfer atomically as a set. A destination admitting only the outer Group token must reject the whole handoff without changing any token owner; a fresh unrestricted context then completes the retry.
+- [x] Correct the partial-transfer test's origin baseline to exclude all Group and schema reservation tokens, including the leaf source validator token that moves during the successful subtree retry.
+- [x] Keep all regressions in their existing module test files; no new test file and no speculative runtime behavior change.
+- [ ] Run the three supplied focused tests, adjacent Group/Join retry and ownership tests, gofmt, and full `go test ./... -json -timeout=300s` on the synchronized main checkout. Go execution is unavailable in this GitHub-only session; no pass claimed. Ignore CI.
+- Status: all three reported assertions reconciled in existing tests; local runtime verification pending (5/6 checkpoints, 83%). Test commits: `798cfd1580708f3afec777353dba73a2dff557e0`, `82415ec04be6d12213c808b12329f42be60c0e68`.
