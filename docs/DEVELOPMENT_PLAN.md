@@ -1,3 +1,14 @@
+# P10-3748 — Preserve cleanup-only classification in Filter → Project → Distinct EOF deferral (2026-12-27)
+
+- [x] Compare both fused operator orders against the seed-137–139 ownership trace; identify that Project → Filter → Distinct already wrapped its EOF deferral diagnostic, while Filter → Project → Distinct still returned the same synthetic pending diagnostic as an ordinary terminal error.
+- [x] Update the Filter → Project → Distinct `!ok` EOF branch to preserve `joinCleanupOnlyError` classification when a prior child Close attempt is known and cleanup remains pending.
+- [x] Add `TestRandomizedFilterThenProjectDistinctPreservesDeferredEOFCleanupOnly` to the existing `runtime/table_pipeline_randomized_differential_test.go`; assert the deferral boundary does not close the child and the next explicit Close releases it.
+- [ ] Run the new regression, randomized seeds 137–139, adjacent fused/validating EOF cleanup tests, runtime package, and full `go test ./... -json -timeout=300s` locally; ignore CI.
+- Status: 3/4 checkpoints (75%). Source fix and grouped regression are committed to main. GitHub connector cannot execute Go tests or gofmt, so no local pass is claimed.
+- Constraints: continue on main; keep related randomized pipeline tests together; do not add another test file; ignore CI.
+
+---
+
 # P10-3747 — Instrument and repair randomized EOF cleanup ownership chain (2026-12-27)
 
 - [x] Recheck the reported seeds against current main source; P10-3746's deferred Close cache fix is present but does not resolve the end-to-end failure.
