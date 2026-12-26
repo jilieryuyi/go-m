@@ -6872,3 +6872,10 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - The fresh-context test now checks the Group reservation token itself (48 bytes for lookahead row + key vector), separately verifies the source validator's schema-index owner, and recognizes that the normalized published output row retains a detached charge in the destination context. The aggregate 288-byte context balance is not the Group token balance.
 - Changed only `runtime/table_group_lazy_test.go` and `runtime/table_group_local_streaming_output_budget_retry_test.go`; no production code change. Commits: `b56db20`, `f968a0c`, `946875e`.
 - Validation remains pending: `git clone --depth 1 --branch main https://github.com/jilieryuyi/go-m.git /tmp/go-m` again failed with `Could not resolve host: github.com`. Focused/full Go tests and gofmt were not run. CI ignored; no pass claimed.
+
+
+## 2026-12-26 continuation — Stale Local Group test report identified (P10-3608 follow-up 81)
+
+- The newly supplied failure output still references the old assertion text `final retained-state charge = ... want 48` and old line positions. That assertion is absent from current `main`; current `table_group_lazy_test.go` directly checks the Group token and source validator cache (blob `0f13ceac033638cf14aae91c9d7d933e892ddfcc`).
+- Current output-budget test blob `417be9de6dc0296dda46d5e6d5294d4712911dcc` contains row limit 2 and the pre-consumption setup; callback and initial-reservation assertions have shifted beyond reported lines 51 and 123. Thus the supplied test run did not execute the current main file contents.
+- Request/next gate: update the runner to exact main HEAD `0644fa68570052f31386941aedee2655b7940587` or newer, report that SHA, and rerun the three focused tests. The 274 failures are not actionable against current source until this is done. No production change or further budget tweak made. CI ignored.
