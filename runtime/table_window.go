@@ -48,7 +48,10 @@ func (it *windowTableIterator) finish(err error) error {
 	// stable read cause here as from the completed nested snapshot; the
 	// independent child Close diagnostic remains in childCloseErr.
 	pendingChildErr := removeTableIteratorCloseCause(it.pendingChildErr, terminalErr)
-	closeErr := joinTableIteratorCloseErrors(childCloseErr, pendingChildErr)
+	// The nested stats snapshot and the immediate Close attempt can expose
+	// the same source error. Deduplicate equivalent causes so a single source
+	// failure keeps its original error identity for direct Next callers.
+	closeErr := appendTableIteratorCloseError(childCloseErr, pendingChildErr)
 	if closeErr == nil {
 		closeErr = removeTableIteratorCloseCause(it.closeErr, terminalErr)
 	}
